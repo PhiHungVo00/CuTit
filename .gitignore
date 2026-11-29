@@ -57,3 +57,10 @@ __pycache__/
 
 # bản phác brainstorm (cục bộ)
 .superpowers/
+
+# Firebase / FCM / Cloudflare: tệp khóa không bao giờ vào repo (repo công khai)
+google-services.json
+GoogleService-Info.plist
+fcm-service-account*.json
+*-firebase-adminsdk-*.json
+.becutit/
