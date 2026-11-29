@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node 'C:\\D\\Kì cuối\\Chuyên đề mobile and pervasive computing - SE405.R11\\đồ án mobile\\.claude\\worktrees\\ci-cd-9e1d23\\.codex\\hooks\\chan-sua-migration.mjs'",
+            "timeout": 15,
+            "statusMessage": "Kiểm tra migration đã phát hành"
+          }
+        ]
+      }
+    ]
+  }
+}
