@@ -207,7 +207,7 @@ const SeqQuery = z.coerce.number().int().positive();
 export const MessagesQuerySchema = z
   .object({
     beforeSeq: SeqQuery.optional(),
-    afterSeq: SeqQuery.optional(),
+    afterSeq: z.coerce.number().int().min(0).optional(), // 0 = bù từ đầu
     limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
   })
   .refine((q) => !(q.beforeSeq !== undefined && q.afterSeq !== undefined), 'Chỉ một trong beforeSeq/afterSeq');
