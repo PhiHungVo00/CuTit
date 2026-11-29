@@ -50,6 +50,12 @@ Các số dưới đây lấy từ tài liệu nội bộ ngày 21/11/2026. **Gi
 
 ---
 
+## 2b. Tình trạng thật (29/11/2026): Cloudflare đòi thẻ, phương án thay thế không cần thẻ
+
+- **Cloudflare Realtime TURN** (mục 2): khi bấm Get Started, trang kích hoạt (`/realtime/checkout/payment`) đòi **phương thức thanh toán** (thẻ, Apple Pay, Google Pay hoặc PayPal) dù có 1.000 GB miễn phí mỗi tháng. Chủ dự án **chưa nhập thẻ**, nên chưa tạo khóa Cloudflare.
+- **Không cần thẻ:** *Open Relay* của Metered (`metered.ca/tools/openrelay`): trang chính thức ghi 20 GB TURN miễn phí mỗi tháng, đăng ký bằng email. **Chưa xong:** trang đăng ký (`dashboard.metered.ca/signup?tool=turnserver`) đã được điền sẵn thông tin chung, còn chờ chủ dự án tự đặt mật khẩu và xác minh email. Hạn mức 20 GB vs 500 MB: các trang của Metered ghi khác nhau, phải đối chiếu lại ngay trên bảng điều khiển sau khi đăng ký.
+- **Khi chưa có TURN:** gọi chạy bằng kết nối thẳng và STUN miễn phí (khoảng 80–85% cuộc gọi nối được; hai máy cùng dùng 4G dễ thất bại). Gateway chọn nhà cung cấp bằng `TURN_PROVIDER` (mục 4), đổi sau không cần sửa phần còn lại.
+
 ## 3. Đặt khóa vào Gateway (máy chủ), không đặt vào app
 
 Gateway đọc cấu hình từ tệp `~\.becutit\gateway.env` (thư mục này nằm ngoài repo).
