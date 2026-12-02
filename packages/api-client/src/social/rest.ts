@@ -20,6 +20,7 @@ import {
   GroupLeaveRequestSchema,
   GroupMemberChangeSchema,
   GroupMembersResponseSchema,
+  GroupReadersResponseSchema,
   GroupRoleRequestSchema,
   GroupTitleRequestSchema,
   HandleSetRequestSchema,
@@ -155,6 +156,7 @@ function createSocialRestRaw() {
     setGroupTitle: (cid: string, title: string, signal?: AbortSignal) => act(`/v1/chat/groups/${enc(cid)}/title`, 'PUT', check(GroupTitleRequestSchema, { title }, 'Tên nhóm'), signal),
     setGroupRole: (cid: string, userId: string, role: 'admin' | 'member', signal?: AbortSignal) => act(`/v1/chat/groups/${enc(cid)}/members/${enc(userId)}/role`, 'PUT', check(GroupRoleRequestSchema, { role }, 'Vai trò'), signal),
     listGroupMembers: (cid: string, cursor?: string, signal?: AbortSignal) => json(`/v1/chat/groups/${enc(cid)}/members${qs({ cursor })}`, 'GET', GroupMembersResponseSchema, undefined, signal),
+    listGroupReaders: (cid: string, seq: number, cursor?: string, signal?: AbortSignal) => json(`/v1/chat/groups/${enc(cid)}/readers${qs({ seq, cursor })}`, 'GET', GroupReadersResponseSchema, undefined, signal),
 
     // ----- báo cáo, thông báo đẩy -----
     report(input: ReportCreate, signal?: AbortSignal) {
