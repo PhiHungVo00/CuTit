@@ -188,6 +188,13 @@ Nếu gặp lỗi khác, ghi lại thông báo lỗi (không kèm khóa) và bá
 
 ---
 
+## 11. Giới hạn đã biết của thông báo đẩy (ghi theo review `kien-truc`, PR #80)
+
+- **Đăng xuất / xóa tài khoản ngay trên máy này:** app xóa token thiết bị ở server rồi hủy ở FCM.
+- **Phiên bị kết thúc từ xa** (đăng xuất mọi nơi từ máy khác, gộp ở máy khác, tài khoản bị xóa): máy này không còn phiên nên không xóa được token ở server; app chỉ hủy token ở FCM, Gateway tự dọn khi FCM trả `UNREGISTERED`. Trong khoảng ngắn đó máy vẫn có thể nhận thông báo của tài khoản cũ. **Việc Gateway còn thiếu:** xóa `push_tokens` của người dùng khi "đăng xuất mọi nơi" hoặc thu hồi refresh token (làm ở Task Gateway kế tiếp).
+- **Quyền thông báo dùng chung với nhắc học:** người đã cấp quyền cho nhắc học sẽ được đăng ký push chat ngay khi mở app mà chưa thấy lời giải thích về chat. Gateway vẫn chỉ nhận token của người đủ điều kiện chat. Trang quyền riêng tư nên nhắc điều này.
+- **Thử thật còn thiếu:** nhận push FCM thật (cần khóa tài khoản dịch vụ ở Gateway).
+
 ## Nguồn tham khảo
 
 - Spec mục 8.2, 8.3 và 8.4: `docs/superpowers/specs/2026-11-25-ban-be-design.md`.

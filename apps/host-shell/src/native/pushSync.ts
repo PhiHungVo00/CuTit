@@ -1,0 +1,164 @@
+import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
+
+/**
+ * Nối cầu nối push (packages/native) với Gateway (Dự án 4, Task 11). Tách khỏi plugin để test được:
+ * mọi phụ thuộc (REST, ngôn ngữ, điều hướng) được truyền vào.
+ *
+ * - `enable()`: xin quyền + đăng ký; mỗi token (mới hoặc đổi) ⇒ POST `/v1/chat/push-tokens`. Token đã gửi thành công
+ *   thì không gửi lại. Gateway lỗi ⇒ im lặng (thử lại ở token kế tiếp / lần mở app sau), không chặn người dùng.
+ * - `disable()`: đăng xuất / xóa tài khoản ⇒ DELETE token ở server TRƯỚC (cần phiên còn hiệu lực), rồi hủy ở FCM.
+ *   Lỗi mạng ⇒ vẫn hủy ở FCM và xóa nhớ tạm; token mồ côi ở server tự bị dọn khi FCM trả UNREGISTERED.
+ * - Chạm thông báo / deep link ⇒ `pushOpenPath` ⇒ `navigate`.
+ */
+
+export interface PushRest {
+  registerPushToken(input: { token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en' }): Promise<unknown>;
+  unregisterPushToken(token: string): Promise<unknown>;
+}
+
+export interface PushSyncDeps {
+  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'onPushOpen' | 'unregisterPush' | 'getPushToken' | 'pushPermission'>;
+  rest: () => Promise<PushRest>;
+  appBuild: () => number;
+  locale: () => 'vi' | 'en';
+  navigate: (path: string) => void;
+}
+
+/** Đích điều hướng của một thông báo / deep link; không rõ ⇒ null (giữ nguyên màn hiện tại). */
+export function pushOpenPath(o: PushOpen): string | null {
+  switch (o.type) {
+    case 'msg':
+      return o.cid ? `/tin-nhan/${encodeURIComponent(o.cid)}` : null;
+    case 'call':
+      return o.callId ? `/goi/${encodeURIComponent(o.callId)}` : null;
+    case 'friend':
+      return '/ban-be';
+    case 'feedback':
+      return '/gop-y';
+    default:
+      return null;
+  }
+}
+
+/** Biểu ngữ trong app (thông báo đến lúc nền trước): đích khi bấm; đang xem đúng màn đó ⇒ null (không hiện). */
+export function bannerTarget(o: PushOpen, currentPath: string): string | null {
+  const p = pushOpenPath(o);
+  return p && p !== currentPath.replace(/\/+$/, '') ? p : null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Mã mời Gateway trả dạng ABCD-EFGH (có gạch nối); InviteScreen chuẩn hóa lại
+const INVITE = /^[A-Za-z0-9][A-Za-z0-9-]{2,38}[A-Za-z0-9]$/;
+
+/**
+ * Deep link `becutit://chat/<cid>`, `becutit://call/<callId>`, `becutit://moi/<MÃ>` ⇒ route của Host.
+ * Dữ liệu ngoài: chỉ nhận đúng scheme, đúng một đoạn đường dẫn, id đúng dạng; còn lại ⇒ null.
+ */
+export function deepLinkPath(url: string): string | null {
+  const m = /^becutit:\/\/([a-z]+)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(url);
+  if (!m) return null;
+  const [, host, arg] = m;
+  switch (host.toLowerCase()) {
+    case 'chat':
+      return UUID.test(arg) ? `/tin-nhan/${arg}` : null;
+    case 'call':
+      return UUID.test(arg) ? `/goi/${arg}` : null;
+    case 'moi':
+      return INVITE.test(arg) ? `/moi/${arg}` : null;
+    default:
+      return null;
+  }
+}
+
+export function createPushSync(deps: PushSyncDeps) {
+  let sent: string | undefined;
+  let offToken: (() => void) | undefined;
+  let offOpen: (() => void) | undefined;
+  let enabling: Promise<PushPermission> | undefined;
+
+  // Gateway từ chối khi chưa đủ điều kiện chat (chưa khai tuổi/đặt handle) hoặc lỗi mạng: thử lại lùi dần vài lần để người
+  // vừa hoàn tất cổng điều kiện vẫn nhận push mà không phải mở lại app. Hủy khi đăng xuất / có token mới.
+  const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000];
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  // Thế hệ: tăng ở disable(); kết quả/thử lại của lần gửi thuộc thế hệ cũ bị bỏ (đăng xuất giữa chừng)
+  let gen = 0;
+  const cancelRetry = (): void => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = undefined;
+  };
+  const sendToken = async (token: string, attempt = 0): Promise<void> => {
+    if (token === sent) return;
+    cancelRetry();
+    const mine = gen;
+    try {
+      const rest = await deps.rest();
+      await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale() });
+      if (mine === gen) sent = token;
+    } catch {
+      if (mine === gen && attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
+    }
+  };
+
+  return {
+    /** Gọi khi người dùng đủ điều kiện chat và đã thấy lời giải thích. Gọi nhiều lần an toàn. */
+    enable(): Promise<PushPermission> {
+      return (enabling ??= (async () => {
+        offToken ??= deps.push.onPushToken((t) => void sendToken(t));
+        const r = await deps.push.registerPush();
+        if (r !== 'granted') {
+          offToken?.();
+          offToken = undefined;
+        }
+        return r;
+      })().finally(() => {
+        enabling = undefined;
+      }));
+    },
+    /** Nghe chạm thông báo ngay từ lúc khởi động (kể cả khi chưa xin quyền: mở app nguội cần nó). */
+    listenOpen(): void {
+      offOpen ??= deps.push.onPushOpen((o) => {
+        const p = pushOpenPath(o);
+        if (p) deps.navigate(p);
+      });
+    },
+    /**
+     * Phản ứng với đổi người dùng của phiên (api-client `onUserChange`):
+     * - đăng nhập / gộp / khôi phục ⇒ nếu quyền ĐÃ cấp, đăng ký lại token cho người mới (không tự xin quyền);
+     * - phiên bị kết thúc từ xa ⇒ hủy token ở FCM (DELETE ở server không làm được vì không còn phiên; Gateway tự
+     *   dọn khi FCM trả UNREGISTERED). Lặp lại sau đăng xuất bình thường là vô hại (đã hủy rồi).
+     */
+    async onUserChange(reason: string): Promise<void> {
+      if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered') {
+        // Người dùng khác trên cùng thiết bị: token FCM giữ nguyên nên phải POST lại để Gateway chuyển chủ sở hữu
+        sent = undefined;
+        gen++; // vô hiệu hóa mọi việc dở dang của phiên trước (gửi token, hủy đăng ký chậm)
+        cancelRetry();
+        if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
+      } else if (reason === 'merged-elsewhere' || reason === 'remote-deleted' || reason === 'signed-out') {
+        await this.disable().catch(() => undefined);
+      }
+    },
+    /** Gate báo "vừa đủ điều kiện chat": nếu quyền ĐÃ cấp thì đăng ký token ngay (không chờ lịch thử lại). Không tự xin quyền. */
+    async onEligible(): Promise<void> {
+      if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
+    },
+    async disable(): Promise<void> {
+      const token = deps.push.getPushToken() ?? sent;
+      const mine = ++gen;
+      cancelRetry();
+      offToken?.();
+      offToken = undefined;
+      sent = undefined;
+      if (token) {
+        try {
+          await (await deps.rest()).unregisterPushToken(token);
+        } catch {
+          /* vẫn hủy ở FCM bên dưới */
+        }
+      }
+      // Trong lúc chờ DELETE, phiên mới có thể đã đăng ký lại: lần hủy cũ không được xóa đăng ký của phiên mới
+      if (mine !== gen) return;
+      await deps.push.unregisterPush();
+    }
+  };
+}

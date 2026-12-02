@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
@@ -49,6 +49,11 @@ export function Gate({ client, title, children }: { client: SocialClient; title:
   const t = useT();
   const me = useMe(client);
   const [minor, setMinor] = useState(false);
+  // Báo Host "đủ điều kiện chat" (Host chỉ hiện lời xin quyền thông báo cho người này). Tên sự kiện trùng pushWiring.ts.
+  const ok = me.state.status === 'ready' && !minor && !me.state.data.ineligible;
+  useEffect(() => {
+    if (ok) window.dispatchEvent(new Event('becutit:chat-eligible'));
+  }, [ok]);
   if (me.state.status !== 'ready') return <StatusScreen title={title} state={me.state} onRetry={me.reload} back="/ho-so" />;
   const d = me.state.data;
   if (minor || d.ineligible === 'minor') return <MinorNotice />;
