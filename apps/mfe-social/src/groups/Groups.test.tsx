@@ -10,7 +10,7 @@ import { ChatScreen } from '../chat/ConversationScreen';
 import { ChatListScreen } from '../chat/ConversationList';
 import { conv, eligibleMe, fakeClient, ids, msg } from '../test/fakeClient';
 import type { Conversation, GroupMember, SocialRest } from '../client/types';
-import { tMsg } from '../i18n';
+import { gMsg } from './i18n';
 
 afterEach(() => {
   cleanup();
@@ -245,7 +245,7 @@ describe('Tin hệ thống vi/en', () => {
   const names = new Map([[ids.u1, 'Minh'], [ids.u2, 'Lan']]);
   const as = (lang: 'vi' | 'en') => {
     learnerStore.getState().setPreferences({ uiLanguage: lang });
-    return tMsg;
+    return gMsg;
   };
   it('dựng đúng chữ theo ngôn ngữ từ system_event', () => {
     const ev = { type: 'member_added', userId: ids.u2, byUserId: ids.u1 } as const;
