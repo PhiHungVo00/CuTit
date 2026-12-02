@@ -141,6 +141,11 @@ export interface AuthSession {
   logout(everywhere?: boolean): Promise<void>;
   identities(): Promise<Array<{ id: string; provider: AuthProvider; display: string }>>;
   onUserChange(cb: (e: UserChange) => void): () => void;
+  /**
+   * Móc chạy TRƯỚC khi đăng xuất / xóa tài khoản (còn phiên để gọi Gateway), vd. xóa token thiết bị của thông báo đẩy.
+   * Lỗi hoặc quá 3 giây ⇒ bỏ qua, KHÔNG chặn đăng xuất. Trả hàm hủy đăng ký.
+   */
+  onBeforeEnd(cb: () => Promise<void>): () => void;
 }
 
 export interface SessionOptions {
@@ -166,6 +171,14 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const now = opts.now ?? Date.now;
   const googleToken = () => opts.getGoogleIdToken ?? defaultGoogle;
   const listeners = new Set<(e: UserChange) => void>();
+  const beforeEnd = new Set<() => Promise<void>>();
+  const runBeforeEnd = async (): Promise<void> => {
+    if (beforeEnd.size === 0) return;
+    const all = Promise.all([...beforeEnd].map((cb) => cb().catch(() => undefined)));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([all, new Promise<void>((r) => (timer = setTimeout(r, 3000)))]);
+    clearTimeout(timer);
+  };
   let access: { token: string; exp: number } | null = null;
   let inflight: Promise<string> | null = null;
   /** Sau signed-out / merged-elsewhere: không gọi mạng, không tạo khách cho tới khi đăng nhập lại */
@@ -392,6 +405,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
         emit({ reason: 'deleted', userId: null });
         return { deleteAt: null };
       }
+      await runBeforeEnd();
       const token = await getToken();
       let res: Response;
       try {
@@ -521,6 +535,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     async logout(everywhere) {
       const st = await load();
       if (st) {
+        await runBeforeEnd();
         let res: Response;
         try {
           res = await fetch(`${baseUrl()}/v1/auth/logout`, {
@@ -546,6 +561,11 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     onUserChange(cb) {
       listeners.add(cb);
       return () => listeners.delete(cb);
+    },
+
+    onBeforeEnd(cb) {
+      beforeEnd.add(cb);
+      return () => beforeEnd.delete(cb);
     }
   };
 }
