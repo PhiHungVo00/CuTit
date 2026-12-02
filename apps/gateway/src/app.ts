@@ -49,6 +49,7 @@ import { pushTokenRoutes } from './routes/pushTokens.js';
 import { createPushProvider, type PushProvider } from './services/push/PushProvider.js';
 import { startPushNotifier, type PushNotifier } from './services/push/notify.js';
 import { chatGroupRoutes } from './routes/chatGroups.js';
+import { chatReportRoutes } from './routes/chatReports.js';
 import type { ChatEligibilityFn } from './services/chat/eligibility.js';
 import { chatEligibility } from './services/social/eligibility.js';
 import { createChatLimiter, type ChatLimiter } from './services/chat/limits.js';
@@ -424,6 +425,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(chatSocialRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility, limiter: opts.chatLimiter ?? createChatLimiter() });
       await v1.register(callRoutes, { ...deps, calls });
       await v1.register(chatGroupRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(chatReportRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(meAgeRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
