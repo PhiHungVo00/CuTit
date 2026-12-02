@@ -58,6 +58,16 @@ import { RealtimeHub, type RealtimeOptions } from './services/realtime/RealtimeH
 import { buildAllowed, createWsVerifier } from './services/realtime/auth.js';
 import { createDbDirectory } from './services/realtime/presence.js';
 import { WS_SERVER_OPTIONS, wsRoutes } from './routes/ws.js';
+import { callRoutes } from './routes/calls.js';
+import { createCalls, type CallsService } from './services/calls/calls.js';
+import { createIceService, type CallBackend } from './services/calls/CallBackend.js';
+import { createMeshBackend } from './services/calls/meshBackend.js';
+import { TurnBudget } from './services/calls/budget.js';
+import { createTurnProvider } from './services/turn/TurnProvider.js';
+import type { FetchLike } from './services/turn/cloudflareTurn.js';
+
+/** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn) */
+const CALL_SWEEP_EVERY_MS = 5_000;
 
 /** Dọn audit_events quá hạn: mỗi ngày một lần, lần đầu sau 1 phút (không mở DB lúc khởi động/test) */
 const AUDIT_PURGE_FIRST_MS = 60_000;
@@ -74,6 +84,8 @@ declare module 'fastify' {
     push?: PushNotifier;
     /** Dự án 4: bộ phát tin WebSocket (đóng kết nối khi thu hồi quyền: `app.realtime.closeUser`; test: `sweep()`) */
     realtime: RealtimeHub;
+    /** Dự án 4 (Task 13): dịch vụ cuộc gọi; test dùng `app.calls.sweep()`, `app.calls.budget` */
+    calls: CallsService;
   }
 }
 
@@ -156,6 +168,8 @@ export interface BuildOptions {
   /** Dự án 4: test chỉnh hub (đồng hồ giả, giới hạn, tắt tự quét) */
   realtime?: Partial<Pick<RealtimeOptions, 'now' | 'limits' | 'sweepMs'>>;
   /** Dự án 4 (Task 10): test tiêm nhà cung cấp push giả (null = tắt) và chỉnh thời gian chờ/thử lại; bỏ trống = theo PUSH_PROVIDER */
+  /** Dự án 4 (Task 13): test tiêm `fetch` giả cho TURN Cloudflare và/hoặc `CallBackend` khác (vd. SFU giả) */
+  calls?: { fetch?: FetchLike; backend?: CallBackend };
   push?: { provider?: PushProvider | null; delayMs?: number; retryDelaysMs?: readonly number[]; largeGroupMembers?: number };
 }
 
@@ -259,6 +273,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     clearTimeout(accountTimer);
     clearInterval(accountTimer);
     accountTimer = undefined;
+    if (callTimer) clearInterval(callTimer);
     await adminAlerts?.flush();
     stopFeedbackPurge();
     await pushNotifier?.stop();
@@ -302,6 +317,27 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     });
     app.decorate('push', pushNotifier);
   }
+  // Dự án 4 (Task 13): cuộc gọi. Mọi thứ về mesh/sfu nằm sau CallBackend; TURN qua TurnProvider (none|static|cloudflare); ngân sách TURN ngừng cấp ở 100%.
+  const callBudget = new TurnBudget(db, config.TURN_MONTHLY_BUDGET_GB, clock, app.log);
+  const iceService = createIceService({ config, turn: createTurnProvider(config, { fetch: opts.calls?.fetch, now: clock }), budget: callBudget, log: app.log });
+  const calls = createCalls({
+    db,
+    bus: deps.bus,
+    eligibility: opts.chatEligibility ?? chatEligibility,
+    backend: opts.calls?.backend ?? createMeshBackend(iceService, config.CALL_MAX_PARTICIPANTS),
+    ice: iceService,
+    budget: callBudget,
+    now: clock,
+    maxParticipants: config.CALL_MAX_PARTICIPANTS,
+    log: app.log
+  });
+  app.decorate('calls', calls);
+  hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
+  // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()` với đồng hồ giả)
+  const callTimer =
+    config.CHAT_ENABLED && config.NODE_ENV !== 'test'
+      ? setInterval(() => void calls.sweep().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
+      : undefined;
   deps.identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
 
@@ -386,6 +422,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(authMeRoutes, deps);
       await v1.register(feedbackRoutes, deps);
       await v1.register(chatSocialRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility, limiter: opts.chatLimiter ?? createChatLimiter() });
+      await v1.register(callRoutes, { ...deps, calls });
       await v1.register(chatGroupRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(meAgeRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
