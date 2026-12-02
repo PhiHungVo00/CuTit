@@ -53,7 +53,7 @@ export interface CallsService {
   decline(userId: string, callId: string): Promise<void>;
   leave(userId: string, callId: string): Promise<void>;
   stats(userId: string, callId: string, relaySeconds: number): Promise<void>;
-  iceServers(userId: string): ReturnType<IceService['iceFor']>;
+  iceServers(userId: string, callId: string): ReturnType<IceService['iceFor']>;
   handleFrame(userId: string, frame: WsClientFrame): Promise<void>;
   /** Việc theo thời gian: 45 giây không ai nhấc → `no_answer`; mở quá 6 giờ → `timeout`. Test gọi tay với đồng hồ giả. */
   sweep(): Promise<void>;
@@ -257,7 +257,13 @@ export function createCalls(deps: CallsDeps): CallsService {
     await assertEligible(d, eligibility, userId);
     const c0 = await load(d, callId);
     if (!c0 || c0.endedAt) throw notFound();
-    await getMembership(d, userId, c0.conversationId);
+    const { conv } = await getMembership(d, userId, c0.conversationId);
+    // 1-1: còn là bạn, không chặn nhau, người kia còn đủ điều kiện (có thể đã chặn/hủy kết bạn trong lúc chuông). Gọi NGOÀI giao dịch.
+    if (conv.kind === 'dm') {
+      const peer = (await activeMembers(d, conv.id)).map((m) => m.userId).find((m) => m !== userId);
+      if (!peer) throw unavailable();
+      await assertDmReachable(d, userId, peer, eligibility);
+    }
     const at = now();
     const call = await d.transaction(async (tx) => {
       await lockUser(tx, userId);
@@ -266,6 +272,16 @@ export function createCalls(deps: CallsDeps): CallsService {
       if (await activeCallOf(tx, userId, callId)) throw busy();
       const ps = await parts(tx, callId);
       const mine = ps.find((p) => p.userId === userId);
+      // chặn hai chiều với BẤT KỲ ai đang ở trong cuộc gọi (nhóm): không nối media với người đã chặn/bị chặn
+      const inside = ps.filter((p) => p.joinedAt && !p.leftAt && p.userId !== userId).map((p) => p.userId);
+      if (inside.length) {
+        const bl = await tx
+          .select({ a: userBlocks.blockerId, b: userBlocks.blockedId })
+          .from(userBlocks)
+          .where(or(and(eq(userBlocks.blockerId, userId), inArray(userBlocks.blockedId, inside)), and(eq(userBlocks.blockedId, userId), inArray(userBlocks.blockerId, inside))));
+        if (bl.some((r) => r.a === userId)) throw new GatewayError(403, ChatErrorCode.blocked, 'Bạn đã chặn một người đang trong cuộc gọi');
+        if (bl.length) throw unavailable();
+      }
       const already = Boolean(mine?.joinedAt && !mine.leftAt);
       if (!already) {
         if (ps.filter((p) => p.joinedAt && !p.leftAt).length >= maxParticipants) {
@@ -321,9 +337,14 @@ export function createCalls(deps: CallsDeps): CallsService {
     if (next !== mine.relaySeconds) await d.update(cp).set({ relaySeconds: next }).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
   }
 
-  async function iceServers(userId: string) {
+  /** Chỉ cấp cho người ĐANG Ở TRONG cuộc gọi đó (đã vào, chưa rời, cuộc gọi chưa kết thúc): không cấp relay "chui" ngoài ngân sách. */
+  async function iceServers(userId: string, callId: string) {
     const d = await db.get();
     await assertEligible(d, eligibility, userId);
+    const c = await load(d, callId);
+    if (!c || c.endedAt) throw notFound();
+    const [mine] = await d.select().from(cp).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
+    if (!mine || !mine.joinedAt || mine.leftAt) throw notMember();
     const t = now().getTime();
     const hits = (iceHits.get(userId) ?? []).filter((x) => x > t - HOUR);
     if (hits.length >= CALL_LIMITS.iceRequestsPerHour) {

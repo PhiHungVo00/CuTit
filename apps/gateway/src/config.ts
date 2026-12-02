@@ -238,12 +238,14 @@ const EnvSchema = z
     TURN_STATIC_USER: z.string().max(300).optional(),
     TURN_STATIC_CREDENTIAL: z.string().max(300).optional(),
     /** Ngân sách TURN mỗi tháng (GB): 70% cảnh báo, 100% ngừng cấp TURN (chỉ còn STUN) */
-    TURN_MONTHLY_BUDGET_GB: z.coerce.number().positive().default(800),
+    TURN_MONTHLY_BUDGET_GB: z.coerce.number().positive().optional(),
     /** Trần số người trong một cuộc gọi (mesh: 6) */
-    CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(100).default(6)
+    CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(6).default(6)
   })
   .transform((env) => ({
     ...env,
+    // Ngân sách TURN mặc định theo nhà cung cấp: hf chỉ ~10 GB/tháng (mặc định 8), còn lại theo gói Cloudflare ~1.000 GB (mặc định 800)
+    TURN_MONTHLY_BUDGET_GB: env.TURN_MONTHLY_BUDGET_GB ?? (env.TURN_PROVIDER === 'hf' ? 8 : 800),
     // Mặc định BẬT ở mọi môi trường (người học nhận tài khoản khách qua POST /v1/auth/guest).
     // AUTH_REQUIRED=false chỉ dành cho test cô lập / thử nhanh: principal ẩn danh `anon:<ip>`.
     AUTH_REQUIRED: env.AUTH_REQUIRED ?? true,
@@ -327,6 +329,9 @@ const EnvSchema = z
     }
     if (env.TURN_PROVIDER === 'cloudflare' && (!env.CF_TURN_KEY_ID || !env.CF_TURN_API_TOKEN)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CF_TURN_KEY_ID'], message: 'TURN_PROVIDER=cloudflare cần CF_TURN_KEY_ID và CF_TURN_API_TOKEN' });
+    }
+    if (env.TURN_PROVIDER === 'hf' && env.TURN_MONTHLY_BUDGET_GB !== undefined && env.TURN_MONTHLY_BUDGET_GB > 10) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TURN_MONTHLY_BUDGET_GB'], message: 'TURN_PROVIDER=hf chỉ có ~10 GB/tháng: TURN_MONTHLY_BUDGET_GB phải ≤ 10 (mặc định 8)' });
     }
     if (env.TURN_PROVIDER === 'hf' && !env.HF_TOKEN) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['HF_TOKEN'], message: 'TURN_PROVIDER=hf cần HF_TOKEN' });

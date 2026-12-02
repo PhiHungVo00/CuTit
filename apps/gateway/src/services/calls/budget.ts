@@ -10,6 +10,7 @@ import { schema, type DbProvider } from '../../db/client.js';
 export const RELAY_MB_PER_SEC = { voice: 0.0125, video: 0.125 } as const;
 const MB_PER_GB = 1000;
 const WARN_PCT = 70;
+const CACHE_MS = 60_000;
 
 export interface BudgetWarning {
   pct: number;
@@ -19,6 +20,7 @@ export interface BudgetWarning {
 export class TurnBudget {
   readonly warnings: BudgetWarning[] = [];
   private readonly warned = new Set<string>();
+  private cached: { at: number; month: string; pct: number } | null = null;
 
   constructor(
     private readonly db: DbProvider,
@@ -32,8 +34,17 @@ export class TurnBudget {
     return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
   }
 
-  /** Phần trăm ngân sách tháng đã dùng (có thể > 100) */
+  /** Phần trăm ngân sách tháng đã dùng (có thể > 100). Nhớ kết quả 60 giây: câu truy vấn cộng cả tháng, không chạy ở mọi lần cấp ICE. */
   async usedPct(): Promise<number> {
+    const at = this.now().getTime();
+    const month = this.monthStart().toISOString();
+    if (this.cached && this.cached.month === month && at - this.cached.at >= 0 && at - this.cached.at < CACHE_MS) return this.cached.pct;
+    const pct = await this.computePct();
+    this.cached = { at, month, pct };
+    return pct;
+  }
+
+  private async computePct(): Promise<number> {
     const d = await this.db.get();
     const { callParticipants: p, calls: c } = schema;
     const [r] = await d

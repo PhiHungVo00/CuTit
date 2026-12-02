@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { CallStartResponseSchema } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
-import { act, callApp, dm, framesOf, group, person, rowsOf, startCall, sysMsgs } from './call-helpers.mjs';
+import { act, callApp, dm, framesOf, group, iceReq, inCall, person, rowsOf, startCall, sysMsgs } from './call-helpers.mjs';
 
 /** Dự án 4 Task 13 — cuộc gọi: mời, từ chối, nhỡ 45 giây, bận, đầy, quyền, giới hạn tốc độ, kết thúc */
 let t;
@@ -200,11 +200,12 @@ test('Giới hạn: 11 cuộc/giờ/người → chat_rate (429); sang giờ sau
 
 test('GET /v1/calls/ice: 31 lần/giờ/người → 429', async () => {
   const a = await person(t, 'a10');
+  const { callId } = await inCall(t, a, 'a10p');
   for (let i = 0; i < 30; i++) {
-    const r = await t.app.inject({ method: 'GET', url: '/v1/calls/ice', headers: a.headers });
+    const r = await iceReq(t, a, callId);
     assert.equal(r.statusCode, 200, r.body);
   }
-  const r = await t.app.inject({ method: 'GET', url: '/v1/calls/ice', headers: a.headers });
+  const r = await iceReq(t, a, callId);
   assert.equal(r.statusCode, 429);
 });
 
@@ -244,9 +245,81 @@ test('Cờ CHAT_ENABLED=false → /v1/calls trả 404', async () => {
   const off = await callApp({ CHAT_ENABLED: 'false' });
   try {
     const a = await person(off, 'off1');
-    const r = await off.app.inject({ method: 'GET', url: '/v1/calls/ice', headers: a.headers });
+    const r = await iceReq(off, a, '00000000-0000-4000-8000-000000000000');
     assert.equal(r.statusCode, 404);
+    assert.equal(r.json().error, 'chat_disabled');
   } finally {
     await off.close();
   }
+});
+
+test('ICE/TURN chỉ cấp cho người ĐANG Ở TRONG cuộc gọi: người ngoài, người mới được mời, người đã rời, cuộc gọi đã kết thúc đều bị từ chối; phản hồi no-store', async () => {
+  const a = await person(t, 'ice-a');
+  const { callId, peer } = await inCall(t, a, 'ice-b');
+  const out = await person(t, 'ice-out');
+  const ok = await iceReq(t, a, callId);
+  assert.equal(ok.statusCode, 200, ok.body);
+  assert.match(String(ok.headers['cache-control']), /no-store/);
+  const started = await startCall(t, out, await dm(t, out, await person(t, 'ice-o2')));
+  assert.match(String(started.headers['cache-control']), /no-store/, 'start cũng có credential');
+  const r1 = await iceReq(t, out, callId);
+  assert.equal(r1.statusCode, 403);
+  assert.equal(r1.json().error, 'not_a_member');
+  assert.equal((await iceReq(t, peer, callId)).statusCode, 403, 'mới được mời, chưa vào');
+  assert.equal((await act(t, peer, callId, 'join')).statusCode, 200);
+  assert.equal((await iceReq(t, peer, callId)).statusCode, 200);
+  await act(t, peer, callId, 'leave');
+  assert.equal((await iceReq(t, peer, callId)).statusCode, 403, 'đã rời');
+  await act(t, a, callId, 'leave');
+  const ended = await iceReq(t, a, callId);
+  assert.equal(ended.statusCode, 404);
+  assert.equal(ended.json().error, 'call_not_found');
+  assert.equal((await iceReq(t, a, '00000000-0000-4000-8000-000000000000')).statusCode, 404);
+  assert.equal((await t.app.inject({ method: 'GET', url: '/v1/calls/ice', headers: a.headers })).statusCode, 404, 'đường cũ không còn');
+  await act(t, out, started.json().callId, 'leave');
+});
+
+test('Vào cuộc gọi nhóm: chặn hai chiều với bất kỳ ai đang trong cuộc → từ chối, không chuyển tín hiệu', async () => {
+  const { owner, ms, cid } = await group(t, 'gb', 3);
+  const db = await t.dbp.get();
+  await db.insert(schema.userBlocks).values({ blockerId: ms[0].userId, blockedId: owner.userId }); // ms0 đã chặn chủ nhóm
+  await db.insert(schema.userBlocks).values({ blockerId: owner.userId, blockedId: ms[2].userId }); // chủ nhóm đã chặn ms2
+  const { callId } = (await startCall(t, owner, cid)).json();
+  const j0 = await act(t, ms[0], callId, 'join');
+  assert.equal(j0.statusCode, 403);
+  assert.equal(j0.json().error, 'blocked');
+  const j2 = await act(t, ms[2], callId, 'join');
+  assert.equal(j2.statusCode, 404);
+  assert.equal(j2.json().error, 'peer_unavailable');
+  await t.app.calls.handleFrame(owner.userId, { t: 'call.signal', callId, to: ms[0].userId, data: { sdp: 'x' } });
+  assert.equal(framesOf(t, ms[0], 'call.signal').length, 0);
+  assert.equal((await act(t, ms[1], callId, 'join')).statusCode, 200, 'người không liên quan vẫn vào được');
+  // chặn giữa hai người KHÔNG ở trong cuộc gọi không ngăn ai (ms1 ↔ ms0 không liên quan tới ms1 trong cuộc)
+  await act(t, ms[1], callId, 'leave');
+  await act(t, owner, callId, 'leave');
+});
+
+test('Vào cuộc gọi 1-1: chặn (cả hai chiều) hoặc hủy kết bạn trong lúc chuông → từ chối', async () => {
+  const db = await t.dbp.get();
+  const mk = async (n) => {
+    const a = await person(t, `jb-a${n}`);
+    const b = await person(t, `jb-b${n}`);
+    const cid = await dm(t, a, b);
+    return { a, b, callId: (await startCall(t, a, cid)).json().callId };
+  };
+  const one = await mk(1);
+  await db.insert(schema.userBlocks).values({ blockerId: one.b.userId, blockedId: one.a.userId });
+  const r1 = await act(t, one.b, one.callId, 'join');
+  assert.equal(r1.statusCode, 403);
+  assert.equal(r1.json().error, 'blocked');
+  const two = await mk(2);
+  await db.insert(schema.userBlocks).values({ blockerId: two.a.userId, blockedId: two.b.userId });
+  const r2 = await act(t, two.b, two.callId, 'join');
+  assert.equal(r2.statusCode, 404);
+  assert.equal(r2.json().error, 'peer_unavailable');
+  const three = await mk(3);
+  await db.delete(schema.friendships);
+  const r3 = await act(t, three.b, three.callId, 'join');
+  assert.equal(r3.statusCode, 404);
+  assert.equal(r3.json().error, 'peer_unavailable');
 });

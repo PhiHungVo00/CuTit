@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { Writable } from 'node:stream';
 import { CallJoinInfoSchema, IceServersResponseSchema } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
-import { act, callApp, dm, person, startCall } from './call-helpers.mjs';
+import { act, callApp, dm, iceReq, inCall, person, startCall } from './call-helpers.mjs';
 
 /** Dự án 4 Task 13 — TurnProvider (none/static/cloudflare), ngân sách TURN, CallBackend thay được */
 const SECRET = 'cf-secret-token-ZZZ-9f8e7d';
 const KEY_ID = 'cf-key-id-123';
-const ice = (t, u) => t.app.inject({ method: 'GET', url: '/v1/calls/ice', headers: u.headers });
 const hasTurn = (servers) => servers.some((s) => [].concat(s.urls).some((x) => /^turns?:/.test(x)));
 
 function logSink() {
@@ -21,7 +20,8 @@ test('none: chỉ STUN, relayAvailable=false', async () => {
   const t = await callApp({ TURN_PROVIDER: 'none' });
   try {
     const a = await person(t, 'n1');
-    const r = await ice(t, a);
+    const { callId } = await inCall(t, a, 'n1p');
+    const r = await iceReq(t, a, callId);
     assert.equal(r.statusCode, 200);
     const body = IceServersResponseSchema.parse(r.json());
     assert.equal(body.relayAvailable, false);
@@ -37,7 +37,8 @@ test('static: trả cấu hình thử (turn:/turns:, tài khoản thử) cộng 
   const t = await callApp({ TURN_PROVIDER: 'static', TURN_STATIC_URLS: 'turn:127.0.0.1:3478?transport=udp,turns:127.0.0.1:443', TURN_STATIC_USER: 'u', TURN_STATIC_CREDENTIAL: 'p' });
   try {
     const a = await person(t, 's1');
-    const body = IceServersResponseSchema.parse((await ice(t, a)).json());
+    const { callId } = await inCall(t, a, 's1p');
+    const body = IceServersResponseSchema.parse((await iceReq(t, a, callId)).json());
     assert.equal(body.relayAvailable, true);
     const turn = body.iceServers.find((s) => [].concat(s.urls).some((x) => x.startsWith('turn')));
     assert.deepEqual([].concat(turn.urls), ['turn:127.0.0.1:3478?transport=udp', 'turns:127.0.0.1:443']);
@@ -64,7 +65,9 @@ test('cloudflare (fetch giả): gọi API phía server bằng khóa, TTL 1 giờ
   const t = await callApp({ TURN_PROVIDER: 'cloudflare', CF_TURN_KEY_ID: KEY_ID, CF_TURN_API_TOKEN: SECRET }, { logger: sink.opts, calls: { fetch: fakeFetch } });
   try {
     const a = await person(t, 'c1');
-    const r = await ice(t, a);
+    const { callId } = await inCall(t, a, 'c1p');
+    calls.length = 0; // bỏ lần gọi lúc start (join info) để đếm riêng lần /ice
+    const r = await iceReq(t, a, callId);
     assert.equal(r.statusCode, 200, r.body);
     const body = IceServersResponseSchema.parse(r.json());
     assert.equal(body.ttlSec, 3600);
@@ -78,7 +81,8 @@ test('cloudflare (fetch giả): gọi API phía server bằng khóa, TTL 1 giờ
     // lỗi: ném kèm khóa trong thông điệp → bắt, lùi về STUN-only, không lộ khóa ở phản hồi/log
     mode = 'fail';
     const b = await person(t, 'c2');
-    const r2 = await ice(t, b);
+    const { callId: callB } = await inCall(t, b, 'c2p');
+    const r2 = await iceReq(t, b, callB);
     assert.equal(r2.statusCode, 200);
     const body2 = IceServersResponseSchema.parse(r2.json());
     assert.equal(body2.relayAvailable, false);
@@ -110,13 +114,18 @@ test('Ngân sách: 70% cảnh báo, 100% ngừng cấp TURN (relayAvailable=fals
     const { callId } = (await startCall(t, a, cid, 'video')).json();
     assert.equal(t.app.calls.budget.warnings.length, 0);
     const db = await t.dbp.get();
-    await db.update(schema.callParticipants).set({ relaySeconds: 60 }); // 7,5 MB = 75%
-    const r1 = IceServersResponseSchema.parse((await ice(t, b)).json());
+    assert.equal((await act(t, b, callId, 'join')).statusCode, 200);
+    const { and, eq } = await import('drizzle-orm');
+    const onlyA = (n) => db.update(schema.callParticipants).set({ relaySeconds: n }).where(and(eq(schema.callParticipants.callId, callId), eq(schema.callParticipants.userId, a.userId)));
+    await onlyA(60); // 7,5 MB = 75% (kết quả ngân sách được nhớ 60 giây)
+    t.advance(61_000);
+    const r1 = IceServersResponseSchema.parse((await iceReq(t, b, callId)).json());
     assert.equal(r1.relayAvailable, true, 'còn dưới 100%');
     assert.ok(t.app.calls.budget.warnings.some((w) => w.pct >= 70 && w.pct < 100), 'đã cảnh báo ở 70%');
     const before = fetches;
-    await db.update(schema.callParticipants).set({ relaySeconds: 100 }); // 12,5 MB ≥ 100%
-    const r2 = IceServersResponseSchema.parse((await ice(t, b)).json());
+    await onlyA(100); // 12,5 MB ≥ 100%
+    t.advance(61_000);
+    const r2 = IceServersResponseSchema.parse((await iceReq(t, b, callId)).json());
     assert.equal(r2.relayAvailable, false);
     assert.equal(hasTurn(r2.iceServers), false);
     assert.ok(r2.iceServers.length >= 1, 'vẫn có STUN');
@@ -127,7 +136,7 @@ test('Ngân sách: 70% cảnh báo, 100% ngừng cấp TURN (relayAvailable=fals
     assert.equal(hasTurn(j.json().join.iceServers), false);
     // sang tháng mới: tính lại từ 0
     t.advance(32 * 86_400_000);
-    const r3 = IceServersResponseSchema.parse((await ice(t, b)).json());
+    const r3 = IceServersResponseSchema.parse((await iceReq(t, b, callId)).json());
     assert.equal(r3.relayAvailable, true);
   } finally {
     await t.close();
@@ -142,11 +151,12 @@ test('Hạn 3 giờ relay/ngày/người: người vượt chỉ còn STUN, ngư
     const c = await person(t, 'd3');
     const cid = await dm(t, a, b);
     const { callId } = (await startCall(t, a, cid)).json();
+    const { callId: callC } = await inCall(t, c, 'd3p');
     const db = await t.dbp.get();
     const { and, eq } = await import('drizzle-orm');
     await db.update(schema.callParticipants).set({ relaySeconds: 3 * 3600 }).where(and(eq(schema.callParticipants.callId, callId), eq(schema.callParticipants.userId, a.userId)));
-    assert.equal(IceServersResponseSchema.parse((await ice(t, a)).json()).relayAvailable, false);
-    assert.equal(IceServersResponseSchema.parse((await ice(t, c)).json()).relayAvailable, true);
+    assert.equal(IceServersResponseSchema.parse((await iceReq(t, a, callId)).json()).relayAvailable, false);
+    assert.equal(IceServersResponseSchema.parse((await iceReq(t, c, callC)).json()).relayAvailable, true);
   } finally {
     await t.close();
   }

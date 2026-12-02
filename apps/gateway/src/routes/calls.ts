@@ -27,13 +27,23 @@ export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { co
     requireUserId(req);
   });
 
+  // phản hồi có thể chứa credential TURN: không bao giờ cho lưu đệm
+  server.addHook('onSend', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+  });
+
   server.post('/calls', perRoute, async (req, reply) => {
     const body = parseOr400(CallStartSchema, req.body, reply);
     if (!body) return reply;
     return respond(CallStartResponseSchema, await calls.start(requireUserId(req), body));
   });
 
-  server.get('/calls/ice', perRoute, async (req) => respond(IceServersResponseSchema, await calls.iceServers(requireUserId(req))));
+  // credential TURN: chỉ khi đang ở trong cuộc gọi `:id` (không có đường chung cho mọi tài khoản)
+  server.get('/calls/:id/ice', perRoute, async (req, reply) => {
+    const p = parseOr400(CallIdParamsSchema, req.params, reply);
+    if (!p) return reply;
+    return respond(IceServersResponseSchema, await calls.iceServers(requireUserId(req), p.id));
+  });
 
   server.post('/calls/:id/join', perRoute, async (req, reply) => {
     const p = parseOr400(CallIdParamsSchema, req.params, reply);
