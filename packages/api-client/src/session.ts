@@ -181,6 +181,8 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   };
   let access: { token: string; exp: number } | null = null;
   let inflight: Promise<string> | null = null;
+  /** Tăng khi đăng xuất: kết quả refresh/recover đến muộn của phiên cũ không được ghi lại */
+  let epoch = 0;
   /** Sau signed-out / merged-elsewhere: không gọi mạng, không tạo khách cho tới khi đăng nhập lại */
   let blocked: { code: string; message: string } | null = null;
 
@@ -279,7 +281,9 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     if (blocked) throw blockedError();
     const stored = await load();
     if (!stored) return createGuest();
+    const e = epoch;
     const r = await post('/v1/auth/refresh', { refreshToken: stored.refreshToken }, AuthTokensSchema);
+    if (e !== epoch) throw new GatewayRequestError('unauthorized', 'Phiên đã kết thúc', 401, 'signed_out');
     if (r.data) {
       await save({ ...stored, refreshToken: r.data.refreshToken });
       return adopt(r.data);
@@ -292,6 +296,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     // Refresh token hỏng (vd. mất phản hồi lúc xoay vòng): cứu bằng mã khôi phục đã lưu
     if (stored.recoveryCode) {
       const rec = await post('/v1/auth/recover', { recoveryCode: stored.recoveryCode }, AuthTokensSchema);
+      if (e !== epoch) throw new GatewayRequestError('unauthorized', 'Phiên đã kết thúc', 401, 'signed_out');
       if (rec.data) {
         await save({ ...stored, userId: rec.data.userId, refreshToken: rec.data.refreshToken });
         return adopt(rec.data);
@@ -556,6 +561,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
         }
         if (!res.ok) failCoded({ status: res.status }, '/v1/auth/logout');
       }
+      epoch++;
       access = null;
       blocked = null;
       await storage().remove(AUTH_STORAGE_KEY);

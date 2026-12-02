@@ -461,3 +461,21 @@ test('refresh treo trong lúc đăng xuất ⇒ logout KHÔNG chờ vô hạn: q
   assert.ok(calls.some((c) => c.path === '/v1/auth/logout'));
   assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
 });
+
+test('refresh trả lời MUỘN sau khi logout đã xong ⇒ không ghi lại phiên / access token của người vừa đăng xuất (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({
+    '/v1/auth/refresh': async () => {
+      await new Promise((r) => setTimeout(r, 3500)); // sau trần 3 giây của móc trước đăng xuất
+      return json(tokens(1));
+    },
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined));
+  await s.logout();
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+  await new Promise((r) => setTimeout(r, 1000)); // refresh đến muộn
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined, 'không được ghi lại phiên');
+  assert.equal(await s.info(), null);
+});
