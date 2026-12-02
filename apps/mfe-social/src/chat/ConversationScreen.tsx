@@ -111,7 +111,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         ) : (
           <ul aria-label={t('chat.msgCount')} className="m-0 flex list-none flex-col gap-2 p-0">
             {c.messages.map((m) => (
-              <MessageBubble key={m.id} m={m} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
+              <MessageBubble key={m.id} m={m} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
             ))}
             {c.pending.map((p) => (
               <PendingBubble key={p.localId} p={p} onResend={c.resend} onDiscard={c.discard} />
@@ -126,7 +126,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           </button>
         </div>
       )}
-      <Composer onSend={c.send} />
+      <Composer onSend={c.send} onSendMedia={c.sendMedia} />
     </div>
   );
 }
