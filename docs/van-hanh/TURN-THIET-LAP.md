@@ -78,7 +78,7 @@ TURN_MONTHLY_BUDGET_GB=800
 
 Sau đó khởi động lại Gateway.
 
-**Chỉ Gateway giữ khóa.** App (điện thoại, trình duyệt) **không bao giờ** nhận khóa. App chỉ nhận "thẻ tạm" 1 giờ qua đường `GET /v1/calls/ice`.
+**Chỉ Gateway giữ khóa.** App (điện thoại, trình duyệt) **không bao giờ** nhận khóa. App chỉ nhận "thẻ tạm" 1 giờ qua đường `GET /v1/calls/:id/ice` (chỉ khi người đó đang ở trong cuộc gọi `:id`; phản hồi không được lưu đệm). Lời mời/vào cuộc gọi cũng trả sẵn máy chủ ICE.
 
 ---
 
@@ -163,6 +163,8 @@ Mỗi tuần, một lần, làm đúng ba bước:
 | Gateway đọc đúng các biến trên | **Chưa kiểm**; kiểm khi làm Task thiết lập TURN |
 
 ---
+
+**Giới hạn đã biết của hạn mức theo người:** `relay_seconds` do app tự báo (`POST /v1/calls/:id/stats`, Gateway chỉ kẹp theo thời gian thực đã ở trong cuộc gọi). Với credential dùng chung (`hf`, `static`), hạn 3 giờ/người/ngày chỉ có tác dụng với app trung thực; người cố tình có thể dùng relay mà không báo. Vì vậy ngân sách tháng (70% / 100%) là lớp chặn cuối, và cần đối chiếu hằng tuần với số liệu của nhà cung cấp (mục 6). Ngân sách mặc định: `hf` = 8 GB (từ chối cấu hình > 10), các nhánh khác = 800 GB.
 
 ## 9. Việc tuyệt đối không làm
 
