@@ -1,7 +1,7 @@
-import { getPushToken, onPushOpen, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
+import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
-import { mountPushPrompt } from '../screens/PushPrompt';
-import { createPushSync, deepLinkPath } from './pushSync';
+import { mountPushPrompt, showPushBanner } from '../screens/PushPrompt';
+import { bannerTarget, createPushSync, deepLinkPath } from './pushSync';
 
 /**
  * Nối thật (chunk LƯỜI, chỉ app native nạp — App.tsx): cầu nối push ↔ Gateway ↔ điều hướng ↔ phiên tài khoản.
@@ -70,6 +70,11 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   started = true;
   navigateFn = navigate;
   sync.listenOpen();
+  // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
+  onPushReceived((n) => {
+    const to = bannerTarget(n, window.location.pathname);
+    if (to && (n.title || n.body)) showPushBanner(n.title ?? '', n.body ?? '', () => navigate(to));
+  });
   mountPromptOnChatList();
 
   const { App } = await import('@capacitor/app');

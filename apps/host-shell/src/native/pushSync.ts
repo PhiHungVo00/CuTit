@@ -40,6 +40,12 @@ export function pushOpenPath(o: PushOpen): string | null {
   }
 }
 
+/** Biểu ngữ trong app (thông báo đến lúc nền trước): đích khi bấm; đang xem đúng màn đó ⇒ null (không hiện). */
+export function bannerTarget(o: PushOpen, currentPath: string): string | null {
+  const p = pushOpenPath(o);
+  return p && p !== currentPath.replace(/\/+$/, '') ? p : null;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Mã mời Gateway trả dạng ABCD-EFGH (có gạch nối); InviteScreen chuẩn hóa lại
 const INVITE = /^[A-Za-z0-9][A-Za-z0-9-]{2,38}[A-Za-z0-9]$/;
@@ -123,6 +129,9 @@ export function createPushSync(deps: PushSyncDeps) {
      */
     async onUserChange(reason: string): Promise<void> {
       if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered') {
+        // Người dùng khác trên cùng thiết bị: token FCM giữ nguyên nên phải POST lại để Gateway chuyển chủ sở hữu
+        sent = undefined;
+        cancelRetry();
         if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
       } else if (reason === 'merged-elsewhere' || reason === 'remote-deleted' || reason === 'signed-out') {
         await this.disable().catch(() => undefined);

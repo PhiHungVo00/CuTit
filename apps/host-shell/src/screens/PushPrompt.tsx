@@ -34,7 +34,7 @@ const { useT } = defineMessages(
 );
 
 // Kiểu nội tuyến (không thêm tệp CSS: ngân sách CSS toàn app đã sát trần); dùng token của Shell
-const box = { margin: '0 16px', boxShadow: '0 4px 16px rgba(0,0,0,.18)', padding: '14px 16px', borderRadius: 14, background: 'var(--shell-surface)', border: '1px solid var(--shell-border)', color: 'var(--shell-text)' } as const;
+const box_ = { margin: '0 16px', boxShadow: '0 4px 16px rgba(0,0,0,.18)', padding: '14px 16px', borderRadius: 14, background: 'var(--shell-surface)', border: '1px solid var(--shell-border)', color: 'var(--shell-text)' } as const;
 const btn = { minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid currentColor', background: 'transparent', color: 'inherit', fontWeight: 700, cursor: 'pointer' } as const;
 const btnPrimary = { ...btn, background: 'var(--shell-accent)', borderColor: 'transparent', color: 'var(--shell-accent-ink)' } as const;
 
@@ -95,7 +95,7 @@ export default function PushPrompt() {
   };
 
   return (
-    <section style={box} role="region" aria-label={t(state === 'ask' ? 'title' : 'deniedTitle')}>
+    <section style={box_} role="region" aria-label={t(state === 'ask' ? 'title' : 'deniedTitle')}>
       <strong>{t(state === 'ask' ? 'title' : 'deniedTitle')}</strong>
       <p style={{ margin: '6px 0 12px', fontSize: 15 }}>{t(state === 'ask' ? 'body' : 'deniedBody')}</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -129,4 +129,40 @@ export function mountPushPrompt(): () => void {
     root.unmount();
     box.remove();
   };
+}
+
+/**
+ * Biểu ngữ trong app khi thông báo đến lúc app ở NỀN TRƯỚC (Android không tự hiện). Chữ do Gateway dựng (đã theo
+ * `show_push_preview`); bấm vào ⇒ mở đích; tự tắt sau 6 giây. Một biểu ngữ một lúc.
+ */
+let bannerOff: (() => void) | undefined;
+export function showPushBanner(title: string, body: string, go: () => void): void {
+  bannerOff?.();
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;right:0;z-index:60;top:calc(var(--safe-top,0px) + 8px);padding:0 12px';
+  document.body.appendChild(box);
+  const root = createRoot(box);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = () => {
+    if (timer) clearTimeout(timer);
+    root.unmount();
+    box.remove();
+    if (bannerOff === off) bannerOff = undefined;
+  };
+  bannerOff = off;
+  timer = setTimeout(off, 6000);
+  root.render(
+    <button
+      type="button"
+      role="status"
+      style={{ ...box_, width: '100%', textAlign: 'left', cursor: 'pointer', margin: 0 }}
+      onClick={() => {
+        off();
+        go();
+      }}
+    >
+      <strong style={{ display: 'block' }}>{title}</strong>
+      <span style={{ fontSize: 15 }}>{body}</span>
+    </button>
+  );
 }
