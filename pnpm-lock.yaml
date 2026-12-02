@@ -829,6 +829,9 @@ importers:
       '@vietlearning/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@vietlearning/native':
+        specifier: workspace:*
+        version: link:../../packages/native
       '@vietlearning/state':
         specifier: workspace:*
         version: link:../../packages/state
@@ -854,6 +857,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^4.3.4
         version: 4.7.0(supports-color@7.2.0)(vite@5.4.21(@types/node@20.19.43)(lightningcss@1.33.0)(terser@5.51.2))
+      axe-core:
+        specifier: ^4.11.0
+        version: 4.14.0
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1(supports-color@7.2.0)
