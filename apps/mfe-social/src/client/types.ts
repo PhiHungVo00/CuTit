@@ -1,5 +1,8 @@
 import type {
   AgeDeclareResponse,
+  CallJoinInfo,
+  CallParticipant,
+  CallStart,
   Conversation,
   FriendRequest,
   Message,
@@ -7,6 +10,7 @@ import type {
   ReportCreate,
   SendMessageRequest,
   SocialSettings,
+  WsClientFrame,
   WsServerFrame
 } from '@vietlearning/contracts/api';
 
@@ -72,7 +76,16 @@ export interface SocialRest {
   setGroupRole(cid: string, userId: string, role: 'admin' | 'member'): Promise<void>;
   listGroupReaders(cid: string, seq: number, cursor?: string): Promise<{ count: number; readers: { id: string; displayName: string }[]; nextCursor: string | null }>;
   muteConversation(cid: string, mutedUntil: string | null): Promise<void>;
+  // ----- cuộc gọi (Task 15; Gateway: Task 13). Báo hiệu SDP/ICE đi qua `realtime.send`, không qua REST. -----
+  startCall(input: CallStart): Promise<{ callId: string; join: CallJoinInfo }>;
+  joinCall(callId: string): Promise<{ join: CallJoinInfo; participants: CallParticipant[] }>;
+  /** Máy chủ ICE ngắn hạn (TTL ~1 giờ). `relayAvailable=false`: hết ngân sách TURN, vẫn thử P2P */
+  getIceServers(callId: string): Promise<{ iceServers: IceServer[]; relayAvailable: boolean; ttlSec: number }>;
+  /** `relaySeconds` = TỔNG cộng dồn số giây đi qua relay */
+  reportCallStats(callId: string, relaySeconds: number): Promise<void>;
 }
+
+export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 export interface GroupMember {
   id: string;
@@ -88,6 +101,8 @@ export interface SocialRealtime {
   connect(): void;
   close(): void;
   on(fn: (f: WsServerFrame) => void): () => void;
+  /** Gửi khung lên máy chủ (false = chưa gửi được vì mất kết nối) */
+  send(frame: WsClientFrame): boolean;
   onState(fn: (s: ConnState) => void): () => void;
 }
 
@@ -97,4 +112,4 @@ export interface SocialClient {
 }
 
 export type MessageAttachment = NonNullable<Message['attachment']>;
-export type { Conversation, Message };
+export type { Conversation, Message, CallJoinInfo, CallParticipant };

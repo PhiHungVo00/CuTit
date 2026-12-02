@@ -1,14 +1,19 @@
-import type { WsServerFrame } from '@vietlearning/contracts/api';
+import type { WsClientFrame, WsServerFrame } from '@vietlearning/contracts/api';
 import type { Conversation, ConnState, Message, SocialClient, SocialRest } from '../client/types';
 
 /** Bản giả điều khiển được cho test (KHÔNG nằm trong bundle: chỉ test import). */
 export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnState } = {}) {
+  const sent: WsClientFrame[] = [];
   const frameFns = new Set<(f: WsServerFrame) => void>();
   const stateFns = new Set<(s: ConnState) => void>();
   const realtime = {
     state: (opts.state ?? 'online') as ConnState,
     connect: () => undefined,
     close: () => undefined,
+    send(f: WsClientFrame) {
+      sent.push(f);
+      return true;
+    },
     on(fn: (f: WsServerFrame) => void) {
       frameFns.add(fn);
       return () => void frameFns.delete(fn);
@@ -48,12 +53,17 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     setGroupRole: async () => undefined,
     listGroupReaders: async () => ({ count: 0, readers: [], nextCursor: null }),
     muteConversation: async () => undefined,
+    startCall: never('startCall'),
+    joinCall: never('joinCall'),
+    getIceServers: async () => ({ iceServers: [], relayAvailable: true, ttlSec: 3600 }),
+    reportCallStats: async () => undefined,
     ...over
   };
   const client: SocialClient = { rest, realtime };
   return {
     client,
     rest,
+    sent,
     push: (f: WsServerFrame) => frameFns.forEach((fn) => fn(f)),
     setState: (s: ConnState) => {
       realtime.state = s;
