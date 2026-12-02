@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
 import type { Conversation, SocialClient } from '../client/types';
@@ -12,9 +12,8 @@ import { ConnectionBar } from './ConnectionBar';
 import { MessageBubble, PendingBubble } from './MessageBubble';
 import { convName } from './ConversationList';
 import { ReadBy } from '../groups/ReadBy';
-
-// Quản lý nhóm nạp lười: chunk chat không phải gánh mã thêm/xóa/rời nhóm khi chỉ nhắn tin
-const GroupInfo = lazy(() => import('../groups/GroupInfo').then((m) => ({ default: m.GroupInfo })));
+// GroupInfo KHÔNG nạp lười riêng: chunk lười thứ hai dùng chung mã với chunk chat làm Rollup đổi hình dạng chunk chat và phình gói đầu của host (đo 2026-12-02).
+import { GroupInfo } from '../groups/GroupInfo';
 
 /** Nhóm lớn hơn mức này thì không theo dõi "đang gõ" từng người (spec 5.6) */
 const TYPING_MAX_GROUP = 50;
@@ -119,9 +118,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const empty = c.messages.length === 0 && c.pending.length === 0;
   if (info && meta?.kind === 'group')
     return (
-      <Suspense fallback={<StatusScreen title={title} state={{ status: 'loading' }} onRetry={c.retry} />}>
-        <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
-      </Suspense>
+      <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
     );
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (

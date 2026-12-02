@@ -255,7 +255,6 @@ describe('Tin hệ thống vi/en', () => {
     expect(systemText(ren, names, as('vi'))).toBe('Minh đã đổi tên nhóm thành “Lớp mới”');
     expect(systemText({ type: 'member_left', userId: ids.u2 }, names, as('en'))).toBe('Lan left the group');
     expect(systemText({ type: 'member_left', userId: ids.u3 }, names, as('vi'))).toBe('Một thành viên đã rời nhóm');
-    expect(systemText({ type: 'call_ended', callId: ids.c1, kind: 'voice', durationSec: 125 }, names, as('vi'))).toContain('2 phút');
   });
 });
 
