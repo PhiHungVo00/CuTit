@@ -12,7 +12,9 @@
  */
 import type { ZodTypeAny, z } from 'zod';
 import {
+  AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
+  ChatReportQueueResponseSchema,
   AdminLoginResponseSchema,
   AdminFeedbackDetailSchema,
   AdminSessionInfoSchema,
@@ -21,7 +23,10 @@ import {
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
+  type AdminChatReportDetail,
   type AdminFeedbackDetail,
+  type ChatReportQueueResponse,
+  type ChatReportResolveRequest,
   type AdminLoginResponse,
   type AdminSessionInfo,
   type AdminStatusRequest,
@@ -85,11 +90,28 @@ export interface AdminClient {
   setStatus(id: string, body: AdminStatusRequest): Promise<AdminFeedbackDetail>;
   /** URL ký 5 phút cho một tệp; chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
   fileUrl(id: string, fileId: string): Promise<SignedUrl>;
+  /** Báo cáo chat (dự án 4, Task 17): chỉ snapshot, không duyệt hội thoại */
+  chatQueue(q?: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; cursor?: string; limit?: number }): Promise<ChatReportQueueResponse>;
+  chatReport(id: string): Promise<AdminChatReportDetail>;
+  chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
+  chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   audit(q?: { cursor?: string; limit?: number }): Promise<AuditListResponse>;
   hasAccess(): boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+
+/** URL ký chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
+function checkedUrl(r: SignedUrl): SignedUrl {
+  let u: URL;
+  try {
+    u = new URL(r.url);
+  } catch {
+    throw new AdminRequestError('contract', 'URL tệp không hợp lệ');
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new AdminRequestError('contract', 'URL tệp phải là http(s)');
+  return r;
+}
 
 function kindOf(status: number, code: string | undefined): AdminErrorKind {
   if (code === 'admin_disabled') return 'disabled';
@@ -236,17 +258,11 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     queue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'feedback', status: q.status, kind: q.kind, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, QueueResponseSchema),
     detail: (id) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}`, 'GET', undefined, AdminFeedbackDetailSchema),
     setStatus: (id, body) => authed(`/admin/v1/feedback/${encodeURIComponent(id)}/status`, 'POST', body, AdminFeedbackDetailSchema),
-    async fileUrl(id, fileId) {
-      const r = await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema);
-      let u: URL;
-      try {
-        u = new URL(r.url);
-      } catch {
-        throw new AdminRequestError('contract', 'URL tệp không hợp lệ');
-      }
-      if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new AdminRequestError('contract', 'URL tệp phải là http(s)');
-      return r;
-    },
+    fileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/feedback/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
+    chatQueue: (q = {}) => authed(`/admin/v1/queue${qs({ type: 'chat_report', status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, ChatReportQueueResponseSchema),
+    chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
+    chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
+    chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema)
   };
 }
