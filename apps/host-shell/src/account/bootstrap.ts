@@ -10,6 +10,7 @@ import { getSyncEngine, startSync, type SyncEngine } from '@vietlearning/state/s
 import { isNativeApp } from '../native/bootstrap';
 import { preferencesStore } from '../native/storage';
 import { showNotice } from '../notice';
+import { startPushWiring } from '../native/pushWiring';
 
 // App native: phiên lưu bằng Capacitor Preferences (đặt TRƯỚC lần dùng phiên đầu tiên — mọi lối vào
 // phiên của Host đều đi qua module này). Web: localStorage (mặc định của api-client).
@@ -57,12 +58,13 @@ getAuthSession().onUserChange((e) => {
     .catch((err) => console.error('[Sync] Xóa dữ liệu trên máy lỗi', err));
 });
 
-// Thông báo đẩy + deep link (Dự án 4, Task 11): chỉ app native, chunk lười riêng. Điều hướng qua lịch sử trình duyệt
-// (BrowserRouter lắng nghe popstate) để gói đầu không phải mang thêm mã nối với Router.
+// Thông báo đẩy + deep link (Dự án 4, Task 11): chỉ app native chạy. Import TĨNH (cùng chunk lười này) thay vì thêm một
+// cạnh import động: mỗi chunk mới nằm trong bản đồ preload của gói đầu và làm nó vượt ngân sách vài byte.
+// Điều hướng qua lịch sử trình duyệt (BrowserRouter lắng nghe popstate).
 if (isNativeApp) {
   const go = (path: string) => {
     window.history.pushState(null, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
-  void import('../native/pushWiring').then((m) => m.startPushWiring(go)).catch(() => undefined);
+  void startPushWiring(go, getAuthSession()).catch(() => undefined);
 }
