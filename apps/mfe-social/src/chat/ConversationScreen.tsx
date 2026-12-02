@@ -165,7 +165,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           <ul aria-label={t('chat.msgCount')} className="m-0 flex list-none flex-col gap-2 p-0">
             {c.messages.map((m) => (
               <Fragment key={m.id}>
-                <MessageBubble m={m} names={names} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
+                <MessageBubble m={m} names={names} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
                 {isGroup && lastMine?.id === m.id && (
                   <li className="list-none">
                     <ReadBy client={client} cid={cid} seq={m.seq} />
@@ -191,7 +191,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           {t('group.typing', { name: typingNames.join(', ') })}
         </p>
       )}
-      <Composer onSend={c.send} />
+      <Composer onSend={c.send} onSendMedia={c.sendMedia} />
     </div>
   );
 }
