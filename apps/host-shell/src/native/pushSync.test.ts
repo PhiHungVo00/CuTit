@@ -300,3 +300,19 @@ describe('biểu ngữ khi app ở nền trước', () => {
     expect(bannerTarget({ type: 'friend' }, '/')).toBe('/ban-be');
   });
 });
+
+describe('disable() chậm bị phiên mới thay thế (Codex #80)', () => {
+  it('DELETE còn treo, người dùng đăng nhập lại ⇒ khi DELETE xong, KHÔNG hủy đăng ký push của phiên mới', async () => {
+    const s = setup();
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    let done!: () => void;
+    s.rest.unregisterPushToken.mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
+    const slow = s.sync.disable(); // DELETE treo
+    await s.sync.onUserChange('signed-in'); // phiên mới đăng ký lại
+    done();
+    await slow;
+    expect(s.push.unregisterPush).not.toHaveBeenCalled();
+  });
+});
