@@ -19,6 +19,19 @@ if (appBuild > 2100000000L) {
     throw new GradleException("version ${appVersion}: build ${appBuild} vượt giới hạn Google Play")
 }
 
+// Ký APK bằng keystore chung của nhóm (nằm NGOÀI repo, không bao giờ commit).
+// Đường dẫn tệp thông tin ký: biến môi trường BECUTIT_SIGNING_PROPERTIES, mặc định
+// ~/.becutit/signing/android-signing.properties (khóa: storeFile, storePassword, keyAlias, keyPassword).
+// Không có tệp (hoặc thiếu khóa) ⇒ giữ nguyên hành vi cũ: debug ký bằng khóa debug của Android, release không ký.
+def signingPropsPath = System.getenv('BECUTIT_SIGNING_PROPERTIES') ?: "${System.getProperty('user.home')}/.becutit/signing/android-signing.properties"
+def signingPropsFile = new File(signingPropsPath)
+def signingProps = new Properties()
+def hasSharedSigning = false
+if (signingPropsFile.isFile()) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+    hasSharedSigning = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every { signingProps.getProperty(it) }
+}
+
 android {
     namespace "vn.edu.uit.becutit"
     compileSdk rootProject.ext.compileSdkVersion
@@ -46,8 +59,29 @@ android {
             dimension "store"
         }
     }
+    if (hasSharedSigning) {
+        signingConfigs {
+            shared {
+                def storePath = signingProps.getProperty('storeFile')
+                if (storePath.startsWith('~')) storePath = System.getProperty('user.home') + storePath.substring(1)
+                // đường dẫn kiểu Git Bash (/c/Users/...) ⇒ đổi sang C:/Users/... cho Java trên Windows
+                def gitBash = (storePath =~ /^\/([a-zA-Z])\/(.*)$/)
+                if (gitBash.matches()) storePath = gitBash.group(1).toUpperCase() + ':/' + gitBash.group(2)
+                def storeF = new File(storePath)
+                // đường dẫn tương đối tính từ thư mục chứa tệp properties
+                storeFile storeF.isAbsolute() ? storeF : new File(signingPropsFile.parentFile, storePath)
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+            }
+        }
+    }
     buildTypes {
+        debug {
+            if (hasSharedSigning) signingConfig signingConfigs.shared
+        }
         release {
+            if (hasSharedSigning) signingConfig signingConfigs.shared
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
