@@ -29,16 +29,13 @@ const rest = {
   respondFriendRequest: unavailable,
   acceptInvite: unavailable,
   blockUser: unavailable,
-  report: unavailable,
-  startCall: unavailable,
-  joinCall: unavailable,
-  getIceServers: unavailable,
-  reportCallStats: unavailable
+  report: unavailable
 } as unknown as SocialRest; // Task 14: các hàm nhóm mới cũng "chưa mở" (tên khác trả undefined; chỉ gọi sau khi `me()` đã từ chối)
 
 const client: SocialClient = {
   rest,
-  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, send: () => false, on: () => () => undefined, onState: () => () => undefined }
+  // Task 15: `send` y như các hàm nhóm/cuộc gọi: vắng ở đây vì Gate gọi `me()` trước, bị từ chối thì không bao giờ vẽ màn gọi.
+  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, on: () => () => undefined, onState: () => () => undefined } as unknown as SocialClient['realtime']
 };
 
 export const getSocialClient = (): SocialClient => client;

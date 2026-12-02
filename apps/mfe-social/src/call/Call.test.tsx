@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import axe from 'axe-core';
 import { learnerStore } from '@vietlearning/state';
+import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 import type { CallJoinInfo, CallParticipant } from '@vietlearning/contracts/api';
 import { CallScreen, type CallScreenProps } from './CallScreen';
 import { IncomingCall } from './IncomingCall';
@@ -122,6 +123,17 @@ describe.each([
     expect(await screen.findByText('Cuộc gọi bị từ chối.')).toBeTruthy();
     expect(s.transport.leaves).toBe(1);
     expect(s.sent.filter((f) => f.t === 'call.leave')).toHaveLength(0);
+  });
+
+  it('báo điều phối âm thanh suốt cuộc gọi (nhạc nền dừng) và nhả khi kết thúc', async () => {
+    setup({ mode });
+    expect(isAudioBusy()).toBe(false);
+    await begin();
+    await activeUi();
+    expect(isAudioBusy()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await screen.findByText('danh sách chat');
+    expect(isAudioBusy()).toBe(false);
   });
 
   it('tắt tiếng đổi track.enabled; bật/tắt camera chỉ hiện khi có camera', async () => {
