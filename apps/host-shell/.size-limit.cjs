@@ -87,6 +87,7 @@ module.exports = [
   { name: 'Dự án 8 Luồng tự tải và cài APK (lazy, chỉ kênh apk)', path: 'dist/assets/apk-*.js', limit: '2.5 kB', gzip: true },
   // Dự án 4 Task 7 (2026-11-26): mfe-social (chat chữ, tìm bạn, mã mời, cổng tuổi, chặn/báo cáo). Một chunk lười, KHÔNG vào gói đầu, không kéo zod. Đo 12.8 kB (plan: trần 40 kB, đã siết theo số đo).
   // Task 9 (2026-12-02): + xem ảnh/tin thoại, nút gửi ảnh, 17 chuỗi vi+en = đo 15.7 kB; trần nâng 13.5 → 16.5 (plan: ≤ 40). Ghi âm (HoldToTalk) và xử lý ảnh (prepareImage) tách chunk lười riêng, chỉ tải khi dùng.
-  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '16.5 kB', gzip: true },
-  { name: 'Dự án 4 Chỗ giữ Sắp có cho /goi/:callId (lazy, Task 15 thay)', path: 'dist/assets/SocialSoonRoute-*.js', limit: '0.9 kB', gzip: true }
+  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '17 kB', gzip: true }, // Task 15 (2026-12-02): đo 16.94 kB (+ nút gọi thoại/video, 4 chuỗi vi+en, cổng lười tới màn gọi; trước đó ~16.5); nâng 16.5 → 17 (plan: ≤ 40). Mã gọi KHÔNG ở đây
+  // Dự án 4 Task 15 (2026-12-02): màn gọi bạn bè (CallScreen + MeshTransport WebRTC + quyền + cuộc gọi đến). Chunk lười RIÊNG do SocialRoute nạp khi vào /goi/*; chunk chat không chứa mã WebRTC (đã kiểm). Đo 8.1 kB; plan: ≤ 35 kB.
+  { name: 'Dự án 4 Màn gọi bạn bè + CallTransport mesh (lazy)', path: 'dist/assets/FriendCallRoute-*.js', limit: '35 kB', gzip: true }
 ];
