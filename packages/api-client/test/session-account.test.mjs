@@ -430,3 +430,19 @@ test('onBeforeEnd xoay vòng refresh token (gọi API có xác thực) ⇒ logou
   assert.equal(sent.body.refreshToken, 'refresh-NEW-xxxxxxxxxxxxxxxx');
   assert.equal(sent.body.everywhere, true);
 });
+
+test('onBeforeEnd để dở một lần xoay vòng refresh token ⇒ logout chờ xoay xong rồi gửi token MỚI (Kien-truc #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      return json(tokens(1));
+    },
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined)); // bắt đầu xoay vòng nhưng không chờ
+  await s.logout();
+  const sent = calls.find((c) => c.path === '/v1/auth/logout');
+  assert.equal(sent.body.refreshToken, 'refresh-1-xxxxxxxxxxxxxxxx');
+});

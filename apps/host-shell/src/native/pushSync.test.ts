@@ -226,3 +226,16 @@ describe('đăng ký lại token khi lần đầu bị từ chối (chưa khai t
     }
   });
 });
+
+describe('đủ điều kiện chat (sự kiện từ Gate)', () => {
+  it('vừa đủ điều kiện + quyền đã cấp ⇒ đăng ký token NGAY (không chờ lịch thử lại)', async () => {
+    const s = setup();
+    await s.sync.onEligible();
+    expect(s.push.registerPush).toHaveBeenCalledTimes(1);
+  });
+  it('vừa đủ điều kiện nhưng chưa cấp quyền ⇒ không tự xin quyền', async () => {
+    const s = setup({ stored: 'prompt' });
+    await s.sync.onEligible();
+    expect(s.push.registerPush).not.toHaveBeenCalled();
+  });
+});

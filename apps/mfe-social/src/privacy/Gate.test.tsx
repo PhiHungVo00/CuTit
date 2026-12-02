@@ -22,6 +22,48 @@ afterEach(() => {
   learnerStore.getState().reset();
 });
 
+describe('Sự kiện "đủ điều kiện chat" (Host dùng để hiện lời xin quyền thông báo)', () => {
+  const EV = 'becutit:chat-eligible';
+  it('chỉ phát khi ĐỦ điều kiện; khách / chưa khai tuổi / dưới 18 / bị hạn chế ⇒ không phát', async () => {
+    const got = vi.fn();
+    window.addEventListener(EV, got);
+    try {
+      show(fakeClient({ me: async () => me(null) }).client);
+      await screen.findByText('NỘI DUNG CHAT');
+      expect(got).toHaveBeenCalledTimes(1);
+      cleanup();
+      got.mockClear();
+      for (const bad of ['guest', 'age_unknown', 'minor', 'no_handle', 'restricted', 'pending_deletion']) {
+        show(fakeClient({ me: async () => me(bad) }).client);
+        await waitFor(() => expect(screen.queryByText('NỘI DUNG CHAT')).toBeNull());
+        await new Promise((r) => setTimeout(r, 20));
+        cleanup();
+      }
+      expect(got).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(EV, got);
+    }
+  });
+
+  it('chưa đặt handle rồi hoàn tất cổng ⇒ phát ngay lúc vừa đủ điều kiện', async () => {
+    const got = vi.fn();
+    window.addEventListener(EV, got);
+    try {
+      let call = 0;
+      const meFn = vi.fn(async () => (call++ === 0 ? me('age_unknown') : me(null)));
+      const declareAge = vi.fn(async () => ({ isAdult: true, lockedUntil: null }));
+      show(fakeClient({ me: meFn, declareAge }).client);
+      const select = (await screen.findByLabelText('Năm sinh')) as HTMLSelectElement;
+      fireEvent.change(select, { target: { value: '1990' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+      await screen.findByText('NỘI DUNG CHAT');
+      expect(got).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(EV, got);
+    }
+  });
+});
+
 describe('Cổng điều kiện chat', () => {
   it('đủ điều kiện ⇒ vẽ nội dung', async () => {
     show(fakeClient({ me: async () => me(null) }).client);
