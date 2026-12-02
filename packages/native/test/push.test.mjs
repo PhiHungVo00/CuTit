@@ -28,7 +28,7 @@ function fakePlugin({ perm = 'prompt', afterRequest = 'granted', registerThrows 
   return { raw, calls, fire: (n, p) => handlers.get(n)?.(p), handlers };
 }
 
-const mk = (p, supported = true) => createPush({ plugin: async () => p.raw, supported: () => supported });
+const mk = (p, supported = true) => createPush({ plugin: async () => ({ plugin: p.raw }), supported: () => supported });
 
 test('web / không hỗ trợ ⇒ "unsupported", không đụng plugin, không lỗi', async () => {
   const p = fakePlugin();
@@ -179,4 +179,11 @@ test('pushPermission: chỉ hỏi trạng thái, không bật hộp thoại, kh�
     assert.equal(await mk(p).pushPermission(), want);
     assert.deepEqual(p.calls, ['check']);
   }
+});
+
+test('plugin là proxy có .then (như Capacitor): không treo vì được bọc', async () => {
+  const p = fakePlugin({ perm: 'granted' });
+  const proxy = new Proxy(p.raw, { get: (t, k) => (k === 'then' ? () => { throw new Error('then bị dò'); } : t[k]) });
+  const push = createPush({ plugin: async () => ({ plugin: proxy }), supported: () => true });
+  assert.equal(await push.pushPermission(), 'granted');
 });
