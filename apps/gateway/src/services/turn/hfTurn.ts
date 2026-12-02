@@ -49,7 +49,10 @@ export function hfTurn(config: GatewayConfig, doFetch: FetchLike, now: () => Dat
 
   return {
     name: 'hf',
-    ttlSec,
+    /** thời gian CÒN LẠI của credential đang cache (đọc SAU `issue`); client dựa vào đây để làm mới */
+    get ttlSec() {
+      return cache ? Math.max(1, Math.floor((cache.expiresAt - now().getTime()) / 1000)) : ttlSec;
+    },
     issue: async () => {
       const t = now().getTime();
       if (cache && cache.expiresAt - t > ttlSec * 1000 * REFRESH_BELOW) return cache.servers;
