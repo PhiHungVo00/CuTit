@@ -1,6 +1,9 @@
 import { useUiLanguage } from '@vietlearning/state';
 import type { Message } from '../client/types';
+import { Suspense, lazy } from 'react';
 import { useT } from '../i18n';
+
+const SystemLine = lazy(() => import('../groups/extras').then((m) => ({ default: m.SystemLine })));
 import type { Pending } from '../state/useSocial';
 import { AttachmentView } from '../media/AttachmentView';
 
@@ -8,9 +11,15 @@ const time = (iso: string, lang: 'vi' | 'en') => new Date(iso).toLocaleTimeStrin
 const chip = 'min-h-11 rounded-xl px-2 text-sm font-bold text-accent-text';
 
 /** Một tin của máy chủ: thường / đã thu hồi / của người đã chặn / có tệp. Tin của mình có Thu hồi, tin vừa thu hồi có Hoàn tác. */
-export function MessageBubble({ m, onRecall, onRestore, getAttachmentUrl }: { m: Message; onRecall?: (id: string) => void; onRestore?: (id: string) => void; getAttachmentUrl?: (id: string) => Promise<{ url: string; expiresAt: string }> }) {
+export function MessageBubble({ m, names, onRecall, onRestore, getAttachmentUrl }: { m: Message; names?: ReadonlyMap<string, string>; onRecall?: (id: string) => void; onRestore?: (id: string) => void; getAttachmentUrl?: (id: string) => Promise<{ url: string; expiresAt: string }> }) {
   const t = useT();
   const lang = useUiLanguage();
+  if (m.kind === 'system' && m.system)
+    return (
+      <Suspense fallback={null}>
+        <SystemLine ev={m.system} names={names ?? new Map()} />
+      </Suspense>
+    );
   if (m.blocked)
     return (
       <li className="self-start rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm italic text-ink-muted">{t('chat.blockedMsg')}</li>

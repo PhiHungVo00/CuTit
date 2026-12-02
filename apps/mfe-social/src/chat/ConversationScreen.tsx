@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
 import type { Conversation, SocialClient } from '../client/types';
@@ -11,6 +11,13 @@ import { Composer } from './Composer';
 import { ConnectionBar } from './ConnectionBar';
 import { MessageBubble, PendingBubble } from './MessageBubble';
 import { convName } from './ConversationList';
+const Typing = lazy(() => import('../groups/extras').then((m) => ({ default: m.Typing })));
+const ReadBy = lazy(() => import('../groups/extras').then((m) => ({ default: m.ReadBy })));
+// Quản lý nhóm (+ chuỗi group.* riêng) nạp lười: chunk chat không gánh mã thêm/xóa/rời nhóm khi chỉ nhắn tin
+const GroupInfo = lazy(() => import('../groups/GroupInfo').then((m) => ({ default: m.GroupInfo })));
+
+/** Nhóm lớn hơn mức này thì không theo dõi "đang gõ" từng người (spec 5.6) */
+const TYPING_MAX_GROUP = 50;
 
 const NEAR_BOTTOM = 80;
 
@@ -22,6 +29,8 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const [meta, setMeta] = useState<Conversation | null>(null);
   const [safety, setSafety] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
+  const [info, setInfo] = useState(false);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const seen = useRef({ n: 0, lastKey: '' });
@@ -37,6 +46,21 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
       alive = false;
     };
   }, [client, cid]);
+
+  const isGroup = meta?.kind === 'group';
+  // tên thành viên để dựng tin hệ thống / "đang gõ" (trang đầu của danh sách thành viên là đủ cho hiển thị)
+  useEffect(() => {
+    if (!isGroup) return;
+    let alive = true;
+    client.rest.listGroupMembers(cid).then(
+      (r) => alive && setNames(new Map(r.members.map((m) => [m.id, m.displayName]))),
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, cid, isGroup]);
+  const trackTyping = isGroup && (meta?.memberCount ?? 0) <= TYPING_MAX_GROUP;
 
   const toBottom = useCallback(() => {
     const el = box.current;
@@ -73,6 +97,13 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   if (c.status !== 'ready') return <StatusScreen title={title} state={c.status === 'loading' ? { status: 'loading' } : { status: 'error', ...c.errState }} onRetry={c.retry} back="/tin-nhan" />;
 
   const empty = c.messages.length === 0 && c.pending.length === 0;
+  if (info && meta?.kind === 'group')
+    return (
+      <Suspense fallback={<StatusScreen title={title} state={{ status: 'loading' }} onRetry={c.retry} />}>
+        <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
+      </Suspense>
+    );
+  const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
     <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
       <header className="flex items-center gap-2 border-b border-line bg-surface px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
@@ -80,6 +111,11 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           <span aria-hidden="true">←</span>
         </button>
         <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{title}</h1>
+        {isGroup && (
+          <button type="button" aria-label={t('group.info')} className={iconBtn} onClick={() => setInfo(true)}>
+            <span aria-hidden="true">ⓘ</span>
+          </button>
+        )}
         {meta?.kind === 'dm' && meta.peer && (
           <button type="button" aria-label={t('safety.menu')} aria-expanded={safety} className={iconBtn} onClick={() => setSafety((s) => !s)}>
             <span aria-hidden="true">⋯</span>
@@ -111,7 +147,16 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         ) : (
           <ul aria-label={t('chat.msgCount')} className="m-0 flex list-none flex-col gap-2 p-0">
             {c.messages.map((m) => (
-              <MessageBubble key={m.id} m={m} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
+              <Fragment key={m.id}>
+                <MessageBubble m={m} names={names} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
+                {isGroup && lastMine?.id === m.id && (
+                  <li className="list-none">
+                    <Suspense fallback={null}>
+                      <ReadBy client={client} cid={cid} seq={m.seq} />
+                    </Suspense>
+                  </li>
+                )}
+              </Fragment>
             ))}
             {c.pending.map((p) => (
               <PendingBubble key={p.localId} p={p} onResend={c.resend} onDiscard={c.discard} />
@@ -125,6 +170,11 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
             {t('chat.newBelow')}
           </button>
         </div>
+      )}
+      {trackTyping && (
+        <Suspense fallback={null}>
+          <Typing client={client} cid={cid} names={names} />
+        </Suspense>
       )}
       <Composer onSend={c.send} onSendMedia={c.sendMedia} />
     </div>
