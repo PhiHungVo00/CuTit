@@ -111,6 +111,12 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           <span aria-hidden="true">←</span>
         </button>
         <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{title}</h1>
+        <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} onClick={() => navigate(`/goi/moi?cid=${encodeURIComponent(cid)}&video=0`)}>
+          <span aria-hidden="true">📞</span>
+        </button>
+        <button type="button" aria-label={t('chat.callVideo')} className={iconBtn} onClick={() => navigate(`/goi/moi?cid=${encodeURIComponent(cid)}&video=1`)}>
+          <span aria-hidden="true">🎥</span>
+        </button>
         {isGroup && (
           <button type="button" aria-label={t('group.info')} className={iconBtn} onClick={() => setInfo(true)}>
             <span aria-hidden="true">ⓘ</span>

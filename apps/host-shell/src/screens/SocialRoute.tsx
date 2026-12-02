@@ -1,7 +1,10 @@
+import { lazy, Suspense } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen } from '@vietlearning/mfe-social';
 import { getSocialClient } from '../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
+// Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
+const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
 
 /**
  * Một chunk cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
@@ -13,6 +16,12 @@ export default function SocialRoute() {
   const params = useParams();
   const client = getSocialClient();
   const path = pathname.replace(/\/+$/, '');
+  if (path.startsWith('/goi/'))
+    return (
+      <Suspense fallback={null}>
+        <FriendCallRoute />
+      </Suspense>
+    );
   if (path === '/ban-be/tim') return <FindFriendScreen client={client} />;
   if (path === '/moi' || path.startsWith('/moi/')) return <InviteScreen client={client} code={path.slice(5) || undefined} />;
   if (path === '/tin-nhan/moi') return <CreateGroupScreen client={client} />;
