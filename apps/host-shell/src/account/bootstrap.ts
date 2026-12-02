@@ -56,3 +56,13 @@ getAuthSession().onUserChange((e) => {
     .then(() => showNotice('accountDeleted'))
     .catch((err) => console.error('[Sync] Xóa dữ liệu trên máy lỗi', err));
 });
+
+// Thông báo đẩy + deep link (Dự án 4, Task 11): chỉ app native, chunk lười riêng. Điều hướng qua lịch sử trình duyệt
+// (BrowserRouter lắng nghe popstate) để gói đầu không phải mang thêm mã nối với Router.
+if (isNativeApp) {
+  const go = (path: string) => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  void import('../native/pushWiring').then((m) => m.startPushWiring(go)).catch(() => undefined);
+}

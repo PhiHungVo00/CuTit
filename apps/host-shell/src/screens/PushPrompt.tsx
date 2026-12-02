@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { defineMessages } from '@vietlearning/state';
-import { canOpenAppSettings, openAppSettings, pushPermission } from '@vietlearning/native';
+import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
+import { pushPermission } from '@vietlearning/native/push';
 import { isNativeApp } from '../native/bootstrap';
 
 /**
@@ -30,6 +32,11 @@ const { useT } = defineMessages(
     dismiss: 'Hide'
   }
 );
+
+// Kiểu nội tuyến (không thêm tệp CSS: ngân sách CSS toàn app đã sát trần); dùng token của Shell
+const box = { margin: '0 16px', boxShadow: '0 4px 16px rgba(0,0,0,.18)', padding: '14px 16px', borderRadius: 14, background: 'var(--shell-surface)', border: '1px solid var(--shell-border)', color: 'var(--shell-text)' } as const;
+const btn = { minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid currentColor', background: 'transparent', color: 'inherit', fontWeight: 700, cursor: 'pointer' } as const;
+const btnPrimary = { ...btn, background: 'var(--shell-accent)', borderColor: 'transparent', color: 'var(--shell-accent-ink)' } as const;
 
 const LATER_KEY = 'becutit.pushPrompt.later';
 const read = (): boolean => {
@@ -77,25 +84,38 @@ export default function PushPrompt() {
   };
 
   return (
-    <section className="push-prompt" role="region" aria-label={t(state === 'ask' ? 'title' : 'deniedTitle')}>
+    <section style={box} role="region" aria-label={t(state === 'ask' ? 'title' : 'deniedTitle')}>
       <strong>{t(state === 'ask' ? 'title' : 'deniedTitle')}</strong>
-      <p>{t(state === 'ask' ? 'body' : 'deniedBody')}</p>
-      <div className="push-prompt-actions">
+      <p style={{ margin: '6px 0 12px', fontSize: 15 }}>{t(state === 'ask' ? 'body' : 'deniedBody')}</p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {state === 'ask' ? (
-          <button type="button" className="push-prompt-primary" onClick={() => void enable()}>
+          <button type="button" style={btnPrimary} onClick={() => void enable()}>
             {t('enable')}
           </button>
         ) : (
           canOpenAppSettings() && (
-            <button type="button" className="push-prompt-primary" onClick={() => void openAppSettings()}>
+            <button type="button" style={btnPrimary} onClick={() => void openAppSettings()}>
               {t('openSettings')}
             </button>
           )
         )}
-        <button type="button" onClick={hide}>
+        <button type="button" style={btn} onClick={hide}>
           {t(state === 'ask' ? 'later' : 'dismiss')}
         </button>
       </div>
     </section>
   );
+}
+
+/** Gắn thẻ vào một vùng nổi trên danh sách Tin nhắn (pushWiring gọi). Trả hàm gỡ. */
+export function mountPushPrompt(): () => void {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;right:0;z-index:30;bottom:calc(var(--tabbar-h,64px) + var(--safe-bottom,0px) + 4px)';
+  document.body.appendChild(box);
+  const root = createRoot(box);
+  root.render(<PushPrompt />);
+  return () => {
+    root.unmount();
+    box.remove();
+  };
 }

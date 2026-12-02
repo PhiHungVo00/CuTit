@@ -2,7 +2,6 @@ import { useLocation, useParams } from 'react-router-dom';
 import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen } from '@vietlearning/mfe-social';
 import { getSocialClient } from '../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
-import PushPrompt from './PushPrompt';
 
 /**
  * Một chunk cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
@@ -19,11 +18,5 @@ export default function SocialRoute() {
   if (path === '/tin-nhan/moi') return <CreateGroupScreen client={client} />;
   if (path.startsWith('/tin-nhan/moi/')) return <SocialSoonRoute />; // đường dẫn con chưa có: giữ "sắp có" (cũng giữ hình dạng chunk, gói đầu host không đổi)
   const id = params['*'];
-  if (id) return <ChatScreen client={client} conversationId={id} />;
-  return (
-    <>
-      <PushPrompt />
-      <ChatListScreen client={client} />
-    </>
-  );
+  return id ? <ChatScreen client={client} conversationId={id} /> : <ChatListScreen client={client} />;
 }

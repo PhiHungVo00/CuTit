@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { bootstrapNative, isNativeApp } from './native/bootstrap';
+import { bootstrapNative } from './native/bootstrap';
 import { PATH_ROUTES, SCREENS } from './routes';
 import { t as tShell, useT } from './i18n';
 import { useUiLanguage } from '@vietlearning/state';
@@ -72,8 +72,6 @@ export function App() {
 
   useEffect(() => {
     bootstrapNative(() => navigate(-1)).catch((err) => console.error('[Native] Khởi tạo lỗi', err));
-    // Thông báo đẩy + deep link (chỉ app native; chunk lười, bản web không nạp)
-    if (isNativeApp) void import('./native/pushWiring').then((m) => m.startPushWiring((p) => navigate(p))).catch(() => undefined);
     // chỉ chạy một lần khi mở app
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
