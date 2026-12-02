@@ -169,7 +169,7 @@ function createSocialRestRaw() {
       return json('/v1/calls', 'POST', CallStartResponseSchema, check(CallStartSchema, input, 'Cuộc gọi'), signal);
     },
     joinCall: (callId: string, signal?: AbortSignal) => json(`/v1/calls/${enc(callId)}/join`, 'POST', CallJoinResponseSchema, undefined, signal),
-    getIceServers: (signal?: AbortSignal) => json('/v1/calls/ice', 'GET', IceServersResponseSchema, undefined, signal),
+    getIceServers: (callId: string, signal?: AbortSignal) => json(`/v1/calls/${enc(callId)}/ice`, 'GET', IceServersResponseSchema, undefined, signal),
     reportCallStats: (callId: string, relaySeconds: number, signal?: AbortSignal) => act(`/v1/calls/${enc(callId)}/stats`, 'POST', check(CallStatsSchema, { relaySeconds }, 'Thống kê'), signal)
   };
 }
