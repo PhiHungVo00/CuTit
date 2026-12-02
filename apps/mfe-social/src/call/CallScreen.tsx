@@ -11,7 +11,7 @@ import { getActiveCall, setActiveCall } from './activeCall';
 import type { CallTransport, PeerState } from './transport/CallTransport';
 import { createTransport as defaultCreateTransport, type TransportFactory } from './transport/createTransport';
 import { qualityPolicy } from './transport/qualityPolicy';
-import { acquireMedia, defaultMedia, type MediaDeps } from './usePermissions';
+import { acquireMedia, defaultMedia, holdCallAudio, type MediaDeps } from './usePermissions';
 
 /** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
 export interface CallNative {
@@ -93,6 +93,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     callId: null as string | null,
     offs: [] as (() => void)[],
     nativeOn: false,
+    releaseAudio: null as (() => void) | null,
     done: false,
     joinedServer: false,
     relay: 0,
@@ -127,6 +128,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       if (s.nativeOn) void Promise.resolve(native.stopCallService()).catch(() => undefined);
       s.nativeOn = false;
       if (getActiveCall() === s.callId) setActiveCall(null);
+      s.releaseAudio?.();
+      s.releaseAudio = null;
     },
     [client, native, reportStats]
   );
@@ -169,6 +172,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     const stale = () => s.run !== run || s.done;
     setErr(null);
     setPhase('acquiring');
+    s.releaseAudio ??= holdCallAudio();
     let stream: MediaStream;
     if (asListenOnly) {
       stream = (media.emptyStream ?? defaultMedia.emptyStream!)();
@@ -179,8 +183,10 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         if (got.kind === 'ok') got.stream.getTracks().forEach((x) => x.stop());
         return;
       }
-      if (got.kind === 'denied') return setPhase('denied');
-      if (got.kind === 'error') {
+      if (got.kind !== 'ok') {
+        s.releaseAudio?.();
+        s.releaseAudio = null;
+        if (got.kind === 'denied') return setPhase('denied');
         setErr(cMsg('call.err.generic'));
         return setPhase('prepare');
       }
