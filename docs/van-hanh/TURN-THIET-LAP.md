@@ -78,7 +78,7 @@ TURN_MONTHLY_BUDGET_GB=800
 
 Sau đó khởi động lại Gateway.
 
-**Chỉ Gateway giữ khóa.** App (điện thoại, trình duyệt) **không bao giờ** nhận khóa. App chỉ nhận "thẻ tạm" 1 giờ qua đường `GET /v1/calls/ice`.
+**Chỉ Gateway giữ khóa.** App (điện thoại, trình duyệt) **không bao giờ** nhận khóa. App chỉ nhận "thẻ tạm" 1 giờ qua đường `GET /v1/calls/:id/ice` (chỉ khi người đó đang ở trong cuộc gọi `:id`; phản hồi không được lưu đệm). Lời mời/vào cuộc gọi cũng trả sẵn máy chủ ICE.
 
 ---
 
@@ -89,6 +89,9 @@ Sau đó khởi động lại Gateway.
 | `none` | Không có TURN. Chỉ thử kết nối trực tiếp | Dev đơn giản |
 | `static` | Dùng TURN tự dựng (coturn) trên máy bạn | Chỉ để thử cục bộ, mục 5 |
 | `cloudflare` | Cloudflare Realtime TURN | Khi đã có khóa và đã đối chiếu số liệu |
+| `hf` | TURN miễn phí qua dịch vụ Hugging Face (`fastrtc-turn-service.hf.space`, nền Cloudflare, ~10 GB/tháng), cần `HF_TOKEN` | Dùng tạm khi chưa có thẻ cho Cloudflare. Đặt `TURN_MONTHLY_BUDGET_GB=8` |
+
+**Về `hf`:** dịch vụ này được làm cho thư viện FastRTC, KHÔNG phải cam kết dành cho ứng dụng khác, nên có thể đổi cách dùng, giới hạn hoặc chặn bất ngờ. Gateway lưu tạm (cache) credential và chỉ gọi lại khi còn dưới 20% thời hạn (`HF_TURN_TTL_SEC`, mặc định 600 giây); lỗi, quá thời gian, 401 hoặc 429 thì tự lùi về chỉ STUN (cuộc gọi không hỏng, chỉ mất đường trung chuyển) và ghi cảnh báo không chứa token. Luôn giữ `static` hoặc `cloudflare` làm phương án dự phòng.
 
 Đổi nhà cung cấp chỉ cần sửa `TURN_PROVIDER`, không sửa app.
 
@@ -161,9 +164,11 @@ Mỗi tuần, một lần, làm đúng ba bước:
 
 ---
 
+**Giới hạn đã biết của hạn mức theo người:** `relay_seconds` do app tự báo (`POST /v1/calls/:id/stats`, Gateway chỉ kẹp theo thời gian thực đã ở trong cuộc gọi). Với credential dùng chung (`hf`, `static`), hạn 3 giờ/người/ngày chỉ có tác dụng với app trung thực; người cố tình có thể dùng relay mà không báo. Vì vậy ngân sách tháng (70% / 100%) là lớp chặn cuối, và cần đối chiếu hằng tuần với số liệu của nhà cung cấp (mục 6). Ngân sách mặc định: `hf` = 8 GB (từ chối cấu hình > 10), các nhánh khác = 800 GB.
+
 ## 9. Việc tuyệt đối không làm
 
-- Không dán `CF_TURN_API_TOKEN` hay `CF_TURN_KEY_ID` vào chat với AI, ticket, ảnh chụp, repo, APK.
+- Không dán `CF_TURN_API_TOKEN`, `CF_TURN_KEY_ID` hay `HF_TOKEN` vào chat với AI, ticket, ảnh chụp, repo, APK.
 - Không đặt khóa trong mã nguồn, tệp `.env.example`, hay tài liệu này.
 - Không để app giữ khóa TURN.
 - Không bật TURN trả tiền khi chưa có quyết định của chủ dự án.
