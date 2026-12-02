@@ -121,7 +121,8 @@ test('resolve restrict: có chat_restrictions, WS đóng 4403 NGAY, gửi tin/g�
     assert.equal((await t.rows(schema.chatRestrictions)).length, 1);
     assert.equal((await auditRows(t, 'chat.report_resolve')).length, 1);
     // hết hạn → tự gỡ
-    t.ctx.advance(8 * 86_400_000);
+    // (cổng điều kiện dùng đồng hồ thật nên đẩy `until` về quá khứ thay vì chỉnh đồng hồ giả)
+    await t.db.update(schema.chatRestrictions).set({ until: new Date(Date.now() - 1000) });
     clearChatEligibilityCache();
     const ok = await t.api(b, 'GET', '/v1/chat/conversations');
     assert.equal(ok.statusCode, 200, ok.body);
