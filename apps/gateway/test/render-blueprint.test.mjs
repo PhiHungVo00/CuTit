@@ -81,9 +81,8 @@ test('render.yaml: chỉ khai biến mà Gateway/.env.example biết (tránh gõ
     readFileSync(new URL('apps/gateway/src/providers/identity.ts', root), 'utf8'),
     readFileSync(new URL('.env.example', root), 'utf8')
   ].join('\n');
-  // NODE_VERSION, COREPACK_*: biến của nền build. HF_TOKEN, HF_TURN_TTL_SEC: thêm bởi PR #73 (TURN_PROVIDER=hf) —
-  // bỏ khỏi danh sách khi #73 đã vào main (kế hoạch Task 0 bước 2).
-  const RENDER_ONLY = new Set(['NODE_VERSION', 'COREPACK_ENABLE_DOWNLOAD_PROMPT', 'HF_TOKEN', 'HF_TURN_TTL_SEC']);
+  // NODE_VERSION, COREPACK_*: biến của nền build Render, Gateway không đọc.
+  const RENDER_ONLY = new Set(['NODE_VERSION', 'COREPACK_ENABLE_DOWNLOAD_PROMPT']);
   for (const { key } of vars) {
     if (RENDER_ONLY.has(key)) continue;
     assert.ok(new RegExp(`\\b${key}\\b`).test(known), `${key} không có trong config.ts / identity.ts / .env.example`);
