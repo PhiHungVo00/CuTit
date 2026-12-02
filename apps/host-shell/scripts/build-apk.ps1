@@ -123,7 +123,10 @@ try {
   if ($LASTEXITCODE) { throw 'Gradle build lỗi' }
   $apk = if ($Release) {
     # Chưa có cấu hình ký => Gradle xuất bản chưa ký; ký bằng keystore của nhóm trước khi phát hành
-    Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\release\app-$Flavor-release-unsigned.apk"
+    # Có keystore chung (xem docs/van-hanh/KY-APK.md) => Gradle xuất app-<flavor>-release.apk đã ký
+    $relDir = Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\release"
+    $signedApk = Join-Path $relDir "app-$Flavor-release.apk"
+    if (Test-Path $signedApk) { $signedApk } else { Join-Path $relDir "app-$Flavor-release-unsigned.apk" }
   } else {
     Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\debug\app-$Flavor-debug.apk"
   }
