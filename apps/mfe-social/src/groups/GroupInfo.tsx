@@ -38,7 +38,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
       ok?.();
     } catch (e) {
       const c = errCode(e);
-      setErr(c === 'not_a_member' ? t('group.err.not_a_member') : c === 'forbidden' ? t('group.err.forbidden') : t('group.err.other'));
+      setErr(c === 'not_a_member' ? t('chat.notMember') : t('invite.err.other'));
     } finally {
       setBusy(false);
     }
@@ -51,10 +51,10 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
     <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
       <div className="mx-auto flex max-w-[560px] flex-col gap-4">
         <header className="flex items-center gap-2 border-b-2 border-line pb-4">
-          <button type="button" aria-label={t('group.close')} className={iconBtn} onClick={onClose}>
+          <button type="button" aria-label={t('back')} className={iconBtn} onClick={onClose}>
             <span aria-hidden="true">←</span>
           </button>
-          <h1 className="m-0 min-w-0 flex-1 truncate text-[22px] font-black text-heading">{conv.title ?? t('list.group')}</h1>
+          <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{conv.title ?? t('list.group')}</h1>
         </header>
         {err && <Notice tone="error">{err}</Notice>}
 
@@ -86,7 +86,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
         )}
 
         <section className={card}>
-          <h2 className="m-0 text-lg font-black">{t('group.members', { n: conv.memberCount ?? list.members.length })}</h2>
+          <h2 className="m-0 text-lg font-black">{t('group.memberCount', { n: conv.memberCount ?? list.members.length })}</h2>
           {canManage &&
             (adding ? (
               <AddMembers
@@ -149,7 +149,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                 {t('group.leaveYes')}
               </button>
               <button type="button" className={secondaryBtn} onClick={() => setLeaving(false)}>
-                {t('group.cancel')}
+                {t('safety.cancel')}
               </button>
             </div>
           ) : (

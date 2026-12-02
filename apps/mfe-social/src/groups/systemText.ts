@@ -9,7 +9,6 @@ type T = typeof tMsg;
  */
 export function systemText(ev: SystemEvent, names: ReadonlyMap<string, string>, t: T): string {
   const who = (id: string) => names.get(id) ?? t('group.sys.someone');
-  const dur = (s: number) => (s >= 60 ? t('group.sys.min', { n: Math.floor(s / 60) }) : t('group.sys.sec', { n: s }));
   switch (ev.type) {
     case 'group_created':
       return t('group.sys.created', { by: who(ev.byUserId) });
@@ -21,9 +20,8 @@ export function systemText(ev: SystemEvent, names: ReadonlyMap<string, string>, 
       return t('group.sys.left', { who: who(ev.userId) });
     case 'title_changed':
       return t('group.sys.title', { by: who(ev.byUserId), title: ev.title });
-    case 'call_missed':
-      return t(ev.kind === 'video' ? 'group.sys.missedVideo' : 'group.sys.missedVoice');
-    case 'call_ended':
-      return t(ev.kind === 'video' ? 'group.sys.endedVideo' : 'group.sys.endedVoice', { d: dur(ev.durationSec) });
+    default:
+      // cuộc gọi nhỡ / đã gọi: chữ riêng do Task 15 thêm cùng khóa call.* (ngân sách chunk chat)
+      return t('list.system');
   }
 }
