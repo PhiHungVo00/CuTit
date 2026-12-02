@@ -416,3 +416,17 @@ test('onBeforeEnd: cũng chạy trước khi xóa tài khoản', async () => {
   await s.deleteAccount('now').catch(() => undefined);
   assert.equal(order[0], 'hook');
 });
+
+test('onBeforeEnd xoay vòng refresh token (gọi API có xác thực) ⇒ logout "mọi nơi" gửi token MỚI, không phải token cũ (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({ '/v1/auth/logout': () => new Response(null, { status: 204 }) });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => {
+    // giả lập getToken() xoay vòng: storage nay giữ refresh token mới
+    store.m.set(AUTH_STORAGE_KEY, stored({ ...ACCOUNT, refreshToken: 'refresh-NEW-xxxxxxxxxxxxxxxx' }));
+  });
+  await s.logout(true);
+  const sent = calls.find((c) => c.path === '/v1/auth/logout');
+  assert.equal(sent.body.refreshToken, 'refresh-NEW-xxxxxxxxxxxxxxxx');
+  assert.equal(sent.body.everywhere, true);
+});

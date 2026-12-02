@@ -41,7 +41,8 @@ export function pushOpenPath(o: PushOpen): string | null {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const INVITE = /^[A-Za-z0-9]{4,32}$/;
+// Mã mời Gateway trả dạng ABCD-EFGH (có gạch nối); InviteScreen chuẩn hóa lại
+const INVITE = /^[A-Za-z0-9][A-Za-z0-9-]{2,38}[A-Za-z0-9]$/;
 
 /**
  * Deep link `becutit://chat/<cid>`, `becutit://call/<callId>`, `becutit://moi/<MÃ>` ⇒ route của Host.
@@ -69,14 +70,23 @@ export function createPushSync(deps: PushSyncDeps) {
   let offOpen: (() => void) | undefined;
   let enabling: Promise<PushPermission> | undefined;
 
-  const sendToken = async (token: string): Promise<void> => {
+  // Gateway từ chối khi chưa đủ điều kiện chat (chưa khai tuổi/đặt handle) hoặc lỗi mạng: thử lại lùi dần vài lần để người
+  // vừa hoàn tất cổng điều kiện vẫn nhận push mà không phải mở lại app. Hủy khi đăng xuất / có token mới.
+  const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000];
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelRetry = (): void => {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = undefined;
+  };
+  const sendToken = async (token: string, attempt = 0): Promise<void> => {
     if (token === sent) return;
+    cancelRetry();
     try {
       const rest = await deps.rest();
       await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale() });
       sent = token;
     } catch {
-      /* thử lại khi token đổi hoặc lần mở app sau */
+      if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
     }
   };
 
@@ -117,6 +127,7 @@ export function createPushSync(deps: PushSyncDeps) {
     },
     async disable(): Promise<void> {
       const token = deps.push.getPushToken() ?? sent;
+      cancelRetry();
       offToken?.();
       offToken = undefined;
       sent = undefined;

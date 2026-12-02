@@ -133,6 +133,8 @@ describe('deepLinkPath (becutit://…)', () => {
     expect(deepLinkPath(`becutit://chat/${CID}`)).toBe(`/tin-nhan/${CID}`);
     expect(deepLinkPath(`becutit://call/${CALL}`)).toBe(`/goi/${CALL}`);
     expect(deepLinkPath('becutit://moi/ABC123')).toBe('/moi/ABC123');
+    expect(deepLinkPath('becutit://moi/ABCD-EFGH')).toBe('/moi/ABCD-EFGH');
+    expect(deepLinkPath('becutit://moi/-')).toBeNull();
     expect(deepLinkPath('becutit://chat/not-a-uuid')).toBeNull();
     expect(deepLinkPath('becutit://chat/..%2F..%2Fx')).toBeNull();
     expect(deepLinkPath(`becutit://call/${CALL}/extra`)).toBeNull();
@@ -174,6 +176,53 @@ describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', 
       s.fireToken(TOKEN);
       await expect(s.sync.onUserChange(reason)).resolves.toBeUndefined();
       expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
+describe('đăng ký lại token khi lần đầu bị từ chối (chưa khai tuổi/handle — Codex #80)', () => {
+  it('POST lỗi ⇒ thử lại theo lịch lùi dần, dừng khi thành công; không thử lại khi đã đăng xuất', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      let fail = 2;
+      s.rest.registerPushToken.mockImplementation(async () => {
+        if (fail-- > 0) throw new Error('403');
+      });
+      await s.sync.enable();
+      s.fireToken(TOKEN);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(70_000);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(3); // thành công ⇒ hết thử lại
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('thử lại có trần số lần và bị hủy khi disable()', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup({ restFails: true });
+      await s.sync.enable();
+      s.fireToken(TOKEN);
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      const n = s.rest.registerPushToken.mock.calls.length;
+      expect(n).toBeGreaterThan(1);
+      expect(n).toBeLessThanOrEqual(5);
+      const s2 = setup({ restFails: true });
+      await s2.sync.enable();
+      s2.fireToken(TOKEN);
+      await vi.advanceTimersByTimeAsync(0);
+      await s2.sync.disable();
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(s2.rest.registerPushToken).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

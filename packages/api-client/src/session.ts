@@ -533,9 +533,11 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     },
 
     async logout(everywhere) {
-      const st = await load();
+      let st = await load();
       if (st) {
         await runBeforeEnd();
+        // Móc trước đăng xuất có thể gọi API có xác thực ⇒ refresh token đã xoay vòng: đọc lại để thu hồi đúng token còn hiệu lực
+        st = (await load()) ?? st;
         let res: Response;
         try {
           res = await fetch(`${baseUrl()}/v1/auth/logout`, {
