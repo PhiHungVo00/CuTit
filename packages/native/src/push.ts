@@ -68,7 +68,8 @@ export interface PushBridge {
 }
 
 export interface PushDeps {
-  plugin: () => Promise<PushPluginLike>;
+  /** Trả plugin BỌC trong object: proxy plugin Capacitor trả thẳng qua Promise sẽ bị dò `.then` và treo mãi. */
+  plugin: () => Promise<{ plugin: PushPluginLike }>;
   supported: () => boolean;
 }
 
@@ -91,7 +92,8 @@ export function createPush(deps: PushDeps): PushBridge {
     }
   };
 
-  const load = async (): Promise<PushPluginLike> => (plugin ??= await deps.plugin());
+  // Trả object bọc: proxy plugin Capacitor không được đi qua Promise (bị dò `.then` và treo)
+  const load = async (): Promise<{ p: PushPluginLike }> => ({ p: (plugin ??= (await deps.plugin()).plugin) });
 
   async function listen(p: PushPluginLike): Promise<void> {
     const add = async (event: string, cb: (payload: never) => void) => void handles.push(await p.addListener(event, cb));
@@ -121,7 +123,7 @@ export function createPush(deps: PushDeps): PushBridge {
     async pushPermission() {
       if (!deps.supported()) return 'unsupported';
       try {
-        const s = (await (await load()).checkPermissions()).receive;
+        const s = (await (await load()).p.checkPermissions()).receive;
         return s === 'granted' ? 'granted' : s === 'denied' ? 'denied' : 'prompt';
       } catch {
         return 'unsupported';
@@ -131,7 +133,7 @@ export function createPush(deps: PushDeps): PushBridge {
       if (!deps.supported()) return 'unsupported';
       let p: PushPluginLike;
       try {
-        p = await load();
+        p = (await load()).p;
       } catch {
         return 'unsupported';
       }
@@ -198,7 +200,7 @@ const supportedNow = (): boolean => Capacitor.getPlatform() === 'android';
 // Plugin nạp LƯỜI: bản web không bao giờ tải mã này
 const defaultBridge = createPush({
   supported: supportedNow,
-  plugin: async () => (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike
+  plugin: async () => ({ plugin: (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike })
 });
 
 export const pushPermission = (): Promise<PushPermission | 'prompt'> => defaultBridge.pushPermission();
