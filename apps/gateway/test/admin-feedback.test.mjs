@@ -147,7 +147,11 @@ test('hàng chờ: lọc theo status và kind; tham số lạ => 400', async () 
   assert.deepEqual(await ids('kind=bug'), [r3.id, r1.id]);
   assert.deepEqual(await ids('kind=bug&status=received'), [r1.id]);
   assert.equal((await t.get('/admin/v1/queue?status=bogus')).statusCode, 400);
-  assert.equal((await t.get('/admin/v1/queue?type=chat_report')).statusCode, 400);
+  // Task 17: type=chat_report hợp lệ (hàng chờ báo cáo chat); status của hai loại không lẫn nhau
+  assert.equal((await t.get('/admin/v1/queue?type=chat_report')).statusCode, 200);
+  assert.equal((await t.get('/admin/v1/queue?type=chat_report&status=received')).statusCode, 400);
+  assert.equal((await t.get('/admin/v1/queue?type=feedback&status=open')).statusCode, 400);
+  assert.equal((await t.get('/admin/v1/queue?type=nope')).statusCode, 400);
   assert.equal((await t.get('/admin/v1/queue?limit=0')).statusCode, 400);
   assert.equal((await t.get('/admin/v1/queue?cursor=khong-phai-con-tro')).statusCode, 400);
   await t.close();
