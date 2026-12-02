@@ -832,6 +832,9 @@ importers:
       '@vietlearning/native':
         specifier: workspace:*
         version: link:../../packages/native
+      '@vietlearning/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@vietlearning/state':
         specifier: workspace:*
         version: link:../../packages/state

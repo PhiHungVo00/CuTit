@@ -2,6 +2,8 @@
  * Ghi âm tin thoại (Dự án 4, Task 9): MediaRecorder Opus/WebM, dự phòng MP4/AAC; tối đa 120 giây thì tự dừng.
  * Micro luôn được trả lại (track.stop) khi dừng, hủy hoặc tự dừng. Mọi phụ thuộc trình duyệt đều tiêm được để test.
  */
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
+
 export const MAX_VOICE_MS = 120_000;
 export const MIN_VOICE_MS = 500;
 
@@ -63,12 +65,16 @@ export function createVoiceRecorder(deps: RecorderDeps = browserRecorderDeps()):
   let timer: unknown = null;
   let finish: ((r: VoiceResult) => void) | null = null;
   let discard = false;
+  /** Báo điều phối âm thanh: nhạc nền dừng trong lúc thu để không lọt vào bản ghi */
+  let hold: (() => void) | null = null;
 
   const release = () => {
     if (timer !== null) clearT(timer);
     timer = null;
     stream?.getTracks().forEach((t) => t.stop());
     stream = null;
+    hold?.();
+    hold = null;
   };
 
   const stopNow = (): Promise<VoiceResult> =>
@@ -103,6 +109,7 @@ export function createVoiceRecorder(deps: RecorderDeps = browserRecorderDeps()):
         const name = (e as { name?: string }).name;
         throw new RecorderError(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no_mic' : 'failed');
       }
+      hold = acquireAudio('record');
       try {
         const mimeType = MIMES.find((m) => MR.isTypeSupported(m));
         rec = new MR(stream, mimeType ? { mimeType } : undefined);
