@@ -29,12 +29,16 @@ const rest = {
   respondFriendRequest: unavailable,
   acceptInvite: unavailable,
   blockUser: unavailable,
-  report: unavailable
+  report: unavailable,
+  startCall: unavailable,
+  joinCall: unavailable,
+  getIceServers: unavailable,
+  reportCallStats: unavailable
 } as unknown as SocialRest; // Task 14: các hàm nhóm mới cũng "chưa mở" (tên khác trả undefined; chỉ gọi sau khi `me()` đã từ chối)
 
 const client: SocialClient = {
   rest,
-  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, on: () => () => undefined, onState: () => () => undefined }
+  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, send: () => false, on: () => () => undefined, onState: () => () => undefined }
 };
 
 export const getSocialClient = (): SocialClient => client;
