@@ -45,4 +45,13 @@ export const sysMsgs = async (t, cid) => {
   return (await db.select().from(schema.chatMessages).where(and(eq(schema.chatMessages.conversationId, cid), eq(schema.chatMessages.kind, 'system')))).map((m) => m.systemEvent);
 };
 export const framesOf = (t, u, type) => t.bus.framesFor(u.userId).filter((f) => f.t === type);
+/** GET /v1/calls/:id/ice (chỉ người đang ở trong cuộc gọi) */
+export const iceReq = (t, u, callId) => t.app.inject({ method: 'GET', url: `/v1/calls/${callId}/ice`, headers: u.headers });
+/** u gọi một người bạn mới (1-1) → { callId, peer } ; u vào cuộc gọi ngay */
+export async function inCall(t, u, peerName, kind = 'voice') {
+  const peer = await person(t, peerName);
+  const r = await startCall(t, u, await dm(t, u, peer), kind);
+  if (r.statusCode !== 200) throw new Error(`inCall ${r.statusCode}: ${r.body}`);
+  return { callId: r.json().callId, peer };
+}
 export { person, befriend, call };
