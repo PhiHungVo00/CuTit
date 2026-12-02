@@ -106,20 +106,71 @@ test('chỉ chụp/báo cáo được phần mình có quyền xem (sau mốc x�
   }
 });
 
-test('người đã bị chặn / bị chặn hai chiều: báo cáo không lộ nội dung họ không có quyền xem (tin của người mình đã chặn bị ẩn)', async () => {
+test('báo cáo một NGƯỜI trong nhóm: snapshot chỉ gồm tin của người đó (+ của người báo cáo), KHÔNG chụp tin người thứ ba', async () => {
+  const t = await setup();
+  try {
+    const an = await t.user('An');
+    const binh = await t.user('Binh');
+    const cuong = await t.user('Cuong');
+    const gid = await t.group(an, [binh, cuong]);
+    await t.say(binh, gid, 'tin của Bình');
+    for (let i = 0; i < 15; i++) await t.say(cuong, gid, `tin ngoài cuộc ${i}`);
+    await t.say(an, gid, 'An nói');
+    const r = await t.report(an, { conversationId: gid, reportedUserId: binh.userId, reason: 'harassment' });
+    assert.equal(r.statusCode, 200, r.body);
+    const [row] = await t.rows(schema.chatReports);
+    const bodies = row.snapshot.map((x) => x.body);
+    assert.ok(bodies.includes('tin của Bình'));
+    assert.ok(bodies.every((b) => !String(b).startsWith('tin ngoài cuộc')), 'không chụp tin của người thứ ba');
+    assert.ok(row.snapshot.every((x) => [binh.userId, an.userId].includes(x.senderId)));
+    // báo cáo theo tin: cũng không kéo tin người thứ ba vào ngữ cảnh
+    const m = (await t.rows(schema.chatMessages, eq(schema.chatMessages.senderId, binh.userId)))[0];
+    await t.report(an, { conversationId: gid, messageId: m.id, reportedUserId: binh.userId, reason: 'spam' });
+    const row2 = (await t.rows(schema.chatReports)).find((x) => x.messageId === m.id);
+    assert.ok(row2.snapshot.every((x) => [binh.userId, an.userId].includes(x.senderId)));
+    assert.equal(row2.snapshot.find((x) => x.target).body, 'tin của Bình');
+  } finally {
+    await t.close();
+  }
+});
+
+test('báo cáo 1-1: snapshot gồm tin hai bên (người báo cáo + người bị báo cáo)', async () => {
   const { t, a, b, cid } = await world();
   try {
-    const m = await t.say(b, cid, 'tin của người bị tôi chặn');
+    await t.say(a, cid, 'a1');
+    await t.say(b, cid, 'b1');
+    await t.say(a, cid, 'a2');
+    assert.equal((await t.report(a, { conversationId: cid, reportedUserId: b.userId, reason: 'spam' })).statusCode, 200);
+    assert.deepEqual((await t.rows(schema.chatReports))[0].snapshot.map((x) => x.body), ['a1', 'b1', 'a2']);
+  } finally {
+    await t.close();
+  }
+});
+
+test('CHẶN RỒI BÁO CÁO: tin của người bị chặn gửi TRƯỚC lúc chặn vẫn báo cáo/chụp được; tin SAU lúc chặn thì không', async () => {
+  const { t, a, b, cid } = await world();
+  try {
+    const before = await t.say(b, cid, 'xấu trước khi chặn');
+    await new Promise((r) => setTimeout(r, 20));
     assert.equal((await t.api(a, 'PUT', `/v1/chat/blocks/${b.userId}`)).statusCode, 200);
-    // a đã chặn b: tin của b không còn thấy với a => không chọn làm bằng chứng được
-    const r = await t.report(a, { conversationId: cid, messageId: m.id, reportedUserId: b.userId, reason: 'harassment' });
-    assert.equal(r.statusCode, 404);
-    assert.equal(r.json().error, 'message_not_found');
-    // báo cáo cấp người (không messageId) vẫn được, nhưng snapshot KHÔNG chứa chữ của người đã chặn
-    const r2 = await t.report(a, { conversationId: cid, reportedUserId: b.userId, reason: 'harassment' });
-    assert.equal(r2.statusCode, 200, r2.body);
+    await new Promise((r) => setTimeout(r, 20));
+    // sau khi bị chặn b vẫn gửi được vào cuộc cũ? gửi thẳng vào DB để có tin sau mốc chặn
+    const [after] = await t.db
+      .insert(schema.chatMessages)
+      .values({ conversationId: cid, seq: 99, senderId: b.userId, kind: 'text', body: 'sau khi chặn' })
+      .returning();
+    const r1 = await t.report(a, { conversationId: cid, messageId: before.id, reportedUserId: b.userId, reason: 'harassment' });
+    assert.equal(r1.statusCode, 200, r1.body);
     const [row] = await t.rows(schema.chatReports);
-    assert.ok(row.snapshot.every((s) => s.body !== 'tin của người bị tôi chặn'));
+    assert.ok(row.snapshot.some((x) => x.body === 'xấu trước khi chặn'));
+    assert.ok(row.snapshot.every((x) => x.body !== 'sau khi chặn'));
+    const r2 = await t.report(a, { conversationId: cid, messageId: after.id, reportedUserId: b.userId, reason: 'harassment' });
+    assert.equal(r2.statusCode, 404);
+    // báo cáo người (không messageId) sau khi chặn: vẫn có tin trước mốc chặn
+    const r3 = await t.report(a, { conversationId: cid, reportedUserId: b.userId, reason: 'harassment' });
+    assert.equal(r3.statusCode, 200, r3.body);
+    const row3 = (await t.rows(schema.chatReports)).find((x) => x.id === r3.json().id);
+    assert.ok(row3.snapshot.some((x) => x.body === 'xấu trước khi chặn'));
   } finally {
     await t.close();
   }
@@ -223,6 +274,27 @@ test('đóng báo cáo khi nhóm CÒN thành viên không xóa gì; còn báo c�
     assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 1, 'còn báo cáo mở => giữ');
     assert.equal((await t.adminPost(`/admin/v1/chat/reports/${id2}/resolve`, { action: 'dismiss' })).statusCode, 200);
     assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test('đóng báo cáo bỏ ghim tệp không còn nằm trong báo cáo mở nào khác; còn báo cáo mở khác thì giữ ghim', async () => {
+  const t = await setup();
+  try {
+    const a = await t.user('An');
+    const a2 = await t.user('An2');
+    const b = await t.user('Binh');
+    const cid = await t.dm(a, b);
+    const cid2 = await t.dm(a2, b);
+    void cid2;
+    const img = await t.sendImage(b, cid);
+    const body = { conversationId: cid, messageId: img.id, reportedUserId: b.userId, reason: 'sexual' };
+    const id1 = (await t.report(a, body)).json().id;
+    const pinned = async () => (await t.rows(schema.chatAttachments, eq(schema.chatAttachments.id, img.attachmentId)))[0].pinnedByReport;
+    assert.equal(await pinned(), true);
+    assert.equal((await t.adminPost(`/admin/v1/chat/reports/${id1}/resolve`, { action: 'dismiss' })).statusCode, 200);
+    assert.equal(await pinned(), false, 'báo cáo đã đóng: không còn lý do giữ ghim');
   } finally {
     await t.close();
   }

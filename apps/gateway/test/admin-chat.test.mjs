@@ -246,3 +246,21 @@ test('CLI admin:chat-restrict ghi tác nhân cli, khóa/gỡ đúng người, t�
     await t.close();
   }
 });
+
+test('khóa chat kết thúc cuộc gọi đang diễn ra của người bị khóa (rời cuộc ngay, không đợi bộ quét)', async () => {
+  const { t, a, b, cid, id } = await world();
+  try {
+    const start = await t.api(a, 'POST', '/v1/calls', { conversationId: cid, kind: 'voice' });
+    assert.equal(start.statusCode, 200, start.body);
+    const callId = start.json().callId;
+    assert.equal((await t.api(b, 'POST', `/v1/calls/${callId}/join`)).statusCode, 200);
+    const r = await t.adminPost(`/admin/v1/chat/reports/${id}/resolve`, { action: 'restrict' });
+    assert.equal(r.statusCode, 200, r.body);
+    const [part] = await t.rows(schema.callParticipants, eq(schema.callParticipants.userId, b.userId));
+    assert.ok(part.leftAt, 'người bị khóa phải rời cuộc gọi');
+    const [call] = await t.rows(schema.calls, eq(schema.calls.id, callId));
+    assert.ok(call.endedAt, 'cuộc 1-1 chỉ còn một người thì kết thúc');
+  } finally {
+    await t.close();
+  }
+});
