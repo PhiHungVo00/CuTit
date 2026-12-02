@@ -33,7 +33,7 @@ final class NotificationChannels {
         Uri ring = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
         calls.setSound(ring, new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIC)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build());
         calls.enableVibration(true);
         calls.setLockscreenVisibility(android.app.Notification.VISIBILITY_PRIVATE);
