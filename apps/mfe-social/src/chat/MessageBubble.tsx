@@ -2,12 +2,13 @@ import { useUiLanguage } from '@vietlearning/state';
 import type { Message } from '../client/types';
 import { useT } from '../i18n';
 import type { Pending } from '../state/useSocial';
+import { AttachmentView } from '../media/AttachmentView';
 
 const time = (iso: string, lang: 'vi' | 'en') => new Date(iso).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const chip = 'min-h-11 rounded-xl px-2 text-sm font-bold text-accent-text';
 
 /** Một tin của máy chủ: thường / đã thu hồi / của người đã chặn / có tệp. Tin của mình có Thu hồi, tin vừa thu hồi có Hoàn tác. */
-export function MessageBubble({ m, onRecall, onRestore }: { m: Message; onRecall?: (id: string) => void; onRestore?: (id: string) => void }) {
+export function MessageBubble({ m, onRecall, onRestore, getAttachmentUrl }: { m: Message; onRecall?: (id: string) => void; onRestore?: (id: string) => void; getAttachmentUrl?: (id: string) => Promise<{ url: string; expiresAt: string }> }) {
   const t = useT();
   const lang = useUiLanguage();
   if (m.blocked)
@@ -29,7 +30,13 @@ export function MessageBubble({ m, onRecall, onRestore }: { m: Message; onRecall
   return (
     <li style={{ maxWidth: '82%' }} className={['flex flex-col gap-1', m.mine ? 'items-end self-end' : 'items-start self-start'].join(' ')}>
       {!m.mine && m.sender && <span className="px-1 text-sm text-ink-muted">{m.sender.displayName}</span>}
-      <p className={['m-0 whitespace-pre-wrap break-words rounded-2xl border px-3 py-2 text-[15px]', m.mine ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong bg-surface text-ink'].join(' ')}>{label}</p>
+      {m.attachment && getAttachmentUrl ? (
+        <div className={['rounded-2xl border p-2', m.mine ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface'].join(' ')}>
+          <AttachmentView attachment={m.attachment} getAttachmentUrl={getAttachmentUrl} />
+        </div>
+      ) : (
+        <p className={['m-0 whitespace-pre-wrap break-words rounded-2xl border px-3 py-2 text-[15px]', m.mine ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong bg-surface text-ink'].join(' ')}>{label}</p>
+      )}
       <span className="flex items-center gap-2 px-1 text-sm text-ink-muted">
         <time dateTime={m.createdAt}>{time(m.createdAt, lang)}</time>
         {m.mine && onRecall && (
@@ -45,10 +52,10 @@ export function MessageBubble({ m, onRecall, onRestore }: { m: Message; onRecall
 /** Tin chờ gửi / lỗi gửi (chỉ ở máy này): "Đang gửi…" hoặc "Không gửi được" + Gửi lại / Bỏ. */
 export function PendingBubble({ p, onResend, onDiscard }: { p: Pending; onResend: (id: string) => void; onDiscard: (id: string) => void }) {
   const t = useT();
-  const why = p.error === 'rate' ? t('chat.rate') : p.error === 'notMember' ? t('chat.notMember') : p.error === 'blocked' ? t('chat.blockedSend') : t('chat.cannotSend');
+  const why = p.error === 'rate' ? t('chat.rate') : p.error === 'notMember' ? t('chat.notMember') : p.error === 'blocked' ? t('chat.blockedSend') : p.error === 'storageFull' ? t('media.storageFull') : p.error === 'badFile' ? t('media.badFile') : t('chat.cannotSend');
   return (
     <li style={{ maxWidth: '82%' }} className="flex flex-col items-end gap-1 self-end">
-      <p className="m-0 whitespace-pre-wrap break-words rounded-2xl border border-accent bg-accent-soft px-3 py-2 text-[15px] text-ink">{p.body}</p>
+      <p className="m-0 whitespace-pre-wrap break-words rounded-2xl border border-accent bg-accent-soft px-3 py-2 text-[15px] text-ink">{p.kind === 'image' ? t('list.image') : p.kind === 'voice' ? t('list.voice') : p.body}</p>
       {p.status === 'sending' ? (
         <span role="status" className="px-1 text-sm text-ink-muted">
           {t('chat.sending')}
