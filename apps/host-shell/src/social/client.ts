@@ -12,7 +12,7 @@ import type { SocialClient, SocialRest } from '@vietlearning/mfe-social';
  */
 const unavailable = () => Promise.reject(Object.assign(new Error('chat unavailable'), { status: 404, code: 'chat_unavailable' }));
 
-const rest: SocialRest = {
+const rest = {
   me: unavailable,
   setHandle: unavailable,
   declareAge: unavailable,
@@ -30,7 +30,7 @@ const rest: SocialRest = {
   acceptInvite: unavailable,
   blockUser: unavailable,
   report: unavailable
-};
+} as unknown as SocialRest; // Task 14: các hàm nhóm mới cũng "chưa mở" (tên khác trả undefined; chỉ gọi sau khi `me()` đã từ chối)
 
 const client: SocialClient = {
   rest,
