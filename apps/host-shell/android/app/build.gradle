@@ -23,13 +23,37 @@ if (appBuild > 2100000000L) {
 // Đường dẫn tệp thông tin ký: biến môi trường BECUTIT_SIGNING_PROPERTIES, mặc định
 // ~/.becutit/signing/android-signing.properties (khóa: storeFile, storePassword, keyAlias, keyPassword).
 // Không có tệp (hoặc thiếu khóa) ⇒ giữ nguyên hành vi cũ: debug ký bằng khóa debug của Android, release không ký.
-def signingPropsPath = System.getenv('BECUTIT_SIGNING_PROPERTIES') ?: "${System.getProperty('user.home')}/.becutit/signing/android-signing.properties"
+// Chuẩn hóa đường dẫn: mở rộng "~", đổi kiểu Git Bash (/c/Users/...) sang C:/Users/... (chỉ trên Windows).
+def normalizeSigningPath = { String raw ->
+    def p = raw.trim()
+    if (p.startsWith('~')) p = System.getProperty('user.home') + p.substring(1)
+    if (System.getProperty('os.name').toLowerCase().startsWith('windows')) {
+        def m = (p =~ /^\/([a-zA-Z])\/(.*)$/)
+        if (m.matches()) p = m.group(1).toUpperCase() + ':/' + m.group(2)
+    }
+    return p
+}
+def signingPropsPath = normalizeSigningPath(System.getenv('BECUTIT_SIGNING_PROPERTIES') ?: '~/.becutit/signing/android-signing.properties')
 def signingPropsFile = new File(signingPropsPath)
 def signingProps = new Properties()
+def signingStoreFile = null
 def hasSharedSigning = false
 if (signingPropsFile.isFile()) {
     signingPropsFile.withInputStream { signingProps.load(it) }
-    hasSharedSigning = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every { signingProps.getProperty(it) }
+    def hasKeys = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword'].every { signingProps.getProperty(it) }
+    if (hasKeys) {
+        def sf = new File(normalizeSigningPath(signingProps.getProperty('storeFile')))
+        // đường dẫn tương đối tính từ thư mục chứa tệp properties
+        signingStoreFile = sf.isAbsolute() ? sf : new File(signingPropsFile.parentFile, sf.path)
+        // có properties nhưng chưa có tệp keystore ⇒ rơi về debug thay vì làm hỏng build
+        hasSharedSigning = signingStoreFile.isFile()
+    }
+}
+// Một dòng cho biết đang ký bằng khóa nào (chỉ in đường dẫn, không in mật khẩu)
+if (hasSharedSigning) {
+    logger.lifecycle("Ký APK: keystore chung (${signingStoreFile})")
+} else {
+    logger.lifecycle("Ký APK: KHÓA DEBUG của Android (không thấy keystore chung; properties: ${signingPropsFile}). SHA-1 sẽ khác khóa chung ⇒ đăng nhập Google không chạy.")
 }
 
 android {
@@ -62,14 +86,7 @@ android {
     if (hasSharedSigning) {
         signingConfigs {
             shared {
-                def storePath = signingProps.getProperty('storeFile')
-                if (storePath.startsWith('~')) storePath = System.getProperty('user.home') + storePath.substring(1)
-                // đường dẫn kiểu Git Bash (/c/Users/...) ⇒ đổi sang C:/Users/... cho Java trên Windows
-                def gitBash = (storePath =~ /^\/([a-zA-Z])\/(.*)$/)
-                if (gitBash.matches()) storePath = gitBash.group(1).toUpperCase() + ':/' + gitBash.group(2)
-                def storeF = new File(storePath)
-                // đường dẫn tương đối tính từ thư mục chứa tệp properties
-                storeFile storeF.isAbsolute() ? storeF : new File(signingPropsFile.parentFile, storePath)
+                storeFile signingStoreFile
                 storePassword signingProps.getProperty('storePassword')
                 keyAlias signingProps.getProperty('keyAlias')
                 keyPassword signingProps.getProperty('keyPassword')
