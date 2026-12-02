@@ -1,4 +1,4 @@
-import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native';
+import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
 
 /**
  * Nối cầu nối push (packages/native) với Gateway (Dự án 4, Task 11). Tách khỏi plugin để test được:
