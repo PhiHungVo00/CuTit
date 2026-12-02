@@ -1,3 +1,8 @@
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
+
+/** Báo điều phối âm thanh: nhạc nền dừng suốt cuộc gọi. Trả hàm nhả (gọi hai lần cũng an toàn). */
+export const holdCallAudio = (): (() => void) => acquireAudio('call');
+
 /** Xin micro/camera đúng lúc (người dùng vừa bấm bắt đầu) và phân loại lỗi; không bao giờ để cuộc gọi treo. */
 export interface MediaDeps {
   getUserMedia(c: MediaStreamConstraints): Promise<MediaStream>;
