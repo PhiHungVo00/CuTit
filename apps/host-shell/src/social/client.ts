@@ -27,7 +27,18 @@ const rest: SocialRest = {
   respondFriendRequest: unavailable,
   acceptInvite: unavailable,
   blockUser: unavailable,
-  report: unavailable
+  report: unavailable,
+  listFriends: unavailable,
+  createDm: unavailable,
+  createGroup: unavailable,
+  listGroupMembers: unavailable,
+  addGroupMembers: unavailable,
+  removeGroupMember: unavailable,
+  leaveGroup: unavailable,
+  setGroupTitle: unavailable,
+  setGroupRole: unavailable,
+  listGroupReaders: unavailable,
+  muteConversation: unavailable
 };
 
 const client: SocialClient = {

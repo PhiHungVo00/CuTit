@@ -1,12 +1,11 @@
 import { useLocation, useParams } from 'react-router-dom';
-import { ChatListScreen, ChatScreen, FindFriendScreen, InviteScreen } from '@vietlearning/mfe-social';
+import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen } from '@vietlearning/mfe-social';
 import { getSocialClient } from '../social/client';
-import SocialSoonRoute from './SocialSoonRoute';
 
 /**
  * Một chunk cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
  * `/ban-be/tim` (thêm bạn), `/moi` và `/moi/:code` (mã mời). Tên khác `ChatRoute` (chat AI Cu Tít, `/hoi-thoai`).
- * Gộp một chunk + route dạng `/tin-nhan/*` để bản đồ route của gói đầu chỉ thêm 3 mục. `/tin-nhan/moi` (tạo nhóm) là Task 14.
+ * Gộp một chunk + route dạng `/tin-nhan/*` để bản đồ route của gói đầu chỉ thêm 3 mục. `/tin-nhan/moi` = tạo nhóm (Task 14).
  */
 export default function SocialRoute() {
   const { pathname } = useLocation();
@@ -15,7 +14,7 @@ export default function SocialRoute() {
   const path = pathname.replace(/\/+$/, '');
   if (path === '/ban-be/tim') return <FindFriendScreen client={client} />;
   if (path === '/moi' || path.startsWith('/moi/')) return <InviteScreen client={client} code={path.slice(5) || undefined} />;
-  if (path === '/tin-nhan/moi') return <SocialSoonRoute />;
+  if (path === '/tin-nhan/moi') return <CreateGroupScreen client={client} />;
   const id = params['*'];
   return id ? <ChatScreen client={client} conversationId={id} /> : <ChatListScreen client={client} />;
 }
