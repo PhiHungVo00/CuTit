@@ -71,6 +71,8 @@ test('render.yaml: production an toàn (AUTH_REQUIRED bật, quản trị tắt,
   assert.equal(val('AUTH_REQUIRED'), 'true');
   assert.equal(val('ADMIN_API_ENABLED'), 'false');
   assert.equal(val('CHAT_ENABLED'), 'true');
+  // Người dùng chốt 02/12: không tự triển khai, chỉ thủ công từ tag đã kiểm
+  assert.match(yaml, /^\s+autoDeployTrigger: "off"$/m);
 });
 
 test('render.yaml: chỉ khai biến mà Gateway/.env.example biết (tránh gõ sai tên)', () => {
@@ -79,8 +81,9 @@ test('render.yaml: chỉ khai biến mà Gateway/.env.example biết (tránh gõ
     readFileSync(new URL('apps/gateway/src/providers/identity.ts', root), 'utf8'),
     readFileSync(new URL('.env.example', root), 'utf8')
   ].join('\n');
-  // NODE_VERSION, COREPACK_*: biến của nền build. HF_TOKEN: thêm bởi PR #73 (TURN_PROVIDER=hf) — bỏ khỏi danh sách khi #73 đã vào main.
-  const RENDER_ONLY = new Set(['NODE_VERSION', 'COREPACK_ENABLE_DOWNLOAD_PROMPT', 'HF_TOKEN']);
+  // NODE_VERSION, COREPACK_*: biến của nền build. HF_TOKEN, HF_TURN_TTL_SEC: thêm bởi PR #73 (TURN_PROVIDER=hf) —
+  // bỏ khỏi danh sách khi #73 đã vào main (kế hoạch Task 0 bước 2).
+  const RENDER_ONLY = new Set(['NODE_VERSION', 'COREPACK_ENABLE_DOWNLOAD_PROMPT', 'HF_TOKEN', 'HF_TURN_TTL_SEC']);
   for (const { key } of vars) {
     if (RENDER_ONLY.has(key)) continue;
     assert.ok(new RegExp(`\\b${key}\\b`).test(known), `${key} không có trong config.ts / identity.ts / .env.example`);
