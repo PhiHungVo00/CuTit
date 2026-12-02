@@ -1,0 +1,9 @@
+# Cloudflare Pages: header cho bản web (kế hoạch docs/superpowers/plans/2026-12-02-trien-khai-do-an.md Task 3).
+# Không có 404.html => Pages tự trả index.html cho mọi đường dẫn (chế độ SPA), nên KHÔNG cần _redirects.
+# Tệp trong /assets/ có mã băm trong tên => cache lâu dài; sw.js và index.html giữ mặc định của Pages (luôn hỏi lại).
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
