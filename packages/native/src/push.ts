@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 /**
  * Thông báo đẩy (FCM) cho app Android — dự án 4, Task 11. Plugin chính thức `@capacitor/push-notifications` (MIT).
@@ -71,6 +71,11 @@ export interface PushDeps {
   /** Trả plugin BỌC trong object: proxy plugin Capacitor trả thẳng qua Promise sẽ bị dò `.then` và treo mãi. */
   plugin: () => Promise<{ plugin: PushPluginLike }>;
   supported: () => boolean;
+  /**
+   * Firebase đã khởi tạo chưa (có google-services.json lúc build)? Thiếu ⇒ KHÔNG gọi `register()`: plugin push ném
+   * IllegalStateException ở luồng nền và SẬP app (đã gặp trên AVD). Mặc định: coi như đã cấu hình (test/web).
+   */
+  configured?: () => Promise<boolean>;
 }
 
 export function createPush(deps: PushDeps): PushBridge {
@@ -151,6 +156,7 @@ export function createPush(deps: PushDeps): PushBridge {
           throw e;
         });
         await listening;
+        if (deps.configured && !(await deps.configured().catch(() => false))) return 'granted';
         await p.register();
       } catch {
         /* thiếu Firebase: quyền đã cấp nhưng chưa có token — app chạy bình thường */
@@ -197,9 +203,15 @@ export function createPush(deps: PushDeps): PushBridge {
 
 const supportedNow = (): boolean => Capacitor.getPlatform() === 'android';
 
+interface PushSupportPlugin {
+  isConfigured(): Promise<{ configured: boolean }>;
+}
+
 // Plugin nạp LƯỜI: bản web không bao giờ tải mã này
 const defaultBridge = createPush({
   supported: supportedNow,
+  // Plugin nội bộ PushSupportPlugin.java; trả boolean thuần (không trả proxy qua Promise)
+  configured: async () => (await registerPlugin<PushSupportPlugin>('PushSupport').isConfigured()).configured,
   plugin: async () => ({ plugin: (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike })
 });
 
