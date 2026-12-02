@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
+import { useGT } from './i18n';
 import { Notice, secondaryBtn } from '../ui';
 
 /**
@@ -9,6 +10,7 @@ import { Notice, secondaryBtn } from '../ui';
  */
 export function FriendPicker({ client, selected, onChange }: { client: SocialClient; selected: ReadonlySet<string>; onChange: (s: Set<string>) => void }) {
   const t = useT();
+  const g = useGT();
   const [list, setList] = useState<{ id: string; displayName: string }[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [n, setN] = useState(0);
@@ -34,7 +36,7 @@ export function FriendPicker({ client, selected, onChange }: { client: SocialCli
       </div>
     );
   if (!list) return <Notice>{t('loading')}</Notice>;
-  if (list.length === 0) return <Notice>{t('group.noFriends')}</Notice>;
+  if (list.length === 0) return <Notice>{g('group.noFriends')}</Notice>;
   return (
     <ul className="m-0 flex list-none flex-col gap-1 overflow-y-auto p-0">
       {list.map((f) => (

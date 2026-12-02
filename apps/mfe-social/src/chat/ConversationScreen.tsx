@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
 import type { Conversation, SocialClient } from '../client/types';
@@ -11,13 +11,13 @@ import { Composer } from './Composer';
 import { ConnectionBar } from './ConnectionBar';
 import { MessageBubble, PendingBubble } from './MessageBubble';
 import { convName } from './ConversationList';
-import { ReadBy } from '../groups/ReadBy';
-// GroupInfo KHÔNG nạp lười riêng: chunk lười thứ hai dùng chung mã với chunk chat làm Rollup đổi hình dạng chunk chat và phình gói đầu của host (đo 2026-12-02).
-import { GroupInfo } from '../groups/GroupInfo';
+const Typing = lazy(() => import('../groups/extras').then((m) => ({ default: m.Typing })));
+const ReadBy = lazy(() => import('../groups/extras').then((m) => ({ default: m.ReadBy })));
+// Quản lý nhóm (+ chuỗi group.* riêng) nạp lười: chunk chat không gánh mã thêm/xóa/rời nhóm khi chỉ nhắn tin
+const GroupInfo = lazy(() => import('../groups/GroupInfo').then((m) => ({ default: m.GroupInfo })));
 
 /** Nhóm lớn hơn mức này thì không theo dõi "đang gõ" từng người (spec 5.6) */
 const TYPING_MAX_GROUP = 50;
-const TYPING_MS = 4000;
 
 const NEAR_BOTTOM = 80;
 
@@ -30,8 +30,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const [safety, setSafety] = useState(false);
   const [newBelow, setNewBelow] = useState(false);
   const [info, setInfo] = useState(false);
-  const [memberNames, setMemberNames] = useState<ReadonlyMap<string, string>>(new Map());
-  const [typing, setTyping] = useState<Record<string, number>>({});
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const seen = useRef({ n: 0, lastKey: '' });
@@ -54,32 +53,14 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
     if (!isGroup) return;
     let alive = true;
     client.rest.listGroupMembers(cid).then(
-      (r) => alive && setMemberNames(new Map(r.members.map((m) => [m.id, m.displayName]))),
+      (r) => alive && setNames(new Map(r.members.map((m) => [m.id, m.displayName]))),
       () => undefined
     );
     return () => {
       alive = false;
     };
   }, [client, cid, isGroup]);
-  const names = useMemo(() => {
-    const m = new Map(memberNames);
-    for (const x of c.messages) if (x.sender) m.set(x.sender.id, x.sender.displayName);
-    return m;
-  }, [memberNames, c.messages]);
-
   const trackTyping = isGroup && (meta?.memberCount ?? 0) <= TYPING_MAX_GROUP;
-  useEffect(() => {
-    if (!trackTyping) return;
-    return client.realtime.on((f) => {
-      if (f.t === 'typing' && f.cid === cid) setTyping((cur) => ({ ...cur, [f.userId]: Date.now() + TYPING_MS }));
-    });
-  }, [client, cid, trackTyping]);
-  useEffect(() => {
-    if (Object.keys(typing).length === 0) return;
-    const id = setTimeout(() => setTyping((cur) => Object.fromEntries(Object.entries(cur).filter(([, until]) => until > Date.now()))), TYPING_MS);
-    return () => clearTimeout(id);
-  }, [typing]);
-  const typingNames = trackTyping ? Object.keys(typing).filter((u) => (typing[u] ?? 0) > Date.now()).map((u) => names.get(u)).filter((n): n is string => !!n) : [];
 
   const toBottom = useCallback(() => {
     const el = box.current;
@@ -118,7 +99,9 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const empty = c.messages.length === 0 && c.pending.length === 0;
   if (info && meta?.kind === 'group')
     return (
-      <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
+      <Suspense fallback={<StatusScreen title={title} state={{ status: 'loading' }} onRetry={c.retry} />}>
+        <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
+      </Suspense>
     );
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
@@ -168,7 +151,9 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
                 <MessageBubble m={m} names={names} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
                 {isGroup && lastMine?.id === m.id && (
                   <li className="list-none">
-                    <ReadBy client={client} cid={cid} seq={m.seq} />
+                    <Suspense fallback={null}>
+                      <ReadBy client={client} cid={cid} seq={m.seq} />
+                    </Suspense>
                   </li>
                 )}
               </Fragment>
@@ -186,10 +171,10 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           </button>
         </div>
       )}
-      {typingNames.length > 0 && (
-        <p role="status" className="m-0 px-4 pb-1 text-sm text-ink-muted">
-          {t('group.typing', { name: typingNames.join(', ') })}
-        </p>
+      {trackTyping && (
+        <Suspense fallback={null}>
+          <Typing client={client} cid={cid} names={names} />
+        </Suspense>
       )}
       <Composer onSend={c.send} onSendMedia={c.sendMedia} />
     </div>

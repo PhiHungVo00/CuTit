@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GroupMember, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { useT } from '../i18n';
+import { useGT } from './i18n';
 import { Notice, secondaryBtn } from '../ui';
 
 type Role = 'owner' | 'admin' | 'member';
@@ -58,6 +59,7 @@ export const canChangeRole = (me: Role, target: Role) => me === 'owner' && targe
 
 export function MemberList({ client, cid, myRole, list }: { client: SocialClient; cid: string; myRole: Role; list: ReturnType<typeof useMembers> }) {
   const t = useT();
+  const g = useGT();
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -110,7 +112,7 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
           <li key={m.id} className="flex flex-col gap-2 border-b border-line py-2">
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-bold">{m.displayName}</span>
-              <span className="shrink-0 text-sm text-ink-muted">{t(`group.role.${m.role}` as 'group.role.member')}</span>
+              <span className="shrink-0 text-sm text-ink-muted">{g(`group.role.${m.role}` as 'group.role.member')}</span>
             </div>
             {(canRemove(myRole, m.role) || canChangeRole(myRole, m.role)) && asking !== m.id && (
               <div className="flex flex-wrap gap-2">
@@ -119,25 +121,25 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
                     type="button"
                     className={chip}
                     disabled={busy === m.id}
-                    aria-label={t(m.role === 'admin' ? 'group.unmakeAdmin' : 'group.makeAdmin', { name: m.displayName })}
+                    aria-label={g(m.role === 'admin' ? 'group.unmakeAdmin' : 'group.makeAdmin', { name: m.displayName })}
                     onClick={() => void role(m, m.role === 'admin' ? 'member' : 'admin')}
                   >
-                    {m.role === 'admin' ? t('group.role.member') : t('group.role.admin')}
+                    {m.role === 'admin' ? g('group.role.member') : g('group.role.admin')}
                   </button>
                 )}
                 {canRemove(myRole, m.role) && (
-                  <button type="button" className={chip} disabled={busy === m.id} aria-label={t('group.remove', { name: m.displayName })} onClick={() => setAsking(m.id)}>
-                    {t('group.removeShort')}
+                  <button type="button" className={chip} disabled={busy === m.id} aria-label={g('group.remove', { name: m.displayName })} onClick={() => setAsking(m.id)}>
+                    {g('group.removeShort')}
                   </button>
                 )}
               </div>
             )}
             {asking === m.id && (
-              <div role="group" aria-label={t('group.removeAsk', { name: m.displayName })} className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
-                <p className="m-0 text-sm font-bold">{t('group.removeAsk', { name: m.displayName })}</p>
+              <div role="group" aria-label={g('group.removeAsk', { name: m.displayName })} className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
+                <p className="m-0 text-sm font-bold">{g('group.removeAsk', { name: m.displayName })}</p>
                 <div className="flex gap-2">
                   <button type="button" className={chip + ' bg-accent text-accent-ink'} disabled={busy === m.id} onClick={() => void remove(m)}>
-                    {t('group.removeYes')}
+                    {g('group.removeYes')}
                   </button>
                   <button type="button" className={chip} onClick={() => setAsking(null)}>
                     {t('safety.cancel')}
@@ -150,7 +152,7 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
       </ul>
       {list.hasMore && (
         <button type="button" className={secondaryBtn} disabled={list.busyMore} onClick={list.more}>
-          {t('group.more')}
+          {g('group.more')}
         </button>
       )}
     </div>
