@@ -13,7 +13,8 @@ services:
     plan: free
     region: singapore
     branch: main
-    # Tắt tự triển khai: chỉ triển khai khi người dùng bấm "Manual Deploy" (đổi sang checksPass khi đã ổn định)
+    # Người dùng chốt 02/12: TẮT tự triển khai (tương đương `autoDeploy: false` kiểu cũ). Chỉ "Manual Deploy →
+    # Deploy a specific commit" từ tag mốc đã kiểm (kế hoạch Task 0 bước 5, Task 8).
     autoDeployTrigger: "off"
     # NODE_ENV=production cũng có ở bước build => pnpm sẽ BỎ devDependencies (turbo, tsc) nếu thiếu --prod=false.
     # pnpm chỉ gọi qua corepack (đúng bản packageManager 12.9.1), không `corepack enable`.
@@ -48,6 +49,9 @@ services:
       # Tệp bí mật FCM nạp qua "Secret Files" của Render => nằm ở /etc/secrets/<tên tệp>
       - key: FCM_SERVICE_ACCOUNT_FILE
         value: /etc/secrets/fcm-service-account.json
+      # Thời gian sống (giây) của thông tin TURN cấp cho app khi TURN_PROVIDER=hf (PR #73)
+      - key: HF_TURN_TTL_SEC
+        value: "600"
       # ---- Khóa do Render tự sinh (≥ 32 ký tự, khác nhau) ----
       - key: JWT_SECRET
         generateValue: true

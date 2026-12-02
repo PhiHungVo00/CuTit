@@ -38,6 +38,17 @@
 - Không sửa migration đã phát hành (hook chặn). Không triển khai gì khi người dùng chưa đồng ý (AGENTS.md mục 6, giai đoạn 9).
 - Mọi việc đều ghi 1 dòng vào `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: làm gì, tệp nào, đã kiểm gì, chưa kiểm gì.
 
+## Điều kiện người dùng đã đồng ý (02/12/2026, chuyển qua phiên điều phối)
+
+1. **Tắt tự triển khai trên Render.** Chỉ triển khai thủ công, từ một mốc (tag git) đã qua kiểm. Trong `render.yaml` dùng `autoDeployTrigger: "off"`; đây là tên trường hiện hành, tương đương `autoDeploy: false` kiểu cũ. Nếu Render báo không nhận `autoDeployTrigger` thì đổi sang `autoDeploy: false`, rồi sửa test cho khớp.
+2. **Chỉ triển khai thật một lần, khi mọi phần trước đó đã xong.** Thứ tự: gộp PR #73 → làm xong Dự án 4 Task 15–19 → triển khai. Không triển khai giữa chừng.
+3. **Lặp lại sau mỗi đợt gộp code** (Task 8):
+   - chạy migration mới lên Neon **trước khi** bật bản Gateway mới;
+   - đối chiếu biến mới trong `.env.example` với Render.
+4. **APK cuối chỉ build sau khi** Dự án 4 Task 11 (FCM native), Task 15 (màn gọi) và Task 16 (native gọi) đã xong.
+5. Danh sách biến Render phải có `TURN_PROVIDER=hf`, `HF_TOKEN`, `HF_TURN_TTL_SEC` (đều do PR #73 thêm).
+6. **Mục tùy chọn, không tốn tiền** (Task 9): UptimeRobot, Sentry free, thử khôi phục sao lưu Neon (đưa vào Task 5). Thêm hai mục để cân nhắc: "Hướng mở rộng" và "Nền tảng sinh viên".
+
 ## Đã có sẵn (người dùng tạo xong trước 02/12/2026)
 
 - Neon project `becutit` (Singapore, Free). Chuỗi nối nằm ở `~/.becutit/deploy.env`, biến `NEON_DATABASE_URL`.
@@ -71,10 +82,20 @@
 - [ ] **Bước 1 [Người dùng]: chốt các quyết định D1–D8** ở cuối tệp này (tên dự án và địa chỉ, chấp nhận giới hạn gói free, có gửi mail không, có bật FCM không, nơi đặt APK…).
 - [ ] **Bước 2 [Claude]: PR #73 (cuộc gọi, ICE/TURN) phải đã vào `main`.** Trên `main` hiện tại, `config.ts` chưa đọc `TURN_PROVIDER`/`HF_TOKEN`, nên các biến này bị bỏ qua và gọi qua 4G sẽ không có TURN.
   - Kiểm: `git grep -n "TURN_PROVIDER" origin/main -- apps/gateway/src/config.ts` có kết quả.
-  - Sau đó gỡ `HF_TOKEN` khỏi danh sách `RENDER_ONLY` trong `apps/gateway/test/render-blueprint.test.mjs`, rồi chạy `node --test test/render-blueprint.test.mjs` trong `apps/gateway`: xanh.
-- [ ] **Bước 3 [Claude]: `main` xanh toàn bộ.**
-  - Kiểm: `corepack pnpm build`, `corepack pnpm test`, `corepack pnpm lint:boundaries` đều thoát mã 0. CI của commit cuối trên `main` đều xanh.
-- [ ] **Bước 4 [Người dùng]: tạo khóa MỚI cho các dịch vụ AI và mail sẽ dùng trên Render** (xem Task 7). Nên làm **trước** khi điền vào Render: dán khóa đã lộ vào production rồi mới xoay thì phải nhập hai lần, và khóa cũ bị dùng lâu hơn.
+  - Sau đó gỡ `HF_TOKEN` và `HF_TURN_TTL_SEC` khỏi danh sách `RENDER_ONLY` trong `apps/gateway/test/render-blueprint.test.mjs`, rồi chạy `node --test test/render-blueprint.test.mjs` trong `apps/gateway`: xanh.
+- [ ] **Bước 3 [Claude]: Dự án 4 Task 15–19 đã gộp vào `main`** (`docs/superpowers/plans/2026-11-25-ban-be.md`). Task 19 là bước nối toàn bộ và rà tổng, nên là mốc cuối trước khi triển khai.
+  - Kiểm: dòng nhật ký của từng Task 15–19 đều ghi PR đã gộp.
+- [ ] **Bước 4 [Claude]: `main` xanh toàn bộ.**
+  - Kiểm: `corepack pnpm build`, `corepack pnpm test`, `corepack pnpm lint:boundaries` đều thoát mã 0. CI của commit cuối trên `main` đều xanh. Chạy skill `kiem-truoc-khi-gop` cho mốc này.
+- [ ] **Bước 5 [Claude, cần đồng ý]: gắn tag mốc triển khai** lên đúng commit vừa kiểm.
+  ```powershell
+  git tag -a trien-khai-AAAAMMDD -m "Mốc triển khai đồ án" <commit>
+  ```
+  ```powershell
+  git push origin trien-khai-AAAAMMDD
+  ```
+  - Kiểm: `git ls-remote --tags origin trien-khai-*` thấy tag. Mọi bước triển khai sau đó đều dùng **đúng commit của tag này**.
+- [ ] **Bước 6 [Người dùng]: tạo khóa MỚI cho các dịch vụ AI và mail sẽ dùng trên Render** (xem Task 7). Nên làm **trước** khi điền vào Render: dán khóa đã lộ vào production rồi mới xoay thì phải nhập hai lần, và khóa cũ bị dùng lâu hơn.
 - **Hoàn tác:** chưa thay đổi gì trên mạng.
 
 ## Task 1: Chạy migration lên Neon
@@ -112,13 +133,15 @@
 | `PUSH_PROVIDER` | `fcm` hoặc `none` (D4) | `fcm` cần thêm Secret File ở bước 3 |
 | `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `LLM_CHAIN`, `STT_CHAIN`, `VISION_CHAIN` | Khóa **mới** (Task 0 bước 4). Chuỗi dự phòng giống `~/.becutit/gateway.env` | Bỏ trống hết thì Gateway chạy bộ giả lập (AI trả lời mẫu) |
 | `TURN_PROVIDER`, `HF_TOKEN`, `STUN_URLS`, `TURN_STATIC_URLS`, `TURN_STATIC_USER`, `TURN_STATIC_CREDENTIAL` | `TURN_PROVIDER=hf` + `HF_TOKEN` mới. Khi cần dự phòng: `static` + 3 biến Metered | Chỉ có tác dụng sau PR #73. Với `hf`, `TURN_MONTHLY_BUDGET_GB` ≤ 10 (mặc định 8) |
+| `HF_TURN_TTL_SEC` | Đã ghi sẵn `600` trong `render.yaml` (không bí mật) | Thời gian sống của thông tin TURN cấp cho app (60–86400 giây, PR #73) |
+| `SENTRY_DSN` (chỉ khi làm Task 9 mục B) | Trang dự án Sentry | Chưa có trong code; thêm khi làm Task 9 |
 
 Các biến không bí mật đã ghi sẵn trong `render.yaml`: `NODE_ENV=production`, `AUTH_REQUIRED=true`, `CHAT_ENABLED=true`, `ADMIN_API_ENABLED=false`, `BLOB_DIR=/tmp/becutit-blobs`, trần tệp 200/300 MB, `FCM_SERVICE_ACCOUNT_FILE=/etc/secrets/fcm-service-account.json`. `PORT` do Render tự đặt, `config.ts` đọc được.
 
 - [ ] **Bước 1 [Người dùng]: tạo Blueprint.** Render Dashboard → New → Blueprint → chọn repo `PhiHungVo00/CuTit`, nhánh `main` → Render đọc `render.yaml` và hiện dịch vụ `becutit-gateway`. Lúc này `CORS_ORIGIN` điền tạm `https://localhost`, Task 3 sẽ thêm địa chỉ Pages.
 - [ ] **Bước 2 [Người dùng]: điền các biến `sync: false`** theo bảng trên. Dán từ trình quản lý mật khẩu hoặc từ trang của nhà cung cấp, **không** dán vào chat.
 - [ ] **Bước 3 [Người dùng] (chỉ khi D4 = bật FCM): thêm Secret File.** Service → Environment → Secret Files → tên `fcm-service-account.json`, nội dung lấy từ tệp `~/.becutit/fcm-service-account.json` (người dùng tự mở và dán). Theo tài liệu Render, tệp này nằm ở `/etc/secrets/fcm-service-account.json` [N: cần đối chiếu lại trang Render].
-- [ ] **Bước 4 [Người dùng]: bấm Apply/Deploy.** Bước build khoảng 3–6 phút.
+- [ ] **Bước 4 [Người dùng]: triển khai đúng commit của tag mốc** (Task 0 bước 5). Bấm Apply ở Blueprint. Nếu bản Render đang build không phải commit của tag, vào Manual Deploy → **Deploy a specific commit** và dán mã commit của tag. Bước build khoảng 3–6 phút.
   - Kiểm (người dùng xem tab Logs): có dòng build `turbo run build` thành công, sau đó có `Gateway running on port 10000` (hoặc cổng Render gán) kèm `"authRequired":true`. Nếu có dòng `Cấu hình Gateway không hợp lệ` thì đọc tên biến được báo và sửa.
 - [ ] **Bước 5 [Claude]: kiểm healthcheck** (gọi một địa chỉ công khai, không cần đăng nhập).
   ```powershell
@@ -185,6 +208,10 @@ Các biến không bí mật đã ghi sẵn trong `render.yaml`: `NODE_ENV=produ
 
 **Tệp sẽ sửa:** `apps/host-shell/android/app/build.gradle`, `apps/host-shell/scripts/build-apk.ps1`, `docs/van-hanh/PHAT-HANH-BAN-MOI.md`. Việc này đụng native Android, nên phải qua `kien-truc` rà và skill `thu-tren-emulator`.
 
+**Thời điểm:**
+- Phần code ký (bước 1–5) làm được bất cứ lúc nào.
+- **APK cuối để phát** (bước 6–7) chỉ build **sau khi** Dự án 4 Task 11, 15, 16 đã gộp, và build từ commit của tag mốc.
+
 **Interfaces**
 - Gradle đọc tệp cấu hình ký theo thứ tự: biến môi trường `BECUTIT_SIGNING_PROPS`, nếu không có thì `${user.home}/.becutit/signing/android-signing.properties`.
   - Có tệp: tạo `signingConfigs.release` và gắn vào `buildTypes.release`.
@@ -239,6 +266,15 @@ Các biến không bí mật đã ghi sẵn trong `render.yaml`: `NODE_ENV=produ
   - Sau một lần Render triển khai lại, ảnh cũ hiện "không tải được" và màn hình không vỡ (rủi ro số 3).
 - [ ] **Bước 10 [Người dùng]: đăng nhập Google** trên web và trên APK đều được. Nếu bật mail (D3): nhận được thư OTP.
 - [ ] **Bước 11 [Claude]: rà nhật ký.** Người dùng chép giúp đoạn log Render quanh thời điểm thử. Claude rà: không có stack trace, không có token hay chuỗi nối trong log.
+- [ ] **Bước 12 [Người dùng + Claude, cần đồng ý]: thử khôi phục sao lưu Neon một lần** ("sao lưu chưa thử khôi phục = chưa có sao lưu", `docs/van-hanh/BACKUP.md`).
+  1. [Người dùng] Neon Console → Branches → Create branch từ `main` tại **một thời điểm trước đó** (point-in-time), đặt tên `thu-khoi-phuc-AAAAMMDD`. Gói free chỉ giữ lịch sử ngắn [?: kiểm số giờ hiện tại trên trang Neon].
+  2. [Claude] Chạy `--check` với chuỗi nối của **nhánh thử**. Người dùng đặt chuỗi đó vào biến môi trường trong cửa sổ PowerShell của mình, không dán vào chat:
+     ```powershell
+     corepack pnpm --filter @vietlearning/gateway db:migrate:neon -- --check
+     ```
+     Kết quả đúng: `N/N` và số bảng giống nhánh `main`.
+  3. [Người dùng] **Xóa nhánh thử** (nó chứa dữ liệu người dùng thật).
+  - Ghi vào nhật ký: thời điểm khôi phục, kết quả, đã xóa nhánh. Muốn thử theo lớp 2 (`pg_dump` + `db:restore-test`) thì làm theo `BACKUP.md`; cần cài `pg_dump` 17 trên máy.
 - **Hoàn tác:** smoke test chỉ tạo dữ liệu thử và đã xóa ở bước 7. Bước nào đỏ thì quay về Task tương ứng, hoặc dùng Rollback của Task 2/3.
 
 ## Task 6: Giới hạn gói miễn phí, theo dõi và phương án hạ cấp
@@ -284,6 +320,71 @@ Thứ tự cho mỗi khóa (để không có lúc nào dịch vụ bị gián đ
   Lặp lại với `sk-or-`, `hf_`. Kết quả đúng: không có dòng nào. Nếu có thì báo người dùng ngay (khóa trong lịch sử git công khai coi như đã lộ vĩnh viễn; thu hồi là đủ, không cần viết lại lịch sử).
 - **Hoàn tác:** chưa thu hồi khóa cũ thì có thể dán lại khóa cũ. Đã thu hồi thì tạo khóa khác.
 
+## Task 8: Lặp lại sau mỗi đợt gộp code (sau lần triển khai đầu)
+
+Mỗi lần muốn đưa bản mới lên, làm đủ các bước sau theo đúng thứ tự. Render đã tắt tự triển khai, nên nếu không ai bấm thì không có gì thay đổi.
+
+- [ ] **Bước 1 [Claude]: chọn mốc.** `main` xanh (skill `kiem-truoc-khi-gop`), rồi gắn tag mới `trien-khai-AAAAMMDD[-n]` (như Task 0 bước 5, cần đồng ý).
+- [ ] **Bước 2 [Claude]: đối chiếu biến môi trường.**
+  ```powershell
+  git diff <tag cũ> <tag mới> -- .env.example apps/gateway/src/config.ts render.yaml
+  ```
+  - Có biến mới thì lập danh sách gồm tên, có bí mật hay không, giá trị đề xuất cho production. Biến không bí mật thì thêm `value:` vào `render.yaml`. Biến bí mật thì thêm `sync: false` vào `render.yaml`, và người dùng nhập giá trị ở Render Environment.
+  - `render-blueprint.test.mjs` sẽ báo đỏ nếu `render.yaml` khai một tên mà Gateway không biết.
+  - Biến bắt buộc ở production (như các khóa ≥ 32 ký tự) mà thiếu thì Gateway không khởi động. Phải đặt **trước** bước 4.
+- [ ] **Bước 3 [Claude, cần đồng ý]: chạy migration mới lên Neon TRƯỚC khi bật bản mới.** Có migration mới khi `git diff --stat <tag cũ> <tag mới> -- apps/gateway/drizzle` có tệp `.sql` mới.
+  - [Người dùng] Tạo nhánh dự phòng như Task 1 bước 1.
+  - [Claude] Chạy `db:migrate:neon -- --check` (ra `cũ/N`), rồi `db:migrate:neon`, rồi `--check` lại (ra `N/N`).
+  - Migration chỉ thêm (tương thích ngược một bản), nên Gateway cũ vẫn chạy được trong lúc chờ bước 4.
+- [ ] **Bước 4 [Người dùng]: Manual Deploy → Deploy a specific commit** = commit của tag mới.
+- [ ] **Bước 5 [Claude]: smoke test rút gọn.** Task 5 bước 1–3, 5, 7. Có đổi giao diện thì Pages cũng triển khai lại đúng commit đó (Pages → Deployments → Retry/Create deployment, hoặc Wrangler).
+- [ ] **Bước 6 [Claude]: ghi nhật ký** gồm tag, số migration, biến mới, kết quả smoke test.
+- **Hoàn tác:** Render Rollback về bản trước. DB không cần quay lại, vì migration tương thích ngược. Nếu buộc phải quay lại DB, khôi phục từ nhánh dự phòng (Task 1).
+
+## Task 9 (tùy chọn, không tốn tiền): theo dõi và báo lỗi
+
+### A. UptimeRobot gọi `/healthz` mỗi 5 phút
+
+Ích lợi: gửi email khi Gateway sập, và giữ Render không ngủ. **Cân nhắc trước khi bật:**
+- **Giờ chạy của Render free.** Render free có trần giờ chạy mỗi tháng cho cả workspace; tài liệu 21/11 ghi 750 giờ [N, đối chiếu lại render.com/docs/free trước khi bật]. Ping 24/7 tốn khoảng 744 giờ/tháng: vừa đủ cho **một** dịch vụ, gần như không còn dư. Hết giờ thì dịch vụ dừng tới đầu tháng sau. Ngoài ra, giữ thức bằng ping có thể trái điều khoản gói free [?: đọc điều khoản Render].
+- **Giờ tính toán của Neon.** Gateway luôn thức thì pool postgres-js (`max: 10`, không có `idle_timeout`) có thể giữ kết nối mở, làm Neon không ngủ. Khi đó 0,25 CU × 744 giờ ≈ 186 CU-giờ, vượt 100 CU-giờ của gói free [?: Neon có tính kết nối rảnh là "đang hoạt động" hay không, cần kiểm]. Vì vậy, **trước khi bật ping 24/7**, thêm `idle_timeout` cho postgres-js trong `apps/gateway/src/db/client.ts` (việc `sua-nho`, có test), rồi theo dõi Neon Usage 2–3 ngày.
+- **Đề xuất:** chỉ bật kiểu "báo sập" với khoảng cách ≥ 20 phút (Render vẫn ngủ được), **hoặc** chỉ bật 5 phút trong các ngày demo hay chấm đồ án.
+
+Các bước:
+- [ ] [Người dùng] Đăng ký UptimeRobot (gói Free), New monitor → HTTP(s) → URL `https://<dịch vụ>.onrender.com/healthz` → khoảng cách theo quyết định ở trên → cảnh báo qua email của người dùng.
+- [ ] [Claude] Ghi URL monitor (không ghi email) vào `docs/van-hanh/CHECKLIST-PHAT-HANH.md`. Kiểm: trang UptimeRobot hiện "Up".
+- **Hoàn tác:** Pause hoặc Delete monitor.
+
+### B. Sentry gói miễn phí (báo lỗi)
+
+Code hiện **chưa có** Sentry, nên đây là một việc code riêng, đi qua brainstorm/spec ngắn.
+- [ ] [Người dùng] Đăng nhập Sentry, đồng ý điều khoản, tạo hai dự án (Node cho Gateway, React cho web) ở gói Developer (free).
+- [ ] [Claude] Khai báo DSN **chỉ qua biến môi trường, không commit**:
+  - `SENTRY_DSN` cho Gateway, đặt ở Render với `sync: false`.
+  - `VITE_SENTRY_DSN` cho web/APK, đặt ở biến build của Pages và ở `.env.production.local`.
+  - DSN phía trình duyệt về bản chất là công khai (nằm trong JS), nhưng vẫn không ghi vào repo để đổi được theo môi trường.
+- [ ] [Claude] Bắt buộc lọc dữ liệu cá nhân trước khi gửi (`beforeSend`): bỏ nội dung chat/giọng, token, IP; `sendDefaultPii: false`. Đây là luồng dữ liệu ra nước ngoài (`DE-XUAT-TRIEN-KHAI.md` mục 4).
+- [ ] [Claude] SDK web phải nạp lười để không vượt `size-limit` của gói đầu. Đo bằng `corepack pnpm --filter @vietlearning/host-shell size`.
+- **Hoàn tác:** xóa biến DSN thì SDK không gửi gì; gỡ gói nếu không dùng.
+
+## Hướng mở rộng (ghi lại, KHÔNG làm bây giờ)
+
+- **Chạy nhiều máy chủ Gateway.** Hiện chat/gọi dựa vào `RealtimeBus` (`apps/gateway/src/services/realtime/RealtimeBus.ts`) chạy trong bộ nhớ của một tiến trình. Khi cần ≥ 2 bản, viết thêm một bản `RealtimeBus` dùng:
+  - **Neon Postgres `LISTEN/NOTIFY`**: không thêm dịch vụ; nhưng cần kết nối trực tiếp luôn mở, nên Neon không ngủ được và tốn CU-giờ; hoặc
+  - **Redis miễn phí** (vd. gói free của một nhà cung cấp Redis có sẵn; hạn mức cần kiểm khi chọn).
+- Kéo theo: ngân sách TURN và hạn mức đang giữ trong bộ nhớ cũng phải chuyển sang nơi dùng chung. Chỉ làm khi có số đo cho thấy cần.
+
+## Nền tảng sinh viên (để người dùng cân nhắc, chưa xác minh)
+
+Chỉ liệt kê. Mọi điều kiện và số liệu đều **phải đọc lại trang chính thức** trước khi dùng; không có con số nào ở đây được khẳng định.
+
+| Chương trình | Có thể giúp gì | Điều kiện cần xác minh |
+|---|---|---|
+| **GitHub Student Developer Pack** | Gói quà từ nhiều nhà cung cấp (có thể có tín dụng cloud, tên miền miễn phí một năm, công cụ theo dõi lỗi…) | Xác minh tư cách sinh viên bằng email trường hoặc giấy tờ; danh sách ưu đãi thay đổi theo thời gian; ưu đãi tên miền và tín dụng có hạn dùng; một số ưu đãi đòi thẻ |
+| **Azure for Students** | Tín dụng Azure dùng thử cho sinh viên (có thể chạy Gateway không ngủ, Postgres, Redis) | Xác minh sinh viên; số tín dụng, thời hạn, có cần thẻ không, vùng Singapore có dùng được không; hết tín dụng thì dịch vụ dừng hay tính tiền |
+
+Nếu dùng: đây là đổi nền tảng (Render → Azure), cần quyết định riêng. Phải cập nhật lại kế hoạch này và mục pháp lý về luồng dữ liệu.
+
 ---
 
 ## Quyết định cần người dùng chốt
@@ -295,10 +396,21 @@ Thứ tự cho mỗi khóa (để không có lúc nào dịch vụ bị gián đ
 | D3 | Có gửi mail OTP không? | `MAIL_PROVIDER=none` (R4). Bật lại khi đã kiểm Render cho SMTP, hoặc khi có nhà cung cấp gửi qua HTTPS |
 | D4 | Bật thông báo đẩy FCM trên Render? (cần dán tệp khóa dịch vụ vào Secret Files) | Bật, vì đã có Firebase. Lưu ý: không đẩy được khi Gateway đang ngủ |
 | D5 | Phát APK ở đâu? | GitHub Releases của repo (flavor `apk`, tự cập nhật) |
-| D6 | Tự triển khai khi có commit mới vào `main`? | Tắt lúc đầu (`autoDeployTrigger: "off"`, bấm tay). Khi đã ổn thì đổi sang `checksPass` |
+| D6 | Tự triển khai khi có commit mới vào `main`? | **Đã chốt 02/12: TẮT**, chỉ triển khai thủ công từ tag đã kiểm (Task 8) |
+| D9 | UptimeRobot: 5 phút 24/7, hay chỉ báo sập (≥ 20 phút)? | Chỉ báo sập; 5 phút chỉ vào ngày demo (Task 9 A) |
+| D10 | Làm Sentry ngay trong đợt triển khai, hay sau? | Sau buổi triển khai đầu (là việc code riêng) |
 | D7 | Nếu Pages không build được bằng pnpm 12: dùng phương án build trên máy rồi đẩy bằng Wrangler? | Có. Người dùng tự đăng nhập Wrangler một lần |
 | D8 | Tạo khóa mới cho AI/mail/TURN **trước** khi điền vào Render (thay vì triển khai bằng khóa cũ rồi mới xoay)? | Có. Một lần nhập, khóa lộ bị thu hồi sớm hơn |
 
 ## Thứ tự thực hiện
 
-Task 0 → Task 1 → Task 2 → Task 3 → Task 5 (bước 1–8) → Task 4 → Task 5 (bước 9–11) → Task 7 → Task 6. Chỉ Task 4 là sửa code (Gradle), có thể làm song song với Task 1–3 trong một phiên riêng, vì không đụng chung tệp. Mỗi Task kết thúc bằng một dòng nhật ký và báo cáo theo mẫu giai đoạn 9 (AGENTS.md mục 6).
+1. **Chuẩn bị** (trước khi chạm vào dịch vụ thật):
+   - Gộp PR #73.
+   - Làm xong Dự án 4 Task 15–19.
+   - Song song, phần code ký APK (Task 4 bước 1–5) làm trong một phiên riêng được, vì không đụng tệp của Dự án 4.
+2. **Triển khai thật, một lần**, từ tag mốc, theo thứ tự: Task 0 → Task 1 → Task 2 → Task 3 → Task 5 (bước 1–8, 12) → Task 4 (bước 6–8, APK cuối) → Task 5 (bước 9–11) → Task 7 → Task 6.
+3. **Về sau:**
+   - Mỗi đợt gộp code: Task 8.
+   - Tùy chọn: Task 9.
+
+Mỗi Task kết thúc bằng một dòng nhật ký và báo cáo theo mẫu giai đoạn 9 (AGENTS.md mục 6).
