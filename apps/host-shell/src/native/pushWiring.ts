@@ -1,5 +1,6 @@
 import { getPushToken, onPushOpen, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
+import { mountPushPrompt } from '../screens/PushPrompt';
 import { createPushSync, deepLinkPath } from './pushSync';
 
 /**
@@ -26,15 +27,10 @@ export const getPushSync = () => sync;
  */
 function mountPromptOnChatList(): void {
   let unmount: (() => void) | undefined;
-  let pending = false;
   const onList = () => window.location.pathname.replace(/\/+$/, '') === '/tin-nhan';
-  const sync = async () => {
-    if (onList() && !unmount && !pending) {
-      pending = true;
-      const { mountPushPrompt } = await import('../screens/PushPrompt');
-      pending = false;
-      if (onList() && !unmount) unmount = mountPushPrompt();
-    } else if (!onList() && unmount) {
+  const sync = () => {
+    if (onList() && !unmount) unmount = mountPushPrompt();
+    else if (!onList() && unmount) {
       unmount();
       unmount = undefined;
     }
@@ -45,17 +41,17 @@ function mountPromptOnChatList(): void {
     const orig = window.history[k].bind(window.history);
     window.history[k] = (...a: Parameters<History['pushState']>) => {
       orig(...a);
-      void sync();
+      sync();
     };
   }
-  window.addEventListener('popstate', () => void sync());
-  void sync();
+  window.addEventListener('popstate', () => sync());
+  sync();
 }
 
 let started = false;
 
 /** Gọi MỘT lần khi mở app native: nghe chạm thông báo + deep link (kể cả mở app nguội) và gắn đăng xuất/xóa tài khoản. */
-export async function startPushWiring(navigate: (path: string) => void): Promise<void> {
+export async function startPushWiring(navigate: (path: string) => void, auth: { onBeforeEnd(cb: () => Promise<void>): unknown; onUserChange(cb: (e: { reason: string }) => void): unknown }): Promise<void> {
   if (started) return;
   started = true;
   navigateFn = navigate;
@@ -71,14 +67,12 @@ export async function startPushWiring(navigate: (path: string) => void): Promise
   // Mở app nguội bằng deep link: sự kiện appUrlOpen có thể đã qua trước khi nghe
   void App.getLaunchUrl().then((r) => go(r?.url), () => undefined);
 
-  // Quyền đã cấp từ trước (không hiện hộp thoại): nối plugin ngay để KHÔNG lỡ thông báo mở app nguội và làm mới token.
-  // Chưa cấp ⇒ chờ màn Tin nhắn xin đúng lúc.
-  if ((await pushPermission()) === 'granted') void sync.enable();
-
   // Đăng xuất / xóa tài khoản: xóa token thiết bị ở server trước khi phiên bị thu hồi
-  const { session } = await import('../account/bootstrap');
-  const auth = session();
   auth.onBeforeEnd(() => sync.disable());
   // Đổi người dùng trong CÙNG phiên app: người mới nhận push; phiên bị kết thúc từ xa thì hủy token ở FCM
   auth.onUserChange((e) => void sync.onUserChange(e.reason));
+
+  // Quyền đã cấp từ trước (không hiện hộp thoại): nối plugin ngay để KHÔNG lỡ thông báo mở app nguội và làm mới token.
+  // Chưa cấp ⇒ chờ màn Tin nhắn xin đúng lúc.
+  if ((await pushPermission()) === 'granted') void sync.enable();
 }
