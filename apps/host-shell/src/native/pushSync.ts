@@ -17,7 +17,7 @@ export interface PushRest {
 }
 
 export interface PushSyncDeps {
-  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'onPushOpen' | 'unregisterPush' | 'getPushToken'>;
+  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'onPushOpen' | 'unregisterPush' | 'getPushToken' | 'pushPermission'>;
   rest: () => Promise<PushRest>;
   appBuild: () => number;
   locale: () => 'vi' | 'en';
@@ -101,6 +101,19 @@ export function createPushSync(deps: PushSyncDeps) {
         const p = pushOpenPath(o);
         if (p) deps.navigate(p);
       });
+    },
+    /**
+     * Phản ứng với đổi người dùng của phiên (api-client `onUserChange`):
+     * - đăng nhập / gộp / khôi phục ⇒ nếu quyền ĐÃ cấp, đăng ký lại token cho người mới (không tự xin quyền);
+     * - phiên bị kết thúc từ xa ⇒ hủy token ở FCM (DELETE ở server không làm được vì không còn phiên; Gateway tự
+     *   dọn khi FCM trả UNREGISTERED). Lặp lại sau đăng xuất bình thường là vô hại (đã hủy rồi).
+     */
+    async onUserChange(reason: string): Promise<void> {
+      if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered') {
+        if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
+      } else if (reason === 'merged-elsewhere' || reason === 'remote-deleted' || reason === 'signed-out') {
+        await this.disable().catch(() => undefined);
+      }
     },
     async disable(): Promise<void> {
       const token = deps.push.getPushToken() ?? sent;
