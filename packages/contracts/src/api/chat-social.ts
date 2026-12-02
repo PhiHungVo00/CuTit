@@ -295,6 +295,14 @@ export type ReportCreate = z.infer<typeof ReportCreateSchema>;
 /** Không cho biết gì về người bị báo cáo */
 export const ReportCreateResponseSchema = z.object({ id: Uuid });
 
+/**
+ * GET /v1/chat/warnings — cảnh báo của chủ app gửi tới CHÍNH người dùng (báo cáo xử lý 'warn', 30 ngày gần nhất).
+ * Chỉ có lý do + thời điểm: KHÔNG có người báo cáo, cuộc trò chuyện hay nội dung.
+ */
+export const ChatWarningSchema = z.object({ id: Uuid, reason: ReportReasonSchema, at: Iso });
+export const ChatWarningsResponseSchema = z.object({ warnings: z.array(ChatWarningSchema).max(50) });
+export type ChatWarningsResponse = z.infer<typeof ChatWarningsResponseSchema>;
+
 // ---------- Thông báo đẩy ----------
 export const PushTokenSchema = z
   .object({

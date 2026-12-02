@@ -13,6 +13,7 @@ import { adminAuthRoutes } from './auth.js';
 import { adminFeedbackRoutes } from './feedback.js';
 import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
+import { adminChatReportRoutes } from './chatReports.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
 /**
@@ -86,6 +87,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await limited(config.ADMIN_API_RATE_LIMIT_PER_MINUTE)(scope);
     await scope.register(adminFeedbackRoutes, feedbackDeps);
     await scope.register(adminAuditRoutes, feedbackDeps);
+    if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);
