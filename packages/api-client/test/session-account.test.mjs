@@ -446,3 +446,18 @@ test('onBeforeEnd để dở một lần xoay vòng refresh token ⇒ logout ch�
   const sent = calls.find((c) => c.path === '/v1/auth/logout');
   assert.equal(sent.body.refreshToken, 'refresh-1-xxxxxxxxxxxxxxxx');
 });
+
+test('refresh treo trong lúc đăng xuất ⇒ logout KHÔNG chờ vô hạn: quá hạn thì gửi token hiện có và xóa phiên (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': () => new Promise(() => {}), // không bao giờ trả lời
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined));
+  const t0 = Date.now();
+  await s.logout();
+  assert.ok(Date.now() - t0 < 8000, 'đăng xuất phải xong trong vài giây');
+  assert.ok(calls.some((c) => c.path === '/v1/auth/logout'));
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+});
