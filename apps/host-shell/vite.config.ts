@@ -86,6 +86,9 @@ export default defineConfig({
       output: {
         // Tên file ổn định theo vai trò để đặt ngân sách kích thước (.size-limit.cjs)
         entryFileNames: 'assets/app-[hash].js',
+        // Mã băm 7 ký tự thay 8 cho chunk lười: bản đồ phụ thuộc trong gói đầu liệt kê mọi tên chunk (~150 mã băm không nén được),
+        // rút 1 ký tự/mã giữ gói đầu dưới ngân sách mà KHÔNG nới .size-limit (số byte từng dao động ±5 B theo mã băm).
+        chunkFileNames: 'assets/[name]-[hash:7].js',
         manualChunks: {
           react: ['react', 'react-dom', 'react-router-dom']
         }

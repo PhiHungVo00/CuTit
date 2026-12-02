@@ -191,7 +191,8 @@ test('Hàng chờ: truy vấn, dòng, phân trang', () => {
   assert.equal(QueueQuerySchema.parse({}).type, 'feedback');
   assert.equal(QueueQuerySchema.parse({}).limit, 30);
   ok(QueueQuerySchema, { type: 'feedback', status: 'received', kind: 'bug', cursor: 'abc', limit: '50' });
-  bad(QueueQuerySchema, { type: 'chat_report' }); // dự án 4 mới thêm
+  ok(QueueQuerySchema, { type: 'chat_report', status: 'open' }); // dự án 4 Task 17
+  bad(QueueQuerySchema, { type: 'nope' });
   bad(QueueQuerySchema, { status: 'closed' });
   bad(QueueQuerySchema, { limit: '0' });
   bad(QueueQuerySchema, { limit: '101' });
@@ -247,4 +248,18 @@ test('URL ký + nhật ký quản trị', () => {
   bad(AuditEntrySchema, { ...e, actorKind: 'robot' });
   bad(AuditEntrySchema, { ...e, action: 'user.delete_everything' });
   ok(AuditListResponseSchema, { items: [e], nextCursor: null });
+});
+
+test('Task 17: yêu cầu xử lý báo cáo chat — until chỉ cho restrict, ghi chú ≤ 500, không trường lạ', async () => {
+  const { ChatReportResolveRequestSchema, ChatWarningsResponseSchema } = await import('../dist/api/index.js');
+  const iso = '2026-12-31T00:00:00.000Z';
+  ok(ChatReportResolveRequestSchema, { action: 'dismiss' });
+  ok(ChatReportResolveRequestSchema, { action: 'restrict', until: iso, note: 'spam' });
+  ok(ChatReportResolveRequestSchema, { action: 'restrict', until: null });
+  bad(ChatReportResolveRequestSchema, { action: 'warn', until: iso });
+  bad(ChatReportResolveRequestSchema, { action: 'ban' });
+  bad(ChatReportResolveRequestSchema, { action: 'restrict', note: 'x'.repeat(501) });
+  bad(ChatReportResolveRequestSchema, { action: 'dismiss', userId: 'x' });
+  ok(ChatWarningsResponseSchema, { warnings: [{ id: '5b1b8a0e-0000-4000-8000-000000000001', reason: 'spam', at: iso }] });
+  bad(ChatWarningsResponseSchema, { warnings: [{ id: '5b1b8a0e-0000-4000-8000-000000000001', reason: 'spam', at: iso, reporterId: 'x' }].map((w) => ({ ...w, reason: 'bogus' })) });
 });

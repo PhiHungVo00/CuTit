@@ -52,6 +52,8 @@ export interface CallsService {
   join(userId: string, callId: string): Promise<{ join: CallJoinInfo; participants: CallParticipant[] }>;
   decline(userId: string, callId: string): Promise<void>;
   leave(userId: string, callId: string): Promise<void>;
+  /** Thu hồi quyền (khóa chat): rời/từ chối MỌI cuộc gọi còn mở của người này ngay (không đợi bộ quét) */
+  leaveAll(userId: string): Promise<void>;
   stats(userId: string, callId: string, relaySeconds: number): Promise<void>;
   iceServers(userId: string, callId: string): ReturnType<IceService['iceFor']>;
   handleFrame(userId: string, frame: WsClientFrame): Promise<void>;
@@ -320,6 +322,16 @@ export function createCalls(deps: CallsDeps): CallsService {
     await leaveOrDecline(userId, callId);
   }
 
+  async function leaveAll(userId: string): Promise<void> {
+    const d = await db.get();
+    const open = await d
+      .select({ id: cp.callId })
+      .from(cp)
+      .innerJoin(calls, eq(calls.id, cp.callId))
+      .where(and(eq(cp.userId, userId), isNull(cp.leftAt), isNull(calls.endedAt)));
+    for (const { id } of open) await leaveOrDecline(userId, id).catch((e: unknown) => log.warn({ err: String(e) }, 'leaveAll: không rời được cuộc gọi'));
+  }
+
   async function leaveOrDecline(userId: string, callId: string): Promise<void> {
     const d = await db.get();
     const c0 = await load(d, callId);
@@ -450,5 +462,5 @@ export function createCalls(deps: CallsDeps): CallsService {
     }
   }
 
-  return { budget, start, join, decline, leave, stats, iceServers, handleFrame, sweep };
+  return { budget, start, join, decline, leave, leaveAll, stats, iceServers, handleFrame, sweep };
 }
