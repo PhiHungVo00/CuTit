@@ -2,6 +2,7 @@
 export { ChatListScreen } from './chat/ConversationList';
 export { ChatScreen } from './chat/ConversationScreen';
 export { FindFriendScreen } from './friends/FindFriend';
+export { CreateGroupScreen } from './groups/CreateGroupEntry';
 export { InviteScreen } from './friends/Invite';
 export { CHAT_UNREAD_EVENT } from './state/useSocial';
 export type { SocialClient, SocialRest, SocialRealtime, ConnState } from './client/types';
