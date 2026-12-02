@@ -16,7 +16,8 @@ const WRAPPED = [
   'packages/exercises/src/audio/coursePlayer.ts', // âm bài học dựng sẵn
   'apps/mfe-conversation/src/call/useCall.ts', // cuộc gọi
   'apps/mfe-knowledge/src/services/speechSynthesis.ts', // giọng Gateway
-  'apps/mfe-social/src/media/voiceRecorder.ts' // ghi tin thoại (Dự án 4)
+  'apps/mfe-social/src/media/voiceRecorder.ts', // ghi tin thoại (Dự án 4)
+  'apps/mfe-social/src/call/usePermissions.ts' // micro cuộc gọi bạn bè (Dự án 4, Task 15): holdCallAudio()
 ];
 /** Chính điều phối: nhạc nền/hiệu ứng tự phát, không phải nguồn cần báo. */
 const COORDINATOR = ['packages/shared/src/audio/music.ts', 'packages/shared/src/audio/sfx.ts'];
