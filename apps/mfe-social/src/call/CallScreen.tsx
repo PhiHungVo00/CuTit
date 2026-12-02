@@ -201,22 +201,44 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     setLocal(stream);
     setPhase('joining');
     try {
-      let id: string;
+      let id = callIdProp ?? '';
       let join: CallJoinInfo;
       let parts: CallParticipant[] = [];
+      // Nghe khung NGAY (trước mọi yêu cầu chờ): call.state/call.end đến sớm được giữ lại rồi áp dụng khi transport sẵn sàng
+      let ready = false;
+      const early = { state: new Map<string, CallParticipant[]>(), end: new Map<string, CallEndReasonValue>() };
+      const offFrames = client.realtime.on((f) => {
+        if (f.t === 'call.state') {
+          if (ready && f.callId === s.callId) applyParticipants(f.participants);
+          else early.state.set(f.callId, f.participants);
+        } else if (f.t === 'call.end') {
+          if (ready && f.callId === s.callId) finishRemote(f.reason);
+          else early.end.set(f.callId, f.reason);
+        }
+      });
+      s.offs.push(offFrames);
+      let transport: CallTransport | null = null;
+      /** Lượt khởi tạo đã bị hủy (rời màn): dọn phần đã tạo và rời cuộc gọi ở máy chủ, không bỏ sót */
+      const abandon = () => {
+        offFrames();
+        transport?.leave();
+        if (id) {
+          client.realtime.send({ t: 'call.leave', callId: id });
+          void client.rest.leaveCall(id).catch(() => undefined);
+        }
+      };
       if (start) {
         const res = await client.rest.startCall({ conversationId: start.conversationId, kind: start.kind });
         id = res.callId;
         join = res.join;
       } else {
-        id = callIdProp!;
         const res = await client.rest.joinCall(id);
         join = res.join;
         parts = res.participants;
       }
+      if (stale()) return abandon();
       s.callId = id;
       s.joinedServer = true;
-      if (stale()) throw new Error('cancelled');
       let info = join;
       if (join.mode === 'mesh') {
         try {
@@ -226,12 +248,14 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         } catch {
           /* dùng máy chủ ICE trong thông tin vào cuộc gọi */
         }
+        if (stale()) return abandon();
       }
-      const transport = await createTransport(info, {
+      transport = await createTransport(info, {
         selfId,
         send: (to, data) => void client.realtime.send({ t: 'call.signal', callId: id, to, data }),
         onSignal: (fn) => client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data))
       });
+      if (stale()) return abandon();
       s.transport = transport;
       s.offs.push(
         transport.on('track', ({ userId, stream: st }) => setStreams((m) => ({ ...m, [userId]: st }))),
@@ -241,16 +265,13 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
           if (relaySeconds - s.reported >= STATS_EVERY_S) reportStats();
         })
       );
-      s.offs.push(
-        client.realtime.on((f) => {
-          if (f.t === 'call.state' && f.callId === id) applyParticipants(f.participants);
-          else if (f.t === 'call.end' && f.callId === id) finishRemote(f.reason);
-        })
-      );
       await transport.join(info, stream);
-      if (stale()) throw new Error('cancelled');
+      if (stale()) return abandon();
+      ready = true;
+      const endedEarly = early.end.get(id);
+      if (endedEarly) return finishRemote(endedEarly);
       setActiveCall(id);
-      applyParticipants(parts.length ? parts : [{ userId: selfId, displayName: t('call.you'), state: 'joined' }]);
+      applyParticipants(early.state.get(id) ?? (parts.length ? parts : [{ userId: selfId, displayName: t('call.you'), state: 'joined' }]));
       s.nativeOn = true;
       void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '' })).catch(() => undefined);
       setPhase('active');
