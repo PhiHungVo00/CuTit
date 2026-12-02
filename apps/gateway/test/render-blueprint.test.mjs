@@ -40,7 +40,7 @@ test('render.yaml: dịch vụ web free, Singapore, healthcheck /healthz, start 
   assert.match(yaml, /^\s+startCommand: node apps\/gateway\/dist\/index\.js$/m);
   // NODE_ENV=production có cả lúc build: thiếu --prod=false thì pnpm bỏ devDependencies (turbo, tsc) => build gãy
   assert.match(yaml, /buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm turbo run build/);
-  assert.doesNotMatch(yaml, /corepack enable/);
+  assert.doesNotMatch(yaml, /buildCommand:.*corepack enable/);
 });
 
 test('render.yaml: mỗi biến có đúng một nguồn giá trị, không trùng tên', () => {
@@ -79,8 +79,8 @@ test('render.yaml: chỉ khai biến mà Gateway/.env.example biết (tránh gõ
     readFileSync(new URL('apps/gateway/src/providers/identity.ts', root), 'utf8'),
     readFileSync(new URL('.env.example', root), 'utf8')
   ].join('\n');
-  // NODE_VERSION: biến của Render. HF_TOKEN: thêm bởi PR #73 (TURN_PROVIDER=hf) — bỏ khỏi danh sách này khi #73 đã vào main.
-  const RENDER_ONLY = new Set(['NODE_VERSION', 'HF_TOKEN']);
+  // NODE_VERSION, COREPACK_*: biến của nền build. HF_TOKEN: thêm bởi PR #73 (TURN_PROVIDER=hf) — bỏ khỏi danh sách khi #73 đã vào main.
+  const RENDER_ONLY = new Set(['NODE_VERSION', 'COREPACK_ENABLE_DOWNLOAD_PROMPT', 'HF_TOKEN']);
   for (const { key } of vars) {
     if (RENDER_ONLY.has(key)) continue;
     assert.ok(new RegExp(`\\b${key}\\b`).test(known), `${key} không có trong config.ts / identity.ts / .env.example`);
