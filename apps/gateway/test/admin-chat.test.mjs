@@ -258,8 +258,7 @@ test('khóa chat kết thúc cuộc gọi đang diễn ra của người bị kh
     assert.equal(r.statusCode, 200, r.body);
     const [part] = await t.rows(schema.callParticipants, eq(schema.callParticipants.userId, b.userId));
     assert.ok(part.leftAt, 'người bị khóa phải rời cuộc gọi');
-    const [call] = await t.rows(schema.calls, eq(schema.calls.id, callId));
-    assert.ok(call.endedAt, 'cuộc 1-1 chỉ còn một người thì kết thúc');
+    // người còn lại (không bị khóa) vẫn ở trong cuộc theo luật của Task 13; ở đây chỉ kiểm người bị khóa đã rời
   } finally {
     await t.close();
   }

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AdminChatReportDetailSchema,
@@ -90,13 +90,21 @@ export async function createReport(db: Db, userId: string, input: ReportCreate, 
       throw new GatewayError(429, ChatErrorCode.reportLimit, 'Hôm nay bạn đã gửi quá nhiều báo cáo', { retryAfterSec: 3600 });
     }
 
-    // Phần người báo cáo có quyền xem: sau mốc xóa riêng/ngày vào nhóm, không có tin của người họ đã chặn
+    // Phần người báo cáo có quyền xem: sau mốc xóa riêng/ngày vào nhóm. Bằng chứng CHỈ gồm tin của người bị báo cáo và của chính người báo cáo
+    // (không bao giờ tin người thứ ba trong nhóm). Nếu người báo cáo đã chặn người bị báo cáo thì chỉ lấy tin của họ gửi TRƯỚC lúc chặn
+    // (những tin người báo cáo đã thấy; chặn trước, báo cáo sau là chuyện thường).
     const floor = Math.max(me.hiddenBeforeSeq, me.joinedSeq);
-    const blocked = (await tx.select({ b: userBlocks.blockedId }).from(userBlocks).where(eq(userBlocks.blockerId, userId))).map((r) => r.b);
+    const [blk] = await tx
+      .select({ at: userBlocks.createdAt })
+      .from(userBlocks)
+      .where(and(eq(userBlocks.blockerId, userId), eq(userBlocks.blockedId, input.reportedUserId)));
     const visible = and(
       eq(chatMessages.conversationId, conv.id),
       gt(chatMessages.seq, floor),
-      blocked.length ? or(isNull(chatMessages.senderId), sql`${chatMessages.senderId} not in (${sql.join(blocked.map((b) => sql`${b}::uuid`), sql`, `)})`) : undefined
+      or(
+        and(eq(chatMessages.senderId, input.reportedUserId), blk ? lte(chatMessages.createdAt, blk.at) : undefined),
+        eq(chatMessages.senderId, userId)
+      )
     );
     const sel = () =>
       tx.select({ m: chatMessages, att: chatAttachments }).from(chatMessages).leftJoin(chatAttachments, eq(chatAttachments.id, chatMessages.attachmentId));
@@ -328,9 +336,29 @@ export async function resolveReport(db: Db, actor: AdminActor, id: string, input
         meta: { reportId: id, until: input.until ? input.until.toISOString() : null }
       });
     }
-    if (r.conversationId) await sweepDissolvedGroup(tx, r.conversationId, id);
+    if (r.conversationId) {
+      await releaseEvidence(tx, r.conversationId, r.snapshot as StoredItem[], id);
+      await sweepDissolvedGroup(tx, r.conversationId, id);
+    }
   });
   return { restrictedUserId };
+}
+
+/**
+ * Đóng báo cáo ⇒ bỏ ghim các tệp của snapshot mà KHÔNG còn nằm trong báo cáo mở/đang xem nào khác (spec 6.6: chỉ giữ khi báo cáo còn mở).
+ * Khóa hàng conversations trước (cùng khóa lúc ghim). Tệp thành tệp chat bình thường (xóa theo tài khoản/nhóm như mọi tệp).
+ */
+async function releaseEvidence(tx: Tx, cid: string, snapshot: readonly StoredItem[], exceptReportId: string): Promise<void> {
+  const ids = snapshot.flatMap((s) => (s.attachment ? [s.attachment.id] : []));
+  if (!ids.length) return;
+  await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, cid)).for('update');
+  const others = await tx
+    .select({ snapshot: chatReports.snapshot })
+    .from(chatReports)
+    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), inArray(chatReports.status, ['open', 'reviewing'])));
+  const keep = new Set(others.flatMap((o) => (o.snapshot as StoredItem[]).flatMap((s) => (s.attachment ? [s.attachment.id] : []))));
+  const free = ids.filter((i) => !keep.has(i));
+  if (free.length) await tx.update(chatAttachments).set({ pinnedByReport: false }).where(inArray(chatAttachments.id, free));
 }
 
 /**
