@@ -157,11 +157,11 @@ export const PATH_ROUTES: PathRoute[] = [
   pathRoute('/tien-do', () => import('./screens/ProgressRoute')),
   pathRoute('/ban-be', () => import('./screens/FriendsRoute')),
   // Dự án 4 (mfe-social), nạp lười, KHÔNG vào gói đầu. Một chunk SocialRoute cho /tin-nhan, /tin-nhan/:id, /ban-be/tim, /moi, /moi/:code;
-  // /goi/:callId (màn gọi) trỏ chunk "Sắp có" tới khi Task 15 đổi `load`; /tin-nhan/moi (tạo nhóm) tới khi Task 14.
+  // /goi/:callId = màn gọi bạn bè: cùng cổng SocialRoute, nhưng mã gọi (WebRTC) là chunk lười RIÊNG do SocialRoute nạp khi cần (Task 15).
   pathRoute('/tin-nhan/*', loadSocial),
   pathRoute('/ban-be/tim', loadSocial),
   pathRoute('/moi/*', loadSocial),
-  pathRoute('/goi/:callId', () => import('./screens/SocialSoonRoute')),
+  pathRoute('/goi/:callId', loadSocial),
   // Dự án 3: đăng nhập/đăng ký (mfe-learner); mở từ Hồ sơ, thẻ mời và Cài đặt › Tài khoản
   pathRoute('/dang-nhap', () => import('./screens/AuthRoute')),
   pathRoute('/gop-y', loadFeedback),

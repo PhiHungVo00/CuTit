@@ -29,7 +29,7 @@ const SCREENS: [string, string][] = [
   ['tin-nhan-tao-nhom', '/tin-nhan/moi'],
   ['ban-be-tim', '/ban-be/tim'],
   ['moi-ma', '/moi/ABCD2345'],
-  ['goi-sap-co', '/goi/11111111-1111-4111-8111-111111111111']
+  ['goi', '/goi/11111111-1111-4111-8111-111111111111']
 ];
 
 async function scan(page: Page) {
