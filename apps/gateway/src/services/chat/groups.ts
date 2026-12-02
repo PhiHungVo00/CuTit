@@ -135,7 +135,7 @@ async function assertFriendsUnblocked(tx: Tx, me: string, ids: readonly string[]
  * Cấp N số `seq` liên tiếp (một câu UPDATE khóa dòng) và ghi N tin hệ thống. Tin hệ thống KHÔNG qua bộ giới hạn tốc độ,
  * KHÔNG có người gửi, KHÔNG có chữ.
  */
-async function appendSystemMessages(tx: Tx, cid: string, events: readonly SystemEvent[], now: Date): Promise<{ rows: MessageRow[]; pre: number; post: number }> {
+export async function appendSystemMessages(tx: Tx, cid: string, events: readonly SystemEvent[], now: Date): Promise<{ rows: MessageRow[]; pre: number; post: number }> {
   const n = events.length;
   const [r] = await tx
     .update(conversations)

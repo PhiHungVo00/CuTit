@@ -1,0 +1,65 @@
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import {
+  CallIdParamsSchema,
+  CallJoinResponseSchema,
+  CallStartResponseSchema,
+  CallStartSchema,
+  CallStatsSchema,
+  IceServersResponseSchema
+} from '@vietlearning/contracts/api';
+import type { RouteDeps } from '../app.js';
+import { parseOr400, respond } from '../lib/validate.js';
+import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
+import type { CallsService } from '../services/calls/calls.js';
+
+export interface CallRouteDeps extends RouteDeps {
+  calls: CallsService;
+}
+
+/**
+ * Dự án 4, Task 13 — /v1/calls/*. Cờ CHAT_ENABLED → xác thực (userId luôn từ token). Cổng điều kiện (đủ 18, không khách, không khóa)
+ * kiểm trong service ở `start`/`join`/`ice` — KHÔNG ở hook chung để người mất điều kiện vẫn rời/từ chối được cuộc gọi đang có.
+ */
+export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { config, calls }) => {
+  const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
+  server.addHook('preHandler', async (req: FastifyRequest) => {
+    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    requireUserId(req);
+  });
+
+  server.post('/calls', perRoute, async (req, reply) => {
+    const body = parseOr400(CallStartSchema, req.body, reply);
+    if (!body) return reply;
+    return respond(CallStartResponseSchema, await calls.start(requireUserId(req), body));
+  });
+
+  server.get('/calls/ice', perRoute, async (req) => respond(IceServersResponseSchema, await calls.iceServers(requireUserId(req))));
+
+  server.post('/calls/:id/join', perRoute, async (req, reply) => {
+    const p = parseOr400(CallIdParamsSchema, req.params, reply);
+    if (!p) return reply;
+    return respond(CallJoinResponseSchema, await calls.join(requireUserId(req), p.id));
+  });
+
+  server.post('/calls/:id/decline', perRoute, async (req, reply) => {
+    const p = parseOr400(CallIdParamsSchema, req.params, reply);
+    if (!p) return reply;
+    await calls.decline(requireUserId(req), p.id);
+    return reply.code(204).send();
+  });
+
+  server.post('/calls/:id/leave', perRoute, async (req, reply) => {
+    const p = parseOr400(CallIdParamsSchema, req.params, reply);
+    if (!p) return reply;
+    await calls.leave(requireUserId(req), p.id);
+    return reply.code(204).send();
+  });
+
+  server.post('/calls/:id/stats', perRoute, async (req, reply) => {
+    const p = parseOr400(CallIdParamsSchema, req.params, reply);
+    const body = parseOr400(CallStatsSchema, req.body, reply);
+    if (!p || !body) return reply;
+    await calls.stats(requireUserId(req), p.id, body.relaySeconds);
+    return reply.code(204).send();
+  });
+};

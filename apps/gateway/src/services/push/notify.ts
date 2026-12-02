@@ -3,7 +3,7 @@ import type { Message } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 import type { ChatEligibilityFn } from '../chat/eligibility.js';
 import type { RealtimeBus } from '../realtime/RealtimeBus.js';
-import { buildPayload, type PushLocale } from './payload.js';
+import { buildCallPayload, buildPayload, type PushLocale } from './payload.js';
 import type { PushLog, PushProvider } from './PushProvider.js';
 import { activeTokensOf, disableTokens, purgeStalePushTokens } from './tokens.js';
 
@@ -154,6 +154,23 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     }
   }
 
+  /**
+   * Cuộc gọi đến (Task 13): KHÔNG trì hoãn, ưu tiên cao, sống 30 giây. Bỏ qua người đang có WS ở nền trước (khung `call.invite` đã tới).
+   * Không áp tắt tiếng/nhóm lớn (người gọi đã chủ động chọn mời); vẫn kiểm điều kiện chat và token. Không lộ gì ngoài tên người gọi.
+   */
+  async function deliverCall(userId: string, f: { callId: string; cid: string; fromName: string }): Promise<void> {
+    if (!provider || stopped || bus.isForeground(userId)) return;
+    const d = await db.get();
+    if (!(await eligibility(d, userId)).ok) return;
+    const tokens = await activeTokensOf(d, userId);
+    for (const locale of ['vi', 'en'] as PushLocale[]) {
+      const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
+      if (!list.length) continue;
+      const payload = buildCallPayload({ callId: f.callId, cid: f.cid, fromName: f.fromName }, { locale });
+      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload);
+    }
+  }
+
   // trần song song: việc dư xếp hàng (bộ nhớ chỉ là closure nhỏ; số mục chờ đã bị chặn bởi maxPending)
   let running = 0;
   const waiting: Array<() => void> = [];
@@ -185,7 +202,16 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
 
   const unsubscribe = provider
     ? bus.subscribe((userIds, frame) => {
-        if (stopped || frame.t !== 'msg') return;
+        if (stopped) return;
+        if (frame.t === 'call.invite') {
+          const f = { callId: frame.callId, cid: frame.cid, fromName: frame.from.displayName };
+          for (const userId of userIds) {
+            if (userId === frame.from.id || bus.isForeground(userId)) continue;
+            track(limited(() => deliverCall(userId, f)).catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call deliver failed')));
+          }
+          return;
+        }
+        if (frame.t !== 'msg') return;
         const m = frame.message;
         if (m.mine || m.deleted || m.blocked || m.kind === 'system' || !m.sender) return;
         for (const userId of userIds) {
