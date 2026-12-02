@@ -22,7 +22,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Deep link becutit://chat/<cid>, becutit://call/<callId>, becutit://moi/<MÃ> (Dự án 4). Host kiểm lại dạng id. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="becutit" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Thông báo FCM không kèm channel_id rơi vào kênh "messages" (khớp NotificationChannels.java) -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="messages" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -38,6 +51,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Dự án 4: thông báo đẩy (Android 13+ xin lúc chạy, kèm lời giải thích ở danh sách Tin nhắn) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- M2 luyện thanh điệu: thu âm qua getUserMedia trong WebView (Capacitor tự xin quyền khi cần) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

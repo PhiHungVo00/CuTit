@@ -13,6 +13,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AudioEnvPlugin.class);
         // Plugin riêng theo flavor (play: không có; apk: cầu nối cài APK) — source set src/<flavor>
         FlavorPlugins.register(this);
+        // Kênh thông báo phải có trước khi FCM gửi bất cứ thông báo nào (cả khi app đóng, mở nguội)
+        NotificationChannels.ensure(this);
         super.onCreate(savedInstanceState);
     }
 }
