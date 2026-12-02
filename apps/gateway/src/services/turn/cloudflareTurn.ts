@@ -2,7 +2,7 @@ import { IceServerSchema } from '@vietlearning/contracts/api';
 import type { GatewayConfig } from '../../config.js';
 import { stunServers, TurnError, type IceServer, type TurnProvider } from './TurnProvider.js';
 
-export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string; signal?: AbortSignal }) => Promise<Response>;
+export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 
 const TIMEOUT_MS = 5_000;
 
