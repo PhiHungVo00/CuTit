@@ -64,3 +64,8 @@ GoogleService-Info.plist
 fcm-service-account*.json
 *-firebase-adminsdk-*.json
 .becutit/
+
+# Keystore Android và thông tin ký: TUYỆT ĐỐI không commit (repo công khai)
+*.jks
+*.keystore
+android-signing.properties
