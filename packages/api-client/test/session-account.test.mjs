@@ -387,3 +387,32 @@ test('info() có kind + providers; blockedReason phản ánh merged-elsewhere', 
   await assert.rejects(s.getToken());
   assert.equal(s.blockedReason(), 'merged_elsewhere');
 });
+
+test('onBeforeEnd: chạy TRƯỚC khi thu hồi phiên (còn token để xóa token push); lỗi của móc không chặn đăng xuất; hủy đăng ký được', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const order = [];
+  fakeGateway({ '/v1/auth/logout': () => (order.push('logout'), new Response(null, { status: 204 })) });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void order.push('hook1'));
+  s.onBeforeEnd(async () => {
+    throw new Error('push hỏng');
+  });
+  const off = s.onBeforeEnd(async () => void order.push('hook-removed'));
+  off();
+  await s.logout();
+  assert.deepEqual(order, ['hook1', 'logout']);
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+});
+
+test('onBeforeEnd: cũng chạy trước khi xóa tài khoản', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const order = [];
+  fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1))],
+    '/v1/me': () => (order.push('delete'), json({ deleteAt: null }))
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void order.push('hook'));
+  await s.deleteAccount('now').catch(() => undefined);
+  assert.equal(order[0], 'hook');
+});

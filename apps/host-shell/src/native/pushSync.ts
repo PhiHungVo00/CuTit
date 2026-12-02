@@ -40,6 +40,29 @@ export function pushOpenPath(o: PushOpen): string | null {
   }
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const INVITE = /^[A-Za-z0-9]{4,32}$/;
+
+/**
+ * Deep link `becutit://chat/<cid>`, `becutit://call/<callId>`, `becutit://moi/<MÃ>` ⇒ route của Host.
+ * Dữ liệu ngoài: chỉ nhận đúng scheme, đúng một đoạn đường dẫn, id đúng dạng; còn lại ⇒ null.
+ */
+export function deepLinkPath(url: string): string | null {
+  const m = /^becutit:\/\/([a-z]+)\/([^/?#]+)\/?(?:[?#].*)?$/i.exec(url);
+  if (!m) return null;
+  const [, host, arg] = m;
+  switch (host.toLowerCase()) {
+    case 'chat':
+      return UUID.test(arg) ? `/tin-nhan/${arg}` : null;
+    case 'call':
+      return UUID.test(arg) ? `/goi/${arg}` : null;
+    case 'moi':
+      return INVITE.test(arg) ? `/moi/${arg}` : null;
+    default:
+      return null;
+  }
+}
+
 export function createPushSync(deps: PushSyncDeps) {
   let sent: string | undefined;
   let offToken: (() => void) | undefined;

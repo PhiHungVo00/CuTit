@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPushSync, pushOpenPath } from './pushSync';
+import { createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -124,5 +124,20 @@ describe('createPushSync', () => {
     s.navigate.mockClear();
     s.fireOpen({ type: 'msg' });
     expect(s.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('deepLinkPath (becutit://…)', () => {
+  it('chat / call / mời → route; sai dạng → null', () => {
+    expect(deepLinkPath(`becutit://chat/${CID}`)).toBe(`/tin-nhan/${CID}`);
+    expect(deepLinkPath(`becutit://call/${CALL}`)).toBe(`/goi/${CALL}`);
+    expect(deepLinkPath('becutit://moi/ABC123')).toBe('/moi/ABC123');
+    expect(deepLinkPath('becutit://chat/not-a-uuid')).toBeNull();
+    expect(deepLinkPath('becutit://chat/..%2F..%2Fx')).toBeNull();
+    expect(deepLinkPath(`becutit://call/${CALL}/extra`)).toBeNull();
+    expect(deepLinkPath('becutit://moi/a/b')).toBeNull();
+    expect(deepLinkPath('https://evil.test/chat/' + CID)).toBeNull();
+    expect(deepLinkPath('javascript:alert(1)')).toBeNull();
+    expect(deepLinkPath('')).toBeNull();
   });
 });
