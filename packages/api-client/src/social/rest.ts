@@ -172,6 +172,9 @@ function createSocialRestRaw() {
     },
     joinCall: (callId: string, signal?: AbortSignal) => json(`/v1/calls/${enc(callId)}/join`, 'POST', CallJoinResponseSchema, undefined, signal),
     getIceServers: (callId: string, signal?: AbortSignal) => json(`/v1/calls/${enc(callId)}/ice`, 'GET', IceServersResponseSchema, undefined, signal),
+    /** Dự phòng khi WebSocket đứt lúc gác máy/từ chối (cả hai idempotent ở Gateway) */
+    leaveCall: (callId: string, signal?: AbortSignal) => act(`/v1/calls/${enc(callId)}/leave`, 'POST', undefined, signal),
+    declineCall: (callId: string, signal?: AbortSignal) => act(`/v1/calls/${enc(callId)}/decline`, 'POST', undefined, signal),
     reportCallStats: (callId: string, relaySeconds: number, signal?: AbortSignal) => act(`/v1/calls/${enc(callId)}/stats`, 'POST', check(CallStatsSchema, { relaySeconds }, 'Thống kê'), signal)
   };
 }
