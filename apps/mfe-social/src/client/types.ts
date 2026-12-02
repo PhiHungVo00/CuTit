@@ -28,6 +28,14 @@ export interface SocialMe {
   settings: SocialSettings;
 }
 
+/** Phần `meta` kèm tệp tải lên (Gateway đã kiểm: durationMs ≤ 120000, waveform ≤ 64 số, cạnh ≤ 1280) */
+export interface AttachmentMeta {
+  durationMs?: number;
+  waveform?: number[];
+  width?: number;
+  height?: number;
+}
+
 export interface SocialRest {
   me(): Promise<SocialMe>;
   setHandle(handle: string): Promise<{ handle: string }>;
@@ -36,6 +44,10 @@ export interface SocialRest {
   listConversations(): Promise<{ conversations: Conversation[]; nextCursor: string | null }>;
   listMessages(cid: string, q?: { beforeSeq?: number; afterSeq?: number; limit?: number }): Promise<MessagePage>;
   sendMessage(cid: string, req: SendMessageRequest): Promise<{ id: string; seq: number; createdAt: string; duplicate?: boolean }>;
+  /** Tải tệp đã chuẩn bị (ảnh WebP / giọng nói) lên cuộc trò chuyện; trả id để gắn vào tin. Task 8 (Gateway). */
+  uploadAttachment(cid: string, blob: Blob, meta?: AttachmentMeta): Promise<{ attachmentId: string }>;
+  /** URL ký có hạn (5 phút) để xem/nghe tệp; chỉ thành viên cuộc trò chuyện xin được. */
+  getAttachmentUrl(id: string): Promise<{ url: string; expiresAt: string }>;
   markRead(cid: string, seq: number): Promise<void>;
   recall(messageId: string): Promise<void>;
   restore(messageId: string): Promise<void>;
@@ -84,4 +96,5 @@ export interface SocialClient {
   realtime: SocialRealtime;
 }
 
+export type MessageAttachment = NonNullable<Message['attachment']>;
 export type { Conversation, Message };

@@ -19,6 +19,8 @@ const rest = {
   listConversations: unavailable,
   listMessages: unavailable,
   sendMessage: unavailable,
+  uploadAttachment: unavailable,
+  getAttachmentUrl: unavailable,
   markRead: unavailable,
   recall: unavailable,
   restore: unavailable,
