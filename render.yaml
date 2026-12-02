@@ -1,0 +1,111 @@
+# Render Blueprint cho Gateway Bé Cu Tít (đồ án SE405, gói FREE).
+# Kế hoạch: docs/superpowers/plans/2026-12-02-trien-khai-do-an.md (Task 2, Task 6).
+#
+# TUYỆT ĐỐI KHÔNG ghi giá trị bí mật vào tệp này (repo công khai). Quy ước:
+#   - `sync: false`        => Render hỏi giá trị khi tạo Blueprint lần đầu; người dùng dán trong giao diện Render.
+#   - `generateValue: true` => Render tự sinh chuỗi ngẫu nhiên (base64, 256 bit) một lần, mỗi biến một chuỗi khác nhau.
+#   - `value:`             => chỉ cho cấu hình KHÔNG bí mật.
+# Kiểm tự động: apps/gateway/test/render-blueprint.test.mjs.
+services:
+  - type: web
+    name: becutit-gateway
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # Người dùng chốt 02/12: TẮT tự triển khai (tương đương `autoDeploy: false` kiểu cũ). Chỉ "Manual Deploy →
+    # Deploy a specific commit" từ tag mốc đã kiểm (kế hoạch Task 0 bước 5, Task 8).
+    autoDeployTrigger: "off"
+    # NODE_ENV=production cũng có ở bước build => pnpm sẽ BỎ devDependencies (turbo, tsc) nếu thiếu --prod=false.
+    # pnpm chỉ gọi qua corepack (đúng bản packageManager 12.9.1), không `corepack enable`.
+    buildCommand: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm turbo run build --filter=@vietlearning/gateway...
+    startCommand: node apps/gateway/dist/index.js
+    healthCheckPath: /healthz
+    envVars:
+      # ---- Cấu hình không bí mật ----
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: COREPACK_ENABLE_DOWNLOAD_PROMPT
+        value: "0"
+      - key: AUTH_REQUIRED
+        value: "true"
+      # Production mặc định TẮT chat/gọi (config.ts) => phải bật rõ để có /ws
+      - key: CHAT_ENABLED
+        value: "true"
+      # Trang quản trị không triển khai lên mạng ở đồ án
+      - key: ADMIN_API_ENABLED
+        value: "false"
+      # Đĩa của Render free là TẠM: mất khi khởi động lại/triển khai lại => ảnh/giọng chat và tệp góp ý không bền
+      - key: BLOB_PROVIDER
+        value: fs
+      - key: BLOB_DIR
+        value: /tmp/becutit-blobs
+      - key: BLOB_TOTAL_CAP_MB
+        value: "200"
+      - key: CHAT_BLOB_TOTAL_CAP_MB
+        value: "300"
+      # Tệp bí mật FCM nạp qua "Secret Files" của Render => nằm ở /etc/secrets/<tên tệp>
+      - key: FCM_SERVICE_ACCOUNT_FILE
+        value: /etc/secrets/fcm-service-account.json
+      # Thời gian sống (giây) của thông tin TURN cấp cho app khi TURN_PROVIDER=hf (PR #73)
+      - key: HF_TURN_TTL_SEC
+        value: "600"
+      # ---- Khóa do Render tự sinh (≥ 32 ký tự, khác nhau) ----
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AUDIT_IP_SALT
+        generateValue: true
+      - key: AUTH_OTP_PEPPER
+        generateValue: true
+      - key: CHAT_BLOB_URL_SECRET
+        generateValue: true
+      # ---- Người dùng nhập trong giao diện Render (không bao giờ ghi vào repo) ----
+      # Chuỗi nối TRỰC TIẾP của Neon (host KHÔNG có -pooler): postgres-js dùng prepared statement + Gateway tự migrate lúc mở
+      - key: DATABASE_URL
+        sync: false
+      # https://<dự án>.pages.dev,https://localhost  (https://localhost = app Android Capacitor 7)
+      - key: CORS_ORIGIN
+        sync: false
+      # https://<dịch vụ>.onrender.com
+      - key: PUBLIC_BASE_URL
+        sync: false
+      # Client ID WEB (app Android cũng gửi token có audience = client ID web, nên không cần GOOGLE_EXTRA_AUDIENCES)
+      - key: GOOGLE_WEB_CLIENT_ID
+        sync: false
+      - key: MAIL_PROVIDER
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: MAIL_SMTP_USER
+        sync: false
+      - key: MAIL_SMTP_PASS
+        sync: false
+      - key: PUSH_PROVIDER
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: LLM_CHAIN
+        sync: false
+      - key: STT_CHAIN
+        sync: false
+      - key: VISION_CHAIN
+        sync: false
+      # TURN_*/HF_TOKEN/STUN_URLS chỉ có tác dụng SAU KHI PR #73 vào main (trước đó Gateway bỏ qua)
+      - key: TURN_PROVIDER
+        sync: false
+      - key: HF_TOKEN
+        sync: false
+      - key: STUN_URLS
+        sync: false
+      - key: TURN_STATIC_URLS
+        sync: false
+      - key: TURN_STATIC_USER
+        sync: false
+      - key: TURN_STATIC_CREDENTIAL
+        sync: false
