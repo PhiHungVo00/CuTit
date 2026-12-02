@@ -79,8 +79,8 @@
 
 ## Task 0: Điều kiện trước khi chạm vào dịch vụ thật
 
-- [ ] **Bước 1 [Người dùng]: chốt các quyết định D1–D8** ở cuối tệp này (tên dự án và địa chỉ, chấp nhận giới hạn gói free, có gửi mail không, có bật FCM không, nơi đặt APK…).
-- [ ] **Bước 2 [Claude]: PR #73 (cuộc gọi, ICE/TURN) phải đã vào `main`.** Trên `main` hiện tại, `config.ts` chưa đọc `TURN_PROVIDER`/`HF_TOKEN`, nên các biến này bị bỏ qua và gọi qua 4G sẽ không có TURN.
+- [ ] **Bước 1 [Người dùng]: chốt các quyết định D1–D10** ở cuối tệp này (tên dự án và địa chỉ, chấp nhận giới hạn gói free, có gửi mail không, có bật FCM không, nơi đặt APK…). D6 đã chốt.
+- [x] **Bước 2 [Claude]: PR #73 (cuộc gọi, ICE/TURN) phải đã vào `main`.** Thiếu #73 thì `config.ts` không đọc `TURN_PROVIDER`/`HF_TOKEN`, và gọi qua 4G sẽ không có TURN.
   - Kiểm: `git grep -n "TURN_PROVIDER" origin/main -- apps/gateway/src/config.ts` có kết quả.
   - **Đã xong 02/12:** #73 đã gộp; đã gỡ `HF_TOKEN` và `HF_TURN_TTL_SEC` khỏi danh sách `RENDER_ONLY` trong `apps/gateway/test/render-blueprint.test.mjs`, rồi chạy `node --test test/render-blueprint.test.mjs` trong `apps/gateway`: xanh.
 - [ ] **Bước 3 [Claude]: Dự án 4 Task 15–19 đã gộp vào `main`** (`docs/superpowers/plans/2026-11-25-ban-be.md`). Task 19 là bước nối toàn bộ và rà tổng, nên là mốc cuối trước khi triển khai.
