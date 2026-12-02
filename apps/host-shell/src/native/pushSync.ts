@@ -1,0 +1,97 @@
+import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native';
+
+/**
+ * Nối cầu nối push (packages/native) với Gateway (Dự án 4, Task 11). Tách khỏi plugin để test được:
+ * mọi phụ thuộc (REST, ngôn ngữ, điều hướng) được truyền vào.
+ *
+ * - `enable()`: xin quyền + đăng ký; mỗi token (mới hoặc đổi) ⇒ POST `/v1/chat/push-tokens`. Token đã gửi thành công
+ *   thì không gửi lại. Gateway lỗi ⇒ im lặng (thử lại ở token kế tiếp / lần mở app sau), không chặn người dùng.
+ * - `disable()`: đăng xuất / xóa tài khoản ⇒ DELETE token ở server TRƯỚC (cần phiên còn hiệu lực), rồi hủy ở FCM.
+ *   Lỗi mạng ⇒ vẫn hủy ở FCM và xóa nhớ tạm; token mồ côi ở server tự bị dọn khi FCM trả UNREGISTERED.
+ * - Chạm thông báo / deep link ⇒ `pushOpenPath` ⇒ `navigate`.
+ */
+
+export interface PushRest {
+  registerPushToken(input: { token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en' }): Promise<unknown>;
+  unregisterPushToken(token: string): Promise<unknown>;
+}
+
+export interface PushSyncDeps {
+  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'onPushOpen' | 'unregisterPush' | 'getPushToken'>;
+  rest: () => Promise<PushRest>;
+  appBuild: () => number;
+  locale: () => 'vi' | 'en';
+  navigate: (path: string) => void;
+}
+
+/** Đích điều hướng của một thông báo / deep link; không rõ ⇒ null (giữ nguyên màn hiện tại). */
+export function pushOpenPath(o: PushOpen): string | null {
+  switch (o.type) {
+    case 'msg':
+      return o.cid ? `/tin-nhan/${encodeURIComponent(o.cid)}` : null;
+    case 'call':
+      return o.callId ? `/goi/${encodeURIComponent(o.callId)}` : null;
+    case 'friend':
+      return '/ban-be';
+    case 'feedback':
+      return '/gop-y';
+    default:
+      return null;
+  }
+}
+
+export function createPushSync(deps: PushSyncDeps) {
+  let sent: string | undefined;
+  let offToken: (() => void) | undefined;
+  let offOpen: (() => void) | undefined;
+  let enabling: Promise<PushPermission> | undefined;
+
+  const sendToken = async (token: string): Promise<void> => {
+    if (token === sent) return;
+    try {
+      const rest = await deps.rest();
+      await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale() });
+      sent = token;
+    } catch {
+      /* thử lại khi token đổi hoặc lần mở app sau */
+    }
+  };
+
+  return {
+    /** Gọi khi người dùng đủ điều kiện chat và đã thấy lời giải thích. Gọi nhiều lần an toàn. */
+    enable(): Promise<PushPermission> {
+      return (enabling ??= (async () => {
+        offToken ??= deps.push.onPushToken((t) => void sendToken(t));
+        const r = await deps.push.registerPush();
+        if (r !== 'granted') {
+          offToken?.();
+          offToken = undefined;
+        }
+        return r;
+      })().finally(() => {
+        enabling = undefined;
+      }));
+    },
+    /** Nghe chạm thông báo ngay từ lúc khởi động (kể cả khi chưa xin quyền: mở app nguội cần nó). */
+    listenOpen(): void {
+      offOpen ??= deps.push.onPushOpen((o) => {
+        const p = pushOpenPath(o);
+        if (p) deps.navigate(p);
+      });
+    },
+    async disable(): Promise<void> {
+      const token = deps.push.getPushToken() ?? sent;
+      offToken?.();
+      offToken = undefined;
+      sent = undefined;
+      if (token) {
+        try {
+          await (await deps.rest()).unregisterPushToken(token);
+        } catch {
+          /* vẫn hủy ở FCM bên dưới */
+        }
+      }
+      await deps.push.unregisterPush();
+    }
+  };
+}
