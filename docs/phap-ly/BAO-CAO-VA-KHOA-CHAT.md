@@ -7,7 +7,7 @@
 | Chủ app **thấy** | Chủ app **không** thấy |
 |---|---|
 | Báo cáo do người dùng gửi: lý do, ghi chú của người báo (≤ 500 ký tự), mã người dùng rút gọn 8 ký tự | Email, tên đăng nhập, handle của hai bên |
-| **Snapshot** ≤ 30 tin chụp lúc báo cáo, chỉ phần người báo cáo có quyền xem | Phần còn lại của cuộc trò chuyện (không có route duyệt hội thoại nào) |
+| **Snapshot** ≤ 30 tin chụp lúc báo cáo: CHỈ tin của người bị báo cáo và của chính người báo cáo (không bao giờ tin người thứ ba trong nhóm), chỉ phần người báo cáo có quyền xem | Phần còn lại của cuộc trò chuyện (không có route duyệt hội thoại nào) |
 | Ảnh/giọng nói nằm trong snapshot, bằng URL ký sống 5 phút | Tệp ngoài snapshot |
 | Nhật ký `admin_audit_log` mọi lần xem/xử lý (giữ 2 năm) | — |
 
@@ -16,21 +16,21 @@ Mỗi lần mở chi tiết, xin URL tệp, xử lý, khóa, gỡ khóa đều g
 ## 2. Ai được báo cáo
 - Người báo cáo phải **đủ điều kiện chat** (không khách, đủ 18, có handle, không bị khóa, không chờ xóa) và **đang là thành viên** cuộc trò chuyện. Người dưới 18 hoặc người ngoài cuộc → bị từ chối, không ghi gì.
 - Người bị báo cáo phải từng ở trong cuộc trò chuyện đó; không tự báo cáo mình.
-- Snapshot chỉ gồm tin sau mốc "xóa cho riêng mình"/ngày vào nhóm của người báo cáo, bỏ tin của người họ đã chặn, và **không** chụp nội dung tin đã thu hồi trước đó.
+- Snapshot chỉ gồm tin sau mốc "xóa cho riêng mình"/ngày vào nhóm của người báo cáo; chỉ tin của người bị báo cáo và của người báo cáo; nếu người báo cáo đã chặn người bị báo cáo thì chỉ lấy tin họ gửi **trước lúc chặn** (chặn trước, báo cáo sau vẫn có bằng chứng); **không** chụp nội dung tin đã thu hồi trước đó.
 - Tối đa 10 báo cáo/người/24 giờ (`report_limit`).
 
 ## 3. Bằng chứng và thời hạn giữ
 - Snapshot giữ chữ nên **người gửi thu hồi tin sau khi bị báo cáo không xóa được bằng chứng**; tệp trong snapshot được ghim (`pinned_by_report`) nên job dọn không xóa.
 - Ghim bằng chứng **khóa hàng `conversations`** (FOR UPDATE) để không đua với giải tán nhóm.
 - **Nhóm đã giải tán** (mọi người đã rời) được dọn **ngay khi báo cáo đóng** (nếu không còn báo cáo mở khác): xóa tin/thành viên/tệp (khóa tệp xếp vào `blob_deletions`). Snapshot chữ của báo cáo còn.
-- Báo cáo đóng > 30 ngày: snapshot + bỏ ghim tệp + xóa — **Task 18** (chưa làm ở PR này).
+- Đóng báo cáo ⇒ **bỏ ghim** các tệp không còn nằm trong báo cáo mở/đang xem nào khác (tệp thành tệp chat thường, bị xóa theo tài khoản/nhóm như mọi tệp). Snapshot chữ của báo cáo đóng > 30 ngày bị xóa — **Task 18** (chưa làm ở PR này).
 
 ## 4. Hậu quả của từng cách xử lý
 | Cách xử lý | Tác động |
 |---|---|
 | Bỏ qua (`dismiss`) | Đóng báo cáo, không thông báo ai |
 | Cảnh báo (`warn`) | Người bị báo thấy cảnh báo của chính mình qua `GET /v1/chat/warnings` (lý do + thời điểm, 30 ngày; **không** có người báo, cuộc trò chuyện hay nội dung). Chưa có chuông/đẩy: giao diện app hiển thị là việc sau |
-| Khóa chat (`restrict`, có hạn hoặc vĩnh viễn) | Ghi `chat_restrictions`; mọi kết nối WS của người đó đóng `4403` **ngay**, cổng điều kiện bỏ cache nên gửi tin/gọi/nhóm/lời mời trả `chat_restricted` ngay. **Học tập không bị ảnh hưởng.** Hết hạn thì tự hết hiệu lực; chủ app gỡ ngay bằng `POST /admin/v1/chat/users/:id/lift` |
+| Khóa chat (`restrict`, có hạn hoặc vĩnh viễn) | Ghi `chat_restrictions`; mọi kết nối WS của người đó đóng `4403` **ngay**, cổng điều kiện bỏ cache nên gửi tin/gọi/nhóm/lời mời trả `chat_restricted` ngay. **Học tập không bị ảnh hưởng.** Người bị khóa tự rời mọi cuộc gọi còn mở ngay. Hết hạn thì tự hết hiệu lực; chủ app gỡ ngay bằng `POST /admin/v1/chat/users/:id/lift` |
 
 Không có khung kháng nghị trong app (đồ án). Người bị khóa liên hệ chủ app ngoài ứng dụng.
 
