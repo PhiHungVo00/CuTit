@@ -172,6 +172,46 @@ describe('CallScreen: bắt đầu cuộc gọi, ICE, lỗi', () => {
     expect(screen.getByText('Đang đổ chuông…')).toBeTruthy(); // mới có mình mình
   });
 
+  it('người được mời nhấc máy trong lúc người gọi còn chờ ICE: không mất call.state, vẫn nối với người đó', async () => {
+    let release!: () => void;
+    const getIceServers = vi.fn(() => new Promise<{ iceServers: never[]; relayAvailable: boolean; ttlSec: number }>((res) => (release = () => res({ iceServers: [], relayAvailable: true, ttlSec: 3600 }))));
+    const s = setup({ rest: { getIceServers }, props: { callId: undefined, start: { conversationId: ids.c1, kind: 'voice' } } });
+    await begin();
+    await waitFor(() => expect(getIceServers).toHaveBeenCalled());
+    act(() => s.push({ t: 'call.state', callId: CALL, participants: [P(ids.u1, 'Minh'), P(ids.u2, 'Lan')] }));
+    await act(async () => release());
+    await activeUi();
+    expect(s.transport.peers).toEqual([ids.u1, ids.u2]);
+    expect(screen.getByRole('listitem', { name: 'Lan' })).toBeTruthy();
+  });
+
+  it('rời màn khi startCall còn chờ: cuộc gọi vừa tạo được rời ở máy chủ, không tạo transport', async () => {
+    let finish!: () => void;
+    const leaveCall = vi.fn(async () => undefined);
+    const startCall = vi.fn(() => new Promise<{ callId: string; join: CallJoinInfo }>((res) => (finish = () => res({ callId: CALL, join: meshInfo }))));
+    const s = setup({ rest: { startCall, leaveCall }, props: { callId: undefined, start: { conversationId: ids.c1, kind: 'voice' } } });
+    await begin();
+    await waitFor(() => expect(startCall).toHaveBeenCalled());
+    s.unmount();
+    await act(async () => finish());
+    await waitFor(() => expect(leaveCall).toHaveBeenCalledWith(CALL));
+    expect(s.factory).not.toHaveBeenCalled();
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length >= 1)).toBe(true);
+  });
+
+  it('rời màn khi đang chờ ICE: không tạo transport (không rò nghe khung/bộ đếm), vẫn rời ở máy chủ', async () => {
+    let release!: () => void;
+    const leaveCall = vi.fn(async () => undefined);
+    const getIceServers = vi.fn(() => new Promise<{ iceServers: never[]; relayAvailable: boolean; ttlSec: number }>((res) => (release = () => res({ iceServers: [], relayAvailable: true, ttlSec: 3600 }))));
+    const s = setup({ rest: { getIceServers, leaveCall } });
+    await begin();
+    await waitFor(() => expect(getIceServers).toHaveBeenCalled());
+    s.unmount();
+    await act(async () => release());
+    await waitFor(() => expect(leaveCall).toHaveBeenCalled());
+    expect(s.factory).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['call_full', 'Cuộc gọi đã đủ người (6).'],
     ['call_busy', 'Bạn đang trong một cuộc gọi khác.'],
