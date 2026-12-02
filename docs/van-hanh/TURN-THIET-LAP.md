@@ -89,6 +89,9 @@ Sau đó khởi động lại Gateway.
 | `none` | Không có TURN. Chỉ thử kết nối trực tiếp | Dev đơn giản |
 | `static` | Dùng TURN tự dựng (coturn) trên máy bạn | Chỉ để thử cục bộ, mục 5 |
 | `cloudflare` | Cloudflare Realtime TURN | Khi đã có khóa và đã đối chiếu số liệu |
+| `hf` | TURN miễn phí qua dịch vụ Hugging Face (`fastrtc-turn-service.hf.space`, nền Cloudflare, ~10 GB/tháng), cần `HF_TOKEN` | Dùng tạm khi chưa có thẻ cho Cloudflare. Đặt `TURN_MONTHLY_BUDGET_GB=8` |
+
+**Về `hf`:** dịch vụ này được làm cho thư viện FastRTC, KHÔNG phải cam kết dành cho ứng dụng khác, nên có thể đổi cách dùng, giới hạn hoặc chặn bất ngờ. Gateway lưu tạm (cache) credential và chỉ gọi lại khi còn dưới 20% thời hạn (`HF_TURN_TTL_SEC`, mặc định 600 giây); lỗi, quá thời gian, 401 hoặc 429 thì tự lùi về chỉ STUN (cuộc gọi không hỏng, chỉ mất đường trung chuyển) và ghi cảnh báo không chứa token. Luôn giữ `static` hoặc `cloudflare` làm phương án dự phòng.
 
 Đổi nhà cung cấp chỉ cần sửa `TURN_PROVIDER`, không sửa app.
 
@@ -163,7 +166,7 @@ Mỗi tuần, một lần, làm đúng ba bước:
 
 ## 9. Việc tuyệt đối không làm
 
-- Không dán `CF_TURN_API_TOKEN` hay `CF_TURN_KEY_ID` vào chat với AI, ticket, ảnh chụp, repo, APK.
+- Không dán `CF_TURN_API_TOKEN`, `CF_TURN_KEY_ID` hay `HF_TOKEN` vào chat với AI, ticket, ảnh chụp, repo, APK.
 - Không đặt khóa trong mã nguồn, tệp `.env.example`, hay tài liệu này.
 - Không để app giữ khóa TURN.
 - Không bật TURN trả tiền khi chưa có quyết định của chủ dự án.

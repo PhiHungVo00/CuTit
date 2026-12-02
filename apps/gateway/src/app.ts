@@ -319,7 +319,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   }
   // Dự án 4 (Task 13): cuộc gọi. Mọi thứ về mesh/sfu nằm sau CallBackend; TURN qua TurnProvider (none|static|cloudflare); ngân sách TURN ngừng cấp ở 100%.
   const callBudget = new TurnBudget(db, config.TURN_MONTHLY_BUDGET_GB, clock, app.log);
-  const iceService = createIceService({ config, turn: createTurnProvider(config, { fetch: opts.calls?.fetch }), budget: callBudget, log: app.log });
+  const iceService = createIceService({ config, turn: createTurnProvider(config, { fetch: opts.calls?.fetch, now: clock }), budget: callBudget, log: app.log });
   const calls = createCalls({
     db,
     bus: deps.bus,

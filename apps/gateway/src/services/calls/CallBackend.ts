@@ -32,7 +32,7 @@ export function createIceService(deps: { config: GatewayConfig; turn: TurnProvid
       if (!(await budget.allowRelay(userId))) return stunOnly;
       try {
         const iceServers = await turn.issue(userId, ICE_TTL_SEC);
-        return { iceServers, relayAvailable: hasTurn(iceServers), ttlSec: ICE_TTL_SEC };
+        return { iceServers, relayAvailable: hasTurn(iceServers), ttlSec: turn.ttlSec ?? ICE_TTL_SEC };
       } catch (err) {
         log.warn({ provider: turn.name, reason: err instanceof Error && err.name === 'TurnError' ? err.message : 'error' }, 'turn issue failed, falling back to STUN');
         return stunOnly;
