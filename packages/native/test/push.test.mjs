@@ -170,3 +170,13 @@ test('thông báo lúc app ở nền trước ⇒ onPushReceived nhận dữ li�
 test('3 kênh thông báo khớp với phía Android: messages, calls, friends', () => {
   assert.deepEqual(Object.keys(PUSH_CHANNELS).sort(), ['calls', 'friends', 'messages']);
 });
+
+test('pushPermission: chỉ hỏi trạng thái, không bật hộp thoại, không đăng ký', async () => {
+  const web = mk(fakePlugin(), false);
+  assert.equal(await web.pushPermission(), 'unsupported');
+  for (const [state, want] of [['granted', 'granted'], ['denied', 'denied'], ['prompt', 'prompt'], ['prompt-with-rationale', 'prompt']]) {
+    const p = fakePlugin({ perm: state });
+    assert.equal(await mk(p).pushPermission(), want);
+    assert.deepEqual(p.calls, ['check']);
+  }
+});
