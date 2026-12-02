@@ -9,7 +9,7 @@ import { createPushSync, deepLinkPath } from './pushSync';
 let navigateFn: (path: string) => void = (p) => window.dispatchEvent(new CustomEvent('becutit:navigate', { detail: p }));
 
 const sync = createPushSync({
-  push: { registerPush, onPushToken, onPushOpen, unregisterPush, getPushToken },
+  push: { registerPush, onPushToken, onPushOpen, unregisterPush, getPushToken, pushPermission },
   rest: async () => (await import('@vietlearning/api-client/social')).createSocialRest(),
   appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
   locale: () => learnerStore.getState().preferences.uiLanguage,
@@ -39,6 +39,8 @@ function mountPromptOnChatList(): void {
       unmount = undefined;
     }
   };
+  if ((window.history as unknown as { __becutitPatched?: boolean }).__becutitPatched) return; // idempotent
+  (window.history as unknown as { __becutitPatched?: boolean }).__becutitPatched = true;
   for (const k of ['pushState', 'replaceState'] as const) {
     const orig = window.history[k].bind(window.history);
     window.history[k] = (...a: Parameters<History['pushState']>) => {
@@ -75,5 +77,8 @@ export async function startPushWiring(navigate: (path: string) => void): Promise
 
   // Đăng xuất / xóa tài khoản: xóa token thiết bị ở server trước khi phiên bị thu hồi
   const { session } = await import('../account/bootstrap');
-  session().onBeforeEnd(() => sync.disable());
+  const auth = session();
+  auth.onBeforeEnd(() => sync.disable());
+  // Đổi người dùng trong CÙNG phiên app: người mới nhận push; phiên bị kết thúc từ xa thì hủy token ở FCM
+  auth.onUserChange((e) => void sync.onUserChange(e.reason));
 }

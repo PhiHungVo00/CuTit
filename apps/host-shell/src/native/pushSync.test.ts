@@ -5,7 +5,7 @@ const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 const TOKEN = 'T'.repeat(30);
 
-function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: boolean } = {}) {
+function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: boolean; stored?: 'granted' | 'denied' | 'prompt' | 'unsupported' } = {}) {
   let tokenCb: ((t: string) => void) | undefined;
   let openCb: ((o: { type: string; cid?: string; callId?: string }) => void) | undefined;
   let token: string | undefined;
@@ -13,6 +13,7 @@ function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: 
     registerPush: vi.fn(async () => opts.perm ?? 'granted'),
     onPushToken: vi.fn((cb: (t: string) => void) => ((tokenCb = cb), () => void (tokenCb = undefined))),
     onPushOpen: vi.fn((cb: never) => ((openCb = cb), () => void (openCb = undefined))),
+    pushPermission: vi.fn(async () => opts.stored ?? 'granted'),
     unregisterPush: vi.fn(async () => token),
     getPushToken: vi.fn(() => token)
   };
@@ -139,5 +140,40 @@ describe('deepLinkPath (becutit://…)', () => {
     expect(deepLinkPath('https://evil.test/chat/' + CID)).toBeNull();
     expect(deepLinkPath('javascript:alert(1)')).toBeNull();
     expect(deepLinkPath('')).toBeNull();
+  });
+});
+
+describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', () => {
+  it('A đăng xuất rồi B đăng nhập cùng phiên app ⇒ đăng ký lại token cho B (quyền đã cấp)', async () => {
+    const s = setup();
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    await s.sync.disable();
+    s.push.registerPush.mockClear();
+    for (const reason of ['signed-in', 'merged', 'recovered'] as const) {
+      await s.sync.onUserChange(reason);
+      await s.sync.disable();
+    }
+    expect(s.push.registerPush).toHaveBeenCalledTimes(3);
+  });
+
+  it('đăng nhập khi chưa cấp quyền ⇒ KHÔNG tự xin quyền; khách mới ("guest") không kích hoạt', async () => {
+    const s = setup({ stored: 'prompt' });
+    await s.sync.onUserChange('signed-in');
+    expect(s.push.registerPush).not.toHaveBeenCalled();
+    const g = setup();
+    await g.sync.onUserChange('guest');
+    expect(g.push.registerPush).not.toHaveBeenCalled();
+  });
+
+  it('phiên bị kết thúc từ xa (merged-elsewhere / remote-deleted / signed-out) ⇒ hủy token ở FCM, không ném dù không còn phiên', async () => {
+    for (const reason of ['merged-elsewhere', 'remote-deleted', 'signed-out'] as const) {
+      const s = setup({ restFails: true });
+      await s.sync.enable();
+      s.fireToken(TOKEN);
+      await expect(s.sync.onUserChange(reason)).resolves.toBeUndefined();
+      expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
+    }
   });
 });
