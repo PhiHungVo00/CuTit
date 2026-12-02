@@ -1,0 +1,357 @@
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  AdminChatReportDetailSchema,
+  CHAT_LIMITS,
+  ChatErrorCode,
+  ChatReportQueueResponseSchema,
+  QUEUE_PAGE,
+  type AdminChatReportDetail,
+  type ChatReportQueueResponse,
+  type ReportCreate
+} from '@vietlearning/contracts/api';
+import { schema, type Db } from '../../db/client.js';
+import { GatewayError } from '../../pipeline/RequestPipeline.js';
+import { insertAdminAudit, withAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
+import type { Tx } from './conversations.js';
+import { hasActiveRestriction, restrictUser } from './restrictions.js';
+
+const { chatReports, chatMessages, chatAttachments, conversations, conversationMembers, userBlocks, blobDeletions } = schema;
+
+/**
+ * Dự án 4, Task 17 — báo cáo tin/người dùng trong chat.
+ * Chủ app CHỈ thấy `snapshot` (≤ 30 tin chụp lúc báo cáo, chỉ phần người báo cáo có quyền xem); không có đường duyệt cuộc trò chuyện.
+ * Bằng chứng độc lập với thu hồi: snapshot giữ chữ; tệp được ghim (`pinned_by_report`) nên job dọn không xóa.
+ * Ghim bằng chứng KHÓA hàng `conversations` (FOR UPDATE) — cùng khóa mà giải tán nhóm/thu hồi theo nhóm giữ — nên không đua với việc xóa nhóm.
+ */
+export const REPORT_RETENTION_NOTE = 'tệp giữ đến khi đóng báo cáo (nhóm đã giải tán thì dọn ngay khi đóng); Task 18 dọn báo cáo đóng > 30 ngày';
+const DAY = 86_400_000;
+const BEFORE = 15;
+const AFTER = CHAT_LIMITS.snapshotMax - BEFORE - 1;
+
+interface StoredItem {
+  seq: number;
+  senderId: string | null;
+  target: boolean;
+  kind: 'text' | 'image' | 'voice' | 'system';
+  body: string | null;
+  createdAt: string;
+  deleted: boolean;
+  attachment: { id: string; media: 'image' | 'voice'; contentType: string; durationMs: number | null } | null;
+}
+
+const notFoundMsg = () => new GatewayError(404, ChatErrorCode.messageNotFound, 'Không tìm thấy tin nhắn');
+
+type VisibleRow = {
+  m: typeof chatMessages.$inferSelect;
+  att: typeof chatAttachments.$inferSelect | null;
+};
+
+function toStored(r: VisibleRow, target: boolean): StoredItem {
+  const { m, att } = r;
+  // Tin thu hồi/xóa tài khoản TRƯỚC khi báo cáo: người báo cáo cũng không thấy nội dung => không chụp
+  const hidden = m.deletedAt !== null || m.senderId === null || m.kind === 'system';
+  return {
+    seq: m.seq,
+    senderId: m.senderId,
+    target,
+    kind: m.kind,
+    body: hidden ? null : m.body,
+    createdAt: m.createdAt.toISOString(),
+    deleted: m.deletedAt !== null || (m.senderId === null && m.kind !== 'system'),
+    attachment: !hidden && att ? { id: att.id, media: att.media, contentType: att.contentType, durationMs: att.durationMs } : null
+  };
+}
+
+export async function createReport(db: Db, userId: string, input: ReportCreate, now = new Date()): Promise<{ id: string }> {
+  if (input.reportedUserId === userId) throw new GatewayError(400, 'invalid_request', 'Không thể tự báo cáo chính mình');
+  return db.transaction(async (tx) => {
+    // tuần tự hóa các báo cáo của CÙNG một người để hạn mức 10/ngày không bị vượt khi gửi song song
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`chat_report:${userId}`}))`);
+    // KHÓA hàng cuộc trò chuyện trước mọi thứ khác (chống đua với giải tán/thu hồi)
+    const [conv] = await tx.select().from(conversations).where(eq(conversations.id, input.conversationId)).for('update');
+    if (!conv) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc trò chuyện này');
+    const [me] = await tx
+      .select()
+      .from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, userId), isNull(conversationMembers.leftAt)));
+    if (!me) throw new GatewayError(403, ChatErrorCode.notAMember, 'Bạn không ở trong cuộc trò chuyện này');
+    const [target] = await tx
+      .select({ u: conversationMembers.userId })
+      .from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conv.id), eq(conversationMembers.userId, input.reportedUserId)));
+    if (!target) throw new GatewayError(404, ChatErrorCode.peerUnavailable, 'Không tìm thấy người này trong cuộc trò chuyện');
+
+    const [recent] = await tx
+      .select({ n: count() })
+      .from(chatReports)
+      .where(and(eq(chatReports.reporterId, userId), gt(chatReports.createdAt, new Date(now.getTime() - DAY))));
+    if (Number(recent?.n ?? 0) >= CHAT_LIMITS.reportsPerDay) {
+      throw new GatewayError(429, ChatErrorCode.reportLimit, 'Hôm nay bạn đã gửi quá nhiều báo cáo', { retryAfterSec: 3600 });
+    }
+
+    // Phần người báo cáo có quyền xem: sau mốc xóa riêng/ngày vào nhóm, không có tin của người họ đã chặn
+    const floor = Math.max(me.hiddenBeforeSeq, me.joinedSeq);
+    const blocked = (await tx.select({ b: userBlocks.blockedId }).from(userBlocks).where(eq(userBlocks.blockerId, userId))).map((r) => r.b);
+    const visible = and(
+      eq(chatMessages.conversationId, conv.id),
+      gt(chatMessages.seq, floor),
+      blocked.length ? or(isNull(chatMessages.senderId), sql`${chatMessages.senderId} not in (${sql.join(blocked.map((b) => sql`${b}::uuid`), sql`, `)})`) : undefined
+    );
+    const sel = () =>
+      tx.select({ m: chatMessages, att: chatAttachments }).from(chatMessages).leftJoin(chatAttachments, eq(chatAttachments.id, chatMessages.attachmentId));
+
+    let items: StoredItem[];
+    let messageId: string | null = null;
+    if (input.messageId) {
+      const [t] = await sel().where(and(visible, eq(chatMessages.id, input.messageId)));
+      if (!t || t.m.senderId !== input.reportedUserId || t.m.kind === 'system' || t.m.deletedAt) throw notFoundMsg();
+      messageId = t.m.id;
+      const before = await sel().where(and(visible, sql`${chatMessages.seq} < ${t.m.seq}`)).orderBy(desc(chatMessages.seq)).limit(BEFORE);
+      const after = await sel().where(and(visible, sql`${chatMessages.seq} > ${t.m.seq}`)).orderBy(asc(chatMessages.seq)).limit(AFTER);
+      items = [...before.reverse().map((r) => toStored(r, false)), toStored(t, true), ...after.map((r) => toStored(r, false))];
+    } else {
+      const last = await sel().where(visible).orderBy(desc(chatMessages.seq)).limit(CHAT_LIMITS.snapshotMax);
+      items = last.reverse().map((r) => toStored(r, false));
+    }
+
+    const attIds = items.flatMap((i) => (i.attachment ? [i.attachment.id] : []));
+    if (attIds.length) {
+      await tx.update(chatAttachments).set({ pinnedByReport: true }).where(and(inArray(chatAttachments.id, attIds), isNull(chatAttachments.purgedAt)));
+    }
+    const [row] = await tx
+      .insert(chatReports)
+      .values({
+        reporterId: userId,
+        reportedUserId: input.reportedUserId,
+        conversationId: conv.id,
+        messageId,
+        reason: input.reason,
+        note: input.note ? input.note : null,
+        snapshot: items,
+        createdAt: now
+      })
+      .returning({ id: chatReports.id });
+    return { id: row.id };
+  });
+}
+
+/** Cảnh báo 'warn' gửi tới CHÍNH người bị báo cáo (30 ngày gần nhất): chỉ lý do + thời điểm. */
+export async function listWarnings(db: Db, userId: string, now = new Date()) {
+  const rows = await db
+    .select({ id: chatReports.id, reason: chatReports.reason, at: chatReports.resolvedAt })
+    .from(chatReports)
+    .where(and(eq(chatReports.reportedUserId, userId), eq(chatReports.action, 'warn'), gt(chatReports.resolvedAt, new Date(now.getTime() - 30 * DAY))))
+    .orderBy(desc(chatReports.resolvedAt))
+    .limit(50);
+  return { warnings: rows.map((r) => ({ id: r.id, reason: r.reason, at: (r.at as Date).toISOString() })) };
+}
+
+// ───────────────────────────── phía quản trị ─────────────────────────────
+
+const short = (id: string | null): string | null => (id ? id.slice(0, 8) : null);
+const CURSOR_TS = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/;
+const encodeCursor = (ts: string, id: string): string => Buffer.from(JSON.stringify({ t: ts, i: id })).toString('base64url');
+function decodeCursor(raw: string): { t: string; i: string } | null {
+  try {
+    const v = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; i?: unknown };
+    if (typeof v.t !== 'string' || typeof v.i !== 'string' || !CURSOR_TS.test(v.t) || !z.string().uuid().safeParse(v.i).success) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v.t)!;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    if (d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3] || +m[1] < 2000) return null;
+    return { t: v.t, i: v.i };
+  } catch {
+    return null;
+  }
+}
+
+export async function listChatReportQueue(
+  db: Db,
+  q: { status?: 'open' | 'reviewing' | 'actioned' | 'dismissed'; cursor?: string; limit?: number }
+): Promise<ChatReportQueueResponse> {
+  const cur = q.cursor ? decodeCursor(q.cursor) : null;
+  if (q.cursor && !cur) throw new GatewayError(400, 'invalid_request', 'cursor không hợp lệ');
+  const limit = q.limit ?? QUEUE_PAGE.default;
+  const rows = await db
+    .select({ r: chatReports, createdAtText: sql<string>`${chatReports.createdAt}::text` })
+    .from(chatReports)
+    .where(
+      and(
+        q.status ? eq(chatReports.status, q.status) : undefined,
+        cur ? sql`(${chatReports.createdAt}, ${chatReports.id}) < (${cur.t}::timestamptz, ${cur.i}::uuid)` : undefined
+      )
+    )
+    .orderBy(desc(chatReports.createdAt), desc(chatReports.id))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const [pending] = await db.select({ n: count() }).from(chatReports).where(inArray(chatReports.status, ['open', 'reviewing']));
+  const last = page[page.length - 1];
+  return ChatReportQueueResponseSchema.parse({
+    items: page.map(({ r }) => {
+      const snap = r.snapshot as StoredItem[];
+      return {
+        type: 'chat_report' as const,
+        id: r.id,
+        reason: r.reason,
+        status: r.status,
+        reportedUserIdShort: short(r.reportedUserId),
+        messageCount: snap.length,
+        fileCount: snap.filter((s) => s.attachment).length,
+        createdAt: r.createdAt.toISOString()
+      };
+    }),
+    nextCursor: rows.length > limit && last ? encodeCursor(last.createdAtText, last.r.id) : null,
+    pendingCount: Number(pending?.n ?? 0)
+  });
+}
+
+export async function loadChatReportDetail(db: Db | Tx, id: string, now = new Date()): Promise<AdminChatReportDetail | null> {
+  const [r] = await db.select().from(chatReports).where(eq(chatReports.id, id));
+  if (!r) return null;
+  const snap = r.snapshot as StoredItem[];
+  const ids = snap.flatMap((s) => (s.attachment ? [s.attachment.id] : []));
+  const live = ids.length
+    ? await db.select({ id: chatAttachments.id, purgedAt: chatAttachments.purgedAt }).from(chatAttachments).where(inArray(chatAttachments.id, ids))
+    : [];
+  const purged = (aid: string) => {
+    const l = live.find((x) => x.id === aid);
+    return !l || l.purgedAt !== null;
+  };
+  let kind: 'dm' | 'group' | null = null;
+  if (r.conversationId) {
+    const [c] = await db.select({ k: conversations.kind }).from(conversations).where(eq(conversations.id, r.conversationId));
+    kind = c?.k ?? null;
+  }
+  let restricted = false;
+  if (r.reportedUserId) {
+    restricted = await hasActiveRestriction(db, r.reportedUserId, now);
+  }
+  return AdminChatReportDetailSchema.parse({
+    id: r.id,
+    reason: r.reason,
+    note: r.note,
+    status: r.status,
+    action: r.action,
+    createdAt: r.createdAt.toISOString(),
+    resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+    reporterIdShort: short(r.reporterId),
+    reportedUserIdShort: short(r.reportedUserId),
+    reportedRestricted: restricted,
+    conversationKind: kind,
+    snapshot: snap.map((s) => ({
+      seq: s.seq,
+      senderIdShort: short(s.senderId),
+      target: s.target,
+      fromReported: s.senderId !== null && s.senderId === r.reportedUserId,
+      kind: s.kind,
+      body: s.body,
+      createdAt: s.createdAt,
+      deleted: s.deleted,
+      attachment: s.attachment ? { ...s.attachment, purged: purged(s.attachment.id) } : null
+    }))
+  });
+}
+
+/** Tệp bằng chứng có thật trong snapshot của báo cáo này? (không thì không cấp URL) */
+export async function evidenceFile(db: Db | Tx, reportId: string, fileId: string) {
+  const [r] = await db.select({ snapshot: chatReports.snapshot }).from(chatReports).where(eq(chatReports.id, reportId));
+  if (!r) return { error: 'report' as const };
+  const inSnap = (r.snapshot as StoredItem[]).some((s) => s.attachment?.id === fileId);
+  if (!inSnap) return { error: 'file' as const };
+  const [f] = await db.select().from(chatAttachments).where(eq(chatAttachments.id, fileId));
+  if (!f) return { error: 'purged' as const };
+  if (f.purgedAt) return { error: 'purged' as const };
+  return { file: f };
+}
+
+/** Mở chi tiết lần đầu: open → reviewing (gọi trong transaction đã khóa nhật ký) */
+export async function markReviewing(tx: Tx, id: string): Promise<void> {
+  await tx.update(chatReports).set({ status: 'reviewing' }).where(and(eq(chatReports.id, id), eq(chatReports.status, 'open')));
+}
+
+export interface AdminActor {
+  actorUserId: string | null;
+  actorKind: 'user' | 'cli';
+  ipHash?: string | null;
+  userAgent?: string | null;
+}
+
+export interface ResolveInput {
+  action: 'dismiss' | 'warn' | 'restrict';
+  note?: string;
+  until?: Date | null;
+}
+
+/**
+ * Xử lý báo cáo trong MỘT transaction cùng nhật ký quản trị (lỗi => không có dòng nào). `restrict` ghi khóa + dòng nhật ký `chat.restrict`.
+ * Đóng báo cáo xong thì dọn nhóm đã giải tán (không còn ai, không còn báo cáo mở khác) — kể cả tệp ghim.
+ * Trả `restrictedUserId` để NƠI GỌI áp hiệu lực ngay (đóng WS, bỏ cache) SAU commit.
+ */
+export async function resolveReport(db: Db, actor: AdminActor, id: string, input: ResolveInput, now = new Date()): Promise<{ restrictedUserId: string | null }> {
+  if (input.action === 'restrict' && input.until && input.until.getTime() <= now.getTime()) {
+    throw new GatewayError(400, 'invalid_request', 'Thời hạn khóa phải ở tương lai');
+  }
+  const entry: AdminAuditEntry = {
+    ...actor,
+    action: 'chat.report_resolve',
+    targetType: 'chat_report',
+    targetId: id,
+    meta: { action: input.action }
+  };
+  let restrictedUserId: string | null = null;
+  await withAdminAudit(db, entry, async (tx) => {
+    const [r] = await tx.select().from(chatReports).where(eq(chatReports.id, id)).for('update');
+    if (!r) throw new GatewayError(404, 'not_found', 'Không có báo cáo này');
+    if (r.status === 'actioned' || r.status === 'dismissed') throw new GatewayError(409, 'already_resolved', 'Báo cáo đã được xử lý');
+    if (input.action === 'restrict') {
+      if (!r.reportedUserId) throw new GatewayError(409, 'reported_user_gone', 'Người bị báo cáo không còn tài khoản');
+      await restrictUser(tx, {
+        userId: r.reportedUserId,
+        reason: input.note?.trim() || `report:${r.reason}`,
+        until: input.until ?? null,
+        reportId: id,
+        createdBy: actor.actorUserId,
+        now
+      });
+      restrictedUserId = r.reportedUserId;
+    }
+    await tx
+      .update(chatReports)
+      .set({ status: input.action === 'dismiss' ? 'dismissed' : 'actioned', action: input.action, resolvedAt: now, resolvedBy: actor.actorUserId })
+      .where(eq(chatReports.id, id));
+    if (input.action === 'restrict') {
+      await insertAdminAudit(tx, {
+        ...actor,
+        action: 'chat.restrict',
+        targetType: 'user',
+        targetId: r.reportedUserId,
+        meta: { reportId: id, until: input.until ? input.until.toISOString() : null }
+      });
+    }
+    if (r.conversationId) await sweepDissolvedGroup(tx, r.conversationId, id);
+  });
+  return { restrictedUserId };
+}
+
+/**
+ * Nhóm đã giải tán (không còn thành viên nào đang ở) mà còn hàng vì tệp ghim: khi KHÔNG còn báo cáo mở/đang xem nào khác trên nhóm đó
+ * thì xóa hẳn (tin, thành viên, tệp — khóa tệp xếp vào `blob_deletions` để xóa khỏi kho sau commit). Khóa hàng conversations trước.
+ */
+export async function sweepDissolvedGroup(tx: Tx, cid: string, exceptReportId: string): Promise<boolean> {
+  const [conv] = await tx.select().from(conversations).where(eq(conversations.id, cid)).for('update');
+  if (!conv || conv.kind !== 'group') return false;
+  const [active] = await tx
+    .select({ n: count() })
+    .from(conversationMembers)
+    .where(and(eq(conversationMembers.conversationId, cid), isNull(conversationMembers.leftAt)));
+  if (Number(active?.n ?? 0) > 0) return false;
+  const [others] = await tx
+    .select({ n: count() })
+    .from(chatReports)
+    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), inArray(chatReports.status, ['open', 'reviewing'])));
+  if (Number(others?.n ?? 0) > 0) return false;
+  const files = await tx.select({ key: chatAttachments.blobKey }).from(chatAttachments).where(and(eq(chatAttachments.conversationId, cid), isNull(chatAttachments.purgedAt)));
+  if (files.length) await tx.insert(blobDeletions).values(files.map((f) => ({ blobKey: f.key, reason: 'chat_group_deleted' }))).onConflictDoNothing();
+  await tx.delete(conversations).where(eq(conversations.id, cid));
+  return true;
+}
