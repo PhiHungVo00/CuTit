@@ -1,7 +1,9 @@
 import { useUiLanguage } from '@vietlearning/state';
 import type { Message } from '../client/types';
-import { tMsg, useT } from '../i18n';
-import { systemText } from '../groups/systemText';
+import { Suspense, lazy } from 'react';
+import { useT } from '../i18n';
+
+const SystemLine = lazy(() => import('../groups/extras').then((m) => ({ default: m.SystemLine })));
 import type { Pending } from '../state/useSocial';
 import { AttachmentView } from '../media/AttachmentView';
 
@@ -13,7 +15,11 @@ export function MessageBubble({ m, names, onRecall, onRestore, getAttachmentUrl 
   const t = useT();
   const lang = useUiLanguage();
   if (m.kind === 'system' && m.system)
-    return <li className="self-center px-3 text-center text-sm text-ink-muted">{systemText(m.system, names ?? new Map(), tMsg)}</li>;
+    return (
+      <Suspense fallback={null}>
+        <SystemLine ev={m.system} names={names ?? new Map()} />
+      </Suspense>
+    );
   if (m.blocked)
     return (
       <li className="self-start rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm italic text-ink-muted">{t('chat.blockedMsg')}</li>

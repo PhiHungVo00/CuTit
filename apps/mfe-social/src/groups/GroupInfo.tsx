@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Conversation, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { useT } from '../i18n';
+import { useGT } from './i18n';
 import { card, iconBtn, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { AddMembers } from './AddMembers';
 import { MemberList, useMembers } from './MemberList';
@@ -15,6 +16,7 @@ export const BIG_GROUP_MUTED_FROM = 200;
  */
 export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialClient; conv: Conversation; onClose: () => void; onLeft: () => void }) {
   const t = useT();
+  const g = useGT();
   const cid = conv.id;
   const myRole = conv.myRole ?? 'member';
   const canManage = myRole === 'owner' || myRole === 'admin';
@@ -70,16 +72,16 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                 }}
               >
                 <label className="flex flex-col gap-1 font-bold">
-                  {t('group.name')}
+                  {g('group.name')}
                   <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
                 </label>
                 <button type="submit" className={primaryBtn} disabled={busy || name.length < 1}>
-                  {t('group.saveName')}
+                  {g('group.saveName')}
                 </button>
               </form>
             ) : (
               <button type="button" className={secondaryBtn} onClick={() => setRenaming(true)}>
-                {t('group.rename')}
+                {g('group.rename')}
               </button>
             )}
           </section>
@@ -100,14 +102,14 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
               />
             ) : (
               <button type="button" className={secondaryBtn} onClick={() => setAdding(true)}>
-                {t('group.add')}
+                {g('group.add')}
               </button>
             ))}
           <MemberList client={client} cid={cid} myRole={myRole} list={list} />
         </section>
 
         <section className={card}>
-          {big && muted && <Notice>{t('group.mutedBig')}</Notice>}
+          {big && muted && <Notice>{g('group.mutedBig')}</Notice>}
           <button
             type="button"
             className={secondaryBtn}
@@ -119,19 +121,19 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
               )
             }
           >
-            {muted ? t('group.muteOff') : t('group.muteOn')}
+            {muted ? g('group.muteOff') : g('group.muteOn')}
           </button>
         </section>
 
         <section className={card}>
           {leaving ? (
-            <div role="group" aria-label={t('group.leave')} className="flex flex-col gap-2">
-              <p className="m-0 font-bold">{leaveNeedsHeir ? t('group.successorAsk') : t('group.leaveAsk')}</p>
+            <div role="group" aria-label={g('group.leave')} className="flex flex-col gap-2">
+              <p className="m-0 font-bold">{leaveNeedsHeir ? g('group.successorAsk') : g('group.leaveAsk')}</p>
               {leaveNeedsHeir && (
                 <label className="flex flex-col gap-1 font-bold">
-                  {t('group.successor')}
+                  {g('group.successor')}
                   <select className={input} value={successor} onChange={(e) => setSuccessor(e.target.value)}>
-                    <option value="">{t('group.successorPick')}</option>
+                    <option value="">{g('group.successorPick')}</option>
                     {heirs.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.displayName}
@@ -146,7 +148,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
                 disabled={busy || (leaveNeedsHeir && !successor)}
                 onClick={() => void run(() => client.rest.leaveGroup(cid, leaveNeedsHeir ? successor : undefined), onLeft)}
               >
-                {t('group.leaveYes')}
+                {g('group.leaveYes')}
               </button>
               <button type="button" className={secondaryBtn} onClick={() => setLeaving(false)}>
                 {t('safety.cancel')}
@@ -154,7 +156,7 @@ export function GroupInfo({ client, conv, onClose, onLeft }: { client: SocialCli
             </div>
           ) : (
             <button type="button" className={secondaryBtn} onClick={() => setLeaving(true)}>
-              {t('group.leave')}
+              {g('group.leave')}
             </button>
           )}
         </section>
