@@ -6,7 +6,7 @@
 
 **Architecture:** Giữ nguyên Capacitor 7 và toàn bộ mã web (host-shell + các MFE ghép lúc build). iOS chỉ thêm thư mục `apps/host-shell/ios/` do `cap add ios` sinh, cùng vài nhánh `'ios'` trong `packages/native`. Việc build iOS chạy trên máy macOS miễn phí của GitHub Actions (repo công khai), vì máy dev là Windows.
 
-**Tech Stack:** Capacitor 7 (`@capacitor/ios`), Xcode 16.x trên runner `macos-15` của GitHub Actions, iOS Simulator (`xcrun simctl`), Playwright WebKit (chạy trên Windows), Firebase Cloud Messaging + APNs (chỉ ở giai đoạn trả phí).
+**Tech Stack:** Capacitor 7 (`@capacitor/ios`), Xcode 16.4 trên runner `macos-15` của GitHub Actions, iOS Simulator (`xcrun simctl`), Playwright WebKit (chạy trên Windows), Firebase Cloud Messaging + APNs (chỉ ở giai đoạn trả phí).
 
 **Spec:** Không có spec riêng. Mục 1–4 của tài liệu này đóng vai spec: phương án, mục tiêu, những gì không làm và khuyến nghị. Liên quan: `docs/superpowers/specs/2026-11-25-ban-be-design.md` (mục 8: push/quyền, ghi "iOS: ngoài phạm vi"), `docs/thiet-ke/DE-XUAT-TRIEN-KHAI.md`.
 
@@ -48,14 +48,14 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
 | Bản v7 | Trang ghi "no longer actively maintained" | XM 02/12/2026 | như trên |
 | Capacitor 8 | Cần Xcode 26.0+, Node 22+, deployment target iOS 15; mặc định SPM | XM 02/12/2026 | [capacitorjs.com/docs/updating/8-0](https://capacitorjs.com/docs/updating/8-0) |
 | CocoaPods trunk chuyển sang chỉ đọc ngày 02/12/2026 | Các bản cũ vẫn tải được | [?] (một nguồn: RevenueCat) | [RevenueCat](https://www.revenuecat.com/docs/sdk-guides/capacitor-cocoapods-to-spm-migration) |
-| App Store/TestFlight: bản tải lên từ 28/04/2026 phải build bằng **Xcode 26 / iOS 26 SDK** | Áp cho mọi bản tải lên App Store Connect | [?] gần chắc: trang Apple xuất hiện trong kết quả tìm kiếm nhưng chưa đọc trực tiếp | [developer.apple.com/news/upcoming-requirements](https://developer.apple.com/news/upcoming-requirements/) |
+| App Store/TestFlight: từ 28/04/2026 mọi bản tải lên App Store Connect phải build bằng **Xcode 26 trở lên với SDK iOS 26** | Áp cho mọi bản tải lên | XM 02/12/2026 | [developer.apple.com/news/upcoming-requirements](https://developer.apple.com/news/upcoming-requirements/) |
 
-**Hệ quả:** để build Simulator cho đồ án, dùng Xcode 16.x, đúng mức Capacitor 7 hỗ trợ chính thức. Để lên TestFlight thì bắt buộc Xcode 26. Khi đó hoặc thử Capacitor 7 với Xcode 26 (**[?]** chưa xác minh là chạy được), hoặc nâng Capacitor 8 cho **cả Android và iOS** (Node 22, plugin bản 8). Đây là rủi ro lớn nhất của giai đoạn trả phí (R1).
+**Hệ quả:** để build Simulator cho đồ án, dùng Xcode 16.4, đúng mức Capacitor 7 hỗ trợ chính thức. Để lên TestFlight thì bắt buộc Xcode 26. Khi đó hoặc dùng Capacitor 7 với Xcode 26 (**[?]** chưa xác minh là chạy được), hoặc nâng Capacitor 8 cho **cả Android và iOS** (Node 22, plugin bản 8). Đây là rủi ro lớn nhất của giai đoạn trả phí (R1). Tin tốt: runner `macos-15` cài **cả Xcode 16.x lẫn 26.x** (3.2), nên kiểm được R1 **miễn phí ngay trong Giai đoạn I** bằng một job phụ build Simulator với Xcode 26 (Task 3, Bước 6).
 
 ### 3.2 Build iOS khi không có Mac
 | Dịch vụ | Miễn phí | Ghi chú | Mức | Nguồn |
 |---|---|---|---|---|
-| **GitHub Actions** runner macOS chuẩn | **Miễn phí, không giới hạn cho repo công khai** (repo này đã công khai từ 22/11) | Nhãn arm64 (M1, 3 CPU, 7 GB): `macos-latest` (→ macos-26), `macos-15`, `macos-26`; có thêm bản Intel. Runner "larger" thì luôn tính phí | XM 02/12/2026 | [docs.github.com: github-hosted-runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) |
+| **GitHub Actions** runner macOS chuẩn | **Miễn phí, không giới hạn cho repo công khai** (repo này đã công khai từ 22/11) | Nhãn arm64 (M1, 3 CPU, 7 GB): `macos-latest`, `macos-15`, `macos-26`; có thêm bản Intel. `macos-latest` trỏ tới macos-26 (suy ra từ liên kết trong bảng, trang không ghi thành câu). Runner "larger" thì luôn tính phí. Image `macos-15` (20261123): Xcode **16.0–16.4 (mặc định 16.4)** và 26.0.1–26.3; Simulator iOS 18.5/18.6/26.x, có "iPhone 16". Image `macos-26`: chỉ có Xcode 26.x | XM 02/12/2026 | [docs.github.com: github-hosted-runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), [README macos-15-arm64](https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md), [README macos-26-arm64](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) |
 | Codemagic | 500 phút macOS M2/tháng cho tài khoản cá nhân (không áp cho Team); vượt thì 0,095 USD/phút | Phải đăng ký tài khoản bên ngoài | XM 02/12/2026 (trang cập nhật 24/11/2026) | [docs.codemagic.io/billing/pricing](https://docs.codemagic.io/billing/pricing/) |
 | Xcode Cloud | 25 giờ/tháng, **chỉ khi đã là thành viên Apple Developer Program** (99 USD) | Không phải 0 đồng | XM 02/12/2026 | [developer.apple.com/xcode-cloud/get-started](https://developer.apple.com/xcode-cloud/get-started) |
 | Bitrise Hobby | 300 hoặc 500 credit/tháng (1 credit = 30 giây trên macOS) | Các nguồn mâu thuẫn; có nguồn nói phải nhập thẻ | [?] | [bitrise.io/plans-pricing](https://bitrise.io/plans-pricing) |
@@ -66,7 +66,7 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
 ### 3.3 Ký và phân phối
 | Điều | Giá trị | Mức | Nguồn |
 |---|---|---|---|
-| Apple Developer Program | 99 USD/năm | XM (trang miễn phí của Apple nhắc mức phí chuẩn) | [developer.apple.com/support/fee-waiver](https://developer.apple.com/support/fee-waiver) |
+| Apple Developer Program | 99 USD/năm | [?] (con số lấy từ kết quả tìm kiếm, chưa đọc trên trang giá của Apple) | [developer.apple.com/programs](https://developer.apple.com/programs/) |
 | Miễn phí | Chỉ cho **pháp nhân**: tổ chức phi lợi nhuận, **cơ sở giáo dục được công nhận**, cơ quan nhà nước. **Cá nhân không xin được**. App được miễn phí thì không được bán hay có mua trong app | XM 02/12/2026 | như trên |
 | Sinh viên | Không có chương trình riêng. Trường xin miễn phí rồi mời sinh viên vào nhóm với vai trò Developer. iOS Developer University Program đã dừng từ 15/05/2024 | [?] (thông tin dừng chương trình lấy từ kết quả tìm kiếm; trang fee-waiver không nhắc tới) | [Apple onboarding kit PDF](https://education-static.apple.com/geo/uk/education/atlc/AppleDeveloperProgram_FeeWaiverforEducation_OnboardingKit.pdf), [developer.apple.com/support/university](https://developer.apple.com/support/university/) |
 | Apple ID miễn phí ("Personal Team") | Cài lên máy thật chỉ chạy được 7 ngày, tối đa 3 app; **không bật được Push** | [?] (diễn đàn Apple, FAQ Sideloadly) | [Apple forums](https://developer.apple.com/forums/thread/768748), [sideloadly.io/faq](https://sideloadly.io/faq) |
@@ -86,6 +86,8 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
 | Bàn phím | Chưa có plugin keyboard | Kiểm ô nhập chat trên Simulator; chỉ thêm `@capacitor/keyboard` nếu bị che | — |
 | Mở Cài đặt | `settings.ts` chỉ cho Android (`AppSettingsPlugin.java`) | Plugin Swift nhỏ mở `UIApplication.openSettingsURLString` | Kiến thức chuẩn của iOS |
 | Tự cập nhật APK | `ApkUpdater` chỉ có ở flavor `apk` của Android | iOS **cấm** tự tải bản cài; trên iOS phải là no-op | Quy định App Store |
+| **Nguồn gốc (origin) của trang** | Android phục vụ ở `https://localhost`. Gateway chỉ cho các origin trong `CORS_ORIGIN` (`apps/gateway/src/config.ts:62`, `app.ts:207-212`; mặc định chỉ `http://localhost:3000,5173`) | Capacitor iOS phục vụ ở **`capacitor://localhost`** (không đổi sang http/https được). Phải thêm `capacitor://localhost` vào `CORS_ORIGIN` (biến môi trường của Gateway, ở CI và máy chủ), nếu không mọi lời gọi Gateway từ app iOS sẽ bị CORS chặn | [?] kiến thức Capacitor, kiểm ở Task 3 |
+| Service Worker | `apps/host-shell/src/update/start.ts:40` chỉ đăng ký khi có `'serviceWorker' in navigator` | WKWebView không chạy Service Worker trên scheme `capacitor://` [?]. Kiểm ở Task 3 rằng lỗi đăng ký bị bắt êm và app vẫn chạy offline nhờ tệp nằm sẵn trong app | [?] |
 | Gateway http lúc dev | `allowMixedContent` chỉ áp cho Android | Simulator gọi máy chủ bằng `localhost` (không phải `10.0.2.2`). Gateway http lúc dev cần ngoại lệ ATS **chỉ ở bản Debug**; bản phát hành bắt buộc https | Kiến thức chuẩn của iOS |
 | Thanh trạng thái | `SystemBarsPlugin.java` chỉ cho Android | Có thể bỏ qua cho đồ án | — |
 | Góp ý | `FeedbackContextJson.platform: 'android' \| 'web'` (`schema.ts:597`) | Thêm `'ios'` (contract trước) | XM (mã) |
@@ -130,8 +132,8 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
 1. **Thiếu khóa mô tả quyền trong `Info.plist`** khiến app sập ngay khi bấm micro/camera. Task 3 kiểm bằng script đọc plist.
 2. **Nhánh `Capacitor.getPlatform()` coi iOS là web** ở chỗ không nên (ví dụ nhắc học cục bộ bị ẩn trên iOS dù plugin chạy được). Task 4 có test cho từng bridge với `'ios'`.
 3. **Màn hình bị tai thỏ hoặc thanh home che** (tab bar, nút gửi chat). Task 3 chụp ảnh Simulator có tai thỏ (iPhone 15/16) để xem tận mắt.
-4. **Simulator không gọi tới được Gateway** (ATS chặn http, sai địa chỉ `localhost`). Task 3 dựng Gateway PGlite trong cùng job và kiểm màn đăng nhập khách.
-5. **Lệch phiên bản Xcode/Capacitor trên runner** (runner đổi `macos-latest` sang Xcode mới, build vỡ). Task 3 ghim `macos-15` và chọn Xcode 16.x rõ ràng.
+4. **Simulator không gọi tới được Gateway**: CORS chặn origin `capacitor://localhost` (nguyên nhân dễ gặp nhất), ATS chặn http, hoặc sai địa chỉ `localhost`. Task 3 dựng Gateway PGlite trong cùng job với `CORS_ORIGIN` có `capacitor://localhost`, rồi kiểm màn tài khoản khách khởi động được.
+5. **Lệch phiên bản Xcode/Capacitor trên runner** (runner đổi `macos-latest` sang Xcode mới, build vỡ), và **Service Worker lỗi trên scheme `capacitor://`** làm treo màn đầu. Task 3 ghim `macos-15` + `/Applications/Xcode_16.4.app`, đồng thời xem log/ảnh màn đầu.
 
 ---
 
@@ -209,8 +211,8 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
 - [ ] **Bước 2:** Viết `check-ios-plist.mjs` (đọc XML bằng regex/DOMParser đơn giản, không thêm thư viện) cho test xanh; thêm các khóa vào `Info.plist` thật.
 - [ ] **Bước 3:** Workflow `ios.yml`, trên `runs-on: macos-15`, trigger `workflow_dispatch` + `pull_request` với `paths: [apps/host-shell/**, packages/native/**, .github/workflows/ios.yml]`. Các bước:
   1. `corepack enable`, `corepack pnpm install --frozen-lockfile`
-  2. chọn Xcode 16.x (`sudo xcode-select -s /Applications/Xcode_16*.app`, ghim bản cụ thể theo README image `macos-15`, **[?]** kiểm tên đường dẫn lúc làm)
-  3. dựng Gateway PGlite cổng 4000 nền (như e2e), `VITE_GATEWAY_URL=http://localhost:4000 pnpm --filter @vietlearning/host-shell ios:sync`
+  2. chọn Xcode `sudo xcode-select -s /Applications/Xcode_16.4.app` (mặc định của image `macos-15` ngày 23/11/2026)
+  3. dựng Gateway PGlite cổng 4000 nền (như e2e) với `CORS_ORIGIN=capacitor://localhost,http://localhost:4173`, rồi `VITE_GATEWAY_URL=http://localhost:4000 pnpm --filter @vietlearning/host-shell ios:sync`
   4. `node apps/host-shell/scripts/check-ios-plist.mjs` (đỏ thì dừng)
   5. `xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO`
   6. `xcrun simctl boot "iPhone 16"` (hoặc máy có sẵn trên image), `simctl install`, `simctl launch vn.edu.uit.becutit`, chờ, `simctl io booted screenshot` cho các màn: trang đầu, Học, Hồ sơ, Bạn bè/Tin nhắn (đi bằng `simctl openurl` tới deep link nếu đã có scheme, không thì chụp màn đầu và tab bar)
@@ -218,6 +220,8 @@ Ký hiệu: **[XM 02/12/2026]** = đã đọc trực tiếp trang gốc hôm nay
   8. tải artifact; đặt `timeout-minutes: 40`, `concurrency` hủy lượt cũ.
 - [ ] **Bước 4:** Chạy tay `workflow_dispatch` trên nhánh; xem ảnh: tab bar không bị thanh home che, chữ không bị tai thỏ che, khởi động được tài khoản khách (Gateway phản hồi).
 - [ ] **Bước 5:** Commit `ci(ios): build Simulator, chạy và chụp màn hình`; chép 4 ảnh tốt nhất vào `docs/bao-cao/anh/ios/` cho báo cáo.
+- [ ] **Bước 6 (kiểm R1 miễn phí):** thêm job phụ `xcode26` (`continue-on-error: true`, chạy tay) dùng `/Applications/Xcode_26.3.app` trên cùng `macos-15` để build Simulator. Kết quả ghi vào nhật ký: Capacitor 7 có build được bằng Xcode 26 hay không. Kết quả này quyết định Task 8 có phải nâng Capacitor 8 không.
+- [ ] **Bước 7:** Thêm `capacitor://localhost` vào ví dụ `CORS_ORIGIN` trong `apps/gateway/.env.example` và vào tài liệu triển khai, kèm test Gateway: request có `Origin: capacitor://localhost` nhận header CORS khi origin này nằm trong danh sách.
 
 **Xong khi:** workflow xanh 2 lần liên tiếp; có ảnh trong artifact và trong `docs/`; workflow Android/web không bị chậm thêm.
 
@@ -301,10 +305,11 @@ CallKit + PushKit VoIP + `UIBackgroundModes: [audio, voip]`. **Không làm trong
 
 | # | Rủi ro | Ảnh hưởng | Giảm thiểu |
 |---|---|---|---|
-| R1 | Từ 28/04/2026, App Store bắt dùng Xcode 26, trong khi Capacitor 7 chỉ cam kết Xcode 16 | TestFlight bị chặn | Task 8 thử trước; nếu cần thì nâng Capacitor 8 (kế hoạch riêng) |
+| R1 | Từ 28/04/2026, App Store bắt dùng Xcode 26 (XM), trong khi Capacitor 7 chỉ cam kết Xcode 16 | TestFlight bị chặn | Thử sớm miễn phí ở Task 3, Bước 6; nếu đỏ thì Task 8 nâng Capacitor 8 (kế hoạch riêng) |
 | R2 | CocoaPods trunk chỉ đọc [?] | Pod mới không cập nhật | Chuyển SPM (Task 2, Bước 2) |
 | R3 | `@capacitor-community/text-to-speech` ^6 không hợp với Capacitor 7 trên iOS | Build iOS vỡ | Nâng bản plugin hỗ trợ Capacitor 7, hoặc trên iOS dùng `speechSynthesis` của WKWebView (iOS có sẵn) |
-| R4 | Runner `macos-*` đổi image hay bản Xcode | CI đỏ bất chợt | Ghim `macos-15` + Xcode 16.x; workflow riêng, không chặn CI chính |
+| R4 | Runner `macos-*` đổi image hay bỏ Xcode 16 (image `macos-26` đã không còn Xcode 16) | CI đỏ bất chợt | Ghim `macos-15` + `Xcode_16.4.app`; workflow riêng, không chặn CI chính; khi `macos-15` bị gỡ thì phải chuyển sang Xcode 26 (gắn với R1) |
+| R7 | Origin `capacitor://localhost` không có trong `CORS_ORIGIN` | App iOS không gọi được Gateway | Task 3, Bước 7; ghi vào tài liệu triển khai |
 | R5 | Không có iPhone, nên lỗi riêng thiết bị thật (camera, chất lượng micro, WebRTC qua 4G) không thấy được | Lỗi lọt ra | Ghi rõ "chưa kiểm" trong báo cáo; khi có tài khoản thì thử qua TestFlight |
 | R6 | Lộ khóa (APNs, chứng chỉ) vì repo công khai | Bảo mật | Chỉ dùng GitHub Secrets; `.gitignore` đã chặn plist Firebase |
 
