@@ -34,7 +34,8 @@ const rest = {
 
 const client: SocialClient = {
   rest,
-  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, on: () => () => undefined, onState: () => () => undefined }
+  // Task 15: `send` y như các hàm nhóm/cuộc gọi: vắng ở đây vì Gate gọi `me()` trước, bị từ chối thì không bao giờ vẽ màn gọi.
+  realtime: { state: 'idle', connect: () => undefined, close: () => undefined, on: () => () => undefined, onState: () => () => undefined } as unknown as SocialClient['realtime']
 };
 
 export const getSocialClient = (): SocialClient => client;
