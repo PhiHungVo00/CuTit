@@ -187,3 +187,19 @@ test('plugin là proxy có .then (như Capacitor): không treo vì được bọ
   const push = createPush({ plugin: async () => ({ plugin: proxy }), supported: () => true });
   assert.equal(await push.pushPermission(), 'granted');
 });
+
+test('Firebase chưa cấu hình (không có google-services.json) ⇒ KHÔNG gọi plugin.register (nó làm sập app ở native), vẫn "granted"', async () => {
+  const p = fakePlugin({ perm: 'granted' });
+  const push = createPush({ plugin: async () => ({ plugin: p.raw }), supported: () => true, configured: async () => false });
+  assert.equal(await push.registerPush(), 'granted');
+  assert.ok(!p.calls.includes('register'));
+  // hỏi trạng thái cấu hình lỗi ⇒ coi như chưa cấu hình (an toàn)
+  const q = fakePlugin({ perm: 'granted' });
+  const push2 = createPush({ plugin: async () => ({ plugin: q.raw }), supported: () => true, configured: async () => { throw new Error('x'); } });
+  assert.equal(await push2.registerPush(), 'granted');
+  assert.ok(!q.calls.includes('register'));
+  // đã cấu hình ⇒ đăng ký bình thường
+  const r = fakePlugin({ perm: 'granted' });
+  await createPush({ plugin: async () => ({ plugin: r.raw }), supported: () => true, configured: async () => true }).registerPush();
+  assert.ok(r.calls.includes('register'));
+});
