@@ -109,6 +109,19 @@ describe('MeshTransport', () => {
     expect(stats.at(-1)).toBe(10);
   });
 
+  it('offer tới trước khi bên nhận biết người gửi (call.state chậm): giữ lại rồi phát lại, hai bên không kẹt', async () => {
+    const net = network(2);
+    for (const t of net.transports) await t.join(info, local());
+    net.transports[0]!.setParticipants(net.ids); // id nhỏ (impolite) gửi offer trước
+    await flush(100);
+    net.transports[1]!.setParticipants(net.ids); // bên kia mới biết sau
+    await flush(200);
+    expect(net.pcs).toHaveLength(2);
+    expect(net.pcs.every((p) => p.pc.signalingState === 'stable')).toBe(true);
+    expect(net.pcs.some((p) => p.pc.remoteDescription?.type === 'offer')).toBe(true);
+    expect(net.pcs.some((p) => p.pc.remoteDescription?.type === 'answer')).toBe(true);
+  });
+
   it('leave(): đóng mọi kết nối, dừng bộ đếm, không tạo kết nối mới sau đó', async () => {
     const net = network(3);
     for (const t of net.transports) await t.join(info, local());

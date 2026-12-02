@@ -6,6 +6,9 @@ import { qualityPolicy } from './qualityPolicy';
 /** Sau chừng này mà cặp vẫn chưa nối lại được thì báo "Mạng của <tên> không ổn" (spec 7.2) */
 export const UNSTABLE_AFTER_MS = 15_000;
 const STATS_EVERY_MS = 5000;
+const PENDING_TTL_MS = 30_000;
+const PENDING_MAX_PER_PEER = 20;
+const PENDING_MAX_PEERS = 10;
 
 export interface MeshDeps {
   selfId: string;
@@ -40,6 +43,8 @@ export class MeshTransport implements CallTransport {
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private relaySeconds = 0;
   private n = 2;
+  /** Báo hiệu từ người CHƯA có kết nối (call.state chậm hơn offer): giữ tạm rồi phát lại khi tạo kết nối */
+  private pending = new Map<string, { at: number; data: Record<string, unknown> }[]>();
   private open = false;
 
   constructor(private readonly deps: MeshDeps) {}
@@ -60,9 +65,24 @@ export class MeshTransport implements CallTransport {
     this.local = local;
     this.open = true;
     this.setState('connecting');
-    this.offSignal = this.deps.onSignal((from, data) => this.links.get(from)?.peer.handleSignal(data));
+    this.offSignal = this.deps.onSignal((from, data) => this.onSignal(from, data));
     this.statsTimer = setInterval(() => void this.sampleRelay(), STATS_EVERY_MS);
     this.setState('active');
+  }
+
+  private onSignal(from: string, data: Record<string, unknown>) {
+    const link = this.links.get(from);
+    if (link) return void link.peer.handleSignal(data);
+    const now = Date.now();
+    for (const [id, list] of this.pending) {
+      const fresh = list.filter((x) => now - x.at < PENDING_TTL_MS);
+      if (fresh.length) this.pending.set(id, fresh);
+      else this.pending.delete(id);
+    }
+    const list = this.pending.get(from) ?? [];
+    if (list.length >= PENDING_MAX_PER_PEER || (!this.pending.has(from) && this.pending.size >= PENDING_MAX_PEERS)) return;
+    list.push({ at: now, data });
+    this.pending.set(from, list);
   }
 
   setParticipants(userIds: string[]): void {
@@ -73,7 +93,14 @@ export class MeshTransport implements CallTransport {
         this.dispose(link);
         this.links.delete(id);
       }
-    for (const id of others) if (!this.links.has(id)) this.links.set(id, this.createLink(id));
+    for (const id of others)
+      if (!this.links.has(id)) {
+        const link = this.createLink(id);
+        this.links.set(id, link);
+        const early = this.pending.get(id);
+        this.pending.delete(id);
+        for (const x of early ?? []) if (Date.now() - x.at < PENDING_TTL_MS) void link.peer.handleSignal(x.data);
+      }
     this.n = others.size + 1;
     this.setQuality(this.n);
     this.emitParticipants();
@@ -201,6 +228,7 @@ export class MeshTransport implements CallTransport {
     this.statsTimer = null;
     for (const link of this.links.values()) this.dispose(link);
     this.links.clear();
+    this.pending.clear();
     this.local = null;
     this.setState('closed');
   }
