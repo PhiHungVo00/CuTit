@@ -1,0 +1,311 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import axe from 'axe-core';
+import { learnerStore } from '@vietlearning/state';
+import type { CallJoinInfo, CallParticipant } from '@vietlearning/contracts/api';
+import { CallScreen, type CallScreenProps } from './CallScreen';
+import { IncomingCall } from './IncomingCall';
+import { getActiveCall, setActiveCall } from './activeCall';
+import { FakeSfuTransport, FakeTransport } from './transport/FakeTransport';
+import type { TransportFactory } from './transport/createTransport';
+import type { MediaDeps } from './usePermissions';
+import { cMsg } from './i18n';
+import { eligibleMe, fakeClient, ids } from '../test/fakeClient';
+import type { SocialRest } from '../client/types';
+
+afterEach(() => {
+  cleanup();
+  setActiveCall(null);
+  learnerStore.getState().reset();
+  vi.useRealTimers();
+});
+
+const CALL = '99999999-9999-4999-8999-999999999999';
+const meshInfo: CallJoinInfo = { mode: 'mesh', iceServers: [{ urls: 'stun:stun.example.org' }], maxParticipants: 6 };
+const sfuInfo: CallJoinInfo = { mode: 'sfu', url: 'wss://sfu.example.org', token: 'tok', roomName: 'room' };
+const P = (userId: string, displayName: string, state: CallParticipant['state'] = 'joined'): CallParticipant => ({ userId, displayName, state });
+
+const mkTrack = (kind: 'audio' | 'video') => ({ kind, enabled: true, stop: vi.fn() });
+function mkStream(video = false) {
+  const tracks = [mkTrack('audio'), ...(video ? [mkTrack('video')] : [])];
+  return { tracks, stream: { getTracks: () => tracks, getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'), getVideoTracks: () => tracks.filter((x) => x.kind === 'video') } as unknown as MediaStream };
+}
+const domErr = (name: string) => Object.assign(new Error(name), { name });
+
+interface Setup {
+  rest?: Partial<SocialRest>;
+  media?: Partial<MediaDeps>;
+  props?: Partial<CallScreenProps>;
+  mode?: 'mesh' | 'sfu';
+  video?: boolean;
+}
+function setup(o: Setup = {}) {
+  const info = o.mode === 'sfu' ? sfuInfo : meshInfo;
+  const local = mkStream(o.video);
+  const transport = o.mode === 'sfu' ? new FakeSfuTransport() : new FakeTransport();
+  const factory: TransportFactory = vi.fn(async () => transport);
+  const native = { startCallService: vi.fn(), stopCallService: vi.fn() };
+  const media: MediaDeps = { getUserMedia: vi.fn(async () => local.stream), emptyStream: () => mkStream().stream, ...o.media };
+  const f = fakeClient({
+    me: async () => eligibleMe,
+    joinCall: async () => ({ join: info, participants: [P(ids.u1, 'Minh'), P(ids.u2, 'Lan')] }),
+    startCall: async () => ({ callId: CALL, join: info }),
+    ...o.rest
+  });
+  const ui = render(
+    <MemoryRouter initialEntries={['/goi/' + CALL]}>
+      <Routes>
+        <Route path="/goi/:id" element={<CallScreen client={f.client} selfId={ids.u1} callId={CALL} native={native} media={media} createTransport={factory} {...o.props} />} />
+        <Route path="/tin-nhan" element={<p>danh sách chat</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+  return { ...f, ...ui, local, transport, factory, native, media };
+}
+const begin = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /Vào cuộc gọi|Bắt đầu gọi|Join call|Start call/ }));
+};
+const activeUi = async () => await screen.findByRole('group', { name: /Điều khiển cuộc gọi|Call controls/ });
+
+// ---- Bộ test HỢP ĐỒNG: màn gọi chỉ dùng giao diện CallTransport => chạy với bản mesh giả VÀ bản SFU giả ----
+describe.each([
+  ['FakeTransport (mesh)', 'mesh'],
+  ['FakeSfuTransport (sfu)', 'sfu']
+] as const)('CallScreen với %s', (_n, mode) => {
+  it('vào cuộc gọi: xin micro SAU khi bấm, nối transport, bật dịch vụ nền đúng một lần, báo người trong cuộc', async () => {
+    const s = setup({ mode });
+    expect(s.media.getUserMedia).not.toHaveBeenCalled(); // quyền xin đúng lúc, không xin khi vừa mở màn
+    await begin();
+    await activeUi();
+    expect(s.media.getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(s.transport.joins).toBe(1);
+    expect(s.transport.joinedWith?.mode).toBe(mode);
+    expect(s.native.startCallService).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('listitem', { name: 'Lan' })).toBeTruthy();
+    if (mode === 'mesh') expect(s.transport.peers).toEqual([ids.u1, ids.u2]);
+    else expect(s.transport.peers).toEqual([]); // SFU: màn gọi không phụ thuộc kiểu danh sách người
+  });
+
+  it('kết thúc: dừng MỌI track, rời transport, gửi call.leave, tắt dịch vụ nền, gỡ nghe khung; không rò', async () => {
+    const s = setup({ mode, video: true, props: { video: true } });
+    await begin();
+    await activeUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await screen.findByText('danh sách chat');
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(s.transport.leaves).toBe(1);
+    expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(getActiveCall()).toBeNull();
+    // sau khi kết thúc, khung call.state mới không còn ai nghe
+    const before = s.transport.peers;
+    act(() => s.push({ t: 'call.state', callId: CALL, participants: [P(ids.u1, 'Minh'), P(ids.u3, 'Tom')] }));
+    expect(s.transport.peers).toBe(before);
+  });
+
+  it('rời màn (route đổi) giữa cuộc gọi cũng dọn sạch', async () => {
+    const s = setup({ mode });
+    await begin();
+    await activeUi();
+    s.unmount();
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
+  });
+
+  it('call.end từ máy chủ: hiện lý do bằng chữ và dọn dẹp (không gửi call.leave thừa)', async () => {
+    const s = setup({ mode });
+    await begin();
+    await activeUi();
+    act(() => s.push({ t: 'call.end', callId: CALL, reason: 'declined' }));
+    expect(await screen.findByText('Cuộc gọi bị từ chối.')).toBeTruthy();
+    expect(s.transport.leaves).toBe(1);
+    expect(s.sent.filter((f) => f.t === 'call.leave')).toHaveLength(0);
+  });
+
+  it('tắt tiếng đổi track.enabled; bật/tắt camera chỉ hiện khi có camera', async () => {
+    const s = setup({ mode, video: true, props: { video: true } });
+    s.media.getUserMedia = vi.fn(async () => s.local.stream);
+    await begin();
+    await activeUi();
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt tiếng' }));
+    expect(s.local.tracks[0]!.enabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt camera' }));
+    expect(s.local.tracks[1]!.enabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Bật camera' })).toBeTruthy();
+  });
+});
+
+describe('CallScreen: bắt đầu cuộc gọi, ICE, lỗi', () => {
+  it('bắt đầu cuộc gọi mới: gọi startCall, lấy ICE mới từ Gateway, báo hết ngân sách TURN nhưng vẫn gọi', async () => {
+    const getIceServers = vi.fn(async () => ({ iceServers: [{ urls: 'turn:t.example.org', username: 'u', credential: 'c' }], relayAvailable: false, ttlSec: 3600 }));
+    const s = setup({ rest: { getIceServers }, props: { callId: undefined, start: { conversationId: ids.c1, kind: 'voice' } } });
+    await begin();
+    await activeUi();
+    expect(getIceServers).toHaveBeenCalledWith(CALL);
+    expect((s.transport.joinedWith as { iceServers: unknown[] }).iceServers[0]).toMatchObject({ urls: 'turn:t.example.org' });
+    expect(screen.getByText('Gọi qua mạng này có thể không kết nối được.')).toBeTruthy();
+    expect(screen.getByText('Đang đổ chuông…')).toBeTruthy(); // mới có mình mình
+  });
+
+  it.each([
+    ['call_full', 'Cuộc gọi đã đủ người (6).'],
+    ['call_busy', 'Bạn đang trong một cuộc gọi khác.'],
+    ['adult_required', 'Cuộc gọi chỉ dành cho người từ 18 tuổi trở lên.'],
+    ['call_rate', 'Bạn gọi hơi nhiều. Hãy thử lại sau một lúc.']
+  ])('lỗi %s: báo rõ bằng chữ, nhả micro, không treo', async (code, text) => {
+    const s = setup({ rest: { joinCall: () => Promise.reject(Object.assign(new Error('x'), { status: 409, code })) } });
+    await begin();
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length >= 1)).toBe(true);
+    expect(s.native.startCallService).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Vào cuộc gọi' })).toBeTruthy(); // thử lại được
+  });
+
+  it('người dưới 18 tuổi không vào được (cổng tuổi), không xin micro, không gọi API gọi', async () => {
+    const joinCall = vi.fn();
+    const s = setup({ rest: { me: async () => ({ ...eligibleMe, ineligible: 'minor' as const }), joinCall } });
+    expect(await screen.findByText(/18/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Vào cuộc gọi' })).toBeNull();
+    expect(s.media.getUserMedia).not.toHaveBeenCalled();
+    expect(joinCall).not.toHaveBeenCalled();
+  });
+
+  it('chuỗi vi + en', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Join call' }));
+    expect(await screen.findByRole('button', { name: 'End call' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mute' })).toBeTruthy();
+    expect(cMsg('call.accept')).toBe('Answer');
+    learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+    expect(cMsg('call.accept')).toBe('Trả lời');
+  });
+
+  it('axe-core: điều khiển cuộc gọi đủ nhãn, không vi phạm nghiêm trọng', async () => {
+    const s = setup({ video: true, props: { video: true } });
+    await begin();
+    await activeUi();
+    const { violations } = await axe.run(s.container, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa'], rules: { 'color-contrast': { enabled: false } } });
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  });
+});
+
+describe('CallScreen: quyền micro/camera', () => {
+  it('micro bị từ chối: hướng dẫn mở Cài đặt, vào được ở chế độ chỉ nghe', async () => {
+    const openSettings = vi.fn();
+    const empty = mkStream();
+    const s = setup({ media: { getUserMedia: vi.fn(() => Promise.reject(domErr('NotAllowedError'))), openSettings, emptyStream: () => empty.stream } });
+    await begin();
+    expect(await screen.findByText('Chưa có quyền dùng micro')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Mở Cài đặt' }));
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Vào ở chế độ chỉ nghe' }));
+    await activeUi();
+    expect(s.transport.joins).toBe(1);
+    expect(s.transport.local).toBe(empty.stream);
+    expect(screen.getByText('Chế độ chỉ nghe: người khác không nghe thấy bạn')).toBeTruthy();
+  });
+
+  it('camera bị AR giữ: giải phóng rồi xin lại, được cả hình', async () => {
+    const order: string[] = [];
+    const v = mkStream(true);
+    let n = 0;
+    const getUserMedia = vi.fn(async () => {
+      order.push('gum');
+      if (n++ === 0) throw domErr('NotReadableError');
+      return v.stream;
+    });
+    const releaseCamera = vi.fn(() => void order.push('release'));
+    setup({ video: true, props: { video: true }, media: { getUserMedia, releaseCamera } });
+    await begin();
+    await activeUi();
+    expect(order).toEqual(['gum', 'release', 'gum']);
+    expect(screen.getByRole('button', { name: 'Tắt camera' })).toBeTruthy();
+  });
+
+  it('camera bị từ chối nhưng micro được: vào chỉ có tiếng kèm thông báo', async () => {
+    const a = mkStream();
+    const getUserMedia = vi.fn(async (c: MediaStreamConstraints) => {
+      if (c.video) throw domErr('NotAllowedError');
+      return a.stream;
+    });
+    setup({ video: true, props: { video: true }, media: { getUserMedia } });
+    await begin();
+    await activeUi();
+    expect(screen.getByText('Chưa có quyền camera nên cuộc gọi chỉ có tiếng.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /camera/i })).toBeNull();
+  });
+
+  it('5 người trở lên: camera tự tắt, bật tay được', async () => {
+    const six = [P(ids.u1, 'Minh'), P(ids.u2, 'A'), P(ids.u3, 'B'), P(ids.f1, 'C'), P(ids.f2, 'D')];
+    const s = setup({ video: true, props: { video: true }, rest: { joinCall: async () => ({ join: meshInfo, participants: six }) } });
+    await begin();
+    await activeUi();
+    expect(s.local.tracks[1]!.enabled).toBe(false);
+    expect(screen.getByText(/camera tắt sẵn/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bật camera' }));
+    expect(s.local.tracks[1]!.enabled).toBe(true);
+    expect(s.transport.quality.at(-1)).toBe(5);
+  });
+});
+
+describe('IncomingCall', () => {
+  const invite = { t: 'call.invite' as const, callId: CALL, cid: ids.c1, kind: 'voice' as const, from: { id: ids.u2, displayName: 'Lan' } };
+  const mount = (f: ReturnType<typeof fakeClient>) =>
+    render(
+      <MemoryRouter initialEntries={['/tin-nhan']}>
+        <IncomingCall client={f.client} />
+        <Routes>
+          <Route path="/tin-nhan" element={<p>chat</p>} />
+          <Route path="/goi/:id" element={<p>màn gọi</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('trả lời => vào màn gọi; từ chối => call.decline; hết 45 giây tự tắt', async () => {
+    const f = fakeClient();
+    mount(f);
+    act(() => f.push(invite));
+    expect(screen.getByText('Lan đang gọi thoại cho bạn')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+    expect(f.sent).toContainEqual({ t: 'call.decline', callId: CALL });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+
+    act(() => f.push(invite));
+    fireEvent.click(screen.getByRole('button', { name: 'Trả lời' }));
+    expect(await screen.findByText('màn gọi')).toBeTruthy();
+  });
+
+  it('hết 45 giây không ai bấm: tự tắt', () => {
+    vi.useFakeTimers();
+    const f = fakeClient();
+    mount(f);
+    act(() => f.push(invite));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(44_000));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(1_500));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('đang trong cuộc gọi khác: tự từ chối (call_busy phía máy chủ), không đổ chuông', () => {
+    setActiveCall('11111111-aaaa-4aaa-8aaa-111111111111');
+    const f = fakeClient();
+    mount(f);
+    act(() => f.push(invite));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(f.sent).toContainEqual({ t: 'call.decline', callId: CALL });
+  });
+
+  it('người gọi dập máy (call.end) => lời mời biến mất', () => {
+    const f = fakeClient();
+    mount(f);
+    act(() => f.push(invite));
+    act(() => f.push({ t: 'call.end', callId: CALL, reason: 'hangup' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+void waitFor;

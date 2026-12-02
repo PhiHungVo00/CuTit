@@ -50,6 +50,8 @@ export interface PcLike {
   addIceCandidate(c: unknown): Promise<void>;
   addTrack(track: never, ...streams: never[]): RtpSenderLike;
   getSenders(): RtpSenderLike[];
+  /** Chế độ chỉ nghe: không có track để gửi nhưng vẫn phải nhận */
+  addTransceiver?(kind: 'audio' | 'video', init: { direction: 'recvonly' }): unknown;
   getStats(): Promise<Map<string, Record<string, unknown>>>;
   restartIce(): void;
   close(): void;

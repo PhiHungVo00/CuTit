@@ -1,0 +1,347 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
+import { errCode } from '../client/errors';
+import { Gate } from '../privacy/Gate';
+import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { CallControls } from './CallControls';
+import { ParticipantGrid, type Tile } from './ParticipantGrid';
+import { cMsg, useCT } from './i18n';
+import { getActiveCall, setActiveCall } from './activeCall';
+import type { CallTransport, PeerState } from './transport/CallTransport';
+import { createTransport as defaultCreateTransport, type TransportFactory } from './transport/createTransport';
+import { qualityPolicy } from './transport/qualityPolicy';
+import { acquireMedia, defaultMedia, type MediaDeps } from './usePermissions';
+
+/** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
+export interface CallNative {
+  startCallService(o: { title: string; peerName: string }): Promise<unknown> | void;
+  stopCallService(): Promise<unknown> | void;
+}
+type CallEndReasonValue = 'hangup' | 'no_answer' | 'declined' | 'busy' | 'timeout' | 'error';
+const noNative: CallNative = { startCallService: () => undefined, stopCallService: () => undefined };
+
+const ERR_KEYS = {
+  call_full: 'call.err.call_full',
+  call_busy: 'call.err.call_busy',
+  adult_required: 'call.err.adult_required',
+  call_rate: 'call.err.call_rate',
+  call_not_found: 'call.err.call_not_found',
+  not_a_member: 'call.err.not_a_member',
+  peer_unavailable: 'call.err.peer_unavailable',
+  blocked: 'call.err.blocked',
+  chat_restricted: 'call.err.chat_restricted'
+} as const;
+const END_KEYS: Record<CallEndReasonValue, Parameters<typeof cMsg>[0]> = {
+  hangup: 'call.endedHangup',
+  no_answer: 'call.endedNoAnswer',
+  declined: 'call.endedDeclined',
+  busy: 'call.endedBusy',
+  timeout: 'call.endedTimeout',
+  error: 'call.endedError'
+};
+const STATS_EVERY_S = 30;
+
+export interface CallScreenProps {
+  client: SocialClient;
+  /** userId của mình (host lấy từ phiên tài khoản): quyết định bên nhường khi hai bên cùng gửi offer */
+  selfId: string;
+  /** Vào cuộc gọi sẵn có (người được mời trả lời) */
+  callId?: string;
+  /** Hoặc bắt đầu cuộc gọi mới trong một cuộc trò chuyện */
+  start?: { conversationId: string; kind: 'voice' | 'video'; peerName?: string };
+  /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
+  video?: boolean;
+  native?: CallNative;
+  media?: MediaDeps;
+  createTransport?: TransportFactory;
+  backTo?: string;
+}
+
+type Phase = 'prepare' | 'acquiring' | 'denied' | 'joining' | 'active' | 'ended';
+
+/** Màn gọi. Chỉ dùng giao diện `CallTransport` (không biết mesh hay sfu). Chỉ người đủ 18 tuổi (Gate + Gateway kiểm). */
+export function CallScreen(props: CallScreenProps) {
+  const t = useCT();
+  return (
+    <Gate client={props.client} title={t('call.title')}>
+      <CallInner {...props} />
+    </Gate>
+  );
+}
+
+function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+  const t = useCT();
+  const navigate = useNavigate();
+  const wantVideo = start ? start.kind === 'video' : !!video;
+  const [phase, setPhase] = useState<Phase>('prepare');
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [endMsg, setEndMsg] = useState<string | null>(null);
+  const [relayOff, setRelayOff] = useState(false);
+  const [people, setPeople] = useState<CallParticipant[]>([]);
+  const [peerState, setPeerState] = useState<Record<string, PeerState>>({});
+  const [streams, setStreams] = useState<Record<string, MediaStream>>({});
+  const [muted, setMuted] = useState(false);
+  const [camOn, setCamOn] = useState(true);
+  const [listenOnly, setListenOnly] = useState(false);
+  const [local, setLocal] = useState<MediaStream | null>(null);
+
+  const r = useRef({
+    transport: null as CallTransport | null,
+    local: null as MediaStream | null,
+    callId: null as string | null,
+    offs: [] as (() => void)[],
+    nativeOn: false,
+    done: false,
+    joinedServer: false,
+    relay: 0,
+    reported: 0,
+    n: 0,
+    run: 0
+  });
+
+  const reportStats = useCallback(() => {
+    const s = r.current;
+    if (s.callId && s.relay > s.reported) {
+      s.reported = s.relay;
+      void client.rest.reportCallStats(s.callId, s.relay).catch(() => undefined);
+    }
+  }, [client]);
+
+  /** Dọn MỌI thứ của cuộc gọi (idempotent): transport, nghe khung, track micro/camera, dịch vụ nền, cờ cuộc gọi đang diễn ra. */
+  const teardown = useCallback(
+    (sendLeave: boolean) => {
+      const s = r.current;
+      s.run++;
+      if (s.done) return;
+      s.done = true;
+      reportStats();
+      s.offs.forEach((off) => off());
+      s.offs = [];
+      if (sendLeave && s.joinedServer && s.callId) client.realtime.send({ t: 'call.leave', callId: s.callId });
+      s.transport?.leave();
+      s.transport = null;
+      s.local?.getTracks().forEach((tr) => tr.stop());
+      s.local = null;
+      if (s.nativeOn) void Promise.resolve(native.stopCallService()).catch(() => undefined);
+      s.nativeOn = false;
+      if (getActiveCall() === s.callId) setActiveCall(null);
+    },
+    [client, native, reportStats]
+  );
+
+  useEffect(() => () => teardown(true), [teardown]);
+
+  const applyParticipants = useCallback(
+    (list: CallParticipant[]) => {
+      setPeople(list);
+      const s = r.current;
+      const joined = list.filter((p) => p.state === 'joined').map((p) => p.userId);
+      s.transport?.setParticipants(joined);
+      const n = Math.max(2, joined.length);
+      s.transport?.setQuality(n);
+      // 5–6 người: camera tắt sẵn (chuyển từ ít người sang đông thì tắt một lần)
+      const vt = s.local?.getVideoTracks()[0];
+      if (vt && qualityPolicy(n, 'video').cameraOffByDefault && s.n < 5) {
+        vt.enabled = false;
+        setCamOn(false);
+        setNote(cMsg('call.camOffMany'));
+      }
+      s.n = joined.length;
+    },
+    []
+  );
+
+  const finishRemote = useCallback(
+    (reason: CallEndReasonValue) => {
+      teardown(false);
+      setEndMsg(cMsg(END_KEYS[reason]));
+      setPhase('ended');
+    },
+    [teardown]
+  );
+
+  const go = async (asListenOnly = false) => {
+    const s = r.current;
+    s.done = false;
+    const run = ++s.run;
+    const stale = () => s.run !== run || s.done;
+    setErr(null);
+    setPhase('acquiring');
+    let stream: MediaStream;
+    if (asListenOnly) {
+      stream = (media.emptyStream ?? defaultMedia.emptyStream!)();
+      setListenOnly(true);
+    } else {
+      const got = await acquireMedia(media, wantVideo);
+      if (stale()) {
+        if (got.kind === 'ok') got.stream.getTracks().forEach((x) => x.stop());
+        return;
+      }
+      if (got.kind === 'denied') return setPhase('denied');
+      if (got.kind === 'error') {
+        setErr(cMsg('call.err.generic'));
+        return setPhase('prepare');
+      }
+      stream = got.stream;
+      setNote(got.note === 'camDenied' ? cMsg('call.camDenied') : got.note === 'camBusy' ? cMsg('call.camBusy') : null);
+    }
+    s.local = stream;
+    setLocal(stream);
+    setPhase('joining');
+    try {
+      let id: string;
+      let join: CallJoinInfo;
+      let parts: CallParticipant[] = [];
+      if (start) {
+        const res = await client.rest.startCall({ conversationId: start.conversationId, kind: start.kind });
+        id = res.callId;
+        join = res.join;
+      } else {
+        id = callIdProp!;
+        const res = await client.rest.joinCall(id);
+        join = res.join;
+        parts = res.participants;
+      }
+      s.callId = id;
+      s.joinedServer = true;
+      if (stale()) throw new Error('cancelled');
+      let info = join;
+      if (join.mode === 'mesh') {
+        try {
+          const ice = await client.rest.getIceServers(id);
+          if (ice.iceServers.length) info = { ...join, iceServers: ice.iceServers };
+          if (!ice.relayAvailable) setRelayOff(true);
+        } catch {
+          /* dùng máy chủ ICE trong thông tin vào cuộc gọi */
+        }
+      }
+      const transport = await createTransport(info, {
+        selfId,
+        send: (to, data) => void client.realtime.send({ t: 'call.signal', callId: id, to, data }),
+        onSignal: (fn) => client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data))
+      });
+      s.transport = transport;
+      s.offs.push(
+        transport.on('track', ({ userId, stream: st }) => setStreams((m) => ({ ...m, [userId]: st }))),
+        transport.on('participants', (list) => setPeerState(Object.fromEntries(list.map((p) => [p.userId, p.state])))),
+        transport.on('stats', ({ relaySeconds }) => {
+          s.relay = relaySeconds;
+          if (relaySeconds - s.reported >= STATS_EVERY_S) reportStats();
+        })
+      );
+      s.offs.push(
+        client.realtime.on((f) => {
+          if (f.t === 'call.state' && f.callId === id) applyParticipants(f.participants);
+          else if (f.t === 'call.end' && f.callId === id) finishRemote(f.reason);
+        })
+      );
+      await transport.join(info, stream);
+      if (stale()) throw new Error('cancelled');
+      setActiveCall(id);
+      applyParticipants(parts.length ? parts : [{ userId: selfId, displayName: t('call.you'), state: 'joined' }]);
+      s.nativeOn = true;
+      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '' })).catch(() => undefined);
+      setPhase('active');
+    } catch (e) {
+      if (s.done) return;
+      teardown(true);
+      s.done = false;
+      s.callId = null;
+      s.joinedServer = false;
+      const code = errCode(e) as keyof typeof ERR_KEYS | undefined;
+      setErr(cMsg(code && ERR_KEYS[code] ? ERR_KEYS[code] : (e as Error)?.message === 'unsupported' ? 'call.err.unsupported' : 'call.err.generic'));
+      setLocal(null);
+      setPhase('prepare');
+    }
+  };
+
+  const hangup = () => {
+    teardown(true);
+    navigate(backTo);
+  };
+  const toggleMute = () => {
+    const next = !muted;
+    r.current.local?.getAudioTracks().forEach((x) => (x.enabled = !next));
+    setMuted(next);
+  };
+  const toggleCam = () => {
+    const next = !camOn;
+    r.current.local?.getVideoTracks().forEach((x) => (x.enabled = next));
+    setCamOn(next);
+  };
+
+  const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
+
+  if (phase === 'ended')
+    return (
+      <ScreenFrame title={t('call.title')}>
+        <Notice>{endMsg}</Notice>
+        <button type="button" className={primaryBtn} onClick={() => navigate(backTo)}>
+          {t('call.back')}
+        </button>
+      </ScreenFrame>
+    );
+
+  if (phase === 'denied')
+    return (
+      <ScreenFrame title={t('call.deniedTitle')} back={backTo}>
+        <Notice tone="error">{t('call.deniedBody')}</Notice>
+        {media.openSettings && (
+          <button type="button" className={primaryBtn} onClick={() => void media.openSettings?.()}>
+            {t('call.openSettings')}
+          </button>
+        )}
+        <button type="button" className={secondaryBtn} onClick={() => void go(false)}>
+          {t('call.tryAgain')}
+        </button>
+        <button type="button" className={secondaryBtn} onClick={() => void go(true)}>
+          {t('call.listenOnly')}
+        </button>
+      </ScreenFrame>
+    );
+
+  if (phase !== 'active')
+    return (
+      <ScreenFrame title={title} back={backTo}>
+        <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+        {err && <Notice tone="error">{err}</Notice>}
+        {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
+        {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
+        <button type="button" className={primaryBtn} disabled={phase !== 'prepare'} onClick={() => void go(false)}>
+          {start ? t('call.start') : t('call.join')}
+        </button>
+      </ScreenFrame>
+    );
+
+  const joined = people.filter((p) => p.state === 'joined');
+  const names = new Map(people.map((p) => [p.userId, p.displayName]));
+  const tiles: Tile[] = [
+    { userId: selfId, name: t('call.you'), self: true, stream: local, videoOn: camOn && !!local?.getVideoTracks().length },
+    ...joined
+      .filter((p) => p.userId !== selfId)
+      .map((p): Tile => {
+        const st = peerState[p.userId];
+        return {
+          userId: p.userId,
+          name: p.displayName,
+          stream: streams[p.userId],
+          videoOn: !!streams[p.userId]?.getVideoTracks().length,
+          status: st === 'unstable' ? t('call.peerUnstable', { name: names.get(p.userId) ?? '' }) : st === 'connecting' ? t('call.peerConnecting', { name: p.displayName }) : undefined
+        };
+      })
+  ];
+  return (
+    <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
+      <h1 className="m-0 px-4 pb-1 pt-[calc(12px+env(safe-area-inset-top))] text-lg font-black text-heading">{joined.length > 1 ? t('call.active') : t('call.ringing')}</h1>
+      <div className="flex flex-col gap-1 px-3">
+        {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
+        {note && <Notice>{note}</Notice>}
+        {relayOff && <Notice>{t('call.relayOff')}</Notice>}
+      </div>
+      <ParticipantGrid tiles={tiles} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} />
+    </div>
+  );
+}

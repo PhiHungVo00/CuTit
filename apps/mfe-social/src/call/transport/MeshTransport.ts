@@ -95,7 +95,9 @@ export class MeshTransport implements CallTransport {
     };
     pc.onconnectionstatechange = () => this.onConn(peerId, link);
     // Thêm track SAU khi gắn onnegotiationneeded (PerfectPeer đã gắn) để kích hoạt thương lượng đầu
-    for (const t of this.local?.getTracks() ?? []) pc.addTrack(t as never, this.local as never);
+    const tracks = this.local?.getTracks() ?? [];
+    for (const t of tracks) pc.addTrack(t as never, this.local as never);
+    if (!tracks.length) pc.addTransceiver?.('audio', { direction: 'recvonly' }); // chỉ nghe: vẫn nhận được tiếng
     return link;
   }
 
