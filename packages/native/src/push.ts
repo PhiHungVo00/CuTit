@@ -52,6 +52,8 @@ export interface PushPluginLike {
 }
 
 export interface PushBridge {
+  /** Trạng thái quyền, KHÔNG hiện hộp thoại: 'prompt' = chưa hỏi lần nào (lúc nên giải thích trước khi xin). */
+  pushPermission(): Promise<PushPermission | 'prompt'>;
   /** Xin quyền (nếu chưa hỏi) rồi đăng ký token. Không bao giờ ném. */
   registerPush(): Promise<PushPermission>;
   /** Nghe token (kể cả khi đổi). Người nghe đến muộn nhận ngay token hiện có. Trả hàm hủy. */
@@ -116,6 +118,15 @@ export function createPush(deps: PushDeps): PushBridge {
   }
 
   return {
+    async pushPermission() {
+      if (!deps.supported()) return 'unsupported';
+      try {
+        const s = (await (await load()).checkPermissions()).receive;
+        return s === 'granted' ? 'granted' : s === 'denied' ? 'denied' : 'prompt';
+      } catch {
+        return 'unsupported';
+      }
+    },
     async registerPush() {
       if (!deps.supported()) return 'unsupported';
       let p: PushPluginLike;
@@ -190,6 +201,7 @@ const defaultBridge = createPush({
   plugin: async () => (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike
 });
 
+export const pushPermission = (): Promise<PushPermission | 'prompt'> => defaultBridge.pushPermission();
 export const registerPush = (): Promise<PushPermission> => defaultBridge.registerPush();
 export const onPushToken = defaultBridge.onPushToken;
 export const onPushOpen = defaultBridge.onPushOpen;
