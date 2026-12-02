@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
+import { bannerTarget, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -273,5 +273,30 @@ describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
     await s.sync.enable();
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('đổi tài khoản trực tiếp (không đăng xuất) — Codex #80', () => {
+  it('A đã gửi token, B đăng nhập thẳng: FCM trả CÙNG token ⇒ vẫn POST lại để Gateway chuyển chủ', async () => {
+    const s = setup();
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    s.push.registerPush.mockImplementation(async () => {
+      s.fireToken(TOKEN); // register() phát lại cùng token
+      return 'granted';
+    });
+    await s.sync.onUserChange('signed-in');
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('biểu ngữ khi app ở nền trước', () => {
+  it('đích bấm vào = route của thông báo; đang xem đúng cuộc trò chuyện đó ⇒ không hiện', () => {
+    expect(bannerTarget({ type: 'msg', cid: CID }, '/ho-so')).toBe(`/tin-nhan/${CID}`);
+    expect(bannerTarget({ type: 'msg', cid: CID }, `/tin-nhan/${CID}`)).toBeNull();
+    expect(bannerTarget({ type: 'call', callId: CALL }, '/')).toBe(`/goi/${CALL}`);
+    expect(bannerTarget({ type: 'call', callId: CALL }, `/goi/${CALL}`)).toBeNull();
+    expect(bannerTarget({ type: 'friend' }, '/')).toBe('/ban-be');
   });
 });
