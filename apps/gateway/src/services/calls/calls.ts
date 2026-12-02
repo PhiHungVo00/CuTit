@@ -26,7 +26,7 @@ import type { TurnBudget } from './budget.js';
  *   invited = chưa vào, chưa rời · joined = đã vào, chưa rời · left = đã vào + đã rời · declined = chưa vào + đã rời.
  * Cổng điều kiện (`gate`) gọi NGOÀI giao dịch (PGlite một kết nối sẽ treo nếu gọi trong transaction).
  */
-const { calls, callParticipants: cp, socialProfiles, userBlocks, users } = schema;
+const { calls, callParticipants: cp, conversationMembers, socialProfiles, userBlocks, users } = schema;
 
 const HOUR = 3_600_000;
 /** gọi nhóm: mặc định mời mọi người nếu nhóm ≤ chừng này thành viên (spec 7.4) */
@@ -72,6 +72,18 @@ const ORDER: Record<CallParticipant['state'], number> = { joined: 0, invited: 1,
 export function createCalls(deps: CallsDeps): CallsService {
   const { db, bus, eligibility, backend, ice, budget, now, maxParticipants, log } = deps;
   const iceHits = new Map<string, number[]>();
+  /** Hạn 30 lần/giờ/người cho MỌI đường làm Gateway cấp ICE (`/ice` và vào lại cuộc gọi đang ở trong). Vượt → 429. */
+  function takeIceToken(userId: string): void {
+    const t = now().getTime();
+    const hits = (iceHits.get(userId) ?? []).filter((x) => x > t - HOUR);
+    if (hits.length >= CALL_LIMITS.iceRequestsPerHour) {
+      iceHits.set(userId, hits);
+      throw new GatewayError(429, CallErrorCode.callRate, 'Yêu cầu quá nhiều, thử lại sau', { retryAfterSec: 600 });
+    }
+    hits.push(t);
+    iceHits.set(userId, hits);
+    if (iceHits.size > 5000) for (const [k, v] of iceHits) if (!v.some((x) => x > t - HOUR)) iceHits.delete(k);
+  }
 
   // ------------------------------------------------------------ truy vấn dùng chung
   async function load(q: Db | Tx, callId: string): Promise<CallRow | null> {
@@ -283,11 +295,13 @@ export function createCalls(deps: CallsDeps): CallsService {
         if (bl.length) throw unavailable();
       }
       const already = Boolean(mine?.joinedAt && !mine.leftAt);
-      if (!already) {
+      if (already) takeIceToken(userId);
+      else {
         if (ps.filter((p) => p.joinedAt && !p.leftAt).length >= maxParticipants) {
           throw new GatewayError(409, CallErrorCode.callFull, 'Cuộc gọi đã đủ người');
         }
-        if (mine) await tx.update(cp).set({ joinedAt: at, leftAt: null }).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
+        // vào lại: GIỮ joinedAt của lượt đầu để `relay_seconds` cộng dồn không bị kẹp theo lượt mới (kẹp lỏng, không thiếu)
+        if (mine) await tx.update(cp).set({ joinedAt: mine.joinedAt ?? at, leftAt: null }).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
         else await tx.insert(cp).values({ callId, userId, invitedAt: at, joinedAt: at });
       }
       return c;
@@ -345,15 +359,8 @@ export function createCalls(deps: CallsDeps): CallsService {
     if (!c || c.endedAt) throw notFound();
     const [mine] = await d.select().from(cp).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
     if (!mine || !mine.joinedAt || mine.leftAt) throw notMember();
-    const t = now().getTime();
-    const hits = (iceHits.get(userId) ?? []).filter((x) => x > t - HOUR);
-    if (hits.length >= CALL_LIMITS.iceRequestsPerHour) {
-      iceHits.set(userId, hits);
-      throw new GatewayError(429, CallErrorCode.callRate, 'Yêu cầu quá nhiều, thử lại sau', { retryAfterSec: 600 });
-    }
-    hits.push(t);
-    iceHits.set(userId, hits);
-    if (iceHits.size > 5000) for (const [k, v] of iceHits) if (!v.some((x) => x > t - HOUR)) iceHits.delete(k);
+    await getMembership(d, userId, c.conversationId); // bị xóa khỏi nhóm giữa cuộc gọi → không cấp nữa
+    takeIceToken(userId);
     return ice.iceFor(userId);
   }
 
@@ -368,6 +375,7 @@ export function createCalls(deps: CallsDeps): CallsService {
       .select({ u: cp.userId })
       .from(cp)
       .innerJoin(calls, eq(calls.id, cp.callId))
+      .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, calls.conversationId), eq(conversationMembers.userId, cp.userId), isNull(conversationMembers.leftAt)))
       .where(and(eq(cp.callId, callId), inArray(cp.userId, [from, to]), isNotNull(cp.joinedAt), isNull(cp.leftAt), isNull(calls.endedAt)));
     // cả người gửi lẫn người nhận phải đang ở trong cuộc gọi; ngoài ra bỏ im lặng (không lộ ai ở trong)
     if (rows.length !== 2) return;
@@ -425,6 +433,11 @@ export function createCalls(deps: CallsDeps): CallsService {
         const ended = await d.transaction(async (tx) => {
           const c = await lockCall(tx, id);
           if (!c || c.endedAt) return null;
+          if (reason === 'no_answer') {
+            // danh sách chuông đọc ngoài giao dịch: có thể vừa có người nhấc máy trước khi ta giữ được khóa
+            const answered = (await parts(tx, id)).some((p) => p.userId !== c.initiatorId && p.joinedAt);
+            if (answered) return null;
+          }
           const e = await endInTx(tx, c, reason, at);
           return { call: c, ...e };
         });
