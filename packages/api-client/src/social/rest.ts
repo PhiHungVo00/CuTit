@@ -136,12 +136,14 @@ function createSocialRestRaw() {
     muteConversation: (cid: string, mutedUntil: string | null, signal?: AbortSignal) => act(`/v1/chat/conversations/${enc(cid)}/mute`, 'PUT', check(MuteRequestSchema, { mutedUntil }, 'Giờ tắt tiếng'), signal),
 
     // ----- tệp đính kèm (Task 8) -----
-    /** multipart: `conversationId` đi TRƯỚC `file` để Gateway đọc được ngay khi dòng chảy bắt đầu */
-    uploadAttachment(cid: string, blob: Blob, media: 'image' | 'voice', signal?: AbortSignal) {
+    /**
+     * multipart đúng khuôn Gateway (Task 8): phần `meta` (JSON: cid + durationMs/waveform/width/height) đi TRƯỚC phần `file`,
+     * để Gateway kiểm quyền và giới hạn trước khi nhận byte đầu tiên. Loại tệp do Gateway nhận dạng theo nội dung.
+     */
+    uploadAttachment(cid: string, blob: Blob, _media: 'image' | 'voice', signal?: AbortSignal, meta: { durationMs?: number; waveform?: number[]; width?: number; height?: number } = {}) {
       const form = new FormData();
-      form.append('conversationId', cid);
-      form.append('media', media);
-      form.append('file', blob, media === 'image' ? 'image' : 'voice');
+      form.append('meta', JSON.stringify({ cid, ...meta }));
+      form.append('file', blob, 'file');
       return json('/v1/chat/attachments', 'POST', AttachmentUploadResponseSchema, form, signal);
     },
     attachmentUrl: (id: string, signal?: AbortSignal) => json(`/v1/chat/attachments/${enc(id)}/url`, 'GET', AttachmentUrlResponseSchema, undefined, signal),

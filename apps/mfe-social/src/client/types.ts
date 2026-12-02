@@ -3,7 +3,6 @@ import type {
   Conversation,
   FriendRequest,
   Message,
-  MessageAttachment,
   MessagePage,
   ReportCreate,
   SendMessageRequest,
@@ -76,4 +75,5 @@ export interface SocialClient {
   realtime: SocialRealtime;
 }
 
-export type { Conversation, Message, MessageAttachment };
+export type MessageAttachment = NonNullable<Message['attachment']>;
+export type { Conversation, Message };
