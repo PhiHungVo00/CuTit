@@ -9,6 +9,7 @@ import {
   FeedbackStatusSchema,
   MyFeedbackSchema
 } from './feedback.js';
+import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -114,13 +115,14 @@ export type AdminSessionInfo = z.infer<typeof AdminSessionInfoSchema>;
 
 // ---------- Hàng chờ ----------
 
-/** Hiện chỉ 'feedback'; dự án 4 thêm 'chat_report' */
-export const QueueTypeSchema = z.enum(['feedback']);
+/** 'feedback' (5a) và 'chat_report' (dự án 4, Task 17: báo cáo tin nhắn/người dùng) */
+export const QueueTypeSchema = z.enum(['feedback', 'chat_report']);
 export const QUEUE_PAGE = { default: 30, max: 100 } as const;
 export const QueueQuerySchema = z
   .object({
     type: QueueTypeSchema.default('feedback'),
-    status: FeedbackStatusSchema.optional(),
+    /** feedback: received|reading|done; chat_report: open|reviewing|actioned|dismissed (route kiểm theo `type`) */
+    status: z.union([FeedbackStatusSchema, ReportStatusSchema]).optional(),
     kind: FeedbackKindSchema.optional(),
     /** con trỏ mờ do server cấp */
     cursor: z.string().min(1).max(256).optional(),
@@ -130,7 +132,7 @@ export const QueueQuerySchema = z
 export type QueueQuery = z.infer<typeof QueueQuerySchema>;
 
 export const QueueItemSchema = z.object({
-  type: QueueTypeSchema,
+  type: z.literal('feedback'),
   id: z.string().uuid(),
   kind: FeedbackKindSchema,
   /** đoạn đầu nội dung */
@@ -152,6 +154,85 @@ export const QueueResponseSchema = z.object({
   pendingCount: z.number().int().min(0)
 });
 export type QueueResponse = z.infer<typeof QueueResponseSchema>;
+
+// ---------- Hàng chờ báo cáo chat (dự án 4, Task 17) ----------
+
+/** Mục hàng chờ báo cáo: KHÔNG có nội dung tin (chỉ xem trong chi tiết, có ghi nhật ký) và không có email */
+export const ChatReportQueueItemSchema = z.object({
+  type: z.literal('chat_report'),
+  id: z.string().uuid(),
+  reason: ReportReasonSchema,
+  status: ReportStatusSchema,
+  reportedUserIdShort: z.string().min(1).max(16).nullable(),
+  messageCount: z.number().int().min(0).max(CHAT_LIMITS.snapshotMax),
+  fileCount: z.number().int().min(0),
+  createdAt: IsoDate
+});
+export type ChatReportQueueItem = z.infer<typeof ChatReportQueueItemSchema>;
+export const ChatReportQueueResponseSchema = z.object({
+  items: z.array(ChatReportQueueItemSchema),
+  nextCursor: z.string().nullable(),
+  /** số báo cáo chưa xử lý (open + reviewing) */
+  pendingCount: z.number().int().min(0)
+});
+export type ChatReportQueueResponse = z.infer<typeof ChatReportQueueResponseSchema>;
+
+/** Một tin trong snapshot (chụp lúc báo cáo; thu hồi/xóa sau đó KHÔNG làm mất) */
+export const ChatReportSnapshotItemSchema = z.object({
+  seq: z.number().int().positive(),
+  senderIdShort: z.string().max(16).nullable(),
+  /** tin bị báo cáo */
+  target: z.boolean(),
+  /** tin của người bị báo cáo */
+  fromReported: z.boolean(),
+  kind: z.enum(['text', 'image', 'voice', 'system']),
+  body: z.string().max(CHAT_LIMITS.bodyMax).nullable(),
+  createdAt: IsoDate,
+  /** tin đã thu hồi/xóa tài khoản TRƯỚC khi báo cáo (nội dung không có trong snapshot) */
+  deleted: z.boolean(),
+  attachment: z
+    .object({
+      id: z.string().uuid(),
+      media: z.enum(['image', 'voice']),
+      contentType: z.string().max(60),
+      durationMs: z.number().int().min(0).nullable(),
+      /** tệp đã bị dọn (nhóm giải tán sau khi đóng báo cáo...) */
+      purged: z.boolean()
+    })
+    .nullable()
+});
+export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema>;
+
+export const AdminChatReportDetailSchema = z.object({
+  id: z.string().uuid(),
+  reason: ReportReasonSchema,
+  note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
+  status: ReportStatusSchema,
+  action: ReportActionSchema.nullable(),
+  createdAt: IsoDate,
+  resolvedAt: IsoDate.nullable(),
+  reporterIdShort: z.string().max(16).nullable(),
+  reportedUserIdShort: z.string().max(16).nullable(),
+  reportedRestricted: z.boolean(),
+  conversationKind: z.enum(['dm', 'group']).nullable(),
+  /** chỉ ≤ 30 tin trong snapshot — KHÔNG có đường xem cuộc trò chuyện ngoài snapshot */
+  snapshot: z.array(ChatReportSnapshotItemSchema).max(CHAT_LIMITS.snapshotMax)
+});
+export type AdminChatReportDetail = z.infer<typeof AdminChatReportDetailSchema>;
+
+/** `POST /admin/v1/chat/reports/:id/resolve`. `restrict`: `until` vắng/null = vĩnh viễn (UI buộc người xử lý chọn thời hạn rõ) */
+export const ChatReportResolveRequestSchema = z
+  .object({
+    action: ReportActionSchema,
+    note: z.string().trim().max(CHAT_LIMITS.reportNoteMax).optional(),
+    until: z.string().datetime().nullable().optional()
+  })
+  .strict()
+  .refine((v) => v.action === 'restrict' || v.until === undefined || v.until === null, { message: 'until chỉ dùng cho restrict', path: ['until'] });
+export type ChatReportResolveRequest = z.infer<typeof ChatReportResolveRequestSchema>;
+
+/** `POST /admin/v1/chat/users/:userId/lift` (không thân): số khóa đã gỡ */
+export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0) });
 
 // ---------- Chi tiết + xử lý ----------
 
@@ -193,6 +274,10 @@ export const AUDIT_ACTIONS = [
   'auth.failed',
   'feedback.status',
   'feedback.view_file',
+  'chat.report_view',
+  'chat.report_resolve',
+  'chat.restrict',
+  'chat.lift',
   'role.grant',
   'role.revoke',
   'totp.reset'
