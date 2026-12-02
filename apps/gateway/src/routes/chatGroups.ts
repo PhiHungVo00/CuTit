@@ -7,6 +7,7 @@ import {
   GroupMemberChangeSchema,
   GroupMemberParamsSchema,
   GroupMembersResponseSchema,
+  GroupReadersResponseSchema,
   GroupRoleRequestSchema,
   GroupTitleRequestSchema
 } from '@vietlearning/contracts/api';
@@ -27,12 +28,6 @@ const Page = z.object({
   limit: z.coerce.number().int().min(1).default(CHAT_LIMITS.pageDefault).transform((n) => Math.min(n, CHAT_LIMITS.pageMax))
 });
 const ReadersQuery = Page.extend({ seq: z.coerce.number().int().positive() });
-/** Chưa có trong contract (Task 1) — người làm màn nhóm (Task 14) chuyển vào contract bằng PR nhỏ nếu cần dùng kiểu chung */
-const ReadersResponse = z.object({
-  count: z.number().int().nonnegative(),
-  readers: z.array(z.object({ id: z.string().uuid(), displayName: z.string().max(100) })),
-  nextCursor: z.string().max(200).nullable()
-});
 
 /**
  * Dự án 4, Task 12 — /v1/chat/groups/*: quản lý nhóm học. Cùng hook với `chatSocialRoutes`: cờ CHAT_ENABLED → xác thực → cổng điều kiện
@@ -115,6 +110,6 @@ export const chatGroupRoutes: FastifyPluginAsync<ChatGroupDeps> = async (server,
     const p = parseOr400(ConversationIdParamsSchema, req.params, reply);
     const q = parseOr400(ReadersQuery, req.query, reply);
     if (!p || !q) return reply;
-    return respond(ReadersResponse, await listReaders(d, userId, p.id, q.seq, { cursor: q.cursor, limit: q.limit }));
+    return respond(GroupReadersResponseSchema, await listReaders(d, userId, p.id, q.seq, { cursor: q.cursor, limit: q.limit }));
   });
 };
