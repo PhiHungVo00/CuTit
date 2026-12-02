@@ -15,7 +15,8 @@
     "db:migrate:neon": "tsx scripts/migrate-neon.ts",
     "admin:grant": "tsx src/scripts/admin-cli.ts grant",
     "admin:revoke": "tsx src/scripts/admin-cli.ts revoke",
-    "admin:reset-totp": "tsx src/scripts/admin-cli.ts reset-totp"
+    "admin:reset-totp": "tsx src/scripts/admin-cli.ts reset-totp",
+    "admin:chat-restrict": "tsx src/scripts/admin-chat-restrict.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.16",
