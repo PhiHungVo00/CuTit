@@ -269,6 +269,13 @@ export const GroupLeaveRequestSchema = z.object({ successorId: Uuid.optional() }
 export const GroupMemberSchema = z.object({ id: Uuid, displayName: z.string().max(100), role: GroupRoleSchema, joinedAt: Iso });
 export const GroupMembersResponseSchema = z.object({ members: z.array(GroupMemberSchema), nextCursor: z.string().max(200).nullable() });
 
+/** GET /v1/chat/groups/:id/readers?seq= — "Đã xem bởi N" (nhóm lớn tải lười khi bấm) */
+export const GroupReadersResponseSchema = z.object({
+  count: z.number().int().nonnegative(),
+  readers: z.array(z.object({ id: Uuid, displayName: z.string().max(100) })),
+  nextCursor: z.string().max(200).nullable()
+});
+
 // ---------- Báo cáo ----------
 export const REPORT_REASONS = ['spam', 'harassment', 'sexual', 'minor_safety', 'scam', 'other'] as const;
 export const ReportReasonSchema = z.enum(REPORT_REASONS);

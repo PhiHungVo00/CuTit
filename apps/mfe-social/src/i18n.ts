@@ -143,6 +143,10 @@ export const { useT, t: tMsg } = defineMessages(
     'handle.err.handle_cooldown': 'Bạn mới đổi tên gần đây. Hãy thử lại sau.',
     'handle.err.bad': 'Tên chưa hợp lệ.',
     'handle.err.other': 'Chưa lưu được, hãy thử lại.',
+    'list.system': 'Hoạt động nhóm',
+    'group.create': 'Tạo nhóm',
+    'group.info': 'Thông tin nhóm',
+    'group.memberCount': '{n} thành viên',
     // ảnh và giọng nói (Task 9)
     'media.pickImage': 'Gửi ảnh',
     'media.imageInput': 'Chọn ảnh',
@@ -296,6 +300,10 @@ export const { useT, t: tMsg } = defineMessages(
     'handle.err.handle_cooldown': 'You changed your name recently. Please try again later.',
     'handle.err.bad': 'This name is not valid.',
     'handle.err.other': 'Could not save. Please try again.',
+    'list.system': 'Group activity',
+    'group.create': 'Create group',
+    'group.info': 'Group info',
+    'group.memberCount': '{n} members',
     // ảnh và giọng nói (Task 9)
     'media.pickImage': 'Send photo',
     'media.imageInput': 'Choose photo',
