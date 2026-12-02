@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createPushSync, pushOpenPath } from './pushSync';
+
+const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
+const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+const TOKEN = 'T'.repeat(30);
+
+function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: boolean } = {}) {
+  let tokenCb: ((t: string) => void) | undefined;
+  let openCb: ((o: { type: string; cid?: string; callId?: string }) => void) | undefined;
+  let token: string | undefined;
+  const push = {
+    registerPush: vi.fn(async () => opts.perm ?? 'granted'),
+    onPushToken: vi.fn((cb: (t: string) => void) => ((tokenCb = cb), () => void (tokenCb = undefined))),
+    onPushOpen: vi.fn((cb: never) => ((openCb = cb), () => void (openCb = undefined))),
+    unregisterPush: vi.fn(async () => token),
+    getPushToken: vi.fn(() => token)
+  };
+  const rest = {
+    registerPushToken: vi.fn(async () => {
+      if (opts.restFails) throw new Error('net');
+    }),
+    unregisterPushToken: vi.fn(async () => {
+      if (opts.restFails) throw new Error('net');
+    })
+  };
+  const navigate = vi.fn();
+  const sync = createPushSync({ push: push as never, rest: async () => rest, appBuild: () => 1004002, locale: () => 'vi', navigate });
+  return {
+    sync, push, rest, navigate,
+    fireToken: (t: string) => ((token = t), tokenCb?.(t)),
+    fireOpen: (o: { type: string; cid?: string; callId?: string }) => openCb?.(o),
+    hasTokenCb: () => Boolean(tokenCb)
+  };
+}
+
+describe('pushOpenPath', () => {
+  it('map thông báo → route của Host', () => {
+    expect(pushOpenPath({ type: 'msg', cid: CID })).toBe(`/tin-nhan/${CID}`);
+    expect(pushOpenPath({ type: 'call', callId: CALL })).toBe(`/goi/${CALL}`);
+    expect(pushOpenPath({ type: 'friend' })).toBe('/ban-be');
+    expect(pushOpenPath({ type: 'msg' })).toBeNull();
+    expect(pushOpenPath({ type: 'call' })).toBeNull();
+  });
+});
+
+describe('createPushSync', () => {
+  it('quyền bị từ chối ⇒ "denied", không gửi token nào lên server, gỡ người nghe token', async () => {
+    const s = setup({ perm: 'denied' });
+    expect(await s.sync.enable()).toBe('denied');
+    expect(s.rest.registerPushToken).not.toHaveBeenCalled();
+    expect(s.hasTokenCb()).toBe(false);
+  });
+
+  it('web ⇒ "unsupported", không gọi API', async () => {
+    const s = setup({ perm: 'unsupported' });
+    expect(await s.sync.enable()).toBe('unsupported');
+    expect(s.rest.registerPushToken).not.toHaveBeenCalled();
+  });
+
+  it('token đến ⇒ POST đúng thân (platform, appBuild, locale); cùng token không gửi lại; token đổi ⇒ gửi lại', async () => {
+    const s = setup();
+    expect(await s.sync.enable()).toBe('granted');
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    expect(s.rest.registerPushToken).toHaveBeenCalledWith({ token: TOKEN, platform: 'android', appBuild: 1004002, locale: 'vi' });
+    s.fireToken(TOKEN);
+    s.fireToken('U'.repeat(30));
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+    expect(s.rest.registerPushToken).toHaveBeenLastCalledWith(expect.objectContaining({ token: 'U'.repeat(30) }));
+  });
+
+  it('Gateway lỗi khi đăng ký token ⇒ không ném; token kế tiếp (hoặc lần sau) thử lại', async () => {
+    const s = setup({ restFails: true });
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    s.fireToken(TOKEN); // chưa gửi thành công ⇒ thử lại
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+  });
+
+  it('enable() gọi đồng thời không đăng ký hai lần', async () => {
+    const s = setup();
+    await Promise.all([s.sync.enable(), s.sync.enable()]);
+    expect(s.push.registerPush).toHaveBeenCalledTimes(1);
+    expect(s.push.onPushToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('đăng xuất ⇒ DELETE token ở server rồi mới hủy ở FCM', async () => {
+    const s = setup();
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalled());
+    await s.sync.disable();
+    expect(s.rest.unregisterPushToken).toHaveBeenCalledWith(TOKEN);
+    expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
+    expect(s.rest.unregisterPushToken.mock.invocationCallOrder[0]).toBeLessThan(s.push.unregisterPush.mock.invocationCallOrder[0]);
+    expect(s.hasTokenCb()).toBe(false);
+  });
+
+  it('đăng xuất khi mất mạng ⇒ không ném, vẫn hủy ở FCM', async () => {
+    const s = setup({ restFails: true });
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await expect(s.sync.disable()).resolves.toBeUndefined();
+    expect(s.push.unregisterPush).toHaveBeenCalled();
+  });
+
+  it('đăng xuất khi chưa từng có token ⇒ không gọi DELETE', async () => {
+    const s = setup();
+    await s.sync.disable();
+    expect(s.rest.unregisterPushToken).not.toHaveBeenCalled();
+  });
+
+  it('chạm thông báo ⇒ điều hướng đúng; dữ liệu thiếu id ⇒ không điều hướng', () => {
+    const s = setup();
+    s.sync.listenOpen();
+    s.sync.listenOpen();
+    expect(s.push.onPushOpen).toHaveBeenCalledTimes(1);
+    s.fireOpen({ type: 'msg', cid: CID });
+    expect(s.navigate).toHaveBeenCalledWith(`/tin-nhan/${CID}`);
+    s.fireOpen({ type: 'call', callId: CALL });
+    expect(s.navigate).toHaveBeenLastCalledWith(`/goi/${CALL}`);
+    s.navigate.mockClear();
+    s.fireOpen({ type: 'msg' });
+    expect(s.navigate).not.toHaveBeenCalled();
+  });
+});
