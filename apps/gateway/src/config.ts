@@ -225,7 +225,10 @@ const EnvSchema = z
     GROUP_SOFT_CAP: z.coerce.number().int().positive().default(1000),
     // ---- Dự án 4 (Task 13): cuộc gọi — STUN/TURN (spec mục 7.3). Khóa TURN CHỈ ở server, không bao giờ vào phản hồi/log ----
     /** `none` (chỉ STUN miễn phí, mặc định) | `static` (coturn tự dựng để thử) | `cloudflare` (Realtime TURN, cần CF_TURN_KEY_ID + CF_TURN_API_TOKEN) */
-    TURN_PROVIDER: z.enum(['none', 'static', 'cloudflare']).default('none'),
+    TURN_PROVIDER: z.enum(['none', 'static', 'cloudflare', 'hf']).default('none'),
+    /** `hf`: token Hugging Face (CHỈ ở server, không in/commit) + TTL credential (giây, mặc định 600) */
+    HF_TOKEN: z.string().min(1).max(500).optional(),
+    HF_TURN_TTL_SEC: z.coerce.number().int().min(60).max(86400).default(600),
     CF_TURN_KEY_ID: z.string().min(1).max(200).optional(),
     CF_TURN_API_TOKEN: z.string().min(1).max(500).optional(),
     /** Danh sách STUN (cách nhau bằng dấu phẩy). Vắng => Cloudflare + Google */
@@ -324,6 +327,9 @@ const EnvSchema = z
     }
     if (env.TURN_PROVIDER === 'cloudflare' && (!env.CF_TURN_KEY_ID || !env.CF_TURN_API_TOKEN)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CF_TURN_KEY_ID'], message: 'TURN_PROVIDER=cloudflare cần CF_TURN_KEY_ID và CF_TURN_API_TOKEN' });
+    }
+    if (env.TURN_PROVIDER === 'hf' && !env.HF_TOKEN) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['HF_TOKEN'], message: 'TURN_PROVIDER=hf cần HF_TOKEN' });
     }
     if (env.TURN_PROVIDER === 'static' && !env.TURN_STATIC_URLS) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TURN_STATIC_URLS'], message: 'TURN_PROVIDER=static cần TURN_STATIC_URLS' });
