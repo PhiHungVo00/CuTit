@@ -343,6 +343,8 @@ Claude có thể **hướng dẫn từng bước trong trình duyệt**, nhưng 
 
 ## 10. Điểm cần người dùng quyết
 
+> **Đã chốt 02/12/2026 (phiên điều phối, theo đề xuất):** (1) đồ án dừng ở **A + B, 0 đồng**; (2) nhờ giảng viên hỏi UIT xin Apple miễn phí là **tùy chọn, người dùng tự làm**; (3) **chưa làm Task 1–5**, chờ Dự án 4 xong rồi mới mở phiên con.
+
 1. **Đồ án dừng ở A + B (0 đồng), hay trả 99 USD để có TestFlight/push?** Đề xuất: **A + B**. Đủ chứng minh, không tốn tiền, không phải tạo tài khoản.
 2. **Có nhờ giảng viên hỏi trường (UIT) xin Apple miễn phí cho bản mở rộng không?** Đề xuất: hỏi, vì không tốn gì; nếu được thì Giai đoạn II gần như 0 đồng.
 3. **Làm Task 1–5 ngay bây giờ (mỗi task một PR qua phiên con), hay chỉ ghi kế hoạch vào báo cáo?** Đề xuất: làm **Task 1 và Task 3** trước (Task 3 kéo theo Task 2), vì ảnh iOS Simulator là bằng chứng mạnh cho báo cáo; Task 4–5 làm nếu còn thời gian.
