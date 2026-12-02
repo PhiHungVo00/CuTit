@@ -14,7 +14,7 @@ function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
   const t = useT();
   const name = convName(c, t('list.group'));
   const lm = c.lastMessage;
-  const preview = !lm ? t('list.noMessages') : lm.kind === 'image' ? t('list.image') : lm.kind === 'voice' ? t('list.voice') : (lm.preview ?? t('list.recalled'));
+  const preview = !lm ? t('list.noMessages') : lm.kind === 'image' ? t('list.image') : lm.kind === 'voice' ? t('list.voice') : lm.kind === 'system' ? t('list.system') : (lm.preview ?? t('list.recalled'));
   const when = lm ? new Date(lm.createdAt).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'numeric' }) : '';
   return (
     <li className="border-b border-line">
@@ -23,7 +23,10 @@ function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
           {name.slice(0, 1).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className={'block truncate ' + (c.unread > 0 ? 'font-black' : 'font-bold')}>{name}</span>
+          <span className="flex items-baseline gap-2">
+            <span className={'min-w-0 truncate ' + (c.unread > 0 ? 'font-black' : 'font-bold')}>{name}</span>
+            {c.kind === 'group' && c.memberCount !== undefined && <span className="shrink-0 text-sm text-ink-muted">{t('group.memberCount', { n: c.memberCount })}</span>}
+          </span>
           <span className="block truncate text-sm text-ink-soft">{preview}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1 text-sm text-ink-muted">
@@ -46,9 +49,14 @@ function List({ client }: { client: SocialClient }) {
   const conn = useConnState(client);
   const { state, reload } = useConversationList(client);
   const add = (
-    <Link to="/ban-be/tim" className={linkBtn + ' bg-accent text-accent-ink'}>
-      {t('list.addFriend')}
-    </Link>
+    <span className="flex gap-2">
+      <Link to="/tin-nhan/moi" className={linkBtn}>
+        {t('group.create')}
+      </Link>
+      <Link to="/ban-be/tim" className={linkBtn + ' bg-accent text-accent-ink'}>
+        {t('list.addFriend')}
+      </Link>
+    </span>
   );
   if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
   const items = state.data;
