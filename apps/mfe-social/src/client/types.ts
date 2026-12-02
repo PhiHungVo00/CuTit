@@ -81,6 +81,9 @@ export interface SocialRest {
   joinCall(callId: string): Promise<{ join: CallJoinInfo; participants: CallParticipant[] }>;
   /** Máy chủ ICE ngắn hạn (TTL ~1 giờ). `relayAvailable=false`: hết ngân sách TURN, vẫn thử P2P */
   getIceServers(callId: string): Promise<{ iceServers: IceServer[]; relayAvailable: boolean; ttlSec: number }>;
+  /** Đường dự phòng REST khi `realtime.send` thất bại (mất mạng lúc gác máy); idempotent */
+  leaveCall(callId: string): Promise<void>;
+  declineCall(callId: string): Promise<void>;
   /** `relaySeconds` = TỔNG cộng dồn số giây đi qua relay */
   reportCallStats(callId: string, relaySeconds: number): Promise<void>;
 }

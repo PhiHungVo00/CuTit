@@ -25,6 +25,12 @@ export function IncomingCall({ client }: { client: SocialClient }) {
   const [invite, setInvite] = useState<Invite | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  /** Từ chối: WebSocket trước, và luôn báo thêm qua REST (idempotent) phòng WebSocket đã đứt */
+  const decline = (callId: string) => {
+    client.realtime.send({ t: 'call.decline', callId });
+    void client.rest.declineCall(callId).catch(() => undefined);
+  };
+
   useEffect(() => {
     const clear = () => {
       if (timer.current) clearTimeout(timer.current);
@@ -33,7 +39,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     const off = client.realtime.on((f) => {
       if (f.t === 'call.invite') {
         if (getActiveCall()) {
-          client.realtime.send({ t: 'call.decline', callId: f.callId });
+          decline(f.callId);
           return;
         }
         clear();
@@ -63,7 +69,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
           type="button"
           className={secondaryBtn}
           onClick={() => {
-            client.realtime.send({ t: 'call.decline', callId: invite.callId });
+            decline(invite.callId);
             done();
           }}
         >

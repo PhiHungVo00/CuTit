@@ -105,6 +105,17 @@ describe.each([
     expect(s.transport.peers).toBe(before);
   });
 
+  it('mất WebSocket lúc gác máy: vẫn báo máy chủ qua REST leaveCall', async () => {
+    const leaveCall = vi.fn(async () => undefined);
+    const s = setup({ mode, rest: { leaveCall } });
+    await begin();
+    await activeUi();
+    s.realtime.sendOk = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await screen.findByText('danh sách chat');
+    expect(leaveCall).toHaveBeenCalledWith(CALL);
+  });
+
   it('rời màn (route đổi) giữa cuộc gọi cũng dọn sạch', async () => {
     const s = setup({ mode });
     await begin();
@@ -288,6 +299,16 @@ describe('IncomingCall', () => {
     act(() => f.push(invite));
     fireEvent.click(screen.getByRole('button', { name: 'Trả lời' }));
     expect(await screen.findByText('màn gọi')).toBeTruthy();
+  });
+
+  it('từ chối khi mất WebSocket: vẫn báo qua REST declineCall', () => {
+    const declineCall = vi.fn(async () => undefined);
+    const f = fakeClient({ declineCall });
+    f.realtime.sendOk = false;
+    mount(f);
+    act(() => f.push(invite));
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+    expect(declineCall).toHaveBeenCalledWith(CALL);
   });
 
   it('hết 45 giây không ai bấm: tự tắt', () => {

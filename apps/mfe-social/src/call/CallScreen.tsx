@@ -120,7 +120,11 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       reportStats();
       s.offs.forEach((off) => off());
       s.offs = [];
-      if (sendLeave && s.joinedServer && s.callId) client.realtime.send({ t: 'call.leave', callId: s.callId });
+      if (sendLeave && s.joinedServer && s.callId) {
+        // WebSocket có thể đã đứt lúc gác máy: luôn báo thêm qua REST (idempotent) để máy chủ không giữ ta trong cuộc gọi tới 6 giờ
+        client.realtime.send({ t: 'call.leave', callId: s.callId });
+        void client.rest.leaveCall(s.callId).catch(() => undefined);
+      }
       s.transport?.leave();
       s.transport = null;
       s.local?.getTracks().forEach((tr) => tr.stop());

@@ -30,6 +30,8 @@ export class PerfectPeer {
   }
 
   private async negotiate() {
+    // Trình duyệt chỉ báo negotiationneeded khi stable; đang xử lý offer của bên kia thì lượt trả lời đã gồm track của mình
+    if (this.closed || this.pc.signalingState !== 'stable') return;
     try {
       this.makingOffer = true;
       await this.pc.setLocalDescription();
