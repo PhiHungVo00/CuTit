@@ -18,6 +18,8 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
+import { listChatReportQueue } from '../../services/chat/reports.js';
+import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contracts/api';
 
 const { feedbackReports: reports, feedbackFiles: files, feedbackEvents: events, users } = schema;
 
@@ -117,6 +119,14 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
   server.get('/queue', { preHandler: guard('owner') }, async (req, reply) => {
     const q = parseOr400(QueueQuerySchema, req.query, reply);
     if (!q) return reply;
+    if (q.type === 'chat_report') {
+      const st = q.status === undefined ? { success: true as const, data: undefined } : ReportStatusSchema.safeParse(q.status);
+      if (!st.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho chat_report' });
+      return listChatReportQueue(await db.get(), { status: st.data, cursor: q.cursor, limit: q.limit });
+    }
+    const fst = q.status === undefined ? { success: true as const, data: undefined } : FeedbackStatusSchema.safeParse(q.status);
+    if (!fst.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho feedback' });
+    const status = fst.data;
     const cur = q.cursor ? decodeCursor(q.cursor) : null;
     if (q.cursor && !cur) return reply.status(400).send({ error: 'invalid_request', message: 'cursor không hợp lệ' });
     const d = await db.get();
@@ -131,7 +141,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
       .leftJoin(users, eq(users.id, reports.userId))
       .where(
         and(
-          q.status ? eq(reports.status, q.status) : undefined,
+          status ? eq(reports.status, status) : undefined,
           q.kind ? eq(reports.kind, q.kind) : undefined,
           cur ? sql`(${reports.createdAt}, ${reports.id}) < (${cur.t}::timestamptz, ${cur.i}::uuid)` : undefined
         )

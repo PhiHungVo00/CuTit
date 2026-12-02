@@ -6,9 +6,10 @@ import { can, errorText, type SessionHandle } from './session.js';
 import { LoginPage } from './auth/LoginPage.js';
 import { QueuePage } from './queue/QueuePage.js';
 import { AuditPage } from './audit/AuditPage.js';
+import { ChatReportPage } from './chatreports/ChatReportPage.js';
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'queue' | 'audit';
+type View = 'queue' | 'chat' | 'audit';
 
 /**
  * Khung trang quản trị. Khởi động: thử khôi phục phiên từ cookie refresh (tải lại trang không hỏi lại mã).
@@ -76,6 +77,9 @@ export function App({ handle }: { handle: SessionHandle }) {
           <button type="button" aria-current={view === 'queue' ? 'page' : undefined} onClick={() => setView('queue')}>
             {t('navQueue')}
           </button>
+          <button type="button" aria-current={view === 'chat' ? 'page' : undefined} onClick={() => setView('chat')}>
+            {t('navChat')}
+          </button>
           {showAudit ? (
             <button type="button" aria-current={view === 'audit' ? 'page' : undefined} onClick={() => setView('audit')}>
               {t('navAudit')}
@@ -87,7 +91,7 @@ export function App({ handle }: { handle: SessionHandle }) {
             {t('logout')}
           </button>
         </nav>
-        {view === 'audit' && showAudit ? <AuditPage client={client} /> : <QueuePage client={client} roles={roles} />}
+        {view === 'audit' && showAudit ? <AuditPage client={client} /> : view === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
       </>
     );
   }
