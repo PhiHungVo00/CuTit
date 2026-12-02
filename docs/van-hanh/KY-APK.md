@@ -11,7 +11,8 @@
 - Đường dẫn: biến môi trường `BECUTIT_SIGNING_PROPERTIES`; nếu không đặt thì `~/.becutit/signing/android-signing.properties`.
 - Tệp có 4 khóa: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. (`storeFile` có thể bắt đầu bằng `~`, hoặc là đường dẫn tương đối so với thư mục chứa tệp properties.)
 - **Có tệp và đủ 4 khóa** ⇒ cả `debug` và `release` được ký bằng keystore chung.
-- **Không có tệp (hoặc thiếu khóa)** ⇒ Gradle quay về như cũ: debug ký bằng khóa debug của Android, release không ký. Build không hỏng.
+- **Không có tệp, thiếu khóa, hoặc có properties nhưng chưa có tệp keystore** ⇒ Gradle quay về như cũ: debug ký bằng khóa debug của Android, release không ký. Build không hỏng.
+- Đầu mỗi lần build Gradle in một dòng `Ký APK: …` cho biết đang dùng keystore chung hay khóa debug (chỉ in đường dẫn). Thấy "KHÓA DEBUG" mà bạn muốn khóa chung ⇒ kiểm lại đường dẫn. Đường dẫn chấp nhận `~`, và trên Windows cả dạng Git Bash `/c/Users/...`.
 
 Keystore chung hiện ở `~/.becutit/signing/becutit-android.jks` (alias `becutit`), do chủ dự án giữ. Thành viên khác xin chủ dự án gửi qua kênh riêng tư (không qua Git, không qua kênh công khai), đặt vào cùng thư mục rồi tạo tệp properties.
 
@@ -56,5 +57,5 @@ Không đổi lệnh: `pnpm --filter @vietlearning/host-shell android:apk:win` (
 
 ## 6. Kiểm trước khi commit
 
-- `git status` không có `.jks`, `.keystore`, `android-signing.properties`.
+- `git status` không có `.jks`, `.keystore`, `android-signing.properties` (`.gitignore` gốc đã chặn ba loại này; kiểm bằng `git check-ignore -v tên-tệp`).
 - `git diff` chỉ chứa tên biến và đường dẫn, không có mật khẩu.
