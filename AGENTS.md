@@ -98,8 +98,9 @@ pnpm --filter @vietlearning/host-shell e2e
 **Phân vai (người dùng chốt 22–23/11/2026):**
 - **Sonnet = điều phối chính** (phiên chính): chia việc, mở phiên con, kiểm kết quả, gộp PR, ghi nhật ký.
 - **Haiku = router**: phân loại việc mới vào, chọn agent/model, đọc và tóm tắt kết quả ngắn, việc máy móc (tìm/đọc, nhật ký, chụp ảnh).
-- **Opus chỉ cho 2 loại việc:** (1) **lập kế hoạch** (brainstorm, spec, plan, chọn kiến trúc); (2) **vấn đề Sonnet không làm được** (Sonnet làm 2 lần vẫn hỏng, lỗi rất khó tìm nguyên nhân) và **một lượt rà tổng trước khi phát hành**.
-- Mọi việc còn lại dùng Sonnet hoặc Haiku cho đỡ tốn, kể cả rà kiến trúc/bảo mật (`kien-truc` chạy Sonnet).
+- **Opus mặc định cho khâu THIẾT KẾ và việc khó (người dùng chốt 02/12/2026, làm rõ lại cùng ngày):** (1) **lập kế hoạch**: brainstorm, spec, plan, **chọn/thiết kế kiến trúc**, nghiên cứu phương án; (2) **lỗi khó tìm nguyên nhân** (native Android, hiệu năng, race condition) và việc Sonnet làm 2 lần vẫn hỏng; (3) **một lượt rà tổng trước khi phát hành**.
+- **Sonnet làm khâu thực thi và rà thường ngày:** tính năng đã có kế hoạch, lỗi đã biết nguyên nhân, refactor nhỏ, **và các lượt `kien-truc` rà PR** (DB, auth, native). Haiku làm việc máy móc. KHÔNG đổi các lượt rà PR thường ngày sang Opus.
+- Phiên chính (Sonnet) không mở trực tiếp được phiên Opus (công cụ chỉ cho model bằng hoặc rẻ hơn): với phiên lập kế hoạch, sau `start_session` gọi `set_session_model` sang Opus ngay, rồi báo người dùng.
 
 Effort chọn theo **rủi ro và mức mơ hồ**, không theo độ dài. Bốn câu hỏi để quyết:
 - Sai có khó hoàn tác không (DB, bảo mật, dữ liệu người dùng, pháp lý)?
@@ -112,14 +113,14 @@ Effort chọn theo **rủi ro và mức mơ hồ**, không theo độ dài. Bố
 | Điều phối, chia việc, kiểm và gộp | phiên chính | Sonnet | high |
 | Router: phân loại việc, chọn agent, tóm tắt kết quả ngắn | `tai-lieu` hoặc phiên con | Haiku | low |
 | Lập kế hoạch (brainstorm, spec, plan); vấn đề Sonnet không làm được | phiên lập kế hoạch | Opus | high |
-| Kiến trúc, bảo mật, schema/migration, auth, lỗi khó (native, hiệu năng, race), review cuối | `kien-truc` | Sonnet | high |
+| Kiến trúc, bảo mật, schema/migration, auth, lỗi khó (native, hiệu năng, race), review cuối | `kien-truc` | Sonnet (Opus chỉ ở lượt rà tổng cuối) | high |
 | Tính năng nhiều tệp đã có yêu cầu rõ, TDD | `lam-tinh-nang` | Sonnet | high |
 | Lỗi đã rõ nguyên nhân, test chập chờn, CI đỏ có log, refactor nhỏ | `sua-nho` | Sonnet | medium |
 | Tìm/đọc code, nhật ký, tài liệu, chụp ảnh, slide, sửa chữ hàng loạt | `tai-lieu` | Haiku | medium (low cho việc rất máy móc) |
 
 **Luật nâng cấp:**
 - Model rẻ làm 2 lần vẫn hỏng ⇒ chuyển lên model cao hơn.
-- **Rà tổng bằng Opus chỉ một lần trước khi phát hành, hoặc khi thật sự cần** (người dùng chốt 22/11/2026): một lượt `kien-truc` chạy Opus rà toàn bộ đăng nhập, dữ liệu người dùng, DB/migration, native Android, pháp lý. Ngày thường `kien-truc` chạy Sonnet.
+- **Rà tổng trước khi phát hành** (người dùng chốt 22/11/2026): một lượt `kien-truc` chạy Opus rà toàn bộ đăng nhập, dữ liệu người dùng, DB/migration, native Android, pháp lý. Ngày thường `kien-truc` chạy Sonnet (xác nhận lại 02/12/2026).
 - Việc đụng DB, auth, native Android hay pháp lý ⇒ `kien-truc` xem lại.
 - **Không gì vào `main`** nếu chưa qua skill `kiem-truoc-khi-gop`.
 
