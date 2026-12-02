@@ -20,7 +20,7 @@ export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialCl
     } catch (e) {
       setBusy(false);
       const c = errCode(e);
-      setErr(c === 'group_full' ? t('group.err.group_full') : c === 'forbidden' ? t('group.err.forbidden') : t('group.err.other'));
+      setErr(c === 'group_full' ? t('group.err.group_full') : t('invite.err.other'));
     }
   };
   return (
@@ -32,7 +32,7 @@ export function AddMembers({ client, cid, onDone, onCancel }: { client: SocialCl
         {t('group.addConfirm')}
       </button>
       <button type="button" className={secondaryBtn} onClick={onCancel}>
-        {t('group.cancel')}
+        {t('safety.cancel')}
       </button>
     </div>
   );

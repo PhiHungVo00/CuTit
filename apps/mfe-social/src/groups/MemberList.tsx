@@ -64,7 +64,7 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
 
   const fail = (e: unknown) => {
     const c = errCode(e);
-    setErr(c === 'not_a_member' ? t('group.err.not_a_member') : c === 'forbidden' ? t('group.err.forbidden') : t('group.err.other'));
+    setErr(c === 'not_a_member' ? t('chat.notMember') : t('invite.err.other'));
   };
   const remove = async (m: GroupMember) => {
     setBusy(m.id);
@@ -105,7 +105,7 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
   return (
     <div className="flex flex-col gap-2">
       {err && <Notice tone="error">{err}</Notice>}
-      <ul aria-label={t('group.members', { n: list.members.length })} className="m-0 flex max-h-[50dvh] list-none flex-col overflow-y-auto p-0">
+      <ul aria-label={t('group.memberCount', { n: list.members.length })} className="m-0 flex list-none flex-col p-0">
         {list.members.map((m) => (
           <li key={m.id} className="flex flex-col gap-2 border-b border-line py-2">
             <div className="flex items-center gap-2">
@@ -140,7 +140,7 @@ export function MemberList({ client, cid, myRole, list }: { client: SocialClient
                     {t('group.removeYes')}
                   </button>
                   <button type="button" className={chip} onClick={() => setAsking(null)}>
-                    {t('group.cancel')}
+                    {t('safety.cancel')}
                   </button>
                 </div>
               </div>

@@ -36,13 +36,13 @@ export function FriendPicker({ client, selected, onChange }: { client: SocialCli
   if (!list) return <Notice>{t('loading')}</Notice>;
   if (list.length === 0) return <Notice>{t('group.noFriends')}</Notice>;
   return (
-    <ul className="m-0 flex max-h-[45dvh] list-none flex-col gap-1 overflow-y-auto p-0">
+    <ul className="m-0 flex list-none flex-col gap-1 overflow-y-auto p-0">
       {list.map((f) => (
         <li key={f.id}>
-          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-line px-3">
+          <label className="flex min-h-12 items-center gap-3 rounded-xl border border-line px-3">
             <input
               type="checkbox"
-              className="size-5"
+             
               checked={selected.has(f.id)}
               onChange={() => {
                 const s = new Set(selected);
