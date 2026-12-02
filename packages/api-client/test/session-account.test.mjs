@@ -479,3 +479,59 @@ test('refresh trả lời MUỘN sau khi logout đã xong ⇒ không ghi lại p
   assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined, 'không được ghi lại phiên');
   assert.equal(await s.info(), null);
 });
+
+test('đang là KHÁCH, refresh treo, đăng nhập tài khoản B xong rồi refresh cũ mới về ⇒ phiên B KHÔNG bị ghi đè bằng phiên khách (kien-truc #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(GUEST) });
+  let release;
+  fakeGateway({
+    '/v1/auth/refresh': () => new Promise((r) => (release = () => r(json(tokens(1))))),
+    '/v1/auth/login': () => json(signedIn(3, { userId: uid(5) }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.login('binh', 'matkhau-dai-hon-8');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  const st = JSON.parse(store.m.get(AUTH_STORAGE_KEY));
+  assert.equal(st.userId, uid(5), 'storage vẫn là tài khoản B');
+  assert.equal(st.kind, 'account');
+  assert.equal(await s.getToken(), 'access-3-xxxxxxxx', 'bearer vẫn là của B');
+});
+
+test('đang là khách, refresh treo, khôi phục bằng mã (recover) xong rồi refresh cũ về ⇒ phiên mới không bị ghi đè', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(GUEST) });
+  let release;
+  fakeGateway({
+    '/v1/auth/refresh': () => new Promise((r) => (release = () => r(json(tokens(1))))),
+    '/v1/auth/recover': () => json(tokens(7, { userId: uid(6), recoveryCode: undefined }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.recover('ABCD-EFGH-JKMN-PQRS');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(6));
+  assert.equal(await s.getToken(), 'access-7-xxxxxxxx');
+});
+
+test('máy chưa có phiên: tạo khách treo, đăng nhập B xong rồi khách mới về ⇒ phiên B không bị ghi đè', async () => {
+  const store = memStore({});
+  let release;
+  fakeGateway({
+    '/v1/auth/guest': () => new Promise((r) => (release = () => r(json({ ...tokens(1), recoveryCode: 'ABCD-EFGH-JKMN-PQRS' })))),
+    '/v1/auth/login': () => json(signedIn(3, { userId: uid(5) }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.login('binh', 'matkhau-dai-hon-8');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(5));
+  assert.equal(await s.getToken(), 'access-3-xxxxxxxx');
+});
