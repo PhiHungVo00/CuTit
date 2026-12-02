@@ -74,6 +74,8 @@ export function createPushSync(deps: PushSyncDeps) {
   // vừa hoàn tất cổng điều kiện vẫn nhận push mà không phải mở lại app. Hủy khi đăng xuất / có token mới.
   const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000];
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  // Thế hệ: tăng ở disable(); kết quả/thử lại của lần gửi thuộc thế hệ cũ bị bỏ (đăng xuất giữa chừng)
+  let gen = 0;
   const cancelRetry = (): void => {
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = undefined;
@@ -81,12 +83,13 @@ export function createPushSync(deps: PushSyncDeps) {
   const sendToken = async (token: string, attempt = 0): Promise<void> => {
     if (token === sent) return;
     cancelRetry();
+    const mine = gen;
     try {
       const rest = await deps.rest();
       await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale() });
-      sent = token;
+      if (mine === gen) sent = token;
     } catch {
-      if (attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
+      if (mine === gen && attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
     }
   };
 
@@ -131,6 +134,7 @@ export function createPushSync(deps: PushSyncDeps) {
     },
     async disable(): Promise<void> {
       const token = deps.push.getPushToken() ?? sent;
+      gen++;
       cancelRetry();
       offToken?.();
       offToken = undefined;
