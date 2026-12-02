@@ -537,7 +537,12 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       if (st) {
         await runBeforeEnd();
         // Móc trước đăng xuất có thể gọi API có xác thực ⇒ refresh token đã xoay vòng: đọc lại để thu hồi đúng token còn hiệu lực
-        await inflight?.catch(() => undefined); // một lần xoay vòng còn dở phải xong trước khi đọc lại
+        // Một lần xoay vòng còn dở nên xong trước khi đọc lại, nhưng chờ có trần (mạng treo không được chặn đăng xuất)
+        if (inflight) {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([inflight.catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, 3000)))]);
+          clearTimeout(timer);
+        }
         st = (await load()) ?? st;
         let res: Response;
         try {

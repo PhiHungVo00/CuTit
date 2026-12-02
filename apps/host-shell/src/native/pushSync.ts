@@ -131,6 +131,7 @@ export function createPushSync(deps: PushSyncDeps) {
       if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered') {
         // Người dùng khác trên cùng thiết bị: token FCM giữ nguyên nên phải POST lại để Gateway chuyển chủ sở hữu
         sent = undefined;
+        gen++; // vô hiệu hóa mọi việc dở dang của phiên trước (gửi token, hủy đăng ký chậm)
         cancelRetry();
         if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
       } else if (reason === 'merged-elsewhere' || reason === 'remote-deleted' || reason === 'signed-out') {
@@ -143,7 +144,7 @@ export function createPushSync(deps: PushSyncDeps) {
     },
     async disable(): Promise<void> {
       const token = deps.push.getPushToken() ?? sent;
-      gen++;
+      const mine = ++gen;
       cancelRetry();
       offToken?.();
       offToken = undefined;
@@ -155,6 +156,8 @@ export function createPushSync(deps: PushSyncDeps) {
           /* vẫn hủy ở FCM bên dưới */
         }
       }
+      // Trong lúc chờ DELETE, phiên mới có thể đã đăng ký lại: lần hủy cũ không được xóa đăng ký của phiên mới
+      if (mine !== gen) return;
       await deps.push.unregisterPush();
     }
   };
