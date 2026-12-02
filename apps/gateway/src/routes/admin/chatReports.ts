@@ -70,7 +70,10 @@ export const adminChatReportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guar
     const d = await db.get();
     const { restrictedUserId } = await resolveReport(d, actor(req), p.id, { action: body.action, note: body.note, until: body.until ? new Date(body.until) : null }, clock());
     // SAU commit: khóa có hiệu lực ngay ở REST/gọi (bỏ cache) và đóng mọi kết nối WS (4403)
-    if (restrictedUserId) enforceRestrictionNow(restrictedUserId, server.realtime);
+    if (restrictedUserId) {
+      enforceRestrictionNow(restrictedUserId, server.realtime);
+      await server.calls.leaveAll(restrictedUserId);
+    }
     const detail = await loadChatReportDetail(d, p.id, clock());
     if (!detail) throw notFound();
     return detail;
