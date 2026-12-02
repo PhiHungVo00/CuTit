@@ -22,7 +22,23 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 export async function setup(env = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'chatadm-'));
   const PG = process.env.TEST_DATABASE_URL;
-  const dbp = createDbProvider(PG ? { DATABASE_URL: PG, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
+  // Postgres thật: MỖI test một database mới (các test đếm dòng toàn bảng nên không dùng chung được)
+  let dropDb = async () => {};
+  let url = PG;
+  if (PG) {
+    const { default: postgres } = await import('postgres');
+    const name = `t17_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+    const admin = postgres(PG, { max: 1, onnotice: () => {} });
+    await admin.unsafe(`create database ${name}`);
+    const u = new URL(PG);
+    u.pathname = `/${name}`;
+    url = u.toString();
+    dropDb = async () => {
+      await admin.unsafe(`drop database if exists ${name} with (force)`).catch(() => {});
+      await admin.end();
+    };
+  }
+  const dbp = createDbProvider(url ? { DATABASE_URL: url, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
   const ctx = await makeAdminApp({ BLOB_DIR: dir, ADMIN_BLOB_URL_SECRET: BLOB_SECRET, CHAT_ENABLED: 'true', RATE_LIMIT_PER_MINUTE: '5000', ...env }, { dbp });
   // Tên nhân sự duy nhất (Postgres dùng chung giữa các test)
   const staff = await makeStaff(ctx, `chu.app.${randomUUID().slice(0, 8)}`);
@@ -95,6 +111,9 @@ export async function setup(env = {}) {
     report: (u, payload) => t.api(u, 'POST', '/v1/chat/reports', payload),
     rows: (table, where) => (where ? db.select().from(table).where(where) : db.select().from(table))
   };
-  t.close = ctx.close;
+  t.close = async () => {
+    await ctx.close();
+    await dropDb();
+  };
   return t;
 }
