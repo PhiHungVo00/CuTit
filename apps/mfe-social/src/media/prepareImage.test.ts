@@ -11,7 +11,7 @@ const bytes = (b: Blob) =>
   });
 
 const deps = (w: number, h: number, sizeFor: (q: number) => number = () => 1000) => {
-  const encode = vi.fn(async (_d: unknown, ow: number, oh: number, type: string, q: number) => new Blob([`pixels ${ow}x${oh}`.padEnd(sizeFor(q), '.')], { type }));
+  const encode = vi.fn(async (_d: unknown, ow: number, oh: number, type: string, q: number) => new Blob([new Uint8Array(Math.max(sizeFor(q), 32)), `pixels ${ow}x${oh}`], { type }));
   const d: ImageDeps = { decode: async () => ({ width: w, height: h }), encode };
   return { d, encode };
 };
