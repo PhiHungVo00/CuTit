@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { useT } from '../i18n';
 
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
@@ -10,6 +11,12 @@ export function VoiceBubble({ url, durationMs = 0, waveform = [] }: { url: strin
   const pendingUrl = useRef<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [pos, setPos] = useState(0);
+  const hold = useRef<(() => void) | null>(null);
+  const free = () => {
+    hold.current?.();
+    hold.current = null;
+  };
+  useEffect(() => free, []); // rời màn: trả loa lại cho nhạc nền
 
   // URL mới (làm mới trước khi hết hạn): đổi ngay nếu đang dừng, đang phát thì đợi tới lúc dừng
   useEffect(() => {
@@ -42,9 +49,13 @@ export function VoiceBubble({ url, durationMs = 0, waveform = [] }: { url: strin
         ref={audio}
         preload="none"
         src={url}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          hold.current ??= acquireAudio('speech');
+          setPlaying(true);
+        }}
         onPause={() => {
           setPlaying(false);
+          free();
           const a = audio.current;
           if (a && pendingUrl.current) {
             const at = a.currentTime;
@@ -55,6 +66,7 @@ export function VoiceBubble({ url, durationMs = 0, waveform = [] }: { url: strin
         }}
         onEnded={() => {
           setPlaying(false);
+          free();
           setPos(0);
         }}
         onTimeUpdate={() => setPos((audio.current?.currentTime ?? 0) * 1000)}
