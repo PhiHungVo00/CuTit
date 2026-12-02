@@ -125,6 +125,10 @@ export function createPushSync(deps: PushSyncDeps) {
         await this.disable().catch(() => undefined);
       }
     },
+    /** Gate báo "vừa đủ điều kiện chat": nếu quyền ĐÃ cấp thì đăng ký token ngay (không chờ lịch thử lại). Không tự xin quyền. */
+    async onEligible(): Promise<void> {
+      if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
+    },
     async disable(): Promise<void> {
       const token = deps.push.getPushToken() ?? sent;
       cancelRetry();

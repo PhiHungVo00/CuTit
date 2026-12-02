@@ -25,12 +25,17 @@ export const getPushSync = () => sync;
  * SocialRoute: chunk chat đã sát trần size-limit và bản web không được tốn thêm byte nào. Dò đường dẫn bằng
  * popstate + pushState/replaceState (BrowserRouter dùng đúng các hàm này).
  */
+let onEligibleReset: () => void = () => undefined;
+
 function mountPromptOnChatList(): void {
   let unmount: (() => void) | undefined;
+  // Chỉ người ĐỦ điều kiện chat (Gate của mfe-social phát `becutit:chat-eligible`) mới thấy lời xin quyền: người dưới 18,
+  // khách, chưa khai tuổi/handle không thấy. Quên khi đổi/kết thúc phiên (tài khoản khác phải qua cổng lại).
+  let eligible = false;
   const onList = () => window.location.pathname.replace(/\/+$/, '') === '/tin-nhan';
-  const sync = () => {
-    if (onList() && !unmount) unmount = mountPushPrompt();
-    else if (!onList() && unmount) {
+  const show = () => {
+    if (onList() && eligible && !unmount) unmount = mountPushPrompt();
+    else if (!(onList() && eligible) && unmount) {
       unmount();
       unmount = undefined;
     }
@@ -41,11 +46,20 @@ function mountPromptOnChatList(): void {
     const orig = window.history[k].bind(window.history);
     window.history[k] = (...a: Parameters<History['pushState']>) => {
       orig(...a);
-      sync();
+      show();
     };
   }
-  window.addEventListener('popstate', () => sync());
-  sync();
+  window.addEventListener('popstate', () => show());
+  window.addEventListener('becutit:chat-eligible', () => {
+    eligible = true;
+    show();
+    void sync.onEligible();
+  });
+  onEligibleReset = () => {
+    eligible = false;
+    show();
+  };
+  show();
 }
 
 let started = false;
@@ -70,7 +84,10 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   // Đăng xuất / xóa tài khoản: xóa token thiết bị ở server trước khi phiên bị thu hồi
   auth.onBeforeEnd(() => sync.disable());
   // Đổi người dùng trong CÙNG phiên app: người mới nhận push; phiên bị kết thúc từ xa thì hủy token ở FCM
-  auth.onUserChange((e) => void sync.onUserChange(e.reason));
+  auth.onUserChange((e) => {
+    onEligibleReset();
+    void sync.onUserChange(e.reason);
+  });
 
   // Quyền đã cấp từ trước (không hiện hộp thoại): nối plugin ngay để KHÔNG lỡ thông báo mở app nguội và làm mới token.
   // Chưa cấp ⇒ chờ màn Tin nhắn xin đúng lúc.
