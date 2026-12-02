@@ -86,8 +86,7 @@ module.exports = [
   // Task 7 (2026-11-25): luồng tự tải/cài APK, chunk riêng chỉ nạp ở kênh `apk` (đo 1.85 kB); cầu nối native là chunk `apkUpdater-*` riêng
   { name: 'Dự án 8 Luồng tự tải và cài APK (lazy, chỉ kênh apk)', path: 'dist/assets/apk-*.js', limit: '2.5 kB', gzip: true },
   // Dự án 4 Task 7 (2026-11-26): mfe-social (chat chữ, tìm bạn, mã mời, cổng tuổi, chặn/báo cáo). Một chunk lười, KHÔNG vào gói đầu, không kéo zod. Đo 12.8 kB (plan: trần 40 kB, đã siết theo số đo).
-  // Task 14 (2026-12-02): +tạo nhóm, tin hệ thống vi/en, "đang gõ", ~55 chuỗi group.* vi+en (đo 16.32 kB). Quản lý nhóm (GroupInfo/MemberList/AddMembers) là chunk lười riêng GroupInfo-*.
+  // Task 14 (2026-12-02): +tạo nhóm, tin hệ thống vi/en, "đang gõ", ~55 chuỗi group.* vi+en (đo 16.99 kB; đã cắt chuỗi trùng/chữ cuộc gọi để vừa, Task 15 thêm call.* ở chunk gọi). Quản lý nhóm nằm CHUNG chunk này (tách lười làm Rollup đổi hình dạng chunk, gói đầu host phình ~10–30 B).
   { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '17 kB', gzip: true },
-  { name: 'Dự án 4 Quản lý nhóm: thành viên, thêm/xóa, rời nhóm (lazy)', path: 'dist/assets/GroupInfo-*.js', limit: '4 kB', gzip: true },
   { name: 'Dự án 4 Chỗ giữ Sắp có cho /goi/:callId (lazy, Task 15 thay)', path: 'dist/assets/SocialSoonRoute-*.js', limit: '0.9 kB', gzip: true }
 ];

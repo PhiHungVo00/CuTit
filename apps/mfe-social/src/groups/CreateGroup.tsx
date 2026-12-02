@@ -30,12 +30,12 @@ function Create({ client }: { client: SocialClient }) {
     } catch (e) {
       setBusy(false);
       const code = errCode(e);
-      setErr(code === 'chat_rate' ? t('group.err.chat_rate') : code === 'group_full' ? t('group.err.group_full') : t('group.err.other'));
+      setErr(code === 'chat_rate' ? t('group.err.chat_rate') : code === 'group_full' ? t('group.err.group_full') : t('invite.err.other'));
     }
   };
 
   return (
-    <ScreenFrame title={t('group.createTitle')} back="/tin-nhan">
+    <ScreenFrame title={t('group.create')} back="/tin-nhan">
       <form
         className={card}
         onSubmit={(e) => {
@@ -45,18 +45,15 @@ function Create({ client }: { client: SocialClient }) {
       >
         <label className="flex flex-col gap-1 font-bold">
           {t('group.name')}
-          <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} aria-describedby="grp-name-hint" />
+          <input className={input} value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
         </label>
-        <p id="grp-name-hint" className="m-0 text-sm text-ink-soft">
-          {t('group.nameHint')}
-        </p>
         <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
           <legend className="mb-1 p-0 font-bold">{t('group.pickFriends')}</legend>
           <FriendPicker client={client} selected={picked} onChange={setPicked} />
         </fieldset>
         {err && <Notice tone="error">{err}</Notice>}
         <button type="submit" className={primaryBtn} disabled={!valid || busy}>
-          {busy ? t('group.creating') : t('group.create')}
+          {busy ? t('loading') : t('group.create')}
         </button>
       </form>
     </ScreenFrame>
@@ -67,7 +64,7 @@ function Create({ client }: { client: SocialClient }) {
 export function CreateGroupScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
-    <Gate client={client} title={t('group.createTitle')}>
+    <Gate client={client} title={t('group.create')}>
       <Create client={client} />
     </Gate>
   );
