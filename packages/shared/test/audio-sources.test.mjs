@@ -15,7 +15,8 @@ const WRAPPED = [
   'packages/audio-dsp/src/audio/AudioCaptureBridge.ts', // mọi thu âm
   'packages/exercises/src/audio/coursePlayer.ts', // âm bài học dựng sẵn
   'apps/mfe-conversation/src/call/useCall.ts', // cuộc gọi
-  'apps/mfe-knowledge/src/services/speechSynthesis.ts' // giọng Gateway
+  'apps/mfe-knowledge/src/services/speechSynthesis.ts', // giọng Gateway
+  'apps/mfe-social/src/media/voiceRecorder.ts' // ghi tin thoại (Dự án 4)
 ];
 /** Chính điều phối: nhạc nền/hiệu ứng tự phát, không phải nguồn cần báo. */
 const COORDINATOR = ['packages/shared/src/audio/music.ts', 'packages/shared/src/audio/sfx.ts'];
