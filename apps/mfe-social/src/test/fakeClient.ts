@@ -35,6 +35,17 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     acceptInvite: never('acceptInvite'),
     blockUser: async () => undefined,
     report: never('report'),
+    listFriends: async () => ({ friends: [] }),
+    createDm: never('createDm'),
+    createGroup: never('createGroup'),
+    listGroupMembers: async () => ({ members: [], nextCursor: null }),
+    addGroupMembers: async () => undefined,
+    removeGroupMember: async () => undefined,
+    leaveGroup: async () => undefined,
+    setGroupTitle: async () => undefined,
+    setGroupRole: async () => undefined,
+    listGroupReaders: async () => ({ count: 0, readers: [], nextCursor: null }),
+    muteConversation: async () => undefined,
     ...over
   };
   const client: SocialClient = { rest, realtime };
@@ -55,6 +66,9 @@ export const ids = {
   c3: '33333333-3333-4333-8333-333333333333',
   u1: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
   u2: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  u3: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  f1: 'f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1',
+  f2: 'f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2',
   m: (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 };
 

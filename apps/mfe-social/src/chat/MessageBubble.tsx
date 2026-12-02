@@ -1,15 +1,18 @@
 import { useUiLanguage } from '@vietlearning/state';
 import type { Message } from '../client/types';
-import { useT } from '../i18n';
+import { tMsg, useT } from '../i18n';
+import { systemText } from '../groups/systemText';
 import type { Pending } from '../state/useSocial';
 
 const time = (iso: string, lang: 'vi' | 'en') => new Date(iso).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
 const chip = 'min-h-11 rounded-xl px-2 text-sm font-bold text-accent-text';
 
 /** Một tin của máy chủ: thường / đã thu hồi / của người đã chặn / có tệp. Tin của mình có Thu hồi, tin vừa thu hồi có Hoàn tác. */
-export function MessageBubble({ m, onRecall, onRestore }: { m: Message; onRecall?: (id: string) => void; onRestore?: (id: string) => void }) {
+export function MessageBubble({ m, names, onRecall, onRestore }: { m: Message; names?: ReadonlyMap<string, string>; onRecall?: (id: string) => void; onRestore?: (id: string) => void }) {
   const t = useT();
   const lang = useUiLanguage();
+  if (m.kind === 'system' && m.system)
+    return <li className="self-center rounded-full bg-surface-2 px-3 py-1 text-center text-sm text-ink-soft">{systemText(m.system, names ?? new Map(), tMsg)}</li>;
   if (m.blocked)
     return (
       <li className="self-start rounded-2xl border border-dashed border-line-strong px-3 py-2 text-sm italic text-ink-muted">{t('chat.blockedMsg')}</li>
