@@ -10,7 +10,9 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     state: (opts.state ?? 'online') as ConnState,
     connect: () => undefined,
     close: () => undefined,
+    sendOk: true,
     send(f: WsClientFrame) {
+      if (!realtime.sendOk) return false;
       sent.push(f);
       return true;
     },
@@ -57,6 +59,8 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     joinCall: never('joinCall'),
     getIceServers: async () => ({ iceServers: [], relayAvailable: true, ttlSec: 3600 }),
     reportCallStats: async () => undefined,
+    leaveCall: async () => undefined,
+    declineCall: async () => undefined,
     ...over
   };
   const client: SocialClient = { rest, realtime };
@@ -64,6 +68,7 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     client,
     rest,
     sent,
+    realtime,
     push: (f: WsServerFrame) => frameFns.forEach((fn) => fn(f)),
     setState: (s: ConnState) => {
       realtime.state = s;
