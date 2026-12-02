@@ -58,6 +58,27 @@ export interface SocialRest {
   acceptInvite(code: string): Promise<{ friend: { displayName: string } }>;
   blockUser(userId: string): Promise<void>;
   report(req: ReportCreate): Promise<{ id: string }>;
+  // ----- nhóm học (Task 14) -----
+  /** Bạn bè (id = id QUAN HỆ bạn bè, không phải id người dùng; xem `createDm`). */
+  listFriends(): Promise<{ friends: { id: string; displayName: string }[] }>;
+  /** Tạo/lấy cuộc trò chuyện 1-1 theo quan hệ bạn bè; trả `peer.id` = id người dùng, cần để thêm vào nhóm. */
+  createDm(friendshipId: string): Promise<Conversation>;
+  createGroup(input: { title: string; memberIds: string[] }): Promise<Conversation>;
+  listGroupMembers(cid: string, cursor?: string): Promise<{ members: GroupMember[]; nextCursor: string | null }>;
+  addGroupMembers(cid: string, memberIds: string[]): Promise<void>;
+  removeGroupMember(cid: string, userId: string): Promise<void>;
+  leaveGroup(cid: string, successorId?: string): Promise<void>;
+  setGroupTitle(cid: string, title: string): Promise<void>;
+  setGroupRole(cid: string, userId: string, role: 'admin' | 'member'): Promise<void>;
+  listGroupReaders(cid: string, seq: number, cursor?: string): Promise<{ count: number; readers: { id: string; displayName: string }[]; nextCursor: string | null }>;
+  muteConversation(cid: string, mutedUntil: string | null): Promise<void>;
+}
+
+export interface GroupMember {
+  id: string;
+  displayName: string;
+  role: 'owner' | 'admin' | 'member';
+  joinedAt: string;
 }
 
 export type ConnState = 'idle' | 'connecting' | 'online' | 'reconnecting';
