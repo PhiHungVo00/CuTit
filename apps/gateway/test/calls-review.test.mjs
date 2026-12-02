@@ -81,3 +81,41 @@ test('Push cuộc gọi không thử lại cho cuộc gọi đã kết thúc', a
     await t2.close();
   }
 });
+
+test('hf: ttlSec trả về là thời gian CÒN LẠI của credential đã cache', async () => {
+  const body = JSON.stringify({ iceServers: [{ urls: ['stun:s.example:3478'] }, { urls: ['turn:t.example:3478'], username: 'u', credential: 'c' }] });
+  const t2 = await callApp({ TURN_PROVIDER: 'hf', HF_TOKEN: 'tok-xxx' }, { calls: { fetch: async () => new Response(body, { status: 200 }) } });
+  try {
+    const a = await person(t2, 'ttl-a');
+    const { callId } = await inCall(t2, a, 'ttl-b');
+    assert.equal((await iceReq(t2, a, callId)).json().ttlSec, 600);
+    t2.advance(470_000);
+    const left = (await iceReq(t2, a, callId)).json().ttlSec;
+    assert.ok(left >= 125 && left <= 135, `ttlSec còn lại = ${left}`);
+  } finally {
+    await t2.close();
+  }
+});
+
+test('Hạn relay/ngày tính cả cuộc gọi bắt đầu trước nửa đêm UTC và kéo sang ngày mới', async () => {
+  const t2 = await callApp({ TURN_PROVIDER: 'static', TURN_STATIC_URLS: 'turn:127.0.0.1:3478', TURN_STATIC_USER: 'u', TURN_STATIC_CREDENTIAL: 'p' });
+  try {
+    t2.advance(15 * 3600_000 + 59 * 60_000); // 23:59 UTC
+    const a = await person(t2, 'mid-a');
+    const { callId } = await inCall(t2, a, 'mid-b');
+    t2.advance(2 * 60_000); // 00:01 ngày mới, cuộc gọi vẫn mở
+    await (await t2.dbp.get()).update(schema.callParticipants).set({ relaySeconds: 3 * 3600 });
+    assert.equal((await iceReq(t2, a, callId)).json().relayAvailable, false);
+  } finally {
+    await t2.close();
+  }
+});
+
+test('/stats đồng thời không làm giảm tổng relay_seconds', async () => {
+  const a = await person(t, 'st-a');
+  const { callId } = await inCall(t, a, 'st-b');
+  t.advance(200_000);
+  await Promise.all([60, 120, 90, 30].map((s) => act(t, a, callId, 'stats', { relaySeconds: s })));
+  const { ps } = await rowsOf(t, callId);
+  assert.equal(ps.find((p) => p.userId === a.userId).relaySeconds, 120);
+});

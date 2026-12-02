@@ -116,7 +116,8 @@ export function createCalls(deps: CallsDeps): CallsService {
     return r?.id ?? null;
   }
   async function lockUser(tx: Tx, userId: string): Promise<void> {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    // NO KEY UPDATE: tuần tự hóa cùng một người nhưng không chặn khóa KEY SHARE của khóa ngoại (A gọi B và B gọi A đồng thời không deadlock)
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update');
   }
   async function nameOf(q: Db, userId: string): Promise<string> {
     const [r] = await q.select({ n: socialProfiles.displayName }).from(socialProfiles).where(eq(socialProfiles.userId, userId));
@@ -347,8 +348,9 @@ export function createCalls(deps: CallsDeps): CallsService {
     // không tin tuyệt đối: kẹp theo thời gian thực đã ở trong cuộc gọi; không bao giờ giảm
     const until = (mine.leftAt ?? now()).getTime();
     const elapsed = Math.max(0, Math.floor((until - mine.joinedAt.getTime()) / 1000));
-    const next = Math.max(mine.relaySeconds, Math.min(relaySeconds, elapsed));
-    if (next !== mine.relaySeconds) await d.update(cp).set({ relaySeconds: next }).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
+    const next = Math.min(relaySeconds, elapsed);
+    // GREATEST ngay trong UPDATE: hai /stats đồng thời không làm tổng giảm
+    if (next > mine.relaySeconds) await d.update(cp).set({ relaySeconds: sql`greatest(${cp.relaySeconds}, ${next})` }).where(and(eq(cp.callId, callId), eq(cp.userId, userId)));
   }
 
   /** Chỉ cấp cho người ĐANG Ở TRONG cuộc gọi đó (đã vào, chưa rời, cuộc gọi chưa kết thúc): không cấp relay "chui" ngoài ngân sách. */

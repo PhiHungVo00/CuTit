@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { CALL_LIMITS } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 
@@ -29,6 +29,15 @@ export class TurnBudget {
     private readonly log: { warn: (o: object, msg: string) => void }
   ) {}
 
+  /**
+   * Lượt tham gia thuộc kỳ [start, …) nếu còn kéo dài tới kỳ đó: chưa rời thì coi như kết thúc tối đa `staleCallHours` sau lúc vào
+   * (cuộc gọi mở quá hạn bị đóng). Cuộc gọi qua nửa đêm/ranh giới tháng tính trọn vào kỳ mới (thận trọng về tiền).
+   */
+  private overlaps(start: Date) {
+    const p = schema.callParticipants;
+    return sql`${p.joinedAt} is not null and coalesce(${p.leftAt}, ${p.joinedAt} + interval '${sql.raw(String(CALL_LIMITS.staleCallHours))} hours') >= ${start.toISOString()}::timestamptz`;
+  }
+
   private monthStart(): Date {
     const n = this.now();
     return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), 1));
@@ -53,7 +62,7 @@ export class TurnBudget {
       })
       .from(p)
       .innerJoin(c, eq(c.id, p.callId))
-      .where(and(gte(p.joinedAt, this.monthStart())));
+      .where(this.overlaps(this.monthStart()));
     return (Number(r?.mb ?? 0) / (this.monthlyGb * MB_PER_GB)) * 100;
   }
 
@@ -66,7 +75,7 @@ export class TurnBudget {
     const [r] = await d
       .select({ s: sql<number>`coalesce(sum(${p.relaySeconds}), 0)::int` })
       .from(p)
-      .where(and(eq(p.userId, userId), gte(p.joinedAt, dayStart)));
+      .where(and(eq(p.userId, userId), this.overlaps(dayStart)));
     return Number(r?.s ?? 0) >= CALL_LIMITS.turnRelayHoursPerUserPerDay * 3600;
   }
 
