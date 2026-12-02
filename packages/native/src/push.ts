@@ -1,0 +1,198 @@
+import { Capacitor } from '@capacitor/core';
+
+/**
+ * Thông báo đẩy (FCM) cho app Android — dự án 4, Task 11. Plugin chính thức `@capacitor/push-notifications` (MIT).
+ *
+ * - Chỉ app Android có push. Web/PWA/iOS: `registerPush()` trả 'unsupported', KHÔNG lỗi, KHÔNG nạp plugin.
+ * - Cầu nối này KHÔNG biết Gateway: token được trao qua `onPushToken`; việc POST/DELETE `/v1/chat/push-tokens`
+ *   do Host làm (apps/host-shell/src/native/push.ts) để packages/native không phụ thuộc api-client.
+ * - Thiếu Firebase (không có google-services.json, máy không có Play Services) ⇒ đăng ký hỏng THẦM LẶNG, app vẫn chạy.
+ * - Dữ liệu từ thông báo là dữ liệu NGOÀI: chỉ nhận `type` đã biết và id đúng dạng UUID (`parsePushOpen`).
+ * - Quyền POST_NOTIFICATIONS (Android 13+) chỉ được xin khi Host gọi `registerPush()` — Host gọi đúng lúc, kèm lời giải thích.
+ */
+
+export type PushPermission = 'granted' | 'denied' | 'unsupported';
+export type PushType = 'msg' | 'call' | 'friend' | 'feedback';
+export interface PushOpen {
+  type: PushType;
+  cid?: string;
+  callId?: string;
+}
+export interface PushReceived extends PushOpen {
+  title?: string;
+  body?: string;
+}
+
+/** Kênh thông báo Android — Java `NotificationChannels` tạo đúng các id này, Gateway gửi `channel_id` cùng tên. */
+export const PUSH_CHANNELS = { messages: 'messages', calls: 'calls', friends: 'friends' } as const;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TYPES: readonly string[] = ['msg', 'call', 'friend', 'feedback'];
+
+/** Gói `data` của thông báo ⇒ đích mở app; sai dạng ⇒ null (không điều hướng). */
+export function parsePushOpen(data: unknown): PushOpen | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  const type = d.type;
+  if (typeof type !== 'string' || !TYPES.includes(type)) return null;
+  const cid = typeof d.cid === 'string' && UUID.test(d.cid) ? d.cid : undefined;
+  const callId = typeof d.callId === 'string' && UUID.test(d.callId) ? d.callId : undefined;
+  if (type === 'msg') return cid ? { type, cid } : null;
+  if (type === 'call') return callId ? { type, callId } : null;
+  return { type: type as PushType };
+}
+
+/** Phần của plugin mà cầu nối dùng (để test thay bằng bản giả). */
+export interface PushPluginLike {
+  checkPermissions(): Promise<{ receive: string }>;
+  requestPermissions(): Promise<{ receive: string }>;
+  register(): Promise<void>;
+  unregister(): Promise<void>;
+  addListener(event: string, cb: (payload: never) => void): Promise<{ remove(): Promise<void> | void }>;
+}
+
+export interface PushBridge {
+  /** Xin quyền (nếu chưa hỏi) rồi đăng ký token. Không bao giờ ném. */
+  registerPush(): Promise<PushPermission>;
+  /** Nghe token (kể cả khi đổi). Người nghe đến muộn nhận ngay token hiện có. Trả hàm hủy. */
+  onPushToken(cb: (token: string) => void): () => void;
+  /** Người dùng chạm thông báo (kể cả mở app nguội). Dữ liệu sai dạng bị bỏ. */
+  onPushOpen(cb: (open: PushOpen) => void): () => void;
+  /** Thông báo đến lúc app ở nền trước (Android không tự hiện): để app vẽ biểu ngữ trong app. */
+  onPushReceived(cb: (n: PushReceived) => void): () => void;
+  getPushToken(): string | undefined;
+  /** Hủy đăng ký ở FCM, gỡ listener, quên token. Trả token cũ để Host xóa ở server. Không bao giờ ném. */
+  unregisterPush(): Promise<string | undefined>;
+}
+
+export interface PushDeps {
+  plugin: () => Promise<PushPluginLike>;
+  supported: () => boolean;
+}
+
+export function createPush(deps: PushDeps): PushBridge {
+  let token: string | undefined;
+  let plugin: PushPluginLike | undefined;
+  let handles: Array<{ remove(): Promise<void> | void }> = [];
+  let listening: Promise<void> | undefined;
+  const tokenCbs = new Set<(t: string) => void>();
+  const openCbs = new Set<(o: PushOpen) => void>();
+  const recvCbs = new Set<(n: PushReceived) => void>();
+
+  const fan = <T>(set: Set<(v: T) => void>, v: T): void => {
+    for (const cb of [...set]) {
+      try {
+        cb(v);
+      } catch {
+        /* một người nghe lỗi không được chặn người khác */
+      }
+    }
+  };
+
+  const load = async (): Promise<PushPluginLike> => (plugin ??= await deps.plugin());
+
+  async function listen(p: PushPluginLike): Promise<void> {
+    const add = async (event: string, cb: (payload: never) => void) => void handles.push(await p.addListener(event, cb));
+    await add('registration', ((r: { value?: unknown }) => {
+      if (typeof r?.value !== 'string' || r.value.length < 20) return;
+      token = r.value;
+      fan(tokenCbs, token);
+    }) as (payload: never) => void);
+    // Thiếu Firebase / Play Services: không có token, không báo lỗi cho người dùng
+    await add('registrationError', (() => undefined) as (payload: never) => void);
+    await add('pushNotificationActionPerformed', ((a: { notification?: { data?: unknown } }) => {
+      const open = parsePushOpen(a?.notification?.data);
+      if (open) fan(openCbs, open);
+    }) as (payload: never) => void);
+    await add('pushNotificationReceived', ((n: { title?: string; body?: string; data?: unknown }) => {
+      const open = parsePushOpen(n?.data);
+      if (!open) return;
+      fan(recvCbs, {
+        ...open,
+        ...(typeof n.title === 'string' ? { title: n.title } : {}),
+        ...(typeof n.body === 'string' ? { body: n.body } : {})
+      });
+    }) as (payload: never) => void);
+  }
+
+  return {
+    async registerPush() {
+      if (!deps.supported()) return 'unsupported';
+      let p: PushPluginLike;
+      try {
+        p = await load();
+      } catch {
+        return 'unsupported';
+      }
+      try {
+        let state = (await p.checkPermissions()).receive;
+        if (state === 'prompt' || state === 'prompt-with-rationale') state = (await p.requestPermissions()).receive;
+        if (state !== 'granted') return 'denied';
+      } catch {
+        return 'denied';
+      }
+      try {
+        // Nghe TRƯỚC khi register để không lỡ token / thông báo mở app nguội
+        listening ??= listen(p).catch((e) => {
+          listening = undefined;
+          throw e;
+        });
+        await listening;
+        await p.register();
+      } catch {
+        /* thiếu Firebase: quyền đã cấp nhưng chưa có token — app chạy bình thường */
+      }
+      return 'granted';
+    },
+    onPushToken(cb) {
+      tokenCbs.add(cb);
+      if (token) {
+        try {
+          cb(token);
+        } catch {
+          /* bỏ qua */
+        }
+      }
+      return () => void tokenCbs.delete(cb);
+    },
+    onPushOpen(cb) {
+      openCbs.add(cb);
+      return () => void openCbs.delete(cb);
+    },
+    onPushReceived(cb) {
+      recvCbs.add(cb);
+      return () => void recvCbs.delete(cb);
+    },
+    getPushToken: () => token,
+    async unregisterPush() {
+      if (!deps.supported() || !plugin) return undefined;
+      const old = token;
+      token = undefined;
+      const hs = handles;
+      handles = [];
+      listening = undefined;
+      for (const h of hs) await Promise.resolve(h.remove()).catch(() => undefined);
+      try {
+        await plugin.unregister();
+      } catch {
+        /* không có Firebase hoặc đã hủy rồi */
+      }
+      return old;
+    }
+  };
+}
+
+const supportedNow = (): boolean => Capacitor.getPlatform() === 'android';
+
+// Plugin nạp LƯỜI: bản web không bao giờ tải mã này
+const defaultBridge = createPush({
+  supported: supportedNow,
+  plugin: async () => (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike
+});
+
+export const registerPush = (): Promise<PushPermission> => defaultBridge.registerPush();
+export const onPushToken = defaultBridge.onPushToken;
+export const onPushOpen = defaultBridge.onPushOpen;
+export const onPushReceived = defaultBridge.onPushReceived;
+export const getPushToken = defaultBridge.getPushToken;
+export const unregisterPush = (): Promise<string | undefined> => defaultBridge.unregisterPush();
