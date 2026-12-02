@@ -158,6 +158,9 @@ test('uploadAttachment: multipart, trả attachmentId', async () => {
   assert.equal(r.attachmentId, mid(5));
   assert.ok(seen[0].init.body instanceof FormData);
   assert.equal(seen[0].init.headers['Content-Type'], undefined, 'để trình duyệt tự đặt boundary');
+  const keys = [...seen[0].init.body.keys()];
+  assert.deepEqual(keys, ['meta', 'file'], '`meta` đi trước `file` (đúng khuôn Gateway)');
+  assert.deepEqual(JSON.parse(seen[0].init.body.get('meta')), { cid: CID });
 });
 
 test('createGroup / createDm / báo cáo / push-token / cài đặt kiểm thân theo contract', async () => {

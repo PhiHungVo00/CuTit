@@ -26,6 +26,8 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     listConversations: never('listConversations'),
     listMessages: never('listMessages'),
     sendMessage: never('sendMessage'),
+    uploadAttachment: never('uploadAttachment'),
+    getAttachmentUrl: never('getAttachmentUrl'),
     markRead: async () => undefined,
     recall: async () => undefined,
     restore: async () => undefined,

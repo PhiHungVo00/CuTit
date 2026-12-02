@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Conversation, ConnState, Message, SocialClient } from '../client/types';
+import type { SendMessageRequest } from '@vietlearning/contracts/api';
+import type { AttachmentMeta, Conversation, ConnState, Message, SocialClient } from '../client/types';
 import { errCode, isOffline, isUnavailable } from '../client/errors';
 
 /**
@@ -77,7 +78,19 @@ export function useConversationList(client: SocialClient) {
   return load;
 }
 
-export type Pending = { localId: string; clientMsgId: string; body: string; status: 'sending' | 'failed'; error?: string };
+export type MediaKind = 'image' | 'voice';
+/** Tin chờ gửi. Tin ảnh/giọng nói giữ NGUYÊN `blob` (gửi lại không mất tệp) và nhớ `attachmentId` sau lần tải lên đầu tiên. */
+export type Pending = {
+  localId: string;
+  clientMsgId: string;
+  kind: 'text' | MediaKind;
+  body: string;
+  blob?: Blob;
+  meta?: AttachmentMeta;
+  attachmentId?: string;
+  status: 'sending' | 'failed';
+  error?: string;
+};
 
 const uuid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -92,9 +105,11 @@ const merge = (cur: Message[], incoming: Message[]): Message[] => {
   return sortSeq([...map.values()]);
 };
 
-export type SendError = 'rate' | 'notMember' | 'blocked' | 'other';
+export type SendError = 'rate' | 'notMember' | 'blocked' | 'storageFull' | 'badFile' | 'other';
 const sendErrKey = (e: unknown): SendError => {
   const c = errCode(e);
+  if (c === 'storage_full') return 'storageFull';
+  if (c === 'attachment_invalid' || c === 'file_too_large') return 'badFile';
   return c === 'chat_rate' ? 'rate' : c === 'not_a_member' ? 'notMember' : c === 'blocked' || c === 'peer_unavailable' ? 'blocked' : 'other';
 };
 
@@ -190,8 +205,22 @@ export function useConversation(client: SocialClient, cid: string) {
       outbox.current = outbox.current.then(async () => {
         setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, status: 'sending', error: undefined } : x)));
         try {
-          const r = await client.rest.sendMessage(cid, { clientMsgId: p.clientMsgId, kind: 'text', body: p.body });
-          const mine: Message = { id: r.id, cid, seq: r.seq, kind: 'text', body: p.body, createdAt: r.createdAt, mine: true };
+          let req: SendMessageRequest;
+          if (p.kind === 'text') req = { clientMsgId: p.clientMsgId, kind: 'text', body: p.body };
+          else {
+            if (!p.attachmentId) {
+              // tải lên MỘT lần: lần gửi lại sau đó dùng đúng attachmentId này
+              const up = await client.rest.uploadAttachment(cid, p.blob!, p.meta);
+              p.attachmentId = up.attachmentId;
+              setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, attachmentId: up.attachmentId } : x)));
+            }
+            req = { clientMsgId: p.clientMsgId, kind: p.kind, attachmentId: p.attachmentId };
+          }
+          const r = await client.rest.sendMessage(cid, req);
+          const mine: Message =
+            p.kind === 'text'
+              ? { id: r.id, cid, seq: r.seq, kind: 'text', body: p.body, createdAt: r.createdAt, mine: true }
+              : { id: r.id, cid, seq: r.seq, kind: p.kind, attachment: { id: p.attachmentId!, media: p.kind, ...p.meta }, createdAt: r.createdAt, mine: true };
           if (!msgs.current.some((m) => m.id === r.id)) {
             const gapBefore = r.seq > lastSeq() + 1 && lastSeq() > 0;
             msgs.current = merge(msgs.current, [mine]);
@@ -209,7 +238,15 @@ export function useConversation(client: SocialClient, cid: string) {
 
   const send = useCallback(
     (body: string) => {
-      const p: Pending = { localId: uuid(), clientMsgId: uuid(), body, status: 'sending' };
+      const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind: 'text', body, status: 'sending' };
+      setPending((l) => [...l, p]);
+      flushOne(p);
+    },
+    [flushOne]
+  );
+  const sendMedia = useCallback(
+    (kind: MediaKind, blob: Blob, meta: AttachmentMeta) => {
+      const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind, body: '', blob, meta, status: 'sending' };
       setPending((l) => [...l, p]);
       flushOne(p);
     },
@@ -262,5 +299,5 @@ export function useConversation(client: SocialClient, cid: string) {
     if (s > 0) client.rest.markRead(cid, s).catch(() => undefined);
   }, [client, cid]);
 
-  return { messages, pending, status, errState, hasMore, loadOlder, send, resend, discard, recall, restore, markRead, retry: () => setReload((n) => n + 1) };
+  return { messages, pending, status, errState, hasMore, loadOlder, send, sendMedia, resend, discard, recall, restore, markRead, retry: () => setReload((n) => n + 1) };
 }
