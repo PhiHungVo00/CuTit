@@ -67,14 +67,11 @@ void firstScreen.then(() => ReactDOM.createRoot(document.getElementById('root')!
 ));
 
 // Hàng đợi đồng bộ local-first: bắt đầu sau khi trang tải xong (không tranh lần vẽ đầu)
-const startSyncLater = () => setTimeout(() => void account().then((m) => m.startAccountSync()));
-if (document.readyState === 'complete') startSyncLater();
-else window.addEventListener('load', startSyncLater, { once: true });
+const afterLoad = (fn: () => void) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn));
+afterLoad(() => setTimeout(() => void account().then((m) => m.startAccountSync())));
 
 // Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong: kiểm phiên bản mọi kênh; kênh web còn đăng ký
 // Service Worker (chế độ hỏi trước khi tải lại). Trong app Capacitor không có SW: file đã nằm trong gói cài đặt.
 if (import.meta.env.PROD) {
-  const startUpdatesLater = () => void import('./update/start').then((m) => m.startUpdates());
-  if (document.readyState === 'complete') startUpdatesLater();
-  else window.addEventListener('load', startUpdatesLater, { once: true });
+  afterLoad(() => void import('./update/start').then((m) => m.startUpdates()));
 }

@@ -387,3 +387,151 @@ test('info() có kind + providers; blockedReason phản ánh merged-elsewhere', 
   await assert.rejects(s.getToken());
   assert.equal(s.blockedReason(), 'merged_elsewhere');
 });
+
+test('onBeforeEnd: chạy TRƯỚC khi thu hồi phiên (còn token để xóa token push); lỗi của móc không chặn đăng xuất; hủy đăng ký được', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const order = [];
+  fakeGateway({ '/v1/auth/logout': () => (order.push('logout'), new Response(null, { status: 204 })) });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void order.push('hook1'));
+  s.onBeforeEnd(async () => {
+    throw new Error('push hỏng');
+  });
+  const off = s.onBeforeEnd(async () => void order.push('hook-removed'));
+  off();
+  await s.logout();
+  assert.deepEqual(order, ['hook1', 'logout']);
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+});
+
+test('onBeforeEnd: cũng chạy trước khi xóa tài khoản', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const order = [];
+  fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1))],
+    '/v1/me': () => (order.push('delete'), json({ deleteAt: null }))
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void order.push('hook'));
+  await s.deleteAccount('now').catch(() => undefined);
+  assert.equal(order[0], 'hook');
+});
+
+test('onBeforeEnd xoay vòng refresh token (gọi API có xác thực) ⇒ logout "mọi nơi" gửi token MỚI, không phải token cũ (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({ '/v1/auth/logout': () => new Response(null, { status: 204 }) });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => {
+    // giả lập getToken() xoay vòng: storage nay giữ refresh token mới
+    store.m.set(AUTH_STORAGE_KEY, stored({ ...ACCOUNT, refreshToken: 'refresh-NEW-xxxxxxxxxxxxxxxx' }));
+  });
+  await s.logout(true);
+  const sent = calls.find((c) => c.path === '/v1/auth/logout');
+  assert.equal(sent.body.refreshToken, 'refresh-NEW-xxxxxxxxxxxxxxxx');
+  assert.equal(sent.body.everywhere, true);
+});
+
+test('onBeforeEnd để dở một lần xoay vòng refresh token ⇒ logout chờ xoay xong rồi gửi token MỚI (Kien-truc #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': async () => {
+      await new Promise((r) => setTimeout(r, 30));
+      return json(tokens(1));
+    },
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined)); // bắt đầu xoay vòng nhưng không chờ
+  await s.logout();
+  const sent = calls.find((c) => c.path === '/v1/auth/logout');
+  assert.equal(sent.body.refreshToken, 'refresh-1-xxxxxxxxxxxxxxxx');
+});
+
+test('refresh treo trong lúc đăng xuất ⇒ logout KHÔNG chờ vô hạn: quá hạn thì gửi token hiện có và xóa phiên (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': () => new Promise(() => {}), // không bao giờ trả lời
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined));
+  const t0 = Date.now();
+  await s.logout();
+  assert.ok(Date.now() - t0 < 8000, 'đăng xuất phải xong trong vài giây');
+  assert.ok(calls.some((c) => c.path === '/v1/auth/logout'));
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+});
+
+test('refresh trả lời MUỘN sau khi logout đã xong ⇒ không ghi lại phiên / access token của người vừa đăng xuất (Codex #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({
+    '/v1/auth/refresh': async () => {
+      await new Promise((r) => setTimeout(r, 3500)); // sau trần 3 giây của móc trước đăng xuất
+      return json(tokens(1));
+    },
+    '/v1/auth/logout': () => new Response(null, { status: 204 })
+  });
+  const s = createAuthSession(opts(store));
+  s.onBeforeEnd(async () => void s.getToken().catch(() => undefined));
+  await s.logout();
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined);
+  await new Promise((r) => setTimeout(r, 1000)); // refresh đến muộn
+  assert.equal(store.m.get(AUTH_STORAGE_KEY), undefined, 'không được ghi lại phiên');
+  assert.equal(await s.info(), null);
+});
+
+test('đang là KHÁCH, refresh treo, đăng nhập tài khoản B xong rồi refresh cũ mới về ⇒ phiên B KHÔNG bị ghi đè bằng phiên khách (kien-truc #80)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(GUEST) });
+  let release;
+  fakeGateway({
+    '/v1/auth/refresh': () => new Promise((r) => (release = () => r(json(tokens(1))))),
+    '/v1/auth/login': () => json(signedIn(3, { userId: uid(5) }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.login('binh', 'matkhau-dai-hon-8');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  const st = JSON.parse(store.m.get(AUTH_STORAGE_KEY));
+  assert.equal(st.userId, uid(5), 'storage vẫn là tài khoản B');
+  assert.equal(st.kind, 'account');
+  assert.equal(await s.getToken(), 'access-3-xxxxxxxx', 'bearer vẫn là của B');
+});
+
+test('đang là khách, refresh treo, khôi phục bằng mã (recover) xong rồi refresh cũ về ⇒ phiên mới không bị ghi đè', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(GUEST) });
+  let release;
+  fakeGateway({
+    '/v1/auth/refresh': () => new Promise((r) => (release = () => r(json(tokens(1))))),
+    '/v1/auth/recover': () => json(tokens(7, { userId: uid(6), recoveryCode: undefined }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.recover('ABCD-EFGH-JKMN-PQRS');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(6));
+  assert.equal(await s.getToken(), 'access-7-xxxxxxxx');
+});
+
+test('máy chưa có phiên: tạo khách treo, đăng nhập B xong rồi khách mới về ⇒ phiên B không bị ghi đè', async () => {
+  const store = memStore({});
+  let release;
+  fakeGateway({
+    '/v1/auth/guest': () => new Promise((r) => (release = () => r(json({ ...tokens(1), recoveryCode: 'ABCD-EFGH-JKMN-PQRS' })))),
+    '/v1/auth/login': () => json(signedIn(3, { userId: uid(5) }))
+  });
+  const s = createAuthSession(opts(store));
+  const stale = s.getToken().catch(() => 'stale');
+  await new Promise((r) => setTimeout(r, 10));
+  await s.login('binh', 'matkhau-dai-hon-8');
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(5));
+  assert.equal(await s.getToken(), 'access-3-xxxxxxxx');
+});
