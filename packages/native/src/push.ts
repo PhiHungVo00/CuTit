@@ -191,10 +191,12 @@ export function createPush(deps: PushDeps): PushBridge {
       handles = [];
       listening = undefined;
       for (const h of hs) await Promise.resolve(h.remove()).catch(() => undefined);
+      // Thiếu Firebase: unregister() cũng ném IllegalStateException ở luồng nền và SẬP app, như register()
+      if (deps.configured && !(await deps.configured().catch(() => false))) return old;
       try {
         await plugin.unregister();
       } catch {
-        /* không có Firebase hoặc đã hủy rồi */
+        /* đã hủy rồi */
       }
       return old;
     }

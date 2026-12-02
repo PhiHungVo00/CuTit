@@ -67,8 +67,19 @@ export default function PushPrompt() {
       if (p === 'prompt' && !read()) setState('ask');
       else if (p === 'denied' && !read()) setState('denied');
     })();
+    // Quay lại từ Cài đặt của máy (người dùng vừa bật thông báo): kiểm lại quyền, đã cấp ⇒ đăng ký token và ẩn thẻ
+    const onResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      void pushPermission().then(async (p) => {
+        if (!alive || p !== 'granted') return;
+        await (await import('../native/pushWiring')).getPushSync().enable();
+        if (alive) setState('hidden');
+      });
+    };
+    document.addEventListener('visibilitychange', onResume);
     return () => {
       alive = false;
+      document.removeEventListener('visibilitychange', onResume);
     };
   }, []);
 
