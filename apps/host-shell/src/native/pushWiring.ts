@@ -1,4 +1,4 @@
-import { getPushToken, onPushOpen, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native';
+import { getPushToken, onPushOpen, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
 import { createPushSync, deepLinkPath } from './pushSync';
 
@@ -19,6 +19,37 @@ const sync = createPushSync({
 /** Bộ đồng bộ push dùng chung (màn Tin nhắn gọi `enable()` đúng lúc, sau lời giải thích). */
 export const getPushSync = () => sync;
 
+/**
+ * Lời xin quyền thông báo hiện dưới dạng thẻ nổi trên danh sách Tin nhắn, gắn từ ĐÂY (chunk native) chứ không từ
+ * SocialRoute: chunk chat đã sát trần size-limit và bản web không được tốn thêm byte nào. Dò đường dẫn bằng
+ * popstate + pushState/replaceState (BrowserRouter dùng đúng các hàm này).
+ */
+function mountPromptOnChatList(): void {
+  let unmount: (() => void) | undefined;
+  let pending = false;
+  const onList = () => window.location.pathname.replace(/\/+$/, '') === '/tin-nhan';
+  const sync = async () => {
+    if (onList() && !unmount && !pending) {
+      pending = true;
+      const { mountPushPrompt } = await import('../screens/PushPrompt');
+      pending = false;
+      if (onList() && !unmount) unmount = mountPushPrompt();
+    } else if (!onList() && unmount) {
+      unmount();
+      unmount = undefined;
+    }
+  };
+  for (const k of ['pushState', 'replaceState'] as const) {
+    const orig = window.history[k].bind(window.history);
+    window.history[k] = (...a: Parameters<History['pushState']>) => {
+      orig(...a);
+      void sync();
+    };
+  }
+  window.addEventListener('popstate', () => void sync());
+  void sync();
+}
+
 let started = false;
 
 /** Gọi MỘT lần khi mở app native: nghe chạm thông báo + deep link (kể cả mở app nguội) và gắn đăng xuất/xóa tài khoản. */
@@ -27,6 +58,7 @@ export async function startPushWiring(navigate: (path: string) => void): Promise
   started = true;
   navigateFn = navigate;
   sync.listenOpen();
+  mountPromptOnChatList();
 
   const { App } = await import('@capacitor/app');
   const go = (url: string | undefined) => {
