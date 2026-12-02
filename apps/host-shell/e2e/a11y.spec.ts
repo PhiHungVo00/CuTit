@@ -26,6 +26,7 @@ const SCREENS: [string, string][] = [
   // Dự án 4 (mfe-social): chưa có Gateway chat nên màn hiện trạng thái "chưa mở" (vẫn là màn thật cần đạt trợ năng)
   ['tin-nhan', '/tin-nhan'],
   ['tin-nhan-cuoc-tro-chuyen', '/tin-nhan/11111111-1111-4111-8111-111111111111'],
+  ['tin-nhan-tao-nhom', '/tin-nhan/moi'],
   ['ban-be-tim', '/ban-be/tim'],
   ['moi-ma', '/moi/ABCD2345'],
   ['goi-sap-co', '/goi/11111111-1111-4111-8111-111111111111']
