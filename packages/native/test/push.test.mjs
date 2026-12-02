@@ -203,3 +203,19 @@ test('Firebase chưa cấu hình (không có google-services.json) ⇒ KHÔNG g�
   await createPush({ plugin: async () => ({ plugin: r.raw }), supported: () => true, configured: async () => true }).registerPush();
   assert.ok(r.calls.includes('register'));
 });
+
+test('Firebase chưa cấu hình ⇒ unregisterPush KHÔNG gọi plugin.unregister (cũng làm sập app), vẫn dọn listener + token (Codex #80)', async () => {
+  const p = fakePlugin({ perm: 'granted' });
+  const push = createPush({ plugin: async () => ({ plugin: p.raw }), supported: () => true, configured: async () => false });
+  await push.registerPush();
+  assert.ok(p.handlers.size > 0);
+  await push.unregisterPush();
+  assert.ok(!p.calls.includes('unregister'));
+  assert.equal(p.handlers.size, 0);
+  // cấu hình lỗi ⇒ coi như chưa cấu hình
+  const q = fakePlugin({ perm: 'granted' });
+  const push2 = createPush({ plugin: async () => ({ plugin: q.raw }), supported: () => true, configured: async () => { throw new Error('x'); } });
+  await push2.registerPush();
+  await push2.unregisterPush();
+  assert.ok(!q.calls.includes('unregister'));
+});

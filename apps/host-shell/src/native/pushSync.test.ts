@@ -239,3 +239,39 @@ describe('đủ điều kiện chat (sự kiện từ Gate)', () => {
     expect(s.push.registerPush).not.toHaveBeenCalled();
   });
 });
+
+describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
+  it('disable() vô hiệu hóa lần gửi đang chạy: POST sau đó lỗi cũng KHÔNG đặt timer thử lại / không gửi lại', async () => {
+    vi.useFakeTimers();
+    try {
+      const s = setup();
+      let reject!: (e: Error) => void;
+      s.rest.registerPushToken.mockImplementationOnce(() => new Promise((_, r) => (reject = r)));
+      await s.sync.enable();
+      s.fireToken(TOKEN);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
+      await s.sync.disable();
+      reject(new Error('net'));
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('POST đang chờ thành công SAU disable() ⇒ không coi là đã gửi (token đã hủy)', async () => {
+    const s = setup();
+    let ok!: () => void;
+    s.rest.registerPushToken.mockImplementationOnce(() => new Promise<void>((r) => (ok = r)));
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    await s.sync.disable();
+    ok();
+    await new Promise((r) => setTimeout(r, 5));
+    // đăng ký lại cùng token (đăng nhập người khác) phải gửi lại, không bị chặn bởi "sent" cũ
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+  });
+});
