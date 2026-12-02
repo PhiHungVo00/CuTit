@@ -25,7 +25,7 @@ module.exports = [
   // chuyển cảnh/fade và luật giảm chuyển động (đo 8.35 kB)
   // 8.4 → 8.7 kB (P0-1 soi FE, 2026-11-21): cutit.css thực sự được nạp (trước đó bị bỏ sót nên đo thiếu ~0.25 kB). Nằm trong tệp CSS
   // lười đi cùng chunk CuTit, KHÔNG vào CSS tải đầu (index-*.css giữ nguyên); đo tổng 8.6 kB.
-  { name: 'CSS toàn app (Tailwind + tokens)', path: 'dist/assets/*.css', limit: '9.2 kB', gzip: true }, // 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
+  { name: 'CSS toàn app (Tailwind + tokens)', path: 'dist/assets/*.css', limit: '9.5 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },
@@ -86,6 +86,7 @@ module.exports = [
   // Task 7 (2026-11-25): luồng tự tải/cài APK, chunk riêng chỉ nạp ở kênh `apk` (đo 1.85 kB); cầu nối native là chunk `apkUpdater-*` riêng
   { name: 'Dự án 8 Luồng tự tải và cài APK (lazy, chỉ kênh apk)', path: 'dist/assets/apk-*.js', limit: '2.5 kB', gzip: true },
   // Dự án 4 Task 7 (2026-11-26): mfe-social (chat chữ, tìm bạn, mã mời, cổng tuổi, chặn/báo cáo). Một chunk lười, KHÔNG vào gói đầu, không kéo zod. Đo 12.8 kB (plan: trần 40 kB, đã siết theo số đo).
-  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '13.5 kB', gzip: true },
+  // Task 9 (2026-12-02): + xem ảnh/tin thoại, nút gửi ảnh, 17 chuỗi vi+en = đo 15.7 kB; trần nâng 13.5 → 16.5 (plan: ≤ 40). Ghi âm (HoldToTalk) và xử lý ảnh (prepareImage) tách chunk lười riêng, chỉ tải khi dùng.
+  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '16.5 kB', gzip: true },
   { name: 'Dự án 4 Chỗ giữ Sắp có cho /goi/:callId (lazy, Task 15 thay)', path: 'dist/assets/SocialSoonRoute-*.js', limit: '0.9 kB', gzip: true }
 ];
