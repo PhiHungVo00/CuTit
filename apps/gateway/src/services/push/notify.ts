@@ -160,7 +160,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
    * Cuộc gọi đến (Task 13): KHÔNG trì hoãn, ưu tiên cao, sống 30 giây. Bỏ qua người đang có WS ở nền trước (khung `call.invite` đã tới).
    * Không áp tắt tiếng/nhóm lớn (người gọi đã chủ động chọn mời); vẫn kiểm điều kiện chat và token. Không lộ gì ngoài tên người gọi.
    */
-  async function deliverCall(userId: string, f: { callId: string; cid: string; fromName: string }): Promise<void> {
+  async function deliverCall(userId: string, f: { callId: string; cid: string; kind: 'voice' | 'video'; fromName: string }): Promise<void> {
     if (!provider || stopped || bus.isForeground(userId)) return;
     const d = await db.get();
     if (!(await eligibility(d, userId)).ok) return;
@@ -178,7 +178,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     for (const locale of ['vi', 'en'] as PushLocale[]) {
       const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
       if (!list.length) continue;
-      const payload = buildCallPayload({ callId: f.callId, cid: f.cid, fromName: f.fromName }, { locale });
+      const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale });
       for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
     }
   }
@@ -216,7 +216,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     ? bus.subscribe((userIds, frame) => {
         if (stopped) return;
         if (frame.t === 'call.invite') {
-          const f = { callId: frame.callId, cid: frame.cid, fromName: frame.from.displayName };
+          const f = { callId: frame.callId, cid: frame.cid, kind: frame.kind, fromName: frame.from.displayName };
           for (const userId of userIds) {
             if (userId === frame.from.id || bus.isForeground(userId)) continue;
             track(limited(() => deliverCall(userId, f)).catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call deliver failed')));
