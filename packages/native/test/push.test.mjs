@@ -118,7 +118,7 @@ test('chạm thông báo cuộc gọi ⇒ {type:"call", callId}; cold start: ng�
   const opens = [];
   push.onPushOpen((o) => opens.push(o));
   await push.registerPush();
-  p.fire('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { type: 'call', callId: CALL, from: 'Lan' } } });
+  p.fire('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { type: 'call', callId: CALL, fromName: 'Lan' } } });
   assert.deepEqual(opens, [{ type: 'call', callId: CALL }]);
 });
 
@@ -218,4 +218,10 @@ test('Firebase chưa cấu hình ⇒ unregisterPush KHÔNG gọi plugin.unregist
   await push2.registerPush();
   await push2.unregisterPush();
   assert.ok(!q.calls.includes('unregister'));
+});
+
+test('parsePushOpen: loại cuộc gọi chỉ nhận voice/video; giá trị lạ bị bỏ, thông báo vẫn mở', () => {
+  assert.deepEqual(parsePushOpen({ type: 'call', callId: CALL, callKind: 'video' }), { type: 'call', callId: CALL, callKind: 'video' });
+  assert.deepEqual(parsePushOpen({ type: 'call', callId: CALL, callKind: 'voice' }), { type: 'call', callId: CALL, callKind: 'voice' });
+  assert.deepEqual(parsePushOpen({ type: 'call', callId: CALL, callKind: 'x&y=1' }), { type: 'call', callId: CALL });
 });
