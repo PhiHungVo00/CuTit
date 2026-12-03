@@ -266,3 +266,21 @@ test('sau khi đối phương bị xóa: gửi tin/gọi vào cuộc 1-1 bị t�
     await t.close();
   }
 });
+
+test('chờ xóa: đánh dấu tài khoản TRƯỚC rồi mới rời cuộc gọi (không còn khe để vào cuộc gọi mới)', async () => {
+  const t = await setup();
+  try {
+    const x = await t.user('Xoa');
+    const real = t.app.calls.leaveAll;
+    let markedWhenLeaving = null;
+    t.app.calls.leaveAll = async (id) => {
+      const [u] = await t.rows(schema.users, eq(schema.users.id, id));
+      markedWhenLeaving = Boolean(u.deleteAt);
+      return real(id);
+    };
+    assert.equal((await t.app.inject({ method: 'DELETE', url: '/v1/me', headers: x.headers, payload: { mode: 'grace' } })).statusCode, 200);
+    assert.equal(markedWhenLeaving, true);
+  } finally {
+    await t.close();
+  }
+});
