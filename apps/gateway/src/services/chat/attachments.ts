@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { and, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, sql, notExists } from 'drizzle-orm';
 import { CHAT_LIMITS, ChatErrorCode } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -292,7 +292,15 @@ export async function purgeUnattachedAttachments(db: Db, blob: BlobStore, now: D
       const cand = await tx
         .select({ id: chatAttachments.id, k: chatAttachments.blobKey })
         .from(chatAttachments)
-        .where(and(isNull(chatAttachments.purgedAt), eq(chatAttachments.pinnedByReport, false), lt(chatAttachments.createdAt, cutoff)))
+        .where(
+          and(
+            isNull(chatAttachments.purgedAt),
+            eq(chatAttachments.pinnedByReport, false),
+            lt(chatAttachments.createdAt, cutoff),
+            // lọc sẵn tệp đang gắn tin, nếu không chúng chiếm hết lô và tệp mồ côi không bao giờ tới lượt
+            notExists(tx.select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.attachmentId, chatAttachments.id)))
+          )
+        )
         .limit(BATCH)
         .for('update', { skipLocked: true });
       if (!cand.length) return { keys: [] as string[], n: 0, more: false };
