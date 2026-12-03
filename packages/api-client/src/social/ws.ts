@@ -104,6 +104,8 @@ export interface Realtime {
   readonly state: RealtimeState;
   connect(): void;
   close(): void;
+  /** Giữ kết nối khi app ra nền (đang trong cuộc gọi, để còn nhận `call.end`/báo hiệu); trả hàm nhả. */
+  holdBackground(): () => void;
   /** false khi chưa online hoặc gửi quá nhanh; ném lỗi nếu khung không hợp lệ theo contract */
   send(frame: WsClientFrame): boolean;
   on(cb: (frame: WsServerFrame) => void): () => void;
@@ -142,6 +144,7 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
 
   let state: RealtimeState = 'idle';
   let wanted = false;
+  let holds = 0;
   let ws: WebSocketLike | null = null;
   let gen = 0; // đổi mỗi lần bỏ một socket => sự kiện muộn của socket cũ bị bỏ qua
   let attempt = 0;
@@ -183,7 +186,7 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
       }
     }
   };
-  const visible = (): boolean => visibility.isVisible();
+  const visible = (): boolean => visibility.isVisible() || holds > 0;
 
   /** Mất kết nối (đứt, quá hạn hello/pong): bỏ socket, hẹn nối lại có lùi */
   function handleLoss(): void {
@@ -310,7 +313,7 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
         refreshedInStreak = false;
         setState('online');
         try {
-          sock.send(JSON.stringify({ t: 'visibility', foreground: true }));
+          sock.send(JSON.stringify({ t: 'visibility', foreground: visibility.isVisible() }));
         } catch {
           /* socket đóng giữa chừng: onclose lo */
         }
@@ -387,7 +390,16 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
 
   function onVisibility(v: boolean): void {
     if (!wanted) return;
-    if (!v) {
+    if (holds > 0 && ws && state === 'online') {
+      // Giữ nối: chỉ báo máy chủ đang ở nền (để vẫn nhận thông báo đẩy tin nhắn)
+      try {
+        ws.send(JSON.stringify({ t: 'visibility', foreground: v }));
+      } catch {
+        /* socket đóng giữa chừng: onclose lo */
+      }
+      return;
+    }
+    if (!v && !holds) {
       dropSocket();
       attempt = 0;
       setState('idle');
@@ -417,6 +429,16 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
       attempt = 0;
       dropSocket();
       setState('idle');
+    },
+    holdBackground() {
+      holds++;
+      let held = true;
+      return () => {
+        if (!held) return;
+        held = false;
+        holds--;
+        if (!holds && !visibility.isVisible()) onVisibility(false);
+      };
     },
     send(frame) {
       const parsed = WsClientFrameSchema.parse(frame);

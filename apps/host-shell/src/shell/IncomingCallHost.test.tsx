@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import type { SocialClient } from '@vietlearning/mfe-social';
+import IncomingCallHost from './IncomingCallHost';
+
+afterEach(cleanup);
+
+const CALL = '99999999-9999-4999-8999-999999999999';
+const invite = (kind: 'voice' | 'video' = 'voice') => ({ t: 'call.invite', callId: CALL, cid: CALL, kind, from: { id: CALL, displayName: 'Lan' } });
+
+function setup(o: { kind?: 'guest' | 'account' | null; ineligible?: string | null; me?: () => Promise<unknown> } = {}) {
+  const fns = new Set<(f: unknown) => void>();
+  const userCbs = new Set<() => void>();
+  let kind = o.kind === undefined ? 'account' : o.kind;
+  let ineligible = o.ineligible ?? null;
+  const me = vi.fn(o.me ?? (async () => ({ ineligible })));
+  const realtime = {
+    connect: vi.fn(),
+    close: vi.fn(),
+    send: vi.fn(() => true),
+    on: (fn: (f: unknown) => void) => (fns.add(fn), () => void fns.delete(fn))
+  };
+  const client = { rest: { me, declineCall: vi.fn(async () => undefined) }, realtime } as unknown as SocialClient;
+  const auth = {
+    info: async () => (kind ? { kind } : null),
+    onUserChange: (cb: () => void) => (userCbs.add(cb), () => void userCbs.delete(cb))
+  };
+  let path = '';
+  const Probe = () => {
+    const l = useLocation();
+    path = l.pathname + l.search;
+    return null;
+  };
+  const ui = render(
+    <MemoryRouter>
+      <IncomingCallHost client={client} auth={auth} />
+      <Probe />
+    </MemoryRouter>
+  );
+  return {
+    ...ui,
+    me,
+    realtime,
+    path: () => path,
+    push: (f: unknown) => act(() => fns.forEach((fn) => fn(f))),
+    switchUser: (k: 'guest' | 'account' | null, why: string | null = null) => {
+      kind = k;
+      ineligible = why;
+      act(() => userCbs.forEach((cb) => cb()));
+    }
+  };
+}
+const dialog = () => screen.queryByRole('alertdialog');
+const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+
+describe('cuộc gọi đến khi đang mở app', () => {
+  it('đủ điều kiện: nối WebSocket; lời mời video hiện Trả lời/Từ chối, trả lời vào đúng màn kèm loại', async () => {
+    const s = setup();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+    s.push(invite('video'));
+    expect(dialog()?.textContent).toMatch(/video/i);
+    fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
+    expect(s.path()).toBe(`/goi/${CALL}?video=1`);
+    expect(dialog()).toBeNull();
+  });
+
+  it('người gọi hủy: màn đóng', async () => {
+    const s = setup();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+    s.push(invite());
+    expect(dialog()).toBeTruthy();
+    s.push({ t: 'call.end', callId: CALL, reason: 'hangup' });
+    expect(dialog()).toBeNull();
+  });
+
+  it.each([
+    ['chưa đăng nhập: không hỏi máy chủ (không tự tạo khách)', { kind: null }],
+    ['khách', { kind: 'guest' as const }]
+  ])('%s ⇒ không gọi me(), không nối', async (_n, o) => {
+    const s = setup(o);
+    await settle();
+    expect(s.me).not.toHaveBeenCalled();
+    expect(s.realtime.connect).not.toHaveBeenCalled();
+    s.push(invite());
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(['minor', 'age_unknown', 'no_handle', 'restricted', 'pending_deletion'])('không đủ điều kiện chat (%s) ⇒ không nối, không đổ chuông', async (why) => {
+    const s = setup({ ineligible: why });
+    await settle();
+    expect(s.realtime.connect).not.toHaveBeenCalled();
+    s.push(invite());
+    expect(dialog()).toBeNull();
+  });
+
+  it('vừa hoàn tất cổng điều kiện thì nối; đổi sang người không đủ điều kiện thì đóng và gỡ màn', async () => {
+    const s = setup({ kind: 'guest' });
+    await settle();
+    s.switchUser('account');
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledTimes(1));
+    s.push(invite());
+    expect(dialog()).toBeTruthy();
+    s.switchUser('account', 'minor');
+    expect(dialog()).toBeNull();
+    await settle();
+    expect(s.realtime.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it('mất mạng lúc hỏi điều kiện: có mạng lại thì thử lại; rời màn thì đóng WebSocket', async () => {
+    let n = 0;
+    const s = setup({
+      me: async () => {
+        if (n++ === 0) throw new Error('offline');
+        return { ineligible: null };
+      }
+    });
+    await settle();
+    expect(s.realtime.connect).not.toHaveBeenCalled();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+    s.unmount();
+    expect(s.realtime.close).toHaveBeenCalled();
+  });
+});
