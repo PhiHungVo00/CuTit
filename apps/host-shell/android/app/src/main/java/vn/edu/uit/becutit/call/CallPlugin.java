@@ -3,6 +3,7 @@ package vn.edu.uit.becutit.call;
 import android.Manifest;
 import android.content.Intent;
 import android.os.Build;
+import android.webkit.WebView;
 
 import androidx.core.content.ContextCompat;
 
@@ -11,6 +12,7 @@ import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.WebViewListener;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
@@ -31,6 +33,11 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
     @Override
     public void load() {
         CallForegroundService.events = this;
+        stopOrphan();
+    }
+
+    private void stopOrphan() {
+        if (CallForegroundService.isRunning()) stopService();
     }
 
     @Override
@@ -40,8 +47,26 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         if (CallForegroundService.events == this) CallForegroundService.events = null;
     }
 
+    private boolean watchingReload;
+
+    /**
+     * WebView tải lại thì JS mất cuộc gọi (plugin không dựng lại): dịch vụ còn chạy là mồ côi. Đăng ký ở lần bật đầu, KHÔNG
+     * ở load(): Capacitor gán lại danh sách listener SAU khi nạp plugin nên đăng ký sớm bị mất.
+     */
+    private void watchReload() {
+        if (watchingReload) return;
+        watchingReload = true;
+        getBridge().addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageStarted(WebView webView) {
+                stopOrphan();
+            }
+        });
+    }
+
     @PluginMethod
     public void start(PluginCall call) {
+        watchReload();
         Intent i = new Intent(getContext(), CallForegroundService.class)
                 .setAction(CallForegroundService.ACTION_START)
                 .putExtra(CallForegroundService.EXTRA_TITLE, call.getString("title", ""))
@@ -112,7 +137,8 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
 
     @Override
     public void onHangup() {
-        notifyListeners("hangup", new JSObject(), true);
+        // Không giữ lại sự kiện: nếu giữ, nút Kết thúc của cuộc cũ sẽ tới người nghe của cuộc SAU và cúp máy ngay
+        notifyListeners("hangup", new JSObject());
     }
 
     @Override
