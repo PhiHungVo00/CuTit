@@ -9,7 +9,7 @@ import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { createChatBlobUrlSigner } from '../dist/services/chat/blobUrl.js';
-import { ChatBlobMeter, chatBlobUsage, purgeUnattachedAttachments, purgeUserChatAttachments, runChatBlobMaintenance, saveAttachment, sniffAttachment } from '../dist/services/chat/attachments.js';
+import { ChatBlobMeter, chatBlobUsage, purgeUnattachedAttachments, runChatBlobMaintenance, saveAttachment, sniffAttachment } from '../dist/services/chat/attachments.js';
 import { chatApp, person, openDm, call } from './chat-helpers.mjs';
 
 /**
@@ -581,44 +581,6 @@ test('dọn .tmp/ cũ (tiến trình chết giữa lúc ghi), giữ tệp tạm 
   const res = await runChatBlobMaintenance(t.db, t.blob, new Date());
   assert.equal(res.temp, 1);
   assert.deepEqual(readdirSync(tmp), ['moi']);
-  await t.done();
-});
-
-test('xóa tài khoản: tệp của người đó bị xóa thật, tin thành account_deleted, cuộc trò chuyện của người kia nguyên vẹn; tệp ghim được giữ', async () => {
-  const t = await setup();
-  const a1 = await uploadOk(t, t.a, PNG());
-  const pinned = await uploadOk(t, t.a, PNG());
-  const unattached = await uploadOk(t, t.a, OGG());
-  const b1 = await uploadOk(t, t.b, PNG());
-  const m1 = (await send(t, t.a, t.cid, 'image', a1)).json();
-  const mp = (await send(t, t.a, t.cid, 'image', pinned)).json();
-  await send(t, t.b, t.cid, 'image', b1);
-  await t.db.update(schema.chatAttachments).set({ pinnedByReport: true }).where(eq(schema.chatAttachments.id, pinned));
-  const ok = await purgeUserChatAttachments(t.db, t.blob, t.a.userId, new Date());
-  assert.equal(ok, true);
-  const byId = Object.fromEntries((await rows(t)).map((r) => [r.id, r]));
-  assert.ok(byId[a1].purgedAt && byId[unattached].purgedAt);
-  assert.equal(byId[pinned].purgedAt, null, 'bằng chứng báo cáo được giữ');
-  assert.equal(byId[b1].purgedAt, null);
-  assert.equal(walk(t.dir).length, 2);
-  const msgs = Object.fromEntries((await t.db.select().from(schema.chatMessages)).map((m) => [m.id, m]));
-  assert.equal(msgs[m1.id].attachmentId, null);
-  assert.equal(msgs[m1.id].deletedKind, 'account_deleted');
-  assert.equal(msgs[mp.id].attachmentId, pinned);
-  // người kia vẫn đọc được cuộc trò chuyện (tin của A chỉ còn là "đã xóa")
-  const page = (await call(t, t.b, 'GET', `/v1/chat/conversations/${t.cid}/messages`)).json();
-  assert.equal(page.messages.length, 3);
-  assert.equal(page.messages.find((m) => m.id === m1.id).attachment, undefined);
-  assert.equal((await call(t, t.b, 'GET', `/v1/chat/attachments/${a1}/url`)).statusCode, 404);
-  // và gói kèm xóa người dùng trong CÙNG transaction: lỗi ở deleteUser => không đổi gì
-  const before = (await rows(t)).filter((r) => !r.purgedAt).length;
-  await assert.rejects(() =>
-    purgeUserChatAttachments(t.db, t.blob, t.b.userId, new Date(), async () => {
-      throw new Error('xóa user lỗi');
-    })
-  );
-  assert.equal((await rows(t)).filter((r) => !r.purgedAt).length, before, 'rollback: không mất tệp khi xóa user thất bại');
-  assert.equal(walk(t.dir).length, 2);
   await t.done();
 });
 

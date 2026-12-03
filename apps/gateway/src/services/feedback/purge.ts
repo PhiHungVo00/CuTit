@@ -87,7 +87,7 @@ export async function stageUserBlobDeletions(tx: Tx, userId: string): Promise<st
 
 /**
  * Xóa tệp góp ý của người dùng. `deleteUser` (tùy chọn) chạy TRONG cùng transaction, SAU khi đã ghi khóa vào hàng xóa
- * (vd. `(tx) => hardDeleteUserTx(tx, userId, now)`): lấy khóa TRƯỚC khi xóa user, xóa tệp SAU commit.
+ * (vd. xóa dòng user; đường xóa tài khoản thật là `eraseAccount`): lấy khóa TRƯỚC khi xóa user, xóa tệp SAU commit.
  * Trả kết quả của deleteUser (true nếu không truyền).
  */
 export async function purgeUserFeedbackBlobs(db: Db, blob: BlobStore, userId: string, deleteUser?: (tx: Tx) => Promise<boolean>): Promise<boolean> {
