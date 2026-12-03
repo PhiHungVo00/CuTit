@@ -52,6 +52,10 @@ public class CallForegroundService extends Service {
     private AudioRouteManager routes;
     private AudioDeviceCallback deviceCallback;
 
+    static boolean isRunning() {
+        return instance != null;
+    }
+
     /** Đổi loa trong/ngoài của cuộc gọi đang chạy; null nếu không có cuộc gọi */
     static String setSpeaker(boolean on) {
         CallForegroundService s = instance;
