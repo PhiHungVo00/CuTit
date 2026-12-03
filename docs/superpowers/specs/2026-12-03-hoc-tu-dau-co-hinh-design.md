@@ -112,10 +112,10 @@ Khi dựng hàng đợi bài, trước bài tập đầu tiên trỏ tới một
 
 ### 5.5 Tranh
 
-- **Nguồn (người dùng chốt: kết hợp)**: phần lớn lấy từ **Fluent Emoji (MIT)**. Khoảng 30–50 thứ riêng của Việt Nam mà bộ này không có (nón lá, áo dài, bánh chưng…) thì **tạo bằng AI lúc soạn bài**. Việc tạo đi qua một năng lực trừu tượng ở Gateway (ví dụ `image.generate`, nhà cung cấp chọn bằng biến môi trường), chạy từ script công cụ và **không gọi lúc học**. Tranh AI mang `reviewed: false` đến khi người duyệt. **Chưa kiểm** khóa Gemini miễn phí có tạo được ảnh không; nếu không được thì chuyển hẳn sang chỉ dùng bộ hình mở và đổi từ ví dụ nào không có hình.
+- **Nguồn (người dùng chốt: kết hợp)**: phần lớn lấy từ **Fluent Emoji (MIT)**. Khoảng 30–50 thứ riêng của Việt Nam mà bộ này không có (nón lá, áo dài, bánh chưng…) thì **tạo bằng AI lúc soạn bài**. Việc tạo đi qua một năng lực trừu tượng ở Gateway (ví dụ `image.generate`, nhà cung cấp chọn bằng biến môi trường), chạy từ script công cụ và **không gọi lúc học**. Tranh AI mang `reviewed: false` đến khi người duyệt.
 - **Định dạng**: ưu tiên bản **phẳng (flat) SVG** của Fluent (nhẹ, sắc nét); tranh AI xuất **WebP nhỏ** (khoảng 256 px). Không dùng bản 3D PNG gốc (nặng).
 - **Phân phối**: giống gói âm thanh D9: manifest theo unit (ví dụ `<gateway>/media/packs/u0a.json` → mã tranh ↔ tệp băm nội dung), tải theo unit và lưu offline (xem mục Proxy ở phần 4). **Không nằm trong bundle.**
-- **Thử trước rồi mới làm** (*quyết định của tôi*): bước đầu của phần tranh trong kế hoạch là thử xem khóa Gemini miễn phí có tạo được ảnh không. Không được thì bỏ hẳn phần tranh AI và năng lực `image.generate`; phần Fluent Emoji vẫn làm như thường.
+- **Nhà cung cấp tạo ảnh: để mở** (người dùng chốt 03/12). Có thể là Gemini, GPT hay bên khác; người dùng quyết sau. Vì vậy `image.generate` phải trung lập với nhà cung cấp (Nguyên tắc 4): adapter chọn bằng biến môi trường, khóa nằm ở server. Kế hoạch tách phần tranh AI thành **đợt riêng, làm sau cùng**, chỉ bắt đầu khi người dùng đã chọn nhà cung cấp. Phần Fluent Emoji và mọi phần khác không chờ đợt này: tiếng nào cần tranh AI mà chưa có thì hiện thẻ không tranh (đúng quy tắc "tranh là tùy chọn").
 - **Tranh là tùy chọn**: thực thể không có `image`, hoặc chưa tải được gói tranh, thì thẻ dạy vẫn hiện đủ chữ, tiếng đọc và nghĩa tiếng Anh; bài `pickImage` của thực thể đó bị bỏ qua hoặc thay bằng `listenPick`, không làm hỏng bài.
 - Tranh có `alt` song ngữ (nghĩa tiếng Anh hoặc tiếng Việt theo giao diện) cho trình đọc màn hình. **Không dùng tên tiếng Việt làm `alt`** ở bài `pickImage`, vì sẽ lộ đáp án.
 - 49 từ cũ: chỉ gắn tranh cho từ cụ thể (con vật, đồ vật, người). Từ trừu tượng ("xin lỗi", "tôi") không cần tranh.
@@ -145,6 +145,8 @@ Khi dựng hàng đợi bài, trước bài tập đầu tiên trỏ tới một
 - e2e: đi một bài Unit 0 từ đầu đến cuối; a11y (axe) cho thẻ dạy và bài ghép tiếng; `size-limit` không tăng gói đầu vì tranh.
 
 ## 6. Để lại cho người viết kế hoạch và người làm
+
+**Người làm dự kiến là Codex** (người dùng nói 03/12). Vì vậy kế hoạch phải tự đủ: mỗi bước ghi rõ tệp, lệnh kiểm (`pnpm build`, `pnpm test`, `pnpm lint:boundaries`, size-limit) và tiêu chí xong; không dựa vào ngữ cảnh của phiên trò chuyện này.
 
 - Thứ tự bài chi tiết và danh sách khoảng 150 vần, tiếng ví dụ cho từng vần (soạn nháp, người bản ngữ duyệt).
 - Tên trường cụ thể và vị trí tệp dữ liệu mới trong `packages/content/src/data/course/`.
