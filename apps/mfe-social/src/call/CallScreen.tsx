@@ -15,8 +15,14 @@ import { acquireMedia, defaultMedia, holdCallAudio, type MediaDeps } from './use
 
 /** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
 export interface CallNative {
-  startCallService(o: { title: string; peerName: string }): Promise<unknown> | void;
+  startCallService(o: { title: string; peerName: string; video: boolean; hangupLabel: string }): Promise<unknown> | void;
   stopCallService(): Promise<unknown> | void;
+  /** Xin quyền native (micro/camera/bluetooth/thông báo) ngay trước khi lấy micro; từ chối không chặn */
+  requestCallPermissions?(o: { video: boolean }): Promise<unknown>;
+  setSpeaker?(on: boolean): Promise<unknown> | void;
+  /** Nút "Kết thúc" trên thông báo dịch vụ nền */
+  onHangup?(cb: () => void): () => void;
+  onAudioRouteChanged?(cb: (route: string) => void): () => void;
 }
 type CallEndReasonValue = 'hangup' | 'no_answer' | 'declined' | 'busy' | 'timeout' | 'error';
 const noNative: CallNative = { startCallService: () => undefined, stopCallService: () => undefined };
@@ -86,6 +92,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   const [camOn, setCamOn] = useState(true);
   const [listenOnly, setListenOnly] = useState(false);
   const [local, setLocal] = useState<MediaStream | null>(null);
+  const [speaker, setSpeakerOn] = useState(wantVideo);
 
   const r = useRef({
     transport: null as CallTransport | null,
@@ -94,6 +101,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     offs: [] as (() => void)[],
     nativeOn: false,
     releaseAudio: null as (() => void) | null,
+    releaseHold: null as (() => void) | null,
     done: false,
     joinedServer: false,
     relay: 0,
@@ -132,6 +140,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       if (s.nativeOn) void Promise.resolve(native.stopCallService()).catch(() => undefined);
       s.nativeOn = false;
       if (getActiveCall() === s.callId) setActiveCall(null);
+      s.releaseHold?.();
+      s.releaseHold = null;
       s.releaseAudio?.();
       s.releaseAudio = null;
     },
@@ -182,6 +192,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       stream = (media.emptyStream ?? defaultMedia.emptyStream!)();
       setListenOnly(true);
     } else {
+      await native.requestCallPermissions?.({ video: wantVideo }).catch(() => undefined);
+      if (stale()) return;
       const got = await acquireMedia(media, wantVideo);
       if (stale()) {
         if (got.kind === 'ok') got.stream.getTracks().forEach((x) => x.stop());
@@ -273,7 +285,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       setActiveCall(id);
       applyParticipants(early.state.get(id) ?? (parts.length ? parts : [{ userId: selfId, displayName: t('call.you'), state: 'joined' }]));
       s.nativeOn = true;
-      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '' })).catch(() => undefined);
+      s.releaseHold = client.realtime.holdBackground?.() ?? null;
+      const offHang = native.onHangup?.(() => hangupRef.current());
+      const offRoute = native.onAudioRouteChanged?.((route) => setSpeakerOn(route === 'speaker'));
+      s.offs.push(...[offHang, offRoute].filter((off): off is () => void => !!off));
+      const video = wantVideo && !!stream.getVideoTracks().length;
+      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '', video, hangupLabel: t('call.hangup') })).catch(() => undefined);
       setPhase('active');
     } catch (e) {
       if (s.done) return;
@@ -291,6 +308,13 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   const hangup = () => {
     teardown(true);
     navigate(backTo);
+  };
+  const hangupRef = useRef(hangup);
+  hangupRef.current = hangup;
+  const toggleSpeaker = () => {
+    const next = !speaker;
+    setSpeakerOn(next);
+    void Promise.resolve(native.setSpeaker?.(next)).catch(() => undefined);
   };
   const toggleMute = () => {
     const next = !muted;
@@ -372,7 +396,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         {relayOff && <Notice>{t('call.relayOff')}</Notice>}
       </div>
       <ParticipantGrid tiles={tiles} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} />
     </div>
   );
 }

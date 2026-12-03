@@ -16,6 +16,10 @@
     "./apk-updater": {
       "types": "./dist/apkUpdater.d.ts",
       "default": "./dist/apkUpdater.js"
+    },
+    "./call": {
+      "types": "./dist/call.d.ts",
+      "default": "./dist/call.js"
     }
   },
   "scripts": {

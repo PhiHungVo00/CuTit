@@ -316,3 +316,23 @@ test('connect() lại sau signed_out: trạng thái 4401/backoff được đặt
   await flush();
   assert.equal(s.calls.refresh, before + 1, 'lần này vẫn thử làm mới');
 });
+
+test('giữ nền trong cuộc gọi: ẩn app không đóng socket, báo foreground=false; nhả khi đang ẩn thì đóng', async () => {
+  const s = setup();
+  await s.goOnline();
+  const sock = s.last();
+  const release = s.rt.holdBackground();
+  s.visibility.set(false);
+  await flush();
+  assert.equal(s.rt.state, 'online');
+  assert.deepEqual(sock.sent.at(-1), { t: 'visibility', foreground: false });
+  s.visibility.set(true);
+  await flush();
+  assert.equal(s.last(), sock);
+  assert.deepEqual(sock.sent.at(-1), { t: 'visibility', foreground: true });
+  s.visibility.set(false);
+  release();
+  release();
+  await flush();
+  assert.equal(s.rt.state, 'idle');
+});
