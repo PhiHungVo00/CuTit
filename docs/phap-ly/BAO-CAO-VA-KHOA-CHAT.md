@@ -22,8 +22,8 @@ Mỗi lần mở chi tiết, xin URL tệp, xử lý, khóa, gỡ khóa đều g
 ## 3. Bằng chứng và thời hạn giữ
 - Snapshot giữ chữ nên **người gửi thu hồi tin sau khi bị báo cáo không xóa được bằng chứng**; tệp trong snapshot được ghim (`pinned_by_report`) nên job dọn không xóa.
 - Ghim bằng chứng **khóa hàng `conversations`** (FOR UPDATE) để không đua với giải tán nhóm.
-- **Nhóm đã giải tán** (mọi người đã rời) được dọn **ngay khi báo cáo đóng** (nếu không còn báo cáo mở khác): xóa tin/thành viên/tệp (khóa tệp xếp vào `blob_deletions`). Snapshot chữ của báo cáo còn.
-- Đóng báo cáo ⇒ **bỏ ghim** các tệp không còn nằm trong báo cáo mở/đang xem nào khác (tệp thành tệp chat thường, bị xóa theo tài khoản/nhóm như mọi tệp). Snapshot chữ của báo cáo đóng > 30 ngày bị xóa — **Task 18** (chưa làm ở PR này).
+- Đóng báo cáo **chưa** xóa gì: toàn bộ bằng chứng (đoạn chụp, ghi chú của người báo, tệp ghim) được giữ thêm **30 ngày sau khi đóng**; báo cáo còn mở/đang xem thì giữ đến khi đóng.
+- Quá 30 ngày, job dọn hằng ngày xóa đoạn chụp và ghi chú, **bỏ ghim** các tệp không còn báo cáo nào khác giữ (tệp thành tệp chat thường; không còn tin nào gắn thì bị xóa khỏi kho) và dọn **nhóm đã giải tán** (tin/thành viên/tệp). Dòng báo cáo, lý do và kết quả xử lý vẫn còn. Bảng hạn lưu: `docs/van-hanh/DON-DEP-CHAT.md`.
 
 ## 4. Hậu quả của từng cách xử lý
 | Cách xử lý | Tác động |

@@ -1,8 +1,9 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   AdminChatReportDetailSchema,
   CHAT_LIMITS,
+  CHAT_RETENTION,
   ChatErrorCode,
   ChatReportQueueResponseSchema,
   QUEUE_PAGE,
@@ -24,7 +25,6 @@ const { chatReports, chatMessages, chatAttachments, conversations, conversationM
  * Bằng chứng độc lập với thu hồi: snapshot giữ chữ; tệp được ghim (`pinned_by_report`) nên job dọn không xóa.
  * Ghim bằng chứng KHÓA hàng `conversations` (FOR UPDATE) — cùng khóa mà giải tán nhóm/thu hồi theo nhóm giữ — nên không đua với việc xóa nhóm.
  */
-export const REPORT_RETENTION_NOTE = 'tệp giữ đến khi đóng báo cáo (nhóm đã giải tán thì dọn ngay khi đóng); Task 18 dọn báo cáo đóng > 30 ngày';
 const DAY = 86_400_000;
 const BEFORE = 15;
 const AFTER = CHAT_LIMITS.snapshotMax - BEFORE - 1;
@@ -292,7 +292,7 @@ export interface ResolveInput {
 
 /**
  * Xử lý báo cáo trong MỘT transaction cùng nhật ký quản trị (lỗi => không có dòng nào). `restrict` ghi khóa + dòng nhật ký `chat.restrict`.
- * Đóng báo cáo xong thì dọn nhóm đã giải tán (không còn ai, không còn báo cáo mở khác) — kể cả tệp ghim.
+ * Đóng báo cáo KHÔNG đụng bằng chứng: giữ thêm `CHAT_RETENTION.evidenceDays` ngày, job dọn gọi `expireReportEvidence`.
  * Trả `restrictedUserId` để NƠI GỌI áp hiệu lực ngay (đóng WS, bỏ cache) SAU commit.
  */
 export async function resolveReport(db: Db, actor: AdminActor, id: string, input: ResolveInput, now = new Date()): Promise<{ restrictedUserId: string | null }> {
@@ -336,36 +336,61 @@ export async function resolveReport(db: Db, actor: AdminActor, id: string, input
         meta: { reportId: id, until: input.until ? input.until.toISOString() : null }
       });
     }
-    if (r.conversationId) {
-      await releaseEvidence(tx, r.conversationId, r.snapshot as StoredItem[], id);
-      await sweepDissolvedGroup(tx, r.conversationId, id);
-    }
   });
   return { restrictedUserId };
 }
 
+// ───────────────────────────── hết hạn lưu bằng chứng (Task 18) ─────────────────────────────
+
+/** Báo cáo còn quyền giữ bằng chứng: đang mở/đang xem, hoặc mới đóng chưa quá hạn */
+const holding = (cutoff: Date) => or(inArray(chatReports.status, ['open', 'reviewing']), gt(chatReports.resolvedAt, cutoff));
+
 /**
- * Đóng báo cáo ⇒ bỏ ghim các tệp của snapshot mà KHÔNG còn nằm trong báo cáo mở/đang xem nào khác (spec 6.6: chỉ giữ khi báo cáo còn mở).
- * Khóa hàng conversations trước (cùng khóa lúc ghim). Tệp thành tệp chat bình thường (xóa theo tài khoản/nhóm như mọi tệp).
+ * Báo cáo đã đóng quá `evidenceDays`: xóa snapshot + ghi chú, bỏ ghim tệp không còn báo cáo nào khác giữ, dọn nhóm đã giải tán.
+ * Tệp bỏ ghim mà không còn tin nào gắn (tài khoản đã xóa) sẽ được `purgeUnattachedAttachments` xóa khỏi kho.
+ * Mỗi báo cáo một giao dịch, khóa hàng conversations trước (cùng khóa lúc ghim). Idempotent: snapshot rỗng = đã dọn.
+ * (Dòng báo cáo, lý do và kết quả xử lý vẫn giữ.)
  */
-async function releaseEvidence(tx: Tx, cid: string, snapshot: readonly StoredItem[], exceptReportId: string): Promise<void> {
+export async function expireReportEvidence(db: Db, now: Date): Promise<number> {
+  const cutoff = new Date(now.getTime() - CHAT_RETENTION.evidenceDays * DAY);
+  const left = or(sql`jsonb_array_length(${chatReports.snapshot}) > 0`, isNotNull(chatReports.note));
+  const due = and(inArray(chatReports.status, ['actioned', 'dismissed']), lte(chatReports.resolvedAt, cutoff), left);
+  const rows = await db.select({ id: chatReports.id, cid: chatReports.conversationId }).from(chatReports).where(due).limit(500);
+  let done = 0;
+  for (const { id, cid } of rows) {
+    done += await db.transaction(async (tx) => {
+      if (cid) await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, cid)).for('update');
+      const [r] = await tx.select({ snapshot: chatReports.snapshot }).from(chatReports).where(and(eq(chatReports.id, id), due)).for('update');
+      if (!r) return 0;
+      await tx.update(chatReports).set({ snapshot: [], note: null }).where(eq(chatReports.id, id));
+      if (cid) {
+        await releaseEvidence(tx, cid, r.snapshot as StoredItem[], id, cutoff);
+        await sweepDissolvedGroup(tx, cid, id, cutoff);
+      }
+      return 1;
+    });
+  }
+  return done;
+}
+
+/** Bỏ ghim các tệp của snapshot mà KHÔNG báo cáo nào khác còn quyền giữ */
+async function releaseEvidence(tx: Tx, cid: string, snapshot: readonly StoredItem[], exceptReportId: string, cutoff: Date): Promise<void> {
   const ids = snapshot.flatMap((s) => (s.attachment ? [s.attachment.id] : []));
   if (!ids.length) return;
-  await tx.select({ id: conversations.id }).from(conversations).where(eq(conversations.id, cid)).for('update');
   const others = await tx
     .select({ snapshot: chatReports.snapshot })
     .from(chatReports)
-    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), inArray(chatReports.status, ['open', 'reviewing'])));
+    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), holding(cutoff)));
   const keep = new Set(others.flatMap((o) => (o.snapshot as StoredItem[]).flatMap((s) => (s.attachment ? [s.attachment.id] : []))));
   const free = ids.filter((i) => !keep.has(i));
   if (free.length) await tx.update(chatAttachments).set({ pinnedByReport: false }).where(inArray(chatAttachments.id, free));
 }
 
 /**
- * Nhóm đã giải tán (không còn thành viên nào đang ở) mà còn hàng vì tệp ghim: khi KHÔNG còn báo cáo mở/đang xem nào khác trên nhóm đó
+ * Nhóm đã giải tán (không còn thành viên nào đang ở) mà còn hàng vì tệp ghim: khi KHÔNG báo cáo nào khác còn quyền giữ
  * thì xóa hẳn (tin, thành viên, tệp — khóa tệp xếp vào `blob_deletions` để xóa khỏi kho sau commit). Khóa hàng conversations trước.
  */
-export async function sweepDissolvedGroup(tx: Tx, cid: string, exceptReportId: string): Promise<boolean> {
+async function sweepDissolvedGroup(tx: Tx, cid: string, exceptReportId: string, cutoff: Date): Promise<boolean> {
   const [conv] = await tx.select().from(conversations).where(eq(conversations.id, cid)).for('update');
   if (!conv || conv.kind !== 'group') return false;
   const [active] = await tx
@@ -376,7 +401,7 @@ export async function sweepDissolvedGroup(tx: Tx, cid: string, exceptReportId: s
   const [others] = await tx
     .select({ n: count() })
     .from(chatReports)
-    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), inArray(chatReports.status, ['open', 'reviewing'])));
+    .where(and(eq(chatReports.conversationId, cid), ne(chatReports.id, exceptReportId), holding(cutoff)));
   if (Number(others?.n ?? 0) > 0) return false;
   const files = await tx.select({ key: chatAttachments.blobKey }).from(chatAttachments).where(and(eq(chatAttachments.conversationId, cid), isNull(chatAttachments.purgedAt)));
   if (files.length) await tx.insert(blobDeletions).values(files.map((f) => ({ blobKey: f.key, reason: 'chat_group_deleted' }))).onConflictDoNothing();
