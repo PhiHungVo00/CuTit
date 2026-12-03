@@ -7,7 +7,7 @@ const TOKEN = 'T'.repeat(30);
 
 function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: boolean; stored?: 'granted' | 'denied' | 'prompt' | 'unsupported' } = {}) {
   let tokenCb: ((t: string) => void) | undefined;
-  let openCb: ((o: { type: string; cid?: string; callId?: string }) => void) | undefined;
+  let openCb: ((o: { type: string; cid?: string; callId?: string; callKind?: string }) => void) | undefined;
   let token: string | undefined;
   const push = {
     registerPush: vi.fn(async () => opts.perm ?? 'granted'),
@@ -30,7 +30,7 @@ function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: 
   return {
     sync, push, rest, navigate,
     fireToken: (t: string) => ((token = t), tokenCb?.(t)),
-    fireOpen: (o: { type: string; cid?: string; callId?: string }) => openCb?.(o),
+    fireOpen: (o: { type: string; cid?: string; callId?: string; callKind?: string }) => openCb?.(o),
     hasTokenCb: () => Boolean(tokenCb)
   };
 }
@@ -122,6 +122,12 @@ describe('createPushSync', () => {
     expect(s.navigate).toHaveBeenCalledWith(`/tin-nhan/${CID}`);
     s.fireOpen({ type: 'call', callId: CALL });
     expect(s.navigate).toHaveBeenLastCalledWith(`/goi/${CALL}`);
+    s.fireOpen({ type: 'call', callId: CALL, callKind: 'video' });
+    expect(s.navigate).toHaveBeenLastCalledWith(`/goi/${CALL}?video=1`);
+    s.fireOpen({ type: 'call', callId: CALL, callKind: 'voice' });
+    expect(s.navigate).toHaveBeenLastCalledWith(`/goi/${CALL}`);
+    // đang ở đúng màn gọi video thì không hiện biểu ngữ
+    expect(bannerTarget({ type: 'call', callId: CALL, callKind: 'video' }, `/goi/${CALL}`)).toBeNull();
     s.navigate.mockClear();
     s.fireOpen({ type: 'msg' });
     expect(s.navigate).not.toHaveBeenCalled();

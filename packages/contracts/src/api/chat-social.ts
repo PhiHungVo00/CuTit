@@ -328,7 +328,9 @@ export const PushPayloadSchema = z.object({
   type: z.enum(['msg', 'call', 'friend', 'feedback']),
   cid: Uuid.optional(),
   callId: Uuid.optional(),
-  from: z.string().max(100).optional()
+  callKind: z.enum(['voice', 'video']).optional(),
+  // KHÔNG đặt tên khóa là `from`, `message_type`, `google*`, `gcm*`: FCM giữ riêng và từ chối cả gói
+  fromName: z.string().max(100).optional()
 });
 
 // ---------- Khung WebSocket ----------

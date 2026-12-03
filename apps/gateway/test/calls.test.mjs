@@ -35,6 +35,7 @@ test('Mời 1-1: trả join mesh hợp lệ; người đang nối nhận call.in
   assert.equal(p.msg.priority, 'high');
   assert.equal(p.msg.data.type, 'call');
   assert.equal(p.msg.data.callId, body.callId);
+  assert.equal(p.msg.data.callKind, 'video', 'chạm thông báo mở đúng loại cuộc gọi');
   const { ps } = await rowsOf(t, body.callId);
   assert.equal(ps.length, 2);
   assert.ok(ps.find((x) => x.userId === a.userId).joinedAt, 'người gọi vào cuộc ngay');
