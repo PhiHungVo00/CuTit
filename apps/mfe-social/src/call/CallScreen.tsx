@@ -39,6 +39,12 @@ function waitOnline(rt: SocialClient['realtime']): Promise<void> {
     off = rt.onState((s) => s === 'online' && done());
   });
 }
+/** Phiên tài khoản do Host cấp: đổi người dùng hay phiên bị kết thúc giữa cuộc gọi thì màn gọi phải tắt hết */
+export interface CallSession {
+  onUserChange(cb: (e: { userId: string | null; reason: string }) => void): () => void;
+  /** Chạy TRƯỚC khi đăng xuất / xóa tài khoản (còn phiên để rời cuộc gọi ở máy chủ) */
+  onBeforeEnd(cb: () => Promise<void>): () => void;
+}
 type CallEndReasonValue = 'hangup' | 'no_answer' | 'declined' | 'busy' | 'timeout' | 'error';
 const noNative: CallNative = { startCallService: () => undefined, stopCallService: () => undefined };
 
@@ -76,6 +82,7 @@ export interface CallScreenProps {
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
   video?: boolean;
   native?: CallNative;
+  session?: CallSession;
   media?: MediaDeps;
   createTransport?: TransportFactory;
   backTo?: string;
@@ -93,7 +100,7 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
@@ -121,6 +128,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     releaseHold: null as (() => void) | null,
     done: false,
     joinedServer: false,
+    sessionGone: false,
     relay: 0,
     reported: 0,
     n: 0,
@@ -166,6 +174,33 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   );
 
   useEffect(() => () => teardown(true), [teardown]);
+
+  useEffect(() => {
+    if (!session) return;
+    const end = () => {
+      const s = r.current;
+      s.sessionGone = true;
+      s.reported = s.relay; // không gửi gì thêm bằng phiên mới (có thể tự tạo tài khoản khách)
+      teardown(false);
+      setEndMsg(cMsg('call.endedSession'));
+      setPhase('ended');
+    };
+    const offChange = session.onUserChange((e) => {
+      if (e.userId !== selfId || e.reason === 'pending-deletion') end();
+    });
+    const offBefore = session.onBeforeEnd(async () => {
+      const s = r.current;
+      const id = !s.done && s.joinedServer ? s.callId : null;
+      if (id) client.realtime.send({ t: 'call.leave', callId: id });
+      const left = id ? client.rest.leaveCall(id).catch(() => undefined) : undefined;
+      end();
+      await left;
+    });
+    return () => {
+      offChange();
+      offBefore();
+    };
+  }, [session, selfId, teardown, client]);
 
   const applyParticipants = useCallback(
     (list: CallParticipant[]) => {
@@ -262,7 +297,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       const abandon = () => {
         offFrames();
         transport?.leave();
-        if (id) {
+        if (id && !s.sessionGone) {
           client.realtime.send({ t: 'call.leave', callId: id });
           void client.rest.leaveCall(id).catch(() => undefined);
         }
