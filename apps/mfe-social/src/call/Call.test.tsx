@@ -501,3 +501,27 @@ describe('mở thẳng màn gọi (deep link, app mở nguội)', () => {
     expect(connect).toHaveBeenCalled();
   });
 });
+
+describe('chờ WebSocket trước khi vào cuộc gọi', () => {
+  it('chưa online thì chưa join (offer/ICE gửi lúc này sẽ mất); online rồi mới join', async () => {
+    const joinCall = vi.fn(async () => ({ join: meshInfo, participants: [P(ids.u1, 'Minh'), P(ids.u2, 'Lan')] }));
+    const s = setup({ rest: { joinCall } });
+    (s.client.realtime as unknown as { state: string }).state = 'connecting';
+    const fns = new Set<(x: 'online') => void>();
+    s.client.realtime.onState = ((fn: (x: 'online') => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
+    await begin();
+    await waitFor(() => expect(fns.size).toBe(1));
+    expect(joinCall).not.toHaveBeenCalled();
+    act(() => fns.forEach((fn) => fn('online')));
+    await activeUi();
+    expect(joinCall).toHaveBeenCalledTimes(1);
+    expect(fns.size).toBe(0);
+  });
+
+  it('thông báo dịch vụ nền ghi tên người đang gọi cùng', async () => {
+    const s = setup();
+    await begin();
+    await activeUi();
+    expect(s.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ peerName: 'Lan' }));
+  });
+});
