@@ -462,3 +462,31 @@ describe('CallScreen với cầu nối native', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('báo hiệu đến sớm', () => {
+  it('call.signal đến TRƯỚC khi transport kịp nghe (đang xin ICE) không bị mất, giữ đúng thứ tự', async () => {
+    const got: unknown[] = [];
+    const sig = (n: number, callId = CALL) => ({ t: 'call.signal' as const, callId, from: ids.u2, data: { n } });
+    let push: ((f: ReturnType<typeof sig>) => void) | undefined;
+    const factory: TransportFactory = vi.fn(async (_info: unknown, deps: Parameters<TransportFactory>[1]) => {
+      deps.onSignal((_from: string, data: Record<string, unknown>) => got.push(data.n));
+      return new FakeTransport();
+    });
+    const s = setup({
+      rest: {
+        getIceServers: async () => {
+          push!(sig(1));
+          push!(sig(9, '88888888-8888-4888-8888-888888888888'));
+          push!(sig(2));
+          return { iceServers: [], relayAvailable: true, ttlSec: 60 };
+        }
+      },
+      props: { createTransport: factory }
+    });
+    push = (f) => s.push(f);
+    await begin();
+    await activeUi();
+    act(() => s.push(sig(3)));
+    expect(got).toEqual([1, 2, 3]);
+  });
+});

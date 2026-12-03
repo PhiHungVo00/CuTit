@@ -47,6 +47,8 @@ const END_KEYS: Record<CallEndReasonValue, Parameters<typeof cMsg>[0]> = {
   error: 'call.endedError'
 };
 const STATS_EVERY_S = 30;
+/** Trần số gói báo hiệu giữ tạm khi transport chưa kịp nghe */
+const EARLY_SIGNALS_MAX = 100;
 
 export interface CallScreenProps {
   client: SocialClient;
@@ -218,11 +220,18 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       let parts: CallParticipant[] = [];
       // Nghe khung NGAY (trước mọi yêu cầu chờ): call.state/call.end đến sớm được giữ lại rồi áp dụng khi transport sẵn sàng
       let ready = false;
-      const early = { state: new Map<string, CallParticipant[]>(), end: new Map<string, CallEndReasonValue>() };
+      const early = {
+        state: new Map<string, CallParticipant[]>(),
+        end: new Map<string, CallEndReasonValue>(),
+        // Người trong cuộc gửi offer ngay khi thấy ta vào, có thể trước khi transport được tạo (đang xin ICE): mất gói là hai bên chờ nhau mãi
+        signals: [] as { callId: string; from: string; data: Record<string, unknown> }[] | null
+      };
       const offFrames = client.realtime.on((f) => {
         if (f.t === 'call.state') {
           if (ready && f.callId === s.callId) applyParticipants(f.participants);
           else early.state.set(f.callId, f.participants);
+        } else if (f.t === 'call.signal') {
+          if (early.signals && early.signals.length < EARLY_SIGNALS_MAX) early.signals.push(f);
         } else if (f.t === 'call.end') {
           if (ready && f.callId === s.callId) finishRemote(f.reason);
           else early.end.set(f.callId, f.reason);
@@ -265,7 +274,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       transport = await createTransport(info, {
         selfId,
         send: (to, data) => void client.realtime.send({ t: 'call.signal', callId: id, to, data }),
-        onSignal: (fn) => client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data))
+        onSignal: (fn) => {
+          const buffered = early.signals ?? [];
+          early.signals = null;
+          for (const x of buffered) if (x.callId === id) fn(x.from, x.data);
+          return client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data));
+        }
       });
       if (stale()) return abandon();
       s.transport = transport;
