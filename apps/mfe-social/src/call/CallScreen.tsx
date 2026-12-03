@@ -238,6 +238,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         }
       });
       s.offs.push(offFrames);
+      // Mở thẳng màn gọi (deep link, app mở nguội) thì chưa màn nào nối WebSocket; connect() gọi lặp vô hại
+      client.realtime.connect();
       let transport: CallTransport | null = null;
       /** Lượt khởi tạo đã bị hủy (rời màn): dọn phần đã tạo và rời cuộc gọi ở máy chủ, không bỏ sót */
       const abandon = () => {
