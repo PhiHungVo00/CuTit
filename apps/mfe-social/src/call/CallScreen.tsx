@@ -24,6 +24,21 @@ export interface CallNative {
   onHangup?(cb: () => void): () => void;
   onAudioRouteChanged?(cb: (route: string) => void): () => void;
 }
+/** Chờ WebSocket online trước khi vào cuộc gọi: offer/ICE gửi lúc chưa online bị mất. Quá hạn thì vẫn đi tiếp. */
+const ONLINE_WAIT_MS = 8000;
+function waitOnline(rt: SocialClient['realtime']): Promise<void> {
+  if (rt.state === 'online') return Promise.resolve();
+  return new Promise((resolve) => {
+    let off: (() => void) | undefined;
+    const done = () => {
+      clearTimeout(timer);
+      off?.();
+      resolve();
+    };
+    const timer = setTimeout(done, ONLINE_WAIT_MS);
+    off = rt.onState((s) => s === 'online' && done());
+  });
+}
 type CallEndReasonValue = 'hangup' | 'no_answer' | 'declined' | 'busy' | 'timeout' | 'error';
 const noNative: CallNative = { startCallService: () => undefined, stopCallService: () => undefined };
 
@@ -240,6 +255,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       s.offs.push(offFrames);
       // Mở thẳng màn gọi (deep link, app mở nguội) thì chưa màn nào nối WebSocket; connect() gọi lặp vô hại
       client.realtime.connect();
+      await waitOnline(client.realtime);
+      if (stale()) return offFrames();
       let transport: CallTransport | null = null;
       /** Lượt khởi tạo đã bị hủy (rời màn): dọn phần đã tạo và rời cuộc gọi ở máy chủ, không bỏ sót */
       const abandon = () => {
@@ -306,7 +323,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       const offRoute = native.onAudioRouteChanged?.((route) => setSpeakerOn(route === 'speaker'));
       s.offs.push(...[offHang, offRoute].filter((off): off is () => void => !!off));
       const video = wantVideo && !!stream.getVideoTracks().length;
-      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '', video, hangupLabel: t('call.hangup') })).catch(() => undefined);
+      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName || parts.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', '), video, hangupLabel: t('call.hangup') })).catch(() => undefined);
       setPhase('active');
     } catch (e) {
       if (s.done) return;
