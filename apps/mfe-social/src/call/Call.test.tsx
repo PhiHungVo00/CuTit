@@ -382,3 +382,83 @@ describe('IncomingCall', () => {
 });
 
 void waitFor;
+
+// ---- Cầu nối native (Task 16): quyền, nút Kết thúc trên thông báo, loa, giữ báo hiệu khi ra nền ----
+describe('CallScreen với cầu nối native', () => {
+  function nativeFake() {
+    let hang: (() => void) | undefined;
+    let route: ((r: string) => void) | undefined;
+    const offHang = vi.fn();
+    const order: string[] = [];
+    const native = {
+      startCallService: vi.fn(),
+      stopCallService: vi.fn(),
+      requestCallPermissions: vi.fn(async () => void order.push('perm')),
+      setSpeaker: vi.fn(),
+      onHangup: vi.fn((cb: () => void) => ((hang = cb), offHang)),
+      onAudioRouteChanged: vi.fn((cb: (r: string) => void) => ((route = cb), () => undefined))
+    };
+    return { native, order, offHang, hang: () => hang?.(), route: (r: string) => route?.(r) };
+  }
+
+  it('xin quyền native SAU khi bấm và TRƯỚC khi lấy micro; thông báo có nút Kết thúc và loại cuộc gọi', async () => {
+    const n = nativeFake();
+    const local = mkStream();
+    const getUserMedia = vi.fn(async () => (n.order.push('media'), local.stream));
+    setup({ props: { native: n.native }, media: { getUserMedia } });
+    expect(n.native.requestCallPermissions).not.toHaveBeenCalled();
+    await begin();
+    await activeUi();
+    expect(n.order).toEqual(['perm', 'media']);
+    expect(n.native.requestCallPermissions).toHaveBeenCalledWith({ video: false });
+    expect(n.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ video: false, hangupLabel: 'Kết thúc cuộc gọi' }));
+  });
+
+  it('bấm Kết thúc trên thông báo: dọn như gác máy và rời màn', async () => {
+    const n = nativeFake();
+    const s = setup({ props: { native: n.native } });
+    await begin();
+    await activeUi();
+    act(() => n.hang());
+    await screen.findByText('danh sách chat');
+    expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(n.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(n.offHang).toHaveBeenCalled();
+  });
+
+  it('đổi loa trong/ngoài; hệ thống đổi tuyến thì nút cập nhật theo', async () => {
+    const n = nativeFake();
+    setup({ props: { native: n.native } });
+    await begin();
+    await activeUi();
+    const btn = () => screen.getByRole('button', { name: 'Loa ngoài' });
+    expect(btn().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(btn());
+    expect(n.native.setSpeaker).toHaveBeenCalledWith(true);
+    act(() => n.route('speaker'));
+    expect(btn().getAttribute('aria-pressed')).toBe('true');
+    act(() => n.route('bluetooth'));
+    expect(btn().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('web (không có setSpeaker): không có nút loa', async () => {
+    setup();
+    await begin();
+    await activeUi();
+    expect(screen.queryByRole('button', { name: 'Loa ngoài' })).toBeNull();
+  });
+
+  it('giữ báo hiệu khi ra nền suốt cuộc gọi, nhả khi kết thúc', async () => {
+    const release = vi.fn();
+    const hold = vi.fn(() => release);
+    const s = setup();
+    s.client.realtime.holdBackground = hold;
+    await begin();
+    await activeUi();
+    expect(hold).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await screen.findByText('danh sách chat');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});
