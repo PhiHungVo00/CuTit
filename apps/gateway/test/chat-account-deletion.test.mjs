@@ -247,3 +247,22 @@ test(`đua: xóa chủ nhóm trong lúc họ đang gửi tin và quản trị th
     }
   }
 });
+
+test('sau khi đối phương bị xóa: gửi tin/gọi vào cuộc 1-1 bị từ chối 4xx (không 500), đọc và đánh dấu đã đọc vẫn được', async () => {
+  const { t, x, y } = await world();
+  try {
+    const dm = await t.dm(x, y);
+    await t.say(x, dm, 'tin');
+    assert.equal((await deleteNow(t, x)).statusCode, 200);
+    const send = await t.api(y, 'POST', `/v1/chat/conversations/${dm}/messages`, { clientMsgId: randomUUID(), kind: 'text', body: 'còn ai không' });
+    assert.ok(send.statusCode >= 400 && send.statusCode < 500, `${send.statusCode} ${send.body}`);
+    const call = await t.api(y, 'POST', '/v1/calls', { conversationId: dm, kind: 'voice' });
+    assert.ok(call.statusCode >= 400 && call.statusCode < 500, `${call.statusCode} ${call.body}`);
+    const one = await t.api(y, 'GET', `/v1/chat/conversations/${dm}`);
+    assert.ok(one.statusCode < 500 && one.statusCode !== 401, `${one.statusCode} ${one.body}`);
+    const read = await t.api(y, 'POST', `/v1/chat/conversations/${dm}/read`, { seq: 1 });
+    assert.ok(read.statusCode < 300, `${read.statusCode} ${read.body}`);
+  } finally {
+    await t.close();
+  }
+});
