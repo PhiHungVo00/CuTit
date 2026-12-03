@@ -131,3 +131,20 @@ test('lời mời chờ quá 30 ngày bị hủy; token đẩy quá 60 ngày b�
     await t.close();
   }
 });
+
+test('tệp mồ côi vẫn bị dọn khi đã có hơn 500 tệp đang gắn tin (một lô)', async () => {
+  const t = await setup();
+  try {
+    const a = await t.user('An');
+    const b = await t.user('Binh');
+    const cid = await t.dm(a, b);
+    const ago = (days) => new Date(Date.now() - days * DAY);
+    const file = (name, createdAt) => ({ conversationId: cid, uploaderId: a.userId, blobKey: `chat/${cid}/${name}.png`, media: 'image', contentType: 'image/png', bytes: 1, createdAt });
+    const attached = await t.db.insert(schema.chatAttachments).values(Array.from({ length: 501 }, (_, i) => file(`g${i}`, ago(2)))).returning({ id: schema.chatAttachments.id });
+    await t.db.insert(schema.chatMessages).values(attached.map((f, i) => ({ conversationId: cid, seq: i + 1, senderId: a.userId, kind: 'image', attachmentId: f.id })));
+    await t.db.insert(schema.chatAttachments).values(file('mo-coi', ago(1)));
+    assert.equal((await runChatCleanup(t.db, t.blob, new Date())).unattached, 1);
+  } finally {
+    await t.close();
+  }
+});

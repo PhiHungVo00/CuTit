@@ -109,10 +109,11 @@ export const meRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipe
       mode = body.mode;
     }
     if (mode === 'grace') {
-      await leaveCalls(userId);
       const deleteAt = await scheduleDeletion(d, userId, now);
       pipeline.forgetUser(userId);
       if (!deleteAt) return reply.status(401).send({ error: 'account_deleted' });
+      // SAU khi đánh dấu: thiết bị khác không mở thêm cuộc gọi chen vào được nữa
+      await leaveCalls(userId);
       server.realtime.closeUser(userId, WsCloseCode.forbidden); // đóng mọi WebSocket NGAY
       audit.record('account.deletion_scheduled', { outcome: 'success', userId, ctx: AuditLog.context(req) });
       req.log.info('account deletion scheduled');
