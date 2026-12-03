@@ -49,6 +49,7 @@ public class CallForegroundService extends Service {
     private static volatile CallForegroundService instance;
 
     private AndroidAudioPort port;
+    private int lastStartId;
     private AudioRouteManager routes;
     private AudioDeviceCallback deviceCallback;
 
@@ -79,6 +80,7 @@ public class CallForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        lastStartId = startId;
         String action = intent == null ? null : intent.getAction();
         if (ACTION_START.equals(action)) {
             begin(intent);
@@ -186,7 +188,8 @@ public class CallForegroundService extends Service {
     private void finish() {
         release();
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
-        stopSelf();
+        // kèm startId: lệnh bật mới đang chờ thì dịch vụ không bị dừng trước khi nó kịp startForeground
+        stopSelf(lastStartId);
     }
 
     /** Vuốt app khỏi danh sách gần đây: WebView mất, cuộc gọi hết */
