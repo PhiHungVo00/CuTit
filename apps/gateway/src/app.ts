@@ -22,6 +22,8 @@ import { practiceRoutes } from './routes/practice.js';
 import { contentRoutes } from './routes/content.js';
 import { authLogoutRoutes, authRoutes } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
+import { announceErased } from './services/chat/accountPurge.js';
+import { startChatCleanupJob } from './jobs/chatCleanup.js';
 import { meRoutes } from './routes/me.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
@@ -257,7 +259,10 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const purgeAccounts = () =>
     db
       .get()
-      .then((d) => purgeExpiredAccounts(d, (opts.clock ?? (() => new Date()))(), (err) => app.log.error({ err }, 'account purge failed for one user'), blob))
+      .then((d) => purgeExpiredAccounts(d, (opts.clock ?? (() => new Date()))(), (err) => app.log.error({ err }, 'account purge failed for one user'), blob, (userId, groups) => {
+        hub.closeUser(userId); // mặc định 4403
+        announceErased(deps.bus, userId, groups);
+      }))
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
   let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
@@ -277,6 +282,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     if (callTimer) clearInterval(callTimer);
     await adminAlerts?.flush();
     stopFeedbackPurge();
+    stopChatCleanup();
     await pushNotifier?.stop();
     hub.dispose(); // đóng mọi WebSocket (1001) trước khi đóng DB
     await audit.flush();
@@ -333,6 +339,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     log: app.log
   });
   app.decorate('calls', calls);
+  // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
+  const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
   // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()` với đồng hồ giả)
   const callTimer =

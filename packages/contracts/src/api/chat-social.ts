@@ -12,6 +12,14 @@ import { CallClientFrameSchemas, CallServerFrameSchemas } from './calls.js';
  */
 
 // ---------- Hằng số (không rải số ma thuật) ----------
+/** Thời hạn lưu (Task 18, spec 5.9). Job dọn hằng ngày của Gateway áp dụng; trang quyền riêng tư phải nói đúng các số này. */
+export const CHAT_RETENTION = {
+  /** bằng chứng báo cáo (snapshot, ghi chú, tệp ghim) giữ thêm bấy nhiêu ngày sau khi báo cáo đóng */
+  evidenceDays: 30,
+  /** lời mời kết bạn còn chờ quá hạn thì bị hủy */
+  friendRequestPendingDays: 30
+} as const;
+
 export const CHAT_LIMITS = {
   bodyMax: 4000,
   perConvPer10s: 20,

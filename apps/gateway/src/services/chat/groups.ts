@@ -188,7 +188,7 @@ async function defaultMuteLargeGroup(tx: Tx, cid: string, oldCount: number, newC
  * (nhóm "tàn" không ai thấy, tin + tệp giữ nguyên; việc dọn khi báo cáo đóng là của Task 17/18). Không có tệp ghim → xóa hẳn (cascade) và
  * đưa khóa tệp vào `blob_deletions` TRONG CÙNG giao dịch để job dọn xóa khỏi kho (không mồ côi). Trả `true` nếu xóa hẳn.
  */
-async function dissolveConversation(tx: Tx, cid: string, now: Date): Promise<boolean> {
+export async function dissolveConversation(tx: Tx, cid: string, now: Date): Promise<boolean> {
   const files = await tx
     .select({ key: chatAttachments.blobKey, pinned: chatAttachments.pinnedByReport })
     .from(chatAttachments)
