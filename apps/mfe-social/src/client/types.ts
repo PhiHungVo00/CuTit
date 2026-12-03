@@ -106,6 +106,8 @@ export interface SocialRealtime {
   on(fn: (f: WsServerFrame) => void): () => void;
   /** Gửi khung lên máy chủ (false = chưa gửi được vì mất kết nối) */
   send(frame: WsClientFrame): boolean;
+  /** Giữ kết nối khi app ra nền (suốt cuộc gọi); trả hàm nhả */
+  holdBackground?(): () => void;
   onState(fn: (s: ConnState) => void): () => void;
 }
 

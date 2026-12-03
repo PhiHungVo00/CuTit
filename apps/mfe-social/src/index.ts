@@ -7,5 +7,5 @@ export { InviteScreen } from './friends/Invite';
 export { CHAT_UNREAD_EVENT } from './state/useSocial';
 export type { SocialClient, SocialRest, SocialRealtime, ConnState } from './client/types';
 export { CallScreen } from './call/CallScreen';
-export type { CallNative } from './call/CallScreen';
+export type { CallNative, CallSession } from './call/CallScreen';
 export { IncomingCall } from './call/IncomingCall';

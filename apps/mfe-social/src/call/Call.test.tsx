@@ -382,3 +382,211 @@ describe('IncomingCall', () => {
 });
 
 void waitFor;
+
+// ---- Cầu nối native (Task 16): quyền, nút Kết thúc trên thông báo, loa, giữ báo hiệu khi ra nền ----
+describe('CallScreen với cầu nối native', () => {
+  function nativeFake() {
+    let hang: (() => void) | undefined;
+    let route: ((r: string) => void) | undefined;
+    const offHang = vi.fn();
+    const order: string[] = [];
+    const native = {
+      startCallService: vi.fn(),
+      stopCallService: vi.fn(),
+      requestCallPermissions: vi.fn(async () => void order.push('perm')),
+      setSpeaker: vi.fn(),
+      onHangup: vi.fn((cb: () => void) => ((hang = cb), offHang)),
+      onAudioRouteChanged: vi.fn((cb: (r: string) => void) => ((route = cb), () => undefined))
+    };
+    return { native, order, offHang, hang: () => hang?.(), route: (r: string) => route?.(r) };
+  }
+
+  it('xin quyền native SAU khi bấm và TRƯỚC khi lấy micro; thông báo có nút Kết thúc và loại cuộc gọi', async () => {
+    const n = nativeFake();
+    const local = mkStream();
+    const getUserMedia = vi.fn(async () => (n.order.push('media'), local.stream));
+    setup({ props: { native: n.native }, media: { getUserMedia } });
+    expect(n.native.requestCallPermissions).not.toHaveBeenCalled();
+    await begin();
+    await activeUi();
+    expect(n.order).toEqual(['perm', 'media']);
+    expect(n.native.requestCallPermissions).toHaveBeenCalledWith({ video: false });
+    expect(n.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ video: false, hangupLabel: 'Kết thúc cuộc gọi' }));
+  });
+
+  it('bấm Kết thúc trên thông báo: dọn như gác máy và rời màn', async () => {
+    const n = nativeFake();
+    const s = setup({ props: { native: n.native } });
+    await begin();
+    await activeUi();
+    act(() => n.hang());
+    await screen.findByText('danh sách chat');
+    expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(n.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(n.offHang).toHaveBeenCalled();
+  });
+
+  it('đổi loa trong/ngoài; hệ thống đổi tuyến thì nút cập nhật theo', async () => {
+    const n = nativeFake();
+    setup({ props: { native: n.native } });
+    await begin();
+    await activeUi();
+    const btn = () => screen.getByRole('button', { name: 'Loa ngoài' });
+    expect(btn().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(btn());
+    expect(n.native.setSpeaker).toHaveBeenCalledWith(true);
+    act(() => n.route('speaker'));
+    expect(btn().getAttribute('aria-pressed')).toBe('true');
+    act(() => n.route('bluetooth'));
+    expect(btn().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('web (không có setSpeaker): không có nút loa', async () => {
+    setup();
+    await begin();
+    await activeUi();
+    expect(screen.queryByRole('button', { name: 'Loa ngoài' })).toBeNull();
+  });
+
+  it('giữ báo hiệu khi ra nền suốt cuộc gọi, nhả khi kết thúc', async () => {
+    const release = vi.fn();
+    const hold = vi.fn(() => release);
+    const s = setup();
+    s.client.realtime.holdBackground = hold;
+    await begin();
+    await activeUi();
+    expect(hold).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await screen.findByText('danh sách chat');
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('báo hiệu đến sớm', () => {
+  it('call.signal đến TRƯỚC khi transport kịp nghe (đang xin ICE) không bị mất, giữ đúng thứ tự', async () => {
+    const got: unknown[] = [];
+    const sig = (n: number, callId = CALL) => ({ t: 'call.signal' as const, callId, from: ids.u2, data: { n } });
+    let push: ((f: ReturnType<typeof sig>) => void) | undefined;
+    const factory: TransportFactory = vi.fn(async (_info: unknown, deps: Parameters<TransportFactory>[1]) => {
+      deps.onSignal((_from: string, data: Record<string, unknown>) => got.push(data.n));
+      return new FakeTransport();
+    });
+    const s = setup({
+      rest: {
+        getIceServers: async () => {
+          push!(sig(1));
+          push!(sig(9, '88888888-8888-4888-8888-888888888888'));
+          push!(sig(2));
+          return { iceServers: [], relayAvailable: true, ttlSec: 60 };
+        }
+      },
+      props: { createTransport: factory }
+    });
+    push = (f) => s.push(f);
+    await begin();
+    await activeUi();
+    act(() => s.push(sig(3)));
+    expect(got).toEqual([1, 2, 3]);
+  });
+});
+
+describe('mở thẳng màn gọi (deep link, app mở nguội)', () => {
+  it('tự nối WebSocket trước khi vào cuộc gọi (không dựa vào màn chat đã nối)', async () => {
+    const s = setup();
+    const connect = vi.fn();
+    s.client.realtime.connect = connect;
+    await begin();
+    await activeUi();
+    expect(connect).toHaveBeenCalled();
+  });
+});
+
+describe('chờ WebSocket trước khi vào cuộc gọi', () => {
+  it('chưa online thì chưa join (offer/ICE gửi lúc này sẽ mất); online rồi mới join', async () => {
+    const joinCall = vi.fn(async () => ({ join: meshInfo, participants: [P(ids.u1, 'Minh'), P(ids.u2, 'Lan')] }));
+    const s = setup({ rest: { joinCall } });
+    (s.client.realtime as unknown as { state: string }).state = 'connecting';
+    const fns = new Set<(x: 'online') => void>();
+    s.client.realtime.onState = ((fn: (x: 'online') => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
+    await begin();
+    await waitFor(() => expect(fns.size).toBe(1));
+    expect(joinCall).not.toHaveBeenCalled();
+    act(() => fns.forEach((fn) => fn('online')));
+    await activeUi();
+    expect(joinCall).toHaveBeenCalledTimes(1);
+    expect(fns.size).toBe(0);
+  });
+
+  it('thông báo dịch vụ nền ghi tên người đang gọi cùng', async () => {
+    const s = setup();
+    await begin();
+    await activeUi();
+    expect(s.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ peerName: 'Lan' }));
+  });
+});
+
+describe('phiên đổi / bị kết thúc giữa cuộc gọi', () => {
+  function sessionFake() {
+    let change: ((e: { userId: string | null; reason: string }) => void) | undefined;
+    let before: (() => Promise<void>) | undefined;
+    const offChange = vi.fn();
+    const offBefore = vi.fn();
+    return {
+      offChange,
+      offBefore,
+      session: {
+        onUserChange: (cb: typeof change) => ((change = cb), offChange),
+        onBeforeEnd: (cb: typeof before) => ((before = cb), offBefore)
+      },
+      change: (userId: string | null, reason: string) => act(() => change?.({ userId, reason })),
+      beforeEnd: () => act(async () => void (await before?.()))
+    };
+  }
+  async function active() {
+    const f = sessionFake();
+    const leaveCall = vi.fn(async () => undefined);
+    const s = setup({ rest: { leaveCall }, props: { session: f.session } });
+    await begin();
+    await activeUi();
+    return { f, s, leaveCall };
+  }
+
+  it.each([
+    [null, 'remote-deleted'],
+    [null, 'merged-elsewhere'],
+    [null, 'signed-out'],
+    ['77777777-7777-4777-8777-777777777777', 'signed-in'],
+    [ids.u1, 'pending-deletion']
+  ])('userId=%s (%s): tắt micro, rời transport, tắt dịch vụ nền, KHÔNG gọi máy chủ bằng phiên mới', async (userId, reason) => {
+    const { f, s, leaveCall } = await active();
+    f.change(userId, reason);
+    await screen.findByText(cMsg('call.endedSession'));
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(s.transport.leaves).toBe(1);
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(leaveCall).not.toHaveBeenCalled();
+    expect(getActiveCall()).toBeNull();
+  });
+
+  it('cùng người dùng (vd. vừa khôi phục phiên): cuộc gọi vẫn chạy', async () => {
+    const { f, s } = await active();
+    f.change(ids.u1, 'recovered');
+    expect(s.transport.leaves).toBe(0);
+  });
+
+  it('đăng xuất ngay trên máy này: rời cuộc gọi TRƯỚC khi mất phiên (máy chủ không giữ ta trong cuộc gọi)', async () => {
+    const { f, s, leaveCall } = await active();
+    await f.beforeEnd();
+    expect(leaveCall).toHaveBeenCalledTimes(1);
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+  });
+
+  it('rời màn thì gỡ nghe phiên', async () => {
+    const { f, s } = await active();
+    s.unmount();
+    expect(f.offChange).toHaveBeenCalled();
+    expect(f.offBefore).toHaveBeenCalled();
+  });
+});

@@ -3,6 +3,31 @@
  * Mức đặt = kích thước đo ngày 2026-11-15 + ~10-15% dư. Vượt ngân sách => kiểm tra thất bại (chặn hồi quy).
  * Muốn nâng ngân sách: ghi lý do trong commit và nhật ký docs/NHAT_KY_CHUYEN_DOI_MOBILE.md.
  */
+const fs = require('node:fs');
+const path = require('node:path');
+
+/** Mọi chunk phải tải để chạy `entry-*.js` (đi theo import TĨNH trong bản build); chưa build thì trả mẫu của entry. */
+function staticClosure(entry) {
+  const dir = path.join(__dirname, 'dist/assets');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+  const seen = new Set();
+  const visit = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    // `from"./x.js"` và `import"./x.js"`; import() động có dấu ngoặc nên không khớp
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) visit(m[1]);
+  };
+  files.filter((f) => f.startsWith(`${entry}-`) && f.endsWith('.js')).forEach(visit);
+  return [...seen];
+}
+
+/** Phần tải thêm khi mở màn `entry` lần đầu: bỏ những gì gói đầu đã tải */
+function openCost(entry) {
+  const initial = new Set([...staticClosure('app'), ...staticClosure('react')]);
+  const extra = staticClosure(entry).filter((f) => !initial.has(f));
+  return extra.length ? extra.map((f) => `dist/assets/${f}`) : [`dist/assets/${entry}-*.js`];
+}
+
 module.exports = [
   {
     name: 'Tải ban đầu: JS khung app + React (mọi người dùng đều tải)',
@@ -40,7 +65,7 @@ module.exports = [
   { name: 'M9 Hồ sơ (lazy)', path: 'dist/assets/ProfileRoute-*.js', limit: '5 kB', gzip: true },
   // Dự án 5a Task 3 (2026-11-25): màn Góp ý / Báo lỗi + Góp ý của tôi (mfe-learner + client XHR) và chấm đỏ tab Hồ sơ; cả hai lười, KHÔNG vào gói đầu (đo 4.65 kB và 0.65 kB)
   { name: 'Dự án 5a Góp ý / Báo lỗi + Góp ý của tôi (lazy)', path: 'dist/assets/FeedbackRoute-*.js', limit: '5.3 kB', gzip: true },
-  { name: 'Dự án 5a Chấm đỏ góp ý chưa đọc trên tab Hồ sơ (lazy)', path: 'dist/assets/FeedbackDot-*.js', limit: '0.9 kB', gzip: true },
+  { name: 'Dự án 5a Chấm đỏ góp ý chưa đọc trên tab Hồ sơ (lazy)', path: 'dist/assets/FeedbackDot-*.js', limit: '1.1 kB', gzip: true }, // DA4 Task 16: bật lối vào chat thì chunk này gắn thêm cuộc gọi đến (lazy), đo ~1.06 kB; tắt chat vẫn nhỏ
   { name: 'M12 Cài đặt mục lục + trang con (lazy)', path: 'dist/assets/SettingsRoute-*.js', limit: '6 kB', gzip: true },
   { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6 kB', gzip: true },
   { name: 'M7 Nhập vai (lazy)', path: 'dist/assets/RoleplayRoute-*.js', limit: '6 kB', gzip: true },
@@ -87,7 +112,11 @@ module.exports = [
   { name: 'Dự án 8 Luồng tự tải và cài APK (lazy, chỉ kênh apk)', path: 'dist/assets/apk-*.js', limit: '2.5 kB', gzip: true },
   // Dự án 4 Task 7 (2026-11-26): mfe-social (chat chữ, tìm bạn, mã mời, cổng tuổi, chặn/báo cáo). Một chunk lười, KHÔNG vào gói đầu, không kéo zod. Đo 12.8 kB (plan: trần 40 kB, đã siết theo số đo).
   // Task 9 (2026-12-02): + xem ảnh/tin thoại, nút gửi ảnh, 17 chuỗi vi+en = đo 15.7 kB; trần nâng 13.5 → 16.5 (plan: ≤ 40). Ghi âm (HoldToTalk) và xử lý ảnh (prepareImage) tách chunk lười riêng, chỉ tải khi dùng.
-  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '17 kB', gzip: true }, // Task 15 (2026-12-02): đo 16.94 kB (+ nút gọi thoại/video, 4 chuỗi vi+en, cổng lười tới màn gọi; trước đó ~16.5); nâng 16.5 → 17 (plan: ≤ 40). Mã gọi KHÔNG ở đây
+  { name: 'Dự án 4 Bạn bè: chat chữ + tìm bạn + cổng tuổi (lazy)', path: 'dist/assets/SocialRoute-*.js', limit: '17.5 kB', gzip: true }, // Task 16 (2026-12-03, điều phối duyệt 17.5): nối client thật, đo 17.4 kB ở bản tắt lối vào chat. // Task 15 (2026-12-02): đo 16.94 kB (+ nút gọi thoại/video, 4 chuỗi vi+en, cổng lười tới màn gọi; trước đó ~16.5); nâng 16.5 → 17 (plan: ≤ 40). Mã gọi KHÔNG ở đây
   // Dự án 4 Task 15 (2026-12-02): màn gọi bạn bè (CallScreen + MeshTransport WebRTC + quyền + cuộc gọi đến). Chunk lười RIÊNG do SocialRoute nạp khi vào /goi/*; chunk chat không chứa mã WebRTC (đã kiểm). Đo 8.1 kB; plan: ≤ 35 kB.
   { name: 'Dự án 4 Màn gọi bạn bè + CallTransport mesh (lazy)', path: 'dist/assets/FriendCallRoute-*.js', limit: '35 kB', gzip: true }
+  // DA4 Task 16 (theo rà kien-truc): chi phí THẬT khi mở Tin nhắn lần đầu = SocialRoute + mọi import tĩnh ngoài gói đầu (phiên,
+  // client có kiểu, chunk contracts/zod dùng chung). Ghi chú Task 7 "không kéo zod" đúng với riêng chunk SocialRoute, KHÔNG đúng
+  // với lần mở đầu kể từ khi nối client thật.
+  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '56 kB', gzip: true } // đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
 ];
