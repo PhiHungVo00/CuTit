@@ -13,6 +13,7 @@ import { FcmProvider } from '../dist/services/push/fcmProvider.js';
 import { buildPayload, buildCallPayload } from '../dist/services/push/payload.js';
 import { purgeStalePushTokens, PUSH_TOKENS_PER_USER } from '../dist/services/push/tokens.js';
 import { startPushNotifier } from '../dist/services/push/notify.js';
+import { PushPayloadSchema } from '@vietlearning/contracts/api';
 
 /** Nhà cung cấp giả: ghi lại mọi lần gửi; `behavior` tùy chỉnh kết quả */
 function fakeProvider(behavior) {
@@ -153,7 +154,7 @@ test('gửi: bật show_push_preview ⇒ có chữ; ảnh/giọng nói luôn ch�
   assert.equal(buildPayload({ ...base, kind: 'text', body: 'hi' }, { showPreview: false, locale: 'en' }).body, 'New message from An');
   const long = buildPayload({ ...base, kind: 'text', body: `x\u0000‮${'y'.repeat(500)}` }, { showPreview: true, locale: 'vi' });
   assert.ok(long.body.length < 130 && !/[\u0000‮]/.test(long.body));
-  const c = buildCallPayload({ callId: randomUUID(), fromName: 'An' }, { locale: 'vi' });
+  const c = buildCallPayload({ callId: randomUUID(), kind: 'voice', fromName: 'An' }, { locale: 'vi' });
   assert.equal(c.priority, 'high');
   assert.equal(c.ttlSec, 30);
   assert.equal(c.channel, 'calls');
@@ -546,4 +547,23 @@ test('lỗi vĩnh viễn của nhà cung cấp (PushError không tạm thời) �
   } finally {
     await t.close();
   }
+});
+
+// ---------- khóa FCM giữ riêng ----------
+// https://firebase.google.com/docs/reference/fcm/rest/v1/projects.messages : "from", "message_type", tiền tố "google"/"gcm"
+const fcmReserved = (k) => k === 'from' || k === 'message_type' || k === 'collapse_key' || /^(google|gcm)/i.test(k);
+
+test('data đẩy: không khóa nào trùng khóa FCM giữ riêng (contract + gói thật), mọi giá trị là chuỗi', () => {
+  assert.deepEqual(Object.keys(PushPayloadSchema.shape).filter(fcmReserved), []);
+  const ids = { cid: randomUUID(), callId: randomUUID() };
+  for (const m of [
+    buildPayload({ cid: ids.cid, kind: 'text', body: 'hi', fromName: 'An' }, { showPreview: true, locale: 'vi' }),
+    buildCallPayload({ ...ids, kind: 'video', fromName: 'An' }, { locale: 'vi' })
+  ]) {
+    assert.deepEqual(Object.keys(m.data).filter(fcmReserved), []);
+    assert.ok(Object.values(m.data).every((v) => typeof v === 'string'));
+    assert.equal(m.data.fromName, 'An');
+  }
+  assert.equal(buildCallPayload({ ...ids, kind: 'video', fromName: 'An' }, { locale: 'vi' }).data.callKind, 'video');
+  assert.equal(buildCallPayload({ ...ids, kind: 'voice', fromName: 'An' }, { locale: 'vi' }).data.callKind, 'voice');
 });

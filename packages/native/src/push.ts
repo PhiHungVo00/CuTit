@@ -17,6 +17,7 @@ export interface PushOpen {
   type: PushType;
   cid?: string;
   callId?: string;
+  callKind?: 'voice' | 'video';
 }
 export interface PushReceived extends PushOpen {
   title?: string;
@@ -38,7 +39,8 @@ export function parsePushOpen(data: unknown): PushOpen | null {
   const cid = typeof d.cid === 'string' && UUID.test(d.cid) ? d.cid : undefined;
   const callId = typeof d.callId === 'string' && UUID.test(d.callId) ? d.callId : undefined;
   if (type === 'msg') return cid ? { type, cid } : null;
-  if (type === 'call') return callId ? { type, callId } : null;
+  const callKind = d.callKind === 'voice' || d.callKind === 'video' ? d.callKind : undefined;
+  if (type === 'call') return callId ? { type, callId, ...(callKind ? { callKind } : {}) } : null;
   return { type: type as PushType };
 }
 

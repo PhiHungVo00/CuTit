@@ -65,13 +65,13 @@ export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; loca
         : opts.showPreview && msg.body?.trim()
           ? `${from}: ${clean(msg.body, PREVIEW_MAX)}`
           : t.newFrom(from);
-  const data = PushPayloadSchema.parse({ type: 'msg', cid: msg.cid, from });
+  const data = PushPayloadSchema.parse({ type: 'msg', cid: msg.cid, fromName: from });
   return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'normal', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
 }
 
 /** Cuộc gọi đến (Task 13 dùng): ưu tiên cao, sống 30 giây (spec 8.3). */
-export function buildCallPayload(call: { callId: string; cid?: string; fromName: string }, opts: { locale: PushLocale }): PushMessage {
+export function buildCallPayload(call: { callId: string; cid?: string; kind: 'voice' | 'video'; fromName: string }, opts: { locale: PushLocale }): PushMessage {
   const from = clean(call.fromName, NAME_MAX) || '?';
-  const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), from });
+  const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), callKind: call.kind, fromName: from });
   return { title: APP_TITLE, body: T[opts.locale].calling(from), data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}` };
 }
