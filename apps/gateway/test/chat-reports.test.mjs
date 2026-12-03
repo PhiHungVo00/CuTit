@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { and, eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { CHAT_LIMITS } from '@vietlearning/contracts/api';
+import { runChatCleanup } from '../dist/jobs/chatCleanup.js';
 import { setup } from './chat-admin-helpers.mjs';
+
+const expire = (t) => runChatCleanup(t.db, t.blob, new Date(Date.now() + 31 * 86_400_000));
 
 /** Dự án 4 Task 17 — POST /v1/chat/reports: snapshot, ghim bằng chứng, ai được báo cáo, hạn mức, khóa dòng conversations, dọn nhóm đã giải tán. */
 async function world() {
@@ -230,7 +233,7 @@ test('ghim bằng chứng KHÓA hàng conversations: giải tán nhóm chạy c�
   }
 });
 
-test('đóng báo cáo: nhóm đã giải tán (không còn ai) được dọn kể cả tệp ghim; snapshot chữ còn', async () => {
+test('đóng báo cáo: nhóm đã giải tán (không còn ai) được dọn kể cả tệp ghim, sau hạn giữ 30 ngày', async () => {
   const t = await setup();
   try {
     const owner = await t.user('Chu');
@@ -245,12 +248,14 @@ test('đóng báo cáo: nhóm đã giải tán (không còn ai) được dọn k
     assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 1);
     const res = await t.adminPost(`/admin/v1/chat/reports/${r.json().id}/resolve`, { action: 'dismiss' });
     assert.equal(res.statusCode, 200, res.body);
-    assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 0, 'nhóm đã giải tán phải được dọn khi đóng báo cáo');
-    assert.ok((await t.rows(schema.blobDeletions)).some((d) => d.blobKey === img.key), 'tệp phải được xếp hàng xóa khỏi kho');
+    assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 1, 'đóng báo cáo: còn giữ 30 ngày');
+    await expire(t);
+    assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 0, 'hết hạn giữ: nhóm đã giải tán được dọn');
+    assert.equal(await t.blob.get(img.key), null, 'tệp đã bị xóa khỏi kho');
     const [after] = await t.rows(schema.chatReports);
     assert.equal(after.status, 'dismissed');
     assert.equal(after.conversationId, null);
-    assert.ok(after.snapshot.length > 0);
+    assert.deepEqual(after.snapshot, []);
   } finally {
     await t.close();
   }
@@ -273,13 +278,14 @@ test('đóng báo cáo khi nhóm CÒN thành viên không xóa gì; còn báo c�
     assert.equal((await t.api(owner, 'DELETE', `/v1/chat/groups/${gid}`)).statusCode, 204);
     assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 1, 'còn báo cáo mở => giữ');
     assert.equal((await t.adminPost(`/admin/v1/chat/reports/${id2}/resolve`, { action: 'dismiss' })).statusCode, 200);
+    await expire(t);
     assert.equal((await t.rows(schema.conversations, eq(schema.conversations.id, gid))).length, 0);
   } finally {
     await t.close();
   }
 });
 
-test('đóng báo cáo bỏ ghim tệp không còn nằm trong báo cáo mở nào khác; còn báo cáo mở khác thì giữ ghim', async () => {
+test('bỏ ghim tệp 30 ngày sau khi đóng báo cáo', async () => {
   const t = await setup();
   try {
     const a = await t.user('An');
@@ -294,7 +300,9 @@ test('đóng báo cáo bỏ ghim tệp không còn nằm trong báo cáo mở n�
     const pinned = async () => (await t.rows(schema.chatAttachments, eq(schema.chatAttachments.id, img.attachmentId)))[0].pinnedByReport;
     assert.equal(await pinned(), true);
     assert.equal((await t.adminPost(`/admin/v1/chat/reports/${id1}/resolve`, { action: 'dismiss' })).statusCode, 200);
-    assert.equal(await pinned(), false, 'báo cáo đã đóng: không còn lý do giữ ghim');
+    assert.equal(await pinned(), true, 'vừa đóng: bằng chứng giữ thêm 30 ngày');
+    await expire(t);
+    assert.equal(await pinned(), false, 'hết hạn giữ: bỏ ghim');
   } finally {
     await t.close();
   }
