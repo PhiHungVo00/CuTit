@@ -56,7 +56,7 @@ Người dùng chọn **A** (03/12).
 - **Flyweight**: đã có (`PitchReferenceFlyweight`). Áp dụng tương tự cho **kho tranh**: một tranh dùng chung cho nhiều thẻ và bài, chỉ tham chiếu bằng mã, tải một lần.
 - **Factory Method / bảng dựng theo loại**: mỗi loại `ExerciseRef` có một hàm dựng thành `ExerciseItem` (mở rộng cách `packages/exercises/src/build.ts` đang làm). Thêm loại mới = thêm một mục, không sửa các nhánh khác.
 - **Decorator** cho việc chèn thẻ dạy vào hàng đợi bài: bọc danh sách bài tập gốc bằng một bước "chèn thẻ dạy ở lần đầu gặp", không sửa dữ liệu cũ. Chỉ dùng nếu khi viết thấy gọn hơn một hàm thuần; nếu không, dùng hàm thuần `withTeachCards(refs, seen)`.
-- **Proxy (cache)**: tải gói tranh dùng lại đúng lớp cache gói âm thanh hiện có (`coursePlayer`), không viết cơ chế mới.
+- **Proxy (cache)**: gói tranh dùng **cùng cách** với gói âm thanh (manifest theo unit + tệp băm nội dung, lưu Cache Storage). Lớp hiện có (`packages/exercises/src/audio/coursePlayer.ts`) gắn chặt với âm thanh (tên cache `becutit-audio-v1`, đuôi `.wav`, tham số miền, dự phòng đọc bằng máy), nên phải tách phần "tải và lưu gói" dùng chung, hoặc viết một lớp tranh nhỏ song song. Người làm chọn cách nào gọn hơn, nhưng không được đổi tên cache âm thanh (sẽ mất âm thanh người dùng đã tải).
 - Builder, Strategy và các mẫu còn lại: không thấy chỗ nào cần.
 
 ## 5. Thiết kế đã chốt
@@ -73,7 +73,9 @@ Spec mô tả đủ toàn bộ; khi lập kế hoạch thì **chia đợt, đợ
 | 0d | Vần đơn giản (vần không có âm đệm: an, am, at, ap, ai, ao…) | Ghép tiếng |
 | 0e | Vần khó (có âm đệm và nguyên âm đôi: oa, oe, uy, uyên, iê, uô, ươ…) | Ghép tiếng |
 
-Thứ tự chính xác từng bài và danh sách khoảng 150 vần do người soạn nội dung lập, người bản ngữ duyệt. Mỗi đợt có một **bài kiểm tra để vượt** như các unit khác (`testOut`).
+Thứ tự chính xác từng bài và danh sách khoảng 150 vần do người soạn nội dung lập, người bản ngữ duyệt.
+
+**Mỗi đợt là một unit riêng** (`u0a` … `u0e`), hiển thị chung dưới nhóm "Nhập môn" trên lộ trình (*quyết định của tôi*). Lý do: bài kiểm tra để vượt (`testedOut`) và đồng bộ (`testout:<unitId>`) hiện chỉ tính theo unit, nên tách unit thì mỗi đợt có bài vượt riêng mà không phải đổi state, đồng bộ hay hợp đồng server. Nếu gộp một unit, vượt một đợt sẽ đánh dấu xong cả 150 vần.
 
 ### 5.2 Một bài trong Unit 0 (ví dụ "âm b")
 
@@ -81,7 +83,7 @@ Thứ tự chính xác từng bài và danh sách khoảng 150 vần do người
 2. **Nghe rồi chọn chữ**: nghe "bò", chọn trong bò / cò / đò.
 3. **Nhìn tranh rồi chọn chữ**: thấy con bò, chọn chữ đúng.
 4. **Ghép tiếng**: kéo âm đầu **b** + vần **o** + dấu huyền thành **bò**.
-5. **Đọc to**: đọc "bò", chấm bằng dạng `tone` hoặc `speak` có sẵn (A1/A2/A3).
+5. **Đọc to**: đọc "bò", chấm bằng dạng `tone` có sẵn (A1/A2; `tone` nhận chữ tự do). Không dùng `speak` vì `speak` chỉ nhận mã câu `s*`/`cs*`.
 
 **Tên chữ cái theo âm ("bờ, cờ, dờ")** như sách lớp 1, không dùng "bê, xê" (quyết định của tôi: người mới cần nối chữ với âm). Có thể ghi tên kiểu "bê, xê" ở thẻ dạy như thông tin phụ.
 
@@ -112,14 +114,15 @@ Khi dựng hàng đợi bài, trước bài tập đầu tiên trỏ tới một
 
 - **Nguồn (người dùng chốt: kết hợp)**: phần lớn lấy từ **Fluent Emoji (MIT)**. Khoảng 30–50 thứ riêng của Việt Nam mà bộ này không có (nón lá, áo dài, bánh chưng…) thì **tạo bằng AI lúc soạn bài**. Việc tạo đi qua một năng lực trừu tượng ở Gateway (ví dụ `image.generate`, nhà cung cấp chọn bằng biến môi trường), chạy từ script công cụ và **không gọi lúc học**. Tranh AI mang `reviewed: false` đến khi người duyệt. **Chưa kiểm** khóa Gemini miễn phí có tạo được ảnh không; nếu không được thì chuyển hẳn sang chỉ dùng bộ hình mở và đổi từ ví dụ nào không có hình.
 - **Định dạng**: ưu tiên bản **phẳng (flat) SVG** của Fluent (nhẹ, sắc nét); tranh AI xuất **WebP nhỏ** (khoảng 256 px). Không dùng bản 3D PNG gốc (nặng).
-- **Phân phối**: giống gói âm thanh D9: manifest theo unit (ví dụ `<gateway>/media/packs/u0.json` → mã tranh ↔ tệp băm nội dung), tải theo unit và lưu offline bằng đúng lớp cache gói âm thanh hiện có. **Không nằm trong bundle.**
+- **Phân phối**: giống gói âm thanh D9: manifest theo unit (ví dụ `<gateway>/media/packs/u0a.json` → mã tranh ↔ tệp băm nội dung), tải theo unit và lưu offline (xem mục Proxy ở phần 4). **Không nằm trong bundle.**
+- **Thử trước rồi mới làm** (*quyết định của tôi*): bước đầu của phần tranh trong kế hoạch là thử xem khóa Gemini miễn phí có tạo được ảnh không. Không được thì bỏ hẳn phần tranh AI và năng lực `image.generate`; phần Fluent Emoji vẫn làm như thường.
 - **Tranh là tùy chọn**: thực thể không có `image`, hoặc chưa tải được gói tranh, thì thẻ dạy vẫn hiện đủ chữ, tiếng đọc và nghĩa tiếng Anh; bài `pickImage` của thực thể đó bị bỏ qua hoặc thay bằng `listenPick`, không làm hỏng bài.
 - Tranh có `alt` song ngữ (nghĩa tiếng Anh hoặc tiếng Việt theo giao diện) cho trình đọc màn hình. **Không dùng tên tiếng Việt làm `alt`** ở bài `pickImage`, vì sẽ lộ đáp án.
 - 49 từ cũ: chỉ gắn tranh cho từ cụ thể (con vật, đồ vật, người). Từ trừu tượng ("xin lỗi", "tôi") không cần tranh.
 
 ### 5.6 Âm thanh
 
-- Dựng sẵn bằng VieNeu-TTS (skill `dung-am-thanh`), gói `u0-<miền>`.
+- Dựng sẵn bằng VieNeu-TTS (skill `dung-am-thanh`). Unit 0 chỉ có **một gói giọng Bắc cho mỗi unit** (`u0a-north` …). Trình phát hiện luôn tải gói theo miền người học chọn, nên phải thêm ngoại lệ: unit Nhập môn luôn dùng `north` (*quyết định của tôi*; không dựng 3 gói giống hệt nhau).
 - **Phần chữ, vần và tiếng của Unit 0 đọc mẫu giọng Bắc** (chữ viết khớp giọng Bắc nhất, sách lớp 1 cũng theo chuẩn này). Ở chỗ miền Nam hoặc miền Trung đọc khác (vd. "an/ang", "v/d", "tr/ch"…), có `regionNote` hiện trên thẻ dạy ("Miền Nam đọc là…"). Từ unit 1 trở đi vẫn theo miền người học chọn như hiện nay.
 - Tên chữ theo âm ("bờ") cần tệp riêng cho mỗi `Letter`.
 - Duyệt theo đợt **bằng người nghe** (5.1), không dựa vào cổng WER tự động cho tiếng đơn.
@@ -127,7 +130,8 @@ Khi dựng hàng đợi bài, trước bài tập đầu tiên trỏ tới một
 ### 5.7 Người mới, người cũ và vượt Unit 0
 
 - **Onboarding (M11)** thêm câu "Bạn mới bắt đầu hoàn toàn?". Trả lời **có** thì bắt đầu ở Unit 0. Trả lời **không** thì làm bài xếp lớp như hiện nay và **Unit 0 coi như đã vượt**.
-- **Người học hiện có** (đã có tiến độ ở bất kỳ bài nào của unit 1–3, hoặc đã vượt unit nào): khi bản mới chạy lần đầu, Unit 0 được đánh dấu đã vượt (dùng `testedOut` có sẵn), nên nút "Học tiếp" không đổi chỗ. Hiện `nextLesson` trong `apps/mfe-path/src/path/pathModel.ts` lấy bài chưa xong đầu tiên theo thứ tự khóa, nên bước này là bắt buộc.
+- **Người học hiện có: tính lúc chạy, không ghi dữ liệu** (*quyết định của tôi*). Quy tắc: nếu người học có tiến độ ở bất kỳ bài nào của unit 1–3, hoặc đã vượt unit nào trong số đó, thì `nextLesson` **bỏ qua các unit Nhập môn** khi chọn bài tiếp theo. Hiện `nextLesson` trong `apps/mfe-path/src/path/pathModel.ts` lấy bài chưa xong đầu tiên theo thứ tự khóa, nên quy tắc này là bắt buộc. **Không** dùng `passTestOut` để đánh dấu, vì hàm này cộng XP và mở huy hiệu `testout` (`packages/state/src/badges.ts`): mọi người cũ sẽ nhận XP và huy hiệu không xứng. Tính lúc chạy cũng tránh lỗi cài mới hoặc khôi phục tài khoản khi tiến độ chưa đồng bộ về kịp. Câu trả lời onboarding "không, tôi đã biết chút ít" được lưu thành một cờ trong hồ sơ, và cờ này cũng làm `nextLesson` bỏ qua Nhập môn.
+- **Người đã qua onboarding nhưng chưa học bài nào** (chưa từng thấy câu hỏi mới): coi như người mới, nên "Học tiếp" dẫn vào Unit 0. Họ vẫn vượt được bằng bài kiểm tra (*quyết định của tôi*: nhóm này chưa học gì nên bắt đầu từ đầu là hợp lý).
 - Unit 0 vẫn mở để ai cũng vào học lại được (lộ trình không khóa bài).
 - Mỗi đợt của Unit 0 có bài kiểm tra để vượt.
 
