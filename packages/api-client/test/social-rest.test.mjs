@@ -175,3 +175,23 @@ test('createGroup / createDm / báo cáo / push-token / cài đặt kiểm thân
   assert.equal(seen.length, 5);
   assert.ok(seen[4].url.endsWith(`/v1/chat/push-tokens/${'t'.repeat(30)}`));
 });
+
+test('acceptInvite: POST /v1/friends/accept với mã', async () => {
+  const { createSocialRest } = await import('../dist/social/index.js');
+  const { configureGateway } = await import('../dist/index.js');
+  const seen = [];
+  const old = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    seen.push([String(url), init.method, init.body]);
+    return new Response(JSON.stringify({ error: 'invite_invalid' }), { status: 404, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    configureGateway({ baseUrl: 'http://gw.test' });
+    await assert.rejects(createSocialRest().acceptInvite('ABCD-EFGH'), (e) => e.status === 404 && e.code === 'invite_invalid');
+  } finally {
+    globalThis.fetch = old;
+  }
+  assert.equal(seen[0][0], 'http://gw.test/v1/friends/accept');
+  assert.equal(seen[0][1], 'POST');
+  assert.deepEqual(JSON.parse(seen[0][2]), { code: 'ABCD-EFGH' });
+});
