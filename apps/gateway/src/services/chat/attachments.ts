@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { and, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lt, sql, notExists } from 'drizzle-orm';
 import { CHAT_LIMITS, ChatErrorCode } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -15,7 +15,7 @@ import type { ChatBlobUrlSigner } from './blobUrl.js';
  * Chống mồ côi: (1) tệp ghi vào kho TRƯỚC, dòng DB ghi SAU; lỗi/đứt/quá cỡ ở bất kỳ bước nào thì xóa tệp (xóa lỗi thì xếp hàng
  * `blob_deletions`); (2) khóa tệp do server sinh `chat/<cid>/<uuid>.<ext>`; (3) tệp chưa gắn quá 1 giờ bị dọn.
  */
-const { chatAttachments, chatMessages, userBlocks, blobDeletions, users } = schema;
+const { chatAttachments, chatMessages, userBlocks, blobDeletions } = schema;
 
 export const STORAGE_WARN_RATIO = 0.8;
 const DAY_MS = 86_400_000;
@@ -292,7 +292,15 @@ export async function purgeUnattachedAttachments(db: Db, blob: BlobStore, now: D
       const cand = await tx
         .select({ id: chatAttachments.id, k: chatAttachments.blobKey })
         .from(chatAttachments)
-        .where(and(isNull(chatAttachments.purgedAt), eq(chatAttachments.pinnedByReport, false), lt(chatAttachments.createdAt, cutoff)))
+        .where(
+          and(
+            isNull(chatAttachments.purgedAt),
+            eq(chatAttachments.pinnedByReport, false),
+            lt(chatAttachments.createdAt, cutoff),
+            // lọc sẵn tệp đang gắn tin, nếu không chúng chiếm hết lô và tệp mồ côi không bao giờ tới lượt
+            notExists(tx.select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.attachmentId, chatAttachments.id)))
+          )
+        )
         .limit(BATCH)
         .for('update', { skipLocked: true });
       if (!cand.length) return { keys: [] as string[], n: 0, more: false };
@@ -310,36 +318,6 @@ export async function purgeUnattachedAttachments(db: Db, blob: BlobStore, now: D
     if (!more) break;
   }
   return total;
-}
-
-/**
- * Xóa tệp chat của MỘT người dùng (xóa tài khoản). Task 18 gọi hàm này trong luồng xóa toàn dự án.
- * Trong MỘT transaction: khóa dòng user, gỡ tệp khỏi các tin của họ (tin => `deleted_kind='account_deleted'`, `attachment_id` NULL — đúng
- * ràng buộc `chat_messages_content_ck`), đặt `purged_at`, ghi `blob_deletions`; rồi `deleteUser(tx)` (nếu có); xóa tệp SAU commit.
- * Tệp bị báo cáo ghim (`pinned_by_report`) được GIỮ (bằng chứng). Trả kết quả của `deleteUser` (true nếu không truyền).
- */
-export async function purgeUserChatAttachments(db: Db, blob: BlobStore, userId: string, now: Date, deleteUser?: (tx: Tx) => Promise<boolean>): Promise<boolean> {
-  const { ok, keys } = await db.transaction(async (tx) => {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
-    const rows = await tx
-      .select({ id: chatAttachments.id, k: chatAttachments.blobKey })
-      .from(chatAttachments)
-      .where(and(eq(chatAttachments.uploaderId, userId), isNull(chatAttachments.purgedAt), eq(chatAttachments.pinnedByReport, false)))
-      .for('update');
-    const ids = rows.map((r) => r.id);
-    if (ids.length) {
-      await tx
-        .update(chatMessages)
-        .set({ attachmentId: null, deletedAt: now, deletedKind: 'account_deleted' })
-        .where(inArray(chatMessages.attachmentId, ids));
-      await tx.update(chatAttachments).set({ purgedAt: now }).where(inArray(chatAttachments.id, ids));
-      await tx.insert(blobDeletions).values(rows.map((r) => ({ blobKey: r.k, reason: 'account_deleted' }))).onConflictDoNothing();
-    }
-    const done = deleteUser ? await deleteUser(tx) : true;
-    return { ok: done, keys: rows.map((r) => r.k) };
-  });
-  await drainBlobDeletions(db, blob, keys);
-  return ok;
 }
 
 /** Job nền: dọn tệp chưa gắn + thử lại hàng xóa + dọn `.tmp/` cũ */

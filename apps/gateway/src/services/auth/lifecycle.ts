@@ -3,6 +3,7 @@ import { and, eq, gt, isNotNull, isNull, lte } from 'drizzle-orm';
 import { ACCOUNT_DELETE_GRACE_DAYS } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { BlobStore } from '../blob/BlobStore.js';
+import { lockUserConversations, purgeUserChatTx, type ErasedGroup } from '../chat/accountPurge.js';
 import { drainBlobDeletions, stageUserBlobDeletions } from '../feedback/purge.js';
 
 /**
@@ -78,12 +79,13 @@ export async function restoreAccount(db: Db, userId: string, now: Date): Promise
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /**
+ * KHÔNG export: mọi đường xóa cứng phải đi qua `eraseAccount` (nơi dọn chat + tệp trước khi xóa dòng user).
  * Xóa cứng MỘT người dùng trong transaction `tx`: chép băm credential vào bia mộ, giữ chỗ tên đăng nhập, rồi xóa user
  * (mọi bảng con cascade). Tên đăng nhập giữ chỗ nằm CÙNG transaction với lệnh xóa => không ai chen vào lấy tên giữa hai bước.
  * - refresh token: bia mộ hết hạn sau 90 ngày (expires_at) vì token đó đằng nào cũng hết hạn.
  * - mã khôi phục: expires_at = null (giữ mãi; mã không tự hết hạn nên bia mộ cũng không được dọn).
  */
-export async function hardDeleteUserTx(tx: Tx, userId: string, now: Date): Promise<boolean> {
+async function hardDeleteUserTx(tx: Tx, userId: string, now: Date): Promise<boolean> {
   const [u] = await tx.select({ code: users.recoveryCodeHash }).from(users).where(eq(users.id, userId)).for('update');
   if (!u) return false;
   const tokens = await tx.select({ hash: refreshTokens.tokenHash }).from(refreshTokens).where(eq(refreshTokens.userId, userId));
@@ -109,11 +111,56 @@ export async function hardDeleteUserTx(tx: Tx, userId: string, now: Date): Promi
   return true;
 }
 
-/** Xóa cứng ngay (mode 'now'). */
-export async function hardDeleteUser(db: Db, userId: string, now: Date): Promise<boolean> {
-  const ok = await db.transaction((tx) => hardDeleteUserTx(tx, userId, now));
+export interface EraseResult {
+  /** false = không còn user (hoặc `onlyIfDue` mà không còn quá hạn) */
+  erased: boolean;
+  groups: ErasedGroup[];
+}
+
+/** Postgres báo vòng chờ/tuần tự hóa: giao dịch đã rollback trọn, làm lại là an toàn */
+const retryable = (err: unknown): boolean => {
+  const e = err as { code?: string; cause?: { code?: string } };
+  return ['40P01', '40001'].includes(e?.cause?.code ?? e?.code ?? '');
+};
+
+/**
+ * ĐƯỜNG DUY NHẤT xóa cứng một tài khoản. Trong MỘT giao dịch: khóa cuộc trò chuyện rồi khóa user; ghi khóa tệp góp ý vào hàng
+ * xóa; xóa nội dung chat + chuyển chủ nhóm (Dự án 4); bia mộ + xóa user. Tệp xóa khỏi kho SAU commit (lỗi => còn
+ * `blob_deletions`, job thử lại). `blob` bỏ trống => chỉ xếp hàng xóa. Idempotent.
+ */
+export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: string, now: Date, opts: { onlyIfDue?: boolean } = {}): Promise<EraseResult> {
+  const run = () =>
+    db.transaction(async (tx) => {
+      const none = { erased: false, keys: [] as string[], groups: [] as ErasedGroup[] };
+      await lockUserConversations(tx, userId);
+      const [u] = await tx.select({ deleteAt: users.deleteAt }).from(users).where(eq(users.id, userId)).for('update');
+      if (!u) return none;
+      // Kiểm lại trong transaction: có thể vừa được khôi phục
+      if (opts.onlyIfDue && (!u.deleteAt || u.deleteAt.getTime() > now.getTime())) return none;
+      // vừa được thêm vào nhóm trước khi ta giữ được dòng user
+      await lockUserConversations(tx, userId);
+      const feedbackKeys = await stageUserBlobDeletions(tx, userId);
+      const chat = await purgeUserChatTx(tx, userId, now);
+      const erased = await hardDeleteUserTx(tx, userId, now);
+      return { erased, keys: [...feedbackKeys, ...chat.keys], groups: chat.groups };
+    });
+  let out: Awaited<ReturnType<typeof run>>;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      out = await run();
+      break;
+    } catch (err) {
+      if (attempt >= 3 || !retryable(err)) throw err;
+    }
+  }
   invalidateChatEligibility(userId);
-  return ok;
+  if (blob) await drainBlobDeletions(db, blob, out.keys);
+  return { erased: out.erased, groups: out.groups };
+}
+
+/** Xóa cứng ngay, không kèm kho tệp (tệp nằm trong hàng `blob_deletions`). */
+export async function hardDeleteUser(db: Db, userId: string, now: Date): Promise<boolean> {
+  return (await eraseAccount(db, undefined, userId, now)).erased;
 }
 
 /** Dọn bia mộ + tên giữ chỗ hết hạn (theo expires_at / until, KHÔNG theo deleted_at; expires_at null = giữ mãi). */
@@ -129,22 +176,22 @@ export async function purgeExpiredTombstones(db: Db, now: Date): Promise<void> {
  * (một tài khoản lỗi không chặn các tài khoản khác), rồi dọn bia mộ/tên giữ chỗ hết hạn. Trả số tài khoản đã xóa.
  * Idempotent: chạy lại hoặc chạy trên nhiều instance cùng lúc đều an toàn (hàng bị khóa `for update`, đã xóa thì bỏ qua).
  */
-export async function purgeExpiredAccounts(db: Db, now: Date, onError?: (err: unknown, userId: string) => void, blob?: BlobStore): Promise<number> {
+export async function purgeExpiredAccounts(
+  db: Db,
+  now: Date,
+  onError?: (err: unknown, userId: string) => void,
+  blob?: BlobStore,
+  onErased?: (userId: string, groups: ErasedGroup[]) => void
+): Promise<number> {
   const due = await db.select({ id: users.id }).from(users).where(and(isNotNull(users.deleteAt), lte(users.deleteAt, now)));
   let n = 0;
   for (const { id } of due) {
     try {
-      const { ok, keys } = await db.transaction(async (tx) => {
-        // Kiểm lại trong transaction: có thể vừa được khôi phục hoặc đã bị xóa bởi instance khác
-        const [u] = await tx.select({ deleteAt: users.deleteAt }).from(users).where(eq(users.id, id)).for('update');
-        if (!u?.deleteAt || u.deleteAt.getTime() > now.getTime()) return { ok: false, keys: [] as string[] };
-        // Dự án 5a: ghi khóa tệp góp ý vào hàng xóa TRƯỚC khi xóa user (cascade làm mất khóa); tệp xóa sau commit
-        const k = blob ? await stageUserBlobDeletions(tx, id) : [];
-        return { ok: await hardDeleteUserTx(tx, id, now), keys: k };
-      });
-      invalidateChatEligibility(id);
-      if (ok) n++;
-      if (ok && blob) await drainBlobDeletions(db, blob, keys);
+      const r = await eraseAccount(db, blob, id, now, { onlyIfDue: true });
+      if (r.erased) {
+        n++;
+        onErased?.(id, r.groups);
+      }
     } catch (err) {
       onError?.(err, id);
     }
