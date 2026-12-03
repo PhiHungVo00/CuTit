@@ -15,6 +15,7 @@ import {
   ConversationSchema,
   FriendRequestCreateSchema,
   FriendRequestListSchema,
+  FriendQuestSchema,
   FriendsResponseSchema,
   GroupCreateSchema,
   GroupLeaveRequestSchema,
@@ -107,6 +108,9 @@ function createSocialRestRaw() {
     acceptFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/accept`, 'POST', undefined, signal),
     declineFriendRequest: (id: string, signal?: AbortSignal) => act(`/v1/friends/requests/${enc(id)}/decline`, 'POST', undefined, signal),
     setQuestActive: (friendshipId: string, questActive: boolean, signal?: AbortSignal) => act(`/v1/friends/${enc(friendshipId)}/quest-active`, 'POST', { questActive }, signal),
+
+    /** Mã mời (luồng bạn bè cũ): kết bạn ngay, dùng được cả với khách */
+    acceptInvite: (code: string, signal?: AbortSignal) => json('/v1/friends/accept', 'POST', FriendQuestSchema, { code }, signal),
 
     // ----- cuộc trò chuyện + tin (Task 4) -----
     listConversations(q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {

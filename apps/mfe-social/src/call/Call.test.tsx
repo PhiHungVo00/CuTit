@@ -490,3 +490,14 @@ describe('báo hiệu đến sớm', () => {
     expect(got).toEqual([1, 2, 3]);
   });
 });
+
+describe('mở thẳng màn gọi (deep link, app mở nguội)', () => {
+  it('tự nối WebSocket trước khi vào cuộc gọi (không dựa vào màn chat đã nối)', async () => {
+    const s = setup();
+    const connect = vi.fn();
+    s.client.realtime.connect = connect;
+    await begin();
+    await activeUi();
+    expect(connect).toHaveBeenCalled();
+  });
+});
