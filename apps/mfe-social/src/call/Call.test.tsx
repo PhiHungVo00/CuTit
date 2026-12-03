@@ -525,3 +525,68 @@ describe('chờ WebSocket trước khi vào cuộc gọi', () => {
     expect(s.native.startCallService).toHaveBeenCalledWith(expect.objectContaining({ peerName: 'Lan' }));
   });
 });
+
+describe('phiên đổi / bị kết thúc giữa cuộc gọi', () => {
+  function sessionFake() {
+    let change: ((e: { userId: string | null; reason: string }) => void) | undefined;
+    let before: (() => Promise<void>) | undefined;
+    const offChange = vi.fn();
+    const offBefore = vi.fn();
+    return {
+      offChange,
+      offBefore,
+      session: {
+        onUserChange: (cb: typeof change) => ((change = cb), offChange),
+        onBeforeEnd: (cb: typeof before) => ((before = cb), offBefore)
+      },
+      change: (userId: string | null, reason: string) => act(() => change?.({ userId, reason })),
+      beforeEnd: () => act(async () => void (await before?.()))
+    };
+  }
+  async function active() {
+    const f = sessionFake();
+    const leaveCall = vi.fn(async () => undefined);
+    const s = setup({ rest: { leaveCall }, props: { session: f.session } });
+    await begin();
+    await activeUi();
+    return { f, s, leaveCall };
+  }
+
+  it.each([
+    [null, 'remote-deleted'],
+    [null, 'merged-elsewhere'],
+    [null, 'signed-out'],
+    ['77777777-7777-4777-8777-777777777777', 'signed-in'],
+    [ids.u1, 'pending-deletion']
+  ])('userId=%s (%s): tắt micro, rời transport, tắt dịch vụ nền, KHÔNG gọi máy chủ bằng phiên mới', async (userId, reason) => {
+    const { f, s, leaveCall } = await active();
+    f.change(userId, reason);
+    await screen.findByText(cMsg('call.endedSession'));
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+    expect(s.transport.leaves).toBe(1);
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(leaveCall).not.toHaveBeenCalled();
+    expect(getActiveCall()).toBeNull();
+  });
+
+  it('cùng người dùng (vd. vừa khôi phục phiên): cuộc gọi vẫn chạy', async () => {
+    const { f, s } = await active();
+    f.change(ids.u1, 'recovered');
+    expect(s.transport.leaves).toBe(0);
+  });
+
+  it('đăng xuất ngay trên máy này: rời cuộc gọi TRƯỚC khi mất phiên (máy chủ không giữ ta trong cuộc gọi)', async () => {
+    const { f, s, leaveCall } = await active();
+    await f.beforeEnd();
+    expect(leaveCall).toHaveBeenCalledTimes(1);
+    expect(s.native.stopCallService).toHaveBeenCalledTimes(1);
+    expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
+  });
+
+  it('rời màn thì gỡ nghe phiên', async () => {
+    const { f, s } = await active();
+    s.unmount();
+    expect(f.offChange).toHaveBeenCalled();
+    expect(f.offBefore).toHaveBeenCalled();
+  });
+});
