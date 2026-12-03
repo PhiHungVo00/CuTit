@@ -9,7 +9,9 @@ export function CallControls({
   camOn,
   onMute,
   onCam,
-  onHangup
+  onHangup,
+  speakerOn,
+  onSpeaker
 }: {
   muted: boolean;
   camAvailable: boolean;
@@ -17,6 +19,9 @@ export function CallControls({
   onMute: () => void;
   onCam: () => void;
   onHangup: () => void;
+  speakerOn?: boolean;
+  /** Chỉ app native đổi được loa */
+  onSpeaker?: () => void;
 }) {
   const t = useCT();
   return (
@@ -27,6 +32,11 @@ export function CallControls({
       {camAvailable && (
         <button type="button" aria-pressed={camOn} aria-label={camOn ? t('call.camOff') : t('call.camOn')} className={round + (camOn ? ' bg-surface' : ' bg-accent text-accent-ink')} onClick={onCam}>
           <span aria-hidden="true">{camOn ? '📷' : '🚫'}</span>
+        </button>
+      )}
+      {onSpeaker && (
+        <button type="button" aria-pressed={speakerOn} aria-label={t('call.speaker')} className={round + (speakerOn ? ' bg-accent text-accent-ink' : ' bg-surface')} onClick={onSpeaker}>
+          <span aria-hidden="true">🔊</span>
         </button>
       )}
       <button type="button" aria-label={t('call.hangup')} className={round + ' bg-danger text-danger-ink'} onClick={onHangup}>
