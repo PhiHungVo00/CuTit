@@ -32,6 +32,12 @@
 
         </activity>
 
+        <!-- Dự án 4: giữ cuộc gọi khi app ra nền (loại thật chọn lúc chạy theo quyền đã cấp) -->
+        <service
+            android:name=".call.CallForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|camera|mediaPlayback" />
+
         <!-- Thông báo FCM không kèm channel_id rơi vào kênh "messages" (khớp NotificationChannels.java) -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
@@ -56,6 +62,13 @@
     <!-- M2 luyện thanh điệu: thu âm qua getUserMedia trong WebView (Capacitor tự xin quyền khi cần) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Cuộc gọi: dịch vụ nền theo loại (Android 14); mediaPlayback cho người chỉ nghe (không cấp micro) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Tai nghe Bluetooth (xin lúc chạy, từ chối vẫn gọi được) -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- M4 camera từ vựng: getUserMedia video trong WebView (Capacitor xin quyền lúc dùng) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Không bắt buộc có camera: máy không có camera vẫn cài được (dùng "Chọn ảnh có sẵn") -->
