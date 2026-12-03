@@ -30,7 +30,7 @@ export function pushOpenPath(o: PushOpen): string | null {
     case 'msg':
       return o.cid ? `/tin-nhan/${encodeURIComponent(o.cid)}` : null;
     case 'call':
-      return o.callId ? `/goi/${encodeURIComponent(o.callId)}` : null;
+      return o.callId ? `/goi/${encodeURIComponent(o.callId)}${o.callKind === 'video' ? '?video=1' : ''}` : null;
     case 'friend':
       return '/ban-be';
     case 'feedback':
@@ -43,7 +43,7 @@ export function pushOpenPath(o: PushOpen): string | null {
 /** Biểu ngữ trong app (thông báo đến lúc nền trước): đích khi bấm; đang xem đúng màn đó ⇒ null (không hiện). */
 export function bannerTarget(o: PushOpen, currentPath: string): string | null {
   const p = pushOpenPath(o);
-  return p && p !== currentPath.replace(/\/+$/, '') ? p : null;
+  return p && p.split('?')[0] !== currentPath.replace(/\/+$/, '') ? p : null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
