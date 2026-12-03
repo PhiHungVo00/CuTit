@@ -15,8 +15,35 @@ import { acquireMedia, defaultMedia, holdCallAudio, type MediaDeps } from './use
 
 /** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
 export interface CallNative {
-  startCallService(o: { title: string; peerName: string }): Promise<unknown> | void;
+  startCallService(o: { title: string; peerName: string; video: boolean; hangupLabel: string }): Promise<unknown> | void;
   stopCallService(): Promise<unknown> | void;
+  /** Xin quyền native (micro/camera/bluetooth/thông báo) ngay trước khi lấy micro; từ chối không chặn */
+  requestCallPermissions?(o: { video: boolean }): Promise<unknown>;
+  setSpeaker?(on: boolean): Promise<unknown> | void;
+  /** Nút "Kết thúc" trên thông báo dịch vụ nền */
+  onHangup?(cb: () => void): () => void;
+  onAudioRouteChanged?(cb: (route: string) => void): () => void;
+}
+/** Chờ WebSocket online trước khi vào cuộc gọi: offer/ICE gửi lúc chưa online bị mất. Quá hạn thì vẫn đi tiếp. */
+const ONLINE_WAIT_MS = 8000;
+function waitOnline(rt: SocialClient['realtime']): Promise<void> {
+  if (rt.state === 'online') return Promise.resolve();
+  return new Promise((resolve) => {
+    let off: (() => void) | undefined;
+    const done = () => {
+      clearTimeout(timer);
+      off?.();
+      resolve();
+    };
+    const timer = setTimeout(done, ONLINE_WAIT_MS);
+    off = rt.onState((s) => s === 'online' && done());
+  });
+}
+/** Phiên tài khoản do Host cấp: đổi người dùng hay phiên bị kết thúc giữa cuộc gọi thì màn gọi phải tắt hết */
+export interface CallSession {
+  onUserChange(cb: (e: { userId: string | null; reason: string }) => void): () => void;
+  /** Chạy TRƯỚC khi đăng xuất / xóa tài khoản (còn phiên để rời cuộc gọi ở máy chủ) */
+  onBeforeEnd(cb: () => Promise<void>): () => void;
 }
 type CallEndReasonValue = 'hangup' | 'no_answer' | 'declined' | 'busy' | 'timeout' | 'error';
 const noNative: CallNative = { startCallService: () => undefined, stopCallService: () => undefined };
@@ -41,6 +68,8 @@ const END_KEYS: Record<CallEndReasonValue, Parameters<typeof cMsg>[0]> = {
   error: 'call.endedError'
 };
 const STATS_EVERY_S = 30;
+/** Trần số gói báo hiệu giữ tạm khi transport chưa kịp nghe */
+const EARLY_SIGNALS_MAX = 100;
 
 export interface CallScreenProps {
   client: SocialClient;
@@ -53,6 +82,7 @@ export interface CallScreenProps {
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
   video?: boolean;
   native?: CallNative;
+  session?: CallSession;
   media?: MediaDeps;
   createTransport?: TransportFactory;
   backTo?: string;
@@ -70,7 +100,7 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
@@ -86,6 +116,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   const [camOn, setCamOn] = useState(true);
   const [listenOnly, setListenOnly] = useState(false);
   const [local, setLocal] = useState<MediaStream | null>(null);
+  const [speaker, setSpeakerOn] = useState(wantVideo);
 
   const r = useRef({
     transport: null as CallTransport | null,
@@ -94,8 +125,10 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
     offs: [] as (() => void)[],
     nativeOn: false,
     releaseAudio: null as (() => void) | null,
+    releaseHold: null as (() => void) | null,
     done: false,
     joinedServer: false,
+    sessionGone: false,
     relay: 0,
     reported: 0,
     n: 0,
@@ -132,6 +165,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       if (s.nativeOn) void Promise.resolve(native.stopCallService()).catch(() => undefined);
       s.nativeOn = false;
       if (getActiveCall() === s.callId) setActiveCall(null);
+      s.releaseHold?.();
+      s.releaseHold = null;
       s.releaseAudio?.();
       s.releaseAudio = null;
     },
@@ -139,6 +174,33 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   );
 
   useEffect(() => () => teardown(true), [teardown]);
+
+  useEffect(() => {
+    if (!session) return;
+    const end = () => {
+      const s = r.current;
+      s.sessionGone = true;
+      s.reported = s.relay; // không gửi gì thêm bằng phiên mới (có thể tự tạo tài khoản khách)
+      teardown(false);
+      setEndMsg(cMsg('call.endedSession'));
+      setPhase('ended');
+    };
+    const offChange = session.onUserChange((e) => {
+      if (e.userId !== selfId || e.reason === 'pending-deletion') end();
+    });
+    const offBefore = session.onBeforeEnd(async () => {
+      const s = r.current;
+      const id = !s.done && s.joinedServer ? s.callId : null;
+      if (id) client.realtime.send({ t: 'call.leave', callId: id });
+      const left = id ? client.rest.leaveCall(id).catch(() => undefined) : undefined;
+      end();
+      await left;
+    });
+    return () => {
+      offChange();
+      offBefore();
+    };
+  }, [session, selfId, teardown, client]);
 
   const applyParticipants = useCallback(
     (list: CallParticipant[]) => {
@@ -182,6 +244,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       stream = (media.emptyStream ?? defaultMedia.emptyStream!)();
       setListenOnly(true);
     } else {
+      await native.requestCallPermissions?.({ video: wantVideo }).catch(() => undefined);
+      if (stale()) return;
       const got = await acquireMedia(media, wantVideo);
       if (stale()) {
         if (got.kind === 'ok') got.stream.getTracks().forEach((x) => x.stop());
@@ -206,23 +270,34 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       let parts: CallParticipant[] = [];
       // Nghe khung NGAY (trước mọi yêu cầu chờ): call.state/call.end đến sớm được giữ lại rồi áp dụng khi transport sẵn sàng
       let ready = false;
-      const early = { state: new Map<string, CallParticipant[]>(), end: new Map<string, CallEndReasonValue>() };
+      const early = {
+        state: new Map<string, CallParticipant[]>(),
+        end: new Map<string, CallEndReasonValue>(),
+        // Người trong cuộc gửi offer ngay khi thấy ta vào, có thể trước khi transport được tạo (đang xin ICE): mất gói là hai bên chờ nhau mãi
+        signals: [] as { callId: string; from: string; data: Record<string, unknown> }[] | null
+      };
       const offFrames = client.realtime.on((f) => {
         if (f.t === 'call.state') {
           if (ready && f.callId === s.callId) applyParticipants(f.participants);
           else early.state.set(f.callId, f.participants);
+        } else if (f.t === 'call.signal') {
+          if (early.signals && early.signals.length < EARLY_SIGNALS_MAX) early.signals.push(f);
         } else if (f.t === 'call.end') {
           if (ready && f.callId === s.callId) finishRemote(f.reason);
           else early.end.set(f.callId, f.reason);
         }
       });
       s.offs.push(offFrames);
+      // Mở thẳng màn gọi (deep link, app mở nguội) thì chưa màn nào nối WebSocket; connect() gọi lặp vô hại
+      client.realtime.connect();
+      await waitOnline(client.realtime);
+      if (stale()) return offFrames();
       let transport: CallTransport | null = null;
       /** Lượt khởi tạo đã bị hủy (rời màn): dọn phần đã tạo và rời cuộc gọi ở máy chủ, không bỏ sót */
       const abandon = () => {
         offFrames();
         transport?.leave();
-        if (id) {
+        if (id && !s.sessionGone) {
           client.realtime.send({ t: 'call.leave', callId: id });
           void client.rest.leaveCall(id).catch(() => undefined);
         }
@@ -253,7 +328,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       transport = await createTransport(info, {
         selfId,
         send: (to, data) => void client.realtime.send({ t: 'call.signal', callId: id, to, data }),
-        onSignal: (fn) => client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data))
+        onSignal: (fn) => {
+          const buffered = early.signals ?? [];
+          early.signals = null;
+          for (const x of buffered) if (x.callId === id) fn(x.from, x.data);
+          return client.realtime.on((f) => f.t === 'call.signal' && f.callId === id && fn(f.from, f.data));
+        }
       });
       if (stale()) return abandon();
       s.transport = transport;
@@ -273,7 +353,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       setActiveCall(id);
       applyParticipants(early.state.get(id) ?? (parts.length ? parts : [{ userId: selfId, displayName: t('call.you'), state: 'joined' }]));
       s.nativeOn = true;
-      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName ?? '' })).catch(() => undefined);
+      s.releaseHold = client.realtime.holdBackground?.() ?? null;
+      const offHang = native.onHangup?.(() => hangupRef.current());
+      const offRoute = native.onAudioRouteChanged?.((route) => setSpeakerOn(route === 'speaker'));
+      s.offs.push(...[offHang, offRoute].filter((off): off is () => void => !!off));
+      const video = wantVideo && !!stream.getVideoTracks().length;
+      void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName || parts.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', '), video, hangupLabel: t('call.hangup') })).catch(() => undefined);
       setPhase('active');
     } catch (e) {
       if (s.done) return;
@@ -291,6 +376,13 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   const hangup = () => {
     teardown(true);
     navigate(backTo);
+  };
+  const hangupRef = useRef(hangup);
+  hangupRef.current = hangup;
+  const toggleSpeaker = () => {
+    const next = !speaker;
+    setSpeakerOn(next);
+    void Promise.resolve(native.setSpeaker?.(next)).catch(() => undefined);
   };
   const toggleMute = () => {
     const next = !muted;
@@ -372,7 +464,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         {relayOff && <Notice>{t('call.relayOff')}</Notice>}
       </div>
       <ParticipantGrid tiles={tiles} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} />
     </div>
   );
 }
