@@ -20,7 +20,9 @@ function block(css, selector) {
   return css.slice(open + 1, close);
 }
 
-export function extractTokens(css) {
+export function extractTokens(source) {
+  // Windows (core.autocrlf) checkout ra CRLF: đưa về LF để đầu ra không lẫn hai kiểu xuống dòng
+  const css = source.replace(/\r\n/g, '\n');
   const light = block(css, "[data-theme='light']");
   const radius = block(css, ':root');
   const keep = (body) =>
