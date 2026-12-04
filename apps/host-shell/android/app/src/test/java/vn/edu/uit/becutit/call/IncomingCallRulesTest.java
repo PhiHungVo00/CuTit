@@ -54,7 +54,8 @@ public class IncomingCallRulesTest {
     public void ringTimeCountsFromSentTime() {
         assertEquals(45_000, IncomingCallRules.remainingMs(0, 1_000_000));
         assertEquals(35_000, IncomingCallRules.remainingMs(990_000, 1_000_000));
-        assertEquals(0, IncomingCallRules.remainingMs(900_000, 1_000_000));
+        // FCM không giao tin quá TTL 30 giây: tuổi lớn hơn là do đồng hồ máy chạy nhanh, vẫn phải đổ chuông
+        assertEquals(15_000, IncomingCallRules.remainingMs(900_000, 1_000_000));
         // đồng hồ máy chậm hơn máy chủ: không kéo dài quá 45 giây
         assertEquals(45_000, IncomingCallRules.remainingMs(1_100_000, 1_000_000));
     }
