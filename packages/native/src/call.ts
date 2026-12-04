@@ -17,6 +17,8 @@ export interface CallAction {
   action: 'answer' | 'decline';
   callId: string;
   video: boolean;
+  /** app đang hiển thị lúc bấm nút */
+  inApp: boolean;
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -113,9 +115,9 @@ export function createCallBridge(deps: CallDeps): CallBridge {
       return listen('hangup', (() => cb()) as (payload: never) => void);
     },
     onCallAction(cb) {
-      return listen('callAction', ((e: { action?: unknown; callId?: unknown; video?: unknown }) => {
+      return listen('callAction', ((e: { action?: unknown; callId?: unknown; video?: unknown; inApp?: unknown }) => {
         if ((e?.action === 'answer' || e?.action === 'decline') && typeof e.callId === 'string' && UUID.test(e.callId)) {
-          cb({ action: e.action, callId: e.callId, video: e.video === true });
+          cb({ action: e.action, callId: e.callId, video: e.video === true, inApp: e.inApp === true });
         }
       }) as (payload: never) => void);
     },

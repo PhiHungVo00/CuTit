@@ -88,7 +88,7 @@ const DECLINE_RETRY_MS = [1_000, 3_000];
  */
 export function createCallActionHandler(deps: CallActionDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean }): Promise<void> => {
+  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean; inApp?: boolean }): Promise<void> => {
     if (a.action === 'answer') {
       const p = pushOpenPath({ type: 'call', callId: a.callId, callKind: a.video ? 'video' : 'voice' });
       if (p) deps.navigate(p);
@@ -103,7 +103,7 @@ export function createCallActionHandler(deps: CallActionDeps) {
         await wait(DECLINE_RETRY_MS[attempt]);
       }
     }
-    await deps.minimize().catch(() => undefined);
+    if (!a.inApp) await deps.minimize().catch(() => undefined);
   };
 }
 

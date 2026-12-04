@@ -12,6 +12,9 @@ final class IncomingCallRules {
     /** khớp thời gian người gọi chờ ở Gateway */
     static final long RING_MS = 45_000;
 
+    /** TTL FCM của cuộc gọi là 30 giây: tin tới được thì còn ít nhất chừng này */
+    private static final long MIN_MS = RING_MS - 30_000;
+
     private static final Pattern UUID = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     static final class Invite {
@@ -47,10 +50,10 @@ final class IncomingCallRules {
         return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline);
     }
 
-    /** Thời gian còn đổ chuông, tính từ lúc FCM gửi (0 = không rõ). 0 = đã hết, đừng hiện. */
+    /** Thời gian còn đổ chuông, tính từ lúc FCM gửi (0 = không rõ). Có sàn để đồng hồ máy lệch không làm mất cuộc gọi. */
     static long remainingMs(long sentTime, long now) {
         if (sentTime <= 0) return RING_MS;
-        return Math.max(0, Math.min(RING_MS, sentTime + RING_MS - now));
+        return Math.max(MIN_MS, Math.min(RING_MS, sentTime + RING_MS - now));
     }
 
     static String tag(String callId) {

@@ -16,6 +16,6 @@ public class IncomingCallMessagingService extends MessagingService {
         IncomingCallRules.Invite invite = IncomingCallRules.parse(message.getData());
         if (invite == null) return;
         long left = IncomingCallRules.remainingMs(message.getSentTime(), System.currentTimeMillis());
-        if (left > 0) IncomingCallNotification.show(this, invite, left);
+        IncomingCallNotification.show(this, invite, left);
     }
 }

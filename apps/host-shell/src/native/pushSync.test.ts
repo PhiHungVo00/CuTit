@@ -372,6 +372,13 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
     expect(m.minimize).toHaveBeenCalledOnce();
   });
 
+  it('đang ở trong app lúc bấm Từ chối ⇒ từ chối nhưng KHÔNG thu app', async () => {
+    const m = make();
+    await m.handle({ action: 'decline', callId: CALL, video: false, inApp: true });
+    expect(m.declineCall).toHaveBeenCalledOnce();
+    expect(m.minimize).not.toHaveBeenCalled();
+  });
+
   it('mạng chưa sẵn lúc mở nguội ⇒ thử lại', async () => {
     const m = make(2);
     await m.handle({ action: 'decline', callId: CALL, video: false });

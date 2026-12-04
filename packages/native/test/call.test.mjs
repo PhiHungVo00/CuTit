@@ -105,12 +105,12 @@ test('nút trên thông báo cuộc gọi đến: chỉ chuyển sự kiện đ�
   await tick();
   const callId = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
   p.fire('callAction', { action: 'decline', callId, video: false });
-  p.fire('callAction', { action: 'answer', callId, video: true });
+  p.fire('callAction', { action: 'answer', callId, video: true, inApp: true });
   p.fire('callAction', { action: 'hack', callId });
   p.fire('callAction', { action: 'decline', callId: '../x' });
   assert.deepEqual(got, [
-    { action: 'decline', callId, video: false },
-    { action: 'answer', callId, video: true }
+    { action: 'decline', callId, video: false, inApp: false },
+    { action: 'answer', callId, video: true, inApp: true }
   ]);
   const web = fakePlugin();
   mk(web, false).onCallAction(() => {})();
