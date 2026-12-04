@@ -52,6 +52,8 @@ interface Conn {
   state: ConnState;
   userId: string | null;
   device: string | null;
+  /** họ phiên của access token đang dùng (hello/auth) */
+  family: string | undefined;
   tokenExpMs: number;
   expiringSent: boolean;
   foreground: boolean;
@@ -81,7 +83,7 @@ export class RealtimeHub implements RealtimeBus {
   private clientFrameHandler: ((userId: string, frame: WsClientFrame) => void) | undefined;
   private disposed = false;
   /** userId → lúc gọi `closeUser` gần nhất (giữ ~30 giây): chặn hello đang chờ DB đăng ký sau khi quyền đã bị thu hồi */
-  private readonly revokedAt = new Map<string, { at: number; code: number }>();
+  private readonly revokedAt = new Map<string, { at: number; code: number; keepFamily: string | undefined }>();
 
   constructor(private readonly opts: RealtimeOptions) {
     this.now = opts.now ?? Date.now;
@@ -139,12 +141,17 @@ export class RealtimeHub implements RealtimeBus {
 
   // ---------------------------------------------------------------- vận hành
 
-  /** Thu hồi quyền (khóa chat, xóa tài khoản, đăng xuất mọi máy): đóng MỌI kết nối của người đó ngay. */
-  closeUser(userId: string, code: number = WsCloseCode.forbidden, reason = 'revoked'): void {
+  /**
+   * Thu hồi quyền (khóa chat, xóa tài khoản, đăng xuất mọi máy): đóng MỌI kết nối của người đó ngay.
+   * `keepFamily` (đổi mật khẩu): chừa kết nối của phiên MỚI vừa cấp cho máy đang đổi.
+   */
+  closeUser(userId: string, code: number = WsCloseCode.forbidden, reason = 'revoked', keepFamily?: string): void {
     const now = this.now();
-    this.revokedAt.set(userId, { at: now, code });
+    this.revokedAt.set(userId, { at: now, code, keepFamily });
     for (const [id, { at }] of this.revokedAt) if (now - at > 30_000) this.revokedAt.delete(id);
-    for (const c of [...(this.byUser.get(userId) ?? [])]) this.closeConn(c, code, reason);
+    for (const c of [...(this.byUser.get(userId) ?? [])]) {
+      if (!keepFamily || c.family !== keepFamily) this.closeConn(c, code, reason);
+    }
   }
 
   /** Tắt Gateway: đóng mọi kết nối (kể cả chưa hello). */
@@ -210,6 +217,7 @@ export class RealtimeHub implements RealtimeBus {
       state: 'hello',
       userId: null,
       device: null,
+      family: undefined,
       tokenExpMs: 0,
       expiringSent: false,
       foreground: false,
@@ -328,10 +336,11 @@ export class RealtimeHub implements RealtimeBus {
       return;
     }
     const revoked = this.revokedAt.get(result.userId);
-    if (revoked && revoked.at >= startedAt) {
+    if (revoked && revoked.at >= startedAt && !(revoked.keepFamily && result.family === revoked.keepFamily)) {
       this.closeConn(conn, revoked.code, 'revoked');
       return;
     }
+    conn.family = result.family;
     this.register(conn, result.userId, frame.device, result.expMs);
     const now = this.now();
     this.send(
@@ -361,6 +370,7 @@ export class RealtimeHub implements RealtimeBus {
       this.closeConn(conn, WsCloseCode.forbidden, 'user_mismatch');
       return;
     }
+    conn.family = result.family;
     conn.tokenExpMs = result.expMs;
     conn.expiringSent = false;
   }
