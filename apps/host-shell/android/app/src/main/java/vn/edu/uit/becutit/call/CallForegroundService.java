@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.util.Log;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -102,17 +103,21 @@ public class CallForegroundService extends Service {
         boolean video = intent.getBooleanExtra(EXTRA_VIDEO, false);
         Notification n = notification(intent);
         int types = CallServiceTypes.of(granted(Manifest.permission.RECORD_AUDIO), granted(Manifest.permission.CAMERA), video);
-        try {
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, n, Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? types : 0);
-        } catch (RuntimeException e) {
-            // Hệ thống từ chối loại micro/camera (vd. bật khi đã ra nền): thử loại phát âm thanh, không thì thôi
+        // Hệ thống từ chối loại micro/camera (vd. bật khi đã ra nền) thì thử loại kế tiếp
+        int started = -1;
+        for (int type : CallServiceTypes.attempts(Build.VERSION.SDK_INT, types)) {
             try {
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, n,
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? CallServiceTypes.MEDIA_PLAYBACK : 0);
-            } catch (RuntimeException again) {
-                finish();
-                return;
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, n, type);
+                started = type;
+                break;
+            } catch (RuntimeException e) {
+                Log.w("CallService", "startForeground bị từ chối, loại " + type, e);
             }
+        }
+        // shortService chỉ để giữ đúng hợp đồng startForeground: không giữ được cuộc gọi, dừng ngay
+        if (started < 0 || started == CallServiceTypes.SHORT_SERVICE) {
+            finish();
+            return;
         }
         report(routes.enter(video));
         if (deviceCallback == null) {

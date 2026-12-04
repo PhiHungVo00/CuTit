@@ -23,8 +23,9 @@ test('Vào lại cuộc gọi (join lặp / call.join) dùng chung hạn 30 lầ
 });
 
 test('Rời rồi vào lại: relay_seconds của các lượt cộng dồn (không bị kẹp theo lượt mới)', async () => {
-  const a = await person(t, 'rs-a');
-  const { callId, peer } = await inCall(t, a, 'rs-b');
+  // gọi nhóm: 1-1 kết thúc ngay khi một bên rời nên không vào lại được
+  const { owner: a, ms: [peer], cid } = await group(t, 'rs', 1);
+  const { callId } = (await startCall(t, a, cid)).json();
   await act(t, peer, callId, 'join');
   t.advance(60_000);
   assert.equal((await act(t, peer, callId, 'stats', { relaySeconds: 60 })).statusCode, 204);

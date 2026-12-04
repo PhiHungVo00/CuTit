@@ -218,9 +218,6 @@ test('Kết thúc: tin hệ thống ghi thời lượng; người cuối rời �
   assert.equal((await act(t, b, callId, 'join')).statusCode, 200);
   t.advance(125_000);
   await act(t, a, callId, 'leave');
-  assert.equal((await rowsOf(t, callId)).c.endedAt, null, 'còn một người');
-  assert.ok(framesOf(t, b, 'call.state').length >= 1);
-  await act(t, b, callId, 'leave');
   const { c, ps } = await rowsOf(t, callId);
   assert.equal(c.endReason, 'hangup');
   assert.ok(c.endedAt);
@@ -255,8 +252,9 @@ test('Cờ CHAT_ENABLED=false → /v1/calls trả 404', async () => {
 });
 
 test('ICE/TURN chỉ cấp cho người ĐANG Ở TRONG cuộc gọi: người ngoài, người mới được mời, người đã rời, cuộc gọi đã kết thúc đều bị từ chối; phản hồi no-store', async () => {
-  const a = await person(t, 'ice-a');
-  const { callId, peer } = await inCall(t, a, 'ice-b');
+  // gọi nhóm: để có "người đã rời" trong khi cuộc gọi còn mở
+  const { owner: a, ms: [peer], cid } = await group(t, 'ice', 1);
+  const { callId } = (await startCall(t, a, cid)).json();
   const out = await person(t, 'ice-out');
   const ok = await iceReq(t, a, callId);
   assert.equal(ok.statusCode, 200, ok.body);
@@ -323,4 +321,19 @@ test('Vào cuộc gọi 1-1: chặn (cả hai chiều) hoặc hủy kết bạn 
   const r3 = await act(t, three.b, three.callId, 'join');
   assert.equal(r3.statusCode, 404);
   assert.equal(r3.json().error, 'peer_unavailable');
+});
+
+test('1-1 đã nhấc máy: một bên rời thì cuộc gọi kết thúc (bên kia không kẹt "đang đổ chuông")', async () => {
+  const t = await callApp();
+  const a = await person(t, 'roi-a');
+  const { callId, peer } = await inCall(t, a, 'roi-b');
+  assert.equal((await act(t, peer, callId, 'join')).statusCode, 200);
+  t.bus.clear();
+  assert.equal((await act(t, peer, callId, 'leave')).statusCode, 204);
+  const { c, ps } = await rowsOf(t, callId);
+  assert.equal(c.endReason, 'hangup');
+  assert.ok(c.endedAt);
+  assert.ok(ps.every((p) => p.leftAt), 'mọi người đều đã rời');
+  assert.equal(framesOf(t, a, 'call.end')[0]?.reason, 'hangup');
+  await t.close();
 });

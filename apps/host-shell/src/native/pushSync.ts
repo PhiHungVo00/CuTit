@@ -62,7 +62,8 @@ export function deepLinkPath(url: string): string | null {
     case 'chat':
       return UUID.test(arg) ? `/tin-nhan/${arg}` : null;
     case 'call':
-      return UUID.test(arg) ? `/goi/${arg}` : null;
+      // loại cuộc gọi đi theo query (`?kind=video` hoặc `?video=1`), cùng dạng route với pushOpenPath
+      return UUID.test(arg) ? pushOpenPath({ type: 'call', callId: arg, callKind: /[?&](?:kind=video|video=1)(?:[&#]|$)/.test(url) ? 'video' : 'voice' }) : null;
     case 'moi':
       return INVITE.test(arg) ? `/moi/${arg}` : null;
     default:
@@ -128,7 +129,7 @@ export function createPushSync(deps: PushSyncDeps) {
      *   dọn khi FCM trả UNREGISTERED). Lặp lại sau đăng xuất bình thường là vô hại (đã hủy rồi).
      */
     async onUserChange(reason: string): Promise<void> {
-      if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered') {
+      if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered' || reason === 'password-changed') {
         // Người dùng khác trên cùng thiết bị: token FCM giữ nguyên nên phải POST lại để Gateway chuyển chủ sở hữu
         sent = undefined;
         gen++; // vô hiệu hóa mọi việc dở dang của phiên trước (gửi token, hủy đăng ký chậm)

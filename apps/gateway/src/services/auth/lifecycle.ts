@@ -202,8 +202,8 @@ export async function purgeExpiredAccounts(
 
 // ---------- Đăng xuất ----------
 
-/** Thu hồi refresh token này (hoặc mọi token của chủ nó nếu everywhere). Token lạ => không làm gì (không lộ). Trả userId nếu có. */
-export async function logoutByRefreshToken(db: Db, tokenHash: string, everywhere: boolean, now: Date): Promise<string | null> {
+/** Thu hồi refresh token này (hoặc mọi token của chủ nó nếu everywhere). Token lạ => không làm gì (không lộ). Trả userId nếu có, kèm đã thu hồi MỌI máy hay chưa. */
+export async function logoutByRefreshToken(db: Db, tokenHash: string, everywhere: boolean, now: Date): Promise<{ userId: string; revokedAll: boolean } | null> {
   const [row] = await db
     .select({ userId: refreshTokens.userId, familyId: refreshTokens.familyId, revokedAt: refreshTokens.revokedAt, expiresAt: refreshTokens.expiresAt })
     .from(refreshTokens)
@@ -214,7 +214,7 @@ export async function logoutByRefreshToken(db: Db, tokenHash: string, everywhere
   const live = !row.revokedAt && row.expiresAt.getTime() > now.getTime();
   if (everywhere && live) await revokeAllTokens(db, row.userId, now);
   else await revokeFamily(db, row.familyId, now);
-  return row.userId;
+  return { userId: row.userId, revokedAll: everywhere && live };
 }
 
 /** Đăng xuất một máy = thu hồi cả họ token của máy đó (token đã xoay vòng của họ cũng chết) */
