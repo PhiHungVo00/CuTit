@@ -19,6 +19,8 @@ export interface Principal {
   /** sub của JWT, hoặc "anon:<ip>" khi dev cho phép khách ẩn danh */
   id: string;
   anonymous: boolean;
+  /** họ refresh token của access token (claim `fam`) */
+  family?: string;
 }
 
 declare module 'fastify' {
@@ -89,10 +91,12 @@ export class RequestPipeline {
 
     if (hasBearer && this.config.JWT_SECRET) {
       let sub: string;
+      let family: string | undefined;
       try {
-        const payload = await request.jwtVerify<{ sub?: string; typ?: string }>();
+        const payload = await request.jwtVerify<{ sub?: string; typ?: string; fam?: unknown }>();
         if (!payload.sub || payload.typ !== 'access') throw new Error('not an access token');
         sub = payload.sub;
+        if (typeof payload.fam === 'string') family = payload.fam;
       } catch (err) {
         // Token có gửi nhưng sai/hết hạn: luôn từ chối, kể cả ở dev.
         // Token SAI (không phải chỉ hết hạn — chuyện thường, client tự làm mới) lặp nhiều lần từ một IP => audit (gộp)
@@ -113,7 +117,7 @@ export class RequestPipeline {
         reply.status(403).send({ error: 'account_pending_deletion' });
         return;
       }
-      request.principal = { id: sub, anonymous: false };
+      request.principal = { id: sub, anonymous: false, ...(family ? { family } : {}) };
       return;
     }
 
