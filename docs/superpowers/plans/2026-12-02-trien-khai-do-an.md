@@ -2,6 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **CẬP NHẬT 04/12/2026: bỏ Render, Gateway chuyển sang máy ảo Azure for Students + tên miền + Cloudflare Tunnel.**
+> - Spec: `docs/superpowers/specs/2026-12-04-gateway-azure-design.md`.
+> - Kế hoạch mới: `docs/superpowers/plans/2026-12-04-gateway-azure.md`.
+> - Tệp này vẫn dùng cho Task 0, 1, 3, 4, 7; thay `https://<dịch vụ>.onrender.com` bằng `https://api.<tên miền>`.
+> - **Task 2 (Render) được thay** bằng Task 4–5 của kế hoạch mới. Task 5 bước 8 (khởi động nguội) bỏ. Task 6 R1, R2, R4, Task 8 bước 4 và Task 9A làm theo kế hoạch mới.
+> - `render.yaml` giữ lại làm đường lui (spec mục 8), không dùng.
+> - Điều kiện "triển khai thật một lần, sau Dự án 4 Task 15–19" vẫn giữ.
+
 **Mục tiêu:** đưa bản chạy thật của Bé Cu Tít lên mạng bằng địa chỉ miễn phí, để người khác dùng được: web PWA trên `*.pages.dev`, Gateway trên `*.onrender.com`, dữ liệu trên Neon (Singapore), APK Android ký bằng keystore chung và trỏ tới Gateway thật.
 
 **Kiến trúc:** đây là "một bản dùng chung, ít mảnh" theo `docs/thiet-ke/DE-XUAT-TRIEN-KHAI.md` mục 2, nhưng thu nhỏ cho đồ án (phạm vi chốt 02/12/2026: bỏ Google Play, không bắt buộc tên miền riêng). Gồm:
