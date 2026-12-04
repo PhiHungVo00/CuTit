@@ -66,11 +66,10 @@ Agent: `sua-nho` (Sonnet). `kien-truc` rà vì đụng DB.
   - `test('sweepIfNeeded: khởi động quét một lần rồi im khi không có cuộc gọi')`: `assert.equal(await t.app.calls.sweepIfNeeded(), true)`; lần hai `assert.equal(..., false)`.
   - `test('sweepIfNeeded: có cuộc gọi mở thì quét, kết thúc rồi thì im')`: sau hai lần trên, mở một cuộc gọi bằng `POST /v1/calls` → `sweepIfNeeded()` là `true`; `t.advance(46_000)` → `sweepIfNeeded()` là `true` và cuộc gọi kết thúc với `endReason = 'no_answer'`; lần kế tiếp là `false`.
   - `test('sweepIfNeeded: start xen giữa lúc kiểm tra không bị mất')`:
-    - đưa về trạng thái im (hai lần gọi đầu);
-    - gọi `const p = t.app.calls.sweepIfNeeded()` nhưng **chưa** `await`, rồi `await` `POST /v1/calls` (start), rồi `await p`;
+    - ngay sau khi app khởi động (`mayHaveOpenCalls` còn `true`), gọi `const p = t.app.calls.sweepIfNeeded()` nhưng **chưa** `await`;
+    - `await` `POST /v1/calls` (start), rồi `await p`;
     - kết quả đúng: `sweepIfNeeded()` lần kế tiếp là `true`;
     - `t.advance(46_000)` + `sweepIfNeeded()` thì cuộc gọi kết thúc với `no_answer`.
-    - Ghi chú: với `mayHaveOpenCalls = false` lúc đầu, `p` trả `false` ngay nên không xen được. Vì vậy dựng ca này ngay sau khi khởi động (`mayHaveOpenCalls` còn `true`): gọi `p` trước, start, rồi `await p`.
 - [ ] **Bước 2: chạy test, phải đỏ.** Từ `apps/gateway`: `corepack pnpm build && node --test test/calls-idle.test.mjs`. Kết quả đúng: FAIL, `sweepIfNeeded is not a function`.
 - [ ] **Bước 3: cài `sweepIfNeeded`** trong `calls.ts` theo "Hành vi" ở trên, rồi đổi bộ hẹn giờ trong `app.ts` sang gọi nó.
 - [ ] **Bước 4: viết test** `apps/gateway/test/db-client-options.test.mjs`: `import { PG_CLIENT_OPTIONS } from '../dist/db/client.js'`; `assert.equal(PG_CLIENT_OPTIONS.max, 10)`; `assert.equal(PG_CLIENT_OPTIONS.idle_timeout, 60)`.
