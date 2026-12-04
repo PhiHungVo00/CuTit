@@ -315,6 +315,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       await revokeAllRefreshTokens(tx as unknown as Db, target.userId, now);
     });
     await counters.clear(d, pairKey);
+    await server.sessions.revokedAll(target.userId);
     audit.record('auth.password_reset', { outcome: 'success', userId: target.userId, ctx, metadata: { method: 'email' } });
     return reply.status(204).send();
   });
@@ -358,6 +359,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       return true;
     });
     if (!swapped) return fail();
+    await server.sessions.revokedAll(account.userId);
     await loginSucceeded(d, req.ip, body.username);
     audit.record('auth.password_reset', { outcome: 'success', userId: account.userId, ctx, metadata: { method: 'backup' } });
     return respond(BackupCodeResponseSchema, { backupCode: formatRecoveryCode(fresh) });

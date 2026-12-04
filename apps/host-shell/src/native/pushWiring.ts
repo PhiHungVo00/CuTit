@@ -90,7 +90,7 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   auth.onBeforeEnd(() => sync.disable());
   // Đổi người dùng trong CÙNG phiên app: người mới nhận push; phiên bị kết thúc từ xa thì hủy token ở FCM
   auth.onUserChange((e) => {
-    onEligibleReset();
+    if (e.reason !== 'password-changed') onEligibleReset(); // cùng người: điều kiện chat không đổi
     void sync.onUserChange(e.reason);
   });
 

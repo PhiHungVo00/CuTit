@@ -23,35 +23,45 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     let alive = true;
     let run = 0;
     let eligible = false;
+    // máy chủ đã trả lời "không đủ điều kiện" vì lý do chỉ đổi qua cổng chat: đừng hỏi lại mỗi lần quay lại app.
+    // (khóa chat có hạn, chờ xóa đã khôi phục thì tự hết mà không báo sự kiện nào => vẫn hỏi lại)
+    let refused = false;
     const check = async () => {
       const mine = ++run;
       let ok = false;
+      let why: string | null | undefined;
       try {
-        if ((await auth.info())?.kind === 'account') ok = !(await client.rest.me()).ineligible;
+        if ((await auth.info())?.kind === 'account') {
+          why = (await client.rest.me()).ineligible;
+          ok = !why;
+        }
       } catch {
         return; // mất mạng / máy chủ lỗi: thử lại ở sự kiện kế tiếp
       }
       if (!alive || mine !== run) return;
       eligible = ok;
+      refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
       setOn(ok);
       if (ok) client.realtime.connect();
     };
-    const retry = () => void (!eligible && check());
+    const retry = () => void (!eligible && !refused && check());
+    const gatePassed = () => void (!eligible && check());
     const offUser = auth.onUserChange(() => {
       eligible = false;
+      refused = false;
       setOn(false);
       client.realtime.close();
       void check();
     });
     window.addEventListener('online', retry);
-    window.addEventListener('becutit:chat-eligible', retry);
+    window.addEventListener('becutit:chat-eligible', gatePassed);
     document.addEventListener('visibilitychange', retry);
     void check();
     return () => {
       alive = false;
       offUser();
       window.removeEventListener('online', retry);
-      window.removeEventListener('becutit:chat-eligible', retry);
+      window.removeEventListener('becutit:chat-eligible', gatePassed);
       document.removeEventListener('visibilitychange', retry);
       if (eligible) client.realtime.close();
     };

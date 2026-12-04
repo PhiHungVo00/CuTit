@@ -108,6 +108,29 @@ describe('cuộc gọi đến khi đang mở app', () => {
     expect(s.realtime.connect).toHaveBeenCalledTimes(1);
   });
 
+  it('đã được trả lời "không đủ điều kiện": quay lại app / có mạng lại không hỏi me() nữa; vừa qua cổng hoặc đổi người thì hỏi lại', async () => {
+    const s = setup({ ineligible: 'minor' });
+    await settle();
+    expect(s.me).toHaveBeenCalledTimes(1);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    act(() => void window.dispatchEvent(new Event('online')));
+    await settle();
+    expect(s.me).toHaveBeenCalledTimes(1);
+    act(() => void window.dispatchEvent(new Event('becutit:chat-eligible')));
+    await settle();
+    expect(s.me).toHaveBeenCalledTimes(2);
+    s.switchUser('account', null);
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+  });
+
+  it.each(['restricted', 'pending_deletion'])('lý do có thể tự hết (%s): quay lại app thì hỏi lại', async (why) => {
+    const s = setup({ ineligible: why });
+    await settle();
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await settle();
+    expect(s.me).toHaveBeenCalledTimes(2);
+  });
+
   it('mất mạng lúc hỏi điều kiện: có mạng lại thì thử lại; rời màn thì đóng WebSocket', async () => {
     let n = 0;
     const s = setup({

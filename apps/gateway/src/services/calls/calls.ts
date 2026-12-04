@@ -26,7 +26,7 @@ import type { TurnBudget } from './budget.js';
  *   invited = chưa vào, chưa rời · joined = đã vào, chưa rời · left = đã vào + đã rời · declined = chưa vào + đã rời.
  * Cổng điều kiện (`gate`) gọi NGOÀI giao dịch (PGlite một kết nối sẽ treo nếu gọi trong transaction).
  */
-const { calls, callParticipants: cp, conversationMembers, socialProfiles, userBlocks, users } = schema;
+const { calls, callParticipants: cp, conversationMembers, conversations, socialProfiles, userBlocks, users } = schema;
 
 const HOUR = 3_600_000;
 /** gọi nhóm: mặc định mời mọi người nếu nhóm ≤ chừng này thành viên (spec 7.4) */
@@ -177,7 +177,7 @@ export function createCalls(deps: CallsDeps): CallsService {
 
   /**
    * Sau khi có người rời/từ chối (trong giao dịch, đã khóa): hết người trong cuộc → `hangup`; chỉ còn người gọi và mọi người
-   * đã từ chối → `declined`. Còn lại: cuộc gọi tiếp tục. Trả về thông tin để phát khung SAU commit, hoặc null.
+   * đã từ chối → `declined`; 1-1 đã nhấc máy mà chỉ còn một người → `hangup`. Còn lại (gọi nhóm): cuộc gọi tiếp tục. Trả về thông tin để phát khung SAU commit, hoặc null.
    */
   async function settle(tx: Tx, call: CallRow, at: Date): Promise<{ reason: NonNullable<CallRow['endReason']>; userIds: string[]; row: MessageRow } | null> {
     const ps = await parts(tx, call.id);
@@ -186,7 +186,14 @@ export function createCalls(deps: CallsDeps): CallsService {
     const answered = ps.some((p) => p.userId !== call.initiatorId && p.joinedAt);
     let reason: NonNullable<CallRow['endReason']> | null = null;
     if (joined === 0) reason = 'hangup';
-    else if (!answered && joined === 1 && pending === 0) reason = 'declined';
+    else if (joined === 1 && pending === 0) {
+      if (!answered) reason = 'declined';
+      else {
+        // 1-1: người kia đã rời thì không còn ai để nói chuyện (để mở thì màn bên kia kẹt "đang đổ chuông")
+        const [conv] = await tx.select({ kind: conversations.kind }).from(conversations).where(eq(conversations.id, call.conversationId));
+        if (conv?.kind === 'dm') reason = 'hangup';
+      }
+    }
     if (!reason) return null;
     const e = await endInTx(tx, call, reason, at);
     return { reason, ...e };
