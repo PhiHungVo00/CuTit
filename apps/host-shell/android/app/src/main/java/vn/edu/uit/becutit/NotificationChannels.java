@@ -14,10 +14,10 @@ import android.os.Build;
  * Id phải khớp packages/native/src/push.ts (PUSH_CHANNELS) và Gateway (apps/gateway/src/services/push/payload.ts).
  * Tên hiển thị theo ngôn ngữ máy ở lần tạo đầu; người dùng đổi trong Cài đặt hệ thống.
  */
-final class NotificationChannels {
+public final class NotificationChannels {
     private NotificationChannels() {}
 
-    static void ensure(Context ctx) {
+    public static void ensure(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;

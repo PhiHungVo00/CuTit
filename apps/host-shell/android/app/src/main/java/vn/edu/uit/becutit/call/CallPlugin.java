@@ -36,6 +36,29 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         stopOrphan();
     }
 
+    /**
+     * Nút trên thông báo cuộc gọi đến mở MainActivity. Capacitor cũng gọi hàm này với intent lúc mở nguội
+     * (BridgeActivity.load), nên một chỗ này lo cả app đang chạy lẫn app đã tắt.
+     */
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        String action = intent.getAction();
+        if (!IncomingCallRules.ACTION_ANSWER.equals(action) && !IncomingCallRules.ACTION_DECLINE.equals(action)) return;
+        // Mở lại từ màn đa nhiệm gửi lại intent cũ: đừng trả lời/từ chối lần nữa
+        boolean replay = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        String callId = intent.getStringExtra(IncomingCallRules.EXTRA_CALL_ID);
+        intent.setAction(Intent.ACTION_MAIN);
+        if (replay || !IncomingCallRules.isId(callId)) return;
+        IncomingCallNotification.cancel(getContext(), callId);
+        JSObject ret = new JSObject();
+        ret.put("action", IncomingCallRules.ACTION_ANSWER.equals(action) ? "answer" : "decline");
+        ret.put("callId", callId);
+        ret.put("video", intent.getBooleanExtra(IncomingCallRules.EXTRA_VIDEO, false));
+        // giữ lại tới khi JS nghe (mở nguội)
+        notifyListeners("callAction", ret, true);
+    }
+
     private void stopOrphan() {
         if (CallForegroundService.isRunning()) stopService();
     }

@@ -12,6 +12,14 @@ export interface CallPermissions {
   camera: CallPermissionState;
   bluetooth: CallPermissionState;
 }
+/** Người dùng bấm nút trên thông báo cuộc gọi đến (Java `IncomingCallNotification`) */
+export interface CallAction {
+  action: 'answer' | 'decline';
+  callId: string;
+  video: boolean;
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface CallServiceOptions {
   title: string;
   peerName: string;
@@ -43,6 +51,8 @@ export interface CallBridge {
   /** Người dùng bấm "Kết thúc" trên thông báo dịch vụ nền */
   onHangup(cb: () => void): () => void;
   requestCallPermissions(o: { video: boolean }): Promise<CallPermissions>;
+  /** Nút Trả lời/Từ chối trên thông báo cuộc gọi đến; sự kiện đến trước khi nghe (mở app nguội) được giữ lại */
+  onCallAction(cb: (a: CallAction) => void): () => void;
 }
 
 const ROUTES: readonly string[] = ['earpiece', 'speaker', 'wired', 'bluetooth'];
@@ -102,6 +112,13 @@ export function createCallBridge(deps: CallDeps): CallBridge {
     onHangup(cb) {
       return listen('hangup', (() => cb()) as (payload: never) => void);
     },
+    onCallAction(cb) {
+      return listen('callAction', ((e: { action?: unknown; callId?: unknown; video?: unknown }) => {
+        if ((e?.action === 'answer' || e?.action === 'decline') && typeof e.callId === 'string' && UUID.test(e.callId)) {
+          cb({ action: e.action, callId: e.callId, video: e.video === true });
+        }
+      }) as (payload: never) => void);
+    },
     async requestCallPermissions(o) {
       if (!deps.supported()) return UNSUPPORTED;
       try {
@@ -125,3 +142,4 @@ export const setSpeaker = (on: boolean): Promise<void> => defaultBridge.setSpeak
 export const onAudioRouteChanged = (cb: (route: CallAudioRoute) => void): (() => void) => defaultBridge.onAudioRouteChanged(cb);
 export const onHangup = (cb: () => void): (() => void) => defaultBridge.onHangup(cb);
 export const requestCallPermissions = (o: { video: boolean }): Promise<CallPermissions> => defaultBridge.requestCallPermissions(o);
+export const onCallAction = (cb: (a: CallAction) => void): (() => void) => defaultBridge.onCallAction(cb);

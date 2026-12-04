@@ -567,3 +567,33 @@ test('data đẩy: không khóa nào trùng khóa FCM giữ riêng (contract + g
   assert.equal(buildCallPayload({ ...ids, kind: 'video', fromName: 'An' }, { locale: 'vi' }).data.callKind, 'video');
   assert.equal(buildCallPayload({ ...ids, kind: 'voice', fromName: 'An' }, { locale: 'vi' }).data.callKind, 'voice');
 });
+
+// ---------- Cuộc gọi đến: nút Trả lời / Từ chối (spec 8.4) ----------
+test('cuộc gọi: data mang chữ thông báo + chữ hai nút theo ngôn ngữ app (vi+en)', () => {
+  const call = { callId: randomUUID(), kind: 'voice', fromName: 'An' };
+  const vi = buildCallPayload(call, { locale: 'vi' }).data;
+  assert.deepEqual([vi.body, vi.answerLabel, vi.declineLabel], ['An đang gọi', 'Trả lời', 'Từ chối']);
+  const en = buildCallPayload(call, { locale: 'en' }).data;
+  assert.deepEqual([en.body, en.answerLabel, en.declineLabel], ['An is calling', 'Answer', 'Decline']);
+  assert.deepEqual(PushPayloadSchema.parse(vi), vi, 'contract khai đủ khóa (không bị cắt)');
+});
+
+test('FCM: cuộc gọi là tin CHỈ-DỮ-LIỆU (app tự vẽ nút); tin nhắn giữ khối notification', async () => {
+  const bodies = [];
+  const fetchStub = async (url, init) => {
+    if (String(url).includes('oauth2')) return new Response(JSON.stringify({ access_token: 'AT', expires_in: 3600 }), { status: 200 });
+    bodies.push(JSON.parse(init.body).message);
+    return new Response('{}', { status: 200 });
+  };
+  const p = new FcmProvider(fakeServiceAccount(), { fetch: fetchStub });
+  await p.send(['t'], buildCallPayload({ callId: randomUUID(), kind: 'video', fromName: 'An' }, { locale: 'vi' }));
+  await p.send(['t'], msgOf());
+  const [call, msg] = bodies;
+  assert.equal(call.notification, undefined);
+  assert.equal(call.android.notification, undefined);
+  assert.equal(call.android.priority, 'HIGH');
+  assert.equal(call.android.ttl, '30s');
+  assert.equal(call.data.type, 'call');
+  assert.ok(msg.notification.body);
+  assert.equal(msg.android.notification.channel_id, 'messages');
+});

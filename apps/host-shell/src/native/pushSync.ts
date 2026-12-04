@@ -71,6 +71,42 @@ export function deepLinkPath(url: string): string | null {
   }
 }
 
+export interface CallActionDeps {
+  navigate: (path: string) => void;
+  declineCall: (callId: string) => Promise<unknown>;
+  /** đưa app xuống nền sau khi từ chối: người dùng không định mở app */
+  minimize: () => Promise<unknown>;
+  wait?: (ms: number) => Promise<unknown>;
+}
+
+/** mở app nguội: phiên/mạng có thể chưa sẵn; vẫn nằm trong 45 giây đổ chuông */
+const DECLINE_RETRY_MS = [1_000, 3_000];
+
+/**
+ * Nút trên thông báo cuộc gọi đến (spec 8.4). Trả lời ⇒ màn gọi (màn đó xin quyền nếu thiếu). Từ chối ⇒ báo Gateway bằng
+ * phiên đang đăng nhập (native không giữ token) rồi thu app. Hỏng hẳn ⇒ bỏ: người gọi nhận "không trả lời" sau 45 giây.
+ */
+export function createCallActionHandler(deps: CallActionDeps) {
+  const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean }): Promise<void> => {
+    if (a.action === 'answer') {
+      const p = pushOpenPath({ type: 'call', callId: a.callId, callKind: a.video ? 'video' : 'voice' });
+      if (p) deps.navigate(p);
+      return;
+    }
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await deps.declineCall(a.callId);
+        break;
+      } catch {
+        if (attempt >= DECLINE_RETRY_MS.length) break;
+        await wait(DECLINE_RETRY_MS[attempt]);
+      }
+    }
+    await deps.minimize().catch(() => undefined);
+  };
+}
+
 export function createPushSync(deps: PushSyncDeps) {
   let sent: string | undefined;
   let offToken: (() => void) | undefined;
