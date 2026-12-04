@@ -79,6 +79,16 @@ export interface CallActionDeps {
   wait?: (ms: number) => Promise<unknown>;
 }
 
+/**
+ * Chỉ tài khoản thật mới được mời vào cuộc gọi. Đã đăng xuất mà vẫn gọi API thì phiên tự TẠO tài khoản khách
+ * (api-client `getToken`) ⇒ kiểm phiên đã lưu trước; không phải tài khoản ⇒ không gọi mạng.
+ */
+export function createDeclineCall(auth: { info(): Promise<{ kind: 'guest' | 'account' } | null> }, send: (callId: string) => Promise<unknown>) {
+  return async (callId: string): Promise<void> => {
+    if ((await auth.info())?.kind === 'account') await send(callId);
+  };
+}
+
 /** mở app nguội: phiên/mạng có thể chưa sẵn; vẫn nằm trong 45 giây đổ chuông */
 const DECLINE_RETRY_MS = [1_000, 3_000];
 
