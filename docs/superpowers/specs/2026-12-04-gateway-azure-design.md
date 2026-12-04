@@ -1,6 +1,6 @@
 # Thiết kế: chuyển Gateway từ Render free sang máy ảo Azure for Students (+ tên miền + Cloudflare Tunnel)
 
-> Ngày: 04/12/2026 · Trạng thái: CHỜ NGƯỜI DÙNG DUYỆT · Phiên lập kế hoạch (Opus)
+> Ngày: 04/12/2026 · Trạng thái: ĐÃ DUYỆT (04/12, giữ điều kiện chờ Task 15–19) · Phiên lập kế hoạch (Opus)
 > Sửa đổi kế hoạch: `docs/superpowers/plans/2026-12-02-trien-khai-do-an.md` (Neon + Render + Pages). Sau khi duyệt, kế hoạch đó được viết lại theo spec này (skill `superpowers:writing-plans`).
 > Nguồn số liệu: chỉ lấy từ trang chính thức, tra ngày 03–04/12/2026 (danh sách ở cuối). Chỗ nào chưa kiểm được ghi **[chưa kiểm]**.
 
@@ -22,12 +22,19 @@ Người dùng (03–04/12/2026) muốn bỏ Render free cho Gateway. Ba vấn �
 
 **Mail OTP:** BẬT trong đợt này (`MAIL_PROVIDER=gmail-smtp`, người dùng chốt 04/12).
 
-**Đổi một điều kiện đã chốt 02/12 (CẦN NGƯỜI DÙNG XÁC NHẬN khi duyệt spec):** kế hoạch cũ chỉ triển khai thật **một lần**, sau khi Dự án 4 Task 15–19 đã gộp. Ngày 04/12, Task 15 vẫn là PR nháp, nên không kịp mốc 09/12. Đề xuất:
-- lên mạng ngày 09/12 từ một tag `main` xanh (đã gồm #73 và việc mục 5.1);
-- các Task 15–19 vào sau bằng quy trình cập nhật (Task 8), mỗi lần một tag đã kiểm;
-- giữ nguyên "không tự triển khai" (D6).
+**Giữ điều kiện đã chốt 02/12 (người dùng xác nhận lại 04/12):** chỉ **triển khai thật một lần**, sau khi Dự án 4 Task 15–19 đã gộp vào `main`. Ngày 09/12 là mốc mong muốn, không phải mốc cứng: nếu Task 15–19 chưa xong thì lùi lần lên mạng tới khi xong (vẫn trước 31/12).
 
-Lý do: trên máy ảo, cập nhật chỉ là một lệnh `update.sh <tag>`, có quay lui; địa chỉ `api.<tên miền>` cố định nên APK build sớm vẫn trỏ đúng; flavor `apk` đã có tự cập nhật.
+Để không mất thời gian chờ, phần **chuẩn bị hạ tầng** làm song song với Task 15–19, vì không đụng code của chúng:
+- việc code mục 5.1;
+- đăng ký Azure, nhận tên miền, chuyển nameserver;
+- `bootstrap.sh`, systemd, tunnel, workflow Release.
+
+Trong lúc chờ, máy ảo **chỉ chạy bản thử**:
+- DB là một **nhánh Neon riêng** (`thu-ha-tang`), không phải nhánh `main`;
+- dùng hostname tạm (ví dụ `api-thu.<tên miền>`), không phát cho ai;
+- chỉ để kiểm máy, tunnel, IP thật, SSE, WebSocket, mail.
+
+Khi Task 15–19 xong: xóa nhánh thử, trỏ `DATABASE_URL` sang `main`, đổi hostname thành `api.<tên miền>`, triển khai tag mốc, rồi build web và APK.
 
 ## 2. Mục tiêu / Không làm / Thất bại dù vẫn chạy
 
@@ -191,8 +198,10 @@ Lưu ý thiết kế:
 ## 6. Thay đổi kế hoạch triển khai (sau khi spec này được duyệt)
 
 Viết lại `docs/superpowers/plans/2026-12-02-trien-khai-do-an.md` (giữ tên tệp, đổi tiêu đề):
-- **Task 0:** thêm điều kiện "việc mục 5.1 đã gộp". Bỏ điều kiện "Dự án 4 Task 15–19 đã gộp" khỏi lần lên mạng đầu (nếu người dùng xác nhận đề xuất ở mục 1); chúng vào sau bằng Task 8. Lịch ngược từ 09/12: 05/12 việc 5.1; 05–07/12 người dùng tạo Azure, nhận tên miền, chuyển nameserver (có thể mất tới 24 giờ); 07–08/12 cài máy, tunnel, smoke test; 09/12 bật cho người dùng.
-- **Task 4 (APK):** build được ngay sau khi Gateway chạy, vì địa chỉ cố định; APK cuối (sau Task 11/15/16) build lại về sau.
+- **Task 0:** thêm điều kiện "việc mục 5.1 đã gộp". Giữ điều kiện "Dự án 4 Task 15–19 đã gộp". Tách thành hai pha:
+  - **Pha chuẩn bị** (song song, từ 05/12): việc 5.1; người dùng tạo Azure, nhận tên miền, chuyển nameserver (có thể mất tới 24 giờ); cài máy, tunnel, chạy bản thử trên nhánh Neon `thu-ha-tang`.
+  - **Pha lên mạng** (sau khi Task 15–19 gộp, mong muốn ~09/12): tag mốc → migration `main` Neon → `update.sh` → đổi hostname → Pages → APK → smoke test.
+- **Task 4 (APK):** giữ như cũ, build sau Task 11/15/16, từ tag mốc.
 - **Task 7:** mật khẩu ứng dụng Gmail nằm trong đợt xoay khóa (mail bật).
 - **Task 2 (Render)** thay bằng: Task 2a tạo gói Azure + máy ảo + Budget; Task 2b `bootstrap.sh` + `gateway.env`; Task 2c tên miền + Cloudflare + tunnel; Task 2d workflow Release + `update.sh` lần đầu.
 - **Task 3:** `VITE_GATEWAY_URL` mới, thêm custom domain Pages, thêm origin Google.
