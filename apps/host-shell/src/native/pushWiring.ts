@@ -1,7 +1,8 @@
+import { onCallAction } from '@vietlearning/native/call';
 import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
 import { mountPushPrompt, showPushBanner } from '../screens/PushPrompt';
-import { bannerTarget, createPushSync, deepLinkPath } from './pushSync';
+import { bannerTarget, createCallActionHandler, createPushSync, deepLinkPath } from './pushSync';
 
 /**
  * Nối thật (chunk LƯỜI, chỉ app native nạp — App.tsx): cầu nối push ↔ Gateway ↔ điều hướng ↔ phiên tài khoản.
@@ -70,6 +71,13 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   started = true;
   navigateFn = navigate;
   sync.listenOpen();
+  // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
+  const callAction = createCallActionHandler({
+    navigate,
+    declineCall: async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id),
+    minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
+  });
+  onCallAction((a) => void callAction(a));
   // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
   onPushReceived((n) => {
     const to = bannerTarget(n, window.location.pathname);
