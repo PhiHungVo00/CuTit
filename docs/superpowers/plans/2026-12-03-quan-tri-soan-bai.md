@@ -69,6 +69,7 @@
 - Mục `course` (một dòng duy nhất, mã `vi-a1`) có `doc = { id: 'vi-a1', unitIds: string[] }`. **Đây là nơi lưu bền thứ tự unit.** Nó được sửa, duyệt và phát hành như mọi mục khác. Xếp lại unit = sửa mục này. Unit mới tạo được nối vào cuối `unitIds` trong bản nháp của `course`. `CourseOrderSchema` = `{ id: z.literal('vi-a1'), unitIds: z.array(z.string()).min(1) }`. Mã `course` không cấp bằng `ID_PREFIX`.
 - `ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string>` = `unit:'u'`, `word:'w'`, `sentence:'cs'`, `letter:'l'`, `rime:'r'`, `syllable:'y'`, `media:'m'`, `situation:'hs'`, `story:'st'`, `dialogue:'d'`.
   - Kiểm lại tiền tố truyện và hội thoại bằng JSON thật. Câu cũ `s*` giữ mã cũ. Mã mới của câu luôn là `cs*`.
+- `MediaAssetSchema` (dự án 3) thêm `file: z.string().regex(/^[a-f0-9]{64}\.(svg|webp)$/).optional()`: tên tệp bất biến trong `content/media/`. Đây là liên kết bền từ mã tranh `m<n>` tới tệp, để phát hành sinh gói tranh mà không cần trạng thái trong bộ nhớ. Sửa cùng lúc kiểu viết tay `MediaAsset` trong `packages/content`. Mục tranh đã duyệt mà thiếu `file` (tranh Fluent seed từ dự án 3) thì lấy tên tệp từ gói tranh dự án 3 lúc seed (Task 3) và ghi vào `file`.
 - `schemaFor(kind: ContentKind): z.ZodTypeAny`: trả schema đầy đủ của một mục theo loại.
 - `draftSchemaFor(kind: ContentKind): z.ZodTypeAny`: cùng schema nhưng **bỏ `id` và `reviewed`** (`.omit({ id: true, reviewed: true })`; với schema không có `reviewed` thì chỉ bỏ `id`). Dùng cho mục mới chưa có mã: soạn tay (Task 7) và dòng nhập không có `id` (Task 13). Máy chủ luôn tự đặt hai trường này.
 - `ContentBundleSchema`: `{ course: CourseSchema, words, sentences, letters, rimes, syllables, media, situations, stories, dialogues }`. Mỗi trường là mảng schema tương ứng.
@@ -257,6 +258,7 @@
   - `apps/host-shell/src/update/start.ts`: đặt lịch hỏi manifest cùng nhịp với kiểm cập nhật (mở app, quay lại app, mỗi 6 giờ, không dưới 30 phút).
   - `apps/mfe-path/src/path/visibility.ts`, `pathModel.ts`: bài `!lessonSupported(id)` bị ẩn khỏi lộ trình, không tính vào tiến độ unit và `nextLesson`. Unit chỉ ẩn khi mọi bài bị ẩn.
   - `apps/mfe-path/src/PathHome.tsx` và `TestOutScreen.tsx`: `!testOutSupported(unitId)` thì ẩn nút "Kiểm tra vượt". Mở thẳng route kiểm tra (gõ URL, link cũ) thì hiện dòng `updateForLessons` và nút quay lại, **không** truyền `unit.testOut` vào `SessionRunner`.
+  - `apps/mfe-path/src/LessonScreen.tsx`: cổng tương tự cho **mọi** bài (không chỉ bài `roleplay`). `!lessonSupported(lesson.id)` thì hiện `updateForLessons` + nút quay lại, không gọi `SessionRunner`. Chặn được cả URL đã lưu và link cũ.
   - `apps/mfe-path/src/PathHome.tsx`: có bài bị ẩn thì hiện một dòng `updateForLessons` dẫn tới luồng cập nhật của dự án 8.
   - `apps/mfe-path/src/i18n.ts`.
 - Test: `store.test.ts`, `sync.test.ts`, `apply.test.ts`, `boot.test.ts`; bổ sung `apps/mfe-path/src/path/visibility.test.ts`, `pathModel.test.ts`
@@ -287,6 +289,7 @@
   - `boot` khi cache trống (offline lần đầu) → dùng `BUNDLED`, không chờ quá 800 ms (đồng hồ giả);
   - `visibility.test.ts`: bài có `minAppBuild` > build → không có trong danh sách hiện, `nextLesson` bỏ qua nó, tiến độ unit tính trên các bài còn lại;
   - `testOut` của unit có build > build app → không có nút kiểm tra vượt; render `TestOutScreen` của unit đó → có chữ "Update the app to study this part", `SessionRunner` không được gọi;
+  - render thẳng `LessonScreen` của một bài thường (không roleplay) có `minAppBuild` > build app → có chữ "Update the app to study this part", `SessionRunner` và `buildItem` không được gọi;
   - **Điểm cần soi 3:** `pathModel.test.ts` hoặc test luyện tập: nguồn mới thiếu một từ mà thẻ ôn trỏ tới → `isResolvable` của ref đó `false`, màn ôn không ném lỗi.
 - [ ] **Bước 2:** `pnpm --filter @vietlearning/host-shell test && pnpm --filter @vietlearning/mfe-path test` → FAIL.
 - [ ] **Bước 3:** cài đặt.
@@ -308,6 +311,8 @@
 
 **Giao diện (dưới `/admin/v1/content`):**
 
+> **Quy ước vai trò cho mọi bảng route trong kế hoạch này (Task 7, 9, 11, 12, 13, 13b):** ô "editor" nghĩa là `requireAdmin(['editor', 'reviewer'])`. Theo spec mục 5.3, reviewer cũng được soạn, sửa nháp, nhập tệp, thu/tải âm thanh và chọn tranh. `hasRole` hiện chỉ cho `owner` vượt mọi vai trò; reviewer không tự thỏa `editor`, nên phải liệt kê cả hai. Ô "reviewer" nghĩa là `requireAdmin('reviewer')`. Ô "owner" nghĩa là `requireAdmin('owner')`. Quy tắc không tự duyệt giữ nguyên.
+
 | Route | Vai trò | Việc |
 |---|---|---|
 | `GET /items?kind=&status=&q=&origin=` | editor, reviewer | Danh sách hiện tại. `q` tìm không dấu: bỏ dấu cả hai phía bằng `normalize('NFD')` rồi bỏ ký tự `\p{M}`, `đ` → `d` |
@@ -326,6 +331,7 @@
 
 - [ ] **Bước 1: test đỏ:**
   - editor tạo từ → mã `w<n>`, trạng thái `draft`;
+  - tài khoản **chỉ có vai trò `reviewer`** (không có `editor`) tạo, sửa, gửi duyệt một từ → 200; cũng gọi được `POST /import` (Task 13) và `POST /media/upload` (Task 11); duyệt chính mục đó → 403 `self_review`;
   - editor gọi `approve` → 403;
   - reviewer duyệt mục do chính mình sửa lần cuối → 403 `self_review`; reviewer khác duyệt → 200;
   - `support` gọi `GET /items` → 403;
@@ -457,13 +463,13 @@
 - `GET /admin/v1/content/fluent?q=` (editor): tìm trong `fluent-index.json`, tối đa 50 kết quả.
 - `POST /admin/v1/content/media/fluent` `{ fluentName, altVi, altEn }` (editor):
   - máy chủ lấy SVG Flat từ bản đã nạp sẵn: `tools/media/fluent-index.mjs` tải về `apps/gateway/data/fluent/` lúc chạy công cụ, hoặc lấy lúc phát hành nếu dự án 3 đã có thư mục chung, dùng lại đường đó;
-  - lưu `content/media/<sha>.svg`, tạo mục `media` `draft` với `source: 'fluent'`, `license: 'MIT'`, `credit: 'Microsoft Fluent Emoji'`.
+  - lưu `content/media/<sha>.svg`, tạo mục `media` `draft` với `file: '<sha>.svg'`, `source: 'fluent'`, `license: 'MIT'`, `credit: 'Microsoft Fluent Emoji'`.
 - `POST /admin/v1/content/media/upload` (multipart: tệp + `altVi`, `altEn`, `license`, `credit` bắt buộc):
   - nhận PNG/JPG/WebP theo magic bytes (dùng lại `sniffMedia` của `services/feedback/fileSniff.ts` nếu hợp; không thì viết `sniffImage` riêng), ≤ 5 MB;
   - `sharp(buf).rotate().resize({ width: 256, height: 256, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 })`; mặc định `sharp` không giữ metadata, không gọi `.withMetadata()`;
-  - lưu `content/media/<sha>.webp`, tạo mục `media` `draft`, `source: 'other'`;
+  - lưu `content/media/<sha>.webp`, tạo mục `media` `draft`, `file: '<sha>.webp'`, `source: 'other'`;
   - SVG hay loại khác → 415.
-- Gói tranh theo unit (`/media/packs/<unit>.json`, của dự án 3): sinh lúc `publish`, ghi vào `content/media/packs/`.
+- Gói tranh theo unit (`/media/packs/<unit>.json`, của dự án 3): sinh lúc `publish` **chỉ từ `doc.file` của các mục tranh đã duyệt**, ghi vào `content/media/packs/`. Mục tranh không có `file` là lỗi chặn phát hành (`missing_file`).
 - `MediaPicker`: hai tab "Thư viện" / "Tải lên"; tab tải lên bắt nhập nguồn và giấy phép.
 
 - [ ] **Bước 1: test đỏ:**
@@ -471,6 +477,7 @@
   - tải tệp có đuôi `.png` nhưng thân là SVG → 415;
   - thiếu `license` → 422;
   - `fluent?q=cow` có kết quả;
+  - tải ảnh lên → **khởi động lại Gateway** trên cùng DB và kho tệp → duyệt → publish → `/media/packs/<unit>.json` trỏ mã tranh tới đúng `<sha>.webp`, và `GET /media/<sha>.webp` trả đúng các byte đã lưu;
   - publish sau khi duyệt mục tranh → `/media/packs/<unit>.json` chứa nó.
 - [ ] **Bước 2:** FAIL.
 - [ ] **Bước 3:** cài đặt. Cài `sharp` vào `apps/gateway`.
