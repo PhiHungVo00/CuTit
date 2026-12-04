@@ -3,7 +3,7 @@ import { WsCloseCode, type AppChannel, type AppVersionsConfig } from '@vietlearn
 import { schema, type DbProvider } from '../../db/client.js';
 import type { AppVersionStore } from '../appVersion/store.js';
 
-export type WsVerifyResult = { ok: true; userId: string; expMs: number } | { ok: false; code: number; reason: string };
+export type WsVerifyResult = { ok: true; userId: string; expMs: number; family?: string } | { ok: false; code: number; reason: string };
 
 export interface WsVerifierDeps {
   /** kiểm chữ ký + hạn của JWT; ném nếu sai (thường là `app.jwt.verify`) */
@@ -23,7 +23,7 @@ const fail = (code: number, reason: string): WsVerifyResult => ({ ok: false, cod
  */
 export function createWsVerifier(deps: WsVerifierDeps) {
   return async function verify(token: string): Promise<WsVerifyResult> {
-    let payload: { sub?: unknown; typ?: unknown; exp?: unknown };
+    let payload: { sub?: unknown; typ?: unknown; exp?: unknown; fam?: unknown };
     try {
       payload = deps.jwtVerify(token) as typeof payload;
     } catch {
@@ -74,7 +74,7 @@ export function createWsVerifier(deps: WsVerifierDeps) {
       deps.log?.warn({ err }, 'ws verify: lỗi DB');
       return fail(1011, 'internal_error');
     }
-    return { ok: true, userId, expMs: payload.exp * 1000 };
+    return { ok: true, userId, expMs: payload.exp * 1000, ...(typeof payload.fam === 'string' ? { family: payload.fam } : {}) };
   };
 }
 

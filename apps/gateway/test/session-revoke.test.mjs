@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { RealtimeHub } from '../dist/services/realtime/RealtimeHub.js';
+import { Client } from './ws-helpers.mjs';
 import { callApp, dm, person, rowsOf, startCall, act, call } from './call-helpers.mjs';
 
 /**
@@ -17,11 +18,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const post = (t, url, payload, headers) => t.app.inject({ method: 'POST', url, payload, ...(headers ? { headers } : {}) });
 const bearer = (s) => ({ authorization: `Bearer ${s.accessToken}` });
 
-async function setup() {
-  const t = await callApp(ENV, { revokeCloseDelayMs: 20 });
+async function setup(opts = {}) {
+  const t = await callApp(ENV, { revokeCloseDelayMs: 20, ...opts });
   const closed = [];
   const orig = t.app.realtime.closeUser.bind(t.app.realtime);
-  t.app.realtime.closeUser = (userId, code, reason) => (closed.push({ userId, code }), orig(userId, code, reason));
+  t.app.realtime.closeUser = (userId, code, ...rest) => (closed.push({ userId, code }), orig(userId, code, ...rest));
   // tài khoản mật khẩu thật, đăng nhập trên HAI máy (hai họ refresh token)
   const username = `thu${randomUUID().slice(0, 8)}`;
   const r = await post(t, '/v1/auth/register', { username, password: PASS });
@@ -129,4 +130,96 @@ test('closeUser trong lúc hello còn chờ DB: kết nối đó đóng bằng �
   await sleep(5);
   assert.equal(code, 4401);
   hub.dispose();
+});
+
+const registerPush = (t, session) =>
+  call(t, { headers: bearer(session) }, 'POST', '/v1/chat/push-tokens', { token: `tok-${randomUUID()}`, platform: 'android', appBuild: 1, locale: 'vi' });
+
+test('access token cũ của máy bị thu hồi không đăng ký lại được push token; token mới đăng ký được ngay', async () => {
+  const s = await setup();
+  try {
+    const r = await post(s.t, '/v1/me/password', { currentPassword: PASS, newPassword: `${PASS}-moi` }, s.me.headers);
+    assert.equal(r.statusCode, 200, r.body);
+    const stale = await registerPush(s.t, s.b);
+    assert.equal(stale.statusCode, 401, stale.body);
+    assert.equal((await s.tokensOf(s.me)).length, 0);
+    const fresh = await registerPush(s.t, r.json());
+    assert.equal(fresh.statusCode, 204, fresh.body);
+    assert.equal((await s.tokensOf(s.me)).length, 1);
+  } finally {
+    await s.t.close();
+  }
+});
+
+test('đăng xuất một máy: access token của máy đó không đăng ký được push token, máy kia vẫn được', async () => {
+  const s = await setup();
+  try {
+    assert.equal((await post(s.t, '/v1/auth/logout', { refreshToken: s.b.refreshToken })).statusCode, 204);
+    assert.equal((await registerPush(s.t, s.b)).statusCode, 401);
+    assert.equal((await registerPush(s.t, s.a)).statusCode, 204);
+  } finally {
+    await s.t.close();
+  }
+});
+
+test('đổi mật khẩu: đóng trễ chỉ đóng kết nối của phiên cũ, giữ kết nối đã xác thực bằng token mới', async () => {
+  const s = await setup({ revokeCloseDelayMs: 600 });
+  const clients = [];
+  try {
+    await s.db.update(schema.users).set({ isGuest: false, isAdult: true, ageDeclaredAt: new Date() }).where(eq(schema.users.id, s.me.userId));
+    await s.db.update(schema.socialProfiles).set({ handle: `h${randomUUID().replace(/-/g, '').slice(0, 12)}` }).where(eq(schema.socialProfiles.userId, s.me.userId));
+    await s.t.app.listen({ port: 0, host: '127.0.0.1' });
+    const connect = async (token) => {
+      const c = new Client(`ws://127.0.0.1:${s.t.app.server.address().port}/ws`);
+      clients.push(c);
+      c.send({ t: 'hello', v: 1, token, build: 100, device: randomUUID() });
+      await c.waitFrame((f) => f.t === 'hello_ok');
+      return c;
+    };
+    const other = await connect(s.b.accessToken);
+    const r = await post(s.t, '/v1/me/password', { currentPassword: PASS, newPassword: `${PASS}-moi` }, s.me.headers);
+    assert.equal(r.statusCode, 200, r.body);
+    const renewed = await connect(r.json().accessToken); // máy vừa đổi nối lại ngay
+    const sneaky = await connect(s.b.accessToken); // máy bị thu hồi nối lại bằng token cũ trước khi đóng
+    assert.equal((await other.waitClosed()).code, 4401);
+    assert.equal((await sneaky.waitClosed()).code, 4401);
+    await sleep(100);
+    assert.equal(renewed.closed, null, 'kết nối mới của máy vừa đổi mật khẩu còn mở');
+  } finally {
+    for (const c of clients) c.terminate();
+    await s.t.close();
+  }
+});
+
+test('đặt lại mật khẩu bằng email: rời cuộc gọi, xóa push token, thu hồi phiên, đóng ngay', async () => {
+  const codes = [];
+  const mail = {
+    name: 'fake',
+    available: () => true,
+    send: async (_to, _vi, _en, body) => {
+      const m = body.match(/\b(\d{6})\b/);
+      if (m) codes.push(m[1]);
+    }
+  };
+  // quên mật khẩu gửi thư nền => chờ
+  const codeFor = async () => {
+    for (let i = 0; i < 100 && !codes.length; i++) await sleep(20);
+    assert.ok(codes.length, 'không thấy thư có mã');
+    return codes.shift();
+  };
+  const s = await setup({ mail });
+  try {
+    const email = `${s.username}@example.com`;
+    assert.equal((await post(s.t, '/v1/me/email/start', { email, currentPassword: PASS }, s.me.headers)).statusCode, 202);
+    const v = await post(s.t, '/v1/me/email/verify', { email, code: await codeFor() }, s.me.headers);
+    assert.equal(v.statusCode, 200, v.body);
+    assert.equal((await post(s.t, '/v1/auth/password/forgot', { usernameOrEmail: email })).statusCode, 202);
+    const r = await post(s.t, '/v1/auth/password/reset-email', { usernameOrEmail: email, code: await codeFor(), newPassword: `${PASS}-moi` });
+    assert.equal(r.statusCode, 204, r.body);
+    await assertRevoked(s);
+    assert.deepEqual(mine(s).map((c) => c.code), [4401]);
+    for (const session of [s.a, s.b]) assert.equal((await post(s.t, '/v1/auth/refresh', { refreshToken: session.refreshToken })).statusCode, 401);
+  } finally {
+    await s.t.close();
+  }
 });

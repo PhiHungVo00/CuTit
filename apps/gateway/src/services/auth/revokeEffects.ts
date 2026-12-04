@@ -21,7 +21,8 @@ export function createSessionRevoker(deps: {
   log: { warn: (o: object, msg: string) => void };
 }) {
   const timers = new Set<NodeJS.Timeout>();
-  const close = (userId: string): void => deps.hub.closeUser(userId, WsCloseCode.unauthorized, 'session_revoked');
+  const close = (userId: string, keepFamily?: string): void =>
+    deps.hub.closeUser(userId, WsCloseCode.unauthorized, 'session_revoked', keepFamily);
   const dropPushTokens = async (userId: string): Promise<void> => {
     try {
       await (await deps.db.get()).delete(schema.pushTokens).where(eq(schema.pushTokens.userId, userId));
@@ -31,12 +32,15 @@ export function createSessionRevoker(deps: {
   };
   return {
     dropPushTokens,
-    /** `deferClose`: người gọi còn đang chờ nhận token mới. Không ném lỗi (thu hồi đã commit). */
-    async revokedAll(userId: string, opts: { deferClose?: boolean } = {}): Promise<void> {
+    /**
+     * `deferClose`: người gọi còn đang chờ nhận token mới. `keepFamily`: họ phiên mới đó, không đóng kết nối của nó.
+     * Không ném lỗi (thu hồi đã commit).
+     */
+    async revokedAll(userId: string, opts: { deferClose?: boolean; keepFamily?: string } = {}): Promise<void> {
       await dropPushTokens(userId);
       await deps.calls.leaveAll(userId).catch((err: unknown) => deps.log.warn({ err }, 'session revoke: không rời được cuộc gọi'));
-      if (!opts.deferClose) return close(userId);
-      const t = setTimeout(() => (timers.delete(t), close(userId)), deps.closeDelayMs ?? REVOKE_CLOSE_DELAY_MS).unref();
+      if (!opts.deferClose) return close(userId, opts.keepFamily);
+      const t = setTimeout(() => (timers.delete(t), close(userId, opts.keepFamily)), deps.closeDelayMs ?? REVOKE_CLOSE_DELAY_MS).unref();
       timers.add(t);
     },
     dispose(): void {

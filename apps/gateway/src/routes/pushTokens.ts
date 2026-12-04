@@ -30,7 +30,10 @@ export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server,
     await assertEligible(d, eligibility, userId);
     const body = parseOr400(PushTokenSchema, req.body, reply);
     if (!body) return reply;
-    await registerPushToken(d, userId, body, clock());
+    // 401: client làm mới phiên; máy đã bị thu hồi thì làm mới thất bại => đăng xuất, hủy push ở máy
+    if (!(await registerPushToken(d, userId, body, clock(), req.principal?.family))) {
+      throw new GatewayError(401, 'invalid_token', 'Phiên đã bị thu hồi');
+    }
     return reply.status(204).send();
   });
 
