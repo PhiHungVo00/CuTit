@@ -37,6 +37,24 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
     }
 
     /**
+     * Activity đang hiển thị (kéo thanh thông báo không tính là rời app). Bật ở onResume, KHÔNG ở onStart: app đang nền bị
+     * nút thông báo mở lại thì Android gọi onStart TRƯỚC onNewIntent (đã đo trên AVD API 35).
+     */
+    private boolean visible;
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        visible = true;
+    }
+
+    @Override
+    protected void handleOnStop() {
+        super.handleOnStop();
+        visible = false;
+    }
+
+    /**
      * Nút trên thông báo cuộc gọi đến mở MainActivity. Capacitor cũng gọi hàm này với intent lúc mở nguội
      * (BridgeActivity.load), nên một chỗ này lo cả app đang chạy lẫn app đã tắt.
      */
@@ -44,7 +62,7 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
         String action = intent.getAction();
-        if (!IncomingCallRules.ACTION_ANSWER.equals(action) && !IncomingCallRules.ACTION_DECLINE.equals(action)) return;
+        if (!isCallAction(action)) return;
         // Mở lại từ màn đa nhiệm gửi lại intent cũ: đừng trả lời/từ chối lần nữa
         boolean replay = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         String callId = intent.getStringExtra(IncomingCallRules.EXTRA_CALL_ID);
@@ -55,8 +73,17 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         ret.put("action", IncomingCallRules.ACTION_ANSWER.equals(action) ? "answer" : "decline");
         ret.put("callId", callId);
         ret.put("video", intent.getBooleanExtra(IncomingCallRules.EXTRA_VIDEO, false));
+        ret.put("inApp", visible);
         // giữ lại tới khi JS nghe (mở nguội)
         notifyListeners("callAction", ret, true);
+    }
+
+    private static boolean isCallAction(String action) {
+        return IncomingCallRules.ACTION_ANSWER.equals(action) || IncomingCallRules.ACTION_DECLINE.equals(action);
+    }
+
+    public static void dropCallAction(Intent intent) {
+        if (intent != null && isCallAction(intent.getAction())) intent.setAction(Intent.ACTION_MAIN);
     }
 
     private void stopOrphan() {

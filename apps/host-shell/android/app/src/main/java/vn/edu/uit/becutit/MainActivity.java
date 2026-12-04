@@ -10,6 +10,9 @@ import vn.edu.uit.becutit.call.CallPlugin;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Activity được dựng lại (hệ thống giết tiến trình) vẫn mang intent cũ, Capacitor sẽ phát lại cho plugin:
+        // đừng Trả lời/Từ chối lần nữa
+        if (savedInstanceState != null) CallPlugin.dropCallAction(getIntent());
         // Plugin nội bộ của app phải đăng ký TRƯỚC super.onCreate
         registerPlugin(SystemBarsPlugin.class);
         registerPlugin(AppSettingsPlugin.class);
