@@ -92,6 +92,7 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
     });
+    await server.sessions.revokedAll(userId, { deferClose: true });
     audit.record('auth.password_changed', { outcome: 'success', userId, ctx });
     return respond(AuthTokensSchema, await issueTokens(server, d, userId, now));
   });

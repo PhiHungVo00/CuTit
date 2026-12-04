@@ -56,6 +56,7 @@ import type { ChatEligibilityFn } from './services/chat/eligibility.js';
 import { chatEligibility } from './services/social/eligibility.js';
 import { createChatLimiter, type ChatLimiter } from './services/chat/limits.js';
 import websocket from '@fastify/websocket';
+import { createSessionRevoker, type SessionRevoker } from './services/auth/revokeEffects.js';
 import type { RealtimeBus } from './services/realtime/RealtimeBus.js';
 import { RealtimeHub, type RealtimeOptions } from './services/realtime/RealtimeHub.js';
 import { buildAllowed, createWsVerifier } from './services/realtime/auth.js';
@@ -79,6 +80,8 @@ const ACCOUNT_PURGE_EVERY_MS = 3600 * 1000;
 
 declare module 'fastify' {
   interface FastifyInstance {
+    /** Hệ quả khi mọi phiên của một người bị thu hồi (rời cuộc gọi, xóa push token, đóng WS) */
+    sessions: SessionRevoker;
     /** Nhật ký sự kiện bảo mật (test dùng `app.audit.flush()`) */
     audit: AuditLog;
     /** Dự án 5a: cảnh báo email quản trị (chỉ khi ADMIN_API_ENABLED); test dùng `app.adminAlerts?.flush()` */
@@ -173,6 +176,8 @@ export interface BuildOptions {
   /** Dự án 4 (Task 10): test tiêm nhà cung cấp push giả (null = tắt) và chỉnh thời gian chờ/thử lại; bỏ trống = theo PUSH_PROVIDER */
   /** Dự án 4 (Task 13): test tiêm `fetch` giả cho TURN Cloudflare và/hoặc `CallBackend` khác (vd. SFU giả) */
   calls?: { fetch?: FetchLike; backend?: CallBackend };
+  /** test: hạ thời gian chờ đóng WS sau khi đổi mật khẩu (mặc định REVOKE_CLOSE_DELAY_MS) */
+  revokeCloseDelayMs?: number;
   push?: { provider?: PushProvider | null; delayMs?: number; retryDelaysMs?: readonly number[]; largeGroupMembers?: number };
 }
 
@@ -284,6 +289,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     stopFeedbackPurge();
     stopChatCleanup();
     await pushNotifier?.stop();
+    sessions.dispose();
     hub.dispose(); // đóng mọi WebSocket (1001) trước khi đóng DB
     await audit.flush();
     if (!opts.db) await db.close();
@@ -339,6 +345,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     log: app.log
   });
   app.decorate('calls', calls);
+  const sessions = createSessionRevoker({ db, calls, hub, closeDelayMs: opts.revokeCloseDelayMs, log: app.log });
+  app.decorate('sessions', sessions);
   // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
   const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));

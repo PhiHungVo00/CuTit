@@ -91,7 +91,9 @@ export const authLogoutRoutes: FastifyPluginAsync<RouteDeps> = async (server, { 
   server.post('/logout', async (req, reply) => {
     const body = parseOr400(AuthLogoutRequestSchema, req.body, reply);
     if (!body) return reply;
-    const userId = await logoutByRefreshToken(await db.get(), sha256(body.refreshToken), body.everywhere === true, new Date());
+    const out = await logoutByRefreshToken(await db.get(), sha256(body.refreshToken), body.everywhere === true, new Date());
+    const userId = out?.userId;
+    if (out?.revokedAll) await server.sessions.revokedAll(out.userId);
     if (userId) audit.record('auth.logout', { outcome: 'success', userId, ctx: AuditLog.context(req), metadata: body.everywhere ? { reason: 'everywhere' } : undefined });
     return reply.status(204).send();
   });
