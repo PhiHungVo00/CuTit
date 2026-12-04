@@ -123,6 +123,14 @@ describe('cuộc gọi đến khi đang mở app', () => {
     await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
   });
 
+  it.each(['restricted', 'pending_deletion'])('lý do có thể tự hết (%s): quay lại app thì hỏi lại', async (why) => {
+    const s = setup({ ineligible: why });
+    await settle();
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await settle();
+    expect(s.me).toHaveBeenCalledTimes(2);
+  });
+
   it('mất mạng lúc hỏi điều kiện: có mạng lại thì thử lại; rời màn thì đóng WebSocket', async () => {
     let n = 0;
     const s = setup({

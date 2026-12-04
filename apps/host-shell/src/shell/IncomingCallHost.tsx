@@ -23,18 +23,24 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     let alive = true;
     let run = 0;
     let eligible = false;
-    let refused = false; // máy chủ đã trả lời "không đủ điều kiện": đừng hỏi lại mỗi lần quay lại app
+    // máy chủ đã trả lời "không đủ điều kiện" vì lý do chỉ đổi qua cổng chat: đừng hỏi lại mỗi lần quay lại app.
+    // (khóa chat có hạn, chờ xóa đã khôi phục thì tự hết mà không báo sự kiện nào => vẫn hỏi lại)
+    let refused = false;
     const check = async () => {
       const mine = ++run;
       let ok = false;
+      let why: string | null | undefined;
       try {
-        if ((await auth.info())?.kind === 'account') ok = !(await client.rest.me()).ineligible;
+        if ((await auth.info())?.kind === 'account') {
+          why = (await client.rest.me()).ineligible;
+          ok = !why;
+        }
       } catch {
         return; // mất mạng / máy chủ lỗi: thử lại ở sự kiện kế tiếp
       }
       if (!alive || mine !== run) return;
       eligible = ok;
-      refused = !ok;
+      refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
       setOn(ok);
       if (ok) client.realtime.connect();
     };
