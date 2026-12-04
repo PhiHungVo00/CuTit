@@ -87,7 +87,9 @@ export type UserChangeReason =
   | 'merged'
   | 'signed-out'
   | 'merged-elsewhere'
-  | 'pending-deletion';
+  | 'pending-deletion'
+  /** cùng tài khoản: vừa đổi mật khẩu, Gateway đã thu hồi mọi phiên cũ và xóa mọi push token */
+  | 'password-changed';
 export interface UserChange {
   reason: UserChangeReason;
   /** null khi tài khoản vừa bị xóa / đăng xuất */
@@ -526,6 +528,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       const st = await load();
       if (st) await save({ ...st, refreshToken: t.refreshToken });
       adopt(t);
+      emit({ reason: 'password-changed', userId: t.userId });
     },
 
     async startEmailLink(email, currentPassword) {

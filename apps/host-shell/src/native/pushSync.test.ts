@@ -149,6 +149,14 @@ describe('deepLinkPath (becutit://…)', () => {
     expect(deepLinkPath('javascript:alert(1)')).toBeNull();
     expect(deepLinkPath('')).toBeNull();
   });
+
+  it('cuộc gọi video: giữ loại cuộc gọi (?kind=video hoặc ?video=1); giá trị khác ⇒ gọi thoại', () => {
+    expect(deepLinkPath(`becutit://call/${CALL}?kind=video`)).toBe(`/goi/${CALL}?video=1`);
+    expect(deepLinkPath(`becutit://call/${CALL}?video=1`)).toBe(`/goi/${CALL}?video=1`);
+    expect(deepLinkPath(`becutit://call/${CALL}?kind=voice`)).toBe(`/goi/${CALL}`);
+    expect(deepLinkPath(`becutit://call/${CALL}?kind=%22x`)).toBe(`/goi/${CALL}`);
+    expect(deepLinkPath(`becutit://chat/${CID}?kind=video`)).toBe(`/tin-nhan/${CID}`);
+  });
 });
 
 describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', () => {
@@ -173,6 +181,17 @@ describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', 
     const g = setup();
     await g.sync.onUserChange('guest');
     expect(g.push.registerPush).not.toHaveBeenCalled();
+  });
+
+  it('đổi mật khẩu (Gateway xóa mọi push token) ⇒ gửi lại token của máy này dù đã gửi trước đó', async () => {
+    const s = setup();
+    await s.sync.enable();
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
+    await s.sync.onUserChange('password-changed');
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
+    expect(s.push.unregisterPush).not.toHaveBeenCalled();
   });
 
   it('phiên bị kết thúc từ xa (merged-elsewhere / remote-deleted / signed-out) ⇒ hủy token ở FCM, không ném dù không còn phiên', async () => {
