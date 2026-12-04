@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { bannerTarget, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
+import { bannerTarget, createCallActionHandler, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -339,5 +339,50 @@ describe('disable() chậm bị phiên mới thay thế (Codex #80)', () => {
     done();
     await slow;
     expect(s.push.unregisterPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4)', () => {
+  function make(fail = 0) {
+    let left = fail;
+    const declineCall = vi.fn(async (_id: string) => {
+      if (left-- > 0) throw new Error('net');
+    });
+    const navigate = vi.fn();
+    const minimize = vi.fn(async () => undefined);
+    const wait = vi.fn(async (_ms: number) => undefined);
+    const handle = createCallActionHandler({ navigate, declineCall, minimize, wait });
+    return { handle, navigate, declineCall, minimize, wait };
+  }
+
+  it('Trả lời ⇒ mở màn gọi (video theo loại cuộc gọi), không từ chối, không thu app', async () => {
+    const m = make();
+    await m.handle({ action: 'answer', callId: CALL, video: false });
+    await m.handle({ action: 'answer', callId: CALL, video: true });
+    expect(m.navigate.mock.calls).toEqual([[`/goi/${CALL}`], [`/goi/${CALL}?video=1`]]);
+    expect(m.declineCall).not.toHaveBeenCalled();
+    expect(m.minimize).not.toHaveBeenCalled();
+  });
+
+  it('Từ chối ⇒ gọi decline rồi thu app xuống, không vào màn gọi', async () => {
+    const m = make();
+    await m.handle({ action: 'decline', callId: CALL, video: false });
+    expect(m.declineCall).toHaveBeenCalledExactlyOnceWith(CALL);
+    expect(m.navigate).not.toHaveBeenCalled();
+    expect(m.minimize).toHaveBeenCalledOnce();
+  });
+
+  it('mạng chưa sẵn lúc mở nguội ⇒ thử lại', async () => {
+    const m = make(2);
+    await m.handle({ action: 'decline', callId: CALL, video: false });
+    expect(m.declineCall).toHaveBeenCalledTimes(3);
+    expect(m.wait).toHaveBeenCalledTimes(2);
+  });
+
+  it('hỏng hẳn ⇒ thử tối đa 3 lần rồi vẫn thu app (người gọi nhận "không trả lời" sau 45 giây)', async () => {
+    const m = make(99);
+    await m.handle({ action: 'decline', callId: CALL, video: false });
+    expect(m.declineCall).toHaveBeenCalledTimes(3);
+    expect(m.minimize).toHaveBeenCalledOnce();
   });
 });

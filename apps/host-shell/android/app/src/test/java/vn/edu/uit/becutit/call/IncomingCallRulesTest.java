@@ -1,0 +1,67 @@
+package vn.edu.uit.becutit.call;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.Test;
+
+public class IncomingCallRulesTest {
+    private static final String ID = "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+
+    private static Map<String, String> data() {
+        Map<String, String> d = new HashMap<>();
+        d.put("type", "call");
+        d.put("callId", ID);
+        d.put("callKind", "video");
+        d.put("body", "An đang gọi");
+        d.put("answerLabel", "Trả lời");
+        d.put("declineLabel", "Từ chối");
+        return d;
+    }
+
+    @Test
+    public void parsesCallData() {
+        IncomingCallRules.Invite i = IncomingCallRules.parse(data());
+        assertEquals(ID, i.callId);
+        assertTrue(i.video);
+        assertEquals("An đang gọi", i.body);
+        assertEquals("Trả lời", i.answerLabel);
+        assertEquals("Từ chối", i.declineLabel);
+    }
+
+    /** Gateway cũ (chưa gửi chữ) hoặc dữ liệu hỏng: không vẽ thông báo thiếu chữ, không nhận id lạ */
+    @Test
+    public void rejectsOtherOrBrokenData() {
+        for (String key : new String[] {"type", "callId", "body", "answerLabel", "declineLabel"}) {
+            Map<String, String> d = data();
+            d.remove(key);
+            assertNull(key, IncomingCallRules.parse(d));
+        }
+        Map<String, String> msg = data();
+        msg.put("type", "msg");
+        assertNull(IncomingCallRules.parse(msg));
+        Map<String, String> bad = data();
+        bad.put("callId", "../x");
+        assertNull(IncomingCallRules.parse(bad));
+    }
+
+    /** Nút sống đúng 45 giây kể từ lúc Gateway gửi, không phải từ lúc máy nhận */
+    @Test
+    public void ringTimeCountsFromSentTime() {
+        assertEquals(45_000, IncomingCallRules.remainingMs(0, 1_000_000));
+        assertEquals(35_000, IncomingCallRules.remainingMs(990_000, 1_000_000));
+        assertEquals(0, IncomingCallRules.remainingMs(900_000, 1_000_000));
+        // đồng hồ máy chậm hơn máy chủ: không kéo dài quá 45 giây
+        assertEquals(45_000, IncomingCallRules.remainingMs(1_100_000, 1_000_000));
+    }
+
+    @Test
+    public void tagAndRequestCodesAreDistinct() {
+        assertEquals("call:" + ID, IncomingCallRules.tag(ID));
+        assertNotEquals(IncomingCallRules.requestCode(ID, IncomingCallRules.ACTION_ANSWER), IncomingCallRules.requestCode(ID, IncomingCallRules.ACTION_DECLINE));
+    }
+}
