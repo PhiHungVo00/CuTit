@@ -65,15 +65,19 @@
 - Test: `packages/contracts/test/course-bundle.test.mjs`, `apps/gateway/test/content-schema-migration.test.mjs` (theo mẫu `ban-be-schema-migration.test.mjs`)
 
 **Giao diện:**
-- `CONTENT_KINDS = ['unit','word','sentence','letter','rime','syllable','media','situation','story','dialogue'] as const`; `ContentKind`.
-- `ID_PREFIX: Record<ContentKind, string>` = `unit:'u'`, `word:'w'`, `sentence:'cs'`, `letter:'l'`, `rime:'r'`, `syllable:'y'`, `media:'m'`, `situation:'hs'`, `story:'st'`, `dialogue:'d'`.
+- `CONTENT_KINDS = ['course','unit','word','sentence','letter','rime','syllable','media','situation','story','dialogue'] as const`; `ContentKind`.
+- Mục `course` (một dòng duy nhất, mã `vi-a1`) có `doc = { id: 'vi-a1', unitIds: string[] }`. **Đây là nơi lưu bền thứ tự unit.** Nó được sửa, duyệt và phát hành như mọi mục khác. Xếp lại unit = sửa mục này. Unit mới tạo được nối vào cuối `unitIds` trong bản nháp của `course`. `CourseOrderSchema` = `{ id: z.literal('vi-a1'), unitIds: z.array(z.string()).min(1) }`. Mã `course` không cấp bằng `ID_PREFIX`.
+- `ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string>` = `unit:'u'`, `word:'w'`, `sentence:'cs'`, `letter:'l'`, `rime:'r'`, `syllable:'y'`, `media:'m'`, `situation:'hs'`, `story:'st'`, `dialogue:'d'`.
   - Kiểm lại tiền tố truyện và hội thoại bằng JSON thật. Câu cũ `s*` giữ mã cũ. Mã mới của câu luôn là `cs*`.
-- `schemaFor(kind: ContentKind): z.ZodTypeAny`: trả schema của một mục theo loại.
+- `schemaFor(kind: ContentKind): z.ZodTypeAny`: trả schema đầy đủ của một mục theo loại.
+- `draftSchemaFor(kind: ContentKind): z.ZodTypeAny`: cùng schema nhưng **bỏ `id` và `reviewed`** (`.omit({ id: true, reviewed: true })`; với schema không có `reviewed` thì chỉ bỏ `id`). Dùng cho mục mới chưa có mã: soạn tay (Task 7) và dòng nhập không có `id` (Task 13). Máy chủ luôn tự đặt hai trường này.
 - `ContentBundleSchema`: `{ course: CourseSchema, words, sentences, letters, rimes, syllables, media, situations, stories, dialogues }`. Mỗi trường là mảng schema tương ứng.
   - `UnitPackSchema`: `{ unit: UnitSchema, items: Partial<bundle trừ course> }`, chỉ chứa mục unit đó tham chiếu.
   - `SharedPackSchema`: phần còn lại, gồm mọi câu `s*` và mục dùng chung nhiều unit. Quy tắc cụ thể: mục được ≥ 2 unit tham chiếu, hoặc không unit nào tham chiếu, vào `shared`.
-- `ContentManifestSchema`: `{ version: int ≥ 1, publishedAt: string ISO, units: Record<unitId, { hash: sha256hex, order: int, lessons: Record<lessonId, int ≥ 0> }>, shared: { hash } }`.
-  - `order` giữ thứ tự unit trong khóa học. Spec không ghi trường này, nhưng client cần nó.
+- `ContentManifestSchema`: `{ version: int ≥ 1, publishedAt: string ISO, units: Record<unitId, { hash: sha256hex, order: int, lessons: Record<lessonId, int ≥ 0>, testOut: int ≥ 0 }>, shared: { hash } }`.
+  - `order` lấy từ vị trí của unit trong `course.unitIds` của bản phát hành. Spec không ghi trường này, nhưng client cần nó.
+  - `testOut` là build tối thiểu của **bộ câu kiểm tra vượt unit**, bằng `refsMinAppBuild(unit.testOut ?? [])`.
+- `refsMinAppBuild(refs: readonly ExerciseRef[]): number`: lấy max của bảng trên các `type`. `lessonMinAppBuild(lesson) = refsMinAppBuild(lesson.exercises)`.
 - `MIN_APP_BUILD_BY_TYPE: Record<ExerciseRef['type'], number>`. Mọi loại hiện có (kể cả 4 loại của dự án 3) = `0`. Thêm dạng bài mới = thêm một dòng ghi `versionToBuild` của bản app đầu tiên hỗ trợ nó (`apps/host-shell/scripts/version.mjs`).
 - `lessonMinAppBuild(lesson: Lesson): number`: lấy max của bảng trên các `exercises[].type`. Loại không có trong bảng thì ném lỗi, để phát hành bị chặn.
 - Bảng DB (bảng mới đánh số tiếp theo trong `schema.ts`):
@@ -82,7 +86,7 @@
     - khóa chính `(id, rev)`; index `(kind, status)`;
     - unique một phần: nhiều nhất một `approved` và nhiều nhất một bản đang sửa (`draft` hoặc `in_review`) cho mỗi `id`.
   - `content_id_seq`: `kind` là khóa chính, `next integer`. Cấp mã tăng dần, không dùng lại.
-  - `content_releases`: `version integer` là khóa chính, `publishedAt`, `publishedBy uuid null`, `manifest jsonb`, `rolledBackFrom integer null`, `snapshot jsonb` (toàn bộ bundle đã phát hành, để quay lại).
+  - `content_releases`: `version integer` là khóa chính, `publishedAt`, `publishedBy uuid null`, `manifest jsonb`, `rolledBackFrom integer null`, `snapshot jsonb` (toàn bộ bundle đã phát hành, để quay lại), `audioMap jsonb` (`Record<"<unitId>-<dialect>", Record<text, audioKey>>`: đúng nội dung các gói âm thanh của bản đó, để quay lại cả âm thanh).
   - `content_audio`:
     - cột: `id uuid`, `text text`, `dialect text` (`north|central|south`), `blobKey text`, `sha256 text`, `status` (cùng enum trạng thái), `origin` (`seed|upload|record|worker`), `editedBy`, `reviewedBy`, `needsHuman boolean`, `createdAt`;
     - unique một phần `(text, dialect)` khi `approved`.
@@ -123,6 +127,7 @@
   - `setRuntimeAppBuild(build: number): void`: `build <= 0` (bản dev) nghĩa là hỗ trợ mọi bài.
   - `lessonSupported(lessonId: string): boolean`: so `minAppBuild` của bài với build đang chạy.
   - `setLessonMinBuilds(m: Record<string, number>): void`: gọi kèm `setContentSource` khi nạp gói. Bản mang sẵn mặc định là `{}`, tức mọi bài đều `0`.
+  - `setTestOutMinBuilds(m: Record<unitId, number>): void` và `testOutSupported(unitId: string): boolean`: cùng cách, cho bộ kiểm tra vượt unit.
 - Không thêm `Map` toàn cục nào ngoài `source.ts`. Các mô-đun khác đọc qua `getContentSource()` hoặc hàm dựng chỉ mục lười có nhớ theo `contentRevision()`.
 
 - [ ] **Bước 1: test đỏ** `source.test.mjs`:
@@ -148,7 +153,7 @@
 - `ContentRepo` (hàm thuần nhận `db`):
   - `listCurrent(db, kind?)`: mỗi `id` lấy một dòng, ưu tiên bản đang sửa nếu có, rồi bản `approved`.
   - `getApproved(db, id)`, `getEditing(db, id)`.
-  - `allApproved(db): Promise<ContentBundle>`: dựng `course.units` theo thứ tự của unit, giữ nguyên thứ tự hiện có. Mục `deprecated` không vào.
+  - `allApproved(db): Promise<ContentBundle>`: dựng `course.units` **theo `unitIds` của mục `course` đã duyệt**. Unit đã duyệt mà không có trong `unitIds` thì không vào (lỗi `orphan_unit` ở bước kiểm phát hành). Mục `deprecated` không vào.
   - `allocateId(db, kind): Promise<string>`: tăng `content_id_seq` trong giao dịch, trả `ID_PREFIX[kind] + n`.
 - `collectRefs(kind, doc): { kind: ContentKind; id: string }[]`: liệt kê mọi tham chiếu của một mục.
   - Đi qua mọi trường `ExerciseRef`, `Syllable.onset/rime`, `image`, câu, truyện, tình huống, hội thoại.
@@ -156,6 +161,7 @@
 - `brokenRefs(bundle): { from: string; to: string }[]`.
 - `seedFromBundled(db, bundle = BUNDLED, now)`:
   - mỗi mục một dòng `rev = 1`, `origin: 'seed'`;
+  - thêm một mục `course` `approved` với `unitIds` đúng thứ tự `BUNDLED.course.units`;
   - mục có `reviewed: false` thành `draft`; còn lại (kể cả unit không có cờ) thành `approved`;
   - đặt `content_id_seq` = mã số lớn nhất của mỗi loại + 1;
   - chép mọi tệp `.wav` mà các gói âm thanh hiện có trỏ tới (`FileAudioStore` trong `TTS_AUDIO_DIR`) vào `BlobStore` khóa `content/audio/<sha>.wav`, thêm dòng `content_audio` `approved`, `origin: 'seed'`;
@@ -189,7 +195,7 @@
   - Đóng `UnitPack` / `SharedPack` bằng JSON **ổn định**: khóa sắp xếp, không khoảng trắng.
     - Lưu `content/packs/<sha256>.json` qua `blob.put`. Bỏ qua nếu `blob.exists` (Task 10). Trước Task 10, dùng `get` khác `null`.
   - Ghi `content_releases` với `version = max + 1` trong một giao dịch, rồi gọi `setContentSource` + `setLessonMinBuilds` của chính tiến trình Gateway.
-- `rollback(db, blob, toVersion, actor)`: phát hành lại `snapshot` của `toVersion` thành bản mới, `rolledBackFrom = toVersion`.
+- `rollback(db, blob, toVersion, actor)`: phát hành lại `snapshot` **và `audioMap`** của `toVersion` thành bản mới, `rolledBackFrom = toVersion`. Gói âm thanh được ghi lại từ `audioMap` đã lưu, không tính lại từ `content_audio` hiện tại (Task 12).
 - Route công khai (không token, rate limit theo IP như `/v1/app/version`):
   - `GET /v1/content/manifest`:
     - trả manifest mới nhất;
@@ -210,6 +216,9 @@
   - thêm bài trỏ tới một từ chỉ có `draft` → bài đó không có trong `manifest.units[u].lessons`, nằm trong `excluded`, phát hành vẫn thành công;
   - bài trỏ `w99999` (không tồn tại) → `errors` có một mục, `content_releases` không thêm dòng;
   - `rollback(…, 1)` → `version` mới, `rolledBackFrom === 1`, hash các unit bằng bản 1;
+  - seed (thứ tự `u0a`…`u0e`, `u1`…`u3` khi đã có dự án 3) → khởi động lại Gateway trên cùng DB → publish → `manifest.units[*].order` vẫn đúng thứ tự đó;
+  - sửa `course.unitIds` (đảo hai unit), duyệt, publish → `order` đổi theo; khởi động lại Gateway thì `getCourse().units` theo thứ tự mới;
+  - unit có `testOut` dùng một loại có build > 0 (thêm tạm một dòng giả vào bảng trong test) → `manifest.units[u].testOut` bằng build đó.
   - Gateway khởi động lại trên cùng DB thì `findWord` thấy mục của bản mới nhất.
 - [ ] **Bước 2:** FAIL.
 - [ ] **Bước 3:** cài đặt. Nối lệnh seed (Task 3) để tạo bản số 1.
@@ -226,7 +235,7 @@
 - `snapshot.mjs`:
   - tải manifest + mọi gói, kiểm băm từng gói, ráp lại thành `ContentBundle`;
   - ghi đè các tệp JSON trong `packages/content/src/data/course/` và `src/data/sentences.json`, theo đúng cách chia tệp hiện có;
-  - ghi `release.json` = `{ version, publishedAt, contentHash, lessonMinBuilds }`, trong đó `contentHash` là sha256 của JSON ổn định của bundle;
+  - ghi `release.json` = `{ version, publishedAt, contentHash, lessonMinBuilds, testOutMinBuilds }`, trong đó `contentHash` là sha256 của JSON ổn định của bundle;
   - lỗi mạng hay sai băm thì không ghi tệp nào.
 - `BUNDLED` đọc `release.json` để gọi `setLessonMinBuilds` mặc định.
 - Test (`node --test`, chạy được ở CI không DB): `contentHash` trong `release.json` bằng băm tính lại từ `BUNDLED`.
@@ -247,6 +256,7 @@
   - `apps/host-shell/src/main.tsx`: gọi `setRuntimeAppBuild(Number(import.meta.env.VITE_APP_BUILD) || 0)`, chạy `boot` (chunk lười) trước khi render route học. Chờ tối đa 800 ms, quá thì dùng bản mang sẵn.
   - `apps/host-shell/src/update/start.ts`: đặt lịch hỏi manifest cùng nhịp với kiểm cập nhật (mở app, quay lại app, mỗi 6 giờ, không dưới 30 phút).
   - `apps/mfe-path/src/path/visibility.ts`, `pathModel.ts`: bài `!lessonSupported(id)` bị ẩn khỏi lộ trình, không tính vào tiến độ unit và `nextLesson`. Unit chỉ ẩn khi mọi bài bị ẩn.
+  - `apps/mfe-path/src/PathHome.tsx` và `TestOutScreen.tsx`: `!testOutSupported(unitId)` thì ẩn nút "Kiểm tra vượt". Mở thẳng route kiểm tra (gõ URL, link cũ) thì hiện dòng `updateForLessons` và nút quay lại, **không** truyền `unit.testOut` vào `SessionRunner`.
   - `apps/mfe-path/src/PathHome.tsx`: có bài bị ẩn thì hiện một dòng `updateForLessons` dẫn tới luồng cập nhật của dự án 8.
   - `apps/mfe-path/src/i18n.ts`.
 - Test: `store.test.ts`, `sync.test.ts`, `apply.test.ts`, `boot.test.ts`; bổ sung `apps/mfe-path/src/path/visibility.test.ts`, `pathModel.test.ts`
@@ -261,7 +271,7 @@
   - lỗi thì trả `'failed'`, giữ nguyên bản cũ, không ném lỗi, không hiện gì.
 - `assembleBundle(manifest, packs): ContentBundle`: ráp gói, **giữ thứ tự `order`**.
 - `applyWhenIdle(bundle, lessonMinBuilds, deps: { isBusy(): boolean; onBusyChange(cb): () => void })`:
-  - không bận thì gọi ngay `setContentSource` + `setLessonMinBuilds`, rồi phát sự kiện `content:updated` trên EventBus của `packages/shared`;
+  - không bận thì gọi ngay `setContentSource` + `setLessonMinBuilds` + `setTestOutMinBuilds` (lấy từ `manifest.units[*].lessons` và `.testOut`), rồi phát sự kiện `content:updated` trên EventBus của `packages/shared`;
   - bận thì chờ tới lúc hết bận;
   - "bận" dùng lại `apps/host-shell/src/update/busy.ts` (màn bài học/bài tập).
 - `PathHome` nghe `content:updated` để vẽ lại.
@@ -276,6 +286,7 @@
   - **Điểm cần soi 2:** `applyWhenIdle` khi `isBusy() === true` → `contentRevision()` không đổi; hết bận → đổi đúng một lần và phát `content:updated`;
   - `boot` khi cache trống (offline lần đầu) → dùng `BUNDLED`, không chờ quá 800 ms (đồng hồ giả);
   - `visibility.test.ts`: bài có `minAppBuild` > build → không có trong danh sách hiện, `nextLesson` bỏ qua nó, tiến độ unit tính trên các bài còn lại;
+  - `testOut` của unit có build > build app → không có nút kiểm tra vượt; render `TestOutScreen` của unit đó → có chữ "Update the app to study this part", `SessionRunner` không được gọi;
   - **Điểm cần soi 3:** `pathModel.test.ts` hoặc test luyện tập: nguồn mới thiếu một từ mà thẻ ôn trỏ tới → `isResolvable` của ref đó `false`, màn ôn không ném lỗi.
 - [ ] **Bước 2:** `pnpm --filter @vietlearning/host-shell test && pnpm --filter @vietlearning/mfe-path test` → FAIL.
 - [ ] **Bước 3:** cài đặt.
@@ -301,7 +312,7 @@
 |---|---|---|
 | `GET /items?kind=&status=&q=&origin=` | editor, reviewer | Danh sách hiện tại. `q` tìm không dấu: bỏ dấu cả hai phía bằng `normalize('NFD')` rồi bỏ ký tự `\p{M}`, `đ` → `d` |
 | `GET /items/:id` | editor, reviewer | Bản đang sửa + bản đã duyệt + các rev trước |
-| `POST /items` `{ kind, doc }` | editor | Cấp mã, tạo `draft` rev 1, `origin: 'manual'`. `doc.id` do máy chủ đặt, bỏ mọi `id` client gửi |
+| `POST /items` `{ kind, doc }` | editor | Kiểm `doc` bằng `draftSchemaFor(kind)`, rồi cấp mã, đặt `doc.id` và `doc.reviewed = false`, kiểm lại bằng `schemaFor(kind)`, tạo `draft` rev 1, `origin: 'manual'`. Bỏ mọi `id`/`reviewed` client gửi |
 | `PUT /items/:id` `{ doc, baseRev }` | editor | Sửa bản đang sửa, hoặc tạo bản nháp mới từ bản đã duyệt. `baseRev` lệch thì 409 `stale` |
 | `POST /items/:id/submit` | editor | `draft` → `in_review` |
 | `POST /items/:id/approve` | reviewer | `in_review` → `approved`. Bản `approved` cũ → `superseded`. Đặt `doc.reviewed = true`. Người duyệt là `editedBy` thì 403 `self_review` |
@@ -344,7 +355,7 @@
   - nút Lưu, Gửi duyệt, Duyệt, Trả về, hiện theo vai trò và trạng thái;
   - nhãn "AI soạn" khi `origin === 'import:ai'` và chưa duyệt.
 - `UnitLessonPage`:
-  - kéo thả hoặc nút lên/xuống để xếp unit, bài, bài tập;
+  - kéo thả hoặc nút lên/xuống để xếp unit, bài, bài tập. Xếp unit = `PUT /items/vi-a1` (mục `course`, đổi `unitIds`); xếp bài và bài tập = sửa mục `unit`;
   - thêm bài tập = chọn `type` trong danh sách `ExerciseRef['type']`, rồi chọn nội dung bằng ô tìm.
 - `LessonPreview`:
   - dựng một `ContentBundle` từ bản đang sửa (gộp với bản đã duyệt), gọi `setContentSource` trong trang quản trị, rồi chạy `buildItem` và `ExerciseView` của `@vietlearning/exercises` cho từng bài tập;
@@ -487,7 +498,8 @@
 - `publish` sinh gói âm thanh:
   - với mỗi unit và miền, tính `speakableTexts(unitId, dialect)` trên bundle mới;
   - văn bản nào có `content_audio` `approved` thì ghi vào `content/audio/packs/<unit>-<dialect>.json`, cùng khuôn `{ text → key }` như gói hiện có (đọc `apps/gateway/src/services/tts/prebuild.ts` để lấy đúng khuôn);
-  - unit Nhập môn chỉ có `north` (dự án 3, `packDialect`).
+  - unit Nhập môn chỉ có `north` (dự án 3, `packDialect`);
+  - ghi toàn bộ ánh xạ vừa sinh vào `content_releases.audioMap` của bản đó. `rollback` (Task 4) ghi lại các gói âm thanh từ `audioMap` đã lưu. Tệp `.wav` cũ vẫn còn trong `content/audio/` vì khóa theo băm, không bao giờ bị xóa.
 - `AudioPanel`: theo từng mục và từng miền: nghe, thu (MediaRecorder), tải tệp, "Đưa vào hàng chờ trạm"; người duyệt nghe rồi duyệt.
 
 - [ ] **Bước 1: test đỏ:**
@@ -495,7 +507,8 @@
   - Gateway nhận tệp MP3 → 415; WAV 20 s → 422 `too_long`;
   - tác giả duyệt bản của chính mình → 403;
   - hai mục cùng chữ "cá", cùng `north` → gói chỉ có một khóa cho "cá";
-  - publish sau khi duyệt → `/audio/packs/u1-north.json` trỏ tới khóa mới, `GET /audio/<khóa>.wav` trả 200.
+  - publish sau khi duyệt → `/audio/packs/u1-north.json` trỏ tới khóa mới, `GET /audio/<khóa>.wav` trả 200;
+  - thay bản ghi "cá" (khóa A → khóa B), duyệt, publish (bản N) → `rollback` về bản N−1 → `/audio/packs/u1-north.json` lại trỏ "cá" tới khóa A, và `GET /audio/<A>.wav` vẫn trả 200.
 - [ ] **Bước 2:** FAIL.
 - [ ] **Bước 3:** cài đặt.
 - [ ] **Bước 4:** PASS.
@@ -519,7 +532,11 @@
 - `interface ImportReader { formats: string[]; read(file: { name: string; bytes: Buffer }): Promise<RawRow[] | RawBundle> }`: mẫu Strategy, mỗi định dạng một bộ đọc.
 - `runImport(db, blob, job): Promise<ImportResult>`: hàm thuần lần lượt **đọc → chuẩn hóa → kiểm → so khác biệt**.
   - Chuẩn hóa: mọi chuỗi `normalize('NFC')`, cắt khoảng trắng hai đầu.
-  - Kiểm: `schemaFor` + `collectRefs`. Tham chiếu được trỏ tới mục mới trong cùng lần nhập.
+  - Kiểm:
+    - dòng có `id` (sửa mục có sẵn): ghép với `doc` đã có, kiểm bằng `schemaFor`;
+    - dòng không có `id` (mục mới): kiểm bằng `draftSchemaFor`, gán mã tạm `new:<số dòng>`;
+    - rồi chạy `collectRefs`. Tham chiếu được trỏ tới mục mới trong cùng lần nhập bằng mã tạm.
+  - Khi `accept`: cấp mã thật bằng `allocateId` cho từng mục mới, thay mọi mã tạm `new:*` trong các mục cùng lần nhập, đặt `reviewed: false`, rồi kiểm lại bằng `schemaFor` trước khi ghi. Lỗi ở bước này thì không ghi dòng nào (một giao dịch).
   - `ImportResult = { added: Draft[], changed: { id, before, after }[], errors: { row: number, column?: string, message: string }[] }`.
 - Mẫu cột cố định (`templates.ts`):
   - từ: `id, vi, en, note, noteEn, image, imageFile, audioFile`;
@@ -551,6 +568,8 @@
   - zip giải nén vượt 200 MB (fixture sinh trong test bằng tệp nén lặp) → `failed`;
   - JSON của cả `u1` xuất ra rồi nhập lại → `added` rỗng, `changed` rỗng;
   - `accept` → mọi mục là `draft`, không có dòng `content_releases` mới;
+  - tệp mẫu `words.xlsx` tải từ `GET …/template/word.xlsx`, điền một dòng mới để trống `id` và không có cột `reviewed` → `added.length === 1`, không có lỗi; sau `accept` mục có mã `w<n>` thật và `reviewed === false`;
+  - zip có một tiếng mới (không `id`) trỏ tới một tranh mới (không `id`) trong cùng tệp → sau `accept`, `syllable.image` là mã `m<n>` thật của tranh đó;
   - 1 001 dòng → lỗi giới hạn.
 - [ ] **Bước 2:** FAIL.
 - [ ] **Bước 3:** cài đặt. Cài `exceljs`, `papaparse`, `yauzl` (kiểm giấy phép).

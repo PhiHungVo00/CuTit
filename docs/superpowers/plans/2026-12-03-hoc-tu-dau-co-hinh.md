@@ -107,7 +107,7 @@
 - `buildItem(ref, seed)`:
   - `teach`: lấy từ thực thể. `voice: 'north'` cho `letter`/`rime`/`syllable`, không đặt cho `word`.
   - `listenPick`: `speak` = chữ cần đọc, đáp án = chữ, nhiễu là **chữ cùng loại** ưu tiên gần âm. Với tiếng: cùng `rime` khác `onset`, rồi cùng `onset` khác `tone`, rồi tiếng bất kỳ có mã nhỏ hơn. Với chữ cái và vần: các chữ cái hoặc vần có mã nhỏ hơn (đã học trước).
-  - `pickImage`: `image` = mã tranh, đáp án = chữ, nhiễu như `listenPick`. **Nếu `findMedia(image)` không có thì dựng như `listenPick`** (Điểm cần soi 2).
+  - `pickImage`: `image` = mã tranh, đáp án = chữ, nhiễu như `listenPick`. **Nếu `findMedia(image)` không có thì dựng như `listenPick`** (Điểm cần soi 2). Mục `pickImage` luôn mang sẵn `speak` (chữ cần đọc), để giao diện đổi sang nghe chọn được khi tệp tranh không hiển thị được (Task 4).
   - `assemble`: nhiễu mảnh lấy từ các chữ, vần, thanh có mã **nhỏ hơn hoặc bằng** của tiếng đích (thứ đã học). Mỗi nhóm 3 mảnh, hoặc ít hơn nếu kho chưa đủ.
 
 - [ ] **Bước 1: test đỏ:**
@@ -132,7 +132,8 @@
 - `MEDIA_CACHE = 'becutit-media-v1'`
 - `prefetchMediaPack(unitId: string): Promise<number>`: tải `<gateway>/media/packs/<unitId>.json` dạng `{ items: Record<mediaId, fileName> }`, lưu từng tệp vào Cache Storage `MEDIA_CACHE`, trả số tệp. Lỗi mạng thì trả 0, không ném lỗi. Viết song song với `prefetchPack` trong `audio/coursePlayer.ts`, **không sửa** lớp âm thanh.
 - `mediaUrl(mediaId: string): string | undefined`: URL của tệp nếu manifest đã tải, không thì `undefined`.
-- `<MediaImage id alt />`: không có URL thì **không render gì** (không ảnh vỡ). Thuộc tính `alt` lấy `altEn`/`altVi` theo ngôn ngữ giao diện, nhưng nơi gọi truyền `alt=""` + `aria-hidden` khi tranh là đề của `pickImage` (tránh lộ đáp án).
+- `<MediaImage id alt onUnavailable? />`: không có URL thì **không render gì** (không ảnh vỡ) và gọi `onUnavailable()`. Ảnh lỗi tải (`onError`) cũng gọi `onUnavailable()`.
+- Có metadata nhưng tệp tranh chưa vào cache (offline, gói tranh chưa tải) thì `ChoiceExercise` biến thể `pickImage` phải **đổi ngay sang cách hiện của `listenPick`**: nút nghe đọc `speak`, câu nhắc `listenPickPrompt`. Đổi khi `mediaUrl(image)` là `undefined` lúc render, hoặc khi `onUnavailable` được gọi. Không bao giờ để câu hỏi chỉ còn các lựa chọn mà không có đề. Thuộc tính `alt` lấy `altEn`/`altVi` theo ngôn ngữ giao diện, nhưng nơi gọi truyền `alt=""` + `aria-hidden` khi tranh là đề của `pickImage` (tránh lộ đáp án).
 - Gateway: `GET /media/:file` và `GET /media/packs/:file`, đọc từ thư mục cấu hình giống thư mục âm thanh (thêm biến `MEDIA_DIR` vào `apps/gateway/src/config.ts` và `.env.example`, mặc định cạnh thư mục âm thanh). Giữ nguyên cách kiểm tên tệp và đặt header cache của `audio.ts`. Chỉ cho đuôi `.svg`/`.webp`; trả SVG với `Content-Type: image/svg+xml` và `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`.
 - `TeachCard`: chữ to, `MediaImage`, nút nghe (`playText(sound, voice ?? dialect)`), nghĩa, ghi chú, nút "Tiếp tục". `onDone` trả `{ key, correct: true, skipped: false, quality: 5, answer: text }`.
 - `AssembleExercise`: 3 hàng mảnh (âm đầu, vần, dấu thanh) dạng **nút chạm chọn** (mỗi hàng là một `radiogroup`, dùng được bằng bàn phím), ô kết quả hiện các mảnh đã chọn, nút "Kiểm tra". Đúng khi cả 3 mã khớp `target`. Hiện `text` sau khi kiểm. Chữ hiển thị trên mảnh: âm đầu dùng `Letter.glyph` (âm đầu rỗng thì hiện "∅" kèm nhãn "không có âm đầu"), vần dùng `rimeText`, thanh dùng tên thanh như `toneName` trong `build.ts`.
@@ -140,6 +141,9 @@
 
 - [ ] **Bước 1: test đỏ:**
   - `mediaPacks.test.ts` (mock `fetch` + `caches` theo cách `coursePlayer.test.ts`): sau `prefetchMediaPack('u0a')` thì `mediaUrl('m1')` có giá trị; fetch lỗi thì trả 0 và `mediaUrl` là `undefined`.
+  - `ChoiceExercise` biến thể `pickImage`:
+    - `findMedia` có metadata nhưng `mediaUrl` trả `undefined` → không có `img`, có nút "Listen" và câu nhắc "Listen and choose";
+    - có URL nhưng ảnh bắn `error` → cũng đổi sang nút "Listen".
   - `TeachCard.test.tsx`: có tranh thì có `img`; **không có URL tranh thì không có `img` nhưng vẫn có chữ, nút "Listen", nghĩa**; bấm "Continue" thì `onDone` nhận `correct: true`.
   - `AssembleExercise.test.tsx`: chọn đúng 3 mảnh rồi kiểm thì `correct: true`; sai một mảnh thì `correct: false`; chọn được bằng phím mũi tên trong `radiogroup`.
   - Route Gateway: `GET /media/packs/u0a.json` trả 200 khi tệp có; `GET /media/../x` trả 400/404.
