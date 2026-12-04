@@ -354,10 +354,16 @@ test('changePassword: lưu refresh token MỚI (server đã thu hồi cái cũ);
     '/v1/me/password': () => (++n === 1 ? json({ error: 'invalid_credentials' }, 401) : json(tokens(7)))
   });
   const s = createAuthSession(opts(store));
+  const events = [];
+  s.onUserChange((e) => events.push(e));
   await assert.rejects(s.changePassword('sai-mat-khau-cu', 'mat-khau-moi-123'), (e) => e.code === 'invalid_credentials');
+  assert.equal(events.length, 0);
   assert.equal(calls.filter((c) => c.path === '/v1/me/password').length, 1, 'không tự gửi lại lần thứ hai');
   await s.changePassword('dung-mat-khau-cu', 'mat-khau-moi-123');
   assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).refreshToken, 'refresh-7-xxxxxxxxxxxxxxxx');
+  // Gateway vừa xóa mọi push token của tài khoản: máy này phải biết để đăng ký lại
+  assert.deepEqual(events.map((e) => e.reason), ['password-changed']);
+  assert.ok(events[0].userId);
 });
 
 test('quên mật khẩu: forgot (202), reset-email (204 không thân), reset-backup trả mã mới; không cần phiên', async () => {

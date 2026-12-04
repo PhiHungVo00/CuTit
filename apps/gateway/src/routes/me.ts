@@ -114,6 +114,7 @@ export const meRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, pipe
       if (!deleteAt) return reply.status(401).send({ error: 'account_deleted' });
       // SAU khi đánh dấu: thiết bị khác không mở thêm cuộc gọi chen vào được nữa
       await leaveCalls(userId);
+      await server.sessions.dropPushTokens(userId); // mọi phiên đã bị thu hồi; khôi phục thì đăng nhập lại sẽ đăng ký lại
       server.realtime.closeUser(userId, WsCloseCode.forbidden); // đóng mọi WebSocket NGAY
       audit.record('account.deletion_scheduled', { outcome: 'success', userId, ctx: AuditLog.context(req) });
       req.log.info('account deletion scheduled');
