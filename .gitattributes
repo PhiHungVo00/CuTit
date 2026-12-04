@@ -5,3 +5,6 @@ apps/host-shell/android/gradlew text eol=lf
 
 # Nhật ký: nhiều PR cùng thêm dòng ở đầu bảng => giữ cả hai dòng thay vì báo xung đột (chỉ dòng/append; số thứ tự vẫn đánh lại bằng tay)
 docs/NHAT_KY_CHUYEN_DOI_MOBILE.md merge=union
+
+# Tệp sinh tự động, test so từng byte với đầu ra LF của apps/landing/scripts/trich-token.mjs
+apps/landing/src/styles/tokens.css text eol=lf
