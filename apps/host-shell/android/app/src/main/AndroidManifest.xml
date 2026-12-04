@@ -36,7 +36,7 @@
         <service
             android:name=".call.CallForegroundService"
             android:exported="false"
-            android:foregroundServiceType="microphone|camera|mediaPlayback" />
+            android:foregroundServiceType="microphone|camera|mediaPlayback|shortService" />
 
         <!-- Thông báo FCM không kèm channel_id rơi vào kênh "messages" (khớp NotificationChannels.java) -->
         <meta-data
