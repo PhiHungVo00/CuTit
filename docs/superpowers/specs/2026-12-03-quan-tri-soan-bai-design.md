@@ -1,6 +1,6 @@
 # Quản trị soạn bài, đồng bộ về app (dự án 5 / 5 của đợt "học liệu") — thiết kế
 
-> Ngày: 03/12/2026 · Trạng thái: **CHỜ NGƯỜI DÙNG DUYỆT** · Phiên lập kế hoạch: brainstorming
+> Ngày: 03/12/2026 · Trạng thái: **ĐÃ DUYỆT** (người dùng 04/12/2026) · Phiên lập kế hoạch: brainstorming
 > Phụ thuộc: **dự án 3** (`docs/superpowers/specs/2026-12-03-hoc-tu-dau-co-hinh-design.md`) phải xong trước, ít nhất Task 1–2 của kế hoạch dự án 3 (schema Zod `@vietlearning/contracts/course`, kho chữ/vần/tiếng/tranh).
 > Người làm dự kiến: **Codex** (kế hoạch phải tự đủ).
 
