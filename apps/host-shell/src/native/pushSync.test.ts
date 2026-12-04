@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { bannerTarget, createCallActionHandler, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
+import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -391,5 +391,25 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
     await m.handle({ action: 'decline', callId: CALL, video: false });
     expect(m.declineCall).toHaveBeenCalledTimes(3);
     expect(m.minimize).toHaveBeenCalledOnce();
+  });
+});
+
+describe('createDeclineCall (không tự tạo tài khoản khách)', () => {
+  it.each([
+    ['đã đăng xuất', null],
+    ['khách', { kind: 'guest' as const }]
+  ])('%s ⇒ không gọi mạng, vẫn thu app', async (_name, info) => {
+    const send = vi.fn(async () => undefined);
+    const minimize = vi.fn(async () => undefined);
+    const handle = createCallActionHandler({ navigate: vi.fn(), declineCall: createDeclineCall({ info: async () => info }, send), minimize });
+    await handle({ action: 'decline', callId: CALL, video: false });
+    expect(send).not.toHaveBeenCalled();
+    expect(minimize).toHaveBeenCalledOnce();
+  });
+
+  it('tài khoản thật ⇒ gửi từ chối', async () => {
+    const send = vi.fn(async () => undefined);
+    await createDeclineCall({ info: async () => ({ kind: 'account' as const }) }, send)(CALL);
+    expect(send).toHaveBeenCalledExactlyOnceWith(CALL);
   });
 });
