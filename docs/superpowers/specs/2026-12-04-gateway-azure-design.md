@@ -132,7 +132,7 @@ Thư mục mới `deploy/azure/` (tên để người làm quyết), gồm:
   - tạo user hệ thống `becutit`; bật swap 2 GiB;
   - bật `unattended-upgrades`; bật `ufw` chỉ cho SSH;
   - cài Node 24 (bản chính thức, cố định phiên bản) và `cloudflared` (kho apt chính thức của Cloudflare);
-  - tạo các thư mục `/opt/becutit/releases/`, `/var/lib/becutit/blobs`, `/etc/becutit/` (quyền 700, chủ `becutit`).
+  - tạo các thư mục `/opt/becutit/releases/`, `/var/lib/becutit/blobs`, `/var/lib/becutit/tts`, `/etc/becutit/` (quyền 700, chủ `becutit`).
 - `becutit-gateway.service` (systemd):
   - chạy `node /opt/becutit/current/apps/gateway/dist/index.js` bằng user `becutit`, `EnvironmentFile=/etc/becutit/gateway.env`;
   - `Restart=always`;
@@ -147,6 +147,7 @@ Biến khác với bản Render:
 | `HOST` | `127.0.0.1`: chỉ tunnel gọi được Gateway; `trustProxy` tin `X-Forwarded-For` nên **bắt buộc** không lộ cổng 4000 ra ngoài |
 | `PORT` | `4000` |
 | `BLOB_DIR` | `/var/lib/becutit/blobs` (bền) |
+| `TTS_AUDIO_DIR` | `/var/lib/becutit/tts`. Mặc định nằm trong bản release ở `/opt`, chỗ mà `ProtectSystem=strict` không cho ghi |
 | `BLOB_TOTAL_CAP_MB`, `CHAT_BLOB_TOTAL_CAP_MB` | Tính theo đĩa còn trống, chừa ≥ 30% cho hệ điều hành và bản build (người làm đề xuất số) |
 | `FCM_SERVICE_ACCOUNT_FILE` | `/etc/becutit/fcm-service-account.json` (quyền 600) |
 | `PUBLIC_BASE_URL` | `https://api.<tên miền>` |
