@@ -13,4 +13,6 @@ ext {
     androidxJunitVersion = '1.2.1'
     androidxEspressoCoreVersion = '3.6.1'
     cordovaAndroidVersion = '10.1.1'
+    // cùng bản với @capacitor/push-notifications (app tự khai service FCM cho thông báo cuộc gọi)
+    firebaseMessagingVersion = '24.1.0'
 }
