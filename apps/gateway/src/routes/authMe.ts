@@ -92,9 +92,11 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
     });
-    await server.sessions.revokedAll(userId, { deferClose: true });
+    const tokens = await issueTokens(server, d, userId, now);
+    const keepFamily = server.jwt.decode<{ fam: string }>(tokens.accessToken)?.fam;
+    await server.sessions.revokedAll(userId, { deferClose: true, ...(keepFamily ? { keepFamily } : {}) });
     audit.record('auth.password_changed', { outcome: 'success', userId, ctx });
-    return respond(AuthTokensSchema, await issueTokens(server, d, userId, now));
+    return respond(AuthTokensSchema, tokens);
   });
 
   // ---------- POST /v1/me/email/start (202): gửi mã xác minh — KHÔNG báo email đã thuộc ai (chỉ báo sau khi đúng mã) ----------

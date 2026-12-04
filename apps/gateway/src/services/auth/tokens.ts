@@ -6,7 +6,8 @@ import { schema, type Db } from '../../db/client.js';
 
 /**
  * Phát hành và xoay vòng token cho tài khoản khách.
- * - Access token: JWT HS256 { sub, typ: 'access' }, hết hạn sau ACCESS_TTL_S.
+ * - Access token: JWT HS256 { sub, typ: 'access', fam }, hết hạn sau ACCESS_TTL_S. `fam` = họ refresh token sinh ra nó:
+ *   chỗ nào cần biết phiên đã bị thu hồi chưa (đăng ký push token, đóng WebSocket) thì so theo họ, không cần mốc thời gian.
  * - Refresh token: 32 byte ngẫu nhiên, DB chỉ lưu sha256; dùng một lần (mỗi lần làm mới => token mới).
  * - Mã khôi phục: 16 ký tự Crockford base32 (80 bit), DB chỉ lưu sha256 (đủ entropy nên không cần băm chậm;
  *   /auth/recover còn bị giới hạn số lần theo IP).
@@ -29,13 +30,16 @@ export { formatRecoveryCode };
  */
 export async function issueTokens(app: FastifyInstance, db: Db, userId: string, now = new Date(), familyId?: string): Promise<AuthTokens> {
   const refreshToken = randomBytes(32).toString('base64url');
-  await db.insert(schema.refreshTokens).values({
-    userId,
-    tokenHash: sha256(refreshToken),
-    expiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
-    ...(familyId ? { familyId } : {})
-  });
-  const accessToken = app.jwt.sign({ sub: userId, typ: 'access' }, { expiresIn: ACCESS_TTL_S });
+  const [row] = await db
+    .insert(schema.refreshTokens)
+    .values({
+      userId,
+      tokenHash: sha256(refreshToken),
+      expiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
+      ...(familyId ? { familyId } : {})
+    })
+    .returning({ familyId: schema.refreshTokens.familyId });
+  const accessToken = app.jwt.sign({ sub: userId, typ: 'access', fam: row!.familyId }, { expiresIn: ACCESS_TTL_S });
   return { accessToken, refreshToken, expiresIn: ACCESS_TTL_S, userId };
 }
 

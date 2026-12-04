@@ -15,9 +15,22 @@ const STALE_MS = 60 * 86_400_000;
  * chủ máy và token được CHUYỂN cho họ (cùng máy đổi tài khoản). Chỉ người đủ điều kiện chat mới đăng ký được (route kiểm cổng).
  * Đăng ký token thiết bị. Một thiết bị một người: token đã có của NGƯỜI KHÁC được CHUYỂN cho người mới (đăng nhập tài khoản khác
  * trên cùng máy) và bật lại; đăng ký lặp chỉ làm mới `last_seen_at`. Vượt trần ⇒ xóa các token cũ nhất của người này.
+ * `family` = họ phiên trong access token: phiên đã bị thu hồi thì KHÔNG đăng ký (trả false). Access token cũ còn hạn tới 15 phút,
+ * không kiểm thì máy vừa bị đá ra lại nhận push. `for share` trong cùng giao dịch: thu hồi đồng thời phải chờ, rồi mới xóa token.
+ * Token cấp trước khi có `fam` (không có family) vẫn qua, tự hết sau 15 phút.
  */
-export async function registerPushToken(db: Db, userId: string, t: PushToken, now = new Date()): Promise<void> {
-  await db.transaction(async (tx) => {
+export async function registerPushToken(db: Db, userId: string, t: PushToken, now = new Date(), family?: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (family) {
+      const r = schema.refreshTokens;
+      const [live] = await tx
+        .select({ id: r.id })
+        .from(r)
+        .where(and(eq(r.userId, userId), eq(r.familyId, family), isNull(r.revokedAt)))
+        .limit(1)
+        .for('share');
+      if (!live) return false;
+    }
     await tx
       .insert(pushTokens)
       .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, createdAt: now, lastSeenAt: now })
@@ -35,6 +48,7 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
     if (excess > 0) {
       await tx.delete(pushTokens).where(inArray(pushTokens.id, mine.slice(0, excess).map((r) => r.id)));
     }
+    return true;
   });
 }
 
