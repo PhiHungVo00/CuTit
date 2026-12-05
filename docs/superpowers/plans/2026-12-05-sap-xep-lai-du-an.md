@@ -51,7 +51,7 @@ Sửa mọi chỗ nhắc (tìm bằng `git grep -l` từng tên; đã đếm: TD
 mkdir -p tools/tai-lieu-tdd
 git mv docs/scripts/*.py tools/tai-lieu-tdd/
 ```
-Trong các kịch bản, đường lưu/đọc `diagram_architecture_gof.png` và `.docx` dưới `docs/` đổi sang `docs/bao-cao/` (dòng `os.path.join(BASE_DIR, ...)`, `out_master_path`, `docs_copy_path`, `output_path`). Thêm `tools/tai-lieu-tdd/README.md` 3–5 dòng: sinh TDD docx và sơ đồ đợt đầu dự án (04/10), `BASE_DIR` ghi cứng đường dẫn máy người dùng, không bảo trì, giữ để tham khảo. **Không chạy** kịch bản (sẽ ghi đè docx).
+Trong các kịch bản **chỉ đổi những dòng đang trỏ vào `docs/`** sang `docs/bao-cao/`; dòng nào đang trỏ gốc repo thì **giữ nguyên** (đổi sẽ làm khác hành vi). Đã rà: chỉ `build_complete_tdd_docx.py:969` (`docs_copy_path`) trỏ `docs/`; còn lại dùng `BASE_DIR` (`build_complete_tdd_docx.py:18,314,965`, `build_full_master_docx.py:18,315,463`) hoặc chuỗi tuyệt đối `r"c:\D\Kì cuối\…"` (`build_master_docx.py:207,594`, `generate_diagram.py:221`, `generate_clean_diagram.py:210`, `generate_docx.py:206,601`), tên biến thật là `master_docx_path`, `img_path`, `output_docx_path`. Đọc từng dòng, chuỗi nào có `\docs\` thì đổi. Cổng đường cũ phải phủ cả `docs/README.md` dòng 13–16 và 24 (nhắc `build_complete_tdd_docx.py`). Thêm `tools/tai-lieu-tdd/README.md` 3–5 dòng: sinh TDD docx và sơ đồ đợt đầu dự án (04/10), `BASE_DIR` ghi cứng đường dẫn máy người dùng, không bảo trì, giữ để tham khảo. **Không chạy** kịch bản (sẽ ghi đè docx).
 
 **2c. Playwright chụp slide → `tools/chup-slide/`**
 ```bash
@@ -68,7 +68,8 @@ git mv docs/slide-tinh-nang/chup-anh.spec.ts docs/slide-tinh-nang/chup-huy-hieu.
 ```bash
 git mv docs/thiet-ke/tam docs/thiet-ke/nhan-vat
 ```
-Sửa `apps/host-shell/scripts/make-icons.mjs` dòng 5 (chú thích) và dòng 20 (đường mặc định) và mục lục `docs/thiet-ke/README.md` (từ Đợt 1). Kiểm: `node apps/host-shell/scripts/make-icons.mjs --help` hoặc đọc mã xác nhận đường mặc định tồn tại (`test -f docs/thiet-ke/nhan-vat/cutit-icon-app.webp`); **không** chạy sinh icon thật (ghi đè tài nguyên Android).
+Sửa `apps/host-shell/scripts/make-icons.mjs` dòng 5 (chú thích) và dòng 20 (đường mặc định) và mục lục `docs/thiet-ke/README.md` (từ Đợt 1). Kiểm: `test -f docs/thiet-ke/nhan-vat/cutit-icon-app.webp` và đọc lại dòng 20. **Không chạy `make-icons.mjs` theo bất kỳ cách nào**: kịch bản không có cờ `--help` (`--help` bị hiểu là đường ảnh), còn chạy không đối số sẽ ghi đè tài nguyên Android. Đợt 1 phải gộp trước (2d sửa `docs/thiet-ke/README.md` do Đợt 1 tạo).
+Ghi chú văn xuôi cũ sau 2c, sửa cho đúng (không làm hỏng gì nếu sót): `docs/slide-tinh-nang/bo-slide/project/slides/ghi-chu-chup.html:9`. `anh/manifest.json` là bằng chứng, để nguyên.
 
 **2e. Xóa `docs/thiet-ke/am-thanh/ung-vien/`** — **chỉ khi người dùng đã đồng ý** (spec câu hỏi 2). Trước khi xóa chạy lại `git grep -n "ung-vien"` → chỉ được ra chính thư mục đó; `git rm -r docs/thiet-ke/am-thanh/ung-vien`. Cập nhật `docs/thiet-ke/am-thanh/README.md` nếu nó nhắc.
 
@@ -83,8 +84,14 @@ Sửa `apps/host-shell/scripts/make-icons.mjs` dòng 5 (chú thích) và dòng 2
 Nhánh gợi ý: `claude/refactor-3-mfe-path`
 
 1. Đọc `apps/mfe-path/src/` và lập bảng: tệp → thư mục đích. Khung đề xuất (điều chỉnh nếu import cho thấy khác):
-   - `screens/`: `PathHome.tsx`, `LessonScreen.tsx`, `ReviewScreen.tsx`, `TestOutScreen.tsx`, `Page.tsx`, `DialectCard.tsx`, `GoalPanel.tsx` cùng test của chúng (`PathHome.test.tsx`, `ReviewScreen.test.tsx`).
-   - `motivation/` (đã có): `celebration.ts`, `useCountUp.ts`, `reminders.ts` cùng test.
+   - `screens/`: `PathHome.tsx`, `LessonScreen.tsx`, `ReviewScreen.tsx`, `TestOutScreen.tsx`, `Page.tsx`, `DialectCard.tsx`, `GoalPanel.tsx` cùng `PathHome.test.tsx`, `ReviewScreen.test.tsx`, **và `celebration.test.tsx`** (nó import `./LessonScreen`, `./TestOutScreen` ở dòng 6–7, thực chất là test màn).
+   - `motivation/` (đã có): `celebration.ts`, `useCountUp.ts` (+test), `reminders.ts`, `reminders.test.tsx` (import `./GoalPanel` ở dòng 7 → `../screens/GoalPanel`).
+   - Các import đã rà sẵn phải đổi (ngoài `index.ts:5-8`, `App.tsx`):
+     - `./i18n` → `../i18n` ở `DialectCard.tsx:5`, `GoalPanel.tsx:5`, `LessonScreen.tsx:7`, `PathHome.tsx:6`, `ReviewScreen.tsx:8`, `TestOutScreen.tsx:7`, `reminders.ts:9`. **Không** thay hàng loạt: `motivation/Motivation.tsx:8` cũng có `./i18n` nhưng nghĩa là `motivation/i18n.ts`, phải giữ.
+     - `motivation/Motivation.tsx:6`: `'../Page'` → `'../screens/Page'`.
+     - `GoalPanel.tsx:6`: `./reminders` → `../motivation/reminders`.
+     - import động: `PathHome.tsx:16` `import('./DialectCard')` (giữ, cùng thư mục); `PathHome.tsx:18`, `LessonScreen.tsx:19`, `TestOutScreen.tsx:15` `import('./motivation/Motivation')` → `'../motivation/Motivation'`.
+     - `vi.mock` (tsc **không** kiểm, sót thì mock lặng lẽ không ăn): `PathHome.test.tsx:9` và `celebration.test.tsx:13` `'./reminders'` → `'../motivation/reminders'`; `celebration.test.tsx:15` `'./session/SessionRunner'` → `'../session/SessionRunner'`. Sau khi chuyển, chạy `git grep -n "vi.mock(" apps/mfe-path/src` và đối chiếu từng đường với tệp có thật.
    - Giữ ở gốc: `App.tsx`, `main.tsx`, `index.ts`, `i18n.ts`, `vite-env.d.ts`.
 2. `git mv` từng tệp, sửa import tương đối (tìm bằng TypeScript: `pnpm --filter @vietlearning/mfe-path build` sẽ báo lỗi import thiếu; hoặc dùng TypeScript LSP "find references").
 3. `src/index.ts`: **giữ nguyên tên xuất** (`PathHome`, `LessonScreen`, `ReviewScreen`, `TestOutScreen`), chỉ đổi đường `from`. Host-shell không phải sửa.
@@ -105,7 +112,7 @@ git mv deleteAccountI18n.ts exploreI18n.ts privacyI18n.ts screens/i18n/
 git mv notice.ts NoticeBanner.tsx notice/
 git mv useStudyTimer.ts useStudyTimer.test.ts study/
 ```
-Sửa import: `screens/DeleteAccountInfoRoute.tsx` (+`.test.tsx`), `screens/PracticeHub.tsx`, `screens/PrivacyRoute.tsx` (và hai test `PrivacyRoute.*.test.tsx` nếu import), `App.tsx`, `account/bootstrap.ts`, `notice/NoticeBanner.tsx`. Kiểm `vi.mock` trong test như Đợt 3. `pwaPrecache.test.ts` giữ ở gốc (kiểm cấu hình PWA toàn app).
+Sửa import: `screens/DeleteAccountInfoRoute.tsx` (+`.test.tsx`), `screens/PracticeHub.tsx`, `screens/PrivacyRoute.tsx` (và hai test `PrivacyRoute.*.test.tsx` nếu import), `App.tsx` (dòng 12, 13, 16), `account/bootstrap.ts:12`. Có import động `await import('../deleteAccountI18n')` ở `DeleteAccountInfoRoute.test.tsx:34` → `'./i18n/deleteAccountI18n'`. Sửa chú thích `routes.tsx:28` (nhắc `src/exploreI18n.ts`). Kiểm `vi.mock` trong test như Đợt 3. `pwaPrecache.test.ts` giữ ở gốc (kiểm cấu hình PWA toàn app).
 
 **Kiểm:** `pnpm --filter @vietlearning/host-shell test` (số ca bằng trước), `pnpm build`, size-limit, `pnpm lint:boundaries`, e2e host-shell (theo AGENTS mục 4: build với `VITE_GATEWAY_URL=http://localhost:4000` rồi `e2e`). Sau đó skill **`thu-tren-emulator`**: build APK debug, mở trên AVD, qua được màn khởi động, màn Riêng tư (privacyI18n), màn Luyện tập (exploreI18n), thông báo banner nếu có.
 
