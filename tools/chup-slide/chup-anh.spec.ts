@@ -2,17 +2,17 @@
  * Chụp ảnh màn hình thật của app để làm bộ slide tính năng (docs/slide-tinh-nang/).
  * KHÔNG phải test: không khẳng định gì, chỉ chụp và ghi manifest.json (ảnh nào chụp được, ảnh nào lỗi).
  *
- * Chạy (sau khi Gateway chạy ở cổng 4024 và vite preview ở cổng 4195 — xem README.md trong thư mục này):
- *   pnpm --filter @vietlearning/host-shell exec playwright test --config=../../docs/slide-tinh-nang/chup-anh.config.ts
+ * Chạy (sau khi Gateway chạy ở cổng 4024 và vite preview ở cổng 4195 — xem docs/slide-tinh-nang/README.md):
+ *   pnpm --filter @vietlearning/host-shell exec playwright test --config=../../tools/chup-slide/chup-anh.config.ts
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-// Dùng đúng bản @playwright/test của apps/host-shell (thư mục docs/ không có node_modules riêng)
+// Dùng đúng bản @playwright/test của apps/host-shell (thư mục tools/chup-slide/ không có node_modules riêng)
 import { expect, test, type Page } from '../../apps/host-shell/node_modules/@playwright/test';
 import { VI, solveLesson } from '../../apps/host-shell/e2e/lesson-helpers';
 
 const HERE = __dirname;
-const OUT = join(HERE, 'anh');
+const OUT = join(HERE, '../../docs/slide-tinh-nang/anh');
 mkdirSync(OUT, { recursive: true });
 
 const log: { ten: string; trang: string; ok: boolean; ghiChu?: string }[] = [];
