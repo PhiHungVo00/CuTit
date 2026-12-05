@@ -27,7 +27,8 @@
 |---|---|---|
 | `bao-cao/` | Bộ báo cáo ở mục 2 | Nộp bài, đối chiếu yêu cầu môn học |
 | `superpowers/` | `specs/` (thiết kế) và `plans/` (kế hoạch) của từng tính năng; `anh-ui-token/` ảnh chụp | Làm hoặc sửa một tính năng |
-| `thiet-ke/` | Đề xuất thiết kế, bản phác, âm thanh nguồn, ảnh kiểm thử; xem [mục lục](thiet-ke/README.md) | Việc giao diện, âm thanh, triển khai |
+| `thiet-ke/` | Đề xuất thiết kế, bản phác, âm thanh nguồn, báo cáo soi giao diện; xem [mục lục](thiet-ke/README.md) | Việc giao diện, âm thanh, triển khai |
+| `bang-chung/` | Ảnh chụp kiểm thử theo đợt và [bảng đối chiếu đường cũ → mới](bang-chung/README.md) | Xem một việc đã kiểm thế nào |
 | `van-hanh/` | Sao lưu, phát hành, ký APK, FCM, TURN, sự cố lộ dữ liệu | Vận hành, phát hành |
 | `phap-ly/` | Đánh giá tác động, Data Safety, báo cáo và khóa chat | Đụng dữ liệu người dùng |
 | `nhat-ky/` | Nhật ký theo giai đoạn (GD0–GD4c…) và các đợt rà, gồm `AUDIT-MOBILE.md` (rà mobile ban đầu, 34 phát hiện) | Tra lịch sử một giai đoạn |
