@@ -68,6 +68,8 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         String callId = intent.getStringExtra(IncomingCallRules.EXTRA_CALL_ID);
         intent.setAction(Intent.ACTION_MAIN);
         if (replay || !IncomingCallRules.isId(callId)) return;
+        // MainActivity exported: chỉ nhận intent từ chính thông báo của app (đúng nonce)
+        if (!CallNonces.consume(getContext(), callId, intent.getStringExtra(IncomingCallRules.EXTRA_NONCE))) return;
         IncomingCallNotification.cancel(getContext(), callId);
         JSObject ret = new JSObject();
         ret.put("action", IncomingCallRules.ACTION_ANSWER.equals(action) ? "answer" : "decline");

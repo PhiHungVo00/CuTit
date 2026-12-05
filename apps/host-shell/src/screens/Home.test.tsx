@@ -8,6 +8,8 @@ vi.mock('./PathHomeRoute', () => ({ default: () => <p>lộ trình</p> }));
 vi.mock('./HomeLookup', () => ({ default: () => null }));
 
 import { Home } from './Home';
+// Linh vật nạp lười: nạp sẵn lúc thu thập tệp để việc biên dịch không ăn vào hạn 1 giây của waitFor khi chạy song song
+import './HomeMascot';
 
 beforeEach(() => {
   learnerStore.getState().reset();

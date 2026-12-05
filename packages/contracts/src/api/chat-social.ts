@@ -325,7 +325,8 @@ export const PushTokenParamsSchema = z.object({ token: z.string().min(20).max(40
 
 /** Gói dữ liệu của thông báo đẩy (deep link becutit://chat/<cid>, becutit://call/<callId>) */
 export const PushPayloadSchema = z.object({
-  type: z.enum(['msg', 'call', 'friend', 'feedback']),
+  // `call_end` = tin chỉ-dữ-liệu báo cuộc gọi đã kết thúc: app Android thu thông báo đang đổ chuông của `callId`
+  type: z.enum(['msg', 'call', 'call_end', 'friend', 'feedback']),
   cid: Uuid.optional(),
   callId: Uuid.optional(),
   callKind: z.enum(['voice', 'video']).optional(),
