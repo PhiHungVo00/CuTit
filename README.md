@@ -6,37 +6,52 @@
 
 ## 🏛️ 1. Cấu Trúc Monorepo
 
-Hệ thống được tổ chức theo mô hình **Turborepo + PNPM Workspaces**, bao gồm 1 Host Shell, 6 Remote Micro Frontends (MFE), 1 Backend SaaS Gateway và 5 Thư viện dùng chung:
+Tổ chức theo **Turborepo + PNPM Workspaces**: 12 ứng dụng trong `apps/` (app chính, Gateway, trang quản trị, trang giới thiệu và 8 gói màn hình `mfe-*`) cùng 10 thư viện trong `packages/`. Các `mfe-*` được **ghép vào app chính lúc build**.
 
 ```text
+.
+├── AGENTS.md                 # luật cho AI agent và lập trình viên
+├── README.md                 # giới thiệu, sơ đồ này, cách chạy
 ├── apps/
-│   ├── host-shell/          # Host Shell: ghép MFE lúc build, lazy theo route, PWA offline
-│   ├── gateway/             # SaaS Gateway Backend (Fastify, Zod, Redis, Drizzle)
-│   ├── mfe-conversation/    # Remote MFE: Chat canvas, Voice turn state machine, Roleplay
-│   ├── mfe-speech-lab/      # Remote MFE: Biểu đồ cao độ F0, DTW 6 thanh điệu, Phương ngữ
-│   ├── mfe-knowledge/       # Remote MFE: Ma trận xưng hô, Cẩm nang văn hóa
-│   ├── mfe-vision/          # Remote MFE: Camera AR dán nhãn từ vựng
-│   ├── mfe-practice/        # Remote MFE: Bài tập thích ứng, Ghép câu đốt tre (Memento)
-│   └── mfe-learner/         # Remote MFE: Bảng phân tích SM-2, Khảo sát xếp lớp A5
+│   ├── host-shell/           # app chính: khung, thanh tab, PWA, Capacitor Android, ghép MFE lúc build
+│   ├── gateway/              # backend Fastify: AI (STT/TTS/LLM/Vision), tài khoản, đồng bộ, chat, gọi
+│   ├── admin/                # trang quản trị (góp ý, báo cáo chat, nhật ký)
+│   ├── landing/              # trang giới thiệu + tải APK
+│   ├── mfe-path/             # lộ trình học, bài học, ôn tập, kiểm tra vượt cấp
+│   ├── mfe-conversation/     # trò chuyện với Cu Tít, nhập vai
+│   ├── mfe-practice/         # luyện tập thích ứng, ghép câu
+│   ├── mfe-learner/          # hồ sơ, tiến độ, xếp lớp, cài đặt, tài khoản, góp ý
+│   ├── mfe-speech-lab/       # biểu đồ thanh điệu, phương ngữ, phòng tập thanh
+│   ├── mfe-vision/           # camera nhận diện vật
+│   ├── mfe-knowledge/        # ma trận xưng hô, cẩm nang văn hóa
+│   └── mfe-social/           # chat, nhóm, gọi thoại/video với bạn bè
 ├── packages/
-│   ├── contracts/           # Hợp đồng API (Zod) & Lược đồ cơ sở dữ liệu (Drizzle)
-│   ├── ui/                  # Design System, Design Tokens & Thành phần giao diện dùng chung
-│   ├── audio-dsp/           # Xử lý âm thanh Web Worker: YIN F0, DTW, AudioBridge
-│   ├── content/             # Ma trận xưng hô, Từ điển phương ngữ, Kịch bản mẫu
-│   ├── prompts/             # Lắp ráp Prompt Bé Cu Tít đa tầng (PromptBuilder)
-│   └── shared/              # EventBus (Singleton + Observer), Thuật toán SM-2, Factory
-└── docs/                    # Toàn bộ tài liệu kiến trúc, file Word, PDF, Web tương tác
+│   ├── contracts/            # hợp đồng Zod + lược đồ Drizzle (nguồn sự thật API và DB)
+│   ├── api-client/           # client Gateway có kiểu, phiên tài khoản khách
+│   ├── state/                # kho người học Zustand, i18n, đồng bộ local-first
+│   ├── ui/                   # design system, token, nhân vật Cu Tít
+│   ├── native/               # cầu nối thiết bị (TTS, camera, thông báo, cập nhật APK)
+│   ├── exercises/            # các dạng bài tập dùng chung
+│   ├── content/              # dữ liệu khóa học, xưng hô (A6), phương ngữ (A7)
+│   ├── audio-dsp/            # YIN F0 (A1), DTW (A2)
+│   ├── shared/               # EventBus, SM-2 (A4)
+│   └── prompts/              # PromptBuilder cho Cu Tít
+├── tools/
+│   └── tts-local/            # máy chủ TTS chạy trên máy (dựng âm thanh 3 miền)
+└── docs/                     # tài liệu; xem docs/README.md
 ```
 
 ---
 
 ## 👥 2. Phân Công Thành Viên & Màn Hình Phụ Trách
 
+> Bảng dưới là **phân công ban đầu theo TDD** (5 vai M1–M5). Nhóm hiện có 4 người.
+
 | Thành viên | Vai trò chính | Màn hình MVP phụ trách |
 | :--- | :--- | :--- |
 | **M1** | Tech Lead & Core Backend | M1 (Chat SSE), M4 (Vision Backend), M7 (Roleplay), M12 (AI Preferences) |
 | **M2** | Backend AI & Knowledge Content | M3 (Xưng hô), M5 (Drill Gen), M6 (Phương ngữ), M8 (Câu ghép), M10 (Văn hóa) |
-| **M3** | Frontend Lead (Shell & Voice) | M1 (Chat Canvas), Host Shell, Module Federation, SSE Streaming, UI Blocks |
+| **M3** | Frontend Lead (Shell & Voice) | M1 (Chat Canvas), Host Shell, ghép MFE lúc build, SSE Streaming, UI Blocks |
 | **M4** | Frontend Logic (Practice & Learner)| M5 (Adaptive Drill), M8 (Sentence Builder), M9 (Dashboard), M11 (Onboarding) |
 | **M5** | DSP Audio & Visual FX | M2 (Pitch Visualizer F0/DTW), M4 (AR Camera), M6 (Dialect Audio Player) |
 
@@ -46,19 +61,18 @@ Hệ thống được tổ chức theo mô hình **Turborepo + PNPM Workspaces**
 
 ### Điều kiện tiên quyết:
 - **Node.js:** v20+ hoặc v24+
-- **PNPM:** `npm install -g pnpm`
+- **PNPM** qua Corepack (phiên bản ghim ở `packageManager` trong `package.json`)
 
-### Cài đặt toàn bộ dự án:
+### Cài đặt và chạy:
 ```bash
 # 1. Cài đặt các gói phụ thuộc
-pnpm install
+corepack pnpm install
 
-# 2. Tạo tệp cấu hình môi trường
-cp .env.example apps/gateway/.env
-
-# 3. Khởi chạy toàn bộ hệ thống (Dev Mode)
-pnpm dev
+# 2. Khởi chạy toàn bộ hệ thống (Dev Mode)
+corepack pnpm dev
 ```
+
+Khóa nhà cung cấp AI (nếu cần) đặt ở `~/.becutit/gateway.env` (Windows: `%USERPROFILE%\.becutit\gateway.env`), ngoài repo, dùng chung mọi checkout. Tên các biến xem `.env.example`.
 
 ### Kiến trúc ghép MFE cho mobile (quyết định 2026-11-15)
 - Bản mobile/PWA/Capacitor **không dùng Module Federation runtime**: Host import điểm vào công khai
@@ -69,9 +83,10 @@ pnpm dev
   (Service Worker chỉ đăng ký ở bản build, không chạy ở `pnpm dev`).
 
 ### Gateway
-- Cấu hình nằm ở `apps/gateway/.env` (được nạp qua dotenv và kiểm tra bằng Zod khi khởi động).
+- Thứ tự nạp cấu hình (biến đã có không bị ghi đè): biến môi trường của tiến trình → `apps/gateway/.env` → `~/.becutit/gateway.env`; kiểm tra bằng Zod khi khởi động.
+- Một biến để trống trong `apps/gateway/.env` vẫn được tính là đã có, nên che mất giá trị ở `~/.becutit/gateway.env`.
 - `CORS_ORIGIN` là danh sách origin được phép; không chấp nhận `*`.
-- Production bắt buộc `JWT_SECRET`; môi trường dev mặc định cho phép khách ẩn danh (`AUTH_REQUIRED=false`).
+- Production bắt buộc `JWT_SECRET`. `AUTH_REQUIRED` mặc định **bật** ở mọi môi trường (người học nhận tài khoản khách); chỉ đặt `false` cho test cô lập. Lưu ý: `.env.example` hiện đặt `AUTH_REQUIRED=false`, chép nguyên tệp đó là tắt xác thực.
 
 ---
 
@@ -80,4 +95,5 @@ pnpm dev
 - `docs/diagram_architecture_gof.png`: Sơ đồ kiến trúc 3 phân tầng 300 DPI tích hợp 23 mẫu GoF.
 - `docs/interactive_architecture.html`: Ứng dụng web HTML tương tác chạy trực tiếp F0, SM-2, Voice Turn và GoF Explorer.
 - `docs/02_Bao_cao_ky_thuat_TDD_UIT.pdf`: Báo cáo kỹ thuật gốc đồ án SE405.R11.
+- `docs/README.md`: bản đồ toàn bộ thư mục tài liệu.
 - `docs/archive/`: Thư mục lưu trữ các bản thảo và tài liệu trung gian.
