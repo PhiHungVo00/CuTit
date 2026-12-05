@@ -15,6 +15,8 @@ import { schema, type Db } from '../../db/client.js';
 export const ACCESS_TTL_S = 15 * 60;
 export const REFRESH_TTL_MS = 90 * 24 * 3600 * 1000;
 
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
 export const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
 export function newRecoveryCode(): string {
@@ -28,7 +30,7 @@ export { formatRecoveryCode };
  * `familyId`: khi XOAY VÒNG phải truyền họ của token cũ (tường minh). Bỏ trống = đăng nhập mới => họ mới (mặc định DB).
  * Quên truyền khi xoay vòng sẽ âm thầm tạo họ mới và làm hỏng việc thu hồi theo họ.
  */
-export async function issueTokens(app: FastifyInstance, db: Db, userId: string, now = new Date(), familyId?: string): Promise<AuthTokens> {
+export async function issueTokens(app: FastifyInstance, db: Db | Tx, userId: string, now = new Date(), familyId?: string): Promise<AuthTokens> {
   const refreshToken = randomBytes(32).toString('base64url');
   const [row] = await db
     .insert(schema.refreshTokens)
@@ -79,10 +81,12 @@ export async function classifyRefreshFailure(db: Db, refreshToken: string, now =
   return { kind: 'reused', userId: row.userId };
 }
 
-/** Đổi refresh token hợp lệ lấy cặp token mới CÙNG HỌ; token cũ bị thu hồi. null = không hợp lệ/hết hạn/đã dùng/chủ đang chờ xóa. */
+/**
+ * Đổi refresh token hợp lệ lấy cặp token mới CÙNG HỌ; token cũ bị thu hồi. Thu hồi và chèn nằm trong MỘT giao dịch:
+ * không có lúc nào họ "không còn token sống", chèn lỗi thì token cũ vẫn dùng được. null = không hợp lệ/hết hạn/đã dùng/chủ đang chờ xóa. */
 export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshToken: string, now = new Date()): Promise<AuthTokens | null> {
   const hash = sha256(refreshToken);
-  const next = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Kiểm CHỦ TOKEN trước khi thu hồi: người đang chờ xóa không được làm "cháy" token (sau khôi phục token vẫn dùng được)
     const [live] = await tx
       .select({ userId: schema.refreshTokens.userId, familyId: schema.refreshTokens.familyId })
@@ -96,7 +100,10 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
           isNull(schema.users.deletedAt),
           isNull(schema.users.deleteAt)
         )
-      );
+      )
+      // Khóa dòng USER trước dòng token (cùng thứ tự với scheduleDeletion/xóa cứng): chèn token mới cần khóa này (khóa ngoại),
+      // xin muộn thì hai bên chờ vòng nhau (deadlock)
+      .for('key share', { of: schema.users });
     if (!live) return null;
     // Điều kiện revoked_at IS NULL nằm trong UPDATE: hai lần xoay vòng đồng thời chỉ một lần thắng
     const won = await tx
@@ -104,7 +111,6 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
       .set({ revokedAt: now, lastUsedAt: now })
       .where(and(eq(schema.refreshTokens.tokenHash, hash), isNull(schema.refreshTokens.revokedAt)))
       .returning({ id: schema.refreshTokens.id });
-    return won.length ? live : null;
+    return won.length ? issueTokens(app, tx, live.userId, now, live.familyId) : null;
   });
-  return next ? issueTokens(app, db, next.userId, now, next.familyId) : null;
 }
