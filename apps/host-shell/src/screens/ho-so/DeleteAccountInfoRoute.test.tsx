@@ -31,7 +31,7 @@ describe('Trang công khai Xóa tài khoản (vi)', () => {
   });
 
   it('có đủ chuỗi en cho mọi khóa vi (không để trống)', async () => {
-    const { vi: viDict, en } = await import('../deleteAccountI18n');
+    const { vi: viDict, en } = await import('./deleteAccountI18n');
     expect(Object.keys(en).sort()).toEqual(Object.keys(viDict).sort());
     for (const [k, v] of Object.entries(en)) expect(v, k).not.toBe('');
   });
