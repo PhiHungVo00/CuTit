@@ -3,7 +3,7 @@ import { COURSE, PitchReferenceFlyweight, type ToneId } from '@vietlearning/cont
 import { learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { badgeStatuses, progressStore, useProgress, weeklySummary, type BadgeStatus } from '@vietlearning/state/progress';
 import { Card } from '@vietlearning/ui';
-import { cardStack } from '../Page';
+import { cardStack } from '../screens/Page';
 import { badgeFacts } from './facts';
 import { useT } from './i18n';
 

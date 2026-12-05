@@ -2,7 +2,7 @@ import { Icon } from '@vietlearning/ui';
 import { DIALECT_DICTIONARY, type Dialect } from '@vietlearning/content';
 import { playText } from '@vietlearning/exercises';
 import { useLearner } from '@vietlearning/state';
-import { useT } from './i18n';
+import { useT } from '../i18n';
 
 const REGIONS: Dialect[] = ['north', 'central', 'south'];
 
