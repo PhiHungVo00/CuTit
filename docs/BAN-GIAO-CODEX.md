@@ -5,7 +5,7 @@
 
 ## 1. Đọc gì trước
 
-1. `AGENTS.md`: luật kiến trúc và cấu trúc monorepo. Mục 5 nói về cách chia việc giữa các model Claude, Codex không cần làm theo; các luật còn lại vẫn áp dụng.
+1. `AGENTS.md`: luật kiến trúc và cấu trúc monorepo. Trong mục 5, chỉ bảng chia model/agent và cách mở "phiên con" là riêng của Claude. Các luật khác ở mục đó vẫn áp dụng: không gì vào `main` khi chưa qua `kiem-truoc-khi-gop`; việc đụng DB, đăng nhập, native Android, pháp lý phải được rà kiến trúc; việc gì cũng ghi nhật ký; có ý hay hơn đề xuất của người dùng thì nói ra kèm lý do.
 2. `README.md` (sơ đồ thư mục) và `docs/README.md` (bản đồ tài liệu).
 3. `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: mục 0, dòng mới nhất ở trên. Mục 5 ("Việc còn lại") có nhiều dòng **đã cũ**, đừng tin nếu chưa kiểm lại.
 
@@ -51,7 +51,7 @@ Số ca tham chiếu ở lần đo 05/12: Gateway 746 (745 đạt, 1 bỏ qua); 
 - Mỗi chữ trên giao diện có cả tiếng Việt và tiếng Anh; nội dung học giữ tiếng Việt.
 - Chỉ chép mã giấy phép MIT, Apache-2.0, BSD, ISC (ghi nguồn).
 - Mỗi việc ghi một dòng vào đầu bảng mục 0 của nhật ký. Nhật ký gộp kiểu `union`: sau khi gộp nhánh nhớ kiểm không nhân đôi (`grep -c "^## 1\." docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` phải ra 1).
-- Không tự gộp PR, không tự triển khai, không dùng dịch vụ tốn tiền khi người dùng chưa đồng ý.
+- Chỉ gộp sau khi mọi bước của `kiem-truoc-khi-gop` đạt; không gộp nhánh của người/phiên khác khi người dùng chưa đồng ý rõ ràng. Không tự triển khai, không dùng dịch vụ tốn tiền khi chưa được đồng ý.
 - Phân biệt rõ: đã viết mã / đã chạy thử / đã kiểm thử / đã triển khai / đã nghiệm thu.
 - Máy dev dùng chung: không tắt tiến trình theo tên, chỉ tắt PID mình mở.
 
@@ -74,7 +74,7 @@ Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường d
 |---|---|---|
 | Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Chưa làm (chưa có `e2e/ban-be-*.spec.ts`, chưa có `docs/nhat-ky/DA4-KIEM-TICH-HOP.md`). Production vẫn mặc định tắt chat |
 | Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Người dùng đã duyệt spec; chưa viết mã |
-| Dự án 5 — quản trị soạn bài, đồng bộ về app | `specs/` và `plans/2026-12-03-quan-tri-soan-bai*.md` | Người dùng đã duyệt spec; chưa viết mã. Làm sau dự án 3 (dùng chung khuôn `contracts/course`) |
+| Dự án 5 — quản trị soạn bài, đồng bộ về app | `specs/` và `plans/2026-12-03-quan-tri-soan-bai*.md` | Người dùng đã duyệt spec; chưa viết mã (đọc mã 05/12). Làm sau dự án 3 (dùng chung khuôn `contracts/course`) |
 | Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Cần vẽ bản phác cho người dùng duyệt rồi mới viết spec, kế hoạch |
 | Gateway trên Azure for Students + tên miền | `specs/2026-12-04-gateway-azure-design.md`, `plans/2026-12-04-gateway-azure.md` | Chưa làm (chưa có `deploy/`). Kế hoạch ghi: chỉ lên mạng sau khi xong Dự án 4 Task 15–19 |
 | Triển khai (Neon, Cloudflare Pages, APK ký) | `plans/2026-12-02-trien-khai-do-an.md` | Chưa triển khai. Phần Render đã được kế hoạch Azure thay |
@@ -86,13 +86,14 @@ Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5
 
 ## 6. Việc còn tồn và điều chưa kiểm
 
-Lấy từ nhật ký ngày 02–05/12; **nên kiểm lại trong mã trước khi sửa**.
+Lấy từ nhật ký ngày 02–05/12. Mục có ghi "(đọc mã 05/12)" đã đối chiếu bằng cách đọc mã, chưa tái hiện; **các mục còn lại chưa kiểm lại**.
 
 **Lỗi/hạn chế đã biết**
-- Gọi nhóm: một người bấm Từ chối thì cuộc gọi không kết thúc, máy khác của người đó vẫn đổ chuông.
+- Gọi nhóm: một người bấm Từ chối thì cuộc gọi vẫn tiếp tục cho người khác (đọc mã 05/12); theo nhật ký, máy khác của chính người đó vẫn đổ chuông.
 - Máy khóa PIN: Từ chối/Trả lời trên thông báo chỉ chạy sau khi mở khóa.
 - APK cũ không hiện thông báo cuộc gọi với Gateway mới.
-- Phiên đăng nhập trên Postgres: đăng ký push token/đăng xuất đúng lúc xoay vòng token có thể bỏ sót dòng mới; phát hiện dùng lại token chưa đóng WebSocket.
+- Phát hiện refresh token bị dùng lại: Gateway thu hồi cả họ phiên và ghi audit nhưng không đóng WebSocket đang mở (đọc mã 05/12: `apps/gateway/src/routes/auth.ts`).
+- Trên Postgres, đăng ký push token/đăng xuất đúng lúc xoay vòng token có thể bỏ sót dòng mới (theo nhật ký `WS-PHIEN-2`; mã dùng `for share` ở `services/push/tokens.ts`, PGlite không chứng minh được).
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
 
 **Chưa kiểm**
