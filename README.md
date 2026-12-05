@@ -41,7 +41,8 @@ Tổ chức theo **Turborepo + PNPM Workspaces**: 12 ứng dụng trong `apps/` 
 │   ├── tai-lieu-tdd/         # kịch bản sinh báo cáo TDD và sơ đồ (Python)
 │   └── chup-slide/           # Playwright chụp ảnh cho slide tính năng
 └── docs/                     # tài liệu; xem docs/README.md
-    └── bao-cao/              # TDD docx, đề bài pdf, sơ đồ kiến trúc, mô phỏng html
+    ├── bao-cao/              # TDD docx, đề bài pdf, sơ đồ kiến trúc, mô phỏng html
+    └── bang-chung/           # ảnh chụp kiểm thử theo đợt
 ```
 
 ---
