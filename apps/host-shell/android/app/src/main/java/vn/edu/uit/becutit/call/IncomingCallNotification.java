@@ -25,8 +25,9 @@ final class IncomingCallNotification {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         NotificationChannels.ensure(ctx);
-        PendingIntent answer = open(ctx, invite, IncomingCallRules.ACTION_ANSWER);
-        PendingIntent decline = open(ctx, invite, IncomingCallRules.ACTION_DECLINE);
+        String nonce = CallNonces.issue(ctx, invite.callId);
+        PendingIntent answer = open(ctx, invite, IncomingCallRules.ACTION_ANSWER, nonce);
+        PendingIntent decline = open(ctx, invite, IncomingCallRules.ACTION_DECLINE, nonce);
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, "calls")
                 .setSmallIcon(ctx.getApplicationInfo().icon != 0 ? ctx.getApplicationInfo().icon : R.mipmap.ic_launcher)
                 .setContentTitle(ctx.getString(R.string.app_name))
@@ -54,11 +55,12 @@ final class IncomingCallNotification {
     }
 
     /** Mở thẳng Activity (Android 12+ cấm nút thông báo đi vòng qua receiver rồi mới mở app). */
-    private static PendingIntent open(Context ctx, IncomingCallRules.Invite invite, String action) {
+    private static PendingIntent open(Context ctx, IncomingCallRules.Invite invite, String action, String nonce) {
         Intent i = new Intent(ctx, MainActivity.class)
                 .setAction(action)
                 .putExtra(IncomingCallRules.EXTRA_CALL_ID, invite.callId)
                 .putExtra(IncomingCallRules.EXTRA_VIDEO, invite.video)
+                .putExtra(IncomingCallRules.EXTRA_NONCE, nonce)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(ctx, IncomingCallRules.requestCode(invite.callId, action), i,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

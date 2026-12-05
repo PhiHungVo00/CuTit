@@ -1,5 +1,8 @@
 package vn.edu.uit.becutit.call;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -9,8 +12,11 @@ final class IncomingCallRules {
     static final String ACTION_DECLINE = "vn.edu.uit.becutit.CALL_DECLINE";
     static final String EXTRA_CALL_ID = "callId";
     static final String EXTRA_VIDEO = "video";
+    static final String EXTRA_NONCE = "nonce";
     /** khớp thời gian người gọi chờ ở Gateway */
     static final long RING_MS = 45_000;
+    /** nonce sống lâu hơn thông báo một chút: bấm ở giây cuối rồi mở app nguội vẫn được nhận */
+    static final long NONCE_MS = RING_MS + 30_000;
 
     /** TTL FCM của cuộc gọi là 30 giây: tin tới được thì còn ít nhất chừng này */
     private static final long MIN_MS = RING_MS - 30_000;
@@ -48,6 +54,45 @@ final class IncomingCallRules {
         String decline = data.get("declineLabel");
         if (!isId(callId) || body == null || answer == null || decline == null) return null;
         return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline);
+    }
+
+    /** Tin FCM "cuộc gọi đã kết thúc" ⇒ callId cần thu thông báo; không phải ⇒ null. */
+    static String endedCallId(Map<String, String> data) {
+        if (!"call_end".equals(data.get("type"))) return null;
+        String callId = data.get("callId");
+        return isId(callId) ? callId : null;
+    }
+
+    /**
+     * MainActivity exported (launcher + deep link) nên app khác biết callId có thể tự gửi intent Từ chối. Mỗi thông báo gắn
+     * một nonce ngẫu nhiên vào PendingIntent; chỉ intent mang đúng nonce còn hạn mới được nhận.
+     */
+    static String newNonce() {
+        byte[] b = new byte[16];
+        new SecureRandom().nextBytes(b);
+        StringBuilder s = new StringBuilder(32);
+        for (byte x : b) s.append(String.format("%02x", x & 0xff));
+        return s.toString();
+    }
+
+    static String nonceEntry(String nonce, long expiresAt) {
+        return expiresAt + ":" + nonce;
+    }
+
+    static boolean nonceExpired(String entry, long now) {
+        int i = entry.indexOf(':');
+        if (i <= 0) return true;
+        try {
+            return now > Long.parseLong(entry.substring(0, i));
+        } catch (NumberFormatException e) {
+            return true;
+        }
+    }
+
+    static boolean nonceMatches(String entry, String given, long now) {
+        if (entry == null || given == null || nonceExpired(entry, now)) return false;
+        byte[] expected = entry.substring(entry.indexOf(':') + 1).getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, given.getBytes(StandardCharsets.UTF_8));
     }
 
     /** Thời gian còn đổ chuông, tính từ lúc FCM gửi (0 = không rõ). Có sàn để đồng hồ máy lệch không làm mất cuộc gọi. */

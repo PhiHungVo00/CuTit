@@ -3,7 +3,7 @@ import type { Message } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 import type { ChatEligibilityFn } from '../chat/eligibility.js';
 import type { RealtimeBus } from '../realtime/RealtimeBus.js';
-import { buildCallPayload, buildPayload, type PushLocale } from './payload.js';
+import { buildCallEndPayload, buildCallPayload, buildPayload, type PushLocale } from './payload.js';
 import type { PushLog, PushProvider } from './PushProvider.js';
 import { activeTokensOf, disableTokens, purgeStalePushTokens } from './tokens.js';
 
@@ -68,6 +68,8 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
   const pending = new Map<string, Pending>();
   const inflight = new Set<Promise<void>>();
   const sleepers = new Set<{ timer: NodeJS.Timeout; resolve: (ok: boolean) => void }>();
+  /** callId → việc đẩy chuông của từng người (true = đã gửi tới nhà cung cấp); dùng khi cuộc gọi kết thúc để thu thông báo */
+  const rung = new Map<string, Map<string, Promise<boolean>>>();
   let stopped = false;
 
   const sleep = (ms: number): Promise<boolean> =>
@@ -160,7 +162,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
    * Cuộc gọi đến (Task 13): KHÔNG trì hoãn, ưu tiên cao, sống 30 giây. Bỏ qua người đang có WS ở nền trước (khung `call.invite` đã tới).
    * Không áp tắt tiếng/nhóm lớn (người gọi đã chủ động chọn mời); vẫn kiểm điều kiện chat và token. Không lộ gì ngoài tên người gọi.
    */
-  async function deliverCall(userId: string, f: { callId: string; cid: string; kind: 'voice' | 'video'; fromName: string }): Promise<void> {
+  async function deliverCall(userId: string, f: { callId: string; cid: string; kind: 'voice' | 'video'; fromName: string }, onSend: () => void): Promise<void> {
     if (!provider || stopped || bus.isForeground(userId)) return;
     const d = await db.get();
     if (!(await eligibility(d, userId)).ok) return;
@@ -175,11 +177,37 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     };
     if (!(await stillRinging())) return;
     const tokens = await activeTokensOf(d, userId);
+    if (tokens.length) onSend();
     for (const locale of ['vi', 'en'] as PushLocale[]) {
       const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
       if (!list.length) continue;
       const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale });
       for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
+    }
+  }
+
+  /**
+   * Cuộc gọi kết thúc (gác máy, từ chối, nhỡ): báo máy của người đã được đẩy chuông thu thông báo. KHÔNG bỏ qua người đang
+   * ở nền trước (thông báo có thể có từ trước khi mở app), không kiểm điều kiện chat (chỉ là lệnh thu).
+   */
+  async function deliverCallEnd(userId: string, callId: string): Promise<void> {
+    if (!provider || stopped) return;
+    const tokens = (await activeTokensOf(await db.get(), userId)).map((t) => t.token);
+    const payload = buildCallEndPayload(callId);
+    for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(tokens.slice(i, i + PUSH_RULES.batchSize), payload);
+  }
+
+  function endRinging(callId: string): void {
+    const users = rung.get(callId);
+    if (!users) return;
+    rung.delete(callId);
+    for (const [userId, invite] of users) {
+      // đợi lời mời gửi xong (ngoài trần song song, tránh tự khóa) để tin hủy không đến trước lời mời
+      track(
+        invite
+          .then((sent) => (sent ? limited(() => deliverCallEnd(userId, callId)) : undefined))
+          .catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call end failed'))
+      );
     }
   }
 
@@ -217,10 +245,22 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
         if (stopped) return;
         if (frame.t === 'call.invite') {
           const f = { callId: frame.callId, cid: frame.cid, kind: frame.kind, fromName: frame.from.displayName };
+          const users = new Map<string, Promise<boolean>>();
           for (const userId of userIds) {
             if (userId === frame.from.id || bus.isForeground(userId)) continue;
-            track(limited(() => deliverCall(userId, f)).catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call deliver failed')));
+            let sent = false;
+            const done = limited(() => deliverCall(userId, f, () => void (sent = true)))
+              .catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call deliver failed'))
+              .then(() => sent);
+            users.set(userId, done);
+            track(done.then(() => undefined));
           }
+          // trần bộ nhớ: mọi cuộc gọi đều kết thúc (sweep 45 giây) nên mục tự được xóa
+          if (users.size && rung.size < PUSH_RULES.maxPending) rung.set(frame.callId, users);
+          return;
+        }
+        if (frame.t === 'call.end') {
+          endRinging(frame.callId);
           return;
         }
         if (frame.t !== 'msg') return;
@@ -268,6 +308,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       clearInterval(purgeTimer);
       for (const p of pending.values()) clearTimeout(p.timer);
       pending.clear();
+      rung.clear();
       for (const s of sleepers) {
         clearTimeout(s.timer);
         s.resolve(false);
