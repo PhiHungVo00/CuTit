@@ -33,13 +33,17 @@ const T = {
     newFrom: (n: string) => `Tin nhắn mới từ ${n}`,
     image: (n: string) => `${n} đã gửi ảnh`,
     voice: (n: string) => `${n} đã gửi tin nhắn thoại`,
-    calling: (n: string) => `${n} đang gọi`
+    calling: (n: string) => `${n} đang gọi`,
+    answer: 'Trả lời',
+    decline: 'Từ chối'
   },
   en: {
     newFrom: (n: string) => `New message from ${n}`,
     image: (n: string) => `${n} sent a photo`,
     voice: (n: string) => `${n} sent a voice message`,
-    calling: (n: string) => `${n} is calling`
+    calling: (n: string) => `${n} is calling`,
+    answer: 'Answer',
+    decline: 'Decline'
   }
 } as const;
 
@@ -72,6 +76,8 @@ export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; loca
 /** Cuộc gọi đến (Task 13 dùng): ưu tiên cao, sống 30 giây (spec 8.3). */
 export function buildCallPayload(call: { callId: string; cid?: string; kind: 'voice' | 'video'; fromName: string }, opts: { locale: PushLocale }): PushMessage {
   const from = clean(call.fromName, NAME_MAX) || '?';
-  const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), callKind: call.kind, fromName: from });
-  return { title: APP_TITLE, body: T[opts.locale].calling(from), data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}` };
+  const t = T[opts.locale];
+  const body = t.calling(from);
+  const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), callKind: call.kind, fromName: from, body, answerLabel: t.answer, declineLabel: t.decline });
+  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}` };
 }

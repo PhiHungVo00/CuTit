@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -37,6 +38,19 @@
             android:name=".call.CallForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone|camera|mediaPlayback|shortService" />
+
+        <!-- Spec 8.4: nhận tin FCM để tự vẽ thông báo cuộc gọi có nút Trả lời/Từ chối. Chỉ MỘT service được nhận sự kiện nên gỡ
+             service của plugin push; service của app kế thừa nó (token và sự kiện JS giữ nguyên). -->
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".call.IncomingCallMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- Thông báo FCM không kèm channel_id rơi vào kênh "messages" (khớp NotificationChannels.java) -->
         <meta-data
