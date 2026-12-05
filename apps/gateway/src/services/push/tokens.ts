@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { PushToken } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { lockUserSessions } from '../auth/tokens.js';
 
 const { pushTokens } = schema;
 
@@ -16,12 +17,15 @@ const STALE_MS = 60 * 86_400_000;
  * Đăng ký token thiết bị. Một thiết bị một người: token đã có của NGƯỜI KHÁC được CHUYỂN cho người mới (đăng nhập tài khoản khác
  * trên cùng máy) và bật lại; đăng ký lặp chỉ làm mới `last_seen_at`. Vượt trần ⇒ xóa các token cũ nhất của người này.
  * `family` = họ phiên trong access token: phiên đã bị thu hồi thì KHÔNG đăng ký (trả false). Access token cũ còn hạn tới 15 phút,
- * không kiểm thì máy vừa bị đá ra lại nhận push. `for share` trong cùng giao dịch: thu hồi đồng thời phải chờ, rồi mới xóa token.
+ * không kiểm thì máy vừa bị đá ra lại nhận push. Khóa dòng user trong cùng giao dịch: thu hồi đồng thời phải chờ, rồi mới xóa token.
  * Token cấp trước khi có `fam` (không có family) vẫn qua, tự hết sau 15 phút.
  */
 export async function registerPushToken(db: Db, userId: string, t: PushToken, now = new Date(), family?: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     if (family) {
+      // Chờ xoay vòng/thu hồi đang dở của người này commit rồi mới đọc (không thì đang xoay sẽ không thấy token mới => 401 oan).
+      // Khóa user trước token, cùng thứ tự với các đường thu hồi.
+      await lockUserSessions(tx, userId);
       const r = schema.refreshTokens;
       const [live] = await tx
         .select({ id: r.id })
