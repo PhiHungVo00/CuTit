@@ -1,7 +1,7 @@
 # 🤖 Hướng Dẫn Kỹ Thuật Dành Cho AI Agents & Lập Trình Viên (AGENTS.md)
 > **Dự án:** Học Tiếng Việt Cùng Bé Cu Tít (Agentic Vietnamese Learning)  
 > **Khóa học:** Chuyên đề Mobile & Pervasive Computing (SE405.R11 - UIT)  
-> **Tài liệu tham chiếu chuẩn:** `docs/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`
+> **Tài liệu tham chiếu chuẩn:** `docs/bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`
 
 ---
 
