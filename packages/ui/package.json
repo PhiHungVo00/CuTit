@@ -19,7 +19,11 @@
       "types": "./dist/mascot/CuTit.d.ts",
       "default": "./dist/mascot/CuTit.js"
     },
-    "./mascot.css": "./src/mascot/cutit.css"
+    "./mascot.css": "./src/mascot/cutit.css",
+    "./testing": {
+      "types": "./testing/noEmojiIcons.d.mts",
+      "default": "./testing/noEmojiIcons.mjs"
+    }
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",
