@@ -1,6 +1,6 @@
 # Bàn giao cho Codex — Bé Cu Tít (Học Tiếng Việt Cùng Bé Cu Tít)
 
-> Viết ngày 05/12/2026, theo mã trên `main` tại commit `0db02ce` (sau PR #107).
+> Viết ngày 05/12/2026, cập nhật 06/12 theo mã trên `main` sau PR #111.
 > Repo **công khai**: không bao giờ ghi khóa, mật khẩu hay thông tin riêng vào tệp nào trong repo.
 
 ## 1. Đọc gì trước
@@ -113,16 +113,17 @@ Chi tiết, log và cách dựng lại môi trường thử: `docs/nhat-ky/THU-D
 - Máy khóa PIN: Từ chối/Trả lời trên thông báo chỉ chạy sau khi mở khóa.
 - APK cũ không hiện thông báo cuộc gọi với Gateway mới.
 - Phát hiện refresh token bị dùng lại: Gateway thu hồi cả họ phiên và ghi audit nhưng không đóng WebSocket đang mở (đọc mã 05/12: `apps/gateway/src/routes/auth.ts`).
-- Trên Postgres, đăng ký push token/đăng xuất đúng lúc xoay vòng token có thể bỏ sót dòng mới (theo nhật ký `WS-PHIEN-2`; mã dùng `for share` ở `services/push/tokens.ts`, PGlite không chứng minh được).
+- Đăng nhập (theo lượt rà PR #111, chưa tái hiện): đăng nhập bằng mật khẩu cũ chen đúng lúc đổi mật khẩu có thể để sót phiên mới (cửa sổ rất hẹp); hai lần làm mới cùng một token thì lần thua bị coi là dùng lại và người dùng bị đăng xuất.
+- Test đua `apps/gateway/test/auth-concurrency.test.mjs` chỉ chạy khi có `TEST_DATABASE_URL` (Postgres thật), CI bỏ qua; chưa đi qua ba route đổi/đặt lại mật khẩu.
+- Chạy cả bộ test Gateway với `TEST_DATABASE_URL` thì 24 ca đỏ (`chat-attachments`, `feedback`, `feedback-purge`) vì các ca dùng chung bảng rồi đếm toàn bảng; theo lượt rà là lỗi cách viết test, không phải lỗi mã.
 - Theo lượt rà PR #96 (chưa tái hiện): tin hủy FCM có thể tới trước tin mời; bản app cũ còn hiện dải báo khi đang mở.
-- CI: job `performance` thỉnh thoảng đỏ ở trang `/` (CLS 0,221, điểm 89) rồi chạy lại thì đạt (gặp ở PR #105, #107); chưa tìm nguyên nhân.
+- CI: job `performance` từng chập chờn đỏ ở trang `/` (CLS 0,221); đã sửa ở PR #109, theo dõi xem còn tái diễn không.
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
 
 **Chưa kiểm**
 - Điện thoại Android thật: đã thử một phần (05–06/12, xem trên). Còn Doze, thông báo đẩy khi app đóng, loa/tai nghe/Bluetooth, nghe hai chiều trong cuộc gọi giữa hai máy.
-- Postgres/Neon thật: mới chạy trên PGlite.
+- Neon (Postgres trên mạng): chưa thử. Postgres 16 chạy bằng Docker trên máy đã thử (PR #111, sửa lỗi đăng xuất/đổi mật khẩu còn sót phiên).
 - Gọi video giữa hai thiết bị **thật** (mới thử điện thoại với máy ảo, có thấy hình); TURN `hf` gọi thật.
-- Tạo tài khoản khách lần đầu trên máy ảo sau đợt 10 (cần xóa dữ liệu app).
 - Skill thử máy ảo cần cập nhật: bước "Create account" nay mở form đăng ký.
 - Quick Start trên máy sạch.
 - Điểm A2 và đường cao độ mẫu 6 thanh chưa đối chiếu bản ghi người bản ngữ.
@@ -131,6 +132,8 @@ Chi tiết, log và cách dựng lại môi trường thử: `docs/nhat-ky/THU-D
 **Tài liệu còn để trống**
 - Chính sách quyền riêng tư còn ghi bản nháp và `[Cần điền]` phần liên hệ (`apps/host-shell/src/screens/ho-so/privacyI18n.ts`, khóa `contact1`).
 - `[CẦN ĐIỀN]` trong `docs/van-hanh/SU-CO-LO-DU-LIEU.md`, `BACKUP.md`, `docs/phap-ly/DATA-SAFETY.md`.
+
+**Thư mục phụ cũ** (`.claude/worktrees/`): bảng rà ở `docs/RA-WORKTREE-CU.md` (ảnh chụp 05/12), chưa xóa gì. Công cụ chấm model `eval:llm` chỉ có ở nhánh `claude/bo-thu-model-ai-5dcf1f` trên máy (theo bảng rà: chưa đẩy lên GitHub, không có trong `main`); đừng xóa nhánh đó.
 
 ## 7. PR đóng mà không gộp
 
