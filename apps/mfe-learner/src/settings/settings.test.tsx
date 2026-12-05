@@ -3,6 +3,9 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DEFAULT_DEVICE_SETTINGS, deviceSettingsStore, learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { SettingsGroup, SettingsIndex, type SettingsGroupId } from '../index';
+// Nạp sẵn chunk mà TaiKhoan lazy(): nếu không, lần import đầu (Vite biến đổi mã theo yêu cầu, máy bận có thể hơn 1 giây)
+// bị tính vào thời gian chờ findBy* và test đỏ chập chờn. Import tĩnh dời phần đó sang pha nạp tệp test, không có hạn giờ.
+import '../account/AccountGroup';
 
 // Màn Cài đặt chỉ ghi deviceSettings; host-shell mới điều khiển nhạc. Gọi music trực tiếp là lỗi.
 vi.mock('@vietlearning/shared/audio', async (orig) => {
