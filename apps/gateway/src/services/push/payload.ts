@@ -16,7 +16,8 @@ export interface PushMessage {
   collapseKey?: string;
 }
 
-export const PUSH_TTL = { message: 4 * 3600, call: 30 } as const;
+/** callEnd = thời gian đổ chuông tối đa: sau đó thông báo đã tự hết */
+export const PUSH_TTL = { message: 4 * 3600, call: 30, callEnd: 45 } as const;
 const APP_TITLE = 'Bé Cu Tít';
 const PREVIEW_MAX = 100;
 const NAME_MAX = 100;
@@ -80,4 +81,13 @@ export function buildCallPayload(call: { callId: string; cid?: string; kind: 'vo
   const body = t.calling(from);
   const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), callKind: call.kind, fromName: from, body, answerLabel: t.answer, declineLabel: t.decline });
   return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}` };
+}
+
+/**
+ * Cuộc gọi kết thúc khi người nhận có thể còn đang thấy thông báo đổ chuông: tin chỉ-dữ-liệu để app tự thu. Cùng collapse
+ * key với lời mời nên máy đang ngoại tuyến chỉ nhận tin hủy. Không có chữ nào để hiển thị.
+ */
+export function buildCallEndPayload(callId: string): PushMessage {
+  const data = PushPayloadSchema.parse({ type: 'call_end', callId });
+  return { title: APP_TITLE, body: '', data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.callEnd, collapseKey: `call:${callId}` };
 }
