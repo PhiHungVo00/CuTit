@@ -4,11 +4,16 @@ import { learnerStore } from '@vietlearning/state';
 import { tMsg } from './i18n';
 
 /** Đọc khối vi và khối en từ mã nguồn để so khóa (defineMessages không lộ từ điển). */
-const src = readFileSync('src/i18n.ts', 'utf8');
-const [viBlock, enBlock] = src.split(/\n  \},\n  \{\n/);
+// Đưa về LF trước khi tách: checkout Windows (autocrlf) để lại CRLF
+const blocks = (source: string) => source.replace(/\r\n/g, '\n').split(/\n  \},\n  \{\n/);
+const [viBlock, enBlock] = blocks(readFileSync('src/i18n.ts', 'utf8'));
 const keys = (b: string) => [...b.matchAll(/^\s+'?([\w.]+)'?: /gm)].map((m) => m[1]!).filter((k) => k !== 'import');
 
 describe('Chuỗi vi + en', () => {
+  it('tách được khối vi và en dù nguồn là CRLF', () => {
+    expect(blocks('a\r\n  },\r\n  {\r\nb')).toEqual(['a', 'b']);
+  });
+
   it('mọi khóa có đủ vi và en, không trùng khóa, không rỗng', () => {
     const vi = keys(viBlock!);
     const en = keys(enBlock!);

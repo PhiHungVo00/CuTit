@@ -57,11 +57,11 @@ test('Thành viên bị xóa khỏi nhóm giữa cuộc gọi: không nhận/g�
 });
 
 test('Push cuộc gọi không thử lại cho cuộc gọi đã kết thúc', async () => {
-  let sends = 0;
+  let sends = 0; // chỉ đếm tin "đang gọi"; tin hủy (call_end) là việc khác
   const provider = {
     name: 'fake',
-    send: async () => {
-      sends++;
+    send: async (_tokens, msg) => {
+      if (msg.data.type === 'call') sends++;
       throw new Error('temporary');
     }
   };

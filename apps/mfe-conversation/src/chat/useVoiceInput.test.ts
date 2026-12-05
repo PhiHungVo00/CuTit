@@ -6,6 +6,10 @@ import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
 const request = vi.fn();
 vi.mock('@vietlearning/api-client', () => ({ request: (...a: unknown[]) => request(...a) }));
 
+// Hook nạp lười hai gói này bằng `import()`: nạp sẵn lúc thu thập tệp (không tính giờ), nếu không thì test đầu tiên phải
+// biên dịch chúng trong hạn 5 giây và hết giờ khi `pnpm test` chạy song song mọi gói
+import '@vietlearning/audio-dsp';
+import '@vietlearning/contracts/api';
 import { useVoiceInput } from './useVoiceInput';
 
 function fakeBridge(opts: { fail?: string } = {}) {
