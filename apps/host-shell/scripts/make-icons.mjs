@@ -2,7 +2,7 @@
  * Sinh icon PWA + icon Android (legacy, round, adaptive foreground) + splash từ MỘT ảnh gốc.
  * Chạy lại khi có ảnh nét hơn:  pnpm --filter @vietlearning/host-shell make-icons [-- đường/dẫn/ảnh.webp]
  *
- * - Ảnh gốc mặc định: docs/thiet-ke/tam/cutit-icon-app.webp (bản nháp ~230px, đầu Cu Tít hình tròn).
+ * - Ảnh gốc mặc định: docs/thiet-ke/nhan-vat/cutit-icon-app.webp (bản nháp ~230px, đầu Cu Tít hình tròn).
  * - Kích thước mipmap/splash lấy theo CHÍNH tệp đang có trong res/ (không cứng số) nên chạy lại vẫn khớp.
  * - Nền kem #FBF3E4. Adaptive: foreground trong suốt, đầu nằm trong vùng an toàn 66dp/108dp.
  * Dùng sharp (devDependency của host-shell; không có cách đọc/ghi WebP/PNG khác trong repo).
@@ -17,7 +17,7 @@ const CREAM = '#FBF3E4';
 const here = dirname(fileURLToPath(import.meta.url));
 const hostShell = resolve(here, '..');
 const repoRoot = resolve(hostShell, '../..');
-const src = resolve(process.argv[2] ?? join(repoRoot, 'docs/thiet-ke/tam/cutit-icon-app.webp'));
+const src = resolve(process.argv[2] ?? join(repoRoot, 'docs/thiet-ke/nhan-vat/cutit-icon-app.webp'));
 const icons = join(hostShell, 'public/icons');
 const res = join(hostShell, 'android/app/src/main/res');
 
