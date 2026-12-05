@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { EmailSchema, UsernameSchema, type AuthProvider, type AuthSignedIn } from '@vietlearning/contracts/api';
 import type { DeletedReason } from '@vietlearning/contracts/db';
 import { schema, type Db } from '../../db/client.js';
-import { issueTokens } from './tokens.js';
+import { issueTokens, lockUserSessions } from './tokens.js';
 
 /**
  * Truy vấn dùng chung của luồng mật khẩu/OTP (Task 2 dự án 3). Không sửa tokens.ts / repo.ts (Task 4 sở hữu).
@@ -48,16 +48,19 @@ export async function signedIn(app: FastifyInstance, db: Db, userId: string, now
  * (rà kien-truc PR #50, TB1: đổi mật khẩu phải đuổi được kẻ đang giữ phiên quản trị).
  */
 export async function revokeAllRefreshTokens(db: Db, userId: string, now: Date): Promise<void> {
-  const t = schema.refreshTokens;
-  await db
-    .update(t)
-    .set({ revokedAt: now })
-    .where(and(eq(t.userId, userId), isNull(t.revokedAt)));
-  const a = schema.adminSessions;
-  await db
-    .update(a)
-    .set({ revokedAt: now })
-    .where(and(eq(a.userId, userId), isNull(a.revokedAt)));
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, userId);
+    const t = schema.refreshTokens;
+    await tx
+      .update(t)
+      .set({ revokedAt: now })
+      .where(and(eq(t.userId, userId), isNull(t.revokedAt)));
+    const a = schema.adminSessions;
+    await tx
+      .update(a)
+      .set({ revokedAt: now })
+      .where(and(eq(a.userId, userId), isNull(a.revokedAt)));
+  });
 }
 
 /** Lý do credential nằm trong bia mộ (`deleted_accounts`), null = không có. /auth/recover cần phân biệt `upgraded`. */

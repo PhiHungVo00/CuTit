@@ -4,6 +4,7 @@ import { ACCOUNT_DELETE_GRACE_DAYS } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { lockUserConversations, purgeUserChatTx, type ErasedGroup } from '../chat/accountPurge.js';
+import { lockUserSessions } from './tokens.js';
 import { drainBlobDeletions, stageUserBlobDeletions } from '../feedback/purge.js';
 
 /**
@@ -213,15 +214,21 @@ export async function logoutByRefreshToken(db: Db, tokenHash: string, everywhere
   // dùng để đá mọi máy của chủ tài khoản ra (rà kien-truc RA-DOT2). Token cũ chỉ thu hồi họ của chính nó (vô hại).
   const live = !row.revokedAt && row.expiresAt.getTime() > now.getTime();
   if (everywhere && live) await revokeAllTokens(db, row.userId, now);
-  else await revokeFamily(db, row.familyId, now);
+  else await revokeFamily(db, row.userId, row.familyId, now);
   return { userId: row.userId, familyId: row.familyId, revokedAll: everywhere && live };
 }
 
 /** Đăng xuất một máy = thu hồi cả họ token của máy đó (token đã xoay vòng của họ cũng chết) */
-export async function revokeFamily(db: Db, familyId: string, now: Date): Promise<void> {
-  await db.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
+export async function revokeFamily(db: Db, userId: string, familyId: string, now: Date): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, userId);
+    await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
+  });
 }
 
 export async function revokeAllTokens(db: Db, userId: string, now: Date): Promise<void> {
-  await db.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, userId);
+    await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+  });
 }
