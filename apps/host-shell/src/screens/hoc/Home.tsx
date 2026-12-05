@@ -64,10 +64,9 @@ export function Home() {
             </span>
           </Link>
         )}
-      </Suspense>
-
-      {/* Tra cứu: vào từ tab Học (spec 5.2); chunk lười để gói đầu không gánh */}
-      <Suspense fallback={null}>
+        {/* Tra cứu: vào từ tab Học (spec 5.2); chunk lười để gói đầu không gánh. Cũng nằm CÙNG khối Suspense:
+            khi nó ở khối riêng, chunk tra cứu đôi khi về trước lộ trình => thẻ hiện ở y≈619 dưới khung xương rồi bị
+            lộ trình đẩy ra khỏi màn hình (CLS 0,221 lúc có lúc không trên Lighthouse CI, đo 12/2026) */}
         <HomeLookup />
       </Suspense>
     </div>
