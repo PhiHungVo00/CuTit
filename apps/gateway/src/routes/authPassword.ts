@@ -27,7 +27,7 @@ import { isPastDeletion } from '../services/auth/lifecycle.js';
 import { OtpService } from '../services/auth/otp.js';
 import { burnPasswordCheck, hashPassword, isWeakPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
-import { formatRecoveryCode, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
+import { formatRecoveryCode, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
 import { refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
 import { otpEmail } from '../services/mail/templates.js';
 
@@ -311,6 +311,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (isWeakPassword(body.newPassword, target.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
     await d.transaction(async (tx) => {
+      await lockUserSessions(tx, target.userId);
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, target.userId));
       await revokeAllRefreshTokens(tx as unknown as Db, target.userId, now);
     });
@@ -349,6 +350,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const fresh = newRecoveryCode();
     // Đổi mã CÓ ĐIỀU KIỆN (còn đúng mã cũ) => hai request đồng thời cùng một mã chỉ một cái thành công
     const swapped = await d.transaction(async (tx) => {
+      await lockUserSessions(tx, account.userId);
       const rows = await tx
         .update(schema.passwordCredentials)
         .set({ passwordHash, backupCodeHash: sha256(fresh), updatedAt: now })
