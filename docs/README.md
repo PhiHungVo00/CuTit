@@ -8,6 +8,7 @@
 | Tệp | Chứa gì | Khi nào đọc |
 |---|---|---|
 | **`bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`** | Đặc tả kiến trúc chuẩn (Master TDD). Viết từ đầu dự án; các chỗ lệch có chủ đích ghi ở `AGENTS.md` mục 1 | Cần hiểu thiết kế gốc |
+| **`BAN-GIAO-CODEX.md`** | Bàn giao 05/12: cách chạy, luật phải giữ, việc còn tồn và chưa kiểm | Người hoặc agent mới nhận dự án |
 | **`KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md`** | Kế hoạch phát triển tổng và các quyết định | Cần biết sẽ làm gì, vì sao |
 | **`NHAT_KY_CHUYEN_DOI_MOBILE.md`** | Nhật ký từng việc: làm gì, đã kiểm thế nào, chưa kiểm gì | Trước khi làm tiếp bất cứ việc gì |
 | `QUY-TRINH-VIBE-CODING.md` | Quy trình 10 giai đoạn | Trước khi bắt đầu tính năng |
