@@ -25,7 +25,7 @@ export function lazyScreen(load: Loader): { load: Loader; Component: ComponentTy
   return { load: loadAndKeep, Component };
 }
 
-/** Nhãn ngắn (thanh tab) theo khóa `<đường dẫn>.short` (src/i18n.ts); tên + mô tả ở src/exploreI18n.ts (màn Khám phá) */
+/** Nhãn ngắn (thanh tab) theo khóa `<đường dẫn>.short` (src/i18n.ts); tên + mô tả ở src/screens/luyen-tap/exploreI18n.ts (màn Khám phá) */
 export type ScreenId = 'xung-ho' | 'van-hoa' | 'hoi-thoai' | 'nhap-vai' | 'phat-am' | 'phuong-ngu' | 'luyen-tap' | 'ghep-cau' | 'camera' | 'ho-so' | 'bat-dau';
 
 export const screenId = (r: ScreenRoute) => r.path.slice(1) as ScreenId;
@@ -49,77 +49,77 @@ export const SCREENS: ScreenRoute[] = [
     icon: '🏮',
     owner: 'mfe-knowledge',
     ready: true,
-    load: () => import('./screens/HonorificScreen')
+    load: () => import('./screens/hoc/HonorificScreen')
   }),
   screen({
     path: '/van-hoa',
     icon: '📜',
     owner: 'mfe-knowledge',
     ready: true,
-    load: () => import('./screens/CultureRoute')
+    load: () => import('./screens/hoc/CultureRoute')
   }),
   screen({
     path: '/hoi-thoai',
     icon: '💬',
     owner: 'mfe-conversation',
     ready: true,
-    load: () => import('./screens/ChatRoute')
+    load: () => import('./screens/cu-tit/ChatRoute')
   }),
   screen({
     path: '/nhap-vai',
     icon: '🎭',
     owner: 'mfe-conversation',
     ready: true,
-    load: () => import('./screens/RoleplayRoute')
+    load: () => import('./screens/cu-tit/RoleplayRoute')
   }),
   screen({
     path: '/phat-am',
     icon: '🎙️',
     owner: 'mfe-speech-lab',
     ready: true,
-    load: () => import('./screens/ToneLabRoute')
+    load: () => import('./screens/luyen-tap/ToneLabRoute')
   }),
   screen({
     path: '/phuong-ngu',
     icon: '🗺️',
     owner: 'mfe-speech-lab',
     ready: true,
-    load: () => import('./screens/DialectRoute')
+    load: () => import('./screens/hoc/DialectRoute')
   }),
   screen({
     path: '/luyen-tap',
     icon: '🧩',
     owner: 'mfe-practice',
     ready: true,
-    load: () => import('./screens/DrillRoute')
+    load: () => import('./screens/luyen-tap/DrillRoute')
   }),
   screen({
     path: '/ghep-cau',
     icon: '🧱',
     owner: 'mfe-practice',
     ready: true,
-    load: () => import('./screens/SentenceRoute')
+    load: () => import('./screens/luyen-tap/SentenceRoute')
   }),
   screen({
     path: '/camera',
     icon: '📷',
     owner: 'mfe-vision',
     ready: true,
-    load: () => import('./screens/CameraRoute')
+    load: () => import('./screens/cu-tit/CameraRoute')
   }),
   screen({
     path: '/ho-so',
     icon: '📈',
     owner: 'mfe-learner',
     ready: true,
-    load: () => import('./screens/ProfileRoute')
+    load: () => import('./screens/ho-so/ProfileRoute')
   }),
   screen({
     path: '/bat-dau',
     icon: '🌱',
     owner: 'mfe-learner',
     ready: true,
-    load: () => import('./screens/OnboardingRoute')
+    load: () => import('./screens/ho-so/OnboardingRoute')
   })
 ];
 
@@ -134,28 +134,28 @@ export interface PathRoute {
 }
 const pathRoute = (path: string, load: Loader): PathRoute => ({ path, ...lazyScreen(load) });
 
-export const REVIEW_ROUTE = pathRoute('/on-tap', () => import('./screens/ReviewRoute'));
+export const REVIEW_ROUTE = pathRoute('/on-tap', () => import('./screens/luyen-tap/ReviewRoute'));
 /** Tab Luyện tập (lối vào ôn tập, phát âm, phòng thanh, luyện tập, ghép câu) — thay màn Khám phá */
-export const PRACTICE_HUB_ROUTE = pathRoute('/luyen-tap-chung', () => import('./screens/PracticeHub'));
+export const PRACTICE_HUB_ROUTE = pathRoute('/luyen-tap-chung', () => import('./screens/luyen-tap/PracticeHub'));
 /** Chính sách quyền riêng tư (bản nháp) — M12 và các hộp đồng ý link tới bằng URL */
-export const PRIVACY_ROUTE = pathRoute('/quyen-rieng-tu', () => import('./screens/PrivacyRoute'));
+export const PRIVACY_ROUTE = pathRoute('/quyen-rieng-tu', () => import('./screens/ho-so/PrivacyRoute'));
 /** GĐ2: phòng tập thanh điệu (mfe-speech-lab), mở từ Khám phá — không tính vào 12 công cụ M1–M12 */
-export const TONE_GYM_ROUTE = pathRoute('/phong-thanh', () => import('./screens/ToneGymRoute'));
+export const TONE_GYM_ROUTE = pathRoute('/phong-thanh', () => import('./screens/luyen-tap/ToneGymRoute'));
 /** Trang công khai hướng dẫn xóa tài khoản (Google Play Data safety): chỉ chữ + link, không gọi Gateway nên không tạo tài khoản khách */
-export const DELETE_ACCOUNT_INFO_ROUTE = pathRoute('/xoa-tai-khoan', () => import('./screens/DeleteAccountInfoRoute'));
+export const DELETE_ACCOUNT_INFO_ROUTE = pathRoute('/xoa-tai-khoan', () => import('./screens/ho-so/DeleteAccountInfoRoute'));
 /** Dự án 5a: Góp ý / Báo lỗi (mfe-learner) — mở từ Hồ sơ hoặc nút "Báo lỗi" của màn lỗi; hai đường dẫn dùng chung một chunk */
-const loadFeedback = () => import('./screens/FeedbackRoute');
-const loadSocial = () => import('./screens/SocialRoute');
+const loadFeedback = () => import('./screens/ho-so/FeedbackRoute');
+const loadSocial = () => import('./screens/ban-be/SocialRoute');
 export const PATH_ROUTES: PathRoute[] = [
-  pathRoute('/bai-hoc/:lessonId', () => import('./screens/LessonRoute')),
-  pathRoute('/kiem-tra/:unitId', () => import('./screens/TestOutRoute')),
+  pathRoute('/bai-hoc/:lessonId', () => import('./screens/hoc/LessonRoute')),
+  pathRoute('/kiem-tra/:unitId', () => import('./screens/hoc/TestOutRoute')),
   // GĐ3: gọi thoại với Bé Cu Tít (mfe-conversation) — không nằm trong 12 công cụ của Khám phá, vào từ màn Trò chuyện
-  pathRoute('/goi-thoai', () => import('./screens/CallRoute')),
+  pathRoute('/goi-thoai', () => import('./screens/cu-tit/CallRoute')),
   REVIEW_ROUTE,
   PRACTICE_HUB_ROUTE,
   // Tiến độ chi tiết (M9: thống kê, ôn thẻ SM-2, 7 ngày, độ chính xác) — mở từ một dòng của tab Hồ sơ
-  pathRoute('/tien-do', () => import('./screens/ProgressRoute')),
-  pathRoute('/ban-be', () => import('./screens/FriendsRoute')),
+  pathRoute('/tien-do', () => import('./screens/ho-so/ProgressRoute')),
+  pathRoute('/ban-be', () => import('./screens/ban-be/FriendsRoute')),
   // Dự án 4 (mfe-social), nạp lười, KHÔNG vào gói đầu. Một chunk SocialRoute cho /tin-nhan, /tin-nhan/:id, /ban-be/tim, /moi, /moi/:code;
   // /goi/:callId = màn gọi bạn bè: cùng cổng SocialRoute, nhưng mã gọi (WebRTC) là chunk lười RIÊNG do SocialRoute nạp khi cần (Task 15).
   pathRoute('/tin-nhan/*', loadSocial),
@@ -163,11 +163,11 @@ export const PATH_ROUTES: PathRoute[] = [
   pathRoute('/moi/*', loadSocial),
   pathRoute('/goi/:callId', loadSocial),
   // Dự án 3: đăng nhập/đăng ký (mfe-learner); mở từ Hồ sơ, thẻ mời và Cài đặt › Tài khoản
-  pathRoute('/dang-nhap', () => import('./screens/AuthRoute')),
+  pathRoute('/dang-nhap', () => import('./screens/ho-so/AuthRoute')),
   pathRoute('/gop-y', loadFeedback),
   pathRoute('/gop-y/cua-toi', loadFeedback),
-  pathRoute('/cai-dat', () => import('./screens/SettingsRoute')),
-  pathRoute('/cai-dat/:nhom', () => import('./screens/SettingsRoute')),
+  pathRoute('/cai-dat', () => import('./screens/ho-so/SettingsRoute')),
+  pathRoute('/cai-dat/:nhom', () => import('./screens/ho-so/SettingsRoute')),
   PRIVACY_ROUTE,
   DELETE_ACCOUNT_INFO_ROUTE,
   TONE_GYM_ROUTE
