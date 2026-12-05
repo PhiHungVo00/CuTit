@@ -4,7 +4,7 @@ import type { LocalReminders, ReminderItem } from '@vietlearning/native';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { enableReminders, reminderTexts, syncReminders, watchGoalForReminders } from './reminders';
-import { GoalPanel } from './GoalPanel';
+import { GoalPanel } from '../screens/GoalPanel';
 
 function fake(granted = true) {
   const scheduled: ReminderItem[][] = [];
