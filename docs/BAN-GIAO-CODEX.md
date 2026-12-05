@@ -1,6 +1,6 @@
 # Bàn giao cho Codex — Bé Cu Tít (Học Tiếng Việt Cùng Bé Cu Tít)
 
-> Viết ngày 05/12/2026, theo mã trên `main` tại commit `5f0c652` (sau PR #103).
+> Viết ngày 05/12/2026, theo mã trên `main` tại commit `0db02ce` (sau PR #107).
 > Repo **công khai**: không bao giờ ghi khóa, mật khẩu hay thông tin riêng vào tệp nào trong repo.
 
 ## 1. Đọc gì trước
@@ -63,8 +63,9 @@ Kế hoạch: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`.
 |---|---|---|
 | 1–6 | Sửa tài liệu; dọn `docs/`; ảnh bằng chứng; gom test trùng; chia `mfe-path`; chia `host-shell/src` | Đã gộp (PR #97–#102) |
 | 7 | Tách `packages/contracts/src/db/schema.ts` | **Bỏ**: drizzle-kit 0.30.6 không nạp được tệp tách ra (PR #103 chỉ ghi nhật ký) |
-| 8 | Tách `apps/gateway/src/services/chat/groups.ts` | PR #104: rà kiến trúc đạt, CI xanh, **chưa gộp** (chờ người dùng quyết) |
-| 9, 10 | Tách `packages/state/src/sync.ts`, `packages/api-client/src/session.ts` | **Chưa làm.** Phiên điều phối khuyên bỏ; người dùng chưa quyết. Đừng tự làm |
+| 8 | Tách `apps/gateway/src/services/chat/groups.ts` | Đã gộp (PR #104) |
+| 9 | Rút khai báo thuần của `packages/state/src/sync.ts` sang `src/sync/` | Đã gộp (PR #106) |
+| 10 | Rút khai báo thuần của `packages/api-client/src/session.ts` sang `src/session/` | Đã gộp (PR #107): rà kiến trúc đạt; trên máy ảo đạt giữ phiên, làm mới token, đăng ký, đăng nhập, đăng xuất, khôi phục bằng mã. Chưa thử tạo khách lần đầu trên máy ảo |
 
 Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường dẫn (`apps/host-shell/src/shell/noModeBar.test.ts`), TypeScript không báo khi chuyển tệp.
 
@@ -94,13 +95,16 @@ Lấy từ nhật ký ngày 02–05/12. Mục có ghi "(đọc mã 05/12)" đã 
 - APK cũ không hiện thông báo cuộc gọi với Gateway mới.
 - Phát hiện refresh token bị dùng lại: Gateway thu hồi cả họ phiên và ghi audit nhưng không đóng WebSocket đang mở (đọc mã 05/12: `apps/gateway/src/routes/auth.ts`).
 - Trên Postgres, đăng ký push token/đăng xuất đúng lúc xoay vòng token có thể bỏ sót dòng mới (theo nhật ký `WS-PHIEN-2`; mã dùng `for share` ở `services/push/tokens.ts`, PGlite không chứng minh được).
+- Theo lượt rà PR #96 (chưa tái hiện): tin hủy FCM có thể tới trước tin mời; bản app cũ còn hiện dải báo khi đang mở.
+- CI: job `performance` thỉnh thoảng đỏ ở trang `/` (CLS 0,221, điểm 89) rồi chạy lại thì đạt (gặp ở PR #105, #107); chưa tìm nguyên nhân.
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
 
 **Chưa kiểm**
 - Điện thoại Android thật (kể cả Doze, loa/tai nghe/Bluetooth, giọng TTS).
 - Postgres/Neon thật: mới chạy trên PGlite.
 - Gọi video có hình giữa hai thiết bị thật; TURN `hf` gọi thật.
-- Đăng ký tài khoản bằng mật khẩu trên máy ảo ở đợt sắp xếp lại (bước "Create account" trong skill thử máy ảo nay mở form đăng ký, skill cần cập nhật).
+- Tạo tài khoản khách lần đầu trên máy ảo sau đợt 10 (cần xóa dữ liệu app).
+- Skill thử máy ảo cần cập nhật: bước "Create account" nay mở form đăng ký.
 - Quick Start trên máy sạch.
 - Điểm A2 và đường cao độ mẫu 6 thanh chưa đối chiếu bản ghi người bản ngữ.
 - iOS/Safari.
@@ -124,7 +128,6 @@ Mã/tài liệu trong các PR này **không có trên `main`**; đừng coi là 
 ## 8. Việc chỉ người dùng làm được
 
 - **Đổi các khóa đã lộ và thu hồi khóa cũ:** Groq, OpenRouter, mật khẩu ứng dụng Gmail, token Hugging Face, tài khoản/credential Metered. Cách làm: Task 7 của `docs/superpowers/plans/2026-12-02-trien-khai-do-an.md`. Nhật ký chưa có dòng nào ghi là đã đổi. AI không được xem hay dán giá trị khóa.
-- Quyết gộp PR #104, và quyết bỏ hay làm đợt 9–10.
 - Điền thông tin liên hệ và các chỗ `[CẦN ĐIỀN]`.
 - Thử trên điện thoại thật; đưa bản ghi giọng người bản ngữ.
 - Tạo tài khoản dịch vụ, tên miền, bấm trên trang nhà cung cấp khi triển khai.
