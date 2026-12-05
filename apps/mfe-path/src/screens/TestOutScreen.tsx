@@ -4,15 +4,15 @@ import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { COURSE } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { useT } from './i18n';
-import { TEST_OUT_PASS } from './path/pathModel';
-import { SessionRunner } from './session/SessionRunner';
+import { useT } from '../i18n';
+import { TEST_OUT_PASS } from '../path/pathModel';
+import { SessionRunner } from '../session/SessionRunner';
 import { Button, Card, CuTit } from '@vietlearning/ui';
-import { celebrateFinish, currentStreak } from './celebration';
+import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { cardStack, fullWidth, LinkButton, Page } from './Page';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
-const Motivation = lazy(() => import('./motivation/Motivation'));
+const Motivation = lazy(() => import('../motivation/Motivation'));
 
 
 /**

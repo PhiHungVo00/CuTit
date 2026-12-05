@@ -4,19 +4,19 @@ import { COURSE, dialogueForUnit, findLesson, findWord, PitchReferenceFlyweight,
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { prefetchPack, type DialogueOutcome } from '@vietlearning/exercises';
 import { progressStore, useProgress } from '@vietlearning/state/progress';
-import { useT } from './i18n';
-import { nextLesson } from './path/pathModel';
-import { lessonHref } from './path/lessonHref';
-import { defaultVisible, draftsEnabled } from './path/visibility';
-import { syncReminders } from './reminders';
-import { SessionRunner, type SessionOutcome } from './session/SessionRunner';
+import { useT } from '../i18n';
+import { nextLesson } from '../path/pathModel';
+import { lessonHref } from '../path/lessonHref';
+import { defaultVisible, draftsEnabled } from '../path/visibility';
+import { syncReminders } from '../motivation/reminders';
+import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { Button, Card, CuTit } from '@vietlearning/ui';
-import { celebrateFinish, currentStreak } from './celebration';
-import { useCountUp } from './useCountUp';
+import { celebrateFinish, currentStreak } from '../motivation/celebration';
+import { useCountUp } from '../motivation/useCountUp';
 import { cardStack, LinkButton, Page } from './Page';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
-const Motivation = lazy(() => import('./motivation/Motivation'));
+const Motivation = lazy(() => import('../motivation/Motivation'));
 // Tình huống rẽ nhánh cuối unit: bộ chạy nạp lười, chỉ unit nào có tình huống mới tải
 const DialogueRunner = lazy(() => import('@vietlearning/exercises').then((m) => ({ default: m.DialogueRunner })));
 
