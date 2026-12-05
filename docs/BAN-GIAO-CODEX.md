@@ -1,0 +1,130 @@
+# Bàn giao cho Codex — Bé Cu Tít (Học Tiếng Việt Cùng Bé Cu Tít)
+
+> Viết ngày 05/12/2026, theo mã trên `main` tại commit `5f0c652` (sau PR #103).
+> Repo **công khai**: không bao giờ ghi khóa, mật khẩu hay thông tin riêng vào tệp nào trong repo.
+
+## 1. Đọc gì trước
+
+1. `AGENTS.md`: luật kiến trúc và cấu trúc monorepo. Mục 5 nói về cách chia việc giữa các model Claude, Codex không cần làm theo; các luật còn lại vẫn áp dụng.
+2. `README.md` (sơ đồ thư mục) và `docs/README.md` (bản đồ tài liệu).
+3. `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: mục 0, dòng mới nhất ở trên. Mục 5 ("Việc còn lại") có nhiều dòng **đã cũ**, đừng tin nếu chưa kiểm lại.
+
+Người dùng không phải lập trình viên chuyên nghiệp: trả lời bằng tiếng Việt dễ hiểu. Dự án chỉ phục vụ đồ án môn SE405.R11 (đã bỏ ý định đưa lên Google Play).
+
+## 2. Cài, chạy, kiểm
+
+Cần Node 20 trở lên (máy dev dùng 24) và pnpm qua Corepack (phiên bản ghim trong `package.json`).
+
+```bash
+corepack pnpm install
+corepack pnpm dev                    # chạy toàn bộ ở chế độ phát triển
+corepack pnpm build                  # build + kiểm kiểu
+git checkout -- AGENTS.md            # nếu turbo tự sửa AGENTS.md thì bỏ thay đổi đó
+corepack pnpm test
+corepack pnpm lint:boundaries
+corepack pnpm --filter @vietlearning/host-shell size
+```
+
+e2e (Gateway thật dùng PGlite tự chạy kèm; cần Chrome đã cài trên máy):
+
+```bash
+VITE_GATEWAY_URL=http://localhost:4000 corepack pnpm --filter @vietlearning/host-shell build
+corepack pnpm --filter @vietlearning/host-shell e2e
+```
+
+Trên PowerShell đặt biến trước: `$env:VITE_GATEWAY_URL='http://localhost:4000'`. Đổi cổng bằng `E2E_PORT`, `E2E_GATEWAY_PORT` (cổng trong lúc build phải khớp).
+
+- **Muốn chắc kết quả test là mới** (không lấy cache): `corepack pnpm exec turbo run test --force --concurrency=2`.
+- **Cấu hình:** tên biến xem `.env.example`. Khóa thật đặt ở `~/.becutit/gateway.env` (Windows: `%USERPROFILE%\.becutit\gateway.env`), ngoài repo. Không có khóa AI thì Gateway dùng bộ giả lập.
+- **CSDL:** không có `DATABASE_URL` thì dùng PGlite.
+- **Android:** `corepack pnpm --filter @vietlearning/host-shell android:apk:win` (cần JDK 21 và Android SDK). Cách thử trên máy ảo: `.claude/skills/thu-tren-emulator/SKILL.md`.
+- **Quy trình trước khi gộp:** `.claude/skills/kiem-truoc-khi-gop/SKILL.md`. Các tệp trong `.claude/skills/` viết cho Claude nhưng đọc được như hướng dẫn thường.
+
+Số ca tham chiếu ở lần đo 05/12: Gateway 746 (745 đạt, 1 bỏ qua); host-shell 261 (Vitest) + 13 (node); `mfe-social` 166; e2e 238 đạt, 13 bỏ qua.
+
+## 3. Luật phải giữ
+
+- Bảy nguyên tắc kiến trúc và danh mục đóng 8 thuật toán (A1–A8) trong `AGENTS.md` mục 2–3. Tóm tắt: contract trước (`packages/contracts`), client không giữ khóa, gọi AI qua Gateway, đầu ra LLM phải qua Zod, không import chéo giữa các `mfe-*`.
+- **Không sửa migration đã phát hành** trong `apps/gateway/drizzle/`. Đổi schema thì sinh migration mới: `corepack pnpm --filter @vietlearning/gateway db:generate --name <ten>`.
+- `AGENTS.md`: turbo có thể tự sửa; không commit thay đổi đó.
+- Hai luật trên đang được ép bằng hook của Claude Code (`.claude/hooks/`). **Codex không chạy các hook này, phải tự giữ.**
+- Mỗi chữ trên giao diện có cả tiếng Việt và tiếng Anh; nội dung học giữ tiếng Việt.
+- Chỉ chép mã giấy phép MIT, Apache-2.0, BSD, ISC (ghi nguồn).
+- Mỗi việc ghi một dòng vào đầu bảng mục 0 của nhật ký. Nhật ký gộp kiểu `union`: sau khi gộp nhánh nhớ kiểm không nhân đôi (`grep -c "^## 1\." docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` phải ra 1).
+- Không tự gộp PR, không tự triển khai, không dùng dịch vụ tốn tiền khi người dùng chưa đồng ý.
+- Phân biệt rõ: đã viết mã / đã chạy thử / đã kiểm thử / đã triển khai / đã nghiệm thu.
+- Máy dev dùng chung: không tắt tiến trình theo tên, chỉ tắt PID mình mở.
+
+## 4. Đợt sắp xếp lại dự án (05/12)
+
+Kế hoạch: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`.
+
+| Đợt | Việc | Trạng thái |
+|---|---|---|
+| 1–6 | Sửa tài liệu; dọn `docs/`; ảnh bằng chứng; gom test trùng; chia `mfe-path`; chia `host-shell/src` | Đã gộp (PR #97–#102) |
+| 7 | Tách `contracts/src/db/schema.ts` | **Bỏ**: drizzle-kit 0.30.6 không nạp được tệp tách ra (PR #103 chỉ ghi nhật ký) |
+| 8 | Tách `gateway/src/services/chat/groups.ts` | PR #104: rà kiến trúc đạt, CI xanh, **chưa gộp** (chờ người dùng quyết) |
+| 9, 10 | Tách `state/src/sync.ts`, `api-client/src/session.ts` | **Chưa làm.** Phiên điều phối khuyên bỏ; người dùng chưa quyết. Đừng tự làm |
+
+Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường dẫn (`apps/host-shell/src/shell/noModeBar.test.ts`), TypeScript không báo khi chuyển tệp.
+
+## 5. Kế hoạch tính năng chưa làm
+
+| Việc | Tài liệu (`docs/superpowers/`) | Trạng thái |
+|---|---|---|
+| Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Chưa làm (chưa có `e2e/ban-be-*.spec.ts`, chưa có `docs/nhat-ky/DA4-KIEM-TICH-HOP.md`). Production vẫn mặc định tắt chat |
+| Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Người dùng đã duyệt spec; chưa viết mã |
+| Dự án 5 — quản trị soạn bài, đồng bộ về app | `specs/` và `plans/2026-12-03-quan-tri-soan-bai*.md` | Người dùng đã duyệt spec; chưa viết mã. Làm sau dự án 3 (dùng chung khuôn `contracts/course`) |
+| Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Cần vẽ bản phác cho người dùng duyệt rồi mới viết spec, kế hoạch |
+| Gateway trên Azure for Students + tên miền | `specs/2026-12-04-gateway-azure-design.md`, `plans/2026-12-04-gateway-azure.md` | Chưa làm (chưa có `deploy/`). Kế hoạch ghi: chỉ lên mạng sau khi xong Dự án 4 Task 15–19 |
+| Triển khai (Neon, Cloudflare Pages, APK ký) | `plans/2026-12-02-trien-khai-do-an.md` | Chưa triển khai. Phần Render đã được kế hoạch Azure thay |
+| iOS | `plans/2026-12-02-mo-rong-ios.md` | Chỉ có kế hoạch |
+
+Ô `- [ ]` trong các kế hoạch cũ không được đánh dấu đều; xem nhật ký và `git log` để biết việc nào đã làm.
+
+Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5 → 2 → 4 → 1.
+
+## 6. Việc còn tồn và điều chưa kiểm
+
+Lấy từ nhật ký ngày 02–05/12; **nên kiểm lại trong mã trước khi sửa**.
+
+**Lỗi/hạn chế đã biết**
+- Gọi nhóm: một người bấm Từ chối thì cuộc gọi không kết thúc, máy khác của người đó vẫn đổ chuông.
+- Máy khóa PIN: Từ chối/Trả lời trên thông báo chỉ chạy sau khi mở khóa.
+- APK cũ không hiện thông báo cuộc gọi với Gateway mới.
+- Phiên đăng nhập trên Postgres: đăng ký push token/đăng xuất đúng lúc xoay vòng token có thể bỏ sót dòng mới; phát hiện dùng lại token chưa đóng WebSocket.
+- Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
+
+**Chưa kiểm**
+- Điện thoại Android thật (kể cả Doze, loa/tai nghe/Bluetooth, giọng TTS).
+- Postgres/Neon thật: mới chạy trên PGlite.
+- Gọi video có hình giữa hai thiết bị thật; TURN `hf` gọi thật.
+- Đăng ký tài khoản bằng mật khẩu trên máy ảo ở đợt sắp xếp lại (bước "Create account" trong skill thử máy ảo nay mở form đăng ký, skill cần cập nhật).
+- Quick Start trên máy sạch.
+- Điểm A2 và đường cao độ mẫu 6 thanh chưa đối chiếu bản ghi người bản ngữ.
+- iOS/Safari.
+
+**Tài liệu còn để trống**
+- Chính sách quyền riêng tư còn ghi bản nháp và `[Cần điền]` phần liên hệ (`apps/host-shell/src/screens/ho-so/privacyI18n.ts`, khóa `contact1`).
+- `[CẦN ĐIỀN]` trong `docs/van-hanh/SU-CO-LO-DU-LIEU.md`, `BACKUP.md`, `docs/phap-ly/DATA-SAFETY.md`.
+
+## 7. PR đóng mà không gộp
+
+Mã/tài liệu trong các PR này **không có trên `main`**; đừng coi là đã làm.
+
+| PR | Nội dung |
+|---|---|
+| #34 | Tách mã thành 4 thư mục sở hữu cho 4 thành viên |
+| #35 | Slide giới thiệu app cho nhóm |
+| #36 | Gói cài đặt cho thành viên mới |
+| #37 | `backlog.xlsx` và Issues nháp cho nhóm |
+| #38 | Nhật ký bàn giao 24/11 |
+
+## 8. Việc chỉ người dùng làm được
+
+- **Đổi các khóa đã lộ và thu hồi khóa cũ:** Groq, OpenRouter, mật khẩu ứng dụng Gmail, token Hugging Face, tài khoản/credential Metered. Cách làm: Task 7 của `docs/superpowers/plans/2026-12-02-trien-khai-do-an.md`. Nhật ký chưa có dòng nào ghi là đã đổi. AI không được xem hay dán giá trị khóa.
+- Quyết gộp PR #104, và quyết bỏ hay làm đợt 9–10.
+- Điền thông tin liên hệ và các chỗ `[CẦN ĐIỀN]`.
+- Thử trên điện thoại thật; đưa bản ghi giọng người bản ngữ.
+- Tạo tài khoản dịch vụ, tên miền, bấm trên trang nhà cung cấp khi triển khai.
+- Giữ keystore ký APK (ngoài repo; xem `docs/van-hanh/KY-APK.md`).
