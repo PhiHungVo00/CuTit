@@ -5,11 +5,11 @@ import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content
 import { getDeviceSpeech } from '@vietlearning/native';
 import { dueCards, learnerStore, speechRate, useLearner, useUiLanguage, type SrsCard } from '@vietlearning/state';
 import { lessonXp, progressStore, reviewXp, useProgress } from '@vietlearning/state/progress';
-import { useT } from './i18n';
-import { weakestTone } from './path/pathModel';
-import { mistakeRefs, toneDrill } from './review/reviewModel';
-import { SessionRunner } from './session/SessionRunner';
-import { celebrateFinish, currentStreak } from './celebration';
+import { useT } from '../i18n';
+import { weakestTone } from '../path/pathModel';
+import { mistakeRefs, toneDrill } from '../review/reviewModel';
+import { SessionRunner } from '../session/SessionRunner';
+import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { cardStack, fullWidth, LinkButton, Page } from './Page';
 
 const GRADES = [1, 3, 5] as const;
