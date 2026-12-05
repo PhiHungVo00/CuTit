@@ -330,7 +330,11 @@ export const PushPayloadSchema = z.object({
   callId: Uuid.optional(),
   callKind: z.enum(['voice', 'video']).optional(),
   // KHÔNG đặt tên khóa là `from`, `message_type`, `google*`, `gcm*`: FCM giữ riêng và từ chối cả gói
-  fromName: z.string().max(100).optional()
+  fromName: z.string().max(100).optional(),
+  // Chỉ cuộc gọi (tin chỉ-dữ-liệu, app Android tự vẽ thông báo): chữ thông báo và chữ hai nút theo ngôn ngữ app
+  body: z.string().max(200).optional(),
+  answerLabel: z.string().max(40).optional(),
+  declineLabel: z.string().max(40).optional()
 });
 
 // ---------- Khung WebSocket ----------
