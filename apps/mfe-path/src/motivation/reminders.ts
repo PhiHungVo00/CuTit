@@ -6,7 +6,7 @@
 import { getLocalReminders, REMINDER_IDS, type LocalReminders } from '@vietlearning/native';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { goalProgress, planReminders, progressStore } from '@vietlearning/state/progress';
-import { t } from './i18n';
+import { t } from '../i18n';
 
 /** Lời nhắc trung tính, xoay vòng theo ngày; theo ngôn ngữ giao diện lúc đặt lịch */
 export function reminderTexts(dayIndex: number): { title: string; body: string } {
