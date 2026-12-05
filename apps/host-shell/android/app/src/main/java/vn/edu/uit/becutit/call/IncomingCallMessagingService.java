@@ -13,6 +13,13 @@ public class IncomingCallMessagingService extends MessagingService {
     @Override
     public void onMessageReceived(@NonNull RemoteMessage message) {
         super.onMessageReceived(message);
+        String ended = IncomingCallRules.endedCallId(message.getData());
+        if (ended != null) {
+            // người gọi gác máy / cuộc gọi hết trước khi thông báo tự hết hạn
+            IncomingCallNotification.cancel(this, ended);
+            CallNonces.forget(this, ended);
+            return;
+        }
         IncomingCallRules.Invite invite = IncomingCallRules.parse(message.getData());
         if (invite == null) return;
         long left = IncomingCallRules.remainingMs(message.getSentTime(), System.currentTimeMillis());

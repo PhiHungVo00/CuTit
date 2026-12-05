@@ -10,7 +10,7 @@ import { schema } from '../dist/db/client.js';
 import { chatApp, person, befriend, openDm, sendHttp, call } from './chat-helpers.mjs';
 import { createPushProvider } from '../dist/services/push/PushProvider.js';
 import { FcmProvider } from '../dist/services/push/fcmProvider.js';
-import { buildPayload, buildCallPayload } from '../dist/services/push/payload.js';
+import { buildPayload, buildCallPayload, buildCallEndPayload } from '../dist/services/push/payload.js';
 import { purgeStalePushTokens, PUSH_TOKENS_PER_USER } from '../dist/services/push/tokens.js';
 import { startPushNotifier } from '../dist/services/push/notify.js';
 import { PushPayloadSchema } from '@vietlearning/contracts/api';
@@ -596,4 +596,24 @@ test('FCM: cuộc gọi là tin CHỈ-DỮ-LIỆU (app tự vẽ nút); tin nh�
   assert.equal(call.data.type, 'call');
   assert.ok(msg.notification.body);
   assert.equal(msg.android.notification.channel_id, 'messages');
+});
+
+test('FCM: tin hủy cuộc gọi là chỉ-dữ-liệu, ưu tiên cao, cùng collapse key với lời mời', async () => {
+  const bodies = [];
+  const fetchStub = async (url, init) => {
+    if (String(url).includes('oauth2')) return new Response(JSON.stringify({ access_token: 'AT', expires_in: 3600 }), { status: 200 });
+    bodies.push(JSON.parse(init.body).message);
+    return new Response('{}', { status: 200 });
+  };
+  const p = new FcmProvider(fakeServiceAccount(), { fetch: fetchStub });
+  const callId = randomUUID();
+  const msg = buildCallEndPayload(callId);
+  assert.deepEqual(PushPayloadSchema.parse(msg.data), msg.data);
+  await p.send(['t'], msg);
+  const [b] = bodies;
+  assert.equal(b.notification, undefined);
+  assert.equal(b.android.notification, undefined);
+  assert.equal(b.android.priority, 'HIGH');
+  assert.equal(b.android.collapse_key, `call:${callId}`);
+  assert.deepEqual(b.data, { type: 'call_end', callId });
 });

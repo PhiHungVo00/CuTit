@@ -337,3 +337,48 @@ test('1-1 đã nhấc máy: một bên rời thì cuộc gọi kết thúc (bên
   assert.equal(framesOf(t, a, 'call.end')[0]?.reason, 'hangup');
   await t.close();
 });
+
+const cancelsFor = (token, callId) => t.pushed.filter((x) => x.tokens.includes(token) && x.msg.data.type === 'call_end' && x.msg.data.callId === callId);
+const ringer = async (name) => {
+  const p = await person(t, name);
+  const db = await t.dbp.get();
+  await db.insert(schema.pushTokens).values({ userId: p.userId, token: `tok-${p.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  return p;
+};
+
+test('Người gọi gác sớm: người đã được đẩy chuông nhận tin hủy chỉ-dữ-liệu (kể cả khi đã mở app)', async () => {
+  const a = await person(t, 'ca1');
+  const b = await ringer('cb1');
+  const cid = await dm(t, a, b);
+  const { callId } = (await startCall(t, a, cid)).json();
+  t.bus.setOnline(b.userId, true); // mở app sau khi thông báo đã hiện
+  await act(t, a, callId, 'leave');
+  await t.app.push.flush();
+  const [c] = cancelsFor(`tok-${b.userId}`, callId);
+  assert.ok(c, 'có tin hủy');
+  assert.deepEqual(c.msg.data, { type: 'call_end', callId });
+  assert.equal(c.msg.channel, 'calls', "kênh calls ⇒ FCM chỉ-dữ-liệu");
+  assert.equal(c.msg.collapseKey, `call:${callId}`);
+  t.bus.setOnline(b.userId, false);
+});
+
+test('Hết 45 giây không ai nhấc cũng gửi tin hủy; người không được đẩy chuông thì không', async () => {
+  const a = await person(t, 'ca2');
+  const b = await ringer('cb2');
+  const cid = await dm(t, a, b);
+  const { callId } = (await startCall(t, a, cid)).json();
+  await t.app.push.flush();
+  t.advance(46_000);
+  await t.app.calls.sweep();
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
+
+  const c = await ringer('cb3');
+  const cid2 = await dm(t, a, c);
+  t.bus.setOnline(c.userId, true);
+  const second = (await startCall(t, a, cid2)).json().callId;
+  await act(t, a, second, 'leave');
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${c.userId}`, second).length, 0);
+  t.bus.setOnline(c.userId, false);
+});
