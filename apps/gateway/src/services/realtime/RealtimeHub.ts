@@ -72,7 +72,7 @@ interface Conn {
 
 /**
  * Bộ phát tin trong tiến trình (spec 5.6). Một instance Gateway. Không lộ cấu trúc bên trong: mọi thứ qua `RealtimeBus`
- * cộng vài hàm vận hành (`closeUser`, `closeAll`, `sweep`). WebSocket KHÔNG là nguồn sự thật: mất khung thì client bù bằng REST.
+ * cộng vài hàm vận hành (`closeUser`, `closeFamily`, `closeAll`, `sweep`). WebSocket KHÔNG là nguồn sự thật: mất khung thì client bù bằng REST.
  */
 export class RealtimeHub implements RealtimeBus {
   private readonly byUser = new Map<string, Set<Conn>>();
@@ -84,6 +84,9 @@ export class RealtimeHub implements RealtimeBus {
   private disposed = false;
   /** userId → lúc gọi `closeUser` gần nhất (giữ ~30 giây): chặn hello đang chờ DB đăng ký sau khi quyền đã bị thu hồi */
   private readonly revokedAt = new Map<string, { at: number; code: number; keepFamily: string | undefined }>();
+
+  /** họ phiên → lúc gọi `closeFamily` (giữ ~30 giây): như trên nhưng chỉ cho một máy */
+  private readonly revokedFamilies = new Map<string, number>();
 
   constructor(private readonly opts: RealtimeOptions) {
     this.now = opts.now ?? Date.now;
@@ -152,6 +155,20 @@ export class RealtimeHub implements RealtimeBus {
     for (const c of [...(this.byUser.get(userId) ?? [])]) {
       if (!keepFamily || c.family !== keepFamily) this.closeConn(c, code, reason);
     }
+  }
+
+  /** Đăng xuất một máy: chỉ đóng kết nối của họ phiên đó; máy khác của người này giữ nguyên. */
+  closeFamily(userId: string, family: string, code: number = WsCloseCode.unauthorized, reason = 'session_revoked'): void {
+    const now = this.now();
+    this.revokedFamilies.set(family, now);
+    for (const [id, at] of this.revokedFamilies) if (now - at > 30_000) this.revokedFamilies.delete(id);
+    for (const c of [...(this.byUser.get(userId) ?? [])]) if (c.family === family) this.closeConn(c, code, reason);
+  }
+
+  /** Họ phiên bị thu hồi trong lúc đang chờ `verify` (bắt đầu từ `since`)? */
+  private familyRevokedSince(family: string | undefined, since: number): boolean {
+    const at = family ? this.revokedFamilies.get(family) : undefined;
+    return at !== undefined && at >= since;
   }
 
   /** Tắt Gateway: đóng mọi kết nối (kể cả chưa hello). */
@@ -340,6 +357,10 @@ export class RealtimeHub implements RealtimeBus {
       this.closeConn(conn, revoked.code, 'revoked');
       return;
     }
+    if (this.familyRevokedSince(result.family, startedAt)) {
+      this.closeConn(conn, WsCloseCode.unauthorized, 'session_revoked');
+      return;
+    }
     conn.family = result.family;
     this.register(conn, result.userId, frame.device, result.expMs);
     const now = this.now();
@@ -355,6 +376,7 @@ export class RealtimeHub implements RealtimeBus {
 
   private async onAuth(conn: Conn, token: string): Promise<void> {
     conn.busy = true;
+    const startedAt = this.now();
     let result: WsVerifyResult;
     try {
       result = await this.opts.verify(token);
@@ -368,6 +390,10 @@ export class RealtimeHub implements RealtimeBus {
     }
     if (result.userId !== conn.userId) {
       this.closeConn(conn, WsCloseCode.forbidden, 'user_mismatch');
+      return;
+    }
+    if (this.familyRevokedSince(result.family, startedAt)) {
+      this.closeConn(conn, WsCloseCode.unauthorized, 'session_revoked');
       return;
     }
     conn.family = result.family;
