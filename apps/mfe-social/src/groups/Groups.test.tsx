@@ -11,6 +11,10 @@ import { ChatListScreen } from '../chat/ConversationList';
 import { conv, eligibleMe, fakeClient, ids, msg } from '../test/fakeClient';
 import type { Conversation, GroupMember, SocialRest } from '../client/types';
 import { gMsg } from './i18n';
+// Nạp sẵn các chunk mà màn lazy(): lần import đầu (Vite biến đổi theo yêu cầu) không được tính vào 1 giây chờ của findBy*,
+// nếu không test đỏ chập chờn khi máy bận.
+import './extras';
+import './GroupInfo';
 
 afterEach(() => {
   cleanup();

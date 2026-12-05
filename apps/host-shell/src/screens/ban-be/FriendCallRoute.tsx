@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CallScreen, type CallSession } from '@vietlearning/mfe-social';
-import { getSocialClient } from '../social/client';
-import { callNative } from '../native/call';
+import { getSocialClient } from '../../social/client';
+import { callNative } from '../../native/call';
 
 /**
  * Màn gọi bạn bè (Dự án 4, Task 15): `/goi/:callId`. Chunk riêng "FriendCallRoute" (khác `CallRoute` = gọi thoại với Cu Tít).

@@ -22,8 +22,8 @@ Cột "Đề xuất": **Cài đặt chung** = nên chuyển vào mục Cài đ�
 
 | Mục | Nằm ở đâu (tệp:dòng) | Lưu ở | Đề xuất |
 |---|---|---|---|
-| Ngôn ngữ giao diện vi/en | Tùy chỉnh: `apps/mfe-learner/src/preferences/PreferencesScreen.tsx:25-28`, `:118`. Nút 🌐 nhanh ở Trang chủ: `apps/host-shell/src/screens/Home.tsx:37-46` | `preferences.uiLanguage` (`packages/state/src/index.ts:42`); mặc định theo máy `:19-25` | **Cài đặt chung**. Nút 🌐 ở Học có thể bỏ, hoặc giữ như lối tắt |
-| Giao diện sáng/tối | Chỉ ở Xưng hô: `apps/mfe-knowledge/src/components/HonorificMatrixScreen.tsx:70-82`; nối với host qua `apps/host-shell/src/screens/HonorificScreen.tsx:12-18`. Logic: `apps/host-shell/src/theme/ThemeContext.tsx:6-52` | `localStorage` `becutit.theme`, mặc định `dark` | **Cài đặt chung** (hiện không có). Gỡ nhóm nút khỏi Xưng hô |
+| Ngôn ngữ giao diện vi/en | Tùy chỉnh: `apps/mfe-learner/src/preferences/PreferencesScreen.tsx:25-28`, `:118`. Nút 🌐 nhanh ở Trang chủ: `apps/host-shell/src/screens/hoc/Home.tsx:37-46` | `preferences.uiLanguage` (`packages/state/src/index.ts:42`); mặc định theo máy `:19-25` | **Cài đặt chung**. Nút 🌐 ở Học có thể bỏ, hoặc giữ như lối tắt |
+| Giao diện sáng/tối | Chỉ ở Xưng hô: `apps/mfe-knowledge/src/components/HonorificMatrixScreen.tsx:70-82`; nối với host qua `apps/host-shell/src/screens/hoc/HonorificScreen.tsx:12-18`. Logic: `apps/host-shell/src/theme/ThemeContext.tsx:6-52` | `localStorage` `becutit.theme`, mặc định `dark` | **Cài đặt chung** (hiện không có). Gỡ nhóm nút khỏi Xưng hô |
 | Phương ngữ (Bắc/Trung/Nam) | `PreferencesScreen.tsx:23`, `:121-134` | `preferences.dialect` (`index.ts:39`) **và** `profile.dialect` (`index.ts:33`) | **Cài đặt chung**. Hai trường trùng nghĩa, cần chọn một nguồn. Chưa kiểm chứng cách đồng bộ giữa hai trường |
 | Giọng đọc (theo miền) | `PreferencesScreen.tsx:16-21` (danh sách sẵn), `:45-53` (`/v1/speech/voices`), `:135` | `preferences.voiceId` | **Cài đặt chung** |
 | Tốc độ đọc 🐢 (0,5×–2×) | Thanh kéo: `PreferencesScreen.tsx:136-151`. Nút 🐢 chậm: `packages/exercises/src/audio/SlowButton.tsx:9` và `listen.tsx` ở 4 MFE (`apps/mfe-conversation/src/listen.tsx:14-20`, tương tự learner, practice, vision) | `preferences.speed` | **Cài đặt chung**. Nút 🐢 trong bài giữ nguyên |
@@ -53,26 +53,26 @@ Cột "Tab hiện nay" cho biết tab bar hiện tại. Cột "Đề xuất" là
 
 | Route | Màn (tệp) | Chủ (owner) | Tab hiện nay | Đề xuất (5 tab) |
 |---|---|---|---|---|
-| `/` | `apps/host-shell/src/screens/Home.tsx` (lộ trình ở `PathHomeRoute`) | host | Học 🏠 | **Học** |
-| `/bai-hoc/:lessonId` | `screens/LessonRoute.tsx` | mfe-path | — | **Học** (trong bài) |
-| `/kiem-tra/:unitId` | `screens/TestOutRoute.tsx` | mfe-path | — | **Học** (trong unit) |
-| `/on-tap` | `screens/ReviewRoute.tsx` | mfe-path | Ôn tập 🔁 | **Luyện tập** |
+| `/` | `apps/host-shell/src/screens/hoc/Home.tsx` (lộ trình ở `PathHomeRoute`) | host | Học 🏠 | **Học** |
+| `/bai-hoc/:lessonId` | `screens/hoc/LessonRoute.tsx` | mfe-path | — | **Học** (trong bài) |
+| `/kiem-tra/:unitId` | `screens/hoc/TestOutRoute.tsx` | mfe-path | — | **Học** (trong unit) |
+| `/on-tap` | `screens/luyen-tap/ReviewRoute.tsx` | mfe-path | Ôn tập 🔁 | **Luyện tập** |
 | `/kham-pha` | `screens/Explore.tsx` | host | Khám phá 🧭 | **Bỏ khỏi tab**. Giữ làm trang lối tắt hoặc gỡ |
-| `/xung-ho` | `screens/HonorificScreen.tsx` → mfe-knowledge | mfe-knowledge | Xưng hô 🏮 | **Học** (mục tra cứu). Phương án khác: **Cu Tít** |
-| `/van-hoa` | `screens/CultureRoute.tsx` | mfe-knowledge | — (Khám phá) | **Học** (tra cứu) |
-| `/phuong-ngu` | `screens/DialectRoute.tsx` | mfe-speech-lab | — (Khám phá) | **Học** (tra cứu) |
-| `/phat-am` | `screens/ToneLabRoute.tsx` | mfe-speech-lab | Phát âm 🎙️ | **Luyện tập** |
-| `/phong-thanh` | `screens/ToneGymRoute.tsx` | mfe-speech-lab | — (Khám phá 🎯) | **Luyện tập** |
-| `/luyen-tap` | `screens/DrillRoute.tsx` | mfe-practice | — (Khám phá) | **Luyện tập** |
-| `/ghep-cau` | `screens/SentenceRoute.tsx` | mfe-practice | — (Khám phá) | **Luyện tập** |
-| `/hoi-thoai` | `screens/ChatRoute.tsx` | mfe-conversation | — (Khám phá) | **Cu Tít** |
-| `/nhap-vai` | `screens/RoleplayRoute.tsx` | mfe-conversation | — (Khám phá) | **Cu Tít** |
-| `/goi-thoai` | `screens/CallRoute.tsx` | mfe-conversation | — (từ Trò chuyện) | **Cu Tít** |
-| `/camera` | `screens/CameraRoute.tsx` | mfe-vision | — (Khám phá) | **Cu Tít** (phương án khác: Luyện tập) |
-| `/ho-so` | `screens/ProgressRoute.tsx` | mfe-learner | — (Khám phá) | **Hồ sơ** |
+| `/xung-ho` | `screens/hoc/HonorificScreen.tsx` → mfe-knowledge | mfe-knowledge | Xưng hô 🏮 | **Học** (mục tra cứu). Phương án khác: **Cu Tít** |
+| `/van-hoa` | `screens/hoc/CultureRoute.tsx` | mfe-knowledge | — (Khám phá) | **Học** (tra cứu) |
+| `/phuong-ngu` | `screens/hoc/DialectRoute.tsx` | mfe-speech-lab | — (Khám phá) | **Học** (tra cứu) |
+| `/phat-am` | `screens/luyen-tap/ToneLabRoute.tsx` | mfe-speech-lab | Phát âm 🎙️ | **Luyện tập** |
+| `/phong-thanh` | `screens/luyen-tap/ToneGymRoute.tsx` | mfe-speech-lab | — (Khám phá 🎯) | **Luyện tập** |
+| `/luyen-tap` | `screens/luyen-tap/DrillRoute.tsx` | mfe-practice | — (Khám phá) | **Luyện tập** |
+| `/ghep-cau` | `screens/luyen-tap/SentenceRoute.tsx` | mfe-practice | — (Khám phá) | **Luyện tập** |
+| `/hoi-thoai` | `screens/cu-tit/ChatRoute.tsx` | mfe-conversation | — (Khám phá) | **Cu Tít** |
+| `/nhap-vai` | `screens/cu-tit/RoleplayRoute.tsx` | mfe-conversation | — (Khám phá) | **Cu Tít** |
+| `/goi-thoai` | `screens/cu-tit/CallRoute.tsx` | mfe-conversation | — (từ Trò chuyện) | **Cu Tít** |
+| `/camera` | `screens/cu-tit/CameraRoute.tsx` | mfe-vision | — (Khám phá) | **Cu Tít** (phương án khác: Luyện tập) |
+| `/ho-so` | `screens/ho-so/ProgressRoute.tsx` | mfe-learner | — (Khám phá) | **Hồ sơ** |
 | `/tuy-chinh` | `screens/PreferencesRoute.tsx` | mfe-learner | — (Khám phá) | **Hồ sơ > Cài đặt chung** |
-| `/bat-dau` | `screens/OnboardingRoute.tsx` | mfe-learner | — (banner Trang chủ) | **Hồ sơ** (Xếp lớp) |
-| `/quyen-rieng-tu` | `screens/PrivacyRoute.tsx` | host | — (link từ Tùy chỉnh) | **Cài đặt chung** |
+| `/bat-dau` | `screens/ho-so/OnboardingRoute.tsx` | mfe-learner | — (banner Trang chủ) | **Hồ sơ** (Xếp lớp) |
+| `/quyen-rieng-tu` | `screens/ho-so/PrivacyRoute.tsx` | host | — (link từ Tùy chỉnh) | **Cài đặt chung** |
 | (chưa có) | — | mfe-learner | — (Hồ sơ `:144`) | **Bạn bè**: cần route mới, ví dụ `/ban-be` |
 
 Ghi chú về chỗ **Cu Tít** và **Học**: các khối AI trong chat trỏ tới `/van-hoa`, `/xung-ho`, `/phat-am`, `/luyen-tap`, `/phuong-ngu` (`apps/mfe-conversation/src/chat/AgentBlockView.tsx:10-14`). Vì vậy có thể đặt các màn tra cứu này dưới **Cu Tít** cho gần với luồng hội thoại. Đây là lựa chọn cần quyết định.
@@ -94,8 +94,8 @@ Vị trí chính:
 | Thanh tab | 🏠 🔁 🧭 | `apps/host-shell/src/App.tsx:98`, `:104`, `:123` |
 | Thanh tab (lấy từ route) | 🏮 🎙️ | `apps/host-shell/src/routes.tsx:50`, `:82` |
 | Icon 12 công cụ (Khám phá) | 🏮 📜 💬 🎭 🎙️ 🗺️ 🧩 🧱 📷 📈 ⚙️ 🌱 | `apps/host-shell/src/routes.tsx:50-138`; hiển thị `screens/Explore.tsx:31-33` |
-| Nút đổi ngôn ngữ | 🌐 | `apps/host-shell/src/screens/Home.tsx:45` |
-| Banner làm quen | 🌱 | `apps/host-shell/src/screens/Home.tsx:60` |
+| Nút đổi ngôn ngữ | 🌐 | `apps/host-shell/src/screens/hoc/Home.tsx:45` |
+| Banner làm quen | 🌱 | `apps/host-shell/src/screens/hoc/Home.tsx:60` |
 | Nút đọc chậm | 🐢 (khoảng 5 bản) | `packages/exercises/src/audio/SlowButton.tsx:9`; `listen.tsx` ở 4 MFE |
 | Nút nghe | 🔈 (khoảng 7 chỗ) | `packages/exercises/src/sentence/SentenceExercise.tsx:84`, `packages/exercises/src/story/StoryExercise.tsx:64`, `apps/mfe-path/src/DialectCard.tsx:39`, `apps/mfe-vision/src/camera/CameraScreen.tsx:254`, và các chỗ khác |
 | Ghi âm / dừng | 🎙️ ⏹️ 🎤 | `apps/mfe-speech-lab/src/components/ToneLabScreen.tsx:124`; `packages/exercises/src/speak/SpeakExercise.tsx:160`; `apps/mfe-conversation/src/chat/ChatPanel.tsx:145` |
@@ -114,7 +114,7 @@ Lưu ý: emoji hiển thị theo font của từng máy. Chưa kiểm chứng vi
 | Loại | Vị trí (tệp:dòng) | Ghi chú |
 |---|---|---|
 | Vòng quay chờ (spinner) | `apps/host-shell/src/styles/global.css:284-296` (`@keyframes spin` ở `:293`) | Có `motion-reduce` ở `apps/mfe-learner/src/common/ui.tsx:24` và `apps/mfe-vision/src/camera/CameraScreen.tsx:218` |
-| Khung xương nhấp nháy (`animate-pulse`) | `apps/host-shell/src/screens/Home.tsx:17-27`; `packages/exercises/src/ExerciseView.tsx:30-40` | |
+| Khung xương nhấp nháy (`animate-pulse`) | `apps/host-shell/src/screens/hoc/Home.tsx:17-27`; `packages/exercises/src/ExerciseView.tsx:30-40` | |
 | Nhấp nháy khi AI đang nói | `apps/mfe-conversation/src/call/CallScreen.tsx:137` | `animate-pulse` |
 | Thanh tiến độ (đổi `width`) | `apps/mfe-learner/src/onboarding/OnboardingScreen.tsx:101`; `apps/mfe-path/src/session/SessionRunner.tsx:109`; `apps/mfe-practice/src/drills/DrillScreen.tsx:205` | 3 bản giống nhau |
 | Đổi màu nút chọn | `apps/mfe-knowledge/src/components/honorific/ChoiceGroup.tsx:81`; `ControlPanel.tsx:96`; `SentencePanel.tsx:92` | `transition-colors` |
@@ -171,12 +171,12 @@ Không có: chuyển cảnh giữa các màn (View Transition), hiệu ứng m�
 | Thanh tiến độ | `apps/mfe-learner/src/onboarding/OnboardingScreen.tsx:101` | `apps/mfe-path/src/session/SessionRunner.tsx:109`; `apps/mfe-practice/src/drills/DrillScreen.tsx:205` |
 | Ô số liệu (Tile) | `apps/mfe-learner/src/progress/ProgressScreen.tsx:12` | Danh sách `li` ở `apps/mfe-path/src/PathHome.tsx:58-62` |
 | Khối tổng kết cuối bài | `apps/mfe-path/src/LessonScreen.tsx:86-117` | `apps/mfe-conversation/src/summary/SessionSummary.tsx:41-49`; `apps/mfe-conversation/src/roleplay/RoleplayScreen.tsx:81` |
-| Khung chờ (skeleton) | `apps/host-shell/src/screens/Home.tsx:17-27` | `packages/exercises/src/ExerciseView.tsx:30-40` |
+| Khung chờ (skeleton) | `apps/host-shell/src/screens/hoc/Home.tsx:17-27` | `packages/exercises/src/ExerciseView.tsx:30-40` |
 
 ### 5.3 Màu viết cứng (hex) và lệch token
 
 - `apps/mfe-path/src/App.tsx:5` và `apps/mfe-practice/src/App.tsx:5`: viền `#6366F1` (khung chạy thử riêng lẻ, có vẻ là bản nháp cũ).
-- `apps/host-shell/src/screens/PrivacyRoute.tsx:22`: màu cứng `#78350f`, `#fef3c7`.
+- `apps/host-shell/src/screens/ho-so/PrivacyRoute.tsx:22`: màu cứng `#78350f`, `#fef3c7`.
 - `apps/mfe-knowledge/src/components/MobileSimulatorFrame.tsx:40-105` (và nhiều dòng khác): màu cứng, chỉ dùng cho khung xem thử.
 - Hai bộ token: `packages/ui/src/theme.css` (nâu gỗ, hổ phách, xanh lá) dùng thật; `packages/ui/src/theme/tokens.ts` (indigo, emerald) không dùng. Nên xóa một bản khi làm lại giao diện.
 

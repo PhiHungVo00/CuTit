@@ -14,7 +14,7 @@
 - [ ] Lần đầu bấm 🎤/📷/📞/📹 thấy hộp “Quyền khi nói chuyện với Cu Tít” với đủ tên nhà cung cấp.
 
 ## C. Pháp lý (người dùng điền — AI không tự điền)
-- [ ] Tên và email người phụ trách ở mục “Liên hệ” của `/quyen-rieng-tu` (`apps/host-shell/src/privacyI18n.ts` khóa `contact1`) — hiện còn `[Cần điền]`.
+- [ ] Tên và email người phụ trách ở mục “Liên hệ” của `/quyen-rieng-tu` (`apps/host-shell/src/screens/ho-so/privacyI18n.ts` khóa `contact1`) — hiện còn `[Cần điền]`.
 - [ ] Thời gian lưu nhật ký máy chủ (`collect6`), gói + điều khoản Gemini/Groq/OpenRouter (`ai3`).
 - [ ] URL công khai của chính sách và URL yêu cầu xóa tài khoản trên Play Console.
 - [ ] Tư cách pháp lý bên kiểm soát dữ liệu, nhân sự bảo vệ dữ liệu, ngày bắt đầu chuyển dữ liệu ra nước ngoài (nộp hồ sơ trong 60 ngày) — `docs/phap-ly/DANH-GIA-TAC-DONG.md` mục C.

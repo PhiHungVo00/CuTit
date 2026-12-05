@@ -1,7 +1,7 @@
 import { ListRow } from '@vietlearning/ui';
 import { defineMessages } from '@vietlearning/state';
-import { prefetchPath } from '../routes';
-import { useTransitionNavigate } from '../shell/useTransitionNavigate';
+import { prefetchPath } from '../../routes';
+import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 
 const { useT } = defineMessages(
   { lookup: 'Tra cứu', xungHo: 'Ma trận xưng hô', vanHoa: 'Cẩm nang văn hóa', phuongNgu: 'Phương ngữ 3 miền' },

@@ -1,8 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
-import { SCREENS, prefetchScreen } from '../routes';
-import { useT } from '../i18n';
+import { SCREENS, prefetchScreen } from '../../routes';
+import { useT } from '../../i18n';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu

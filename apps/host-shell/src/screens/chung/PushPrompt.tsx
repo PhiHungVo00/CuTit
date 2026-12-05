@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { defineMessages } from '@vietlearning/state';
 import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
 import { pushPermission } from '@vietlearning/native/push';
-import { isNativeApp } from '../native/bootstrap';
+import { isNativeApp } from '../../native/bootstrap';
 
 /**
  * Lời giải thích TRƯỚC hộp thoại quyền thông báo (Android 13+), hiện ở danh sách Tin nhắn — lúc người dùng đã
@@ -72,7 +72,7 @@ export default function PushPrompt() {
       if (document.visibilityState !== 'visible') return;
       void pushPermission().then(async (p) => {
         if (!alive || p !== 'granted') return;
-        await (await import('../native/pushWiring')).getPushSync().enable();
+        await (await import('../../native/pushWiring')).getPushSync().enable();
         if (alive) setState('hidden');
       });
     };
@@ -89,7 +89,7 @@ export default function PushPrompt() {
     setState('hidden');
   };
   const enable = async () => {
-    const { getPushSync } = await import('../native/pushWiring');
+    const { getPushSync } = await import('../../native/pushWiring');
     const r = await getPushSync().enable();
     setState(r === 'denied' ? 'denied' : 'hidden');
   };

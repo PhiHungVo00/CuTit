@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { FeedbackScreen, MyFeedback } from '@vietlearning/mfe-learner';
 import { useUiLanguage } from '@vietlearning/state';
-import { getPlatform } from '../native/platform';
-import { feedbackRouteInfo } from '../shell/routeTrail';
+import { getPlatform } from '../../native/platform';
+import { feedbackRouteInfo } from '../../shell/routeTrail';
 import { errorReport, osLabel } from './feedbackContext';
 
 /**
