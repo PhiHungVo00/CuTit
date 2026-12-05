@@ -30,7 +30,8 @@ describe('Sự kiện "đủ điều kiện chat" (Host dùng để hiện lời
     try {
       show(fakeClient({ me: async () => me(null) }).client);
       await screen.findByText('NỘI DUNG CHAT');
-      expect(got).toHaveBeenCalledTimes(1);
+      // sự kiện phát từ useEffect, có thể chạy SAU khi chữ đã lên DOM: phải chờ nó, không khẳng định ngay
+      await waitFor(() => expect(got).toHaveBeenCalledTimes(1));
       cleanup();
       got.mockClear();
       for (const bad of ['guest', 'age_unknown', 'minor', 'no_handle', 'restricted', 'pending_deletion']) {
@@ -57,7 +58,8 @@ describe('Sự kiện "đủ điều kiện chat" (Host dùng để hiện lời
       fireEvent.change(select, { target: { value: '1990' } });
       fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
       await screen.findByText('NỘI DUNG CHAT');
-      expect(got).toHaveBeenCalledTimes(1);
+      // sự kiện phát từ useEffect, có thể chạy SAU khi chữ đã lên DOM: phải chờ nó, không khẳng định ngay
+      await waitFor(() => expect(got).toHaveBeenCalledTimes(1));
     } finally {
       window.removeEventListener(EV, got);
     }
