@@ -5,7 +5,8 @@ import {
   AuthLogoutRequestSchema,
   AuthRecoverRequestSchema,
   AuthRefreshRequestSchema,
-  AuthTokensSchema
+  AuthTokensSchema,
+  WsCloseCode
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
 import { schema } from '../db/client.js';
@@ -94,6 +95,7 @@ export const authLogoutRoutes: FastifyPluginAsync<RouteDeps> = async (server, { 
     const out = await logoutByRefreshToken(await db.get(), sha256(body.refreshToken), body.everywhere === true, new Date());
     const userId = out?.userId;
     if (out?.revokedAll) await server.sessions.revokedAll(out.userId);
+    else if (out) server.realtime.closeFamily(out.userId, out.familyId, WsCloseCode.unauthorized, 'session_revoked');
     if (userId) audit.record('auth.logout', { outcome: 'success', userId, ctx: AuditLog.context(req), metadata: body.everywhere ? { reason: 'everywhere' } : undefined });
     return reply.status(204).send();
   });
