@@ -35,4 +35,4 @@ Hai ảnh lẻ: `nhan-vat-mau-cu-tit.webp` (ảnh mẫu nhân vật) và `tu-the
 | `am-thanh/v3/` | Âm bản 3 (làng quê), `chon/`, `que/`, `lai/`, `nen/`, có `tao-am.py` | 20/11 | 74 |
 | `am-thanh/giay-phep-kenney/` | Bản sao giấy phép CC0 của bộ âm bản 1 | 20/11 | 70 |
 | `ban-phac/` | Bản phác HTML bấm được (hồ sơ, cài đặt, bạn bè, góp ý, trang giới thiệu…) | 20–26/11 | 78, 115, DA4-T2 |
-| `tam/` | Ảnh gốc 12 tư thế Cu Tít (tên "tạm" nhưng vẫn được `make-icons.mjs` dùng) | 20/11 | 64 |
+| `nhan-vat/` | Ảnh gốc 12 tư thế Cu Tít (`cutit-icon-app.webp` là nguồn mặc định của `make-icons.mjs`) | 20/11 | 64 |
