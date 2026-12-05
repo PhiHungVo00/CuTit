@@ -62,9 +62,9 @@ Kế hoạch: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`.
 | Đợt | Việc | Trạng thái |
 |---|---|---|
 | 1–6 | Sửa tài liệu; dọn `docs/`; ảnh bằng chứng; gom test trùng; chia `mfe-path`; chia `host-shell/src` | Đã gộp (PR #97–#102) |
-| 7 | Tách `contracts/src/db/schema.ts` | **Bỏ**: drizzle-kit 0.30.6 không nạp được tệp tách ra (PR #103 chỉ ghi nhật ký) |
-| 8 | Tách `gateway/src/services/chat/groups.ts` | PR #104: rà kiến trúc đạt, CI xanh, **chưa gộp** (chờ người dùng quyết) |
-| 9, 10 | Tách `state/src/sync.ts`, `api-client/src/session.ts` | **Chưa làm.** Phiên điều phối khuyên bỏ; người dùng chưa quyết. Đừng tự làm |
+| 7 | Tách `packages/contracts/src/db/schema.ts` | **Bỏ**: drizzle-kit 0.30.6 không nạp được tệp tách ra (PR #103 chỉ ghi nhật ký) |
+| 8 | Tách `apps/gateway/src/services/chat/groups.ts` | PR #104: rà kiến trúc đạt, CI xanh, **chưa gộp** (chờ người dùng quyết) |
+| 9, 10 | Tách `packages/state/src/sync.ts`, `packages/api-client/src/session.ts` | **Chưa làm.** Phiên điều phối khuyên bỏ; người dùng chưa quyết. Đừng tự làm |
 
 Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường dẫn (`apps/host-shell/src/shell/noModeBar.test.ts`), TypeScript không báo khi chuyển tệp.
 
