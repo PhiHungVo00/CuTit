@@ -1,6 +1,6 @@
 # Mục lục `docs/thiet-ke/`
 
-Đề xuất thiết kế, bản phác, nguồn âm thanh/hình và ảnh chụp kiểm thử. Cột "Nhật ký" là mã dòng trong [`NHAT_KY_CHUYEN_DOI_MOBILE.md`](../NHAT_KY_CHUYEN_DOI_MOBILE.md) (tìm theo mã). Ngày là ngày ghi trong lịch sử git.
+Đề xuất thiết kế, bản phác, nguồn âm thanh/hình. Ảnh chụp kiểm thử theo đợt nằm ở [`../bang-chung/`](../bang-chung/README.md). Cột "Nhật ký" là mã dòng trong [`NHAT_KY_CHUYEN_DOI_MOBILE.md`](../NHAT_KY_CHUYEN_DOI_MOBILE.md) (tìm theo mã). Ngày là ngày ghi trong lịch sử git.
 
 ## Tài liệu
 
@@ -24,11 +24,6 @@ Hai ảnh lẻ: `nhan-vat-mau-cu-tit.webp` (ảnh mẫu nhân vật) và `tu-the
 
 | Thư mục | Chứa gì | Đợt / ngày | Nhật ký |
 |---|---|---|---|
-| `anh-chup/` | 2 ảnh icon, splash; `du-an-1/`, `du-an-1b/`, `dot2/`: ảnh màn hình khi kiểm dự án 1 và 1b | 20–21/11 | 83, 85, 96, 104 |
-| `anh-chat-goi/` | `android/`: ảnh thử chat và gọi trên máy ảo | 22/11 | AVD-16-17, 119 |
-| `anh-dang-nhap/` | Ảnh giao diện đăng nhập, tài khoản (vi/en, sáng/tối) | 22/11 | DA3-T7 |
-| `anh-du-an-2/` | `android/`: ảnh kiểm toàn dự án 2 trên máy ảo | 22/11 | DA2-T9 |
-| `anh-tinh-huong/` | Ảnh tình huống hội thoại rẽ nhánh (web và Android) | 21/11 | DA2-T3, 109 |
 | `soi-fe/` | Báo cáo soi giao diện [`BAO-CAO.md`](soi-fe/BAO-CAO.md), ảnh `anh/` và `anh-p1/` | 21–22/11 | 100, 104, DA1b-P1 |
 | `am-thanh/ung-vien/` | Âm ứng viên **bản 1** (Kenney CC0), chưa dùng trong app, **giữ lại** | 20/11 | 70 |
 | `am-thanh/v2/` | Âm bản 2 tự tổng hợp, có `tao-am.py`; `v2/ung-vien/` là ứng viên riêng của bản 2 | 20/11 | 72 |
