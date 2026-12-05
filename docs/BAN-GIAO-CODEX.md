@@ -89,6 +89,25 @@ Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5
 
 Lấy từ nhật ký ngày 02–05/12. Mục có ghi "(đọc mã 05/12)" đã đối chiếu bằng cách đọc mã, chưa tái hiện; **các mục còn lại chưa kiểm lại**.
 
+**Lỗi tìm được khi thử điện thoại thật (05–06/12, PR #110) — chưa sửa**
+
+Chi tiết, log và cách dựng lại môi trường thử: `docs/nhat-ky/THU-DIEN-THOAI-THAT.md` (số trong cột đầu khớp tệp đó). "Chưa rõ" nghĩa là chưa điều tra: tìm nguyên nhân trước khi sửa.
+
+| # | Lỗi | Đã biết gì | Chỗ bắt đầu xem |
+|---|---|---|---|
+| 8 | Kẹt "Bạn đang trong một cuộc gọi khác", đóng mở app cả hai máy vẫn bị | `POST /v1/calls` trả 409; nguyên nhân chưa rõ; cuộc đã có người vào chỉ tự dọn sau 6 giờ | `apps/gateway/src/services/calls/calls.ts` (`activeCallOf`, `sweep`, `leaveAll`) |
+| 9 | Không gửi được ảnh trong chat | Không có yêu cầu tải ảnh tới Gateway; logcat có NPE lúc nhận ảnh đã chọn; chưa rõ | `apps/mfe-social/src/chat/Composer.tsx`, `src/media/prepareImage.ts` |
+| 3 | Gọi video với Cu Tít không dùng được ("chưa nhận, thử lại") | Không có yêu cầu `transcribe` nào; chưa rõ | `apps/mfe-conversation/src/call/` |
+| 2 | Gọi thoại với Cu Tít không ổn định | `gateway.env` không có nhà cung cấp TTS nên `/v1/speech/synthesize` trả 503; chưa kiểm có liên quan không | như trên |
+| 5 | Không có đường mở chat/gọi 1-1 với bạn mới kết | `createDm` chỉ được gọi từ màn chọn bạn của nhóm | `apps/mfe-social/src/groups/FriendPicker.tsx` (liên quan Task 19) |
+| 6 | Đặt tên bạn bè ở Tin nhắn báo lỗi chung khi chưa có tên hiển thị | Gateway trả 409 `display_name_required`, giao diện không xử lý | `apps/mfe-social/src/privacy/HandleSetup.tsx` |
+| 7 | Cuộc gọi đến không có chuông | Không thấy mã phát âm chuông khi app đang mở | `apps/mfe-social/src/call/IncomingCall.tsx` |
+| 10 | Mất nhạc nền khi thử gọi | Người dùng báo; chưa rõ lúc nào mất | |
+| 4 | Không đổi được camera trước/sau | Chưa có nút đổi | `VideoCallView.tsx`, `mfe-vision/src/camera/CameraScreen.tsx`, màn gọi bạn bè |
+| 11 | Màn gọi đến và màn đang gọi giống Google Meet, không giống cuộc gọi thường | Phản hồi thiết kế: cần bản phác cho người dùng duyệt trước | `apps/mfe-social/src/call/` |
+| 1 | Nói xong phải bấm micro lần nữa mới ghi nhận | Phản hồi trải nghiệm | |
+| 12 | Ảnh chỉ có bàn phím nhưng nhận ra cả "bàn phím" và "laptop" | Độ chính xác của AI nhận ảnh | |
+
 **Lỗi/hạn chế đã biết**
 - Gọi nhóm: một người bấm Từ chối thì cuộc gọi vẫn tiếp tục cho người khác (đọc mã 05/12); theo nhật ký, máy khác của chính người đó vẫn đổ chuông.
 - Máy khóa PIN: Từ chối/Trả lời trên thông báo chỉ chạy sau khi mở khóa.
@@ -100,9 +119,9 @@ Lấy từ nhật ký ngày 02–05/12. Mục có ghi "(đọc mã 05/12)" đã 
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
 
 **Chưa kiểm**
-- Điện thoại Android thật (kể cả Doze, loa/tai nghe/Bluetooth, giọng TTS).
+- Điện thoại Android thật: đã thử một phần (05–06/12, xem trên). Còn Doze, thông báo đẩy khi app đóng, loa/tai nghe/Bluetooth, nghe hai chiều trong cuộc gọi giữa hai máy.
 - Postgres/Neon thật: mới chạy trên PGlite.
-- Gọi video có hình giữa hai thiết bị thật; TURN `hf` gọi thật.
+- Gọi video giữa hai thiết bị **thật** (mới thử điện thoại với máy ảo, có thấy hình); TURN `hf` gọi thật.
 - Tạo tài khoản khách lần đầu trên máy ảo sau đợt 10 (cần xóa dữ liệu app).
 - Skill thử máy ảo cần cập nhật: bước "Create account" nay mở form đăng ký.
 - Quick Start trên máy sạch.
@@ -129,6 +148,6 @@ Mã/tài liệu trong các PR này **không có trên `main`**; đừng coi là 
 
 - **Đổi các khóa đã lộ và thu hồi khóa cũ:** Groq, OpenRouter, mật khẩu ứng dụng Gmail, token Hugging Face, tài khoản/credential Metered. Cách làm: Task 7 của `docs/superpowers/plans/2026-12-02-trien-khai-do-an.md`. Nhật ký chưa có dòng nào ghi là đã đổi. AI không được xem hay dán giá trị khóa.
 - Điền thông tin liên hệ và các chỗ `[CẦN ĐIỀN]`.
-- Thử trên điện thoại thật; đưa bản ghi giọng người bản ngữ.
+- Thử tiếp trên điện thoại thật những mục còn lại ở mục 6; đưa bản ghi giọng người bản ngữ.
 - Tạo tài khoản dịch vụ, tên miền, bấm trên trang nhà cung cấp khi triển khai.
 - Giữ keystore ký APK (ngoài repo; xem `docs/van-hanh/KY-APK.md`).
