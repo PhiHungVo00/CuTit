@@ -966,7 +966,7 @@ def build_complete_document():
     doc.save(out_master_path)
     print("SUCCESS: Master TDD Document fully generated in root directory.")
     
-    docs_copy_path = os.path.join(BASE_DIR, "docs", "Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx")
+    docs_copy_path = os.path.join(BASE_DIR, "docs", "bao-cao", "Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx")
     doc.save(docs_copy_path)
     print("SUCCESS: Copy saved to docs folder.")
 
