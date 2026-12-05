@@ -54,6 +54,15 @@ export async function refreshTokenOwnerIfReused(db: Db, refreshToken: string): P
   return row?.revokedAt ? row.userId : null;
 }
 
+/**
+ * Khóa dòng user (FOR UPDATE) trước khi thu hồi token: xung đột với `key share` mà xoay vòng đang giữ, nên bên thu hồi chờ
+ * xoay vòng commit rồi mới chạy UPDATE (câu mới, thấy được token vừa chèn). Không khóa thì trên Postgres (READ COMMITTED)
+ * UPDATE bỏ sót token mới và phiên "đã đăng xuất" vẫn sống. Phải gọi TRONG giao dịch, trước mọi khóa token.
+ */
+export async function lockUserSessions(tx: Db | Tx, userId: string): Promise<void> {
+  await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).for('update');
+}
+
 export type RefreshFailure =
   | { kind: 'reused'; userId: string }
   | { kind: 'pending_deletion'; userId: string }
@@ -74,10 +83,13 @@ export async function classifyRefreshFailure(db: Db, refreshToken: string, now =
   if (!row) return { kind: 'unknown' };
   if (row.deleteAt && row.deleteAt.getTime() > now.getTime()) return { kind: 'pending_deletion', userId: row.userId };
   if (!row.revokedAt) return { kind: 'unknown' }; // hết hạn tự nhiên
-  await db
-    .update(schema.refreshTokens)
-    .set({ revokedAt: now })
-    .where(and(eq(schema.refreshTokens.familyId, row.familyId), isNull(schema.refreshTokens.revokedAt)));
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, row.userId);
+    await tx
+      .update(schema.refreshTokens)
+      .set({ revokedAt: now })
+      .where(and(eq(schema.refreshTokens.familyId, row.familyId), isNull(schema.refreshTokens.revokedAt)));
+  });
   return { kind: 'reused', userId: row.userId };
 }
 
