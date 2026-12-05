@@ -2,8 +2,8 @@ import { Icon } from '@vietlearning/ui';
 import { useState } from 'react';
 import { getLocalReminders, type LocalReminders } from '@vietlearning/native';
 import { clampReminderHour, GOAL_OPTIONS, progressStore, useProgress } from '@vietlearning/state/progress';
-import { useT } from './i18n';
-import { enableReminders, syncReminders } from './reminders';
+import { useT } from '../i18n';
+import { enableReminders, syncReminders } from '../motivation/reminders';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
