@@ -1,7 +1,7 @@
 import { ListRow, type IconName } from '@vietlearning/ui';
-import { prefetchPath } from '../routes';
-import { useTransitionNavigate } from '../shell/useTransitionNavigate';
-import { useT } from '../exploreI18n';
+import { prefetchPath } from '../../routes';
+import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
+import { useT } from './exploreI18n';
 
 type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau';
 const ITEMS: { path: string; key: Key; icon: IconName }[] = [

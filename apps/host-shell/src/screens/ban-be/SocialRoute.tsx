@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen } from '@vietlearning/mfe-social';
-import { getSocialClient } from '../social/client';
+import { getSocialClient } from '../../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
 // Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));

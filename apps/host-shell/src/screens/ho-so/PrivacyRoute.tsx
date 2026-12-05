@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useT } from '../privacyI18n';
+import { useT } from './privacyI18n';
 
 type Key = Parameters<ReturnType<typeof useT>>[0];
 
