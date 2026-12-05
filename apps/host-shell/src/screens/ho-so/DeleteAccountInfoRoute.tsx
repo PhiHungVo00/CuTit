@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
-import { useT } from '../deleteAccountI18n';
+import { useT } from './deleteAccountI18n';
 
 type Key = Parameters<ReturnType<typeof useT>>[0];
 

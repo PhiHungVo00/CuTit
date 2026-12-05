@@ -4,16 +4,16 @@ import { bootstrapNative } from './native/bootstrap';
 import { PATH_ROUTES, SCREENS } from './routes';
 import { t as tShell, useT } from './i18n';
 import { useUiLanguage } from '@vietlearning/state';
-import { Home } from './screens/Home';
-import { legacyRoutes } from './screens/LegacyRedirects';
+import { Home } from './screens/hoc/Home';
+import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
 import { isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
-import { useStudyTimer } from './useStudyTimer';
-import { onNotice, readNotice } from './notice';
+import { useStudyTimer } from './study/useStudyTimer';
+import { onNotice, readNotice } from './notice/notice';
 import { recordRoute } from './shell/routeTrail';
 
-const NoticeBanner = lazy(() => import('./NoticeBanner'));
+const NoticeBanner = lazy(() => import('./notice/NoticeBanner'));
 // Bong bóng Cu Tít: chunk lười, gắn sau lần vẽ đầu để không tranh LCP/gói đầu
 const CuTitBubble = lazy(() => import('./shell/CuTitBubble'));
 // Nhắc/ép cập nhật app (dự án 8): chunk lười, chỉ bản production; đọc engine của update/start

@@ -173,7 +173,7 @@ Nếu sau 72 giờ vẫn chưa đủ thông tin, **vẫn gửi đúng hạn** v�
   - nguyên nhân gốc;
   - điều đã làm tốt và chưa tốt;
   - việc cần làm, có người nhận và hạn.
-- Cập nhật tài liệu này, chính sách quyền riêng tư (`apps/host-shell/src/privacyI18n.ts`) nếu thay đổi cách xử lý dữ liệu, và nhật ký `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`.
+- Cập nhật tài liệu này, chính sách quyền riêng tư (`apps/host-shell/src/screens/ho-so/privacyI18n.ts`) nếu thay đổi cách xử lý dữ liệu, và nhật ký `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`.
 - Lưu hồ sơ sự cố tối thiểu 5 năm.
 
 ## 7. Diễn tập

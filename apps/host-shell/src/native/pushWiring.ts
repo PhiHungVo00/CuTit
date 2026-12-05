@@ -1,7 +1,7 @@
 import { onCallAction } from '@vietlearning/native/call';
 import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
-import { mountPushPrompt, showPushBanner } from '../screens/PushPrompt';
+import { mountPushPrompt, showPushBanner } from '../screens/chung/PushPrompt';
 import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath } from './pushSync';
 
 /**
