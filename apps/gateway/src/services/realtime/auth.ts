@@ -33,6 +33,8 @@ export function createWsVerifier(deps: WsVerifierDeps) {
       return fail(WsCloseCode.unauthorized, 'invalid_token');
     }
     const userId = payload.sub;
+    // token cấp trước khi có `fam` không kiểm được, tự hết sau 15 phút
+    const family = typeof payload.fam === 'string' ? payload.fam : undefined;
     if (!/^[0-9a-f-]{36}$/i.test(userId)) return fail(WsCloseCode.unauthorized, 'invalid_token');
     try {
       const d = await deps.db.get();
@@ -49,6 +51,16 @@ export function createWsVerifier(deps: WsVerifierDeps) {
         .leftJoin(schema.socialProfiles, eq(schema.socialProfiles.userId, schema.users.id))
         .where(eq(schema.users.id, userId));
       if (!row || row.deletedAt) return fail(WsCloseCode.unauthorized, 'account_deleted');
+      if (family) {
+        // phiên đã đăng xuất/bị thu hồi: access token còn hạn cũng không được mở lại kênh thời gian thực
+        const r = schema.refreshTokens;
+        const [live] = await d
+          .select({ id: r.id })
+          .from(r)
+          .where(and(eq(r.userId, userId), eq(r.familyId, family), isNull(r.revokedAt)))
+          .limit(1);
+        if (!live && !row.deleteAt) return fail(WsCloseCode.unauthorized, 'session_revoked');
+      }
       if (row.deleteAt) {
         return row.deleteAt.getTime() > now.getTime()
           ? fail(WsCloseCode.forbidden, 'account_pending_deletion')
@@ -74,7 +86,7 @@ export function createWsVerifier(deps: WsVerifierDeps) {
       deps.log?.warn({ err }, 'ws verify: lỗi DB');
       return fail(1011, 'internal_error');
     }
-    return { ok: true, userId, expMs: payload.exp * 1000, ...(typeof payload.fam === 'string' ? { family: payload.fam } : {}) };
+    return { ok: true, userId, expMs: payload.exp * 1000, ...(family ? { family } : {}) };
   };
 }
 
