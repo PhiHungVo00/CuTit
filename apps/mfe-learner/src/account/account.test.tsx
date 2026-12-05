@@ -7,6 +7,9 @@ import { ForgotPassword } from './ForgotPassword';
 import { SignInInvite } from './SignInInvite';
 import { TaiKhoan } from '../settings/groups/TaiKhoan';
 import { makeDeps, renderAt } from './testkit';
+// Nạp sẵn chunk mà TaiKhoan lazy(): nếu không, lần import đầu (Vite biến đổi mã theo yêu cầu, máy bận có thể hơn 1 giây)
+// bị tính vào thời gian chờ findBy* và test đỏ chập chờn. Import tĩnh dời phần đó sang pha nạp tệp test, không có hạn giờ.
+import './AccountGroup';
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
 afterEach(() => {
