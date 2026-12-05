@@ -10,9 +10,9 @@ const sfx = vi.hoisted(() => ({ playSfx: vi.fn(), haptic: vi.fn() }));
 const outcome = vi.hoisted(() => ({ value: { total: 4, firstTryCorrect: 4, accuracy: 1, mistakes: [] as string[], skipped: 0, weakTones: [] as string[] } }));
 vi.mock('@vietlearning/shared/audio', () => sfx);
 vi.mock('@vietlearning/exercises', () => ({ prefetchPack: vi.fn(async () => undefined) }));
-vi.mock('./reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
+vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 // phiên giả: bấm “xong” là kết thúc ngay với kết quả cho trước
-vi.mock('./session/SessionRunner', () => ({
+vi.mock('../session/SessionRunner', () => ({
   SessionRunner: ({ onFinish }: { onFinish(o: unknown): void }) => (
     <button type="button" onClick={() => onFinish(outcome.value)}>
       xong

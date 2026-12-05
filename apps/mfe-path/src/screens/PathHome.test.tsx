@@ -6,7 +6,7 @@ import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
-vi.mock('./reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
+vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 
 const show = () =>
   render(

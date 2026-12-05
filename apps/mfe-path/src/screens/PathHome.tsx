@@ -3,19 +3,19 @@ import { Link } from 'react-router-dom';
 import { COURSE } from '@vietlearning/content';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
-import { useT } from './i18n';
-import { lessonStatuses, nextLesson, unitProgress } from './path/pathModel';
-import { lessonHref } from './path/lessonHref';
-import { defaultVisible } from './path/visibility';
+import { useT } from '../i18n';
+import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
+import { lessonHref } from '../path/lessonHref';
+import { defaultVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
-import { startGoalWatch, syncReminders } from './reminders';
+import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { Card, Icon } from '@vietlearning/ui';
 import { cardStack, LinkButton } from './Page';
 
 // Thẻ miền (GĐ2) chỉ tải khi người học mở
 const DialectCard = lazy(() => import('./DialectCard'));
 // GĐ4: huy hiệu + tổng kết tuần (một chunk lười, cùng module)
-const Motivation = lazy(() => import('./motivation/Motivation'));
+const Motivation = lazy(() => import('../motivation/Motivation'));
 
 /**
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
