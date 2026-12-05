@@ -11,15 +11,20 @@ Hệ thống được tổ chức theo **Turborepo + PNPM Workspaces**. Mỗi th
 
 - `apps/host-shell` (M3 - FE Lead): Khung app **ghép MFE lúc build** (route lazy, không Module Federation runtime), thanh tab, PWA, Capacitor 7 (Android), cấu hình Gateway + phiên tài khoản khách + khởi động đồng bộ (`src/account/`).
 - `apps/gateway` (M1 - BE Lead, M2): Backend Fastify, Adapter STT/TTS/LLM/Vision (Gemini), Rate Limit & Quota theo user, **DB qua Drizzle** (`DATABASE_URL` → Postgres; không có → PGlite), migration đánh số trong `apps/gateway/drizzle/`, tài khoản khách + JWT (`/v1/auth/*`), `/v1/sync`, `DELETE /v1/me`.
+- `apps/admin`: Trang quản trị web cho chủ app (đăng nhập mật khẩu + TOTP, hàng chờ góp ý, báo cáo chat, nhật ký). Chạy localhost, không nằm trong app học.
+- `apps/landing`: Trang giới thiệu tĩnh vi/en (Vite, không React) + trang tải APK.
 - `apps/mfe-conversation` (M3 FE, M1 BE): Màn hình M1 (Chat Canvas), M7 (Roleplay Simulator).
+- `apps/mfe-path`: Lộ trình học (bản đồ unit, phiên bài học, ôn tập, kiểm tra vượt unit, mục tiêu và nhắc học).
 - `apps/mfe-practice` (M4 FE, M2 BE): Màn hình M5 (Adaptive Drills), M8 (Sentence Builder).
 - `apps/mfe-learner` (M4 FE, M2 BE): Màn hình M9 (Analytics), M11 (Onboarding), M12 (Preferences).
 - `apps/mfe-speech-lab` (M5): Màn hình M2 (Pitch Visualizer), M6 (Dialect Switcher).
 - `apps/mfe-vision` (M5 FE, M1 BE): Màn hình M4 (AR Camera Surface).
 - `apps/mfe-knowledge` (M2): Màn hình M3 (Honorific Matrix), M10 (Culture Guide).
+- `apps/mfe-social`: Bạn bè (tìm bạn, lời mời, chat, nhóm, gọi thoại/video, chặn/báo cáo, cổng tuổi).
 - `packages/contracts`: Hợp đồng Zod Schema & Drizzle ORM Schema dùng chung.
 - `packages/audio-dsp`: Xử lý âm thanh F0 YIN, DTW (Thuật toán A1, A2).
 - `packages/content`: Kho dữ liệu JSON (Xưng hô, Phương ngữ, Văn hóa, Kịch bản).
+- `packages/exercises`: Các dạng bài tập thuần dùng chung cho MFE và lộ trình (nhận item, trả `ExerciseResult`).
 - `packages/prompts`: Thư viện Prompt có phiên bản cho Bé Cu Tít (PromptBuilder).
 - `packages/shared`: EventBus (Singleton + Observer), Thuật toán SM-2 (A4).
 - `packages/ui`: Design System, Design Tokens, Thành phần giao diện dùng chung (M3).
