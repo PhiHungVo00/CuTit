@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { RealtimeHub } from '../dist/services/realtime/RealtimeHub.js';
 import { Client } from './ws-helpers.mjs';
@@ -253,4 +253,88 @@ test('WebSocket: access token của phiên đã thu hồi không mở được (
     for (const c of clients) c.terminate();
     await s.t.close();
   }
+});
+
+test('xoay vòng refresh: chèn token mới lỗi thì token cũ KHÔNG bị thu hồi (cùng một giao dịch)', async () => {
+  const s = await setup();
+  try {
+    await s.db.execute(sql`create function chan_chen() returns trigger language plpgsql as $$ begin raise exception 'chen loi'; end $$`);
+    await s.db.execute(sql`create trigger chan_chen before insert on refresh_tokens for each row execute function chan_chen()`);
+    const failed = await post(s.t, '/v1/auth/refresh', { refreshToken: s.a.refreshToken });
+    assert.equal(failed.statusCode, 500, failed.body);
+    await s.db.execute(sql`drop trigger chan_chen on refresh_tokens`);
+    const again = await post(s.t, '/v1/auth/refresh', { refreshToken: s.a.refreshToken });
+    assert.equal(again.statusCode, 200, again.body);
+  } finally {
+    await s.t.close();
+  }
+});
+
+test('xoay vòng đồng thời cùng một token: chỉ một lần thắng', async () => {
+  const s = await setup();
+  try {
+    const both = await Promise.all([1, 2].map(() => post(s.t, '/v1/auth/refresh', { refreshToken: s.a.refreshToken })));
+    assert.deepEqual(both.map((r) => r.statusCode).sort(), [200, 401]);
+  } finally {
+    await s.t.close();
+  }
+});
+
+test('đăng xuất một máy: đóng WebSocket đang mở của máy đó (4401), không đụng máy khác', async () => {
+  const s = await setup();
+  const clients = [];
+  try {
+    await s.db.update(schema.users).set({ isGuest: false, isAdult: true, ageDeclaredAt: new Date() }).where(eq(schema.users.id, s.me.userId));
+    await s.db.update(schema.socialProfiles).set({ handle: `h${randomUUID().replace(/-/g, '').slice(0, 12)}` }).where(eq(schema.socialProfiles.userId, s.me.userId));
+    await s.t.app.listen({ port: 0, host: '127.0.0.1' });
+    const connect = async (token) => {
+      const c = new Client(`ws://127.0.0.1:${s.t.app.server.address().port}/ws`);
+      clients.push(c);
+      c.send({ t: 'hello', v: 1, token, build: 100, device: randomUUID() });
+      await c.waitFrame((f) => f.t === 'hello_ok');
+      return c;
+    };
+    const kept = await connect(s.a.accessToken);
+    const gone = await connect(s.b.accessToken);
+    assert.equal((await post(s.t, '/v1/auth/logout', { refreshToken: s.b.refreshToken })).statusCode, 204);
+    assert.equal((await gone.waitClosed()).code, 4401);
+    await sleep(100);
+    assert.equal(kept.closed, null, 'máy khác còn nối');
+    assert.equal(mine(s).length, 0, 'không đóng cả người dùng');
+    assert.equal((await rowsOf(s.t, s.callId)).c.endedAt, null);
+    assert.equal((await s.tokensOf(s.me)).length, 1);
+  } finally {
+    for (const c of clients) c.terminate();
+    await s.t.close();
+  }
+});
+
+test('closeFamily trong lúc hello/auth còn chờ DB: chỉ họ đó bị đóng', async () => {
+  const pending = new Map();
+  const hub = new RealtimeHub({
+    verify: (token) => new Promise((r) => pending.set(token, () => r({ ok: true, userId: 'u1', family: token[0], expMs: Date.now() + 60_000 }))),
+    directory: { presenceAudience: async () => [], typingAudience: async () => [] },
+    buildAllowed: () => true,
+    sweepMs: 0
+  });
+  const open = (token) => {
+    const c = { handlers: {}, code: null };
+    hub.attach({ readyState: 1, bufferedAmount: 0, send() {}, close: (x) => (c.code = x), terminate() {}, on: (e, fn) => (c.handlers[e] = fn) }, {});
+    c.say = (frame) => c.handlers.message(Buffer.from(JSON.stringify(frame)), false);
+    c.say({ t: 'hello', v: 1, token, build: 1, device: randomUUID() });
+    return c;
+  };
+  const tk = (family) => family + 'x'.repeat(30);
+  const renewing = open(tk('c')); // đã nối bằng họ c, sắp gia hạn bằng token họ a
+  pending.get(tk('c'))();
+  await sleep(5);
+  renewing.say({ t: 'auth', token: tk('a') });
+  const a = open(tk('a') + '1');
+  const b = open(tk('b'));
+  await sleep(5);
+  hub.closeFamily('u1', 'a');
+  for (const release of pending.values()) release();
+  await sleep(5);
+  assert.deepEqual([a.code, renewing.code, b.code], [4401, 4401, null]);
+  hub.dispose();
 });
