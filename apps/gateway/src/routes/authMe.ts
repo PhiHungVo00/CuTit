@@ -19,7 +19,7 @@ import { maskEmail, passwordAccountOf, revokeAllRefreshTokens, uniqueViolation }
 import { OtpService } from '../services/auth/otp.js';
 import { hashPassword, isWeakPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
-import { formatRecoveryCode, issueTokens, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
+import { formatRecoveryCode, issueTokens, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
 import { mailResetReserve, refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
 import { otpEmail } from '../services/mail/templates.js';
 import { MAIL_USER_WINDOW_MS, OTP_FAIL_EMAIL_MAX, OTP_SEND_EMAIL_MAX, OTP_SEND_IP_MAX, authKeys } from './authPassword.js';
@@ -89,6 +89,7 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     if (isWeakPassword(body.newPassword, account.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
     await d.transaction(async (tx) => {
+      await lockUserSessions(tx, userId);
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
     });

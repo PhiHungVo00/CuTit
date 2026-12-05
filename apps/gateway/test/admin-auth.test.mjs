@@ -631,7 +631,10 @@ test('withAdminAudit: ghi nhật ký trong CÙNG transaction — fn ném lỗi =
     const staff = await makeStaff(ctx);
     const d = await ctx.db();
     const entry = { actorUserId: staff.userId, actorKind: 'user', action: 'feedback.status', targetType: 'feedback', targetId: 'x', meta: { a: 1 } };
-    const count = async () => Number((await d.execute(sql`select count(*) as n from admin_audit_log`)).rows?.[0]?.n ?? 0);
+    const count = async () => {
+      const r = await d.execute(sql`select count(*) as n from admin_audit_log`); // postgres-js trả mảng, PGlite trả { rows }
+      return Number((Array.isArray(r) ? r : r.rows)[0].n);
+    };
     const before = await count();
 
     await assert.rejects(
