@@ -180,7 +180,9 @@ test('đổi mật khẩu: đóng trễ chỉ đóng kết nối của phiên c�
     const r = await post(s.t, '/v1/me/password', { currentPassword: PASS, newPassword: `${PASS}-moi` }, s.me.headers);
     assert.equal(r.statusCode, 200, r.body);
     const renewed = await connect(r.json().accessToken); // máy vừa đổi nối lại ngay
-    const sneaky = await connect(s.b.accessToken); // máy bị thu hồi nối lại bằng token cũ trước khi đóng
+    const sneaky = new Client(`ws://127.0.0.1:${s.t.app.server.address().port}/ws`); // máy bị thu hồi nối lại bằng token cũ: chặn ngay ở hello
+    clients.push(sneaky);
+    sneaky.send({ t: 'hello', v: 1, token: s.b.accessToken, build: 100, device: randomUUID() });
     assert.equal((await other.waitClosed()).code, 4401);
     assert.equal((await sneaky.waitClosed()).code, 4401);
     await sleep(100);
@@ -220,6 +222,35 @@ test('đặt lại mật khẩu bằng email: rời cuộc gọi, xóa push toke
     assert.deepEqual(mine(s).map((c) => c.code), [4401]);
     for (const session of [s.a, s.b]) assert.equal((await post(s.t, '/v1/auth/refresh', { refreshToken: session.refreshToken })).statusCode, 401);
   } finally {
+    await s.t.close();
+  }
+});
+
+test('WebSocket: access token của phiên đã thu hồi không mở được (hello) cũng không gia hạn được (auth)', async () => {
+  const s = await setup();
+  const clients = [];
+  try {
+    await s.db.update(schema.users).set({ isGuest: false, isAdult: true, ageDeclaredAt: new Date() }).where(eq(schema.users.id, s.me.userId));
+    await s.db.update(schema.socialProfiles).set({ handle: `h${randomUUID().replace(/-/g, '').slice(0, 12)}` }).where(eq(schema.socialProfiles.userId, s.me.userId));
+    await s.t.app.listen({ port: 0, host: '127.0.0.1' });
+    const connect = (token) => {
+      const c = new Client(`ws://127.0.0.1:${s.t.app.server.address().port}/ws`);
+      clients.push(c);
+      c.send({ t: 'hello', v: 1, token, build: 100, device: randomUUID() });
+      return c;
+    };
+    const kept = connect(s.a.accessToken);
+    await kept.waitFrame((f) => f.t === 'hello_ok');
+    assert.equal((await post(s.t, '/v1/auth/logout', { refreshToken: s.b.refreshToken })).statusCode, 204);
+    assert.equal((await connect(s.b.accessToken).waitClosed()).code, 4401);
+    kept.send({ t: 'auth', token: s.b.accessToken });
+    assert.equal((await kept.waitClosed()).code, 4401);
+    // phiên còn sống (kể cả sau khi xoay vòng refresh) vẫn mở được
+    const rotated = await post(s.t, '/v1/auth/refresh', { refreshToken: s.a.refreshToken });
+    assert.equal(rotated.statusCode, 200, rotated.body);
+    for (const token of [s.a.accessToken, rotated.json().accessToken]) await connect(token).waitFrame((f) => f.t === 'hello_ok');
+  } finally {
+    for (const c of clients) c.terminate();
     await s.t.close();
   }
 });
