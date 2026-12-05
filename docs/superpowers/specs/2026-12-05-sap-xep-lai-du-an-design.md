@@ -1,8 +1,17 @@
 # Sắp xếp lại dự án cho dễ đọc (refactor cấu trúc) — đề xuất
 
-> Ngày: 2026-12-05 · Người viết: phiên Opus lập kế hoạch · Trạng thái: **CHỜ NGƯỜI DÙNG DUYỆT**
+> Ngày: 2026-12-05 · Người viết: phiên Opus lập kế hoạch · Trạng thái: **ĐÃ CHỌN PHƯƠNG ÁN C, chờ thực thi** (xem mục 10)
 > Kế hoạch thực thi đi kèm: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`
 > Phiên này chỉ đọc và viết hai tệp này (cùng một dòng nhật ký). Chưa chuyển hay xóa tệp nào.
+
+## 0. Quyết định của người dùng (2026-12-05, chuyển qua phiên chính)
+
+1. Làm **phương án C** (gồm cả B), chia đợt nhỏ, mỗi đợt một PR.
+2. **Giữ** `docs/thiet-ke/am-thanh/ung-vien/` (có thể dùng sau); chỉ sắp chỗ nếu cần. Không xóa tệp nào trong repo.
+3. Ba thứ ngoài git ở bản checkout chính: **chưa quyết xóa**; không đưa việc xóa vào đợt tự động nào.
+4. **Có** gom các test trùng.
+
+Ràng buộc phiên chính chuyển kèm: không đổi hành vi, contract, đường dẫn API, `applicationId`, migration đã phát hành; tách `schema.ts` phải chứng minh `db:generate` không sinh migration mới; đợt đụng DB/đăng nhập/đồng bộ cần `kien-truc` rà, đụng khởi động/native thì thử AVD; đợt rủi ro nhất xếp cuối để bỏ được mà phần còn lại vẫn trọn vẹn; chỉ bắt đầu sau khi PR #94 và nhánh `claude/bold-albattani-705ba0` đã vào `main`.
 
 ## 1. Vì sao làm
 
@@ -72,12 +81,14 @@ Mọi thứ của A, thêm:
 - **Rủi ro:** thấp–vừa. Chỗ dễ hỏng: quên sửa đường dẫn ở tài liệu/skill/kịch bản; host-shell build cho Android. Mỗi đợt có cổng chặn `git grep` đường dẫn cũ phải rỗng + build/test/boundaries/size-limit; đợt chạm host-shell thì thử APK trên AVD.
 - **Không giải quyết:** tệp mã lớn, ảnh bằng chứng vẫn nằm rải trong `thiet-ke/` (nhưng có mục lục).
 
-### C. Sâu — B + tái cấu trúc mã (nhiều ngày, nên để **sau khi nộp**)
-Mọi thứ của B, thêm:
-- Tách `schema.ts` theo miền (học, tài khoản, bạn bè/chat, quản trị), `sync.ts`, `session.ts`, `groups.ts`, `RealtimeHub.ts` thành tệp nhỏ.
-- Chuyển ảnh bằng chứng sang `docs/bang-chung/<đợt>/` và sửa toàn bộ đường dẫn trong nhật ký.
-- Gộp các bản `listen.tsx` vào gói dùng chung; chia `host-shell/src/screens/` (39 tệp) theo tab.
-- Xem lại cách tách 4 thư mục sở hữu (PR #34) nếu nhóm vẫn cần.
+### C. Sâu — B + tái cấu trúc mã (nhiều ngày, nên để **sau khi nộp**) ✅ **người dùng đã chọn**
+Mọi thứ của B, thêm (phạm vi đã thu hẹp sau khi đọc kỹ mã, xem mục 11):
+- Tách `schema.ts` theo miền thành `packages/contracts/src/db/schema/*.ts`; `schema.ts` giữ nguyên đường dẫn, chỉ còn re-export.
+- Tách `apps/gateway/src/services/chat/groups.ts` (các hàm cấp cao nhất, không có trạng thái chung) thành thư mục `groups/`.
+- `sync.ts`, `session.ts`: chỉ **rút các khai báo cấp cao nhất** (kiểu, hằng, hàm tiện ích thuần) ra tệp riêng; **không** chia thân closure `startSync` (dòng 292–852) và `createAuthSession` (170–599).
+- Chuyển 5 thư mục ảnh bằng chứng (`anh-chup`, `anh-chat-goi`, `anh-dang-nhap`, `anh-du-an-2`, `anh-tinh-huong`) nguyên tên sang `docs/bang-chung/`; `soi-fe/` ở lại `thiet-ke/` (là báo cáo có ảnh dẫn tương đối bên trong). **Không sửa dòng nhật ký cũ**, thay bằng bảng đối chiếu đường cũ → mới.
+- Chia `host-shell/src/screens/` (39 tệp) theo 4 tab của `shell/navMap.ts` + nhóm "Cu Tít".
+- Gom các test trùng.
 - **Rủi ro:** cao. `schema.ts` là nguồn sinh migration (`db:generate`, `drizzle.config.ts`); tách sai có thể sinh migration rỗng hoặc lệch. `sync.ts`/`session.ts` là đăng nhập và đồng bộ, lỗi chỉ lộ trên máy thật. Sửa đường dẫn cũ trong nhật ký dễ gây nhân đôi tệp do `merge=union`. Mỗi phần cần `kien-truc` rà.
 - **Lý do không khuyến nghị lúc này:** công sức lớn, lợi ích khi chấm đồ án nhỏ (thầy đọc README, sơ đồ và chạy demo, ít khi mở `schema.ts`), rủi ro làm hỏng bản demo ngay trước hạn.
 
@@ -111,13 +122,9 @@ Mọi thứ của B, thêm:
 | `apps/host-shell/src/{notice.ts,NoticeBanner.tsx}` | `apps/host-shell/src/notice/` | gom một tính năng | `App.tsx`, `account/bootstrap.ts` |
 | `apps/host-shell/src/useStudyTimer.ts` (+test) | `apps/host-shell/src/study/` | gom | `App.tsx` |
 
-### 5.2 Xóa (cần người dùng đồng ý từng dòng)
+### 5.2 Xóa
 
-| Đường dẫn | Bằng chứng không dùng | Ghi chú |
-|---|---|---|
-| `docs/thiet-ke/am-thanh/ung-vien/` (36 tệp, 130 KB) | không trùng tệp nào trong app; `git grep "ung-vien"` không ra gì ngoài chính nó | còn trong lịch sử git nếu cần lấy lại |
-
-Không đề xuất xóa gì khác trong repo ở phương án B.
+**Không xóa tệp nào** (quyết định 2). `docs/thiet-ke/am-thanh/ung-vien/` giữ nguyên chỗ; mục lục `docs/thiet-ke/README.md` ghi rõ đó là âm ứng viên chưa dùng.
 
 ### 5.3 Giữ nguyên, có lý do
 
@@ -130,9 +137,8 @@ Không đề xuất xóa gì khác trong repo ở phương án B.
 | Thư mục ảnh bằng chứng trong `docs/thiet-ke/` | Nhật ký dẫn làm bằng chứng kiểm; chỉ thêm mục lục |
 | `docs/thiet-ke/am-thanh/v2`, `v3` | Bản nguồn có kịch bản sinh, spec dẫn |
 | `docs/archive/` | Đúng vai trò lưu trữ |
-| `packages/contracts/src/db/schema.ts`, `apps/gateway/drizzle/*` | Nguồn sinh migration; migration đã phát hành bị hook chặn sửa |
-| `apps/*/src/listen.tsx` | Cố ý giữ riêng từng MFE (Nguyên tắc 7) |
-| `apps/host-shell/src/screens/` (39 tệp) | Phẳng nhưng một kiểu (mỗi tệp một route); chia lại tốn nhiều import mà ít lợi |
+| Đường dẫn `packages/contracts/src/db/schema.ts`, `apps/gateway/drizzle/*` | `drizzle.config.ts` và AGENTS trỏ đường này; ở C nội dung tách ra `schema/` nhưng tệp vẫn ở đó (re-export). Migration đã phát hành bị hook chặn sửa |
+| `apps/*/src/listen.tsx` | Bốn bản **khác hành vi** (âm báo `cutit-noi` ở mfe-conversation, nhãn `listenSlowTo`, nút `Button`+`Icon` ở mfe-learner, chữ `0.75×` hay 🐢); gộp là đổi giao diện, trái ràng buộc "không đổi hành vi". Cũng đã có `packages/exercises/src/audio/SlowButton.tsx` cho lộ trình |
 | Kiểu đặt test (app cạnh mã, gói trong `test/`) | Đã nhất quán theo loại |
 
 ### 5.4 Ngoài repo: bản checkout chính trên máy (không thuộc đợt nào của kế hoạch)
@@ -191,7 +197,8 @@ Các thư mục này **không có trên GitHub**, nằm ngoài worktree nên phi
     ├── KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md · QUY-TRINH-VIBE-CODING.md
     ├── bao-cao/              # TDD docx, đề bài pdf, sơ đồ kiến trúc, mô phỏng html
     ├── superpowers/          # specs/ và plans/ của từng tính năng
-    ├── thiet-ke/             # đề xuất thiết kế + ảnh/âm bằng chứng (có README mục lục)
+    ├── thiet-ke/             # đề xuất thiết kế, bản phác, âm thanh nguồn, nhân vật (có README mục lục)
+    ├── bang-chung/           # (C) ảnh chụp kiểm thử theo đợt + bảng đối chiếu đường cũ → mới
     ├── van-hanh/             # vận hành: backup, phát hành, TURN, FCM, sự cố
     ├── phap-ly/              # quyền riêng tư, đánh giá tác động
     ├── nhat-ky/              # nhật ký theo giai đoạn
@@ -200,12 +207,9 @@ Các thư mục này **không có trên GitHub**, nằm ngoài worktree nên phi
     └── archive/              # bản thảo cũ
 ```
 
-## 8. Câu hỏi cần người dùng trả lời
+## 8. Câu hỏi cho người dùng — đã trả lời (xem mục 0)
 
-1. Chọn phương án **A**, **B** (khuyến nghị) hay **C**?
-2. Đồng ý xóa `docs/thiet-ke/am-thanh/ung-vien/` không?
-3. Với bản checkout chính trên máy (mục 5.4): thêm `.gitignore` cho các thư mục công cụ, và xóa `apps/web-shell/`, `.playwright-mcp/`, `So_Tay_...docx` ở gốc không?
-4. Có muốn bỏ đợt tùy chọn gom `noEmojiIcons.test.ts` không?
+Còn mở một ý nhỏ: thêm các thư mục công cụ (mục 5.4) vào `.gitignore` hay không. Câu trả lời số 3 chỉ nói chưa xóa, nên kế hoạch **không** sửa `.gitignore` cho tới khi người dùng nói rõ.
 
 ## 9. Rủi ro và cách chặn
 
@@ -216,3 +220,32 @@ Các thư mục này **không có trên GitHub**, nằm ngoài worktree nên phi
 | Host-shell build Android hỏng | Đợt chạm host-shell: `pnpm build`, size-limit, rồi skill `thu-tren-emulator` (APK + AVD) |
 | Xung đột với PR đang mở | Mỗi đợt rebase lên `main` mới nhất ngay trước khi chuyển; đợt chuyển `docs/` làm khi không có PR khác đang sửa cùng tệp |
 | Tailwind không quét được lớp CSS sau khi chuyển tệp mfe-path | `@source '../../../mfe-path/src'` quét cả thư mục con; vẫn kiểm bằng ảnh chụp màn lộ trình |
+
+## 10. Thứ tự thực thi phương án C (rủi ro tăng dần, cắt được ở bất kỳ ranh giới nào)
+
+Mỗi đợt là một PR độc lập, gộp xong mới sang đợt sau. Dừng sau bất kỳ đợt nào thì `main` vẫn chạy được và tài liệu vẫn đúng (README được cập nhật theo từng đợt). Đợt rủi ro nhất nằm cuối.
+
+| Đợt | Nội dung | Vùng | Rủi ro | Rà / thử thêm |
+|---|---|---|---|---|
+| 1 | README gốc, `docs/README.md`, AGENTS mục 1, mục lục `docs/thiet-ke/README.md` | chữ | ~0 | — |
+| 2 | Dọn `docs/`: mã ra `tools/`, bộ báo cáo vào `docs/bao-cao/`, `tam/` → `nhan-vat/` | tài liệu + 1 kịch bản | thấp | — |
+| 3 | Ảnh bằng chứng → `docs/bang-chung/` + bảng đối chiếu | tài liệu | thấp | — |
+| 4 | Gom test trùng (`noEmojiIcons.test.ts` ×3) | test | thấp | — |
+| 5 | Chia `apps/mfe-path/src/` | 1 MFE | thấp | chụp màn lộ trình |
+| 6 | Gom tệp lẻ gốc `host-shell/src/` + chia `screens/` theo tab | host-shell | thấp–vừa | e2e + **AVD** |
+| 7 | Tách `schema.ts` theo miền (re-export) | **DB** | vừa, có bằng chứng tự động | **`kien-truc`**; `db:generate` không sinh migration |
+| 8 | Tách `chat/groups.ts` | Gateway, DB | vừa | **`kien-truc`** |
+| 9 | Rút khai báo cấp cao nhất khỏi `state/src/sync.ts` | **đồng bộ, khởi động** | vừa–cao | **`kien-truc`** + **AVD** |
+| 10 | Rút khai báo cấp cao nhất khỏi `api-client/src/session.ts` | **đăng nhập, khởi động** | cao nhất | **`kien-truc`** + **AVD** |
+
+Nếu sát hạn nộp: dừng sau đợt 6 (toàn bộ phần dễ đọc mà người chấm nhìn thấy), hoặc sau đợt 7 (có bằng chứng tự động). Đợt 9–10 có thể bỏ hẳn mà không ảnh hưởng phần còn lại: không đợt nào trước phụ thuộc vào chúng.
+
+## 11. Đã loại khỏi C sau khi đọc kỹ mã (và lý do)
+
+| Ý ban đầu | Lý do loại |
+|---|---|
+| Gộp 4 bản `listen.tsx` | Bốn bản khác hành vi (mục 5.3); gộp là đổi giao diện |
+| Chia thân `startSync` (560 dòng) và `createAuthSession` (430 dòng) | Là closure giữ trạng thái chung (`current`, hàng đợi, khóa làm mới token); tách ra phải truyền trạng thái qua tham số, tức là viết lại logic, không còn là chuyển chỗ. Lỗi chỉ lộ trên máy thật (đồng bộ, đăng nhập) |
+| Tách `RealtimeHub.ts` | Một lớp duy nhất (dòng 77–500); tách phương thức phải đổi cấu trúc lớp. Chỉ có ~70 dòng kiểu ở đầu tệp, lợi quá nhỏ |
+| Tách lại 4 thư mục sở hữu (PR #34) | Đổi đường dẫn của mọi app/gói, đụng cấu hình workspace, CI, Capacitor, `@source` Tailwind, tài liệu; PR cũ đã đóng không gộp. Cần người dùng yêu cầu riêng nếu vẫn muốn |
+| Sửa đường dẫn trong dòng nhật ký cũ | `merge=union` có thể nhân đôi tệp; thay bằng bảng đối chiếu ở `docs/bang-chung/README.md` |
