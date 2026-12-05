@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { HonorificMatrixScreen } from '@vietlearning/mfe-knowledge';
 import { EventBus } from '@vietlearning/shared';
-import { useAppTheme } from '../theme/ThemeContext';
+import { useAppTheme } from '../../theme/ThemeContext';
 
 /**
  * Bọc màn hình M3:

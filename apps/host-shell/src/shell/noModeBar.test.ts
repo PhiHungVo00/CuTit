@@ -9,7 +9,7 @@ describe('gỡ CuTitModeBar', () => {
     expect(existsSync(new URL('./CuTitModeBar.tsx', import.meta.url))).toBe(false);
   });
   it.each(['ChatRoute', 'CallRoute', 'RoleplayRoute', 'CameraRoute'])('%s không dùng thanh chế độ', (name) => {
-    const src = read(`../screens/${name}.tsx`);
+    const src = read(`../screens/cu-tit/${name}.tsx`);
     expect(src).not.toContain('CuTitModeBar');
     expect(src).not.toContain('mode-tabs');
   });
@@ -19,7 +19,7 @@ describe('gỡ CuTitModeBar', () => {
     expect(css).not.toContain('.mode-bar');
   });
   it('màn cũ /nhap-vai và /camera (link cũ) vẫn có nút quay lại, tránh ngõ cụt', () => {
-    expect(read('../screens/RoleplayRoute.tsx')).toContain('BackBar');
-    expect(read('../screens/CameraRoute.tsx')).toContain('BackBar');
+    expect(read('../screens/cu-tit/RoleplayRoute.tsx')).toContain('BackBar');
+    expect(read('../screens/cu-tit/CameraRoute.tsx')).toContain('BackBar');
   });
 });

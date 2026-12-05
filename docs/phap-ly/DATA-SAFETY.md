@@ -42,7 +42,7 @@
 Không khai “Advertising or marketing”, “Personalization” cho bên thứ ba, “Fraud prevention” (giới hạn tần suất là bảo vệ dịch vụ, nếu muốn chặt chẽ có thể thêm “Fraud prevention, security, and compliance” cho User IDs).
 
 ## 3. Mâu thuẫn cần tránh
-- Nội dung khai phải **khớp** chính sách quyền riêng tư (`apps/host-shell/src/privacyI18n.ts`) và link chính sách trên Play: `[CẦN ĐIỀN: URL công khai của chính sách]`.
+- Nội dung khai phải **khớp** chính sách quyền riêng tư (`apps/host-shell/src/screens/ho-so/privacyI18n.ts`) và link chính sách trên Play: `[CẦN ĐIỀN: URL công khai của chính sách]`.
 - Nếu sau này thêm Firebase/Crashlytics/Analytics, **phải** khai lại (SDK đó thu thập Device IDs, Crash logs…).
 - Nếu bật TTS bằng Gemini (`TTS_PROVIDER=gemini`), văn bản bài học (không phải dữ liệu người dùng) được gửi đi — không phải khai.
 - Nếu đổi nhà cung cấp AI (Nguyên tắc 4) thì cập nhật cả chính sách, hồ sơ `DANH-GIA-TAC-DONG.md` mục B (bên nhận mới) và mục này.
