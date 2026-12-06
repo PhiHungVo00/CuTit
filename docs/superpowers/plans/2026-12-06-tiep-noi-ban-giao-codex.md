@@ -17,8 +17,8 @@ Cập nhật ngày 06/12 từ tài liệu và cấu hình tại mốc nêu trên
 | Việc trong bàn giao | Đợt / đầu mối dự kiến | Trạng thái hiện có | Bằng chứng còn cần để đóng |
 |---|---|---|---|
 | Mục 5–6 · Bạn bè Task 19 **(mốc chấm)** | 2 · Sol tích hợp, Astra rà | Đã thử một phần trên điện thoại; còn thiếu bộ nghiệm thu tích hợp | Báo cáo Task 19, ba E2E chat/gọi/nhóm, kết quả thiết bị và lượt rà trên bản ứng viên. |
-| Mục 5.2 · Landing **(mốc chấm)** | 0A · Sol | 06/12 · Đang thực hiện 0A (DOT0-MO); trước đợt có 29 ca khai báo | Kết quả CI kèm luồng mở app và kiểm tệp APK tải về. |
-| Mục 5.2 · Quản trị **(mốc chấm)** | 0B · Sol | 06/12 · Đang thực hiện 0B (DOT0-MO); trước đợt có hai ca E2E | Kết quả CI kèm quyền theo vai trò và xử lý báo cáo chat. |
+| Mục 5.2 · Landing **(mốc chấm)** | 0A · Sol | 06/12 · 32/32 E2E đạt cục bộ (DOT0-LANDING). Đã bấm qua bốn màn app và đối chiếu tệp tải thử. | Kết quả GitHub Actions trên bản ứng viên và kiểm APK ký khi phát hành. |
+| Mục 5.2 · Quản trị **(mốc chấm)** | 0B · Sol | 06/12 · 4/4 E2E đạt cục bộ với Gateway/PGlite (DOT0-ADMIN). Đã thêm job CI. | Kết quả GitHub Actions trên bản ứng viên. |
 | Mục 5 · Một bài Nhập môn có hình **(mốc chấm)** | 3 · Sol | Có spec và kế hoạch; chờ bản chạy được | Vào bài nguyên âm, thấy đúng tranh, nghe mẫu, trả lời, kết thúc bài và kiểm tiến độ sau khi mở lại. |
 | Mục 5.2 · Một hành trình học sáng **(mốc chấm)** | 4 · Astra phác, người dùng duyệt, Sol tích hợp | Có mẫu thiết kế; chờ duyệt và kiểm trên app | Từ bản đồ vào chặng, hoàn thành bài, xem kết quả, trở về lộ trình thấy tiến độ mới; toàn luồng dùng giao diện sáng đã duyệt. |
 | Mục 4 và 6 · Khách lần đầu trên AVD, hướng dẫn emulator, Quick Start | 0C · Sol | 06/12 · Đang thực hiện 0C (DOT0-MO); đã có bằng chứng cũ trên điện thoại thật | Nhật ký tạo khách từ cài mới trên AVD, bước đăng ký đã chỉnh và lệnh Quick Start chạy trên môi trường sạch. |
