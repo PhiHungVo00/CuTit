@@ -1,4 +1,4 @@
-import { PitchReferenceFlyweight, type Course } from '@vietlearning/content';
+import { isIntroUnit, PitchReferenceFlyweight, type Course } from '@vietlearning/content';
 import type { BadgeFacts } from '@vietlearning/state/progress';
 import { defaultVisible, type LessonFilter } from '../path/visibility';
 
@@ -7,7 +7,7 @@ import { defaultVisible, type LessonFilter } from '../path/visibility';
 export function badgeFacts(course: Course, visible: LessonFilter = defaultVisible): BadgeFacts {
   return {
     tones: PitchReferenceFlyweight.all().map((t) => t.id),
-    units: course.units.map((u) => ({
+    units: course.units.filter((unit) => !isIntroUnit(unit)).map((u) => ({
       id: u.id,
       lessonIds: u.lessons.filter(visible).map((l) => l.id),
       roleplayIds: u.lessons.filter((l) => l.roleplay).map((l) => l.id)

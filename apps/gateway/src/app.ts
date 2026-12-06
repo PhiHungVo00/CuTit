@@ -12,6 +12,7 @@ import { TTSCacheProxy, fileSynthesizer } from './cache/TTSCacheProxy.js';
 import { createTtsProvider, type TtsProvider } from './providers/tts.js';
 import { FileAudioStore } from './services/tts/audioStore.js';
 import { audioRoutes } from './routes/audio.js';
+import { mediaRoutes } from './routes/media.js';
 import type { LlmProvider } from './providers/llm.js';
 import { createAiProviders } from './providers/registry.js';
 import { createSttProvider, type SttProvider } from './providers/stt.js';
@@ -375,6 +376,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   // Âm thanh dựng sẵn: công khai, ngoài /v1 (xem routes/audio.ts)
   await app.register(audioRoutes, { store: audioStore });
+  await app.register(mediaRoutes, { dir: config.MEDIA_DIR });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
 
