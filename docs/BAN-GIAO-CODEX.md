@@ -17,7 +17,7 @@ Cần Node 20 trở lên (máy dev dùng 24) và pnpm qua Corepack (phiên bản
 
 ```bash
 corepack pnpm install
-corepack pnpm dev                    # chạy toàn bộ ở chế độ phát triển
+corepack pnpm --parallel --filter @vietlearning/host-shell --filter @vietlearning/gateway dev
 corepack pnpm build                  # build + kiểm kiểu
 git checkout -- AGENTS.md            # nếu turbo tự sửa AGENTS.md thì bỏ thay đổi đó
 corepack pnpm test
@@ -39,6 +39,8 @@ Trên PowerShell đặt biến trước: `$env:VITE_GATEWAY_URL='http://localhos
 - **CSDL:** không có `DATABASE_URL` thì dùng PGlite.
 - **Android:** `corepack pnpm --filter @vietlearning/host-shell android:apk:win` (cần JDK 21 và Android SDK). Cách thử trên máy ảo: `.claude/skills/thu-tren-emulator/SKILL.md`.
 - **Quy trình trước khi gộp:** `.claude/skills/kiem-truoc-khi-gop/SKILL.md`. Các tệp trong `.claude/skills/` viết cho Claude nhưng đọc được như hướng dẫn thường.
+
+Lệnh phát triển ở trên chỉ chạy app học và Gateway. Với checkout mới, xem [Quick Start](../README.md#-3-hướng-dẫn-bắt-đầu-nhanh-quick-start) để build các gói phụ thuộc trước.
 
 Số ca tham chiếu ở lần đo 05/12: Gateway 746 (745 đạt, 1 bỏ qua); host-shell 261 (Vitest) + 13 (node); `mfe-social` 166; e2e 238 đạt, 13 bỏ qua.
 
@@ -84,6 +86,33 @@ Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường d
 Ô `- [ ]` trong các kế hoạch cũ không được đánh dấu đều; xem nhật ký và `git log` để biết việc nào đã làm.
 
 Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5 → 2 → 4 → 1.
+
+### 5.1. Giao việc cho Codex (người dùng chốt 06/12)
+
+| Model | Vai trò | Bàn giao đầu ra |
+|---|---|---|
+| Astra 6.2 | Brainstorming, lập kế hoạch, quyết định kiến trúc và các tác vụ khó | Làm rõ vấn đề, phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định sản phẩm hoặc thay đổi kiến trúc quan trọng cho người dùng duyệt. |
+| Sol 6.2 | Thực thi phần việc đã rõ | Sửa trong phạm vi được giao, chạy kiểm thử và ghi kết quả. Nếu phát hiện giả định thiết kế sai hoặc lỗi khó chưa rõ nguyên nhân, chuyển bằng chứng về Astra. |
+| Luna 6 | Router và việc nhỏ | Phân loại yêu cầu, tìm tài liệu, chuyển task, tổng hợp trạng thái. Việc cần quyết định chuyển Astra, việc đã rõ chuyển Sol. |
+
+Áp dụng bảng này khi giao việc trong Codex. Phiên điều phối giữ mục tiêu chung, nhận kết quả và đối chiếu tiêu chí nghiệm thu. Chỉ chia các phần độc lập khi đáng chi phí phối hợp.
+
+### 5.2. Phạm vi bổ sung ngày 06/12
+
+**Mốc bản đem chấm (06/12, chọn đầy đủ cả ba phương án):** nghiệm thu Bạn bè theo Task 19, landing đạt E2E, quản trị đạt E2E, hoàn thành một hành trình học giao diện sáng và chạy trọn một bài Nhập môn có hình. Cả năm kết quả cần bằng chứng trên cùng phiên bản.
+
+Xem [bảng tiến độ theo từng việc](superpowers/plans/2026-12-06-tiep-noi-ban-giao-codex.md#bảng-tiến-độ-và-đối-chiếu-bàn-giao) để biết việc nào đã có bằng chứng, ai phụ trách và cần gì để đóng. Xem [mục 0 nhật ký dự án](NHAT_KY_CHUYEN_DOI_MOBILE.md#0-nhật-ký-theo-việc-mới-nhất-ở-trên) để tra lịch sử chỉnh sửa theo ngày.
+
+Các dòng dưới đây ghi yêu cầu và căn cứ ban đầu. Xem [kế hoạch thực hiện theo đợt](superpowers/plans/2026-12-06-tiep-noi-ban-giao-codex.md) để giao việc cho Sol, tra phụ thuộc và các mốc cần người dùng chốt. Người dùng đã duyệt toàn bộ kế hoạch ngày 06/12 và chọn chính bài Nhập môn có hình cho hành trình học sáng. Đợt 0 đã bắt đầu.
+
+| Nhánh việc | Căn cứ và bước tiếp theo | Kết quả cần xem trước khi chuyển bước |
+|---|---|---|
+| Thiết kế sáng | Dùng bản sáng trong `CuTit-Sang-Toi-Dong-Bo.html` để đối chiếu [đề bài giao diện](thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md). CSV liệt kê 12 màn tương tác mẫu và 19 khung minh họa của app. FIG là bộ khung phiên bản trước. Bốn tệp do người dùng cung cấp ở thư mục `Downloads/CuTit-Bo-Thiet-Ke` trên máy bàn giao. | Lập danh sách màn dùng được, màn còn thiếu trạng thái và màn cần phác lại. Người dùng duyệt phác thảo trước khi viết spec. App học chỉ dùng giao diện sáng ở giai đoạn này. Thiết kế tối để cuối cùng. |
+| Bạn bè trong phần game hóa | Khi bàn dự án 2, đối chiếu luồng học với [Task 19 của Bạn bè](superpowers/plans/2026-11-25-ban-be.md) và các lỗi ở mục 6. Ví dụ để thảo luận là mời một người bạn luyện cùng sau khi học xong. | Chốt điểm vào, người nhận thấy gì, và hành trình học tiếp tục thế nào nếu bạn không tham gia. Kiểm tra phụ thuộc vào kết bạn, quyền riêng tư và nhắn tin trước khi đưa vào spec. |
+| E2E landing | [Suite landing](../apps/landing/e2e/landing.spec.ts) khai báo 29 ca, đã có lệnh chạy trong [CI](../.github/workflows/ci.yml). Đề xuất đi hết hành trình từ nút mở app tới màn đích, rồi từ nút tải APK tới kiểm nội dung bằng SHA-256 với bản thử biết trước. | Có bằng chứng trình duyệt mở đúng màn và tệp tải xuống khớp mã công bố. |
+| E2E quản trị | [Suite admin](../apps/admin/e2e/admin.spec.ts) có hai ca dùng Gateway và PGlite. CI chưa gọi suite này. Đề xuất chạy lại suite hiện có, đưa vào CI rồi bổ sung luồng xử lý báo cáo chat cho từng vai trò. | CI chạy suite trên thay đổi liên quan. Kiểm được kết quả thao tác của người có quyền và trường hợp tài khoản bị giới hạn. |
+
+Hiện trạng E2E trên được xác định bằng đọc mã và cấu hình. Lượt lập kế hoạch chưa chạy lại test. Các phụ thuộc của Nhập môn, quản trị soạn bài và triển khai vẫn được theo dõi trong bảng mục 5; các lỗi thiết bị và phần chưa kiểm có bằng chứng ở mục 6.
 
 ## 6. Việc còn tồn và điều chưa kiểm
 

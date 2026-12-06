@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { APP_ORIGIN, PORT_CO_APK, PORT_KHONG_APK } from '../playwright.config';
@@ -36,13 +38,20 @@ test.describe('ngôn ngữ và tiêu đề', () => {
 });
 
 test.describe('ba nút và link', () => {
-  test('nút chính trỏ gốc app; Đăng nhập, Quyền riêng tư, Xóa tài khoản đúng địa chỉ', async ({ page }) => {
-    await page.goto(`${KHONG_APK}/`);
-    await expect(page.locator('[data-cta=web]').first()).toHaveAttribute('href', `${APP_ORIGIN}/`);
-    await expect(page.locator('[data-nav=login]')).toHaveAttribute('href', `${APP_ORIGIN}/ho-so`);
-    await expect(page.locator('footer a[href$="/quyen-rieng-tu"]')).toHaveAttribute('href', `${APP_ORIGIN}/quyen-rieng-tu`);
-    await expect(page.locator('footer a[href$="/xoa-tai-khoan"]')).toHaveAttribute('href', `${APP_ORIGIN}/xoa-tai-khoan`);
-  });
+  const lienKetApp = [
+    { ten: 'Học trên web', selector: '[data-cta=web]', path: '/', heading: 'Lộ trình A1' },
+    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ' },
+    { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
+    { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
+  ];
+  for (const { ten, selector, path, heading } of lienKetApp) {
+    test(`${ten} mở đúng màn trên Host Shell`, async ({ page }) => {
+      await page.goto(`${KHONG_APK}/`);
+      await page.locator(selector).first().click();
+      await expect(page).toHaveURL(`${APP_ORIGIN}${path}`);
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    });
+  }
 
   test('không có apk-release.json => nút APK "Sắp có", aria-disabled', async ({ page }) => {
     await page.goto(`${KHONG_APK}/`);
@@ -54,13 +63,21 @@ test.describe('ba nút và link', () => {
 
   test('có apk-release.json => nút trỏ /tai-apk, trang hiện phiên bản, MB, SHA-256', async ({ page }) => {
     await page.goto(`${CO_APK}/`);
-    await expect(page.locator('[data-cta=apk]').first()).toHaveAttribute('href', '/tai-apk');
-    await page.goto(`${CO_APK}/tai-apk`);
+    await page.locator('[data-cta=apk]').first().click();
+    await expect(page).toHaveURL(`${CO_APK}/tai-apk`);
     const body = page.locator('main');
     await expect(body).toContainText('1.2.3');
     await expect(body).toContainText('12.0 MB');
-    await expect(body).toContainText('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
-    await expect(page.locator('[data-apk=download]')).toHaveAttribute('href', '/BeCuTit-1.2.3.apk');
+    const sha256 = body.locator('dd.sha code');
+    await expect(sha256).toHaveText(/^[a-f0-9]{64}$/);
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10_000 }),
+      page.locator('[data-apk=download]').click()
+    ]);
+    expect(download.suggestedFilename()).toBe('BeCuTit-1.2.3.apk');
+    const bytes = await readFile(await download.path());
+    expect(bytes.length).toBe(12 * 1024 * 1024);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(await sha256.textContent());
   });
 
   test('trang /tai-apk khi chưa có APK nói "Sắp có", không có link tải', async ({ page }) => {
