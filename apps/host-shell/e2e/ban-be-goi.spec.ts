@@ -3,11 +3,14 @@ import { connectLearners, socialLearner } from './ban-be-helpers';
 
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } });
 
+type IceEvents = { emitted: number; applied: number; errors: { name: string; remoteKind?: RTCSdpType }[] };
+
 async function observeMedia(page: Page) {
   await page.addInitScript(() => {
     const connections: RTCPeerConnection[] = [];
     const localDescriptionErrors: string[] = [];
-    Object.assign(window, { cutitTestPeers: connections, cutitTestLocalErrors: localDescriptionErrors });
+    const iceEvents = new WeakMap<RTCPeerConnection, IceEvents>();
+    Object.assign(window, { cutitTestPeers: connections, cutitTestLocalErrors: localDescriptionErrors, cutitTestIceEvents: iceEvents });
     const setLocal = RTCPeerConnection.prototype.setLocalDescription;
     RTCPeerConnection.prototype.setLocalDescription = async function (description?: RTCLocalSessionDescriptionInit) {
       try {
@@ -17,9 +20,26 @@ async function observeMedia(page: Page) {
         throw error;
       }
     };
+    const addCandidate = RTCPeerConnection.prototype.addIceCandidate;
+    RTCPeerConnection.prototype.addIceCandidate = async function (candidate?: RTCIceCandidateInit | null) {
+      const events = iceEvents.get(this);
+      const remoteKind = this.remoteDescription?.type;
+      try {
+        await addCandidate.call(this, candidate);
+        if (events && candidate?.candidate) events.applied++;
+      } catch (error) {
+        events?.errors.push({ name: error instanceof Error ? error.name : 'UnknownError', remoteKind });
+        throw error;
+      }
+    };
     window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
       construct(target, args) {
         const connection = Reflect.construct(target, args) as RTCPeerConnection;
+        const events: IceEvents = { emitted: 0, applied: 0, errors: [] };
+        iceEvents.set(connection, events);
+        connection.addEventListener('icecandidate', ({ candidate }) => {
+          if (candidate?.candidate) events.emitted++;
+        });
         connections.push(connection);
         return connection;
       }
@@ -29,25 +49,37 @@ async function observeMedia(page: Page) {
 
 async function readCallMedia(page: Page) {
   return page.evaluate(async () => {
-    const { cutitTestPeers, cutitTestLocalErrors } = window as Window & {
+    const { cutitTestPeers, cutitTestLocalErrors, cutitTestIceEvents } = window as Window & {
       cutitTestPeers: RTCPeerConnection[];
       cutitTestLocalErrors: string[];
+      cutitTestIceEvents: WeakMap<RTCPeerConnection, IceEvents>;
     };
     const connections = await Promise.all(cutitTestPeers.map(async (peer) => {
-      const stats = await peer.getStats();
+      const stats = [...(await peer.getStats()).values()];
       return {
         connection: peer.connectionState,
         ice: peer.iceConnectionState,
+        gathering: peer.iceGatheringState,
         signal: peer.signalingState,
         local: peer.localDescription?.type,
         remote: peer.remoteDescription?.type,
+        localCandidates: stats.filter((row) => row.type === 'local-candidate').length,
+        remoteCandidates: stats.filter((row) => row.type === 'remote-candidate').length,
+        candidatePairs: stats.filter((row) => row.type === 'candidate-pair').map(({ state }) => state),
+        iceEvents: cutitTestIceEvents.get(peer),
         sendingAudio: peer.getSenders().some(({ track }) => track?.kind === 'audio'),
-        audioBytes: [...stats.values()].filter((row) => row.type === 'inbound-rtp' && row.kind === 'audio')
+        audioBytes: stats.filter((row) => row.type === 'inbound-rtp' && row.kind === 'audio')
           .reduce((sum, row) => sum + (row.bytesReceived ?? 0), 0)
       };
     }));
     return { connections, localDescriptionErrors: cutitTestLocalErrors };
   });
+}
+
+function waitForIncomingCallSetup(page: Page) {
+  // Màn gọi đến kiểm điều kiện khi được gắn, sau lần kiểm của chính route Tin nhắn.
+  return expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(({ name }) => name.endsWith('/v1/chat/settings')).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
 }
 
 test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được sau khi kết thúc', async ({ browser, baseURL }, info) => {
@@ -71,9 +103,7 @@ test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được
     const conversation = lan.page.url();
     await mai.page.goto(conversation);
 
-    // App gắn màn gọi đến sau 6 giây. Chờ lần kiểm điều kiện của chính màn đó trước khi gọi.
-    await expect.poll(() => mai.page.evaluate(() => performance.getEntriesByType('resource')
-      .filter(({ name }) => name.endsWith('/v1/chat/settings')).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+    await waitForIncomingCallSetup(mai.page);
 
     async function startVoice() {
       await lan.page.getByRole('button', { name: 'Gọi thoại', exact: true }).click();
@@ -104,6 +134,67 @@ test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được
     await next.getByRole('button', { name: 'Từ chối' }).click();
     await expect(lan.page.getByText('Cuộc gọi bị từ chối.', { exact: true })).toBeVisible();
   } finally {
-    await Promise.all(contexts.map((context) => context.close()));
+    for (const context of contexts) await context.close();
+  }
+});
+
+test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người còn lại', async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== 'pixel-7', 'luồng gọi chạy ở Pixel 7');
+  test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'cần bản Host Shell build với VITE_CHAT_ENABLED=true');
+  test.setTimeout(90_000);
+  const contexts: Array<Awaited<ReturnType<typeof socialLearner>>['context']> = [];
+  const learner = async (name: string) => {
+    const result = await socialLearner(browser, baseURL, name);
+    contexts.push(result.context);
+    await observeMedia(result.page);
+    return result;
+  };
+  try {
+    const lan = await learner('Lan');
+    const mai = await learner('Mai');
+    const nam = await learner('Nam');
+    await connectLearners(lan, mai);
+    await connectLearners(lan, nam);
+
+    await lan.page.goto('/tin-nhan/moi');
+    await lan.page.getByLabel('Tên nhóm').fill('Nhóm luyện nói');
+    await lan.page.getByRole('checkbox', { name: 'Mai' }).check();
+    await lan.page.getByRole('checkbox', { name: 'Nam' }).check();
+    await lan.page.getByRole('button', { name: 'Tạo nhóm' }).click();
+    await expect(lan.page).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i);
+    const groupURL = lan.page.url();
+    const callees = [mai.page, nam.page];
+    await Promise.all(callees.map(async (page) => {
+      await page.goto(groupURL);
+      await expect(page.getByRole('heading', { name: 'Nhóm luyện nói' })).toBeVisible();
+      await waitForIncomingCallSetup(page);
+    }));
+
+    await lan.page.getByRole('button', { name: 'Gọi thoại', exact: true }).click();
+    await lan.page.getByRole('button', { name: 'Bắt đầu gọi', exact: true }).click();
+    await Promise.all(callees.map(async (page) => {
+      const invitation = page.getByRole('alertdialog', { name: 'Cuộc gọi đến' });
+      await expect(invitation).toContainText('Lan đang gọi thoại cho bạn');
+      await invitation.getByRole('button', { name: 'Trả lời' }).click();
+      await page.getByRole('button', { name: 'Vào cuộc gọi' }).click();
+    }));
+
+    let media: Awaited<ReturnType<typeof readCallMedia>>[] = [];
+    try {
+      await expect.poll(async () => {
+        media = await Promise.all([lan.page, ...callees].map(readCallMedia));
+        return media.map(({ connections }) => connections.filter(({ connection, audioBytes }) => connection === 'connected' && audioBytes > 0).length);
+      }, { timeout: 25_000 }).toEqual([2, 2, 2]);
+    } finally {
+      await info.attach('trang-thai-webrtc', { body: JSON.stringify(media), contentType: 'application/json' });
+    }
+
+    const namInCall = lan.page.getByRole('listitem', { name: 'Nam', exact: true });
+    await expect(namInCall).toBeVisible();
+    await nam.page.getByRole('button', { name: 'Kết thúc cuộc gọi', exact: true }).click();
+    await expect(namInCall).toHaveCount(0);
+    await expect(lan.page.getByRole('listitem', { name: 'Mai', exact: true })).toBeVisible();
+  } finally {
+    for (const context of contexts) await context.close();
   }
 });
