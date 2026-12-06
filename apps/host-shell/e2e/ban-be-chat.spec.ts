@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 import { connectLearners, sendChatText, socialLearner } from './ban-be-helpers';
 
 test('người học chưa đủ 18 tuổi vẫn vào lộ trình sau khi khai tuổi ở Tin nhắn', async ({ browser, baseURL }, info) => {
@@ -52,6 +53,20 @@ test('hai bạn trưởng thành mở chat từ màn Bạn bè và nhận tin ng
       await expect(mai.page.getByText(/^Câu ôn tập số [123]$/)).toHaveText(queued);
       await mai.page.reload();
       await expect(mai.page.getByText(/^Câu ôn tập số [123]$/)).toHaveText(queued);
+
+      const upload = fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url));
+      await lan.page.getByLabel('Chọn ảnh', { exact: true }).setInputFiles(upload);
+      const picture = mai.page.getByRole('img', { name: 'Ảnh đã gửi' });
+      await expect(picture).toBeVisible();
+      await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+
+      const textToRecall = queued[2];
+      const outgoing = lan.page.getByRole('listitem').filter({ hasText: textToRecall });
+      await outgoing.getByRole('button', { name: 'Thu hồi', exact: true }).click();
+      await expect(mai.page.getByText(textToRecall, { exact: true })).toHaveCount(0);
+      await expect(mai.page.getByText('Tin đã thu hồi', { exact: true })).toBeVisible();
+      await lan.page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
+      await expect(mai.page.getByText(textToRecall, { exact: true })).toBeVisible();
     } finally {
       await mai.context.close();
     }

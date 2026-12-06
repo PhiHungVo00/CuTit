@@ -74,9 +74,10 @@ export default defineConfig({
         CORS_ORIGIN: `http://localhost:${PORT}`,
         GEMINI_API_KEY: '',
         BECUTIT_ENV_FILE: 'e2e-khong-co-tep.env',
+        BLOB_DIR: join(tmpdir(), `becutit-e2e-blobs-${GATEWAY_PORT}`),
         // Thư mục âm thanh dựng sẵn RIÊNG, trống: không dùng apps/gateway/.data/tts của máy dev (có gói thì app phát
         // tệp dựng sẵn thay vì TTS của máy => test đếm lời đọc phụ thuộc máy)
-        TTS_AUDIO_DIR: join(tmpdir(), `becutit-e2e-audio-${GATEWAY_PORT}`),
+        TTS_AUDIO_DIR: process.env.E2E_INTRO_AUDIO_DIR || join(tmpdir(), `becutit-e2e-audio-${GATEWAY_PORT}`),
         // Dự án 8: tệp phiên bản riêng + TTL 0 để e2e/update.spec.ts ghi tệp là Gateway thấy ngay (đường 426 thật)
         APP_VERSIONS_FILE: VERSIONS_FILE,
         APP_VERSIONS_TTL_MS: '0',
