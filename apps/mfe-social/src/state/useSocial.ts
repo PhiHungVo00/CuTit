@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SendMessageRequest } from '@vietlearning/contracts/api';
 import type { AttachmentMeta, Conversation, ConnState, Message, SocialClient } from '../client/types';
 import { errCode, isOffline, isUnavailable } from '../client/errors';
@@ -199,10 +199,14 @@ export function useConversation(client: SocialClient, cid: string) {
     };
   }, [client, cid, reload, resync]);
 
-  const outbox = useRef<Promise<void>>(Promise.resolve());
-  const flushOne = useCallback(
-    (p: Pending) => {
-      outbox.current = outbox.current.then(async () => {
+  const outbox = useMemo(() => ({ queue: [] as Pending[], active: true, sending: false, reconnects: 0 }), [client, cid, reload]);
+  const flush = useCallback(async () => {
+    if (!outbox.active || outbox.sending) return;
+    outbox.sending = true;
+    try {
+      while (outbox.active && navigator.onLine && outbox.queue.length) {
+        const p = outbox.queue[0];
+        const reconnects = outbox.reconnects;
         setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, status: 'sending', error: undefined } : x)));
         try {
           let req: SendMessageRequest;
@@ -212,11 +216,13 @@ export function useConversation(client: SocialClient, cid: string) {
               // tải lên MỘT lần: lần gửi lại sau đó dùng đúng attachmentId này
               const up = await client.rest.uploadAttachment(cid, p.blob!, p.meta);
               p.attachmentId = up.attachmentId;
+              if (!outbox.active) return;
               setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, attachmentId: up.attachmentId } : x)));
             }
             req = { clientMsgId: p.clientMsgId, kind: p.kind, attachmentId: p.attachmentId };
           }
           const r = await client.rest.sendMessage(cid, req);
+          if (!outbox.active) return;
           const mine: Message =
             p.kind === 'text'
               ? { id: r.id, cid, seq: r.seq, kind: 'text', body: p.body, createdAt: r.createdAt, mine: true }
@@ -229,39 +235,69 @@ export function useConversation(client: SocialClient, cid: string) {
           }
           setPending((l) => l.filter((x) => x.localId !== p.localId));
         } catch (e) {
+          if (!outbox.active || !navigator.onLine) return;
+          // Mạng có thể đã trở lại trước khi request cũ báo lỗi. Thử lại cùng mã tin.
+          if (isOffline(e) && reconnects !== outbox.reconnects) continue;
           setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, status: 'failed', error: sendErrKey(e) } : x)));
         }
-      });
+        outbox.queue.shift();
+      }
+    } finally {
+      outbox.sending = false;
+    }
+  }, [client, cid, outbox, resync]);
+
+  useEffect(() => {
+    outbox.active = true;
+    const resume = () => {
+      outbox.reconnects++;
+      void flush();
+    };
+    window.addEventListener('online', resume);
+    return () => {
+      outbox.active = false;
+      window.removeEventListener('online', resume);
+    };
+  }, [outbox, flush]);
+
+  const enqueue = useCallback(
+    (p: Pending) => {
+      if (outbox.queue.some((entry) => entry.localId === p.localId)) return;
+      outbox.queue.push(p);
+      void flush();
     },
-    [client, cid, resync]
+    [outbox, flush]
   );
 
   const send = useCallback(
     (body: string) => {
       const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind: 'text', body, status: 'sending' };
       setPending((l) => [...l, p]);
-      flushOne(p);
+      enqueue(p);
     },
-    [flushOne]
+    [enqueue]
   );
   const sendMedia = useCallback(
     (kind: MediaKind, blob: Blob, meta: AttachmentMeta) => {
       const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind, body: '', blob, meta, status: 'sending' };
       setPending((l) => [...l, p]);
-      flushOne(p);
+      enqueue(p);
     },
-    [flushOne]
+    [enqueue]
   );
   const pend = useRef<Pending[]>([]);
   pend.current = pending;
   const resend = useCallback(
     (localId: string) => {
       const p = pend.current.find((x) => x.localId === localId);
-      if (p && p.status === 'failed') flushOne(p);
+      if (p && p.status === 'failed') enqueue(p);
     },
-    [flushOne]
+    [enqueue]
   );
-  const discard = useCallback((localId: string) => setPending((l) => l.filter((x) => x.localId !== localId)), []);
+  const discard = useCallback((localId: string) => {
+    if (outbox.queue.some((p) => p.localId === localId)) return;
+    setPending((l) => l.filter((x) => x.localId !== localId));
+  }, [outbox]);
 
   const recall = useCallback(
     async (id: string) => {
