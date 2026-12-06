@@ -31,6 +31,7 @@ export interface EngineDeps {
   resumeSync?(): void;
   loadUpdater(): Promise<ChannelUpdater>;
   getPath(): string;
+  onRequirementCleared?(): void;
 }
 
 export interface UpdateView {
@@ -163,7 +164,11 @@ export function createEngine(deps: EngineDeps): Engine {
         return;
       }
       writeState({ lastCheckAt: deps.now(), lastResponse: r });
-      if (r.status !== 'update_required') forcedBy426 = null; // Gateway đã hạ yêu cầu
+      if (r.status !== 'update_required' && forcedBy426 !== null) {
+        // Gateway đã hạ yêu cầu.
+        forcedBy426 = null;
+        deps.onRequirementCleared?.();
+      }
       arm(r.checkAfterSec);
     } catch (e) {
       networkFailed = e instanceof TypeError || (e as { name?: string })?.name === 'TimeoutError' || (e as { name?: string })?.name === 'AbortError';
