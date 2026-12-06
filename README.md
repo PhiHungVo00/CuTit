@@ -72,9 +72,14 @@ Tổ chức theo **Turborepo + PNPM Workspaces**: 12 ứng dụng trong `apps/` 
 # 1. Cài đặt các gói phụ thuộc
 corepack pnpm install
 
-# 2. Khởi chạy toàn bộ hệ thống (Dev Mode)
-corepack pnpm dev
+# 2. Build app học, Gateway và các gói phụ thuộc
+corepack pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
+
+# 3. Khởi chạy app học và Gateway (Dev Mode)
+corepack pnpm --parallel --filter @vietlearning/host-shell --filter @vietlearning/gateway dev
 ```
+
+Mở app tại `http://localhost:3000`. Kiểm Gateway tại `http://localhost:4000/healthz`.
 
 Khóa nhà cung cấp AI (nếu cần) đặt ở `~/.becutit/gateway.env` (Windows: `%USERPROFILE%\.becutit\gateway.env`), ngoài repo, dùng chung mọi checkout. Tên các biến xem `.env.example`.
 

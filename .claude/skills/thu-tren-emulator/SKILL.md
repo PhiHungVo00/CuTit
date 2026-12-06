@@ -17,8 +17,9 @@ Chạy bằng PowerShell, **ghi PID mọi tiến trình mình mở** và chỉ d
 5. **Điều khiển WebView:** `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>` (pid lấy từ `adb shell pidof vn.edu.uit.becutit`). Lấy `webSocketDebuggerUrl` từ `http://127.0.0.1:9333/json`, rồi gửi `Runtime.evaluate` (`awaitPromise`, `returnByValue`) để điều hướng (`history.pushState` + `popstate`), bấm nút, đọc `innerText`.
 6. **Kiểm tối thiểu:**
    - trang chủ hiện;
-   - Tùy chỉnh → "Create account" ⇒ có `[data-testid=recovery-code]`;
-   - log Gateway có `POST /v1/auth/guest` và `/v1/sync`, 0 lỗi 4xx/5xx;
+   - trên bản cài mới của AVD thử, kiểm log `POST /v1/auth/guest` và `POST /v1/sync` trả 2xx;
+   - Hồ sơ → Cài đặt → Tài khoản có `[data-testid=recovery-code]`; chỉ ghi nhận phần tử xuất hiện, giữ riêng giá trị mã;
+   - từ màn Tài khoản, bấm “Đăng nhập / Tạo tài khoản” để kiểm trang `/dang-nhap`. Nút “Tạo tài khoản” ở đó mở form đăng ký;
    - thêm màn hình bị ảnh hưởng.
    - Ảnh chụp màn hình: `adb exec-out screencap -p > file.png`.
 7. **Dọn:** `adb forward --remove tcp:9333`, `adb emu kill`, `Stop-Process` đúng PID Gateway và emulator.
