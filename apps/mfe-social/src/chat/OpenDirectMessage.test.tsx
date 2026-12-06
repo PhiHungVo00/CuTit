@@ -1,0 +1,53 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { conv, eligibleMe, fakeClient, ids } from '../test/fakeClient';
+import { ChatScreen } from './ConversationScreen';
+import { OpenDirectMessageScreen } from './OpenDirectMessage';
+
+const friendshipId = '44444444-4444-4444-8444-444444444444';
+const conversation = conv({ id: ids.c1, peer: { id: ids.u2, displayName: 'Lan' } });
+
+function show(f: ReturnType<typeof fakeClient>) {
+  render(
+    <MemoryRouter initialEntries={[`/tin-nhan/ban-be/${friendshipId}`]}>
+      <Routes>
+        <Route path="/tin-nhan/ban-be/:friendshipId" element={<OpenDirectMessageScreen client={f.client} friendshipId={friendshipId} />} />
+        <Route path={`/tin-nhan/${ids.c1}`} element={<ChatScreen client={f.client} conversationId={ids.c1} />} />
+        <Route path="/goi/moi" element={<p>MÀN GỌI</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+afterEach(cleanup);
+
+it('mở cuộc trò chuyện theo id quan hệ bạn bè, rồi có thể mở màn gọi', async () => {
+  const createDm = vi.fn().mockResolvedValue(conversation);
+  show(fakeClient({
+    me: async () => eligibleMe,
+    createDm,
+    listConversations: async () => ({ conversations: [conversation], nextCursor: null }),
+    listMessages: async () => ({ messages: [], hasMore: false }),
+  }));
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Gọi thoại' }));
+  expect(createDm).toHaveBeenCalledExactlyOnceWith(friendshipId);
+  expect(await screen.findByText('MÀN GỌI')).toBeTruthy();
+});
+
+it('giữ cổng tuổi trước khi gọi API tạo cuộc trò chuyện', async () => {
+  const createDm = vi.fn();
+  show(fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'minor' }), createDm }));
+  expect(await screen.findByText('Tính năng này dành cho người từ 18 tuổi')).toBeTruthy();
+  expect(createDm).not.toHaveBeenCalled();
+});
+
+it('cho thử lại khi mất mạng và báo chung khi bạn bè không khả dụng', async () => {
+  const createDm = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockRejectedValue({ status: 404, code: 'peer_unavailable' });
+  show(fakeClient({ me: async () => eligibleMe, createDm }));
+  expect((await screen.findByRole('alert')).textContent).toContain('cần mạng');
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  expect(await screen.findByText('Hiện chưa thể nhắn tin cho bạn này.')).toBeTruthy();
+  expect(createDm).toHaveBeenCalledTimes(2);
+});
