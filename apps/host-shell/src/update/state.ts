@@ -1,4 +1,6 @@
 import { AppVersionResponseSchema, type AppVersionResponse } from '@vietlearning/contracts/api';
+import { STATE_KEY } from './storage';
+export { STATE_KEY } from './storage';
 
 /** Trạng thái kiểm cập nhật lưu bền (localStorage `becutit.update`, bọc try/catch — chế độ riêng tư vẫn chạy) */
 export interface UpdateState {
@@ -9,8 +11,6 @@ export interface UpdateState {
   snoozedBuild: number;
   snoozedUntil: number;
 }
-
-export const STATE_KEY = 'becutit.update';
 
 const EMPTY: UpdateState = { lastCheckAt: 0, lastResponse: null, snoozedBuild: 0, snoozedUntil: 0 };
 

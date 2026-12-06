@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { PATH_ROUTES, SCREENS } from './routes';
@@ -12,14 +12,14 @@ import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
 import { onNotice, readNotice } from './notice/notice';
 import { recordRoute } from './shell/routeTrail';
+import { useDeferredWidget } from './components/useDeferredWidget';
+import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 
-const NoticeBanner = lazy(() => import('./notice/NoticeBanner'));
+const loadNotice = () => import('./notice/NoticeBanner');
 // Bong bóng Cu Tít: chunk lười, gắn sau lần vẽ đầu để không tranh LCP/gói đầu
-const CuTitBubble = lazy(() => import('./shell/CuTitBubble'));
-// Nhắc/ép cập nhật app (dự án 8): chunk lười, chỉ bản production; đọc engine của update/start
-const UpdateLayer = lazy(() => import('./update/UpdateLayer'));
+const loadBubble = () => import('./shell/CuTitBubble');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
-const FeedbackDot = lazy(() => import('./shell/FeedbackDot'));
+const loadFeedback = () => import('./shell/FeedbackDot');
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -88,6 +88,9 @@ export function App() {
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
+  const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
+  const { Component: CuTitBubble } = useDeferredWidget(loadBubble, bubbleReady && !focus, online);
+  const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
 
   return (
     <div className="shell">
@@ -97,19 +100,11 @@ export function App() {
         </div>
       )}
 
-      {notice && (
-        <Suspense fallback={null}>
-          <NoticeBanner notice={notice} />
-        </Suspense>
-      )}
+      {notice && NoticeBanner && <NoticeBanner notice={notice} />}
 
       {/* Nhắc/ép cập nhật (dự án 8): trước <main> để dải offline nằm đầu trang; màn bắt buộc/thẻ là position: fixed.
-          Chỉ mount sau lần vẽ đầu (cùng lúc bong bóng Cu Tít) để chunk của nó không tranh LCP. */}
-      {import.meta.env.PROD && bubbleReady && (
-        <Suspense fallback={null}>
-          <UpdateLayer />
-        </Suspense>
-      )}
+          Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
+      {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={focus ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
@@ -127,16 +122,8 @@ export function App() {
       </main>
 
       {!focus && <TabBar />}
-      {dotReady && (
-        <Suspense fallback={null}>
-          <FeedbackDot />
-        </Suspense>
-      )}
-      {bubbleReady && !focus && (
-        <Suspense fallback={null}>
-          <CuTitBubble />
-        </Suspense>
-      )}
+      {FeedbackDot && <FeedbackDot online={online} />}
+      {CuTitBubble && !focus && <CuTitBubble online={online} />}
     </div>
   );
 }

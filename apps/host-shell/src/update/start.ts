@@ -2,6 +2,7 @@ import type { AppChannel } from '@vietlearning/contracts/api';
 import { gatewayBaseUrl } from '@vietlearning/api-client/config';
 import { isAudioBusy, onAudioBusyChange } from '@vietlearning/shared/audio/focus';
 import { detectChannel, loadUpdater } from './channel';
+import { clearPendingRequirement, updateBuild } from './loadUpdates';
 import { createEngine } from './scheduler';
 
 /**
@@ -11,11 +12,8 @@ import { createEngine } from './scheduler';
  * Giao diện (UpdateLayer.tsx) đọc `engine` qua subscribe/getView.
  */
 const channel = detectChannel();
-// Bản dev (Vite dev server) build = 0 ⇒ engine không kiểm, không gửi header (main.tsx)
-const build = import.meta.env.DEV ? 0 : Number(import.meta.env.VITE_APP_BUILD) || 0;
-
 export const engine = createEngine({
-  build,
+  build: updateBuild,
   channel,
   now: () => Date.now(),
   isOnline: () => navigator.onLine,
@@ -24,10 +22,11 @@ export const engine = createEngine({
   isAudioBusy,
   onAudioBusyChange,
   // Đồng bộ nằm ở chunk lười riêng: nạp khi cần, không kéo vào chunk này
-  pauseSync: () => void import('@vietlearning/state/sync').then((m) => m.pauseSync('update-required')),
-  resumeSync: () => void import('@vietlearning/state/sync').then((m) => m.resumeSync()),
+  pauseSync: () => void import('@vietlearning/state/sync').then((m) => m.pauseSync('update-required')).catch(console.error),
+  resumeSync: () => void import('@vietlearning/state/sync').then((m) => m.resumeSync()).catch(console.error),
   loadUpdater: () => loadUpdater(channel),
-  getPath: () => window.location.pathname
+  getPath: () => window.location.pathname,
+  onRequirementCleared: clearPendingRequirement
 });
 
 let started = false;
@@ -40,11 +39,11 @@ export function startUpdates(): void {
     if ('serviceWorker' in navigator) {
       void import('./web').then((w) =>
         w.registerWeb({ onNeedRefresh: () => engine.markWebRefresh(), onStaleTab: () => engine.markWebRefresh() })
-      );
+      ).catch(console.error);
     }
   } else {
     // Native: quay lại từ nền ⇒ kiểm (plugin đã có trong dependencies, dùng sẵn ở native/bootstrap)
-    void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => void engine.check()));
+    void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => void engine.check())).catch(console.error);
   }
 }
 

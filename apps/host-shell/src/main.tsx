@@ -15,6 +15,7 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
+import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
@@ -32,8 +33,7 @@ configureGateway({
     ? {
         appBuild: Number(import.meta.env.VITE_APP_BUILD),
         appChannel: detectChannel(),
-        onUpdateRequired: (info: { minBuild: number; channel: 'web' | 'play' | 'apk' }) =>
-          void import('./update/start').then((m) => m.forceRequired(info))
+        onUpdateRequired: reportUpdateRequired
       }
     : {})
 });
@@ -73,5 +73,5 @@ afterLoad(() => setTimeout(() => void account().then((m) => m.startAccountSync()
 // Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong: kiểm phiên bản mọi kênh; kênh web còn đăng ký
 // Service Worker (chế độ hỏi trước khi tải lại). Trong app Capacitor không có SW: file đã nằm trong gói cài đặt.
 if (import.meta.env.PROD) {
-  afterLoad(() => void import('./update/start').then((m) => m.startUpdates()));
+  afterLoad(bootUpdates);
 }
