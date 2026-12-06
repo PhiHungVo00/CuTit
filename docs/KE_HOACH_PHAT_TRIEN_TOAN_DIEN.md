@@ -9,6 +9,8 @@
 
 ## 0. Tóm tắt (đọc phần này là đủ)
 
+Cập nhật 06/12/2026: xem [mục 5 của bản bàn giao Codex](BAN-GIAO-CODEX.md#5-kế-hoạch-tính-năng-chưa-làm) để tiếp tục các kế hoạch đã duyệt, tra phân vai Astra/Sol/Luna và các nhánh còn mở về thiết kế sáng, Bạn bè trong phần game hóa, E2E landing và quản trị.
+
 1. **App đã có “đồ nghề” rất tốt nhưng chưa có “lộ trình học”.** 12 màn hình M1–M12 đều chạy, có AI thật (Gemini), Android APK, offline, song ngữ. Nhưng trang chủ là **lưới 12 thẻ công cụ** 🔵 `apps/host-shell/src/screens/hoc/Home.tsx` — người học tự đoán nên làm gì hôm nay. Duolingo giữ chân người dùng bằng **một việc rõ ràng mỗi ngày**; đó là khoảng trống lớn nhất, lớn hơn cả XP hay huy hiệu.
 2. **Theo checklist của slide, thiếu nhất là mục 03 (database) và 06 (tài khoản/quyền).** Gateway **không có database** 🔵 (không có drizzle/pg trong `apps/gateway/package.json`, không có migration); `packages/contracts/src/db/schema.ts` chưa được dùng; `/srs/due`, `/analytics/summary`, `GET/PUT /preferences` trả **dữ liệu giả** (`streakDays: 5`). Mọi tiến độ chỉ nằm trong `localStorage` của một máy ⇒ đổi máy/xóa app là mất; không làm được bạn bè, bảng xếp hạng, đồng bộ.
 3. **Có một lỗi chặn phát hành:** ở `NODE_ENV=production`, `AUTH_REQUIRED` mặc định bật 🔵 `apps/gateway/src/config.ts:55` nhưng **không có endpoint nào cấp JWT** và Host không bao giờ cấu hình `getToken` cho api-client 🔵 (`apps/host-shell/src/main.tsx:18`, `packages/api-client/src/index.ts:96`) ⇒ bản release sẽ nhận 401 cho mọi tính năng AI. Ở dev thì ngược lại: ai trong mạng LAN cũng dùng được khóa Gemini (principal `anon:<ip>`).
