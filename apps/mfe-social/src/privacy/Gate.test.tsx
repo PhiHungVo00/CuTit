@@ -148,6 +148,14 @@ describe('Cổng điều kiện chat', () => {
     expect(await screen.findByText('Tài khoản đang chờ xóa')).toBeTruthy();
   });
 
+  it('chưa có tên hiển thị ⇒ chỉ đúng nơi đặt tên trước khi lưu handle', async () => {
+    const setHandle = vi.fn().mockRejectedValue({ status: 409, code: 'display_name_required' });
+    show(fakeClient({ me: async () => me('no_handle', { suggestedHandle: 'minh' }), setHandle }).client);
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu tên' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị ở màn Bạn bè trước.');
+    expect(screen.getByRole('link', { name: 'Đến màn Bạn bè' }).getAttribute('href')).toBe('/ban-be');
+  });
+
   it('lỗi mạng ⇒ có nút Thử lại (không màn trắng); 404 (chưa bật) ⇒ nói chưa mở, vẫn học được', async () => {
     const meFn = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockResolvedValue(me(null));
     show(fakeClient({ me: meFn }).client);

@@ -1,6 +1,7 @@
 /** Điểm vào công khai của mfe-social (Dự án 4): Host chỉ import từ đây (ghép lúc build, nạp lười theo route). */
 export { ChatListScreen } from './chat/ConversationList';
 export { ChatScreen } from './chat/ConversationScreen';
+export { OpenDirectMessageScreen } from './chat/OpenDirectMessage';
 export { FindFriendScreen } from './friends/FindFriend';
 export { CreateGroupScreen } from './groups/CreateGroupEntry';
 export { InviteScreen } from './friends/Invite';

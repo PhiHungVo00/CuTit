@@ -5,7 +5,7 @@ import { useT as useSettingsT } from '../settings/i18n';
 import { FriendsPanel, type FriendsApi } from './FriendsPanel';
 
 /** Màn Bạn bè (tab riêng): FriendsPanel + Cu Tít chào khi chưa có bạn nào. `api` để test tiêm bản giả. */
-export function FriendsScreen({ api }: { api?: FriendsApi }) {
+export function FriendsScreen({ api, messagingEnabled }: { api?: FriendsApi; messagingEnabled?: boolean }) {
   const t = useSettingsT();
   const [empty, setEmpty] = useState(false);
   return (
@@ -16,7 +16,7 @@ export function FriendsScreen({ api }: { api?: FriendsApi }) {
           <p className="m-0 text-[15px] text-ink-soft">{t('friendsEmpty')}</p>
         </div>
       )}
-      <FriendsPanel api={api} onData={(d) => setEmpty(d.friends.length === 0)} />
+      <FriendsPanel api={api} messagingEnabled={messagingEnabled} onData={(d) => setEmpty(d.friends.length === 0)} />
     </ScreenFrame>
   );
 }
