@@ -91,7 +91,7 @@ Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5
 
 | Model | Vai trò | Bàn giao đầu ra |
 |---|---|---|
-| Astra 6.2 | Brainstorming, lập kế hoạch, quyết định kiến trúc và các tác vụ khó | Làm rõ vấn đề, phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định sản phẩm hoặc thay đổi kiến trúc quan trọng cho người dùng duyệt. |
+| Astra 6.2 · Medium | Brainstorming, lập kế hoạch, quyết định kiến trúc và các tác vụ khó | Làm rõ vấn đề, phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định sản phẩm hoặc thay đổi kiến trúc quan trọng cho người dùng duyệt. Dùng mức Medium mỗi khi giao Astra. |
 | Sol 6.2 | Thực thi phần việc đã rõ | Sửa trong phạm vi được giao, chạy kiểm thử và ghi kết quả. Nếu phát hiện giả định thiết kế sai hoặc lỗi khó chưa rõ nguyên nhân, chuyển bằng chứng về Astra. |
 | Luna 6 | Router và việc nhỏ | Phân loại yêu cầu, tìm tài liệu, chuyển task, tổng hợp trạng thái. Việc cần quyết định chuyển Astra, việc đã rõ chuyển Sol. |
 
