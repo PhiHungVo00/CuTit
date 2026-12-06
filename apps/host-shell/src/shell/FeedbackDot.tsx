@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { unreadFeedbackCount } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
 import { useLocation } from 'react-router-dom';
 import { SOCIAL_ENTRY_ENABLED } from '../social/flag';
+import { useDeferredWidget } from '../components/useDeferredWidget';
 import ChatUnreadProbe from './ChatUnreadProbe';
 // Cuộc gọi đến: chunk riêng, chỉ tải khi lối vào chat bật (giữ mã gọi khỏi chunk chấm đỏ và gói đầu)
-const IncomingCallHost = SOCIAL_ENTRY_ENABLED ? lazy(() => import('./IncomingCallHost')) : null;
+const loadIncomingCallHost = SOCIAL_ENTRY_ENABLED ? () => import('./IncomingCallHost') : null;
 
 /**
  * Chấm đỏ trên tab Hồ sơ khi có góp ý có lời nhắn chưa đọc (dự án 5a). Chunk LƯỜI (App nạp sau lần vẽ đầu) nên không
@@ -19,11 +20,12 @@ const IncomingCallHost = SOCIAL_ENTRY_ENABLED ? lazy(() => import('./IncomingCal
 export const FEEDBACK_UNREAD_EVENT = 'becutit:feedback-unread';
 const LABEL = { vi: 'Có tin mới', en: 'New reply' } as const;
 
-export default function FeedbackDot() {
+export default function FeedbackDot({ online }: { online: boolean }) {
   const [count, setCount] = useState(0);
   const lang = useUiLanguage();
   const { pathname } = useLocation();
   const [host, setHost] = useState<Element | null>(null);
+  const { Component: IncomingCallHost } = useDeferredWidget(loadIncomingCallHost, true, online);
   useEffect(() => {
     let gotEvent = false;
     const on = (e: Event) => ((gotEvent = true), setCount(Math.max(0, Math.floor(Number((e as CustomEvent<number>).detail) || 0))));
@@ -46,12 +48,10 @@ export default function FeedbackDot() {
     setHost(count > 0 ? document.querySelector('.tabbar a[href="/ho-so"] .tab-icon') : null);
   }, [count, pathname]);
   // Dự án 4: cùng chunk lười này hỏi số tin nhắn chưa đọc (không thêm chunk/mã vào App)
-  const probe = IncomingCallHost ? (
+  const probe = SOCIAL_ENTRY_ENABLED ? (
     <>
       <ChatUnreadProbe />
-      <Suspense fallback={null}>
-        <IncomingCallHost />
-      </Suspense>
+      {IncomingCallHost && <IncomingCallHost />}
     </>
   ) : null;
   return (
