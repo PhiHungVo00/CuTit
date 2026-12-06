@@ -1,4 +1,4 @@
-import { dialogueForUnit, findLesson, type Lesson } from '@vietlearning/content';
+import { dialogueForUnit, findLesson, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
 
 /** Khóa localStorage để xem tình huống nháp ở bản phát hành (e2e, ảnh chụp, người duyệt nội dung); không có UI bật */
 export const DRAFT_DIALOGUES_KEY = 'becutit.draftDialogues';
@@ -27,3 +27,7 @@ export type LessonFilter = (lesson: Lesson) => boolean;
 
 /** Bộ lọc mặc định theo môi trường chạy (đọc lúc gọi để đổi được khóa nháp mà không tải lại mô-đun) */
 export const defaultVisible: LessonFilter = (l) => lessonVisible(l, draftsEnabled());
+
+export function unitVisible(unit: Unit, includeUnreviewed = draftsEnabled()): boolean {
+  return !isIntroUnit(unit) || unit.reviewed || includeUnreviewed;
+}

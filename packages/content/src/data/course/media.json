@@ -1,0 +1,24 @@
+[
+  {
+    "id": "m1",
+    "kind": "image",
+    "source": "fluent",
+    "license": "MIT",
+    "credit": "Microsoft Fluent Emoji",
+    "fluentName": "Cow",
+    "altVi": "Con bò",
+    "altEn": "A cow",
+    "reviewed": false
+  },
+  {
+    "id": "m2",
+    "kind": "image",
+    "source": "fluent",
+    "license": "MIT",
+    "credit": "Microsoft Fluent Emoji",
+    "fluentName": "Fish",
+    "altVi": "Con cá",
+    "altEn": "A fish",
+    "reviewed": false
+  }
+]

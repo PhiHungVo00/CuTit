@@ -1,0 +1,16 @@
+[
+  { "id": "l1", "glyph": "a", "kind": "vowel", "sound": "a", "reviewed": false },
+  { "id": "l2", "glyph": "b", "kind": "consonant", "sound": "bờ", "nameAlt": "bê", "reviewed": false },
+  { "id": "l3", "glyph": "o", "kind": "vowel", "sound": "o", "reviewed": false },
+  { "id": "l4", "glyph": "ă", "kind": "vowel", "sound": "ă", "reviewed": false },
+  { "id": "l5", "glyph": "â", "kind": "vowel", "sound": "â", "reviewed": false },
+  { "id": "l6", "glyph": "e", "kind": "vowel", "sound": "e", "reviewed": false },
+  { "id": "l7", "glyph": "ê", "kind": "vowel", "sound": "ê", "reviewed": false },
+  { "id": "l8", "glyph": "i", "kind": "vowel", "sound": "i", "reviewed": false },
+  { "id": "l9", "glyph": "y", "kind": "vowel", "sound": "y", "reviewed": false },
+  { "id": "l10", "glyph": "ô", "kind": "vowel", "sound": "ô", "reviewed": false },
+  { "id": "l11", "glyph": "ơ", "kind": "vowel", "sound": "ơ", "reviewed": false },
+  { "id": "l12", "glyph": "u", "kind": "vowel", "sound": "u", "reviewed": false },
+  { "id": "l13", "glyph": "ư", "kind": "vowel", "sound": "ư", "reviewed": false },
+  { "id": "l14", "glyph": "c", "kind": "consonant", "sound": "cờ", "reviewed": false }
+]

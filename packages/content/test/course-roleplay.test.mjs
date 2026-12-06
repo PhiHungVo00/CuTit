@@ -5,7 +5,7 @@ import { COURSE, ROLEPLAY_SCENARIOS, scenarioForUnit, findLesson } from '../dist
 const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
 
 test('GĐ3: mỗi unit kết thúc bằng đúng một bài nhập vai, trỏ tới kịch bản của chính unit đó', () => {
-  for (const u of COURSE.units) {
+  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
     const rp = u.lessons.filter((l) => l.roleplay);
     assert.equal(rp.length, 1, `${u.id} cần đúng 1 bài nhập vai`);
     assert.equal(u.lessons.at(-1), rp[0], `${u.id}: nhập vai phải là bài cuối`);
