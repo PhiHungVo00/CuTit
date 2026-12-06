@@ -40,6 +40,9 @@ export function current(s: SessionState): QueueEntry | undefined {
 export function answer(s: SessionState, r: { key: string; correct: boolean; skipped: boolean }): SessionState {
   const cur = current(s);
   if (!cur || cur.key !== r.key) return s;
+  const pos = s.pos + 1;
+  if (cur.ref.type === 'teach') return { ...s, pos, done: pos >= s.queue.length };
+
   const firstTry = { ...s.firstTry };
   const skipped = [...s.skipped];
   const queue = [...s.queue];
@@ -49,7 +52,6 @@ export function answer(s: SessionState, r: { key: string; correct: boolean; skip
     if (cur.attempt === 1) firstTry[cur.slot] = r.correct;
     if (!r.correct && cur.attempt <= s.maxRetries) queue.push({ ...cur, attempt: cur.attempt + 1 });
   }
-  const pos = s.pos + 1;
   return { ...s, queue, pos, firstTry, skipped, done: pos >= queue.length };
 }
 

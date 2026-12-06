@@ -1,8 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import { OnboardingScreen } from './OnboardingScreen';
+import { placementNext } from './placementClient';
+
+vi.mock('./placementClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./placementClient')>(),
+  placementNext: vi.fn(),
+}));
 
 const show = () =>
   render(
@@ -60,5 +66,33 @@ describe('Làm quen (P1-5)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
     fireEvent.click(screen.getByRole('button', { name: /Next/ }));
     expect(screen.getByText('More languages')).toBeTruthy();
+  });
+
+  const reachBeginnerStep = () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    show();
+    fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Northern/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  };
+
+  it('người mới hoàn toàn vào A1, bắt đầu từ Nhập môn và không gọi xếp lớp', () => {
+    reachBeginnerStep();
+    fireEvent.click(screen.getByRole('button', { name: "Yes, I'm brand new" }));
+    expect(learnerStore.getState().profile).toMatchObject({ onboarded: true, level: 1, skipIntro: false });
+    expect(placementNext).not.toHaveBeenCalled();
+  });
+
+  it('người đã biết chút ít có thể tự chọn trình độ và bỏ qua Nhập môn', () => {
+    reachBeginnerStep();
+    fireEvent.click(screen.getByRole('button', { name: 'I know a little' }));
+    fireEvent.click(screen.getByRole('button', { name: /choose my level/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^A2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start learning' }));
+    expect(learnerStore.getState().profile).toMatchObject({ onboarded: true, level: 2, skipIntro: true });
   });
 });

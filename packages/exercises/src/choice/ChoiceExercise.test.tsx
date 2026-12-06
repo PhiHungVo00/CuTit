@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import { ChoiceExercise } from './ChoiceExercise';
 import type { ExerciseItem } from '../types';
 
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
+const { mediaUrl } = vi.hoisted(() => ({ mediaUrl: vi.fn() }));
+vi.mock('../media/mediaPacks', async (original) => ({ ...await original<object>(), mediaUrl }));
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
 afterEach(cleanup);
@@ -53,5 +55,59 @@ describe('ChoiceExercise', () => {
     expect(screen.getByRole('button', { name: 'cảm ơn' }).className).toContain('ct-shake');
     expect(screen.getByRole('button', { name: 'xin chào' }).className).toContain('ct-pop');
     expect(screen.getByRole('button', { name: 'tạm biệt' }).className).not.toMatch(/ct-shake|ct-pop/);
+  });
+});
+
+describe('bài nhìn tranh hoặc nghe chọn', () => {
+  const picture = { ...item, key: 'pickImage:s1', variant: 'pickImage', image: 'm1', voice: 'north' } as const;
+
+  it('thiếu URL tranh thì chuyển ngay sang nghe chọn', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue(undefined);
+    render(<ChoiceExercise item={picture} onDone={vi.fn()} />);
+    expect(screen.queryByRole('img', { hidden: true })).toBeNull();
+    expect(screen.getByText('Listen and choose')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy();
+  });
+
+  it('tranh của đề không lộ đáp án và chuyển sang nghe chọn khi ảnh hỏng', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    const { container } = render(<ChoiceExercise item={picture} onDone={vi.fn()} />);
+    await screen.findByText('What is this?');
+    const img = await waitFor(() => {
+      const found = container.querySelector('img');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(img.alt).toBe('');
+    expect(img.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Listen' })).toBeNull();
+    fireEvent.error(img);
+    expect(await screen.findByText('Listen and choose')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy();
+  });
+
+  it('dùng tranh khi tải xong trước lúc người học thao tác', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue(undefined);
+    const props = { item: picture, onDone: vi.fn() };
+    const { rerender } = render(<ChoiceExercise {...props} />);
+    expect(screen.getByText('Listen and choose')).toBeTruthy();
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    rerender(<ChoiceExercise {...props} />);
+    expect(screen.getByText('What is this?')).toBeTruthy();
+  });
+
+  it.each(['Listen', 'Listen slowly', 'xin chào'])('giữ đề nghe sau khi người học bấm %s', (name) => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue(undefined);
+    const props = { item: picture, onDone: vi.fn() };
+    const { rerender } = render(<ChoiceExercise {...props} />);
+    fireEvent.click(screen.getByRole('button', { name }));
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    rerender(<ChoiceExercise {...props} />);
+    expect(screen.getByText('Listen and choose')).toBeTruthy();
+    expect(screen.queryByText('What is this?')).toBeNull();
   });
 });

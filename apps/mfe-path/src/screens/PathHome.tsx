@@ -1,12 +1,12 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { COURSE } from '@vietlearning/content';
+import { COURSE, isIntroUnit } from '@vietlearning/content';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
-import { defaultVisible } from '../path/visibility';
+import { defaultVisible, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { Card, Icon } from '@vietlearning/ui';
@@ -32,6 +32,7 @@ export function PathHome() {
   const frozenDays = useProgress((s) => s.frozenDays);
   const freezes = useProgress((s) => s.freezes);
   const goal = useProgress((s) => s.dailyGoal);
+  const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
 
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
@@ -47,9 +48,11 @@ export function PathHome() {
   const gp = goalProgress(activity[today] ?? 0, goal);
   const week = useMemo(() => weekCalendar(learnedDays(activity, xpByDay, []), frozenDays), [activity, xpByDay, frozenDays]);
   const due = dueCards(srs).length;
-  const next = nextLesson(COURSE, lessons, testedOut);
-  const nextUnit = COURSE.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
-  const statuses = lessonStatuses(COURSE, lessons, testedOut);
+  const visibleCourse = { ...COURSE, units: COURSE.units.filter((unit) => unitVisible(unit)) };
+  const firstIntro = visibleCourse.units.find(isIntroUnit);
+  const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
+  const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
+  const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
 
   return (
@@ -122,15 +125,18 @@ export function PathHome() {
         <h2 id="ct-path" className="m-0 text-lg font-black text-heading">
           {t('pathTitle')}
         </h2>
-        {COURSE.units.map((u) => {
-          const p = unitProgress(u, lessons, testedOut);
+        {visibleCourse.units.map((u) => {
+          const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
+          const UnitTitle = isIntroUnit(u) ? 'h4' : 'h3';
           return (
-            <Card key={u.id} role="region" aria-labelledby={`ct-${u.id}`} elevated style={cardStack}>
+            <Fragment key={u.id}>
+            {u === firstIntro && <h3 className="m-0 text-base font-extrabold text-ink">{t('introTitle')}</h3>}
+            <Card role="region" aria-labelledby={`ct-${u.id}`} elevated style={cardStack}>
               <div className="flex items-center justify-between gap-2">
-                <h3 id={`ct-${u.id}`} className="m-0 text-base font-extrabold text-ink">
+                <UnitTitle id={`ct-${u.id}`} className="m-0 text-base font-extrabold text-ink">
                   <span aria-hidden="true">{u.icon} </span>
                   {en ? u.titleEn : u.title}
-                </h3>
+                </UnitTitle>
                 <span className="shrink-0 text-xs text-ink-muted">{t('unitProgress', p)}</span>
               </div>
               <ol className="m-0 flex list-none flex-col gap-2 p-0">
@@ -169,6 +175,7 @@ export function PathHome() {
               )}
               {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
             </Card>
+            </Fragment>
           );
         })}
         {/* Ghi chú đặt cuối bản đồ (không ở đầu): khối chữ của chunk lười lọt màn đầu sẽ thành LCP muộn khi chữ có sẵn ngắn hơn (bản en trên CI: 3 s) */}

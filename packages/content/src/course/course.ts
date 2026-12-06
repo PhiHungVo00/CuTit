@@ -4,6 +4,7 @@
  * hoặc từ/câu mới của khóa học (words.json `w*`, sentences.json `cs*`). Bài tập cụ thể (lựa chọn, nhiễu)
  * do packages/exercises dựng từ ref. Cờ reviewed: false = bản nháp; đã duyệt hết ở đợt DUYET-NOI-DUNG (docs/nhat-ky/DUYET-NOI-DUNG.md).
  */
+import unit0a from '../data/course/unit-0a.json' with { type: 'json' };
 import unit1 from '../data/course/unit-1.json' with { type: 'json' };
 import unit2 from '../data/course/unit-2.json' with { type: 'json' };
 import unit3 from '../data/course/unit-3.json' with { type: 'json' };
@@ -11,6 +12,50 @@ import wordData from '../data/course/words.json' with { type: 'json' };
 import courseSentenceData from '../data/course/sentences.json' with { type: 'json' };
 import { SENTENCE_ITEMS, type SentenceBank } from '../sentences/sentences.js';
 import type { ToneId } from '../pitch/PitchReferenceFlyweight.js';
+
+export type TeachTarget = { kind: 'word' | 'syllable' | 'letter' | 'rime'; id: string };
+
+export interface Letter {
+  id: string;
+  glyph: string;
+  kind: 'vowel' | 'consonant' | 'digraph';
+  sound: string;
+  nameAlt?: string;
+  spellingNote?: string;
+  spellingNoteEn?: string;
+  reviewed: boolean;
+}
+
+export interface Rime {
+  id: string;
+  text: string;
+  regionNote?: string;
+  regionNoteEn?: string;
+  reviewed: boolean;
+}
+
+export interface Syllable {
+  id: string;
+  text: string;
+  onset: string | null;
+  rime: string;
+  tone: ToneId;
+  en?: string;
+  image?: string;
+  reviewed: boolean;
+}
+
+export interface MediaAsset {
+  id: string;
+  kind: 'image';
+  source: 'fluent' | 'ai' | 'other';
+  license: string;
+  credit: string;
+  fluentName?: string;
+  altVi: string;
+  altEn: string;
+  reviewed: boolean;
+}
 
 export type ExerciseRef =
   /** trắc nghiệm nghĩa: vi-en = thấy từ Việt chọn nghĩa; en-vi = thấy nghĩa chọn từ Việt */
@@ -32,7 +77,11 @@ export type ExerciseRef =
   /** xưng hô trong ngữ cảnh (A6, GĐ2b): tình huống hs*, đáp án do luật A6 suy ra */
   | { type: 'situation'; situation: string }
   /** truyện ngắn nghe + câu hỏi hiểu (GĐ2b), truyện st* */
-  | { type: 'story'; story: string };
+  | { type: 'story'; story: string }
+  | { type: 'teach'; target: TeachTarget }
+  | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
+  | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
+  | { type: 'assemble'; syllable: string };
 
 export interface CourseWord {
   id: string;
@@ -43,6 +92,7 @@ export interface CourseWord {
   note?: string;
   /** ghi chú cho giao diện tiếng Anh */
   noteEn?: string;
+  image?: string;
   reviewed: boolean;
 }
 
@@ -58,6 +108,7 @@ export interface Lesson {
 export interface Unit {
   id: string;
   level: 'A1';
+  group?: 'intro';
   title: string;
   titleEn: string;
   icon: string;
@@ -74,7 +125,7 @@ export interface Course {
   units: Unit[];
 }
 
-export const COURSE: Course = { id: 'vi-a1', units: [unit1, unit2, unit3] as Unit[] };
+export const COURSE: Course = { id: 'vi-a1', units: [unit0a, unit1, unit2, unit3] as Unit[] };
 export const COURSE_WORDS: readonly CourseWord[] = wordData as CourseWord[];
 export const COURSE_SENTENCES: readonly SentenceBank[] = courseSentenceData as SentenceBank[];
 

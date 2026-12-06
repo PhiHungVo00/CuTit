@@ -15,7 +15,7 @@ describe('bài nhập vai cuối unit (GĐ3)', () => {
   it('xong 4 bài của unit 1 => “Học tiếp” là nhập vai; unit có 5 bài', () => {
     const done = { u1l1: rec, u1l2: rec, u1l3: rec, u1l4: rec };
     expect(nextLesson(COURSE, done, {}).id).toBe('u1l5');
-    expect(unitProgress(COURSE.units[0], done, {})).toEqual({ done: 4, total: 5 });
+    expect(unitProgress(findLesson('u1l1')!.unit, done, {})).toEqual({ done: 4, total: 5 });
   });
 
   it('lối ra khi chưa nhập vai được (offline/hết lượt): bài kế tiếp theo thứ tự, bài cuối khóa => null', () => {

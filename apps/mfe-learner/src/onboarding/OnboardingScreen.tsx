@@ -31,12 +31,14 @@ type Step =
   | { kind: 'goal' }
   | { kind: 'lang' }
   | { kind: 'dialect' }
+  | { kind: 'beginner' }
   | { kind: 'level' }
   | { kind: 'quiz'; sessionId: string; question: PlacementQuestion | null; busy: boolean; error: PlacementFailure | null }
   | { kind: 'manual' }
   | { kind: 'result'; level: number; fromTest: boolean };
 
-const STEP_NO: Record<Step['kind'], number> = { goal: 1, lang: 2, dialect: 3, level: 4, quiz: 4, manual: 4, result: 4 };
+const STEP_NO: Record<Step['kind'], number> = { goal: 1, lang: 2, dialect: 3, beginner: 4, level: 5, quiz: 5, manual: 5, result: 5 };
+const STEP_COUNT = STEP_NO.result;
 
 /** Màn hình M11: ngôn ngữ ứng dụng + mục tiêu, ngôn ngữ mẹ đẻ, phương ngữ, rồi xếp lớp (A5 ở Gateway) hoặc tự chọn trình độ. */
 export function OnboardingScreen() {
@@ -77,13 +79,13 @@ export function OnboardingScreen() {
     setStep(to);
   };
 
-  const finish = (level: number) => {
-    learnerStore.getState().completeOnboarding({ level, goal, nativeLang: lang ?? 'other', dialect: dialect ?? 'north' });
+  const finish = (level: number, skipIntro: boolean) => {
+    learnerStore.getState().completeOnboarding({ level, goal, nativeLang: lang ?? 'other', dialect: dialect ?? 'north', skipIntro });
     navigate('/');
   };
 
   const back = () => {
-    const prev: Partial<Record<Step['kind'], Step['kind']>> = { lang: 'goal', dialect: 'lang', level: 'dialect', quiz: 'level', manual: 'level', result: 'level' };
+    const prev: Partial<Record<Step['kind'], Step['kind']>> = { lang: 'goal', dialect: 'lang', beginner: 'dialect', level: 'beginner', quiz: 'level', manual: 'level', result: 'level' };
     const k = prev[step.kind];
     if (k) leaveQuiz({ kind: k } as Step);
   };
@@ -99,10 +101,10 @@ export function OnboardingScreen() {
   return (
     <ScreenFrame title={t('startTitle')}>
       <div className="flex items-center gap-3">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('stepsLabel')} aria-valuemin={1} aria-valuemax={4} aria-valuenow={STEP_NO[step.kind]}>
-          <div className="h-full bg-accent transition-[width]" style={{ width: `${(STEP_NO[step.kind] / 4) * 100}%` }} />
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('stepsLabel')} aria-valuemin={1} aria-valuemax={STEP_COUNT} aria-valuenow={STEP_NO[step.kind]}>
+          <div className="h-full bg-accent transition-[width]" style={{ width: `${(STEP_NO[step.kind] / STEP_COUNT) * 100}%` }} />
         </div>
-        <span className="text-sm font-bold text-ink-muted">{t('stepOf', { n: STEP_NO[step.kind] })}</span>
+        <span className="text-sm font-bold text-ink-muted">{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</span>
       </div>
 
       {step.kind !== 'result' && (
@@ -158,8 +160,20 @@ export function OnboardingScreen() {
               options={DIALECTS.map((d) => ({ value: d, label: t(`dialect.${d}`), hint: t(`dialect.${d}.hint`) }))}
               onChange={setDialect}
             />
-            <Button disabled={!dialect} onClick={() => setStep({ kind: 'level' })} style={{ width: '100%' }}>
+            <Button disabled={!dialect} onClick={() => setStep({ kind: 'beginner' })} style={{ width: '100%' }}>
               {t('next')}
+            </Button>
+          </>
+        )}
+
+        {step.kind === 'beginner' && (
+          <>
+            {heading(t('beginnerQ'))}
+            <Button onClick={() => finish(1, false)} style={{ width: '100%' }}>
+              {t('beginnerYes')}
+            </Button>
+            <Button variant="secondary" onClick={() => setStep({ kind: 'level' })} style={{ width: '100%' }}>
+              {t('beginnerSome')}
             </Button>
           </>
         )}
@@ -173,9 +187,6 @@ export function OnboardingScreen() {
             <p className="m-0 text-sm text-ink-muted">{t('testHint')}</p>
             <Button variant="secondary" onClick={() => setStep({ kind: 'manual' })} style={{ width: '100%' }}>
               {t('pickLevel')}
-            </Button>
-            <Button variant="secondary" onClick={() => setStep({ kind: 'result', level: 1, fromTest: false })} style={{ width: '100%' }}>
-              {t('beginner')}
             </Button>
           </>
         )}
@@ -253,7 +264,7 @@ export function OnboardingScreen() {
               {t(levelKey(step.level))}. {step.fromTest ? t('fromTest') : ''}
               {t('adapts')}
             </p>
-            <Button onClick={() => finish(step.level)} style={{ width: '100%' }}>
+            <Button onClick={() => finish(step.level, true)} style={{ width: '100%' }}>
               {t('startLearning')}
             </Button>
           </div>
