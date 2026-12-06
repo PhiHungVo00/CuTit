@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -15,22 +15,33 @@ import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
  * Ảnh chụp (nếu đặt E2E_SHOTS=<thư mục>) ghi ra ngoài repo.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const GATEWAY_DIST = join(ROOT, 'apps/gateway/dist');
 const GW = `http://localhost:${GATEWAY_PORT}`;
 const ADMIN_ORIGIN = `http://localhost:${ADMIN_PORT}`;
 const hex = (n: number) => randomBytes(n).toString('hex');
 const PW = `Mk-${hex(8)}-Aa1!`;
 const USER = 'chu.app.thu';
 const SENDER = 'nguoi.gop.y';
+const MODERATOR = 'chu.chat.thu';
+const SUPPORT = 'ho.tro.thu';
+const REPORTED = 'nguoi.bi.bao';
+const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
+const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
 const SHOTS = process.env.E2E_SHOTS;
 
 const env: Record<string, string | undefined> = {
-  ...process.env,
+  // Chỉ chuyển biến hệ điều hành cần thiết, tránh dùng DB và dịch vụ của máy chạy test.
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => /^(path|systemroot|systemdrive|temp|tmp|tmpdir)$/i.test(name))),
   NODE_ENV: 'development',
   PORT: String(GATEWAY_PORT),
+  AUTH_REQUIRED: 'true',
+  ADMIN_API_ENABLED: 'true',
+  CHAT_ENABLED: 'true',
   ADMIN_ORIGIN,
   ADMIN_MFA_KEY: hex(32),
   ADMIN_JWT_SECRET: hex(32),
   ADMIN_BLOB_URL_SECRET: hex(32),
+  CHAT_BLOB_URL_SECRET: hex(32),
   JWT_SECRET: hex(32),
   AUDIT_IP_SALT: hex(32),
   AUTH_OTP_PEPPER: hex(32),
@@ -42,9 +53,11 @@ const env: Record<string, string | undefined> = {
 
 let tmp = '';
 let gw: ChildProcess | null = null;
+const invites = new Map<string, string>();
+let chat: { reportId: string; conversationId: string; reportedToken: string };
 
 function startGateway(): Promise<void> {
-  gw = spawn(process.execPath, ['dist/index.js'], { cwd: join(ROOT, 'apps/gateway'), env, stdio: 'ignore' });
+  gw = spawn(process.execPath, [join(GATEWAY_DIST, 'index.js')], { cwd: tmp, env, stdio: 'ignore' });
   return waitFor(`${GW}/healthz`);
 }
 async function stopGateway(): Promise<void> {
@@ -68,8 +81,51 @@ async function waitFor(url: string): Promise<void> {
   throw new Error(`Không lên được: ${url}`);
 }
 
-async function post(path: string, body: unknown, token?: string): Promise<Response> {
-  return fetch(GW + path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+async function api(path: string, method: string, body?: unknown, token?: string): Promise<Response> {
+  return fetch(GW + path, {
+    method,
+    headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+async function fixture<T>(path: string, method: string, body?: unknown, token?: string): Promise<T> {
+  const response = await api(path, method, body, token);
+  if (!response.ok) throw new Error(`Fixture ${method} ${path}: HTTP ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+function grant(username: string, role: 'owner' | 'support'): void {
+  const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'grant', '--username', username, '--role', role], {
+    cwd: tmp, env, encoding: 'utf8', timeout: 60_000
+  });
+  const invite = /[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}/.exec(result.stdout ?? '')?.[0];
+  if (result.status !== 0 || !invite) throw new Error(`Không cấp được vai trò ${role} qua admin-cli (exit ${result.status})`);
+  invites.set(username, invite);
+}
+
+async function seedChatReport(reporterToken: string, reported: { accessToken: string; userId: string }): Promise<typeof chat> {
+  const reportedToken = reported.accessToken;
+  for (const [index, token] of [reporterToken, reportedToken].entries()) {
+    await fixture('/v1/me/age', 'PUT', { birthYear: 1990 }, token);
+    await fixture('/v1/friends/profile', 'PUT', { displayName: `Người thử ${index}` }, token);
+    await fixture('/v1/chat/handle', 'PUT', { handle: `nguoithu${index}` }, token);
+  }
+  await fixture('/v1/friends/requests', 'POST', { handle: 'nguoithu1' }, reporterToken);
+  const { requests } = await fixture<{ requests: { id: string }[] }>('/v1/friends/requests', 'GET', undefined, reportedToken);
+  const friendship = await fixture<{ id: string }>(`/v1/friends/requests/${requests[0]!.id}/accept`, 'POST', undefined, reportedToken);
+  const { id: conversationId } = await fixture<{ id: string }>('/v1/chat/conversations', 'POST', { peerFriendshipId: friendship.id }, reporterToken);
+  const path = `/v1/chat/conversations/${conversationId}/messages`;
+  const message = await fixture<{ id: string }>(path, 'POST', textMessage(REPORTED_MESSAGE), reportedToken);
+  const { id: reportId } = await fixture<{ id: string }>('/v1/chat/reports', 'POST', {
+    conversationId, messageId: message.id, reportedUserId: reported.userId, reason: 'harassment'
+  }, reporterToken);
+  await fixture(path, 'POST', textMessage(LATER_MESSAGE), reportedToken);
+  return { reportId, conversationId, reportedToken };
+}
+
+function textMessage(body: string) {
+  return { clientMsgId: randomUUID(), kind: 'text', body };
 }
 
 /** TOTP RFC 6238 (SHA-1, 30 giây, 6 số) từ chuỗi base32 */
@@ -130,6 +186,28 @@ async function noA11yViolations(page: Page): Promise<void> {
   expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
 }
 
+async function enrollStaff(page: Page, username: string, inspectEnrollment = false): Promise<string> {
+  await page.getByLabel('Tên đăng nhập').fill(username);
+  await page.getByLabel('Mật khẩu').fill(PW);
+  await page.getByRole('button', { name: 'Tiếp tục' }).click();
+  await expect(page.getByRole('heading', { name: 'Đăng ký mã 6 số lần đầu' })).toBeVisible();
+  await page.getByLabel('Mã mời').fill(invites.get(username)!);
+  await page.getByRole('button', { name: 'Tạo mã QR' }).click();
+  await expect(page.getByRole('heading', { name: 'Quét mã QR' })).toBeVisible();
+  if (inspectEnrollment) {
+    await noA11yViolations(page);
+    await shot(page, '2-ma-qr');
+  }
+  const secret = (await page.locator('code.secret').textContent())!.trim();
+  await page.getByLabel('Mã 6 số').fill(totp(secret));
+  await page.getByRole('button', { name: 'Xác nhận' }).click();
+  await expect(page.getByRole('heading', { name: 'Chép 10 mã dự phòng' })).toBeVisible();
+  const backup = (await page.locator('ul.codes code').first().textContent())!.trim();
+  await expect(page.locator('ul.codes li')).toHaveCount(10);
+  await page.getByRole('button', { name: 'Tôi đã lưu' }).click();
+  return backup;
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
@@ -137,22 +215,22 @@ test.beforeAll(async () => {
   tmp = mkdtempSync(join(tmpdir(), 'admin-e2e-'));
   env.PGLITE_DIR = join(tmp, 'pg');
   env.BLOB_DIR = join(tmp, 'blobs');
+  env.BECUTIT_ENV_FILE = join(tmp, 'unused.env');
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
-  // 1) tạo hai tài khoản mật khẩu (chủ app + người góp ý)
   await startGateway();
-  const reg = await (await post('/v1/auth/register', { username: SENDER, password: PW })).json();
-  const reg2 = await post('/v1/auth/register', { username: USER, password: PW });
-  expect(reg2.status).toBe(200);
-  // 2) PGlite chỉ một tiến trình: dừng Gateway rồi cấp quyền bằng CLI (in MÃ MỜI ra stdout)
+  const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
+  const reporter = await register(SENDER);
+  const reported = await register(REPORTED);
+  for (const username of [USER, MODERATOR, SUPPORT]) await register(username);
+  // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.
   await stopGateway();
-  const g = spawnSync('corepack', ['pnpm', '--filter', '@vietlearning/gateway', 'admin:grant', '--username', USER, '--role', 'owner'], { cwd: ROOT, env, encoding: 'utf8', shell: process.platform === 'win32' });
-  const invite = /[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}/.exec(g.stdout + g.stderr)?.[0];
-  if (!invite) throw new Error('Không lấy được mã mời từ admin:grant');
-  process.env.E2E_INVITE = invite;
-  // 3) khởi động lại và gửi góp ý (một có ảnh, một không)
+  grant(USER, 'owner');
+  grant(MODERATOR, 'owner');
+  grant(SUPPORT, 'support');
   await startGateway();
-  await seedFeedback(reg.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
-  await seedFeedback(reg.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
+  await seedFeedback(reporter.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
+  await seedFeedback(reporter.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
+  chat = await seedChatReport(reporter.accessToken, reported);
 });
 
 test.afterAll(async () => {
@@ -168,22 +246,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await noA11yViolations(page);
   await shot(page, '1-dang-nhap');
 
-  await page.getByLabel('Tên đăng nhập').fill(USER);
-  await page.getByLabel('Mật khẩu').fill(PW);
-  await page.getByRole('button', { name: 'Tiếp tục' }).click();
-  await expect(page.getByRole('heading', { name: 'Đăng ký mã 6 số lần đầu' })).toBeVisible();
-  await page.getByLabel('Mã mời').fill(process.env.E2E_INVITE!);
-  await page.getByRole('button', { name: 'Tạo mã QR' }).click();
-  await expect(page.getByRole('heading', { name: 'Quét mã QR' })).toBeVisible();
-  await noA11yViolations(page);
-  await shot(page, '2-ma-qr');
-  const secret = (await page.locator('code.secret').textContent())!.trim();
-  await page.getByLabel('Mã 6 số').fill(totp(secret));
-  await page.getByRole('button', { name: 'Xác nhận' }).click();
-  await expect(page.getByRole('heading', { name: 'Chép 10 mã dự phòng' })).toBeVisible();
-  const backup = (await page.locator('ul.codes code').first().textContent())!.trim();
-  await expect(page.locator('ul.codes li')).toHaveCount(10);
-  await page.getByRole('button', { name: 'Tôi đã lưu' }).click();
+  const backup = await enrollStaff(page, USER, true);
 
   // hàng chờ: 2 góp ý, 2 chưa xong
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
@@ -248,4 +311,73 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
   await page.getByLabel('Mật khẩu').fill(PW);
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await expect(page.getByRole('alert')).toHaveText('Sai tên đăng nhập hoặc mật khẩu.');
+});
+
+test('support đăng nhập được nhưng Gateway từ chối xem và xử lý báo cáo chat', async ({ page }) => {
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, SUPPORT);
+  await expect(page.getByText(/vai trò support/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nhật ký' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Bạn không có quyền làm việc này.');
+
+  const queueResponse = page.waitForResponse((r) => r.url().startsWith(`${GW}/admin/v1/queue?type=chat_report`) && r.request().method() === 'GET');
+  await page.getByRole('button', { name: 'Báo cáo chat' }).click();
+  const denied = await queueResponse;
+  expect(denied.status()).toBe(403);
+  await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Bạn không có quyền làm việc này.');
+  await expect(page.getByRole('button', { name: /Quấy rối/ })).toHaveCount(0);
+
+  // Dùng chính phiên support đã đăng nhập để kiểm quyền trên Gateway.
+  const auth = await denied.request().headerValue('authorization');
+  if (!auth?.startsWith('Bearer ')) throw new Error('Thiếu phiên quản trị trong request của support');
+  const path = `/admin/v1/chat/reports/${chat.reportId}`;
+  for (const response of [await api(path, 'GET', undefined, auth.slice(7)), await api(`${path}/resolve`, 'POST', { action: 'dismiss' }, auth.slice(7))]) {
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toBe('forbidden');
+  }
+});
+
+test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý', async ({ page }) => {
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, MODERATOR);
+  await expect(page.getByText(/vai trò owner/)).toBeVisible();
+  await page.getByRole('button', { name: 'Báo cáo chat' }).click();
+  await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
+  await expect(page.getByText('1 báo cáo chưa xử lý')).toBeVisible();
+  await page.getByRole('button', { name: /Mới Quấy rối/ }).click();
+  const detail = page.getByRole('article', { name: 'Chi tiết báo cáo' });
+  await expect(detail.getByText('Đang xem', { exact: true })).toBeVisible();
+  const target = detail.getByRole('listitem').filter({ hasText: 'tin bị báo' });
+  await expect(target).toContainText(REPORTED_MESSAGE);
+  await expect(detail.getByText(LATER_MESSAGE)).toHaveCount(0);
+
+  await detail.getByLabel('Thời hạn khóa chat').selectOption('1');
+  await detail.getByRole('button', { name: 'Khóa chat…' }).click();
+  const dialog = detail.getByRole('alertdialog', { name: 'Xác nhận khóa chat' });
+  await expect(dialog).toContainText('1 ngày');
+  await dialog.getByRole('button', { name: 'Hủy' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(detail.getByText('Đang xem', { exact: true })).toBeVisible();
+  const messages = `/v1/chat/conversations/${chat.conversationId}/messages`;
+  expect((await api(messages, 'GET', undefined, chat.reportedToken)).status).toBe(200);
+
+  await detail.getByRole('button', { name: 'Khóa chat…' }).click();
+  await dialog.getByRole('button', { name: 'Xác nhận khóa' }).click();
+  await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
+  await expect(detail.getByText('Đang bị khóa chat')).toBeVisible();
+  const blocked = await api(messages, 'POST', textMessage('Tin gửi sau khi bị khóa.'), chat.reportedToken);
+  expect(blocked.status).toBe(403);
+  expect((await blocked.json()).error).toBe('chat_restricted');
+  expect((await api('/v1/preferences', 'GET', undefined, chat.reportedToken)).status).toBe(200);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Báo cáo chat' }).click();
+  await expect(page.getByText('0 báo cáo chưa xử lý')).toBeVisible();
+  await page.getByRole('button', { name: /Đã xử lý Quấy rối/ }).click();
+  await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
+  await page.getByRole('button', { name: 'Nhật ký' }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
+  await expect(page.getByText('chat.report_resolve', { exact: true })).toBeVisible();
+  await expect(page.getByText('chat.report_view', { exact: true }).first()).toBeVisible();
 });
