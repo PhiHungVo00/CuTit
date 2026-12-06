@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { request } from '@vietlearning/api-client';
 import {
   FriendInviteResponseSchema,
@@ -49,7 +50,7 @@ function errText(e: unknown, t: T): string {
 }
 
 /** `busy` = đang có yêu cầu bất kỳ (khóa mọi nút gây thay đổi); `pending` = yêu cầu đang chạy là của thẻ này */
-function Quest({ f, t, busy, pending, onGoal, onRemove }: { f: FriendQuest; t: T; busy: boolean; pending: 'goal' | 'remove' | null; onGoal: (g: number) => void; onRemove: () => void }) {
+function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f: FriendQuest; t: T; busy: boolean; pending: 'goal' | 'remove' | null; messagingEnabled: boolean; onGoal: (g: number) => void; onRemove: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const q = f.quest;
   const pct = Math.min(100, Math.round((q.totalMinutes / q.goalMinutes) * 100));
@@ -57,6 +58,11 @@ function Quest({ f, t, busy, pending, onGoal, onRemove }: { f: FriendQuest; t: T
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-3" aria-label={t('questTitle', { name: f.displayName })}>
       <h3 className="m-0 text-base font-extrabold text-ink">{t('questTitle', { name: f.displayName })}</h3>
+      {messagingEnabled && (
+        <Link to={`/tin-nhan/ban-be/${f.id}`} className={`${secondaryBtn} justify-center no-underline`}>
+          {t('messageFriend', { name: f.displayName })}
+        </Link>
+      )}
       <p className="m-0 font-bold text-ink">{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
       {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
       <div className="h-3 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={q.totalMinutes} aria-valuemin={0} aria-valuemax={q.goalMinutes} aria-label={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}>
@@ -111,7 +117,7 @@ function Quest({ f, t, busy, pending, onGoal, onRemove }: { f: FriendQuest; t: T
  * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
  * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
  */
-export function FriendsPanel({ api = gatewayApi, onData }: { api?: FriendsApi; onData?: (d: FriendsResponse) => void }) {
+export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = false }: { api?: FriendsApi; onData?: (d: FriendsResponse) => void; messagingEnabled?: boolean }) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const [data, setData] = useState<FriendsResponse | null>(null);
@@ -266,6 +272,7 @@ export function FriendsPanel({ api = gatewayApi, onData }: { api?: FriendsApi; o
             f={f}
             t={t}
             busy={busy !== null}
+            messagingEnabled={messagingEnabled}
             pending={busy === `goal:${f.id}` ? 'goal' : busy === `remove:${f.id}` ? 'remove' : null}
             onGoal={(g) => void run(`goal:${f.id}`, async () => (await api.setGoal(f.id, g, today()), null))}
             onRemove={() => void run(`remove:${f.id}`, async () => (await api.remove(f.id), null))}
