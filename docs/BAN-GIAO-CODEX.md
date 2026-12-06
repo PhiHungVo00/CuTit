@@ -17,7 +17,7 @@ Cần Node 20 trở lên (máy dev dùng 24) và pnpm qua Corepack (phiên bản
 
 ```bash
 corepack pnpm install
-corepack pnpm dev                    # chạy toàn bộ ở chế độ phát triển
+corepack pnpm --parallel --filter @vietlearning/host-shell --filter @vietlearning/gateway dev
 corepack pnpm build                  # build + kiểm kiểu
 git checkout -- AGENTS.md            # nếu turbo tự sửa AGENTS.md thì bỏ thay đổi đó
 corepack pnpm test
@@ -39,6 +39,8 @@ Trên PowerShell đặt biến trước: `$env:VITE_GATEWAY_URL='http://localhos
 - **CSDL:** không có `DATABASE_URL` thì dùng PGlite.
 - **Android:** `corepack pnpm --filter @vietlearning/host-shell android:apk:win` (cần JDK 21 và Android SDK). Cách thử trên máy ảo: `.claude/skills/thu-tren-emulator/SKILL.md`.
 - **Quy trình trước khi gộp:** `.claude/skills/kiem-truoc-khi-gop/SKILL.md`. Các tệp trong `.claude/skills/` viết cho Claude nhưng đọc được như hướng dẫn thường.
+
+Lệnh phát triển ở trên chỉ chạy app học và Gateway. Với checkout mới, xem [Quick Start](../README.md#-3-hướng-dẫn-bắt-đầu-nhanh-quick-start) để build các gói phụ thuộc trước.
 
 Số ca tham chiếu ở lần đo 05/12: Gateway 746 (745 đạt, 1 bỏ qua); host-shell 261 (Vitest) + 13 (node); `mfe-social` 166; e2e 238 đạt, 13 bỏ qua.
 
