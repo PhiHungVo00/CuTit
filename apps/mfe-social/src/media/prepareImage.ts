@@ -33,10 +33,7 @@ export function scaleToFit(w: number, h: number, maxEdge: number): { width: numb
 
 /** Bộ giải mã/mã hóa thật (trình duyệt). `imageOrientation: from-image` để ảnh chụp dọc không bị xoay sau khi mất EXIF. */
 export const browserImageDeps: ImageDeps = {
-  async decode(file) {
-    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    return Object.assign(bmp, { close: () => bmp.close() }) as Decoded;
-  },
+  decode: (file) => createImageBitmap(file, { imageOrientation: 'from-image' }),
   async encode(src, w, h, type, quality) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
