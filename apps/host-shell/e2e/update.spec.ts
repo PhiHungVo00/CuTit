@@ -3,8 +3,8 @@ import { readAppVersion } from '../scripts/version.mjs';
 import { writeVersions } from './versions';
 
 /**
- * Dự án 8 (Task 5): kiểm và nhắc cập nhật app, với Gateway THẬT. Tệp phiên bản của Gateway e2e (TTL 0) do test ghi
- * với số tính từ `readAppVersion()` của bản build — không chặn mạng bằng page.route nên đi đúng đường 426/`/v1/app/version`.
+ * Kiểm và nhắc cập nhật với Gateway thật. Tệp phiên bản của Gateway e2e (TTL 0) do test ghi
+ * với số tính từ `readAppVersion()` của bản build. Các ca mất mạng dùng page.route để giữ hoặc làm hỏng chunk.
  * Mỗi test trả cấu hình về "không yêu cầu gì" để không ảnh hưởng các spec khác.
  */
 const { build } = readAppVersion();
@@ -15,6 +15,71 @@ test.afterEach(() => writeVersions());
 const forced = (page: import('@playwright/test').Page) => page.getByRole('alertdialog', { name: 'Cần cập nhật để học tiếp' });
 
 test.describe('Dự án 8 — cập nhật app (web)', () => {
+  test('mất mạng khi đang tải giao diện cập nhật: trang vẫn dùng được', async ({ page, context }) => {
+    let release!: () => void;
+    const offline = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/assets/UpdateLayer-*.js', async (route) => {
+      await offline;
+      await route.abort('internetdisconnected');
+    });
+    const started = page.waitForRequest('**/assets/UpdateLayer-*.js');
+    await page.goto('/');
+    await started;
+    await context.setOffline(true);
+    const failed = page.waitForEvent('requestfailed', { predicate: (r) => /\/UpdateLayer-/.test(r.url()) });
+    release();
+    await failed;
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Học', exact: true })).toBeVisible();
+    await expect(page.locator('main')).toBeVisible();
+  });
+
+  test('426 vẫn khóa khi có mạng lại và được giữ qua lần tải lại', async ({ page, context }) => {
+    // Giữ cache "đủ mới" và chặn lần kiểm tiếp theo để chỉ có 426 quyết định khóa.
+    await page.addInitScript(([key, currentBuild]) => {
+      localStorage.setItem(key, JSON.stringify({
+        lastCheckAt: Date.now(),
+        lastResponse: { channel: 'web', latestBuild: currentBuild, latestVersion: '1.0.0', minBuild: 0, status: 'up_to_date', notes: null, apkFile: null, downloadUrl: null, checkAfterSec: 21600 }
+      }));
+    }, [STATE_KEY, build] as const);
+    await page.route('**/v1/app/version?*', (route) => route.fulfill({ status: 503 }));
+    let hold = true;
+    let release!: () => void;
+    const offline = new Promise<void>((resolve) => { release = resolve; });
+    await page.route(/\/assets\/(?:UpdateLayer|start)-[^/]+\.js$/, async (route) => {
+      if (!hold) return route.continue();
+      await offline;
+      await route.abort('internetdisconnected');
+    });
+    const started = page.waitForRequest('**/assets/UpdateLayer-*.js');
+    writeVersions({ minBuild: build + 1, latestBuild: build + 1, latestVersion: '99.0.0', minBuildEnforceAt: null });
+    const blocked = page.waitForResponse((r) => r.status() === 426 && r.url().includes('/v1/'));
+    await page.goto('/phuong-ngu');
+    await page.getByRole('searchbox').fill('heo');
+    await page.getByRole('listitem').filter({ hasText: 'Con lợn' }).getByRole('button', { name: /Lưu để ôn tập/ }).click();
+    await blocked;
+    await started;
+    const recovery = page.getByRole('alertdialog', { name: 'Cần tải bản cập nhật' });
+    await expect(recovery).toBeVisible();
+    await expect(page.locator('dialog:modal')).toBeVisible();
+    await context.setOffline(true);
+    const failed = page.waitForEvent('requestfailed', { predicate: (r) => /\/UpdateLayer-/.test(r.url()) });
+    release();
+    await failed;
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page.getByRole('searchbox')).toBeVisible();
+    await context.setOffline(false);
+    const reloadApp = recovery.getByRole('button', { name: 'Tải lại ứng dụng' });
+    // Kể cả nếu trình duyệt thử tải lại chunk, app vẫn cho phục hồi khi lần thử đó hỏng.
+    await expect(reloadApp).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(recovery).toBeVisible();
+    hold = false;
+    const unavailable = page.waitForResponse((r) => r.url().includes('/v1/app/version') && r.status() === 503);
+    await reloadApp.click();
+    await unavailable;
+    await expect(forced(page)).toBeVisible();
+  });
+
   test('(a) minBuild > build: màn bắt buộc, một nút, không đóng được (đường kiểm phiên bản)', async ({ page }) => {
     writeVersions({ minBuild: build + 1, latestBuild: build + 1, latestVersion: '99.0.0' });
     await page.goto('/');
