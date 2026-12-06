@@ -16,10 +16,10 @@ Cập nhật ngày 06/12 từ tài liệu và cấu hình tại mốc nêu trên
 
 | Việc trong bàn giao | Đợt / đầu mối dự kiến | Trạng thái hiện có | Bằng chứng còn cần để đóng |
 |---|---|---|---|
-| Mục 5–6 · Bạn bè Task 19 **(mốc chấm)** | 2 · Sol tích hợp, Astra rà | Đã thử một phần trên điện thoại; còn thiếu bộ nghiệm thu tích hợp | Báo cáo Task 19, ba E2E chat/gọi/nhóm, kết quả thiết bị và lượt rà trên bản ứng viên. |
-| Mục 5.2 · Landing **(mốc chấm)** | 0A · Sol | 06/12 · 32/32 E2E đạt cục bộ. Job E2E landing đã đạt trên PR #113 tại `f32e2e5` (DOT0-CI). | Chạy lại trên bản đem chấm và kiểm APK ký khi phát hành. |
-| Mục 5.2 · Quản trị **(mốc chấm)** | 0B · Sol | 06/12 · 4/4 E2E đạt cục bộ với Gateway/PGlite. Job E2E admin đã đạt trên PR #113 tại `f32e2e5` (DOT0-CI). | Chạy lại trên bản đem chấm. |
-| Mục 5 · Một bài Nhập môn có hình **(mốc chấm)** | 3 · Sol | Có spec và kế hoạch; chờ bản chạy được | Vào bài nguyên âm, thấy đúng tranh, nghe mẫu, trả lời, kết thúc bài và kiểm tiến độ sau khi mở lại. |
+| Mục 5–6 · Bạn bè Task 19 **(mốc chấm)** | 2 · Sol tích hợp, Astra rà | 07/12 · E2E Chrome đã kiểm kết bạn bằng mã và handle, chat/ảnh/thu hồi, báo cáo/chặn, cổng tuổi, nhóm và âm thanh hai chiều khi gọi 1–1. [Báo cáo Task 19 đang thực hiện](../../nhat-ky/DA4-KIEM-TICH-HOP.md). | Chứng minh tin đang chờ sống qua lần mở lại và tách theo tài khoản. Host đang dùng hàng đợi trong màn chat, còn hàng đợi IndexedDB có sẵn trong `api-client` chưa được nối. Cần rà cách dùng một hàng đợi duy nhất trước khi đổi tích hợp. Còn các ca chat/gọi, pháp lý, gói đầu, thiết bị và lượt rà trong báo cáo. |
+| Mục 5.2 · Landing **(mốc chấm)** | 0A · Sol | 07/12 · 32/32 E2E đạt lại trên worktree tích hợp (BAN-THU-TICH-HOP-2). CI landing và `verify` của PR nháp #113 đạt tại `8800dfd`. | Chạy lại trên bản đem chấm và kiểm APK ký khi phát hành. |
+| Mục 5.2 · Quản trị **(mốc chấm)** | 0B · Sol | 07/12 · 4/4 E2E đạt lại với Gateway/PGlite trên worktree tích hợp (BAN-THU-TICH-HOP-2). CI admin và `verify` của PR nháp #113 đạt tại `8800dfd`. | Chạy lại trên bản đem chấm. |
+| Mục 5 · Một bài Nhập môn có hình **(mốc chấm)** | 3 · Sol | 07/12 · Bài nháp `a và o` đã chạy trọn trên Chrome Pixel 7 ở giao diện sáng, với hai tranh, phát mẫu giọng Bắc và giữ tiến độ sau tải lại (NHAP-MON-0A-BROWSER). Hồi quy lộ trình A1 đạt 5/5. | Duyệt nội dung và giọng đọc, nối vào phác thảo sáng đã duyệt và chạy lại trên bản đem chấm. |
 | Mục 5.2 · Một hành trình học sáng **(mốc chấm)** | 4 · Astra phác, người dùng duyệt, Sol tích hợp | Có mẫu thiết kế; chờ duyệt và kiểm trên app | Từ bản đồ vào chặng, hoàn thành bài, xem kết quả, trở về lộ trình thấy tiến độ mới; toàn luồng dùng giao diện sáng đã duyệt. |
 | Mục 4 và 6 · Khách lần đầu trên AVD, hướng dẫn emulator, Quick Start | 0C · Sol | 06/12 · Đạt trên checkout sạch Windows và AVD API 35 riêng (DOT0-KHOI-DONG). | Node 24, pnpm 12.9.1; app web HTTP 200, Gateway healthy; cài APK debug mới, POST guest và sync đều 200, mã khôi phục hiện ở màn Tài khoản. |
 | Mục 6 · CLS và tải lười | 0 · Phiên điều phối theo dõi CI | 06/12 · DOT0-CI-NEN: ba lượt main trước thay đổi đều đạt @perf và Lighthouse. Chưa đo lại riêng ca tải lười dưới tải cao. | Ghi lần chạy, route, chỉ số hoặc test lỗi và kết quả chạy lại khi phát sinh. |
@@ -27,7 +27,7 @@ Cập nhật ngày 06/12 từ tài liệu và cấu hình tại mốc nêu trên
 | Mục 6 · Phiên đăng nhập, WebSocket và Postgres | 1 · Astra/Sol | Có lần chạy Postgres 16 cục bộ; còn tình huống chưa tái hiện và test đỏ | Kết quả từng tình huống ở bảng kiểm bên dưới, CI có Postgres, cả bộ thoát bình thường. |
 | Mục 6, 8 · Hai Android, push, âm thanh và TURN | 2 · Sol + người có thiết bị | Đã thử điện thoại với AVD; còn thiếu hai máy thật, thiết bị âm thanh và relay thực | Ma trận máy/mạng; kết quả từng chiều, Doze, khóa màn hình, Bluetooth và tuyến relay. |
 | Mục 6, 8 · Đánh giá A2 | 1 · Sol + người cung cấp mẫu | Chờ bản ghi sáu thanh của người bản ngữ | So sánh đường cao độ và điểm từng mẫu, ghi kết luận và giới hạn. |
-| Mục 5 · Nhập môn | 3 · Sol | Đã duyệt spec; theo bàn giao chưa viết mã | Ghi kết quả từng task theo kế hoạch nguồn, gồm một bài trọn vẹn, tiến độ người học cũ và kiểm cuối. |
+| Mục 5 · Nhập môn | 3 · Sol | 07/12 · Đã dựng gói tranh `u0a`, chạy bài trọn vẹn với tranh và âm thanh Bắc trên Chrome, kiểm tiến độ sau tải lại. | Duyệt học liệu, đóng gói học liệu phát hành sau duyệt và tiếp tục các task còn lại của kế hoạch nguồn. |
 | Mục 5 · Quản trị soạn bài | 3 · Sol | Đã duyệt spec; chờ đầu vào từ Nhập môn | Chuỗi soạn → duyệt → phát hành → đồng bộ → quay lại, cùng kết quả kiểm cuối. |
 | Mục 5, 5.2 · Game hóa/Bạn bè, bố cục máy tính, hồ sơ/nhân vật và giao diện sáng | 4 · Astra thiết kế, Sol thực thi | Có bộ thiết kế tham khảo; còn chờ duyệt các luồng | Theo dõi riêng từng bản phác → spec → mã → kiểm trên app. Thiết kế tối trở lại sau cùng nếu người dùng muốn tiếp tục. |
 | Mục 5–6, 8 · Azure, Neon, Pages, APK ký | 5 · Sol + người quản lý dịch vụ | Có kế hoạch; chưa xác minh Neon hoặc triển khai bản thật | Tách kết quả môi trường thử, migration, smoke, ký APK và phê duyệt production. Người dùng giữ keystore. |
@@ -60,7 +60,7 @@ Số lỗi khớp [nhật ký điện thoại](../../nhat-ky/THU-DIEN-THOAI-THAT
 | Phạm vi | Việc cần khép và cách kiểm |
 |---|---|
 | Auth, DB, WebSocket | Cô lập dữ liệu của các suite từng đỏ 24 ca trên Postgres; chạy lại toàn bộ và kiểm tiến trình thoát. Đưa suite cạnh tranh lên CI có Postgres. Kiểm ba route đổi/đặt lại mật khẩu, trường hợp đăng nhập đúng lúc đổi mật khẩu, refresh đồng thời, WebSocket còn mở sau thu hồi và trạng thái thiết bị thứ hai khi access token hết hạn. Astra thống nhất hành vi phiên trước khi Sol đổi auth. |
-| Kết bạn và chat | **#5, #6, #9**: từ bạn mới → DM/gọi, hướng dẫn đặt tên khi thiếu tên hiển thị, gửi được ảnh từ trình chọn của Android đến máy nhận. Với #9, xác định điểm ngắt từ chọn ảnh đến request upload. |
+| Kết bạn và chat | **#5, #6, #9**: lối mở DM, hướng dẫn đặt tên và gửi ảnh đã có kiểm trình duyệt hoặc component. Ca ảnh Chrome đã tái hiện và sửa lỗi đóng bitmap trước upload (BAN-BE-ANH-09). Còn thử từ trình chọn ảnh Android thật đến máy nhận và kiểm lối gọi trên thiết bị. |
 | Gọi bạn bè | **#8** tái hiện cuộc gọi kẹt 409 và thử gọi lại sau khi kết thúc/rớt mạng. **#7, #10, #11** kiểm chuông, nhạc nền sau cuộc gọi và hai màn gọi đã duyệt. Kiểm từ chối theo người trên nhiều thiết bị, thành viên còn lại, khóa PIN, FCM hủy đến trước lời mời, APK cũ với Gateway mới. Ghi giới hạn hoặc cách nâng cấp đã thử. |
 | Hội thoại và camera | **#1, #2, #3** kiểm khi nào dừng thu, request STT, cấu hình TTS và kết quả thoại/video. **#4** kiểm camera trước/sau riêng trong gọi Cu Tít, gọi bạn và Vision. **#12** đối chiếu các ảnh có đáp án biết trước, ghi trường hợp nhận thừa. Với A2, chờ bản ghi sáu thanh của người bản ngữ để so đường cao độ và điểm. |
 | Thiết bị, mạng | Sau khi hai bên kết nối lại ổn định: hai Android thật nghe **cả hai chiều**, thấy video, thử loa/tai nghe/Bluetooth, ra nền, Doze, push khi app đóng, mở từ thông báo, khóa màn hình. Thử khác mạng và ghi được đường relay HF TURN. Kết quả coturn cục bộ được ghi riêng. |
@@ -76,8 +76,13 @@ Với Azure, gộp Task 1–3 của kế hoạch hạ tầng trước khi mở T
 
 ## Các mốc cần người dùng
 
+Khi phát sinh quyết định có ảnh hưởng lớn đến mã, phiên điều phối báo người dùng trước khi thay đổi phần liên quan. Thông báo cần ghi phương án, phần bị ảnh hưởng và lý do phải quyết định. Các việc độc lập vẫn có thể tiếp tục trong lúc chờ. Người dùng quyết định có tạm dừng Goal hay không.
+
 | Khi nào | Quyết định hoặc đầu vào |
 |---|---|
+| Lớp cập nhật Host · đã qua kiểm hành vi cục bộ | Astra 6.2 Medium rà, Sol thực thi. Bản thử đã qua ba tình huống: ngắt mạng khi lớp cập nhật đang tải, gửi lại ba tin theo thứ tự và không trùng trong cùng phiên, và 426 vẫn ép cập nhật sau nối mạng/tải lại (BAN-THU-TICH-HOP-1). Còn giới hạn gói đầu ở dòng dưới. |
+| Ngân sách gói khởi động Host · chờ chốt | Với cấu hình bật chat, bản đối chứng đạt 67,48 kB gzip và bản thử ngày 07/12 đo 68,80 kB. Gói Nhập môn, SocialRoute, lần đầu mở Tin nhắn và màn gọi đã qua ngưỡng riêng. Chờ quyết định về tối ưu Host hoặc xem lại ngưỡng gói đầu 67,5 kB. |
+| Hàng đợi chat qua lần mở lại · chờ chốt | Astra 6.2 Medium đã rà phương án dùng hàng đợi bền phân vùng theo tài khoản, giữ WebSocket và API Gateway. Ca cần kiểm và các giới hạn của kho hiện tại đã ghi vào [báo cáo Task 19](../../nhat-ky/DA4-KIEM-TICH-HOP.md#hàng-đợi-qua-lần-mở-lại--chờ-duyệt). |
 | Trước khi dùng dịch vụ thật | Người dùng tự xác nhận đã thay và thu hồi các khóa nêu ở mục 8 của bàn giao. Chỉ ghi trạng thái. Cung cấp thông tin liên hệ và người phụ trách còn thiếu cho chính sách, sự cố, bản sao lưu và Data Safety. |
 | Trước khi sửa trải nghiệm gọi, thiết kế và game hóa | Duyệt bản phác **gọi đến/đang gọi**; chốt thao tác kết thúc lượt nói ở #1 nếu có nhiều cách. Khi đến dự án 2, chọn trải nghiệm khuyến khích hay có áp lực, mức xuất hiện của Cu Tít/nhân vật và điểm nối Bạn bè nào đáng đưa vào bản đầu. Luồng học cá nhân cần hoạt động được khi người học không dùng tính năng xã hội. |
 | Khi cần bằng chứng thực tế | Bố trí hai Android thật, âm thanh hai phía, mạng khác nhau và phụ kiện cho ca cần thiết. Cung cấp bản ghi chuẩn sáu thanh. Chọn nhà cung cấp tranh AI nếu mở Task 14 Nhập môn; các bài dùng tranh sẵn vẫn tiến hành được. |
