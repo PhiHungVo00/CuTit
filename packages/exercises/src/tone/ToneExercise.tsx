@@ -47,7 +47,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
             <Icon name="loa" size={20} />
             {t('playSample')}
           </button>
-          <SlowButton text={item.word} />
+          <SlowButton text={item.word} dialect={item.voice} />
         </div>
       </div>
       <p className="m-0 text-sm text-ink-soft">{en ? tone.descriptionEn : tone.description}</p>

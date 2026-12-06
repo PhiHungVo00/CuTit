@@ -1,0 +1,6 @@
+[
+  { "id": "y1", "text": "bò", "onset": "l2", "rime": "l3", "tone": "huyen", "en": "cow", "image": "m1", "reviewed": false },
+  { "id": "y2", "text": "ò", "onset": null, "rime": "l3", "tone": "huyen", "reviewed": false },
+  { "id": "y3", "text": "bo", "onset": "l2", "rime": "l3", "tone": "ngang", "reviewed": false },
+  { "id": "y4", "text": "cá", "onset": "l14", "rime": "l1", "tone": "sac", "en": "fish", "image": "m2", "reviewed": false }
+]

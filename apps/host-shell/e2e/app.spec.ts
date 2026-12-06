@@ -193,6 +193,7 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     await page.getByRole('button', { name: 'Tiếp →' }).click();
     await page.getByText('Miền Nam', { exact: true }).click();
     await page.getByRole('button', { name: 'Tiếp →' }).click();
+    await page.getByRole('button', { name: 'Tôi đã biết một chút' }).click();
   };
 
   test('trang chủ mời làm quen; làm bài xếp lớp (Gateway giả lập) => lưu trình độ, hết lời mời', async ({ page }) => {
@@ -225,7 +226,7 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     await expect(page.getByText(/Trình độ B1 ·/)).toBeVisible();
     await expect(page.getByRole('link', { name: /Lần đầu học cùng Cu Tít/ })).toHaveCount(0);
     const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner') || '{}').state?.profile);
-    expect(profile).toMatchObject({ onboarded: true, level: 3, goal: 'travel', nativeLang: 'en', dialect: 'south' });
+    expect(profile).toMatchObject({ onboarded: true, level: 3, goal: 'travel', nativeLang: 'en', dialect: 'south', skipIntro: true });
   });
 
   test('mất mạng giữa chừng => Thử lại gửi lại câu đang chờ; hoặc tự chọn trình độ', async ({ page }) => {

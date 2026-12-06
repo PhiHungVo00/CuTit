@@ -6,6 +6,7 @@ export interface Strings {
   answer: RegExp;
   correctOrder: RegExp;
   next: string;
+  teachNext: string;
   check: string;
   wordBank: string;
   choices: string;
@@ -16,6 +17,7 @@ export const VI: Strings = {
   answer: /Đáp án: “([^”]+)”/,
   correctOrder: /Câu đúng: “([^”]+)”/,
   next: 'Tiếp →',
+  teachNext: 'Tiếp tục',
   check: 'Kiểm tra',
   wordBank: 'Các từ để ghép',
   choices: 'Lựa chọn',
@@ -26,6 +28,7 @@ export const EN: Strings = {
   answer: /Answer: “([^”]+)”/,
   correctOrder: /Correct sentence: “([^”]+)”/,
   next: 'Next →',
+  teachNext: 'Continue',
   check: 'Check',
   wordBank: 'Words to use',
   choices: 'Choices',
@@ -48,6 +51,12 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+    const teachNext = section.getByRole('button', { name: s.teachNext, exact: true });
+    if (await teachNext.isVisible()) {
+      if (onItem) await onItem();
+      await teachNext.click();
+      continue;
+    }
     const key = (await section.locator('#ct-ex-q').textContent()) + '|' + ((await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '');
     if (onItem) await onItem();
 

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CSSProperties } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
+import { useT } from '../i18n';
 
 /** Khung trang toàn màn hình của các màn lộ trình (cùng kiểu với các MFE khác) */
 export function Page({ children }: { children: ReactNode }) {
@@ -8,6 +9,16 @@ export function Page({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
       <div className="mx-auto flex max-w-[560px] flex-col gap-4">{children}</div>
     </div>
+  );
+}
+
+export function MissingLesson() {
+  const t = useT();
+  return (
+    <Page>
+      <p role="alert" className="m-0 text-ink">{t('notFound')}</p>
+      <LinkButton to="/">{t('backToPath')}</LinkButton>
+    </Page>
   );
 }
 
