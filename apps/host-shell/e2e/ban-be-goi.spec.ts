@@ -11,7 +11,7 @@ async function observeMedia(page: Page) {
     const localDescriptionErrors: string[] = [];
     const iceEvents = new WeakMap<RTCPeerConnection, IceEvents>();
     Object.assign(window, { cutitTestPeers: connections, cutitTestLocalErrors: localDescriptionErrors, cutitTestIceEvents: iceEvents });
-    const setLocal = RTCPeerConnection.prototype.setLocalDescription;
+    const setLocal: (description?: RTCLocalSessionDescriptionInit) => Promise<void> = RTCPeerConnection.prototype.setLocalDescription;
     RTCPeerConnection.prototype.setLocalDescription = async function (description?: RTCLocalSessionDescriptionInit) {
       try {
         await setLocal.call(this, description);
@@ -20,7 +20,7 @@ async function observeMedia(page: Page) {
         throw error;
       }
     };
-    const addCandidate = RTCPeerConnection.prototype.addIceCandidate;
+    const addCandidate: (candidate?: RTCIceCandidateInit | null) => Promise<void> = RTCPeerConnection.prototype.addIceCandidate;
     RTCPeerConnection.prototype.addIceCandidate = async function (candidate?: RTCIceCandidateInit | null) {
       const events = iceEvents.get(this);
       const remoteKind = this.remoteDescription?.type;
@@ -49,7 +49,7 @@ async function observeMedia(page: Page) {
 
 async function readCallMedia(page: Page) {
   return page.evaluate(async () => {
-    const { cutitTestPeers, cutitTestLocalErrors, cutitTestIceEvents } = window as Window & {
+    const { cutitTestPeers, cutitTestLocalErrors, cutitTestIceEvents } = window as unknown as {
       cutitTestPeers: RTCPeerConnection[];
       cutitTestLocalErrors: string[];
       cutitTestIceEvents: WeakMap<RTCPeerConnection, IceEvents>;
