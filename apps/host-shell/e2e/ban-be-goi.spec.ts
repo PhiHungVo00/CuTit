@@ -242,10 +242,15 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
     if (process.env.E2E_GROUP_JOIN === 'sequential') {
       // Đối chứng chẩn đoán. Lượt mặc định vẫn kiểm hai người nhận tham gia đồng thời.
       await join(mai.page);
-      await expect.poll(async () => {
-        const twoPeers = await Promise.all([lan.page, mai.page].map(readCallMedia));
-        return twoPeers.every(({ connections }) => connections.some(hasIncomingAudio));
-      }, { timeout: 15_000 }).toBe(true);
+      let twoPeers: Awaited<ReturnType<typeof readCallMedia>>[] = [];
+      try {
+        await expect.poll(async () => {
+          twoPeers = await Promise.all([lan.page, mai.page].map(readCallMedia));
+          return twoPeers.every(({ connections }) => connections.some(hasIncomingAudio));
+        }, { timeout: 15_000 }).toBe(true);
+      } finally {
+        await info.attach('trang-thai-webrtc-truoc-nguoi-thu-ba', { body: JSON.stringify(twoPeers), contentType: 'application/json' });
+      }
       await join(nam.page);
     } else {
       await Promise.all(callees.map(join));
