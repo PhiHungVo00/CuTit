@@ -81,6 +81,9 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    // Nén kỹ hơn ở lúc build để giảm gói khởi động, giữ thời điểm nạp các chunk.
+    minify: 'terser',
+    terserOptions: { compress: { passes: 2 } },
     cssCodeSplit: true,
     rollupOptions: {
       output: {

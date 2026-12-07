@@ -8,7 +8,7 @@ import './styles/fonts.css';
 import './styles/app.css';
 
 import { App } from './App';
-import { PATH_ROUTES, SCREENS, prefetchScreen } from './routes';
+import { SCREENS, prefetchScreen } from './routes';
 import { isNativeApp } from './native/bootstrap';
 import { applySwapFontsForNativeApp } from './styles/nativeFonts';
 import { ThemeProvider } from './theme/ThemeContext';
@@ -46,7 +46,7 @@ if (isNativeApp) applySwapFontsForNativeApp();
 
 // Mở thẳng một màn hình (link, khôi phục tab, deep link): tải chunk của nó NGAY, song song với lúc React
 // khởi tạo, thay vì đợi Router render rồi lazy() mới bắt đầu tải (giảm LCP của các route lazy)
-const initialScreen = [...SCREENS, ...PATH_ROUTES].find((s) => s.path === window.location.pathname);
+const initialScreen = SCREENS.find((s) => s.path === window.location.pathname);
 if (initialScreen) prefetchScreen(initialScreen);
 
 // Chờ chunk màn đầu (tối đa 1 s) rồi mới render: màn vẽ thẳng nội dung, không qua khung chờ Suspense — React 18
