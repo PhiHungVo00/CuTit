@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Giải một bài học như người học thật — dùng chung cho path.spec.ts và progress-sync.spec.ts */
 export interface Strings {
@@ -35,6 +35,14 @@ export const EN: Strings = {
   skip: /Can’t (listen|speak) now/
 };
 
+export async function continueTeaching(section: Locator, label: string, beforeClick?: () => Promise<void>) {
+  const next = section.getByRole('button', { name: label, exact: true });
+  if (!(await next.isVisible())) return false;
+  if (beforeClick) await beforeClick();
+  await next.click();
+  return true;
+}
+
 /**
  * Làm hết một bài như người học “chăm nhưng chưa biết gì”: lần đầu chọn đại; sai thì nhớ đáp án hiện ra
  * trong phản hồi, câu đó quay lại cuối phiên thì chọn đúng. Bài nghe/nói bấm “không nghe/nói được lúc này”.
@@ -51,12 +59,7 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
-    const teachNext = section.getByRole('button', { name: s.teachNext, exact: true });
-    if (await teachNext.isVisible()) {
-      if (onItem) await onItem();
-      await teachNext.click();
-      continue;
-    }
+    if (await continueTeaching(section, s.teachNext, onItem)) continue;
     const key = (await section.locator('#ct-ex-q').textContent()) + '|' + ((await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '');
     if (onItem) await onItem();
 
