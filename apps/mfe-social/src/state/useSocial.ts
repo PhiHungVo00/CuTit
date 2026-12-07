@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { SendMessageRequest } from '@vietlearning/contracts/api';
-import type { AttachmentMeta, Conversation, ConnState, Message, SocialClient } from '../client/types';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AttachmentMeta, ChatDraft, Conversation, ConnState, Message, QueuedChatMessage, SocialClient } from '../client/types';
 import { errCode, isOffline, isUnavailable } from '../client/errors';
 
 /**
@@ -79,18 +78,7 @@ export function useConversationList(client: SocialClient) {
 }
 
 export type MediaKind = 'image' | 'voice';
-/** Tin chờ gửi. Tin ảnh/giọng nói giữ NGUYÊN `blob` (gửi lại không mất tệp) và nhớ `attachmentId` sau lần tải lên đầu tiên. */
-export type Pending = {
-  localId: string;
-  clientMsgId: string;
-  kind: 'text' | MediaKind;
-  body: string;
-  blob?: Blob;
-  meta?: AttachmentMeta;
-  attachmentId?: string;
-  status: 'sending' | 'failed';
-  error?: string;
-};
+type RejectedDraft = { draft: ChatDraft; error?: string };
 
 const uuid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -105,21 +93,15 @@ const merge = (cur: Message[], incoming: Message[]): Message[] => {
   return sortSeq([...map.values()]);
 };
 
-export type SendError = 'rate' | 'notMember' | 'blocked' | 'storageFull' | 'badFile' | 'other';
-const sendErrKey = (e: unknown): SendError => {
-  const c = errCode(e);
-  if (c === 'storage_full') return 'storageFull';
-  if (c === 'attachment_invalid' || c === 'file_too_large') return 'badFile';
-  return c === 'chat_rate' ? 'rate' : c === 'not_a_member' ? 'notMember' : c === 'blocked' || c === 'peer_unavailable' ? 'blocked' : 'other';
-};
-
 /**
  * Một cuộc trò chuyện: tin sắp theo `seq`; tin chờ gửi nằm cuối; khung `msg` đúng `lastSeq+1` thì nhận, trùng bỏ,
  * nhảy cách thì bù bằng `afterSeq`; nối lại thì bù lần nữa. Gửi lại luôn giữ NGUYÊN `clientMsgId` (server chống trùng).
  */
 export function useConversation(client: SocialClient, cid: string) {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [pending, setPending] = useState<Pending[]>([]);
+  const { outbox } = client;
+  const [queued, setQueued] = useState(() => outbox.pending(cid));
+  const [rejected, setRejected] = useState<RejectedDraft[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errState, setErrState] = useState({ offline: false, unavailable: false });
   const [hasMore, setHasMore] = useState(false);
@@ -152,12 +134,11 @@ export function useConversation(client: SocialClient, cid: string) {
     let alive = true;
     msgs.current = [];
     setMessages([]);
-    setPending([]);
     setStatus('loading');
     client.rest.listMessages(cid, {}).then(
       (page) => {
         if (!alive) return;
-        msgs.current = sortSeq(page.messages);
+        msgs.current = merge(msgs.current, page.messages);
         setMessages(msgs.current);
         setHasMore(page.hasMore);
         setStatus('ready');
@@ -199,105 +180,50 @@ export function useConversation(client: SocialClient, cid: string) {
     };
   }, [client, cid, reload, resync]);
 
-  const outbox = useMemo(() => ({ queue: [] as Pending[], active: true, sending: false, reconnects: 0 }), [client, cid, reload]);
-  const flush = useCallback(async () => {
-    if (!outbox.active || outbox.sending) return;
-    outbox.sending = true;
-    try {
-      while (outbox.active && navigator.onLine && outbox.queue.length) {
-        const p = outbox.queue[0];
-        const reconnects = outbox.reconnects;
-        setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, status: 'sending', error: undefined } : x)));
-        try {
-          let req: SendMessageRequest;
-          if (p.kind === 'text') req = { clientMsgId: p.clientMsgId, kind: 'text', body: p.body };
-          else {
-            if (!p.attachmentId) {
-              // tải lên MỘT lần: lần gửi lại sau đó dùng đúng attachmentId này
-              const up = await client.rest.uploadAttachment(cid, p.blob!, p.meta);
-              p.attachmentId = up.attachmentId;
-              if (!outbox.active) return;
-              setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, attachmentId: up.attachmentId } : x)));
-            }
-            req = { clientMsgId: p.clientMsgId, kind: p.kind, attachmentId: p.attachmentId };
-          }
-          const r = await client.rest.sendMessage(cid, req);
-          if (!outbox.active) return;
-          const mine: Message =
-            p.kind === 'text'
-              ? { id: r.id, cid, seq: r.seq, kind: 'text', body: p.body, createdAt: r.createdAt, mine: true }
-              : { id: r.id, cid, seq: r.seq, kind: p.kind, attachment: { id: p.attachmentId!, media: p.kind, ...p.meta }, createdAt: r.createdAt, mine: true };
-          if (!msgs.current.some((m) => m.id === r.id)) {
-            const gapBefore = r.seq > lastSeq() + 1 && lastSeq() > 0;
-            msgs.current = merge(msgs.current, [mine]);
-            setMessages(msgs.current);
-            if (gapBefore) void resync(); // có tin của người khác bị lỡ trước tin của mình
-          }
-          setPending((l) => l.filter((x) => x.localId !== p.localId));
-        } catch (e) {
-          if (!outbox.active || !navigator.onLine) return;
-          // Mạng có thể đã trở lại trước khi request cũ báo lỗi. Thử lại cùng mã tin.
-          if (isOffline(e) && reconnects !== outbox.reconnects) continue;
-          setPending((l) => l.map((x) => (x.localId === p.localId ? { ...x, status: 'failed', error: sendErrKey(e) } : x)));
-        }
-        outbox.queue.shift();
-      }
-    } finally {
-      outbox.sending = false;
-    }
-  }, [client, cid, outbox, resync]);
-
   useEffect(() => {
-    outbox.active = true;
-    const resume = () => {
-      outbox.reconnects++;
-      void flush();
-    };
-    window.addEventListener('online', resume);
+    const sync = () => setQueued(outbox.pending(cid));
+    const offChange = outbox.onChange(sync);
+    const offSent = outbox.onSent(({ item, id, seq, createdAt }) => {
+      if (item.cid !== cid || msgs.current.some((message) => message.id === id)) return;
+      const previous = lastSeq();
+      if (previous > 0 && seq > previous + 1) void resync();
+      const message: Message = { id, cid, seq, kind: item.kind, createdAt, mine: true };
+      if (item.kind === 'text') message.body = item.body;
+      else if (item.attachmentId) message.attachment = { id: item.attachmentId, media: item.kind, ...item.meta };
+      msgs.current = merge(msgs.current, [message]);
+      setMessages(msgs.current);
+    });
+    sync();
     return () => {
-      outbox.active = false;
-      window.removeEventListener('online', resume);
+      offChange();
+      offSent();
     };
-  }, [outbox, flush]);
+  }, [outbox, cid, resync]);
 
   const enqueue = useCallback(
-    (p: Pending) => {
-      if (outbox.queue.some((entry) => entry.localId === p.localId)) return;
-      outbox.queue.push(p);
-      void flush();
+    (draft: ChatDraft) => {
+      void outbox.enqueue(draft).then(
+        () => setRejected((items) => items.filter((item) => item.draft.clientMsgId !== draft.clientMsgId)),
+        (error) => setRejected((items) => [
+          ...items.filter((item) => item.draft.clientMsgId !== draft.clientMsgId),
+          { draft, error: errCode(error) }
+        ])
+      );
     },
-    [outbox, flush]
+    [outbox]
   );
-
-  const send = useCallback(
-    (body: string) => {
-      const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind: 'text', body, status: 'sending' };
-      setPending((l) => [...l, p]);
-      enqueue(p);
-    },
-    [enqueue]
-  );
-  const sendMedia = useCallback(
-    (kind: MediaKind, blob: Blob, meta: AttachmentMeta) => {
-      const p: Pending = { localId: uuid(), clientMsgId: uuid(), kind, body: '', blob, meta, status: 'sending' };
-      setPending((l) => [...l, p]);
-      enqueue(p);
-    },
-    [enqueue]
-  );
-  const pend = useRef<Pending[]>([]);
-  pend.current = pending;
-  const resend = useCallback(
-    (localId: string) => {
-      const p = pend.current.find((x) => x.localId === localId);
-      if (p && p.status === 'failed') enqueue(p);
-    },
-    [enqueue]
-  );
-  const discard = useCallback((localId: string) => {
-    if (outbox.queue.some((p) => p.localId === localId)) return;
-    setPending((l) => l.filter((x) => x.localId !== localId));
-  }, [outbox]);
+  const send = (body: string) => enqueue({ cid, clientMsgId: uuid(), kind: 'text', body });
+  const sendMedia = (kind: MediaKind, blob: Blob, meta: AttachmentMeta) =>
+    enqueue({ cid, clientMsgId: uuid(), kind, blob, meta });
+  const resend = (id: string) => {
+    const item = rejected.find(({ draft }) => draft.clientMsgId === id);
+    if (item) enqueue(item.draft);
+    else void outbox.retry(id);
+  };
+  const discard = (id: string) => {
+    setRejected((items) => items.filter(({ draft }) => draft.clientMsgId !== id));
+    void outbox.discard(id);
+  };
 
   const recall = useCallback(
     async (id: string) => {
@@ -335,5 +261,9 @@ export function useConversation(client: SocialClient, cid: string) {
     if (s > 0) client.rest.markRead(cid, s).catch(() => undefined);
   }, [client, cid]);
 
+  const pending: QueuedChatMessage[] = [
+    ...queued,
+    ...rejected.map(({ draft, error }) => ({ ...draft, error, status: 'failed' as const, unsaved: true }))
+  ];
   return { messages, pending, status, errState, hasMore, loadOlder, send, sendMedia, resend, discard, recall, restore, markRead, retry: () => setReload((n) => n + 1) };
 }

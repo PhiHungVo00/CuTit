@@ -4,8 +4,17 @@ import { connectLearners, socialLearner } from './ban-be-helpers';
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } });
 
 type IceEvents = { emitted: number; applied: number; errors: { name: string; remoteKind?: RTCSdpType }[] };
+const activeSocket = new WeakMap<Page, () => boolean>();
 
 async function observeMedia(page: Page) {
+  page.on('websocket', (socket) => {
+    if (new URL(socket.url()).pathname !== '/ws') return;
+    let accepted = false;
+    activeSocket.set(page, () => accepted && !socket.isClosed());
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload === 'string' && JSON.parse(payload).t === 'hello_ok') accepted = true;
+    });
+  });
   await page.addInitScript(() => {
     const connections: RTCPeerConnection[] = [];
     const localDescriptionErrors: string[] = [];
@@ -76,10 +85,14 @@ async function readCallMedia(page: Page) {
   });
 }
 
-function waitForIncomingCallSetup(page: Page) {
-  // Màn gọi đến kiểm điều kiện khi được gắn, sau lần kiểm của chính route Tin nhắn.
-  return expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource')
-    .filter(({ name }) => name.endsWith('/v1/chat/settings')).length), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+async function waitForIncomingCallSetup(page: Page) {
+  // Cổng Tin nhắn có thể kiểm hơn một lần khi client được gắn phiên. Chờ chính chunk gọi đến kiểm xong.
+  await expect.poll(() => page.evaluate(() => {
+    const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    const incoming = resources.find(({ name }) => /\/IncomingCallHost-[^/]+\.js$/.test(name));
+    return !!incoming && resources.some(({ name, startTime }) => name.endsWith('/v1/chat/settings') && startTime >= incoming.responseEnd);
+  }), { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => activeSocket.get(page)?.() ?? false, { timeout: 15_000 }).toBe(true);
 }
 
 test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được sau khi kết thúc', async ({ browser, baseURL }, info) => {
