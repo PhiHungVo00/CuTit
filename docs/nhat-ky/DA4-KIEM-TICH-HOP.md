@@ -48,3 +48,9 @@ Trang chủ hiện, tạo khách thành công, có phần tử mã khôi phục 
 Cùng bản Host `18ff698`, ba hồ sơ Chrome trên một máy và hai người nhận tham gia đồng thời. Gateway thử không dùng STUN đạt 3/3. Dùng cả hai STUN mặc định đạt 2/3, chỉ Cloudflare đạt 2/2, chỉ Google đạt 1/2. Hai ca lỗi mới có cùng dấu hiệu: cả hai đầu đã tạo offer. Đầu trả lời tiếp nhận offer trong lúc có offer cục bộ, trả answer, áp dụng 11 ICE candidate nhưng chưa phát candidate. WebRTC ngoài app vẫn thành công khi hai đầu tạo offer. Số lượt và số mạng hiện có chưa đủ quy nguyên nhân cho STUN hoặc cho hai offer. Anh Hùng chọn thu thêm bằng chứng trước khi điều chỉnh cách tạo offer.
 
 Để lặp đối chứng, build Host với `VITE_CHAT_ENABLED=true` và `VITE_GATEWAY_URL` trỏ đúng cổng Gateway Playwright. Chạy `ban-be-goi.spec.ts --project=pixel-7 --repeat-each=3 --grep "ba bạn"` với `CHAT_ENABLED=true`. Dùng `STUN_URLS=' '` cho lượt chỉ có địa chỉ cục bộ, hoặc bỏ biến này để dùng cấu hình mặc định. `E2E_GROUP_JOIN=sequential` cho Nam tham gia sau khi Lan và Mai đã nhận âm thanh hai chiều. Các lượt cùng mạng chỉ hỗ trợ chẩn đoán. Ca TURN vẫn cần thấy đường relay được chọn.
+
+### Thoát tab giữa cuộc gọi nhóm
+
+Chạy ca nhóm với `E2E_GROUP_EXIT=close-tab` và Gateway thử không dùng STUN. Đợi cả ba người nhận âm thanh, đóng tab của Nam, mở lại và gọi An đang rảnh. Cả ba lượt tái hiện đều nhận HTTP 409 `call_busy`. Lan vẫn thấy Nam ở nhóm. Ở lượt đối chứng, mở lại URL cuộc gọi cũ, tham gia và bấm kết thúc. Hai người kia vẫn ở trong nhóm, ô Nam biến mất và gọi An trả HTTP 200. Đây là ca kiểm đỏ có thể lặp riêng cho lỗi #8.
+
+Mã Gateway hiện cập nhật trạng thái online khi socket đóng. Tham gia cuộc gọi được giữ riêng và có giới hạn dọn cuộc cũ sau sáu giờ. Cần chốt cách nhận biết một người đã rời thật trước khi chọn cách xử lý tự động. Tiêu chí gồm giữ luồng đang gọi khi đổi mạng hoặc chạy nền, và tránh cho một thiết bị ngắt cuộc gọi của thiết bị khác cùng tài khoản.
