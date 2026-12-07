@@ -54,3 +54,17 @@ Cùng bản Host `18ff698`, ba hồ sơ Chrome trên một máy và hai người
 Chạy ca nhóm với `E2E_GROUP_EXIT=close-tab` và Gateway thử không dùng STUN. Đợi cả ba người nhận âm thanh, đóng tab của Nam, mở lại và gọi An đang rảnh. Cả ba lượt tái hiện đều nhận HTTP 409 `call_busy`. Lan vẫn thấy Nam ở nhóm. Ở lượt đối chứng, mở lại URL cuộc gọi cũ, tham gia và bấm kết thúc. Hai người kia vẫn ở trong nhóm, ô Nam biến mất và gọi An trả HTTP 200. Đây là ca kiểm đỏ có thể lặp riêng cho lỗi #8.
 
 Mã Gateway hiện cập nhật trạng thái online khi socket đóng. Tham gia cuộc gọi được giữ riêng và có giới hạn dọn cuộc cũ sau sáu giờ. Cần chốt cách nhận biết một người đã rời thật trước khi chọn cách xử lý tự động. Tiêu chí gồm giữ luồng đang gọi khi đổi mạng hoặc chạy nền, và tránh cho một thiết bị ngắt cuộc gọi của thiết bị khác cùng tài khoản.
+
+### Kiểm relay coturn trên Chrome
+
+Dùng bản Host `18ff698` và Gateway Playwright với `TURN_PROVIDER=static`, `TURN_STATIC_URLS=turn:127.0.0.1:<cổng>?transport=tcp`, `TURN_STATIC_USER` và `TURN_STATIC_CREDENTIAL` của tài khoản thử tạo riêng. Chạy `ban-be-goi.spec.ts --project=pixel-7 --repeat-each=3` với `E2E_CALL_ICE_POLICY=relay` và `CHAT_ENABLED=true`. Chế độ này giữ máy chủ TURN nhận từ Gateway, buộc Chrome chạy relay và kiểm `getStats()`. Một chiều chỉ đạt khi có byte âm thanh nhận và cặp đường truyền thực tế được chọn là relay ở hai đầu. Báo cáo chỉ lưu loại đường truyền, mã lỗi và số byte.
+
+Dùng image `coturn/coturn:4.19.2-r0`. Chỉ ánh xạ cổng listener lên `127.0.0.1`. Hai đầu cùng dùng một coturn nên các cổng relay UDP nằm trong mạng Docker. Container và tài khoản thử tồn tại trong thời gian kiểm. Ca máy thật khác mạng vẫn cần kiểm riêng với TURN dự kiến dùng cho bản chấm. [Bản phát hành coturn](https://github.com/coturn/coturn/releases/tag/4.19.2)
+
+Lượt TCP đầu dùng dải relay `49170–49180`, gọi 1–1 đạt 2/3 và nhóm đạt 0/3. Trong các ca nhóm, Chrome đã mở được cặp có âm thanh hai chiều qua relay, nhưng coturn trả mã `508` khi một số đầu khác xin địa chỉ relay. Vì mỗi đầu có thể xin nhiều địa chỉ cho một kết nối, lượt đối chứng dùng dải `49170–49249`, vẫn giới hạn listener ở máy thử.
+
+Đối chứng Chrome ngoài app dùng cùng trang cục bộ, cấu hình Pixel 7 và micro giả. Khi cả hai kết nối tới coturn qua TCP, hai chiều đều nhận 324 byte ở thời điểm lấy mẫu và cả hai cặp được chọn có loại relay ở hai đầu. Với UDP, ca thử lấy địa chỉ relay không có micro thành công. Ca dùng micro tại trang app chưa lấy được địa chỉ relay qua UDP trong bảy giây. Đây là khác biệt của môi trường thử Windows/Docker cần tính đến khi đọc kết quả, chưa xác định nguyên nhân lỗi gọi nhóm ở cấu hình mặc định.
+
+Khi cổng TURN chưa hoạt động, cả ba lượt gọi 1–1 đều rớt ở bước xác nhận âm thanh. Với coturn UDP đang hoạt động, gọi 1–1 và nhóm đều đạt 0/3 qua từng cấu hình địa chỉ relay loopback và Docker bridge. Bản ghi của cấu hình bridge cho thấy Chrome chưa phát địa chỉ kết nối ở các đầu, chưa chọn cặp relay và chưa nhận byte âm thanh trong thời gian chờ.
+
+Với dải TCP rộng, gọi 1–1 đạt 3/3 và nhóm đạt 0/3. Cả ba lượt gọi nhóm chỉ có 4/6 chiều nhận tiếng qua relay. Hai cặp qua Lan nhận tiếng đủ hai chiều. Ở cặp Mai–Nam, đầu trả lời áp dụng ba địa chỉ từ bên kia nhưng chưa phát địa chỉ nào, trong khi đầu gửi offer phát ba địa chỉ và không nhận được địa chỉ nào. Không ghi nhận `508` ở cả ba lượt. Dấu hiệu giống ca STUN đã ghi ở trên. Cần giữ bằng chứng này khi đối chiếu cách tạo offer. Chưa xác định nguyên nhân chính xác.
