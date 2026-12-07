@@ -36,3 +36,15 @@ Chuẩn bị hai điện thoại Android, hai tài khoản thử đủ tuổi đ
 | Gọi nhóm | Ba người tham gia; một người từ chối hoặc thoát, hai người còn lại tiếp tục. Nếu có người đăng nhập hai máy, đối chiếu chuông cả hai nơi. | Âm thanh đủ giữa người tham gia, người thoát biến mất, kết quả nhiều máy của cùng tài khoản được ghi rõ. | Danh sách thiết bị, chiều âm thanh và khung kết thúc/tham gia đã lược thông tin cá nhân. |
 
 **Đang chờ thiết bị.** ADB chưa thấy điện thoại trong lượt kiểm ngày 07/12. Anh Hùng cần bố trí hai máy và nghe xác nhận các chiều. Quyết định thiết kế và học liệu còn mở là bản phác giao diện sáng của hành trình bản đồ → bài → kết quả → lộ trình, bố cục gọi đến/đang gọi và bản duyệt nội dung kèm bốn mẫu giọng Bắc `a`, `cá`, `o`, `bò` của bài `a và o`.
+
+### Kiểm sơ bộ trên máy ảo ngày 07/12
+
+APK debug flavor Play từ `18ff698`, phiên bản 1.0.0, mã build 1000000. SHA-256 `E14B7D5463A0C3F375248630D8EBDB891802CD61AFC154FE79C95DD4A29169AC`. `check-apk.mjs` xác nhận phiên bản và quyền. Máy ảo API 35 dùng hồ sơ Android thử riêng, Gateway PGlite qua ADB reverse.
+
+Trang chủ hiện, tạo khách thành công, có phần tử mã khôi phục và đồng bộ HTTP 200. Đăng nhập tài khoản thử và mở Tin nhắn. DevTools đặt WebView ngoại tuyến, ba tin xuất hiện ở hàng đợi và Gateway chưa nhận. Sau buộc dừng rồi mở lại app, Gateway nhận đúng ba tin theo thứ tự, mỗi tin một lần. Lượt này xác minh WebView và hàng đợi chữ. Ca nghe hai chiều, ảnh/ghi âm, Bluetooth, Doze, FCM và hai máy khác mạng vẫn chờ điện thoại thật.
+
+### Đối chứng STUN khi gọi nhóm
+
+Cùng bản Host `18ff698`, ba hồ sơ Chrome trên một máy và hai người nhận tham gia đồng thời. Gateway thử không dùng STUN đạt 3/3. Dùng cả hai STUN mặc định đạt 2/3, chỉ Cloudflare đạt 2/2, chỉ Google đạt 1/2. Hai ca lỗi mới có cùng dấu hiệu: cả hai đầu đã tạo offer. Đầu trả lời tiếp nhận offer trong lúc có offer cục bộ, trả answer, áp dụng 11 ICE candidate nhưng chưa phát candidate. WebRTC ngoài app vẫn thành công khi hai đầu tạo offer. Số lượt và số mạng hiện có chưa đủ quy nguyên nhân cho STUN hoặc cho hai offer. Anh Hùng chọn thu thêm bằng chứng trước khi điều chỉnh cách tạo offer.
+
+Để lặp đối chứng, build Host với `VITE_CHAT_ENABLED=true` và `VITE_GATEWAY_URL` trỏ đúng cổng Gateway Playwright. Chạy `ban-be-goi.spec.ts --project=pixel-7 --repeat-each=3 --grep "ba bạn"` với `CHAT_ENABLED=true`. Dùng `STUN_URLS=' '` cho lượt chỉ có địa chỉ cục bộ, hoặc bỏ biến này để dùng cấu hình mặc định. `E2E_GROUP_JOIN=sequential` cho Nam tham gia sau khi Lan và Mai đã nhận âm thanh hai chiều. Các lượt cùng mạng chỉ hỗ trợ chẩn đoán. Ca TURN vẫn cần thấy đường relay được chọn.
