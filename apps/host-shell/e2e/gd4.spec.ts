@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
-import { VI, solveLesson, type Strings } from './lesson-helpers';
+import { VI, continueTeaching, solveLesson, type Strings } from './lesson-helpers';
 
 /**
  * GĐ4a — Huy hiệu theo thành thạo + tổng kết tuần (so với chính mình). Chạy cả Pixel 7 và màn 320 px.
@@ -94,6 +94,8 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
 
   test('bài có nút nghe kèm nút 🐢 đọc chậm (vùng chạm ≥ 44 px)', async ({ page }) => {
     await page.goto('/bai-hoc/u1l1');
+    await expect(page.locator('#ct-ex-q')).toBeVisible();
+    await continueTeaching(page.locator('section[aria-labelledby="ct-ex-q"]'), VI.teachNext);
     const slow = page.getByRole('button', { name: 'Nghe chậm' });
     await expect(slow).toBeVisible();
     expect((await slow.boundingBox())!.height).toBeGreaterThanOrEqual(44);
