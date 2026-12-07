@@ -87,15 +87,16 @@ Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường d
 
 Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5 → 2 → 4 → 1.
 
-### 5.1. Giao việc cho Codex (người dùng chốt 06/12)
+### 5.1. Giao việc cho Codex (cập nhật 07/12)
 
 | Model | Vai trò | Bàn giao đầu ra |
 |---|---|---|
-| Astra 6.2 · Medium | Brainstorming, lập kế hoạch, quyết định kiến trúc và các tác vụ khó | Làm rõ vấn đề, phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định sản phẩm hoặc thay đổi kiến trúc quan trọng cho người dùng duyệt. Dùng mức Medium mỗi khi giao Astra. |
-| Sol 6.2 · tối đa Medium | Thực thi phần việc đã rõ | Sửa trong phạm vi được giao, chạy kiểm thử và ghi kết quả. Chọn Medium khi phân vai thực thi, hoặc mức thấp hơn nếu phù hợp. Nếu phát hiện giả định thiết kế sai hoặc lỗi khó chưa rõ nguyên nhân, chuyển bằng chứng về Astra. |
-| Luna 6 | Router và việc nhỏ | Phân loại yêu cầu, tìm tài liệu, chuyển task, tổng hợp trạng thái. Việc cần quyết định chuyển Astra, việc đã rõ chuyển Sol. |
+| Astra 6.2 | Low cho đầu ra cần chỉn chu theo đề bài rõ. Medium cho lập kế hoạch, kiến trúc và phân tích lỗi khó. | Ghi phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định lớn cho người dùng duyệt. Sau khi chốt, giao Sol 6.2 Medium thực thi nếu cần tách vai. |
+| Sol 6.2 | Low cho sửa mã nhỏ đã rõ. Medium cho triển khai, sửa lỗi và kiểm thử. | Sửa trong phạm vi được giao, chạy kiểm thử và ghi kết quả. Chuyển bằng chứng về Astra nếu phát hiện lỗi khó hoặc giả định kiến trúc sai. |
+| Luna | Low cho việc nhỏ lặp lại. Medium khi phải đối chiếu vài điều kiện. Chỉ cân nhắc High nếu Medium bỏ sót và kết quả vẫn dễ kiểm. | Phân loại yêu cầu, tra tài liệu, chuyển việc và tổng hợp trạng thái. |
+| Terra | Low cho ảnh chụp hoặc một bước giao diện đơn giản. Medium cho nhiều màn hình, so bố cục hoặc chỉnh nhỏ dễ kiểm. | Lưu bằng chứng giao diện và chỉ ra màn hoặc trạng thái cần đối chiếu. |
 
-Áp dụng bảng này khi giao việc trong Codex. Phiên điều phối giữ mục tiêu chung, nhận kết quả và đối chiếu tiêu chí nghiệm thu. Chỉ chia các phần độc lập khi đáng chi phí phối hợp.
+Chọn mức thấp nhất đủ làm việc. Sol và Astra tối đa Medium, kể cả tác vụ con. Phiên điều phối giữ mục tiêu chung, nhận kết quả và đối chiếu tiêu chí nghiệm thu. Dùng một model nếu model đó làm tốt toàn bộ việc.
 
 ### 5.2. Phạm vi bổ sung ngày 06/12
 

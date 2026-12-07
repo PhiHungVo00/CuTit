@@ -362,10 +362,26 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   const messages = `/v1/chat/conversations/${chat.conversationId}/messages`;
   expect((await api(messages, 'GET', undefined, chat.reportedToken)).status).toBe(200);
 
-  await detail.getByRole('button', { name: 'Khóa chat…' }).click();
-  await dialog.getByRole('button', { name: 'Xác nhận khóa' }).click();
-  await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
-  await expect(detail.getByText('Đang bị khóa chat')).toBeVisible();
+  const liveChat = new WebSocket(`ws://localhost:${GATEWAY_PORT}/ws`);
+  let authenticated = false;
+  let closedCode: number | undefined;
+  liveChat.addEventListener('open', () => {
+    liveChat.send(JSON.stringify({ t: 'hello', v: 1, token: chat.reportedToken, build: 0, device: randomUUID() }));
+  });
+  liveChat.addEventListener('message', ({ data }) => {
+    if (typeof data === 'string' && JSON.parse(data).t === 'hello_ok') authenticated = true;
+  });
+  liveChat.addEventListener('close', ({ code }) => { closedCode = code; });
+  try {
+    await expect.poll(() => authenticated).toBe(true);
+    await detail.getByRole('button', { name: 'Khóa chat…' }).click();
+    await dialog.getByRole('button', { name: 'Xác nhận khóa' }).click();
+    await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
+    await expect(detail.getByText('Đang bị khóa chat')).toBeVisible();
+    await expect.poll(() => closedCode).toBe(4403);
+  } finally {
+    liveChat.close();
+  }
   const blocked = await api(messages, 'POST', textMessage('Tin gửi sau khi bị khóa.'), chat.reportedToken);
   expect(blocked.status).toBe(403);
   expect((await blocked.json()).error).toBe('chat_restricted');

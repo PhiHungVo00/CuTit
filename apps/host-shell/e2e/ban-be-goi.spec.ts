@@ -3,7 +3,18 @@ import { connectLearners, socialLearner } from './ban-be-helpers';
 
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } });
 
-type IceEvents = { emitted: number; applied: number; errors: { name: string; remoteKind?: RTCSdpType }[] };
+type NegotiationEvent = {
+  operation: 'local' | 'remote';
+  before: RTCSignalingState;
+  after?: RTCSignalingState;
+  kind?: RTCSdpType;
+};
+type IceEvents = {
+  emitted: number;
+  applied: number;
+  errors: { name: string; remoteKind?: RTCSdpType }[];
+  descriptions: NegotiationEvent[];
+};
 const activeSocket = new WeakMap<Page, () => boolean>();
 
 async function observeMedia(page: Page) {
@@ -22,12 +33,23 @@ async function observeMedia(page: Page) {
     Object.assign(window, { cutitTestPeers: connections, cutitTestLocalErrors: localDescriptionErrors, cutitTestIceEvents: iceEvents });
     const setLocal: (description?: RTCLocalSessionDescriptionInit) => Promise<void> = RTCPeerConnection.prototype.setLocalDescription;
     RTCPeerConnection.prototype.setLocalDescription = async function (description?: RTCLocalSessionDescriptionInit) {
+      const event: NegotiationEvent = { operation: 'local', before: this.signalingState, kind: description?.type };
+      iceEvents.get(this)?.descriptions.push(event);
       try {
         await setLocal.call(this, description);
+        event.after = this.signalingState;
+        event.kind ??= this.localDescription?.type;
       } catch (error) {
         localDescriptionErrors.push(error instanceof Error ? error.name : 'UnknownError');
         throw error;
       }
+    };
+    const setRemote: (description: RTCSessionDescriptionInit) => Promise<void> = RTCPeerConnection.prototype.setRemoteDescription;
+    RTCPeerConnection.prototype.setRemoteDescription = async function (description: RTCSessionDescriptionInit) {
+      const event: NegotiationEvent = { operation: 'remote', before: this.signalingState, kind: description.type };
+      iceEvents.get(this)?.descriptions.push(event);
+      await setRemote.call(this, description);
+      event.after = this.signalingState;
     };
     const addCandidate: (candidate?: RTCIceCandidateInit | null) => Promise<void> = RTCPeerConnection.prototype.addIceCandidate;
     RTCPeerConnection.prototype.addIceCandidate = async function (candidate?: RTCIceCandidateInit | null) {
@@ -44,7 +66,7 @@ async function observeMedia(page: Page) {
     window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
       construct(target, args) {
         const connection = Reflect.construct(target, args) as RTCPeerConnection;
-        const events: IceEvents = { emitted: 0, applied: 0, errors: [] };
+        const events: IceEvents = { emitted: 0, applied: 0, errors: [], descriptions: [] };
         iceEvents.set(connection, events);
         connection.addEventListener('icecandidate', ({ candidate }) => {
           if (candidate?.candidate) events.emitted++;
@@ -185,12 +207,23 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
 
     await lan.page.getByRole('button', { name: 'Gọi thoại', exact: true }).click();
     await lan.page.getByRole('button', { name: 'Bắt đầu gọi', exact: true }).click();
-    await Promise.all(callees.map(async (page) => {
+    const join = async (page: Page) => {
       const invitation = page.getByRole('alertdialog', { name: 'Cuộc gọi đến' });
       await expect(invitation).toContainText('Lan đang gọi thoại cho bạn');
       await invitation.getByRole('button', { name: 'Trả lời' }).click();
       await page.getByRole('button', { name: 'Vào cuộc gọi' }).click();
-    }));
+    };
+    if (process.env.E2E_GROUP_JOIN === 'sequential') {
+      // Đối chứng chẩn đoán. Lượt mặc định vẫn kiểm hai người nhận tham gia đồng thời.
+      await join(mai.page);
+      await expect.poll(async () => {
+        const twoPeers = await Promise.all([lan.page, mai.page].map(readCallMedia));
+        return twoPeers.every(({ connections }) => connections.some(({ connection, audioBytes }) => connection === 'connected' && audioBytes > 0));
+      }, { timeout: 15_000 }).toBe(true);
+      await join(nam.page);
+    } else {
+      await Promise.all(callees.map(join));
+    }
 
     let media: Awaited<ReturnType<typeof readCallMedia>>[] = [];
     try {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMicStartHook } from './fake-mic';
+import { continueTeaching, VI } from './lesson-helpers';
 
 /** GĐ2 — nói lại câu (A3) và phòng tập thanh điệu. Chạy cả Pixel 7 và màn 320 px. */
 
@@ -57,6 +58,7 @@ async function goToSpeakItem(page: Page) {
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+    if (await continueTeaching(section, VI.teachNext)) continue;
     if (await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).isVisible()) return section;
     const skip = section.getByRole('button', { name: /Không (nghe|nói) được lúc này/ });
     const bank = section.getByRole('group', { name: 'Các từ để ghép' });
