@@ -237,6 +237,42 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
 
     const namInCall = lan.page.getByRole('listitem', { name: 'Nam', exact: true });
     await expect(namInCall).toBeVisible();
+    if (process.env.E2E_GROUP_EXIT === 'close-tab') {
+      const an = await learner('An');
+      await connectLearners(nam, an);
+      const activeCall = nam.page.url();
+      await nam.page.close();
+      const reopened = await nam.context.newPage();
+      const callAn = async () => {
+        await reopened.goto('/ban-be');
+        await reopened.getByRole('link', { name: 'Nhắn tin với An' }).click();
+        await reopened.getByRole('button', { name: 'Gọi thoại', exact: true }).click();
+        const call = reopened.waitForResponse((response) => response.url().endsWith('/v1/calls') && response.request().method() === 'POST');
+        await reopened.getByRole('button', { name: 'Bắt đầu gọi', exact: true }).click();
+        return call;
+      };
+      const response = await callAn();
+      const status = response.status();
+      const error = response.ok() ? undefined : ((await response.json()) as { error?: string }).error;
+      const namStillInGroup = await namInCall.isVisible();
+      let afterLeavingOldCall: number | undefined;
+      if (error === 'call_busy') {
+        // Đối chứng: vào lại từ URL cũ, gác rõ ràng rồi thử gọi người đang rảnh.
+        await reopened.goto(activeCall);
+        await reopened.getByRole('button', { name: 'Vào cuộc gọi' }).click();
+        await reopened.getByRole('button', { name: 'Kết thúc cuộc gọi', exact: true }).click();
+        await expect(namInCall).toHaveCount(0);
+        afterLeavingOldCall = (await callAn()).status();
+      }
+      await info.attach('thoat-tab-va-goi-lai', {
+        body: JSON.stringify({ status, error, namStillInGroup, afterLeavingOldCall }),
+        contentType: 'application/json'
+      });
+      await expect(lan.page.getByRole('listitem', { name: 'Mai', exact: true })).toBeVisible();
+      expect(status, 'Nam phải gọi được một người đang rảnh sau khi thoát').toBe(200);
+      await expect(namInCall).toHaveCount(0);
+      return;
+    }
     await nam.page.getByRole('button', { name: 'Kết thúc cuộc gọi', exact: true }).click();
     await expect(namInCall).toHaveCount(0);
     await expect(lan.page.getByRole('listitem', { name: 'Mai', exact: true })).toBeVisible();

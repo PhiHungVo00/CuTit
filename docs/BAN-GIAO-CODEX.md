@@ -71,14 +71,14 @@ Kế hoạch: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`.
 
 Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường dẫn (`apps/host-shell/src/shell/noModeBar.test.ts`), TypeScript không báo khi chuyển tệp.
 
-## 5. Kế hoạch tính năng chưa làm
+## 5. Kế hoạch tính năng còn mở
 
 | Việc | Tài liệu (`docs/superpowers/`) | Trạng thái |
 |---|---|---|
-| Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Chưa làm (chưa có `e2e/ban-be-*.spec.ts`, chưa có `docs/nhat-ky/DA4-KIEM-TICH-HOP.md`). Production vẫn mặc định tắt chat |
-| Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Người dùng đã duyệt spec; chưa viết mã |
+| Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Đã có E2E và kiểm hàng đợi trên WebView. Còn gọi nhóm, thoát đột ngột, hai Android thật, quyền riêng tư và rà tổng. [Báo cáo Task 19](nhat-ky/DA4-KIEM-TICH-HOP.md). Production vẫn mặc định tắt chat. |
+| Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Đã triển khai và kiểm bài nháp `a và o` với tranh và giọng Bắc cục bộ. Chờ duyệt học liệu cho bản chấm. |
 | Dự án 5 — quản trị soạn bài, đồng bộ về app | `specs/` và `plans/2026-12-03-quan-tri-soan-bai*.md` | Người dùng đã duyệt spec; chưa viết mã (đọc mã 05/12). Làm sau dự án 3 (dùng chung khuôn `contracts/course`) |
-| Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Cần vẽ bản phác cho người dùng duyệt rồi mới viết spec, kế hoạch |
+| Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Đã có bản phác sáng bấm thử hành trình `a và o`, chờ duyệt trước khi viết spec cho luồng này. Các phần thiết kế còn lại theo kế hoạch. |
 | Gateway trên Azure for Students + tên miền | `specs/2026-12-04-gateway-azure-design.md`, `plans/2026-12-04-gateway-azure.md` | Chưa làm (chưa có `deploy/`). Kế hoạch ghi: chỉ lên mạng sau khi xong Dự án 4 Task 15–19 |
 | Triển khai (Neon, Cloudflare Pages, APK ký) | `plans/2026-12-02-trien-khai-do-an.md` | Chưa triển khai. Phần Render đã được kế hoạch Azure thay |
 | iOS | `plans/2026-12-02-mo-rong-ios.md` | Chỉ có kế hoạch |
