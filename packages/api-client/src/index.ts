@@ -83,12 +83,16 @@ export function describeGatewayError(err: unknown, lang: 'vi' | 'en' = 'vi'): st
 // ban đầu; phần còn lại của client (request, SSE, lỗi) theo chunk lười của màn hình (R10).
 export { configureGateway, gatewayBaseUrl, gatewayStorage, type KeyValue } from './config.js';
 
+/** Trả Bearer của phiên mà yêu cầu đã chọn; lượt thử lại nhận token vừa bị Gateway từ chối. */
+export type RequestTokenProvider = (rejectedToken?: string) => Promise<string>;
+
 export interface RequestOptions<S extends ZodTypeAny> {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** JSON body hoặc FormData (multipart) */
   body?: unknown;
   schema: S;
   signal?: AbortSignal;
+  getToken?: RequestTokenProvider;
 }
 
 /** onUpdateRequired chỉ gọi một lần mỗi lần chạy (biến module, dự án 8) */
@@ -105,12 +109,22 @@ export function kindForStatus(status: number): GatewayErrorKind {
 }
 
 /** Dùng nội bộ cho các module cùng gói (feedback.ts): gửi một request có Bearer, 401 => gửi lại một lần, lỗi chuẩn hóa. */
-export async function send(path: string, method: string, body: unknown, signal?: AbortSignal, accept = 'application/json', retried = false): Promise<Response> {
+export async function send(
+  path: string,
+  method: string,
+  body: unknown,
+  signal?: AbortSignal,
+  accept = 'application/json',
+  retried = false,
+  auth?: { getToken: RequestTokenProvider; rejectedToken?: string }
+): Promise<Response> {
+  signal?.throwIfAborted();
   const headers: Record<string, string> = { Accept: accept };
   const { appBuild, appChannel } = gatewayConfig();
   if (appBuild !== undefined) headers[APP_BUILD_HEADER] = String(appBuild);
   if (appChannel) headers[APP_CHANNEL_HEADER] = appChannel;
-  const token = await gatewayConfig().getToken?.();
+  const token = await (auth ? auth.getToken(auth.rejectedToken) : gatewayConfig().getToken?.());
+  signal?.throwIfAborted();
   if (token) headers.Authorization = `Bearer ${token}`;
   let payload: BodyInit | undefined;
   if (body instanceof FormData) payload = body;
@@ -121,13 +135,16 @@ export async function send(path: string, method: string, body: unknown, signal?:
 
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), gatewayConfig().timeoutMs);
-  signal?.addEventListener('abort', () => timeout.abort(), { once: true });
+  const abort = () => timeout.abort();
+  signal?.addEventListener('abort', abort, { once: true });
   try {
     const res = await fetch(`${gatewayConfig().baseUrl}${path}`, { method, headers, body: payload, signal: timeout.signal });
+    signal?.throwIfAborted();
     const onUnauthorized = gatewayConfig().onUnauthorized;
-    if (res.status === 401 && !retried && onUnauthorized) {
+    if (res.status === 401 && !retried && (auth || onUnauthorized)) {
       clearTimeout(timer);
-      if (await onUnauthorized()) return send(path, method, body, signal, accept, true);
+      if (auth) return send(path, method, body, signal, accept, true, { getToken: auth.getToken, rejectedToken: token ?? undefined });
+      if (await onUnauthorized?.()) return send(path, method, body, signal, accept, true);
     }
     if (!res.ok) {
       let details: Record<string, unknown> | undefined;
@@ -156,12 +173,14 @@ export async function send(path: string, method: string, body: unknown, signal?:
     throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
 /** Gọi một endpoint, kiểm tra phản hồi theo schema. */
 export async function request<S extends ZodTypeAny>(path: string, opts: RequestOptions<S>): Promise<z.infer<S>> {
-  const res = await send(path, opts.method ?? (opts.body === undefined ? 'GET' : 'POST'), opts.body, opts.signal);
+  const auth = opts.getToken && { getToken: opts.getToken };
+  const res = await send(path, opts.method ?? (opts.body === undefined ? 'GET' : 'POST'), opts.body, opts.signal, undefined, false, auth);
   const json: unknown = await res.json();
   const parsed = opts.schema.safeParse(json);
   if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);

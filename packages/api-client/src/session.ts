@@ -64,7 +64,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     await Promise.race([all, new Promise<void>((r) => (timer = setTimeout(r, 3000)))]);
     clearTimeout(timer);
   };
-  let access: { token: string; exp: number } | null = null;
+  let access: { token: string; userId: string; exp: number } | null = null;
   let inflight: Promise<string> | null = null;
   /** Thế hệ danh tính: tăng ở MỌI đường đổi/kết thúc phiên (đăng xuất, đăng nhập, gộp, khôi phục, xóa…); refresh/recover đến muộn của thế hệ cũ bị bỏ */
   let epoch = 0;
@@ -126,7 +126,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   }
 
   function adopt(t: AuthTokens): string {
-    access = { token: t.accessToken, exp: now() + t.expiresIn * 1000 };
+    access = { token: t.accessToken, userId: t.userId, exp: now() + t.expiresIn * 1000 };
     return t.accessToken;
   }
 
@@ -169,12 +169,19 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     return adopt(r.data);
   }
 
-  async function obtain(): Promise<string> {
+  async function obtain(expectedAccount?: string): Promise<string> {
     if (blocked) throw blockedError();
-    const stored = await load();
-    if (!stored) return createGuest();
     const e = epoch;
+    const stored = await load();
+    if (e !== epoch || (expectedAccount && (stored?.kind !== 'account' || stored.userId !== expectedAccount))) throw staleErr();
+    if (!stored) return createGuest();
     const r = await post('/v1/auth/refresh', { refreshToken: stored.refreshToken }, AuthTokensSchema);
+    if (stored.kind === 'account') {
+      // Tab khác có thể đổi phiên trong lúc request đang bay mà không tăng epoch của tab này.
+      const current = await load();
+      if (current?.userId !== stored.userId || current.refreshToken !== stored.refreshToken) throw staleErr();
+      if (r.data && r.data.userId !== stored.userId) throw staleErr();
+    }
     if (e !== epoch) throw staleErr();
     if (r.data) {
       await save({ ...stored, refreshToken: r.data.refreshToken });
@@ -204,8 +211,8 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     return createGuest();
   }
 
-  function ensure(): Promise<string> {
-    inflight ??= obtain().finally(() => {
+  function ensure(expectedAccount?: string): Promise<string> {
+    inflight ??= obtain(expectedAccount).finally(() => {
       inflight = null;
     });
     return inflight;
@@ -213,8 +220,36 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
 
   async function getToken(): Promise<string | null> {
     if (blocked) throw blockedError();
-    if (access && access.exp - EARLY_MS > now()) return access.token;
+    if (access && access.exp - EARLY_MS > now()) {
+      const e = epoch;
+      // Kho web dùng chung giữa các tab, còn access token chỉ có trong RAM của từng tab.
+      const stored = await load().catch(() => null);
+      if (e !== epoch) throw staleErr();
+      if (stored && access?.userId !== stored.userId) {
+        if (stored.kind === 'account') return getAccountToken(stored.userId);
+        access = null;
+      }
+      if (access && access.exp - EARLY_MS > now()) return access.token;
+    }
     return ensure();
+  }
+
+  async function getAccountToken(userId: string, rejectedToken?: string): Promise<string> {
+    const e = epoch;
+    const confirmAccount = async () => {
+      const current = await load();
+      if (e !== epoch || current?.kind !== 'account' || current.userId !== userId) throw staleErr();
+      if (blocked) throw blockedError();
+    };
+    await confirmAccount();
+    if (access?.userId === userId) {
+      if (access.token === rejectedToken) access = null;
+      else if (access.exp - EARLY_MS > now()) return access.token;
+    }
+    await ensure(userId);
+    await confirmAccount();
+    if (access?.userId !== userId || access.token === rejectedToken) throw staleErr();
+    return access.token;
   }
 
   /** Bearer của khách đang có trên máy; không có phiên/đã là tài khoản => undefined (không tạo khách chỉ để đăng ký) */
@@ -268,6 +303,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
 
   return {
     getToken,
+    getAccountToken,
 
     async handleUnauthorized() {
       access = null;

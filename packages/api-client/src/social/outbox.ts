@@ -15,42 +15,63 @@ import type { SendMessageResponse } from './rest.js';
 import { backoffDelay, type Scheduler } from './ws.js';
 
 export type OutboxKind = 'text' | 'image' | 'voice';
+export interface AttachmentMeta {
+  durationMs?: number;
+  waveform?: number[];
+  width?: number;
+  height?: number;
+}
+
 export interface OutboxItem {
   cid: string;
   clientMsgId: string;
   kind: OutboxKind;
   body?: string;
-  /** Tệp chờ tải lên (bị bỏ sau khi tải xong, thay bằng `attachmentId`) */
+  /** Giữ tệp đến lúc gửi xong để có thể tải lại nếu đính kèm trên máy chủ hết hạn. */
   blob?: Blob;
+  meta?: AttachmentMeta;
   attachmentId?: string;
+  attachmentUploadedAt?: number;
   status: 'pending' | 'failed';
   error?: string;
   attempts: number;
   createdAt: number;
+  /** Mục hiện chỉ nằm trong RAM vì lần ghi mới nhất thất bại. */
+  unsaved?: boolean;
 }
 export type OutboxInput =
   | { cid: string; clientMsgId: string; kind: 'text'; body: string }
-  | { cid: string; clientMsgId: string; kind: 'image' | 'voice'; blob: Blob };
+  | { cid: string; clientMsgId: string; kind: 'image' | 'voice'; blob: Blob; meta?: AttachmentMeta };
 
 export interface SentEvent extends SendMessageResponse {
   cid: string;
   clientMsgId: string;
+  item: OutboxItem;
 }
 
 export interface OutboxStore {
   load(): Promise<OutboxItem[]>;
-  save(items: OutboxItem[]): Promise<void>;
+  /** Có `removed` thì cập nhật các mục đã đổi, giữ mục của tab khác. */
+  save(items: OutboxItem[], removed?: string[]): Promise<void>;
 }
 
 const STORAGE_KEY = 'becutit.social.outbox';
 export const OUTBOX_MAX = 200;
 
+function applyChanges(current: OutboxItem[], items: OutboxItem[], removed?: string[]): OutboxItem[] {
+  if (!removed) return items;
+  const next = new Map(current.map((item) => [item.clientMsgId, item]));
+  for (const item of items) next.set(item.clientMsgId, item);
+  for (const id of removed) next.delete(id);
+  return [...next.values()];
+}
+
 export function createMemoryStore(): OutboxStore {
   let snap: OutboxItem[] = [];
   return {
     load: async () => snap.map((i) => ({ ...i })),
-    save: async (items) => {
-      snap = items.map((i) => ({ ...i }));
+    save: async (items, removed) => {
+      snap = applyChanges(snap, items, removed).map((i) => ({ ...i }));
     }
   };
 }
@@ -61,26 +82,29 @@ interface KVLike {
   removeItem(k: string): void;
 }
 
-/** Dự phòng: chỉ lưu được tin KHÔNG còn Blob (tin chữ, hoặc tệp đã tải lên); tin có Blob chưa tải bị bỏ */
-export function createLocalStorageStore(ls: KVLike | undefined = (globalThis as { localStorage?: KVLike }).localStorage): OutboxStore {
+/** Dự phòng cho tin chữ hoặc tệp đã tải lên. Blob chưa tải được giữ trong RAM và báo trên màn chat. */
+export function createLocalStorageStore(ls?: KVLike): OutboxStore {
+  const storage = () => ls ?? globalThis.localStorage;
+  const key = STORAGE_KEY;
+  function read(): OutboxItem[] {
+    const raw = storage()?.getItem(key);
+    try {
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? (parsed as OutboxItem[]).filter((i) => i && typeof i.clientMsgId === 'string' && typeof i.cid === 'string') : [];
+    } catch {
+      return [];
+    }
+  }
   return {
-    async load() {
-      try {
-        const raw = ls?.getItem(STORAGE_KEY);
-        const parsed: unknown = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? (parsed as OutboxItem[]).filter((i) => i && typeof i.clientMsgId === 'string' && typeof i.cid === 'string') : [];
-      } catch {
-        return [];
-      }
-    },
-    async save(items) {
-      try {
-        const storable = items.filter((i) => !i.blob);
-        if (storable.length) ls?.setItem(STORAGE_KEY, JSON.stringify(storable));
-        else ls?.removeItem(STORAGE_KEY);
-      } catch {
-        /* kho đầy / bị chặn: giữ trong RAM */
-      }
+    load: async () => read(),
+    async save(items, removed) {
+      const values = items.filter((i) => !i.blob || i.attachmentId);
+      if (removed && values.length !== items.length) throw new Error('Kho dự phòng chỉ lưu được tin không có Blob');
+      const kv = storage();
+      if (!kv) throw new Error('Không mở được kho tin chờ');
+      const storable = applyChanges(removed ? read() : [], values.map(({ blob: _blob, ...item }) => item), removed);
+      if (storable.length) kv.setItem(key, JSON.stringify(storable));
+      else kv.removeItem(key);
     }
   };
 }
@@ -94,57 +118,75 @@ function idbOpen(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
   });
 }
-function idbStore(): OutboxStore {
-  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+function idbStore(ownerId?: string): OutboxStore {
+  const key = ownerId ? `items:${ownerId}` : 'items';
+  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore, result: (value: T) => void) => void): Promise<T> => {
     const db = await idbOpen();
     try {
       return await new Promise<T>((resolve, reject) => {
-        const req = fn(db.transaction('outbox', mode).objectStore('outbox'));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
+        const tx = db.transaction('outbox', mode);
+        let value: T;
+        tx.oncomplete = () => resolve(value);
+        tx.onabort = () => reject(tx.error);
+        fn(tx.objectStore('outbox'), (result) => { value = result; });
       });
     } finally {
       db.close();
     }
   };
   return {
-    load: async () => ((await run('readonly', (s) => s.get('items') as IDBRequest<OutboxItem[] | undefined>)) ?? []) as OutboxItem[],
-    save: async (items) => void (await run('readwrite', (s) => s.put(items, 'items')))
+    load: () => run<OutboxItem[]>('readonly', (s, result) => {
+      const req = s.get(key);
+      req.onsuccess = () => result(req.result ?? []);
+    }),
+    save: (items, removed) => run<void>('readwrite', (s) => {
+      if (!removed) {
+        s.put(items, key);
+        return;
+      }
+      const req = s.get(key);
+      req.onsuccess = () => {
+        const next = applyChanges(req.result ?? [], items, removed);
+        if (next.length) s.put(next, key);
+        else s.delete(key);
+      };
+    })
   };
 }
 
-/** IndexedDB (giữ cả Blob); không có/hỏng thì localStorage */
-export function createDefaultStore(): OutboxStore {
-  let impl: OutboxStore | null = null;
+/** Kho tài khoản dùng IndexedDB cho cả chữ và tệp. Luồng cũ giữ kho dự phòng localStorage. */
+export function createDefaultStore(ownerId?: string): OutboxStore {
+  if (ownerId) return idbStore(ownerId);
   const pick = async (): Promise<OutboxStore> => {
-    if (impl) return impl;
     if (typeof indexedDB !== 'undefined') {
       try {
         const s = idbStore();
         await s.load(); // thử mở
-        impl = s;
         return s;
       } catch {
         /* rơi xuống localStorage */
       }
     }
-    impl = createLocalStorageStore();
-    return impl;
+    return createLocalStorageStore();
   };
+  let impl: Promise<OutboxStore> | undefined;
+  const get = () => (impl ??= pick());
   return {
-    load: async () => (await pick()).load(),
-    save: async (items) => (await pick()).save(items)
+    load: async () => (await get()).load(),
+    save: async (items, removed) => (await get()).save(items, removed)
   };
 }
 
 export interface OutboxOptions {
   rest: {
-    sendMessage(cid: string, req: SendMessageRequest): Promise<SendMessageResponse>;
-    uploadAttachment(cid: string, blob: Blob, media: 'image' | 'voice'): Promise<{ attachmentId: string }>;
+    sendMessage(cid: string, req: SendMessageRequest, signal: AbortSignal): Promise<SendMessageResponse>;
+    uploadAttachment(cid: string, blob: Blob, media: 'image' | 'voice', signal: AbortSignal, meta?: AttachmentMeta): Promise<{ attachmentId: string }>;
   };
   store?: OutboxStore;
   scheduler?: Scheduler;
   random?: () => number;
+  online?: () => boolean;
+  lockName?: string;
 }
 
 export interface Outbox {
@@ -154,6 +196,7 @@ export interface Outbox {
   flush(): Promise<void>;
   retry(clientMsgId: string): Promise<void>;
   discard(clientMsgId: string): Promise<void>;
+  close(): void;
   pending(cid?: string): OutboxItem[];
   onChange(cb: () => void): () => void;
   onSent(cb: (e: SentEvent) => void): () => void;
@@ -199,27 +242,22 @@ export function createOutbox(opts: OutboxOptions): Outbox {
   const store = opts.store ?? createDefaultStore();
   const sched = opts.scheduler ?? defaultScheduler;
   const random = opts.random ?? Math.random;
+  const online = opts.online ?? (() => true);
+  const lifetime = new AbortController();
+  const { signal } = lifetime;
   let items: OutboxItem[] = [];
   const changeCbs = new Set<() => void>();
   const sentCbs = new Set<(e: SentEvent) => void>();
-  let saveChain: Promise<void> = Promise.resolve();
+  const forgotten = new Set<string>();
+  let storeChain: Promise<unknown> = Promise.resolve();
   let running: Promise<void> | null = null;
   let again = false;
   let retryTimer: unknown = null;
   let retryAttempt = 0;
   let clock = 0;
 
-  const ready = (async () => {
-    try {
-      const loaded = await store.load();
-      const have = new Set(items.map((i) => i.clientMsgId));
-      items = [...loaded.filter((i) => !have.has(i.clientMsgId)), ...items].sort((a, b) => a.createdAt - b.createdAt);
-    } catch {
-      /* kho hỏng: bắt đầu rỗng */
-    }
-  })();
-
   const fire = (): void => {
+    if (signal.aborted) return;
     for (const cb of [...changeCbs]) {
       try {
         cb();
@@ -228,18 +266,58 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       }
     }
   };
-  const persist = (): Promise<void> => {
-    const snap = items.map((i) => ({ ...i }));
-    saveChain = saveChain.then(() => store.save(snap)).catch(() => {});
-    return saveChain;
-  };
-  const mutated = async (): Promise<void> => {
+
+  function useStore<T>(task: () => Promise<T>): Promise<T> {
+    const op = storeChain.then(task);
+    storeChain = op.catch(() => undefined);
+    return op;
+  }
+
+  function refresh(): Promise<void> {
+    return useStore(async () => {
+      if (signal.aborted) return;
+      try {
+        const loaded = await store.load();
+        const volatile = items.filter((item) => item.unsaved);
+        items = applyChanges(loaded, volatile, [...forgotten]).sort((a, b) => a.createdAt - b.createdAt);
+        clock = Math.max(clock, items.at(-1)?.createdAt ?? 0);
+        fire();
+      } catch {
+        /* Lần ghi sẽ báo rõ lỗi kho nếu vẫn không truy cập được. */
+      }
+    });
+  }
+  const ready = refresh();
+
+  /** Chỉ gọi bên trong useStore. Tin chưa lưu vẫn có thể gửi nếu kết nối được. */
+  async function write(item: OutboxItem): Promise<void> {
+    delete item.unsaved;
+    try {
+      await store.save([{ ...item }], []);
+    } catch {
+      item.unsaved = true;
+    }
     fire();
-    await persist();
-  };
+  }
+
+  async function remove(id: string): Promise<void> {
+    try {
+      await store.save([], [id]);
+    } catch {
+      forgotten.add(id); // nếu mở lại, Gateway vẫn khử trùng theo clientMsgId
+    }
+    items = items.filter((i) => i.clientMsgId !== id);
+    fire();
+  }
+
+  function clearRetry(): void {
+    if (retryTimer == null) return;
+    sched.clearTimeout(retryTimer);
+    retryTimer = null;
+  }
 
   function scheduleRetry(): void {
-    if (retryTimer != null) return;
+    if (signal.aborted || !online() || retryTimer != null) return;
     const delay = backoffDelay(retryAttempt++, random);
     retryTimer = sched.setTimeout(() => {
       retryTimer = null;
@@ -249,26 +327,28 @@ export function createOutbox(opts: OutboxOptions): Outbox {
 
   /** Xử lý hàng của một cuộc trò chuyện. Trả `true` nếu gặp lỗi tạm thời (cần hẹn gửi lại) */
   async function drainConversation(cid: string): Promise<boolean> {
-    let transient = false;
-    for (;;) {
+    while (!signal.aborted && online()) {
       const item = items.find((i) => i.cid === cid && i.status === 'pending');
-      if (!item) return transient;
+      if (!item) break;
       try {
         if (item.kind !== 'text' && !item.attachmentId) {
           if (!item.blob) throw new GatewayRequestError('invalid-request', 'Tệp đính kèm không còn', 400, 'attachment_invalid');
-          const up = await opts.rest.uploadAttachment(cid, item.blob, item.kind);
+          const up = await opts.rest.uploadAttachment(cid, item.blob, item.kind, signal, item.meta);
+          if (signal.aborted) return false;
           item.attachmentId = up.attachmentId;
-          item.blob = undefined;
-          await persist();
+          item.attachmentUploadedAt = sched.now();
+          await useStore(() => write(item));
+          if (signal.aborted) return false;
         }
         const req: SendMessageRequest =
           item.kind === 'text'
             ? { clientMsgId: item.clientMsgId, kind: 'text', body: item.body ?? '' }
             : { clientMsgId: item.clientMsgId, kind: item.kind, attachmentId: item.attachmentId! };
-        const res = await opts.rest.sendMessage(cid, req);
-        items = items.filter((i) => i !== item);
-        await mutated();
-        const ev: SentEvent = { ...res, cid, clientMsgId: item.clientMsgId };
+        const res = await opts.rest.sendMessage(cid, req, signal);
+        if (signal.aborted) return false;
+        await useStore(() => remove(item.clientMsgId));
+        if (signal.aborted) return false;
+        const ev: SentEvent = { ...res, cid, clientMsgId: item.clientMsgId, item: { ...item } };
         for (const cb of [...sentCbs]) {
           try {
             cb(ev);
@@ -277,35 +357,67 @@ export function createOutbox(opts: OutboxOptions): Outbox {
           }
         }
       } catch (err) {
+        if (signal.aborted) return false;
         item.attempts++;
         const v = classify(err);
+        // Tệp đã tải trước đây có thể đã quá hạn trong lúc app đóng.
+        if (v.code === 'attachment_invalid' && item.attachmentId && item.blob) {
+          const oldAttachmentId = item.attachmentId;
+          delete item.attachmentId;
+          // Chỉ tự tải lại tệp cũ. Tệp vừa tải mà Gateway từ chối vẫn hiện lỗi để người dùng xử lý.
+          if (item.attachmentUploadedAt === undefined || sched.now() - item.attachmentUploadedAt >= 3_600_000) {
+            await useStore(() => write(item));
+            continue;
+          }
+          item.attachmentId = oldAttachmentId;
+        }
         if (v.verdict === 'permanent') {
           item.status = 'failed';
           item.error = v.code;
-          await mutated();
+          await useStore(() => write(item));
           continue; // tin sau vẫn đi
         }
-        await mutated();
-        return v.verdict === 'transient' ? true : transient; // halt: dừng, không hẹn giờ
+        item.error = v.verdict === 'transient' && online() ? v.code ?? 'offline' : undefined;
+        await useStore(() => write(item));
+        return v.verdict === 'transient'; // halt: dừng, không hẹn giờ
       }
     }
+    return false;
   }
 
   async function runOnce(): Promise<void> {
-    await ready;
+    if (opts.lockName) await refresh();
+    else await ready;
+    if (signal.aborted || !online()) return;
     const cids = [...new Set(items.filter((i) => i.status === 'pending').map((i) => i.cid))];
     const results = await Promise.all(cids.map((cid) => drainConversation(cid)));
     if (results.some(Boolean)) scheduleRetry();
     else if (!items.some((i) => i.status === 'pending')) {
       retryAttempt = 0;
-      if (retryTimer != null) {
-        sched.clearTimeout(retryTimer);
-        retryTimer = null;
-      }
+      clearRetry();
     }
   }
 
+  async function withDrainLock(action: () => Promise<void>): Promise<void> {
+    if (signal.aborted) return;
+    const locks = globalThis.navigator?.locks;
+    try {
+      if (opts.lockName && locks) await locks.request(opts.lockName, { signal }, action);
+      else await action();
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+
+  function editPending(action: () => Promise<void>): Promise<void> {
+    return withDrainLock(async () => {
+      if (opts.lockName) await refresh();
+      return useStore(action);
+    });
+  }
+
   function flush(): Promise<void> {
+    if (signal.aborted || !online()) return Promise.resolve();
     if (running) {
       again = true;
       return running;
@@ -314,8 +426,8 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       try {
         do {
           again = false;
-          await runOnce();
-        } while (again);
+          await withDrainLock(runOnce);
+        } while (again && !signal.aborted);
       } finally {
         running = null;
       }
@@ -330,39 +442,40 @@ export function createOutbox(opts: OutboxOptions): Outbox {
       const probe = input.kind === 'text' ? { ...base, body: input.body } : { ...base, attachmentId: input.clientMsgId };
       const ok = SendMessageRequestSchema.safeParse(probe).success && /^[0-9a-f-]{36}$/i.test(input.cid);
       if (!ok || (input.kind !== 'text' && !input.blob)) throw new GatewayRequestError('invalid-request', 'Tin nhắn không hợp lệ');
-      await ready;
-      const existing = items.find((i) => i.clientMsgId === input.clientMsgId);
-      if (existing) return { ...existing };
-      if (items.length >= OUTBOX_MAX) throw new GatewayRequestError('invalid-request', 'Hàng đợi gửi đã đầy', undefined, 'outbox_full');
-      const item: OutboxItem = {
-        cid: input.cid,
-        clientMsgId: input.clientMsgId,
-        kind: input.kind,
-        ...(input.kind === 'text' ? { body: input.body } : { blob: input.blob }),
-        status: 'pending',
-        attempts: 0,
-        createdAt: Math.max(sched.now(), ++clock)
-      };
-      items.push(item);
-      await mutated();
-      return { ...item };
+      return useStore(async () => {
+        signal.throwIfAborted();
+        const existing = items.find((i) => i.clientMsgId === input.clientMsgId);
+        if (existing) return { ...existing };
+        if (items.length >= OUTBOX_MAX) throw new GatewayRequestError('invalid-request', 'Hàng đợi gửi đã đầy', undefined, 'outbox_full');
+        clock = Math.max(sched.now(), clock + 1);
+        const item: OutboxItem = { ...input, status: 'pending', attempts: 0, createdAt: clock };
+        items.push(item);
+        await write(item);
+        return { ...item };
+      });
     },
     flush,
     async retry(clientMsgId) {
-      await ready;
-      const item = items.find((i) => i.clientMsgId === clientMsgId);
-      if (!item) return;
-      item.status = 'pending';
-      item.error = undefined;
-      await mutated();
+      await editPending(async () => {
+        if (signal.aborted) return;
+        const item = items.find((i) => i.clientMsgId === clientMsgId);
+        if (!item) return;
+        item.status = 'pending';
+        delete item.error;
+        await write(item);
+      });
       await flush();
     },
-    async discard(clientMsgId) {
-      await ready;
-      items = items.filter((i) => i.clientMsgId !== clientMsgId);
-      await mutated();
+    discard: (clientMsgId) => editPending(async () => {
+      if (!signal.aborted) await remove(clientMsgId);
+    }),
+    close() {
+      lifetime.abort();
+      clearRetry();
+      changeCbs.clear();
+      sentCbs.clear();
     },
-    pending: (cid) => items.filter((i) => !cid || i.cid === cid).map((i) => ({ ...i })),
+    pending: (cid) => signal.aborted ? [] : items.filter((i) => !cid || i.cid === cid).map((i) => ({ ...i })),
     onChange(cb) {
       changeCbs.add(cb);
       return () => changeCbs.delete(cb);

@@ -5,7 +5,6 @@ import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversation } from '../state/useSocial';
 import { Gate, StatusScreen } from '../privacy/Gate';
-import { BlockReport } from '../privacy/BlockReport';
 import { iconBtn, secondaryBtn } from '../ui';
 import { Composer } from './Composer';
 import { ConnectionBar } from './ConnectionBar';
@@ -13,6 +12,7 @@ import { MessageBubble, PendingBubble } from './MessageBubble';
 import { convName } from './ConversationList';
 const Typing = lazy(() => import('../groups/extras').then((m) => ({ default: m.Typing })));
 const ReadBy = lazy(() => import('../groups/extras').then((m) => ({ default: m.ReadBy })));
+const BlockReport = lazy(() => import('../privacy/BlockReport').then((m) => ({ default: m.BlockReport })));
 // Quản lý nhóm (+ chuỗi group.* riêng) nạp lười: chunk chat không gánh mã thêm/xóa/rời nhóm khi chỉ nhắn tin
 const GroupInfo = lazy(() => import('../groups/GroupInfo').then((m) => ({ default: m.GroupInfo })));
 
@@ -133,13 +133,15 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
       </div>
       {safety && meta?.peer && (
         <div className="px-3 pt-2">
-          <BlockReport
-            client={client}
-            cid={cid}
-            peer={meta.peer}
-            onClose={() => setSafety(false)}
-            onBlocked={() => navigate('/tin-nhan')}
-          />
+          <Suspense fallback={<p role="status" className="text-ink-muted">{t('loading')}</p>}>
+            <BlockReport
+              client={client}
+              cid={cid}
+              peer={meta.peer}
+              onClose={() => setSafety(false)}
+              onBlocked={() => navigate('/tin-nhan')}
+            />
+          </Suspense>
         </div>
       )}
       <div ref={box} onScroll={onScroll} className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
@@ -165,7 +167,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
               </Fragment>
             ))}
             {c.pending.map((p) => (
-              <PendingBubble key={p.localId} p={p} onResend={c.resend} onDiscard={c.discard} />
+              <PendingBubble key={p.clientMsgId} p={p} onResend={c.resend} onDiscard={c.discard} />
             ))}
           </ul>
         )}

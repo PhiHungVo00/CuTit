@@ -45,6 +45,8 @@ export type SignInResult =
 export interface AuthSession {
   /** Access token hợp lệ (tạo khách / làm mới nếu cần). Mất mạng => GatewayRequestError('offline') */
   getToken(): Promise<string | null>;
+  /** Bearer của tài khoản đã chọn. Nếu Gateway từ chối token, chỉ bỏ đúng token đó. */
+  getAccountToken(userId: string, rejectedToken?: string): Promise<string>;
   /** Gateway trả 401: bỏ access token, lấy token mới. true => nên gửi lại request */
   handleUnauthorized(): Promise<boolean>;
   /** Thông tin đã lưu trên máy (không gọi mạng) */

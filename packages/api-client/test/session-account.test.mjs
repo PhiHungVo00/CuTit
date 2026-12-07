@@ -68,6 +68,23 @@ test('Tài khoản: mất mạng / 5xx khi refresh KHÔNG bị coi là đăng xu
   assert.deepEqual(ev, []);
 });
 
+test('Đổi tài khoản ở tab khác: token mặc định và token hàng đợi cùng thuộc tài khoản đang lưu', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1)), json(tokens(2, { userId: uid(2) }))]
+  });
+  const s = createAuthSession(opts(store));
+  assert.equal(await s.getToken(), 'access-1-xxxxxxxx');
+
+  const otherAccount = { ...ACCOUNT, userId: uid(2), refreshToken: 'refresh-other-xxxxxxxxxxxxxxxx' };
+  await store.set(AUTH_STORAGE_KEY, stored(otherAccount));
+  const defaultToken = await s.getToken();
+  assert.equal(defaultToken, 'access-2-xxxxxxxx');
+  assert.equal(await s.getAccountToken(uid(2)), defaultToken);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.refreshToken, otherAccount.refreshToken);
+});
+
 test('Khách: refresh hỏng + không có mã khôi phục => hành vi cũ (tạo khách mới)', async () => {
   const store = memStore({ [AUTH_STORAGE_KEY]: stored({ ...GUEST, recoveryCode: null }) });
   const calls = fakeGateway({

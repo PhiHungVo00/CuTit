@@ -1,10 +1,9 @@
 import { useUiLanguage } from '@vietlearning/state';
-import type { Message } from '../client/types';
+import type { Message, QueuedChatMessage } from '../client/types';
 import { Suspense, lazy } from 'react';
 import { useT } from '../i18n';
 
 const SystemLine = lazy(() => import('../groups/extras').then((m) => ({ default: m.SystemLine })));
-import type { Pending } from '../state/useSocial';
 import { AttachmentView } from '../media/AttachmentView';
 
 const time = (iso: string, lang: 'vi' | 'en') => new Date(iso).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -59,27 +58,40 @@ export function MessageBubble({ m, names, onRecall, onRestore, getAttachmentUrl 
 }
 
 /** Tin chờ gửi / lỗi gửi (chỉ ở máy này): "Đang gửi…" hoặc "Không gửi được" + Gửi lại / Bỏ. */
-export function PendingBubble({ p, onResend, onDiscard }: { p: Pending; onResend: (id: string) => void; onDiscard: (id: string) => void }) {
+export function PendingBubble({ p, onResend, onDiscard }: { p: QueuedChatMessage; onResend: (id: string) => void; onDiscard: (id: string) => void }) {
   const t = useT();
-  const why = p.error === 'rate' ? t('chat.rate') : p.error === 'notMember' ? t('chat.notMember') : p.error === 'blocked' ? t('chat.blockedSend') : p.error === 'storageFull' ? t('media.storageFull') : p.error === 'badFile' ? t('media.badFile') : t('chat.cannotSend');
+  const why = p.error === 'chat_rate'
+    ? t('chat.rate')
+    : p.error === 'not_a_member'
+      ? t('chat.notMember')
+      : p.error === 'blocked' || p.error === 'peer_unavailable'
+        ? t('chat.blockedSend')
+        : p.error === 'storage_full'
+          ? t('media.storageFull')
+          : p.error === 'attachment_invalid' || p.error === 'file_too_large'
+            ? t('media.badFile')
+            : p.error === 'outbox_full'
+              ? t('chat.outboxFull')
+              : t('chat.cannotSend');
   return (
     <li style={{ maxWidth: '82%' }} className="flex flex-col items-end gap-1 self-end">
       <p className="m-0 whitespace-pre-wrap break-words rounded-2xl border border-accent bg-accent-soft px-3 py-2 text-[15px] text-ink">{p.kind === 'image' ? t('list.image') : p.kind === 'voice' ? t('list.voice') : p.body}</p>
-      {p.status === 'sending' ? (
+      {p.status === 'pending' ? (
         <span role="status" className="px-1 text-sm text-ink-muted">
-          {t('chat.sending')}
+          {p.error === 'chat_rate' ? why : t('chat.sending')}
         </span>
       ) : (
         <span role="alert" className="flex flex-wrap items-center justify-end gap-2 px-1 text-sm font-bold text-ink">
           <span>{t('chat.failed')}. {why}</span>
-          <button type="button" className={chip} onClick={() => onResend(p.localId)}>
+          <button type="button" className={chip} onClick={() => onResend(p.clientMsgId)}>
             {t('chat.resend')}
           </button>
-          <button type="button" className={chip + ' text-ink-soft'} onClick={() => onDiscard(p.localId)}>
+          <button type="button" className={chip + ' text-ink-soft'} onClick={() => onDiscard(p.clientMsgId)}>
             {t('chat.discard')}
           </button>
         </span>
       )}
+      {p.unsaved && <span role="alert" className="px-1 text-sm font-bold text-ink">{t('chat.unsaved')}</span>}
     </li>
   );
 }

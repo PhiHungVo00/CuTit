@@ -1,5 +1,5 @@
 import type { Realtime, SocialRest as ApiSocialRest } from '@vietlearning/api-client/social';
-import type { SocialClient, SocialRest } from '@vietlearning/mfe-social';
+import type { ChatOutbox, SocialClient, SocialRest } from '@vietlearning/mfe-social';
 
 /**
  * Ánh xạ client có kiểu của api-client sang giao diện mà mfe-social dùng (`mfe-social/src/client/types.ts`).
@@ -8,12 +8,12 @@ import type { SocialClient, SocialRest } from '@vietlearning/mfe-social';
 export interface AdapterDeps {
   rest: ApiSocialRest;
   realtime: Realtime;
+  outbox: ChatOutbox;
   /** Địa chỉ Gateway: URL tệp đính kèm Gateway trả là đường dẫn tương đối */
   baseUrl: () => string;
-  onUserChange: (cb: () => void) => void;
 }
 
-export function adaptSocialClient({ rest, realtime, baseUrl, onUserChange }: AdapterDeps): SocialClient {
+export function adaptSocialClient({ rest, realtime, outbox, baseUrl }: AdapterDeps): SocialClient {
   const adapted: SocialRest = {
     me: () => rest.getSocialMe(),
     setHandle: (handle) => rest.setHandle(handle),
@@ -53,7 +53,5 @@ export function adaptSocialClient({ rest, realtime, baseUrl, onUserChange }: Ada
     declineCall: (callId) => rest.declineCall(callId),
     reportCallStats: (callId, seconds) => rest.reportCallStats(callId, seconds)
   };
-  // Socket đã xác thực bằng người cũ: đăng xuất / đổi tài khoản thì đóng, màn kế tiếp tự nối lại bằng phiên mới
-  onUserChange(() => realtime.close());
-  return { rest: adapted, realtime };
+  return { rest: adapted, realtime, outbox };
 }

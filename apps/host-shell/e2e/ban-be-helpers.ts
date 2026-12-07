@@ -4,6 +4,14 @@ import { GATEWAY_PORT } from '../playwright.config';
 
 const password = 'mat-khau-e2e-9x';
 
+export async function signInSocialLearner(page: Page, handle: string) {
+  await page.goto('/dang-nhap');
+  await page.getByLabel('Tên đăng nhập').fill(handle);
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  await page.locator('form').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).toHaveURL(/\/ho-so$/);
+}
+
 export async function socialRequest<T>(path: string, method: string, token?: string, body?: unknown): Promise<T> {
   const response = await fetch(`http://localhost:${GATEWAY_PORT}${path}`, {
     method,
@@ -28,11 +36,7 @@ export async function socialLearner(browser: Browser, baseURL: string | undefine
   const context = await browser.newContext({ baseURL, locale: 'vi-VN' });
   try {
     const page = await context.newPage();
-    await page.goto('/dang-nhap');
-    await page.getByLabel('Tên đăng nhập').fill(handle);
-    await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
-    await page.locator('form').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-    await expect(page).not.toHaveURL(/\/dang-nhap$/);
+    await signInSocialLearner(page, handle);
     return { page, context, handle, accessToken };
   } catch (error) {
     await context.close();
