@@ -39,10 +39,21 @@ test('hai bạn trưởng thành mở chat từ màn Bạn bè và nhận tin ng
       await lan.page.goto('/ban-be');
       await lan.page.getByRole('link', { name: 'Nhắn tin với Mai' }).click();
       await expect(lan.page).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i);
+      const conversation = lan.page.url();
+      await mai.page.goto('/tin-nhan');
+      const unread = mai.page.getByText('1 tin chưa đọc', { exact: true });
       await sendChatText(lan.page, 'Chào Mai, học cùng nhé');
-
-      await mai.page.goto(lan.page.url());
+      const chatLink = mai.page.getByRole('link', { name: /Lan.*Chào Mai/ });
+      await expect(unread).toBeVisible();
+      const read = mai.page.waitForResponse((response) => response.url().endsWith('/read') && response.request().method() === 'POST');
+      await chatLink.click();
+      await expect(mai.page).toHaveURL(conversation);
       await expect(mai.page.getByText('Chào Mai, học cùng nhé', { exact: true })).toBeVisible();
+      expect((await read).ok()).toBe(true);
+      await mai.page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+      await expect(chatLink).toBeVisible();
+      await expect(unread).toHaveCount(0);
+      await chatLink.click();
       await sendChatText(mai.page, 'Ừ, bắt đầu thôi');
       await expect(lan.page.getByText('Ừ, bắt đầu thôi', { exact: true })).toBeVisible();
 
@@ -118,6 +129,9 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     await mai.page.goto('/ban-be');
     await mai.page.getByRole('link', { name: 'Nhắn tin với Lan' }).click();
     await expect(mai.page).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i);
+    await lan.page.goto(mai.page.url());
+    const composer = lan.page.getByRole('textbox', { name: 'Nhập tin nhắn…' });
+    await expect(composer).toBeVisible();
     await sendChatText(mai.page, 'Tin nhắn thử chức năng báo cáo');
     const menu = mai.page.getByRole('button', { name: 'Chặn hoặc báo cáo', exact: true });
     const panel = mai.page.getByRole('dialog', { name: 'Chặn hoặc báo cáo' });
@@ -134,6 +148,9 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
     await mai.page.goto('/ban-be');
     await expect(mai.page.getByRole('button', { name: 'Tạo mã mời', exact: true })).toBeVisible();
     await expect(mai.page.getByRole('link', { name: 'Nhắn tin với Lan' })).toHaveCount(0);
+    await composer.fill('Thử gửi sau khi bị chặn');
+    await composer.press('Enter');
+    await expect(lan.page.getByRole('alert').filter({ hasText: 'Không gửi được tin cho người này.' })).toBeVisible();
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }
