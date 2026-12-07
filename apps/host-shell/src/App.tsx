@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
-import { PATH_ROUTES, SCREENS } from './routes';
+import { SCREENS } from './routes';
 import { t as tShell, useT } from './i18n';
 import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
@@ -111,7 +111,7 @@ export function App() {
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
               <Route path="/" element={<Home />} />
-              {[...SCREENS, ...PATH_ROUTES].map(({ path, Component }) => (
+              {SCREENS.map(({ path, Component }) => (
                 <Route key={path} path={path} element={<Component />} />
               ))}
               {legacyRoutes}
