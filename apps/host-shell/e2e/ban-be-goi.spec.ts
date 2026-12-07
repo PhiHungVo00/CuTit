@@ -13,9 +13,11 @@ type IceEvents = {
   emitted: number;
   applied: number;
   errors: { name: string; remoteKind?: RTCSdpType }[];
+  gatheringErrors: number[];
   descriptions: NegotiationEvent[];
 };
 const activeSocket = new WeakMap<Page, () => boolean>();
+const requireTurnRelay = process.env.E2E_CALL_ICE_POLICY === 'relay';
 
 async function observeMedia(page: Page) {
   page.on('websocket', (socket) => {
@@ -26,7 +28,7 @@ async function observeMedia(page: Page) {
       if (typeof payload === 'string' && JSON.parse(payload).t === 'hello_ok') accepted = true;
     });
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((forceRelay) => {
     const connections: RTCPeerConnection[] = [];
     const localDescriptionErrors: string[] = [];
     const iceEvents = new WeakMap<RTCPeerConnection, IceEvents>();
@@ -65,17 +67,26 @@ async function observeMedia(page: Page) {
     };
     window.RTCPeerConnection = new Proxy(window.RTCPeerConnection, {
       construct(target, args) {
+        if (forceRelay) {
+          const config = args[0] as RTCConfiguration | undefined;
+          const iceServers = (config?.iceServers ?? []).flatMap((server) => {
+            const urls = [server.urls].flat().filter((url) => /^turns?:/i.test(url));
+            return urls.length ? [{ ...server, urls }] : [];
+          });
+          args[0] = { ...config, iceServers, iceTransportPolicy: 'relay' };
+        }
         const connection = Reflect.construct(target, args) as RTCPeerConnection;
-        const events: IceEvents = { emitted: 0, applied: 0, errors: [], descriptions: [] };
+        const events: IceEvents = { emitted: 0, applied: 0, errors: [], gatheringErrors: [], descriptions: [] };
         iceEvents.set(connection, events);
         connection.addEventListener('icecandidate', ({ candidate }) => {
           if (candidate?.candidate) events.emitted++;
         });
+        connection.addEventListener('icecandidateerror', ({ errorCode }) => events.gatheringErrors.push(errorCode));
         connections.push(connection);
         return connection;
       }
     });
-  });
+  }, requireTurnRelay);
 }
 
 async function readCallMedia(page: Page) {
@@ -86,7 +97,16 @@ async function readCallMedia(page: Page) {
       cutitTestIceEvents: WeakMap<RTCPeerConnection, IceEvents>;
     };
     const connections = await Promise.all(cutitTestPeers.map(async (peer) => {
-      const stats = [...(await peer.getStats()).values()];
+      const report = await peer.getStats();
+      const stats = [...report.values()];
+      const selectedCandidateTypes = stats.filter((row) => row.type === 'transport' && row.selectedCandidatePairId)
+        .map((row) => {
+          const pair = report.get(row.selectedCandidatePairId);
+          return {
+            local: report.get(pair?.localCandidateId)?.candidateType as string | undefined,
+            remote: report.get(pair?.remoteCandidateId)?.candidateType as string | undefined
+          };
+        });
       return {
         connection: peer.connectionState,
         ice: peer.iceConnectionState,
@@ -97,6 +117,7 @@ async function readCallMedia(page: Page) {
         localCandidates: stats.filter((row) => row.type === 'local-candidate').length,
         remoteCandidates: stats.filter((row) => row.type === 'remote-candidate').length,
         candidatePairs: stats.filter((row) => row.type === 'candidate-pair').map(({ state }) => state),
+        selectedCandidateTypes,
         iceEvents: cutitTestIceEvents.get(peer),
         sendingAudio: peer.getSenders().some(({ track }) => track?.kind === 'audio'),
         audioBytes: stats.filter((row) => row.type === 'inbound-rtp' && row.kind === 'audio')
@@ -105,6 +126,11 @@ async function readCallMedia(page: Page) {
     }));
     return { connections, localDescriptionErrors: cutitTestLocalErrors };
   });
+}
+
+function hasIncomingAudio({ connection, audioBytes, selectedCandidateTypes }: Awaited<ReturnType<typeof readCallMedia>>['connections'][number]) {
+  return connection === 'connected' && audioBytes > 0 &&
+    (!requireTurnRelay || selectedCandidateTypes.some(({ local, remote }) => local === 'relay' && remote === 'relay'));
 }
 
 async function waitForIncomingCallSetup(page: Page) {
@@ -155,7 +181,7 @@ test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được
     try {
       await expect.poll(async () => {
         media = await Promise.all([readCallMedia(lan.page), readCallMedia(mai.page)]);
-        return media.map(({ connections }) => connections.some(({ connection, audioBytes }) => connection === 'connected' && audioBytes > 0));
+        return media.map(({ connections }) => connections.some(hasIncomingAudio));
       }, { timeout: 20_000 }).toEqual([true, true]);
     } finally {
       await info.attach('trang-thai-webrtc', { body: JSON.stringify(media), contentType: 'application/json' });
@@ -218,7 +244,7 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
       await join(mai.page);
       await expect.poll(async () => {
         const twoPeers = await Promise.all([lan.page, mai.page].map(readCallMedia));
-        return twoPeers.every(({ connections }) => connections.some(({ connection, audioBytes }) => connection === 'connected' && audioBytes > 0));
+        return twoPeers.every(({ connections }) => connections.some(hasIncomingAudio));
       }, { timeout: 15_000 }).toBe(true);
       await join(nam.page);
     } else {
@@ -229,7 +255,7 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
     try {
       await expect.poll(async () => {
         media = await Promise.all([lan.page, ...callees].map(readCallMedia));
-        return media.map(({ connections }) => connections.filter(({ connection, audioBytes }) => connection === 'connected' && audioBytes > 0).length);
+        return media.map(({ connections }) => connections.filter(hasIncomingAudio).length);
       }, { timeout: 25_000 }).toEqual([2, 2, 2]);
     } finally {
       await info.attach('trang-thai-webrtc', { body: JSON.stringify(media), contentType: 'application/json' });
