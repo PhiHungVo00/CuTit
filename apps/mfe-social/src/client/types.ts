@@ -17,10 +17,6 @@ import type {
 /**
  * Giao diện client mà mfe-social dùng (Dự án 4, Task 7). Chỉ `import type` từ contracts => không kéo zod vào chunk chat.
  *
- * ĐÂY LÀ BẢN GIẢ ĐỊNH theo mô tả "Interfaces" của Task 6 (packages/api-client/src/social): khi Task 6 vào main, host thay
- * `host-shell/src/social/client.ts` bằng `createSocialClient(...)` thật; nếu tên hàm của client thật khác thì chỉ sửa MỘT
- * chỗ (bộ chuyển tiếp ở host), mfe-social không đổi. Xem docs/superpowers/plans/2026-11-25-ban-be.md, Task 6.
- *
  * Lỗi: mọi hàm reject bằng đối tượng có `status?` (HTTP) và `code?` (mã lỗi Gateway, vd. 'handle_not_found');
  * lỗi mạng có `kind: 'offline'` (khớp GatewayRequestError của api-client).
  */
@@ -111,9 +107,45 @@ export interface SocialRealtime {
   onState(fn: (s: ConnState) => void): () => void;
 }
 
+export type ChatDraft = { cid: string; clientMsgId: string } & (
+  | { kind: 'text'; body: string }
+  | { kind: 'image' | 'voice'; blob: Blob; meta: AttachmentMeta }
+);
+
+export interface QueuedChatMessage {
+  cid: string;
+  clientMsgId: string;
+  kind: 'text' | 'image' | 'voice';
+  body?: string;
+  meta?: AttachmentMeta;
+  attachmentId?: string;
+  status: 'pending' | 'failed';
+  error?: string;
+  unsaved?: boolean;
+}
+
+export interface ChatReceipt {
+  item: QueuedChatMessage;
+  id: string;
+  seq: number;
+  createdAt: string;
+  duplicate?: boolean;
+}
+
+/** Một hàng đợi do Host sở hữu theo tài khoản, dùng chung giữa các màn chat. */
+export interface ChatOutbox {
+  enqueue(input: ChatDraft): Promise<QueuedChatMessage>;
+  retry(id: string): Promise<void>;
+  discard(id: string): Promise<void>;
+  pending(cid: string): QueuedChatMessage[];
+  onChange(cb: () => void): () => void;
+  onSent(cb: (receipt: ChatReceipt) => void): () => void;
+}
+
 export interface SocialClient {
   rest: SocialRest;
   realtime: SocialRealtime;
+  outbox: ChatOutbox;
 }
 
 export type MessageAttachment = NonNullable<Message['attachment']>;

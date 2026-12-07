@@ -1,7 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
-import { getSocialClient } from '../../social/client';
+import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
 // Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
@@ -14,7 +14,7 @@ const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
 export default function SocialRoute() {
   const { pathname } = useLocation();
   const params = useParams();
-  const client = getSocialClient();
+  const { client, revision } = useSyncExternalStore(subscribeSocialClient, getSocialSnapshot);
   const path = pathname.replace(/\/+$/, '');
   if (path.startsWith('/goi/'))
     return (
@@ -29,5 +29,5 @@ export default function SocialRoute() {
   const friendshipId = /^\/tin-nhan\/ban-be\/([0-9a-f-]+)$/i.exec(path)?.[1];
   if (friendshipId) return <OpenDirectMessageScreen client={client} friendshipId={friendshipId} />;
   const id = params['*'];
-  return id ? <ChatScreen client={client} conversationId={id} /> : <ChatListScreen client={client} />;
+  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen client={client} />;
 }
