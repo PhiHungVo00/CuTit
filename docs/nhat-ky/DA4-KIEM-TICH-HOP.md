@@ -68,3 +68,11 @@ Lượt TCP đầu dùng dải relay `49170–49180`, gọi 1–1 đạt 2/3 và
 Khi cổng TURN chưa hoạt động, cả ba lượt gọi 1–1 đều rớt ở bước xác nhận âm thanh. Với coturn UDP đang hoạt động, gọi 1–1 và nhóm đều đạt 0/3 qua từng cấu hình địa chỉ relay loopback và Docker bridge. Bản ghi của cấu hình bridge cho thấy Chrome chưa phát địa chỉ kết nối ở các đầu, chưa chọn cặp relay và chưa nhận byte âm thanh trong thời gian chờ.
 
 Với dải TCP rộng, gọi 1–1 đạt 3/3 và nhóm đạt 0/3. Cả ba lượt gọi nhóm chỉ có 4/6 chiều nhận tiếng qua relay. Hai cặp qua Lan nhận tiếng đủ hai chiều. Ở cặp Mai–Nam, đầu trả lời áp dụng ba địa chỉ từ bên kia nhưng chưa phát địa chỉ nào, trong khi đầu gửi offer phát ba địa chỉ và không nhận được địa chỉ nào. Không ghi nhận `508` ở cả ba lượt. Dấu hiệu giống ca STUN đã ghi ở trên. Cần giữ bằng chứng này khi đối chiếu cách tạo offer. Chưa xác định nguyên nhân chính xác.
+
+### Đối chứng chỉ có hai người trong phòng nhóm
+
+Giữ bản `18ff698`, coturn TCP và dải relay `49170–49249`. Dùng `E2E_GROUP_JOIN=sequential` để Mai vào trước, Nam chỉ vào sau khi Lan và Mai đều nhận tiếng qua relay. Lượt đầu đạt 1/3. Hai lượt dừng ở điều kiện Lan–Mai nhận tiếng, trước khi Nam vào. Đã thêm bản ghi `trang-thai-webrtc-truoc-nguoi-thu-ba` để giữ kết quả của cặp đầu khi hết thời gian chờ.
+
+Lượt lặp có bản ghi đạt 2/3. Lượt đỏ tái hiện trước khi Nam vào. Cả hai đầu Lan–Mai đều tạo offer, kết thúc báo hiệu ở `stable`, nhưng một đầu phát ba địa chỉ và nhận 0, đầu kia áp dụng ba địa chỉ và phát 0. Cả hai đầu nhận 0 byte âm thanh và không ghi nhận `508`. Hai lượt xanh ghi đủ 6/6 chiều qua relay sau khi Nam vào. Tổng hai lượt đối chứng là 3/6, với cả ba lần đỏ xảy ra trước lúc Nam vào. Việc vào tuần tự vì vậy chưa giải quyết lỗi. Kết quả chưa chứng minh mỗi cặp chỉ có một bên gửi offer ban đầu sẽ sửa được lỗi.
+
+Đối chiếu ba bản ghi của ca vào đồng thời, cả hai đầu của cặp Mai–Nam đều tạo offer. Bên trả lời chấp nhận đề nghị từ đầu kia và tạo answer. Cả hai đầu về `stable`, nhưng đầu trả lời vẫn kẹt khi thu thập địa chỉ relay. Bốn chiều có tiếng đều có trình tự một offer rồi một answer. Kiểm thử `PerfectPeer` và `MeshTransport` đạt 11/11. `FakePc` kiểm trạng thái báo hiệu và không chạy quá trình thu thập địa chỉ hoặc truyền âm thanh. Ca Chrome vẫn cần cho lỗi này.
