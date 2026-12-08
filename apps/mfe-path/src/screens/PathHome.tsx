@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { COURSE, isIntroUnit } from '@vietlearning/content';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
@@ -9,8 +10,8 @@ import { lessonHref } from '../path/lessonHref';
 import { defaultVisible, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
-import { Icon } from '@vietlearning/ui';
-import { LinkButton } from './Page';
+import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-learn.css';
 import './path.css';
 
 // Thẻ miền (GĐ2) chỉ tải khi người học mở
@@ -35,6 +36,8 @@ export function PathHome() {
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
 
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
   useEffect(() => {
@@ -56,27 +59,86 @@ export function PathHome() {
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={t('statsLabel')}>
-        <li className="ct-chip" aria-label={t('streak', { n: streak })}>
-          <span data-testid="streak">🔥 {streak}</span>
-        </li>
-        <li className="ct-chip" aria-label={t('xpLabel')}>
-          <span data-testid="xp">⭐ {totalXp(xpByDay)}</span> XP
-        </li>
-        <li className="ct-chip" aria-label={t('freezesLabel', { n: freezes })}>
-          {t('freezes', { n: freezes })}
-        </li>
-      </ul>
-      <div className="flex flex-col gap-1">
-        <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
-          <div className="h-full bg-accent" style={{ width: `${gp.ratio * 100}%` }} />
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stopsOf = (u: (typeof visibleCourse.units)[number]) => u.lessons.filter(defaultVisible);
+  const props = ['village', 'market', 'river'] as const;
+
+  /** Danh sách chặng của một chương: đường nét đứt, chặng hiện tại nổi bật (link thật tới từng bài) */
+  const trail = (u: (typeof visibleCourse.units)[number]) => (
+    <ol className="ct-trail">
+      {stopsOf(u).map((l, i) => {
+        const st = statuses[l.id];
+        return (
+          <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
+            <Link to={lessonHref(l)} data-state={st} className="ct-stop" aria-current={st === 'next' && u !== nextUnit ? 'step' : undefined}>
+              <span aria-hidden="true" className="ct-pin">
+                {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
+              </span>
+              <span className="flex-1">
+                <strong>{en ? l.titleEn : l.title}</strong>
+                <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  const hud = (u: (typeof visibleCourse.units)[number], n: number, p: { done: number; total: number }, Title: 'h2') => (
+    <header className="world-hud">
+      <div className="world-heading">
+        <span className="chapter-sticker" aria-hidden="true">
+          <CuIcon id="book" />
+          <i>{pad(n)}</i>
+        </span>
+        <div>
+          <p className="eyebrow">{t('chapterEyebrow', { n: pad(n) })}</p>
+          <Title id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</Title>
         </div>
-        <p className="m-0 text-xs text-ink-soft">{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
       </div>
+      <div className="hud-progress" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
+        <span>
+          <b>
+            {p.done} / {p.total}
+          </b>{' '}
+          {t('stepsWord')}
+        </span>
+        <div aria-hidden="true" className="hud-dots">
+          {stopsOf(u)
+            .slice(0, 6)
+            .map((l) => (
+              <i key={l.id} className={statuses[l.id] === 'done' ? 'lit' : ''} />
+            ))}
+        </div>
+      </div>
+    </header>
+  );
+
+  const activeStops = stopsOf(nextUnit);
+  const activeIdx = activeStops.findIndex((l) => l.id === next.id);
+  const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
+  const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
+  const afterNext = activeStops[activeIdx + 1];
+  const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
+  const chapterDone = activeP.done >= activeP.total;
+  const castKind = chapterNo % 2 ? 'elder' : 'mai';
+  const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
+  const ActiveTitle = 'h2' as const;
+
+  return (
+    <div className="panel ct-path">
+      <CuSprite />
+      {headSlot &&
+        createPortal(
+          <span className="pill amber streak-button" aria-label={t('streak', { n: streak })}>
+            <CuIcon id="flag" />
+            <span data-testid="streak">{streak}</span> {t('streakWord')}
+          </span>,
+          headSlot
+        )}
       {freezeUsed > 0 && (
-        <p role="status" className="m-0 rounded-xl bg-accent-soft p-3 text-sm text-heading">
+        <p role="status" className="ct-note">
           {t('freezeUsed', { n: freezeUsed })}
         </p>
       )}
@@ -85,36 +147,178 @@ export function PathHome() {
         <Motivation part="notice" />
       </Suspense>
 
-      <LinkButton to={lessonHref(next)} style={{ minHeight: 64, flexDirection: 'column', fontSize: '1.125rem' }}>
-        <span>{isNew ? t('startFirst') : t('continue')}</span>
-        <span className="text-sm font-semibold">{t('continueSub', { unit: en ? nextUnit.titleEn : nextUnit.title, lesson: en ? next.titleEn : next.title })}</span>
-      </LinkButton>
-
-      <Link to="/on-tap" className="flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-line-strong bg-surface px-4 py-2 text-ink no-underline shadow-card">
-        <span className="font-bold">
-          {t('reviewToday')} ({due})
-        </span>
-        <span className="flex items-center gap-1 text-sm text-ink-soft">
-          {due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}
-          <Icon name="mui-ten-phai" size={18} />
-        </span>
-      </Link>
-
-      <section aria-labelledby="ct-week" className="flex flex-col gap-2">
-        <h2 id="ct-week" className="m-0 text-sm font-bold text-ink-soft">
-          {t('weekTitle')}
+      <section aria-labelledby="ct-path" className="ct-chapters">
+        <h2 id="ct-path" className="sr-only">
+          {t('pathTitle')}
         </h2>
-        <ol className="m-0 grid list-none grid-cols-7 gap-1 p-0">
+        {nextUnit === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
+        {/* Chương đang học: bản đồ có cảnh, đường đi, nhân vật và nhiệm vụ nổi bật (một điểm nhấn) */}
+        <section role="region" aria-labelledby={`ct-${nextUnit.id}`} className="world">
+          {hud(nextUnit, chapterNo, activeP, ActiveTitle)}
+          <div className="map">
+            <svg className="map-diorama" viewBox="0 0 260 168" aria-hidden="true">
+              <use href="#cu-home-scene" />
+            </svg>
+            <span className="map-coordinate" aria-hidden="true">
+              {(en ? nextUnit.titleEn : nextUnit.title).toLocaleUpperCase(en ? 'en' : 'vi')}
+              <span>✦</span>
+            </span>
+            <span className="prop pond-corner" aria-hidden="true">
+              <CuIcon id="lotus-prop" viewBox="0 0 100 82" />
+            </span>
+            <svg className="trail-art" aria-hidden="true" viewBox="0 0 420 400" preserveAspectRatio="none">
+              <path d="M73 20 C65 50,180 43,169 99 S104 175,114 205 S295 256,269 302 S96 320,101 388" />
+              <path d="M73 20 C65 50,180 43,169 99 S104 175,114 205 S295 256,269 302 S96 320,101 388" />
+              <path pathLength="1" className="trail-done" d={activeP.done ? 'M73 20 C65 50,180 43,169 99 S104 175,114 205' : 'M73 20 C69 36,90 42,110 47'} />
+            </svg>
+            {prevDone && (
+              <div className="map-stop at-first" data-state="done">
+                <span className="pin" aria-hidden="true">
+                  <CuIcon id="checkmark" />
+                </span>
+                <div className="pin-copy">
+                  <strong>{en ? prevDone.titleEn : prevDone.title}</strong>
+                  <small>{t('stopPassed')}</small>
+                </div>
+              </div>
+            )}
+            <div className="map-cast" aria-hidden="true">
+              <div className="village-island">
+                <span className="prop map-prop" aria-hidden="true">
+                  <CuIcon id={`${props[(chapterNo - 1) % 3]}-prop`} viewBox="0 0 100 82" />
+                </span>
+              </div>
+              <img className={`cast ${castKind}`} src={CU_CAST[castKind]} alt="" width="125" height="154" loading="lazy" decoding="async" />
+              <span>{castName}</span>
+            </div>
+            <div className="map-active" id="current-mission">
+              <div className="active-pin" aria-hidden="true">
+                <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
+              </div>
+              <div className="mission">
+                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(next.exercises.length, 1) })}</p>
+                <h3>{en ? next.titleEn : next.title}</h3>
+                <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
+                <Link to={lessonHref(next)} aria-current="step" className="cta play">
+                  <CuIcon id="play" />
+                  {isNew ? t('startFirst') : t('enterStop')} <span aria-hidden="true">→</span>
+                </Link>
+              </div>
+            </div>
+            <div className="map-stop reward" data-state={chapterDone ? 'done' : 'locked'}>
+              <span className="pin" aria-hidden="true">
+                <CuIcon id="stamp" />
+              </span>
+              <div className="pin-copy">
+                <strong>{t('rewardTitle', { n: pad(chapterNo) })}</strong>
+                <small>{chapterDone ? t('rewardReady') : t('rewardLocked')}</small>
+              </div>
+            </div>
+            {afterNext && (
+              <div className="map-stop at-last" data-state="locked">
+                <span className="pin" aria-hidden="true">
+                  <CuIcon id="lock" />
+                </span>
+                <div className="pin-copy">
+                  <strong>{en ? afterNext.titleEn : afterNext.title}</strong>
+                  <small>{t('stopLockedAfter')}</small>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="ct-all">
+            <p className="eyebrow">{t('allStops')}</p>
+            {trail(nextUnit)}
+            <div className="ct-world-foot">
+              {testedOut[nextUnit.id] ? (
+                <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
+              ) : (
+                !chapterDone && (
+                  <Link to={`/kiem-tra/${nextUnit.id}`} className="quiet ct-testout">
+                    {t('testOut')}
+                  </Link>
+                )
+              )}
+              {nextUnit.dialectNotes && nextUnit.dialectNotes.length > 0 && <DialectDetails ids={nextUnit.dialectNotes} />}
+            </div>
+          </div>
+        </section>
+
+        <div className="map-links">
+          <Link to="/on-tap" className="quiet map-link">
+            <CuIcon id="train-flag" />
+            <span>
+              {t('reviewToday')} ({due})<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
+            </span>
+            <b aria-hidden="true">↗</b>
+          </Link>
+          <Link to="/xung-ho" className="quiet map-link">
+            <CuIcon id="book" />
+            <span>
+              {t('glossaryTitle')}
+              <small>{t('glossarySub')}</small>
+            </span>
+            <b aria-hidden="true">↗</b>
+          </Link>
+        </div>
+
+        {/* Các chương còn lại */}
+        {visibleCourse.units
+          .filter((u) => u !== nextUnit)
+          .map((u) => {
+            const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
+            const UnitTitle = 'h2' as const;
+            return (
+              <Fragment key={u.id}>
+                {u === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
+                <section role="region" aria-labelledby={`ct-${u.id}`} className="world">
+                  {hud(u, visibleCourse.units.indexOf(u) + 1, p, UnitTitle)}
+                  {trail(u)}
+                  <div className="ct-world-foot">
+                    {testedOut[u.id] ? (
+                      <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
+                    ) : (
+                      p.done < p.total && (
+                        <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
+                          {t('testOut')}
+                        </Link>
+                      )
+                    )}
+                    {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
+                  </div>
+                </section>
+              </Fragment>
+            );
+          })}
+        <p className="ct-fine">{t('pathNote')}</p>
+        <p className="ct-fine ct-draft">{t('draftContent')}</p>
+      </section>
+
+      <section aria-labelledby="ct-rhythm" className="card ct-rhythm">
+        <span className="eyebrow" id="ct-rhythm">
+          {t('todayRhythm')}
+        </span>
+        <div className="score">
+          <strong>{gp.minutes}</strong>
+          <span>/ {goal} min</span>
+        </div>
+        <div className="meter" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
+          <i style={{ width: `${gp.ratio * 100}%` }} />
+        </div>
+        <p>{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
+        <ul className="ct-chips" aria-label={t('statsLabel')}>
+          <li className="pill" aria-label={t('xpLabel')}>
+            <span data-testid="xp">{totalXp(xpByDay)}</span> XP
+          </li>
+          <li className="pill" aria-label={t('freezesLabel', { n: freezes })}>
+            {t('freezes', { n: freezes })}
+          </li>
+        </ul>
+        <ol className="ct-week" aria-label={t('weekTitle')}>
           {week.map((d) => (
-            <li key={d.day} className="flex flex-col items-center gap-1" aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
-              <span className="text-xs text-ink-muted">{t(`wd.${d.weekday}` as 'wd.0')}</span>
-              <span
-                aria-hidden="true"
-                className={[
-                  'grid size-8 place-items-center rounded-full text-sm',
-                  d.status === 'done' ? 'bg-accent text-accent-ink' : d.status === 'frozen' ? 'bg-surface-2 text-heading' : d.status === 'today' ? 'border-2 border-accent' : 'bg-surface-2 opacity-60'
-                ].join(' ')}
-              >
+            <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
+              <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
+              <span aria-hidden="true" className="ct-day" data-status={d.status}>
                 {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
               </span>
             </li>
@@ -122,75 +326,7 @@ export function PathHome() {
         </ol>
       </section>
 
-      <section aria-labelledby="ct-path" className="flex flex-col gap-3">
-        <h2 id="ct-path" className="m-0 text-lg font-black text-heading">
-          {t('pathTitle')}
-        </h2>
-        {visibleCourse.units.map((u) => {
-          const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
-          const UnitTitle = isIntroUnit(u) ? 'h4' : 'h3';
-          const visibleLessons = u.lessons.filter(defaultVisible);
-          return (
-            <Fragment key={u.id}>
-            {u === firstIntro && <h3 className="m-0 text-base font-extrabold text-ink">{t('introTitle')}</h3>}
-            <section role="region" aria-labelledby={`ct-${u.id}`} className="ct-world">
-              <header className="ct-world-hud">
-                <div className="ct-world-title">
-                  <span className="ct-sticker" aria-hidden="true">
-                    {u.icon}
-                  </span>
-                  <UnitTitle id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</UnitTitle>
-                </div>
-                <div className="ct-hud-progress">
-                  <span>{t('unitProgress', p)}</span>
-                  <span className="ct-hud-dots" aria-hidden="true">
-                    {visibleLessons.slice(0, 8).map((l) => (
-                      <i key={l.id} data-on={statuses[l.id] === 'done' ? '' : undefined} />
-                    ))}
-                  </span>
-                </div>
-              </header>
-              <ol className="ct-trail">
-                {visibleLessons.map((l, i) => {
-                  const st = statuses[l.id];
-                  return (
-                    <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
-                      <Link to={lessonHref(l)} aria-current={st === 'next' ? 'step' : undefined} data-state={st} className="ct-stop">
-                        <span aria-hidden="true" className="ct-pin">
-                          {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
-                        </span>
-                        <span className="flex-1">
-                          <strong>{en ? l.titleEn : l.title}</strong>
-                          <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
-                        </span>
-                        {st === 'next' && <Icon name="mui-ten-phai" size={20} />}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ol>
-              <div className="ct-world-foot flex flex-col gap-2">
-                {testedOut[u.id] ? (
-                  <p className="m-0 text-sm font-bold text-heading">{t('unitPassed')}</p>
-                ) : (
-                  p.done < p.total && (
-                    <Link to={`/kiem-tra/${u.id}`} className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-line-strong px-3 text-sm font-bold text-ink no-underline">
-                      {t('testOut')}
-                    </Link>
-                  )
-                )}
-                {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
-              </div>
-            </section>
-            </Fragment>
-          );
-        })}
-        {/* Ghi chú đặt cuối bản đồ (không ở đầu): khối chữ của chunk lười lọt màn đầu sẽ thành LCP muộn khi chữ có sẵn ngắn hơn (bản en trên CI: 3 s) */}
-        <p className="m-0 text-xs text-ink-soft">{t('pathNote')}</p>
-        <p className="m-0 text-xs italic text-ink-muted">{t('draftContent')}</p>
-      </section>
-
-      {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới bản đồ: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn (soi LCP 3 s) */}
+      {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
       <Suspense fallback={null}>
         <Motivation part="panel" />
       </Suspense>

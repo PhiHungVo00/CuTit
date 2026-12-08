@@ -110,59 +110,30 @@ textarea {
 
 .shell-main {
   flex: 1;
-  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--bubble-space));
 }
 
 .shell-main.focus {
   padding-bottom: var(--safe-bottom);
 }
 
-.tabbar {
-  position: fixed;
-  inset: auto 0 0 0;
+/* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
+   `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
+.cu-screen,
+.tabs-host {
+  width: 100%;
+  min-height: 0 !important;
+}
+.tabs-host {
+  position: sticky;
+  bottom: 0;
   z-index: 50;
-  display: flex;
-  justify-content: space-around;
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding: 0 calc(4px + var(--safe-right)) var(--safe-bottom) calc(4px + var(--safe-left));
-  background: var(--shell-bg);
-  border-top: 1px solid var(--shell-border);
+  min-height: 0 !important;
+  background: transparent !important;
 }
-
-.tabbar a {
-  flex: 1;
-  min-width: 48px;
-  max-width: 96px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--shell-muted);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 12px;
-}
-
-.tabbar a .tab-icon {
+.tab-icon {
   position: relative;
-  font-size: 22px;
-  line-height: 1;
-}
-
-.tabbar a {
-  font-family: var(--ct-font-display);
-  font-weight: 800;
-}
-
-.tabbar a[aria-current='page'] {
-  color: var(--ct-accent-text);
-  background: var(--ct-surface-2);
-}
-
-.tabbar a[aria-current='page'] .tab-icon {
-  transform: translateY(-1px);
+  display: grid;
+  place-items: center;
 }
 
 /* ---------- Trang chủ ---------- */

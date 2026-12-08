@@ -1,168 +1,180 @@
 /*
- * Bản đồ lộ trình "chặng" (bản bàn giao thiết kế 12/2026): CSS RIÊNG của màn Học, nạp cùng chunk PathHome (lười),
- * không vào CSS tải đầu. Chỉ dùng token --ct-*, bố cục thường (không absolute cho chữ), hoạt ảnh chỉ transform/opacity.
+ * Phần bổ sung riêng cho màn Học, dùng cùng token của giao diện mới (--paper, --card, --line...).
+ * Phần chính (world/map/mission...) lấy từ cu-learn.css (trích từ prototype). Chỉ transform/opacity khi chuyển động.
  */
-.ct-chip {
+.cu .ct-path {
+  display: grid;
+  gap: 16px;
+}
+.cu .ct-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cu .ct-chips .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 12px;
-  border: 1px solid var(--ct-line);
-  border-radius: 999px;
-  background: var(--ct-surface);
-  color: var(--ct-heading);
-  font-family: var(--ct-font-display);
-  font-weight: 800;
-  font-size: 0.95rem;
 }
-.ct-world {
-  overflow: hidden;
-  border: 1px solid var(--ct-line);
-  border-radius: var(--ct-radius-lg);
-  background: var(--ct-surface);
-  box-shadow: var(--ct-shadow-card);
+.cu .ct-chips svg {
+  width: 20px;
+  height: 20px;
 }
-.ct-world-hud {
+.cu .ct-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-ctl, 14px);
+  background: var(--moss);
+  font-size: 14px;
+}
+.cu .ct-chapters {
+  display: grid;
+  gap: 16px;
+}
+.cu .ct-all {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+.cu .ct-all > .eyebrow {
+  margin: 0 0 6px 6px;
+}
+.cu .ct-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.cu .ct-stop {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--ct-line);
-  background: var(--ct-surface-2);
+  min-height: 52px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl, 14px);
+  color: var(--ink);
+  text-decoration: none;
 }
-.ct-world-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
+.cu .ct-stop:hover {
+  background: var(--moss);
 }
-.ct-sticker {
+.cu .ct-stop strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.cu .ct-stop small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cu .ct-pin {
   display: grid;
   flex: none;
   place-items: center;
   width: 40px;
   height: 40px;
-  border: 1px solid var(--ct-line);
-  border-radius: var(--ct-radius-md);
-  background: var(--ct-surface);
-  font-size: 1.35rem;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-family: var(--display);
+  font-weight: 800;
+  color: var(--muted);
 }
-.ct-world-title h3,
-.ct-world-title h4 {
-  margin: 0;
-  font-size: 1.35rem;
-  color: var(--ct-heading);
+.cu .ct-stop[data-state='done'] .ct-pin {
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btnt);
 }
-.ct-hud-progress {
+.cu .ct-stop[data-state='next'] {
+  border-color: var(--btn);
+  background: var(--moss);
+}
+.cu .ct-stop[data-state='next'] .ct-pin {
+  border-color: var(--btn);
+  color: var(--green);
+}
+.cu .ct-world-foot {
   display: grid;
-  flex: none;
-  gap: 4px;
-  justify-items: end;
-  font-size: 0.78rem;
-  color: var(--ct-ink-soft);
+  gap: 8px;
+  padding: 0 14px 14px;
 }
-.ct-hud-dots {
-  display: flex;
-  gap: 4px;
+.cu .ct-all .ct-world-foot {
+  padding: 4px 0 0;
 }
-.ct-hud-dots i {
-  width: 14px;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--ct-line);
-}
-.ct-hud-dots i[data-on] {
-  background: var(--ct-accent);
-}
-/* Đường đi: đường nét đứt chạy dọc, các chặng so le trái-phải */
-.ct-trail {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 16px 14px;
-  list-style: none;
-}
-.ct-trail::before {
-  content: '';
-  position: absolute;
-  top: 28px;
-  bottom: 28px;
-  left: 36px;
-  border-left: 2px dashed var(--ct-line-strong);
-  opacity: 0.6;
-}
-.ct-stop {
-  position: relative;
+.cu .ct-testout {
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 56px;
-  padding: 6px 12px 6px 6px;
-  border-radius: var(--ct-radius-md);
-  color: var(--ct-ink);
+  justify-content: center;
+  min-height: 44px;
   text-decoration: none;
-  transition: background var(--ct-motion-fast) ease, transform var(--ct-motion-fast) ease;
+  border-style: dashed;
 }
-.ct-stop:hover {
-  background: var(--ct-sunken);
+.cu .ct-intro-title,
+.cu .ct-fine {
+  margin: 0;
 }
-.ct-stop:active {
-  transform: translateY(1px);
+.cu .ct-intro-title {
+  font-size: 18px;
 }
-.ct-pin {
+.cu .ct-fine {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cu .ct-draft {
+  font-style: italic;
+}
+.cu .ct-rhythm {
   display: grid;
-  flex: none;
+  gap: 8px;
+}
+.cu .ct-rhythm p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cu .ct-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cu .ct-week li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.cu .ct-wd {
+  font-size: 11px;
+  color: var(--muted);
+}
+.cu .ct-day {
+  display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 2px solid var(--ct-line);
-  border-radius: 16px;
-  background: var(--ct-surface);
-  font-family: var(--ct-font-display);
-  font-weight: 800;
-  color: var(--ct-ink-soft);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--moss);
+  font-size: 13px;
 }
-.ct-stop[data-state='done'] .ct-pin {
-  border-color: var(--ct-accent);
-  background: var(--ct-accent);
-  color: var(--ct-accent-ink);
+.cu .ct-day[data-status='done'] {
+  background: var(--btn);
+  color: var(--btnt);
 }
-.ct-stop strong {
-  display: block;
-  font-family: var(--ct-font-display);
-  font-weight: 800;
-  line-height: 1.2;
+.cu .ct-day[data-status='today'] {
+  background: transparent;
+  border: 2px solid var(--btn);
 }
-.ct-stop small {
-  display: block;
-  font-size: 0.75rem;
-  color: var(--ct-ink-muted);
-}
-/* Chặng hiện tại: thẻ nhiệm vụ nổi, duy nhất một điểm nhấn của bản đồ */
-.ct-stop[data-state='next'] {
-  padding: 10px 14px 10px 8px;
-  border: 2px solid var(--ct-accent);
-  background: var(--ct-surface);
-  box-shadow: 0 3px 0 var(--ct-accent);
-  animation: ct-stop-in 400ms cubic-bezier(0.18, 0.76, 0.24, 1) both;
-}
-.ct-stop[data-state='next'] .ct-pin {
-  border-color: var(--ct-accent);
-  background: var(--ct-accent-soft);
-  color: var(--ct-accent-text);
-}
-.ct-stop[data-state='next'] small {
-  color: var(--ct-ink-soft);
-}
-@keyframes ct-stop-in {
-  from {
-    opacity: 0.5;
-    transform: translateY(6px);
-  }
-}
-.ct-world-foot {
-  padding: 0 14px 14px;
+
+.cu .workspace > .q-card {
+  width: 100%;
 }

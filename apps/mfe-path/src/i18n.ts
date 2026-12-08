@@ -6,6 +6,24 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const { useT, t } = defineMessages(
   {
+    // Bản đồ chặng (giao diện mới)
+    chapterEyebrow: 'CHƯƠNG {n}',
+    streakWord: 'ngày',
+    stepsLabel: '{done} / {total} chặng',
+    stepsDone: '{done} trên {total} chặng đã xong',
+    stepsWord: 'chặng',
+    stopEyebrow: 'CHẶNG {n} · {q} CÂU',
+    enterStop: 'Vào chặng',
+    stopPassed: 'Đã qua chặng',
+    stopLockedAfter: 'Mở sau chặng này',
+    rewardTitle: 'Bưu thiếp chương {n}',
+    rewardLocked: 'Quà khi xong chương',
+    rewardReady: 'Đã nhận bưu thiếp',
+    castCaption: 'Gặp {name}',
+    allStops: 'Tất cả chặng',
+    glossaryTitle: 'Sổ xưng hô',
+    glossarySub: 'Tra lời chào',
+    todayRhythm: 'NHỊP HỌC HÔM NAY',
     // Trang chủ lộ trình
     statsLabel: 'Chuỗi ngày, điểm và đóng băng',
     streak: '{n} ngày liên tiếp',
@@ -129,6 +147,23 @@ export const { useT, t } = defineMessages(
     'region.south': 'Nam'
   },
   {
+    chapterEyebrow: 'CHAPTER {n}',
+    streakWord: 'days',
+    stepsLabel: '{done} / {total} stops',
+    stepsDone: '{done} of {total} stops done',
+    stepsWord: 'stops',
+    stopEyebrow: 'STOP {n} · {q} QUESTIONS',
+    enterStop: 'Start stop',
+    stopPassed: 'Stop done',
+    stopLockedAfter: 'Opens after this stop',
+    rewardTitle: 'Chapter {n} postcard',
+    rewardLocked: 'Reward for finishing the chapter',
+    rewardReady: 'Postcard collected',
+    castCaption: 'Meet {name}',
+    allStops: 'All stops',
+    glossaryTitle: 'Address guide',
+    glossarySub: 'Look up greetings',
+    todayRhythm: 'TODAY’S RHYTHM',
     statsLabel: 'Streak, points and freezes',
     streak: '{n}-day streak',
     streakLabel: 'Study streak',

@@ -4,11 +4,13 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     appTitle: 'Học Tiếng Việt Cùng Bé Cu Tít',
+    homeEyebrow: 'HÀNH TRÌNH CỦA BẠN',
     homeTitle: 'Chào bạn!',
     homeLead: 'Mỗi ngày một bài ngắn: bấm “Học tiếp” để bắt đầu.',
     homeLevel: 'Trình độ {level} · ',
     learn: 'Học',
     tabPractice: 'Luyện tập',
+    tabCuTit: 'Cu Tít',
     tabFriends: 'Bạn bè',
     tabProfile: 'Hồ sơ',
     pathLoading: 'Đang tải lộ trình…',
@@ -26,11 +28,13 @@ export const { useT, t } = defineMessages(
   },
   {
     appTitle: 'Learn Vietnamese with Cu Tít',
+    homeEyebrow: 'YOUR JOURNEY',
     homeTitle: 'Hi there!',
     homeLead: 'One short lesson a day: tap “Continue” to start.',
     homeLevel: 'Level {level} · ',
     learn: 'Learn',
     tabPractice: 'Practice',
+    tabCuTit: 'Cu Tít',
     tabFriends: 'Friends',
     tabProfile: 'Profile',
     pathLoading: 'Loading your path…',
