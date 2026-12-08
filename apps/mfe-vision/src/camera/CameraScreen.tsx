@@ -148,7 +148,7 @@ export function CameraScreen() {
           {phase.kind === 'live' && <video ref={videoRef} playsInline muted aria-label={t('videoLabel')} className="size-full object-cover" />}
           {preview && phase.kind !== 'live' && <img src={preview} alt={t('photoAlt')} className="size-full object-cover" />}
           {!preview && phase.kind !== 'live' && (
-            <p className="m-0 grid size-full place-items-center p-4 text-center text-[15px] text-ink-muted">
+            <p role={phase.kind === 'starting' ? 'status' : undefined} className="m-0 grid size-full place-items-center p-4 text-center text-[15px] text-ink-muted">
               {phase.kind === 'starting' ? t('opening') : t('intro')}
             </p>
           )}
@@ -243,6 +243,11 @@ export function CameraScreen() {
               {phase.labels.length ? t('found') : t('none')}
             </h2>
             {phase.mock && <p className="m-0 rounded-lg bg-surface-2 p-2 text-sm text-ink-muted">{t('mock')}</p>}
+            {phase.labels.length === 0 && (
+              <p role="status" className="m-0 text-sm text-ink-soft">
+                {t('emptyHint')}
+              </p>
+            )}
             <ul className="m-0 flex list-none flex-col gap-2 p-0">
               {phase.labels.map((l) => {
                 const saved = !!srs[`vision:${l.vi.toLowerCase()}`];

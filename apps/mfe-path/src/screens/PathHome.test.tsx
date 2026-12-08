@@ -53,4 +53,19 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u1l1');
     expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
   });
+
+  it('marks the real next lesson on the path and moves it when progress is recorded', () => {
+    show();
+    const path = screen.getByRole('region', { name: 'Lộ trình A1' });
+    const firstNext = path.querySelector('a[aria-current="step"]');
+
+    expect(firstNext).not.toBeNull();
+    const firstHref = firstNext?.getAttribute('href');
+    act(() => progressStore.getState().completeLesson('u0al1', { total: 1, firstTryCorrect: 1 }));
+
+    const next = path.querySelector('a[aria-current="step"]');
+    expect(next).not.toBeNull();
+    expect(next?.getAttribute('href')).not.toBe(firstHref);
+    expect(path.querySelector('a[href="/bai-hoc/u0al1"]')?.textContent).toContain('Đã xong');
+  });
 });
