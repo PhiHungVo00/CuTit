@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SENTENCE_ITEMS, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
+import { Link } from 'react-router-dom';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
 import { Button, Card, Icon } from '@vietlearning/ui';
@@ -181,6 +182,22 @@ export function SentenceBuilderScreen() {
           <p className="m-0 text-[15px] text-ink-soft">
             {t('sentenceIntro', { i: (index % queue.length) + 1, n: queue.length })}
           </p>
+          <div
+            className="h-2 overflow-hidden rounded-full bg-surface-2"
+            role="progressbar"
+            aria-label={t('sessionProgress')}
+            aria-valuemin={0}
+            aria-valuemax={queue.length}
+            aria-valuenow={(index % queue.length) + 1}
+          >
+            <div className="h-full bg-accent transition-[width]" style={{ width: `${(((index % queue.length) + 1) / queue.length) * 100}%` }} />
+          </div>
+          <Link
+            to="/luyen-tap"
+            className="inline-flex min-h-11 items-center self-start rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline"
+          >
+            {t('practiceLink')}
+          </Link>
         </header>
         {/* key: đổi câu thì dựng lại bài, xóa trạng thái câu trước */}
         <Exercise key={`${item.id}-${index}`} item={item} seed={index + 7} onNext={() => setIndex((i) => i + 1)} />

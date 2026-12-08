@@ -37,10 +37,11 @@ const LINK: Record<'primary' | 'secondary', CSSProperties> = {
  * Liên kết trông như `Button` chung (cùng token, cùng cỡ md): `@vietlearning/ui` chưa có biến thể liên kết,
  * mà điều hướng cần giữ vai trò `link` cho trình đọc màn hình và e2e.
  */
-export function LinkButton({ variant = 'primary', style, ...props }: LinkProps & { variant?: 'primary' | 'secondary' }) {
+export function LinkButton({ variant = 'primary', style, className, ...props }: LinkProps & { variant?: 'primary' | 'secondary' }) {
   return (
     <Link
       {...props}
+      className={['ct-link-button', className].filter(Boolean).join(' ')}
       style={{
         display: 'flex',
         alignItems: 'center',
