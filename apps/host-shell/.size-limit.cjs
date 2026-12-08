@@ -50,7 +50,10 @@ module.exports = [
   // chuyển cảnh/fade và luật giảm chuyển động (đo 8.35 kB)
   // 8.4 → 8.7 kB (P0-1 soi FE, 2026-11-21): cutit.css thực sự được nạp (trước đó bị bỏ sót nên đo thiếu ~0.25 kB). Nằm trong tệp CSS
   // lười đi cùng chunk CuTit, KHÔNG vào CSS tải đầu (index-*.css giữ nguyên); đo tổng 8.6 kB.
-  { name: 'CSS toàn app (Tailwind + tokens)', path: 'dist/assets/*.css', limit: '9.5 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
+  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2)', path: 'dist/assets/index-*.css', limit: '9.5 kB', gzip: true },
+  // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu giữ 9.5 kB (đo 9.05 kB sau khi thêm Baloo 2, token sáng, nút chính có đáy, hero trang Học);
+  // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) là chunk LƯỜI, không chặn lần vẽ đầu, giới hạn riêng 3 kB.
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css'], limit: '3 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },
