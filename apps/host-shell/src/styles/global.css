@@ -54,6 +54,15 @@ textarea {
   color: inherit;
 }
 
+/* Tiêu đề dùng font chibi (Baloo 2); thân bài giữ Be Vietnam Pro. Lớp tiện ích của màn vẫn thắng vì global nằm trong layer base. */
+h1,
+h2,
+h3 {
+  font-family: var(--ct-font-display);
+  letter-spacing: -0.012em;
+  line-height: 1.12;
+}
+
 /* Bỏ trễ 300ms khi chạm, tránh zoom do double-tap trên nút */
 button,
 a,
@@ -142,8 +151,14 @@ textarea {
   line-height: 1;
 }
 
+.tabbar a {
+  font-family: var(--ct-font-display);
+  font-weight: 800;
+}
+
 .tabbar a[aria-current='page'] {
   color: var(--ct-accent-text);
+  background: var(--ct-surface-2);
 }
 
 .tabbar a[aria-current='page'] .tab-icon {
@@ -159,10 +174,17 @@ textarea {
 
 .home h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 800;
-  line-height: 1.25;
-  color: var(--ct-accent-text);
+  color: var(--ct-heading);
+}
+
+.home-hero {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-lg);
+  background: var(--ct-surface-2);
 }
 
 .onboard-banner {

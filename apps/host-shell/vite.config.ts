@@ -20,7 +20,7 @@ function preloadFonts(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        const fonts = Object.keys(ctx.bundle ?? {}).filter((f) => /be-vietnam-pro-(latin|vietnamese)-(400|800)-normal-[\w-]+\.woff2$/.test(f));
+        const fonts = Object.keys(ctx.bundle ?? {}).filter((f) => /(be-vietnam-pro-(latin|vietnamese)-(400|800)|baloo-2-(latin|vietnamese)-800)-normal-[\w-]+\.woff2$/.test(f));
         return fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const }));
       }
     }
