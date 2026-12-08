@@ -1,0 +1,22 @@
+/* Màn kết quả của chặng: phần thưởng vào một lần (transform/opacity), tắt khi giảm chuyển động. CSS riêng của chunk bài học (lười). */
+.ct-reward-xp {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 18px;
+  border: 2px solid var(--ct-chip2-line);
+  border-radius: 999px;
+  background: var(--ct-chip2-bg);
+  color: var(--ct-chip2-ink);
+  font-family: var(--ct-font-display);
+  font-weight: 800;
+  font-size: 2rem;
+  line-height: 1.2;
+  animation: ct-ticket 550ms cubic-bezier(0.2, 0.91, 0.32, 1.28) 130ms both;
+}
+@keyframes ct-ticket {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.85);
+  }
+}
