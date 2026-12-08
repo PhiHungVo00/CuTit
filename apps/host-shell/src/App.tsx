@@ -16,8 +16,6 @@ import { useDeferredWidget } from './components/useDeferredWidget';
 import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 
 const loadNotice = () => import('./notice/NoticeBanner');
-// Bong bóng Cu Tít: chunk lười, gắn sau lần vẽ đầu để không tranh LCP/gói đầu
-const loadBubble = () => import('./shell/CuTitBubble');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
 const loadFeedback = () => import('./shell/FeedbackDot');
 
@@ -89,7 +87,6 @@ export function App() {
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
-  const { Component: CuTitBubble } = useDeferredWidget(loadBubble, bubbleReady && !focus, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
 
   return (
@@ -123,7 +120,6 @@ export function App() {
 
       {!focus && <TabBar />}
       {FeedbackDot && <FeedbackDot online={online} />}
-      {CuTitBubble && !focus && <CuTitBubble online={online} />}
     </div>
   );
 }
