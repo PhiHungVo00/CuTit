@@ -78,6 +78,12 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (!result) {
     return (
       <Page>
+        <header className="app-head">
+          <div>
+            <p className="eyebrow">{en ? unit.titleEn : unit.title}</p>
+            <h1 id="view-title">{lessonTitle}</h1>
+          </div>
+        </header>
         <SessionRunner
           key={lessonId}
           refs={withTeachCards(lesson)}

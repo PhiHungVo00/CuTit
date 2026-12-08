@@ -64,7 +64,7 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
           )}
         </div>
       )}
-      <div className="grid grid-cols-1 gap-2" role="group" aria-label={t('choices')}>
+      <div className="choices" role="group" aria-label={t('choices')}>
         {item.options.map((o, idx) => {
           const state = chosen === null ? 'idle' : o === item.answer ? 'right' : o === chosen ? 'wrong' : 'idle';
           return (
@@ -79,32 +79,27 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
               }}
               // trắc nghiệm nghĩa Việt → Anh (có từ được đọc): lựa chọn là tiếng Anh; còn lại là tiếng Việt
               lang={item.variant === 'meaning' && item.speak ? undefined : 'vi'}
-              className={[
-                'flex min-h-14 items-center gap-3 break-words rounded-2xl border-2 px-3 py-2 text-left text-base font-bold',
-                state === 'right' ? 'ct-pop border-accent bg-accent text-accent-ink' : state === 'wrong' ? 'ct-shake border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface text-ink'
-              ].join(' ')}
+              className="choice"
+              data-result={state === 'idle' ? undefined : state}
+              aria-pressed={chosen === o}
             >
-              <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-surface-2 text-sm font-extrabold text-ink-soft">
-                {String.fromCharCode(65 + idx)}
-              </span>
-              <span className="min-w-0 flex-1">{o}</span>
+              <span aria-hidden="true">{String.fromCharCode(65 + idx)}</span>
+              {o}
             </button>
           );
         })}
       </div>
       {chosen !== null && (
-        <div ref={feedbackRef} role="status" className={['ct-feedback scroll-mb-[calc(80px+env(safe-area-inset-bottom))] rounded-2xl p-3 text-[15px]', correct ? 'bg-accent-soft text-heading' : 'bg-danger-soft text-danger-ink'].join(' ')}>
-          <div className="flex items-center gap-3">
+        <div ref={feedbackRef} role="status" className={['ct-feedback feedback scroll-mb-[calc(80px+env(safe-area-inset-bottom))]', correct ? '' : 'wrong'].join(' ')}>
+          <div className={`reaction ${correct ? 'praise' : 'coach'}`}>
             <FeedbackMascot correct={correct} />
-            <strong>{correct ? t('right') : t('wrong', { answer: item.answer })}</strong>
+            <div>
+              <strong>{correct ? t('right') : t('wrong', { answer: item.answer })}</strong>
+              <span>{item.explanation}</span>
+            </div>
           </div>
-          {item.explanation}
           {!correct && <ExplainButton request={{ kind: 'choice', question: [prompt, item.display].filter(Boolean).join(' — '), answer: item.answer, userAnswer: chosen }} />}
-          <button
-            type="button"
-            onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })}
-            className="ct-button--primary mt-3 block min-h-12 w-full rounded-2xl bg-accent font-extrabold text-accent-ink"
-          >
+          <button type="button" onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })} className="cta urgent">
             {t('next')}
           </button>
         </div>
