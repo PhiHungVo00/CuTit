@@ -41,7 +41,7 @@ export function LinkButton({ variant = 'primary', style, className, ...props }: 
   return (
     <Link
       {...props}
-      className={['ct-link-button', className].filter(Boolean).join(' ')}
+      className={['ct-link-button', variant === 'primary' ? 'ct-button--primary' : '', className].filter(Boolean).join(' ')}
       style={{
         display: 'flex',
         alignItems: 'center',
@@ -51,8 +51,9 @@ export function LinkButton({ variant = 'primary', style, className, ...props }: 
         minHeight: 48,
         width: '100%',
         padding: '0 20px',
-        fontWeight: 700,
-        fontSize: '1rem',
+        fontFamily: 'var(--ct-font-display)',
+        fontWeight: 800,
+        fontSize: '1.05rem',
         borderRadius: 'var(--ct-radius-md)',
         ...LINK[variant],
         ...style
