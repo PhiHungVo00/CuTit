@@ -2,7 +2,7 @@
  * Design tokens Bé Cu Tít (packages/ui, M3 sở hữu) cho Tailwind CSS v4.
  *
  * Cách dùng trong app:  @import "tailwindcss";  @import "@vietlearning/ui/theme.css";
- * Rồi dùng class ngữ nghĩa: bg-surface, text-ink, border-line, bg-accent, text-accent-ink...
+ * Rồi dùng class ngữ nghĩa: bg-canvas, bg-surface, text-ink, border-line, bg-accent...
  *
  * Màu là CSS variables đổi theo thuộc tính data-theme trên phần tử gốc của màn hình:
  *   data-theme="light" : "Làng quê sáng" (bản sắc mới: nền kem, nhấn vàng rơm, chính xanh lá)
@@ -121,4 +121,40 @@
   --ct-chip3-line: #9cc578;
   --ct-chip3-ink: #2f5a14;
   --ct-shadow-card: 0 6px 20px rgb(90 62 40 / 0.1);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--ct-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .ct-button:not(:disabled):hover,
+  .ct-segmented-option:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+
+  .ct-link-button:hover {
+    text-decoration: underline;
+  }
+
+  .ct-button:not(:disabled):active,
+  .ct-link-button:active,
+  .ct-list-row:is(a, button):active,
+  .ct-segmented-option:not(:disabled):active,
+  .ct-toggle:not(:disabled):active {
+    transform: translateY(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-button,
+  .ct-link-button,
+  .ct-list-row,
+  .ct-segmented-option,
+  .ct-toggle {
+    transition: none !important;
+  }
 }

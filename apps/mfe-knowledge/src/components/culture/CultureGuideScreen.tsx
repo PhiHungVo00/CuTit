@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { CULTURE_CARDS, foldVietnamese, searchCulture, type CultureCard } from '@vietlearning/content';
 import { Button, Card, CuTit } from '@vietlearning/ui';
 import { learnerStore, useLearner, type UiLanguage } from '@vietlearning/state';
@@ -197,6 +198,14 @@ export function CultureGuideScreen() {
                 <p lang={lang} className="m-0 text-[15px] leading-relaxed text-ink-soft">
                   {cardText(c, lang).content}
                 </p>
+                {c.id === 'c18' && (
+                  <Link
+                    to="/xung-ho"
+                    className="inline-flex min-h-11 items-center rounded-xl border border-line bg-surface-2 px-3 text-sm font-bold text-heading"
+                  >
+                    {t('openHonorificMatrix')}
+                  </Link>
+                )}
                 {!c.reviewed && <span className="text-xs italic text-ink-muted">{t('draft')}</span>}
               </li>
             ))}

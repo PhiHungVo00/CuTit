@@ -27,12 +27,14 @@ export const Button = ({
   busy = false,
   disabled,
   style,
+  className,
   type = 'button',
   ...props
 }: ButtonProps) => (
   <button
     type={type}
     {...props}
+    className={['ct-button', className].filter(Boolean).join(' ')}
     disabled={busy || disabled}
     aria-busy={busy ? true : undefined}
     style={{

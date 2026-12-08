@@ -36,6 +36,8 @@ test('người mới học bài a và o có hình, trở về lộ trình sáng 
   await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const audioPack = page.waitForResponse((r) => r.url().endsWith('/audio/packs/u0a-north.json') && r.ok());
+  const path = page.getByRole('region', { name: 'Lộ trình A1' });
+  await expect(path.locator('a[href="/bai-hoc/u0al1"]')).toHaveAttribute('aria-current', 'step');
   await page.getByRole('link', { name: /Bắt đầu bài đầu tiên|Học tiếp/ }).click();
   await expect(page).toHaveURL(/\/bai-hoc\/u0al1$/);
   const { items } = await (await audioPack).json() as { items: Record<string, string> };
@@ -67,6 +69,7 @@ test('người mới học bài a và o có hình, trở về lộ trình sáng 
   await page.getByRole('link', { name: 'Về lộ trình' }).click();
   const completed = page.getByRole('link', { name: /a và o.*Đã xong/ });
   await expect(completed).toBeVisible();
+  await expect(path.locator('a[aria-current="step"]')).not.toHaveAttribute('href', '/bai-hoc/u0al1');
   await page.reload();
   await expect(completed).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

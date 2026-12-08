@@ -25,7 +25,11 @@ test.describe('GĐ1 Lộ trình', () => {
   test('người mới: mở app → “Học tiếp” → xong bài đầu tiên < 60 giây, không cần đăng ký', async ({ page }) => {
     const t0 = Date.now();
     await page.goto('/');
-    await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
+    const firstLesson = page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
+    const path = page.getByRole('region', { name: 'Lộ trình A1' });
+    await expect(firstLesson).toHaveAttribute('href', '/bai-hoc/u1l1');
+    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l1');
+    await firstLesson.click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l1$/);
     await solveLesson(page, VI);
     const ms = Date.now() - t0;
@@ -34,6 +38,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByText(/^\+\d+ XP$/)).toBeVisible();
     await expect(page.getByText(/Đúng ngay lần đầu: \d+%/)).toBeVisible();
     await assertMobileLayout(page);
+    await page.getByRole('link', { name: 'Về lộ trình' }).click();
+    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
   });
 
   test('đi hết unit 1; XP và chuỗi ngày còn sau khi tải lại; câu sai vào khu Ôn tập', async ({ page }) => {

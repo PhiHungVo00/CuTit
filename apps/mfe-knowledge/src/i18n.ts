@@ -95,7 +95,8 @@ export const { useT, t } = defineMessages(
     searchCardsPlaceholder: 'Tìm: Tết, đũa, chào hỏi…',
     cardCount: '{n} thẻ',
     noCards: 'Chưa có thẻ nào khớp. Thử từ khóa khác nhé!',
-    draft: 'Bản nháp · chờ người bản ngữ duyệt'
+    draft: 'Bản nháp · chờ người bản ngữ duyệt',
+    openHonorificMatrix: 'Mở Ma trận xưng hô'
   },
   {
     matrixTitle: 'Pronoun matrix',
@@ -188,6 +189,7 @@ export const { useT, t } = defineMessages(
     searchCardsPlaceholder: 'Search: Tết, chopsticks, greeting…',
     cardCount: '{n} cards',
     noCards: 'No matching cards yet. Try another keyword!',
-    draft: 'Draft · awaiting native-speaker review'
+    draft: 'Draft · awaiting native-speaker review',
+    openHonorificMatrix: 'Open the pronoun matrix'
   }
 );

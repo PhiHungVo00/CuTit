@@ -128,6 +128,7 @@ export function PathHome() {
         {visibleCourse.units.map((u) => {
           const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
           const UnitTitle = isIntroUnit(u) ? 'h4' : 'h3';
+          const visibleLessons = u.lessons.filter(defaultVisible);
           return (
             <Fragment key={u.id}>
             {u === firstIntro && <h3 className="m-0 text-base font-extrabold text-ink">{t('introTitle')}</h3>}
@@ -140,14 +141,18 @@ export function PathHome() {
                 <span className="shrink-0 text-xs text-ink-muted">{t('unitProgress', p)}</span>
               </div>
               <ol className="m-0 flex list-none flex-col gap-2 p-0">
-                {u.lessons.filter(defaultVisible).map((l, i) => {
+                {visibleLessons.map((l, i) => {
                   const st = statuses[l.id];
                   return (
-                    <li key={l.id}>
+                    <li key={l.id} className="relative">
+                      {i < visibleLessons.length - 1 && (
+                        <span aria-hidden="true" className="absolute bg-line" style={{ left: 28, top: 28, bottom: -36, width: 2 }} />
+                      )}
                       <Link
                         to={lessonHref(l)}
+                        aria-current={st === 'next' ? 'step' : undefined}
                         className={[
-                          'flex min-h-12 items-center gap-3 rounded-xl border-2 px-3 no-underline',
+                          'relative flex min-h-14 items-center gap-3 rounded-xl border-2 px-3 no-underline',
                           st === 'next' ? 'border-accent bg-accent-soft text-heading' : st === 'done' ? 'border-line bg-surface-2 text-ink' : 'border-line bg-surface text-ink'
                         ].join(' ')}
                       >

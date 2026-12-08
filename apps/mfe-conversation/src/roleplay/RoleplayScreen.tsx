@@ -170,6 +170,7 @@ export function RoleplayScreen() {
                 <span className="text-sm text-ink-muted">
                   {text.place(s)} · {t(`dialect.${s.targetDialect}`)} · {t('taskCount', { n: s.tasks.length })}
                 </span>
+                <span className="text-sm text-ink">{t('startWithTask', { task: text.tasks(s)[0] })}</span>
               </button>
             </li>
           ))}

@@ -77,6 +77,11 @@ export function DialectScreen() {
         <p className="m-0 text-sm text-ink-muted" aria-live="polite">
           {t('count', { n: entries.length })}
         </p>
+        {entries.length === 0 && (
+          <p role="status" className="m-0 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
+            {t('noResults')}
+          </p>
+        )}
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {entries.map((e) => {
             const saved = Boolean(srs[`dialect:${e.id}`]);

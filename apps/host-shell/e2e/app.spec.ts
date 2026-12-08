@@ -103,6 +103,13 @@ test.describe('M10 Cẩm nang văn hóa', () => {
     await answer.getByRole('button', { name: 'Lì xì đầu năm' }).click();
     await expect(page.getByRole('listitem').filter({ hasText: 'Lì xì đầu năm' })).toHaveClass(/ring-accent/);
   });
+
+  test('thẻ hỏi tuổi mở đúng Ma trận đại từ', async ({ page }) => {
+    await page.goto('/van-hoa');
+    await page.getByRole('link', { name: 'Mở Ma trận xưng hô' }).click();
+    await expect(page).toHaveURL(/\/xung-ho$/);
+    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+  });
 });
 
 test.describe('M6 Phương ngữ', () => {

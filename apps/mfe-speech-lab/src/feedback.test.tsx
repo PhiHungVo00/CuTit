@@ -53,6 +53,21 @@ describe('Luyện thanh điệu bằng giọng: phản hồi theo điểm', () =
   const withResult = (score: number, bestMatch: string) => {
     rec.value = { ...rec.value, status: 'done', result: { contour: [], targetScore: { score }, bestMatch, medianHz: 200, processingMs: 5 } };
   };
+  it('moves focus and selection through the tone radio group with arrow keys', () => {
+    rec.value = { status: 'idle', error: null, result: null, level: 0, start: vi.fn(), stop: vi.fn() };
+    render(<ToneLabScreen />);
+    const radios = screen.getAllByRole('radio');
+    const currentIndex = radios.findIndex((radio) => radio.getAttribute('aria-checked') === 'true');
+    const current = radios[currentIndex];
+    const next = radios[(currentIndex + 1) % radios.length];
+
+    expect(radios.filter((radio) => radio.getAttribute('tabindex') === '0')).toHaveLength(1);
+    fireEvent.keyDown(current, { key: 'ArrowRight' });
+
+    expect(next.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(next);
+  });
+
   it('điểm tốt và đúng thanh ⇒ "dung" + "khen"', () => {
     withResult(90, 'sac');
     render(<ToneLabScreen />);

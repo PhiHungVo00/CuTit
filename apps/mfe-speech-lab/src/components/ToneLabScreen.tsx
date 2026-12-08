@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { playSfx } from '@vietlearning/shared/audio';
 import { Button, CuTit, Icon } from '@vietlearning/ui';
 import type { ToneId } from '@vietlearning/audio-dsp';
@@ -20,8 +20,18 @@ export function ToneLabScreen() {
   const [target, setTarget] = useState<ToneId>('sac');
   const tone = PitchReferenceFlyweight.get(target);
   const nameOf = (x: typeof tone) => (en ? x.nameEn : x.name);
+  const toneButtonsRef = useRef<Array<HTMLButtonElement | null>>([]);
   const { status, error, result, level, start, stop } = useToneRecorder(target);
   const recording = status === 'recording' || status === 'starting';
+  const onToneKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const direction = ['ArrowRight', 'ArrowDown'].includes(event.key) ? 1 : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 0;
+    if (!direction) return;
+    const currentIndex = TONES.findIndex((item) => item.id === target);
+    const nextIndex = (currentIndex + direction + TONES.length) % TONES.length;
+    event.preventDefault();
+    setTarget(TONES[nextIndex].id);
+    toneButtonsRef.current[nextIndex]?.focus();
+  };
 
   // Trên điện thoại, kết quả/lỗi nằm dưới nút micro (ngoài màn hình): tự cuộn tới khi có
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -58,15 +68,19 @@ export function ToneLabScreen() {
           <h2 id="ct-tone-pick" className="mb-2 text-sm font-bold text-ink-soft">
             {t('pickTone')}
           </h2>
-          <div role="radiogroup" aria-labelledby="ct-tone-pick" className="grid grid-cols-3 gap-2">
-            {TONES.map((tn) => {
+          <div role="radiogroup" aria-labelledby="ct-tone-pick" onKeyDown={onToneKeyDown} className="grid grid-cols-3 gap-2">
+            {TONES.map((tn, index) => {
               const active = tn.id === target;
               return (
                 <button
                   key={tn.id}
+                  ref={(element) => {
+                    toneButtonsRef.current[index] = element;
+                  }}
                   type="button"
                   role="radio"
                   aria-checked={active}
+                  tabIndex={active ? 0 : -1}
                   disabled={recording || status === 'analyzing'}
                   onClick={() => setTarget(tn.id)}
                   className={[

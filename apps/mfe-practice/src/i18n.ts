@@ -50,6 +50,7 @@ export const { useT, t } = defineMessages(
     // M8
     sentenceTitle: 'Ghép câu',
     sentenceIntro: 'Xếp các từ thành câu tiếng Việt đúng trật tự. Câu sai được lưu để ôn lại sau. ({i}/{n})',
+    practiceLink: '← Luyện tập',
     levelTag: '{topic} · Cấp {level}',
     unreviewed: 'chờ duyệt',
     yourSentence: 'Câu của bạn',
@@ -109,6 +110,7 @@ export const { useT, t } = defineMessages(
 
     sentenceTitle: 'Sentence builder',
     sentenceIntro: 'Put the words in the right Vietnamese order. Wrong sentences are saved for review. ({i}/{n})',
+    practiceLink: '← Practice',
     levelTag: '{topic} · Level {level}',
     unreviewed: 'unreviewed',
     yourSentence: 'Your sentence',
