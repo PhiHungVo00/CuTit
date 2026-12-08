@@ -9,8 +9,9 @@ import { lessonHref } from '../path/lessonHref';
 import { defaultVisible, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
-import { Card, Icon } from '@vietlearning/ui';
-import { cardStack, LinkButton } from './Page';
+import { Icon } from '@vietlearning/ui';
+import { LinkButton } from './Page';
+import './path.css';
 
 // Thẻ miền (GĐ2) chỉ tải khi người học mở
 const DialectCard = lazy(() => import('./DialectCard'));
@@ -58,13 +59,13 @@ export function PathHome() {
   return (
     <div className="flex flex-col gap-4">
       <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={t('statsLabel')}>
-        <li className="rounded-full bg-surface-2 px-3 py-1 text-sm font-bold text-heading" aria-label={t('streak', { n: streak })}>
+        <li className="ct-chip" aria-label={t('streak', { n: streak })}>
           <span data-testid="streak">🔥 {streak}</span>
         </li>
-        <li className="rounded-full bg-surface-2 px-3 py-1 text-sm font-bold text-heading" aria-label={t('xpLabel')}>
+        <li className="ct-chip" aria-label={t('xpLabel')}>
           <span data-testid="xp">⭐ {totalXp(xpByDay)}</span> XP
         </li>
-        <li className="rounded-full bg-surface-2 px-3 py-1 text-sm font-bold text-heading" aria-label={t('freezesLabel', { n: freezes })}>
+        <li className="ct-chip" aria-label={t('freezesLabel', { n: freezes })}>
           {t('freezes', { n: freezes })}
         </li>
       </ul>
@@ -132,54 +133,55 @@ export function PathHome() {
           return (
             <Fragment key={u.id}>
             {u === firstIntro && <h3 className="m-0 text-base font-extrabold text-ink">{t('introTitle')}</h3>}
-            <Card role="region" aria-labelledby={`ct-${u.id}`} elevated style={cardStack}>
-              <div className="flex items-center justify-between gap-2">
-                <UnitTitle id={`ct-${u.id}`} className="m-0 text-base font-extrabold text-ink">
-                  <span aria-hidden="true">{u.icon} </span>
-                  {en ? u.titleEn : u.title}
-                </UnitTitle>
-                <span className="shrink-0 text-xs text-ink-muted">{t('unitProgress', p)}</span>
-              </div>
-              <ol className="m-0 flex list-none flex-col gap-2 p-0">
+            <section role="region" aria-labelledby={`ct-${u.id}`} className="ct-world">
+              <header className="ct-world-hud">
+                <div className="ct-world-title">
+                  <span className="ct-sticker" aria-hidden="true">
+                    {u.icon}
+                  </span>
+                  <UnitTitle id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</UnitTitle>
+                </div>
+                <div className="ct-hud-progress">
+                  <span>{t('unitProgress', p)}</span>
+                  <span className="ct-hud-dots" aria-hidden="true">
+                    {visibleLessons.slice(0, 8).map((l) => (
+                      <i key={l.id} data-on={statuses[l.id] === 'done' ? '' : undefined} />
+                    ))}
+                  </span>
+                </div>
+              </header>
+              <ol className="ct-trail">
                 {visibleLessons.map((l, i) => {
                   const st = statuses[l.id];
                   return (
-                    <li key={l.id} className="relative">
-                      {i < visibleLessons.length - 1 && (
-                        <span aria-hidden="true" className="absolute bg-line" style={{ left: 28, top: 28, bottom: -36, width: 2 }} />
-                      )}
-                      <Link
-                        to={lessonHref(l)}
-                        aria-current={st === 'next' ? 'step' : undefined}
-                        className={[
-                          'relative flex min-h-14 items-center gap-3 rounded-xl border-2 px-3 no-underline',
-                          st === 'next' ? 'border-accent bg-accent-soft text-heading' : st === 'done' ? 'border-line bg-surface-2 text-ink' : 'border-line bg-surface text-ink'
-                        ].join(' ')}
-                      >
-                        <span aria-hidden="true" className={['grid size-8 shrink-0 place-items-center rounded-full text-sm font-black', st === 'done' ? 'bg-accent text-accent-ink' : 'bg-surface-2 text-ink'].join(' ')}>
+                    <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
+                      <Link to={lessonHref(l)} aria-current={st === 'next' ? 'step' : undefined} data-state={st} className="ct-stop">
+                        <span aria-hidden="true" className="ct-pin">
                           {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
                         </span>
-                        <span className="flex-1 font-bold">{en ? l.titleEn : l.title}</span>
-                        {/* dòng “tiếp theo” có nền cam: chữ muted chỉ đạt 3,85:1 (Lighthouse) => dùng ink-soft */}
-                        <span className={['text-xs', st === 'next' ? 'text-ink-soft' : 'text-ink-muted'].join(' ')}>
-                          {t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}
+                        <span className="flex-1">
+                          <strong>{en ? l.titleEn : l.title}</strong>
+                          <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
                         </span>
+                        {st === 'next' && <Icon name="mui-ten-phai" size={20} />}
                       </Link>
                     </li>
                   );
                 })}
               </ol>
-              {testedOut[u.id] ? (
-                <p className="m-0 text-sm font-bold text-heading">{t('unitPassed')}</p>
-              ) : (
-                p.done < p.total && (
-                  <Link to={`/kiem-tra/${u.id}`} className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-line-strong px-3 text-sm font-bold text-ink no-underline">
-                    {t('testOut')}
-                  </Link>
-                )
-              )}
-              {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
-            </Card>
+              <div className="ct-world-foot flex flex-col gap-2">
+                {testedOut[u.id] ? (
+                  <p className="m-0 text-sm font-bold text-heading">{t('unitPassed')}</p>
+                ) : (
+                  p.done < p.total && (
+                    <Link to={`/kiem-tra/${u.id}`} className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-line-strong px-3 text-sm font-bold text-ink no-underline">
+                      {t('testOut')}
+                    </Link>
+                  )
+                )}
+                {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
+              </div>
+            </section>
             </Fragment>
           );
         })}
