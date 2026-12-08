@@ -30,9 +30,9 @@ describe('tabOf', () => {
     ['/moi/ABCD2345', 'ban-be']
   ])('%s ⇒ %s', (p, tab) => expect(tabOf(p)).toBe(tab));
 
-  it('màn Cu Tít và đường lạ không thuộc tab nào', () => {
-    expect(tabOf('/hoi-thoai')).toBeNull();
-    expect(tabOf('/camera')).toBeNull();
+  it('màn Cu Tít thuộc tab Cu Tít; đường lạ không thuộc tab nào', () => {
+    expect(tabOf('/hoi-thoai')).toBe('cu-tit');
+    expect(tabOf('/camera')).toBe('cu-tit');
     expect(tabOf('/khong-co')).toBeNull();
   });
   it('bỏ dấu / cuối', () => expect(tabOf('/ban-be/')).toBe('ban-be'));
