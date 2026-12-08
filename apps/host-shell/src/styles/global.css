@@ -13,7 +13,6 @@
   --shell-muted: var(--ct-ink-soft);
   --shell-accent: var(--ct-accent);
   --shell-accent-ink: var(--ct-accent-ink);
-  --shell-accent-text: var(--ct-accent-text);
   --tabbar-h: 64px;
   /* Chỗ chừa cho bong bóng Cu Tít (60px + lề 12px) để nó không che nút/biểu đồ/chữ cuối trang */
   --bubble-space: 72px;
@@ -67,11 +66,6 @@ input,
 select,
 textarea {
   font-size: max(16px, 1em);
-}
-
-:focus-visible {
-  outline: 3px solid var(--shell-accent);
-  outline-offset: 2px;
 }
 
 /* Người dùng bật "giảm chuyển động": tắt hẳn animation/transition (không đặt thời lượng 0.01ms,
@@ -149,7 +143,7 @@ textarea {
 }
 
 .tabbar a[aria-current='page'] {
-  color: var(--shell-accent-text);
+  color: var(--ct-accent-text);
 }
 
 .tabbar a[aria-current='page'] .tab-icon {
@@ -168,7 +162,7 @@ textarea {
   font-size: 26px;
   font-weight: 800;
   line-height: 1.25;
-  color: var(--shell-accent-text);
+  color: var(--ct-accent-text);
 }
 
 .onboard-banner {
@@ -189,62 +183,6 @@ textarea {
 .onboard-banner > span:first-child {
   font-size: 28px;
   flex: none;
-}
-
-.screen-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
-}
-
-.screen-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-border);
-  color: inherit;
-  text-decoration: none;
-}
-
-.screen-card:active {
-  background: var(--shell-surface-2);
-}
-
-.screen-card .card-icon {
-  font-size: 28px;
-  flex: none;
-}
-
-.screen-card .card-title {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.screen-card .card-desc {
-  font-size: 14px;
-  color: var(--shell-muted);
-}
-
-.badge {
-  margin-left: auto;
-  flex: none;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--shell-surface-2);
-  color: var(--shell-muted);
-}
-
-.badge.ready {
-  background: var(--shell-accent);
-  color: var(--shell-accent-ink);
 }
 
 /* ---------- Trạng thái tải / lỗi ---------- */
@@ -412,6 +350,11 @@ textarea {
   background: transparent;
   color: var(--shell-text);
   cursor: pointer;
+  transition: transform var(--ct-motion-fast);
+}
+
+.back-bar-btn:active {
+  transform: translateY(1px);
 }
 
 /* ---------- Chuyển cảnh: View Transitions (≤ 200 ms) + fade dự phòng cho WebView cũ ---------- */

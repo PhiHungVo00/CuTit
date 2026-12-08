@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { Button, Card, CuTit, EmptyState, Icon } from '@vietlearning/ui';
 import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
@@ -23,6 +23,15 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   const [remembered, setRemembered] = useState(0);
   const [xp, setXp] = useState<number | null>(null);
   const cur = queue[i];
+  const frontRef = useRef<HTMLHeadingElement>(null);
+  const backRef = useRef<HTMLParagraphElement>(null);
+  const doneRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!cur) doneRef.current?.focus();
+    else if (flipped) backRef.current?.focus();
+    else frontRef.current?.focus();
+  }, [cur, flipped]);
 
   const grade = (q: number) => {
     learnerStore.getState().reviewCard(cur.itemRef, q);
@@ -49,17 +58,34 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
     return (
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
         <CuTit mood="an-mung" size={112} />
-        <h2 className="m-0 text-xl font-black text-heading">{t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}</h2>
+        <h2 ref={doneRef} tabIndex={-1} className="m-0 text-xl font-black text-heading">
+          {t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}
+        </h2>
         <Button style={fullWidth} onClick={onClose}>
           {t('done')}
         </Button>
+        <LinkButton to="/" variant="secondary">
+          {t('backToPath')}
+        </LinkButton>
       </Card>
     );
   }
   return (
     <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
-      <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">{t('cardOf', { i: i + 1, n: queue.length })}</p>
-      <h2 id="ct-card-front" lang="vi" className="m-0 break-words text-center text-2xl font-black text-heading">
+      <div className="flex flex-col gap-1">
+        <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">{t('cardOf', { i: i + 1, n: queue.length })}</p>
+        <div
+          className="h-2 overflow-hidden rounded-full bg-surface-2"
+          role="progressbar"
+          aria-label={t('reviewProgress')}
+          aria-valuemin={0}
+          aria-valuemax={queue.length}
+          aria-valuenow={i + 1}
+        >
+          <div className="h-full bg-accent" style={{ width: `${((i + 1) / queue.length) * 100}%` }} />
+        </div>
+      </div>
+      <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang="vi" className="m-0 break-words text-center text-2xl font-black text-heading">
         {cur.front}
       </h2>
       <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { rate: speechRate(0.85) }).catch(() => undefined)}>
@@ -71,7 +97,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
         </Button>
       ) : (
         <>
-          <p lang="vi" className="m-0 break-words rounded-xl bg-surface-2 p-3 text-center text-lg text-ink">
+          <p ref={backRef} tabIndex={-1} lang="vi" className="m-0 break-words rounded-xl bg-surface-2 p-3 text-center text-lg text-ink">
             {cur.back}
           </p>
           <div role="group" aria-label={t('gradeQ')} className="grid grid-cols-3 gap-2">
