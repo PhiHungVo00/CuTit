@@ -30,10 +30,10 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
     <div>
       <div className="encounter">
         <div className="person">
-          <img className="cast" src={CU_CAST.wave} alt={t('mascotCoach')} width={64} height={70} decoding="async" />
+          <img className="cast" src={CU_CAST.elder} alt="Bà Năm" width={64} height={79} decoding="async" />
         </div>
         <div>
-          <p className="eyebrow">Cu Tít</p>
+          <p className="eyebrow">Bà Năm</p>
           <p>{t('tapWords')}</p>
         </div>
       </div>
