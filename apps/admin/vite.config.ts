@@ -45,7 +45,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), cspMeta()],
     resolve: { dedupe: ['react', 'react-dom'] },
-    build: { target: 'es2020', sourcemap: false, rollupOptions: { output: { entryFileNames: 'assets/admin-[hash].js' } } },
+    build: { assetsInlineLimit: 0, target: 'es2020', sourcemap: false, rollupOptions: { output: { entryFileNames: 'assets/admin-[hash].js' } } },
     server: { port, strictPort: true, host: 'localhost', headers: { ...headers, 'Content-Security-Policy': "frame-ancestors 'none'" } },
     preview: { port, strictPort: true, host: 'localhost', headers }
   };
