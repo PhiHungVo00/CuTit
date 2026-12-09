@@ -1,13 +1,15 @@
-import type { ReactNode } from 'react';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { useState, type ReactNode } from 'react';
 import '@vietlearning/ui/cu-call.css';
 
-/** App chưa có ảnh người dùng: mỗi người được gán một chibi có sẵn (Mai hoặc Cu Tít) theo tên, ổn định giữa các màn */
-const avatarOf = (name: string) => ([...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 2 ? CU_CAST.cutit : CU_CAST.mai);
+/**
+ * Chỗ để thả ảnh Cu Tít mới của chủ dự án: đặt tệp WebP vuông vào apps/host-shell/public/img/cu-tit-moi.webp là hiện
+ * (không cần sửa mã). Chưa có tệp ⇒ ảnh tự ẩn, thẻ hiện biểu tượng tạm.
+ */
+export const CU_TIT_MOI = '/img/cu-tit-moi.webp';
 
 /**
- * Khung cuộc gọi toàn màn hình theo mẫu thiết kế (tên lớn + chip loại gọi ở trên, avatar chibi tròn nét đứt ở giữa, nút ở đáy),
- * dùng chibi/font/màu của app. `avatar` = tên người để chọn chibi; bỏ trống ⇒ không vẽ avatar (lưới video chiếm chỗ).
+ * Khung cuộc gọi toàn màn hình theo mẫu thiết kế (tên lớn + chip loại gọi ở trên, avatar chibi tròn nét đứt, thẻ, nút), nội dung
+ * xếp từ trên xuống như mẫu. Avatar = chữ cái đầu của tên người gọi (app/Gateway chưa có trường ảnh đại diện); `avatar` = tên người, bỏ trống ⇒ không vẽ.
  */
 export function CallStage({ title, status, pill, avatar, role, label, children, bar }: { title: string; status?: string; pill?: boolean; avatar?: string; role?: 'alertdialog'; label?: string; children?: ReactNode; bar?: ReactNode }) {
   return (
@@ -17,9 +19,9 @@ export function CallStage({ title, status, pill, avatar, role, label, children, 
         {status && <p className={pill ? 'chip' : undefined}>{status}</p>}
       </header>
       {avatar !== undefined && (
-        <div className="stage-art">
-          <img className="av" src={avatarOf(avatar)} alt="" width={200} height={200} />
-        </div>
+        <span className="av" aria-hidden="true">
+          {avatar.trim().slice(0, 1).toUpperCase() || '?'}
+        </span>
       )}
       {children}
       {bar && <div className="stage-bar">{bar}</div>}
@@ -27,22 +29,24 @@ export function CallStage({ title, status, pill, avatar, role, label, children, 
   );
 }
 
-/** Nút tròn có nhãn chữ nhỏ bên dưới (nhãn đọc đã nằm trong nút) */
-export function Ctl({ caption, children }: { caption: string; children: ReactNode }) {
+/** Nút tròn có nhãn chữ nhỏ bên dưới (nhãn đọc đã nằm trong nút); `big` = nút lớn của cuộc gọi đến */
+export function Ctl({ caption, big, children }: { caption: string; big?: boolean; children: ReactNode }) {
   return (
-    <div className="ctl">
+    <div className={big ? 'ctl big' : 'ctl'}>
       {children}
       <span aria-hidden="true">{caption}</span>
     </div>
   );
 }
 
-/** Thẻ hướng dẫn xin quyền: Cu Tít nghe + câu ngắn */
-export function Hint({ children }: { children: ReactNode }) {
+/** Thẻ gợi ý (kiểu mẫu: hình nhỏ bên trái + câu ngắn). `mascot` = hiện chỗ thả Cu Tít mới; còn lại hiện biểu tượng `icon`. */
+export function Hint({ icon, mascot, text }: { icon: string; mascot?: boolean; text: string }) {
+  const [ok, setOk] = useState(false);
   return (
-    <div className="card friend-event">
-      <img className="cast friend-sticker" src={CU_CAST.cutitNghe} alt="" width={65} height={65} />
-      {children}
+    <div className="card friend-event hint">
+      {mascot && <img className="friend-sticker" src={CU_TIT_MOI} alt="" width={65} height={65} hidden={!ok} onLoad={() => setOk(true)} onError={() => setOk(false)} />}
+      {!ok && <span aria-hidden="true">{icon}</span>}
+      <p role="status">{text}</p>
     </div>
   );
 }

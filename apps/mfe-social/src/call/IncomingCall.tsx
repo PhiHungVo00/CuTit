@@ -77,13 +77,13 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       avatar={invite.name}
       bar={
         <>
-          <Ctl caption={t('call.decline')}>
+          <Ctl big caption={t('call.decline')}>
             <button type="button" className="no" onClick={() => answer(false)}>
               <span aria-hidden="true">✕</span>
               <span className="sr-only">{t('call.decline')}</span>
             </button>
           </Ctl>
-          <Ctl caption={t('call.accept')}>
+          <Ctl big caption={t('call.accept')}>
             <button type="button" className="go" onClick={() => answer(true)}>
               <span aria-hidden="true">📞</span>
               <span className="sr-only">{t('call.accept')}</span>
