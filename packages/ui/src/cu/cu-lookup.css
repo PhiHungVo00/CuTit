@@ -1,0 +1,27 @@
+/* Màn tra cứu (Phương ngữ) và Camera theo prototype. CSS lười dùng chung hai màn. */
+.cu .panel .inset-head,.cu .mock-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--view-wash)}
+.cu .panel .inset-head{padding:11px 14px;margin-bottom:13px;border:1px solid var(--line);border-radius:14px}
+.cu .inset-head h2,.cu .mock-hero h2{margin:4px 0 2px;line-height:1.05}.cu .inset-head>div{min-width:0}
+.cu .mini-detail{flex:0 0 62px;height:53px}.cu .mini-detail svg{width:62px;height:53px}
+.cu .detail-back{margin-bottom:13px}.cu .caption,.cu .mock-hero p:not(.eyebrow){font-size:12px;color:var(--muted);margin:0}
+.cu .region-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+.cu .quiet[aria-pressed=true]{background:var(--moss);border-color:var(--green)}
+.cu .lookup-tools{display:grid;gap:6px;margin-bottom:10px}
+.cu .lookup-search{width:100%;min-height:48px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line);border-radius:13px;background:var(--card);color:var(--ink);font:16px inherit}
+.cu .lookup-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
+.cu .lookup-list{display:grid;gap:10px;margin:8px 0 0;padding:0;list-style:none}
+.cu .lookup-item,.cu .lookup-tile{display:grid;gap:8px;background:var(--moss);border-radius:14px;padding:11px 13px}
+.cu .lookup-item{background:var(--zone-story)}
+.cu .lookup-item strong,.cu .lookup-tile b{font:800 24px/1.15 var(--display);display:block;overflow-wrap:anywhere}
+.cu .others{display:flex;gap:6px;flex-wrap:wrap}
+.cu .lookup-note{background:var(--moss);border-radius:11px;padding:9px 12px;font-size:13px}
+.cu .panel .route-mock{padding:0;overflow:hidden}
+.cu .mock-hero{padding:14px;min-height:120px;border-bottom:1px dashed var(--line)}
+.cu .mock-hero h2{font-size:clamp(26px,7vw,40px)}
+.cu .mock-body{display:grid;gap:12px;padding:13px 14px 16px}
+.cu .viewfinder{position:relative;margin:0;display:grid;place-items:center;aspect-ratio:4/3;overflow:hidden;background:var(--paper);border:2px dashed var(--line);border-radius:12px;text-align:center;color:var(--muted);font-size:13px}
+.cu .viewfinder .prop{width:73px;height:56px}
+.cu .viewfinder video,.cu .viewfinder img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cu .mock-actions{display:grid;gap:8px}.cu .mock-actions>*{justify-content:center}
+.cu .lookup-tile{display:flex;flex-wrap:wrap;align-items:center}.cu .lookup-tile>span:first-child{flex:1 1 110px}
+.cu .lookup-tile small{display:block;font-size:13px;color:var(--muted)}

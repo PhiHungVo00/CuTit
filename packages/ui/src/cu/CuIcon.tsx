@@ -12,3 +12,14 @@ export const CU_CAST = {
   elder: new URL('../../assets/cast/ba-nam.webp', import.meta.url).href,
   mai: new URL('../../assets/cast/mai.webp', import.meta.url).href
 } as const;
+
+/** Vật phẩm minh họa nhiều màu của prototype (symbol `<id>-prop` trong <CuSprite />): village, market, card-book, dial-control... */
+export function CuProp({ id, className = '' }: { id: string; className?: string }) {
+  return (
+    <span className={`prop ${className}`.trim()} aria-hidden="true">
+      <svg viewBox="0 0 100 82">
+        <use href={`#cu-${id}-prop`} />
+      </svg>
+    </span>
+  );
+}

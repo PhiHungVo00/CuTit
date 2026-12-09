@@ -32,6 +32,7 @@
     },
     "./cu-base.css": "./src/cu/cu-base.css",
     "./cu-learn.css": "./src/cu/cu-learn.css",
+    "./cu-lookup.css": "./src/cu/cu-lookup.css",
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",
       "default": "./dist/cu/CuIcon.js"

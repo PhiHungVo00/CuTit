@@ -36,7 +36,10 @@ export const { useT, t } = defineMessages(
 
     // M6
     dialectTitle: 'Phương ngữ 3 miền',
-    dialectIntro: 'Cùng một vật, mỗi miền gọi một kiểu. Chạm vào từ để nghe; cột đậm là phương ngữ bạn đang học (đổi trong Tùy chỉnh).',
+    dialectIntro: 'Cùng một vật, mỗi miền gọi một kiểu. Chọn miền để xem, chạm vào từ để nghe.',
+    dialectEyebrow: 'PHƯƠNG NGỮ',
+    dialectHero: 'Một vật, ba cách gọi',
+    pickRegion: 'Chọn miền',
     oneVoice: 'Máy đọc bằng một giọng chung. Giọng theo từng miền cần TTS máy chủ (chưa bật).',
     search: 'Tìm từ',
     searchPlaceholder: 'Tìm: ngô, heo, mô…',
@@ -83,7 +86,10 @@ export const { useT, t } = defineMessages(
     voiceStats: 'Your voice ~{hz} Hz · analysed in {ms} ms',
 
     dialectTitle: 'Regional dialects',
-    dialectIntro: 'The same thing has different names in each region. Tap a word to hear it; the bold column is the dialect you are learning (change it in Settings).',
+    dialectIntro: 'The same thing has different names in each region. Pick a region, tap a word to hear it.',
+    dialectEyebrow: 'DIALECTS',
+    dialectHero: 'One thing, three names',
+    pickRegion: 'Choose a region',
     oneVoice: 'The device reads with one general voice. Regional voices need server text-to-speech (not enabled).',
     search: 'Search words',
     searchPlaceholder: 'Search: corn, ngô, heo…',
