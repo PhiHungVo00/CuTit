@@ -29,3 +29,13 @@
 - **Nút Record (Phát âm)**: ảnh cho thấy nút nằm sát mép trên thanh tab khi chưa cuộn; chưa đo cuộn hết trang nên CHƯA kết luận lỗi, chưa sửa.
 - **Chưa thử**: Landing (web tĩnh, chưa chụp); Admin (cần mật khẩu + TOTP của chủ app); camera, micro, gọi thoại (cần phần cứng thật).
 - APK đã cài vẫn là bản trước khi sửa "1 days", nên ảnh tiếng Anh/tối còn lỗi đó; bản sửa được kiểm bằng test đơn vị, chưa build lại APK.
+
+## Lượt 3 (kết luận các việc dở)
+| Việc | Kết quả | Còn lại |
+|---|---|---|
+| Nút Record (Phát âm) | **Không phải lỗi.** Cuộn hết trang: đáy nút cách thanh tab ~100 px (đo bằng `do-record.mjs`; `lan3/record-*.png`). Chưa sửa vì không cần. | — |
+| Build lại APK có bản sửa "1 days" | Trang chủ hiện **"1 day"** (ảnh `lan3/ngay_.png`); `/ho-so`, `/tien-do` có "1 day", không còn "1 days". | — |
+| Landing | Chụp `landing/{vi,en,tai-apk}.png` (412 px): HTTP 200, không tràn ngang, 0 lỗi console. Ảnh minh họa nạp lười (lazy) nên phải cuộn mới hiện. | Chưa thử trên Chrome điện thoại thật |
+| Camera, micro, gọi thoại, đo cuộn/hoạt ảnh | Không thử trên emulator. | Cần máy thật (chủ dự án đã cắm điện thoại; mình KHÔNG chạm vào máy này, mọi lệnh adb lượt 3 đều khóa `-s emulator-5554`) |
+| Admin | Không thử: cần mật khẩu + TOTP. | Chủ dự án tự thử |
+| Dọn tiến trình | Đã dừng emulator, Gateway, preview Landing, adb forward. | — |
