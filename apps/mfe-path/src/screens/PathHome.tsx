@@ -227,6 +227,23 @@ export function PathHome() {
               </div>
             )}
           </div>
+          <div className="map-links">
+            <Link to="/on-tap" className="quiet map-link">
+              <CuIcon id="train-flag" />
+              <span>
+                {t('reviewToday')} ({due})<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
+              </span>
+              <b aria-hidden="true">↗</b>
+            </Link>
+            <Link to="/xung-ho" className="quiet map-link">
+              <CuIcon id="book" />
+              <span>
+                {t('glossaryTitle')}
+                <small>{t('glossarySub')}</small>
+              </span>
+              <b aria-hidden="true">↗</b>
+            </Link>
+          </div>
           <div className="ct-all">
             <p className="eyebrow">{t('allStops')}</p>
             {trail(nextUnit)}
@@ -244,24 +261,6 @@ export function PathHome() {
             </div>
           </div>
         </section>
-
-        <div className="map-links">
-          <Link to="/on-tap" className="quiet map-link">
-            <CuIcon id="train-flag" />
-            <span>
-              {t('reviewToday')} ({due})<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
-            </span>
-            <b aria-hidden="true">↗</b>
-          </Link>
-          <Link to="/xung-ho" className="quiet map-link">
-            <CuIcon id="book" />
-            <span>
-              {t('glossaryTitle')}
-              <small>{t('glossarySub')}</small>
-            </span>
-            <b aria-hidden="true">↗</b>
-          </Link>
-        </div>
 
         {/* Các chương còn lại */}
         {visibleCourse.units

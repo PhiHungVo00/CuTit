@@ -128,6 +128,42 @@
   --ct-shadow-card: 0 2px 0 rgb(40 98 73 / 0.07);
 }
 
+/* Bề mặt `.cu` (bản đồ, bài học theo prototype) hiện chỉ có bản sáng: ở nền tối vẫn dùng bảng màu sáng để chữ không trôi (bản tối làm sau cùng) */
+.cu {
+  /* Bản sáng theo bản bàn giao thiết kế 12/2026 ("chibi tối giản"): nền kem nhạt, chữ xanh rêu đậm, một nút chính xanh lá. */
+  color-scheme: light;
+  --ct-canvas: #faf9f5;
+  --ct-surface: #fffefd;
+  --ct-surface-2: #eef5eb;
+  --ct-sunken: #f3f1ea;
+  --ct-line: #dde3d9;
+  --ct-line-strong: #9db3a3;
+  --ct-ink: #29372f;
+  --ct-ink-soft: #3f5046;
+  --ct-ink-muted: #54645b;
+  --ct-heading: #1d3a2b;
+  --ct-accent: #286249;
+  --ct-accent-text: #245e49;
+  --ct-accent-ink: #fffdf4;
+  --ct-accent-soft: rgb(40 98 73 / 0.12);
+  --ct-btn-edge: #16432f;
+  --ct-gold: #e9b949;
+  --ct-sky: #e3eef0;
+  --ct-danger: #b83a28;
+  --ct-danger-soft: #fbede6;
+  --ct-danger-ink: #783d32;
+  --ct-chip1-bg: #fbede6;
+  --ct-chip1-line: #efb7a3;
+  --ct-chip1-ink: #7f2514;
+  --ct-chip2-bg: #fdf1cf;
+  --ct-chip2-line: #e9b949;
+  --ct-chip2-ink: #6b4208;
+  --ct-chip3-bg: #e6f1de;
+  --ct-chip3-line: #9cc578;
+  --ct-chip3-ink: #2f5a14;
+  --ct-shadow-card: 0 2px 0 rgb(40 98 73 / 0.07);
+}
+
 @layer base {
   :focus-visible {
     outline: 3px solid var(--ct-accent-text);

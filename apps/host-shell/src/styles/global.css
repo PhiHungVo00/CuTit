@@ -26,6 +26,18 @@
   text-size-adjust: 100%;
 }
 
+/* `.cu` luôn dùng bảng sáng (xem theme.css): ánh xạ lại để biến --shell-* tính theo bảng đó, không theo nền tối ở :root */
+.cu {
+  --shell-bg: var(--ct-canvas);
+  --shell-surface: var(--ct-surface);
+  --shell-surface-2: var(--ct-surface-2);
+  --shell-border: var(--ct-line);
+  --shell-text: var(--ct-ink);
+  --shell-muted: var(--ct-ink-soft);
+  --shell-accent: var(--ct-accent);
+  --shell-accent-ink: var(--ct-accent-ink);
+}
+
 *,
 *::before,
 *::after {
@@ -113,6 +125,23 @@ textarea {
 }
 
 .shell-main.focus {
+  padding-bottom: var(--safe-bottom);
+}
+
+/* Màn có thanh tab: khung cao đúng màn hình, nội dung cuộn BÊN TRÊN thanh tab (thanh không đè lên chữ/nút nào,
+   nên vùng chạm không bao giờ bị che — WCAG 2.5.8 — thay vì dán đáy và phủ lên nội dung). */
+.shell.has-tabs {
+  height: 100dvh;
+  overflow: hidden;
+}
+.has-tabs > .shell-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.has-tabs > .tabs-host {
+  position: static;
+  flex: none;
   padding-bottom: var(--safe-bottom);
 }
 

@@ -38,7 +38,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p lang="vi" className="m-0 text-3xl font-black text-ink">
           {item.word}
         </p>
