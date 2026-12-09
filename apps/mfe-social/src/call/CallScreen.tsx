@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
+import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
@@ -428,13 +429,31 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   if (phase !== 'active')
     return (
       <ScreenFrame title={title} back={backTo}>
-        <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
-        {err && <Notice tone="error">{err}</Notice>}
-        {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
-        {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
-        <button type="button" className={primaryBtn} disabled={phase !== 'prepare'} onClick={() => void go(false)}>
-          {start ? t('call.start') : t('call.join')}
-        </button>
+        <section className="card route-mock">
+          <header className="mock-hero">
+            <div>
+              <p className="eyebrow">{t('call.eyebrow')}</p>
+              <h2>{title}</h2>
+            </div>
+            <div className="mock-art" aria-hidden="true">
+              <img className="cast" src={CU_CAST.mai} alt="" width={96} height={96} />
+              <span className="prop">
+                <CuIcon id="dial-control-prop" viewBox="0 0 100 82" />
+              </span>
+            </div>
+          </header>
+          <div className="mock-evidence stack">
+            <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+            {err && <Notice tone="error">{err}</Notice>}
+            {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
+            {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
+          </div>
+          <div className="mock-actions">
+            <button type="button" className={primaryBtn} disabled={phase !== 'prepare'} onClick={() => void go(false)}>
+              {start ? t('call.start') : t('call.join')}
+            </button>
+          </div>
+        </section>
       </ScreenFrame>
     );
 
@@ -456,8 +475,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
       })
   ];
   return (
-    <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
-      <h1 className="m-0 px-4 pb-1 pt-[calc(12px+env(safe-area-inset-top))] text-lg font-black text-heading">{joined.length > 1 ? t('call.active') : t('call.ringing')}</h1>
+    <div className="cu cu-screen call-screen">
+      <h1 className="call-title">{joined.length > 1 ? t('call.active') : t('call.ringing')}</h1>
       <div className="flex flex-col gap-1 px-3">
         {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
         {note && <Notice>{note}</Notice>}

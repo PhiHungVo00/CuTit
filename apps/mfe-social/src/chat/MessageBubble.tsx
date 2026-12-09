@@ -37,13 +37,13 @@ export function MessageBubble({ m, names, onRecall, onRestore, getAttachmentUrl 
   const label = m.kind === 'image' ? t('list.image') : m.kind === 'voice' ? t('list.voice') : (m.body ?? t('chat.attachment'));
   return (
     <li style={{ maxWidth: '82%' }} className={['flex flex-col gap-1', m.mine ? 'items-end self-end' : 'items-start self-start'].join(' ')}>
-      {!m.mine && m.sender && <span className="px-1 text-sm text-ink-muted">{m.sender.displayName}</span>}
+      {!m.mine && m.sender && <span className="caption px-1">{m.sender.displayName}</span>}
       {m.attachment && getAttachmentUrl ? (
-        <div className={['rounded-2xl border p-2', m.mine ? 'border-accent bg-accent-soft' : 'border-line-strong bg-surface'].join(' ')}>
+        <div className={['bubble media', m.mine ? 'mine' : ''].join(' ')}>
           <AttachmentView attachment={m.attachment} getAttachmentUrl={getAttachmentUrl} />
         </div>
       ) : (
-        <p className={['m-0 whitespace-pre-wrap break-words rounded-2xl border px-3 py-2 text-[15px]', m.mine ? 'border-accent bg-accent-soft text-ink' : 'border-line-strong bg-surface text-ink'].join(' ')}>{label}</p>
+        <p className={['whitespace-pre-wrap break-words', m.mine ? 'mine' : 'bubble'].join(' ')}>{label}</p>
       )}
       <span className="flex items-center gap-2 px-1 text-sm text-ink-muted">
         <time dateTime={m.createdAt}>{time(m.createdAt, lang)}</time>
@@ -75,7 +75,7 @@ export function PendingBubble({ p, onResend, onDiscard }: { p: QueuedChatMessage
               : t('chat.cannotSend');
   return (
     <li style={{ maxWidth: '82%' }} className="flex flex-col items-end gap-1 self-end">
-      <p className="m-0 whitespace-pre-wrap break-words rounded-2xl border border-accent bg-accent-soft px-3 py-2 text-[15px] text-ink">{p.kind === 'image' ? t('list.image') : p.kind === 'voice' ? t('list.voice') : p.body}</p>
+      <p className="mine whitespace-pre-wrap break-words">{p.kind === 'image' ? t('list.image') : p.kind === 'voice' ? t('list.voice') : p.body}</p>
       {p.status === 'pending' ? (
         <span role="status" className="px-1 text-sm text-ink-muted">
           {p.error === 'chat_rate' ? why : t('chat.sending')}

@@ -14,7 +14,8 @@ import {
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
 import { EmptyState } from '@vietlearning/ui';
-import { BusyLabel, Spinner, primaryBtn, secondaryBtn } from '../common/ui';
+import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
 /** Gọi Gateway /v1/friends (test tiêm bản giả). `today` = ngày địa phương để tính tuần của nhiệm vụ chung */
@@ -37,8 +38,12 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
+const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
-const input = 'min-h-12 w-full rounded-xl border-2 border-line bg-surface-2 px-3 text-ink';
+/** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
+const cta = 'cta block';
+const quiet = 'quiet block';
+const input = 'field';
 
 /** Mã lỗi Gateway => câu dễ hiểu (không lộ chi tiết kỹ thuật) */
 function errText(e: unknown, t: T): string {
@@ -56,29 +61,44 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
   const pct = Math.min(100, Math.round((q.totalMinutes / q.goalMinutes) * 100));
   const goalId = `goal-${f.id}`;
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-2 p-3" aria-label={t('questTitle', { name: f.displayName })}>
-      <h3 className="m-0 text-base font-extrabold text-ink">{t('questTitle', { name: f.displayName })}</h3>
-      {messagingEnabled && (
-        <Link to={`/tin-nhan/ban-be/${f.id}`} className={`${secondaryBtn} justify-center no-underline`}>
-          {t('messageFriend', { name: f.displayName })}
-        </Link>
-      )}
-      <p className="m-0 font-bold text-ink">{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
-      {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
-      <div className="h-3 overflow-hidden rounded-full bg-surface" role="progressbar" aria-valuenow={q.totalMinutes} aria-valuemin={0} aria-valuemax={q.goalMinutes} aria-label={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}>
-        <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
+    <section className="card friend-list" aria-label={t('questTitle', { name: f.displayName })}>
+      <p className="eyebrow">
+        <CuIcon id="people" />
+        {t('friendEyebrow')}
+      </p>
+      <div className="rows">
+        <article className="row">
+          <div className="profile-meta">
+            <span className="avatar" aria-hidden="true">
+              {initials(f.displayName)}
+            </span>
+            <div>
+              <h3>{t('questTitle', { name: f.displayName })}</h3>
+              <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
+            </div>
+          </div>
+          {messagingEnabled && (
+            <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet">
+              {t('messageFriend', { name: f.displayName })}
+            </Link>
+          )}
+        </article>
       </div>
-      <p className="m-0 text-[15px] text-ink-soft">{q.completed ? t('questDone') : t('questLeft', { n: q.goalMinutes - q.totalMinutes })}</p>
-      <p className="m-0 text-[15px] text-ink-soft">{q.streakWeeks > 0 ? t('streak', { n: q.streakWeeks }) : t('streakNone')}</p>
-      <div className="flex flex-col gap-1">
-        <span className="text-sm text-ink-muted">{t('contribution')}</span>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[15px]">
+      {/* Một thanh “chúng ta” — không tách màu theo người để không thành so sánh ai hơn ai */}
+      <div className="qbar" role="progressbar" aria-valuenow={q.totalMinutes} aria-valuemin={0} aria-valuemax={q.goalMinutes} aria-label={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}>
+        <div style={{ width: `${pct}%` }} />
+      </div>
+      <div className="quest-detail">
+        <p>{q.completed ? t('questDone') : t('questLeft', { n: q.goalMinutes - q.totalMinutes })}</p>
+        <p>{q.streakWeeks > 0 ? t('streak', { n: q.streakWeeks }) : t('streakNone')}</p>
+        <span className="lbl">{t('contribution')}</span>
+        <ul>
           {q.members.map((m) => (
             <li key={m.me ? 'me' : 'friend'}>{`${m.me ? t('you') : m.displayName}: ${t('mins', { n: m.minutes })}`}</li>
           ))}
         </ul>
       </div>
-      <label htmlFor={goalId} className="text-sm font-bold text-ink-soft">
+      <label htmlFor={goalId} className="lbl">
         {t('goalLabel')}
       </label>
       <select id={goalId} className={`${input} disabled:opacity-60`} value={q.goalMinutes} disabled={busy} aria-busy={pending === 'goal'} onChange={(e) => onGoal(Number(e.target.value))}>
@@ -89,23 +109,23 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
         ))}
       </select>
       {pending === 'goal' && (
-        <p role="status" className="m-0 flex items-center gap-2 text-sm text-ink-muted">
+        <p role="status" className="note flex items-center gap-2">
           <Spinner />
           {t('working')}
         </p>
       )}
       {confirm ? (
-        <div className="flex flex-col gap-2" role="group">
-          <p className="m-0 text-[15px] text-ink">{t('removeConfirm', { name: f.displayName })}</p>
-          <button type="button" className={primaryBtn} disabled={busy} onClick={onRemove}>
+        <div className="stack" role="group">
+          <p className="m-0">{t('removeConfirm', { name: f.displayName })}</p>
+          <button type="button" className={cta} disabled={busy} onClick={onRemove}>
             <BusyLabel busy={pending === 'remove'} label={t('removeYes')} busyLabel={t('working')} />
           </button>
-          <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setConfirm(false)}>
+          <button type="button" className={quiet} disabled={busy} onClick={() => setConfirm(false)}>
             {t('cancel')}
           </button>
         </div>
       ) : (
-        <button type="button" className={secondaryBtn} disabled={busy} onClick={() => setConfirm(true)}>
+        <button type="button" className={quiet} disabled={busy} onClick={() => setConfirm(true)}>
           {t('remove')}
         </button>
       )}
@@ -186,7 +206,7 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         size={80}
         title={loadErr}
         action={
-          <button type="button" className={secondaryBtn} onClick={() => (setLoad('loading'), void refresh())}>
+          <button type="button" className={quiet} onClick={() => (setLoad('loading'), void refresh())}>
             {t('retry')}
           </button>
         }
@@ -218,27 +238,27 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
 
   const full = data.friends.length >= data.maxFriends;
   const status = msg && (
-    <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`m-0 rounded-xl p-3 text-[15px] ${msg.kind === 'error' ? 'bg-danger-soft text-danger-ink' : 'bg-surface-2 text-ink'}`}>
+    <p role={msg.kind === 'error' ? 'alert' : 'status'} className={`msg ${msg.kind}`}>
       {msg.text}
     </p>
   );
 
   /** Form tên hiển thị: lần đầu (bắt buộc) hoặc đổi tên sau này (có nút Thôi) */
   const nameForm = (onCancel?: () => void) => (
-    <form className="flex flex-col gap-2" onSubmit={saveName}>
-      <p className="m-0 text-sm text-ink-muted">{t('privacy')}</p>
-      <label htmlFor="friend-name" className="text-[15px] font-bold text-ink-soft">
+    <form className="card stack" onSubmit={saveName}>
+      <p className="note">{t('privacy')}</p>
+      <label htmlFor="friend-name" className="lbl">
         {t('nameLabel')}
       </label>
       <input id="friend-name" className={input} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} aria-describedby="friend-name-hint" />
-      <span id="friend-name-hint" className="text-sm text-ink-muted">
+      <span id="friend-name-hint" className="note">
         {t('nameHint')}
       </span>
-      <button type="submit" className={primaryBtn} disabled={busy !== null || name.trim().length < 2}>
+      <button type="submit" className={cta} disabled={busy !== null || name.trim().length < 2}>
         <BusyLabel busy={busy === 'name'} label={t('nameSave')} busyLabel={t('working')} />
       </button>
       {onCancel && (
-        <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={onCancel}>
+        <button type="button" className={quiet} disabled={busy !== null} onClick={onCancel}>
           {t('cancel')}
         </button>
       )}
@@ -249,22 +269,28 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
   if (!data.displayName) return nameForm();
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="stack friends-stack">
       {renaming ? (
         nameForm(() => (setRenaming(false), setMsg(null)))
       ) : (
-        <div className="flex flex-col gap-2">
-          <p className="m-0 text-sm text-ink-muted">
-            {t('youAre', { name: data.displayName })}. {t('privacy')}
-          </p>
-          <button type="button" className={`${secondaryBtn} self-start`} disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
-            {t('rename')}
-          </button>
-        </div>
+        <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
+          <span aria-hidden="true" className="paper-pin" />
+          <div className="friend-sticker">
+            <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
+          </div>
+          <div>
+            <p className="eyebrow">{t('profileEyebrow')}</p>
+            <h2>{t('youAre', { name: data.displayName })}</h2>
+            <p className="caption">{t('privacy')}</p>
+            <button type="button" className="quiet" disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
+              {t('rename')}
+            </button>
+          </div>
+        </section>
       )}
 
       {data.friends.length === 0 ? (
-        <p className="m-0 text-[15px] text-ink-soft">{t('empty')}</p>
+        <p className="card note">{t('empty')}</p>
       ) : (
         data.friends.map((f) => (
           <Quest
@@ -282,41 +308,49 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
       {!renaming && status}
 
       {full ? (
-        <p className="m-0 text-[15px] text-ink-soft">{t('full', { n: data.maxFriends })}</p>
+        <p className="card note">{t('full', { n: data.maxFriends })}</p>
       ) : (
         <>
-          <div className="flex flex-col gap-2">
-            <h3 className="m-0 text-base font-extrabold text-ink">{t('inviteTitle')}</h3>
-            <p className="m-0 text-sm text-ink-muted">{t('inviteHint')}</p>
+          <section className="card invite-card" aria-labelledby="friend-invite-title">
+            <header className="inset-head">
+              <div>
+                <p className="eyebrow">{t('inviteEyebrow')}</p>
+                <h2 id="friend-invite-title">{t('inviteTitle')}</h2>
+              </div>
+              <span className="prop mini-detail" aria-hidden="true">
+                <CuIcon id="letter-note-prop" viewBox="0 0 100 82" />
+              </span>
+            </header>
+            <p className="note">{t('inviteHint')}</p>
             {data.invite && (
-              <div className="flex flex-col gap-1">
-                <span className="text-sm text-ink-muted">{t('inviteCode')}</span>
-                <span data-testid="friend-invite-code" className="select-all font-mono text-2xl font-black tracking-widest text-heading">
+              <div className="stack">
+                <span className="lbl">{t('inviteCode')}</span>
+                <span data-testid="friend-invite-code" className="invite-code">
                   {data.invite.code}
                 </span>
-                <span className="text-sm text-ink-muted">
+                <span className="note">
                   {t('inviteExpires', { when: new Date(data.invite.expiresAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' }) })}
                 </span>
                 <button
                   type="button"
-                  className={secondaryBtn}
+                  className={quiet}
                   onClick={() => void navigator.clipboard?.writeText(data.invite!.code).then(() => alive.current && setCopied(true), () => undefined)}
                 >
                   {copied ? t('copied') : t('copy')}
                 </button>
               </div>
             )}
-            <button type="button" className={data.invite ? secondaryBtn : primaryBtn} disabled={busy !== null} onClick={() => void run('invite', async () => (setCopied(false), await api.invite(), null))}>
+            <button type="button" className={data.invite ? quiet : cta} disabled={busy !== null} onClick={() => void run('invite', async () => (setCopied(false), await api.invite(), null))}>
               <BusyLabel busy={busy === 'invite'} label={data.invite ? t('inviteNew') : t('inviteCreate')} busyLabel={t('working')} />
             </button>
-          </div>
+          </section>
 
-          <form className="flex flex-col gap-2" onSubmit={acceptCode}>
-            <label htmlFor="friend-code" className="text-[15px] font-bold text-ink-soft">
+          <form className="card stack" onSubmit={acceptCode}>
+            <label htmlFor="friend-code" className="lbl">
               {t('acceptLabel')}
             </label>
             <input id="friend-code" className={`${input} font-mono uppercase`} value={code} maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX" onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className={primaryBtn} disabled={busy !== null || code.trim().length < 8}>
+            <button type="submit" className={cta} disabled={busy !== null || code.trim().length < 8}>
               <BusyLabel busy={busy === 'accept'} label={t('acceptBtn')} busyLabel={t('working')} />
             </button>
           </form>
