@@ -85,7 +85,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
           </Ctl>
           <Ctl caption={t('call.accept')}>
             <button type="button" className="go" onClick={() => answer(true)}>
-              <span aria-hidden="true">✓</span>
+              <span aria-hidden="true">📞</span>
               <span className="sr-only">{t('call.accept')}</span>
             </button>
           </Ctl>

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
-import { CallStage } from './CallStage';
+import { CallStage, Hint } from './CallStage';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
@@ -451,24 +451,30 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       <CallStage
         title={peer || title}
         status={peer ? title : t('call.eyebrow')}
+        pill
         avatar={peer || '?'}
         bar={
           <>
             <button type="button" className="quiet" onClick={() => navigate(backTo)}>
+              <span aria-hidden="true">💬 </span>
               {t('call.back')}
             </button>
             <button type="button" className="cta" disabled={phase !== 'prepare'} onClick={() => void go(false)}>
+              <span aria-hidden="true">{wantVideo ? '📹 ' : '📞 '}</span>
               {start ? t('call.start') : t('call.join')}
             </button>
           </>
         }
       >
-        <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+        <Hint>
+          <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+        </Hint>
         {err && <Notice tone="error">{err}</Notice>}
         {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
         {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
         {toVideo && phase === 'prepare' && (
           <button type="button" className="quiet" onClick={toVideo}>
+            <span aria-hidden="true">📹 </span>
             {t('call.toVideo')}
           </button>
         )}
