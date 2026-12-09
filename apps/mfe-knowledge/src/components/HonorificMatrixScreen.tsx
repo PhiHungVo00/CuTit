@@ -1,7 +1,8 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { useLearner } from '@vietlearning/state';
-import { Button } from '@vietlearning/ui';
+import { CuScreen, CuIcon } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-learn.css';
 import { CuTitWisdomCard } from './CuTitWisdomCard';
 import { useT } from '../i18n';
 
@@ -19,6 +20,8 @@ export interface HonorificMatrixScreenProps {
   /** @deprecated Công tắc sáng/tối đã gỡ khỏi màn này; giữ prop để host cũ vẫn biên dịch. */
   onThemeChange?: (theme: Theme) => void;
   onPairChange?: (pair: { speaker: string; listener: string; pairId: string }) => void;
+  /** nút quay lại do host dựng (MFE không phụ thuộc router) */
+  back?: (label: string) => ReactNode;
 }
 
 /**
@@ -26,7 +29,7 @@ export interface HonorificMatrixScreenProps {
  * Logic nằm trong useHonorificPlayground; màu lấy từ design tokens qua data-theme,
  * nên đổi giao diện không remount và giữ nguyên lựa chọn của người học.
  */
-export function HonorificMatrixScreen({ theme, onPairChange }: HonorificMatrixScreenProps) {
+export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMatrixScreenProps) {
   const t = useT();
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -53,16 +56,16 @@ export function HonorificMatrixScreen({ theme, onPairChange }: HonorificMatrixSc
   const explanation = pairEn?.explanationEn ?? result.explanation;
 
   return (
-    <div data-theme={theme} className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-5">
-        <header className="flex flex-col gap-3 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('matrixTitle')}</h1>
-          <p className="m-0 text-[15px] text-ink-soft">{t('matrixIntro')}</p>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
+    <CuScreen eyebrow={t('matrixEyebrow')} title={t('matrixTitle')} zone="trail" back={back?.(t('backPath'))}>
+      <div data-theme={theme} className="ex">
+        <header className="inset-head" style={{ margin: 0 }}>
+          <div>
+            <p className="eyebrow">{t('lookupEyebrow')}</p>
+            <p className="caption">{t('matrixIntro')}</p>
+            <button
               type="button"
-              variant="secondary"
+              className="quiet"
+              style={{ marginTop: 8 }}
               onPointerDown={() => void loadDrawer()}
               onFocus={() => void loadDrawer()}
               onClick={(e) => {
@@ -72,8 +75,11 @@ export function HonorificMatrixScreen({ theme, onPairChange }: HonorificMatrixSc
               aria-haspopup="dialog"
             >
               {t('pairsButton')}
-            </Button>
+            </button>
           </div>
+          <span className="prop mini-detail" aria-hidden="true">
+            <CuIcon id="card-book-prop" viewBox="0 0 100 82" />
+          </span>
         </header>
 
         <ControlPanel
@@ -91,7 +97,7 @@ export function HonorificMatrixScreen({ theme, onPairChange }: HonorificMatrixSc
           toggleReversed={pg.toggleReversed}
         />
 
-        <SentencePanel result={result} contextLabel={contextLabel} fromTable={state.explicitPair !== null} />
+        <SentencePanel result={result} contextLabel={contextLabel} fromTable={state.explicitPair !== null} elder={state.ageStep <= 1} />
 
         <CuTitWisdomCard wisdom={wisdom} explanation={explanation} relationName={relationName} />
       </div>
@@ -101,6 +107,6 @@ export function HonorificMatrixScreen({ theme, onPairChange }: HonorificMatrixSc
           <HonorificExplorerDrawer isOpen={drawerOpen} onClose={closeDrawer} onSelectPair={pg.applyPair} theme={theme} returnFocusRef={drawerButtonRef} />
         </Suspense>
       )}
-    </div>
+    </CuScreen>
   );
 }

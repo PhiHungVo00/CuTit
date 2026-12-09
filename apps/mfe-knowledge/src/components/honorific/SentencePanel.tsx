@@ -1,4 +1,5 @@
-import { Button, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { memo, useEffect, useState } from 'react';
 import type { HonorificInterpretationResult } from '@vietlearning/content';
 import { speechService, type SpeechFailure } from '../../services/speechSynthesis';
@@ -9,10 +10,12 @@ interface SentencePanelProps {
   result: HonorificInterpretationResult;
   contextLabel: string;
   fromTable: boolean;
+  /** người đối diện lớn tuổi hơn mình => Bà Năm, còn lại => Mai */
+  elder: boolean;
 }
 
 /** Câu mẫu trực quan + 3 thành tố ngữ pháp + nghe phát âm. */
-export const SentencePanel = memo(function SentencePanel({ result, contextLabel, fromTable }: SentencePanelProps) {
+export const SentencePanel = memo(function SentencePanel({ result, contextLabel, fromTable, elder }: SentencePanelProps) {
   const t = useT();
   const [speaking, setSpeaking] = useState(false);
   const [speed, setSpeed] = useState<number>(1.0);
@@ -40,80 +43,55 @@ export const SentencePanel = memo(function SentencePanel({ result, contextLabel,
   };
 
   return (
-    <section
-      aria-labelledby="ct-sentence-title"
-      className="[contain-intrinsic-size:auto_520px] [content-visibility:auto] flex flex-col gap-4 rounded-2xl border border-line-strong bg-surface p-4 shadow-card"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-line pb-3">
-        <h2 id="ct-sentence-title" className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wide text-heading">
-          {t('sample')}
-        </h2>
-        <span className="rounded-lg bg-surface-2 px-2 py-1 text-sm font-bold text-ink-soft">
-          {result.speaker} → {result.listener}
-        </span>
+    <section aria-labelledby="ct-sentence-title" className="card ex [contain-intrinsic-size:auto_520px] [content-visibility:auto]">
+      <div className="feedback lookup-note">
+        <img className="cast" src={elder ? CU_CAST.elder : CU_CAST.mai} alt="" width="74" height="91" loading="lazy" decoding="async" />
+        <div>
+          <p id="ct-sentence-title" className="eyebrow">
+            {t('sample')} · {result.speaker} → {result.listener}
+          </p>
+          <strong lang="vi">“{result.sampleSentence}”</strong>
+          <p className="caption">
+            {t('fits')} <b>{contextLabel}</b>
+            {fromTable && <> · {t('fromTable')}</>}
+          </p>
+        </div>
       </div>
 
-      <figure className="m-0 flex flex-col gap-2 rounded-xl border border-line-strong bg-sunken p-4">
-        <blockquote lang="vi" className="m-0 text-xl font-extrabold leading-relaxed text-ink">
-          “{result.sampleSentence}”
-        </blockquote>
-        <figcaption className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-soft">
-          <span>{t('fits')}</span>
-          <strong className="text-heading">{contextLabel}</strong>
-          {fromTable && (
-            <span className="ml-auto rounded bg-accent-soft px-1.5 py-0.5 text-xs font-bold text-heading">{t('fromTable')}</span>
-          )}
-        </figcaption>
-      </figure>
-
       <div>
-        <h3 className="mb-2 text-sm font-extrabold uppercase tracking-wide text-ink-soft">{t('grammar')}</h3>
-        <dl className="m-0 grid grid-cols-2 gap-2">
-          <div className="rounded-xl border border-chip1-line bg-chip1-bg p-3">
-            <dt className="text-xs font-bold uppercase text-chip1-ink">{t('firstPerson')}</dt>
-            <dd className="m-0 text-lg font-black text-ink">{result.speaker}</dd>
-          </div>
-          <div className="rounded-xl border border-chip2-line bg-chip2-bg p-3">
-            <dt className="text-xs font-bold uppercase text-chip2-ink">{t('secondPerson')}</dt>
-            <dd className="m-0 text-lg font-black text-ink">{result.listener}</dd>
-          </div>
-          <div className="col-span-2 rounded-xl border border-chip3-line bg-chip3-bg p-3">
-            <dt className="text-xs font-bold uppercase text-chip3-ink">{t('particle')}</dt>
-            <dd className="m-0 text-lg font-black text-ink">{result.politeParticle}</dd>
-          </div>
+        <h3 className="tray-label">{t('grammar')}</h3>
+        <dl className="replies" style={{ margin: 0 }}>
+          {[
+            [t('firstPerson'), result.speaker],
+            [t('secondPerson'), result.listener],
+            [t('particle'), result.politeParticle]
+          ].map(([term, value]) => (
+            <div key={term} className="pill" style={{ flexDirection: 'column', alignItems: 'flex-start', padding: '6px 11px' }}>
+              <dt className="eyebrow">{term}</dt>
+              <dd style={{ margin: 0, fontWeight: 800 }}>{value}</dd>
+            </div>
+          ))}
         </dl>
       </div>
 
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        <Button type="button" variant={speaking ? 'danger' : 'primary'} size="lg" onClick={toggleSpeak} aria-pressed={speaking}>
-          <Icon name={speaking ? 'tat-loa' : 'loa'} size={20} />
-          {speaking ? t('speaking') : t('listenSample')}
-        </Button>
+      <button type="button" className="cta urgent" onClick={toggleSpeak} aria-pressed={speaking}>
+        <Icon name={speaking ? 'tat-loa' : 'loa'} size={20} />
+        {speaking ? t('speaking') : t('listenSample')}
+      </button>
 
-        <div className="flex items-center gap-2" role="group" aria-label={t('speedGroup')}>
-          <span className="text-sm font-semibold text-ink-muted">{t('speedLabel')}</span>
-          {SPEEDS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              aria-pressed={speed === s}
-              onClick={() => setSpeed(s)}
-              className={[
-                'min-h-11 min-w-14 rounded-lg px-3 text-sm',
-                speed === s ? 'bg-accent font-extrabold text-accent-ink' : 'bg-surface-2 font-medium text-ink-soft'
-              ].join(' ')}
-            >
-              {s}x
-            </button>
-          ))}
-        </div>
-
-        {error && (
-          <p role="alert" className="m-0 rounded-xl bg-danger-soft p-3 text-sm leading-relaxed text-danger-ink">
-            {t(`speech.${error}`)}
-          </p>
-        )}
+      <div className="chips c3" role="group" aria-label={t('speedGroup')}>
+        {SPEEDS.map((s) => (
+          <button key={s} type="button" className="quiet" aria-pressed={speed === s} onClick={() => setSpeed(s)}>
+            {s}x
+          </button>
+        ))}
       </div>
+
+      {error && (
+        <p role="alert" className="feedback wrong">
+          {t(`speech.${error}`)}
+        </p>
+      )}
     </section>
   );
 });

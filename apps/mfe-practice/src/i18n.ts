@@ -49,6 +49,10 @@ export const { useT, t } = defineMessages(
 
     // M8
     sentenceTitle: 'Ghép câu',
+    sentenceEyebrow: 'Sổ ôn · Xóm Cu Tít',
+    wordPieces: 'Các mảnh từ',
+    phraseCount: '{n} / {m} từ',
+    cuSays: 'Cu Tít',
     sentenceIntro: 'Xếp các từ thành câu tiếng Việt đúng trật tự. Câu sai được lưu để ôn lại sau. ({i}/{n})',
     practiceLink: '← Luyện tập',
     levelTag: '{topic} · Cấp {level}',
@@ -109,6 +113,10 @@ export const { useT, t } = defineMessages(
     qRepeat: 'Listen, read the sentence aloud, then rate yourself',
 
     sentenceTitle: 'Sentence builder',
+    sentenceEyebrow: 'Review book · Cu Tít village',
+    wordPieces: 'Word pieces',
+    phraseCount: '{n} / {m} words',
+    cuSays: 'Cu Tít',
     sentenceIntro: 'Put the words in the right Vietnamese order. Wrong sentences are saved for review. ({i}/{n})',
     practiceLink: '← Practice',
     levelTag: '{topic} · Level {level}',

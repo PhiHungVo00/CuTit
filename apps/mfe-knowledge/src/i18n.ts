@@ -5,6 +5,9 @@ export const { useT, t } = defineMessages(
   {
     // M3
     matrixTitle: 'Ma trận đại từ xưng hô',
+    matrixEyebrow: 'Hành trình của bạn',
+    backPath: '← Lộ trình',
+    lookupEyebrow: 'Tra cứu nhanh',
     matrixIntro: 'Chọn quan hệ, tuổi và bối cảnh để xem cách xưng hô đúng mực.',
     pairsButton: 'Bảng 20 cặp chuẩn',
     controls: 'Chọn ngữ cảnh',
@@ -100,6 +103,9 @@ export const { useT, t } = defineMessages(
   },
   {
     matrixTitle: 'Pronoun matrix',
+    matrixEyebrow: 'Your journey',
+    backPath: '← Path',
+    lookupEyebrow: 'Quick lookup',
     matrixIntro: 'Choose the relationship, age and setting to see how to address someone properly.',
     pairsButton: 'The 20 standard pairs',
     controls: 'Set the situation',

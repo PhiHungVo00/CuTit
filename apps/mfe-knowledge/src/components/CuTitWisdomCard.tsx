@@ -12,31 +12,22 @@ export interface CuTitWisdomCardProps {
 export const CuTitWisdomCard = memo(function CuTitWisdomCard({ wisdom, explanation, relationName }: CuTitWisdomCardProps) {
   const t = useT();
   return (
-    <section
-      aria-labelledby="ct-wisdom-title"
-      className="[contain-intrinsic-size:auto_520px] [content-visibility:auto] flex flex-col gap-4 rounded-2xl border border-line-strong bg-surface-2 p-4 shadow-card"
-    >
-      <div className="flex items-center gap-3">
+    <section aria-labelledby="ct-wisdom-title" className="card ex [contain-intrinsic-size:auto_520px] [content-visibility:auto]">
+      <div className="reaction">
         <CuTit mood="chan-dung" size={56} />
         <div>
-          <h2 id="ct-wisdom-title" className="m-0 text-base font-extrabold text-ink">
-            {t('wisdomTitle')}
-          </h2>
-          <p className="m-0 text-sm text-ink-soft">
-            {t('rule')} <strong className="text-heading">{relationName}</strong>
+          <h2 id="ct-wisdom-title">{t('wisdomTitle')}</h2>
+          <p className="caption">
+            {t('rule')} <b>{relationName}</b>
           </p>
         </div>
       </div>
-
-      <blockquote className="m-0 flex gap-3 rounded-xl border border-line bg-sunken p-3">
-        <div>
-          <div className="text-xs font-extrabold uppercase tracking-wide text-heading">{t('oldSaying')}</div>
-          <p className="m-0 text-[15px] font-semibold italic leading-relaxed text-ink">“{wisdom}”</p>
-        </div>
+      <blockquote className="feedback" style={{ margin: 0 }}>
+        <p className="eyebrow">{t('oldSaying')}</p>
+        <strong>“{wisdom}”</strong>
       </blockquote>
-
-      <p className="m-0 rounded-xl bg-surface p-3 text-[15px] leading-relaxed text-ink-soft">
-        <strong className="text-ink">{t('meaning')}</strong>
+      <p>
+        <b>{t('meaning')}</b>
         {explanation}
       </p>
     </section>

@@ -36,6 +36,9 @@ export const { useT, t } = defineMessages(
 
     // M6
     dialectTitle: 'Phương ngữ 3 miền',
+    dialectEyebrow: 'Hành trình của bạn',
+    dialectInset: 'Phương ngữ',
+    backPractice: '← Luyện tập',
     dialectIntro: 'Cùng một vật, mỗi miền gọi một kiểu. Chạm vào từ để nghe; cột đậm là phương ngữ bạn đang học (đổi trong Tùy chỉnh).',
     oneVoice: 'Máy đọc bằng một giọng chung. Giọng theo từng miền cần TTS máy chủ (chưa bật).',
     search: 'Tìm từ',
@@ -83,6 +86,9 @@ export const { useT, t } = defineMessages(
     voiceStats: 'Your voice ~{hz} Hz · analysed in {ms} ms',
 
     dialectTitle: 'Regional dialects',
+    dialectEyebrow: 'Your journey',
+    dialectInset: 'Dialects',
+    backPractice: '← Practice',
     dialectIntro: 'The same thing has different names in each region. Tap a word to hear it; the bold column is the dialect you are learning (change it in Settings).',
     oneVoice: 'The device reads with one general voice. Regional voices need server text-to-speech (not enabled).',
     search: 'Search words',

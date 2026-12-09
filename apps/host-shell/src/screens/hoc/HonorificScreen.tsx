@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useCallback } from 'react';
 import { HonorificMatrixScreen } from '@vietlearning/mfe-knowledge';
 import { EventBus } from '@vietlearning/shared';
@@ -15,5 +16,14 @@ export default function HonorificScreen() {
     EventBus.getInstance().emit('honorific:pair-selected', pair);
   }, []);
 
-  return <HonorificMatrixScreen theme={theme} onThemeChange={setTheme} onPairChange={handlePairChange} />;
+  return <HonorificMatrixScreen
+      theme={theme}
+      onThemeChange={setTheme}
+      onPairChange={handlePairChange}
+      back={(label) => (
+        <Link to="/" className="quiet detail-back">
+          {label}
+        </Link>
+      )}
+    />;
 }
