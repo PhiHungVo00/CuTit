@@ -1,0 +1,441 @@
+[
+ {
+  "route": "/",
+  "path": "/",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 2018,
+  "text": "YOUR JOURNEY\n\nHi there!\n1\nday \n\nOne  hort  top a day: pick the highlighted  top on the map below to  tart today’  journey.\n\nA1 path\nGetting  tarted\n01\n\nCHAPTER ",
+  "h1": "Hi there!",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/bat-dau",
+  "path": "/bat-dau",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 329,
+  "text": "Get  tarted\nStep 1/5\nApp language\nEngli h\nTiếng Việt\nHi! Why are you learning Vietname e?\nMain goal\nEveryday conver ation\nGreeting ,  hopping, a king the way\nTr",
+  "h1": "Get started",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/xung-ho",
+  "path": "/xung-ho",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 1148,
+  "text": "Pronoun matrix\n\nChoo e the relation hip, age and  etting to  ee how to addre   omeone properly.\n\nThe 20  tandard pair \nSet the  ituation\n1. Relation hip\nFamily",
+  "h1": "Pronoun matrix",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/van-hoa",
+  "path": "/van-hoa",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 4535,
+  "text": "Culture guide\n\nCommon cu tom , etiquette and taboo  when talking with Vietname e people.\n\nA k Cu Tít\nYour culture que tion\nA k\nCulture card \nSearch culture card",
+  "h1": "Culture guide",
+  "wide": 5,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/xung-ho' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/hoi-thoai",
+  "path": "/hoi-thoai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 196,
+  "text": "Bé Cu Tít\nRole-play\n\nBé Cu Tít i  ready to chat. Say hello in Vietname e ( peak or type) — mi ing tone mark  are fine, you’ll be  hown the correct  pelling. Ne",
+  "h1": "Bé Cu Tít",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/nhap-vai",
+  "path": "/nhap-vai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 853,
+  "text": "Role-play\nChat\nBargaining at the market\nBến Thành / Đồng Xuân market · Any region · 4 ta k \nStart with: Greet the  eller politely\nA king the way in the Old Quar",
+  "h1": "Role-play",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/phat-am",
+  "path": "/phat-am",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 427,
+  "text": "Practi e the 6 tone \n\nPick a tone, li ten to the  ample, then tap the mic and  ay the  yllable aloud.\n\nChoo e a tone\nma\nLevel\nmà\nFalling\nmá\nRi ing\nmả\nDipping\nmã",
+  "h1": "Practise the 6 tones",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/phuong-ngu",
+  "path": "/phuong-ngu",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 2122,
+  "text": "Regional dialect \n\nThe  ame thing ha  different name  in each region. Tap a word to hear it; the bold column i  the dialect you are learning (change it in Setti",
+  "h1": "Regional dialects",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/phat-am' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/luyen-tap",
+  "path": "/luyen-tap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 139,
+  "text": "Practice\n🧱 Sentence \n\nMULTIPLE CHOICE · ITEM 1/8\n\nWhat do Central  peaker  call “dứa”?\nthơm\nthìa\nđau\nLearn\nPractice\nCu Tít\nFriend \nProfile",
+  "h1": "Practice",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/ghep-cau",
+  "path": "/ghep-cau",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 256,
+  "text": "Sentence builder\n\nPut the word  in the right Vietname e order. Wrong  entence  are  aved for review. (1/59)\n\n← Practice\n\nFOOD & DRINK · LEVEL 1\n\nI eat phở.\nTap ",
+  "h1": "Sentence builder",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ghep-cau' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/camera",
+  "path": "/camera",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 308,
+  "text": "Camera vocabulary\nReview card \n\nPoint the camera at an object around you to learn it  Vietname e name.\n\nOpen camera\nChoo e a photo\n\nPhoto  are  hrunk, then  ent",
+  "h1": "Camera vocabulary",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/ho-so",
+  "path": "/ho-so",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 523,
+  "text": "Profile\nDay  treak\n1 day \nMinute   tudied\n1 min\nWord  learned\n0\nBadge \n0\nKeep your learning progre \n\nCreate an account  o you do not lo e your le on  and can ",
+  "h1": "Profile",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ho-so' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served  https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ho-so' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served  https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/bai-hoc/u1l1",
+  "path": "/bai-hoc/u1l1",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 100,
+  "text": "GREETINGS & FORMS OF ADDRESS\n\nHello!\n←\n1 / 8\n\nLEARN FIRST · HELLO!\n\nxin chào\nLi ten\n\nhello\n\nContinue",
+  "h1": "Hello!",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served ove https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/u1-north.json'. This content should also be serv https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served ove https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/u1-north.json'. This content should also be serv https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/u1-north.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/u1-north.json"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/kiem-tra/u1",
+  "path": "/kiem-tra/u1",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 162,
+  "text": "Te t out of “Greeting  & form  of addre ”\n\n10 item , no retrie . Score 80% or more to pa : every le on in the unit count  a  done.\n\nStart the te t\nBack to pa",
+  "h1": "Test out of “Greetings & forms of address”",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/kiem-tra/u1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served over https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/kiem-tra/u1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served over https://localhost/assets/celebration-KMP3pg4.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/goi-thoai",
+  "path": "/goi-thoai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 223,
+  "text": "Call Cu Tít\nChat\n\nTalk to Bé Cu Tít by voice. Ju t  peak naturally — when you  top, Cu Tít replie . Need  an internet connection.\n\nStart call\nType in tead\n\nEach",
+  "h1": "Call Cu Tít",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/goi-thoai' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/quota'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/goi-thoai' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/quota'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/goi-thoai' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/on-tap",
+  "path": "/on-tap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 302,
+  "text": "Review\n\nReview ju t before you forget (SM-2), redo recent mi take , practi e your weake t tone.\n\nNothing to review yet\n\nDo your fir t le on and come back: que ",
+  "h1": "Review",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/luyen-tap-chung",
+  "path": "/luyen-tap-chung",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 445,
+  "text": "Practice\n\nPick a way to practi e, open any time.\n\nReview today\nCard  that are due, on a  paced-repetition  chedule\nPronunciation lab\nM2 · Practi e the 6 tone  w",
+  "h1": "Practice",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/tien-do",
+  "path": "/tien-do",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 486,
+  "text": "My progre \n⚙️ Setting \n1 day \nDay  treak\n2 min\nStudied in 7 day \n—\nLevel\n0\nCard  due\nSpaced review\n\nNo card  yet. Mi take  and word  you  ave land here  o you ",
+  "h1": "My progress",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/ban-be",
+  "path": "/ban-be",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 343,
+  "text": "Friend \n\nInvite a friend to  et a weekly minute  goal together!\n\nFriend  only  ee your di play name and the minute  you add to your  hared que t — never your mi",
+  "h1": "Friends",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ban-be' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/friends?today=2026-12-09'. This content should also be served o https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ban-be' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/friends?today=2026-12-09'. This content should also be served o https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/tin-nhan",
+  "path": "/tin-nhan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 233,
+  "text": "←\nMe age \nCreate an account to chat\n\nMe age  need your own account  o you do not lo e friend  when you change phone . You can  till learn and u e the  tudy-bu",
+  "h1": "Messages",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/tin-nhan/moi",
+  "path": "/tin-nhan/moi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 237,
+  "text": "←\nCreate group\nCreate an account to chat\n\nMe age  need your own account  o you do not lo e friend  when you change phone . You can  till learn and u e the  tud",
+  "h1": "Create group",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan/moi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over H https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan/moi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over H https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/ban-be/tim",
+  "path": "/ban-be/tim",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 237,
+  "text": "←\nAdd a friend\nCreate an account to chat\n\nMe age  need your own account  o you do not lo e friend  when you change phone . You can  till learn and u e the  tud",
+  "h1": "Add a friend",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ban-be/tim' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTT https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ban-be/tim' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTT https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/moi",
+  "path": "/moi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 145,
+  "text": "←\nAdd a friend with a code\nYour friend’  invite code\n\nThe code ha  8 character  and work  once.\n\nAdd friend\nLearn\nPractice\nCu Tít\nFriend \nProfile",
+  "h1": "Add a friend with a code",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/goi/demo",
+  "path": "/goi/demo",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 191,
+  "text": "←\nCall\nCreate an account to chat\n\nMe age  need your own account  o you do not lo e friend  when you change phone . You can  till learn and u e the  tudy-buddy ",
+  "h1": "Call",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/goi/demo' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/goi/demo' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/dang-nhap",
+  "path": "/dang-nhap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 205,
+  "text": "Sign in\n\nYou are trying the app a  a gue t. Create an account  o you do not lo e your progre .\n\nSign in\nCreate account\nU ername\nPa word\nShow\nSign in\nForgot pa",
+  "h1": "Sign in",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/gop-y",
+  "path": "/gop-y",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 586,
+  "text": "Feedback / Report a bug\nWhat would you like to  end?\nReport a bug\nSugge tion\nOther\nMe age\n0/2000 character \nAttachment  (optional): up to 3 photo  and 1 video ",
+  "h1": "Feedback / Report a bug",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/gop-y/cua-toi",
+  "path": "/gop-y/cua-toi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 178,
+  "text": "My feedback\n← Send feedback\nYou haven’t  ent any feedback yet.\n\nIf  omething i  wrong or you want  omething new, tell me.\n\nSend new feedback\nLearn\nPractice\nCu T",
+  "h1": "My feedback",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/cai-dat",
+  "path": "/cai-dat",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 297,
+  "text": "Setting \nAppearance\nLight, dark or follow the device\nLanguage\nApp language\nLearning\nDialect, voice, tutor\nSound\nSound effect , vibration, mu ic\nMotion\nReduce tr",
+  "h1": "Settings",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/cai-dat/tai-khoan",
+  "path": "/cai-dat/tai-khoan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 833,
+  "text": "Account\n← Setting \nAccount\n\nYou are trying the app a  a gue t. Sign in to keep your progre  and u e it on other device .\n\nSign in / Create account\nAccount & ba",
+  "h1": "Account",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/quyen-rieng-tu",
+  "path": "/quyen-rieng-tu",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 7265,
+  "text": "Privacy policy\n\nDRAFT — thi  text ha  not yet been approved by the project owner and may change.\n\n“Learn Vietname e with Cu Tít” i  a univer ity cour e project ",
+  "h1": "Privacy policy",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/xoa-tai-khoan",
+  "path": "/xoa-tai-khoan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 2995,
+  "text": "Delete your account and data\n\nDRAFT — the project owner ha  not yet reviewed thi  text and it may change.\n\nThi  page explain  how to delete your “Learn Vietname",
+  "h1": "Delete your account and data",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/phong-thanh",
+  "path": "/phong-thanh",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 300,
+  "text": "Tone gym\n\nTrain your ear fir t, then your mouth: tell tone pair  apart, then try catching tone  at  peed.\n\nMinimal pair \nCatch the tone\nProgre \n\nWhich word did",
+  "h1": "Tone gym",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be se https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "warning Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be se https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/tones-north.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/tones-north.json"
+  ],
+  "fatal": false
+ }
+]

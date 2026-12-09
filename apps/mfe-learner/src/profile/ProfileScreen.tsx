@@ -61,7 +61,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
   return (
     <ScreenFrame title={t('profileTitle')}>
       <ul aria-label={t('statsLabel')} className="m-0 grid list-none grid-cols-2 gap-2 p-0">
-        <Stat label={t('statStreak')} value={t('daysN', { n: streak })} />
+        <Stat label={t('statStreak')} value={t(streak === 1 ? 'daysOne' : 'daysN', { n: streak })} />
         <Stat label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
         <Stat label={t('statWords')} value={String(words)} />
         <Stat label={t('statBadges')} value={String(badgeCount)} />

@@ -9,6 +9,7 @@ export const { useT, t } = defineMessages(
     // Bản đồ chặng (giao diện mới)
     chapterEyebrow: 'CHƯƠNG {n}',
     streakWord: 'ngày',
+    streakWordOne: 'ngày',
     stepsLabel: '{done} / {total} chặng',
     stepsDone: '{done} trên {total} chặng đã xong',
     stepsWord: 'chặng',
@@ -149,6 +150,7 @@ export const { useT, t } = defineMessages(
   {
     chapterEyebrow: 'CHAPTER {n}',
     streakWord: 'days',
+    streakWordOne: 'day',
     stepsLabel: '{done} / {total} stops',
     stepsDone: '{done} of {total} stops done',
     stepsWord: 'stops',

@@ -51,7 +51,7 @@ export function ProgressScreen() {
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2">
-            <Tile value={t('days', { n: streak })} label={t('streak')} />
+            <Tile value={t(streak === 1 ? 'dayOne' : 'days', { n: streak })} label={t('streak')} />
             <Tile value={t('minutes', { n: weekMinutes })} label={t('week')} />
             <Tile value={profile.onboarded ? cefrLabel(profile.level) : '—'} label={t('level')} />
             <Tile value={String(due.length)} label={t('dueTile')} />
