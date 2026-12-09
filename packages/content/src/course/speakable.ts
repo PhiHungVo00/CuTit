@@ -3,7 +3,8 @@
  * và cho client tra gói (packages/exercises). Văn bản đã đổi từ theo miền (A7) trừ từ của bài luyện thanh.
  */
 import { localizeText, type Dialect } from '../dialects/dialectMap.js';
-import { COURSE, findSentence, findWord, sentenceText, type ExerciseRef, type Unit } from './course.js';
+import { findSentence, findWord, sentenceText, type ExerciseRef, type Unit } from './course.js';
+import { getCourse } from '../source.js';
 import { findSyllable, findTeachContent, isIntroUnit } from './intro.js';
 import { TONE_SETS } from '../pitch/toneSets.js';
 import { findStory } from './stories.js';
@@ -56,7 +57,7 @@ export function packDialect(unit: Unit, dialect: Dialect): Dialect {
  */
 export function speakableTexts(pack: string, dialect: Dialect): string[] {
   if (pack === 'tones') return [...new Set(TONE_SETS.flatMap((s) => Object.values(s.forms).map((f) => f!.vi.normalize('NFC'))))];
-  const unit = COURSE.units.find((u) => u.id === pack);
+  const unit = getCourse().units.find((u) => u.id === pack);
   if (!unit || packDialect(unit, dialect) !== dialect) return [];
   const refs = [...unit.lessons.flatMap((l) => l.exercises), ...unit.testOut];
   const seen = new Set<string>();

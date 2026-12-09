@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURSE, DIALOGUES, dialogueForUnit, ROLEPLAY_SCENARIOS, HonorificInterpreter } from '../dist/index.js';
+import { getCourse, getDialogues, dialogueForUnit, ROLEPLAY_SCENARIOS, HonorificInterpreter } from '../dist/index.js';
 
 const isEnd = (n) => n === 'end-ok' || n === 'end-retry';
 
 test('Tình huống: mỗi unit có đúng một kịch bản, trỏ về kịch bản AI cũ của unit đó', () => {
-  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
-    const d = DIALOGUES.filter((x) => x.unit === u.id);
+  for (const u of getCourse().units.filter(({ group }) => group !== 'intro')) {
+    const d = getDialogues().filter((x) => x.unit === u.id);
     assert.equal(d.length, 1, `${u.id} cần 1 tình huống`);
     const rp = u.lessons.find((l) => l.roleplay);
     assert.equal(d[0].aiScenarioId, rp.roleplay);
@@ -16,7 +16,7 @@ test('Tình huống: mỗi unit có đúng một kịch bản, trỏ về kịch
 });
 
 test('Tình huống: mọi next trỏ tới nút có thật hoặc end-*; start có thật; id nút duy nhất', () => {
-  for (const d of DIALOGUES) {
+  for (const d of getDialogues()) {
     const ids = d.nodes.map((n) => n.id);
     assert.equal(new Set(ids).size, ids.length);
     assert.ok(ids.includes(d.start));
@@ -32,7 +32,7 @@ test('Tình huống: mọi next trỏ tới nút có thật hoặc end-*; start 
 });
 
 test('Tình huống: từ start luôn có đường tới end-ok, và không có vòng lặp vô tận không lối ra', () => {
-  for (const d of DIALOGUES) {
+  for (const d of getDialogues()) {
     const by = new Map(d.nodes.map((n) => [n.id, n]));
     const canWin = new Map();
     const win = (id, seen = new Set()) => {
@@ -52,7 +52,7 @@ test('Tình huống: từ start luôn có đường tới end-ok, và không có
 
 test('Tình huống: bản chụp A6 của nút khớp luật HonorificInterpreter thật; mọi lựa chọn của nút đó khai báo xưng hô', () => {
   let graded = 0;
-  for (const d of DIALOGUES)
+  for (const d of getDialogues())
     for (const n of d.nodes) {
       if (!n.a6) continue;
       graded++;
@@ -67,8 +67,8 @@ test('Tình huống: bản chụp A6 của nút khớp luật HonorificInterpret
 });
 
 test('Tình huống chưa duyệt: bản phát hành không hiện, bản dev thì hiện', () => {
-  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
-    const d = DIALOGUES.find((x) => x.unit === u.id);
+  for (const u of getCourse().units.filter(({ group }) => group !== 'intro')) {
+    const d = getDialogues().find((x) => x.unit === u.id);
     assert.equal(dialogueForUnit(u.id, { includeUnreviewed: true }), d);
     assert.equal(dialogueForUnit(u.id, { includeUnreviewed: false }), d.reviewed ? d : undefined);
   }

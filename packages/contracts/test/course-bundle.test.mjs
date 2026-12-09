@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COURSE, COURSE_WORDS, ALL_SENTENCES, LETTERS, RIMES, SYLLABLES, MEDIA, SITUATIONS, STORIES, DIALOGUES,
+  getCourse, getCourseWords, getAllSentences, getLetters, getRimes, getSyllables, getMedia, getSituations, getStories, getDialogues,
 } from '@vietlearning/content';
 import {
   CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
@@ -9,16 +9,16 @@ import {
 } from '@vietlearning/contracts/course';
 
 const bundle = {
-  course: COURSE,
-  words: COURSE_WORDS,
-  sentences: ALL_SENTENCES,
-  letters: LETTERS,
-  rimes: RIMES,
-  syllables: SYLLABLES,
-  media: MEDIA,
-  situations: SITUATIONS,
-  stories: STORIES,
-  dialogues: DIALOGUES,
+  course: getCourse(),
+  words: getCourseWords(),
+  sentences: getAllSentences(),
+  letters: getLetters(),
+  rimes: getRimes(),
+  syllables: getSyllables(),
+  media: getMedia(),
+  situations: getSituations(),
+  stories: getStories(),
+  dialogues: getDialogues(),
 };
 
 test('toàn bộ nội dung viết tay qua ContentBundleSchema', () => {
@@ -27,7 +27,7 @@ test('toàn bộ nội dung viết tay qua ContentBundleSchema', () => {
 });
 
 test('mọi bài hiện có chạy ở mọi bản app (minAppBuild = 0)', () => {
-  for (const unit of COURSE.units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), 0);
+  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), 0);
 });
 
 test('dạng bài lạ làm lessonMinAppBuild ném lỗi', () => {
@@ -69,14 +69,14 @@ test('mọi loại có schema; mọi loại trừ course có tiền tố riêng,
 
 test('mã hiện có khớp tiền tố đã định', () => {
   const idRe = (kind) => new RegExp(`^${ID_PREFIX[kind]}\\d+`);
-  for (const w of COURSE_WORDS) assert.match(w.id, idRe('word'));
-  for (const s of STORIES) assert.match(s.id, idRe('story'));
-  for (const s of SITUATIONS) assert.match(s.id, idRe('situation'));
-  for (const d of DIALOGUES) assert.match(d.id, /^d/);
-  for (const u of COURSE.units) assert.match(u.id, idRe('unit'));
+  for (const w of getCourseWords()) assert.match(w.id, idRe('word'));
+  for (const s of getStories()) assert.match(s.id, idRe('story'));
+  for (const s of getSituations()) assert.match(s.id, idRe('situation'));
+  for (const d of getDialogues()) assert.match(d.id, /^d/);
+  for (const u of getCourse().units) assert.match(u.id, idRe('unit'));
 });
 
 test('UnitPackSchema nhận unit + mục riêng', () => {
-  const unit = COURSE.units[0];
-  assert.ok(UnitPackSchema.safeParse({ unit, items: { words: COURSE_WORDS.slice(0, 2) } }).success);
+  const unit = getCourse().units[0];
+  assert.ok(UnitPackSchema.safeParse({ unit, items: { words: getCourseWords().slice(0, 2) } }).success);
 });
