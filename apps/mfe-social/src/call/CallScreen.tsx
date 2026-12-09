@@ -84,6 +84,8 @@ export interface CallScreenProps {
   video?: boolean;
   /** Tên người bên kia (từ lời mời) để hiện trên màn gọi trước khi biết danh sách người */
   peerName?: string;
+  /** Id người bên kia (từ lời mời) để lấy ảnh đại diện */
+  peerId?: string;
   native?: CallNative;
   session?: CallSession;
   media?: MediaDeps;
@@ -103,11 +105,12 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
   const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
+  const [peerId, setPeerId] = useState(peerIdProp);
   const startCid = start?.conversationId;
   // gọi mới: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
   useEffect(() => {
@@ -116,7 +119,9 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     client.rest.listConversations().then(
       (r) => {
         const c = r.conversations.find((x) => x.id === startCid);
-        if (alive && c) setPeer(c.peer?.displayName ?? c.title ?? '');
+        if (!alive || !c) return;
+        setPeer(c.peer?.displayName ?? c.title ?? '');
+        setPeerId(c.peer?.id);
       },
       () => undefined
     );
@@ -453,6 +458,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
         status={peer ? title : t('call.eyebrow')}
         pill
         avatar={peer || '?'}
+        avatarId={peerId}
         bar={
           <>
             <button type="button" className="quiet" onClick={() => navigate(backTo)}>
@@ -496,10 +502,11 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
         };
       })
   ];
+  const otherId = joined.find((p) => p.userId !== selfId)?.userId;
   const otherName = joined.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', ') || peer;
   const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
   return (
-    <CallStage avatar={compact ? otherName || '?' : undefined} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
+    <CallStage avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
       {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
       {note && <Notice>{note}</Notice>}
       {relayOff && <Hint icon="📶" text={t('call.relayOff')} />}
