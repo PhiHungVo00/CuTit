@@ -16,8 +16,7 @@ const appOrigin = (process.env.LANDING_APP_ORIGIN || 'http://localhost:5173').re
 const siteOrigin = (process.env.LANDING_SITE_ORIGIN || '').replace(/\/$/, '');
 const apkFile = process.env.LANDING_APK_FILE || resolve(root, 'apk-release.json');
 
-// Lưu ý: ví dụ 1x1 WebP xám + WAV im lặng 0,5 giây chỉ để GIỮ CHỖ khi Task 2 chưa đưa tệp thật vào public/. Tệp thật (nếu có) luôn thắng.
-const GRAY_WEBP = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
+// Lưu ý: WAV im lặng 0,5 giây chỉ để GIỮ CHỖ khi Task 2 chưa đưa tệp thật vào public/. Tệp thật (nếu có) luôn thắng.
 function silentWav(): Buffer {
   const rate = 8000;
   const n = rate / 2;
@@ -38,9 +37,8 @@ function silentWav(): Buffer {
 }
 const PLACEHOLDERS: Record<string, () => Buffer | Uint8Array> = {};
 for (const n of ['ba-mien-bac', 'ba-mien-trung', 'ba-mien-nam', 'sang-lang']) for (const ext of ['ogg', 'mp3']) PLACEHOLDERS[`audio/${n}.${ext}`] = silentWav;
-for (const l of ['vi', 'en']) for (const f of ['lo-trinh', 'tro-chuyen', 'xung-ho']) PLACEHOLDERS[`img/anh-chup/${l}/${f}.webp`] = () => GRAY_WEBP;
 
-/** Dựng HTML 4 trang từ messages.ts + chèn preload font 800 + tệp giữ chỗ + sitemap */
+/** Dựng HTML 4 trang từ messages.ts + chèn preload font 800 (Be Vietnam Pro + Baloo 2) + tệp giữ chỗ + sitemap */
 function landingPages(): Plugin {
   const ctx = (): RenderContext => ({ appOrigin, siteOrigin, apk: readApkRelease(apkFile) });
   let cached: RenderContext | null = null;
@@ -69,7 +67,7 @@ function fontPreload(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        const names = Object.keys(ctx.bundle ?? {}).filter((k) => /be-vietnam-pro-(latin|vietnamese)-800-normal.*\.woff2$/.test(k));
+        const names = Object.keys(ctx.bundle ?? {}).filter((k) => /(be-vietnam-pro|baloo-2)-(latin|vietnamese)-800-normal.*\.woff2$/.test(k));
         return names.map((n) => ({
           tag: 'link',
           attrs: { rel: 'preload', as: 'font', type: 'font/woff2', crossorigin: '', href: `/${n}` },
