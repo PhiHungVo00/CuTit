@@ -57,7 +57,8 @@ test.describe('GĐ2b Xưng hô theo tình huống', () => {
     const group = section.getByRole('group', { name: 'Lựa chọn' });
     await expect(group.getByRole('button')).toHaveCount(4);
     await expect(group.getByRole('button', { name: 'em – anh', exact: true })).toBeVisible();
-    const wrong = (await group.getByRole('button').allTextContents()).find((x) => x !== 'em – anh')!;
+    // Mỗi nút có chữ cái A/B/C/D đứng đầu (aria-hidden): bỏ nó để lấy đúng tên nút
+    const wrong = (await group.getByRole('button').allTextContents()).map((x) => x.replace(/^[A-D]/, '')).find((x) => x !== 'em – anh')!;
     await group.getByRole('button', { name: wrong, exact: true }).click();
     const status = section.getByRole('status');
     await expect(status).toContainText('Đáp án: “em – anh”');

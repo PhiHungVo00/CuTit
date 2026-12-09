@@ -43,7 +43,11 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
   return (
     <div className="flex flex-col gap-3">
       {intro && <h2 id={headingId} className="m-0 text-lg font-extrabold leading-snug text-ink">{prompt}</h2>}
-      {image && <MediaImage id={image} alt="" onUnavailable={() => setFailedImage(url)} className="mx-auto size-32 object-contain" />}
+      {image && (
+        <div className="encounter lesson-scene teach-scene teach-pick">
+          <MediaImage id={image} alt="" onUnavailable={() => setFailedImage(url)} className="teach-pic" />
+        </div>
+      )}
       {item.display && (
         <p lang="vi" className="m-0 rounded-xl bg-sunken p-3 text-xl font-extrabold text-ink">
           {item.display}
@@ -64,8 +68,8 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
           )}
         </div>
       )}
-      <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2" role="group" aria-label={t('choices')}>
-        {item.options.map((o) => {
+      <div className="choices" role="group" aria-label={t('choices')}>
+        {item.options.map((o, idx) => {
           const state = chosen === null ? 'idle' : o === item.answer ? 'right' : o === chosen ? 'wrong' : 'idle';
           return (
             <button
@@ -79,29 +83,27 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
               }}
               // trắc nghiệm nghĩa Việt → Anh (có từ được đọc): lựa chọn là tiếng Anh; còn lại là tiếng Việt
               lang={item.variant === 'meaning' && item.speak ? undefined : 'vi'}
-              className={[
-                'min-h-14 break-words rounded-xl border-2 px-2 py-1 text-base font-bold',
-                state === 'right' ? 'ct-pop border-accent bg-accent text-accent-ink' : state === 'wrong' ? 'ct-shake border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink'
-              ].join(' ')}
+              className="choice"
+              data-result={state === 'idle' ? undefined : state}
+              aria-pressed={chosen === o}
             >
+              <span aria-hidden="true">{String.fromCharCode(65 + idx)}</span>
               {o}
             </button>
           );
         })}
       </div>
       {chosen !== null && (
-        <div ref={feedbackRef} role="status" className={['ct-feedback scroll-mb-[calc(80px+env(safe-area-inset-bottom))] rounded-xl p-3 text-[15px]', correct ? 'bg-accent-soft text-heading' : 'bg-danger-soft text-danger-ink'].join(' ')}>
-          <div className="flex items-center gap-3">
+        <div ref={feedbackRef} role="status" className={['ct-feedback feedback scroll-mb-[calc(80px+env(safe-area-inset-bottom))]', correct ? '' : 'wrong'].join(' ')}>
+          <div className={`reaction ${correct ? 'praise' : 'coach'}`}>
             <FeedbackMascot correct={correct} />
-            <strong>{correct ? t('right') : t('wrong', { answer: item.answer })}</strong>
+            <div>
+              <strong>{correct ? t('right') : t('wrong', { answer: item.answer })}</strong>
+              <span>{item.explanation}</span>
+            </div>
           </div>
-          {item.explanation}
           {!correct && <ExplainButton request={{ kind: 'choice', question: [prompt, item.display].filter(Boolean).join(' — '), answer: item.answer, userAnswer: chosen }} />}
-          <button
-            type="button"
-            onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })}
-            className="mt-2 block min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink"
-          >
+          <button type="button" onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })} className="cta urgent">
             {t('next')}
           </button>
         </div>

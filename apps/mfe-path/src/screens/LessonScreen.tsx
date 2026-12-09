@@ -15,6 +15,7 @@ import { Card, CuTit } from '@vietlearning/ui';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { useCountUp } from '../motivation/useCountUp';
 import { cardStack, LinkButton, MissingLesson, Page } from './Page';
+import './lesson.css';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
@@ -77,6 +78,12 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (!result) {
     return (
       <Page>
+        <header className="app-head">
+          <div>
+            <p className="eyebrow">{en ? unit.titleEn : unit.title}</p>
+            <h1 id="view-title">{lessonTitle}</h1>
+          </div>
+        </header>
         <SessionRunner
           key={lessonId}
           refs={withTeachCards(lesson)}
@@ -141,12 +148,12 @@ function SummaryCard({ result, lessonTitle, pct }: { result: Finished; lessonTit
   const xp = useCountUp(result.xp);
   const mistakes = result.mistakes.length;
   return (
-    <Card role="status" aria-labelledby="ct-sum" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
+    <Card role="status" aria-labelledby="ct-sum" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center', borderTop: '4px solid var(--ct-accent)' }}>
       <CuTit mood="an-mung" size={120} />
-      <h1 id="ct-sum" className="m-0 text-xl font-black text-heading">
+      <h1 id="ct-sum" className="m-0 text-2xl text-heading">
         {t('summaryTitle', { lesson: lessonTitle })}
       </h1>
-      <p className="m-0 text-3xl font-black text-accent">
+      <p className="ct-reward-xp m-0">
         <span role="img" data-testid="xp-final" aria-label={t('summaryXp', { n: result.xp })}>
           +<span data-testid="xp-count">{xp}</span> XP
         </span>

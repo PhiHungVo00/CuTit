@@ -2,7 +2,9 @@
   "name": "@vietlearning/ui",
   "version": "1.0.0",
   "type": "module",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -23,6 +25,16 @@
     "./testing": {
       "types": "./testing/noEmojiIcons.d.mts",
       "default": "./testing/noEmojiIcons.mjs"
+    },
+    "./cu": {
+      "types": "./dist/cu/index.d.ts",
+      "default": "./dist/cu/index.js"
+    },
+    "./cu-base.css": "./src/cu/cu-base.css",
+    "./cu-learn.css": "./src/cu/cu-learn.css",
+    "./cu-icon": {
+      "types": "./dist/cu/CuIcon.d.ts",
+      "default": "./dist/cu/CuIcon.js"
     }
   },
   "scripts": {

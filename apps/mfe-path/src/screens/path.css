@@ -1,0 +1,180 @@
+/*
+ * Phần bổ sung riêng cho màn Học, dùng cùng token của giao diện mới (--paper, --card, --line...).
+ * Phần chính (world/map/mission...) lấy từ cu-learn.css (trích từ prototype). Chỉ transform/opacity khi chuyển động.
+ */
+.cu .ct-path {
+  display: grid;
+  gap: 16px;
+}
+.cu .ct-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cu .ct-chips .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cu .ct-chips svg {
+  width: 20px;
+  height: 20px;
+}
+.cu .ct-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--r-ctl, 14px);
+  background: var(--moss);
+  font-size: 14px;
+}
+.cu .ct-chapters {
+  display: grid;
+  gap: 16px;
+}
+.cu .ct-all {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+.cu .ct-all > .eyebrow {
+  margin: 0 0 6px 6px;
+}
+.cu .ct-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.cu .ct-stop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-ctl, 14px);
+  color: var(--ink);
+  text-decoration: none;
+}
+.cu .ct-stop:hover {
+  background: var(--moss);
+}
+.cu .ct-stop strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.cu .ct-stop small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cu .ct-pin {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  font-family: var(--display);
+  font-weight: 800;
+  color: var(--muted);
+}
+.cu .ct-stop[data-state='done'] .ct-pin {
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btnt);
+}
+.cu .ct-stop[data-state='next'] {
+  border-color: var(--btn);
+  background: var(--moss);
+}
+.cu .ct-stop[data-state='next'] .ct-pin {
+  border-color: var(--btn);
+  color: var(--green);
+}
+.cu .ct-world-foot {
+  display: grid;
+  gap: 8px;
+  padding: 0 14px 14px;
+}
+.cu .ct-all .ct-world-foot {
+  padding: 4px 0 0;
+}
+.cu .ct-testout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  text-decoration: none;
+  border-style: dashed;
+}
+.cu .ct-intro-title,
+.cu .ct-fine {
+  margin: 0;
+}
+.cu .ct-intro-title {
+  font-size: 18px;
+}
+.cu .ct-fine {
+  font-size: 12px;
+  color: var(--muted);
+}
+.cu .ct-draft {
+  font-style: italic;
+}
+.cu .ct-rhythm {
+  display: grid;
+  gap: 8px;
+}
+.cu .ct-rhythm p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.cu .ct-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cu .ct-week li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.cu .ct-wd {
+  font-size: 11px;
+  color: var(--muted);
+}
+.cu .ct-day {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--moss);
+  font-size: 13px;
+}
+.cu .ct-day[data-status='done'] {
+  background: var(--btn);
+  color: var(--btnt);
+}
+.cu .ct-day[data-status='today'] {
+  background: transparent;
+  border: 2px solid var(--btn);
+}
+
+.cu .workspace > .q-card {
+  width: 100%;
+}
