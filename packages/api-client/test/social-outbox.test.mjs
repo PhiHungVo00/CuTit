@@ -328,3 +328,16 @@ test('discard: bỏ tin chờ/lỗi khỏi hàng đợi', async () => {
   await s.ob.discard(cmid(1));
   assert.equal(s.ob.pending().length, 0);
 });
+
+test('purgeOutboxStorage xóa khóa dự phòng trong localStorage', async () => {
+  const { purgeOutboxStorage } = await import('../dist/social/outbox.js');
+  const store = new Map([['becutit.social.outbox', '[]'], ['khac', '1']]);
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  try {
+    await purgeOutboxStorage();
+    assert.equal(store.has('becutit.social.outbox'), false);
+    assert.equal(store.get('khac'), '1');
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
