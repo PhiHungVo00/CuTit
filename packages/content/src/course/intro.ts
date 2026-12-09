@@ -61,8 +61,15 @@ const numericId = (id: string) => Number(id.slice(1));
 export function introChoicePools({ kind, id }: { kind: Exclude<TeachTarget['kind'], 'word'>; id: string }): string[][] {
   const before = (entry: { id: string }) => numericId(entry.id) < numericId(id);
   switch (kind) {
-    case 'letter':
-      return [LETTERS.filter(before).map(({ glyph }) => glyph)];
+    case 'letter': {
+      const seen = LETTERS.filter(before).map(({ glyph }) => glyph);
+      if (seen.length >= 2) return [seen];
+      // Chữ đầu tiên chưa có mấy chữ đã học: bổ sung chữ cùng loại gần nhất để câu luôn có ít nhất 3 lựa chọn
+      const kind = findLetter(id)?.kind;
+      const near = LETTERS.filter((entry) => entry.id !== id && !before(entry) && entry.kind === kind)
+        .sort((a, b) => numericId(a.id) - numericId(b.id)).map(({ glyph }) => glyph);
+      return [[...seen, ...near.slice(0, 2)]];
+    }
     case 'rime':
       return [RIMES.filter(before).map(({ text }) => text)];
     case 'syllable': {
