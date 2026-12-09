@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
-import { useLearner } from '@vietlearning/state';
+import { cefrLabel, useLearner } from '@vietlearning/state';
 import { SCREENS, prefetchScreen } from '../../routes';
 import { useT } from '../../i18n';
 
@@ -46,7 +46,10 @@ export function Home() {
         </header>
         {/* Dòng dẫn rộng hết lề: khối chữ lớn nhất của màn đầu và là chữ thường trực (không nằm trong chunk lười), nên LCP là chữ
             này (Lighthouse mobile, 4x CPU) chứ không phải tiêu đề chương/nút trong chunk lộ trình về muộn (đo CI: LCP 3,6 s) */}
-        <p className="cu-lead">{t('homeLead')}</p>
+        <p className="cu-lead">
+          {profile.onboarded ? t('homeLevel', { level: cefrLabel(profile.level) }) : ''}
+          {t('homeLead')}
+        </p>
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
           <PathHome />
