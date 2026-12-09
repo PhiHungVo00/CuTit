@@ -3,6 +3,7 @@ import qrcode from 'qrcode-generator';
 import { Button } from '@vietlearning/ui';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import { useI18n } from '../i18n.js';
+import { CopyButton } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Phase = { t: 'invite' } | { t: 'qr'; otpauthUrl: string; secret: string } | { t: 'backup'; codes: string[] };
@@ -35,8 +36,8 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
 
   if (phase.t === 'backup') {
     return (
-      <main className="card narrow" aria-labelledby="bk-h">
-        <h1 id="bk-h">{t('backupTitle')}</h1>
+      <section className="ops-access-card" aria-labelledby="bk-h">
+        <h2 id="bk-h">{t('backupTitle')}</h2>
         <p className="muted">{t('backupHelp')}</p>
         <ul className="codes" aria-label={t('backupTitle')}>
           {phase.codes.map((c) => (
@@ -45,10 +46,11 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
             </li>
           ))}
         </ul>
+        <p><CopyButton text={phase.codes.join('\n')} label={`${t('copyBtn')}: ${t('backupTitle')}`} /></p>
         <Button size="lg" onClick={() => (setPhase({ t: 'invite' }), onDone())}>
           {t('backupSaved')}
         </Button>
-      </main>
+      </section>
     );
   }
 
@@ -62,25 +64,35 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
       });
     };
     return (
-      <main className="card narrow" aria-labelledby="qr-h">
-        <h1 id="qr-h">{t('qrTitle')}</h1>
+      <section className="ops-access-card" aria-labelledby="qr-h">
+        <h2 id="qr-h">{t('qrTitle')}</h2>
         <p className="muted">{t('qrHelp')}</p>
-        <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
-        <p className="muted">{t('secretLabel')}</p>
-        <p>
-          <code className="secret">{phase.secret}</code>
-        </p>
-        <form onSubmit={submit} noValidate>
-          <label>
-            {t('totpCode')}
-            <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required />
-          </label>
-          {error ? <p role="alert" className="error">{error}</p> : null}
-          <Button type="submit" size="lg" busy={busy} disabled={!/^\d{6}$/.test(value.trim())}>
-            {t('confirmBtn')}
-          </Button>
-        </form>
-      </main>
+        <div className="qr-grid">
+          <div className="qr-scan">
+            <p className="qr-step">{t('qrStepScan')}</p>
+            <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
+          </div>
+          <div className="qr-side">
+            <p className="qr-step">{t('qrStepManual')}</p>
+            <p className="muted small">{t('secretLabel')}</p>
+            <p className="secret-row">
+              <code className="secret">{phase.secret}</code>
+              <CopyButton text={phase.secret} label={`${t('copyBtn')}: ${t('secretLabel')}`} />
+            </p>
+            <form onSubmit={submit} noValidate>
+              <p className="qr-step">{t('qrStepCode')}</p>
+              <label>
+                {t('totpCode')}
+                <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required />
+              </label>
+              {error ? <p role="alert" className="error">{error}</p> : null}
+              <Button type="submit" size="lg" busy={busy} disabled={!/^\d{6}$/.test(value.trim())}>
+                {t('confirmBtn')}
+              </Button>
+            </form>
+          </div>
+        </div>
+      </section>
     );
   }
 
@@ -93,8 +105,8 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
     });
   };
   return (
-    <main className="card narrow" aria-labelledby="inv-h">
-      <h1 id="inv-h">{t('inviteTitle')}</h1>
+    <section className="ops-access-card" aria-labelledby="inv-h">
+      <h2 id="inv-h">{t('inviteTitle')}</h2>
       <p className="muted">{t('inviteHelp')}</p>
       <form onSubmit={submitInvite} noValidate>
         <label>
@@ -106,7 +118,7 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
           {t('inviteBtn')}
         </Button>
       </form>
-    </main>
+    </section>
   );
 }
 
