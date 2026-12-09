@@ -201,7 +201,8 @@ export function PathHome() {
                 <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
                 <Link to={lessonHref(next)} aria-current="step" className="cta play">
                   <CuIcon id="play" />
-                  {isNew ? t('startFirst') : t('enterStop')} <span aria-hidden="true">→</span>
+                  {isNew ? t('startFirst') : t('continue')}
+                  {!isNew && <span className="sr-only">: {en ? next.titleEn : next.title}</span>} <span aria-hidden="true">→</span>
                 </Link>
               </div>
             </div>

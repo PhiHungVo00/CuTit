@@ -68,8 +68,8 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await p2.locator('form').getByRole('button', { name: 'Đăng nhập' }).click();
     await expect(p2).toHaveURL(/\/ho-so$/, { timeout: 15_000 });
     await p2.goto('/');
-    await expect(p2.getByTestId('xp')).toHaveText(`⭐ ${xp}`, { timeout: 15_000 });
-    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1/4 bài')).toBeVisible();
+    await expect(p2.getByTestId('xp')).toHaveText(String(xp), { timeout: 15_000 });
+    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     await other.close();
   });
 
@@ -131,7 +131,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await p.getByRole('button', { name: 'Khôi phục tài khoản' }).click();
     await expect(p).toHaveURL(/\/ho-so$/, { timeout: 15_000 });
     await p.goto('/');
-    await expect(p.getByTestId('xp')).toHaveText(`⭐ ${xp}`, { timeout: 15_000 });
+    await expect(p.getByTestId('xp')).toHaveText(String(xp), { timeout: 15_000 });
     await ctx.close();
   });
 });
