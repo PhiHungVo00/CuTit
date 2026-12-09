@@ -31,6 +31,9 @@ export const { useT, t } = defineMessages(
     // Mục lục Cài đặt
     settingsTitle: 'Cài đặt',
     settingsBack: '← Cài đặt',
+    profileBack: '← Hồ sơ',
+    settingsPaperEyebrow: 'Hộ chiếu · Tùy chỉnh',
+    settingsHeading: 'Trải nghiệm học',
     'group.giao-dien': 'Giao diện',
     'group.giao-dien.hint': 'Sáng, tối hoặc theo máy',
     'group.ngon-ngu': 'Ngôn ngữ',
@@ -71,6 +74,8 @@ export const { useT, t } = defineMessages(
 
     // Bạn bè
     friendsScreenTitle: 'Bạn bè',
+    friendsEyebrow: 'Bảng tin của xóm',
+    settingsEyebrow: 'Hộ chiếu · Xóm Cu Tít',
     friendsEmpty: 'Mời một người bạn để cùng đặt mục tiêu phút học mỗi tuần nhé!'
   },
   {
@@ -100,6 +105,9 @@ export const { useT, t } = defineMessages(
 
     settingsTitle: 'Settings',
     settingsBack: '← Settings',
+    profileBack: '← Profile',
+    settingsPaperEyebrow: 'Passport · Preferences',
+    settingsHeading: 'Your learning experience',
     'group.giao-dien': 'Appearance',
     'group.giao-dien.hint': 'Light, dark or follow the device',
     'group.ngon-ngu': 'Language',
@@ -136,6 +144,8 @@ export const { useT, t } = defineMessages(
     reducedMotionHint: 'Turns off transitions and animations. Also on automatically when the device asks for reduced motion.',
 
     friendsScreenTitle: 'Friends',
+    friendsEyebrow: 'Neighbourhood notices',
+    settingsEyebrow: 'Passport · Cu Tít village',
     friendsEmpty: 'Invite a friend to set a weekly minutes goal together!'
   }
 );

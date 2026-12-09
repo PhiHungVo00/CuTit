@@ -35,7 +35,8 @@
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",
       "default": "./dist/cu/CuIcon.js"
-    }
+    },
+    "./cu-social.css": "./src/cu/cu-social.css"
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",
