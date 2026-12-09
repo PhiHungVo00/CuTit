@@ -37,10 +37,10 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
     }
     await tx
       .insert(pushTokens)
-      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, createdAt: now, lastSeenAt: now })
+      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, createdAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: pushTokens.token,
-        set: { userId, platform: t.platform, appBuild: t.appBuild, locale: t.locale, lastSeenAt: now, disabledAt: null }
+        set: { userId, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, lastSeenAt: now, disabledAt: null }
       });
     const mine = await tx
       .select({ id: pushTokens.id })
@@ -61,9 +61,9 @@ export async function removePushToken(db: Db, userId: string, token: string): Pr
   await db.delete(pushTokens).where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)));
 }
 
-export async function activeTokensOf(db: Db, userId: string): Promise<Array<{ token: string; locale: 'vi' | 'en' }>> {
+export async function activeTokensOf(db: Db, userId: string): Promise<Array<{ token: string; locale: 'vi' | 'en'; callActions: boolean }>> {
   return db
-    .select({ token: pushTokens.token, locale: pushTokens.locale })
+    .select({ token: pushTokens.token, locale: pushTokens.locale, callActions: pushTokens.callActions })
     .from(pushTokens)
     .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.disabledAt)));
 }

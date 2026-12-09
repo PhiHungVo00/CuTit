@@ -159,7 +159,7 @@ export class FcmProvider implements PushProvider {
 function toFcmBody(token: string, m: PushMessage): object {
   // Cuộc gọi (spec 8.3/8.4): tin CHỈ-DỮ-LIỆU. Có khối `notification` thì Android tự vẽ khi app nền/đã tắt, không gọi mã app
   // ⇒ không gắn được nút Trả lời/Từ chối.
-  const dataOnly = m.channel === 'calls';
+  const dataOnly = m.channel === 'calls' && !m.displayed;
   return {
     message: {
       token,

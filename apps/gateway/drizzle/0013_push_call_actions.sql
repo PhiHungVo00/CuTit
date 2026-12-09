@@ -1,0 +1,1 @@
+ALTER TABLE "push_tokens" ADD COLUMN "call_actions" boolean DEFAULT false NOT NULL;
