@@ -75,7 +75,12 @@ const isCourseSentence = (s: SentenceBank) => s.id.startsWith('cs');
 let source: ContentBundle = BUNDLED;
 let revision = 0;
 let index: Index | null = null;
-let runtimeBuild = 0;
+/**
+ * Build của bản app đang chạy: Vite thay `import.meta.env` lúc dựng gói app (bản dev và Node: 0 = hỗ trợ mọi bài).
+ * Đọc ở đây (chunk dùng chung) thay vì gọi `setRuntimeAppBuild` ở `main.tsx` để gói đầu của app không phải nạp gói nội dung.
+ */
+const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean; VITE_APP_BUILD?: string } }).env;
+let runtimeBuild = viteEnv && !viteEnv.DEV ? Number(viteEnv.VITE_APP_BUILD) || 0 : 0;
 /** Bảng build tối thiểu của bản mang sẵn lấy từ `release.json` (chỉ mục > 0; mục vắng = 0). */
 let lessonMinBuilds: Record<string, number> = release.lessonMinBuilds;
 let testOutMinBuilds: Record<string, number> = release.testOutMinBuilds;
