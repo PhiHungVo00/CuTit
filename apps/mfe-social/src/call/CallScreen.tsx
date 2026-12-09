@@ -3,8 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
-import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { MaiHero, ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
 import { cMsg, useCT } from './i18n';
@@ -429,19 +428,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   if (phase !== 'active')
     return (
       <ScreenFrame title={title} back={backTo}>
-        <section className="card route-mock">
-          <header className="mock-hero">
-            <div>
-              <p className="eyebrow">{t('call.eyebrow')}</p>
-              <h2>{title}</h2>
-            </div>
-            <div className="mock-art" aria-hidden="true">
-              <img className="cast" src={CU_CAST.mai} alt="" width={96} height={96} />
-              <span className="prop">
-                <CuIcon id="dial-control-prop" viewBox="0 0 100 82" />
-              </span>
-            </div>
-          </header>
+        <MaiHero eyebrow={t('call.eyebrow')} title={title} prop="dial-control-prop">
           <div className="mock-evidence stack">
             <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
             {err && <Notice tone="error">{err}</Notice>}
@@ -453,7 +440,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
               {start ? t('call.start') : t('call.join')}
             </button>
           </div>
-        </section>
+        </MaiHero>
       </ScreenFrame>
     );
 
