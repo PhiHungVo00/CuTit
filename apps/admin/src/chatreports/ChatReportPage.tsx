@@ -3,6 +3,7 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminChatReportDetail, ChatReportQueueItem, ChatReportSnapshotItem, StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Status = ChatReportQueueItem['status'];
@@ -96,7 +97,7 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
         {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
         {cursor && !loading ? <Button onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
       </section>
-      <section aria-live="polite">
+      <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
         {selected ? (
           <ReportDetail
             key={selected}
@@ -105,10 +106,8 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
             canAct={roles.includes('owner')}
             onChanged={(d) => setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status } : i)))}
           />
-        ) : (
-          <p className="muted">{t('chatPick')}</p>
-        )}
-      </section>
+        ) : null}
+      </CaseDialog>
     </div>
   );
 }

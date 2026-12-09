@@ -4,7 +4,7 @@ import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminFeedbackDetail, FeedbackKind, FeedbackStatus, QueueItem, StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
 import { errorText } from '../session.js';
-import { OpsGlyph } from '../ops.js';
+import { CaseDialog, OpsGlyph } from '../ops.js';
 import { DetailPanel } from './DetailPanel.js';
 
 const STATUSES: FeedbackStatus[] = ['received', 'in_progress', 'done'];
@@ -142,9 +142,9 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
           <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button>
         ) : null}
       </section>
-      <section aria-live="polite" className="detail">
-        {selected ? <DetailPanel key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : <p className="muted">{t('selectPrompt')}</p>}
-      </section>
+      <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
+        {selected ? <DetailPanel key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : null}
+      </CaseDialog>
     </div>
     </>
   );

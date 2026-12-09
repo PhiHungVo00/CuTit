@@ -35,8 +35,8 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
 
   if (phase.t === 'backup') {
     return (
-      <main className="card narrow" aria-labelledby="bk-h">
-        <h1 id="bk-h">{t('backupTitle')}</h1>
+      <section className="ops-access-card" aria-labelledby="bk-h">
+        <h2 id="bk-h">{t('backupTitle')}</h2>
         <p className="muted">{t('backupHelp')}</p>
         <ul className="codes" aria-label={t('backupTitle')}>
           {phase.codes.map((c) => (
@@ -48,7 +48,7 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
         <Button size="lg" onClick={() => (setPhase({ t: 'invite' }), onDone())}>
           {t('backupSaved')}
         </Button>
-      </main>
+      </section>
     );
   }
 
@@ -62,8 +62,8 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
       });
     };
     return (
-      <main className="card narrow" aria-labelledby="qr-h">
-        <h1 id="qr-h">{t('qrTitle')}</h1>
+      <section className="ops-access-card" aria-labelledby="qr-h">
+        <h2 id="qr-h">{t('qrTitle')}</h2>
         <p className="muted">{t('qrHelp')}</p>
         <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
         <p className="muted">{t('secretLabel')}</p>
@@ -80,7 +80,7 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
             {t('confirmBtn')}
           </Button>
         </form>
-      </main>
+      </section>
     );
   }
 
@@ -93,8 +93,8 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
     });
   };
   return (
-    <main className="card narrow" aria-labelledby="inv-h">
-      <h1 id="inv-h">{t('inviteTitle')}</h1>
+    <section className="ops-access-card" aria-labelledby="inv-h">
+      <h2 id="inv-h">{t('inviteTitle')}</h2>
       <p className="muted">{t('inviteHelp')}</p>
       <form onSubmit={submitInvite} noValidate>
         <label>
@@ -106,7 +106,7 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
           {t('inviteBtn')}
         </Button>
       </form>
-    </main>
+    </section>
   );
 }
 

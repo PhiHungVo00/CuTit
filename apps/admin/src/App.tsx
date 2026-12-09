@@ -58,6 +58,10 @@ export function App({ handle }: { handle: SessionHandle }) {
     setPhase({ t: 'login', notice: 'loggedOut' });
   };
 
+  // Màn đăng nhập tự mang khung rail + hero (AccessFrame), không nằm trong `.shell`
+  if (phase.t === 'login')
+    return <LoginPage client={client} notice={phase.notice === 'expired' ? t('noticeExpired') : phase.notice === 'loggedOut' ? t('noticeLoggedOut') : undefined} onDone={() => void finishLogin()} />;
+
   let body;
   if (phase.t === 'boot') body = <p role="status" className="center muted">{t('loading')}</p>;
   else if (phase.t === 'bootError')
@@ -68,8 +72,6 @@ export function App({ handle }: { handle: SessionHandle }) {
         <Button size="lg" onClick={() => void boot()}>{t('retry')}</Button>
       </main>
     );
-  else if (phase.t === 'login')
-    body = <LoginPage client={client} notice={phase.notice === 'expired' ? t('noticeExpired') : phase.notice === 'loggedOut' ? t('noticeLoggedOut') : undefined} onDone={() => void finishLogin()} />;
   else {
     const { roles, userIdShort } = phase.info;
     const showAudit = can.viewAudit(roles);

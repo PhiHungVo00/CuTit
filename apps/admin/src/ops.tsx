@@ -1,5 +1,6 @@
 /** Hình và icon của Bàn điều hành (nét tròn, tô nhẹ) theo prototype CuTit-Sang-Toi-Dong-Bo. Không tải thêm tệp ảnh: SVG nội tuyến. */
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useI18n } from './i18n.js';
 
 const STROKE = '#67565e';
 const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: string }) => (
@@ -8,7 +9,7 @@ const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: strin
   </svg>
 );
 
-export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird';
+export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock';
 
 export function OpsGlyph({ name }: { name: OpsIcon }) {
   switch (name) {
@@ -52,6 +53,14 @@ export function OpsGlyph({ name }: { name: OpsIcon }) {
           <path d="m8.7 12.2 2.1 2.2 4.6-5" />
         </Svg>
       );
+    case 'lock':
+      return (
+        <Svg>
+          <path d="M7.5 11V8a4.5 4.5 0 1 1 9 0v3" strokeWidth="2.2" />
+          <rect x="5" y="10" width="14" height="11" rx="4" fill="#ded8ef" />
+          <path d="M12 14.5v2" strokeWidth="2.1" />
+        </Svg>
+      );
     case 'bird':
       return (
         <Svg>
@@ -72,5 +81,88 @@ export function CardBookProp() {
       <path d="M42 31H69v16H42z" fill="#fff6db" strokeWidth="2" />
       <path d="M15 25h8m-8 10h8m-8 10h8m-8 10h8" strokeWidth="2.5" />
     </svg>
+  );
+}
+
+/**
+ * Hộp thoại chi tiết phiếu (như `#ops-case` trong prototype): showModal ⇒ nền mờ, Esc đóng, trả focus về nút đã mở.
+ * Đóng bằng nút × hoặc Esc ⇒ `onClose`. Môi trường không có showModal (jsdom) dùng thuộc tính `open`.
+ */
+export function CaseDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+    } else if (!open && d.open) {
+      if (typeof d.close === 'function') d.close();
+      else d.removeAttribute('open');
+    }
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className="ops-case"
+      aria-label={t('closeCase')}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      {open ? (
+        <div className="ops-case-inner">
+          <button type="button" className="ops-close" aria-label={t('closeCase')} onClick={onClose}>
+            ×
+          </button>
+          {children}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+/** Khung "Đăng nhập & xác thực" cho các màn chưa đăng nhập: rail + hero + thanh bước (như prototype). `step` 0..2. */
+export function AccessFrame({ step, children }: { step: 0 | 1 | 2; children: ReactNode }) {
+  const { t, toggle } = useI18n();
+  const steps = [t('stepLogin'), t('stepTotp'), t('stepEnroll')];
+  return (
+    <div className="ops-wrap">
+      <aside className="ops-rail">
+        <div className="ops-brand">
+          <span aria-hidden="true"><OpsGlyph name="bird" /></span>
+          <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
+        </div>
+        <p className="ops-rail-caption">{t('railCaption')}</p>
+        <div id="ops-nav">
+          <p className="ops-nav-static" aria-hidden="true"><OpsGlyph name="lock" /><span>{t('accessTitle')}</span></p>
+        </div>
+        <div className="ops-rail-note">
+          <button type="button" className="linklike" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+            {t('langSwitch')}
+          </button>
+        </div>
+      </aside>
+      <main className="ops-main">
+        <div className="ops-hero">
+          <div className="ops-hero-copy">
+            <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t('heroEyebrow')}</p>
+            <h1>{t('accessTitle')}</h1>
+            <p className="ops-description">{t('accessDesc')}</p>
+          </div>
+          <div className="ops-hero-illustration" aria-hidden="true"><CardBookProp /></div>
+        </div>
+        <section className="ops-panel ops-swap">
+          <ol className="ops-steps" aria-label={t('accessSteps')}>
+            {steps.map((label, i) => (
+              <li key={label} aria-current={i === step ? 'step' : undefined}>{label}</li>
+            ))}
+          </ol>
+          {children}
+        </section>
+      </main>
+    </div>
   );
 }

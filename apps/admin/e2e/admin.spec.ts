@@ -208,6 +208,12 @@ async function enrollStaff(page: Page, username: string, inspectEnrollment = fal
   return backup;
 }
 
+/** Chi tiết phiếu là hộp thoại modal (như prototype): đóng trước khi thao tác ngoài hộp thoại. */
+async function closeCase(page: Page) {
+  await page.getByRole('button', { name: 'Đóng chi tiết' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(async () => {
@@ -262,6 +268,8 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await noA11yViolations(page);
   await shot(page, '3-chi-tiet-anh');
 
+  await closeCase(page);
+
   // bộ lọc
   await page.getByLabel('Loại').selectOption('idea');
   await expect(page.getByText('Không có góp ý nào khớp bộ lọc.')).toBeVisible();
@@ -276,6 +284,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(page.getByText('Đã lưu.')).toBeVisible();
   await expect(page.getByText('1 chưa xong')).toBeVisible();
   await shot(page, '4-da-xong');
+  await closeCase(page);
 
   // nhật ký (owner)
   await page.getByRole('button', { name: 'Nhật ký' }).click();
@@ -392,6 +401,7 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await expect(page.getByText('0 báo cáo chưa xử lý')).toBeVisible();
   await page.getByRole('button', { name: /Đã xử lý Quấy rối/ }).click();
   await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
+  await closeCase(page);
   await page.getByRole('button', { name: 'Nhật ký' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
   await expect(page.getByText('chat.report_resolve', { exact: true })).toBeVisible();
