@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { ExplainButton } from '../explain/ExplainButton';
 import { useT } from '../i18n';
@@ -27,11 +28,19 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
 
   return (
     <div>
+      <div className="encounter">
+        <div className="person">
+          <img className="cast" src={CU_CAST.wave} alt={t('mascotCoach')} width={64} height={70} decoding="async" />
+        </div>
+        <div>
+          <p className="eyebrow">Cu Tít</p>
+          <p>{t('tapWords')}</p>
+        </div>
+      </div>
       <h3 className="tray-label">
         {t('yourSentence')} <span>{t('phraseCount', { n: b.placed.length, m: s.tokens.length })}</span>
       </h3>
       <div aria-label={t('yourSentence')} role="group" className="phrase">
-        {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
         {b.placed.map((tokIdx, pos) => {
           const wrong = b.result && !b.result.valid && b.result.misplaced.includes(pos);
           return (
@@ -49,6 +58,9 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
             </button>
           );
         })}
+        {Array.from({ length: Math.max(0, s.tokens.length - b.placed.length) }, (_, i) => (
+          <span key={`slot-${i}`} className="slot" aria-hidden="true" />
+        ))}
       </div>
 
       <p className="tray-label">{t('wordPieces')}</p>

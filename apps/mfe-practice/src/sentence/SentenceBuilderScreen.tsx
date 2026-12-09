@@ -96,6 +96,9 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
             </button>
           );
         })}
+        {Array.from({ length: Math.max(0, item.tokens.length - b.placed.length) }, (_, i) => (
+          <span key={`slot-${i}`} className="slot" aria-hidden="true" />
+        ))}
       </div>
 
       {/* Kho từ còn lại */}
