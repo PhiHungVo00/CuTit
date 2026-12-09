@@ -47,7 +47,7 @@ export const { useT, t } = defineMessages(
     'region.north': 'Bắc',
     'region.central': 'Trung',
     'region.south': 'Nam',
-    listenTo: 'Nghe “{word}” (miền {region})',
+    listenTo: ', nghe phát âm',
     saved: '✓ Đã lưu để ôn',
     save: '＋ Lưu để ôn tập'
   },
@@ -94,7 +94,7 @@ export const { useT, t } = defineMessages(
     'region.north': 'North',
     'region.central': 'Central',
     'region.south': 'South',
-    listenTo: 'Listen to “{word}” ({region})',
+    listenTo: ', listen',
     saved: '✓ Saved for review',
     save: '＋ Save for review'
   }
