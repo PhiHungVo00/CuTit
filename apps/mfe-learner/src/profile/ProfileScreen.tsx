@@ -71,7 +71,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
             <p className="eyebrow">{t('profileEyebrow')}</p>
             <h1 id="view-title">{t('profileTitle')}</h1>
           </div>
-          <Link className="pill amber streak-button" to="/tien-do" onClick={go('/tien-do')}>
+          <Link className="pill amber streak-button" style={{ minHeight: 44 }} to="/tien-do" onClick={go('/tien-do')}>
             <CuIcon id="flag" />
             <span>{t('daysN', { n: streak })}</span>
           </Link>
