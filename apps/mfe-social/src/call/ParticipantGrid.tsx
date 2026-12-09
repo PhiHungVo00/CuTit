@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { CU_CAST } from '@vietlearning/ui/cu';
 import { useCT } from './i18n';
 
 export interface Tile {
@@ -51,7 +50,9 @@ export function ParticipantGrid({ tiles, compact }: { tiles: Tile[]; compact?: b
             <>
               {!x.videoOn && (
                 <div className="flex flex-col items-center gap-1 text-ink">
-                  <img className="size-20 rounded-full bg-surface object-contain p-1" src={CU_CAST.mai} alt="" width={80} height={80} />
+                  <span aria-hidden="true" className="flex size-16 items-center justify-center rounded-full bg-surface text-2xl font-black">
+                    {x.name.slice(0, 1).toUpperCase()}
+                  </span>
                   <span className="text-xs text-ink-soft">{t('call.audioOnlyTile')}</span>
                 </div>
               )}

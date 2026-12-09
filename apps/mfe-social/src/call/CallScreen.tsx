@@ -466,9 +466,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
           </>
         }
       >
-        <Hint>
-          <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
-        </Hint>
+        <Hint mascot icon="🎤" text={wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')} />
         {err && <Notice tone="error">{err}</Notice>}
         {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
         {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
@@ -504,7 +502,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     <CallStage avatar={compact ? otherName || '?' : undefined} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
       {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
       {note && <Notice>{note}</Notice>}
-      {relayOff && <Notice>{t('call.relayOff')}</Notice>}
+      {relayOff && <Hint icon="📶" text={t('call.relayOff')} />}
       <ParticipantGrid tiles={tiles} compact={compact} />
       <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
     </CallStage>
