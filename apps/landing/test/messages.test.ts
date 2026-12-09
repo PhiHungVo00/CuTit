@@ -21,7 +21,7 @@ describe('messages', () => {
     }
   });
   it('tiêu đề đúng chữ đã duyệt', () => {
-    expect(messages.vi.hero.title).toBe('Học tiếng Việt như người Việt nói, cùng Bé Cu Tít');
-    expect(messages.en.hero.title).toBe("Learn Vietnamese the way it's really spoken, with Cu Tít");
+    expect(messages.vi.hero.title).toBe('Đi một vòng,');
+    expect(messages.en.hero.title).toBe('Take a lap,');
   });
 });

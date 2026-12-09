@@ -3,6 +3,7 @@
  * Không có style nội tuyến và không có script nội tuyến (CSP của _headers cấm cả hai).
  */
 import { formatMb, type ApkRelease } from './apk';
+import { SCENES, SPRITE } from './canh';
 import { messages, type Lang } from './messages';
 
 export type PageId = 'home' | 'apk';
@@ -25,13 +26,8 @@ export const PAGE_BY_FILE: Record<string, { page: PageId; lang: Lang }> = {
 export const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-const SHOTS = ['path', 'chat', 'culture'] as const;
-const SHOT_FILE = { path: 'lo-trinh', chat: 'tro-chuyen', culture: 'xung-ho' } as const;
 const REGIONS = ['bac', 'trung', 'nam'] as const;
-
-/** Ảnh chụp app: khung Pixel 7, cạnh dài 1080 px => 486 x 1080 */
-const SHOT_W = 486;
-const SHOT_H = 1080;
+const ACTORS = ['cu-tit-lang', 'cu-tit-cho', 'cu-tit-ben'] as const;
 
 function header(lang: Lang, page: PageId, ctx: RenderContext): string {
   const m = messages[lang];
@@ -49,15 +45,6 @@ function header(lang: Lang, page: PageId, ctx: RenderContext): string {
 </div></header>`;
 }
 
-/** Hai nút chính. Chưa có APK ký => nút "Sắp có" (button aria-disabled, không đi đâu cả) */
-function ctas(lang: Lang, ctx: RenderContext, classes = ''): string {
-  const m = messages[lang];
-  const apk = ctx.apk
-    ? `<a class="btn btn--ghost" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)}</a>`
-    : `<button class="btn btn--ghost" type="button" data-cta="apk" aria-disabled="true">${esc(m.cta.apkSoon)}</button>`;
-  return `<div class="ctas ${classes}"><a class="btn btn--main" data-cta="web" href="${ctx.appOrigin}/">${esc(m.cta.web)}</a>${apk}</div>`;
-}
-
 function footer(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
   return `<footer class="foot"><div class="wrap foot__in">
@@ -69,55 +56,105 @@ function footer(lang: Lang, ctx: RenderContext): string {
 </div></footer>`;
 }
 
+/** Chân và đầu trang của trang chủ theo bản thiết kế (nền sáng, Baloo 2). Hai nút chính vẫn là "web" và "APK". */
+function homeNav(lang: Lang, ctx: RenderContext): string {
+  const m = messages[lang];
+  const sw = (l: Lang, label: string) =>
+    `<a class="lang__opt" data-lang-switch="${l}" href="${PATHS.home[l]}" hreflang="${l}" lang="${l}"${l === lang ? ' aria-current="true"' : ''}>${label}</a>`;
+  return `<header class="landing-nav">
+  <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><svg aria-hidden="true"><use href="#logo-bird"></use></svg></span>${esc(m.brand)}</a>
+  <div class="landing-nav__right">
+    <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
+    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} <span aria-hidden="true">↗</span></a>
+  </div>
+</header>`;
+}
+
+function homeFooter(lang: Lang, ctx: RenderContext): string {
+  const m = messages[lang];
+  return `<footer>
+  <b>${esc(m.brand)}</b>
+  <nav class="foot-links">
+    <a href="${ctx.appOrigin}/quyen-rieng-tu">${esc(m.footer.privacy)}</a>
+    <a href="${ctx.appOrigin}/xoa-tai-khoan">${esc(m.footer.deleteAccount)}</a>
+    <a href="${PATHS.apk[lang]}">${esc(m.footer.apkGuide)}</a>
+    <a href="${ctx.appOrigin}/gop-y">${esc(m.footer.feedback)}</a>
+  </nav>
+  <span>&copy; ${new Date().getFullYear()} ${esc(m.footer.copy)}</span>
+</footer>`;
+}
+
 function home(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
-  const shots = SHOTS.map(
-    (k) => `<li class="feat__card">
-      <img class="shot" src="/img/anh-chup/${lang}/${SHOT_FILE[k]}.webp" width="${SHOT_W}" height="${SHOT_H}" loading="lazy" decoding="async" alt="${esc(m.feat[k].alt)}">
-      <h3>${esc(m.feat[k].title)}</h3><p>${esc(m.feat[k].body)}</p></li>`
-  ).join('\n');
+  const apk = ctx.apk
+    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} <span aria-hidden="true">↗</span></a>`
+    : `<button class="text-btn" type="button" data-cta="apk" aria-disabled="true">${esc(m.cta.apkSoon)}</button>`;
+  const worlds = SCENES.map((svg, i) => `<div class="mini-world" data-world="${i}" data-active="${i === 0}" aria-hidden="true">${svg}</div>`).join('');
+  const actors = ACTORS.map(
+    (f, i) => `<img class="scene-cutit" src="/img/${f}.webp" width="320" height="320" alt=""${i === 0 ? ' fetchpriority="high"' : ' hidden loading="lazy"'} decoding="async">`
+  ).join('');
+  const controls = m.scenes.items
+    .map((it, i) => `<button type="button" data-scene-select="${i}" data-name="${esc(it.name)}" data-phrase="${esc(it.phrase)}" aria-pressed="${i === 0}"><span>0${i + 1}</span> ${esc(it.name)}</button>`)
+    .join('\n');
+  const icons = ['<svg viewBox="0 0 100 82" aria-hidden="true"><use href="#card-book-prop"></use></svg>', '<svg viewBox="-4 -4 32 32" aria-hidden="true"><use href="#chat"></use></svg>', '<svg viewBox="-4 -4 32 32" aria-hidden="true"><use href="#stamp"></use></svg>'];
+  const steps = m.how.steps
+    .map((st, i) => `<li class="shot"><figure aria-hidden="true">${icons[i]}<b>0${i + 1}</b></figure><h3>${esc(st.title)}</h3><p>${esc(st.body)}</p></li>`)
+    .join('\n');
   const play = REGIONS.map(
     (r) => `<button class="play" type="button" data-play="${r}" data-error="${esc(m.ba.error)}"><span aria-hidden="true">▶</span> ${esc(m.ba[r])}</button>`
   ).join('\n');
   const faq = m.faq.items.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n');
-  return `${header(lang, 'home', ctx)}
-<div class="suggest" data-suggest-en hidden><div class="wrap suggest__in"><span>${esc(messages.en.suggest.text)}</span> <a href="${PATHS.home.en}" hreflang="en" lang="en">${esc(messages.en.suggest.link)}</a>
-  <button class="suggest__close" type="button" data-suggest-close aria-label="${esc(messages.en.suggest.close)}">×</button></div></div>
+  const first = m.scenes.items[0]!;
+  return `<a class="skip" href="#main">${esc(m.nav.skip)}</a>
+${SPRITE}
+<div class="stage">
+<div class="suggest" data-suggest-en hidden><span>${esc(messages.en.suggest.text)}</span> <a href="${PATHS.home.en}" hreflang="en" lang="en">${esc(messages.en.suggest.link)}</a>
+  <button class="suggest__close" type="button" data-suggest-close aria-label="${esc(messages.en.suggest.close)}">×</button></div>
+<div id="landing" class="landing" aria-labelledby="landing-heading">
+${homeNav(lang, ctx)}
 <main id="main">
-<section class="hero">
-  <img class="hero__art" src="/img/hero-fallback.svg" width="1200" height="600" alt="${esc(m.hero.art)}" fetchpriority="high">
-  <div class="wrap hero__in">
-    <div class="hero__panel">
-      <h1>${esc(m.hero.title)}</h1>
-      <p>${esc(m.hero.sub)}</p>
-      ${ctas(lang, ctx)}
-      <button class="music" type="button" data-music aria-pressed="false" data-on-label="${esc(m.hero.musicOn)}" data-off-label="${esc(m.hero.music)}" data-error="${esc(m.ba.error)}">${esc(m.hero.music)}</button>
-    </div>
-    <img class="hero__cutit" src="/img/cutit-chao.webp" width="320" height="320" alt="" decoding="async">
-  </div>
-</section>
-<section class="wrap section" aria-labelledby="ba-title">
-  <div class="ba">
-    <h2 id="ba-title" class="ba__title">${esc(m.ba.title)}</h2>
+<div class="landing-hero">
+<div class="landing-copy"><p class="eyebrow hero-kicker"><span aria-hidden="true">✦</span> ${esc(m.hero.eyebrow)}</p>
+<h1 id="landing-heading">${esc(m.hero.title)} <br><em>${esc(m.hero.titleEm)}</em></h1>
+<p>${esc(m.hero.sub)}</p>
+<div class="hero-actions"><a class="cta" data-cta="web" href="${ctx.appOrigin}/">${esc(m.cta.web)} <span aria-hidden="true">→</span></a>${apk}</div>
+<p class="hero-footnote">${esc(m.hero.note)}</p>
+<button class="text-btn music" type="button" data-music aria-pressed="false" data-on-label="${esc(m.hero.musicOn)}" data-off-label="${esc(m.hero.music)}" data-error="${esc(m.ba.error)}">${esc(m.hero.music)}</button>
+</div>
+<div class="expedition">
+<figure class="fieldbook" aria-label="${esc(m.scenes.figure)}" data-scenic="0">
+<div class="scene-window">
+${worlds}<span class="scene-wipe" aria-hidden="true"></span><span class="scene-index" aria-hidden="true" data-scene-index>01 / 03</span>
+<div class="actor-rail" aria-hidden="true">${actors}</div>
+<span class="scene-twinkle" aria-hidden="true">✦</span>
+</div>
+<figcaption aria-live="polite" data-scene-label><span><b>${esc(first.name)}</b><small>${esc(first.phrase)}</small></span></figcaption>
+<span class="hero-postmark" aria-hidden="true"><svg><use href="#stamp"></use></svg></span>
+</figure>
+<div class="expedition-controls" role="group" aria-label="${esc(m.scenes.label)}" hidden data-scene-controls>
+${controls}
+</div></div></div>
+<section class="howto" aria-labelledby="how-title">
+<header class="shot"><p class="eyebrow">${esc(m.how.eyebrow)}</p><h2 id="how-title">${esc(m.how.title)}</h2></header>
+<ol class="how-steps">
+${steps}
+</ol></section>
+<section class="landing-block faq ba shot" aria-labelledby="ba-title">
+  <div><h2 id="ba-title">${esc(m.ba.title)}</h2></div>
+  <div>
     <p class="ba__q" lang="vi">“${esc(m.ba.sentence)}”</p>
     <div class="ba__play" role="group" aria-label="${esc(m.ba.hint)}">${play}</div>
     <p class="ba__status" role="status" data-play-status></p>
     <p class="ba__xh">${esc(m.ba.honorific)} <span lang="vi">${esc(m.ba.toGrandpa)}</span> · <span lang="vi">${esc(m.ba.toSister)}</span> · <span lang="vi">${esc(m.ba.toYounger)}</span></p>
   </div>
 </section>
-<section class="wrap section" aria-labelledby="feat-title">
-  <h2 id="feat-title">${esc(m.feat.heading)}</h2>
-  <ul class="feat">${shots}</ul>
-</section>
-<section class="wrap section" aria-labelledby="faq-title">
-  <h2 id="faq-title">${esc(m.faq.heading)}</h2>
-  ${faq}
-</section>
-<section class="wrap section">
-  <div class="end"><h2>${esc(m.end.title)}</h2>${ctas(lang, ctx, 'ctas--center')}</div>
-</section>
+<section class="landing-block faq shot" aria-labelledby="faq-title"><div><p class="eyebrow">${esc(m.faq.eyebrow)}</p><h2 id="faq-title">${esc(m.faq.heading)}</h2></div><div>
+${faq}
+</div></section>
 </main>
-${footer(lang, ctx)}`;
+${homeFooter(lang, ctx)}
+</div>
+</div>`;
 }
 
 function apkPage(lang: Lang, ctx: RenderContext): string {
@@ -191,6 +228,6 @@ export function renderHead(page: PageId, lang: Lang, ctx: RenderContext): string
     `<meta name="twitter:image" content="${og}">`,
     `<link rel="icon" type="image/png" href="/icon-192.png">`,
     `<link rel="apple-touch-icon" href="/apple-touch-icon.png">`,
-    `<meta name="theme-color" content="#fbf3e4">`
+    `<meta name="theme-color" content="#faf9f5">`
   ].join('\n');
 }

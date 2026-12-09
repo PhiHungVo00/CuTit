@@ -122,11 +122,11 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
                         type="button"
                         className="quiet"
                         aria-pressed={r === region}
-                        aria-label={t('listenTo', { word: e[r], region: t(`region.${r}`) })}
                         onClick={() => speak(key, e[r])}
                         style={speaking === key ? { outline: '2px solid var(--green)' } : undefined}
                       >
                         {t(`region.${r}`)} · <span lang="vi">{e[r]}</span>
+                        <span className="sr-only">{t('listenTo')}</span>
                       </button>
                     );
                   })}
