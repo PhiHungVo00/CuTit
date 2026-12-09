@@ -132,8 +132,8 @@ textarea {
 }
 .cu-lead {
   margin: 0 0 14px;
-  font-size: 16px;
-  line-height: 1.55;
+  font-size: 20px;
+  line-height: 1.5;
   color: var(--muted, var(--ct-ink-soft));
 }
 .tab-icon {
