@@ -124,7 +124,7 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   // 16px: tránh iOS tự phóng to khi focus
-                  className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                  className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent"
                 />
               </label>
               <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={t('filter')}>
