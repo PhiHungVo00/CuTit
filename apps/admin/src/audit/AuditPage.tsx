@@ -34,8 +34,13 @@ export function AuditPage({ client }: { client: AdminClient }) {
   }, [load]);
 
   return (
-    <section aria-labelledby="audit-h" className="card wide">
-      <h1 id="audit-h">{t('auditTitle')}</h1>
+    <section aria-labelledby="audit-h" className="ops-panel">
+      <header className="ops-panel-title">
+        <div>
+          <p className="eyebrow">{t('panelAuditEyebrow')}</p>
+          <h2 id="audit-h">{t('auditTitle')}</h2>
+        </div>
+      </header>
       {error ? (
         <div role="alert" className="error">
           {error} <button type="button" className="linklike" onClick={() => void load(null)}>{t('retry')}</button>

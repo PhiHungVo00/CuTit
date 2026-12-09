@@ -4,6 +4,7 @@ import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminFeedbackDetail, FeedbackKind, FeedbackStatus, QueueItem, StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
 import { errorText } from '../session.js';
+import { OpsGlyph } from '../ops.js';
 import { DetailPanel } from './DetailPanel.js';
 
 const STATUSES: FeedbackStatus[] = ['received', 'in_progress', 'done'];
@@ -65,13 +66,32 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
       .catch(() => undefined);
   };
 
+  const doneInList = items.filter((i) => i.status === 'done').length;
+  const kpis = [
+    { kind: 'all', icon: 'book', label: t('kpiShown'), n: `${items.length}${cursor ? '+' : ''}` },
+    { kind: 'pending', icon: 'flame', label: t('kpiPending'), n: pending === null ? '–' : String(pending) },
+    { kind: 'done', icon: 'check', label: t('kpiDone'), n: String(doneInList) }
+  ] as const;
+
   return (
-    <div className="split">
-      <section aria-labelledby="queue-h" className="list">
-        <div className="row between">
-          <h1 id="queue-h">{t('queueTitle')}</h1>
-          {pending !== null ? <span className="badge" role="status">{t('pending', { n: pending })}</span> : null}
+    <>
+    <div className="ops-kpis">
+      {kpis.map((k) => (
+        <div className="ops-kpi" data-kind={k.kind} key={k.kind}>
+          <span className="ops-kpi-icon"><OpsGlyph name={k.icon} /></span>
+          <div><b>{k.n}</b><span>{k.label}</span></div>
         </div>
+      ))}
+    </div>
+    <div className="split">
+      <section aria-labelledby="queue-h" className="ops-panel list">
+        <header className="ops-panel-title">
+          <div>
+            <p className="eyebrow">{t('panelQueueEyebrow')}</p>
+            <h2 id="queue-h">{t('queueTitle')}</h2>
+          </div>
+          {pending !== null ? <span className="ops-count" role="status">{t('pending', { n: pending })}</span> : null}
+        </header>
         <div className="filters">
           <label>
             {t('filterStatus')}
@@ -126,5 +146,6 @@ export function QueuePage({ client, roles }: { client: AdminClient; roles: reado
         {selected ? <DetailPanel key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : <p className="muted">{t('selectPrompt')}</p>}
       </section>
     </div>
+    </>
   );
 }
