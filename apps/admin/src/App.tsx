@@ -100,10 +100,10 @@ export function App({ handle }: { handle: SessionHandle }) {
           </nav>
           <div className="ops-rail-note">
             <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
-            <button type="button" className="linklike" onClick={() => void logout()}>
+            <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
               {t('logout')}
             </button>
-            <button type="button" className="linklike" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+            <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
               {t('langSwitch')}
             </button>
           </div>

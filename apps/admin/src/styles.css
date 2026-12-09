@@ -226,3 +226,14 @@
 .qr-side form { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--ops-rule); max-width: 360px; }
 .ops-access-card > .qr-grid { max-width: none; }
 @media (max-width: 640px) { .qr-grid { grid-template-columns: 1fr; } }
+
+/* Nút phụ trong rail: Đăng xuất và đổi ngôn ngữ theo kiểu nút của app (viền xanh, chữ đậm, bo 12) */
+.ops-rail-note { gap: 8px; }
+.rail-btn { width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--ops-rule); border-radius: 12px; background: var(--ct-surface); color: var(--ops-mint); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; box-shadow: 0 2px 0 var(--ops-rule); transition: background var(--ct-motion-fast), transform var(--ct-motion-fast); }
+.rail-btn:hover { background: var(--ops-hero); }
+.rail-btn:active { transform: translateY(1px); box-shadow: none; }
+.rail-btn-out { color: var(--ct-danger-ink); border-color: #e3c3b6; box-shadow: 0 2px 0 #e3c3b6; background: #fff8f5; }
+.rail-btn-out:hover { background: var(--ct-danger-soft); }
+.ops-rail-note .small { margin-bottom: 2px; }
+@media (max-width: 690px) { .rail-btn { width: auto; flex: 1 1 120px; min-height: 40px; } }
+@media (prefers-reduced-motion: reduce) { .rail-btn { transition: none; } }

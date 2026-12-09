@@ -140,7 +140,7 @@ export function AccessFrame({ step, children }: { step: 0 | 1 | 2; children: Rea
           <p className="ops-nav-static" aria-hidden="true"><OpsGlyph name="lock" /><span>{t('accessTitle')}</span></p>
         </div>
         <div className="ops-rail-note">
-          <button type="button" className="linklike" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+          <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
             {t('langSwitch')}
           </button>
         </div>
