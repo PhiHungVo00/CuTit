@@ -5,7 +5,6 @@
  *  - trang /tai-apk: người dùng không phải Android thì hiện gợi ý dùng bản web
  */
 import { setLang, shouldSuggestEnglish, type Lang } from './lang';
-import './styles/landing.css';
 
 const pageLang = (document.documentElement.lang === 'en' ? 'en' : 'vi') as Lang;
 
