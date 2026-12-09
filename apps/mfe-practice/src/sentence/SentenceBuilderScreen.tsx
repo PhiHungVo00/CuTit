@@ -4,8 +4,8 @@ import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { Link } from 'react-router-dom';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
-import { CuTit, Icon } from '@vietlearning/ui';
-import { CuScreen } from '@vietlearning/ui/cu';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import { useT } from '../i18n';
 
@@ -68,7 +68,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
 
       <div className="encounter">
         <div className="person">
-          <CuTit mood="chan-dung" size={64} />
+          <img className="cast" src={CU_CAST.wave} alt="" width={64} height={70} decoding="async" />
         </div>
         <div>
           <p className="eyebrow">{t('cuSays')}</p>

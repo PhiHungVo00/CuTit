@@ -58,7 +58,6 @@ export function DialectScreen({ back }: { /** nút quay lại do host dựng (MF
         <div>
           <p className="eyebrow">{t('dialectInset')}</p>
           <p className="caption">{t('dialectIntro')}</p>
-          <p className="caption">{t('oneVoice')}</p>
         </div>
         <span className="prop mini-detail" aria-hidden="true">
           <CuIcon id="market-prop" viewBox="0 0 100 82" />
@@ -74,7 +73,7 @@ export function DialectScreen({ back }: { /** nút quay lại do host dựng (MF
         <span>{t('onlyDifferent')}</span>
       </label>
 
-      <p className="caption" aria-live="polite">
+      <p className="sr-only" aria-live="polite">
         {t('count', { n: entries.length })}
       </p>
       {entries.length === 0 && (
@@ -117,6 +116,7 @@ export function DialectScreen({ back }: { /** nút quay lại do host dựng (MF
           );
         })}
       </ul>
+      <p className="caption">{t('oneVoice')}</p>
     </CuScreen>
   );
 }

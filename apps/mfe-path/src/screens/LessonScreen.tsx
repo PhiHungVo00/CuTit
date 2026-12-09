@@ -11,7 +11,7 @@ import { syncReminders } from '../motivation/reminders';
 import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { withTeachCards } from '../session/teachCards';
 import { useSessionPacks } from '../session/useSessionPacks';
-import { CuTit } from '@vietlearning/ui';
+import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { useCountUp } from '../motivation/useCountUp';
 import { MissingLesson, Page } from './Page';
@@ -154,7 +154,7 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
       <div className="celebrate">
         <span className="burst burst-a" aria-hidden="true">✦</span>
         <span className="burst burst-b" aria-hidden="true">✧</span>
-        <CuTit mood="an-mung" size={103} />
+        <CuCast pose="happy" size={103} />
         <h1 id="ct-sum" className="ct-sum-title">
           {t('summaryTitle', { lesson: lessonTitle })}
         </h1>
