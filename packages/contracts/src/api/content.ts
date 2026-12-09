@@ -16,6 +16,8 @@ export const ContentPackParamsSchema = z.object({ hash: z.string().regex(/^[a-f0
 export const PublishExcludedSchema = z.object({
   unitId: z.string().optional(),
   lessonId: z.string().optional(),
+  /** mục không phải bài (từ, âm tiết, tranh...) bị loại vì trỏ tới mục chưa duyệt */
+  itemId: z.string().optional(),
   reason: z.literal('unapproved_ref'),
 });
 export const PublishErrorSchema = z.object({
