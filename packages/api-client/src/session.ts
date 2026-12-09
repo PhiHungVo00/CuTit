@@ -216,7 +216,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
    * (đăng xuất cả hai). Khóa theo origin để tab chờ nhau, tab sau đọc lại token mới đã lưu.
    */
   function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
-    const locks = (globalThis as { navigator?: { locks?: { request<R>(name: string, cb: () => Promise<R>): Promise<R> } } }).navigator?.locks;
+    const locks = opts.locks === undefined ? (globalThis as { navigator?: { locks?: NonNullable<SessionOptions['locks']> } }).navigator?.locks : opts.locks;
     return locks ? locks.request('becutit.auth.refresh', task) : task();
   }
 
