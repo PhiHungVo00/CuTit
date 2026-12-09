@@ -1,5 +1,5 @@
 /** Hình và icon của Bàn điều hành (nét tròn, tô nhẹ) theo prototype CuTit-Sang-Toi-Dong-Bo. Không tải thêm tệp ảnh: SVG nội tuyến. */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from './i18n.js';
 
 const STROKE = '#67565e';
@@ -164,5 +164,27 @@ export function AccessFrame({ step, children }: { step: 0 | 1 | 2; children: Rea
         </section>
       </main>
     </div>
+  );
+}
+
+/** Nút "Sao chép" cho khóa thiết lập / mã dự phòng: clipboard API, nếu bị chặn thì báo để chép tay (văn bản vẫn chọn được). */
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n();
+  const [state, setState] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState('ok');
+    } catch {
+      setState('fail');
+    }
+  };
+  return (
+    <span className="copy-wrap">
+      <button type="button" className="copy-btn" onClick={() => void copy()} aria-label={label}>
+        {t('copyBtn')}
+      </button>
+      <span role="status" className="small">{state === 'ok' ? t('copied') : state === 'fail' ? t('copyFailed') : ''}</span>
+    </span>
   );
 }

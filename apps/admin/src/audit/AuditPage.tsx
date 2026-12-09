@@ -3,6 +3,7 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AuditEntry } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
 
 /** Nhật ký quản trị (chỉ owner): mới nhất lên đầu, "Tải thêm" theo con trỏ. `meta` chỉ hiện dạng văn bản thuần. */
@@ -47,32 +48,24 @@ export function AuditPage({ client }: { client: AdminClient }) {
         </div>
       ) : null}
       {items.length > 0 ? (
-        <div className="scroll-x">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t('auditTime')}</th>
-                <th scope="col">{t('auditActor')}</th>
-                <th scope="col">{t('auditAction')}</th>
-                <th scope="col">{t('auditTarget')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((e) => (
-                <tr key={e.id}>
-                  <td>{new Date(e.at).toLocaleString()}</td>
-                  <td>{e.actorUserIdShort ?? (e.actorKind === 'cli' ? t('cli') : '—')}</td>
-                  <td><code>{e.action}</code></td>
-                  <td>
-                    {e.targetType}
-                    {e.targetId ? ` · ${e.targetId}` : ''}
-                    {Object.keys(e.meta).length ? <span className="muted small"> {JSON.stringify(e.meta)}</span> : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ol className="ops-events">
+          {items.map((e) => (
+            <li key={e.id} className="ops-event">
+              <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="stamp" /></span>
+              <div className="ops-event-body">
+                <h3><code>{e.action}</code></h3>
+                <p>
+                  <time dateTime={e.at}>{new Date(e.at).toLocaleString()}</time> · {t('auditBy')} {e.actorUserIdShort ?? (e.actorKind === 'cli' ? t('cli') : '—')}
+                </p>
+                <p className="ops-event-target">
+                  {e.targetType}
+                  {e.targetId ? ` · ${e.targetId}` : ''}
+                </p>
+                {Object.keys(e.meta).length ? <p className="ops-event-meta">{JSON.stringify(e.meta)}</p> : null}
+              </div>
+            </li>
+          ))}
+        </ol>
       ) : !loading && !error ? (
         <p className="muted">{t('auditEmpty')}</p>
       ) : null}

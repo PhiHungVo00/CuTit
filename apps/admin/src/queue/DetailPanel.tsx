@@ -40,6 +40,7 @@ export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminCli
   const ctx = detail.context;
   return (
     <article aria-labelledby="detail-h" className="card">
+      <p className="eyebrow">{t('panelQueueEyebrow')}</p>
       <h2 id="detail-h">{t('detailTitle')}</h2>
       <p className="row gap">
         <span className={`chip kind-${detail.kind}`}>{t(`kind_${detail.kind}`)}</span>

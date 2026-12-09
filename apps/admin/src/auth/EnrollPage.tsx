@@ -3,6 +3,7 @@ import qrcode from 'qrcode-generator';
 import { Button } from '@vietlearning/ui';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import { useI18n } from '../i18n.js';
+import { CopyButton } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Phase = { t: 'invite' } | { t: 'qr'; otpauthUrl: string; secret: string } | { t: 'backup'; codes: string[] };
@@ -45,6 +46,7 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
             </li>
           ))}
         </ul>
+        <p><CopyButton text={phase.codes.join('\n')} label={`${t('copyBtn')}: ${t('backupTitle')}`} /></p>
         <Button size="lg" onClick={() => (setPhase({ t: 'invite' }), onDone())}>
           {t('backupSaved')}
         </Button>
@@ -67,8 +69,9 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
         <p className="muted">{t('qrHelp')}</p>
         <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
         <p className="muted">{t('secretLabel')}</p>
-        <p>
+        <p className="secret-row">
           <code className="secret">{phase.secret}</code>
+          <CopyButton text={phase.secret} label={`${t('copyBtn')}: ${t('secretLabel')}`} />
         </p>
         <form onSubmit={submit} noValidate>
           <label>

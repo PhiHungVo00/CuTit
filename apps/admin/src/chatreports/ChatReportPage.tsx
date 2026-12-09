@@ -138,6 +138,7 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
   if (!detail) return <p role="status" className="muted">{t('loading')}</p>;
   return (
     <article className="card" aria-labelledby="chatd-h">
+      <p className="eyebrow">{t('panelChatEyebrow')}</p>
       <h2 id="chatd-h">{t('chatDetailTitle')}</h2>
       <p className="row gap">
         <span className="chip">{t(`reason_${detail.reason}`)}</span>
