@@ -196,7 +196,7 @@
 .ops-event h3 code { font-size: 15px; font-weight: 800; }
 .ops-event p { margin: 2px 0 0; font-size: 13px; color: var(--ct-ink-muted); overflow-wrap: anywhere; }
 .ops-event-target { color: var(--ct-ink-soft); font-weight: 600; }
-.ops-event-meta { display: inline-block; margin-top: 4px; padding: 2px 8px; background: var(--ct-sunken); border-radius: 8px; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+.ops-event-meta { display: inline-block; margin-top: 4px; padding: 2px 8px; background: var(--ct-sunken); border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ct-ink-soft); }
 
 /* Khóa thiết lập: chọn một chạm + nút sao chép */
 .secret-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
@@ -205,3 +205,24 @@
 .copy-btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ct-surface); color: var(--ops-mint); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .copy-btn:hover { background: var(--ops-hero); }
 .codes code { user-select: all; -webkit-user-select: all; }
+
+/* Bối cảnh + tệp đính kèm: khối có thanh tiêu đề, nổi hơn phần còn lại */
+.ops-block { margin: 0 0 1rem; padding: 0; border: 1px solid var(--ops-rule); border-radius: 14px; background: var(--ct-surface); overflow: hidden; }
+.ops-block > h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 14px; background: var(--ops-hero); border-bottom: 1px solid var(--ops-rule); color: var(--ops-mint); font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+.ops-block > h3 svg { width: 22px; height: 22px; }
+.ops-block .ctx { padding: 12px 14px; font-size: 15px; gap: 0.5rem 1.25rem; }
+.ops-block .ctx dt { color: var(--ct-ink-muted); font-weight: 700; }
+.ops-block .ctx dd { color: var(--ct-ink); font-weight: 700; }
+.ops-block .files { padding: 14px; }
+.ops-block .file img, .ops-block .file video { width: 100%; max-height: 360px; object-fit: contain; border-radius: 10px; border: 1px solid var(--ct-line); background: var(--ct-sunken); }
+.ops-block .file figcaption { margin-top: 6px; }
+
+/* Thiết lập xác thực: QR bên trái, nhập tay và mã 6 số bên phải */
+.qr-grid { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: clamp(14px, 3vw, 28px); align-items: start; max-width: none; margin-top: 8px; }
+.qr-scan { display: grid; justify-items: center; gap: 8px; padding: 14px; background: var(--ct-surface); border: 1px solid var(--ops-rule); border-radius: 14px; }
+.qr-side { display: grid; gap: 6px; min-width: 0; }
+.qr-step { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ops-mint); }
+.qr-scan .qr { margin: 0; }
+.qr-side form { margin-top: 10px; padding-top: 12px; border-top: 1px dashed var(--ops-rule); max-width: 360px; }
+.ops-access-card > .qr-grid { max-width: none; }
+@media (max-width: 640px) { .qr-grid { grid-template-columns: 1fr; } }

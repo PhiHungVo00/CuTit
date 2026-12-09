@@ -7,6 +7,7 @@ import { LoginPage } from './auth/LoginPage.js';
 import { QueuePage } from './queue/QueuePage.js';
 import { AuditPage } from './audit/AuditPage.js';
 import { ChatReportPage } from './chatreports/ChatReportPage.js';
+import { roleLabel } from './friendly.js';
 import { CardBookProp, OpsGlyph, type OpsIcon } from './ops.js';
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
@@ -73,7 +74,7 @@ export function App({ handle }: { handle: SessionHandle }) {
       </main>
     );
   else {
-    const { roles, userIdShort } = phase.info;
+    const { roles } = phase.info;
     const showAudit = can.viewAudit(roles);
     const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
@@ -98,7 +99,7 @@ export function App({ handle }: { handle: SessionHandle }) {
             ))}
           </nav>
           <div className="ops-rail-note">
-            <span className="small">{t('signedInAs', { id: userIdShort, roles: roles.join(', ') })}</span>
+            <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
             <button type="button" className="linklike" onClick={() => void logout()}>
               {t('logout')}
             </button>

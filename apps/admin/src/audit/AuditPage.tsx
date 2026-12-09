@@ -3,6 +3,7 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AuditEntry } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { actionLabel, metaSummary, targetLabel } from '../friendly.js';
 import { OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
 
@@ -53,15 +54,12 @@ export function AuditPage({ client }: { client: AdminClient }) {
             <li key={e.id} className="ops-event">
               <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="stamp" /></span>
               <div className="ops-event-body">
-                <h3><code>{e.action}</code></h3>
+                <h3>{actionLabel(t, e.action)}</h3>
                 <p>
-                  <time dateTime={e.at}>{new Date(e.at).toLocaleString()}</time> · {t('auditBy')} {e.actorUserIdShort ?? (e.actorKind === 'cli' ? t('cli') : '—')}
+                  <time dateTime={e.at}>{new Date(e.at).toLocaleString()}</time> · {t('auditBy')} {e.actorKind === 'cli' ? t('cli') : t('auditAdmin')}
                 </p>
-                <p className="ops-event-target">
-                  {e.targetType}
-                  {e.targetId ? ` · ${e.targetId}` : ''}
-                </p>
-                {Object.keys(e.meta).length ? <p className="ops-event-meta">{JSON.stringify(e.meta)}</p> : null}
+                {targetLabel(t, e.targetType) ? <p className="ops-event-target">{targetLabel(t, e.targetType)}</p> : null}
+                {metaSummary(t, e.meta) ? <p className="ops-event-meta">{metaSummary(t, e.meta)}</p> : null}
               </div>
             </li>
           ))}

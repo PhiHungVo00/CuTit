@@ -3,6 +3,8 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import { FEEDBACK_LIMITS, type AdminFeedbackDetail, type FeedbackStatus, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { localeLabel, platformLabel, screenLabel } from '../friendly.js';
+import { OpsGlyph } from '../ops.js';
 import { can, errorText } from '../session.js';
 
 const STATUSES: FeedbackStatus[] = ['received', 'in_progress', 'done'];
@@ -51,31 +53,41 @@ export function DetailPanel({ client, id, roles, onUpdated }: { client: AdminCli
       {/* văn bản thuần, giữ xuống dòng bằng CSS (white-space: pre-wrap); KHÔNG dùng dangerouslySetInnerHTML */}
       <p className="body-text">{detail.body}</p>
 
-      <h3>{t('context')}</h3>
-      <dl className="ctx">
-        <dt>{t('ctxVersion')}</dt>
-        <dd>{ctx.appVersion} ({ctx.build})</dd>
-        <dt>{t('ctxPlatform')}</dt>
-        <dd>{ctx.platform} · {ctx.osVersion} · {ctx.locale}</dd>
-        <dt>{t('ctxRoute')}</dt>
-        <dd>{ctx.route}{ctx.recentRoutes.length ? ` ← ${ctx.recentRoutes.join(' ← ')}` : ''}</dd>
-        {ctx.error ? (
-          <>
-            <dt>{t('ctxError')}</dt>
-            <dd>{ctx.error.name}: {ctx.error.firstFrame}</dd>
-          </>
-        ) : null}
-      </dl>
+      <section className="ops-block ops-block-ctx" aria-labelledby="ctx-h">
+        <h3 id="ctx-h"><OpsGlyph name="book" />{t('context')}</h3>
+        <dl className="ctx">
+          <dt>{t('ctxVersion')}</dt>
+          <dd>{ctx.appVersion}</dd>
+          {platformLabel(t, ctx.platform, ctx.osVersion) ? (
+            <>
+              <dt>{t('ctxPlatform')}</dt>
+              <dd>{platformLabel(t, ctx.platform, ctx.osVersion)}{localeLabel(t, ctx.locale) ? ` · ${localeLabel(t, ctx.locale)}` : ''}</dd>
+            </>
+          ) : null}
+          {screenLabel(t, ctx.route) ? (
+            <>
+              <dt>{t('ctxRoute')}</dt>
+              <dd>{screenLabel(t, ctx.route)}</dd>
+            </>
+          ) : null}
+          {ctx.error ? (
+            <>
+              <dt>{t('ctxError')}</dt>
+              <dd>{t('ctxFatal')}</dd>
+            </>
+          ) : null}
+        </dl>
+      </section>
 
       {detail.files.length > 0 ? (
-        <>
-          <h3>{t('attachments')}</h3>
+        <section className="ops-block ops-block-files" aria-labelledby="files-h">
+          <h3 id="files-h"><OpsGlyph name="stamp" />{t('attachments')}</h3>
           <div className="files">
             {detail.files.map((f, i) => (
               <FileView key={f.id} client={client} feedbackId={detail.id} file={f} index={i + 1} allowed={can.viewFiles(roles)} />
             ))}
           </div>
-        </>
+        </section>
       ) : null}
 
       {detail.events.length > 0 ? (

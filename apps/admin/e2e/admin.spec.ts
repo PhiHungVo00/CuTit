@@ -289,8 +289,8 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   // nhật ký (owner)
   await page.getByRole('button', { name: 'Nhật ký' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
-  await expect(page.getByText('feedback.status').first()).toBeVisible();
-  await expect(page.getByText('feedback.view_file').first()).toBeVisible();
+  await expect(page.getByText('Đổi trạng thái góp ý').first()).toBeVisible();
+  await expect(page.getByText('Xem tệp đính kèm').first()).toBeVisible();
   await shot(page, '5-nhat-ky');
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
@@ -325,7 +325,7 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
 test('support đăng nhập được nhưng Gateway từ chối xem và xử lý báo cáo chat', async ({ page }) => {
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, SUPPORT);
-  await expect(page.getByText(/vai trò support/)).toBeVisible();
+  await expect(page.getByText(/vai trò Hỗ trợ/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nhật ký' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toContainText('Bạn không có quyền làm việc này.');
 
@@ -350,7 +350,7 @@ test('support đăng nhập được nhưng Gateway từ chối xem và xử lý
 test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý', async ({ page }) => {
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, MODERATOR);
-  await expect(page.getByText(/vai trò owner/)).toBeVisible();
+  await expect(page.getByText(/vai trò Chủ app/)).toBeVisible();
   await page.getByRole('button', { name: 'Báo cáo chat' }).click();
   await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
   await expect(page.getByText('1 báo cáo chưa xử lý')).toBeVisible();
@@ -404,6 +404,6 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await closeCase(page);
   await page.getByRole('button', { name: 'Nhật ký' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
-  await expect(page.getByText('chat.report_resolve', { exact: true })).toBeVisible();
-  await expect(page.getByText('chat.report_view', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Xử lý báo cáo chat', { exact: true })).toBeVisible();
+  await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
 });

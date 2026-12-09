@@ -67,22 +67,31 @@ export function EnrollPage({ client, ticket, onDone, onRestart }: { client: Admi
       <section className="ops-access-card" aria-labelledby="qr-h">
         <h2 id="qr-h">{t('qrTitle')}</h2>
         <p className="muted">{t('qrHelp')}</p>
-        <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
-        <p className="muted">{t('secretLabel')}</p>
-        <p className="secret-row">
-          <code className="secret">{phase.secret}</code>
-          <CopyButton text={phase.secret} label={`${t('copyBtn')}: ${t('secretLabel')}`} />
-        </p>
-        <form onSubmit={submit} noValidate>
-          <label>
-            {t('totpCode')}
-            <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required />
-          </label>
-          {error ? <p role="alert" className="error">{error}</p> : null}
-          <Button type="submit" size="lg" busy={busy} disabled={!/^\d{6}$/.test(value.trim())}>
-            {t('confirmBtn')}
-          </Button>
-        </form>
+        <div className="qr-grid">
+          <div className="qr-scan">
+            <p className="qr-step">{t('qrStepScan')}</p>
+            <Qr text={phase.otpauthUrl} label={t('qrAlt')} />
+          </div>
+          <div className="qr-side">
+            <p className="qr-step">{t('qrStepManual')}</p>
+            <p className="muted small">{t('secretLabel')}</p>
+            <p className="secret-row">
+              <code className="secret">{phase.secret}</code>
+              <CopyButton text={phase.secret} label={`${t('copyBtn')}: ${t('secretLabel')}`} />
+            </p>
+            <form onSubmit={submit} noValidate>
+              <p className="qr-step">{t('qrStepCode')}</p>
+              <label>
+                {t('totpCode')}
+                <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus required />
+              </label>
+              {error ? <p role="alert" className="error">{error}</p> : null}
+              <Button type="submit" size="lg" busy={busy} disabled={!/^\d{6}$/.test(value.trim())}>
+                {t('confirmBtn')}
+              </Button>
+            </form>
+          </div>
+        </div>
       </section>
     );
   }

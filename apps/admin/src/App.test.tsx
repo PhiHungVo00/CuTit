@@ -228,7 +228,7 @@ describe('hàng chờ và chi tiết', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký' }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị' });
-    expect(await screen.findByText('auth.login')).toBeTruthy();
+    expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
   });
 
   it('server trả dữ liệu sai schema: không hiển thị, báo lỗi', async () => {
