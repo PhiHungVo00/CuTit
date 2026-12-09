@@ -1073,6 +1073,8 @@ export const pushTokens = pgTable(
     platform: text('platform').$type<'android'>().notNull(),
     appBuild: integer('app_build').notNull().default(0),
     locale: text('locale').$type<'vi' | 'en'>().notNull().default('vi'),
+    /** app tự vẽ thông báo cuộc gọi (nút Trả lời/Từ chối); false = APK cũ, cần tin có khối notification */
+    callActions: boolean('call_actions').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')

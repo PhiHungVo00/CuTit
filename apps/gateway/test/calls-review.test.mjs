@@ -71,7 +71,7 @@ test('Push cuộc gọi không thử lại cho cuộc gọi đã kết thúc', a
     const b = await person(t2, 'pc-b');
     const cid = await dm(t2, a, b);
     const db = await t2.dbp.get();
-    await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+    await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
     const { callId } = (await startCall(t2, a, cid)).json();
     await new Promise((r) => setTimeout(r, 60));
     assert.equal(sends, 1);

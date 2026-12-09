@@ -64,7 +64,7 @@ describe('createPushSync', () => {
     expect(await s.sync.enable()).toBe('granted');
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
-    expect(s.rest.registerPushToken).toHaveBeenCalledWith({ token: TOKEN, platform: 'android', appBuild: 1004002, locale: 'vi' });
+    expect(s.rest.registerPushToken).toHaveBeenCalledWith({ token: TOKEN, platform: 'android', appBuild: 1004002, locale: 'vi', callActions: true });
     s.fireToken(TOKEN);
     s.fireToken('U'.repeat(30));
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
