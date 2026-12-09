@@ -69,3 +69,4 @@ fcm-service-account*.json
 *.jks
 *.keystore
 android-signing.properties
+out/
