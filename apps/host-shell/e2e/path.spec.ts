@@ -72,7 +72,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
-    await page.getByRole('link', { name: /Ôn tập hôm nay/ }).click();
+    await page.getByRole('link', { name: /Làm bài ôn/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ôn tập' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /Lỗi gần đây \([1-9]\d*\)/ })).toBeVisible();
     await assertMobileLayout(page);
@@ -132,7 +132,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await assertMobileLayout(page);
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();
-    await expect(page.locator('.list-card a')).toHaveCount(5);
+    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
   });
 });
 
@@ -155,7 +155,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
     await page.getByRole('link', { name: 'Back to path' }).click();
     await expect(page.getByTestId('xp')).not.toHaveText('0');
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Practice' }).click();
-    await page.getByRole('link', { name: /Review today/ }).click();
+    await page.getByRole('link', { name: /Start review/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
     await assertMobileLayout(page);
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Practice' }).click();
