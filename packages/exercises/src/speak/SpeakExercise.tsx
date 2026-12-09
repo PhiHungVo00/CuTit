@@ -112,8 +112,8 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
           <p lang="vi" className="m-0 text-2xl font-black leading-snug text-ink">
             {item.text}
           </p>
