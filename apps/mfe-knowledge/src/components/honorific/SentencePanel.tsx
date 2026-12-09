@@ -50,7 +50,9 @@ export const SentencePanel = memo(function SentencePanel({ result, contextLabel,
           <p id="ct-sentence-title" className="eyebrow">
             {t('sample')} · {result.speaker} → {result.listener}
           </p>
-          <strong lang="vi">“{result.sampleSentence}”</strong>
+          <blockquote lang="vi" style={{ margin: 0 }}>
+            <strong>“{result.sampleSentence}”</strong>
+          </blockquote>
           <p className="caption">
             {t('fits')} <b>{contextLabel}</b>
             {fromTable && <> · {t('fromTable')}</>}

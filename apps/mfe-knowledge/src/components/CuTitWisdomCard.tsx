@@ -13,7 +13,7 @@ export const CuTitWisdomCard = memo(function CuTitWisdomCard({ wisdom, explanati
   const t = useT();
   return (
     <section aria-labelledby="ct-wisdom-title" className="card ex [contain-intrinsic-size:auto_520px] [content-visibility:auto]">
-      <div className="reaction">
+      <div className="ex-head" style={{ justifyContent: 'flex-start', flexWrap: 'nowrap', gap: 10 }}>
         <CuTit mood="chan-dung" size={56} />
         <div>
           <h2 id="ct-wisdom-title">{t('wisdomTitle')}</h2>
