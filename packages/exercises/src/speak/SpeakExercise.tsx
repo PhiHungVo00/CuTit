@@ -111,16 +111,16 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className="ex-stack">
+      <div className="ex-head">
         <div className="min-w-0">
-          <p lang="vi" className="m-0 text-2xl font-black leading-snug text-ink">
+          <p lang="vi" className="ex-word">
             {item.text}
           </p>
-          <p className="m-0 text-sm text-ink-soft">{item.translation}</p>
+          <p className="caption">{item.translation}</p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <button type="button" onClick={() => say(item.text)} className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-sm font-bold text-ink">
+        <div className="ex-actions">
+          <button type="button" onClick={() => say(item.text)} className="quiet">
             <Icon name="loa" size={20} />
             {t('playSample')}
           </button>
@@ -129,13 +129,13 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
       </div>
 
       {askConsent && (
-        <div role="dialog" aria-labelledby="ct-speak-consent" className="flex flex-col gap-2 rounded-xl border border-line bg-sunken p-3">
-          <strong id="ct-speak-consent" className="text-ink">
+        <div role="dialog" aria-labelledby="ct-speak-consent" className="feedback">
+          <strong id="ct-speak-consent">
             {t('consentTitle')}
           </strong>
-          <p className="m-0 text-sm text-ink-soft">{t('consentBody')}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setAskConsent(false)} className="min-h-12 rounded-xl border border-line bg-surface text-sm font-bold text-ink">
+          <span>{t('consentBody')}</span>
+          <div className="thumb-bar two">
+            <button type="button" onClick={() => setAskConsent(false)} className="quiet">
               {t('consentNo')}
             </button>
             <button
@@ -145,7 +145,7 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
                 setAskConsent(false);
                 void start();
               }}
-              className="min-h-12 rounded-xl bg-accent px-2 text-sm font-extrabold text-accent-ink"
+              className="cta urgent"
             >
               {t('consentAgree')}
             </button>
@@ -154,21 +154,21 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
       )}
 
       {!result && !askConsent && (
-        <div className="flex flex-col items-center gap-2">
+        <div className="mic-box">
           <button
             type="button"
             onClick={onMic}
             disabled={status === 'sending' || status === 'starting'}
             aria-pressed={recording}
             aria-label={recording ? t('speakStop') : t('speakRecord')}
-            className={['relative grid size-16 place-items-center rounded-full text-2xl shadow-card disabled:opacity-60', recording ? 'bg-danger text-white' : 'bg-accent text-accent-ink'].join(' ')}
+            className="mic"
           >
             {status === 'recording' && (
-              <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-full border-4 border-danger" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.35 + level * 0.5 }} />
+              <span aria-hidden="true" className="mic-ring" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.35 + level * 0.5 }} />
             )}
             <span aria-hidden="true">{recording ? '⏹️' : '🎙️'}</span>
           </button>
-          <p className="m-0 min-h-6 text-center text-sm text-ink-soft" aria-live="polite">
+          <p className="caption mic-state" aria-live="polite">
             {status === 'idle' && t('speak.idle')}
             {status === 'starting' && t('status.starting')}
             {status === 'recording' && t('speak.recording', { s: MAX_SENTENCE_MS / 1000 })}
@@ -177,31 +177,33 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
         </div>
       )}
 
-      <div ref={feedbackRef} className="flex flex-col gap-2 scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
+      <div ref={feedbackRef} className="ex-stack scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
         {error && (
-          <p role="alert" className="m-0 rounded-xl bg-danger-soft p-3 text-sm text-danger-ink">
+          <p role="alert" className="feedback wrong">
             {error === 'network' || error === 'quota' || error === 'failed' ? t(`speak.err.${error}`) : t(`err.${error}`)}
           </p>
         )}
         {result && grade && (
-          <div role="status" className="ct-feedback flex flex-col gap-2 rounded-xl border border-line bg-sunken p-3">
+          <div role="status" className={`ct-feedback feedback${result.mock || grade.correct ? '' : ' wrong'}`}>
             {!result.mock && (
-              <div className="flex items-center justify-between gap-2">
-                <FeedbackMascot correct={grade.correct} size={48} />
-                <strong className={grade.correct ? 'text-heading' : 'text-danger'}>{t(grade.correct ? (grade.score >= 90 ? 'verdict.good' : 'verdict.ok') : 'verdict.bad')}</strong>
-                <span className="text-2xl font-black text-ink">{t('speakScore', { score: grade.score })}</span>
+              <div className={`reaction ${grade.correct ? 'praise' : 'coach'}`}>
+                <FeedbackMascot correct={grade.correct} />
+                <div>
+                  <strong>{t(grade.correct ? (grade.score >= 90 ? 'verdict.good' : 'verdict.ok') : 'verdict.bad')}</strong>
+                  <span>{t('speakScore', { score: grade.score })}</span>
+                </div>
               </div>
             )}
             <SpeakResult result={result} />
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={reset} className="min-h-12 rounded-xl border border-line bg-surface text-sm font-bold text-ink">
+            <div className="thumb-bar two">
+              <button type="button" onClick={reset} className="quiet">
                 {t('speakRetry')}
               </button>
               <button
                 type="button"
                 // mock (chưa chấm được chữ) => coi như bỏ qua: không ghi lượt sai, không tạo thẻ ôn
                 onClick={() => (grade.skipped && onSkip ? onSkip() : onDone({ key: item.key, correct: grade.correct, skipped: grade.skipped, quality: grade.quality, answer: item.text, ...(grade.skipped ? {} : { score: grade.score }) }))}
-                className="min-h-12 rounded-xl bg-accent font-extrabold text-accent-ink"
+                className="cta urgent"
               >
                 {t('next')}
               </button>
@@ -209,7 +211,7 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
           </div>
         )}
         {!result && onSkip && (
-          <button type="button" onClick={onSkip} disabled={recording || status === 'sending'} className="min-h-12 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink-soft disabled:opacity-50">
+          <button type="button" onClick={onSkip} disabled={recording || status === 'sending'} className="quiet cant">
             {t('cantSpeak')}
           </button>
         )}
