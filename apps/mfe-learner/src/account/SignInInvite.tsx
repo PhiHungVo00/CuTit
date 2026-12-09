@@ -49,6 +49,22 @@ export function SignInInvite({ deps = defaultDeps, always }: { deps?: AuthDeps; 
     setDismissed(true);
   };
 
+  if (always) {
+    // Hồ sơ (giao diện mới): thẻ + nút theo hệ cu-base/cu-profile
+    return (
+      <section className="card invite" aria-labelledby="ct-invite-h">
+        <h2 id="ct-invite-h">{t('inviteTitle')}</h2>
+        <p>{t('inviteBody')}</p>
+        <button type="button" className="cta" onClick={() => navigate('/dang-nhap')}>
+          {t('inviteGo')}
+        </button>
+        <button type="button" className="quiet" onClick={later}>
+          {t('inviteLater')}
+        </button>
+      </section>
+    );
+  }
+
   return (
     <section className={card} aria-labelledby="ct-invite-h">
       <h2 id="ct-invite-h" className="m-0 text-lg font-extrabold text-heading">

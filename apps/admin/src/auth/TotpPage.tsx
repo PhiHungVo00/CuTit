@@ -31,8 +31,8 @@ export function TotpPage({ client, ticket, onDone, onRestart }: { client: AdminC
   }
 
   return (
-    <main className="card narrow" aria-labelledby="totp-h">
-      <h1 id="totp-h">{t('totpTitle')}</h1>
+    <section className="ops-access-card" aria-labelledby="totp-h">
+      <h2 id="totp-h">{t('totpTitle')}</h2>
       <p className="muted">{t('totpHelp')}</p>
       <form onSubmit={submit} noValidate>
         <label>
@@ -57,6 +57,6 @@ export function TotpPage({ client, ticket, onDone, onRestart }: { client: AdminC
           {backup ? t('useTotp') : t('useBackup')}
         </button>
       </form>
-    </main>
+    </section>
   );
 }
