@@ -4,7 +4,11 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     // Hồ sơ
-    profileTitle: 'Hồ sơ',
+    profileTitle: 'Hồ sơ của bạn',
+    profileEyebrow: 'HỘ CHIẾU · XÓM CU TÍT',
+    passportEyebrow: 'HỘ CHIẾU · HỒ SƠ',
+    passportName: 'Bạn học tiếng Việt',
+    passportInitials: 'CT',
     statsLabel: 'Số liệu của bạn',
     statStreak: 'Chuỗi ngày',
     statMinutes: 'Phút học',
@@ -74,7 +78,11 @@ export const { useT, t } = defineMessages(
     friendsEmpty: 'Mời một người bạn để cùng đặt mục tiêu phút học mỗi tuần nhé!'
   },
   {
-    profileTitle: 'Profile',
+    profileTitle: 'Your profile',
+    profileEyebrow: 'PASSPORT · CU TÍT VILLAGE',
+    passportEyebrow: 'PASSPORT · PROFILE',
+    passportName: 'Vietnamese learner',
+    passportInitials: 'CT',
     statsLabel: 'Your numbers',
     statStreak: 'Day streak',
     statMinutes: 'Minutes studied',
