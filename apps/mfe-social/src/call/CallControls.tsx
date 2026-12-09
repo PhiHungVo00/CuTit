@@ -25,7 +25,7 @@ export function CallControls({
 }) {
   const t = useCT();
   return (
-    <div role="group" aria-label={t('call.controls')} className="flex items-center justify-center gap-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-3">
+    <div role="group" aria-label={t('call.controls')} className="stage-bar">
       <button type="button" aria-pressed={muted} aria-label={muted ? t('call.unmute') : t('call.mute')} className={round + (muted ? ' bg-accent text-accent-ink' : ' bg-surface')} onClick={onMute}>
         <span aria-hidden="true">{muted ? '🔇' : '🎤'}</span>
       </button>
