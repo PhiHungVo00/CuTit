@@ -106,6 +106,11 @@ export const { useT, t } = defineMessages(
 
     // Ôn tập
     reviewTitle: 'Ôn tập',
+    reviewEyebrow: 'HỘP THẺ ÔN',
+    practiceBack: '← Luyện tập',
+    kickDue: 'ÔN LẠI',
+    kickMistakes: 'LỖI GẦN ĐÂY',
+    kickTone: 'THANH ĐIỆU',
     reviewEmptyTitle: 'Chưa có gì để ôn',
     reviewEmptyBody: 'Làm bài đầu tiên rồi quay lại: câu sai sẽ vào đây để bạn ôn đúng lúc sắp quên.',
     reviewAllDoneTitle: 'Hôm nay ôn xong rồi!',
@@ -241,6 +246,11 @@ export const { useT, t } = defineMessages(
     nextLesson: 'Continue: {lesson}',
 
     reviewTitle: 'Review',
+    reviewEyebrow: 'REVIEW BOX',
+    practiceBack: '← Practice',
+    kickDue: 'REVIEW',
+    kickMistakes: 'RECENT MISTAKES',
+    kickTone: 'TONES',
     reviewEmptyTitle: 'Nothing to review yet',
     reviewEmptyBody: 'Do your first lesson and come back: questions you miss land here so you review them just before you forget.',
     reviewAllDoneTitle: 'All reviewed for today!',

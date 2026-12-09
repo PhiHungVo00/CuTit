@@ -31,7 +31,7 @@ describe('M8 điều hướng luyện tập', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('link', { name: /Luyện tập/ }).getAttribute('href')).toBe('/luyen-tap');
+    expect(screen.getByRole('link', { name: /Luyện tập/ }).getAttribute('href')).toBe('/luyen-tap-chung');
   });
 
   it('localizes the practice link in English', () => {
@@ -42,6 +42,6 @@ describe('M8 điều hướng luyện tập', () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('link', { name: /Practice/ }).getAttribute('href')).toBe('/luyen-tap');
+    expect(screen.getByRole('link', { name: /Practice/ }).getAttribute('href')).toBe('/luyen-tap-chung');
   });
 });

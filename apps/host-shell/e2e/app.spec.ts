@@ -28,7 +28,7 @@ test.describe('Khung app', () => {
     // Dự án 1: màn Khám phá được thay bằng tab Luyện tập (5 cách luyện); tra cứu nằm cuối tab Học
     await expect(page.getByRole('link', { name: /Ma trận xưng hô/ })).toBeVisible();
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
-    await expect(page.locator('.list-card a')).toHaveCount(5);
+    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
     await assertMobileLayout(page);
   });
 
@@ -143,7 +143,7 @@ test.describe('M8 Ghép câu', () => {
     const pool = page.getByRole('group', { name: 'Các từ để ghép' });
     for (const w of ['Tôi', 'ăn', 'phở']) await pool.getByRole('button', { name: w, exact: true }).click();
     await page.getByRole('button', { name: 'Kiểm tra' }).click();
-    await expect(page.getByRole('status')).toContainText('Chính xác');
+    await expect(page.getByRole('status')).toContainText('Đúng rồi');
     await page.getByRole('button', { name: 'Câu tiếp →' }).click();
 
     // Câu 2: "Chị ấy đang học tiếng Việt" — cố tình đặt "đang" sau động từ
@@ -525,7 +525,7 @@ test.describe('M2 Luyện thanh điệu', () => {
       };
     });
     await page.goto('/phat-am');
-    await expect(page.getByRole('heading', { name: 'Luyện 6 thanh điệu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Phát âm' })).toBeVisible();
     await assertMobileLayout(page);
     await page.getByRole('button', { name: 'Bắt đầu ghi âm' }).click();
     const result = page.getByRole('status').filter({ hasText: '/100' });
@@ -546,7 +546,7 @@ test.describe('Offline (PWA)', () => {
     await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
     await context.setOffline(true);
     await page.goto('/phat-am');
-    await expect(page.getByRole('heading', { name: 'Luyện 6 thanh điệu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Phát âm' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'ngoại tuyến' })).toBeVisible();
     await page.goto('/xung-ho');
     await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
@@ -604,9 +604,9 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     const screens: [string, string][] = [
       ['/xung-ho', 'Pronoun matrix'],
       ['/van-hoa', 'Culture guide'],
-      ['/phat-am', 'Practise the 6 tones'],
+      ['/phat-am', 'Pronunciation'],
       ['/phuong-ngu', 'Regional dialects'],
-      ['/luyen-tap', 'Practice'],
+      ['/luyen-tap', 'Sentence drills'],
       ['/ghep-cau', 'Sentence builder'],
       ['/nhap-vai', 'Role-play'],
       ['/camera', 'Camera vocabulary'],

@@ -35,7 +35,12 @@
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",
       "default": "./dist/cu/CuIcon.js"
-    }
+    },
+    "./cu-practice": {
+      "types": "./dist/cu/PracticeFrame.d.ts",
+      "default": "./dist/cu/PracticeFrame.js"
+    },
+    "./cu-practice.css": "./src/cu/cu-practice.css"
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",
