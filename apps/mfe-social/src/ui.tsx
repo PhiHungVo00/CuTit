@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CuScreen } from '@vietlearning/ui/cu';
+import { CU_CAST, CuIcon, CuScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
 import { useT } from './i18n';
 
@@ -35,5 +35,26 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error'; c
     <p role={tone === 'error' ? 'alert' : 'status'} className={`msg ${tone === 'error' ? 'error' : ''}`}>
       {children}
     </p>
+  );
+}
+
+/** Thẻ đầu màn có Mai chibi (như prototype): chữ ngắn, nhân vật + đạo cụ bên phải. */
+export function MaiHero({ eyebrow, title, prop, children }: { eyebrow: string; title: string; prop: string; children?: ReactNode }) {
+  return (
+    <section className="card route-mock">
+      <header className="mock-hero">
+        <div>
+          <p className="eyebrow">{eyebrow}</p>
+          <h2>{title}</h2>
+        </div>
+        <div className="mock-art" aria-hidden="true">
+          <img className="cast" src={CU_CAST.mai} alt="" width={96} height={96} />
+          <span className="prop">
+            <CuIcon id={prop} viewBox="0 0 100 82" />
+          </span>
+        </div>
+      </header>
+      {children}
+    </section>
   );
 }

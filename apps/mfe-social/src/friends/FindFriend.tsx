@@ -7,7 +7,7 @@ import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { MaiHero, ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 
 function Requests({ client, onBack }: { client: SocialClient; onBack: () => void }) {
   const t = useT();
@@ -116,6 +116,7 @@ function Find({ client }: { client: SocialClient }) {
 
   return (
     <ScreenFrame title={t('find.title')} back="/tin-nhan">
+      <MaiHero eyebrow={t('hero.find')} title={t('find.title')} prop="letter-note-prop" />
       <form
         className={card}
         onSubmit={(e) => {
