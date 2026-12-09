@@ -57,7 +57,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await restore(p2, code);
     await p2.goto('/');
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
-    await expect(p2.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(p2.getByTestId('streak')).toHaveText("1");
     await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();

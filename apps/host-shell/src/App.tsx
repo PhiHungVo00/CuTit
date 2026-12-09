@@ -80,6 +80,7 @@ export function App() {
   // Mỗi lần đổi màn hình: cuộn về đầu (hành vi giống app native)
   useEffect(() => {
     window.scrollTo(0, 0);
+    document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
   const focus = isFocusRoute(pathname);
@@ -90,7 +91,7 @@ export function App() {
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
 
   return (
-    <div className="shell">
+    <div className={focus ? 'shell' : 'shell has-tabs'}>
       {!online && (
         <div className="offline-banner" role="status">
           {t('offline')}
