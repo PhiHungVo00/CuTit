@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SENTENCE_ITEMS, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
-import { Link } from 'react-router-dom';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
 import { Icon } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { PracticeFrame } from '@vietlearning/ui/cu-practice';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-practice.css';
@@ -63,13 +63,19 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
 
   return (
     <section className="card q-card" role="region" aria-labelledby="ct-sb-prompt">
-      <p className="eyebrow">
-        {t('levelTag', { topic: en ? (TOPIC_EN[item.topic] ?? item.topic) : item.topic, level: item.level })}
-        {!item.reviewed && ` · ${t('unreviewed')}`}
-      </p>
+      <p className="eyebrow">{t('assemblyEyebrow')}</p>
       <h2 id="ct-sb-prompt" className="question">
         {item.translation}
       </h2>
+      <div className="encounter">
+        <div className="person">
+          <img className="cast elder" src={CU_CAST.elder} alt="" width="60" height="70" decoding="async" />
+        </div>
+        <div>
+          <p className="eyebrow">{t('elderName')}</p>
+          <p>{t('elderLine')}</p>
+        </div>
+      </div>
 
       {/* Hàng câu đang ghép: chạm một từ để gỡ ra */}
       <h3 className="tray-label">
@@ -78,21 +84,11 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
       </h3>
       <div aria-label={t('yourSentence')} role="group" className="phrase">
         {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
-        {b.placed.map((tokIdx, pos) => {
-          const wrong = b.result && !b.result.valid && b.result.misplaced.includes(pos);
-          return (
-            <button
-              key={tokIdx}
-              type="button"
-              onClick={() => b.remove(pos)}
-              aria-label={t('remove', { word: item.tokens[tokIdx].text })}
-              className="quiet word"
-              data-result={b.result?.valid ? 'right' : wrong ? 'wrong' : undefined}
-            >
-              {item.tokens[tokIdx].text}
-            </button>
-          );
-        })}
+        {b.placed.map((tokIdx, pos) => (
+          <button key={tokIdx} type="button" onClick={() => b.remove(pos)} aria-label={t('remove', { word: item.tokens[tokIdx].text })} className="quiet word">
+            {item.tokens[tokIdx].text}
+          </button>
+        ))}
       </div>
 
       {/* Kho từ còn lại */}
@@ -108,30 +104,20 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
       <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
         {b.result?.valid && (
           <div role="status" className="feedback">
-            <div className="reaction praise">
-              <FeedbackMascot correct />
-              <div>
-                <strong>{t('right')}</strong>
-                <span>{sentence}</span>
-              </div>
+            {t('correct', { sentence })}
+            <span className="replies" style={{ marginTop: 6 }}>
               <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
                 <Icon name="loa" size={20} />
               </button>
               <SlowListen text={sentence} base={0.9} className="quiet" />
-            </div>
+            </span>
           </div>
         )}
         {wrongText && b.result && (
           <div role="alert" className="feedback wrong">
-            <div className="reaction coach">
-              <FeedbackMascot correct={false} />
-              <div>
-                <strong>{t('notYet')}</strong>
-                <span>{b.result.errors.join(' ')}</span>
-              </div>
-            </div>
-            {b.result.hint && <p className="caption">{b.result.hint}</p>}
-            <button type="button" className="quiet" onClick={onNext}>
+            {t('notYet')}
+            {b.result.errors.join(' ')} {b.result.hint}
+            <button type="button" className="text-btn" onClick={onNext} style={{ display: 'block', marginTop: 4 }}>
               {t('skip')}
             </button>
           </div>
@@ -163,22 +149,9 @@ export function SentenceBuilderScreen() {
   const queue = useMemo(() => buildQueue(level), [level]);
   const [index, setIndex] = useState(0);
   const item = queue[index % queue.length];
-  const pos = (index % queue.length) + 1;
 
   return (
     <PracticeFrame eyebrow={t('practiceEyebrow')} title={t('sentenceTitle')}>
-      <Link to="/luyen-tap-chung" className="quiet detail-back">
-        {t('practiceLink')}
-      </Link>
-      <p className="caption">{t('sentenceIntro')}</p>
-      <div className="q-top">
-        <div className="meter" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
-          <i className="gain" style={{ width: `${(pos / queue.length) * 100}%` }} />
-        </div>
-        <span>
-          {pos} / {queue.length}
-        </span>
-      </div>
       {/* key: đổi câu thì dựng lại bài, xóa trạng thái câu trước */}
       <Exercise key={`${item.id}-${index}`} item={item} seed={index + 7} onNext={() => setIndex((i) => i + 1)} />
     </PracticeFrame>
