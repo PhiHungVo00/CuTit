@@ -3,6 +3,7 @@ import { useUiLanguage } from '@vietlearning/state';
 import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversationList } from '../state/useSocial';
+import { Avatar } from '../avatar';
 import { Gate, StatusScreen } from '../privacy/Gate';
 import { MaiHero, ScreenFrame, ctaLink, linkBtn, Notice } from '../ui';
 import { ConnectionBar } from './ConnectionBar';
@@ -18,9 +19,7 @@ function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
   return (
     <li className="row">
       <Link to={`/tin-nhan/${c.id}`} className="row-link profile-meta">
-        <span aria-hidden="true" className="avatar">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
+        <Avatar userId={c.peer?.id} name={name} cls="avatar" />
         <span className="who">
           <span className="who-line">
             <b className={c.unread > 0 ? 'unread' : undefined}>{name}</b>

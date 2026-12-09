@@ -10,6 +10,7 @@ const RING_MS = 45_000;
 
 interface Invite {
   callId: string;
+  from: string;
   kind: 'voice' | 'video';
   name: string;
 }
@@ -43,7 +44,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
           return;
         }
         clear();
-        setInvite({ callId: f.callId, kind: f.kind, name: f.from.displayName });
+        setInvite({ callId: f.callId, from: f.from.id, kind: f.kind, name: f.from.displayName });
         timer.current = setTimeout(() => setInvite(null), RING_MS);
       } else if (f.t === 'call.end') {
         setInvite((cur) => (cur && cur.callId === f.callId ? null : cur));
@@ -66,7 +67,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     const v = invite.kind === 'video' ? 1 : 0;
     if (!accept) decline(id);
     done();
-    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}&name=${encodeURIComponent(invite.name)}`);
+    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}&name=${encodeURIComponent(invite.name)}&uid=${invite.from}`);
   };
   return (
     <CallStage
@@ -75,6 +76,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       title={invite.name}
       status={t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}
       avatar={invite.name}
+      avatarId={invite.from}
       bar={
         <>
           <Ctl big caption={t('call.decline')}>

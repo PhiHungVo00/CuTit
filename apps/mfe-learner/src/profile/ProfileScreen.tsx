@@ -9,6 +9,7 @@ import { useT } from '../settings/i18n';
 import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
 import { useChatUnread } from './useChatUnread';
+import { AvatarEditor } from './AvatarEditor';
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
 const MASTERED_REPS = 3;
@@ -67,6 +68,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
         <Stat label={t('statBadges')} value={String(badgeCount)} />
       </ul>
       <SignInInvite always />
+      <AvatarEditor />
       <Rows>
         {row('hoc', t('rowProgress'), t('rowProgressHint'), '/tien-do')}
         {row('ban-be', t('rowFriends'), t('rowFriendsHint'), '/ban-be')}

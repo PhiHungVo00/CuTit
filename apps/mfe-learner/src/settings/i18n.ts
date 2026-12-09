@@ -5,6 +5,12 @@ export const { useT, t } = defineMessages(
   {
     // Hồ sơ
     profileTitle: 'Hồ sơ',
+    avatarTitle: 'Ảnh đại diện',
+    avatarHint: 'Chỉ bạn bè của bạn thấy ảnh này.',
+    avatarPick: 'Chọn ảnh',
+    avatarRemove: 'Xóa ảnh',
+    avatarFail: 'Chưa đổi được ảnh. Thử một ảnh khác nhé.',
+    avatarBusy: 'Đang lưu…',
     statsLabel: 'Số liệu của bạn',
     statStreak: 'Chuỗi ngày',
     statMinutes: 'Phút học',
@@ -80,6 +86,12 @@ export const { useT, t } = defineMessages(
   },
   {
     profileTitle: 'Profile',
+    avatarTitle: 'Profile picture',
+    avatarHint: 'Only your friends can see this picture.',
+    avatarPick: 'Choose photo',
+    avatarRemove: 'Remove photo',
+    avatarFail: 'Could not change the photo. Try another one.',
+    avatarBusy: 'Saving…',
     statsLabel: 'Your numbers',
     statStreak: 'Day streak',
     statMinutes: 'Minutes studied',

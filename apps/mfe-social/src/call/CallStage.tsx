@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Avatar } from '../avatar';
 import '@vietlearning/ui/cu-call.css';
 
 /**
@@ -9,20 +10,16 @@ export const CU_TIT_MOI = '/img/cu-tit-moi.webp';
 
 /**
  * Khung cuộc gọi toàn màn hình theo mẫu thiết kế (tên lớn + chip loại gọi ở trên, avatar chibi tròn nét đứt, thẻ, nút), nội dung
- * xếp từ trên xuống như mẫu. Avatar = chữ cái đầu của tên người gọi (app/Gateway chưa có trường ảnh đại diện); `avatar` = tên người, bỏ trống ⇒ không vẽ.
+ * xếp từ trên xuống như mẫu. Avatar = ảnh đại diện thật của người gọi (`avatarId`) hoặc chữ cái đầu của tên (`avatar`) khi chưa có ảnh; bỏ `avatar` ⇒ không vẽ.
  */
-export function CallStage({ title, status, pill, avatar, role, label, children, bar }: { title: string; status?: string; pill?: boolean; avatar?: string; role?: 'alertdialog'; label?: string; children?: ReactNode; bar?: ReactNode }) {
+export function CallStage({ title, status, pill, avatar, avatarId, role, label, children, bar }: { title: string; status?: string; pill?: boolean; avatar?: string; avatarId?: string; role?: 'alertdialog'; label?: string; children?: ReactNode; bar?: ReactNode }) {
   return (
     <div className="cu call-stage" data-zone="friends" role={role} aria-label={label}>
       <header>
         <h1>{title}</h1>
         {status && <p className={pill ? 'chip' : undefined}>{status}</p>}
       </header>
-      {avatar !== undefined && (
-        <span className="av" aria-hidden="true">
-          {avatar.trim().slice(0, 1).toUpperCase() || '?'}
-        </span>
-      )}
+      {avatar !== undefined && <Avatar userId={avatarId} name={avatar} cls="av" />}
       {children}
       {bar && <div className="stage-bar">{bar}</div>}
     </div>

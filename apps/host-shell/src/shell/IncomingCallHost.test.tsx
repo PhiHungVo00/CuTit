@@ -62,7 +62,7 @@ describe('cuộc gọi đến khi đang mở app', () => {
     s.push(invite('video'));
     expect(dialog()?.textContent).toMatch(/video/i);
     fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
-    expect(s.path()).toBe(`/goi/${CALL}?video=1`);
+    expect(s.path()).toBe(`/goi/${CALL}?video=1&name=Lan&uid=${CALL}`);
     expect(dialog()).toBeNull();
   });
 
