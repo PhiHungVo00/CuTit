@@ -160,7 +160,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
 
         {result && v && best && (
           <div role="status" className={v === 'bad' ? 'feedback wrong result' : 'result'} style={{ alignItems: 'start' }}>
-            <img className="cast" src={v === 'good' ? CU_CAST.happy : CU_CAST.coach} alt={t('cutitAlt')} width={60} height={60} style={{ flex: '0 0 60px' }} />
+            <img className="cast" src={v === 'good' ? CU_CAST.happy : CU_CAST.coach} alt={v === 'good' ? t('cutitGood') : t('cutitCoach')} width={60} height={60} style={{ flex: '0 0 60px' }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="score-line">
                 <strong>{t(`verdict.${v}`)}</strong>
