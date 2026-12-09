@@ -78,8 +78,8 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
             </div>
           </div>
           {messagingEnabled && (
-            <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet">
-              {t('messageFriend', { name: f.displayName })}
+            <Link to={`/tin-nhan/ban-be/${f.id}`} className="quiet" aria-label={t('messageFriend', { name: f.displayName })}>
+              {t('messageShort')}
             </Link>
           )}
         </article>
@@ -90,14 +90,14 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       </div>
       <div className="quest-detail">
         <p>{q.completed ? t('questDone') : t('questLeft', { n: q.goalMinutes - q.totalMinutes })}</p>
-        <p>{q.streakWeeks > 0 ? t('streak', { n: q.streakWeeks }) : t('streakNone')}</p>
-        <span className="lbl">{t('contribution')}</span>
-        <ul>
+        {q.streakWeeks > 0 && <p>{t('streak', { n: q.streakWeeks })}</p>}
+        <ul className="m-0 flex list-none flex-wrap gap-x-4 p-0">
           {q.members.map((m) => (
             <li key={m.me ? 'me' : 'friend'}>{`${m.me ? t('you') : m.displayName}: ${t('mins', { n: m.minutes })}`}</li>
           ))}
         </ul>
       </div>
+      <div className="goal-row">
       <label htmlFor={goalId} className="lbl">
         {t('goalLabel')}
       </label>
@@ -108,6 +108,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
           </option>
         ))}
       </select>
+      </div>
       {pending === 'goal' && (
         <p role="status" className="note flex items-center gap-2">
           <Spinner />
@@ -281,7 +282,6 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
           <div>
             <p className="eyebrow">{t('profileEyebrow')}</p>
             <h2>{t('youAre', { name: data.displayName })}</h2>
-            <p className="caption">{t('privacy')}</p>
             <button type="button" className="quiet" disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
               {t('rename')}
             </button>
@@ -321,7 +321,6 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
                 <CuIcon id="letter-note-prop" viewBox="0 0 100 82" />
               </span>
             </header>
-            <p className="note">{t('inviteHint')}</p>
             {data.invite && (
               <div className="stack">
                 <span className="lbl">{t('inviteCode')}</span>

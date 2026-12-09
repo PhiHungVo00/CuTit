@@ -1,11 +1,10 @@
 import { Link } from 'react-router-dom';
-import { EmptyState } from '@vietlearning/ui';
 import { useUiLanguage } from '@vietlearning/state';
 import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversationList } from '../state/useSocial';
 import { Gate, StatusScreen } from '../privacy/Gate';
-import { ScreenFrame, ctaLink, linkBtn, Notice } from '../ui';
+import { MaiHero, ScreenFrame, ctaLink, linkBtn, Notice } from '../ui';
 import { ConnectionBar } from './ConnectionBar';
 
 export const convName = (c: Conversation, fallback: string) => c.peer?.displayName ?? c.title ?? fallback;
@@ -63,8 +62,13 @@ function List({ client }: { client: SocialClient }) {
   return (
     <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
       <ConnectionBar state={conn} />
+      <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />
       {items.length === 0 ? (
-        <EmptyState mood="ngu" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
+        <div className="card stack">
+          <p className="lbl">{t('list.empty')}</p>
+          <p className="note">{t('list.emptyHint')}</p>
+          {add}
+        </div>
       ) : (
         <ul aria-label={t('list.title')} className="card friend-list rows conv-list">
           {items.map((c) => (
