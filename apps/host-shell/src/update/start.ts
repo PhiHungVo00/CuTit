@@ -35,6 +35,8 @@ export function startUpdates(): void {
   if (started) return;
   started = true;
   engine.start();
+  // Gói nội dung khóa học: hỏi manifest cùng nhịp với kiểm cập nhật (chunk lười riêng)
+  void import('../content/run').then((m) => m.startContentSync()).catch(console.error);
   if (channel === 'web') {
     if ('serviceWorker' in navigator) {
       void import('./web').then((w) =>
@@ -43,7 +45,10 @@ export function startUpdates(): void {
     }
   } else {
     // Native: quay lại từ nền ⇒ kiểm (plugin đã có trong dependencies, dùng sẵn ở native/bootstrap)
-    void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => void engine.check())).catch(console.error);
+    void import('@capacitor/app').then(({ App }) => App.addListener('resume', () => {
+      void engine.check();
+      void import('../content/run').then((m) => m.checkContent()).catch(console.error);
+    })).catch(console.error);
   }
 }
 

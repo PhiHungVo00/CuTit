@@ -55,8 +55,10 @@ if (initialScreen) prefetchScreen(initialScreen);
 const firstScreen = initialScreen
   ? Promise.race([initialScreen.load().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
   : Promise.resolve();
+// Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
+const contentReady = Promise.race([import('./content/boot').then((m) => m.bootContent()).catch(() => false), new Promise((r) => setTimeout(r, 800))]);
 
-void firstScreen.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
+void Promise.all([firstScreen, contentReady]).then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <BrowserRouter>

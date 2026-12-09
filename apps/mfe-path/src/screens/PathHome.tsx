@@ -1,12 +1,13 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { getCourse, isIntroUnit } from '@vietlearning/content';
+import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
-import { defaultVisible, unitVisible } from '../path/visibility';
+import { defaultVisible, hasUnsupportedLessons, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { Card, Icon } from '@vietlearning/ui';
@@ -34,6 +35,9 @@ export function PathHome() {
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  // Gói nội dung mới được áp dụng (host-shell phát `content:updated`): vẽ lại lộ trình theo nguồn mới
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => EventBus.getInstance().subscribe('content:updated', refresh), []);
 
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
   useEffect(() => {
@@ -172,7 +176,7 @@ export function PathHome() {
               {testedOut[u.id] ? (
                 <p className="m-0 text-sm font-bold text-heading">{t('unitPassed')}</p>
               ) : (
-                p.done < p.total && (
+                p.done < p.total && testOutSupported(u.id) && (
                   <Link to={`/kiem-tra/${u.id}`} className="flex min-h-11 items-center justify-center rounded-xl border border-dashed border-line-strong px-3 text-sm font-bold text-ink no-underline">
                     {t('testOut')}
                   </Link>
@@ -184,6 +188,7 @@ export function PathHome() {
           );
         })}
         {/* Ghi chú đặt cuối bản đồ (không ở đầu): khối chữ của chunk lười lọt màn đầu sẽ thành LCP muộn khi chữ có sẵn ngắn hơn (bản en trên CI: 3 s) */}
+        {hasUnsupportedLessons(getCourse().units) && <p role="status" className="m-0 text-sm font-bold text-heading">{t('updateForLessons')}</p>}
         <p className="m-0 text-xs text-ink-soft">{t('pathNote')}</p>
         <p className="m-0 text-xs italic text-ink-muted">{t('draftContent')}</p>
       </section>
