@@ -40,7 +40,7 @@ test.describe('ngôn ngữ và tiêu đề', () => {
 test.describe('ba nút và link', () => {
   const lienKetApp = [
     { ten: 'Học trên web', selector: '[data-cta=web]', path: '/', heading: 'Lộ trình A1' },
-    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ' },
+    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ của bạn' },
     { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
     { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
   ];
