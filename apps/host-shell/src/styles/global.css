@@ -130,6 +130,12 @@ textarea {
   min-height: 0 !important;
   background: transparent !important;
 }
+.cu-lead {
+  margin: 0 0 14px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted, var(--ct-ink-soft));
+}
 .tab-icon {
   position: relative;
   display: grid;
