@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
-import { MaiHero, ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { CallStage } from './CallStage';
+import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
 import { cMsg, useCT } from './i18n';
@@ -427,21 +428,25 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
 
   if (phase !== 'active')
     return (
-      <ScreenFrame title={title} back={backTo}>
-        <MaiHero eyebrow={t('call.eyebrow')} title={title} prop="dial-control-prop">
-          <div className="mock-evidence stack">
-            <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
-            {err && <Notice tone="error">{err}</Notice>}
-            {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
-            {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
-          </div>
-          <div className="mock-actions">
-            <button type="button" className={primaryBtn} disabled={phase !== 'prepare'} onClick={() => void go(false)}>
+      <CallStage
+        title={title}
+        status={t('call.eyebrow')}
+        bar={
+          <>
+            <button type="button" className="quiet" onClick={() => navigate(backTo)}>
+              {t('call.back')}
+            </button>
+            <button type="button" className="cta" disabled={phase !== 'prepare'} onClick={() => void go(false)}>
               {start ? t('call.start') : t('call.join')}
             </button>
-          </div>
-        </MaiHero>
-      </ScreenFrame>
+          </>
+        }
+      >
+        <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+        {err && <Notice tone="error">{err}</Notice>}
+        {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
+        {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
+      </CallStage>
     );
 
   const joined = people.filter((p) => p.state === 'joined');
@@ -461,16 +466,14 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         };
       })
   ];
+  const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
   return (
-    <div className="cu cu-screen call-screen">
-      <h1 className="call-title">{joined.length > 1 ? t('call.active') : t('call.ringing')}</h1>
-      <div className="flex flex-col gap-1 px-3">
-        {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
-        {note && <Notice>{note}</Notice>}
-        {relayOff && <Notice>{t('call.relayOff')}</Notice>}
-      </div>
-      <ParticipantGrid tiles={tiles} />
+    <CallStage art={compact} title={joined.length > 1 ? t('call.active') : t('call.ringing')}>
+      {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
+      {note && <Notice>{note}</Notice>}
+      {relayOff && <Notice>{t('call.relayOff')}</Notice>}
+      <ParticipantGrid tiles={tiles} compact={compact} />
       <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} />
-    </div>
+    </CallStage>
   );
 }

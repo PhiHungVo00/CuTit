@@ -70,8 +70,6 @@
 .cu .chat-composer>p,.cu .ht>:not(button){flex-basis:100%;order:9;margin:0}
 .cu .ht{display:contents}
 .cu .chat-input{flex:1;min-width:0;min-height:44px;resize:none;border-radius:22px;padding:10px 14px}
-.cu.call-screen{display:flex;flex-direction:column;height:100dvh;min-height:0;margin:0 auto}
-.cu .call-title{margin:0;padding:calc(12px + env(safe-area-inset-top)) 16px 4px;font:800 22px/1.15 var(--display)}
 .cu .workspace[data-zone]{padding-top:calc(14px + env(safe-area-inset-top))}
 .cu .conv-list{list-style:none;margin:0;padding:6px 16px}
 .cu .conv-list .row{padding:0}

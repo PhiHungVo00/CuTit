@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
 import { getActiveCall } from './activeCall';
 import { useCT } from './i18n';
-import { primaryBtn, secondaryBtn } from '../ui';
+import { CallStage } from './CallStage';
 
 /** Bằng CALL_LIMITS.ringMs (contracts); không import giá trị để chunk gọi không kéo zod */
 const RING_MS = 45_000;
@@ -61,33 +61,30 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     timer.current = null;
     setInvite(null);
   };
+  const answer = (accept: boolean) => {
+    const id = invite.callId;
+    const v = invite.kind === 'video' ? 1 : 0;
+    if (!accept) decline(id);
+    done();
+    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}`);
+  };
   return (
-    <div role="alertdialog" aria-modal="false" aria-label={t('call.incoming')} className="fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-50 flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 text-ink shadow-card">
-      <p className="m-0 text-base font-extrabold">{t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}</p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={secondaryBtn}
-          onClick={() => {
-            decline(invite.callId);
-            done();
-          }}
-        >
-          {t('call.decline')}
-        </button>
-        <button
-          type="button"
-          className={primaryBtn}
-          onClick={() => {
-            const id = invite.callId;
-            const v = invite.kind === 'video' ? 1 : 0;
-            done();
-            navigate(`/goi/${encodeURIComponent(id)}?video=${v}`);
-          }}
-        >
-          {t('call.accept')}
-        </button>
-      </div>
-    </div>
+    <CallStage
+      role="alertdialog"
+      label={t('call.incoming')}
+      title={t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}
+      bar={
+        <>
+          <button type="button" className="no" onClick={() => answer(false)}>
+            <span aria-hidden="true">✕</span>
+            <span className="sr-only">{t('call.decline')}</span>
+          </button>
+          <button type="button" className="go" onClick={() => answer(true)}>
+            <span aria-hidden="true">✓</span>
+            <span className="sr-only">{t('call.accept')}</span>
+          </button>
+        </>
+      }
+    />
   );
 }
