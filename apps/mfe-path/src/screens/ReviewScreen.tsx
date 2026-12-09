@@ -1,6 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { Button, Card, CuTit, EmptyState, Icon } from '@vietlearning/ui';
+import { CuTit, EmptyState, Icon } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
+import { PracticeFrame } from '@vietlearning/ui/cu-practice';
+import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-practice.css';
+import { Link } from 'react-router-dom';
 import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { dueCards, learnerStore, speechRate, useLearner, useUiLanguage, type SrsCard } from '@vietlearning/state';
@@ -10,7 +15,7 @@ import { weakestTone } from '../path/pathModel';
 import { mistakeRefs, toneDrill } from '../review/reviewModel';
 import { SessionRunner } from '../session/SessionRunner';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
-import { cardStack, fullWidth, LinkButton, Page } from './Page';
+import { LinkButton } from './Page';
 
 const GRADES = [1, 3, 5] as const;
 
@@ -56,60 +61,59 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
 
   if (!cur) {
     return (
-      <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
-        <CuTit mood="an-mung" size={112} />
-        <h2 ref={doneRef} tabIndex={-1} className="m-0 text-xl font-black text-heading">
+      <section role="status" className="card celebrate">
+        <CuTit mood="an-mung" size={103} />
+        <h2 ref={doneRef} tabIndex={-1}>
           {t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}
         </h2>
-        <Button style={fullWidth} onClick={onClose}>
-          {t('done')}
-        </Button>
-        <LinkButton to="/" variant="secondary">
-          {t('backToPath')}
-        </LinkButton>
-      </Card>
+        <div className="thumb-bar">
+          <button type="button" className="cta urgent" onClick={onClose}>
+            {t('done')}
+          </button>
+          <Link to="/" className="quiet">
+            {t('backToPath')}
+          </Link>
+        </div>
+      </section>
     );
   }
   return (
-    <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
-      <div className="flex flex-col gap-1">
-        <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">{t('cardOf', { i: i + 1, n: queue.length })}</p>
-        <div
-          className="h-2 overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-label={t('reviewProgress')}
-          aria-valuemin={0}
-          aria-valuemax={queue.length}
-          aria-valuenow={i + 1}
-        >
-          <div className="h-full bg-accent" style={{ width: `${((i + 1) / queue.length) * 100}%` }} />
+    <section role="region" className="card q-card" aria-labelledby="ct-card-front">
+      <div className="q-top">
+        <div className="meter" role="progressbar" aria-label={t('reviewProgress')} aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={i + 1}>
+          <i className="gain" style={{ width: `${((i + 1) / queue.length) * 100}%` }} />
         </div>
+        <span>{t('cardOf', { i: i + 1, n: queue.length })}</span>
       </div>
-      <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang="vi" className="m-0 break-words text-center text-2xl font-black text-heading">
+      <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang="vi" className="question">
         {cur.front}
       </h2>
-      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { rate: speechRate(0.85) }).catch(() => undefined)}>
-        <Icon name="loa" size={22} />
-      </Button>
+      <div className="replies">
+        <button type="button" className="quiet" aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { rate: speechRate(0.85) }).catch(() => undefined)}>
+          <Icon name="loa" size={22} />
+        </button>
+      </div>
       {!flipped ? (
-        <Button style={fullWidth} onClick={() => setFlipped(true)}>
-          {t('flip')}
-        </Button>
+        <div className="thumb-bar">
+          <button type="button" className="cta urgent" onClick={() => setFlipped(true)}>
+            {t('flip')}
+          </button>
+        </div>
       ) : (
         <>
-          <p ref={backRef} tabIndex={-1} lang="vi" className="m-0 break-words rounded-xl bg-surface-2 p-3 text-center text-lg text-ink">
+          <p ref={backRef} tabIndex={-1} lang="vi" className="phrase" style={{ font: '800 20px/1.2 var(--display)' }}>
             {cur.back}
           </p>
-          <div role="group" aria-label={t('gradeQ')} className="grid grid-cols-3 gap-2">
+          <div role="group" aria-label={t('gradeQ')} className="replies">
             {GRADES.map((q) => (
-              <Button key={q} variant={q === 1 ? 'danger' : 'secondary'} onClick={() => grade(q)}>
+              <button key={q} type="button" className={q === 5 ? 'cta' : 'quiet'} onClick={() => grade(q)}>
                 {t(`grade.${q}`)}
-              </Button>
+              </button>
             ))}
           </div>
         </>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -127,14 +131,14 @@ export function ReviewScreen() {
 
   if (mode.kind === 'cards') {
     return (
-      <Page>
+      <Frame>
         <CardReview cards={mode.cards} onClose={back} />
-      </Page>
+      </Frame>
     );
   }
   if (mode.kind === 'practice') {
     return (
-      <Page>
+      <Frame>
         <SessionRunner
           refs={mode.refs}
           seedKey={mode.seedKey}
@@ -148,7 +152,7 @@ export function ReviewScreen() {
             setMode({ kind: 'practiceDone', xp });
           }}
         />
-      </Page>
+      </Frame>
     );
   }
 
@@ -161,16 +165,17 @@ export function ReviewScreen() {
   const weakAvg = weak ? Math.round(toneStats[weak].sum / toneStats[weak].n) : 0;
 
   return (
-    <Page>
-      <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-        <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('reviewTitle')}</h1>
-        <p className="m-0 text-[15px] text-ink-soft">{t('reviewIntro')}</p>
-      </header>
+    <Frame>
+      <p className="caption">{t('reviewIntro')}</p>
       {mode.kind === 'practiceDone' && (
-        <Card role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--ct-accent-soft)' }}>
-          <CuTit mood="an-mung" size={64} />
-          <p className="m-0 font-bold text-heading">{t('practiceDone', { xp: mode.xp })}</p>
-        </Card>
+        <div role="status" className="feedback">
+          <div className="reaction praise">
+            <CuTit mood="an-mung" size={57} />
+            <div>
+              <strong>{t('practiceDone', { xp: mode.xp })}</strong>
+            </div>
+          </div>
+        </div>
       )}
 
       {nothingToReview && (
@@ -190,55 +195,77 @@ export function ReviewScreen() {
       )}
 
       {!nothingToReview && (
-      <>
-      <Card role="region" aria-labelledby="ct-due" elevated style={cardStack}>
-        <h2 id="ct-due" className="m-0 text-lg font-extrabold text-ink">
-          {t('dueTitle')} ({due.length})
-        </h2>
-        {due.length ? (
-          <Button style={fullWidth} onClick={() => setMode({ kind: 'cards', cards: due })}>
-            {t('dueStart', { n: due.length })}
-          </Button>
-        ) : (
-          <p className="m-0 text-sm text-ink-soft">{t('dueEmpty')}</p>
-        )}
-      </Card>
+        <div className="grid">
+          <article role="region" aria-labelledby="ct-due" className="feature card feature-leaf">
+            <div className="feature-tab">
+              <CuIcon id="repeat" />
+              <span>{t('kickDue')}</span>
+            </div>
+            <h2 id="ct-due">
+              {t('dueTitle')} ({due.length})
+            </h2>
+            {due.length ? (
+              <button type="button" className="cta" onClick={() => setMode({ kind: 'cards', cards: due })}>
+                {t('dueStart', { n: due.length })}
+              </button>
+            ) : (
+              <p>{t('dueEmpty')}</p>
+            )}
+          </article>
 
-      <Card role="region" aria-labelledby="ct-mistakes" elevated style={cardStack}>
-        <h2 id="ct-mistakes" className="m-0 text-lg font-extrabold text-ink">
-          {t('mistakesTitle')} ({recent.length})
-        </h2>
-        {recent.length ? (
-          <Button variant="secondary" style={fullWidth} onClick={() => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` })}>
-            {t('mistakesStart', { n: recent.length })}
-          </Button>
-        ) : (
-          <p className="m-0 text-sm text-ink-soft">{t('mistakesEmpty')}</p>
-        )}
-      </Card>
+          <article role="region" aria-labelledby="ct-mistakes" className="feature card feature-leaf">
+            <div className="feature-tab">
+              <CuIcon id="flag" />
+              <span>{t('kickMistakes')}</span>
+            </div>
+            <h2 id="ct-mistakes">
+              {t('mistakesTitle')} ({recent.length})
+            </h2>
+            {recent.length ? (
+              <button type="button" className="quiet" onClick={() => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` })}>
+                {t('mistakesStart', { n: recent.length })}
+              </button>
+            ) : (
+              <p>{t('mistakesEmpty')}</p>
+            )}
+          </article>
 
-      <Card role="region" aria-labelledby="ct-tone" elevated style={cardStack}>
-        <h2 id="ct-tone" className="m-0 text-lg font-extrabold text-ink">
-          {t('toneTitle')}
-        </h2>
-        {weak ? (
-          <>
-            <p className="m-0 text-sm text-ink-soft">{t('toneWeak', { tone: weakName, avg: weakAvg })}</p>
-            <Button variant="secondary" style={fullWidth} onClick={() => setMode({ kind: 'practice', refs: toneDrill(weak), seedKey: `tone-${weak}` })}>
-              {t('toneStart', { tone: weakName })}
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="m-0 text-sm text-ink-soft">{t('toneEmpty')}</p>
-            <LinkButton to="/phat-am" variant="secondary">
-              {t('toneLab')}
-            </LinkButton>
-          </>
-        )}
-      </Card>
-      </>
+          <article role="region" aria-labelledby="ct-tone" className="feature card feature-leaf">
+            <div className="feature-tab">
+              <CuIcon id="mic" />
+              <span>{t('kickTone')}</span>
+            </div>
+            <h2 id="ct-tone">{t('toneTitle')}</h2>
+            {weak ? (
+              <>
+                <p>{t('toneWeak', { tone: weakName, avg: weakAvg })}</p>
+                <button type="button" className="quiet" onClick={() => setMode({ kind: 'practice', refs: toneDrill(weak), seedKey: `tone-${weak}` })}>
+                  {t('toneStart', { tone: weakName })}
+                </button>
+              </>
+            ) : (
+              <>
+                <p>{t('toneEmpty')}</p>
+                <Link to="/phat-am" className="text-btn">
+                  {t('toneLab')} ↗
+                </Link>
+              </>
+            )}
+          </article>
+        </div>
       )}
-    </Page>
+    </Frame>
+  );
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  const t = useT();
+  return (
+    <PracticeFrame eyebrow={t('reviewEyebrow')} title={t('reviewTitle')}>
+      <Link to="/luyen-tap-chung" className="quiet detail-back">
+        {t('practiceBack')}
+      </Link>
+      {children}
+    </PracticeFrame>
   );
 }

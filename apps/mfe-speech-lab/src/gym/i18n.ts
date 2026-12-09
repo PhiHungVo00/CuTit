@@ -3,7 +3,10 @@ import { defineMessages } from '@vietlearning/state';
 /** Chuỗi giao diện phòng tập thanh điệu (GĐ2). Âm tiết là nội dung học, không dịch. */
 export const { useT } = defineMessages(
   {
-    title: 'Phòng tập thanh điệu',
+    title: 'Phòng thanh điệu',
+    eyebrow: 'SỔ ÔN · XÓM CU TÍT',
+    kicker: 'PHÒNG THANH ĐIỆU',
+    back: '← Luyện tập',
     lead: 'Luyện tai trước, luyện miệng sau: nghe phân biệt từng cặp thanh, rồi thử bắt thanh thật nhanh.',
     tabs: 'Các bài luyện',
     'tab.pairs': 'Nghe phân biệt',
@@ -37,6 +40,9 @@ export const { useT } = defineMessages(
   },
   {
     title: 'Tone gym',
+    eyebrow: 'REVIEW BOOK · CU TÍT VILLAGE',
+    kicker: 'TONE GYM',
+    back: '← Practice',
     lead: 'Train your ear first, then your mouth: tell tone pairs apart, then try catching tones at speed.',
     tabs: 'Drills',
     'tab.pairs': 'Minimal pairs',
