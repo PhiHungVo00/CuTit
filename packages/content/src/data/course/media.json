@@ -2,10 +2,9 @@
   {
     "id": "m1",
     "kind": "image",
-    "source": "fluent",
-    "license": "MIT",
-    "credit": "Microsoft Fluent Emoji",
-    "fluentName": "Cow",
+    "source": "ai",
+    "license": "Tự thiết kế (chủ dự án, tạo bằng GPT)",
+    "credit": "Phi Hùng",
     "altVi": "Con bò",
     "altEn": "A cow",
     "reviewed": false
@@ -13,10 +12,9 @@
   {
     "id": "m2",
     "kind": "image",
-    "source": "fluent",
-    "license": "MIT",
-    "credit": "Microsoft Fluent Emoji",
-    "fluentName": "Fish",
+    "source": "ai",
+    "license": "Tự thiết kế (chủ dự án, tạo bằng GPT)",
+    "credit": "Phi Hùng",
     "altVi": "Con cá",
     "altEn": "A fish",
     "reviewed": false
