@@ -108,7 +108,7 @@ export function CultureGuideScreen() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={t('askPlaceholder')}
-              className="w-full resize-none rounded-xl border border-line bg-sunken p-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+              className="w-full resize-none rounded-xl border border-line bg-sunken p-3 text-base text-ink placeholder:text-ink-muted focus:border-accent"
             />
             <Button type="submit" busy={askState.status === 'loading'} disabled={question.trim().length < 3}>
               {askState.status === 'loading' ? t('searching') : t('ask')}
@@ -149,7 +149,7 @@ export function CultureGuideScreen() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('searchCardsPlaceholder')}
-              className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+              className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent"
             />
           </label>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={t('filter')}>
