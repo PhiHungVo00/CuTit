@@ -82,6 +82,8 @@ export interface CallScreenProps {
   start?: { conversationId: string; kind: 'voice' | 'video'; peerName?: string };
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
   video?: boolean;
+  /** Tên người bên kia (từ lời mời) để hiện trên màn gọi trước khi biết danh sách người */
+  peerName?: string;
   native?: CallNative;
   session?: CallSession;
   media?: MediaDeps;
@@ -101,10 +103,28 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
+  const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
+  const startCid = start?.conversationId;
+  // gọi mới: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
+  useEffect(() => {
+    if (!startCid || peer) return;
+    let alive = true;
+    client.rest.listConversations().then(
+      (r) => {
+        const c = r.conversations.find((x) => x.id === startCid);
+        if (alive && c) setPeer(c.peer?.displayName ?? c.title ?? '');
+      },
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, startCid, peer]);
+  const toVideo = start && !wantVideo ? () => (teardown(true), navigate(`/goi/moi?cid=${encodeURIComponent(start.conversationId)}&video=1`)) : undefined;
   const [phase, setPhase] = useState<Phase>('prepare');
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -429,8 +449,9 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
   if (phase !== 'active')
     return (
       <CallStage
-        title={title}
-        status={t('call.eyebrow')}
+        title={peer || title}
+        status={peer ? title : t('call.eyebrow')}
+        avatar={peer || '?'}
         bar={
           <>
             <button type="button" className="quiet" onClick={() => navigate(backTo)}>
@@ -446,6 +467,11 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         {err && <Notice tone="error">{err}</Notice>}
         {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
         {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
+        {toVideo && phase === 'prepare' && (
+          <button type="button" className="quiet" onClick={toVideo}>
+            {t('call.toVideo')}
+          </button>
+        )}
       </CallStage>
     );
 
@@ -466,14 +492,15 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         };
       })
   ];
+  const otherName = joined.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', ') || peer;
   const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
   return (
-    <CallStage art={compact} title={joined.length > 1 ? t('call.active') : t('call.ringing')}>
+    <CallStage avatar={compact ? otherName || '?' : undefined} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
       {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
       {note && <Notice>{note}</Notice>}
       {relayOff && <Notice>{t('call.relayOff')}</Notice>}
       <ParticipantGrid tiles={tiles} compact={compact} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
     </CallStage>
   );
 }

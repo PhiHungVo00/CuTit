@@ -36,8 +36,9 @@ export default function FriendCallRoute() {
   return (
     <CallScreen
       // Deep link sang cuộc gọi khác khi đang ở màn gọi: dựng lại màn (dọn cuộc cũ)
-      key={`${callId}:${cid ?? ''}`}
+      key={`${callId}:${cid ?? ''}:${video ? 1 : 0}`}
       native={native}
+      peerName={q.get('name') ?? undefined}
       session={session}
       client={getSocialClient()}
       selfId={selfId}

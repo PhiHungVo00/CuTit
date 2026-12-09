@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
 import { getActiveCall } from './activeCall';
 import { useCT } from './i18n';
-import { CallStage } from './CallStage';
+import { CallStage, Ctl } from './CallStage';
 
 /** Bằng CALL_LIMITS.ringMs (contracts); không import giá trị để chunk gọi không kéo zod */
 const RING_MS = 45_000;
@@ -66,23 +66,29 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     const v = invite.kind === 'video' ? 1 : 0;
     if (!accept) decline(id);
     done();
-    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}`);
+    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}&name=${encodeURIComponent(invite.name)}`);
   };
   return (
     <CallStage
       role="alertdialog"
       label={t('call.incoming')}
-      title={t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}
+      title={invite.name}
+      status={t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}
+      avatar={invite.name}
       bar={
         <>
-          <button type="button" className="no" onClick={() => answer(false)}>
-            <span aria-hidden="true">✕</span>
-            <span className="sr-only">{t('call.decline')}</span>
-          </button>
-          <button type="button" className="go" onClick={() => answer(true)}>
-            <span aria-hidden="true">✓</span>
-            <span className="sr-only">{t('call.accept')}</span>
-          </button>
+          <Ctl caption={t('call.decline')}>
+            <button type="button" className="no" onClick={() => answer(false)}>
+              <span aria-hidden="true">✕</span>
+              <span className="sr-only">{t('call.decline')}</span>
+            </button>
+          </Ctl>
+          <Ctl caption={t('call.accept')}>
+            <button type="button" className="go" onClick={() => answer(true)}>
+              <span aria-hidden="true">✓</span>
+              <span className="sr-only">{t('call.accept')}</span>
+            </button>
+          </Ctl>
         </>
       }
     />
