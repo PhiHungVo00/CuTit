@@ -14,10 +14,17 @@ const FACES = [
   { weight: 800, range: VIETNAMESE, url: new URL('../../node_modules/@fontsource/be-vietnam-pro/files/be-vietnam-pro-vietnamese-800-normal.woff2', import.meta.url).href }
 ];
 
+const BALOO = [
+  { range: LATIN, url: new URL('../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-800-normal.woff2', import.meta.url).href },
+  { range: VIETNAMESE, url: new URL('../../node_modules/@fontsource/baloo-2/files/baloo-2-vietnamese-800-normal.woff2', import.meta.url).href }
+];
+
 export function applySwapFontsForNativeApp(): void {
   const style = document.createElement('style');
   style.textContent = FACES.map(
     (f) => `@font-face{font-family:'Be Vietnam Pro';font-style:normal;font-display:swap;font-weight:${f.weight};src:url(${f.url}) format('woff2');unicode-range:${f.range}}`
+  ).join('') + BALOO.map(
+    (f) => `@font-face{font-family:'Baloo 2';font-style:normal;font-display:swap;font-weight:800;src:url(${f.url}) format('woff2');unicode-range:${f.range}}`
   ).join('');
   document.head.appendChild(style);
 }

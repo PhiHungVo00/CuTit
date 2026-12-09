@@ -37,7 +37,7 @@ describe('Button', () => {
   });
   it('exposes the shared theme hook while preserving caller classes', () => {
     const p = props(Button({ children: 'Lưu', className: 'custom-button' }));
-    expect(p.className).toBe('ct-button custom-button');
+    expect(p.className).toBe('ct-button ct-button--primary custom-button');
   });
 });
 

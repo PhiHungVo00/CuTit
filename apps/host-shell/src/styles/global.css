@@ -26,6 +26,18 @@
   text-size-adjust: 100%;
 }
 
+/* `.cu` luôn dùng bảng sáng (xem theme.css): ánh xạ lại để biến --shell-* tính theo bảng đó, không theo nền tối ở :root */
+.cu {
+  --shell-bg: var(--ct-canvas);
+  --shell-surface: var(--ct-surface);
+  --shell-surface-2: var(--ct-surface-2);
+  --shell-border: var(--ct-line);
+  --shell-text: var(--ct-ink);
+  --shell-muted: var(--ct-ink-soft);
+  --shell-accent: var(--ct-accent);
+  --shell-accent-ink: var(--ct-accent-ink);
+}
+
 *,
 *::before,
 *::after {
@@ -52,6 +64,15 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+}
+
+/* Tiêu đề dùng font chibi (Baloo 2); thân bài giữ Be Vietnam Pro. Lớp tiện ích của màn vẫn thắng vì global nằm trong layer base. */
+h1,
+h2,
+h3 {
+  font-family: var(--ct-font-display);
+  letter-spacing: -0.012em;
+  line-height: 1.12;
 }
 
 /* Bỏ trễ 300ms khi chạm, tránh zoom do double-tap trên nút */
@@ -101,53 +122,53 @@ textarea {
 
 .shell-main {
   flex: 1;
-  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--bubble-space));
 }
 
 .shell-main.focus {
   padding-bottom: var(--safe-bottom);
 }
 
-.tabbar {
-  position: fixed;
-  inset: auto 0 0 0;
+/* Màn có thanh tab: khung cao đúng màn hình, nội dung cuộn BÊN TRÊN thanh tab (thanh không đè lên chữ/nút nào,
+   nên vùng chạm không bao giờ bị che — WCAG 2.5.8 — thay vì dán đáy và phủ lên nội dung). */
+.shell.has-tabs {
+  height: 100dvh;
+  overflow: hidden;
+}
+.has-tabs > .shell-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.has-tabs > .tabs-host {
+  position: static;
+  flex: none;
+  padding-bottom: var(--safe-bottom);
+}
+
+/* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
+   `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
+.cu-screen,
+.tabs-host {
+  width: 100%;
+  min-height: 0 !important;
+}
+.tabs-host {
+  position: sticky;
+  bottom: 0;
   z-index: 50;
-  display: flex;
-  justify-content: space-around;
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding: 0 calc(4px + var(--safe-right)) var(--safe-bottom) calc(4px + var(--safe-left));
-  background: var(--shell-bg);
-  border-top: 1px solid var(--shell-border);
+  min-height: 0 !important;
+  background: transparent !important;
 }
-
-.tabbar a {
-  flex: 1;
-  min-width: 48px;
-  max-width: 96px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--shell-muted);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 12px;
+.cu-lead {
+  margin: 0 0 14px;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--muted, var(--ct-ink-soft));
 }
-
-.tabbar a .tab-icon {
+.tab-icon {
   position: relative;
-  font-size: 22px;
-  line-height: 1;
-}
-
-.tabbar a[aria-current='page'] {
-  color: var(--ct-accent-text);
-}
-
-.tabbar a[aria-current='page'] .tab-icon {
-  transform: translateY(-1px);
+  display: grid;
+  place-items: center;
 }
 
 /* ---------- Trang chủ ---------- */
@@ -159,10 +180,17 @@ textarea {
 
 .home h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 800;
-  line-height: 1.25;
-  color: var(--ct-accent-text);
+  color: var(--ct-heading);
+}
+
+.home-hero {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-lg);
+  background: var(--ct-surface-2);
 }
 
 .onboard-banner {

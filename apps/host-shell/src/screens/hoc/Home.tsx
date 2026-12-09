@@ -14,7 +14,6 @@ const loadPath = () => import('./PathHomeRoute');
 if (typeof location !== 'undefined' && location.pathname === '/') void loadPath().catch(() => undefined);
 const PathHome = lazy(loadPath);
 
-const HomeMascot = lazy(() => import('./HomeMascot'));
 const HomeLookup = lazy(() => import('./HomeLookup'));
 
 function PathSkeleton() {
@@ -30,45 +29,44 @@ function PathSkeleton() {
 }
 
 export function Home() {
-  const profile = useLearner((s) => s.profile);
   const t = useT();
   const onboarding = SCREENS.find((s) => s.path === '/bat-dau');
+  const profile = useLearner((s) => s.profile);
   return (
-    <div className="home">
-      {/* Tiêu đề là chữ thường trực (không nằm trong chunk lười) => LCP là chữ, không phải ảnh Cu Tít */}
-      <header className="flex items-center gap-3">
-        <span className="block size-16 shrink-0">
-          <Suspense fallback={null}>
-            <HomeMascot />
-          </Suspense>
-        </span>
-        <h1 className="min-w-0 flex-1">{t('homeTitle')}</h1>
-      </header>
-      {/* Dòng dẫn rộng hết lề: là khối chữ lớn nhất trong màn đầu nên LCP vẫn là chữ thường trực (không phải chữ trong chunk lười) */}
-      <p className="m-0 mb-5 mt-2 text-lg leading-7 text-ink-soft">
-        {profile.onboarded ? t('homeLevel', { level: cefrLabel(profile.level) }) : ''}
-        {t('homeLead')}
-      </p>
-      {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình (cao hơn khung chờ) đẩy xuống
-          sau khi tải => không gây xê dịch bố cục (CLS 0,111 trên Lighthouse trước đây) */}
-      <Suspense fallback={<PathSkeleton />}>
-        <PathHome />
-        {/* Làm quen/xếp lớp là tùy chọn: người mới học được bài đầu tiên ngay, không cần đăng ký */}
-        {!profile.onboarded && onboarding && (
-          <Link className="onboard-banner" to="/bat-dau" onPointerDown={() => prefetchScreen(onboarding)} onFocus={() => prefetchScreen(onboarding)}>
-            <span aria-hidden="true">🌱</span>
-            <span>
-              <strong>{t('onboardTitle')}</strong>
-              <br />
-              {t('onboardBody')}
-            </span>
-          </Link>
-        )}
-        {/* Tra cứu: vào từ tab Học (spec 5.2); chunk lười để gói đầu không gánh. Cũng nằm CÙNG khối Suspense:
-            khi nó ở khối riêng, chunk tra cứu đôi khi về trước lộ trình => thẻ hiện ở y≈619 dưới khung xương rồi bị
-            lộ trình đẩy ra khỏi màn hình (CLS 0,221 lúc có lúc không trên Lighthouse CI, đo 12/2026) */}
-        <HomeLookup />
-      </Suspense>
+    <div className="cu cu-screen">
+      <div className="workspace">
+        {/* Đầu trang là chữ thường trực (không nằm trong chunk lười) => LCP là chữ */}
+        <header className="app-head">
+          <div>
+            <p className="eyebrow">{t('homeEyebrow')}</p>
+            <h1 id="view-title">{t('homeTitle')}</h1>
+          </div>
+          {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
+          <div id="path-head-slot" />
+        </header>
+        {/* Dòng dẫn rộng hết lề: khối chữ lớn nhất của màn đầu và là chữ thường trực (không nằm trong chunk lười), nên LCP là chữ
+            này (Lighthouse mobile, 4x CPU) chứ không phải tiêu đề chương/nút trong chunk lộ trình về muộn (đo CI: LCP 3,6 s) */}
+        <p className="cu-lead">
+          {profile.onboarded ? t('homeLevel', { level: cefrLabel(profile.level) }) : ''}
+          {t('homeLead')}
+        </p>
+        {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
+        <Suspense fallback={<PathSkeleton />}>
+          <PathHome />
+          {!profile.onboarded && onboarding && (
+            <Link className="onboard-banner" to="/bat-dau" onPointerDown={() => prefetchScreen(onboarding)} onFocus={() => prefetchScreen(onboarding)}>
+              <span aria-hidden="true">🌱</span>
+              <span>
+                <strong>{t('onboardTitle')}</strong>
+                <br />
+                {t('onboardBody')}
+              </span>
+            </Link>
+          )}
+          {/* Tra cứu: cũng nằm CÙNG khối Suspense (tránh CLS khi chunk về lệch nhau, đo 12/2026) */}
+          <HomeLookup />
+        </Suspense>
+      </div>
     </div>
   );
 }

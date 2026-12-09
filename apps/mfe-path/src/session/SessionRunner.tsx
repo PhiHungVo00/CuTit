@@ -3,7 +3,6 @@ import type { ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
 import { learnerStore, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { Button, Icon } from '@vietlearning/ui';
 import { useT } from '../i18n';
 import { answer, current, startSession, summarize, type SessionState } from './lessonSession';
 
@@ -112,22 +111,18 @@ export function SessionRunner({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex items-center gap-3">
-        <Button variant="secondary" onClick={onClose} aria-label={t('close')} style={{ minWidth: 44, minHeight: 44, padding: 0 }}>
-          <Icon name="quay-lai" size={22} />
-        </Button>
-        <div
-          className="h-3 flex-1 overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-label={t('progress')}
-          aria-valuemin={0}
-          aria-valuemax={state.queue.length}
-          aria-valuenow={answered}
-        >
-          <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
+    <section className="q-card card lesson-paper">
+      <div className="q-top">
+        <button type="button" className="quiet" onClick={onClose} aria-label={t('close')}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={answered}>
+          <i className="gain" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
         </div>
-      </header>
+        <span>
+          {Math.min(questionsAnswered + 1, firstCount)} / {firstCount}
+        </span>
+      </div>
       {item && entry && (
         <ExerciseView
           key={`${state.pos}`}
@@ -138,6 +133,6 @@ export function SessionRunner({
           onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
         />
       )}
-    </div>
+    </section>
   );
 }
