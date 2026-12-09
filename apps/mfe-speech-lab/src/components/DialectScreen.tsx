@@ -26,6 +26,8 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const [speaking, setSpeaking] = useState<string | null>(null);
   const [region, setRegion] = useState<Dialect>(myDialect);
 
+  const featured = DIALECT_DICTIONARY.find((e) => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
+
   const entries = useMemo(() => {
     const q = foldVietnamese(query.trim());
     return DIALECT_DICTIONARY.filter(
@@ -52,7 +54,7 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
     });
 
   return (
-    <CuPage zone="story" eyebrow={t('dialectEyebrow')} title={t('dialectTitle')} back={back}>
+    <CuPage zone="trail" eyebrow={t('dialectPageEyebrow')} title={t('dialectPageTitle')} back={back}>
       <section className="card dialect-paper">
         <header className="inset-head">
           <div>
@@ -71,6 +73,15 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
           ))}
         </div>
 
+        {featured && (
+          <div className="feedback regional-example" aria-live="polite">
+            <p className="eyebrow">{t('exampleTag', { region: t(`region.${region}`).toUpperCase() })}</p>
+            <strong lang="vi">{featured[region]}</strong>
+            {t('exampleLine', { region: t(`region.${region}`) })}
+          </div>
+        )}
+
+        <h3 className="more-words">{t('moreWords')}</h3>
         <div className="lookup-tools">
           <label>
             <span className="sr-only">{t('search')}</span>

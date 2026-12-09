@@ -1,6 +1,6 @@
 /* Màn tra cứu (Phương ngữ) và Camera theo prototype. CSS lười dùng chung hai màn. */
 .cu .panel .inset-head,.cu .mock-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--view-wash)}
-.cu .panel .inset-head{padding:11px 14px;margin-bottom:13px;border:1px solid var(--line);border-radius:14px}
+.cu .panel .inset-head{background:var(--zone-story);padding:11px 14px;margin-bottom:13px;border:1px solid var(--line);border-radius:14px}
 .cu .inset-head h2,.cu .mock-hero h2{margin:4px 0 2px;line-height:1.05}.cu .inset-head>div{min-width:0}
 .cu .mini-detail{flex:0 0 62px;height:53px}.cu .mini-detail svg{width:62px;height:53px}
 .cu .detail-back{margin-bottom:13px}.cu .caption,.cu .mock-hero p:not(.eyebrow){font-size:12px;color:var(--muted);margin:0}
@@ -11,7 +11,9 @@
 .cu .lookup-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
 .cu .lookup-list{display:grid;gap:10px;margin:8px 0 0;padding:0;list-style:none}
 .cu .lookup-item,.cu .lookup-tile{display:grid;gap:8px;background:var(--moss);border-radius:14px;padding:11px 13px}
-.cu .lookup-item{background:var(--zone-story)}
+.cu .lookup-item{background:var(--card);border:1px solid var(--line)}
+.cu .regional-example{background:var(--zone-story);border-radius:11px;padding:11px 13px;font-size:13px;margin:0 0 16px}.cu .regional-example strong{font:800 24px/1.15 var(--display);display:block;margin:3px 0 1px}
+.cu .more-words{font-size:18px;margin:4px 0 8px}
 .cu .lookup-item strong,.cu .lookup-tile b{font:800 24px/1.15 var(--display);display:block;overflow-wrap:anywhere}
 .cu .others{display:flex;gap:6px;flex-wrap:wrap}
 .cu .lookup-note{background:var(--moss);border-radius:11px;padding:9px 12px;font-size:13px}
