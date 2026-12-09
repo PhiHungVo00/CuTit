@@ -9,6 +9,7 @@
     "test": "turbo run test --concurrency=2",
     "lint": "turbo run lint",
     "clean": "turbo run clean && rimraf node_modules",
+    "content:snapshot": "node tools/content/snapshot.mjs",
     "lint:boundaries": "depcruise apps packages --config .dependency-cruiser.cjs"
   },
   "devDependencies": {
