@@ -54,6 +54,8 @@ export interface MediaAsset {
   fluentName?: string;
   altVi: string;
   altEn: string;
+  /** tên tệp bất biến trong `content/media/` (băm + đuôi) */
+  file?: string;
   reviewed: boolean;
 }
 
