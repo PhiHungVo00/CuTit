@@ -20,7 +20,7 @@ test('u0a đứng đầu khi bật học liệu nháp và có bài mẫu nguyên
   const practice = unit.lessons[0].exercises;
   assert.equal(practice[0].type, 'teach');
   const images = practice.filter(({ type }) => type === 'pickImage').map(({ target }) => findMedia(findSyllable(target.id).image));
-  assert.deepEqual(images.map(({ fluentName }) => fluentName), ['Fish', 'Cow']);
+  assert.deepEqual(images.map(({ altVi }) => altVi), ['Con cá', 'Con bò']);
 });
 
 test('chữ đầu tiên vẫn có đủ nhiễu để thành câu nhiều lựa chọn', () => {
