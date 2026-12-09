@@ -45,7 +45,7 @@ test.describe('GĐ1 Lộ trình', () => {
   test('đi hết unit 1; XP và chuỗi ngày còn sau khi tải lại; câu sai vào khu Ôn tập', async ({ page }) => {
     test.setTimeout(150_000);
     await page.goto('/');
-    await expect(page.getByTestId('xp')).toHaveText(/⭐ 0/);
+    await expect(page.getByTestId('xp')).toHaveText('0');
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
     const memory = new Map<string, string>();
     for (const id of ['u1l1', 'u1l2', 'u1l3', 'u1l4']) {
@@ -58,17 +58,17 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
 
     const unit1 = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
-    await expect(unit1.getByText('4/4 bài')).toBeVisible();
+    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
     await expect(page.getByRole('link', { name: /Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
     const xp = await readStat(page, 'xp');
     expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(page.getByTestId('streak')).toHaveText("1");
     await expect(page.locator('li[aria-label$="đã học"]')).toHaveCount(1);
 
     await page.reload();
-    await expect(page.getByTestId('xp')).toHaveText(`⭐ ${xp}`);
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
-    await expect(unit1.getByText('4/4 bài')).toBeVisible();
+    await expect(page.getByTestId('xp')).toHaveText(String(xp));
+    await expect(page.getByTestId('streak')).toHaveText("1");
+    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
@@ -85,7 +85,7 @@ test.describe('GĐ1 Lộ trình', () => {
     tomorrow.setHours(23, 59, 0, 0);
     await page.clock.install({ time: tomorrow });
     await page.goto('/');
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(page.getByTestId('streak')).toHaveText("1");
     const reviewLink = page.getByRole('link', { name: /Ôn hôm nay \((\d+)\)/ });
     const due = Number(((await reviewLink.textContent()) ?? '').match(/\((\d+)\)/)?.[1]);
     expect(due).toBeGreaterThan(0);
@@ -115,7 +115,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     await expect(page.getByText('Đã vượt unit ✓')).toBeVisible();
-    await expect(page.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('4/4 bài')).toBeVisible();
+    await expect(page.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('4 / 4 chặng')).toBeVisible();
     expect(await page.locator('text=/tim|năng lượng|hearts|energy/i').count()).toBe(0);
   });
 
@@ -153,7 +153,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
     await solveLesson(page, EN, new Map(), () => assertMobileLayout(page));
     await assertMobileLayout(page);
     await page.getByRole('link', { name: 'Back to path' }).click();
-    await expect(page.getByTestId('xp')).not.toHaveText('⭐ 0');
+    await expect(page.getByTestId('xp')).not.toHaveText('0');
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Practice' }).click();
     await page.getByRole('link', { name: /Review today/ }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();

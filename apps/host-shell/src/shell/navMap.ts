@@ -1,7 +1,7 @@
 /** Bản đồ route → tab / màn tập trung (spec 5.2 + 8.8). Thuần chuỗi, không import React để test và nạp rẻ. */
-export type TabId = 'hoc' | 'luyen-tap' | 'ban-be' | 'ho-so';
-export const TAB_IDS: readonly TabId[] = ['hoc', 'luyen-tap', 'ban-be', 'ho-so'];
-export const TAB_HOME: Record<TabId, string> = { hoc: '/', 'luyen-tap': '/luyen-tap-chung', 'ban-be': '/ban-be', 'ho-so': '/ho-so' };
+export type TabId = 'hoc' | 'luyen-tap' | 'cu-tit' | 'ban-be' | 'ho-so';
+export const TAB_IDS: readonly TabId[] = ['hoc', 'luyen-tap', 'cu-tit', 'ban-be', 'ho-so'];
+export const TAB_HOME: Record<TabId, string> = { hoc: '/', 'luyen-tap': '/luyen-tap-chung', 'cu-tit': '/hoi-thoai', 'ban-be': '/ban-be', 'ho-so': '/ho-so' };
 
 /** Đường cũ → đường mới (link, lịch sử, PWA đã cài không được gãy) */
 export const LEGACY_REDIRECTS: Record<string, string> = {
@@ -25,6 +25,10 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/luyen-tap': 'luyen-tap',
   '/luyen-tap-chung': 'luyen-tap',
   '/ghep-cau': 'luyen-tap',
+  '/hoi-thoai': 'cu-tit',
+  '/nhap-vai': 'cu-tit',
+  '/goi-thoai': 'cu-tit',
+  '/camera': 'cu-tit',
   '/ban-be': 'ban-be',
   // Dự án 4: tin nhắn mở từ Hồ sơ (không thêm tab mới); mã mời thuộc tab Bạn bè
   '/tin-nhan': 'ho-so',

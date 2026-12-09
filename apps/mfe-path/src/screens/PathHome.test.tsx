@@ -30,10 +30,11 @@ describe('Trang Học (P1-1)', () => {
 
   it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
     show();
-    expect(screen.getByTestId('streak').textContent).toBe('🔥 0');
-    expect(screen.getByTestId('xp').textContent).toBe('⭐ 0');
+    // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
+    expect(screen.queryByTestId('streak')).toBeNull();
+    expect(screen.getByTestId('xp').textContent).toBe("0");
     const chips = screen.getByRole('list', { name: 'Chuỗi ngày, điểm và đóng băng' });
-    expect(chips.querySelectorAll('li').length).toBe(3);
+    expect(chips.querySelectorAll('li').length).toBe(2);
     expect(screen.getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
   });
 

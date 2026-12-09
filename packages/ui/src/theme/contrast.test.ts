@@ -48,12 +48,12 @@ describe('tương phản chữ (WCAG AA ≥ 4.5)', () => {
   }
   it('bảng sáng đúng đặc tả', () => {
     const t = block(`[data-theme='light']`);
-    expect(t.canvas!.toLowerCase()).toBe('#fbf3e4');
-    expect(t.surface!.toLowerCase()).toBe('#fffdf8');
-    expect(t.heading!.toLowerCase()).toBe('#5a3e28');
-    expect(t.ink!.toLowerCase()).toBe('#3b2a1e');
-    expect(t.accent!.toLowerCase()).toBe('#6fa544');
-    expect(t.line!.toLowerCase()).toBe('#eadfcb');
+    expect(t.canvas!.toLowerCase()).toBe('#faf9f5');
+    expect(t.surface!.toLowerCase()).toBe('#fffefd');
+    expect(t.heading!.toLowerCase()).toBe('#1d3a2b');
+    expect(t.ink!.toLowerCase()).toBe('#29372f');
+    expect(t.accent!.toLowerCase()).toBe('#286249');
+    expect(t.line!.toLowerCase()).toBe('#dde3d9');
   });
 });
 

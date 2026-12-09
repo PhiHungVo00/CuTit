@@ -56,12 +56,12 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const p2 = await other.newPage();
     await restore(p2, code);
     await p2.goto('/');
-    await expect(p2.getByTestId('xp')).toHaveText(`⭐ ${xp}`);
-    await expect(p2.getByTestId('streak')).toHaveText(/🔥 1/);
-    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1/4 bài')).toBeVisible();
+    await expect(p2.getByTestId('xp')).toHaveText(String(xp));
+    await expect(p2.getByTestId('streak')).toHaveText("1");
+    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();
-    await expect(p2.getByTestId('xp')).toHaveText(`⭐ ${xp}`);
+    await expect(p2.getByTestId('xp')).toHaveText(String(xp));
     expect((await serverProgress(request, code)).xp).toBe(xp);
     await other.close();
   });
@@ -78,7 +78,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const b = await other.newPage();
     await restore(b, code);
     await b.goto('/');
-    await expect(b.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1/4 bài')).toBeVisible();
+    await expect(b.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     expect(await readXp(b)).toBeGreaterThan(0);
 
     // Máy A xóa tài khoản
@@ -90,7 +90,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     // Máy B mở lại app: Gateway báo account_deleted => xóa dữ liệu trên máy, bắt đầu như người mới
     await b.reload();
     await expect(b.getByRole('alert').filter({ hasText: 'Tài khoản đã bị xóa trên thiết bị khác' })).toBeVisible({ timeout: 15_000 });
-    await expect(b.getByTestId('xp')).toHaveText(/⭐ 0/);
+    await expect(b.getByTestId('xp')).toHaveText("0");
     await expect(b.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
     const stored = await b.evaluate(() => JSON.parse(localStorage.getItem('becutit.progress') ?? '{}').state?.lessons ?? {});
     expect(stored).toEqual({});
