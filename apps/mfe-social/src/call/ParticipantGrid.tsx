@@ -33,7 +33,7 @@ function Media({ stream, muted, video }: { stream: MediaStream; muted: boolean; 
 export function ParticipantGrid({ tiles, compact }: { tiles: Tile[]; compact?: boolean }) {
   const t = useCT();
   return (
-    <ul aria-label={t('call.people')} className={compact ? 'm-0 flex list-none flex-wrap justify-center gap-2 p-0' : 'm-0 grid min-h-0 w-full flex-1 list-none grid-cols-2 gap-2 overflow-auto p-2'}>
+    <ul aria-label={t('call.people')} className={compact ? 'sr-only' : 'm-0 grid min-h-0 w-full flex-1 list-none grid-cols-2 gap-2 overflow-auto p-2'}>
       {tiles.map((x) => (
         <li key={x.userId} aria-label={x.name} className={compact ? 'rounded-full bg-surface px-3 py-1 text-sm font-bold text-ink' : 'relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl border border-line-strong bg-surface-2'}>
           {x.stream && <Media stream={x.stream} muted={!!x.self} video={!!x.videoOn} />}

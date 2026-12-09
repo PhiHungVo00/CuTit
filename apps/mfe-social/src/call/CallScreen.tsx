@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
-import { CallStage, Hint } from './CallStage';
+import { CallStage, Hint, Ico } from './CallStage';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
@@ -455,33 +455,42 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     return (
       <CallStage
         title={peer || title}
-        status={peer ? title : t('call.eyebrow')}
+        status={
+          <>
+            <Ico n={wantVideo ? 'video' : 'phone'} />
+            {title}
+          </>
+        }
         pill
         avatar={peer || '?'}
         avatarId={peerId}
+        blue={!start}
+        onBack={() => navigate(backTo)}
+        backLabel={t('call.back')}
         bar={
           <>
-            <button type="button" className="quiet" onClick={() => navigate(backTo)}>
-              <span aria-hidden="true">💬 </span>
-              {t('call.back')}
-            </button>
+            {toVideo ? (
+              <button type="button" className="quiet" disabled={phase !== 'prepare'} onClick={toVideo}>
+                <Ico n="video" />
+                {t('call.toVideo')}
+              </button>
+            ) : (
+              <button type="button" className="quiet" onClick={() => navigate(backTo)}>
+                <Ico n="chat" />
+                {t('call.back')}
+              </button>
+            )}
             <button type="button" className="cta" disabled={phase !== 'prepare'} onClick={() => void go(false)}>
-              <span aria-hidden="true">{wantVideo ? '📹 ' : '📞 '}</span>
+              <Ico n={wantVideo ? 'video' : 'phone'} />
               {start ? t('call.start') : t('call.join')}
             </button>
           </>
         }
       >
-        <Hint mascot icon="🎤" text={wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')} />
+        <Hint pose={start ? 'chao' : 'vui'} text={wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')} />
         {err && <Notice tone="error">{err}</Notice>}
         {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
         {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
-        {toVideo && phase === 'prepare' && (
-          <button type="button" className="quiet" onClick={toVideo}>
-            <span aria-hidden="true">📹 </span>
-            {t('call.toVideo')}
-          </button>
-        )}
       </CallStage>
     );
 
@@ -506,10 +515,10 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   const otherName = joined.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', ') || peer;
   const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
   return (
-    <CallStage avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
+    <CallStage onBack={hangup} backLabel={t('call.back')} ring={joined.length <= 1} blue={!start} avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
       {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
       {note && <Notice>{note}</Notice>}
-      {relayOff && <Hint icon="📶" text={t('call.relayOff')} />}
+      {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
       <ParticipantGrid tiles={tiles} compact={compact} />
       <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
     </CallStage>
