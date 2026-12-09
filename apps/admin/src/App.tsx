@@ -63,6 +63,7 @@ export function App({ handle }: { handle: SessionHandle }) {
   else if (phase.t === 'bootError')
     body = (
       <main className="card narrow">
+        <h1>{t('appName')}</h1>
         <p role="alert" className="error">{phase.message}</p>
         <Button size="lg" onClick={() => void boot()}>{t('retry')}</Button>
       </main>
