@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'; import fs from 'node:fs';
 const require = createRequire(process.cwd() + '/apps/host-shell/package.json');
 const sharp = require('sharp');
-const dir = 'docs/thu-emulator-pr116/anh';
+const dir = process.argv[2] || 'docs/thu-emulator-pr116/anh';
 const files = fs.readdirSync(dir).filter((f) => f.endsWith('.png') && !f.startsWith('_')).sort();
 const W = 360, H = 800, per = 8;
 for (let s = 0; s * per < files.length; s++) {

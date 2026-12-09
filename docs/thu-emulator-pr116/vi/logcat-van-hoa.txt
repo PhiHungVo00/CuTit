@@ -1,0 +1,1 @@
+W/Capacitor/Console(26288): File: https://localhost/assets/index-BAqlu-U.js - Line 1 - Msg: Mixed Content: The page at 'https://localhost/van-hoa' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS.

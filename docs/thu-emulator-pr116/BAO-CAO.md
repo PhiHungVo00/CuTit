@@ -21,3 +21,11 @@
 
 ## Ảnh
 `anh/*.png` (1080×2400, một ảnh mỗi route, tên = đường dẫn đổi `/` thành `_`; trang chủ = `home.png`).
+
+## Lượt 2 (bổ sung)
+- **Tiếng Việt** (`vi/`): 32 route chạy, không tràn, không crash; chữ Việt hiển thị đúng ("1 ngày" không lỗi số nhiều).
+- **Giao diện tối** (`toi/`): chạy được nhưng chưa đồng bộ — thanh tab luôn trắng; `/kiem-tra/*`, `/on-tap`, thẻ bản đồ trang chủ vẫn nền sáng. Đây là chủ đích đã ghi ở `docs/BAN-GIAO-CODEX.md` ("app học chỉ dùng giao diện sáng ở giai đoạn này, thiết kế tối để cuối") nên KHÔNG sửa. Ảnh trong `anh/` ở lượt 1 là giao diện sáng (mặc định).
+- **FPS/jank** (`dumpsys gfxinfo`, cột `jank` trong `ket-qua-route.json`): mỗi route chỉ ~2–5 khung (đứng yên sau khi dựng), p90 khung 34–150 ms, `/bat-dau` 150 ms là cao nhất. Emulator render phần mềm nên con số KHÔNG đại diện máy thật; chỉ dùng để so sánh tương đối. Cần đo cuộn/hoạt ảnh trên máy thật.
+- **Nút Record (Phát âm)**: ảnh cho thấy nút nằm sát mép trên thanh tab khi chưa cuộn; chưa đo cuộn hết trang nên CHƯA kết luận lỗi, chưa sửa.
+- **Chưa thử**: Landing (web tĩnh, chưa chụp); Admin (cần mật khẩu + TOTP của chủ app); camera, micro, gọi thoại (cần phần cứng thật).
+- APK đã cài vẫn là bản trước khi sửa "1 days", nên ảnh tiếng Anh/tối còn lỗi đó; bản sửa được kiểm bằng test đơn vị, chưa build lại APK.

@@ -1,0 +1,1 @@
+W/ActivityManager(  639): pid 26288 vn.edu.uit.becutit sent binder code 6 with flags 2 to frozen apps and got error -32

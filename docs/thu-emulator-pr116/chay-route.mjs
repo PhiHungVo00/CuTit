@@ -15,23 +15,28 @@ const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, a
 await send('Runtime.enable'); await send('Log.enable');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = [];
+const PKG = 'vn.edu.uit.becutit';
+// PRE: JS chạy một lần trước khi đi route (vd đổi giao diện tối / tiếng Việt qua localStorage), rồi nạp lại app
+if (process.env.PRE) { await ev(process.env.PRE); await send('Page.reload'); await sleep(4000); }
 for (const r of ROUTES) {
   if (only && !r.includes(only)) continue;
   const slug = r === '/' ? 'home' : r.slice(1).replace(/\//g, '_');
   try { execSync(`"${ADB}" logcat -c`); } catch {}
   events = [];
+  try { execSync(`"${ADB}" shell dumpsys gfxinfo ${PKG} reset`); } catch {}
   const t0 = Date.now();
   await ev(`history.pushState({}, '', ${JSON.stringify(r)}); dispatchEvent(new PopStateEvent('popstate')); 1`);
   await sleep(2500);
   const info = await ev(`(() => { const de = document.documentElement; return JSON.stringify({ path: location.pathname, overflowX: de.scrollWidth - de.clientWidth, vw: innerWidth, len: document.body.innerText.length, text: document.body.innerText.slice(0, 160).replace(/\s+/g, ' '), h1: (document.querySelector('h1,h2')||{}).innerText||'', wide: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 2 && getComputedStyle(e).position !== 'fixed').length }); })()`);
+  let jank = null; try { const g = execSync(`"${ADB}" shell dumpsys gfxinfo ${PKG}`).toString(); const tot = +(g.match(/Total frames rendered: (\d+)/) || [])[1]; const jk = +(g.match(/Janky frames: (\d+)/) || [])[1]; const p90 = (g.match(/90th percentile: (\d+)ms/) || [])[1]; jank = { frames: tot, janky: jk, p90ms: +p90 }; } catch {}
   const png = execSync(`"${ADB}" exec-out screencap -p`, { maxBuffer: 50e6 });
   fs.writeFileSync(`${out}/anh/${slug}.png`, png);
   let log = ''; try { log = execSync(`"${ADB}" logcat -d -v brief *:W`, { maxBuffer: 50e6 }).toString(); } catch {}
   const logLines = log.split('\n').filter((l) => /FATAL|AndroidRuntime|ANR|chromium|Console|vn\.edu\.uit|becutit/i.test(l)).slice(0, 15);
   fs.writeFileSync(`${out}/logcat-${slug}.txt`, logLines.join('\n'));
   const errs = events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && ['error', 'warning'].includes(e.params.entry.level))).map((e) => e.method === 'Runtime.exceptionThrown' ? 'EXC ' + (e.params.exceptionDetails.exception?.description || e.params.exceptionDetails.text).slice(0, 200) : e.params.entry.level + ' ' + e.params.entry.text.slice(0, 200) + ' ' + (e.params.entry.url||''));
-  const row = { route: r, ...JSON.parse(info || '{}'), errs, fatal: logLines.some((l) => /FATAL|ANR in/.test(l)) };
-  report.push(row); console.log(r, '→', row.path, 'ovf', row.overflowX, 'wide', row.wide, 'len', row.len, errs.length ? 'ERR ' + errs.length : '', row.fatal ? 'FATAL' : '', '|', row.h1 || row.text.slice(0, 50));
+  const row = { route: r, jank, ...JSON.parse(info || '{}'), errs, fatal: logLines.some((l) => /FATAL|ANR in/.test(l)) };
+  report.push(row); console.log(r, '→', row.path, 'ovf', row.overflowX, 'wide', row.wide, 'len', row.len, errs.length ? 'ERR ' + errs.length : '', row.fatal ? 'FATAL' : '', jank ? `frames ${jank.frames} janky ${jank.janky} p90 ${jank.p90ms}ms` : '', '|', row.h1 || row.text.slice(0, 50));
 }
 fs.writeFileSync(`${out}/ket-qua-route.json`, JSON.stringify(report, null, 1));
 ws.close();

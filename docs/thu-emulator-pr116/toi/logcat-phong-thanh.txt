@@ -1,0 +1,3 @@
+W/Capacitor/Console(26288): File: https://localhost/assets/coursePlayer-DgwwOBA.js - Line 2 - Msg: Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be served over HTTPS.
+W/Capacitor/Console(26288): File: https://localhost/assets/coursePlayer-DgwwOBA.js - Line 2 - Msg: Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be served over HTTPS.
+F/libc    ( 2867): Fatal signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x4bc6f008 in tid 3460 (or.gvt1.com/...), pid 2867 (gle.android.tts)

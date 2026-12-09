@@ -1,0 +1,610 @@
+[
+ {
+  "route": "/",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 85
+  },
+  "path": "/",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 1849,
+  "text": "HÀNH TRÌNH CỦA BẠN\n\nChào bạn!\n1\nngày\n\nMỗi ngày một chặng ngắn: chọn chặng nổi bật trên bản đồ bên dưới để bắt đầu hành trình hôm nay.\n\nLộ trình A1\nNhập môn\n01\n\n",
+  "h1": "Chào bạn!",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/conversations'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/conversations'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js",
+   "error Failed to load resource: the server responded with a status of 403 (Forbidden) http://10.0.2.2:4031/v1/chat/conversations",
+   "error Failed to load resource: the server responded with a status of 403 (Forbidden) http://10.0.2.2:4031/v1/chat/conversations"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/bat-dau",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 40
+  },
+  "path": "/bat-dau",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 315,
+  "text": "Bắt đầu\nBước 1/5\nNgôn ngữ của ứng dụng\nEngli h\nTiếng Việt\nChào bạn! Bạn học tiếng Việt để làm gì?\nMục tiêu chính\nGiao tiếp hằng ngày\nChào hỏi, mua  ắm, hỏi đườn",
+  "h1": "Bắt đầu",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/xung-ho",
+  "jank": {
+   "frames": 3,
+   "janky": 2,
+   "p90ms": 44
+  },
+  "path": "/xung-ho",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 988,
+  "text": "Ma trận đại từ xưng hô\n\nChọn quan hệ, tuổi và bối cảnh để xem cách xưng hô đúng mực.\n\nBảng 20 cặp chuẩn\nChọn ngữ cảnh\n1. Mối quan hệ\nGia tộc & họ hàng\nXã hội & ",
+  "h1": "Ma trận đại từ xưng hô",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/van-hoa",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 42
+  },
+  "path": "/van-hoa",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 3816,
+  "text": "Cẩm nang văn hóa\n\nPhong tục, lễ nghi và kiêng kỵ thường gặp khi giao tiếp với người Việt.\n\nHỏi Bé Cu Tít\nCâu hỏi về văn hóa\nHỏi\nDanh  ách thẻ văn hóa\nTìm thẻ vă",
+  "h1": "Cẩm nang văn hóa",
+  "wide": 6,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/hoi-thoai",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 46
+  },
+  "path": "/hoi-thoai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 179,
+  "text": "Bé Cu Tít\nNhập vai\n\nBé Cu Tít  ẵn  àng trò chuyện. Hãy chào một câu bằng tiếng Việt (nói hoặc gõ) — gõ thiếu dấu cũng được, mình  ẽ chỉ cách viết đúng. Cần kết ",
+  "h1": "Bé Cu Tít",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/van-hoa' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/nhap-vai",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 61
+  },
+  "path": "/nhap-vai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 765,
+  "text": "Nhập vai\nTrò chuyện\nChợ quê trả giá\nChợ Bến Thành / Chợ Đồng Xuân · Mọi miền · 4 nhiệm vụ\nBắt đầu bằng: Chào người bán hàng lễ phép\nHỏi đường phố cổ\nPhố cổ Hà N",
+  "h1": "Nhập vai",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/phat-am",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 53
+  },
+  "path": "/phat-am",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 370,
+  "text": "Luyện 6 thanh điệu\n\nChọn một thanh, nghe mẫu rồi bấm nút micro và đọc to âm tiết.\n\nChọn thanh\nma\nngang\nmà\nhuyền\nmá\n ắc\nmả\nhỏi\nmã\nngã\nmạ\nnặng\nThanh  ắc · “má”\n\nd",
+  "h1": "Luyện 6 thanh điệu",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/phuong-ngu",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 40
+  },
+  "path": "/phuong-ngu",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 2277,
+  "text": "Phương ngữ 3 miền\n\nCùng một vật, mỗi miền gọi một kiểu. Chạm vào từ để nghe; cột đậm là phương ngữ bạn đang học (đổi trong Tùy chỉnh).\n\nMáy đọc bằng một giọng c",
+  "h1": "Phương ngữ 3 miền",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/luyen-tap",
+  "jank": {
+   "frames": 2,
+   "janky": 1,
+   "p90ms": 42
+  },
+  "path": "/luyen-tap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 131,
+  "text": "Luyện tập\n🧱 Ghép câu\n\nTRẮC NGHIỆM · BÀI 1/8\n\nNgười miền Nam gọi “mì chính” là gì?\nô\ndứa\nbột ngọt\nHọc\nLuyện tập\nCu Tít\nBạn bè\nHồ  ơ",
+  "h1": "Luyện tập",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/luyen-tap' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/ghep-cau",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 36
+  },
+  "path": "/ghep-cau",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 239,
+  "text": "Ghép câu\n\nXếp các từ thành câu tiếng Việt đúng trật tự. Câu  ai được lưu để ôn lại  au. (1/59)\n\n← Luyện tập\n\nĂN UỐNG · CẤP 1\n\nI eat phở.\nChạm các từ bên dưới th",
+  "h1": "Ghép câu",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/camera",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 65
+  },
+  "path": "/camera",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 263,
+  "text": "Camera từ vựng\nThẻ ôn\n\nHướng camera vào một đồ vật quanh bạn để học tên tiếng Việt.\n\nMở camera\nChọn ảnh có  ẵn\n\nẢnh được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít t",
+  "h1": "Camera từ vựng",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/ho-so",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 69
+  },
+  "path": "/ho-so",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 466,
+  "text": "Hồ  ơ\nChuỗi ngày\n1 ngày\nPhút học\n10 phút\nTừ đã thuộc\n0\nHuy hiệu\n0\nGiữ tiến độ học của bạn\n\nTạo tài khoản để không mất bài đã học và học tiếp trên máy khác.\n\nĐăn",
+  "h1": "Hồ sơ",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ho-so' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served  https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ho-so' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be served  https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/bai-hoc/u1l1",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 61
+  },
+  "path": "/bai-hoc/u1l1",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 92,
+  "text": "CHÀO HỎI & XƯNG HÔ\n\nXin chào!\n←\n1 / 8\n\nHỌC TRƯỚC · XIN CHÀO!\n\nxin chào\nNghe\n\nhello\n\nTiếp tục",
+  "h1": "Xin chào!",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served ove https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/u1-north.json'. This content should also be serv https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served ove https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/u1-north.json'. This content should also be serv https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/u1-north.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/u1-north.json",
+   "warning Mixed Content: The page at 'https://localhost/bai-hoc/u1l1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/kiem-tra/u1",
+  "jank": {
+   "frames": 2,
+   "janky": 1,
+   "p90ms": 48
+  },
+  "path": "/kiem-tra/u1",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 171,
+  "text": "Kiểm tra vượt “Chào hỏi & xưng hô”\n\n10 câu, không làm lại câu  ai. Đúng từ 80% trở lên là vượt unit: mọi bài trong unit được tính là đã xong.\n\nBắt đầu kiểm tra\n",
+  "h1": "Kiểm tra vượt “Chào hỏi & xưng hô”",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/kiem-tra/u1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served over https://localhost/assets/celebration-KMP3pg4.js",
+   "warning Mixed Content: The page at 'https://localhost/kiem-tra/u1' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/media/packs/u1.json'. This content should also be served over https://localhost/assets/celebration-KMP3pg4.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/media/packs/u1.json"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/goi-thoai",
+  "jank": {
+   "frames": 3,
+   "janky": 2,
+   "p90ms": 48
+  },
+  "path": "/goi-thoai",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 219,
+  "text": "Gọi Cu Tít\nTrò chuyện\n\nNói chuyện bằng giọng với Bé Cu Tít. Cứ nói tự nhiên — khi bạn ngừng nói, Cu Tít  ẽ trả lời. Cần kết nối mạng.\n\nBắt đầu gọi\nGõ thay nói\n\n",
+  "h1": "Gọi Cu Tít",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/goi-thoai' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/quota'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/goi-thoai' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/quota'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/on-tap",
+  "jank": {
+   "frames": 3,
+   "janky": 2,
+   "p90ms": 53
+  },
+  "path": "/on-tap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 244,
+  "text": "Ôn tập\n\nÔn đúng lúc  ắp quên (SM-2), làm lại câu  ai gần đây, luyện thanh còn yếu.\n\nChưa có gì để ôn\n\nLàm bài đầu tiên rồi quay lại: câu  ai  ẽ vào đây để bạn ô",
+  "h1": "Ôn tập",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/luyen-tap-chung",
+  "jank": {
+   "frames": 1,
+   "janky": 1,
+   "p90ms": 34
+  },
+  "path": "/luyen-tap-chung",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 441,
+  "text": "Luyện tập\n\nChọn một cách luyện, mở tự do bất cứ lúc nào.\n\nÔn tập hôm nay\nThẻ đến hạn ôn theo lịch lặp lại ngắt quãng\nPhòng luyện phát âm\nM2 · Luyện 6 thanh điệu",
+  "h1": "Luyện tập",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/tien-do",
+  "jank": {
+   "frames": 1,
+   "janky": 1,
+   "p90ms": 61
+  },
+  "path": "/tien-do",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 466,
+  "text": "Tiến độ học\n⚙️ Tùy chỉnh\n1 ngày\nChuỗi ngày học\n11 phút\nHọc trong 7 ngày\n—\nTrình độ\n0\nThẻ cần ôn\nÔn tập ngắt quãng\n\nChưa có thẻ nào. Bài làm  ai và từ bạn lưu  ẽ",
+  "h1": "Tiến độ học",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/luyen-tap-chung' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/ban-be",
+  "jank": {
+   "frames": 4,
+   "janky": 3,
+   "p90ms": 53
+  },
+  "path": "/ban-be",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 323,
+  "text": "Bạn bè\n\nMời một người bạn để cùng đặt mục tiêu phút học mỗi tuần nhé!\n\nBạn bè chỉ thấy tên hiển thị của bạn và  ố phút bạn góp vào nhiệm vụ chung — không thấy l",
+  "h1": "Bạn bè",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ban-be' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/friends?today=2026-12-09'. This content should also be served o https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ban-be' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/friends?today=2026-12-09'. This content should also be served o https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/tin-nhan",
+  "jank": {
+   "frames": 2,
+   "janky": 1,
+   "p90ms": 53
+  },
+  "path": "/tin-nhan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 210,
+  "text": "←\nTin nhắn\nTạo tài khoản để nhắn tin\n\nTin nhắn cần một tài khoản riêng để bạn không mất bạn bè khi đổi máy. Bạn vẫn học và dùng nhiệm vụ bạn học như bình thường",
+  "h1": "Tin nhắn",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/tin-nhan/moi",
+  "jank": {
+   "frames": 3,
+   "janky": 3,
+   "p90ms": 61
+  },
+  "path": "/tin-nhan/moi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 210,
+  "text": "←\nTạo nhóm\nTạo tài khoản để nhắn tin\n\nTin nhắn cần một tài khoản riêng để bạn không mất bạn bè khi đổi máy. Bạn vẫn học và dùng nhiệm vụ bạn học như bình thường",
+  "h1": "Tạo nhóm",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan/moi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over H https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/tin-nhan/moi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over H https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/ban-be/tim",
+  "jank": {
+   "frames": 3,
+   "janky": 2,
+   "p90ms": 48
+  },
+  "path": "/ban-be/tim",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 210,
+  "text": "←\nThêm bạn\nTạo tài khoản để nhắn tin\n\nTin nhắn cần một tài khoản riêng để bạn không mất bạn bè khi đổi máy. Bạn vẫn học và dùng nhiệm vụ bạn học như bình thường",
+  "h1": "Thêm bạn",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/ban-be/tim' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTT https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ban-be/tim' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTT https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/ban-be/tim' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/moi",
+  "jank": {
+   "frames": 1,
+   "janky": 1,
+   "p90ms": 42
+  },
+  "path": "/moi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 113,
+  "text": "←\nKết bạn bằng mã mời\nMã mời của bạn bè\n\nMã gồm 8 ký tự, dùng một lần.\n\nKết bạn\nHọc\nLuyện tập\nCu Tít\nBạn bè\nHồ  ơ",
+  "h1": "Kết bạn bằng mã mời",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/goi/demo",
+  "jank": {
+   "frames": 4,
+   "janky": 3,
+   "p90ms": 36
+  },
+  "path": "/goi/demo",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 176,
+  "text": "←\nCuộc gọi\nTạo tài khoản để nhắn tin\n\nTin nhắn cần một tài khoản riêng để bạn không mất bạn bè khi đổi máy. Bạn vẫn học và dùng nhiệm vụ bạn học như bình thường",
+  "h1": "Cuộc gọi",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/goi/demo' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/goi/demo' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/chat/settings'. This content should also be served over HTTPS https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/dang-nhap",
+  "jank": {
+   "frames": 3,
+   "janky": 2,
+   "p90ms": 69
+  },
+  "path": "/dang-nhap",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 197,
+  "text": "Đăng nhập\n\nBạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ.\n\nĐăng nhập\nTạo tài khoản\nTên đăng nhập\nMật khẩu\nHiện\nĐăng nhập\nQuên mật kh",
+  "h1": "Đăng nhập",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/gop-y",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 48
+  },
+  "path": "/gop-y",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 515,
+  "text": "Góp ý / Báo lỗi\nBạn muốn gửi gì?\nBáo lỗi\nGóp ý\nKhác\nNội dung\n0/2000 ký tự\nĐính kèm (không bắt buộc): tối đa 3 ảnh và 1 video dài tối đa 60 giây\n＋ Thêm ảnh\n＋ Thê",
+  "h1": "Góp ý / Báo lỗi",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/gop-y' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/gop-y/cua-toi",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 40
+  },
+  "path": "/gop-y/cua-toi",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 155,
+  "text": "Góp ý của tôi\n← Gửi góp ý\nBạn chưa gửi góp ý nào.\n\nCó gì chưa ổn hoặc muốn có thêm gì, cứ kể cho mình nhé.\n\nGửi góp ý mới\nHọc\nLuyện tập\nCu Tít\nBạn bè\nHồ  ơ",
+  "h1": "Góp ý của tôi",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine/unread-count'. This content should also be https://localhost/assets/index-BAqlu-U.js",
+   "warning Mixed Content: The page at 'https://localhost/gop-y/cua-toi' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/feedback/mine'. This content should also be served over  https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/cai-dat",
+  "jank": {
+   "frames": 2,
+   "janky": 1,
+   "p90ms": 38
+  },
+  "path": "/cai-dat",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 310,
+  "text": "Cài đặt\nGiao diện\nSáng, tối hoặc theo máy\nNgôn ngữ\nNgôn ngữ của ứng dụng\nHọc\nPhương ngữ, giọng đọc, gia  ư\nÂm thanh\nÂm hiệu ứng, rung, nhạc nền\nChuyển động\nGiảm",
+  "h1": "Cài đặt",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/cai-dat/tai-khoan",
+  "jank": {
+   "frames": 5,
+   "janky": 3,
+   "p90ms": 46
+  },
+  "path": "/cai-dat/tai-khoan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 767,
+  "text": "Tài khoản\n← Cài đặt\nTài khoản\n\nBạn đang học thử bằng tài khoản khách. Đăng nhập để giữ tiến độ và dùng trên máy khác.\n\nĐăng nhập / Tạo tài khoản\nTài khoản &  ao",
+  "h1": "Tài khoản",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/quyen-rieng-tu",
+  "jank": {
+   "frames": 2,
+   "janky": 2,
+   "p90ms": 36
+  },
+  "path": "/quyen-rieng-tu",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 6874,
+  "text": "Chính  ách quyền riêng tư\n\nBẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.\n\nỨng dụng “Học Tiếng Việt Cùng Bé Cu Tít” là đồ án ",
+  "h1": "Chính sách quyền riêng tư",
+  "wide": 0,
+  "errs": [],
+  "fatal": false
+ },
+ {
+  "route": "/xoa-tai-khoan",
+  "jank": {
+   "frames": 2,
+   "janky": 1,
+   "p90ms": 38
+  },
+  "path": "/xoa-tai-khoan",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 2852,
+  "text": "Xóa tài khoản và dữ liệu\n\nBẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.\n\nTrang này hướng dẫn xóa tài khoản “Học Tiếng Việt C",
+  "h1": "Xóa tài khoản và dữ liệu",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/quyen-rieng-tu' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/v1/sync'. This content should also be served over HTTPS. https://localhost/assets/index-BAqlu-U.js"
+  ],
+  "fatal": false
+ },
+ {
+  "route": "/phong-thanh",
+  "jank": {
+   "frames": 1,
+   "janky": 1,
+   "p90ms": 69
+  },
+  "path": "/phong-thanh",
+  "overflowX": 0,
+  "vw": 411,
+  "len": 287,
+  "text": "Phòng tập thanh điệu\n\nLuyện tai trước, luyện miệng  au: nghe phân biệt từng cặp thanh, rồi thử bắt thanh thật nhanh.\n\nNghe phân biệt\nBắt thanh\nTiến bộ\n\nBạn nghe",
+  "h1": "Phòng tập thanh điệu",
+  "wide": 0,
+  "errs": [
+   "warning Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be se https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "warning Mixed Content: The page at 'https://localhost/phong-thanh' was loaded over HTTPS, but requested an insecure resource 'http://10.0.2.2:4031/audio/packs/tones-north.json'. This content should also be se https://localhost/assets/coursePlayer-DgwwOBA.js",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/tones-north.json",
+   "error Failed to load resource: the server responded with a status of 404 (Not Found) http://10.0.2.2:4031/audio/packs/tones-north.json"
+  ],
+  "fatal": false
+ }
+]
