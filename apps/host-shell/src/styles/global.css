@@ -185,14 +185,6 @@ textarea {
   color: var(--ct-heading);
 }
 
-.home-hero {
-  margin-bottom: 20px;
-  padding: 14px 16px;
-  border: 1px solid var(--ct-line);
-  border-radius: var(--ct-radius-lg);
-  background: var(--ct-surface-2);
-}
-
 .onboard-banner {
   display: flex;
   align-items: center;
