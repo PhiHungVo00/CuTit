@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  COURSE, COURSE_WORDS, LETTERS, MEDIA, RIMES, SYLLABLES,
+  getCourse, getCourseWords, getLetters, getMedia, getRimes, getSyllables,
   findLetter, findMedia, findSyllable, findWord, rimeText, teachTargetText,
 } from '@vietlearning/content';
 import {
@@ -10,14 +10,14 @@ import {
 } from '@vietlearning/contracts/course';
 
 test('mọi unit hiện có qua UnitSchema', () => {
-  for (const unit of COURSE.units) {
+  for (const unit of getCourse().units) {
     const result = UnitSchema.safeParse(unit);
     assert.ok(result.success, `${unit.id}: ${JSON.stringify(result.error?.issues)}`);
   }
 });
 
 test('words.json qua CourseWordSchema', () => {
-  for (const word of COURSE_WORDS) {
+  for (const word of getCourseWords()) {
     const result = CourseWordSchema.safeParse(word);
     assert.ok(result.success, `${word.id}: ${JSON.stringify(result.error?.issues)}`);
   }
@@ -32,10 +32,10 @@ test('assemble cần syllable', () => {
 });
 
 for (const [name, entries, schema] of [
-  ['letters', LETTERS, LetterSchema],
-  ['rimes', RIMES, RimeSchema],
-  ['syllables', SYLLABLES, SyllableSchema],
-  ['media', MEDIA, MediaAssetSchema],
+  ['letters', getLetters(), LetterSchema],
+  ['rimes', getRimes(), RimeSchema],
+  ['syllables', getSyllables(), SyllableSchema],
+  ['media', getMedia(), MediaAssetSchema],
 ]) {
   test(`${name}.json đúng schema và không trùng mã`, () => {
     assert.equal(new Set(entries.map(({ id }) => id)).size, entries.length);
@@ -47,14 +47,14 @@ for (const [name, entries, schema] of [
 }
 
 test('dữ liệu Nhập môn và bài tập chỉ trỏ tới mục có thật', () => {
-  for (const syllable of SYLLABLES) {
+  for (const syllable of getSyllables()) {
     if (syllable.onset !== null) assert.ok(findLetter(syllable.onset), syllable.id);
     assert.ok(rimeText(syllable.rime), syllable.id);
   }
-  for (const entry of [...SYLLABLES, ...COURSE_WORDS]) {
+  for (const entry of [...getSyllables(), ...getCourseWords()]) {
     if (entry.image !== undefined) assert.ok(findMedia(entry.image), entry.id);
   }
-  for (const unit of COURSE.units) {
+  for (const unit of getCourse().units) {
     const refs = [...unit.testOut, ...unit.lessons.flatMap(({ exercises }) => exercises)];
     for (const ref of refs) {
       if (ref.type === 'assemble') assert.ok(findSyllable(ref.syllable), ref.syllable);

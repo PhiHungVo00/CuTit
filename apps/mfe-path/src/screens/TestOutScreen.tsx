@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { COURSE, isIntroUnit } from '@vietlearning/content';
+import { getCourse, isIntroUnit } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
@@ -31,7 +31,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const t = useT();
   const en = useUiLanguage() === 'en';
   const navigate = useNavigate();
-  const unit = COURSE.units.find((u) => u.id === unitId);
+  const unit = getCourse().units.find((u) => u.id === unitId);
   const visible = Boolean(unit && unitVisible(unit));
   const intro = Boolean(unit && isIntroUnit(unit));
   const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number }>('intro');

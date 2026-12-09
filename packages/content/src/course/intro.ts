@@ -1,24 +1,9 @@
-import letterData from '../data/course/letters.json' with { type: 'json' };
-import rimeData from '../data/course/rimes.json' with { type: 'json' };
-import syllableData from '../data/course/syllables.json' with { type: 'json' };
-import mediaData from '../data/course/media.json' with { type: 'json' };
-import { findWord, type Letter, type MediaAsset, type Rime, type Syllable, type TeachTarget, type Unit } from './course.js';
+import { findWord, type Letter, type Syllable, type TeachTarget, type Unit } from './course.js';
+import {
+  findLetter, findMedia, findRime, findSyllable, getLetters, getRimes, getSyllables,
+} from '../source.js';
 
-// Các test của contracts kiểm toàn bộ dữ liệu JSON theo schema của khóa học.
-export const LETTERS: readonly Letter[] = letterData as Letter[];
-export const RIMES: readonly Rime[] = rimeData;
-export const SYLLABLES: readonly Syllable[] = syllableData as Syllable[];
-export const MEDIA: readonly MediaAsset[] = mediaData as MediaAsset[];
-
-const LETTER_BY_ID = new Map(LETTERS.map((entry) => [entry.id, entry]));
-const RIME_BY_ID = new Map(RIMES.map((entry) => [entry.id, entry]));
-const SYLLABLE_BY_ID = new Map(SYLLABLES.map((entry) => [entry.id, entry]));
-const MEDIA_BY_ID = new Map(MEDIA.map((entry) => [entry.id, entry]));
-
-export const findLetter = (id: string): Letter | undefined => LETTER_BY_ID.get(id);
-export const findRime = (id: string): Rime | undefined => RIME_BY_ID.get(id);
-export const findSyllable = (id: string): Syllable | undefined => SYLLABLE_BY_ID.get(id);
-export const findMedia = (id: string): MediaAsset | undefined => MEDIA_BY_ID.get(id);
+export { findLetter, findMedia, findRime, findSyllable, getLetters, getMedia, getRimes, getSyllables } from '../source.js';
 
 interface TeachContent {
   text: string;
@@ -62,16 +47,16 @@ export function introChoicePools({ kind, id }: { kind: Exclude<TeachTarget['kind
   const before = (entry: { id: string }) => numericId(entry.id) < numericId(id);
   switch (kind) {
     case 'letter':
-      return [LETTERS.filter(before).map(({ glyph }) => glyph)];
+      return [getLetters().filter(before).map(({ glyph }) => glyph)];
     case 'rime':
-      return [RIMES.filter(before).map(({ text }) => text)];
+      return [getRimes().filter(before).map(({ text }) => text)];
     case 'syllable': {
       const target = findSyllable(id);
       if (!target) return [];
       return [
-        SYLLABLES.filter((entry) => entry.rime === target.rime && entry.onset !== target.onset).map(({ text }) => text),
-        SYLLABLES.filter((entry) => entry.onset === target.onset && entry.tone !== target.tone).map(({ text }) => text),
-        SYLLABLES.filter(before).map(({ text }) => text),
+        getSyllables().filter((entry) => entry.rime === target.rime && entry.onset !== target.onset).map(({ text }) => text),
+        getSyllables().filter((entry) => entry.onset === target.onset && entry.tone !== target.tone).map(({ text }) => text),
+        getSyllables().filter(before).map(({ text }) => text),
       ];
     }
   }
@@ -82,8 +67,8 @@ export function introPieceIds({ onset, rime }: Syllable): { onsets: string[]; ri
   const onsetLimit = numericId(onset ?? rime);
   const rimeLimit = numericId(rime);
   return {
-    onsets: LETTERS.filter((letter) => letter.kind !== 'vowel' && numericId(letter.id) <= onsetLimit).map(({ id }) => id),
-    rimes: [...LETTERS.filter((letter) => letter.kind === 'vowel'), ...RIMES]
+    onsets: getLetters().filter((letter) => letter.kind !== 'vowel' && numericId(letter.id) <= onsetLimit).map(({ id }) => id),
+    rimes: [...getLetters().filter((letter) => letter.kind === 'vowel'), ...getRimes()]
       .filter((entry) => numericId(entry.id) <= rimeLimit).map(({ id }) => id),
   };
 }

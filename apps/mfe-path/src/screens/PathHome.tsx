@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { COURSE, isIntroUnit } from '@vietlearning/content';
+import { getCourse, isIntroUnit } from '@vietlearning/content';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
@@ -48,7 +48,7 @@ export function PathHome() {
   const gp = goalProgress(activity[today] ?? 0, goal);
   const week = useMemo(() => weekCalendar(learnedDays(activity, xpByDay, []), frozenDays), [activity, xpByDay, frozenDays]);
   const due = dueCards(srs).length;
-  const visibleCourse = { ...COURSE, units: COURSE.units.filter((unit) => unitVisible(unit)) };
+  const visibleCourse = { ...getCourse(), units: getCourse().units.filter((unit) => unitVisible(unit)) };
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;

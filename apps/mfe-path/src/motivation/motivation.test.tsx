@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { COURSE } from '@vietlearning/content';
+import { getCourse } from '@vietlearning/content';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { badgeFacts } from './facts';
@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('badgeFacts (dữ liệu khóa học => luật huy hiệu)', () => {
   it('mỗi unit có danh sách bài + bài nhập vai; đủ 6 thanh', () => {
-    const f = badgeFacts(COURSE);
+    const f = badgeFacts(getCourse());
     expect(f.tones).toHaveLength(6);
     expect(f.units.map((u) => u.id)).toEqual(['u1', 'u2', 'u3']);
     expect(f.units[0].lessonIds).toContain('u1l1');
