@@ -610,7 +610,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
       ['/ghep-cau', 'Sentence builder'],
       ['/nhap-vai', 'Role-play'],
       ['/camera', 'Camera vocabulary'],
-      ['/ho-so', 'Profile'],
+      ['/ho-so', 'Your profile'],
       ['/tien-do', 'My progress'],
       ['/tuy-chinh', 'Settings'],
       ['/bat-dau', 'Get started']
