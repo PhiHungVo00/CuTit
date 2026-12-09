@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CULTURE_CARDS, foldVietnamese, searchCulture, type CultureCard } from '@vietlearning/content';
-import { CuTit } from '@vietlearning/ui';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import { learnerStore, useLearner, type UiLanguage } from '@vietlearning/state';
@@ -178,7 +177,7 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
         </p>
         {cards.length === 0 && (
           <div className="stack" style={{ justifyItems: 'center', padding: '18px 0', textAlign: 'center' }}>
-            <CuTit mood="suy-nghi" size={96} />
+            <img className="cast" src={CU_CAST.think} alt={t('cutitAlt')} width={96} height={96} />
             <p>{t('noCards')}</p>
           </div>
         )}

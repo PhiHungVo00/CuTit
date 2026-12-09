@@ -16,6 +16,8 @@
 .cu .inset-head h2{margin:4px 0 2px}
 .cu .inset-head .mini-detail{flex:0 0 62px;width:62px;height:53px}
 .cu .inset-head .mini-detail svg{width:62px;height:53px}
+.cu .people-tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+.cu .people-tabs svg{width:20px;height:20px}
 .cu .replies .quiet{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.25}
 .cu .quiet[aria-pressed=true],.cu .quiet[aria-checked=true]{background:var(--moss);border-color:var(--green)}
 .cu .quiet:disabled{opacity:.5}
@@ -23,7 +25,7 @@
 .cu .hint{margin-top:5px;font-size:12px;color:var(--muted);font-style:italic}
 .cu .lookup-note,.cu .result{display:flex;align-items:center;gap:12px;background:var(--moss);border-radius:11px;margin-top:14px;padding:9px 12px;animation:cu-know-in var(--base) ease-out}
 .cu .lookup-note>span{flex:0 0 57px;width:57px;height:60px}
-.cu .lookup-note strong,.cu .result strong{display:block;font:800 20px/1.2 var(--display);margin:3px 0 1px}
+.cu .lookup-note strong,.cu .result strong{display:block;font:800 22px/1.2 var(--display);margin:3px 0 1px}
 .cu .lookup-note p:not(.eyebrow){font-size:13px;color:var(--muted)}
 .cu .feedback{background:var(--moss);border-radius:11px;margin-top:14px;padding:9px 12px;font-size:13px}
 .cu .feedback.wrong{background:var(--error);color:var(--rust)}

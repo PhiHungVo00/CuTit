@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { playSfx } from '@vietlearning/shared/audio';
-import { CuTit, Icon } from '@vietlearning/ui';
-import { CuFrame, CuProp } from '@vietlearning/ui/cu';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import type { ReactNode } from 'react';
 import type { ToneId } from '@vietlearning/audio-dsp';
@@ -160,7 +160,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
 
         {result && v && best && (
           <div role="status" className={v === 'bad' ? 'feedback wrong result' : 'result'} style={{ alignItems: 'start' }}>
-            <CuTit mood={v === 'good' ? 'khen' : 'dong-vien'} size={60} />
+            <img className="cast" src={v === 'good' ? CU_CAST.happy : CU_CAST.coach} alt={t('cutitAlt')} width={60} height={60} style={{ flex: '0 0 60px' }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="score-line">
                 <strong>{t(`verdict.${v}`)}</strong>

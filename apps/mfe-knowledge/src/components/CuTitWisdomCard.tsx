@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { CuTit } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { useT } from '../i18n';
 
 export interface CuTitWisdomCardProps {
@@ -14,7 +14,7 @@ export const CuTitWisdomCard = memo(function CuTitWisdomCard({ wisdom, explanati
   return (
     <section aria-labelledby="ct-wisdom-title" className="card" style={{ marginTop: 14 }}>
       <div className="replies" style={{ flexWrap: 'nowrap', alignItems: 'center', gap: 12 }}>
-        <CuTit mood="chan-dung" size={56} />
+        <img className="cast" src={CU_CAST.coach} alt={t('cutitAlt')} width={60} height={60} style={{ flex: '0 0 60px' }} />
         <div>
           <h2 id="ct-wisdom-title" style={{ fontSize: 20 }}>
             {t('wisdomTitle')}

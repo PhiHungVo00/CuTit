@@ -43,14 +43,14 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
   const userGenders = USER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   const partnerGenders = PARTNER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   return (
-    <section aria-labelledby="ct-controls-title" className="card lookup-paper">
+    <section aria-labelledby="ct-controls-title" className="card lookup-paper" style={{ marginTop: 14 }}>
       <header className="inset-head">
         <div>
-          <p className="eyebrow">{t('quickLookup')}</p>
+          <p className="eyebrow">{t('detailEyebrow')}</p>
           <h2 id="ct-controls-title">{t('controls')}</h2>
           <p className="caption">{t('matrixIntro')}</p>
         </div>
-        <CuProp id="card-book" className="mini-detail" />
+        <CuProp id="dial-control" className="mini-detail" />
       </header>
 
       <ChoiceGroup label={t('relationLabel')} value={p.relation} options={relationChoices} onChange={p.setRelation} columns={2} align="start" />

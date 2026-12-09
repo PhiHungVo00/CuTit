@@ -1,7 +1,8 @@
 import { Suspense, lazy, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { useLearner } from '@vietlearning/state';
-import { CuFrame } from '@vietlearning/ui/cu';
+import { CU_CAST, CuFrame, CuIcon, CuProp } from '@vietlearning/ui/cu';
+import type { RelationCategory } from '@vietlearning/content';
 import '@vietlearning/ui/cu-know.css';
 import { CuTitWisdomCard } from './CuTitWisdomCard';
 import { useT } from '../i18n';
@@ -12,7 +13,14 @@ const HonorificExplorerDrawer = lazy(() => loadDrawer().then((m) => ({ default: 
 import { ControlPanel } from './honorific/ControlPanel';
 import { SentencePanel } from './honorific/SentencePanel';
 import { useHonorificPlayground } from './honorific/useHonorificPlayground';
-import { type Theme } from './honorific/options';
+import { type Theme, type AgeStep, type ContextStep, type PartnerGender } from './honorific/options';
+
+/** Ba lối tra cứu nhanh của prototype: người đối diện → bộ tham số đưa vào A6 (vẫn chỉnh tiếp được ở bàn chi tiết) */
+const WHO: { id: 'grandma' | 'aunt' | 'friend'; relation: RelationCategory; age: AgeStep; ctx: ContextStep; partner: PartnerGender }[] = [
+  { id: 'grandma', relation: 'traditional', age: 0, ctx: 0, partner: 'female' },
+  { id: 'aunt', relation: 'kin', age: 0, ctx: 1, partner: 'female' },
+  { id: 'friend', relation: 'social', age: 2, ctx: 2, partner: 'neutral' }
+];
 
 export interface HonorificMatrixScreenProps {
   /** Chỉ dùng cho khung giả lập dev: bình thường giao diện do Cài đặt quyết định (data-theme trên <html>). */
@@ -43,6 +51,26 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
 
   const pg = useHonorificPlayground();
   const { state, result } = pg;
+
+  const applyWho = (w: (typeof WHO)[number]) => {
+    pg.setRelation(w.relation);
+    pg.setAgeStep(w.age);
+    pg.setContextStep(w.ctx);
+    pg.setPartnerGender(w.partner);
+  };
+  const activeWho = WHO.find(
+    (w) => state.explicitPair === null && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
+  );
+  // Như prototype: mở màn là đã có sẵn một câu mẫu (Bà); chỉ chạy một lần
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current) return;
+    seeded.current = true;
+    applyWho(WHO[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const castById = { grandma: CU_CAST.elder, aunt: CU_CAST.wave, friend: CU_CAST.mai };
+  const cast = activeWho ? castById[activeWho.id] : state.ageStep === 0 ? CU_CAST.elder : state.ageStep === 1 ? CU_CAST.wave : CU_CAST.mai;
 
   useEffect(() => {
     onPairChange?.({ speaker: result.speaker, listener: result.listener, pairId: result.pairId });
@@ -80,6 +108,42 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
         </div>
       }
     >
+      <section aria-labelledby="ct-who-title" className="card lookup-paper">
+        <header className="inset-head">
+          <div>
+            <p className="eyebrow">{t('quickLookup')}</p>
+            <h2 id="ct-who-title">{t('whoTitle')}</h2>
+            <p className="caption">{t('whoHint')}</p>
+          </div>
+          <CuProp id="card-book" className="mini-detail" />
+        </header>
+        <div className="replies people-tabs" role="group" aria-label={t('whoLabel')}>
+          {WHO.map((w) => (
+            <button key={w.id} type="button" className="quiet" aria-pressed={activeWho?.id === w.id} onClick={() => applyWho(w)}>
+              <CuIcon id="user" />
+              {t(`who.${w.id}`)}
+            </button>
+          ))}
+        </div>
+        <figure className="lookup-note" role="status">
+          <span aria-hidden="true">
+            <img className="cast" src={cast} alt="" width={57} height={60} />
+          </span>
+          <figcaption style={{ minWidth: 0 }}>
+            <p className="eyebrow">
+              {t('sampleTag')} · {result.speaker} → {result.listener}
+            </p>
+            <blockquote lang="vi" style={{ margin: 0 }}>
+              <strong style={result.sampleSentence.length > 26 ? { fontSize: 17 } : undefined}>“{result.sampleSentence}”</strong>
+            </blockquote>
+            <p>
+              {t('fits')} {contextLabel}
+              {state.explicitPair !== null && ` · ${t('fromTable')}`}
+            </p>
+          </figcaption>
+        </figure>
+      </section>
+
       <ControlPanel
         relation={state.relation}
         ageStep={state.ageStep}
@@ -95,7 +159,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
         toggleReversed={pg.toggleReversed}
       />
 
-      <SentencePanel result={result} contextLabel={contextLabel} fromTable={state.explicitPair !== null} ageStep={state.ageStep} />
+      <SentencePanel result={result} />
 
       <CuTitWisdomCard wisdom={wisdom} explanation={explanation} relationName={relationName} />
 
