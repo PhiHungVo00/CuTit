@@ -1,5 +1,5 @@
 import type { AppChannel, AppVersionResponse } from '@vietlearning/contracts/api';
-import { isNativeApp } from '../native/platform';
+import { getPlatform, isNativeApp } from '../native/platform';
 import type { UpdateErrorKey } from './updateI18n';
 
 /**
@@ -8,7 +8,8 @@ import type { UpdateErrorKey } from './updateI18n';
  * (file này được gói đầu nạp để gửi header `x-app-channel`; chỉ phụ thuộc `native/platform.ts`).
  */
 export function detectChannel(): AppChannel {
-  if (!isNativeApp) return 'web';
+  // iOS cấm tự tải bản cài (Google Play/APK chỉ có ở Android): coi như `web`, bản mới phát qua App Store/TestFlight
+  if (!isNativeApp || getPlatform() === 'ios') return 'web';
   const cap = (globalThis as { Capacitor?: { isPluginAvailable?: (name: string) => boolean } }).Capacitor;
   return cap?.isPluginAvailable?.('ApkUpdater') ? 'apk' : 'play';
 }
