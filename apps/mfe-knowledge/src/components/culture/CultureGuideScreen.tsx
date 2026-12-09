@@ -1,7 +1,9 @@
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CULTURE_CARDS, foldVietnamese, searchCulture, type CultureCard } from '@vietlearning/content';
-import { Button, Card, CuTit } from '@vietlearning/ui';
+import { CuTit } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
 import { learnerStore, useLearner, type UiLanguage } from '@vietlearning/state';
 import { t as tK, useT } from '../../i18n';
 
@@ -47,7 +49,7 @@ async function ask(question: string, lang: UiLanguage): Promise<AskState> {
 }
 
 /** Màn hình M10: Cẩm nang văn hóa (20 thẻ phong tục, kiêng kỵ) + hỏi đáp dựa trên thẻ. */
-export function CultureGuideScreen() {
+export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp */ back?: ReactNode } = {}) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const [query, setQuery] = useState('');
@@ -86,132 +88,125 @@ export function CultureGuideScreen() {
   };
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-5">
-        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('cultureTitle')}</h1>
-          <p className="m-0 text-[15px] text-ink-soft">{t('cultureIntro')}</p>
+    <CuFrame
+      zone="trail"
+      eyebrow={t('cultureEyebrow')}
+      title={t('cultureTitle')}
+      folio={{ prop: 'village', label: t('cultureFolio') }}
+      back={back}
+    >
+      <section role="region" aria-labelledby="ct-ask" className="card route-mock">
+        <header className="mock-hero">
+          <div>
+            <p className="eyebrow">{t('cultureKicker')}</p>
+            <h2 id="ct-ask">{t('askTitle')}</h2>
+            <p>{t('cultureIntro')}</p>
+          </div>
+          <div className="mock-art" aria-hidden="true">
+            <img className="cast" src={CU_CAST.elder} alt="" width={105} height={105} />
+            <CuProp id="village" />
+          </div>
         </header>
-
-        <Card role="region" aria-labelledby="ct-ask" elevated style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 id="ct-ask" className="m-0 flex items-center gap-2 text-lg font-extrabold">
-            {t('askTitle')}
-          </h2>
-          <form onSubmit={onAsk} className="flex flex-col gap-2">
-            <label htmlFor="ct-question" className="sr-only">
-              {t('askLabel')}
-            </label>
-            <textarea
-              id="ct-question"
-              rows={2}
-              maxLength={300}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder={t('askPlaceholder')}
-              className="w-full resize-none rounded-xl border border-line bg-sunken p-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-            />
-            <Button type="submit" busy={askState.status === 'loading'} disabled={question.trim().length < 3}>
-              {askState.status === 'loading' ? t('searching') : t('ask')}
-            </Button>
-          </form>
-          {askState.status === 'done' && (
-            <div role="status" className="flex flex-col gap-2 rounded-xl bg-sunken p-3">
-              {askState.offline && <span className="text-xs font-bold text-ink-muted">{t('offlineAnswer')}</span>}
-              {askState.mock && <span className="text-xs font-bold text-ink-muted">{t('sampleAnswer')}</span>}
-              <p className="m-0 whitespace-pre-line text-[15px] leading-relaxed text-ink">{askState.answer}</p>
-              {askState.sources.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-                  {t('sources')}
-                  {askState.sources.map((id) => (
-                    <button key={id} type="button" onClick={() => jumpTo(id)} className="min-h-11 rounded-full bg-accent-soft px-3 font-bold text-heading">
-                      {titleOf(id)}
-                    </button>
-                  ))}
-                </div>
-              )}
+        <form onSubmit={onAsk} className="mock-body">
+          <label htmlFor="ct-question" className="sr-only">
+            {t('askLabel')}
+          </label>
+          <textarea
+            id="ct-question"
+            rows={2}
+            maxLength={300}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder={t('askPlaceholder')}
+            className="search"
+          />
+          <div className="mock-actions" style={{ paddingInline: 0 }}>
+            <button type="submit" className="cta" aria-busy={askState.status === 'loading'} disabled={askState.status === 'loading' || question.trim().length < 3}>
+              {askState.status === 'loading' ? t('searching') : t('ask')} <span aria-hidden="true">→</span>
+            </button>
+            <button type="button" className="quiet" onClick={() => jumpTo(CULTURE_CARDS[Math.floor(Math.random() * CULTURE_CARDS.length)].id)}>
+              {t('drawCard')}
+            </button>
+          </div>
+        </form>
+        {askState.status === 'done' && (
+          <div role="status" className="mock-body" style={{ paddingBottom: 14 }}>
+            <div className="quote" style={{ marginTop: 0 }}>
+              {askState.offline && <span className="caption">{t('offlineAnswer')}</span>}
+              {askState.mock && <span className="caption">{t('sampleAnswer')}</span>}
+              <p className="answer">{askState.answer}</p>
             </div>
-          )}
-          {askState.status === 'error' && (
-            <p role="alert" className="m-0 rounded-xl bg-danger-soft p-3 text-sm text-danger-ink">
+            {askState.sources.length > 0 && (
+              <div className="replies" style={{ marginTop: 10, alignItems: 'center' }}>
+                <span className="caption">{t('sources')}</span>
+                {askState.sources.map((id) => (
+                  <button key={id} type="button" onClick={() => jumpTo(id)} className="quiet">
+                    {titleOf(id)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {askState.status === 'error' && (
+          <div className="mock-body" style={{ paddingBottom: 14 }}>
+            <p role="alert" className="oops" style={{ marginTop: 0 }}>
               {askState.message}
             </p>
-          )}
-        </Card>
-
-        <section aria-labelledby="ct-cards" className="flex flex-col gap-3">
-          <h2 id="ct-cards" className="sr-only">
-            {t('cardList')}
-          </h2>
-          <label className="relative block">
-            <span className="sr-only">{t('searchCards')}</span>
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('searchCardsPlaceholder')}
-              className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-            />
-          </label>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={t('filter')}>
-            {[[ALL, t('all'), t('all')] as const, ...CATEGORIES.map(([vi, en]) => [vi, vi, en] as const)].map(([id, vi, en]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={category === id}
-                onClick={() => setCategory(id)}
-                className={[
-                  'min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-sm',
-                  category === id ? 'bg-accent font-bold text-accent-ink' : 'bg-surface-2 font-medium text-ink-soft'
-                ].join(' ')}
-              >
-                {lang === 'en' ? en : vi}
-              </button>
-            ))}
           </div>
+        )}
+      </section>
 
-          <p className="m-0 text-sm text-ink-muted" aria-live="polite">
-            {t('cardCount', { n: cards.length })}
-          </p>
-          {cards.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-6 text-center">
-              <CuTit mood="suy-nghi" size={96} />
-              <p className="m-0 text-[15px] text-ink-soft">{t('noCards')}</p>
-            </div>
-          )}
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {cards.map((c: CultureCard) => (
-              <li
-                key={c.id}
-                ref={(el) => {
-                  if (el) cardRefs.current.set(c.id, el);
-                  else cardRefs.current.delete(c.id);
-                }}
-                className={[
-                  'flex flex-col gap-2 rounded-2xl border bg-surface p-4',
-                  highlight === c.id ? 'border-accent ring-2 ring-accent' : 'border-line'
-                ].join(' ')}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="m-0 text-base font-extrabold text-ink">{cardText(c, lang).title}</h3>
-                  <span className="rounded-md bg-accent-soft px-2 py-0.5 text-xs font-bold text-heading">{cardText(c, lang).category}</span>
-                </div>
-                <p lang={lang} className="m-0 text-[15px] leading-relaxed text-ink-soft">
-                  {cardText(c, lang).content}
-                </p>
-                {c.id === 'c18' && (
-                  <Link
-                    to="/xung-ho"
-                    className="inline-flex min-h-11 items-center rounded-xl border border-line bg-surface-2 px-3 text-sm font-bold text-heading"
-                  >
-                    {t('openHonorificMatrix')}
-                  </Link>
-                )}
-                {!c.reviewed && <span className="text-xs italic text-ink-muted">{t('draft')}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-    </div>
+      <section aria-labelledby="ct-cards" style={{ marginTop: 16 }}>
+        <h2 id="ct-cards" className="sr-only">
+          {t('cardList')}
+        </h2>
+        <label style={{ display: 'block' }}>
+          <span className="sr-only">{t('searchCards')}</span>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchCardsPlaceholder')} className="search" />
+        </label>
+        <div className="scroller" role="group" aria-label={t('filter')}>
+          {[[ALL, t('all'), t('all')] as const, ...CATEGORIES.map(([vi, en]) => [vi, vi, en] as const)].map(([id, vi, en]) => (
+            <button key={id} type="button" className="quiet" aria-pressed={category === id} onClick={() => setCategory(id)}>
+              {lang === 'en' ? en : vi}
+            </button>
+          ))}
+        </div>
+
+        <p className="caption" style={{ margin: '6px 0 10px' }} aria-live="polite">
+          {t('cardCount', { n: cards.length })}
+        </p>
+        {cards.length === 0 && (
+          <div className="stack" style={{ justifyItems: 'center', padding: '18px 0', textAlign: 'center' }}>
+            <CuTit mood="suy-nghi" size={96} />
+            <p>{t('noCards')}</p>
+          </div>
+        )}
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+          {cards.map((c: CultureCard) => (
+            <li
+              key={c.id}
+              ref={(el) => {
+                if (el) cardRefs.current.set(c.id, el);
+                else cardRefs.current.delete(c.id);
+              }}
+              className={highlight === c.id ? 'culture-card hit' : 'culture-card'}
+            >
+              <header>
+                <h3>{cardText(c, lang).title}</h3>
+                <span className="pill">{cardText(c, lang).category}</span>
+              </header>
+              <p lang={lang}>{cardText(c, lang).content}</p>
+              {c.id === 'c18' && (
+                <Link to="/xung-ho" className="quiet" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>
+                  {t('openHonorificMatrix')}
+                </Link>
+              )}
+              {!c.reviewed && <span className="caption" style={{ fontStyle: 'italic', display: 'block', marginTop: 6 }}>{t('draft')}</span>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </CuFrame>
   );
 }

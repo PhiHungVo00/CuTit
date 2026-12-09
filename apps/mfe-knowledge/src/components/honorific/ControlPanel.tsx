@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import type { RelationCategory } from '@vietlearning/content';
-import { Button } from '@vietlearning/ui';
+import { CuProp } from '@vietlearning/ui/cu';
 import { ChoiceGroup } from './ChoiceGroup';
 import { useT } from '../../i18n';
 import {
@@ -43,15 +43,17 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
   const userGenders = USER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   const partnerGenders = PARTNER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   return (
-    <section
-      aria-labelledby="ct-controls-title"
-      className="flex flex-col gap-5 rounded-2xl border border-line bg-surface p-4 shadow-card"
-    >
-      <h2 id="ct-controls-title" className="flex items-center gap-2 text-lg font-extrabold text-ink">
-        {t('controls')}
-      </h2>
+    <section aria-labelledby="ct-controls-title" className="card lookup-paper">
+      <header className="inset-head">
+        <div>
+          <p className="eyebrow">{t('quickLookup')}</p>
+          <h2 id="ct-controls-title">{t('controls')}</h2>
+          <p className="caption">{t('matrixIntro')}</p>
+        </div>
+        <CuProp id="card-book" className="mini-detail" />
+      </header>
 
-      <ChoiceGroup label={t('relationLabel')} value={p.relation} options={relationChoices} onChange={p.setRelation} columns={2} size="sm" align="start" />
+      <ChoiceGroup label={t('relationLabel')} value={p.relation} options={relationChoices} onChange={p.setRelation} columns={2} align="start" />
 
       <ChoiceGroup
         label={t('ageLabel')}
@@ -70,7 +72,7 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
         hint={t(`context.${p.contextStep}.desc`)}
       />
 
-      <div className="flex flex-col gap-4 border-t border-dashed border-line pt-4">
+      <div className="stack" style={{ marginTop: 16, paddingTop: 2, borderTop: '1px dashed var(--line)' }}>
         <ChoiceGroup
           label={t('me', { role: p.isReversed ? t('listener') : t('speaker') })}
           value={p.userGender}
@@ -84,9 +86,9 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
           onChange={p.setPartnerGender}
         />
 
-        <Button type="button" variant={p.isReversed ? 'primary' : 'secondary'} aria-pressed={p.isReversed} onClick={p.toggleReversed}>
+        <button type="button" className="quiet" aria-pressed={p.isReversed} onClick={p.toggleReversed}>
           {p.isReversed ? t('theyTalk') : t('iTalk')}
-        </Button>
+        </button>
       </div>
     </section>
   );

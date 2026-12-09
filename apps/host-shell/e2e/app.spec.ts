@@ -101,7 +101,7 @@ test.describe('M10 Cẩm nang văn hóa', () => {
     await expect(answer).toContainText('ngoại tuyến');
     await expect(answer).toContainText('Lì xì đầu năm');
     await answer.getByRole('button', { name: 'Lì xì đầu năm' }).click();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Lì xì đầu năm' })).toHaveClass(/ring-accent/);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Lì xì đầu năm' })).toHaveClass(/\bhit\b/);
   });
 
   test('thẻ hỏi tuổi mở đúng Ma trận đại từ', async ({ page }) => {

@@ -1,0 +1,84 @@
+/* Nhóm màn Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm): phần riêng trích từ prototype CuTit-Sang-Toi-Dong-Bo.html.
+ * Chỉ chứa lớp CHƯA có trong cu-base.css; nạp lười cùng chunk màn. Chỉ transform/opacity khi chuyển động. */
+.cu .workspace[data-zone=trail]{--view-wash:var(--zone-trail)}
+.cu .workspace[data-zone=practice]{--zone:var(--zone-practice);--view-wash:var(--zone-practice)}
+.cu .workspace[data-zone=story]{--zone:var(--zone-story);--view-wash:var(--zone-story)}
+.cu .panel{animation:cu-know-in var(--base) ease-out}
+@keyframes cu-know-in{0%{opacity:.4;transform:translateY(7px)}to{opacity:1;transform:none}}
+.cu .detail-back{margin-bottom:13px;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}
+.cu .replies{display:flex;gap:7px;flex-wrap:wrap}
+.cu .caption{font-size:12px;color:var(--muted)}
+.cu .cast{object-fit:contain;display:block;max-width:100%}
+.cu .stack{display:grid;gap:14px}
+.cu .inset-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;margin:0 0 13px;border:1px solid var(--line);border-radius:14px;background:var(--zone-practice)}
+.cu h2{margin:0;font-weight:800}
+.cu b{font-weight:800}
+.cu .inset-head h2{margin:4px 0 2px}
+.cu .inset-head .mini-detail{flex:0 0 62px;width:62px;height:53px}
+.cu .inset-head .mini-detail svg{width:62px;height:53px}
+.cu .replies .quiet{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.25}
+.cu .quiet[aria-pressed=true],.cu .quiet[aria-checked=true]{background:var(--moss);border-color:var(--green)}
+.cu .quiet:disabled{opacity:.5}
+.cu .field-label{display:block;margin:15px 0 7px;font-size:13px;font-weight:800;color:var(--muted)}
+.cu .hint{margin-top:5px;font-size:12px;color:var(--muted);font-style:italic}
+.cu .lookup-note,.cu .result{display:flex;align-items:center;gap:12px;background:var(--moss);border-radius:11px;margin-top:14px;padding:9px 12px;animation:cu-know-in var(--base) ease-out}
+.cu .lookup-note>span{flex:0 0 57px;width:57px;height:60px}
+.cu .lookup-note strong,.cu .result strong{display:block;font:800 20px/1.2 var(--display);margin:3px 0 1px}
+.cu .lookup-note p:not(.eyebrow){font-size:13px;color:var(--muted)}
+.cu .feedback{background:var(--moss);border-radius:11px;margin-top:14px;padding:9px 12px;font-size:13px}
+.cu .feedback.wrong{background:var(--error);color:var(--rust)}
+.cu .feedback:empty{display:none}
+.cu .feedback strong{display:block}
+.cu .chips{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin:12px 0 0}
+.cu .chip{padding:7px 10px;border-radius:9px;background:var(--paper);border:1px dashed var(--book-rim);font-size:12px}
+.cu .chip b{display:block;font:800 18px/1.2 var(--display);margin-top:2px}
+.cu .chip.wide{grid-column:span 2}
+.cu .quote{padding:10px 12px;background:var(--paper);border:1px dashed var(--book-rim);border-radius:9px;font-size:13px;margin:12px 0 0}
+.cu .quote p{font-size:15px;margin-top:3px}
+.cu .tone-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cu .tone-options .choice{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:68px;padding:7px 2px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-ctl);font:800 30px/1.1 var(--display);transition:background var(--base),border-color var(--base)}
+.cu .tone-options .choice small{font:800 11px/1.2 Be,sans-serif;color:var(--muted);margin-top:2px}
+.cu .tone-options .choice[aria-checked=true]{background:var(--moss);border-color:var(--green);box-shadow:inset 0 -3px var(--green)}
+.cu .tone-options .choice:disabled{opacity:.5}
+.cu .mic{display:grid;place-items:center;position:relative;width:76px;height:76px;margin:6px auto 0;border:0;border-radius:50%;background:var(--btn);color:var(--btnt);box-shadow:0 3px 0 var(--shadow);font:800 14px var(--display)}
+.cu .mic[aria-pressed=true]{background:var(--rust)}
+.cu .mic:disabled{background:var(--line);color:var(--muted);box-shadow:none}
+.cu .mic i{position:absolute;inset:0;border:3px solid var(--rust);border-radius:50%;pointer-events:none}
+.cu .status{min-height:24px;margin-top:9px;text-align:center;font-size:13px;color:var(--muted)}
+.cu .oops{background:var(--error);color:var(--rust);border-radius:11px;padding:9px 12px;margin-top:14px;font-size:13px}
+.cu .score-line{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.cu .score-line b{font:800 28px/1 var(--display)}
+.cu .score-line small{font-size:13px;color:var(--muted)}
+.cu .route-mock{padding:0;overflow:hidden;border:1px solid var(--panel-edge);box-shadow:0 3px 0 var(--book-layer)}
+.cu .mock-hero{background:var(--view-wash,var(--moss));border-bottom:1px dashed var(--book-rim);padding:clamp(12px,2.4cqw,26px);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:137px}
+.cu .mock-hero>div:first-child{min-width:0;max-width:54ch}
+.cu .mock-hero h2{font-size:clamp(28px,4.5cqw,46px);line-height:1.02;margin:4px 0 6px;letter-spacing:-.025em}
+.cu .mock-hero p:not(.eyebrow){color:var(--muted);font-size:clamp(12px,1.5cqw,15px)}
+.cu .mock-hero .eyebrow{letter-spacing:.09em;font-size:10px}
+.cu .mock-art{position:relative;align-self:stretch;flex:0 0 clamp(72px,13.5cqw,150px);min-height:85px;display:grid;place-items:center;isolation:isolate}
+.cu .mock-art:before{position:absolute;content:"";z-index:-1;width:75%;aspect-ratio:1;border:1px dashed var(--book-rim);border-radius:50%;background:var(--card)}
+.cu .mock-art .cast{width:70%;height:100%;max-height:135px;place-self:end start}
+.cu .mock-art .prop{position:absolute;width:58%;height:auto;right:0;bottom:1%}
+.cu .mock-body{padding:12px clamp(12px,2.4cqw,26px) 0}
+.cu .mock-actions{padding:13px clamp(12px,2.4cqw,26px);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.cu .mock-actions .cta{white-space:normal;text-align:start}
+.cu .scenario{display:grid;gap:3px;width:100%;margin:0 0 10px;padding:12px 14px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--r-ctl)}
+.cu .scenario:hover,.cu .scenario:focus-visible{background:var(--moss);border-color:var(--green)}
+.cu .scenario b{font:800 18px/1.2 var(--display)}
+.cu .scenario span{font-size:13px;color:var(--muted)}
+.cu .tasks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.cu .tasks li{font-size:14px}
+.cu .tasks .done{color:var(--muted);text-decoration:line-through}
+.cu .search{width:100%;min-height:46px;margin-top:2px;padding:8px 12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-ctl);font:inherit;color:var(--ink)}
+.cu textarea.search{resize:none;display:block}
+.cu .search:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.cu .scroller{display:flex;gap:7px;overflow-x:auto;margin:12px -4px 0;padding:2px 4px 6px}
+.cu .scroller .quiet{flex:none;white-space:nowrap}
+.cu .culture-card{margin:0 0 10px;padding:13px 15px;background:var(--card);border:1px solid var(--line);border-radius:14px}
+.cu .culture-card.hit{border-color:var(--green);box-shadow:0 0 0 2px var(--moss)}
+.cu .culture-card header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.cu .culture-card h3{font:800 17px/1.25 var(--display)}
+.cu .culture-card p{margin-top:5px;font-size:14px;color:var(--muted)}
+.cu .culture-card .quiet{margin-top:9px}
+.cu .answer{white-space:pre-line}
+@media (prefers-reduced-motion:reduce){.cu .panel,.cu .lookup-note,.cu .result{animation:none}}
