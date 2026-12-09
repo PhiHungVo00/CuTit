@@ -4,7 +4,10 @@ import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { Link } from 'react-router-dom';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
-import { Button, Card, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
+import { PracticeFrame } from '@vietlearning/ui/cu-practice';
+import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
 
 /** Chủ đề câu (dữ liệu tiếng Việt) => nhãn tiếng Anh */
@@ -55,28 +58,26 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
   };
 
   const sentence = b.placed.map((i) => item.tokens[i].text).join(' ');
+  const total = item.tokens.length;
+  const wrongText = b.result && !b.result.valid;
 
   return (
-    <Card role="region" aria-labelledby="ct-sb-prompt" elevated style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">
-            {t('levelTag', { topic: en ? (TOPIC_EN[item.topic] ?? item.topic) : item.topic, level: item.level })}
-          </p>
-          <h2 id="ct-sb-prompt" className="m-0 text-lg font-extrabold text-ink">
-            {item.translation}
-          </h2>
-        </div>
-        {!item.reviewed && <span className="shrink-0 text-xs italic text-ink-muted">{t('unreviewed')}</span>}
-      </div>
+    <section className="card q-card" role="region" aria-labelledby="ct-sb-prompt">
+      <p className="eyebrow">
+        {t('levelTag', { topic: en ? (TOPIC_EN[item.topic] ?? item.topic) : item.topic, level: item.level })}
+        {!item.reviewed && ` · ${t('unreviewed')}`}
+      </p>
+      <h2 id="ct-sb-prompt" className="question">
+        {item.translation}
+      </h2>
 
       {/* Hàng câu đang ghép: chạm một từ để gỡ ra */}
-      <div
-        aria-label={t('yourSentence')}
-        role="group"
-        className="flex min-h-16 flex-wrap content-start gap-2 rounded-xl border-2 border-dashed border-line bg-sunken p-2"
-      >
-        {b.placed.length === 0 && <span className="self-center px-2 text-sm text-ink-muted">{t('tapWords')}</span>}
+      <h3 className="tray-label">
+        {t('yourSentence')}
+        <span>{t('wordCount', { n: b.placed.length, total })}</span>
+      </h3>
+      <div aria-label={t('yourSentence')} role="group" className="phrase">
+        {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
         {b.placed.map((tokIdx, pos) => {
           const wrong = b.result && !b.result.valid && b.result.misplaced.includes(pos);
           return (
@@ -85,10 +86,8 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
               type="button"
               onClick={() => b.remove(pos)}
               aria-label={t('remove', { word: item.tokens[tokIdx].text })}
-              className={[
-                'min-h-11 rounded-xl border-2 px-3 text-base font-bold',
-                b.result?.valid ? 'border-accent bg-accent text-accent-ink' : wrong ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line-strong bg-surface text-ink'
-              ].join(' ')}
+              className="quiet word"
+              data-result={b.result?.valid ? 'right' : wrong ? 'wrong' : undefined}
             >
               {item.tokens[tokIdx].text}
             </button>
@@ -97,72 +96,63 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
       </div>
 
       {/* Kho từ còn lại */}
-      <div role="group" aria-label={t('wordBank')} className="flex flex-wrap gap-2">
-        {b.pool.map((tokIdx) => {
-          const used = b.placed.includes(tokIdx);
-          return (
-            <button
-              key={tokIdx}
-              type="button"
-              disabled={used}
-              onClick={() => b.place(tokIdx)}
-              className="min-h-11 rounded-xl border border-line bg-surface-2 px-3 text-base font-semibold text-ink disabled:opacity-25"
-            >
-              {item.tokens[tokIdx].text}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-3 gap-2">
-        <Button variant="secondary" size="sm" onClick={b.undo} disabled={!b.canUndo || b.result?.valid}>
-          {t('undo')}
-        </Button>
-        {b.result?.valid ? (
-          <Button style={{ gridColumn: 'span 2' }} onClick={onNext}>
-            {t('nextSentence')}
-          </Button>
-        ) : (
-          <Button style={{ gridColumn: 'span 2' }} onClick={onCheck} disabled={!b.complete}>
-            {t('check')}
-          </Button>
-        )}
+      <p className="tray-label">{t('wordBank')}</p>
+      <div role="group" aria-label={t('wordBank')} className="replies phrase-bank">
+        {b.pool.map((tokIdx) => (
+          <button key={tokIdx} type="button" disabled={b.placed.includes(tokIdx)} onClick={() => b.place(tokIdx)} className="quiet word">
+            {item.tokens[tokIdx].text}
+          </button>
+        ))}
       </div>
 
       <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
         {b.result?.valid && (
-          <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-accent-soft p-3">
-            <FeedbackMascot correct size={48} />
-            <span className="text-[15px] font-bold text-heading">{t('correct', { sentence })}</span>
-            <button
-              type="button"
-              aria-label={t('listenSentence')}
-              onClick={() => void say(sentence, 0.9)}
-              className="grid min-h-11 min-w-11 place-items-center rounded-xl bg-surface text-ink"
-            >
-              <Icon name="loa" size={20} />
-            </button>
-            <SlowListen text={sentence} base={0.9} className="min-h-11 min-w-11 rounded-xl bg-surface text-lg" />
-          </div>
-        )}
-        {b.result && !b.result.valid && (
-          <div role="alert" className="flex flex-col gap-2 rounded-xl bg-danger-soft p-3 text-[15px] text-danger-ink">
-            <FeedbackMascot correct={false} size={48} />
-            <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-              {b.result.errors.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-            {b.result.hint && <p className="m-0 text-sm">{b.result.hint}</p>}
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button variant="secondary" size="sm" onClick={onNext}>
-                {t('skip')}
-              </Button>
+          <div role="status" className="feedback">
+            <div className="reaction praise">
+              <FeedbackMascot correct />
+              <div>
+                <strong>{t('right')}</strong>
+                <span>{sentence}</span>
+              </div>
+              <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
+                <Icon name="loa" size={20} />
+              </button>
+              <SlowListen text={sentence} base={0.9} className="quiet" />
             </div>
           </div>
         )}
+        {wrongText && b.result && (
+          <div role="alert" className="feedback wrong">
+            <div className="reaction coach">
+              <FeedbackMascot correct={false} />
+              <div>
+                <strong>{t('notYet')}</strong>
+                <span>{b.result.errors.join(' ')}</span>
+              </div>
+            </div>
+            {b.result.hint && <p className="caption">{b.result.hint}</p>}
+            <button type="button" className="quiet" onClick={onNext}>
+              {t('skip')}
+            </button>
+          </div>
+        )}
       </div>
-    </Card>
+
+      <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+        {b.result?.valid ? (
+          <button type="button" className="cta urgent" onClick={onNext}>
+            {t('nextSentence')}
+          </button>
+        ) : (
+          <button type="button" className="cta urgent" onClick={onCheck} disabled={!b.complete}>
+            {t('check')}
+          </button>
+        )}
+        <button type="button" className="quiet" onClick={b.undo} disabled={!b.canUndo || b.result?.valid} style={{ flex: '0 0 auto' }}>
+          {t('undo')}
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -173,35 +163,24 @@ export function SentenceBuilderScreen() {
   const queue = useMemo(() => buildQueue(level), [level]);
   const [index, setIndex] = useState(0);
   const item = queue[index % queue.length];
+  const pos = (index % queue.length) + 1;
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('sentenceTitle')}</h1>
-          <p className="m-0 text-[15px] text-ink-soft">
-            {t('sentenceIntro', { i: (index % queue.length) + 1, n: queue.length })}
-          </p>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-surface-2"
-            role="progressbar"
-            aria-label={t('sessionProgress')}
-            aria-valuemin={0}
-            aria-valuemax={queue.length}
-            aria-valuenow={(index % queue.length) + 1}
-          >
-            <div className="h-full bg-accent transition-[width]" style={{ width: `${(((index % queue.length) + 1) / queue.length) * 100}%` }} />
-          </div>
-          <Link
-            to="/luyen-tap"
-            className="inline-flex min-h-11 items-center self-start rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline"
-          >
-            {t('practiceLink')}
-          </Link>
-        </header>
-        {/* key: đổi câu thì dựng lại bài, xóa trạng thái câu trước */}
-        <Exercise key={`${item.id}-${index}`} item={item} seed={index + 7} onNext={() => setIndex((i) => i + 1)} />
+    <PracticeFrame eyebrow={t('practiceEyebrow')} title={t('sentenceTitle')}>
+      <Link to="/luyen-tap-chung" className="quiet detail-back">
+        {t('practiceLink')}
+      </Link>
+      <p className="caption">{t('sentenceIntro')}</p>
+      <div className="q-top">
+        <div className="meter" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
+          <i className="gain" style={{ width: `${(pos / queue.length) * 100}%` }} />
+        </div>
+        <span>
+          {pos} / {queue.length}
+        </span>
       </div>
-    </div>
+      {/* key: đổi câu thì dựng lại bài, xóa trạng thái câu trước */}
+      <Exercise key={`${item.id}-${index}`} item={item} seed={index + 7} onNext={() => setIndex((i) => i + 1)} />
+    </PracticeFrame>
   );
 }

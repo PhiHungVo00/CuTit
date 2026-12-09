@@ -157,7 +157,7 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
     await page.goto('/phat-am');
     await expect(page.getByRole('status').filter({ hasText: 'Cần cập nhật khi có mạng' })).toBeInViewport(); // dải ở đầu trang, không rơi xuống đáy
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Luyện 6 thanh điệu' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Phát âm' })).toBeVisible();
     await context.setOffline(false);
   });
 
