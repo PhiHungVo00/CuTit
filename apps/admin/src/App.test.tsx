@@ -33,12 +33,14 @@ interface Gw {
   failProtected: number; // số lần trả 401 cho request có phiên
   queue: (query: URLSearchParams) => unknown;
   fileCount: number;
+  down?: boolean; // mất Gateway: fetch ném lỗi mạng
 }
 
 function gateway(over: Partial<Gw> = {}) {
   const g: Gw = { calls: [], roles: ['owner'], loginNext: 'totp', refreshOk: true, failProtected: 0, queue: () => ({ items: [queueItem()], nextCursor: null, pendingCount: 3 }), fileCount: 0, ...over };
   let cur = detail();
   const fn = async (url: string, init: RequestInit) => {
+    if (g.down) throw new TypeError('Failed to fetch');
     const u = new URL(url);
     const body = init.body ? JSON.parse(init.body as string) : undefined;
     const auth = (init.headers as Record<string, string>).Authorization;
@@ -88,6 +90,15 @@ async function signIn() {
   type('Mật khẩu', 'matkhau-manh-1');
   fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
 }
+
+describe('mất Gateway', () => {
+  it('màn lỗi kết nối có đúng một h1 và nút Thử lại', async () => {
+    setup({ down: true });
+    expect((await screen.findByRole('heading', { level: 1, name: 'Quản trị Bé Cu Tít' })).tagName).toBe('H1');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeTruthy();
+  });
+});
 
 describe('đăng nhập', () => {
   it('mật khẩu → mã 6 số → hàng chờ (có số chưa xong); không ghi gì vào localStorage', async () => {
@@ -217,7 +228,7 @@ describe('hàng chờ và chi tiết', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký' }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị' });
-    expect(await screen.findByText('auth.login')).toBeTruthy();
+    expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
   });
 
   it('server trả dữ liệu sai schema: không hiển thị, báo lỗi', async () => {
