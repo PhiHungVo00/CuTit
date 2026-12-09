@@ -1,0 +1,44 @@
+/** Chữ dễ hiểu cho dữ liệu kỹ thuật (mã hành động, id, JSON, khóa). Dữ liệu gốc vẫn được ghi nhật ký nguyên vẹn: chỉ giao diện ẩn đi. */
+import type { T } from './i18n.js';
+
+const ACTIONS = new Set([
+  'auth_login', 'auth_logout', 'auth_signin', 'auth_register', 'auth_failed', 'auth_failure_burst', 'auth_rate_limited', 'auth_totp_enrolled',
+  'auth_backup_code_rotated', 'auth_password_changed', 'auth_password_reset', 'auth_account_merged', 'auth_email_code_sent', 'auth_email_code_failed',
+  'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
+  'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'role_grant', 'role_revoke'
+]);
+const TARGETS = new Set(['feedback', 'user', 'chat_report']);
+const ROLES = new Set(['owner', 'editor', 'reviewer', 'support']);
+const STATUSES = new Set(['received', 'in_progress', 'done']);
+const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);
+
+export const actionLabel = (t: T, action: string) => {
+  const k = action.replace(/\./g, '_');
+  return ACTIONS.has(k) ? t(`act_${k}` as never) : t('act_other');
+};
+export const targetLabel = (t: T, type: string) => (TARGETS.has(type) ? t(`tgt_${type}` as never) : null);
+export const roleLabel = (t: T, role: string) => (ROLES.has(role) ? t(`role_${role}` as never) : role);
+const statusName = (t: T, s: unknown) => (typeof s === 'string' && STATUSES.has(s) ? t(`status_${s}` as never) : null);
+
+/** Tóm tắt chi tiết thao tác bằng chữ; không nhận ra được thì ẩn (null), không bao giờ in JSON thô. */
+export function metaSummary(t: T, meta: Record<string, unknown>): string | null {
+  const from = statusName(t, meta.from);
+  const to = statusName(t, meta.to);
+  if (from && to) return t('metaStatus', { from, to });
+  if (meta.media === 'image') return t('metaImage');
+  if (meta.media === 'video') return t('metaVideo');
+  if (typeof meta.role === 'string' && ROLES.has(meta.role)) return roleLabel(t, meta.role);
+  return null;
+}
+
+export function platformLabel(t: T, platform: string, os: string) {
+  const name = platform === 'android' ? t('platAndroid') : platform === 'ios' ? t('platIos') : platform === 'web' ? t('platWeb') : '';
+  return [name, os && os !== 'unknown' ? os : ''].filter(Boolean).join(' · ') || null;
+}
+export const localeLabel = (t: T, locale: string) => (locale.startsWith('vi') ? t('langVi') : locale.startsWith('en') ? t('langEn') : null);
+export function screenLabel(t: T, route: string) {
+  const seg = route.split('?')[0]!.split('/').filter(Boolean)[0];
+  if (!seg) return t('scr_home');
+  const k = seg.replace(/-/g, '_');
+  return SCREENS.has(k) ? t(`scr_${k}` as never) : null;
+}
