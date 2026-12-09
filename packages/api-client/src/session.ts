@@ -211,8 +211,17 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     return createGuest();
   }
 
+  /**
+   * Refresh token xoay vòng một lần dùng: hai tab cùng đổi một token thì Gateway coi là bị lộ và thu hồi CẢ HỌ
+   * (đăng xuất cả hai). Khóa theo origin để tab chờ nhau, tab sau đọc lại token mới đã lưu.
+   */
+  function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
+    const locks = opts.locks === undefined ? (globalThis as { navigator?: { locks?: NonNullable<SessionOptions['locks']> } }).navigator?.locks : opts.locks;
+    return locks ? locks.request('becutit.auth.refresh', task) : task();
+  }
+
   function ensure(expectedAccount?: string): Promise<string> {
-    inflight ??= obtain(expectedAccount).finally(() => {
+    inflight ??= withRefreshLock(() => obtain(expectedAccount)).finally(() => {
       inflight = null;
     });
     return inflight;
