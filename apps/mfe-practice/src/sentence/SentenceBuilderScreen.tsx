@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SENTENCE_ITEMS, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { SlowListen, say } from '../listen';
-import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
+import { answerFeedback, useSentenceBuilder } from '@vietlearning/exercises';
 import { Icon } from '@vietlearning/ui';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { CU_CAST, CU_POSE } from '@vietlearning/ui/cu';
 import { PracticeFrame } from '@vietlearning/ui/cu-practice';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-practice.css';
@@ -62,7 +62,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
   const wrongText = b.result && !b.result.valid;
 
   return (
-    <section className="card q-card" role="region" aria-labelledby="ct-sb-prompt">
+    <section className="card q-card sb-screen" role="region" aria-labelledby="ct-sb-prompt">
       <p className="eyebrow">{t('assemblyEyebrow')}</p>
       <h2 id="ct-sb-prompt" className="question">
         {item.translation}
@@ -101,42 +101,52 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         ))}
       </div>
 
-      <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
-        {b.result?.valid && (
-          <div role="status" className="feedback">
-            {t('correct', { sentence })}
-            <span className="replies" style={{ marginTop: 6 }}>
-              <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
-                <Icon name="loa" size={20} />
-              </button>
-              <SlowListen text={sentence} base={0.9} className="quiet" />
-            </span>
-          </div>
-        )}
-        {wrongText && b.result && (
-          <div role="alert" className="feedback wrong">
-            {t('notYet')}
-            {b.result.errors.join(' ')} {b.result.hint}
-            <button type="button" className="text-btn" onClick={onNext} style={{ display: 'block', marginTop: 4 }}>
-              {t('skip')}
-            </button>
-          </div>
-        )}
-      </div>
+      <div className="sb-dock">
+        <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
+          {b.result?.valid && (
+            <div role="status" className="sb-result ok">
+              <img className="cast" src={CU_POSE.praise} alt="" width="64" height="64" decoding="async" />
+              <div>
+                <strong>{t('correct', { sentence })}</strong>
+                <span className="replies">
+                  <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
+                    <Icon name="loa" size={20} />
+                  </button>
+                  <SlowListen text={sentence} base={0.9} className="quiet" />
+                </span>
+              </div>
+            </div>
+          )}
+          {wrongText && b.result && (
+            <div role="alert" className="sb-result bad">
+              <img className="cast" src={CU_POSE.think} alt="" width="64" height="64" decoding="async" />
+              <div>
+                <strong>{t('notYet')}</strong>
+                <p>
+                  {b.result.errors.join(' ')} {b.result.hint}
+                </p>
+                <button type="button" className="text-btn" onClick={onNext}>
+                  {t('skip')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
-      <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
-        {b.result?.valid ? (
-          <button type="button" className="cta urgent" onClick={onNext}>
-            {t('nextSentence')}
+        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+          {b.result?.valid ? (
+            <button type="button" className="cta urgent" onClick={onNext}>
+              {t('nextSentence')}
+            </button>
+          ) : (
+            <button type="button" className="cta urgent" onClick={onCheck} disabled={!b.complete}>
+              {t('check')}
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={b.undo} disabled={!b.canUndo || b.result?.valid} style={{ flex: '0 0 auto' }}>
+            {t('undo')}
           </button>
-        ) : (
-          <button type="button" className="cta urgent" onClick={onCheck} disabled={!b.complete}>
-            {t('check')}
-          </button>
-        )}
-        <button type="button" className="quiet" onClick={b.undo} disabled={!b.canUndo || b.result?.valid} style={{ flex: '0 0 auto' }}>
-          {t('undo')}
-        </button>
+        </div>
       </div>
     </section>
   );
