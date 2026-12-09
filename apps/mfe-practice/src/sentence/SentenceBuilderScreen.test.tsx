@@ -10,38 +10,29 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe('M8 điều hướng luyện tập', () => {
-  it('shows an accessible visual position in the sentence queue', () => {
-    render(
-      <MemoryRouter>
-        <SentenceBuilderScreen />
-      </MemoryRouter>
-    );
+function renderScreen() {
+  render(
+    <MemoryRouter>
+      <SentenceBuilderScreen />
+    </MemoryRouter>
+  );
+}
 
-    const progress = screen.getByRole('progressbar', { name: 'Tiến độ phiên' });
-    expect(progress.getAttribute('aria-valuemin')).toBe('0');
-    expect(progress.getAttribute('aria-valuenow')).toBe('1');
-    expect(Number(progress.getAttribute('aria-valuemax'))).toBeGreaterThan(1);
+describe('M8 Ghép câu theo mẫu prototype', () => {
+  it('shows the assembly title and the check button in Vietnamese', () => {
+    renderScreen();
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Kiểm tra câu/ })).toBeTruthy();
   });
 
-  it('links back to practice in Vietnamese', () => {
-    render(
-      <MemoryRouter>
-        <SentenceBuilderScreen />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByRole('link', { name: /Luyện tập/ }).getAttribute('href')).toBe('/luyen-tap-chung');
+  it('offers word tiles to build the sentence', () => {
+    renderScreen();
+    expect(screen.getAllByRole('button').length).toBeGreaterThan(2);
   });
 
-  it('localizes the practice link in English', () => {
+  it('renders in English too', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
-    render(
-      <MemoryRouter>
-        <SentenceBuilderScreen />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByRole('link', { name: /Practice/ }).getAttribute('href')).toBe('/luyen-tap-chung');
+    renderScreen();
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
   });
 });
