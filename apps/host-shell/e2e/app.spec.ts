@@ -120,7 +120,7 @@ test.describe('M6 Phương ngữ', () => {
     await page.getByRole('searchbox').fill('heo');
     const card = page.getByRole('listitem').filter({ hasText: 'Con lợn' });
     await expect(card).toBeVisible();
-    await expect(card.getByRole('button', { name: /^Nam heo/ })).toBeVisible();
+    await expect(card.getByRole('button', { name: /^Nam · heo/ })).toBeVisible();
     await card.getByRole('button', { name: /Lưu để ôn tập/ }).click();
     await expect(card.getByRole('button', { name: /Đã lưu để ôn/ })).toBeDisabled();
     await page.reload();
