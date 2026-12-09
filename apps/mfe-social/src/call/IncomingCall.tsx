@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
 import { getActiveCall } from './activeCall';
 import { useCT } from './i18n';
-import { CallStage, Ctl } from './CallStage';
+import { CallStage, Ctl, Ico } from './CallStage';
 
 /** Bằng CALL_LIMITS.ringMs (contracts); không import giá trị để chunk gọi không kéo zod */
 const RING_MS = 45_000;
@@ -74,20 +74,21 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       role="alertdialog"
       label={t('call.incoming')}
       title={invite.name}
-      status={t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}
+      status={t(invite.kind === 'video' ? 'call.incomingKindVideo' : 'call.incomingKindVoice')}
+      blue
       avatar={invite.name}
       avatarId={invite.from}
       bar={
         <>
           <Ctl big caption={t('call.decline')}>
             <button type="button" className="no" onClick={() => answer(false)}>
-              <span aria-hidden="true">✕</span>
+              <Ico n="phone" hang />
               <span className="sr-only">{t('call.decline')}</span>
             </button>
           </Ctl>
           <Ctl big caption={t('call.accept')}>
             <button type="button" className="go" onClick={() => answer(true)}>
-              <span aria-hidden="true">📞</span>
+              <Ico n="phone" />
               <span className="sr-only">{t('call.accept')}</span>
             </button>
           </Ctl>
