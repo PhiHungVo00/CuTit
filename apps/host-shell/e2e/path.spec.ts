@@ -62,12 +62,12 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByRole('link', { name: /Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
     const xp = await readStat(page, 'xp');
     expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(page.getByTestId('streak')).toHaveText("1");
     await expect(page.locator('li[aria-label$="đã học"]')).toHaveCount(1);
 
     await page.reload();
     await expect(page.getByTestId('xp')).toHaveText(String(xp));
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(page.getByTestId('streak')).toHaveText("1");
     await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
@@ -85,7 +85,7 @@ test.describe('GĐ1 Lộ trình', () => {
     tomorrow.setHours(23, 59, 0, 0);
     await page.clock.install({ time: tomorrow });
     await page.goto('/');
-    await expect(page.getByTestId('streak')).toHaveText(/🔥 1/);
+    await expect(page.getByTestId('streak')).toHaveText("1");
     const reviewLink = page.getByRole('link', { name: /Ôn hôm nay \((\d+)\)/ });
     const due = Number(((await reviewLink.textContent()) ?? '').match(/\((\d+)\)/)?.[1]);
     expect(due).toBeGreaterThan(0);
