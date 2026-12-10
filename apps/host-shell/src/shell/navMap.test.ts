@@ -45,6 +45,11 @@ describe('isFocusRoute', () => {
   it.each(['/', '/hoi-thoai', '/van-hoa', '/xung-ho', '/phat-am', '/ho-so', '/cai-dat/hoc', '/on-tap', '/tin-nhan', '/tin-nhan/moi', '/ban-be/tim', '/moi/ABCD2345'])('%s giữ thanh tab', (p) => expect(isFocusRoute(p)).toBe(false));
 });
 
+describe('isFocusRoute (màn rộng ≥591px)', () => {
+  it.each(['/goi-thoai', '/camera', '/goi/abc'])('%s vẫn toàn màn', (p) => expect(isFocusRoute(p, true)).toBe(true));
+  it.each(['/bai-hoc/u1l1', '/kiem-tra/u1', '/nhap-vai', '/tin-nhan/11111111-1111-4111-8111-111111111111'])('%s giữ khung trái', (p) => expect(isFocusRoute(p, true)).toBe(false));
+});
+
 describe('đường cũ', () => {
   it('/tuy-chinh ⇒ /cai-dat; /kham-pha ⇒ /luyen-tap-chung', () => {
     expect(LEGACY_REDIRECTS['/tuy-chinh']).toBe('/cai-dat');
