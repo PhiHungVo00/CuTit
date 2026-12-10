@@ -116,7 +116,7 @@ test.describe('M10 Cẩm nang văn hóa', () => {
 test.describe('M6 Phương ngữ', () => {
   test('tìm từ, lọc từ khác cả 3 miền, lưu để ôn và còn sau khi tải lại', async ({ page }) => {
     await page.goto('/phuong-ngu');
-    await expect(page.getByRole('heading', { name: 'Phương ngữ 3 miền' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tiếng Việt ba miền' })).toBeVisible();
     await assertMobileLayout(page);
     await page.getByRole('searchbox').fill('heo');
     const card = page.getByRole('listitem').filter({ hasText: 'Con lợn' });
@@ -605,8 +605,8 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     const screens: [string, string][] = [
       ['/xung-ho', 'Pronoun matrix'],
       ['/van-hoa', 'Culture guide'],
-      ['/phat-am', 'Pronunciation'],
-      ['/phuong-ngu', 'Regional dialects'],
+      ['/phat-am', 'Practise the 6 tones'],
+      ['/phuong-ngu', 'Vietnamese in three regions'],
       ['/luyen-tap', 'Sentence drills'],
       ['/ghep-cau', 'Sentence builder'],
       ['/nhap-vai', 'Role-play'],
