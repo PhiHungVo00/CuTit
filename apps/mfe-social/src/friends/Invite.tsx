@@ -4,7 +4,7 @@ import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
-import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
+import { ScreenFrame, card, ctaLink, input, linkBtn, Notice, primaryBtn } from '../ui';
 
 const CODE_RE = /^[A-Z0-9]{8}$/;
 const clean = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
@@ -43,7 +43,7 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
           mood="khen"
           title={t('invite.ok', { name: friend })}
           action={
-            <Link to="/ban-be" className={linkBtn + ' justify-center bg-accent text-accent-ink'}>
+            <Link to="/ban-be" className={ctaLink}>
               {t('invite.toFriends')}
             </Link>
           }
@@ -60,11 +60,11 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
           void submit();
         }}
       >
-        <label htmlFor="invite-code" className="text-[15px] font-bold text-ink-soft">
+        <label htmlFor="invite-code" className="lbl">
           {t('invite.label')}
         </label>
         <input id="invite-code" className={input + ''} value={value} maxLength={12} autoCapitalize="characters" autoCorrect="off" spellCheck={false} aria-describedby="invite-hint" onChange={(e) => setValue(e.target.value)} />
-        <p id="invite-hint" className="m-0 text-sm text-ink-muted">
+        <p id="invite-hint" className="note">
           {t('invite.hint')}
         </p>
         {err && <Notice tone="error">{err}</Notice>}

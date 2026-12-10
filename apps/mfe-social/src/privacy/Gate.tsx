@@ -3,7 +3,7 @@ import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useMe } from '../state/useSocial';
-import { ScreenFrame, linkBtn, secondaryBtn, primaryBtn } from '../ui';
+import { ScreenFrame, ctaLink, linkBtn, secondaryBtn, primaryBtn } from '../ui';
 import { AgeGate, MinorNotice } from './AgeGate';
 import { HandleSetup } from './HandleSetup';
 
@@ -27,7 +27,7 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
         title={text}
         action={
           state.unavailable ? (
-            <a href="/" className={primaryBtn + ' flex items-center justify-center no-underline'}>
+            <a href="/" className={primaryBtn}>
               {t('backToLearn')}
             </a>
           ) : (
@@ -66,7 +66,7 @@ export function Gate({ client, title, children }: { client: SocialClient; title:
             title={t('gate.guestTitle')}
             body={t('gate.guestBody')}
             action={
-              <a href="/dang-nhap" className={linkBtn + ' justify-center bg-accent text-accent-ink'}>
+              <a href="/dang-nhap" className={ctaLink}>
                 {t('gate.guestCta')}
               </a>
             }

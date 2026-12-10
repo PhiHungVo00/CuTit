@@ -40,11 +40,11 @@ export function HandleSetup({ client, suggested, onDone }: { client: SocialClien
           void save();
         }}
       >
-        <label htmlFor="handle" className="text-[15px] font-bold text-ink-soft">
+        <label htmlFor="handle" className="lbl">
           {t('handle.label')}
         </label>
         <input id="handle" className={input} value={value} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="handle-hint" onChange={(e) => setValue(e.target.value)} />
-        <p id="handle-hint" className="m-0 text-sm text-ink-muted">
+        <p id="handle-hint" className="note">
           {t('handle.hint')}
         </p>
         {err && <Notice tone="error">{t(`handle.err.${err}`)}</Notice>}
