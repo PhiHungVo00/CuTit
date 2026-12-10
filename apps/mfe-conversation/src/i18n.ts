@@ -124,6 +124,11 @@ export const { useT, t } = defineMessages(
     shouldSay: 'Nên nói:',
 
     roleplayTitle: 'Nhập vai',
+    roleplayEyebrow: 'SÂN KHẤU TÌNH HUỐNG',
+    roleplayKicker: 'SÂN KHẤU · CHỌN VAI',
+    roleplayPick: 'Chọn một tình huống',
+    roleplayLead: 'Vào vai người học và luyện một lượt hội thoại ngắn, có nhiệm vụ rõ ràng.',
+    roleplayFolio: 'Sân khấu',
     'dialect.all': 'Mọi miền',
     'dialect.north': 'Miền Bắc',
     'dialect.central': 'Miền Trung',
@@ -280,6 +285,11 @@ export const { useT, t } = defineMessages(
     shouldSay: 'Better:',
 
     roleplayTitle: 'Role-play',
+    roleplayEyebrow: 'SCENARIO STAGE',
+    roleplayKicker: 'STAGE · CHOOSE A ROLE',
+    roleplayPick: 'Choose a scenario',
+    roleplayLead: 'Play the learner and practise a short conversation with clear tasks.',
+    roleplayFolio: 'Stage',
     'dialect.all': 'Any region',
     'dialect.north': 'Northern',
     'dialect.central': 'Central',
