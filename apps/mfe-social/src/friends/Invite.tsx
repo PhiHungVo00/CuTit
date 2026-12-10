@@ -4,7 +4,7 @@ import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
-import { ScreenFrame, card, ctaLink, input, linkBtn, Notice, primaryBtn } from '../ui';
+import { MaiHero, ScreenFrame, card, ctaLink, input, linkBtn, Notice, primaryBtn } from '../ui';
 
 const CODE_RE = /^[A-Z0-9]{8}$/;
 const clean = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
@@ -53,6 +53,7 @@ export function InviteScreen({ client, code }: { client: SocialClient; code?: st
 
   return (
     <ScreenFrame title={t('invite.title')} back="/ban-be">
+      <MaiHero eyebrow={t('hero.invite')} title={t('invite.title')} prop="letter-note-prop" />
       <form
         className={card}
         onSubmit={(e) => {
