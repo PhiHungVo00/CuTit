@@ -7,7 +7,7 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
-import { isFocusRoute } from './shell/navMap';
+import { isFillRoute, isFocusRoute } from './shell/navMap';
 import { useWideScreen } from './shell/useWideScreen';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -106,7 +106,7 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
-      <main className={focus ? 'shell-main focus' : 'shell-main'}>
+      <main className={focus ? 'shell-main focus' : 'shell-main'} data-fill={wide && isFillRoute(pathname) ? '' : undefined}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
