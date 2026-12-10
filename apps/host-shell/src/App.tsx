@@ -18,6 +18,21 @@ import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 const loadNotice = () => import('./notice/NoticeBanner');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
 const loadFeedback = () => import('./shell/FeedbackDot');
+// Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
+const loadContext = () => import('./shell/DesktopContext');
+
+function useWide(minPx: number): boolean {
+  const q = `(min-width: ${minPx}px)`;
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setWide(m.matches);
+    on();
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, [q]);
+  return wide;
+}
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -89,6 +104,8 @@ export function App() {
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
+  const wide = useWide(811);
+  const { Component: DesktopContext } = useDeferredWidget(loadContext, !focus && wide, online);
 
   return (
     <div className={focus ? 'shell' : 'shell has-tabs'}>
@@ -104,6 +121,7 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
+      <div className="shell-frame">
       <main className={focus ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
@@ -120,6 +138,8 @@ export function App() {
       </main>
 
       {!focus && <TabBar />}
+      {!focus && wide && DesktopContext && <DesktopContext />}
+      </div>
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );

@@ -33,7 +33,7 @@ describe('TabBar', () => {
   });
   it('icon là SVG, không emoji', () => {
     const html = render('/');
-    expect(html.match(/<svg/g)?.length).toBe(5);
+    expect(html.match(/<svg/g)?.length).toBe(6); // 5 icon tab + logo ở đầu cột trái
     expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 });

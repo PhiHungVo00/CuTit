@@ -145,19 +145,35 @@ textarea {
   padding-bottom: var(--safe-bottom);
 }
 
-/* (global.css nằm trong layer(base) nên thua cu-base.css không layer: các thuộc tính trùng phải dùng !important)
-   Màn rộng (>590px): thanh tab thành cột bên trái như .app-shell của bản bàn giao (194/164/142px), nội dung cuộn bên phải.
-   Tắt container-type của .tabs-host để các luật @container của .rail không tính theo bề ngang hẹp của chính cột. */
+/* Màn rộng: khung 3 cột như `.app-shell` của bản bàn giao (rail 194/164/142 · nội dung · cột phải 225/178, ẩn ≤810).
+   global.css nằm trong layer(base) nên thua cu-base.css (không layer): thuộc tính trùng phải dùng !important.
+   `.shell.has-tabs` là container DUY NHẤT: các luật @container/cqw của rail, cột phải và mọi màn tính theo bề ngang cả khung
+   (đúng như prototype, nơi `.cu` bao cả rail), không theo bề ngang hẹp của riêng từng màn. */
+.shell-frame { display: contents; }
+.has-tabs { container-type: inline-size; }
+.has-tabs .cu { container-type: normal !important; }
+.rail .brand .emblem, .rail-sub { display: none; }
 @media (min-width: 591px) {
   :root { --tabbar-h: 0px; }
-  .shell.has-tabs { flex-direction: row; max-width: 1440px; margin-inline: auto; }
-  .has-tabs > .tabs-host { order: -1; width: 142px; overflow-y: auto; padding-bottom: 0; container-type: normal !important; }
-  .has-tabs > .tabs-host .rail { min-height: 100dvh !important; padding-inline: 8px !important; }
-  .has-tabs > .tabs-host .nav-btn { gap: 8px; padding-inline: 7px; white-space: nowrap; }
-  .has-tabs > .shell-main { min-width: 0; }
+  .shell-frame { display: flex; flex: 1; min-height: 0; width: 100%; max-width: 1440px; margin-inline: auto; }
+  .has-tabs .tabs-host { order: -1; width: 142px; flex: none; overflow-y: auto; padding-bottom: 0; }
+  .has-tabs .tabs-host .rail { min-height: 100dvh !important; }
+  .has-tabs .shell-main { min-width: 0; }
+  .rail .brand .emblem { display: grid; width: 38px; height: 38px; place-items: center; border-radius: var(--r-ctl); background: #f7ecd0; border: 1px solid #ddcc9f; }
+  .rail .brand .emblem svg { width: 29px; height: 29px; stroke-width: 1; }
+  .rail-sub { display: block; margin: 5px 0 35px 7px; font-size: 10px; letter-spacing: .12em; color: var(--muted); white-space: nowrap; }
+  .rail .brand { font-size: 27px; }
 }
-@media (min-width: 811px) { .has-tabs > .tabs-host { width: 164px; } .has-tabs > .tabs-host .rail { padding-inline: 12px !important; } }
-@media (min-width: 1041px) { .has-tabs > .tabs-host { width: 194px; } .has-tabs > .tabs-host .rail { padding-inline: 18px !important; } }
+@media (min-width: 811px) { .has-tabs .tabs-host { width: 164px; } }
+@media (min-width: 1041px) { .has-tabs .tabs-host { width: 194px; } .rail-sub { margin-left: 43px; } }
+/* Khung 591–1040px (rail + nội dung, ± cột phải): bản đồ chỉ còn ~600px, thẻ chặng đang học che Bà Năm => dời Bà Năm lên góc phải trên, nhỏ lại */
+@container (min-width: 591px) and (max-width: 1040px) {
+  .has-tabs .map-cast, .has-tabs .map.advanced .map-cast { width: 84px !important; top: 1% !important; right: 2% !important; }
+  .has-tabs .map-cast img { height: 98px !important; }
+  .has-tabs .map-cast span:not(.prop) { font-size: 11px !important; }
+}
+/* Cột phải đã có nhịp học hôm nay: thẻ trùng trong lộ trình ẩn khi cột phải hiện */
+@container (min-width: 811px) { .has-tabs .ct-rhythm { display: none !important; } }
 
 /* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
    `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
