@@ -8,6 +8,7 @@ import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
 import { isFocusRoute } from './shell/navMap';
+import { useWideScreen } from './shell/useWideScreen';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
 import { onNotice, readNotice } from './notice/notice';
@@ -83,7 +84,8 @@ export function App() {
     document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
-  const focus = isFocusRoute(pathname);
+  const wide = useWideScreen();
+  const focus = isFocusRoute(pathname, wide);
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
