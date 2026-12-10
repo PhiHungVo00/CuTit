@@ -69,7 +69,7 @@ function ChoiceGroupInner<T extends string | number>({
               data-choice={String(o.id)}
               onClick={() => onChange(o.id)}
               className="quiet"
-              style={align === 'start' ? { justifyContent: 'flex-start', textAlign: 'left' } : undefined}
+              style={align === 'start' ? { minHeight: 44, justifyContent: 'flex-start', textAlign: 'left' } : { minHeight: 44 }}
             >
               {o.label}
             </button>
