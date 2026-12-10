@@ -1,0 +1,77 @@
+/* Màn Bắt đầu (Làm quen), Đăng nhập và các lớp biểu mẫu dùng chung của nhóm "cổng vào": theo prototype CuTit-Sang-Toi-Dong-Bo.html
+ * (vùng welcome / auth: thẻ chào có nhân vật, vé mục tiêu, nút lựa chọn). Chỉ lớp CHƯA có ở cu-base/cu-know. Nạp lười cùng chunk màn. */
+.cu .with-mascot{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;background:var(--zone-trail);border:1px solid var(--book-rim);box-shadow:0 3px 0 var(--book-layer);border-radius:22px;margin-bottom:14px}
+.cu .with-mascot h2{font:800 clamp(26px,4.7cqw,43px)/1.1 var(--display);letter-spacing:-.02em;margin:7px 0 5px}
+.cu .with-mascot p:not(.eyebrow){color:var(--muted);font-size:14px}
+.cu .with-mascot .cast{flex:0 0 96px;width:96px;height:auto;max-height:118px}
+.cu .stack{display:grid;gap:12px}
+.cu .step-bar{display:flex;align-items:center;gap:12px;margin:0 0 12px}
+.cu .step-bar span{white-space:nowrap;font-size:12px;font-weight:800;color:var(--muted)}
+.cu label.choice{display:flex;align-items:center;gap:11px;min-height:56px;padding:8px 13px;cursor:pointer;border:1px solid var(--line);border-radius:var(--r-ctl,14px);background:var(--card);transition:background var(--base),border-color var(--base)}
+.cu label.choice input{position:absolute;opacity:0;width:1px;height:1px}
+.cu label.choice:focus-within{outline:3px solid color-mix(in srgb,var(--green),transparent 40%);outline-offset:2px}
+.cu label.choice[data-on=true]{background:var(--moss);border-color:var(--green);font-weight:800;box-shadow:inset 0 -3px var(--green)}
+.cu label.choice .dot-mark{flex:none;width:22px;height:22px;border:2px solid var(--line);border-radius:50%;background:var(--card);display:grid;place-items:center}
+.cu label.choice[data-on=true] .dot-mark{border-color:var(--green)}
+.cu label.choice[data-on=true] .dot-mark:after{content:"";width:10px;height:10px;border-radius:50%;background:var(--green)}
+.cu label.choice b{display:block;font:800 17px/1.2 var(--display)}
+.cu label.choice small{display:block;font-size:13px;color:var(--muted)}
+.cu fieldset.choices{margin:0;padding:0;border:0;min-width:0}
+.cu fieldset.choices legend{margin:0 0 8px;padding:0;font-size:13px;font-weight:800;color:var(--muted)}
+.cu .field{width:100%;min-height:48px;padding:8px 13px;border:1px solid var(--line);border-radius:var(--r-ctl,14px);background:var(--card);color:var(--ink);font-size:16px}
+.cu .field:focus-visible{outline:3px solid color-mix(in srgb,var(--green),transparent 40%);outline-offset:1px;border-color:var(--green)}
+.cu .field[aria-invalid=true]{border-color:var(--rust);background:var(--error)}
+.cu .cta.w-full,.cu .quiet.w-full{width:100%}
+.cu .quiet.w-full{display:flex;align-items:center;justify-content:center}
+.cu .auth-hero{padding:0;overflow:hidden;border:1px solid var(--panel-edge,var(--book-rim));box-shadow:0 3px 0 var(--book-layer)}
+.cu .auth-hero .mock-hero{border-bottom:1px dashed var(--book-rim)}
+.cu .auth-body{padding:13px clamp(12px,2.4cqw,26px) 16px;display:grid;gap:12px}
+.cu .auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cu .auth-tabs .quiet{justify-content:center;min-height:46px;border:1px solid var(--line);background:var(--card)}
+.cu .msg{margin:0;padding:9px 12px;border-radius:11px;background:var(--moss);font-size:14px}
+.cu .msg.error{background:var(--error);color:var(--rust);font-weight:700}
+.cu .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;width:100%;border:1px solid #747775;border-radius:var(--r-ctl,14px);background:#fff;color:#1f1f1f;font-weight:700}
+.cu .google-btn:disabled{opacity:.6}
+.cu .or-line{display:flex;align-items:center;gap:12px;margin:0;font-size:13px;color:var(--muted)}
+.cu .or-line:before,.cu .or-line:after{content:"";flex:1;height:1px;background:var(--line)}
+.cu .with-mascot .hero-title{margin:7px 0 5px;font:800 clamp(26px,4.7cqw,43px)/1.1 var(--display);letter-spacing:-.02em;color:var(--ink)}
+.cu .start-head{background:var(--zone-passport)}
+.cu .start-head h2{font-size:21px;line-height:1.2;letter-spacing:-.01em}
+.cu .start-head .cast{flex:0 0 56px;width:56px;height:auto;max-height:64px}
+.cu .start-card{gap:12px}
+.cu .start-card .caption.lead{font-size:14px}
+.cu .start-more{border:1px solid var(--line);border-radius:var(--r-ctl,14px);padding:0 12px}
+.cu .start-more summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:800;font-size:14px}
+.cu .start-more[open]{padding-bottom:12px}
+.cu .start-result{justify-items:center;text-align:center}
+.cu .choice-btn{justify-content:flex-start;text-align:left;min-height:56px;font-size:17px;width:100%}
+.cu .caption.lead{color:var(--muted)}
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
+.cu .workspace[data-zone=friends]{--zone:var(--zone-friends);--view-wash:var(--zone-friends)}
+.cu .age-check{min-height:48px;font-size:14px;font-weight:700}
+/* Phòng tập thanh điệu */
+.cu .gym-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;border-radius:14px;background:var(--moss)}
+.cu .gym-tabs .quiet{justify-content:center;min-height:44px;padding:6px 4px;border-color:transparent;font-size:14px;line-height:1.15;text-align:center}
+.cu .gym-tabs .quiet[aria-selected=true]{background:var(--card);border-color:var(--green);box-shadow:inset 0 -3px var(--green)}
+.cu .gym-panel{padding:2px 0 0}
+.cu .gym-ask{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cu .gym-q{margin:0;font:800 20px/1.2 var(--display)}
+.cu .gym-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.cu .gym-grid.three{grid-template-columns:repeat(3,1fr)}
+@container(min-width:420px){.cu .gym-grid:not(.three){grid-template-columns:repeat(3,1fr)}}
+.cu .gym-opt{justify-content:center;background:var(--card);min-height:52px;font-size:16px}
+.cu .gym-opt.big{font-size:24px;min-height:62px}
+.cu .gym-opt.right{background:var(--moss);border-color:var(--green);box-shadow:inset 0 -3px var(--green)}
+.cu .gym-opt.wrong{background:var(--error);border-color:var(--rust);color:var(--rust)}
+.cu .gym-say{display:flex;align-items:center;gap:10px}
+.cu .gym-say .cast{flex:none;width:48px;height:auto}
+.cu .gym-list{margin:0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.cu .gym-tone{display:grid;gap:7px}
+.cu .gym-rows{display:grid;grid-template-columns:5.5rem 1fr auto;align-items:center;gap:6px 10px;font-size:13px;color:var(--muted)}
+.cu .gym-trend{display:flex;align-items:flex-end;gap:4px;height:24px}
+.cu .gym-trend span{flex:1;border-radius:3px}
+.cu .gym-trend .on{background:var(--green)}
+.cu .gym-trend .off{background:var(--line)}
+.cu .with-mascot p.hero-title:not(.eyebrow){margin:7px 0 5px;font:800 clamp(26px,4.7cqw,43px)/1.1 var(--display);letter-spacing:-.02em;color:var(--ink)}
+.cu .auth-tabs .quiet[aria-pressed=true]{background:var(--moss);border-color:var(--green);box-shadow:inset 0 -3px var(--green)}
+.cu .start-card{max-width:690px;margin-inline:auto;width:100%}

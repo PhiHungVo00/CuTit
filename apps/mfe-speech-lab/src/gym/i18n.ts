@@ -4,6 +4,8 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT } = defineMessages(
   {
     title: 'Phòng tập thanh điệu',
+    room: 'PHÒNG THANH ĐIỆU',
+    folio: 'Thanh điệu',
     lead: 'Luyện tai trước, luyện miệng sau: nghe phân biệt từng cặp thanh, rồi thử bắt thanh thật nhanh.',
     tabs: 'Các bài luyện',
     'tab.pairs': 'Nghe phân biệt',
@@ -37,6 +39,8 @@ export const { useT } = defineMessages(
   },
   {
     title: 'Tone gym',
+    room: 'TONE ROOM',
+    folio: 'Tones',
     lead: 'Train your ear first, then your mouth: tell tone pairs apart, then try catching tones at speed.',
     tabs: 'Drills',
     'tab.pairs': 'Minimal pairs',

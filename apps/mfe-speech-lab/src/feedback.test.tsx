@@ -19,6 +19,7 @@ import { ToneGymScreen } from './gym/ToneGymScreen';
 import { ToneLabScreen } from './components/ToneLabScreen';
 
 const mood = (m: string) => (screen.queryAllByRole('img') as HTMLImageElement[]).some((i) => i.src.includes(`cutit-${m}`));
+const gymMood = (m: string) => document.querySelector(`img[data-mood="${m}"]`) !== null;
 
 beforeEach(() => {
   sfx.length = 0;
@@ -37,7 +38,7 @@ describe('Phòng tập thanh điệu: phản hồi đúng/sai', () => {
     const q = minimalPairQuestion(7);
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone === q.answer)!.vi }));
     expect(sfx).toEqual(['dung']);
-    expect(mood('khen')).toBe(true);
+    expect(gymMood('khen')).toBe(true);
   });
 
   it('chọn sai ⇒ sfx "sai" + Cu Tít "dong-vien"', () => {
@@ -45,7 +46,7 @@ describe('Phòng tập thanh điệu: phản hồi đúng/sai', () => {
     const q = minimalPairQuestion(7);
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone !== q.answer)!.vi }));
     expect(sfx).toEqual(['sai']);
-    expect(mood('dong-vien')).toBe(true);
+    expect(gymMood('dong-vien')).toBe(true);
   });
 });
 

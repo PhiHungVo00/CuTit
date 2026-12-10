@@ -3,8 +3,8 @@ import { CuProp } from './CuIcon.js';
 import { CuSprite } from './CuSprite.js';
 
 export interface CuFrameProps {
-  /** Vùng màu của đầu trang: trail (Học), practice (Luyện), story (Cu Tít) */
-  zone: 'trail' | 'practice' | 'story';
+  /** Vùng màu của đầu trang: trail (Học), practice (Luyện), story (Cu Tít), passport (Hồ sơ/đăng nhập), friends (Bạn bè) */
+  zone: 'trail' | 'practice' | 'story' | 'passport' | 'friends';
   /** Dòng nhãn nhỏ phía trên tiêu đề */
   eyebrow: string;
   title: string;
