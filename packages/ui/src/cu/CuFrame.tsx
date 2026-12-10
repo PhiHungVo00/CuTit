@@ -12,6 +12,8 @@ export interface CuFrameProps {
   folio?: { prop: string; label: string };
   /** Nút quay lại hiển thị ngay dưới đầu trang */
   back?: ReactNode;
+  /** Chiếm đúng chiều cao khung (màn chat: nội dung tự cuộn, ô soạn dính đáy) thay vì cuộn cả trang */
+  fill?: boolean;
   children: ReactNode;
 }
 
@@ -19,9 +21,9 @@ export interface CuFrameProps {
  * Khung dùng chung của nhóm màn Tra cứu / Luyện nói trong giao diện mới: sprite + đầu trang theo vùng + khung nội dung.
  * Nhớ nạp `@vietlearning/ui/cu-know.css` ở màn dùng khung này (CSS tải lười, chỉ đi cùng chunk màn).
  */
-export function CuFrame({ zone, eyebrow, title, folio, back, children }: CuFrameProps) {
+export function CuFrame({ zone, eyebrow, title, folio, back, fill, children }: CuFrameProps) {
   return (
-    <div className="cu cu-screen" style={{ minHeight: '100dvh' }}>
+    <div className={fill ? 'cu cu-screen fill' : 'cu cu-screen'} style={{ minHeight: '100dvh' }}>
       <CuSprite />
       <div className="workspace" data-zone={zone} style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))' }}>
         <header className="app-head">

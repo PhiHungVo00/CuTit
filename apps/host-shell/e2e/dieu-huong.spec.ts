@@ -26,10 +26,12 @@ test.describe('5 tab và điều hướng', () => {
     await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
   });
 
-  test('màn tra cứu giữ thanh tab và sáng tab Học; màn Cu Tít không có thanh tab', async ({ page }) => {
+  test('màn tra cứu giữ thanh tab và sáng tab Học; chat Cu Tít giữ thanh tab (như prototype), nhập vai thì không', async ({ page }) => {
     await page.goto('/xung-ho');
     await expect(nav(page).getByRole('link', { name: 'Học', exact: true })).toHaveAttribute('aria-current', 'page');
     await page.goto('/hoi-thoai');
+    await expect(nav(page).getByRole('link', { name: 'Cu Tít' })).toHaveAttribute('aria-current', 'page');
+    await page.goto('/nhap-vai');
     await expect(nav(page)).toHaveCount(0);
     // Dự án 2 Task 8: thanh chế độ Cu Tít đã gỡ (màn chat tự có đầu màn)
     await expect(page.getByRole('navigation', { name: 'Chế độ với Cu Tít' })).toHaveCount(0);
@@ -58,12 +60,12 @@ test.describe('5 tab và điều hướng', () => {
 });
 
 test.describe('Tab Cu Tít (thay bong bóng)', () => {
-  test('tab Cu Tít mở thẳng chat và ẩn thanh tab ở màn tập trung', async ({ page }) => {
+  test('tab Cu Tít mở thẳng chat và giữ thanh tab', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Hỏi Bé Cu Tít' })).toHaveCount(0); // bong bóng đã thay bằng tab
     await nav(page).getByRole('link', { name: 'Cu Tít' }).click();
     await expect(page).toHaveURL(/\/hoi-thoai$/);
-    await expect(nav(page)).toHaveCount(0);
+    await expect(nav(page).getByRole('link', { name: 'Cu Tít' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

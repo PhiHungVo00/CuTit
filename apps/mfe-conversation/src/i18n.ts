@@ -5,6 +5,9 @@ export const { useT, t } = defineMessages(
   {
     chatTitle: 'Trò chuyện',
     roleplayLink: 'Nhập vai',
+    chatEyebrow: 'GÓC TRÒ CHUYỆN',
+    chatHero: 'Nói chuyện với {name}',
+    chatFolio: 'Hội thoại',
     chatLink: 'Trò chuyện',
     teacherName: 'Cô giáo Lan',
     chatPlaceholder: 'Viết tiếng Việt, vd. Xin chào!',
@@ -166,6 +169,9 @@ export const { useT, t } = defineMessages(
   {
     chatTitle: 'Chat',
     roleplayLink: 'Role-play',
+    chatEyebrow: 'CHAT CORNER',
+    chatHero: 'Chat with {name}',
+    chatFolio: 'Chat',
     chatLink: 'Chat',
     teacherName: 'Teacher Lan',
     chatPlaceholder: 'Write in Vietnamese, e.g. Xin chào!',
