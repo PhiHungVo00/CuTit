@@ -145,6 +145,20 @@ textarea {
   padding-bottom: var(--safe-bottom);
 }
 
+/* (global.css nằm trong layer(base) nên thua cu-base.css không layer: các thuộc tính trùng phải dùng !important)
+   Màn rộng (>590px): thanh tab thành cột bên trái như .app-shell của bản bàn giao (194/164/142px), nội dung cuộn bên phải.
+   Tắt container-type của .tabs-host để các luật @container của .rail không tính theo bề ngang hẹp của chính cột. */
+@media (min-width: 591px) {
+  :root { --tabbar-h: 0px; }
+  .shell.has-tabs { flex-direction: row; max-width: 1440px; margin-inline: auto; }
+  .has-tabs > .tabs-host { order: -1; width: 142px; overflow-y: auto; padding-bottom: 0; container-type: normal !important; }
+  .has-tabs > .tabs-host .rail { min-height: 100dvh !important; padding-inline: 8px !important; }
+  .has-tabs > .tabs-host .nav-btn { gap: 8px; padding-inline: 7px; white-space: nowrap; }
+  .has-tabs > .shell-main { min-width: 0; }
+}
+@media (min-width: 811px) { .has-tabs > .tabs-host { width: 164px; } .has-tabs > .tabs-host .rail { padding-inline: 12px !important; } }
+@media (min-width: 1041px) { .has-tabs > .tabs-host { width: 194px; } .has-tabs > .tabs-host .rail { padding-inline: 18px !important; } }
+
 /* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
    `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
 .cu-screen,
