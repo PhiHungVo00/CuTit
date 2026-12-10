@@ -28,6 +28,8 @@
 .cu .lookup-note>span{flex:0 0 57px;width:57px;height:60px}
 .cu .lookup-note strong,.cu .result strong{display:block;font:800 22px/1.2 var(--display);margin:3px 0 1px}
 .cu .lookup-note p:not(.eyebrow){font-size:13px;color:var(--muted)}
+/* Giữ chỗ chiều cao ghi chú (chữ Baloo 2 về muộn làm câu mẫu xuống dòng => thẻ cao thêm ~20px = CLS 0,107) */
+@container (width<=590px){.cu .lookup-paper .lookup-note{min-height:119px}}
 .cu .feedback{background:var(--moss);border-radius:11px;margin-top:14px;padding:9px 12px;font-size:13px}
 .cu .feedback.wrong{background:var(--error);color:var(--rust)}
 .cu .feedback:empty{display:none}
