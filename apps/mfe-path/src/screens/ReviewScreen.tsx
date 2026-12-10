@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { Button, Card, CuTit, EmptyState, Icon } from '@vietlearning/ui';
+import { Button, Card, EmptyState, Icon } from '@vietlearning/ui';
+import { CuCast } from './Cast';
 import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { dueCards, learnerStore, speechRate, useLearner, useUiLanguage, type SrsCard } from '@vietlearning/state';
@@ -57,7 +58,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   if (!cur) {
     return (
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
-        <CuTit mood="an-mung" size={112} />
+        <CuCast pose="happy" size={112} />
         <h2 ref={doneRef} tabIndex={-1} className="m-0 text-xl font-black text-heading">
           {t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}
         </h2>
@@ -168,7 +169,7 @@ export function ReviewScreen() {
       </header>
       {mode.kind === 'practiceDone' && (
         <Card role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--ct-accent-soft)' }}>
-          <CuTit mood="an-mung" size={64} />
+          <CuCast pose="happy" size={64} />
           <p className="m-0 font-bold text-heading">{t('practiceDone', { xp: mode.xp })}</p>
         </Card>
       )}

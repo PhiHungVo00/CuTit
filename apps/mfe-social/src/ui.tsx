@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CU_CAST, CuIcon, CuScreen } from '@vietlearning/ui/cu';
+import { CU_CAST, CuIcon, CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
 import { useT } from './i18n';
 
@@ -9,14 +9,14 @@ export function ScreenFrame({ title, back, action, children }: { title: string; 
   const t = useT();
   const navigate = useNavigate();
   return (
-    <CuScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action}>
+    <CuSocialScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action}>
       {back && (
         <button type="button" className="quiet detail-back" onClick={() => navigate(back)}>
           <span aria-hidden="true">←</span> {t('back')}
         </button>
       )}
       {children}
-    </CuScreen>
+    </CuSocialScreen>
   );
 }
 
