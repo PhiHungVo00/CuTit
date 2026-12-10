@@ -1,0 +1,112 @@
+# iOS: build app Capacitor cho iPhone ảo (Simulator) trên máy macOS miễn phí của GitHub, chạy, chụp màn hình.
+# KHÔNG ký, KHÔNG cần tài khoản Apple. Không chặn CI chính (workflow riêng). Kế hoạch: docs/superpowers/plans/2026-12-02-mo-rong-ios.md
+# Việc cần làm tay trên Mac/tài khoản Apple: docs/van-hanh/IOS-THIET-LAP.md
+name: iOS Simulator
+
+on:
+  workflow_dispatch:
+    inputs:
+      xcode:
+        description: 'Phiên bản Xcode (16.4 = mức Capacitor 7 hỗ trợ; 26.3 = thử yêu cầu App Store từ 28/04/2026)'
+        default: '16.4'
+  pull_request:
+    paths:
+      - 'apps/host-shell/**'
+      - 'packages/native/**'
+      - '.github/workflows/ios.yml'
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: 12.9.1
+  NODE_VERSION: 24
+
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 40
+    # Thử Xcode 26 không được làm đỏ PR
+    continue-on-error: ${{ inputs.xcode != '' && inputs.xcode != '16.4' }}
+    env:
+      XCODE: ${{ inputs.xcode || '16.4' }}
+      GATEWAY_PORT: '4000'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Chọn Xcode
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE}.app"
+          xcodebuild -version
+
+      - name: Kiểm khóa quyền trong Info.plist (thiếu thì app sập khi xin camera/micro)
+        run: node apps/host-shell/scripts/check-ios-plist.mjs
+
+      # Simulator gọi máy chủ bằng localhost. Trang chạy ở capacitor://localhost nên Gateway phải cho origin này (CORS)
+      - name: Build web + Gateway
+        run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
+        env:
+          VITE_GATEWAY_URL: http://localhost:4000
+
+      - name: Chạy Gateway thật (PGlite trong RAM, không AI)
+        run: |
+          NODE_ENV=development PORT=$GATEWAY_PORT HOST=localhost PGLITE_DIR=memory:// \
+          CORS_ORIGIN="capacitor://localhost,http://localhost:4173" GEMINI_API_KEY= BECUTIT_ENV_FILE=khong-co.env \
+          BLOB_DIR="$RUNNER_TEMP/blobs" TTS_AUDIO_DIR="$RUNNER_TEMP/tts" \
+          nohup node apps/gateway/dist/index.js > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS "http://localhost:$GATEWAY_PORT/healthz" && exit 0; sleep 2; done
+          cat "$RUNNER_TEMP/gateway.log"; exit 1
+
+      - name: Đồng bộ web vào project iOS (cap sync + pod install)
+        run: pnpm --filter @vietlearning/host-shell exec cap sync ios
+
+      - name: Build cho Simulator (không ký)
+        working-directory: apps/host-shell/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 60
+          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+
+      - name: Chạy trên iPhone ảo và chụp màn hình
+        run: |
+          mkdir -p shots
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 16 \(" | head -1 | grep -oE '[0-9A-F-]{36}')
+          [ -n "$UDID" ] || { xcrun simctl list devices available; exit 1; }
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          xcrun simctl privacy "$UDID" grant microphone vn.edu.uit.becutit || true
+          xcrun simctl launch "$UDID" vn.edu.uit.becutit
+          sleep 20
+          xcrun simctl io "$UDID" screenshot shots/01-khoi-dong.png
+          sleep 15
+          xcrun simctl io "$UDID" screenshot shots/02-sau-35-giay.png
+          # App còn sống thì launchd còn liệt kê tiến trình; sập thì không
+          xcrun simctl spawn "$UDID" launchctl list | grep -q UIKitApplication:vn.edu.uit.becutit || { echo "App đã sập"; exit 1; }
+          xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "App"' > shots/ios-app-log.txt || true
+
+      - name: Log Gateway
+        if: always()
+        run: cat "$RUNNER_TEMP/gateway.log" || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-screens
+          path: shots/
