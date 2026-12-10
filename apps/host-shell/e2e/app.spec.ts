@@ -38,7 +38,7 @@ test.describe('Khung app', () => {
     await page.goto('/');
     expect(loaded.some((u) => /HonorificScreen|ToneLabRoute/.test(u))).toBe(false);
     await page.getByRole('link', { name: /Ma trận xưng hô/ }).click();
-    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     expect(loaded.some((u) => /HonorificScreen/.test(u))).toBe(true);
     expect(loaded.some((u) => /ToneLabRoute/.test(u))).toBe(false);
   });
@@ -57,7 +57,7 @@ test.describe('M3 Ma trận xưng hô', () => {
 
   test('không còn công tắc sáng/tối ở màn Xưng hô (giao diện chỉ đổi ở Cài đặt)', async ({ page }) => {
     await page.goto('/xung-ho');
-    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     await expect(page.getByRole('radiogroup', { name: 'Giao diện' })).toHaveCount(0);
     await expect(page.getByRole('radio', { name: /Gỗ mộc|Tre trúc/ })).toHaveCount(0);
     await expect(page.getByRole('img', { name: /Bé Cu Tít/ }).first()).toBeVisible();
@@ -78,7 +78,8 @@ test.describe('M3 Ma trận xưng hô', () => {
     await opener.click();
     await dialog.getByRole('listitem').filter({ hasText: 'Học trò kính Thầy' }).getByRole('button', { name: /Áp dụng/ }).click();
     await expect(dialog).toBeHidden();
-    await expect(page.locator('blockquote').first()).toContainText('Thầy');
+    await expect(page.locator('.lookup-note').first()).toContainText('Từ Bảng 20 cặp');
+    await expect(page.locator('blockquote').first()).toContainText(/Thầy|Cô/);
     await expect(page.getByRole('radio', { name: /Thầy trò/ })).toHaveAttribute('aria-checked', 'true');
   });
 });
@@ -101,14 +102,14 @@ test.describe('M10 Cẩm nang văn hóa', () => {
     await expect(answer).toContainText('ngoại tuyến');
     await expect(answer).toContainText('Lì xì đầu năm');
     await answer.getByRole('button', { name: 'Lì xì đầu năm' }).click();
-    await expect(page.getByRole('listitem').filter({ hasText: 'Lì xì đầu năm' })).toHaveClass(/ring-accent/);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Lì xì đầu năm' })).toHaveClass(/\bhit\b/);
   });
 
   test('thẻ hỏi tuổi mở đúng Ma trận đại từ', async ({ page }) => {
     await page.goto('/van-hoa');
     await page.getByRole('link', { name: 'Mở Ma trận xưng hô' }).click();
     await expect(page).toHaveURL(/\/xung-ho$/);
-    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
   });
 });
 
@@ -549,7 +550,7 @@ test.describe('Offline (PWA)', () => {
     await expect(page.getByRole('heading', { name: 'Phát âm' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'ngoại tuyến' })).toBeVisible();
     await page.goto('/xung-ho');
-    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     await context.setOffline(false);
   });
 });
@@ -563,7 +564,7 @@ test.describe('Hiệu năng trên máy yếu (CPU chậm 4×) @perf', () => {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const t0 = Date.now();
     await page.getByRole('link', { name: /Ma trận xưng hô/ }).click();
-    await expect(page.getByRole('heading', { name: 'Ma trận đại từ xưng hô' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     const ms = Date.now() - t0;
     console.log(`  Mở M3 với CPU chậm 4×: ${ms} ms`);
     expect(ms).toBeLessThan(1500);
