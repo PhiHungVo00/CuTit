@@ -3,14 +3,26 @@ import { PitchReferenceFlyweight, TONE_SETS, type ToneId } from '@vietlearning/c
 import { playText, prefetchPack } from '@vietlearning/exercises';
 import { playSfx } from '@vietlearning/shared/audio';
 import { useLearner } from '@vietlearning/state';
-import { Button, CuTit, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import '@vietlearning/ui/cu-start.css';
 import { useProgress } from '@vietlearning/state/progress';
 import { useT } from './i18n';
 import { gymStore, useGymByDay } from './gymStore';
 import { START_MS, TONES, catchToneRound, minimalPairQuestion, nextTimeLimit, toneProgress } from './toneGymModel';
 
 type Tab = 'pairs' | 'catch' | 'progress';
-const btn = 'min-h-12 rounded-xl border border-line bg-surface px-3 text-base font-bold text-ink disabled:opacity-60';
+const btn = 'quiet gym-opt';
+const CAST_OK = { true: CU_CAST.happy, false: CU_CAST.coach } as const;
+const MOOD = { true: 'khen', false: 'dong-vien' } as const;
+/** Nút nhỏ "Nghe" / hành động phụ (theo prototype: `quiet`) */
+function Ghost(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className="quiet" {...props} />;
+}
+function Go(props: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className="cta" {...props} />;
+}
 
 /** seed cố định qua ?seed= (e2e), không có thì theo thời gian */
 function initialSeed(): number {
@@ -42,47 +54,47 @@ function MinimalPairs({ seed }: { seed: number }) {
   };
   const set = TONE_SETS.find((s) => s.id === q.setId)!;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-lg font-extrabold text-ink">{t('pairsQ')}</p>
-        <Button variant="secondary" onClick={() => void playText(q.word)}>
+    <div className="stack">
+      <div className="gym-ask">
+        <p className="gym-q">{t('pairsQ')}</p>
+        <Ghost onClick={() => void playText(q.word)}>
           <Icon name="loa" size={18} />
           {t('listen')}
-        </Button>
+        </Ghost>
       </div>
-      <div role="group" aria-label={t('options')} className="grid grid-cols-3 gap-2" lang="vi">
+      <div role="group" aria-label={t('options')} className="gym-grid three" lang="vi">
         {q.options.map((o) => (
           <button
             key={o.tone}
             type="button"
             disabled={chosen !== null}
             onClick={() => choose(o.tone)}
-            className={[btn, 'text-2xl', chosen && o.tone === q.answer ? 'border-accent bg-accent-soft' : '', chosen === o.tone && o.tone !== q.answer ? 'border-danger bg-danger-soft' : ''].join(' ')}
+            className={[btn, 'big', chosen && o.tone === q.answer ? 'right' : '', chosen === o.tone && o.tone !== q.answer ? 'wrong' : ''].join(' ')}
           >
             {o.vi}
           </button>
         ))}
       </div>
-      <p className="m-0 text-xs text-ink-muted">{t('noAudio')}</p>
+      <p className="caption">{t('noAudio')}</p>
       {chosen && (
-        <div role="status" className="flex flex-col gap-2 rounded-xl border border-line bg-sunken p-3">
-          <div className="flex items-center gap-2">
-            <CuTit mood={chosen === q.answer ? 'khen' : 'dong-vien'} size={56} />
-            <strong className={chosen === q.answer ? 'text-heading' : 'text-danger'}>{chosen === q.answer ? t('right') : t('wrong', { word: q.word })}</strong>
+        <div role="status" className="feedback stack">
+          <div className="gym-say">
+            <img className="cast" data-mood={MOOD[String(chosen === q.answer) as 'true']} src={CAST_OK[String(chosen === q.answer) as 'true']} alt="" width={48} height={56} />
+            <strong>{chosen === q.answer ? t('right') : t('wrong', { word: q.word })}</strong>
           </div>
-          <ul className="m-0 list-none p-0 text-sm text-ink-soft">
+          <ul className="gym-list">
             {q.options.map((o) => (
               <li key={o.tone}>{t('meaning', { word: o.vi, tone: toneName(o.tone), en: set.forms[o.tone]!.en })}</li>
             ))}
           </ul>
-          <Button
+          <Go
             onClick={() => {
               setChosen(null);
               setI((x) => x + 1);
             }}
           >
             {t('nextQ')}
-          </Button>
+          </Go>
         </div>
       )}
     </div>
@@ -135,14 +147,14 @@ function CatchTone({ seed }: { seed: number }) {
 
   if (!started || done) {
     return (
-      <div className="flex flex-col gap-3">
-        <p className="m-0 text-sm text-ink-soft">{t('catchIntro')}</p>
+      <div className="stack">
+        <p className="caption lead">{t('catchIntro')}</p>
         {done && (
-          <p role="status" className="m-0 rounded-xl bg-accent-soft p-3 font-bold text-heading">
+          <p role="status" className="msg">
             {t('catchDone', { c: correct, n: ROUND, s: (limit / 1000).toFixed(1) })}
           </p>
         )}
-        <Button
+        <Go
           onClick={() => {
             if (done) setGame((g) => g + 1);
             setI(0);
@@ -153,46 +165,46 @@ function CatchTone({ seed }: { seed: number }) {
           }}
         >
           {done ? t('again') : t('catchStart')}
-        </Button>
+        </Go>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="m-0 text-lg font-extrabold text-ink">{t('catchQ', { i: i + 1, n: ROUND })}</p>
-        <Button variant="secondary" onClick={() => void playText(item.word)}>
+    <div className="stack">
+      <div className="gym-ask">
+        <p className="gym-q">{t('catchQ', { i: i + 1, n: ROUND })}</p>
+        <Ghost onClick={() => void playText(item.word)}>
           <Icon name="loa" size={18} />
           {t('listen')}
-        </Button>
+        </Ghost>
       </div>
-      <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('timeLeft')} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.round(answer ? 0 : left)}>
-        <div className="h-full bg-accent" style={{ width: `${answer ? 0 : (left / limit) * 100}%` }} />
+      <div className="meter" role="progressbar" aria-label={t('timeLeft')} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.round(answer ? 0 : left)}>
+        <i style={{ width: `${answer ? 0 : (left / limit) * 100}%` }} />
       </div>
-      <div role="group" aria-label={t('tonesGroup')} className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-3">
+      <div role="group" aria-label={t('tonesGroup')} className="gym-grid">
         {TONES.map((tone) => (
-          <button key={tone} type="button" disabled={answer !== null} onClick={() => submit(tone)} className={[btn, answer && tone === item.tone ? 'border-accent bg-accent-soft' : ''].join(' ')}>
+          <button key={tone} type="button" disabled={answer !== null} onClick={() => submit(tone)} className={[btn, answer && tone === item.tone ? 'right' : ''].join(' ')}>
             {toneName(tone)}
           </button>
         ))}
       </div>
       {answer && (
-        <div role="status" className="flex flex-col gap-2 rounded-xl border border-line bg-sunken p-3">
-          <div className="flex items-center gap-2">
-            <CuTit mood={answer.ok ? 'khen' : 'dong-vien'} size={56} />
-            <strong className={answer.ok ? 'text-heading' : 'text-danger'}>
+        <div role="status" className="feedback stack">
+          <div className="gym-say">
+            <img className="cast" data-mood={MOOD[String(answer.ok) as 'true']} src={CAST_OK[String(answer.ok) as 'true']} alt="" width={48} height={56} />
+            <strong>
               {answer.tone === null ? t('timeout', { word: item.word, tone: toneName(item.tone) }) : t(answer.ok ? 'catchRight' : 'catchWrong', { word: item.word, tone: toneName(item.tone) })}
             </strong>
           </div>
-          <Button
+          <Go
             onClick={() => {
               setAnswer(null);
               setI((x) => x + 1);
             }}
           >
             {t('nextQ')}
-          </Button>
+          </Go>
         </div>
       )}
     </div>
@@ -207,27 +219,27 @@ function ToneProgress() {
   const rows = toneProgress(toneStats, byDay);
   const pct = (x: number | null) => (x === null ? t('none') : `${Math.round(x * 100)}%`);
   return (
-    <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-ink-soft">{t('progressLead')}</p>
-      <ul aria-label={t('progressTable')} className="m-0 flex list-none flex-col gap-2 p-0">
+    <div className="stack">
+      <p className="caption lead">{t('progressLead')}</p>
+      <ul aria-label={t('progressTable')} className="gym-list stack">
         {rows.map((r) => (
-          <li key={r.tone} className="flex flex-col gap-1 rounded-xl border border-line bg-surface p-3">
-            <strong className="text-ink">{toneName(r.tone)}</strong>
-            <div className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-2 text-sm text-ink-soft">
+          <li key={r.tone} className="chip gym-tone">
+            <b>{toneName(r.tone)}</b>
+            <div className="gym-rows">
               <span>{t('speak')}</span>
-              <span className="h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-                <span className="block h-full bg-accent" style={{ width: `${r.speakAvg ?? 0}%` }} />
+              <span className="meter" aria-hidden="true">
+                <i style={{ width: `${r.speakAvg ?? 0}%` }} />
               </span>
               <span>{r.speakAvg === null ? t('none') : `${r.speakAvg}/100`}</span>
               <span>{t('hear')}</span>
-              <span className="h-2 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-                <span className="block h-full bg-heading" style={{ width: `${(r.listenRate ?? 0) * 100}%` }} />
+              <span className="meter" aria-hidden="true">
+                <i style={{ width: `${(r.listenRate ?? 0) * 100}%` }} />
               </span>
               <span>{pct(r.listenRate)}</span>
             </div>
-            <div className="flex h-6 items-end gap-1" role="img" aria-label={t('trend', { list: r.trend.map((x) => (x === null ? t('dayNone') : `${Math.round(x * 100)}%`)).join(', ') })}>
+            <div className="gym-trend" role="img" aria-label={t('trend', { list: r.trend.map((x) => (x === null ? t('dayNone') : `${Math.round(x * 100)}%`)).join(', ') })}>
               {r.trend.map((x, k) => (
-                <span key={k} className={x === null ? 'w-full rounded-sm bg-surface-2' : 'w-full rounded-sm bg-accent'} style={{ height: x === null ? '15%' : `${Math.max(15, x * 100)}%` }} />
+                <span key={k} className={x === null ? 'off' : 'on'} style={{ height: x === null ? '15%' : `${Math.max(15, x * 100)}%` }} />
               ))}
             </div>
           </li>
@@ -251,30 +263,28 @@ export function ToneGymScreen() {
   }, [dialect]);
   const tabs: Tab[] = ['pairs', 'catch', 'progress'];
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-      <h1 className="m-0 text-2xl font-black text-heading">{t('title')}</h1>
-      <p className="m-0 text-sm text-ink-soft">{t('lead')}</p>
-      <div role="tablist" aria-label={t('tabs')} className="grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
-        {tabs.map((x) => (
-          <button
-            key={x}
-            type="button"
-            role="tab"
-            aria-selected={tab === x}
-            onClick={() => setTab(x)}
-            className={['min-h-11 rounded-lg px-1 text-sm font-bold', tab === x ? 'bg-surface text-heading shadow-card' : 'text-ink-soft'].join(' ')}
-          >
-            {t(`tab.${x}`)}
-          </button>
-        ))}
-      </div>
-      <section role="tabpanel" aria-label={t(`tab.${tab}`)} className="rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
-        {tab === 'pairs' && <MinimalPairs seed={seed} />}
-        {tab === 'catch' && <CatchTone seed={seed} />}
-        {tab === 'progress' && <ToneProgress />}
+    <CuFrame zone="practice" eyebrow={t('room')} title={t('title')} folio={{ prop: 'tone-staff', label: t('folio') }}>
+      <section className="card stack">
+        <header className="inset-head">
+          <div>
+            <p className="eyebrow">{t('tabs')}</p>
+            <p className="caption lead">{t('lead')}</p>
+          </div>
+          <CuProp id="tone-staff" className="mini-detail" />
+        </header>
+        <div role="tablist" aria-label={t('tabs')} className="gym-tabs">
+          {tabs.map((x) => (
+            <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className="quiet">
+              {t(`tab.${x}`)}
+            </button>
+          ))}
+        </div>
+        <div role="tabpanel" aria-label={t(`tab.${tab}`)} className="gym-panel">
+          {tab === 'pairs' && <MinimalPairs seed={seed} />}
+          {tab === 'catch' && <CatchTone seed={seed} />}
+          {tab === 'progress' && <ToneProgress />}
+        </div>
       </section>
-      </div>
-    </div>
+    </CuFrame>
   );
 }
