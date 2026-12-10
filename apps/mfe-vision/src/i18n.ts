@@ -4,6 +4,9 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     title: 'Camera từ vựng',
+    eyebrow: 'KHUNG QUAN SÁT',
+    heroTitle: 'Chụp vật, học từ',
+    frameHint: 'Khung nhận diện · chưa mở camera',
     cardsLink: 'Thẻ ôn',
     noCamera: 'Thiết bị này không mở được camera trong ứng dụng. Hãy dùng “Chọn ảnh có sẵn”.',
     denied: 'Ứng dụng chưa được cấp quyền camera.',
@@ -40,6 +43,9 @@ export const { useT, t } = defineMessages(
   },
   {
     title: 'Camera vocabulary',
+    eyebrow: 'VIEWFINDER',
+    heroTitle: 'Snap it, learn it',
+    frameHint: 'Viewfinder · camera is off',
     cardsLink: 'Review cards',
     noCamera: 'This device can’t open the camera in the app. Use “Choose a photo” instead.',
     denied: 'The app does not have camera permission.',
