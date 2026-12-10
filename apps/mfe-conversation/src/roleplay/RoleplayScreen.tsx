@@ -3,14 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ROLEPLAY_SCENARIOS, findLesson, type RoleplayScenario } from '@vietlearning/content';
 import type { ChatCorrection, NewWord } from '@vietlearning/contracts/api';
 import { useLearner } from '@vietlearning/state';
-import { Button, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
 import { ChatPanel } from '../chat/ChatPanel';
 import { useChatSession } from '../chat/useChatSession';
 import { t as tConv, useT } from '../i18n';
 import { buildSummary } from '../summary/summaryItems';
 import { SessionSummary } from '../summary/SessionSummary';
-
-const btn = 'min-h-12 w-full rounded-xl px-4 font-extrabold';
 
 /** Dấu nhiệm vụ: sao khi xong, vòng rỗng khi chưa (không dùng emoji) */
 const TaskMark = ({ done }: { done: boolean }) =>
@@ -25,20 +25,6 @@ function useScenarioText() {
     place: (s: RoleplayScenario) => (en ? s.locationEn : s.location),
     tasks: (s: RoleplayScenario) => (en ? s.tasksEn : s.tasks)
   };
-}
-
-function Frame({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
-  return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex items-center justify-between gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{title}</h1>
-          {action}
-        </header>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -83,28 +69,26 @@ function Session({ scenario, lessonId, onExit }: { scenario: RoleplayScenario; l
   if (ended) {
     const lesson = lessonId ? findLesson(lessonId)?.lesson : undefined;
     return (
-      <section role="status" aria-labelledby="ct-rp-sum" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
-        <h2 id="ct-rp-sum" className="m-0 text-xl font-black text-ink">
-          {t('summary', { done: done.length, total: tasks.length })}
-        </h2>
-        {lesson && xp !== null && <p className="m-0 text-[15px] font-bold text-heading">{t('lessonDoneXp', { lesson: text.en ? lesson.titleEn : lesson.title, xp })}</p>}
-        {lessonId && xp === null && <p className="m-0 text-sm text-ink-soft">{t('lessonNotCounted')}</p>}
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      <section role="status" aria-labelledby="ct-rp-sum" className="card">
+        <h2 id="ct-rp-sum">{t('summary', { done: done.length, total: tasks.length })}</h2>
+        {lesson && xp !== null && <p style={{ marginTop: 8, fontWeight: 800 }}>{t('lessonDoneXp', { lesson: text.en ? lesson.titleEn : lesson.title, xp })}</p>}
+        {lessonId && xp === null && <p className="caption" style={{ marginTop: 8 }}>{t('lessonNotCounted')}</p>}
+        <ul className="tasks">
           {tasks.map((task, i) => (
-            <li key={task} className="text-[15px]">
+            <li key={task}>
               <TaskMark done={done.includes(i)} /> {task}
             </li>
           ))}
         </ul>
         <SessionSummary items={buildSummary(corrections, words, (s) => tConv('youWrote', { text: s }))} />
         {lessonId ? (
-          <Link to="/" className={`${btn} flex items-center justify-center bg-accent text-accent-ink no-underline`}>
+          <Link to="/" className="cta urgent" style={{ marginTop: 14, textDecoration: 'none' }}>
             {t('backToPath')}
           </Link>
         ) : (
-          <Button style={{ width: '100%' }} onClick={onExit}>
+          <button type="button" className="cta urgent" style={{ marginTop: 14 }} onClick={onExit}>
             {t('otherScenario')}
-          </Button>
+          </button>
         )}
       </section>
     );
@@ -112,27 +96,27 @@ function Session({ scenario, lessonId, onExit }: { scenario: RoleplayScenario; l
 
   return (
     <>
-      <section aria-labelledby="ct-tasks" className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
-        <h2 id="ct-tasks" className="m-0 text-lg font-extrabold text-ink">
+      <section aria-labelledby="ct-tasks" className="card" style={{ marginBottom: 14 }}>
+        <h2 id="ct-tasks" style={{ fontSize: 20 }}>
           {text.title(scenario)} · {text.place(scenario)}
         </h2>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('tasks')}>
+        <ul className="tasks" aria-label={t('tasks')}>
           {tasks.map((task, i) => (
-            <li key={task} className="text-[15px]">
+            <li key={task}>
               <span aria-hidden="true">
                 <TaskMark done={done.includes(i)} />{' '}
               </span>
-              <span className={done.includes(i) ? 'text-ink-muted line-through' : 'text-ink'}>{task}</span>
+              <span className={done.includes(i) ? 'done' : undefined}>{task}</span>
               <span className="sr-only">{done.includes(i) ? t('taskDone') : t('taskTodo')}</span>
             </li>
           ))}
         </ul>
-        {scenario.reviewed === false && <p className="m-0 text-xs italic text-ink-muted">{t('draftScenario')}</p>}
+        {scenario.reviewed === false && <p className="caption" style={{ marginTop: 8, fontStyle: 'italic' }}>{t('draftScenario')}</p>}
       </section>
       <ChatPanel session={session} avatar={false} tutorName={t('npc')} placeholder={t('npcPlaceholder')} emptyHint={t('rpEmpty', { place: text.place(scenario), task: tasks[0] })} />
-      <Button variant={allDone ? 'primary' : 'secondary'} style={{ width: '100%' }} onClick={() => void finish()}>
+      <button type="button" className={allDone ? 'cta urgent' : 'quiet'} style={{ width: '100%', marginTop: 14 }} onClick={() => void finish()}>
         {allDone ? t('finishAll') : t('finish')}
-      </Button>
+      </button>
     </>
   );
 }
@@ -150,10 +134,13 @@ export function RoleplayScreen() {
   // Chỉ ghi tiến độ khi bài trong URL đúng là bài nhập vai của kịch bản này (URL sửa tay không ghi nhầm bài khác)
   const lessonId = bai && scenario && findLesson(bai)?.lesson.roleplay === scenario.id ? bai : undefined;
   return (
-    <Frame
+    <CuFrame
+      zone="story"
+      eyebrow={t('roleplayEyebrow')}
       title={t('roleplayTitle')}
-      action={
-        <Link to="/hoi-thoai" className="flex min-h-11 items-center gap-1 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
+      folio={{ prop: 'market', label: t('roleplayFolio') }}
+      back={
+        <Link to="/hoi-thoai" className="quiet detail-back" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Icon name="chat" size={18} />
           {t('chatLink')}
         </Link>
@@ -162,20 +149,35 @@ export function RoleplayScreen() {
       {scenario ? (
         <Session key={scenario.id} scenario={scenario} lessonId={lessonId} onExit={() => setScenario(null)} />
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {ROLEPLAY_SCENARIOS.map((s) => (
-            <li key={s.id}>
-              <button type="button" onClick={() => setScenario(s)} className="flex min-h-20 w-full flex-col items-start gap-1 rounded-2xl border border-line-strong bg-surface p-4 text-left shadow-card">
-                <span className="text-lg font-extrabold text-ink">{text.title(s)}</span>
-                <span className="text-sm text-ink-muted">
-                  {text.place(s)} · {t(`dialect.${s.targetDialect}`)} · {t('taskCount', { n: s.tasks.length })}
-                </span>
-                <span className="text-sm text-ink">{t('startWithTask', { task: text.tasks(s)[0] })}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <section className="card route-mock" aria-labelledby="ct-rp-pick" style={{ marginBottom: 14 }}>
+            <header className="mock-hero">
+              <div>
+                <p className="eyebrow">{t('roleplayKicker')}</p>
+                <h2 id="ct-rp-pick">{t('roleplayPick')}</h2>
+                <p>{t('roleplayLead')}</p>
+              </div>
+              <div className="mock-art" aria-hidden="true">
+                <img className="cast" src={CU_CAST.mai} alt="" width={105} height={105} />
+                <CuProp id="market" />
+              </div>
+            </header>
+          </section>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+            {ROLEPLAY_SCENARIOS.map((s) => (
+              <li key={s.id}>
+                <button type="button" onClick={() => setScenario(s)} className="scenario">
+                  <b>{text.title(s)}</b>
+                  <span>
+                    {text.place(s)} · {t(`dialect.${s.targetDialect}`)} · {t('taskCount', { n: s.tasks.length })}
+                  </span>
+                  <span style={{ color: 'var(--ink)' }}>{t('startWithTask', { task: text.tasks(s)[0] })}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-    </Frame>
+    </CuFrame>
   );
 }
