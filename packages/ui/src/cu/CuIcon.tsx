@@ -18,7 +18,7 @@ export const CU_CAST = {
   happy: new URL('../../assets/cast/cutit-happy.webp', import.meta.url).href
 } as const;
 
-/** Vật phẩm minh họa nhiều màu (symbol `cu-<id>-prop`: card-book, tone-staff, market, village, letter-note…). */
+/** Vật phẩm minh họa nhiều màu của prototype (symbol `<id>-prop` trong <CuSprite />): village, market, card-book, dial-control... */
 export function CuProp({ id, className = '' }: { id: string; className?: string }) {
   return (
     <span className={`prop ${className}`.trim()} aria-hidden="true">
