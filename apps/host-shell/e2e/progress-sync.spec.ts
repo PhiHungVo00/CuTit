@@ -101,12 +101,11 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await other.close();
   });
 
-  test('trang chính sách quyền riêng tư: mở từ Tùy chỉnh, có nhãn bản nháp, song ngữ', async ({ page }) => {
+  test('trang chính sách quyền riêng tư: mở từ Tùy chỉnh, song ngữ', async ({ page }) => {
     await page.goto('/cai-dat/quyen-rieng-tu');
     await page.getByRole('link', { name: 'Đọc chính sách quyền riêng tư' }).click();
     await expect(page).toHaveURL(/\/quyen-rieng-tu$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Chính sách quyền riêng tư' })).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('BẢN NHÁP');
     await expect(page.getByText(/Google \(Gemini\)/).first()).toBeVisible();
     // căn cứ pháp lý mới (không còn Nghị định 13/2023 làm căn cứ chính), quyền rút lại đồng ý, không mua bán dữ liệu
     await expect(page.getByRole('heading', { name: 'Căn cứ pháp lý' })).toBeVisible();
