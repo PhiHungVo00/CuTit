@@ -9,7 +9,8 @@ import { TEST_OUT_PASS } from '../path/pathModel';
 import { unitVisible } from '../path/visibility';
 import { SessionRunner } from '../session/SessionRunner';
 import { useSessionPacks } from '../session/useSessionPacks';
-import { Button, Card, CuTit } from '@vietlearning/ui';
+import { Button, Card } from '@vietlearning/ui';
+import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { cardStack, fullWidth, LinkButton, MissingLesson, Page } from './Page';
 
@@ -78,7 +79,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
       </header>
       {typeof phase === 'object' && (
         <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
-          <CuTit mood={phase.passed ? 'an-mung' : 'dong-vien'} size={96} />
+          <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
           <p className="m-0 text-lg font-bold text-heading">
             {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
           </p>
