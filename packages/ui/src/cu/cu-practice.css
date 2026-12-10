@@ -1,0 +1,60 @@
+/* Nhóm Luyện tập / Ôn tập / Tiến độ: phần riêng trích từ prototype CuTit-Sang-Toi-Dong-Bo.html (chỉ giao diện sáng).
+ * Chỉ chứa lớp CHƯA có trong cu-base.css / cu-know.css; nạp lười cùng chunk màn, cạnh cu-know.css. */
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport);--view-shift:7px}
+.cu .grid{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cu .with-mascot{display:flex;align-items:center;justify-content:space-between;gap:12px;overflow:hidden;background:var(--moss);margin-bottom:14px;box-shadow:0 3px 0 color-mix(in srgb,var(--line),transparent 28%);border-radius:22px}
+.cu .with-mascot h2{font:800 clamp(29px,4.7cqw,47px)/1.1 var(--display);letter-spacing:-.04em;margin:7px 0}
+.cu .with-mascot p:not(.eyebrow){color:var(--muted);max-width:31ch;margin:0 0 10px}
+.cu .with-mascot .cast{width:134px;height:134px;flex:0 0 134px}
+.cu .notebook{position:relative;background:var(--zone-practice);padding-left:25px;border:1px solid #bfb3ce;box-shadow:0 3px 0 #bfb3ce5e}
+.cu .notebook:before{content:"";position:absolute;left:9px;top:13px;bottom:13px;width:5px;background:repeating-linear-gradient(#9b81ae80 0 3px,transparent 3px 10px)}
+.cu .notebook:after{content:"";position:absolute;width:39px;height:12px;right:12px;top:9px;border-top:2px dotted #9e86b580;border-bottom:2px dotted #9e86b580;pointer-events:none}
+.cu .practice-hero{border-left:4px double var(--green)}
+.cu .feature{display:flex;flex-direction:column;align-items:start;gap:6px;min-height:156px;position:relative;overflow:hidden;padding:13px 15px;isolation:isolate}
+.cu .feature:after{content:"";position:absolute;width:20px;height:20px;right:-1px;top:-1px;border:1px solid var(--line);border-radius:0 0 0 9px;background:var(--paper);z-index:-1}
+.cu .feature-tab{display:flex;align-items:center;gap:7px;color:var(--green);font-size:9px;font-weight:800;letter-spacing:.085em}
+.cu .feature-tab>svg{width:24px;height:24px;padding:4px;box-sizing:content-box;background:var(--zone-practice);border-radius:9px;border:1px solid var(--line)}
+.cu .feature>h2{font-size:22px;line-height:1.05}
+.cu .feature p{font-size:13px;color:var(--muted)}
+.cu .panel .feature{border-top:3px solid var(--book-rim)}
+.cu .panel .feature:nth-child(2n){border-top-color:var(--green)}
+.cu .text-btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 0;color:var(--green);font:800 13px var(--display);text-align:left;text-decoration:none;background:transparent;border:0;margin-top:auto}
+.cu .sample-deck,.cu .sample-record{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:8px 9px;font-size:13px}
+.cu .sample-deck{background:var(--moss);box-shadow:0 3px 0 var(--line);display:block;padding:11px 13px;border-style:dashed;border-color:var(--book-rim)}
+.cu .sample-deck b{display:block;font:800 20px/1.15 var(--display)}
+.cu .sample-deck span{font-size:10px;color:var(--green);font-weight:800}
+.cu .sample-record small{display:block;font-size:11px;color:var(--muted)}
+.cu .sample-record b{font:800 18px/1.2 var(--display)}
+.cu .sample-metrics{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cu .mock-evidence{padding:12px clamp(12px,2.4cqw,26px) 0}
+.cu .mock-section{padding:14px clamp(12px,2.4cqw,26px) 2px;display:grid;gap:9px}
+.cu .mock-section+.mock-section{border-top:1px dashed var(--book-rim);margin-top:12px}
+.cu .mock-section h2{font-size:18px;letter-spacing:-.02em}
+.cu .mock-section p:not(.eyebrow){font-size:14px;color:var(--muted)}
+.cu .mock-section .mock-actions{padding:4px 0 10px}
+.cu .mock-empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:14px clamp(12px,2.4cqw,26px) 4px}
+.cu .mock-empty .cast{width:96px;height:96px}
+.cu .mock-empty h2{font-size:20px}
+.cu .mock-empty p{color:var(--muted);font-size:14px;max-width:38ch}
+.cu .banner{display:flex;align-items:center;gap:12px;margin-bottom:14px;padding:9px 13px;background:var(--moss);border-radius:12px;font-weight:800}
+.cu .banner .cast{width:48px;height:48px;flex:0 0 48px}
+.cu .bars{display:flex;align-items:flex-end;gap:8px;height:128px;border-bottom:1px solid var(--line)}
+.cu .bars>div{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;font-size:12px;font-weight:800}
+.cu .bars i{display:block;width:100%;max-width:28px;background:var(--green);border-radius:5px 5px 0 0}
+.cu .bar-days{display:flex;gap:8px;margin-top:5px}
+.cu .bar-days span{flex:1;text-align:center;font-size:11px;color:var(--muted)}
+.cu .bar-days .today{color:var(--ink);font-weight:800}
+.cu .skill-rows{display:grid;gap:11px;margin:0;padding:0;list-style:none}
+.cu .skill-rows li{display:grid;gap:5px}
+.cu .skill-rows .head{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.cu .skill-rows .head span:last-child{color:var(--muted)}
+.cu .meter i.fill{display:block;height:100%;background:var(--green);border-radius:inherit}
+@container (max-width:590px){
+.cu .grid{grid-template-columns:1fr;gap:10px}
+.cu .feature{min-height:auto;gap:4px}
+.cu .with-mascot .cast{width:93px;height:112px;flex:0 0 93px}
+.cu .with-mascot h2{font-size:29px}
+.cu .with-mascot p:not(.eyebrow){font-size:13px}
+.cu .notebook{padding-left:21px}
+.cu .notebook:before{left:8px}
+}

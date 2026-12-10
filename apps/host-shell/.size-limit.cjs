@@ -54,10 +54,12 @@ module.exports = [
   // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu 9.5 → 13.6 kB (đo 13.47): thêm cu-base.css (khung, thanh tab 5 mục, đầu trang, nút/thẻ/huy hiệu) trích NGUYÊN VĂN từ prototype để giống từng điểm ảnh; phần riêng từng màn nằm ở CSS lười.
   // 2026-12-09 (siết lại 13.6 → 12.2 kB, đo 11.97): bỏ 49 @keyframes của prototype mà không CSS nào dùng (cu-learn.css đã có bản của nó) + 17 luật chết (.app-shell, .emblem, .rail-sub, .text-btn, .home-hero...). Trước đó đo 13.55 kB.
   // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) là chunk LƯỜI, không chặn lần vẽ đầu, giới hạn riêng 9.5 kB (đo 8.94: bản đồ + bài học + kết quả; sẽ phải thu gọn khi thêm màn).
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/ChatRoute-*.css'], limit: '9.5 kB', gzip: true },
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css'], limit: '9.5 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
   { name: 'CSS lười màn chat Cu Tít (cu-chat)', path: 'dist/assets/ChatRoute-*.css', limit: '2 kB', gzip: true },
+  // 2026-12-10: Luyện tập / Ôn tập / Tiến độ dựng lại theo prototype: CSS riêng (thẻ có mascot, sổ tay, bảng số) là một tệp lười dùng chung cạnh cu-know, không cộng vào nhóm lộ trình/bài học. Đo 1.59 kB.
+  { name: 'CSS lười nhóm Luyện tập / Ôn tập / Tiến độ (cu-practice)', path: 'dist/assets/cu-practice-*.css', limit: '1.8 kB', gzip: true },
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
@@ -91,7 +93,8 @@ module.exports = [
   { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3 kB', gzip: true },
   { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3 kB', gzip: true },
   { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2 kB', gzip: true },
-  { name: 'Dự án 1 Tab Luyện tập: lối vào 5 cách luyện (lazy)', path: 'dist/assets/PracticeHub-*.js', limit: '2.5 kB', gzip: true },
+  // 2.5 → 2.9 kB (2026-12-10): thẻ chính + lưới thẻ theo mẫu, chuỗi nhãn vi+en (đo 2.74 kB)
+  { name: 'Dự án 1 Tab Luyện tập: lối vào 5 cách luyện (lazy)', path: 'dist/assets/PracticeHub-*.js', limit: '2.9 kB', gzip: true },
   { name: 'Dự án 1 Tab Bạn bè (lazy)', path: 'dist/assets/FriendsRoute-*.js', limit: '5.5 kB', gzip: true },
     // Dự án 1 đợt 3: Rollup đặt tên chunk theo module đầu (celebration.ts) thay vì SessionRunner; nội dung không đổi
   { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '6.5 kB', gzip: true },
