@@ -31,7 +31,7 @@ function fakeGateway(routes) {
   return calls;
 }
 
-const opts = (storage, now = () => 0) => ({ storage, baseUrl: () => 'http://gw.test', now });
+const opts = (storage, now = () => 0) => ({ storage, baseUrl: () => 'http://gw.test', now, locks: null });
 
 test('Khách lười: 3 request song song lúc khởi động chỉ tạo MỘT tài khoản; lưu refresh token + mã khôi phục', async () => {
   const calls = fakeGateway({ '/v1/auth/guest': () => json({ ...tokens(1), recoveryCode: 'ABCD-EFGH-JKMN-PQRS' }) });
