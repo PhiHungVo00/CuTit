@@ -8,6 +8,9 @@ export const { useT, t } = defineMessages(
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Góp ý / Báo lỗi',
     fbBackToProfile: '← Hồ sơ',
+    fbHeroTitle: 'Gửi góp ý',
+    fbHeroCopy: 'Góp ý được tách khỏi bài học để bạn gửi khi thuận tiện.',
+    fbMineHeroCopy: 'Theo dõi phản hồi của nhóm Cu Tít.',
     fbEyebrow: 'HÒM THƯ GÓP Ý',
     fbFolio: 'Hòm thư',
     fbMineEyebrow: 'SỔ GÓP Ý',
@@ -256,6 +259,9 @@ export const { useT, t } = defineMessages(
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Feedback / Report a bug',
     fbBackToProfile: '← Profile',
+    fbHeroTitle: 'Send feedback',
+    fbHeroCopy: 'Feedback is kept apart from lessons so you can send it whenever it suits you.',
+    fbMineHeroCopy: 'Follow replies from the Cu Tít team.',
     fbEyebrow: 'FEEDBACK MAILBOX',
     fbFolio: 'Mailbox',
     fbMineEyebrow: 'FEEDBACK LOG',

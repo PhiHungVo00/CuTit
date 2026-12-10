@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState } from '@vietlearning/ui';
+import { CuMockCard } from '@vietlearning/ui/cu';
 import type { FeedbackStatus, MyFeedback as MyFeedbackItem } from '@vietlearning/contracts/api';
 import { listMyFeedback, markFeedbackRead } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
 import { PassportFrame } from '../common/PassportFrame';
-import { linkBtn, secondaryBtn } from '../common/ui';
+import { secondaryBtn } from '../common/ui';
 import { useT } from '../i18n';
 import { useFeedbackUnread } from './useFeedbackUnread';
 
@@ -43,6 +43,7 @@ export function MyFeedback() {
 
   return (
     <PassportFrame eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} folio={{ prop: 'letter-note', label: t('fbMineFolio') }} backTo="/gop-y" backLabel={t('fbBackToForm')}>
+      <CuMockCard eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} copy={t('fbMineHeroCopy')} prop="letter-note">
       {failed && (
         <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4">
           <p className="m-0 text-[15px] text-ink">{t('fbLoadErr')}</p>
@@ -57,16 +58,15 @@ export function MyFeedback() {
         </p>
       )}
       {items?.length === 0 && (
-        <EmptyState
-          mood="ngu"
-          title={t('fbEmpty')}
-          body={t('fbEmptyHint')}
-          action={
-            <Link to="/gop-y" className={linkBtn + ' justify-center'}>
+        <div className="sample-caution">
+          <b>{t('fbEmpty')}</b>
+          {t('fbEmptyHint')}
+          <div className="mock-actions" style={{ padding: '10px 0 0' }}>
+            <Link to="/gop-y" className="quiet">
               {t('fbNew')}
             </Link>
-          }
-        />
+          </div>
+        </div>
       )}
       {items && items.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
@@ -118,6 +118,7 @@ export function MyFeedback() {
           })}
         </ul>
       )}
+      </CuMockCard>
     </PassportFrame>
   );
 }

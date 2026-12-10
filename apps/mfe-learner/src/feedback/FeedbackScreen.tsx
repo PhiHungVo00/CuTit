@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState } from '@vietlearning/ui';
 import { FEEDBACK_LIMITS, type FeedbackContext, type FeedbackKind } from '@vietlearning/contracts/api';
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { submitFeedback } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
+import { CuMockCard } from '@vietlearning/ui/cu';
 import { PassportFrame } from '../common/PassportFrame';
-import { ChoiceGroup, BusyLabel, card, linkBtn, primaryBtn, secondaryBtn } from '../common/ui';
+import { ChoiceGroup, BusyLabel, primaryBtn, secondaryBtn } from '../common/ui';
 import { useT } from '../i18n';
 import { clearDraft, loadDraft, saveDraft } from './feedbackDraft';
 import { prepareImage } from './prepareImage';
@@ -162,20 +162,26 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
   if (status === 'done') {
     return (
       <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
-        <EmptyState
-          mood="khen"
-          title={t('fbThanks')}
-          action={
+        <CuMockCard
+          eyebrow={t('fbEyebrow')}
+          title={t('fbHeroTitle')}
+          copy={t('fbHeroCopy')}
+          prop="letter-note"
+          actions={
             <>
-              <Link to="/gop-y/cua-toi" className={linkBtn + ' justify-center'}>
+              <Link to="/gop-y/cua-toi" className="quiet">
                 {t('fbMine')}
               </Link>
-              <button type="button" className={secondaryBtn} onClick={reset}>
+              <button type="button" className="quiet" onClick={reset}>
                 {t('fbAnother')}
               </button>
             </>
           }
-        />
+        >
+          <div role="status" className="sample-caution">
+            <b>{t('fbThanks')}</b>
+          </div>
+        </CuMockCard>
       </PassportFrame>
     );
   }
@@ -185,7 +191,18 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
   const xBox = { top: -14, right: -14, width: 44, height: 44 };
   return (
     <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
-      <section className={card}>
+      <CuMockCard
+        eyebrow={t('fbEyebrow')}
+        title={t('fbHeroTitle')}
+        copy={t('fbHeroCopy')}
+        prop="letter-note"
+        actions={
+          <Link to="/gop-y/cua-toi" className="quiet">
+            {t('fbMine')}
+          </Link>
+        }
+      >
+      <div className="flex flex-col gap-3">
         <ChoiceGroup name="fb-kind" legend={t('fbKindLegend')} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: t(`fbKind.${k}` as MsgKey) }))} />
 
         <label className="flex flex-col gap-1">
@@ -281,11 +298,8 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
         <button type="button" className={primaryBtn} disabled={!canSend} onClick={() => void send()}>
           <BusyLabel busy={status === 'sending'} label={status === 'error' ? t('fbRetry') : t('fbSend')} busyLabel={t('fbSending')} />
         </button>
-      </section>
-
-      <Link to="/gop-y/cua-toi" className={linkBtn + ' justify-center'}>
-        {t('fbMine')}
-      </Link>
+      </div>
+      </CuMockCard>
     </PassportFrame>
   );
 }

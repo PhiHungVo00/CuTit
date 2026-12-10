@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { CuFrame } from '@vietlearning/ui/cu';
+import { CuFrame, CuMockCard } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-settings.css';
 import { useT } from './privacyI18n';
 
@@ -27,25 +27,25 @@ export default function PrivacyRoute() {
   );
   return (
     <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')} folio={{ prop: 'card-book', label: t('folio') }} back={back}>
-      <article className="card doc-paper">
-        <p className="doc-note" role="note">
+      <CuMockCard eyebrow={t('eyebrow')} title={t('heroTitle')} copy={t('heroCopy')} prop="card-book">
+        <p className="sample-caution" role="note">
           {t('draft')}
         </p>
         <p className="lead">{t('intro')}</p>
         {SECTIONS.map((s) => (
-          <section key={s.title} aria-labelledby={`pv-${s.title}`}>
-            <h2 id={`pv-${s.title}`} className="doc-h">
-              {t(s.title)}
-            </h2>
-            <ul>
+          <details key={s.title} className="sample-expand" open>
+            <summary>
+              <h2 id={`pv-${s.title}`}>{t(s.title)}</h2>
+            </summary>
+            <ul aria-labelledby={`pv-${s.title}`}>
               {s.items.map((k) => (
                 <li key={k}>{t(k)}</li>
               ))}
             </ul>
-          </section>
+          </details>
         ))}
         <p className="updated">{t('updated')}</p>
-      </article>
+      </CuMockCard>
     </CuFrame>
   );
 }
