@@ -39,9 +39,6 @@ export default function DeleteAccountInfoRoute() {
           </>
         }
       >
-        <p className="sample-caution" role="note">
-          {t('draft')}
-        </p>
         <p className="lead">{t('intro')}</p>
         {SECTIONS.map((s) => {
           const List = s.ordered ? 'ol' : 'ul';
