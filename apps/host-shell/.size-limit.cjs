@@ -50,13 +50,16 @@ module.exports = [
   // chuyển cảnh/fade và luật giảm chuyển động (đo 8.35 kB)
   // 8.4 → 8.7 kB (P0-1 soi FE, 2026-11-21): cutit.css thực sự được nạp (trước đó bị bỏ sót nên đo thiếu ~0.25 kB). Nằm trong tệp CSS
   // lười đi cùng chunk CuTit, KHÔNG vào CSS tải đầu (index-*.css giữ nguyên); đo tổng 8.6 kB.
-  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2 + khung giao diện mới cu-base)', path: 'dist/assets/index-*.css', limit: '13.6 kB', gzip: true },
+  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2 + khung giao diện mới cu-base)', path: 'dist/assets/index-*.css', limit: '12.2 kB', gzip: true },
   // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu 9.5 → 13.6 kB (đo 13.47): thêm cu-base.css (khung, thanh tab 5 mục, đầu trang, nút/thẻ/huy hiệu) trích NGUYÊN VĂN từ prototype để giống từng điểm ảnh; phần riêng từng màn nằm ở CSS lười.
+  // 2026-12-09 (siết lại 13.6 → 12.2 kB, đo 11.97): bỏ 49 @keyframes của prototype mà không CSS nào dùng (cu-learn.css đã có bản của nó) + 17 luật chết (.app-shell, .emblem, .rail-sub, .text-btn, .home-hero...). Trước đó đo 13.55 kB.
   // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) là chunk LƯỜI, không chặn lần vẽ đầu, giới hạn riêng 9.5 kB (đo 8.94: bản đồ + bài học + kết quả; sẽ phải thu gọn khi thêm màn).
   // 2026-12-09 (Bạn bè + Cài đặt, người dùng duyệt): cu-social-*.css tách thành mục riêng ngay dưới; nhóm này giữ 9.5 kB cho bản đồ + bài học.
   // 2026-12-10 (màn Gọi theo mẫu mới, người dùng duyệt): nhóm này 9.5 → 9.9 kB (đo 9.88).
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-social-*.css'], limit: '9.9 kB', gzip: true },
-  { name: 'CSS lười Bạn bè + Tin nhắn + Gọi + Cài đặt (cu-social)', path: 'dist/assets/cu-social-*.css', limit: '3.2 kB', gzip: true }, // đo 2.99 kB // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/cu-know-*.css'], limit: '9.9 kB', gzip: true },
+  // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
+  { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
+  { name: 'CSS lười Bạn bè + Tin nhắn + Gọi + Cài đặt (cu-social)', path: 'dist/assets/cu-social-*.css', limit: '3.2 kB', gzip: true }, // đo 2.99 kB
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },

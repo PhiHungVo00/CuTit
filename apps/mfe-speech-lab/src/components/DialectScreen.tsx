@@ -66,7 +66,7 @@ export function DialectScreen() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('searchPlaceholder')}
-            className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+            className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent"
           />
         </label>
         <label className="flex min-h-11 items-center gap-3 text-[15px] text-ink-soft">
@@ -100,7 +100,6 @@ export function DialectScreen() {
                         key={r}
                         type="button"
                         onClick={() => speak(key, e[r])}
-                        aria-label={t('listenTo', { word: e[r], region: t(`region.${r}`) })}
                         className={[
                           'flex min-h-16 flex-col items-center justify-center rounded-xl border px-1 leading-tight',
                           mine ? 'border-accent bg-accent-soft' : 'border-line bg-surface-2',
@@ -111,6 +110,8 @@ export function DialectScreen() {
                         <span lang="vi" className={['text-lg', mine ? 'font-black text-heading' : 'font-bold text-ink'].join(' ')}>
                           {e[r]}
                         </span>
+                        {/* Tên truy cập = chữ nhìn thấy + "nghe phát âm" (WCAG 2.5.3: nhãn chứa chữ hiển thị) */}
+                        <span className="sr-only">{t('listenTo')}</span>
                       </button>
                     );
                   })}
