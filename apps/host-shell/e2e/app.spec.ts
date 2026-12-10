@@ -605,7 +605,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     const screens: [string, string][] = [
       ['/xung-ho', 'Pronoun matrix'],
       ['/van-hoa', 'Culture guide'],
-      ['/phat-am', 'Practise the 6 tones'],
+      ['/phat-am', 'Pronunciation'],
       ['/phuong-ngu', 'Vietnamese in three regions'],
       ['/luyen-tap', 'Sentence drills'],
       ['/ghep-cau', 'Sentence builder'],
