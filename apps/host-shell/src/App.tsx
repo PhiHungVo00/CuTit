@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { SCREENS } from './routes';
@@ -7,6 +7,8 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
+const TodayRail = lazy(() => import('./shell/TodayRail'));
+import { useWideContext } from './shell/useWideContext';
 import { isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -84,6 +86,7 @@ export function App() {
   }, [pathname]);
 
   const focus = isFocusRoute(pathname);
+  const wideContext = useWideContext();
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
@@ -120,6 +123,11 @@ export function App() {
       </main>
 
       {!focus && <TabBar />}
+      {!focus && wideContext && !pathname.startsWith('/hoi-thoai') && (
+        <Suspense fallback={null}>
+          <TodayRail />
+        </Suspense>
+      )}
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );
