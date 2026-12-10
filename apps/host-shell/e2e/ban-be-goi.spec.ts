@@ -265,6 +265,13 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
     } finally {
       await info.attach('trang-thai-webrtc', { body: JSON.stringify(media), contentType: 'application/json' });
     }
+    // Mỗi cặp chỉ một bên gửi offer đầu: không có offer đụng độ (rollback ngầm) làm ICE kẹt và mất tiếng khi vào đồng thời
+    for (const { connections } of media)
+      for (const connection of connections) {
+        const events = connection.iceEvents?.descriptions ?? [];
+        expect(events.filter(({ operation, kind }) => operation === 'local' && kind === 'offer').length).toBeLessThanOrEqual(1);
+        expect(events.filter(({ operation, before, kind }) => operation === 'remote' && kind === 'offer' && before !== 'stable')).toHaveLength(0);
+      }
 
     const namInCall = lan.page.getByRole('listitem', { name: 'Nam', exact: true });
     await expect(namInCall).toBeVisible();
