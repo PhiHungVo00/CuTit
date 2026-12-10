@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { playSfx } from '@vietlearning/shared/audio';
-import { Link } from 'react-router-dom';
-import { CuTit, Icon } from '@vietlearning/ui';
-import { CuIcon } from '@vietlearning/ui/cu';
-import { PracticeFrame } from '@vietlearning/ui/cu-practice';
-import '@vietlearning/ui/cu-learn.css';
-import '@vietlearning/ui/cu-practice.css';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import type { ReactNode } from 'react';
 import type { ToneId } from '@vietlearning/audio-dsp';
 import { PitchReferenceFlyweight } from '@vietlearning/content';
 import { canOpenAppSettings, getDeviceSpeech, openAppSettings } from '@vietlearning/native';
@@ -19,7 +17,7 @@ const TONES = PitchReferenceFlyweight.all();
  * Màn hình M2: luyện 6 thanh điệu.
  * Chọn thanh → nghe mẫu → ghi âm → Worker tính contour F0 (A1) và so với mẫu (A2) → biểu đồ + điểm.
  */
-export function ToneLabScreen() {
+export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE không biết route) */ back?: ReactNode } = {}) {
   const t = useT();
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const [target, setTarget] = useState<ToneId>('sac');
@@ -62,31 +60,23 @@ export function ToneLabScreen() {
   }, [result]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <PracticeFrame eyebrow={t('practiceEyebrow')} title={t('toneTitle')}>
-      <Link to="/luyen-tap-chung" className="quiet detail-back">
-        {t('practiceBack')}
-      </Link>
-      <section aria-labelledby="ct-tone-card" className="card tone-paper">
+    <CuFrame
+      zone="practice"
+      eyebrow={t('toneEyebrow')}
+      title={t('toneTitle')}
+      folio={{ prop: 'tone-staff', label: t('toneFolio') }}
+      back={back}
+    >
+      <section aria-labelledby="ct-tone-pick" className="card">
         <header className="inset-head">
           <div>
-            <p className="eyebrow">{t('toneEyebrow')}</p>
-            <h2 id="ct-tone-card">
-              {nameOf(tone)} · <span lang="vi">“{tone.syllable}”</span>
-            </h2>
-            <p className="caption">
-              {en ? tone.markEn : tone.mark} · {en ? tone.descriptionEn : tone.description}. {t('example', { meaning: en ? tone.meaningEn : tone.meaning })}
-            </p>
+            <p className="eyebrow">{t('toneRoom')}</p>
+            <h2 id="ct-tone-pick">{t('pickTone')}</h2>
+            <p className="caption">{t('toneIntro')}</p>
           </div>
-          <span className="prop mini-detail" aria-hidden="true">
-            <CuIcon id="tone-staff-prop" viewBox="0 0 100 82" />
-          </span>
+          <CuProp id="tone-staff" className="mini-detail" />
         </header>
-        <p className="caption">{t('toneIntro')}</p>
-
-        <h3 id="ct-tone-pick" className="tray-label">
-          {t('pickTone')}
-        </h3>
-        <div role="radiogroup" aria-labelledby="ct-tone-pick" onKeyDown={onToneKeyDown} className="choices tone-options">
+        <div role="radiogroup" aria-labelledby="ct-tone-pick" onKeyDown={onToneKeyDown} className="tone-options">
           {TONES.map((tn, index) => {
             const active = tn.id === target;
             return (
@@ -102,59 +92,62 @@ export function ToneLabScreen() {
                 disabled={recording || status === 'analyzing'}
                 onClick={() => setTarget(tn.id)}
                 className="choice"
-                style={{ flexDirection: 'column', gap: 0 }}
               >
-                <b lang="vi">{tn.syllable}</b>
-                <small style={{ fontSize: 11, lineHeight: 1.2, fontWeight: 700, fontFamily: 'inherit' }}>{en ? tn.nameEn.replace(' tone', '') : tn.name.replace('Thanh ', '')}</small>
+                <span lang="vi">{tn.syllable}</span>
+                <small>{en ? tn.nameEn.replace(' tone', '') : tn.name.replace('Thanh ', '')}</small>
               </button>
             );
           })}
         </div>
+      </section>
 
-        <div className="replies" style={{ marginTop: 12 }}>
-          <button type="button" className="quiet" onClick={playSample}>
+      <section aria-labelledby="ct-tone-card" className="card" style={{ marginTop: 14 }}>
+        <div className="replies" style={{ justifyContent: 'space-between', alignItems: 'start', flexWrap: 'nowrap' }}>
+          <div>
+            <h2 id="ct-tone-card">
+              {nameOf(tone)} · <span lang="vi">“{tone.syllable}”</span>
+            </h2>
+            <p className="caption" style={{ marginTop: 4, fontSize: 13 }}>
+              {en ? tone.markEn : tone.mark} · {en ? tone.descriptionEn : tone.description}. {t('example', { meaning: en ? tone.meaningEn : tone.meaning })}
+            </p>
+          </div>
+          <button type="button" className="quiet" onClick={playSample} style={{ flexShrink: 0 }}>
             <Icon name="loa" size={18} />
             {t('playSample')}
           </button>
         </div>
 
-        <ContourChart
-          reference={tone.contour}
-          learner={result?.contour ?? null}
-          label={t('chartLabel', { tone: nameOf(tone).toLowerCase() }) + (result ? t('chartVsYou') : '')}
-        />
-
-        <div style={{ display: 'grid', justifyItems: 'center', gap: 8, paddingTop: 12 }}>
-          <button
-            type="button"
-            className="cta"
-            onClick={() => (recording ? void stop() : void start())}
-            disabled={status === 'analyzing' || status === 'starting'}
-            aria-pressed={recording}
-            aria-label={recording ? t('stopRec') : t('startRec')}
-            style={{ position: 'relative', width: 80, height: 80, borderRadius: '50%', padding: 0, ...(recording ? { background: 'var(--rust)' } : null) }}
-          >
-            {/* Vòng mức âm lượng: người học thấy micro đang nghe */}
-            {status === 'recording' && (
-              <span
-                aria-hidden="true"
-                style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: '4px solid var(--rust)', pointerEvents: 'none', transform: `scale(${1 + level * 0.35})`, opacity: 0.35 + level * 0.5 }}
-              />
-            )}
-            <span aria-hidden="true">{recording ? t('stopShort') : t('recShort')}</span>
-          </button>
-          <p className="caption" style={{ minHeight: 24, textAlign: 'center' }} aria-live="polite">
-            {status === 'idle' && t('status.idle')}
-            {status === 'starting' && t('status.starting')}
-            {status === 'recording' && t('status.recording', { s: MAX_RECORD_MS / 1000 })}
-            {status === 'analyzing' && t('status.analyzing')}
-            {(status === 'done' || status === 'error') && t('status.again')}
-          </p>
+        <div style={{ marginTop: 12 }}>
+          <ContourChart
+            reference={tone.contour}
+            learner={result?.contour ?? null}
+            label={t('chartLabel', { tone: nameOf(tone).toLowerCase() }) + (result ? t('chartVsYou') : '')}
+          />
         </div>
 
+        <button
+          type="button"
+          onClick={() => (recording ? void stop() : void start())}
+          disabled={status === 'analyzing' || status === 'starting'}
+          aria-pressed={recording}
+          aria-label={recording ? t('stopRec') : t('startRec')}
+          className="mic"
+        >
+          {/* Vòng mức âm lượng: người học thấy micro đang nghe */}
+          {status === 'recording' && <i aria-hidden="true" style={{ transform: `scale(${1 + level * 0.35})`, opacity: 0.35 + level * 0.5 }} />}
+          <span aria-hidden="true">{recording ? t('stopShort') : t('recShort')}</span>
+        </button>
+        <p className="status" aria-live="polite">
+          {status === 'idle' && t('status.idle')}
+          {status === 'starting' && t('status.starting')}
+          {status === 'recording' && t('status.recording', { s: MAX_RECORD_MS / 1000 })}
+          {status === 'analyzing' && t('status.analyzing')}
+          {(status === 'done' || status === 'error') && t('status.again')}
+        </p>
+
         {error && (
-          <div role="alert" className="feedback wrong">
-            <p style={{ margin: 0 }}>{t(`err.${error}`)}</p>
+          <div role="alert" className="oops">
+            <p>{t(`err.${error}`)}</p>
             {/* Đã từ chối vĩnh viễn thì Android không hỏi lại: đưa thẳng tới trang quyền của app */}
             {error === 'permission-denied' && canOpenAppSettings() && (
               <button type="button" className="quiet" onClick={() => void openAppSettings()} style={{ marginTop: 8 }}>
@@ -166,26 +159,32 @@ export function ToneLabScreen() {
         )}
 
         {result && v && best && (
-          <div role="status" className={['feedback', v === 'bad' ? 'wrong' : ''].join(' ')}>
-            <div className={`reaction ${v === 'bad' ? 'coach' : 'praise'}`}>
-              <CuTit mood={v === 'good' ? 'khen' : 'dong-vien'} size={57} />
-              <div>
-                <strong>
-                  {t(`verdict.${v}`)} · {result.targetScore.score}/100
-                </strong>
-                <span>
-                  {result.bestMatch === target
-                    ? t('matchesTarget', { tone: nameOf(tone).toLowerCase() })
-                    : t('soundsLike', { tone: nameOf(best).toLowerCase(), syllable: best.syllable, tip: (en ? tone.descriptionEn : tone.description).toLowerCase() })}
-                </span>
+          <div role="status" className={v === 'bad' ? 'feedback wrong result' : 'result'} style={{ alignItems: 'start' }}>
+            <img className="cast" src={v === 'good' ? CU_CAST.happy : CU_CAST.coach} alt={v === 'good' ? t('cutitGood') : t('cutitCoach')} width={60} height={60} style={{ flex: '0 0 60px' }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="score-line">
+                <strong>{t(`verdict.${v}`)}</strong>
+                <b>
+                  {result.targetScore.score}
+                  <small>/100</small>
+                </b>
               </div>
+              <p style={{ marginTop: 4, fontSize: 14 }}>
+                {result.bestMatch === target ? (
+                  t('matchesTarget', { tone: nameOf(tone).toLowerCase() })
+                ) : (
+                  t('soundsLike', { tone: nameOf(best).toLowerCase(), syllable: best.syllable, tip: (en ? tone.descriptionEn : tone.description).toLowerCase() })
+                )}
+              </p>
+              <p className="caption" style={{ marginTop: 4 }}>
+                {t('voiceStats', { hz: result.medianHz, ms: result.processingMs })}
+              </p>
             </div>
-            <p className="caption">{t('voiceStats', { hz: result.medianHz, ms: result.processingMs })}</p>
           </div>
         )}
         {/* Neo cuộn đặt SAU kết quả; scroll-mb chừa chỗ cho thanh tab dưới đáy */}
         <div ref={feedbackRef} aria-hidden="true" className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]" />
       </section>
-    </PracticeFrame>
+    </CuFrame>
   );
 }
