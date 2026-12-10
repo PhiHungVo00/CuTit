@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
-import { CuScreen } from '@vietlearning/ui/cu';
+import { CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
 import { AmThanh } from './groups/AmThanh';
 import { ChuyenDong } from './groups/ChuyenDong';
@@ -30,7 +30,7 @@ const GROUP_ICON: Record<SettingsGroupId, PrefIcon> = {
 export function SettingsIndex() {
   const t = useT();
   return (
-    <CuScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
+    <CuSocialScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
       <Link to="/ho-so" className="quiet detail-back">
         {t('profileBack')}
       </Link>
@@ -41,7 +41,7 @@ export function SettingsIndex() {
           ))}
         </Rows>
       </SettingPaper>
-    </CuScreen>
+    </CuSocialScreen>
   );
 }
 
@@ -66,21 +66,21 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   );
   if (!Body) {
     return (
-      <CuScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
+      <CuSocialScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
         {back}
         <p className="card note">{t('unknownGroup')}</p>
-      </CuScreen>
+      </CuSocialScreen>
     );
   }
   return (
-    <CuScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
+    <CuSocialScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
       {back}
       <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t(`group.${id}`)} flat={id === 'tai-khoan'}>
         <div className="setting-body">
           <Body />
         </div>
       </SettingPaper>
-    </CuScreen>
+    </CuSocialScreen>
   );
 }
 
@@ -88,7 +88,7 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
 export function PreferencesScreen() {
   const t = useT();
   return (
-    <CuScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
+    <CuSocialScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
       {SETTINGS_GROUPS.map((id) => {
         const Body = BODY[id];
         return (
@@ -100,6 +100,6 @@ export function PreferencesScreen() {
           </section>
         );
       })}
-    </CuScreen>
+    </CuSocialScreen>
   );
 }
