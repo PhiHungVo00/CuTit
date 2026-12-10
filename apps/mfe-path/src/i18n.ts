@@ -106,6 +106,9 @@ export const { useT, t } = defineMessages(
 
     // Ôn tập
     reviewTitle: 'Ôn tập',
+    reviewEyebrow: 'HỘP THẺ ÔN',
+    reviewFolio: 'Sổ ôn',
+    reviewHeroTitle: 'Ôn thẻ của bạn',
     reviewEmptyTitle: 'Chưa có gì để ôn',
     reviewEmptyBody: 'Làm bài đầu tiên rồi quay lại: câu sai sẽ vào đây để bạn ôn đúng lúc sắp quên.',
     reviewAllDoneTitle: 'Hôm nay ôn xong rồi!',
@@ -241,6 +244,9 @@ export const { useT, t } = defineMessages(
     nextLesson: 'Continue: {lesson}',
 
     reviewTitle: 'Review',
+    reviewEyebrow: 'REVIEW BOX',
+    reviewFolio: 'Review book',
+    reviewHeroTitle: 'Review your cards',
     reviewEmptyTitle: 'Nothing to review yet',
     reviewEmptyBody: 'Do your first lesson and come back: questions you miss land here so you review them just before you forget.',
     reviewAllDoneTitle: 'All reviewed for today!',
