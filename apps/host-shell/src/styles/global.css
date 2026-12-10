@@ -134,8 +134,11 @@ textarea {
   height: 100dvh;
   overflow: hidden;
 }
+/* Chỉ .shell-main cuộn: trang không được tự thêm thanh cuộn thứ hai (dải thừa bên phải khi thu phóng / 100vh lệch 100dvh) */
+html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0; height: 100%; }
 .has-tabs > .shell-main {
   min-height: 0;
+  scrollbar-width: thin;
   overflow-y: auto;
   overscroll-behavior-y: contain;
 }
