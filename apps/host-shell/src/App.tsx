@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { SCREENS } from './routes';
@@ -7,7 +7,9 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
-import { isFillRoute, isFocusRoute } from './shell/navMap';
+const TodayRail = lazy(() => import('./shell/TodayRail'));
+import { useWideContext } from './shell/useWideContext';
+import { isFocusRoute } from './shell/navMap';
 import { useWideScreen } from './shell/useWideScreen';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -86,6 +88,7 @@ export function App() {
 
   const wide = useWideScreen();
   const focus = isFocusRoute(pathname, wide);
+  const wideContext = useWideContext();
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
@@ -106,7 +109,7 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
-      <main className={focus ? 'shell-main focus' : 'shell-main'} data-fill={wide && isFillRoute(pathname) ? '' : undefined}>
+      <main className={focus ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
@@ -122,6 +125,11 @@ export function App() {
       </main>
 
       {!focus && <TabBar />}
+      {!focus && wideContext && !pathname.startsWith('/hoi-thoai') && (
+        <Suspense fallback={null}>
+          <TodayRail />
+        </Suspense>
+      )}
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );

@@ -20,3 +20,7 @@
     transform: translateY(8px) scale(0.85);
   }
 }
+
+.cu .teach-scene{margin:0;min-height:0;gap:16px;padding-block:12px}.cu .teach-pick{justify-content:center}
+.cu .teach-scene .person{flex:none;width:112px;height:112px;background:none;border:0;border-radius:0}.cu .teach-scene img.teach-pic{width:100px;height:100px;max-height:none;object-fit:contain}.cu .teach-scene.teach-pick img.teach-pic{width:128px;height:128px}
+.cu .teach-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.cu .teach-scene h2.teach-glyph{margin:0;overflow-wrap:anywhere;font-size:60px;font-weight:900;line-height:1}.cu .teach-meaning{margin:0;font-size:18px;font-weight:700}

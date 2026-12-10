@@ -56,8 +56,6 @@ const CHAT_ROOM = /^\/tin-nhan\/(?!moi\/?$)[^/]+\/?$/;
 export const isFocusRoute = (pathname: string, wide = false): boolean =>
   ALWAYS_FOCUS.has(first(pathname)) || (!wide && (NARROW_FOCUS.has(first(pathname)) || CHAT_ROOM.test(pathname)));
 
-/** Màn giữ khung trái trên màn rộng nhưng từng toàn màn trên điện thoại: nội dung giãn đầy khung (cao và ngang) */
-export const isFillRoute = (pathname: string): boolean => NARROW_FOCUS.has(first(pathname)) || CHAT_ROOM.test(pathname);
 
 /** Các màn của Cu Tít (bong bóng mở) */
 export const CUTIT_MODES = ['/hoi-thoai', '/nhap-vai', '/goi-thoai', '/camera'] as const;

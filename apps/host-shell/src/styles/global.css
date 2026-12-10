@@ -136,6 +136,12 @@ textarea {
 }
 /* Chỉ .shell-main cuộn: trang không được tự thêm thanh cuộn thứ hai (dải thừa bên phải khi thu phóng / 100vh lệch 100dvh) */
 html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0; height: 100%; }
+/* Màn con luôn phủ hết chiều cao khung cuộn (không còn dải trống dưới màn ngắn): màn kiểu .cu-screen / .min-h-dvh co giãn theo khung */
+.shell-main { display: flex; flex-direction: column; }
+.shell-main > * { flex: 1 0 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.shell-main > .min-h-dvh { min-height: 0 !important; }
+.shell-main > .cu-screen:not(.fill) { display: flex; flex-direction: column; }
+.shell-main > .cu-screen:not(.fill) > .workspace { flex: 1 0 auto; }
 .has-tabs > .shell-main {
   min-height: 0;
   scrollbar-width: thin;
@@ -162,21 +168,22 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
 @media (min-width: 811px) { .has-tabs > .tabs-host { width: 164px; } .has-tabs > .tabs-host .rail { padding-inline: 12px !important; } }
 @media (min-width: 1041px) { .has-tabs > .tabs-host { width: 194px; } .has-tabs > .tabs-host .rail { padding-inline: 18px !important; } }
 
-/* Nhập vai, Bài học, Kiểm tra, Tin nhắn (≥591px, giữ khung trái): nội dung giãn đầy khung, không dồn lên đầu hay chừa cột 560-870px */
-/* (global.css nằm trong layer(base) nên thua CSS không layer của màn: dùng !important)
-   Không ép chiều cao (không shrink): nội dung dài hơn khung thì .shell-main cuộn, không tràn khỏi thẻ. */
-.shell-main[data-fill] { display: flex; flex-direction: column; }
-.shell-main[data-fill] > * { flex: 1 0 auto !important; min-height: 100% !important; max-width: none !important; width: 100% !important; box-sizing: border-box; }
-.shell-main[data-fill] > .back-bar { flex: none !important; min-height: auto !important; }
-.shell-main[data-fill] .cu-screen { display: flex; flex-direction: column; }
-.shell-main[data-fill] .cu-screen > .workspace { max-width: none !important; width: 100%; flex: 1 0 auto; min-width: 0; display: flex !important; flex-direction: column; align-content: stretch !important; }
-.shell-main[data-fill] .cu-screen > .workspace > .panel { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
-.shell-main[data-fill] .cu-screen > .workspace > .panel > * { flex: 1 0 auto; max-width: none !important; margin-inline: 0 !important; min-width: 0; }
-.shell-main[data-fill] .cu-screen > .workspace > .q-card { flex: 1 0 auto; max-width: none !important; width: 100%; margin: 0 !important; min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; }
-.shell-main[data-fill] .cu-screen > .workspace:not(:has(> .q-card, > .panel)) { justify-content: center; gap: 16px; }
-.shell-main[data-fill] > div.min-h-dvh { display: flex; flex-direction: column; }
-.shell-main[data-fill] > div.min-h-dvh > div { max-width: none !important; width: 100%; flex: 1 0 auto; }
-.shell-main[data-fill] > div.min-h-dvh > div > :last-child { flex: 1 0 auto; }
+/* Cột phải "Nhịp học hôm nay" (.context của bản bàn giao): 225px từ 1041px, 178px từ 811px; ẩn dưới đó (không render) */
+.has-tabs > .today-rail { border-left: 1px solid var(--line); flex: none; width: 178px; min-height: 0 !important; overflow-y: auto; container-type: normal !important; padding: 36px 12px 29px; background: var(--paper, transparent); }
+@media (min-width: 1041px) { .has-tabs > .today-rail { width: 225px; padding-inline: 18px; } }
+.today-rail .rail-link { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 800; color: var(--green); text-decoration: none; }
+.today-rail .eyebrow { display: block; }
+/* (index CSS đã tỉa luật .context của cu-base: khai lại ở đây, đúng số đo bản bàn giao) */
+.today-rail > section { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.today-rail > section:first-of-type { margin-top: 8px; }
+.today-rail p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.today-rail .score { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.today-rail .score strong { font: 800 41px/1 var(--display, inherit); }
+.today-rail .score span { font-size: 12px; color: var(--muted); }
+.today-rail .meter { height: 8px; border-radius: 20px; overflow: hidden; background: var(--line); }
+.today-rail .meter i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.today-rail > section.note { margin-top: 15px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-panel, 20px); background: var(--card); }
+.today-rail h3 { margin: 8px 0 0; font: 800 21px/1.1 var(--display, inherit); }
 
 /* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
    `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
