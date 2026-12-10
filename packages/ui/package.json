@@ -35,6 +35,7 @@
     "./cu-know.css": "./src/cu/cu-know.css",
     "./cu-chat.css": "./src/cu/cu-chat.css",
     "./cu-profile.css": "./src/cu/cu-profile.css",
+    "./cu-settings.css": "./src/cu/cu-settings.css",
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",
       "default": "./dist/cu/CuIcon.js"

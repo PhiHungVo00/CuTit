@@ -5,7 +5,8 @@ import { FEEDBACK_LIMITS, type FeedbackContext, type FeedbackKind } from '@vietl
 import { GatewayRequestError } from '@vietlearning/api-client';
 import { submitFeedback } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
-import { ChoiceGroup, ScreenFrame, BusyLabel, card, linkBtn, primaryBtn, secondaryBtn } from '../common/ui';
+import { PassportFrame } from '../common/PassportFrame';
+import { ChoiceGroup, BusyLabel, card, linkBtn, primaryBtn, secondaryBtn } from '../common/ui';
 import { useT } from '../i18n';
 import { clearDraft, loadDraft, saveDraft } from './feedbackDraft';
 import { prepareImage } from './prepareImage';
@@ -160,7 +161,7 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
 
   if (status === 'done') {
     return (
-      <ScreenFrame title={t('fbTitle')}>
+      <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
         <EmptyState
           mood="khen"
           title={t('fbThanks')}
@@ -175,7 +176,7 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
             </>
           }
         />
-      </ScreenFrame>
+      </PassportFrame>
     );
   }
 
@@ -183,7 +184,7 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
   const x = 'absolute flex items-center justify-center rounded-full bg-transparent p-0';
   const xBox = { top: -14, right: -14, width: 44, height: 44 };
   return (
-    <ScreenFrame title={t('fbTitle')} action={undefined}>
+    <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
       <section className={card}>
         <ChoiceGroup name="fb-kind" legend={t('fbKindLegend')} value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k, label: t(`fbKind.${k}` as MsgKey) }))} />
 
@@ -285,6 +286,6 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
       <Link to="/gop-y/cua-toi" className={linkBtn + ' justify-center'}>
         {t('fbMine')}
       </Link>
-    </ScreenFrame>
+    </PassportFrame>
   );
 }

@@ -1,0 +1,32 @@
+/* Nhóm màn Hồ sơ phụ: Cài đặt (mục lục + 7 nhóm), Góp ý, Góp ý của tôi, Quyền riêng tư, Xóa tài khoản.
+ * Trích từ prototype CuTit-Sang-Toi-Dong-Bo.html (chỉ phần sáng). Nạp lười cùng chunk màn, không vào CSS tải đầu. */
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
+.cu .panel{animation:cu-set-in var(--base) ease-out}
+@keyframes cu-set-in{0%{opacity:.4;transform:translateY(7px)}to{opacity:1;transform:none}}
+.cu .detail-back{margin-bottom:13px;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}
+.cu .inset-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;margin:0 0 13px;border:1px solid var(--line);border-radius:14px;background:var(--zone-passport)}
+.cu h2{margin:0;font-weight:800}
+.cu .inset-head h2{margin:4px 0 2px}
+.cu .inset-head .mini-detail{flex:0 0 62px;width:62px;height:53px}
+.cu .inset-head .mini-detail svg{width:62px;height:53px}
+.cu .setting-paper{padding:0 16px 6px;overflow:hidden}
+.cu .setting-paper .inset-head{margin:0 -16px 4px;border-width:0 0 1px;border-style:dashed;border-color:var(--ticket-perf);border-radius:0}
+.cu .setting-list{display:grid}
+.cu .setting-list>a{display:flex;align-items:center;gap:10px;min-height:57px;padding:9px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.cu .setting-list>a:last-child{border-bottom:0}
+.cu .setting-list>a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:9px}
+.cu .setting-list svg{width:25px;height:25px;flex:0 0 25px;color:var(--green)}
+.cu .setting-list span{flex:1;min-width:0}
+.cu .setting-list b{display:block;font:800 17px/1.15 var(--display)}
+.cu .setting-list small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.cu .setting-list .go{flex:0 0 14px;font:700 24px/1 var(--display);font-style:normal;color:var(--muted);text-align:center}
+.cu .doc-paper{padding:0 16px 14px;overflow:hidden}
+.cu .doc-paper .inset-head{margin:0 -16px 12px;border-width:0 0 1px;border-style:dashed;border-color:var(--ticket-perf);border-radius:0}
+.cu .doc-note{margin:0 0 6px;padding:9px 12px;border-radius:11px;background:var(--error);color:var(--rust);border-left:3px solid var(--rust);font-weight:800;font-size:13px}
+.cu .doc-paper .lead{margin:10px 0 0;font-size:15px;line-height:1.5}
+.cu .doc-paper .doc-h{margin:18px 0 6px;font:800 18px/1.2 var(--display)}
+.cu .doc-paper ul,.cu .doc-paper ol{list-style:revert;margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.55;font-size:14px}
+.cu .doc-paper .updated{margin-top:18px;font-size:12px;color:var(--muted)}
+.cu .doc-paper .doc-links{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0;padding:0}
+.cu .doc-paper .doc-links a{color:var(--green);font-weight:800}
+@media (prefers-reduced-motion:reduce){.cu .panel{animation:none}}

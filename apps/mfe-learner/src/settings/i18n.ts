@@ -34,6 +34,10 @@ export const { useT, t } = defineMessages(
 
     // Mục lục Cài đặt
     settingsTitle: 'Cài đặt',
+    settingsEyebrow: 'HỘ CHIẾU · TÙY CHỈNH',
+    settingsFolio: 'Tùy chọn',
+    settingsHeadline: 'Trải nghiệm học',
+    settingsToProfile: '← Hồ sơ',
     settingsBack: '← Cài đặt',
     'group.giao-dien': 'Giao diện',
     'group.giao-dien.hint': 'Sáng, tối hoặc theo máy',
@@ -107,6 +111,10 @@ export const { useT, t } = defineMessages(
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
+    settingsEyebrow: 'PASSPORT · PREFERENCES',
+    settingsFolio: 'Options',
+    settingsHeadline: 'Your learning experience',
+    settingsToProfile: '← Profile',
     settingsBack: '← Settings',
     'group.giao-dien': 'Appearance',
     'group.giao-dien.hint': 'Light, dark or follow the device',

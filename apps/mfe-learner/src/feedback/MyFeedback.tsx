@@ -4,7 +4,8 @@ import { EmptyState } from '@vietlearning/ui';
 import type { FeedbackStatus, MyFeedback as MyFeedbackItem } from '@vietlearning/contracts/api';
 import { listMyFeedback, markFeedbackRead } from '@vietlearning/api-client/feedback';
 import { useUiLanguage } from '@vietlearning/state';
-import { ScreenFrame, linkBtn, secondaryBtn } from '../common/ui';
+import { PassportFrame } from '../common/PassportFrame';
+import { linkBtn, secondaryBtn } from '../common/ui';
 import { useT } from '../i18n';
 import { useFeedbackUnread } from './useFeedbackUnread';
 
@@ -40,14 +41,8 @@ export function MyFeedback() {
     }
   };
 
-  const back = (
-    <Link to="/gop-y" className={linkBtn}>
-      {t('fbBackToForm')}
-    </Link>
-  );
-
   return (
-    <ScreenFrame title={t('fbMineTitle')} action={back}>
+    <PassportFrame eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} folio={{ prop: 'letter-note', label: t('fbMineFolio') }} backTo="/gop-y" backLabel={t('fbBackToForm')}>
       {failed && (
         <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4">
           <p className="m-0 text-[15px] text-ink">{t('fbLoadErr')}</p>
@@ -123,6 +118,6 @@ export function MyFeedback() {
           })}
         </ul>
       )}
-    </ScreenFrame>
+    </PassportFrame>
   );
 }

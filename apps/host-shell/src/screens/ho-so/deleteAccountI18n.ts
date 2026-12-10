@@ -15,6 +15,8 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const vi = {
   title: 'Xóa tài khoản và dữ liệu',
+  eyebrow: 'QUẢN LÝ TÀI KHOẢN',
+  folio: 'Tài khoản',
   draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
   intro:
     'Trang này hướng dẫn xóa tài khoản “Học Tiếng Việt Cùng Bé Cu Tít” và nói rõ dữ liệu nào bị xóa, dữ liệu nào còn giữ và trong bao lâu. Bạn không cần gửi yêu cầu cho ai: tự xóa ngay trong ứng dụng.',
@@ -51,6 +53,8 @@ export const vi = {
 
 export const en: { [K in keyof typeof vi]: string } = {
   title: 'Delete your account and data',
+  eyebrow: 'ACCOUNT MANAGEMENT',
+  folio: 'Account',
   draft: 'DRAFT — the project owner has not yet reviewed this text and it may change.',
   intro:
     'This page explains how to delete your “Learn Vietnamese with Bé Cu Tít” account, which data is deleted, which data is kept and for how long. You do not need to ask anyone: delete it yourself right inside the app.',
