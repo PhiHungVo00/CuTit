@@ -165,7 +165,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           <div role="log" aria-label={t('log')} className="chat-log">
             {messages.length === 0 && (
               <>
-                <button type="button" className="chat-sample" aria-expanded={samples} aria-label={t('sampleToggle')} onClick={() => setSamples((v) => !v)}>
+                <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
                   <CuIcon id="chat" />
                   <span>
                     <small>{t('sampleEyebrow')}</small>
