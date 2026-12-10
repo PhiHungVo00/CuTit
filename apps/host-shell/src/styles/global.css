@@ -136,6 +136,14 @@ textarea {
 }
 /* Chỉ .shell-main cuộn: trang không được tự thêm thanh cuộn thứ hai (dải thừa bên phải khi thu phóng / 100vh lệch 100dvh) */
 html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0; height: 100%; }
+/* Màn con luôn phủ hết chiều cao khung cuộn (không còn dải trống dưới màn ngắn): màn kiểu .cu-screen / .min-h-dvh co giãn theo khung */
+.shell-main { display: flex; flex-direction: column; }
+.shell-main > * { flex: 1 0 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.shell-main > .min-h-dvh { min-height: 0 !important; }
+.shell-main > .cu-screen:not(.fill) { display: flex; flex-direction: column; }
+.shell-main > .cu-screen:not(.fill) > .workspace { flex: 1 0 auto; }
+/* Màn có thẻ câu hỏi (bài học, luyện tập): thẻ nằm giữa phần còn lại theo chiều dọc, như mẫu co giãn */
+.shell-main > .cu-screen > .workspace:has(> .q-card) { align-content: stretch !important; grid-template-rows: auto 1fr; }
 .has-tabs > .shell-main {
   min-height: 0;
   scrollbar-width: thin;
