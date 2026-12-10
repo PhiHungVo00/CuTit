@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import type { RelationCategory } from '@vietlearning/content';
+import { CuProp } from '@vietlearning/ui/cu';
 import { ChoiceGroup } from './ChoiceGroup';
 import { useT } from '../../i18n';
 import {
@@ -42,10 +43,17 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
   const userGenders = USER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   const partnerGenders = PARTNER_GENDERS.map((g) => ({ id: g, label: t(`gender.${g}`) }));
   return (
-    <section aria-labelledby="ct-controls-title" className="card ex">
-      <h2 id="ct-controls-title">{t('controls')}</h2>
+    <section aria-labelledby="ct-controls-title" className="card lookup-paper" style={{ marginTop: 14 }}>
+      <header className="inset-head">
+        <div>
+          <p className="eyebrow">{t('detailEyebrow')}</p>
+          <h2 id="ct-controls-title">{t('controls')}</h2>
+          <p className="caption">{t('matrixIntro')}</p>
+        </div>
+        <CuProp id="dial-control" className="mini-detail" />
+      </header>
 
-      <ChoiceGroup label={t('relationLabel')} value={p.relation} options={relationChoices} onChange={p.setRelation} columns={2} />
+      <ChoiceGroup label={t('relationLabel')} value={p.relation} options={relationChoices} onChange={p.setRelation} columns={2} align="start" />
 
       <ChoiceGroup
         label={t('ageLabel')}
@@ -64,7 +72,7 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
         hint={t(`context.${p.contextStep}.desc`)}
       />
 
-      <div className="ex" style={{ borderTop: '1px dashed var(--line)', paddingTop: 12 }}>
+      <div className="stack" style={{ marginTop: 16, paddingTop: 2, borderTop: '1px dashed var(--line)' }}>
         <ChoiceGroup
           label={t('me', { role: p.isReversed ? t('listener') : t('speaker') })}
           value={p.userGender}
@@ -78,11 +86,9 @@ export const ControlPanel = memo(function ControlPanel(p: ControlPanelProps) {
           onChange={p.setPartnerGender}
         />
 
-        <div className="chips" style={{ gridTemplateColumns: '1fr' }}>
-          <button type="button" className="quiet" aria-pressed={p.isReversed} onClick={p.toggleReversed}>
-            {p.isReversed ? t('theyTalk') : t('iTalk')}
-          </button>
-        </div>
+        <button type="button" className="quiet" aria-pressed={p.isReversed} onClick={p.toggleReversed}>
+          {p.isReversed ? t('theyTalk') : t('iTalk')}
+        </button>
       </div>
     </section>
   );

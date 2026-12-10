@@ -1,6 +1,5 @@
-import { CuIcon, CuScreen } from '@vietlearning/ui/cu';
-import '@vietlearning/ui/cu-learn.css';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Button } from '@vietlearning/ui';
+import { useMemo, useState } from 'react';
 import { DIALECT_DICTIONARY, foldVietnamese, type Dialect, type DialectEntry } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { speechRate, useLearner } from '@vietlearning/state';
@@ -12,7 +11,7 @@ const REGIONS: Dialect[] = ['north', 'central', 'south'];
  * Màn hình M6: đối chiếu từ vựng Bắc / Trung / Nam (A7), nghe từng từ, lưu vào thẻ ôn tập (A4).
  * Lưu ý trung thực: giọng đọc của máy là MỘT giọng chung; giọng theo từng miền cần TTS phía máy chủ.
  */
-export function DialectScreen({ back }: { /** nút quay lại do host dựng (MFE không phụ thuộc router) */ back?: (label: string) => ReactNode } = {}) {
+export function DialectScreen() {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const myDialect = useLearner((s) => s.preferences.dialect);
@@ -48,75 +47,83 @@ export function DialectScreen({ back }: { /** nút quay lại do host dựng (MF
     });
 
   return (
-    <CuScreen
-      eyebrow={t('dialectEyebrow')}
-      title={t('dialectTitle')}
-      zone="trail"
-      back={back?.(t('backPractice'))}
-    >
-      <header className="inset-head story" style={{ margin: 0 }}>
-        <div>
-          <p className="eyebrow">{t('dialectInset')}</p>
-          <p className="caption">{t('dialectIntro')}</p>
-        </div>
-        <span className="prop mini-detail" aria-hidden="true">
-          <CuIcon id="market-prop" viewBox="0 0 100 82" />
-        </span>
-      </header>
+    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
+      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
+        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
+          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('dialectTitle')}</h1>
+          <p className="m-0 text-[15px] text-ink-soft">
+            {t('dialectIntro')}
+          </p>
+          <p className="m-0 text-xs text-ink-muted">
+            {t('oneVoice')}
+          </p>
+        </header>
 
-      <label>
-        <span className="sr-only">{t('search')}</span>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchPlaceholder')} className="field" />
-      </label>
-      <label className="checkpref">
-        <input type="checkbox" checked={onlyDifferent} onChange={(e) => setOnlyDifferent(e.target.checked)} />
-        <span>{t('onlyDifferent')}</span>
-      </label>
+        <label className="relative block">
+          <span className="sr-only">{t('search')}</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('searchPlaceholder')}
+            className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent"
+          />
+        </label>
+        <label className="flex min-h-11 items-center gap-3 text-[15px] text-ink-soft">
+          <input type="checkbox" checked={onlyDifferent} onChange={(e) => setOnlyDifferent(e.target.checked)} className="size-5 accent-[var(--ct-accent)]" />
+          {t('onlyDifferent')}
+        </label>
 
-      <p className="sr-only" aria-live="polite">
-        {t('count', { n: entries.length })}
-      </p>
-      {entries.length === 0 && (
-        <p role="status" className="feedback">
-          {t('noResults')}
+        <p className="m-0 text-sm text-ink-muted" aria-live="polite">
+          {t('count', { n: entries.length })}
         </p>
-      )}
-      <ul className="ex" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-        {entries.map((e) => {
-          const saved = Boolean(srs[`dialect:${e.id}`]);
-          return (
-            <li key={e.id} className="card ex">
-              <p className="eyebrow">
-                {meaningFor(e.meaning, lang)}
-                {!e.reviewed && <> · {t('unreviewed')}</>}
-              </p>
-              <div className="chips c3">
-                {REGIONS.map((r) => {
-                  const key = `${e.id}:${r}`;
-                  return (
-                    <button
-                      key={r}
-                      type="button"
-                      className="quiet region"
-                      onClick={() => speak(key, e[r])}
-                      aria-label={t('listenTo', { word: e[r], region: t(`region.${r}`) })}
-                      aria-pressed={r === myDialect}
-                      data-speaking={speaking === key ? '' : undefined}
-                    >
-                      <small>{t(`region.${r}`)}</small>
-                      <b lang="vi">{e[r]}</b>
-                    </button>
-                  );
-                })}
-              </div>
-              <button type="button" className="quiet" onClick={() => save(e)} disabled={saved} style={{ justifySelf: 'start' }}>
-                {saved ? t('saved') : t('save')}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="caption">{t('oneVoice')}</p>
-    </CuScreen>
+        {entries.length === 0 && (
+          <p role="status" className="m-0 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
+            {t('noResults')}
+          </p>
+        )}
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {entries.map((e) => {
+            const saved = Boolean(srs[`dialect:${e.id}`]);
+            return (
+              <li key={e.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[15px] font-bold text-ink">{meaningFor(e.meaning, lang)}</span>
+                  {!e.reviewed && <span className="shrink-0 text-xs italic text-ink-muted">{t('unreviewed')}</span>}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {REGIONS.map((r) => {
+                    const key = `${e.id}:${r}`;
+                    const mine = r === myDialect;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => speak(key, e[r])}
+                        className={[
+                          'flex min-h-16 flex-col items-center justify-center rounded-xl border px-1 leading-tight',
+                          mine ? 'border-accent bg-accent-soft' : 'border-line bg-surface-2',
+                          speaking === key ? 'ring-2 ring-accent' : ''
+                        ].join(' ')}
+                      >
+                        <span className="text-xs font-bold text-ink-muted">{t(`region.${r}`)}</span>
+                        <span lang="vi" className={['text-lg', mine ? 'font-black text-heading' : 'font-bold text-ink'].join(' ')}>
+                          {e[r]}
+                        </span>
+                        {/* Tên truy cập = chữ nhìn thấy + "nghe phát âm" (WCAG 2.5.3: nhãn chứa chữ hiển thị) */}
+                        <span className="sr-only">{t('listenTo')}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <Button variant="secondary" onClick={() => save(e)} disabled={saved} style={{ alignSelf: 'flex-start' }}>
+                  {saved ? t('saved') : t('save')}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
   );
 }

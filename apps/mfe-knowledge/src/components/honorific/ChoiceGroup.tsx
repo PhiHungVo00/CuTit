@@ -13,6 +13,8 @@ interface ChoiceGroupProps<T extends string | number> {
   /** Số cột của lưới (mặc định = số lựa chọn) */
   columns?: number;
   hint?: ReactNode;
+  /** 'start': căn trái (nhãn dài có icon), mặc định căn giữa */
+  align?: 'center' | 'start';
 }
 
 /**
@@ -28,6 +30,7 @@ function ChoiceGroupInner<T extends string | number>({
   onChange,
   columns,
   hint,
+  align = 'center'
 }: ChoiceGroupProps<T>) {
   const labelId = useId();
   const index = options.findIndex((o) => o.id === value);
@@ -44,14 +47,15 @@ function ChoiceGroupInner<T extends string | number>({
 
   return (
     <div>
-      <span id={labelId} className="tray-label">
+      <span id={labelId} className="field-label">
         {label}
       </span>
       <div
         role="radiogroup"
         aria-labelledby={labelId}
         onKeyDown={onKeyDown}
-        className={(columns ?? options.length) === 3 ? 'chips c3' : 'chips'}
+        className="replies"
+        style={{ display: 'grid', gap: 7, gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
       >
         {options.map((o) => {
           const active = o.id === value;
@@ -65,13 +69,14 @@ function ChoiceGroupInner<T extends string | number>({
               data-choice={String(o.id)}
               onClick={() => onChange(o.id)}
               className="quiet"
+              style={align === 'start' ? { justifyContent: 'flex-start', textAlign: 'left' } : undefined}
             >
               {o.label}
             </button>
           );
         })}
       </div>
-      {hint && <p className="caption" style={{ marginTop: 6 }}>{hint}</p>}
+      {hint && <div className="hint">{hint}</div>}
     </div>
   );
 }
