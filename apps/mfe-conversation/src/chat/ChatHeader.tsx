@@ -33,7 +33,7 @@ export function ChatHeader({
     <header className="chat-strip">
       {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={44} height={44} />}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <h2 style={{ display: 'block' }}>{tutorName}</h2>
+        <div className="name">{tutorName}</div>
         {remaining && (
           <p data-testid="remaining" className={low ? 'ct-remaining-low low' : undefined}>
             {t('remainingToday', { n: remaining.turns })}
