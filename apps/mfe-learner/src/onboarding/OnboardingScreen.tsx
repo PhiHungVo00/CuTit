@@ -44,7 +44,7 @@ const STEP_COUNT = STEP_NO.result;
 
 /** Nút của màn Làm quen theo prototype: `cta` (chính) hoặc `quiet` (phụ), rộng hết thẻ */
 function Btn({ kind = 'cta', ...rest }: { kind?: 'cta' | 'quiet' } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" className={`${kind} w-full`} {...rest} />;
+  return <button type="button" className={`${kind} w-full min-h-12`} {...rest} />;
 }
 
 /** Màn hình M11: ngôn ngữ ứng dụng + mục tiêu, ngôn ngữ mẹ đẻ, phương ngữ, rồi xếp lớp (A5 ở Gateway) hoặc tự chọn trình độ. */
