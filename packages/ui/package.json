@@ -32,6 +32,7 @@
     },
     "./cu-base.css": "./src/cu/cu-base.css",
     "./cu-learn.css": "./src/cu/cu-learn.css",
+    "./cu-lookup.css": "./src/cu/cu-lookup.css",
     "./cu-know.css": "./src/cu/cu-know.css",
     "./cu-chat.css": "./src/cu/cu-chat.css",
     "./cu-start.css": "./src/cu/cu-start.css",
@@ -39,7 +40,9 @@
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",
       "default": "./dist/cu/CuIcon.js"
-    }
+    },
+    "./cu-social.css": "./src/cu/cu-social.css",
+    "./cu-call.css": "./src/cu/cu-call.css"
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",

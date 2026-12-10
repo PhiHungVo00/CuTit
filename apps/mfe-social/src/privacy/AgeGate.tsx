@@ -3,7 +3,7 @@ import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { useT } from '../i18n';
-import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
+import { ScreenFrame, card, ctaLink, input, linkBtn, Notice, primaryBtn } from '../ui';
 
 const OLDEST = 1920;
 
@@ -44,7 +44,7 @@ export function AgeGate({ client, onDone }: { client: SocialClient; onDone: (isA
           void save();
         }}
       >
-        <label htmlFor="age-year" className="text-[15px] font-bold text-ink-soft">
+        <label htmlFor="age-year" className="lbl">
           {t('age.label')}
         </label>
         <select id="age-year" className={input} value={year} onChange={(e) => setYear(e.target.value)} aria-describedby="age-note">
@@ -55,7 +55,7 @@ export function AgeGate({ client, onDone }: { client: SocialClient; onDone: (isA
             </option>
           ))}
         </select>
-        <p id="age-note" className="m-0 text-sm text-ink-muted">
+        <p id="age-note" className="note">
           {t('age.note')}
         </p>
         {err && <Notice tone="error">{err}</Notice>}
@@ -77,7 +77,7 @@ export function MinorNotice() {
         title={t('age.minorTitle')}
         body={t('age.minorBody')}
         action={
-          <a href="/" className={linkBtn + ' justify-center bg-accent text-accent-ink'}>
+          <a href="/" className={ctaLink}>
             {t('backToLearn')}
           </a>
         }

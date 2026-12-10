@@ -3,6 +3,9 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { CallScreen, type CallSession } from '@vietlearning/mfe-social';
 import { getSocialClient } from '../../social/client';
 import { callNative } from '../../native/call';
+import { installAvatarLoader } from '../../social/avatarLoader';
+
+installAvatarLoader();
 
 /**
  * Màn gọi bạn bè (Dự án 4, Task 15): `/goi/:callId`. Chunk riêng "FriendCallRoute" (khác `CallRoute` = gọi thoại với Cu Tít).
@@ -36,8 +39,10 @@ export default function FriendCallRoute() {
   return (
     <CallScreen
       // Deep link sang cuộc gọi khác khi đang ở màn gọi: dựng lại màn (dọn cuộc cũ)
-      key={`${callId}:${cid ?? ''}`}
+      key={`${callId}:${cid ?? ''}:${video ? 1 : 0}`}
       native={native}
+      peerName={q.get('name') ?? undefined}
+      peerId={q.get('uid') ?? undefined}
       session={session}
       client={getSocialClient()}
       selfId={selfId}
