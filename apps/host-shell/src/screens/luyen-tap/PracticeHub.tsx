@@ -34,7 +34,7 @@ export default function PracticeHub() {
           <p className="eyebrow">{t('heroKicker')}</p>
           <h2 id="ct-hub-hero">{label('on-tap')}</h2>
           <p>{desc('on-tap')}</p>
-          <Link to="/on-tap" className="cta" onClick={nav('/on-tap')}>
+          <Link to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
             {t('start')} <span aria-hidden="true">→</span>
           </Link>
         </div>
