@@ -14,6 +14,8 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT } = defineMessages(
   {
     title: 'Chính sách quyền riêng tư',
+    eyebrow: 'DỮ LIỆU CÁ NHÂN',
+    folio: 'Dữ liệu',
     draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
     updated: 'Cập nhật: 21/11/2026',
     intro: 'Ứng dụng “Học Tiếng Việt Cùng Bé Cu Tít” là đồ án môn học tại Trường ĐH Công nghệ Thông tin (UIT). Trang này nói rõ ứng dụng thu thập gì, để làm gì, gửi đi đâu, giữ bao lâu, và bạn có những quyền gì.',
@@ -60,6 +62,8 @@ export const { useT } = defineMessages(
   },
   {
     title: 'Privacy policy',
+    eyebrow: 'PERSONAL DATA',
+    folio: 'Data',
     draft: 'DRAFT — this text has not yet been approved by the project owner and may change.',
     updated: 'Updated: 21 Nov 2026',
     intro: '“Learn Vietnamese with Cu Tít” is a university course project at the University of Information Technology (UIT). This page explains what the app collects, why, where it is sent, how long it is kept and what your rights are.',
