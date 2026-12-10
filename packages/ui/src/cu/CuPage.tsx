@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { CuSprite } from './CuSprite.js';
 
-export type CuZone = 'trail' | 'practice' | 'story' | 'friends' | 'passport';
+import type { CuZone } from './CuScreen.js';
 
 /**
  * Khung trang chi tiết theo prototype: đầu trang (nhãn nhỏ + tiêu đề) lấy màu theo khu, nút quay lại tuỳ chọn, rồi thân trang.
