@@ -163,19 +163,20 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
 @media (min-width: 1041px) { .has-tabs > .tabs-host { width: 194px; } .has-tabs > .tabs-host .rail { padding-inline: 18px !important; } }
 
 /* Nhập vai, Bài học, Kiểm tra, Tin nhắn (≥591px, giữ khung trái): nội dung giãn đầy khung, không dồn lên đầu hay chừa cột 560-870px */
-/* (global.css nằm trong layer(base) nên thua CSS không layer của màn: dùng !important) */
+/* (global.css nằm trong layer(base) nên thua CSS không layer của màn: dùng !important)
+   Không ép chiều cao (không shrink): nội dung dài hơn khung thì .shell-main cuộn, không tràn khỏi thẻ. */
 .shell-main[data-fill] { display: flex; flex-direction: column; }
-.shell-main[data-fill] > * { flex: 1 1 auto !important; min-height: 0 !important; max-width: none !important; width: 100% !important; }
+.shell-main[data-fill] > * { flex: 1 0 auto !important; min-height: 100% !important; max-width: none !important; width: 100% !important; box-sizing: border-box; }
 .shell-main[data-fill] > .back-bar { flex: none !important; min-height: auto !important; }
 .shell-main[data-fill] .cu-screen { display: flex; flex-direction: column; }
-.shell-main[data-fill] .cu-screen > .workspace { max-width: none !important; flex: 1 1 auto; display: flex !important; flex-direction: column; align-content: stretch !important; }
-.shell-main[data-fill] .cu-screen > .workspace > .panel { flex: 1 1 auto; display: flex; flex-direction: column; }
-.shell-main[data-fill] .cu-screen > .workspace > .panel > * { flex: 1 1 auto; max-width: none !important; margin-inline: 0 !important; }
-.shell-main[data-fill] .cu-screen > .workspace > .q-card { flex: 1 1 auto; max-width: none !important; margin: 0 !important; }
+.shell-main[data-fill] .cu-screen > .workspace { max-width: none !important; width: 100%; flex: 1 0 auto; min-width: 0; display: flex !important; flex-direction: column; align-content: stretch !important; }
+.shell-main[data-fill] .cu-screen > .workspace > .panel { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
+.shell-main[data-fill] .cu-screen > .workspace > .panel > * { flex: 1 0 auto; max-width: none !important; margin-inline: 0 !important; min-width: 0; }
+.shell-main[data-fill] .cu-screen > .workspace > .q-card { flex: 1 0 auto; max-width: none !important; width: 100%; margin: 0 !important; min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; }
 .shell-main[data-fill] .cu-screen > .workspace:not(:has(> .q-card, > .panel)) { justify-content: center; gap: 16px; }
 .shell-main[data-fill] > div.min-h-dvh { display: flex; flex-direction: column; }
-.shell-main[data-fill] > div.min-h-dvh > div { max-width: none !important; width: 100%; flex: 1 1 auto; }
-.shell-main[data-fill] > div.min-h-dvh > div > :last-child { flex: 1 1 auto; }
+.shell-main[data-fill] > div.min-h-dvh > div { max-width: none !important; width: 100%; flex: 1 0 auto; }
+.shell-main[data-fill] > div.min-h-dvh > div > :last-child { flex: 1 0 auto; }
 
 /* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
    `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
