@@ -57,7 +57,7 @@ module.exports = [
   { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/ChatRoute-*.css'], limit: '9.5 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
-  { name: 'CSS lười màn chat Cu Tít (cu-chat)', path: 'dist/assets/ChatRoute-*.css', limit: '1.5 kB', gzip: true },
+  { name: 'CSS lười màn chat Cu Tít (cu-chat)', path: 'dist/assets/ChatRoute-*.css', limit: '2 kB', gzip: true },
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
@@ -75,7 +75,7 @@ module.exports = [
   { name: 'Dự án 5a Góp ý / Báo lỗi + Góp ý của tôi (lazy)', path: 'dist/assets/FeedbackRoute-*.js', limit: '5.3 kB', gzip: true },
   { name: 'Dự án 5a Chấm đỏ góp ý chưa đọc trên tab Hồ sơ (lazy)', path: 'dist/assets/FeedbackDot-*.js', limit: '1.1 kB', gzip: true }, // DA4 Task 16: bật lối vào chat thì chunk này gắn thêm cuộc gọi đến (lazy), đo ~1.06 kB; tắt chat vẫn nhỏ
   { name: 'M12 Cài đặt mục lục + trang con (lazy)', path: 'dist/assets/SettingsRoute-*.js', limit: '6 kB', gzip: true },
-  { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6 kB', gzip: true },
+  { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6.5 kB', gzip: true }, // 6 → 6.5 kB (2026-12-10): chat dựng lại theo mẫu mới (hội thoại mẫu, chip gợi ý, cột phải, nhịp học hôm nay)
   { name: 'M7 Nhập vai (lazy)', path: 'dist/assets/RoleplayRoute-*.js', limit: '6 kB', gzip: true },
   { name: 'M4 Camera từ vựng (lazy)', path: 'dist/assets/CameraRoute-*.js', limit: '5 kB', gzip: true },
   // GĐ1 Lộ trình (mfe-path + packages/exercises), đo 2026-11-18, mọi chunk đều lazy
