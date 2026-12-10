@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CuTit } from '@vietlearning/ui';
-import { CuScreen } from '@vietlearning/ui/cu';
+import { CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
 import { useT as useSettingsT } from '../settings/i18n';
 import { FriendsPanel, type FriendsApi } from './FriendsPanel';
@@ -10,7 +10,7 @@ export function FriendsScreen({ api, messagingEnabled }: { api?: FriendsApi; mes
   const t = useSettingsT();
   const [empty, setEmpty] = useState(false);
   return (
-    <CuScreen zone="friends" eyebrow={t('friendsEyebrow')} title={t('friendsScreenTitle')}>
+    <CuSocialScreen zone="friends" eyebrow={t('friendsEyebrow')} title={t('friendsScreenTitle')}>
       {empty && (
         <div className="card friend-hello">
           <CuTit mood="chao" size={112} />
@@ -18,6 +18,6 @@ export function FriendsScreen({ api, messagingEnabled }: { api?: FriendsApi; mes
         </div>
       )}
       <FriendsPanel api={api} messagingEnabled={messagingEnabled} onData={(d) => setEmpty(d.friends.length === 0)} />
-    </CuScreen>
+    </CuSocialScreen>
   );
 }
