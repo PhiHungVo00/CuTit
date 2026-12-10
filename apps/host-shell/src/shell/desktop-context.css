@@ -1,9 +1,8 @@
 /* CSS lười của cột phải (DesktopContext): chỉ tải khi màn ≥ 811px */
 @media (min-width: 591px) {
-  .has-tabs .ctx-host { flex: none; width: 178px; overflow-y: auto; min-height: 100dvh !important; background: transparent !important; border-left: 1px solid var(--line); }
+  .has-tabs .ctx-host { overflow-y: auto; min-height: 100dvh !important; background: transparent !important; border-left: 1px solid var(--line); }
   .has-tabs .ctx-host .context { border-left: 0; }
 }
-@media (min-width: 1041px) { .has-tabs .ctx-host { width: 225px; } }
 .ctx-xp { margin-top: 10px; font-size: 13px; }
 .ctx-week { display: flex; gap: 5px; margin: 12px 0 4px; padding: 0; list-style: none; }
 .ctx-week li { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
