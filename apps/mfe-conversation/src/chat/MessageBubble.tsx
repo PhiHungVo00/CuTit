@@ -23,7 +23,7 @@ export const MessageBubble = memo(function MessageBubble({ message: m, tutorName
           {m.text}
         </p>
         {failed && (
-          <div role="alert" className="flex flex-wrap items-center justify-end gap-2 text-sm text-danger-ink">
+          <div role="alert" className="chat-fail">
             <span>
               <strong>{t('notSent')}</strong>
               {m.errorText ? ` · ${m.errorText}` : ''}
