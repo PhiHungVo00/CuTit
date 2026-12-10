@@ -9,6 +9,7 @@ import { useT } from '../settings/i18n';
 import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
 import { useChatUnread } from './useChatUnread';
+import { AvatarEditor } from './AvatarEditor';
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
 const MASTERED_REPS = 3;
@@ -77,6 +78,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
           </Link>
         </header>
         <SignInInvite always />
+        <AvatarEditor />
         <section className="card profile-passport" aria-label={t('statsLabel')}>
           <header className="passport-head">
             <div className="profile-meta">

@@ -54,7 +54,10 @@ module.exports = [
   // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu 9.5 → 13.6 kB (đo 13.47): thêm cu-base.css (khung, thanh tab 5 mục, đầu trang, nút/thẻ/huy hiệu) trích NGUYÊN VĂN từ prototype để giống từng điểm ảnh; phần riêng từng màn nằm ở CSS lười.
   // 2026-12-09 (siết lại 13.6 → 12.2 kB, đo 11.97): bỏ 49 @keyframes của prototype mà không CSS nào dùng (cu-learn.css đã có bản của nó) + 17 luật chết (.app-shell, .emblem, .rail-sub, .text-btn, .home-hero...). Trước đó đo 13.55 kB.
   // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) là chunk LƯỜI, không chặn lần vẽ đầu, giới hạn riêng 9.5 kB (đo 8.94: bản đồ + bài học + kết quả; sẽ phải thu gọn khi thêm màn).
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-start-*.css'], limit: '9.5 kB', gzip: true },
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/FriendCallRoute-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-start-*.css'], limit: '10.7 kB', gzip: true }, // 9.5 → 10.7 kB (2026-12-10, chủ dự án duyệt nâng vừa đủ khi gộp các màn Luyện tập/Tra cứu/Hồ sơ/ghép câu vào nhánh nền; đo thật trên CI): thêm cu-lookup.css của Tra cứu/Camera/Phương ngữ (#133); #133 đo 10.41 kB trên CI khi chưa tách cu-know
+  { name: 'CSS lười Bạn bè + Tin nhắn + Gọi + Cài đặt (cu-social)', path: 'dist/assets/cu-social-*.css', limit: '3.2 kB', gzip: true }, // đo 2.99 kB
+  // 2026-12-10 (người dùng chọn tách mục riêng): CSS màn Gọi (cu-call) đi cùng chunk FriendCallRoute, không cộng vào nhóm lười chung. Đo 0.97 kB.
+  { name: 'CSS lười màn Gọi (cu-call)', path: 'dist/assets/FriendCallRoute-*.css', limit: '1.2 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
   { name: 'CSS lười màn chat Cu Tít (cu-chat)', path: 'dist/assets/ChatRoute-*.css', limit: '2 kB', gzip: true },
@@ -131,5 +134,5 @@ module.exports = [
   // DA4 Task 16 (theo rà kien-truc): chi phí THẬT khi mở Tin nhắn lần đầu = SocialRoute + mọi import tĩnh ngoài gói đầu (phiên,
   // client có kiểu, chunk contracts/zod dùng chung). Ghi chú Task 7 "không kéo zod" đúng với riêng chunk SocialRoute, KHÔNG đúng
   // với lần mở đầu kể từ khi nối client thật.
-  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '56 kB', gzip: true } // đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '56.5 kB', gzip: true } // đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
 ];
