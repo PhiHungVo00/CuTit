@@ -121,7 +121,6 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
-      <div className="shell-frame">
       <main className={focus ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
@@ -139,7 +138,6 @@ export function App() {
 
       {!focus && <TabBar />}
       {!focus && wide && DesktopContext && <DesktopContext />}
-      </div>
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );
