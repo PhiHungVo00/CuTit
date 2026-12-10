@@ -7,6 +7,11 @@ export const { useT, t } = defineMessages(
     startTitle: 'Bắt đầu',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Góp ý / Báo lỗi',
+    fbBackToProfile: '← Hồ sơ',
+    fbEyebrow: 'HÒM THƯ GÓP Ý',
+    fbFolio: 'Hòm thư',
+    fbMineEyebrow: 'SỔ GÓP Ý',
+    fbMineFolio: 'Sổ góp ý',
     fbKindLegend: 'Bạn muốn gửi gì?',
     'fbKind.bug': 'Báo lỗi',
     'fbKind.idea': 'Góp ý',
@@ -250,6 +255,11 @@ export const { useT, t } = defineMessages(
     startTitle: 'Get started',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Feedback / Report a bug',
+    fbBackToProfile: '← Profile',
+    fbEyebrow: 'FEEDBACK MAILBOX',
+    fbFolio: 'Mailbox',
+    fbMineEyebrow: 'FEEDBACK LOG',
+    fbMineFolio: 'Log',
     fbKindLegend: 'What would you like to send?',
     'fbKind.bug': 'Report a bug',
     'fbKind.idea': 'Suggestion',
