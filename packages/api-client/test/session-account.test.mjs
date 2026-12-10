@@ -33,7 +33,7 @@ function fakeGateway(routes) {
   };
   return calls;
 }
-const opts = (storage, extra = {}) => ({ storage, baseUrl: () => 'http://gw.test', now: () => 0, ...extra });
+const opts = (storage, extra = {}) => ({ storage, baseUrl: () => 'http://gw.test', now: () => 0, locks: null, ...extra });
 const events = (s) => {
   const list = [];
   s.onUserChange((e) => list.push(e));
@@ -557,4 +557,14 @@ test('máy chưa có phiên: tạo khách treo, đăng nhập B xong rồi khác
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(5));
   assert.equal(await s.getToken(), 'access-3-xxxxxxxx');
+});
+
+test('Làm mới token đi qua khóa liên tab khi có locks (hai lần gọi không chạy chồng)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const names = [];
+  const locks = { request: async (name, cb) => (names.push(name), cb()) };
+  fakeGateway({ '/v1/auth/refresh': () => json(tokens(1)) });
+  const s = createAuthSession(opts(store, { locks }));
+  await s.getToken();
+  assert.deepEqual(names, ['becutit.auth.refresh']);
 });

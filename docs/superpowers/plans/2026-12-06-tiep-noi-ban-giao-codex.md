@@ -12,6 +12,8 @@ Hai tuyến cùng quyết định thời điểm có bản chấm: đợt 0–2 
 
 ### Bảng tiến độ và đối chiếu bàn giao
 
+> **Cập nhật 09/12:** Chưa PR nào gộp vào `main`. Đợt 0–2 (E2E, Bạn bè) nằm ở #113/#114, tích hợp ở #115 (nháp, base `main`). Đợt 4 (giao diện sáng) đang làm ở #116 và các PR xếp trên (#120 landing, #121 quản trị, #122 Hồ sơ, #123 sửa chuỗi ngày và báo cáo emulator). Sửa gọi nhóm #117, auth #118 và iOS #124 xếp trên #115. Gateway Azure ở #119 (base `main`). Chi tiết ở mục 0 nhật ký chuyển đổi.
+
 Cập nhật ngày 06/12 từ tài liệu và cấu hình tại mốc nêu trên. Các trạng thái dưới đây ghi nhận bằng chứng hiện có cho phần việc còn mở. Mục 1–3 của bản bàn giao cung cấp hướng dẫn, lệnh kiểm và quy tắc áp dụng trong mọi đợt.
 
 | Việc trong bàn giao | Đợt / đầu mối dự kiến | Trạng thái hiện có | Bằng chứng còn cần để đóng |

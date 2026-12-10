@@ -33,6 +33,25 @@ function mediaId(exercise) {
   return undefined;
 }
 
+const sourceDir = fileURLToPath(new URL('./source/', import.meta.url));
+
+/** Tranh tự thiết kế (source 'ai' hoặc 'other'): đặt tệp WebP vuông 512x512 tại tools/media/source/<mã tranh>.webp (ví dụ m1.webp). Thiếu tệp thì bỏ qua, bài tự đổi sang nghe chọn. */
+async function renderCustom(asset) {
+  const cached = rendered.get(asset.id);
+  if (cached) return cached;
+  let bytes;
+  try {
+    bytes = await readFile(join(sourceDir, `${asset.id}.webp`));
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+  const filename = `${createHash('sha256').update(bytes).digest('hex')}.webp`;
+  await writeFile(join(values.out, filename), bytes);
+  rendered.set(asset.id, filename);
+  return filename;
+}
+
 async function renderAsset(asset) {
   const cached = rendered.get(asset.id);
   if (cached) return cached;
@@ -54,11 +73,12 @@ for (const unit of units) {
   for (const id of ids) {
     const asset = media.get(id);
     if (!asset) throw new Error(`Không tìm thấy tranh ${id} cho ${unit.id}`);
-    if (asset.source !== 'fluent' || (values.release && !asset.reviewed)) continue;
-    items[id] = await renderAsset(asset);
+    if (values.release && !asset.reviewed) continue;
+    const file = asset.source === 'fluent' ? await renderAsset(asset) : await renderCustom(asset);
+    if (file) items[id] = file;
   }
   await writeFile(join(packsDir, `${unit.id}.json`), `${JSON.stringify({ items }, null, 2)}\n`);
 }
 
-if (rendered.size > 0) await copyFile(join(values.fluent, 'LICENSE'), join(values.out, 'LICENSE-Fluent.txt'));
+if ([...rendered.values()].some((name) => name.endsWith('.svg'))) await copyFile(join(values.fluent, 'LICENSE'), join(values.out, 'LICENSE-Fluent.txt'));
 console.log(`Đã dựng ${units.length} manifest, ${rendered.size} tranh Fluent Image.`);

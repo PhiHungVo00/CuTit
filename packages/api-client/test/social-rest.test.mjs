@@ -104,7 +104,7 @@ function bootAccounts(handler) {
     store.set(AUTH_STORAGE_KEY, JSON.stringify({ userId, kind: 'account', refreshToken: tokens(userId, 0).refreshToken }));
   }
   switchAccount(U1);
-  const session = createAuthSession({ storage: {
+  const session = createAuthSession({ locks: null, storage: {
     get: async (key) => store.get(key) ?? null,
     set: async (key, value) => void store.set(key, value),
     remove: async (key) => void store.delete(key)

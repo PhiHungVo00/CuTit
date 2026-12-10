@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURSE, LETTERS, findMedia, findSyllable, rimeText } from '../dist/index.js';
+import { COURSE, LETTERS, introChoicePools, findMedia, findSyllable, rimeText } from '../dist/index.js';
 
 test('tra tiếng và vần một nguyên âm trong kho Nhập môn', () => {
   assert.equal(findSyllable('y1')?.text, 'bò');
@@ -20,5 +20,11 @@ test('u0a đứng đầu khi bật học liệu nháp và có bài mẫu nguyên
   const practice = unit.lessons[0].exercises;
   assert.equal(practice[0].type, 'teach');
   const images = practice.filter(({ type }) => type === 'pickImage').map(({ target }) => findMedia(findSyllable(target.id).image));
-  assert.deepEqual(images.map(({ fluentName }) => fluentName), ['Fish', 'Cow']);
+  assert.deepEqual(images.map(({ altVi }) => altVi), ['Con cá', 'Con bò']);
+});
+
+test('chữ đầu tiên vẫn có đủ nhiễu để thành câu nhiều lựa chọn', () => {
+  const [pool] = introChoicePools({ kind: 'letter', id: 'l1' });
+  assert.ok(pool.length >= 2);
+  assert.ok(!pool.includes('a'));
 });
