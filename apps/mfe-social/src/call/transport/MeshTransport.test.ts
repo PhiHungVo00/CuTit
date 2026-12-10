@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallJoinInfo } from '@vietlearning/contracts/api';
-import { MeshTransport } from './MeshTransport';
+import { FIRST_OFFER_WAIT_MS, MeshTransport } from './MeshTransport';
 import { FakePc, flush } from './fakePc';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -120,6 +120,35 @@ describe('MeshTransport', () => {
     expect(net.pcs.every((p) => p.pc.signalingState === 'stable')).toBe(true);
     expect(net.pcs.some((p) => p.pc.remoteDescription?.type === 'offer')).toBe(true);
     expect(net.pcs.some((p) => p.pc.remoteDescription?.type === 'answer')).toBe(true);
+  });
+
+  it('vào nhóm đồng thời: mỗi cặp chỉ MỘT bên gửi offer đầu (impolite), bên kia trả answer có track của mình', async () => {
+    const net = network(3);
+    for (const t of net.transports) await t.join(info, local());
+    for (const t of net.transports) t.setParticipants(net.ids); // cả ba biết nhau cùng lúc
+    await flush(400);
+    expect(net.pcs).toHaveLength(6);
+    for (const { owner, peer, pc } of net.pcs) {
+      expect(pc.signalingState).toBe('stable');
+      expect(pc.senders, `${owner}→${peer} phải gửi tiếng`).toHaveLength(1);
+      const sentOffer = pc.offersMade > 0;
+      expect(sentOffer, `${owner}↔${peer}: chỉ id nhỏ gửi offer`).toBe(owner < peer);
+      expect(pc.offersMade).toBeLessThanOrEqual(1);
+      expect(pc.rollbacks).toBe(0);
+    }
+  });
+
+  it('bên impolite không bao giờ gửi offer: sau 5000 bên polite tự gửi, cặp vẫn nối được', async () => {
+    const net = network(2);
+    for (const t of net.transports) await t.join(info, local());
+    net.transports[1]!.setParticipants(net.ids); // chỉ bên polite (id lớn) biết người kia
+    await flush(100);
+    const polite = net.pcs[0]!.pc;
+    expect(polite.senders).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(FIRST_OFFER_WAIT_MS);
+    await flush(50);
+    expect(polite.senders).toHaveLength(1);
+    expect(polite.localDescription?.type).toBe('offer');
   });
 
   it('leave(): đóng mọi kết nối, dừng bộ đếm, không tạo kết nối mới sau đó', async () => {
