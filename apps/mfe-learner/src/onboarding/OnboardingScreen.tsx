@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CEFR, cefrLabel, learnerStore, useLearner, type Dialect, type UiLanguage } from '@vietlearning/state';
-import { Button, Card, CuTit } from '@vietlearning/ui';
-import { ChoiceGroup, ScreenFrame } from '../common/ui';
+import { CU_CAST, CuFrame } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import '@vietlearning/ui/cu-start.css';
+import { ChoiceGroup } from '../common/ui';
 import { useT } from '../i18n';
 import { describePlacementError, newSessionId, placementNext, type PlacementFailure, type PlacementQuestion } from './placementClient';
 
@@ -39,6 +41,11 @@ type Step =
 
 const STEP_NO: Record<Step['kind'], number> = { goal: 1, lang: 2, dialect: 3, beginner: 4, level: 5, quiz: 5, manual: 5, result: 5 };
 const STEP_COUNT = STEP_NO.result;
+
+/** Nút của màn Làm quen theo prototype: `cta` (chính) hoặc `quiet` (phụ), rộng hết thẻ */
+function Btn({ kind = 'cta', ...rest }: { kind?: 'cta' | 'quiet' } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className={`${kind} w-full`} {...rest} />;
+}
 
 /** Màn hình M11: ngôn ngữ ứng dụng + mục tiêu, ngôn ngữ mẹ đẻ, phương ngữ, rồi xếp lớp (A5 ở Gateway) hoặc tự chọn trình độ. */
 export function OnboardingScreen() {
@@ -91,33 +98,48 @@ export function OnboardingScreen() {
   };
 
   const heading = (text: string, lang?: string) => (
-    <h2 ref={headingRef} tabIndex={-1} lang={lang} className="m-0 text-xl font-black leading-snug text-ink outline-none">
+    <h2 ref={headingRef} tabIndex={-1} lang={lang} className="outline-none">
       {text}
     </h2>
+  );
+  /** Đầu thẻ câu hỏi (như "Vé khởi hành" của prototype): nhãn bước + câu hỏi + Cu Tít nhỏ bên phải */
+  const head = (text: string, cast: string = CU_CAST.think, lang?: string) => (
+    <header className="inset-head start-head">
+      <div>
+        <p className="eyebrow">{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</p>
+        {heading(text, lang)}
+      </div>
+      <img className="cast" src={cast} alt="" width={56} height={64} />
+    </header>
   );
 
   const questionText = (q: PlacementQuestion) => (uiLanguage === 'en' && q.promptEn ? q.promptEn : q.prompt);
 
   return (
-    <ScreenFrame title={t('startTitle')}>
-      <div className="flex items-center gap-3">
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('stepsLabel')} aria-valuemin={1} aria-valuemax={STEP_COUNT} aria-valuenow={STEP_NO[step.kind]}>
-          <div className="h-full bg-accent transition-[width]" style={{ width: `${(STEP_NO[step.kind] / STEP_COUNT) * 100}%` }} />
+    <CuFrame zone="trail" eyebrow={t('startEyebrow')} title={t('startTitle')}>
+      <div className="step-bar">
+        <div className="meter" role="progressbar" aria-label={t('stepsLabel')} aria-valuemin={1} aria-valuemax={STEP_COUNT} aria-valuenow={STEP_NO[step.kind]}>
+          <i style={{ width: `${(STEP_NO[step.kind] / STEP_COUNT) * 100}%` }} />
         </div>
-        <span className="text-sm font-bold text-ink-muted">{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</span>
+        <span>{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</span>
       </div>
 
-      {step.kind !== 'result' && (
-        <div className="flex justify-center">
-          <CuTit mood={step.kind === 'goal' ? 'chao' : 'suy-nghi'} size={step.kind === 'goal' ? 96 : 72} />
-        </div>
+      {step.kind === 'goal' && (
+        <section className="card with-mascot">
+          <div>
+            <p className="eyebrow">{t('startHeroEyebrow')}</p>
+            <p className="hero-title">{t('startHeroTitle')}</p>
+            <p>{t('startHeroText')}</p>
+          </div>
+          <img className="cast" src={CU_CAST.wave} alt="" width={96} height={110} />
+        </section>
       )}
 
-      <Card role="region" aria-live="polite" elevated style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <section className="card start-card stack" aria-live="polite">
         {step.kind === 'goal' && (
           <>
             <ChoiceGroup name="uilang" legend={t('uiLangLegend')} value={uiLanguage} options={UI_LANGS} onChange={(v) => learnerStore.getState().setPreferences({ uiLanguage: v })} />
-            {heading(t('goalQ'))}
+            {head(t('goalQ'), CU_CAST.wave)}
             <ChoiceGroup
               name="goal"
               legend={t('goalLegend')}
@@ -125,34 +147,34 @@ export function OnboardingScreen() {
               options={GOALS.map((g) => ({ value: g, label: t(`goal.${g}`), hint: GOALS_WITH_HINT.has(g) ? t(`goal.${g}.hint` as 'goal.daily.hint') : undefined }))}
               onChange={setGoal}
             />
-            <Button disabled={!goal} onClick={() => setStep({ kind: 'lang' })} style={{ width: '100%' }}>
+            <Btn disabled={!goal} onClick={() => setStep({ kind: 'lang' })}>
               {t('next')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'lang' && (
           <>
-            {heading(t('langQ'))}
-            <p className="m-0 text-[15px] text-ink-soft">{t('langWhy')}</p>
+            {head(t('langQ'))}
+            <p className="caption lead">{t('langWhy')}</p>
             <ChoiceGroup name="lang" legend={t('langLegend')} value={lang} options={MAIN_LANGS} onChange={setLang} />
             {/* Cùng name="lang" nên hai nhóm là một nhóm radio; đã chọn ngôn ngữ trong mục gập thì mở sẵn */}
-            <details open={lang !== null && lang !== 'en'} className="rounded-xl border border-line px-3">
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-ink">{t('langMore')}</summary>
-              <div className="pb-3">
+            <details open={lang !== null && lang !== 'en'} className="start-more">
+              <summary>{t('langMore')}</summary>
+              <div className="stack">
                 <ChoiceGroup name="lang" legend={t('langMoreLegend')} value={lang} options={[...MORE_LANGS, { value: 'other', label: t('langOther') }]} onChange={setLang} />
               </div>
             </details>
-            <Button disabled={!lang} onClick={() => setStep({ kind: 'dialect' })} style={{ width: '100%' }}>
+            <Btn disabled={!lang} onClick={() => setStep({ kind: 'dialect' })}>
               {t('next')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'dialect' && (
           <>
-            {heading(t('dialectQ'))}
-            <p className="m-0 text-[15px] text-ink-soft">{t('dialectLater')}</p>
+            {head(t('dialectQ'))}
+            <p className="caption lead">{t('dialectLater')}</p>
             <ChoiceGroup
               name="dialect"
               legend={t('dialectLegend')}
@@ -160,81 +182,81 @@ export function OnboardingScreen() {
               options={DIALECTS.map((d) => ({ value: d, label: t(`dialect.${d}`), hint: t(`dialect.${d}.hint`) }))}
               onChange={setDialect}
             />
-            <Button disabled={!dialect} onClick={() => setStep({ kind: 'beginner' })} style={{ width: '100%' }}>
+            <Btn disabled={!dialect} onClick={() => setStep({ kind: 'beginner' })}>
               {t('next')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'beginner' && (
           <>
-            {heading(t('beginnerQ'))}
-            <Button onClick={() => finish(1, false)} style={{ width: '100%' }}>
+            {head(t('beginnerQ'))}
+            <Btn onClick={() => finish(1, false)}>
               {t('beginnerYes')}
-            </Button>
-            <Button variant="secondary" onClick={() => setStep({ kind: 'level' })} style={{ width: '100%' }}>
+            </Btn>
+            <Btn kind="quiet" onClick={() => setStep({ kind: 'level' })}>
               {t('beginnerSome')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'level' && (
           <>
-            {heading(t('levelQ'))}
-            <Button onClick={() => void runQuiz(newSessionId())} style={{ width: '100%' }}>
+            {head(t('levelQ'))}
+            <Btn onClick={() => void runQuiz(newSessionId())}>
               {t('takeTest')}
-            </Button>
-            <p className="m-0 text-sm text-ink-muted">{t('testHint')}</p>
-            <Button variant="secondary" onClick={() => setStep({ kind: 'manual' })} style={{ width: '100%' }}>
+            </Btn>
+            <p className="caption">{t('testHint')}</p>
+            <Btn kind="quiet" onClick={() => setStep({ kind: 'manual' })}>
               {t('pickLevel')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'quiz' && (
           <>
-            <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">
+            <p className="eyebrow">
               {t('quizLabel')}
               {step.question ? t('quizProgress', { i: step.question.index, max: step.question.maxQuestions }) : ''}
             </p>
             {step.question ? heading(questionText(step.question), uiLanguage === 'en' && step.question.promptEn ? 'en' : 'vi') : !step.error && heading(t('preparing'))}
             {step.question && (
-              <div className="grid gap-2" role="group" aria-label={t('choices')}>
+              <div className="stack" role="group" aria-label={t('choices')}>
                 {step.question.options.map((o, i) => (
-                  <Button
+                  <button
                     key={o}
-                    variant="secondary"
+                    type="button"
+                    className="quiet choice-btn"
                     lang="vi"
                     disabled={step.busy}
                     onClick={() => void runQuiz(step.sessionId, { questionId: step.question!.id, choice: i }, step.question)}
-                    style={{ justifyContent: 'flex-start', textAlign: 'left', minHeight: 56, fontSize: '1.1rem' }}
                   >
                     {o}
-                  </Button>
+                  </button>
                 ))}
               </div>
             )}
             {step.busy && (
-              <p role="status" className="m-0 text-sm text-ink-muted">
+              <p role="status" className="caption">
                 {t('processing')}
               </p>
             )}
             {step.error && (
-              <div role="alert" className="flex flex-col gap-2 rounded-xl bg-danger-soft p-3 text-danger-ink">
+              <div role="alert" className="msg error stack">
                 {heading(step.error.offline ? t('quizOffline') : t('errorTitle'))}
-                <p className="m-0 text-[15px]">{step.error.message}</p>
+                <p>{step.error.message}</p>
                 {step.question && (
                   // Gọi lại không kèm trả lời => Gateway gửi lại câu đang chờ (không mất tiến độ nếu câu trả lời chưa tới máy chủ)
-                  <Button onClick={() => void runQuiz(step.sessionId, undefined, step.question)} style={{ width: '100%' }}>
+                  <Btn onClick={() => void runQuiz(step.sessionId, undefined, step.question)}>
                     {t('retry')}
-                  </Button>
+                  </Btn>
                 )}
-                <Button variant="secondary" onClick={() => void runQuiz(newSessionId())} style={{ width: '100%' }}>
+                <Btn kind="quiet" onClick={() => void runQuiz(newSessionId())}>
                   {t('restart')}
-                </Button>
-                <Button variant="secondary" onClick={() => leaveQuiz({ kind: 'manual' })} style={{ width: '100%' }}>
+                </Btn>
+                <Btn kind="quiet" onClick={() => leaveQuiz({ kind: 'manual' })}>
                   {t('pickLevelShort')}
-                </Button>
+                </Btn>
               </div>
             )}
           </>
@@ -242,7 +264,7 @@ export function OnboardingScreen() {
 
         {step.kind === 'manual' && (
           <>
-            {heading(t('manualQ'))}
+            {head(t('manualQ'))}
             <ChoiceGroup
               name="level"
               legend={t('cefrLegend')}
@@ -250,32 +272,32 @@ export function OnboardingScreen() {
               options={CEFR.map((c, i) => ({ value: String(i + 1), label: c, hint: t(levelKey(i + 1)) }))}
               onChange={setManualLevel}
             />
-            <Button disabled={!manualLevel} onClick={() => setStep({ kind: 'result', level: Number(manualLevel), fromTest: false })} style={{ width: '100%' }}>
+            <Btn disabled={!manualLevel} onClick={() => setStep({ kind: 'result', level: Number(manualLevel), fromTest: false })}>
               {t('next')}
-            </Button>
+            </Btn>
           </>
         )}
 
         {step.kind === 'result' && (
-          <div className="flex flex-col items-center gap-3 text-center">
-            <CuTit mood="khen" size={120} />
+          <div className="stack start-result">
+            <img className="cast" src={CU_CAST.happy} alt="" width={120} height={138} />
             {heading(t('yourLevel', { level: cefrLabel(step.level) }))}
-            <p className="m-0 text-[15px] text-ink-soft">
+            <p className="caption lead">
               {t(levelKey(step.level))}. {step.fromTest ? t('fromTest') : ''}
               {t('adapts')}
             </p>
-            <Button onClick={() => finish(step.level, true)} style={{ width: '100%' }}>
+            <Btn onClick={() => finish(step.level, true)}>
               {t('startLearning')}
-            </Button>
+            </Btn>
           </div>
         )}
-      </Card>
+      </section>
 
       {step.kind !== 'goal' && (
-        <Button variant="secondary" onClick={back} style={{ width: '100%' }}>
+        <Btn kind="quiet" onClick={back}>
           {t('back')}
-        </Button>
+        </Btn>
       )}
-    </ScreenFrame>
+    </CuFrame>
   );
 }
