@@ -46,8 +46,8 @@ export function tabOf(pathname: string): TabId | null {
   return TAB_BY_SEGMENT[first(pathname)] ?? null;
 }
 
-/** Màn tập trung: ẩn thanh tab và bong bóng (bài học, kiểm tra, màn Cu Tít — đã có nút quay lại) */
-const FOCUS = new Set(['/bai-hoc', '/kiem-tra', '/hoi-thoai', '/nhap-vai', '/goi-thoai', '/camera', '/goi']);
+/** Màn tập trung: ẩn thanh tab và bong bóng (bài học, kiểm tra, nhập vai, gọi, camera — đã có nút quay lại). Chat Cu Tít (/hoi-thoai) giữ thanh tab như prototype */
+const FOCUS = new Set(['/bai-hoc', '/kiem-tra', '/nhap-vai', '/goi-thoai', '/camera', '/goi']);
 /** Một cuộc trò chuyện (/tin-nhan/<id>, trừ /tin-nhan/moi) và màn gọi (/goi/<id>) chiếm cả màn: ô soạn tin không bị thanh tab che */
 const CHAT_ROOM = /^\/tin-nhan\/(?!moi\/?$)[^/]+\/?$/;
 export const isFocusRoute = (pathname: string): boolean => FOCUS.has(first(pathname)) || CHAT_ROOM.test(pathname);

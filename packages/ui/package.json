@@ -33,6 +33,7 @@
     "./cu-base.css": "./src/cu/cu-base.css",
     "./cu-learn.css": "./src/cu/cu-learn.css",
     "./cu-know.css": "./src/cu/cu-know.css",
+    "./cu-chat.css": "./src/cu/cu-chat.css",
     "./cu-profile.css": "./src/cu/cu-profile.css",
     "./cu-icon": {
       "types": "./dist/cu/CuIcon.d.ts",

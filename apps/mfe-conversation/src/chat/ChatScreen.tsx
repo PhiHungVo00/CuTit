@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { learnerStore, useLearner } from '@vietlearning/state';
-import { CuTit, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
@@ -77,7 +79,7 @@ export function ChatScreen() {
     };
   }, [mod, cuoc, tinhHuong, nonce]);
 
-  if (!opened) return <div className="min-h-dvh bg-canvas" aria-busy="true" />;
+  if (!opened) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
   return <ChatSession key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
 }
 
@@ -140,36 +142,39 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
   }, [messages, tutorName]);
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-4 pt-[calc(8px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-3">
-        {isMock && (
-          <p role="status" data-testid="mock-banner" className="sticky top-0 z-20 m-0 rounded-xl bg-surface-2 border border-line-strong px-3 py-2 text-sm font-bold text-ink">
-            {t('mockBanner')}
-          </p>
-        )}
-        <ChatHeader remaining={remaining} tutorName={tutorName} onHistory={openHistory} ensureConsent={ensureConsent} />
-        <Link to="/nhap-vai" className="flex min-h-11 items-center gap-1 self-end rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
-          <Icon name="nhap-vai" size={18} />
-          {t('roleplayLink')}
-        </Link>
-        <div role="log" aria-label={t('log')} className="flex min-h-40 flex-col gap-3">
-          {messages.length === 0 && (
-            <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
-              {avatar && <CuTit mood="chao" size={56} />}
-              <p className="m-0 text-[15px] text-ink-soft">{t('chatEmpty', { name: tutorName })}</p>
-            </div>
+    <>
+      <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
+        <section className="card chat-card" aria-label={tutorName}>
+          {isMock && (
+            <p role="status" data-testid="mock-banner" className="chat-note" style={{ margin: 0 }}>
+              {t('mockBanner')}
+            </p>
           )}
-          {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => void resend(id)} />
-          ))}
-          <div ref={endRef} />
-        </div>
-        <p className="sr-only" aria-live="polite">
-          {announce}
-        </p>
-        <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => void send(text, o)} onCancel={cancel} />
-      </div>
-
+          <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
+          <div className="chat-sub">
+            <Link to="/nhap-vai" className="quiet detail-back" style={{ margin: 0, padding: '0 12px' }}>
+              <Icon name="nhap-vai" size={18} />
+              {t('roleplayLink')}
+            </Link>
+          </div>
+          <div role="log" aria-label={t('log')} className="chat-log">
+            {messages.length === 0 && (
+              <div className="chat-row">
+                {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={40} height={44} />}
+                <p className="chat-bub chat-hello">{t('chatEmpty', { name: tutorName })}</p>
+              </div>
+            )}
+            {messages.map((m) => (
+              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => void resend(id)} />
+            ))}
+            <div ref={endRef} />
+          </div>
+          <p className="sr-only" aria-live="polite">
+            {announce}
+          </p>
+          <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => void send(text, o)} onCancel={cancel} />
+        </section>
+      </CuFrame>
       {historyOpen && (
         <HistorySheet
           conversations={rows}
@@ -201,6 +206,6 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           }}
         />
       )}
-    </div>
+    </>
   );
 }
