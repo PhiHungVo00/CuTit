@@ -1,7 +1,8 @@
 # Nguyên tắc thiết kế UI/UX của Bé Cu Tít (4 nhóm, có số đo)
 
 > Ngày 22/11/2026. Viết lại từ 4 nhóm người dùng đưa vào, đối chiếu chuẩn công khai (WCAG 2.2, Material, Apple HIG, NN/g) và **đo trên code hiện tại**.
-> **Dùng ở khâu THIẾT KẾ** (giai đoạn 4: dựng bản phác `docs/thiet-ke/ban-phac/`, viết spec giao diện, chọn bố cục/màu/chữ), **không phải khâu kiểm thử**. Người thiết kế màn (người hoặc phiên AI) dựa vào đây để ra quyết định; cột "Con số" là giá trị mặc định khi thiết kế. Kiểm thử trợ năng tự động vẫn làm riêng bằng `e2e/a11y.spec.ts` + Lighthouse (skill `kiem-truoc-khi-gop`).
+> **Dùng ở khâu THIẾT KẾ** (giai đoạn 4: dựng bản phác `docs/thiet-ke/ban-phac/`, viết spec giao diện, chọn bố cục/màu/chữ), **không phải khâu kiểm thử**. Người thiết kế màn (người hoặc phiên AI) dựa vào đây để ra quyết định; cột "Con số" là giá trị mặc định khi thiết kế. Kiểm thử trợ năng tự động vẫn làm riêng bằng `e2e/a11y.spec.ts` + Lighthouse (skill `kiem-truoc-khi-gop`).
+> **Đọc trước:** [`QUY-TAC-CHU-DU-AN.md`](QUY-TAC-CHU-DU-AN.md) (quy tắc chủ dự án đã chốt; thắng tài liệu này khi trái nhau).
 > Liên quan: `docs/thiet-ke/soi-fe/BAO-CAO.md` (soi FE đợt 2), `docs/thiet-ke/KIEM-KE-GIAO-DIEN.md`, token ở `packages/ui/src/theme.css`.
 
 Câu hỏi gốc khi **thiết kế** một màn: **(1) mắt rơi vào đâu trước? (2) cái gì đi với cái gì? (3) có phải đoán không? (4) có khựng ở bước nào không?**
