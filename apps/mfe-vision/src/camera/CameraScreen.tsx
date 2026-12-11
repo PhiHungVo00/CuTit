@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { canOpenAppSettings, fileToJpegBase64, openAppSettings, toJpegBase64 } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
 import { Button, CuTit, Icon } from '@vietlearning/ui';
+import { CuPage, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-lookup.css';
 import { SlowListen, say as sayAt } from '../listen';
 import { t as tCam, useT } from '../i18n';
 
@@ -19,7 +22,6 @@ type Phase =
   | { kind: 'result'; preview: string; labels: Label[]; mock: boolean }
   | { kind: 'error'; message: string; preview?: string; settings?: boolean };
 
-const full = { width: '100%' } as const;
 const BASE = 0.85;
 const say = (text: string) => sayAt(text, BASE);
 
@@ -134,142 +136,151 @@ export function CameraScreen() {
   const preview = 'preview' in phase ? phase.preview : undefined;
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex items-center justify-between gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('title')}</h1>
-          <Link to="/ho-so" className="flex min-h-11 items-center gap-1 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
-            <Icon name="ho-so" size={18} />
-            {t('cardsLink')}
-          </Link>
+    <CuPage zone="practice" eyebrow={t('eyebrow')} title={t('title')}>
+      <section className="card route-mock">
+        <header className="mock-hero">
+          <div>
+            <p className="eyebrow">{t('eyebrow')}</p>
+            <h2>{t('heroTitle')}</h2>
+            <p>{t('intro')}</p>
+          </div>
+          <div style={{ flex: "0 0 78px" }}>
+            <CuTit mood={phase.kind === 'analyzing' ? 'suy-nghi' : 'chao'} size={72} />
+          </div>
         </header>
 
-        <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-line-strong bg-sunken">
-          {phase.kind === 'live' && <video ref={videoRef} playsInline muted aria-label={t('videoLabel')} className="size-full object-cover" />}
-          {preview && phase.kind !== 'live' && <img src={preview} alt={t('photoAlt')} className="size-full object-cover" />}
-          {!preview && phase.kind !== 'live' && (
-            <p className="m-0 grid size-full place-items-center p-4 text-center text-[15px] text-ink-muted">
-              {phase.kind === 'starting' ? t('opening') : t('intro')}
-            </p>
-          )}
-        </div>
+        <div className="mock-body">
+          <figure className="viewfinder">
+            {phase.kind === 'live' && <video ref={videoRef} playsInline muted aria-label={t('videoLabel')} />}
+            {preview && phase.kind !== 'live' && <img src={preview} alt={t('photoAlt')} />}
+            {!preview && phase.kind !== 'live' && (
+              <>
+                <CuProp id="village" />
+                <figcaption role={phase.kind === 'starting' ? 'status' : undefined}>{phase.kind === 'starting' ? t('opening') : t('frameHint')}</figcaption>
+              </>
+            )}
+          </figure>
 
-        {phase.kind === 'live' ? (
-          <div className="flex flex-col gap-2">
-            <Button style={full} onClick={() => void capture()}>
-              <Icon name="camera" size={20} />
-              {t('capture')}
-            </Button>
-            <Button
-              variant="secondary"
-              style={full}
-              onClick={() => {
-                stopCamera();
-                setPhase({ kind: 'idle' });
-              }}
-            >
-              {t('cameraOff')}
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <Button style={full} disabled={phase.kind === 'starting' || phase.kind === 'analyzing'} onClick={openCamera}>
-              <Icon name="camera" size={20} />
-              {phase.kind === 'result' || phase.kind === 'error' ? t('another') : t('openCamera')}
-            </Button>
-            <Button variant="secondary" style={full} disabled={phase.kind === 'analyzing'} onClick={pickPhoto}>
-              {t('pick')}
-            </Button>
-            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void onFile(e)} aria-hidden="true" tabIndex={-1} />
-          </div>
-        )}
-
-        {ask && (
-          <div role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
-            <p id="ct-camera-consent" className="m-0 text-[15px] font-bold text-ink">
-              {t('consentTitle')}
-            </p>
-            <p className="m-0 text-sm text-ink-soft">{t('consentShort')}</p>
-            <details className="text-sm text-ink-soft">
-              <summary className="flex min-h-11 cursor-pointer items-center font-bold text-ink">{t('consentDetails')} <span aria-hidden="true">▾</span></summary>
-              <p className="m-0 pb-2">{t('consentBody')}</p>
-            </details>
-            <Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">
-              {t('privacyPolicy')}
-            </Link>
-            <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-surface-2 pb-1 pt-2">
-              <Button variant="secondary" onClick={() => setAsk(null)}>
-                {t('consentNo')}
-              </Button>
-              <Button
+          {phase.kind === 'live' ? (
+            <div className="mock-actions">
+              <button type="button" className="cta" onClick={() => void capture()}>
+                <Icon name="camera" size={20} />
+                {t('capture')}
+              </button>
+              <button
+                type="button"
+                className="quiet"
                 onClick={() => {
-                  const next = ask;
-                  learnerStore.getState().giveConsent('camera');
-                  setAsk(null);
-                  if (next === 'camera') void startCamera();
-                  else fileRef.current?.click();
+                  stopCamera();
+                  setPhase({ kind: 'idle' });
                 }}
               >
-                {t('consentAgree')}
-              </Button>
+                {t('cameraOff')}
+              </button>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="mock-actions">
+              <button type="button" className="cta" disabled={phase.kind === 'starting' || phase.kind === 'analyzing'} onClick={openCamera}>
+                <Icon name="camera" size={20} />
+                {phase.kind === 'result' || phase.kind === 'error' ? t('another') : t('openCamera')}
+              </button>
+              <button type="button" className="quiet" disabled={phase.kind === 'analyzing'} onClick={pickPhoto}>
+                {t('pick')}
+              </button>
+              <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => void onFile(e)} aria-hidden="true" tabIndex={-1} />
+              <Link to="/ho-so" className="quiet" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', color: 'inherit' }}>
+                {t('cardsLink')}
+              </Link>
+            </div>
+          )}
 
-        <p className="m-0 text-xs text-ink-muted">{t('privacy')}</p>
+          {ask && (
+            <div role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
+              <p id="ct-camera-consent" className="m-0 text-[15px] font-bold text-ink">
+                {t('consentTitle')}
+              </p>
+              <p className="m-0 text-sm text-ink-soft">{t('consentShort')}</p>
+              <details className="text-sm text-ink-soft">
+                <summary className="flex min-h-11 cursor-pointer items-center font-bold text-ink">{t('consentDetails')} <span aria-hidden="true">▾</span></summary>
+                <p className="m-0 pb-2">{t('consentBody')}</p>
+              </details>
+              <Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">
+                {t('privacyPolicy')}
+              </Link>
+              <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-surface-2 pb-1 pt-2">
+                <Button variant="secondary" onClick={() => setAsk(null)}>
+                  {t('consentNo')}
+                </Button>
+                <Button
+                  onClick={() => {
+                    const next = ask;
+                    learnerStore.getState().giveConsent('camera');
+                    setAsk(null);
+                    if (next === 'camera') void startCamera();
+                    else fileRef.current?.click();
+                  }}
+                >
+                  {t('consentAgree')}
+                </Button>
+              </div>
+            </div>
+          )}
 
-        {phase.kind === 'analyzing' && (
-          <p role="status" className="m-0 flex items-center gap-2 text-[15px] text-ink-muted">
-            <CuTit mood="suy-nghi" size={56} />
-            {t('analyzing')}
-          </p>
-        )}
+          <p className="caption">{t('privacy')}</p>
 
-        {phase.kind === 'error' && (
-          <div role="alert" className="flex flex-col gap-2 rounded-xl bg-danger-soft p-3 text-danger-ink">
-            <p className="m-0 text-[15px]">{phase.message}</p>
-            {phase.settings && canOpenAppSettings() && (
-              <Button variant="secondary" style={full} onClick={() => void openAppSettings()}>
-                <Icon name="cai-dat" size={18} />
-                {t('openSettings')}
-              </Button>
-            )}
-          </div>
-        )}
+          {phase.kind === 'analyzing' && (
+            <p role="status" className="lookup-note">
+              {t('analyzing')}
+            </p>
+          )}
 
-        {phase.kind === 'result' && (
-          <section aria-labelledby="ct-labels" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
-            <h2 id="ct-labels" aria-live="polite" className="m-0 text-lg font-extrabold text-ink">
-              {phase.labels.length ? t('found') : t('none')}
-            </h2>
-            {phase.mock && <p className="m-0 rounded-lg bg-surface-2 p-2 text-sm text-ink-muted">{t('mock')}</p>}
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {phase.labels.map((l) => {
-                const saved = !!srs[`vision:${l.vi.toLowerCase()}`];
-                return (
-                  <li key={l.vi} className="flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-2">
-                    <span className="min-w-0 flex-1">
-                      <span lang="vi" className="block text-lg font-bold text-ink">
-                        {l.vi}
+          {phase.kind === 'error' && (
+            <div role="alert" className="flex flex-col gap-2 rounded-xl bg-danger-soft p-3 text-danger-ink">
+              <p className="m-0 text-[15px]">{phase.message}</p>
+              {phase.settings && canOpenAppSettings() && (
+                <button type="button" className="quiet" onClick={() => void openAppSettings()}>
+                  <Icon name="cai-dat" size={18} />
+                  {t('openSettings')}
+                </button>
+              )}
+            </div>
+          )}
+
+          {phase.kind === 'result' && (
+            <section aria-labelledby="ct-labels" style={{ display: 'grid', gap: 8 }}>
+              <h2 id="ct-labels" aria-live="polite" style={{ fontSize: 20, margin: 0 }}>
+                {phase.labels.length ? t('found') : t('none')}
+              </h2>
+              {phase.mock && <p className="lookup-note">{t('mock')}</p>}
+              {phase.labels.length === 0 && (
+                <p role="status" className="lookup-note">
+                  {t('emptyHint')}
+                </p>
+              )}
+              <ul className="lookup-list">
+                {phase.labels.map((l) => {
+                  const saved = !!srs[`vision:${l.vi.toLowerCase()}`];
+                  return (
+                    <li key={l.vi} className="lookup-tile">
+                      <span>
+                        <b lang="vi">{l.vi}</b>
+                        <small lang="en">{l.en}</small>
                       </span>
-                      <span lang="en" className="text-sm text-ink-muted">
-                        {l.en}
-                      </span>
-                    </span>
-                    <Button variant="secondary" onClick={() => void say(l.vi)} aria-label={t('listenTo', { word: l.vi })}>
-                      <Icon name="loa" size={18} />
-                    </Button>
-                    <SlowListen text={l.vi} base={BASE} className="min-h-11 min-w-11 rounded-xl border border-line bg-surface px-3 text-lg" />
-                    <Button variant="secondary" disabled={saved} onClick={() => save(l)}>
-                      {saved ? t('saved') : t('save')}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-      </div>
-    </div>
+                      <button type="button" className="quiet" onClick={() => void say(l.vi)} aria-label={t('listenTo', { word: l.vi })}>
+                        <Icon name="loa" size={18} />
+                      </button>
+                      <SlowListen text={l.vi} base={BASE} className="quiet" />
+                      <button type="button" className="quiet" disabled={saved} onClick={() => save(l)}>
+                        {saved ? t('saved') : t('save')}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </div>
+      </section>
+    </CuPage>
   );
 }

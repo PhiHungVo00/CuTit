@@ -1,41 +1,62 @@
-import { ListRow, type IconName } from '@vietlearning/ui';
+import type { MouseEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import '@vietlearning/ui/cu-practice.css';
 import { prefetchPath } from '../../routes';
 import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 import { useT } from './exploreI18n';
 
-type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau';
-const ITEMS: { path: string; key: Key; icon: IconName }[] = [
-  { path: '/on-tap', key: 'on-tap', icon: 'hoc' },
-  { path: '/phat-am', key: 'phat-am', icon: 'loa' },
-  { path: '/phong-thanh', key: 'phong-thanh', icon: 'nhac' },
-  { path: '/luyen-tap', key: 'luyen-tap', icon: 'luyen-tap' },
-  { path: '/ghep-cau', key: 'ghep-cau', icon: 'chat' }
+type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho';
+type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild';
+/** Thẻ phụ (dưới thẻ chính "Ôn tập hôm nay"): biểu tượng + nhãn góc theo mẫu thiết kế */
+const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
+  { path: '/phat-am', key: 'phat-am', icon: 'mic', tab: 'tabTone' },
+  { path: '/phong-thanh', key: 'phong-thanh', icon: 'mic', tab: 'tabTone' },
+  { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabLookup' },
+  { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' },
+  { path: '/phuong-ngu', key: 'phuong-ngu', icon: 'flag', tab: 'tabLookup' },
+  { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' }
 ];
 
-/** Tab Luyện tập /luyen-tap-chung: lối vào các cách luyện (thay màn Khám phá). Chunk lazy. */
+/** Tab Luyện tập /luyen-tap-chung: thẻ chính (ôn hôm nay) + các cách luyện khác, theo mẫu thiết kế. Chunk lazy. */
 export default function PracticeHub() {
   const t = useT();
   const go = useTransitionNavigate();
+  const nav = (path: string) => (e: MouseEvent) => {
+    e.preventDefault();
+    go(path);
+  };
+  const label = (key: Key) => t(`${key}.label`);
+  const desc = (key: Key) => t(`${key}.desc`);
   return (
-    <div className="home">
-      <h1>{t('exploreTitle')}</h1>
-      <p className="lead">{t('exploreLead')}</p>
-      <div className="list-card">
-        {ITEMS.map(({ path, key, icon }) => (
-          <div key={path} onPointerDown={() => prefetchPath(path)}>
-            <ListRow
-              icon={icon}
-              label={t(key === 'phong-thanh' ? 'gym.label' : `${key}.label`)}
-              hint={t(key === 'phong-thanh' ? 'gym.desc' : `${key}.desc`)}
-              to={path}
-              onClick={(e) => {
-                e.preventDefault();
-                go(path);
-              }}
-            />
-          </div>
+    <CuFrame zone="practice" eyebrow={t('practiceEyebrow')} title={t('exploreTitle')} folio={{ prop: 'card-book', label: t('practiceFolio') }}>
+      <section className="practice-hero card with-mascot notebook" aria-labelledby="ct-hub-hero" onPointerDown={() => prefetchPath('/on-tap')}>
+        <div>
+          <p className="eyebrow">{t('heroKicker')}</p>
+          <h2 id="ct-hub-hero">{label('on-tap')}</h2>
+          <p>{desc('on-tap')}</p>
+          <Link to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
+            {t('start')} <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+        <img className="cast" src={CU_CAST.think} alt="" width={134} height={134} />
+      </section>
+      <div className="grid">
+        {CARDS.map(({ path, key, icon, tab }) => (
+          <article key={path} className="feature card feature-leaf" onPointerDown={() => prefetchPath(path)}>
+            <div className="feature-tab">
+              <CuIcon id={icon} viewBox="0 0 24 24" />
+              <span>{t(tab)}</span>
+            </div>
+            <h2>{label(key)}</h2>
+            <p>{desc(key)}</p>
+            <Link to={path} className="text-btn" onClick={nav(path)} aria-label={`${t('open')}: ${label(key)}`}>
+              {t('open')} <span aria-hidden="true">&nbsp;↗</span>
+            </Link>
+          </article>
         ))}
       </div>
-    </div>
+    </CuFrame>
   );
 }

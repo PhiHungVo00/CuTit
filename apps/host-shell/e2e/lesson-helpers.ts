@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Giải một bài học như người học thật — dùng chung cho path.spec.ts và progress-sync.spec.ts */
 export interface Strings {
@@ -6,6 +6,7 @@ export interface Strings {
   answer: RegExp;
   correctOrder: RegExp;
   next: string;
+  teachNext: string;
   check: string;
   wordBank: string;
   choices: string;
@@ -16,6 +17,7 @@ export const VI: Strings = {
   answer: /Đáp án: “([^”]+)”/,
   correctOrder: /Câu đúng: “([^”]+)”/,
   next: 'Tiếp →',
+  teachNext: 'Tiếp tục',
   check: 'Kiểm tra',
   wordBank: 'Các từ để ghép',
   choices: 'Lựa chọn',
@@ -26,11 +28,20 @@ export const EN: Strings = {
   answer: /Answer: “([^”]+)”/,
   correctOrder: /Correct sentence: “([^”]+)”/,
   next: 'Next →',
+  teachNext: 'Continue',
   check: 'Check',
   wordBank: 'Words to use',
   choices: 'Choices',
   skip: /Can’t (listen|speak) now/
 };
+
+export async function continueTeaching(section: Locator, label: string, beforeClick?: () => Promise<void>) {
+  const next = section.getByRole('button', { name: label, exact: true });
+  if (!(await next.isVisible())) return false;
+  if (beforeClick) await beforeClick();
+  await next.click();
+  return true;
+}
 
 /**
  * Làm hết một bài như người học “chăm nhưng chưa biết gì”: lần đầu chọn đại; sai thì nhớ đáp án hiện ra
@@ -48,6 +59,7 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+    if (await continueTeaching(section, s.teachNext, onItem)) continue;
     const key = (await section.locator('#ct-ex-q').textContent()) + '|' + ((await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '');
     if (onItem) await onItem();
 

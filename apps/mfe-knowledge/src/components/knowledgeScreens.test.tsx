@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { learnerStore } from '@vietlearning/state';
@@ -16,6 +17,13 @@ const walk = (dir: string): string[] =>
     const p = join(dir, f);
     return statSync(p).isDirectory() ? walk(p) : [p];
   });
+
+const showCulture = () =>
+  render(
+    <MemoryRouter>
+      <CultureGuideScreen />
+    </MemoryRouter>
+  );
 
 describe('Task 12 — mfe-knowledge dùng thành phần chung', () => {
   it('không còn emoji làm icon/nút trong mã nguồn (trừ khung giả lập dev)', () => {
@@ -40,8 +48,22 @@ describe('Task 12 — mfe-knowledge dùng thành phần chung', () => {
   });
 
   it('Văn hóa: tìm không ra thẻ ⇒ trạng thái rỗng có Cu Tít', () => {
-    render(<CultureGuideScreen />);
+    showCulture();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzzqqqq' } });
     expect(screen.getByRole('img', { name: /Bé Cu Tít/ })).toBeTruthy();
+  });
+
+  it('Văn hóa: thẻ xưng hô thật mở Ma trận đại từ', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+    showCulture();
+    expect(screen.getByText('Hỏi tuổi để xưng hô')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Mở Ma trận xưng hô' }).getAttribute('href')).toBe('/xung-ho');
+  });
+
+  it('Culture guide: the related matrix link follows the English UI language', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    showCulture();
+    expect(screen.getByText('Asking age to choose pronouns')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the pronoun matrix' }).getAttribute('href')).toBe('/xung-ho');
   });
 });

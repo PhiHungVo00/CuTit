@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -30,10 +30,11 @@ describe('Trang Học (P1-1)', () => {
 
   it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
     show();
-    expect(screen.getByTestId('streak').textContent).toBe('🔥 0');
-    expect(screen.getByTestId('xp').textContent).toBe('⭐ 0');
+    // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
+    expect(screen.queryByTestId('streak')).toBeNull();
+    expect(screen.getByTestId('xp').textContent).toBe("0");
     const chips = screen.getByRole('list', { name: 'Chuỗi ngày, điểm và đóng băng' });
-    expect(chips.querySelectorAll('li').length).toBe(3);
+    expect(chips.querySelectorAll('li').length).toBe(2);
     expect(screen.getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
   });
 
@@ -42,5 +43,30 @@ describe('Trang Học (P1-1)', () => {
     const cta = screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
     const review = screen.getByRole('link', { name: /Ôn hôm nay/ });
     expect(cta.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', () => {
+    show();
+    expect(screen.getByRole('heading', { name: 'Nhập môn' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+
+    act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
+    expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u1l1');
+    expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+  });
+
+  it('marks the real next lesson on the path and moves it when progress is recorded', () => {
+    show();
+    const path = screen.getByRole('region', { name: 'Lộ trình A1' });
+    const firstNext = path.querySelector('a[aria-current="step"]');
+
+    expect(firstNext).not.toBeNull();
+    const firstHref = firstNext?.getAttribute('href');
+    act(() => progressStore.getState().completeLesson('u0al1', { total: 1, firstTryCorrect: 1 }));
+
+    const next = path.querySelector('a[aria-current="step"]');
+    expect(next).not.toBeNull();
+    expect(next?.getAttribute('href')).not.toBe(firstHref);
+    expect(path.querySelector('a[href="/bai-hoc/u0al1"]')?.textContent).toContain('Đã xong');
   });
 });

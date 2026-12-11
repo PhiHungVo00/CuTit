@@ -13,7 +13,7 @@ describe('tokens.css', () => {
   });
   it('có màu chính của chủ đề sáng, không có màu chủ đề tối', () => {
     const css = readFileSync(TARGET, 'utf8');
-    expect(css).toContain('--ct-canvas: #fbf3e4');
+    expect(css).toContain('--ct-canvas: #faf9f5');
     expect(css).not.toContain('#1f1710');
   });
 });

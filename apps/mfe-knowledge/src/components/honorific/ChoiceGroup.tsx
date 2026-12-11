@@ -13,18 +13,9 @@ interface ChoiceGroupProps<T extends string | number> {
   /** Số cột của lưới (mặc định = số lựa chọn) */
   columns?: number;
   hint?: ReactNode;
-  size?: 'md' | 'sm';
   /** 'start': căn trái (nhãn dài có icon), mặc định căn giữa */
   align?: 'center' | 'start';
 }
-
-const COLS: Record<number, string> = {
-  1: 'grid-cols-1',
-  2: 'grid-cols-2',
-  3: 'grid-cols-3',
-  4: 'grid-cols-4',
-  5: 'grid-cols-5'
-};
 
 /**
  * Nhóm lựa chọn một-trong-nhiều (radiogroup):
@@ -39,7 +30,6 @@ function ChoiceGroupInner<T extends string | number>({
   onChange,
   columns,
   hint,
-  size = 'md',
   align = 'center'
 }: ChoiceGroupProps<T>) {
   const labelId = useId();
@@ -57,14 +47,15 @@ function ChoiceGroupInner<T extends string | number>({
 
   return (
     <div>
-      <span id={labelId} className="mb-2 block text-sm font-bold text-ink-soft">
+      <span id={labelId} className="field-label">
         {label}
       </span>
       <div
         role="radiogroup"
         aria-labelledby={labelId}
         onKeyDown={onKeyDown}
-        className={`grid gap-2 ${COLS[columns ?? options.length] ?? 'grid-cols-2'}`}
+        className="replies"
+        style={{ display: 'grid', gap: 7, gridTemplateColumns: `repeat(${columns ?? options.length}, minmax(0, 1fr))` }}
       >
         {options.map((o) => {
           const active = o.id === value;
@@ -77,21 +68,15 @@ function ChoiceGroupInner<T extends string | number>({
               tabIndex={active ? 0 : -1}
               data-choice={String(o.id)}
               onClick={() => onChange(o.id)}
-              className={[
-                'flex min-h-11 items-center gap-1.5 rounded-xl border px-2 leading-tight transition-colors',
-                align === 'start' ? 'justify-start px-3 text-left' : 'justify-center text-center',
-                size === 'sm' ? 'text-sm' : 'text-[15px]',
-                active
-                  ? 'border-accent bg-accent-soft font-bold text-heading'
-                  : 'border-line bg-surface-2 font-medium text-ink-soft active:bg-surface'
-              ].join(' ')}
+              className="quiet"
+              style={align === 'start' ? { minHeight: 44, justifyContent: 'flex-start', textAlign: 'left' } : { minHeight: 44 }}
             >
               {o.label}
             </button>
           );
         })}
       </div>
-      {hint && <div className="mt-1.5 text-sm italic text-ink-muted">{hint}</div>}
+      {hint && <div className="hint">{hint}</div>}
     </div>
   );
 }

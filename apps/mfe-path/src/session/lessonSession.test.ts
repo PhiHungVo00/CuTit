@@ -6,6 +6,15 @@ const r = (word: string): ExerciseRef => ({ type: 'meaning', word, dir: 'vi-en' 
 const key = (word: string) => `meaning:${word}:vi-en`;
 
 describe('lessonSession', () => {
+  it.each([false, true])('thẻ dạy chỉ qua bước (skipped=%s), không tính điểm hoặc thử lại', (skipped) => {
+    const teach: ExerciseRef = { type: 'teach', target: { kind: 'word', id: 'w1' } };
+    let s = startSession([teach, r('w1')]);
+    s = answer(s, { key: 'teach:word:w1', correct: false, skipped });
+    s = answer(s, { key: key('w1'), correct: false, skipped: false });
+    expect(s.queue.map((q) => q.key)).toEqual(['teach:word:w1', key('w1'), key('w1')]);
+    expect(summarize(s)).toEqual({ total: 1, firstTryCorrect: 0, accuracy: 0, mistakes: [key('w1')], skipped: 0 });
+  });
+
   it('câu sai quay lại cuối phiên; độ chính xác tính theo lần đầu', () => {
     let s = startSession([r('w1'), r('w2'), r('w3')]);
     expect(current(s)?.key).toBe(key('w1'));

@@ -3,6 +3,7 @@ import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminChatReportDetail, ChatReportQueueItem, ChatReportSnapshotItem, StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n.js';
+import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
 
 type Status = ChatReportQueueItem['status'];
@@ -54,10 +55,15 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
   }, [load]);
 
   return (
-    <main className="split">
-      <section aria-labelledby="chatq-h">
-        <h1 id="chatq-h">{t('chatQueueTitle')}</h1>
-        {pending !== null ? <p className="muted">{t('chatPending', { n: pending })}</p> : null}
+    <div className="split">
+      <section aria-labelledby="chatq-h" className="ops-panel list">
+        <header className="ops-panel-title">
+          <div>
+            <p className="eyebrow">{t('panelChatEyebrow')}</p>
+            <h2 id="chatq-h">{t('chatQueueTitle')}</h2>
+          </div>
+          {pending !== null ? <span className="ops-count" role="status">{t('chatPending', { n: pending })}</span> : null}
+        </header>
         <label>
           {t('statusLabel')}
           <select value={status} onChange={(e) => setStatus(e.target.value as Status | '')}>
@@ -73,14 +79,16 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
           </p>
         ) : null}
         {!loading && !error && items.length === 0 ? <p className="muted">{t('chatEmpty')}</p> : null}
-        <ul className="queue">
+        <ul className="items">
           {items.map((i) => (
             <li key={i.id}>
-              <button type="button" aria-current={selected === i.id ? 'true' : undefined} onClick={() => setSelected(i.id)}>
-                <span className={`chip st-${i.status === 'open' ? 'received' : i.status === 'reviewing' ? 'in_progress' : 'done'}`}>{t(`chatStatus_${i.status}`)}</span>{' '}
-                <strong>{t(`reason_${i.reason}`)}</strong>
+              <button type="button" className="item" aria-current={selected === i.id ? 'true' : undefined} onClick={() => setSelected(i.id)}>
+                <span className="row gap">
+                  <span className={`chip st-${i.status === 'open' ? 'received' : i.status === 'reviewing' ? 'in_progress' : 'done'}`}>{t(`chatStatus_${i.status}`)}</span>{' '}
+                  <strong className="excerpt">{t(`reason_${i.reason}`)}</strong>
+                </span>
                 <span className="muted small">
-                  {' '}· {t('chatCounts', { m: i.messageCount, f: i.fileCount })} · {new Date(i.createdAt).toLocaleString()}
+                  {t('chatCounts', { m: i.messageCount, f: i.fileCount })} · {new Date(i.createdAt).toLocaleString()}
                 </span>
               </button>
             </li>
@@ -89,7 +97,7 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
         {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
         {cursor && !loading ? <Button onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
       </section>
-      <section aria-live="polite">
+      <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
         {selected ? (
           <ReportDetail
             key={selected}
@@ -98,11 +106,9 @@ export function ChatReportPage({ client, roles }: { client: AdminClient; roles: 
             canAct={roles.includes('owner')}
             onChanged={(d) => setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status } : i)))}
           />
-        ) : (
-          <p className="muted">{t('chatPick')}</p>
-        )}
-      </section>
-    </main>
+        ) : null}
+      </CaseDialog>
+    </div>
   );
 }
 
@@ -132,6 +138,7 @@ function ReportDetail({ client, id, canAct, onChanged }: { client: AdminClient; 
   if (!detail) return <p role="status" className="muted">{t('loading')}</p>;
   return (
     <article className="card" aria-labelledby="chatd-h">
+      <p className="eyebrow">{t('panelChatEyebrow')}</p>
       <h2 id="chatd-h">{t('chatDetailTitle')}</h2>
       <p className="row gap">
         <span className="chip">{t(`reason_${detail.reason}`)}</span>

@@ -37,8 +37,8 @@ function useBadgeName() {
   const en = useUiLanguage() === 'en';
   return (key: string): { name: string; desc: string } => {
     if (key.startsWith('unit:')) {
-      const i = COURSE.units.findIndex((u) => `unit:${u.id}` === key);
-      const u = COURSE.units[i];
+      const i = FACTS.units.findIndex((u) => `unit:${u.id}` === key);
+      const u = COURSE.units.find((unit) => unit.id === FACTS.units[i]?.id);
       return { name: t('badge.unit', { n: i + 1 }), desc: t('badge.unit.desc', { unit: u ? (en ? u.titleEn : u.title) : key }) };
     }
     const k = `badge.${key}` as 'badge.tones80';

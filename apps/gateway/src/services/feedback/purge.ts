@@ -21,7 +21,7 @@ type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Exec = Db | Tx;
 
 /** Đưa khóa vào hàng xóa (idempotent theo khóa) */
-async function stageKeys(x: Exec, keys: string[], reason: string): Promise<void> {
+export async function stageBlobDeletions(x: Exec, keys: string[], reason: string): Promise<void> {
   if (keys.length) await x.insert(blobDeletions).values(keys.map((blobKey) => ({ blobKey, reason }))).onConflictDoNothing();
 }
 
@@ -67,7 +67,7 @@ export async function deleteKeysOrQueue(db: Db, blob: BlobStore, keys: string[],
       failed.push(k);
     }
   }
-  if (failed.length) await stageKeys(db, failed, reason).catch(() => undefined);
+  if (failed.length) await stageBlobDeletions(db, failed, reason).catch(() => undefined);
 }
 
 /** Trong transaction `tx`: ghi MỌI khóa tệp còn của người dùng vào hàng xóa. Trả danh sách khóa (để xóa sau commit). */
@@ -81,7 +81,7 @@ export async function stageUserBlobDeletions(tx: Tx, userId: string): Promise<st
     .innerJoin(feedbackReports, eq(feedbackFiles.feedbackId, feedbackReports.id))
     .where(and(eq(feedbackReports.userId, userId), isNull(feedbackFiles.purgedAt)));
   const keys = rows.map((r) => r.k);
-  await stageKeys(tx, keys, 'account_deleted');
+  await stageBlobDeletions(tx, keys, 'account_deleted');
   return keys;
 }
 
@@ -128,7 +128,7 @@ async function purgeMatching(db: Db, blob: BlobStore, now: Date, media: 'image' 
         .where(and(inArray(feedbackFiles.id, ids.map((i) => i.id)), isNull(feedbackFiles.purgedAt)))
         .returning({ k: feedbackFiles.blobKey });
       const ks = rows.map((r) => r.k);
-      await stageKeys(tx, ks, reason);
+      await stageBlobDeletions(tx, ks, reason);
       return ks;
     });
     await drainBlobDeletions(db, blob, keys);

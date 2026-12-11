@@ -7,6 +7,8 @@ import { LoginPage } from './auth/LoginPage.js';
 import { QueuePage } from './queue/QueuePage.js';
 import { AuditPage } from './audit/AuditPage.js';
 import { ChatReportPage } from './chatreports/ChatReportPage.js';
+import { roleLabel } from './friendly.js';
+import { CardBookProp, OpsGlyph, type OpsIcon } from './ops.js';
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
 type View = 'queue' | 'chat' | 'audit';
@@ -57,42 +59,69 @@ export function App({ handle }: { handle: SessionHandle }) {
     setPhase({ t: 'login', notice: 'loggedOut' });
   };
 
+  // Màn đăng nhập tự mang khung rail + hero (AccessFrame), không nằm trong `.shell`
+  if (phase.t === 'login')
+    return <LoginPage client={client} notice={phase.notice === 'expired' ? t('noticeExpired') : phase.notice === 'loggedOut' ? t('noticeLoggedOut') : undefined} onDone={() => void finishLogin()} />;
+
   let body;
   if (phase.t === 'boot') body = <p role="status" className="center muted">{t('loading')}</p>;
   else if (phase.t === 'bootError')
     body = (
       <main className="card narrow">
+        <h1>{t('appName')}</h1>
         <p role="alert" className="error">{phase.message}</p>
         <Button size="lg" onClick={() => void boot()}>{t('retry')}</Button>
       </main>
     );
-  else if (phase.t === 'login')
-    body = <LoginPage client={client} notice={phase.notice === 'expired' ? t('noticeExpired') : phase.notice === 'loggedOut' ? t('noticeLoggedOut') : undefined} onDone={() => void finishLogin()} />;
   else {
-    const { roles, userIdShort } = phase.info;
+    const { roles } = phase.info;
     const showAudit = can.viewAudit(roles);
-    body = (
-      <>
-        <nav className="tabs" aria-label={t('appName')}>
-          <button type="button" aria-current={view === 'queue' ? 'page' : undefined} onClick={() => setView('queue')}>
-            {t('navQueue')}
-          </button>
-          <button type="button" aria-current={view === 'chat' ? 'page' : undefined} onClick={() => setView('chat')}>
-            {t('navChat')}
-          </button>
-          {showAudit ? (
-            <button type="button" aria-current={view === 'audit' ? 'page' : undefined} onClick={() => setView('audit')}>
-              {t('navAudit')}
+    const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
+      { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
+      { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
+      ...(showAudit ? [{ id: 'audit' as View, icon: 'stamp' as OpsIcon, label: t('navAudit'), desc: t('heroAuditDesc') }] : [])
+    ];
+    const cur = nav.find((n) => n.id === view) ?? nav[0]!;
+    return (
+      <div className="ops-wrap">
+        <aside className="ops-rail">
+          <div className="ops-brand">
+            <span aria-hidden="true"><OpsGlyph name="bird" /></span>
+            <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
+          </div>
+          <p className="ops-rail-caption">{t('railCaption')}</p>
+          <nav id="ops-nav" aria-label={t('appName')}>
+            {nav.map((n) => (
+              <button key={n.id} type="button" aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
+                <OpsGlyph name={n.icon} />
+                <span>{n.label}</span>
+              </button>
+            ))}
+          </nav>
+          <div className="ops-rail-note">
+            <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
+            <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
+              {t('logout')}
             </button>
-          ) : null}
-          <span className="spacer" />
-          <span className="muted small">{t('signedInAs', { id: userIdShort, roles: roles.join(', ') })}</span>
-          <button type="button" className="linklike" onClick={() => void logout()}>
-            {t('logout')}
-          </button>
-        </nav>
-        {view === 'audit' && showAudit ? <AuditPage client={client} /> : view === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
-      </>
+            <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+              {t('langSwitch')}
+            </button>
+          </div>
+        </aside>
+        <main className="ops-main">
+          <div className="ops-hero">
+            <div className="ops-hero-copy">
+              <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t('heroEyebrow')}</p>
+              <h1>{cur.label}</h1>
+              <p className="ops-description">{cur.desc}</p>
+            </div>
+            <div className="ops-hero-illustration" aria-hidden="true"><CardBookProp /></div>
+          </div>
+          <div key={cur.id} className="ops-swap">
+            {cur.id === 'audit' && showAudit ? <AuditPage client={client} /> : cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
+          </div>
+        </main>
+      </div>
     );
   }
 

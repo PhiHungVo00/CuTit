@@ -8,8 +8,8 @@ export type Lang = 'vi' | 'en';
 export type Messages = {
   brand: string;
   meta: { title: string; description: string; apkTitle: string; apkDescription: string; ogAlt: string };
-  nav: { login: string; home: string; langLabel: string; skip: string };
-  hero: { title: string; sub: string; music: string; musicOn: string; art: string };
+  nav: { login: string; home: string; langLabel: string; skip: string; apk: string };
+  hero: { eyebrow: string; title: string; titleEm: string; sub: string; note: string; music: string; musicOn: string };
   cta: { web: string; apk: string; apkSoon: string };
   suggest: { text: string; link: string; close: string };
   ba: {
@@ -25,14 +25,9 @@ export type Messages = {
     toSister: string;
     toYounger: string;
   };
-  feat: {
-    heading: string;
-    path: { title: string; body: string; alt: string };
-    chat: { title: string; body: string; alt: string };
-    culture: { title: string; body: string; alt: string };
-  };
-  faq: { heading: string; items: { q: string; a: string }[] };
-  end: { title: string };
+  scenes: { label: string; figure: string; items: { name: string; phrase: string }[] };
+  how: { eyebrow: string; title: string; steps: { title: string; body: string }[] };
+  faq: { eyebrow: string; heading: string; items: { q: string; a: string }[] };
   footer: { privacy: string; deleteAccount: string; apkGuide: string; feedback: string; copy: string };
   apk: {
     title: string;
@@ -61,15 +56,17 @@ const vi: Messages = {
     apkDescription: 'Hướng dẫn tải và cài bản APK của Bé Cu Tít trên Android. Dùng iPhone hoặc máy tính? Hãy dùng bản web.',
     ogAlt: 'Bé Cu Tít đội nón lá vẫy chào giữa làng quê Việt Nam'
   },
-  nav: { login: 'Đăng nhập', home: 'Bé Cu Tít, về trang chủ', langLabel: 'Ngôn ngữ', skip: 'Bỏ qua, tới nội dung chính' },
+  nav: { login: 'Đăng nhập', home: 'Bé Cu Tít, về trang chủ', langLabel: 'Ngôn ngữ', skip: 'Bỏ qua, tới nội dung chính', apk: 'Tải APK' },
   hero: {
-    title: 'Học tiếng Việt như người Việt nói, cùng Bé Cu Tít',
-    sub: 'Bài học ngắn mỗi ngày, giọng đọc ba miền, xưng hô đúng chuẩn, và một người bạn AI luôn sẵn lòng trò chuyện.',
+    eyebrow: 'Một chuyến đi bằng tiếng Việt',
+    title: 'Đi một vòng,',
+    titleEm: 'học một câu.',
+    sub: 'Tập nói tiếng Việt trong những tình huống đời thường. Mỗi lần chơi, bạn mang về một câu dùng được ngoài đời.',
+    note: 'Bắt đầu miễn phí · Bài học ngắn mỗi ngày',
     music: '🎵 Nghe làng quê',
-    musicOn: '⏸ Tắt tiếng làng quê',
-    art: 'Làng quê Việt Nam: lũy tre, đồng lúa, trâu và mái đình'
+    musicOn: '⏸ Tắt tiếng làng quê'
   },
-  cta: { web: 'Bắt đầu miễn phí trên web', apk: 'Tải APK cho Android', apkSoon: 'Tải APK cho Android (Sắp có)' },
+  cta: { web: 'Bắt đầu học', apk: 'Tải APK cho Android', apkSoon: 'Tải APK (Sắp có)' },
   suggest: { text: 'Bạn muốn xem trang bằng tiếng Anh?', link: 'View in English', close: 'Ẩn gợi ý' },
   ba: {
     title: 'Một câu, ba miền',
@@ -84,14 +81,27 @@ const vi: Messages = {
     toSister: 'với chị: "Chị ăn cơm chưa?"',
     toYounger: 'với em: "Em ăn cơm chưa?"'
   },
-  feat: {
-    heading: 'Có gì trong Bé Cu Tít?',
-    path: { title: 'Lộ trình từng bước nhỏ', body: 'Mỗi ngày vài phút, ôn đúng lúc sắp quên.', alt: 'Màn Lộ trình bài học trong app' },
-    chat: { title: 'Trò chuyện và gọi với Cu Tít', body: 'Luyện nói như với một người bạn, được sửa nhẹ nhàng.', alt: 'Màn trò chuyện với Cu Tít trong app' },
-    culture: { title: 'Xưng hô và văn hóa', body: 'Biết gọi ông, bà, anh, chị cho đúng, và hiểu vì sao.', alt: 'Màn Xưng hô trong app' }
+  scenes: {
+    label: 'Chọn bưu thiếp',
+    figure: 'Bưu thiếp ba điểm dừng',
+    items: [
+      { name: 'Làng sớm', phrase: '“Cháu chào bà ạ!” · Tình huống mẫu' },
+      { name: 'Chợ quê', phrase: '“Xoài bao nhiêu một ký ạ?” · Tình huống mẫu' },
+      { name: 'Bến sông', phrase: '“Bến đò ở đâu ạ?” · Tình huống mẫu' }
+    ]
+  },
+  how: {
+    eyebrow: 'Nhịp chơi',
+    title: 'Từ gặp gỡ đến sưu tầm',
+    steps: [
+      { title: 'Gặp nhân vật', body: 'Đọc tình huống để biết mình đang nói với ai.' },
+      { title: 'Thử nói một câu', body: 'Chọn lời đáp. Nếu chưa đúng, bạn có gợi ý để thử lại.' },
+      { title: 'Lưu kỷ niệm', body: 'Qua chặng, cất bưu thiếp vào bộ sưu tập của bạn.' }
+    ]
   },
   faq: {
-    heading: 'Hỏi đáp',
+    eyebrow: 'Trước khi bắt đầu',
+    heading: 'Bạn có thắc mắc?',
     items: [
       { q: 'Có tốn tiền không?', a: 'Bạn bắt đầu học miễn phí. Sau này có thể có gói nâng cao, và chúng tôi sẽ nói rõ trước.' },
       { q: 'Có app iPhone không?', a: 'Chưa có. Bạn dùng bản web trên Safari, cũng học được đầy đủ.' },
@@ -100,7 +110,6 @@ const vi: Messages = {
       { q: 'Học được khi không có mạng không?', a: 'Phần lớn bài học đã tải sẵn vẫn mở được. Trò chuyện với Cu Tít cần có mạng.' }
     ]
   },
-  end: { title: 'Sẵn sàng nói tiếng Việt?' },
   footer: { privacy: 'Quyền riêng tư', deleteAccount: 'Xóa tài khoản', apkGuide: 'Hướng dẫn cài APK', feedback: 'Góp ý', copy: 'Bé Cu Tít' },
   apk: {
     title: 'Tải Bé Cu Tít cho Android',
@@ -133,15 +142,17 @@ const en: Messages = {
     apkDescription: 'How to download and install the Bé Cu Tít APK on Android. On iPhone or a computer? Use the web version.',
     ogAlt: 'Cu Tít in a conical hat waving hello in a Vietnamese village'
   },
-  nav: { login: 'Log in', home: 'Bé Cu Tít, back to home', langLabel: 'Language', skip: 'Skip to main content' },
+  nav: { login: 'Log in', home: 'Bé Cu Tít, back to home', langLabel: 'Language', skip: 'Skip to main content', apk: 'Get the APK' },
   hero: {
-    title: "Learn Vietnamese the way it's really spoken, with Cu Tít",
-    sub: 'Short daily lessons, three regional accents, the right way to address people, and an AI friend who is always happy to chat.',
+    eyebrow: 'A trip in Vietnamese',
+    title: 'Take a lap,',
+    titleEm: 'learn a phrase.',
+    sub: 'Practise speaking Vietnamese in everyday situations. Every round, you take home one phrase you can really use.',
+    note: 'Free to start · Short lessons every day',
     music: '🎵 Hear the village',
-    musicOn: '⏸ Stop village sounds',
-    art: 'A Vietnamese village: bamboo, rice fields, a water buffalo and a communal house roof'
+    musicOn: '⏸ Stop village sounds'
   },
-  cta: { web: 'Start free on the web', apk: 'Get the Android APK', apkSoon: 'Get the Android APK (coming soon)' },
+  cta: { web: 'Start learning', apk: 'Get the Android APK', apkSoon: 'Android APK (coming soon)' },
   suggest: { text: 'Prefer this page in English?', link: 'View in English', close: 'Dismiss' },
   ba: {
     title: 'One sentence, three accents',
@@ -156,14 +167,27 @@ const en: Messages = {
     toSister: 'to an older sister: "Chị ăn cơm chưa?"',
     toYounger: 'to a younger person: "Em ăn cơm chưa?"'
   },
-  feat: {
-    heading: "What's inside Bé Cu Tít?",
-    path: { title: 'A path of small steps', body: 'A few minutes a day, with reviews right before you forget.', alt: 'The lesson path screen in the app' },
-    chat: { title: 'Chat and call with Cu Tít', body: 'Practise speaking like with a friend, with gentle corrections.', alt: 'The chat with Cu Tít screen in the app' },
-    culture: { title: 'Pronouns and culture', body: 'Learn how to address grandpa, grandma, brother and sister, and why.', alt: 'The pronouns screen in the app' }
+  scenes: {
+    label: 'Pick a postcard',
+    figure: 'A postcard with three stops',
+    items: [
+      { name: 'Early village', phrase: '“Cháu chào bà ạ!” · Sample situation' },
+      { name: 'Country market', phrase: '“Xoài bao nhiêu một ký ạ?” · Sample situation' },
+      { name: 'River ferry', phrase: '“Bến đò ở đâu ạ?” · Sample situation' }
+    ]
+  },
+  how: {
+    eyebrow: 'How it plays',
+    title: 'From meeting to collecting',
+    steps: [
+      { title: 'Meet a character', body: 'Read the situation to know who you are talking to.' },
+      { title: 'Try saying a phrase', body: 'Pick a reply. If it is not right yet, you get a hint to try again.' },
+      { title: 'Keep a memory', body: 'Finish a stop and file the postcard in your collection.' }
+    ]
   },
   faq: {
-    heading: 'FAQ',
+    eyebrow: 'Before you start',
+    heading: 'Any questions?',
     items: [
       { q: 'Does it cost money?', a: 'You can start for free. An advanced plan may come later, and we will say so clearly beforehand.' },
       { q: 'Is there an iPhone app?', a: 'Not yet. Use the web version in Safari; you can learn everything there.' },
@@ -172,7 +196,6 @@ const en: Messages = {
       { q: 'Can I learn offline?', a: 'Most downloaded lessons still open without internet. Chatting with Cu Tít needs a connection.' }
     ]
   },
-  end: { title: 'Ready to speak Vietnamese?' },
   footer: { privacy: 'Privacy', deleteAccount: 'Delete account', apkGuide: 'APK install guide', feedback: 'Feedback', copy: 'Bé Cu Tít' },
   apk: {
     title: 'Get Bé Cu Tít for Android',

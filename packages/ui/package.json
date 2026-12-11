@@ -2,7 +2,9 @@
   "name": "@vietlearning/ui",
   "version": "1.0.0",
   "type": "module",
-  "sideEffects": ["**/*.css"],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -23,7 +25,30 @@
     "./testing": {
       "types": "./testing/noEmojiIcons.d.mts",
       "default": "./testing/noEmojiIcons.mjs"
-    }
+    },
+    "./cu": {
+      "types": "./dist/cu/index.d.ts",
+      "default": "./dist/cu/index.js"
+    },
+    "./cu-base.css": "./src/cu/cu-base.css",
+    "./cu-learn.css": "./src/cu/cu-learn.css",
+    "./cu-lookup.css": "./src/cu/cu-lookup.css",
+    "./cu-know.css": "./src/cu/cu-know.css",
+    "./cu-practice.css": "./src/cu/cu-practice.css",
+    "./cu-chat.css": "./src/cu/cu-chat.css",
+    "./cu-start.css": "./src/cu/cu-start.css",
+    "./cu-profile.css": "./src/cu/cu-profile.css",
+    "./cu-settings.css": "./src/cu/cu-settings.css",
+    "./cu-icon": {
+      "types": "./dist/cu/CuIcon.d.ts",
+      "default": "./dist/cu/CuIcon.js"
+    },
+    "./cu-practice": {
+      "types": "./dist/cu/PracticeFrame.d.ts",
+      "default": "./dist/cu/PracticeFrame.js"
+    },
+    "./cu-social.css": "./src/cu/cu-social.css",
+    "./cu-call.css": "./src/cu/cu-call.css"
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",

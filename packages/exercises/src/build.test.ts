@@ -9,7 +9,7 @@ beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi', dial
 const allRefs = COURSE.units.flatMap((u) => [...u.lessons.flatMap((l) => l.exercises), ...u.testOut]);
 
 describe('buildItem', () => {
-  it('dựng được MỌI bài của khóa; lựa chọn chứa đáp án đúng một lần, không trùng, 3–4 lựa chọn', () => {
+  it('dựng được MỌI bài của khóa; lựa chọn chứa đáp án đúng một lần, không trùng và vừa với kho nhiễu', () => {
     for (const ref of allRefs) {
       for (const seed of [1, 7, 42]) {
         const item = buildItem(ref, seed);
@@ -17,7 +17,9 @@ describe('buildItem', () => {
         const norm = item.options.map((o) => o.normalize('NFC').toLowerCase());
         expect(new Set(norm).size, JSON.stringify(ref)).toBe(item.options.length);
         expect(item.options.filter((o) => o === item.answer)).toHaveLength(1);
-        expect(item.options.length).toBeGreaterThanOrEqual(3);
+        // Các mục đầu Nhập môn có thể chưa có đủ chữ hoặc tiếng đã học để làm nhiễu.
+        const introChoice = item.variant === 'listenPick' || item.variant === 'pickImage';
+        expect(item.options.length).toBeGreaterThanOrEqual(introChoice ? 1 : 3);
         expect(item.options.length).toBeLessThanOrEqual(4);
       }
     }
@@ -29,9 +31,9 @@ describe('buildItem', () => {
 
   it('đề theo ngôn ngữ giao diện, nội dung học giữ tiếng Việt', () => {
     const ref = { type: 'meaning', word: 'w1', dir: 'vi-en' } as const;
-    expect(buildItem(ref, 1).prompt).toBe('“xin chào” nghĩa là gì?');
+    expect(buildItem(ref, 1)).toMatchObject({ prompt: '“xin chào” nghĩa là gì?' });
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
-    expect(buildItem(ref, 1).prompt).toBe('What does “xin chào” mean?');
+    expect(buildItem(ref, 1)).toMatchObject({ prompt: 'What does “xin chào” mean?' });
   });
 
   it('điền từ: chỗ trống đúng vị trí, đáp án là từ bị ẩn', () => {
@@ -87,7 +89,7 @@ describe('buildItem', () => {
     const en = buildItem({ type: 'situation', situation: 'hs4' }, 3);
     expect(en.kind === 'choice' && en.hint).toMatch(/55-year-old man/);
     expect(en.kind === 'choice' && en.display).toContain('55 tuổi');
-    expect(en.prompt).toMatch(/[A-Za-z]/);
+    expect(en.kind === 'choice' && en.prompt).toMatch(/[A-Za-z]/);
   });
 
   it('truyện: câu và câu hỏi đổi theo miền (A7), lựa chọn chứa đáp án, xác định theo seed', () => {
