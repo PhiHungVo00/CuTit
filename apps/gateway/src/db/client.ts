@@ -21,6 +21,12 @@ const here = dirname(fileURLToPath(import.meta.url)); // dist/db
 const MIGRATIONS = join(here, '..', '..', 'drizzle');
 
 
+/**
+ * Tùy chọn postgres-js. `idle_timeout` (giây): đóng kết nối rảnh sau 60 giây để Neon (scale-to-zero) được ngủ
+ * khi không có truy vấn; lần truy vấn sau tự mở lại kết nối.
+ */
+export const PG_CLIENT_OPTIONS = { max: 10, idle_timeout: 60, onnotice: () => {} } as const;
+
 export interface DbProvider {
   get(): Promise<Db>;
   close(): Promise<void>;
@@ -36,7 +42,7 @@ export function createDbProvider(config: Pick<GatewayConfig, 'DATABASE_URL' | 'P
         import('drizzle-orm/postgres-js'),
         import('drizzle-orm/postgres-js/migrator')
       ]);
-      const client = postgres(config.DATABASE_URL, { max: 10, onnotice: () => {} });
+      const client = postgres(config.DATABASE_URL, PG_CLIENT_OPTIONS);
       const db = drizzle(client, { schema });
       await migrate(db, { migrationsFolder: MIGRATIONS });
       return { db: db as unknown as Db, close: () => client.end() };
