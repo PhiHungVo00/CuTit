@@ -7,7 +7,7 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
-import { useWideContext } from './shell/useWideContext';
+import { useMinWidth } from './shell/useWideContext';
 import { isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -21,19 +21,6 @@ const loadNotice = () => import('./notice/NoticeBanner');
 const loadFeedback = () => import('./shell/FeedbackDot');
 // Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
 const loadContext = () => import('./shell/DesktopContext');
-
-function useWide(minPx: number): boolean {
-  const q = `(min-width: ${minPx}px)`;
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
-  useEffect(() => {
-    const m = window.matchMedia(q);
-    const on = () => setWide(m.matches);
-    on();
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, [q]);
-  return wide;
-}
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -99,10 +86,10 @@ export function App() {
     document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
-  const wide = useWide(591);
+  const wide = useMinWidth(591);
   const hideTabs = isFocusRoute(pathname, wide);
-  const stretch = wide && !hideTabs && (isFocusRoute(pathname) || /^\/hoi-thoai\/?$/.test(pathname));
-  const wideContext = useWideContext();
+  const stretch = wide && (isFocusRoute(pathname) || /^\/hoi-thoai\/?$/.test(pathname));
+  const wideContext = useMinWidth(811);
   const showContext = wideContext && !hideTabs && !stretch;
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
