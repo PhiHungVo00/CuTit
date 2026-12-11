@@ -18,7 +18,6 @@
 .cu .inset-head .mini-detail svg{width:62px;height:53px}
 .cu .people-tabs{display:grid;grid-template-columns:repeat(3,1fr)}
 .cu .people-tabs svg{width:20px;height:20px}
-.cu .quiet,.cu .cta{min-height:44px}
 .cu .replies .quiet{display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.25}
 .cu .quiet[aria-pressed=true],.cu .quiet[aria-checked=true]{background:var(--moss);border-color:var(--green)}
 .cu .quiet:disabled,.cu .tone-options .choice:disabled{opacity:.5}

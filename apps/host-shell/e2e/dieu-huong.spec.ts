@@ -87,8 +87,8 @@ test.describe('Trang công khai Xóa tài khoản', () => {
     });
     await page.goto('/xoa-tai-khoan');
     await expect(page.getByRole('heading', { level: 1, name: 'Xóa tài khoản và dữ liệu' })).toBeVisible();
-    await expect(page.locator('article')).toContainText('30 ngày');
-    await expect(page.locator('article').getByRole('link', { name: 'Chính sách quyền riêng tư' })).toHaveAttribute('href', '/quyen-rieng-tu');
+    await expect(page.locator('main')).toContainText('30 ngày');
+    await expect(page.locator('main').getByRole('link', { name: 'Chính sách quyền riêng tư' })).toHaveAttribute('href', '/quyen-rieng-tu');
     // hàng đợi đồng bộ khởi động sau sự kiện load (setTimeout 0): chờ đủ lâu để một lần tạo khách (nếu có) kịp xảy ra
     await page.waitForTimeout(2500);
     expect(guestCalls, 'không được gọi /v1/auth/* khi chỉ mở trang này').toEqual([]);
@@ -99,7 +99,7 @@ test.describe('Trang công khai Xóa tài khoản', () => {
     const page = await ctx.newPage();
     await page.goto('/xoa-tai-khoan');
     await expect(page.getByRole('heading', { level: 1, name: 'Delete your account and data' })).toBeVisible();
-    await expect(page.locator('article')).toContainText('30 days');
+    await expect(page.locator('main')).toContainText('30 days');
     await ctx.close();
   });
 });
