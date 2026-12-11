@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { Button, Card, EmptyState, Icon } from '@vietlearning/ui';
-import { CuCast } from './Cast';
+import { Button, Card, Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import '@vietlearning/ui/cu-practice.css';
+import { Link } from 'react-router-dom';
 import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { dueCards, learnerStore, speechRate, useLearner, useUiLanguage, type SrsCard } from '@vietlearning/state';
@@ -11,6 +14,7 @@ import { weakestTone } from '../path/pathModel';
 import { mistakeRefs, toneDrill } from '../review/reviewModel';
 import { SessionRunner } from '../session/SessionRunner';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
+import { CuCast } from './Cast';
 import { cardStack, fullWidth, LinkButton, Page } from './Page';
 
 const GRADES = [1, 3, 5] as const;
@@ -161,85 +165,101 @@ export function ReviewScreen() {
   const nothingToReview = due.length === 0 && recent.length === 0 && !weak;
   const weakAvg = weak ? Math.round(toneStats[weak].sum / toneStats[weak].n) : 0;
 
+  const hasSrs = Object.keys(srs).length > 0;
+  const act = (label: string, onClick: () => void, quiet = false) => (
+    <button type="button" className={quiet ? 'quiet' : 'cta'} onClick={onClick}>
+      {label} {!quiet && <span aria-hidden="true">→</span>}
+    </button>
+  );
+
   return (
-    <Page>
-      <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-        <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('reviewTitle')}</h1>
-        <p className="m-0 text-[15px] text-ink-soft">{t('reviewIntro')}</p>
-      </header>
+    <CuFrame zone="practice" eyebrow={t('reviewEyebrow')} title={t('reviewTitle')} folio={{ prop: 'card-book', label: t('reviewFolio') }}>
       {mode.kind === 'practiceDone' && (
-        <Card role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'var(--ct-accent-soft)' }}>
-          <CuCast pose="happy" size={64} />
-          <p className="m-0 font-bold text-heading">{t('practiceDone', { xp: mode.xp })}</p>
-        </Card>
+        <div role="status" className="banner">
+          <CuCast pose="happy" size={48} />
+          <p>{t('practiceDone', { xp: mode.xp })}</p>
+        </div>
       )}
+      <section className="card route-mock" aria-labelledby="ct-review-hero">
+        <header className="mock-hero">
+          <div>
+            <p className="eyebrow">{t('reviewEyebrow')}</p>
+            <h2 id="ct-review-hero">{t('reviewHeroTitle')}</h2>
+            <p>{t('reviewIntro')}</p>
+          </div>
+          <div className="mock-art" aria-hidden="true">
+            <img className="cast" src={CU_CAST.elder} alt="" width={105} height={105} />
+            <CuProp id="card-book" />
+          </div>
+        </header>
 
-      {nothingToReview && (
-        <EmptyState
-          mood={Object.keys(srs).length > 0 ? 'khen' : 'ngu'}
-          title={t(Object.keys(srs).length > 0 ? 'reviewAllDoneTitle' : 'reviewEmptyTitle')}
-          body={t(Object.keys(srs).length > 0 ? 'reviewAllDoneBody' : 'reviewEmptyBody')}
-          action={
-            <>
-              <LinkButton to="/">{t('backToPath')}</LinkButton>
-              <LinkButton to="/phat-am" variant="secondary">
+        {nothingToReview ? (
+          <>
+            <div role="status" className="mock-empty">
+              <img className="cast" src={hasSrs ? CU_CAST.coach : CU_CAST.think} alt="" width={96} height={96} />
+              <h2>{t(hasSrs ? 'reviewAllDoneTitle' : 'reviewEmptyTitle')}</h2>
+              <p>{t(hasSrs ? 'reviewAllDoneBody' : 'reviewEmptyBody')}</p>
+            </div>
+            <div className="mock-actions">
+              <Link to="/" className="cta">
+                {t('backToPath')}
+              </Link>
+              <Link to="/phat-am" className="quiet">
                 {t('toneLab')}
-              </LinkButton>
-            </>
-          }
-        />
-      )}
-
-      {!nothingToReview && (
-      <>
-      <Card role="region" aria-labelledby="ct-due" elevated style={cardStack}>
-        <h2 id="ct-due" className="m-0 text-lg font-extrabold text-ink">
-          {t('dueTitle')} ({due.length})
-        </h2>
-        {due.length ? (
-          <Button style={fullWidth} onClick={() => setMode({ kind: 'cards', cards: due })}>
-            {t('dueStart', { n: due.length })}
-          </Button>
-        ) : (
-          <p className="m-0 text-sm text-ink-soft">{t('dueEmpty')}</p>
-        )}
-      </Card>
-
-      <Card role="region" aria-labelledby="ct-mistakes" elevated style={cardStack}>
-        <h2 id="ct-mistakes" className="m-0 text-lg font-extrabold text-ink">
-          {t('mistakesTitle')} ({recent.length})
-        </h2>
-        {recent.length ? (
-          <Button variant="secondary" style={fullWidth} onClick={() => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` })}>
-            {t('mistakesStart', { n: recent.length })}
-          </Button>
-        ) : (
-          <p className="m-0 text-sm text-ink-soft">{t('mistakesEmpty')}</p>
-        )}
-      </Card>
-
-      <Card role="region" aria-labelledby="ct-tone" elevated style={cardStack}>
-        <h2 id="ct-tone" className="m-0 text-lg font-extrabold text-ink">
-          {t('toneTitle')}
-        </h2>
-        {weak ? (
-          <>
-            <p className="m-0 text-sm text-ink-soft">{t('toneWeak', { tone: weakName, avg: weakAvg })}</p>
-            <Button variant="secondary" style={fullWidth} onClick={() => setMode({ kind: 'practice', refs: toneDrill(weak), seedKey: `tone-${weak}` })}>
-              {t('toneStart', { tone: weakName })}
-            </Button>
+              </Link>
+            </div>
           </>
         ) : (
           <>
-            <p className="m-0 text-sm text-ink-soft">{t('toneEmpty')}</p>
-            <LinkButton to="/phat-am" variant="secondary">
-              {t('toneLab')}
-            </LinkButton>
+            <section role="region" aria-labelledby="ct-due" className="mock-section">
+              <h2 id="ct-due">
+                {t('dueTitle')} ({due.length})
+              </h2>
+              {due.length ? (
+                <>
+                  <div className="sample-deck">
+                    <span>{t('cardOf', { i: 1, n: due.length })}</span>
+                    <b lang="vi">{due[0].front}</b>
+                  </div>
+                  <div className="mock-actions">{act(t('dueStart', { n: due.length }), () => setMode({ kind: 'cards', cards: due }))}</div>
+                </>
+              ) : (
+                <p>{t('dueEmpty')}</p>
+              )}
+            </section>
+
+            <section role="region" aria-labelledby="ct-mistakes" className="mock-section">
+              <h2 id="ct-mistakes">
+                {t('mistakesTitle')} ({recent.length})
+              </h2>
+              {recent.length ? (
+                <div className="mock-actions">{act(t('mistakesStart', { n: recent.length }), () => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` }), true)}</div>
+              ) : (
+                <p>{t('mistakesEmpty')}</p>
+              )}
+            </section>
+
+            <section role="region" aria-labelledby="ct-tone" className="mock-section">
+              <h2 id="ct-tone">{t('toneTitle')}</h2>
+              {weak ? (
+                <>
+                  <p>{t('toneWeak', { tone: weakName, avg: weakAvg })}</p>
+                  <div className="mock-actions">{act(t('toneStart', { tone: weakName }), () => setMode({ kind: 'practice', refs: toneDrill(weak), seedKey: `tone-${weak}` }), true)}</div>
+                </>
+              ) : (
+                <>
+                  <p>{t('toneEmpty')}</p>
+                  <div className="mock-actions">
+                    <Link to="/phat-am" className="quiet">
+                      {t('toneLab')}
+                    </Link>
+                  </div>
+                </>
+              )}
+            </section>
           </>
         )}
-      </Card>
-      </>
-      )}
-    </Page>
+      </section>
+    </CuFrame>
   );
 }

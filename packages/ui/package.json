@@ -34,6 +34,7 @@
     "./cu-learn.css": "./src/cu/cu-learn.css",
     "./cu-lookup.css": "./src/cu/cu-lookup.css",
     "./cu-know.css": "./src/cu/cu-know.css",
+    "./cu-practice.css": "./src/cu/cu-practice.css",
     "./cu-chat.css": "./src/cu/cu-chat.css",
     "./cu-profile.css": "./src/cu/cu-profile.css",
     "./cu-icon": {
