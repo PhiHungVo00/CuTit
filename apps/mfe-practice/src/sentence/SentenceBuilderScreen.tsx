@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SENTENCE_ITEMS, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
-import { Link } from 'react-router-dom';
 import { SlowListen, say } from '../listen';
-import { answerFeedback, FeedbackMascot, useSentenceBuilder } from '@vietlearning/exercises';
+import { answerFeedback, useSentenceBuilder } from '@vietlearning/exercises';
 import { Icon } from '@vietlearning/ui';
 import { CU_CAST, CuScreen } from '@vietlearning/ui/cu';
+import { Link } from 'react-router-dom';
 import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
 
 /** Chủ đề câu (dữ liệu tiếng Việt) => nhãn tiếng Anh */
@@ -57,52 +58,42 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
   };
 
   const sentence = b.placed.map((i) => item.tokens[i].text).join(' ');
+  const total = item.tokens.length;
+  const wrongText = b.result && !b.result.valid;
 
   return (
-    <section role="region" aria-labelledby="ct-sb-prompt" className="q-card card">
+    <section className="card q-card sb-screen" role="region" aria-labelledby="ct-sb-prompt">
       <p className="eyebrow">{t('levelTag', { topic: en ? (TOPIC_EN[item.topic] ?? item.topic) : item.topic, level: item.level })}</p>
       <h2 id="ct-sb-prompt" className="question">
         {item.translation}
       </h2>
       {!item.reviewed && <p className="caption">{t('unreviewed')}</p>}
-
       <div className="encounter">
         <div className="person">
-          <img className="cast" src={CU_CAST.wave} alt="" width={64} height={70} decoding="async" />
+          <img className="cast elder" src={CU_CAST.elder} alt="" width="60" height="70" decoding="async" />
         </div>
         <div>
-          <p className="eyebrow">{t('cuSays')}</p>
-          <p>{t('tapWords')}</p>
+          <p className="eyebrow">{t('elderName')}</p>
+          <p>{t('elderLine')}</p>
         </div>
       </div>
 
       {/* Hàng câu đang ghép: chạm một từ để gỡ ra */}
       <h3 className="tray-label">
-        {t('yourSentence')} <span>{t('phraseCount', { n: b.placed.length, m: item.tokens.length })}</span>
+        {t('yourSentence')}
+        <span>{t('wordCount', { n: b.placed.length, total })}</span>
       </h3>
       <div aria-label={t('yourSentence')} role="group" className="phrase">
-        {b.placed.map((tokIdx, pos) => {
-          const wrong = b.result && !b.result.valid && b.result.misplaced.includes(pos);
-          return (
-            <button
-              key={tokIdx}
-              type="button"
-              onClick={() => b.remove(pos)}
-              aria-label={t('remove', { word: item.tokens[tokIdx].text })}
-              className="quiet word"
-              data-result={wrong ? 'wrong' : undefined}
-            >
-              {item.tokens[tokIdx].text}
-            </button>
-          );
-        })}
-        {Array.from({ length: Math.max(0, item.tokens.length - b.placed.length) }, (_, i) => (
-          <span key={`slot-${i}`} className="slot" aria-hidden="true" />
+        {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
+        {b.placed.map((tokIdx, pos) => (
+          <button key={tokIdx} type="button" onClick={() => b.remove(pos)} aria-label={t('remove', { word: item.tokens[tokIdx].text })} className="quiet word" data-result={wrongText && b.result?.misplaced.includes(pos) ? 'wrong' : undefined}>
+            {item.tokens[tokIdx].text}
+          </button>
         ))}
       </div>
 
       {/* Kho từ còn lại */}
-      <p className="tray-label">{t('wordPieces')}</p>
+      <p className="tray-label">{t('wordBank')}</p>
       <div role="group" aria-label={t('wordBank')} className="replies phrase-bank">
         {b.pool.map((tokIdx) => (
           <button key={tokIdx} type="button" disabled={b.placed.includes(tokIdx)} onClick={() => b.place(tokIdx)} className="quiet word">
@@ -111,58 +102,52 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         ))}
       </div>
 
-      <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
-        {b.result?.valid && (
-          <div role="status" className="feedback">
-            <div className="reaction praise">
-              <FeedbackMascot correct />
+      <div className="sb-dock">
+        <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
+          {b.result?.valid && (
+            <div role="status" className="sb-result ok">
+              <img className="cast" src={CU_CAST.happy} alt="" width="64" height="64" decoding="async" />
               <div>
                 <strong>{t('correct', { sentence })}</strong>
+                <span className="replies">
+                  <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
+                    <Icon name="loa" size={20} />
+                  </button>
+                  <SlowListen text={sentence} base={0.9} className="quiet" />
+                </span>
               </div>
-              <span className="ex-actions">
-                <button type="button" aria-label={t('listenSentence')} onClick={() => void say(sentence, 0.9)} className="quiet">
-                  <Icon name="loa" size={20} />
-                </button>
-                <SlowListen text={sentence} base={0.9} className="quiet" />
-              </span>
             </div>
-          </div>
-        )}
-        {b.result && !b.result.valid && (
-          <div role="alert" className="feedback wrong">
-            <div className="reaction coach">
-              <FeedbackMascot correct={false} />
+          )}
+          {wrongText && b.result && (
+            <div role="alert" className="sb-result bad">
+              <img className="cast" src={CU_CAST.coach} alt="" width="64" height="64" decoding="async" />
               <div>
-                {b.result.errors.map((e) => (
-                  <span key={e}>{e}</span>
-                ))}
-                {b.result.hint && <span>{b.result.hint}</span>}
+                <strong>{t('notYet')}</strong>
+                <p>
+                  {b.result.errors.join(' ')} {b.result.hint}
+                </p>
+                <button type="button" className="text-btn" onClick={onNext}>
+                  {t('skip')}
+                </button>
               </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      <div className="thumb-bar two">
-        <button type="button" className="quiet" onClick={b.undo} disabled={!b.canUndo || b.result?.valid}>
-          {t('undo')}
-        </button>
-        {b.result?.valid ? (
-          <button type="button" className="cta urgent" onClick={onNext}>
-            {t('nextSentence')}
-          </button>
-        ) : (
-          <>
-            {b.result && (
-              <button type="button" className="quiet" onClick={onNext}>
-                {t('skip')}
-              </button>
-            )}
+        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+          {b.result?.valid ? (
+            <button type="button" className="cta urgent" onClick={onNext}>
+              {t('nextSentence')}
+            </button>
+          ) : (
             <button type="button" className="cta urgent" onClick={onCheck} disabled={!b.complete}>
               {t('check')}
             </button>
-          </>
-        )}
+          )}
+          <button type="button" className="quiet" onClick={b.undo} disabled={!b.canUndo || b.result?.valid} style={{ flex: '0 0 auto' }}>
+            {t('undo')}
+          </button>
+        </div>
       </div>
     </section>
   );

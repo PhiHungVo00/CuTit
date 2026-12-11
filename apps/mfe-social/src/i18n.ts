@@ -7,6 +7,11 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t: tMsg } = defineMessages(
   {
     back: 'Quay lại',
+    'frame.eyebrow': 'Bảng tin của xóm',
+    'hero.list': 'Hòm thư xóm',
+    'hero.listTitle': 'Tin nhắn của bạn',
+    'hero.find': 'Bảng tìm bạn',
+    'hero.invite': 'Thư mời',
     retry: 'Thử lại',
     loading: 'Đang tải…',
     offline: 'Bạn đang ngoại tuyến. Phần này cần mạng, hãy thử lại khi có mạng.',
@@ -179,6 +184,11 @@ export const { useT, t: tMsg } = defineMessages(
   },
   {
     back: 'Back',
+    'frame.eyebrow': 'Notice board',
+    'hero.list': 'Neighbourhood mailbox',
+    'hero.listTitle': 'Your messages',
+    'hero.find': 'Find a buddy board',
+    'hero.invite': 'Invitation letter',
     retry: 'Try again',
     loading: 'Loading…',
     offline: 'You are offline. This needs the internet, please try again when you are online.',

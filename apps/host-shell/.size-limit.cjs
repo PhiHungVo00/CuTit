@@ -65,7 +65,7 @@ module.exports = [
   // 2026-12-10 (chủ dự án chốt trần chung 14.6 kB): bản gộp thử #128 + #133 + #135 + #139 + #140 đo 13.68 kB.
   // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
   // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css'], limit: '14.6 kB', gzip: true },
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/FriendCallRoute-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css'], limit: '14.6 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true },
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
@@ -75,6 +75,9 @@ module.exports = [
   { name: 'CSS lười nhóm Luyện tập / Ôn tập / Tiến độ (cu-practice)', path: 'dist/assets/cu-practice-*.css', limit: '1.8 kB', gzip: true },
   // 2026-12-10: nhóm Cài đặt / Góp ý / Riêng tư / Xóa tài khoản có một tệp CSS riêng dùng chung (cu-settings), chỉ tải khi mở một trong các màn đó (đo 1.36 kB sau khi thêm thẻ giấy minh họa Cu Tít cho Góp ý/Riêng tư/Xóa); không cộng vào ngân sách lộ trình/bài học.
   { name: 'CSS lười nhóm Cài đặt / Góp ý / Riêng tư (cu-settings)', path: 'dist/assets/cu-settings-*.css', limit: '1.5 kB', gzip: true },
+  { name: 'CSS lười Bạn bè + Tin nhắn + Gọi + Cài đặt (cu-social)', path: 'dist/assets/cu-social-*.css', limit: '3.2 kB', gzip: true }, // đo 2.99 kB
+  { name: 'CSS lười màn Gọi (cu-call)', path: 'dist/assets/FriendCallRoute-*.css', limit: '1.2 kB', gzip: true },
+  { name: 'CSS lười nhóm Bắt đầu / Đăng nhập / Phòng thanh (cu-start)', path: 'dist/assets/cu-start-*.css', limit: '2 kB', gzip: true },
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },

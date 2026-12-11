@@ -5,6 +5,8 @@ export const { useT, t } = defineMessages(
   {
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
+    authEyebrow: 'CỔNG VÀO XÓM',
+    authHeroTitle: 'Đăng nhập / Đăng ký',
     authBack: '← Quay lại',
     authIntro: 'Giữ tiến độ học của bạn và học tiếp trên máy khác.',
     authGuestHint: 'Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ.',
@@ -146,6 +148,8 @@ export const { useT, t } = defineMessages(
   },
   {
     authTitle: 'Sign in',
+    authEyebrow: 'VILLAGE GATE',
+    authHeroTitle: 'Sign in / Sign up',
     authBack: '← Back',
     authIntro: 'Keep your learning progress and continue on another device.',
     authGuestHint: 'You are trying the app as a guest. Create an account so you do not lose your progress.',

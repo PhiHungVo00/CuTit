@@ -28,7 +28,8 @@ test.describe('Khung app', () => {
     // Dự án 1: màn Khám phá được thay bằng tab Luyện tập (5 cách luyện); tra cứu nằm cuối tab Học
     await expect(page.getByRole('link', { name: /Ma trận xưng hô/ })).toBeVisible();
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
-    await expect(page.locator('.practice-hero a, .grid a')).toHaveCount(5);
+    await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
+    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
     await assertMobileLayout(page);
   });
 
