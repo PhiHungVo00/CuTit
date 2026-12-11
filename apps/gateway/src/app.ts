@@ -70,7 +70,7 @@ import { TurnBudget } from './services/calls/budget.js';
 import { createTurnProvider } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
 
-/** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn) */
+/** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn). Chỉ chạm DB khi còn cuộc gọi mở (`sweepIfNeeded`), để Neon được ngủ. */
 const CALL_SWEEP_EVERY_MS = 5_000;
 
 /** Dọn audit_events quá hạn: mỗi ngày một lần, lần đầu sau 1 phút (không mở DB lúc khởi động/test) */
@@ -350,10 +350,11 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
   const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
-  // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()` với đồng hồ giả)
+  // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()`/`sweepIfNeeded()` với đồng hồ giả).
+  // Không có cuộc gọi mở thì bộ hẹn giờ không đụng DB, Neon được ngủ.
   const callTimer =
     config.CHAT_ENABLED && config.NODE_ENV !== 'test'
-      ? setInterval(() => void calls.sweep().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
+      ? setInterval(() => void calls.sweepIfNeeded().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
       : undefined;
   deps.identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
