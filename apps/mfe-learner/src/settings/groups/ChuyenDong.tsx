@@ -1,7 +1,6 @@
-import { ListRow, Toggle } from '@vietlearning/ui';
 import { setDeviceSettings, useDeviceSettings } from '@vietlearning/state';
 import { useT } from '../i18n';
-import { Rows } from '../parts';
+import { Rows, SwitchRow } from '../parts';
 
 export function ChuyenDong() {
   const t = useT();
@@ -9,9 +8,9 @@ export function ChuyenDong() {
   return (
     <>
       <Rows>
-        <ListRow icon="chuyen-dong" label={t('reducedMotion')} hint={t('reducedMotionHint')} trailing={<Toggle label={t('reducedMotion')} checked={on} onChange={(reducedMotion) => setDeviceSettings({ reducedMotion })} />} />
+        <SwitchRow icon="repeat" label={t('reducedMotion')} hint={t('reducedMotionHint')} checked={on} onChange={(reducedMotion) => setDeviceSettings({ reducedMotion })} />
       </Rows>
-      <p className="m-0 text-sm text-ink-muted">{t('deviceOnly')}</p>
+      <p className="note">{t('deviceOnly')}</p>
     </>
   );
 }

@@ -4,7 +4,7 @@ import { useT } from './i18n';
 
 type T = ReturnType<typeof useT>;
 
-export const inputCls = 'min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-base text-ink';
+export const inputCls = 'field min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-base text-ink';
 
 /** Ô nhập có nhãn thật (htmlFor), gợi ý và lỗi gắn bằng aria-describedby */
 export function TextField({
@@ -108,7 +108,7 @@ export function PasswordField({
             aria-pressed={shown}
             aria-label={shown ? t('hidePassword') : t('showPassword')}
             onClick={() => setShown((s) => !s)}
-            className="min-h-12 min-w-14 rounded-xl border border-line-strong bg-surface-2 px-3 text-sm font-bold text-ink"
+            className="quiet min-h-12 min-w-14 rounded-xl border border-line-strong bg-surface-2 px-3 text-sm font-bold text-ink"
           >
             {shown ? t('hideWord') : t('showWord')}
           </button>
@@ -144,7 +144,7 @@ function Strength({ password, t }: { password: string; t: T }) {
 
 export function Alert({ kind = 'error', children }: { kind?: 'error' | 'ok' | 'info'; children: ReactNode }) {
   return (
-    <p role={kind === 'error' ? 'alert' : 'status'} className={`m-0 rounded-xl p-3 text-[15px] ${kind === 'error' ? 'bg-danger-soft text-danger-ink' : 'bg-surface-2 text-ink'}`}>
+    <p role={kind === 'error' ? 'alert' : 'status'} className={`msg ${kind === 'error' ? 'error' : ''} m-0 rounded-xl p-3 text-[15px] ${kind === 'error' ? 'bg-danger-soft text-danger-ink' : 'bg-surface-2 text-ink'}`}>
       {children}
     </p>
   );

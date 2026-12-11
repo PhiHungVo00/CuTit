@@ -25,7 +25,7 @@ env:
   NODE_VERSION: 24
 
 jobs:
-  verify:
+  core:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -60,20 +60,62 @@ jobs:
       - name: E2E trên cấu hình điện thoại (Pixel 7, Android 320px)
         run: pnpm --filter @vietlearning/host-shell exec playwright test --project=pixel-7 --project=android-nho-320
 
-      # Trang giới thiệu (dự án 7): đã dựng ở bước Build; kiểm ngân sách (HTML+CSS+JS ≤ 30 kB gzip, font ≤ 80 kB) rồi e2e riêng (2 bản build + axe)
+      # Trang giới thiệu đã dựng ở bước Build. E2E landing và quản trị chạy riêng ở job bên dưới.
       - name: Trang giới thiệu — ngân sách kích thước
         run: pnpm --filter @vietlearning/landing size
-
-      - name: Trang giới thiệu — e2e (vi/en, /tai-apk, âm thanh, axe, 360 px)
-        run: pnpm --filter @vietlearning/landing e2e
 
       - name: Lưu trace Playwright khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-traces
+          name: playwright-traces-host
           path: apps/host-shell/test-results
           if-no-files-found: ignore
+
+  web-e2e:
+    name: E2E ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: landing
+            dependency: host-shell
+          - app: admin
+            dependency: gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build các phụ thuộc của suite
+        run: pnpm exec turbo run build --filter=@vietlearning/${{ matrix.dependency }}... --filter=@vietlearning/${{ matrix.app }}...
+      - run: pnpm --filter @vietlearning/${{ matrix.app }} e2e
+      - name: Lưu bằng chứng Playwright khi lỗi
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ matrix.app }}
+          path: apps/${{ matrix.app }}/test-results
+          if-no-files-found: ignore
+
+  # Giữ tên check verify cho quy tắc bảo vệ nhánh hiện có.
+  verify:
+    needs: [core, web-e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tổng hợp các bước bắt buộc
+        env:
+          CORE_RESULT: ${{ needs.core.result }}
+          WEB_RESULT: ${{ needs.web-e2e.result }}
+        run: test "$CORE_RESULT" = success && test "$WEB_RESULT" = success
 
   performance:
     runs-on: ubuntu-latest

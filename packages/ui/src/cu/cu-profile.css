@@ -1,0 +1,20 @@
+/* Hồ sơ (hộ chiếu): trích từ prototype CuTit-Sang-Toi-Dong-Bo.html (chỉ phần sáng, dark dùng biến token). Nạp lười cùng chunk ProfileRoute. */
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport);--view-shift:7px}
+.cu .profile-meta{display:flex;align-items:center;gap:14px}
+.cu .avatar{display:grid;place-items:center;background:var(--moss);border-radius:50%;width:48px;height:48px;font-weight:800;flex:0 0 48px}
+.cu .profile-passport{padding-top:0;overflow:hidden}
+.cu .passport-head{display:flex;align-items:center;justify-content:space-between;gap:7px;background:var(--zone-passport);margin:0 -19px 6px;padding:18px 19px 9px;border-bottom:1px dashed var(--ticket-perf)}
+.cu .seal{border:2px dashed #a28350;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;transform:rotate(-11deg);flex:none;outline:1px dashed var(--ticket-perf);outline-offset:3px}
+.cu .seal svg{width:22px;height:22px}
+.cu .passport-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;padding:0;list-style:none}
+.cu .passport-metrics>li{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:12px;padding:7px 8px;background:var(--paper)}
+.cu .passport-metrics svg{width:23px;height:23px}
+.cu .passport-metrics small,.cu .passport-metrics b{display:block}
+.cu .passport-metrics small{font-size:10px;color:var(--muted)}
+.cu .passport-metrics b{font:800 22px/1.1 var(--display)}
+.cu .replies{display:flex;gap:7px;flex-wrap:wrap}
+.cu .profile-links .quiet{background:var(--card);display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
+.cu .quiet .dot{width:10px;height:10px;border-radius:50%;background:var(--rust)}
+.cu .invite{display:grid;gap:10px;margin-bottom:12px}
+.cu .invite h2{font-size:20px}
+@container (width<=590px){.cu .passport-head{margin:0 -13px 6px;padding:14px 13px 9px}.cu .passport-metrics b{font-size:20px}}

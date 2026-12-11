@@ -14,6 +14,7 @@ export const Toggle = ({ checked, onChange, label, disabled }: ToggleProps) => (
     role="switch"
     aria-checked={checked}
     aria-label={label}
+    className="ct-toggle"
     disabled={disabled}
     onClick={() => onChange(!checked)}
     style={{
@@ -26,7 +27,7 @@ export const Toggle = ({ checked, onChange, label, disabled }: ToggleProps) => (
       background: checked ? 'var(--ct-accent)' : 'var(--ct-sunken)',
       cursor: disabled ? 'not-allowed' : 'pointer',
       opacity: disabled ? 0.5 : 1,
-      transition: 'background var(--ct-motion-base) ease',
+      transition: 'background var(--ct-motion-base) ease, transform var(--ct-motion-fast) ease',
       padding: 0,
     }}
   >

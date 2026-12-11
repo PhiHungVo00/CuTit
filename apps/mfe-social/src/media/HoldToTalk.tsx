@@ -125,13 +125,13 @@ export function HoldToTalk({ onSend, createRecorder = createVoiceRecorder, compu
 
   const hint = cancelling ? t('media.releaseToCancel') : t('media.releaseToSend');
   return (
-    <div className="flex flex-col items-stretch gap-1">
+    <div className="ht">
       <button
         type="button"
         aria-pressed={recording}
         aria-describedby="media-kb-hint"
         style={{ touchAction: 'none', userSelect: 'none' }}
-        className={['min-h-11 rounded-xl border px-3 text-sm font-extrabold', recording ? (cancelling ? 'border-line-strong bg-surface-2 text-ink' : 'border-accent bg-accent text-accent-ink') : 'border-line-strong bg-surface-2 text-ink'].join(' ')}
+        className={recording && !cancelling ? 'cta icon-btn' : 'quiet icon-btn'}
         onPointerDown={(e) => {
           if (e.button !== undefined && e.button > 0) return;
           startY.current = e.clientY;
@@ -150,8 +150,8 @@ export function HoldToTalk({ onSend, createRecorder = createVoiceRecorder, compu
         onKeyDown={onKeyDown}
         onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
       >
-        <span aria-hidden="true">🎤 </span>
-        {t('media.hold')}
+        <span aria-hidden="true">🎤</span>
+        <span className="sr-only">{t('media.hold')}</span>
       </button>
       <span id="media-kb-hint" className="sr-only">
         {t('media.kbHint')}

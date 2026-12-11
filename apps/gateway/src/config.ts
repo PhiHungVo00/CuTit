@@ -131,6 +131,8 @@ const EnvSchema = z
     TTS_VOICE_SOUTH: z.string().min(1).max(60).default('Thùy Dung'),
     /** Thư mục âm thanh dựng sẵn (<hash>.wav, packs/, state/) — gitignored */
     TTS_AUDIO_DIR: z.string().optional(),
+    /** Thư mục tranh bài học dựng sẵn (<hash>.svg/.webp, packs/) */
+    MEDIA_DIR: z.string().min(1).optional(),
     /** Gốc URL công khai của Gateway để trả audioUrl tuyệt đối (sau proxy). Không đặt => lấy từ Host của request */
     PUBLIC_BASE_URL: z.string().url().optional(),
     // ---- Dự án 3: mật khẩu, OTP email, gửi mail (spec docs/superpowers/specs/2026-11-21-dang-nhap-design.md) ----
@@ -257,6 +259,7 @@ const EnvSchema = z
     AUTH_OTP_PEPPER: env.AUTH_OTP_PEPPER ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
     PGLITE_DIR: env.PGLITE_DIR ?? (env.NODE_ENV === 'test' ? 'memory://' : DEFAULT_PGLITE_DIR),
     TTS_AUDIO_DIR: env.TTS_AUDIO_DIR ?? DEFAULT_TTS_AUDIO_DIR,
+    MEDIA_DIR: env.MEDIA_DIR ?? join(dirname(env.TTS_AUDIO_DIR || DEFAULT_TTS_AUDIO_DIR), 'media'),
     BLOB_DIR: env.BLOB_DIR ?? DEFAULT_BLOB_DIR,
     APP_VERSIONS_FILE: env.APP_VERSIONS_FILE ?? DEFAULT_APP_VERSIONS_FILE,
     ADMIN_API_ENABLED: env.ADMIN_API_ENABLED ?? env.NODE_ENV !== 'production',

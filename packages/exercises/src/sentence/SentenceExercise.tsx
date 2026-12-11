@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Icon } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { ExplainButton } from '../explain/ExplainButton';
 import { useT } from '../i18n';
@@ -26,9 +27,20 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
   const done = (correct: boolean) => onDone({ key: item.key, correct, skipped: false, quality: correct ? 4 : 1, answer: correctSentence });
 
   return (
-    <div className="flex flex-col gap-3">
-      <div aria-label={t('yourSentence')} role="group" className="flex min-h-16 flex-wrap content-start gap-2 rounded-xl border-2 border-dashed border-line bg-sunken p-2">
-        {b.placed.length === 0 && <span className="self-center px-2 text-sm text-ink-muted">{t('tapWords')}</span>}
+    <div>
+      <div className="encounter">
+        <div className="person">
+          <img className="cast" src={CU_CAST.elder} alt="Bà Năm" width={64} height={79} decoding="async" />
+        </div>
+        <div>
+          <p className="eyebrow">Bà Năm</p>
+          <p>{t('tapWords')}</p>
+        </div>
+      </div>
+      <h3 className="tray-label">
+        {t('yourSentence')} <span>{t('phraseCount', { n: b.placed.length, m: s.tokens.length })}</span>
+      </h3>
+      <div aria-label={t('yourSentence')} role="group" className="phrase">
         {b.placed.map((tokIdx, pos) => {
           const wrong = b.result && !b.result.valid && b.result.misplaced.includes(pos);
           return (
@@ -39,38 +51,33 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
               disabled={Boolean(b.result)}
               onClick={() => b.remove(pos)}
               aria-label={t('remove', { word: s.tokens[tokIdx].text })}
-              className={[
-                'min-h-11 rounded-xl border-2 px-3 text-base font-bold',
-                b.result?.valid ? 'border-accent bg-accent text-accent-ink' : wrong ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line-strong bg-surface text-ink'
-              ].join(' ')}
+              className="quiet word"
+              data-result={b.result ? (wrong ? 'wrong' : b.result.valid ? 'right' : undefined) : undefined}
             >
               {s.tokens[tokIdx].text}
             </button>
           );
         })}
+        {Array.from({ length: Math.max(0, s.tokens.length - b.placed.length) }, (_, i) => (
+          <span key={`slot-${i}`} className="slot" aria-hidden="true" />
+        ))}
       </div>
 
-      <div role="group" aria-label={t('wordBank')} className="flex flex-wrap gap-2">
+      <p className="tray-label">{t('wordPieces')}</p>
+      <div role="group" aria-label={t('wordBank')} className="replies phrase-bank">
         {b.pool.map((tokIdx) => (
-          <button
-            key={tokIdx}
-            type="button"
-            lang="vi"
-            disabled={b.placed.includes(tokIdx) || Boolean(b.result)}
-            onClick={() => b.place(tokIdx)}
-            className="min-h-11 rounded-xl border border-line bg-surface-2 px-3 text-base font-semibold text-ink disabled:opacity-25"
-          >
+          <button key={tokIdx} type="button" lang="vi" disabled={b.placed.includes(tokIdx) || Boolean(b.result)} onClick={() => b.place(tokIdx)} className="quiet word">
             {s.tokens[tokIdx].text}
           </button>
         ))}
       </div>
 
       {!b.result && (
-        <div className="grid grid-cols-3 gap-2">
-          <button type="button" onClick={b.undo} disabled={!b.canUndo} className="min-h-12 rounded-xl border border-line bg-surface-2 text-sm font-bold text-ink disabled:opacity-40">
+        <div className="thumb-bar two">
+          <button type="button" onClick={b.undo} disabled={!b.canUndo} className="quiet">
             {t('undo')}
           </button>
-          <button type="button" onClick={() => answerFeedback(b.check().valid)} disabled={!b.complete} className="col-span-2 min-h-12 rounded-xl bg-accent text-base font-extrabold text-accent-ink disabled:opacity-40">
+          <button type="button" onClick={() => answerFeedback(b.check().valid)} disabled={!b.complete} className="cta urgent">
             {t('check')}
           </button>
         </div>
@@ -78,33 +85,37 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
 
       <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
         {b.result?.valid && (
-          <div role="status" className="ct-feedback flex flex-col gap-2 rounded-xl bg-accent-soft p-3">
-            <FeedbackMascot correct />
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[15px] font-bold text-heading">{t('correct', { sentence })}</span>
+          <div role="status" className="ct-feedback feedback">
+            <div className="reaction praise">
+              <FeedbackMascot correct />
+              <div>
+                <strong>{t('correct', { sentence })}</strong>
+              </div>
               <span className="flex shrink-0 gap-2">
-                <button type="button" aria-label={t('listenSentence')} onClick={() => say(sentence)} className="grid min-h-11 min-w-11 place-items-center rounded-xl bg-surface text-ink">
+                <button type="button" aria-label={t('listenSentence')} onClick={() => say(sentence)} className="quiet">
                   <Icon name="loa" size={20} />
                 </button>
                 <SlowButton text={sentence} />
               </span>
             </div>
-            <button type="button" onClick={() => done(true)} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink">
+            <button type="button" onClick={() => done(true)} className="cta urgent">
               {t('next')}
             </button>
           </div>
         )}
         {b.result && !b.result.valid && (
-          <div role="status" className="ct-feedback flex flex-col gap-2 rounded-xl bg-danger-soft p-3 text-[15px] text-danger-ink">
-            <FeedbackMascot correct={false} />
-            <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
-              {b.result.errors.map((e) => (
-                <li key={e}>{e}</li>
-              ))}
-            </ul>
-            <p className="m-0 font-bold">{t('correctOrder', { sentence: correctSentence })}</p>
+          <div role="status" className="ct-feedback feedback wrong">
+            <div className="reaction coach">
+              <FeedbackMascot correct={false} />
+              <div>
+                {b.result.errors.map((e) => (
+                  <span key={e}>{e}</span>
+                ))}
+                <strong>{t('correctOrder', { sentence: correctSentence })}</strong>
+              </div>
+            </div>
             <ExplainButton request={{ kind: 'build', question: item.prompt, answer: correctSentence, userAnswer: sentence }} />
-            <button type="button" onClick={() => done(false)} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink">
+            <button type="button" onClick={() => done(false)} className="cta urgent">
               {t('next')}
             </button>
           </div>

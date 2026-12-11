@@ -15,14 +15,21 @@ function setup() {
       }))
   });
   const realtime = { close: vi.fn(), connect: vi.fn() };
-  let userChange: (() => void) | undefined;
+  const outbox: AdapterDeps['outbox'] = {
+    enqueue: vi.fn(),
+    retry: vi.fn(),
+    discard: vi.fn(),
+    pending: vi.fn(),
+    onChange: vi.fn(),
+    onSent: vi.fn()
+  };
   const client = adaptSocialClient({
     rest: rest as unknown as AdapterDeps['rest'],
     realtime: realtime as unknown as AdapterDeps['realtime'],
-    baseUrl: () => 'https://gw.example',
-    onUserChange: (cb) => void (userChange = cb)
+    outbox,
+    baseUrl: () => 'https://gw.example'
   });
-  return { client, calls, realtime, userChange: () => userChange?.() };
+  return { client, calls, outbox };
 }
 
 describe('bộ chuyển client mạng xã hội', () => {
@@ -73,9 +80,8 @@ describe('bộ chuyển client mạng xã hội', () => {
     expect(s.calls.map((c) => c[0])).toEqual(['startCall', 'leaveCall']);
   });
 
-  it('đổi/kết thúc phiên: đóng WebSocket đang xác thực bằng người cũ', () => {
+  it('màn chat dùng hàng đợi do Host cấp', () => {
     const s = setup();
-    s.userChange();
-    expect(s.realtime.close).toHaveBeenCalledTimes(1);
+    expect(s.client.outbox).toBe(s.outbox);
   });
 });

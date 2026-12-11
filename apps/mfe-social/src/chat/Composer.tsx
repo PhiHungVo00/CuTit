@@ -40,27 +40,36 @@ export function Composer({ onSend, onSendMedia }: { onSend: (body: string) => vo
 
   return (
     <form
-      className="flex flex-col gap-1 border-t border-line bg-surface px-3 pt-2" style={{ paddingBottom: "calc(12px + env(safe-area-inset-bottom))" }}
+      className="chat-composer"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      {tooLong && (
-        <p role="alert" className="m-0 text-sm font-bold text-ink">
-          {t('chat.bodyTooLong', { n: BODY_MAX })}
+      {(tooLong || imgErr) && (
+        <p role="alert" className="note">
+          {tooLong ? t('chat.bodyTooLong', { n: BODY_MAX }) : imgErr}
         </p>
       )}
-      {imgErr && (
-        <p role="alert" className="m-0 text-sm font-bold text-ink">
-          {imgErr}
-        </p>
-      )}
+      <textarea
+        aria-label={t('chat.compose')}
+        placeholder={t('chat.compose')}
+        rows={1}
+        value={text}
+        className="field chat-input"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            submit();
+          }
+        }}
+      />
       {onSendMedia && (
-        <div className="flex items-start gap-2">
-          <button type="button" className="min-h-11 rounded-xl border border-line-strong bg-surface-2 px-3 text-sm font-extrabold text-ink" onClick={() => file.current?.click()}>
-            <span aria-hidden="true">🖼️ </span>
-            {t('media.pickImage')}
+        <>
+          <button type="button" className="quiet icon-btn" onClick={() => file.current?.click()}>
+            <span aria-hidden="true">🖼️</span>
+            <span className="sr-only">{t('media.pickImage')}</span>
           </button>
           <input
             ref={file}
@@ -77,27 +86,12 @@ export function Composer({ onSend, onSendMedia }: { onSend: (body: string) => vo
           <Suspense fallback={null}>
             <HoldToTalk onSend={(blob, durationMs, waveform) => onSendMedia('voice', blob, { durationMs, waveform })} />
           </Suspense>
-        </div>
+        </>
       )}
-      <div className="flex items-end gap-2">
-        <textarea
-          aria-label={t('chat.compose')}
-          placeholder={t('chat.compose')}
-          rows={2}
-          value={text}
-          className="min-h-11 flex-1 resize-none rounded-xl border border-line-strong bg-surface px-3 text-[15px] text-ink"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-        />
-        <button type="submit" disabled={!body || tooLong} className="min-h-11 min-w-11 rounded-xl bg-accent px-3 font-extrabold text-accent-ink disabled:opacity-50">
-          {t('chat.send')}
-        </button>
-      </div>
+      <button type="submit" disabled={!body || tooLong} className="cta icon-btn">
+        <span aria-hidden="true">➤</span>
+        <span className="sr-only">{t('chat.send')}</span>
+      </button>
     </form>
   );
 }

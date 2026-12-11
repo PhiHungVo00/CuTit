@@ -36,7 +36,7 @@ function setup(over = {}) {
   };
   const scheduler = fakeScheduler();
   const store = over.store ?? createMemoryStore();
-  const ob = createOutbox({ rest, store, scheduler, random: () => 1 });
+  const ob = createOutbox({ rest, store, scheduler, random: () => 1, lockName: over.lockName });
   const sent = [];
   ob.onSent((e) => sent.push(e));
   return { ob, server, sent, scheduler, store };
@@ -219,6 +219,71 @@ test('bền vững: tạo lại Outbox từ kho => tin chờ còn, gửi lại �
   assert.equal(s2.server.sends[0].body, 'còn đó');
 });
 
+test('tab cũ bấm Gửi lại không khôi phục tin đã được bỏ ở tab khác', async () => {
+  const scope = { store: createMemoryStore(), lockName: 'cung-tai-khoan' };
+  const first = setup(scope);
+  first.server.failNext.push(rej('blocked'));
+  await first.ob.enqueue({ cid: CID, clientMsgId: cmid(1), kind: 'text', body: 'bỏ tin này' });
+  await first.ob.flush();
+  const other = setup(scope);
+  await other.ob.ready;
+  assert.equal(other.ob.pending()[0].status, 'failed');
+  await first.ob.discard(cmid(1));
+  await other.ob.retry(cmid(1));
+  assert.deepEqual(other.server.sends, []);
+  assert.deepEqual(await scope.store.load(), []);
+});
+
+test('đổi phiên trong lúc tải tệp: hủy tải và không gửi tin từ hàng đợi cũ', async () => {
+  let started;
+  const uploading = new Promise((resolve) => { started = resolve; });
+  let finish;
+  const complete = new Promise((resolve) => { finish = resolve; });
+  const store = createMemoryStore();
+  let sends = 0;
+  const ob = createOutbox({
+    store,
+    rest: {
+      async uploadAttachment(_cid, _blob, _kind, signal) {
+        started(signal);
+        await complete;
+        return { attachmentId: cmid(3) };
+      },
+      async sendMessage() { sends++; }
+    }
+  });
+  await ob.enqueue({ cid: CID, clientMsgId: cmid(1), kind: 'voice', blob: new Blob(['voice']), meta: { durationMs: 1000, waveform: [4, 22] } });
+  const drained = ob.flush();
+  const signal = await uploading;
+  try {
+    ob.close();
+    assert.equal(signal.aborted, true);
+  } finally {
+    finish();
+    await drained;
+  }
+  assert.equal(sends, 0);
+  assert.deepEqual((await store.load())[0].meta, { durationMs: 1000, waveform: [4, 22] });
+});
+
+test('không lưu được tin thì mục chờ báo rõ trạng thái, sau khi lưu lại thì hết báo', async () => {
+  const memory = createMemoryStore();
+  let quota = true;
+  const store = { load: memory.load, save: async (...args) => {
+    if (quota) throw new DOMException('quota', 'QuotaExceededError');
+    await memory.save(...args);
+  } };
+  const s = setup({ store });
+  await s.ob.enqueue({ cid: CID, clientMsgId: cmid(1), kind: 'text', body: 'hết chỗ' });
+  assert.equal(s.ob.pending()[0].unsaved, true);
+  assert.deepEqual(await store.load(), []);
+  quota = false;
+  s.server.failNext.push('offline');
+  await s.ob.retry(cmid(1));
+  assert.equal(s.ob.pending()[0].unsaved, undefined);
+  assert.equal((await store.load())[0].body, 'hết chỗ');
+});
+
 test('kho localStorage dự phòng: lưu/đọc JSON; tin tệp (Blob) không lưu được thì bỏ và báo', async () => {
   const mem = new Map();
   const ls = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) };
@@ -262,4 +327,17 @@ test('discard: bỏ tin chờ/lỗi khỏi hàng đợi', async () => {
   await s.ob.flush();
   await s.ob.discard(cmid(1));
   assert.equal(s.ob.pending().length, 0);
+});
+
+test('purgeOutboxStorage xóa khóa dự phòng trong localStorage', async () => {
+  const { purgeOutboxStorage } = await import('../dist/social/outbox.js');
+  const store = new Map([['becutit.social.outbox', '[]'], ['khac', '1']]);
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  try {
+    await purgeOutboxStorage();
+    assert.equal(store.has('becutit.social.outbox'), false);
+    assert.equal(store.get('khac'), '1');
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

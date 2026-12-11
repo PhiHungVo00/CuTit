@@ -44,17 +44,17 @@ export const ListRow = ({ icon, label, hint, to, onClick, trailing }: ListRowPro
   );
   if (to) {
     return (
-      <a href={to} onClick={onClick} style={{ ...rowStyle, cursor: 'pointer' }}>
+      <a href={to} onClick={onClick} className="ct-list-row" style={{ ...rowStyle, cursor: 'pointer' }}>
         {body}
       </a>
     );
   }
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} style={{ ...rowStyle, cursor: 'pointer' }}>
+      <button type="button" onClick={onClick} className="ct-list-row" style={{ ...rowStyle, cursor: 'pointer' }}>
         {body}
       </button>
     );
   }
-  return <div style={rowStyle}>{body}</div>;
+  return <div className="ct-list-row" style={rowStyle}>{body}</div>;
 };

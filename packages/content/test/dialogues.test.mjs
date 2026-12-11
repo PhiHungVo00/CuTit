@@ -5,7 +5,7 @@ import { COURSE, DIALOGUES, dialogueForUnit, ROLEPLAY_SCENARIOS, HonorificInterp
 const isEnd = (n) => n === 'end-ok' || n === 'end-retry';
 
 test('Tình huống: mỗi unit có đúng một kịch bản, trỏ về kịch bản AI cũ của unit đó', () => {
-  for (const u of COURSE.units) {
+  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
     const d = DIALOGUES.filter((x) => x.unit === u.id);
     assert.equal(d.length, 1, `${u.id} cần 1 tình huống`);
     const rp = u.lessons.find((l) => l.roleplay);
@@ -67,7 +67,7 @@ test('Tình huống: bản chụp A6 của nút khớp luật HonorificInterpret
 });
 
 test('Tình huống chưa duyệt: bản phát hành không hiện, bản dev thì hiện', () => {
-  for (const u of COURSE.units) {
+  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
     const d = DIALOGUES.find((x) => x.unit === u.id);
     assert.equal(dialogueForUnit(u.id, { includeUnreviewed: true }), d);
     assert.equal(dialogueForUnit(u.id, { includeUnreviewed: false }), d.reviewed ? d : undefined);

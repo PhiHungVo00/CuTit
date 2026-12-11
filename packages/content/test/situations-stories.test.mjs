@@ -80,7 +80,7 @@ test('GĐ2b truyện: 1 truyện/unit, có cờ reviewed, câu ngắn NFC, 3 câ
 });
 
 test('GĐ2b: mỗi unit có ≥ 2 bài xưng hô ngữ cảnh và đúng 1 truyện, ở bài thường (không phải bài 1)', () => {
-  for (const u of COURSE.units) {
+  for (const u of COURSE.units.filter(({ group }) => group !== 'intro')) {
     const refs = lessonRefs(u);
     assert.ok(refs.filter((r) => r.type === 'situation').length >= 2, `${u.id} thiếu bài tình huống`);
     const stories = refs.filter((r) => r.type === 'story');

@@ -31,7 +31,11 @@ export function startAccountSync(): SyncEngine {
     transport: { push: (events) => request('/v1/sync', { method: 'POST', body: { events }, schema: SyncResponseSchema }) },
     hasAccount: async () => Boolean(await auth.info()),
     // Một đường xóa dữ liệu duy nhất (xóa ở máy này hoặc bị xóa ở máy khác): hủy luôn lịch nhắc học
-    onLocalReset: () => void getLocalReminders().cancelAll().catch(() => undefined)
+    onLocalReset: () => {
+      void getLocalReminders().cancelAll().catch(() => undefined);
+      // Tin chờ gửi (kể cả ảnh/giọng nói chưa gửi) của tài khoản cũ cũng phải rời khỏi máy
+      void import('@vietlearning/api-client/social').then((m) => m.purgeOutboxStorage()).catch(() => undefined);
+    }
   });
   // Kéo dữ liệu máy khác về mỗi 5 phút khi app mở + mỗi lần trở lại màn hình
   engine.startPeriodicPull();

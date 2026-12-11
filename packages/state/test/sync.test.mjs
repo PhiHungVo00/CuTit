@@ -110,6 +110,20 @@ test('Máy mới khôi phục: mặc định trên máy KHÔNG thành sự kiệ
   assert.equal(engine.status().pending, 0, 'áp ảnh chụp không sinh sự kiện vọng lại');
 });
 
+test('Hồ sơ đồng bộ giữ lựa chọn Nhập môn trên máy cho cùng tài khoản', async () => {
+  const serverProfile = { onboarded: true, level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north' };
+  const tr = fakeTransport(() => emptySnap({ profile: serverProfile }));
+  const { engine } = start(tr);
+  s().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true });
+
+  assert.equal(await engine.flush(), true);
+  assert.equal(s().profile.skipIntro, true);
+  assert.deepEqual(tr.batches.flat().find((event) => event.type === 'profile.set')?.profile, serverProfile);
+
+  await engine.pullAndReplace(async () => {});
+  assert.equal(s().profile.skipIntro, false);
+});
+
 test('Khôi phục thất bại (mã sai): dữ liệu và hàng đợi của tài khoản hiện tại giữ nguyên', async () => {
   const tr = fakeTransport();
   const { engine } = start(tr);

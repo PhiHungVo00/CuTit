@@ -1,5 +1,6 @@
 import type { WsClientFrame, WsServerFrame } from '@vietlearning/contracts/api';
-import type { Conversation, ConnState, Message, SocialClient, SocialRest } from '../client/types';
+import { errCode } from '../client/errors';
+import type { ChatDraft, ChatOutbox, ChatReceipt, Conversation, ConnState, Message, QueuedChatMessage, SocialClient, SocialRest } from '../client/types';
 
 /** Bản giả điều khiển được cho test (KHÔNG nằm trong bundle: chỉ test import). */
 export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnState } = {}) {
@@ -63,7 +64,60 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
     declineCall: async () => undefined,
     ...over
   };
-  const client: SocialClient = { rest, realtime };
+  type TestDraft = ChatDraft & QueuedChatMessage;
+  const drafts = new Map<string, TestDraft>();
+  const changes = new Set<() => void>();
+  const receipts = new Set<(receipt: ChatReceipt) => void>();
+  const notify = () => changes.forEach((fn) => fn());
+  const deliver = async (item: TestDraft) => {
+    try {
+      const { cid, clientMsgId, kind } = item;
+      let result;
+      if (kind === 'text') {
+        result = await rest.sendMessage(cid, { clientMsgId, kind, body: item.body });
+      } else {
+        item.attachmentId ??= (await rest.uploadAttachment(cid, item.blob, item.meta)).attachmentId;
+        result = await rest.sendMessage(cid, { clientMsgId, kind, attachmentId: item.attachmentId });
+      }
+      drafts.delete(clientMsgId);
+      receipts.forEach((fn) => fn({ ...result, item }));
+    } catch (error) {
+      item.error = errCode(error);
+      if (item.error !== 'chat_rate') item.status = 'failed';
+    }
+    notify();
+  };
+  const outbox: ChatOutbox = {
+    async enqueue(draft) {
+      const item: TestDraft = { ...draft, status: 'pending' };
+      drafts.set(item.clientMsgId, item);
+      notify();
+      void deliver(item);
+      return item;
+    },
+    async retry(id) {
+      const item = drafts.get(id);
+      if (item?.status !== 'failed') return;
+      item.status = 'pending';
+      delete item.error;
+      notify();
+      await deliver(item);
+    },
+    async discard(id) {
+      drafts.delete(id);
+      notify();
+    },
+    pending: (cid) => [...drafts.values()].filter((item) => item.cid === cid).map((item) => ({ ...item })),
+    onChange(fn) {
+      changes.add(fn);
+      return () => { changes.delete(fn); };
+    },
+    onSent(fn) {
+      receipts.add(fn);
+      return () => { receipts.delete(fn); };
+    }
+  };
+  const client: SocialClient = { rest, realtime, outbox };
   return {
     client,
     rest,

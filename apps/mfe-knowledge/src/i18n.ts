@@ -4,10 +4,22 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     // M3
-    matrixTitle: 'Ma trận đại từ xưng hô',
+    matrixTitle: 'Cách xưng hô',
+    whoTitle: 'Bạn đang gặp ai?',
+    whoHint: 'Chọn người đối diện để xem một câu mẫu.',
+    whoLabel: 'Người đối diện',
+    'who.grandma': 'Bà',
+    'who.aunt': 'Cô',
+    'who.friend': 'Bạn',
+    sampleTag: 'CÂU MẪU',
+    cutitAlt: 'Bé Cu Tít',
+    detailEyebrow: 'TÙY CHỈNH CHI TIẾT',
     matrixIntro: 'Chọn quan hệ, tuổi và bối cảnh để xem cách xưng hô đúng mực.',
     pairsButton: 'Bảng 20 cặp chuẩn',
     controls: 'Chọn ngữ cảnh',
+    quickLookup: 'TRA CỨU NHANH',
+    matrixEyebrow: 'HÀNH TRÌNH CỦA BẠN',
+    matrixFolio: 'Xưng hô',
     relationLabel: '1. Mối quan hệ',
     ageLabel: '2. Chênh lệch tuổi',
     contextLabel: '3. Bối cảnh',
@@ -80,6 +92,10 @@ export const { useT, t } = defineMessages(
 
     // M10
     cultureTitle: 'Cẩm nang văn hóa',
+    cultureEyebrow: 'SỔ LÀNG',
+    cultureKicker: 'SỔ LÀNG · BÀ NĂM KỂ',
+    cultureFolio: 'Sổ làng',
+    drawCard: 'Rút một thẻ chuyện',
     cultureIntro: 'Phong tục, lễ nghi và kiêng kỵ thường gặp khi giao tiếp với người Việt.',
     askTitle: 'Hỏi Bé Cu Tít',
     askLabel: 'Câu hỏi về văn hóa',
@@ -95,13 +111,26 @@ export const { useT, t } = defineMessages(
     searchCardsPlaceholder: 'Tìm: Tết, đũa, chào hỏi…',
     cardCount: '{n} thẻ',
     noCards: 'Chưa có thẻ nào khớp. Thử từ khóa khác nhé!',
-    draft: 'Bản nháp · chờ người bản ngữ duyệt'
+    draft: 'Bản nháp · chờ người bản ngữ duyệt',
+    openHonorificMatrix: 'Mở Ma trận xưng hô'
   },
   {
     matrixTitle: 'Pronoun matrix',
+    whoTitle: 'Who are you meeting?',
+    whoHint: 'Pick the person in front of you to see a sample sentence.',
+    whoLabel: 'Person you are talking to',
+    'who.grandma': 'Grandma',
+    'who.aunt': 'Aunt',
+    'who.friend': 'Friend',
+    sampleTag: 'EXAMPLE',
+    cutitAlt: 'Bé Cu Tít',
+    detailEyebrow: 'FINE-TUNE',
     matrixIntro: 'Choose the relationship, age and setting to see how to address someone properly.',
     pairsButton: 'The 20 standard pairs',
     controls: 'Set the situation',
+    quickLookup: 'QUICK LOOKUP',
+    matrixEyebrow: 'YOUR JOURNEY',
+    matrixFolio: 'Pronouns',
     relationLabel: '1. Relationship',
     ageLabel: '2. Age difference',
     contextLabel: '3. Setting',
@@ -173,6 +202,10 @@ export const { useT, t } = defineMessages(
     apply: 'Apply',
 
     cultureTitle: 'Culture guide',
+    cultureEyebrow: 'VILLAGE BOOK',
+    cultureKicker: 'VILLAGE BOOK · GRANDMA NĂM TELLS',
+    cultureFolio: 'Village book',
+    drawCard: 'Draw a story card',
     cultureIntro: 'Common customs, etiquette and taboos when talking with Vietnamese people.',
     askTitle: 'Ask Cu Tít',
     askLabel: 'Your culture question',
@@ -188,6 +221,7 @@ export const { useT, t } = defineMessages(
     searchCardsPlaceholder: 'Search: Tết, chopsticks, greeting…',
     cardCount: '{n} cards',
     noCards: 'No matching cards yet. Try another keyword!',
-    draft: 'Draft · awaiting native-speaker review'
+    draft: 'Draft · awaiting native-speaker review',
+    openHonorificMatrix: 'Open the pronoun matrix'
   }
 );
