@@ -19,6 +19,6 @@ The approved demonstration journey is to enter a learning stage from the path, c
 - Keep interface copy bilingual in Vietnamese and English; keep learning content in Vietnamese.
 - Preserve existing application behavior, Gateway/API contracts, accessibility behavior, and MFE ownership boundaries.
 - Treat supplied design prototypes as visual references, not production behavior or a pixel-perfect specification. Do not copy their mock learner, friend, call, or administration data/interactions into production.
-- Reuse existing shared UI components and design tokens. Keep the current production dark palette unless a replacement is explicitly approved.
+- Reuse existing shared UI components and design tokens. Build the light theme only for now; dark comes last (see [QUY-TAC-CHU-DU-AN.md](QUY-TAC-CHU-DU-AN.md), which wins over this file).
 - Keep typography, control sizing, and action placement consistent between themes; respect reduced-motion preferences.
 - Do not add a dependency without a clear technical need.
