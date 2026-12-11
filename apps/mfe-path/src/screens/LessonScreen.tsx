@@ -11,7 +11,8 @@ import { syncReminders } from '../motivation/reminders';
 import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { withTeachCards } from '../session/teachCards';
 import { useSessionPacks } from '../session/useSessionPacks';
-import { Card, CuTit } from '@vietlearning/ui';
+import { Card } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { useCountUp } from '../motivation/useCountUp';
 import { cardStack, LinkButton, MissingLesson, Page } from './Page';
@@ -149,7 +150,8 @@ function SummaryCard({ result, lessonTitle, pct }: { result: Finished; lessonTit
   const mistakes = result.mistakes.length;
   return (
     <Card role="status" aria-labelledby="ct-sum" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center', borderTop: '4px solid var(--ct-accent)' }}>
-      <CuTit mood="an-mung" size={120} />
+      {/* Cu Tít vui của bộ nhân vật prototype (cùng bộ với Nhập vai, Tin nhắn); 380×421 => 120×133 */}
+      <img className="cast" src={CU_CAST.happy} alt={t('summaryCutit')} width={120} height={133} />
       <h1 id="ct-sum" className="m-0 text-2xl text-heading">
         {t('summaryTitle', { lesson: lessonTitle })}
       </h1>
