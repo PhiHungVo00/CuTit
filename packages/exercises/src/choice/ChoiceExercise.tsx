@@ -42,7 +42,7 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
   const correct = chosen === item.answer;
   return (
     <div className="flex flex-col gap-3">
-      {intro && <h2 id={headingId} className="m-0 text-lg font-extrabold leading-snug text-ink">{prompt}</h2>}
+      {intro && <h2 id={headingId} className="question">{prompt}</h2>}
       {image && <MediaImage id={image} alt="" onUnavailable={() => setFailedImage(url)} className="mx-auto size-32 object-contain" />}
       {item.display && (
         <p lang="vi" className="m-0 rounded-xl bg-sunken p-3 text-xl font-extrabold text-ink">
