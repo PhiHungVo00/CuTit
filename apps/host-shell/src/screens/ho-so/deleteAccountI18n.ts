@@ -2,7 +2,7 @@ import { defineMessages } from '@vietlearning/state';
 
 /**
  * Trang công khai /xoa-tai-khoan (Google Play Data safety yêu cầu một đường dẫn web hướng dẫn xóa tài khoản).
- * BẢN NHÁP — phần chữ pháp lý cần người phụ trách (kien-truc) duyệt trước khi phát hành.
+ * Chủ dự án đã duyệt nội dung 2026-12-10 (bỏ nhãn bản nháp).
  *
  * Mô tả theo hành vi của Gateway (apps/gateway/src/routes/me.ts, services/auth/lifecycle.ts):
  *  - DELETE /v1/me {mode:'grace'}: khóa ngay, thu hồi mọi phiên, xóa cứng sau ACCOUNT_DELETE_GRACE_DAYS = 30 ngày;
@@ -15,7 +15,10 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const vi = {
   title: 'Xóa tài khoản và dữ liệu',
-  draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
+  eyebrow: 'QUẢN LÝ TÀI KHOẢN',
+  folio: 'Tài khoản',
+  heroTitle: 'Xóa tài khoản',
+  heroCopy: 'Đọc kỹ các bước và dữ liệu nào bị xóa trước khi quyết định.',
   intro:
     'Trang này hướng dẫn xóa tài khoản “Học Tiếng Việt Cùng Bé Cu Tít” và nói rõ dữ liệu nào bị xóa, dữ liệu nào còn giữ và trong bao lâu. Bạn không cần gửi yêu cầu cho ai: tự xóa ngay trong ứng dụng.',
   howTitle: 'Cách xóa trong ứng dụng',
@@ -51,7 +54,10 @@ export const vi = {
 
 export const en: { [K in keyof typeof vi]: string } = {
   title: 'Delete your account and data',
-  draft: 'DRAFT — the project owner has not yet reviewed this text and it may change.',
+  eyebrow: 'ACCOUNT MANAGEMENT',
+  folio: 'Account',
+  heroTitle: 'Delete account',
+  heroCopy: 'Read the steps and what gets deleted before you decide.',
   intro:
     'This page explains how to delete your “Learn Vietnamese with Bé Cu Tít” account, which data is deleted, which data is kept and for how long. You do not need to ask anyone: delete it yourself right inside the app.',
   howTitle: 'How to delete in the app',

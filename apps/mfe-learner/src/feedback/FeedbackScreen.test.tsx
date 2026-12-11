@@ -117,7 +117,7 @@ describe('FeedbackScreen', () => {
     expect((submitFeedback.mock.calls[1][1] as Blob[]).length).toBe(1);
   });
 
-  it('gửi xong: xóa nháp, Cu Tít khen + lời cảm ơn', async () => {
+  it('gửi xong: xóa nháp, Cu Tít mới chào + lời cảm ơn', async () => {
     submitFeedback.mockResolvedValueOnce(OK);
     const { container } = show();
     type(BODY);
@@ -125,7 +125,7 @@ describe('FeedbackScreen', () => {
     fireEvent.click(sendBtn());
     await screen.findByText('Cảm ơn bạn! Mình sẽ xem sớm.');
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
-    expect(container.querySelector('img[src*="cutit-khen"]')).not.toBeNull();
+    expect(container.querySelector('img.cast[src*="cutit-wave"]')).not.toBeNull();
     expect(submitFeedback.mock.calls[0][0]).toMatchObject({ kind: 'bug', body: BODY, context: { appVersion: '1.4.0', route: '/bai-hoc/u1l3' } });
   });
 
