@@ -10,6 +10,33 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function renderScreen() {
+  render(
+    <MemoryRouter>
+      <SentenceBuilderScreen />
+    </MemoryRouter>
+  );
+}
+
+describe('M8 Ghép câu theo mẫu prototype', () => {
+  it('shows the assembly title and the check button in Vietnamese', () => {
+    renderScreen();
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Kiểm tra câu/ })).toBeTruthy();
+  });
+
+  it('offers word tiles to build the sentence', () => {
+    renderScreen();
+    expect(screen.getAllByRole('button').length).toBeGreaterThan(2);
+  });
+
+  it('renders in English too', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    renderScreen();
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+  });
+});
+
 describe('M8 điều hướng luyện tập', () => {
   it('shows an accessible visual position in the sentence queue', () => {
     render(

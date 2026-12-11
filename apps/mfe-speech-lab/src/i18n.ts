@@ -4,10 +4,12 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     // M2
-    toneTitle: 'Luyện 6 thanh điệu',
+    toneTitle: 'Phát âm',
+    practiceEyebrow: 'SỔ ÔN · XÓM CU TÍT',
+    practiceBack: '← Luyện tập',
+    toneEyebrow: 'PHÒNG PHÁT ÂM',
     toneIntro: 'Chọn một thanh, nghe mẫu rồi bấm nút micro và đọc to âm tiết.',
     pickTone: 'Chọn thanh',
-    toneEyebrow: 'SỔ ÔN · XÓM CU TÍT',
     toneRoom: 'PHÒNG THANH ĐIỆU',
     toneFolio: 'Thanh điệu',
     cutitGood: 'Bé Cu Tít đang khen bạn',
@@ -65,10 +67,12 @@ export const { useT, t } = defineMessages(
     save: '＋ Lưu để ôn tập'
   },
   {
-    toneTitle: 'Practise the 6 tones',
+    toneTitle: 'Pronunciation',
+    practiceEyebrow: 'REVIEW BOOK · CU TÍT VILLAGE',
+    practiceBack: '← Practice',
+    toneEyebrow: 'PRONUNCIATION LAB',
     toneIntro: 'Pick a tone, listen to the sample, then tap the mic and say the syllable aloud.',
     pickTone: 'Choose a tone',
-    toneEyebrow: 'PRACTICE BOOK · CU TIT VILLAGE',
     toneRoom: 'TONE ROOM',
     toneFolio: 'Tones',
     cutitGood: 'Bé Cu Tít đang khen bạn',
