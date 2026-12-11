@@ -66,18 +66,17 @@ function createHostSocialClient() {
     changeOwner(reason === 'guest' || reason === 'recovered' ? null : userId, reason === 'password-changed');
   });
 
-  const initial = generation;
-  void session.info().then((info) => {
-    if (initial === generation && !session.blockedReason()) changeOwner(info?.kind === 'account' ? info.userId : null);
-  }, () => undefined);
-
-  // Tab khác có thể thay thông tin phiên lưu trên web, nhưng token trong RAM của tab này vẫn thuộc phiên cũ.
-  window.addEventListener('storage', (event) => {
-    if ((event.key !== AUTH_STORAGE_KEY && event.key !== null) || !owner) return;
-    const previous = owner;
+  function syncOwner() {
+    const observed = ++generation;
     void session.info().then((info) => {
-      if (owner === previous && info?.userId !== previous) changeOwner(null);
+      if (observed === generation) changeOwner(info?.kind === 'account' && !session.blockedReason() ? info.userId : null);
     }, () => undefined);
+  }
+  syncOwner();
+
+  // Kho dùng chung giữa các tab. Outbox mới dùng Bearer được ràng buộc với tài khoản mới.
+  window.addEventListener('storage', (event) => {
+    if (event.key === AUTH_STORAGE_KEY || event.key === null) syncOwner();
   });
   const flush = () => { if (outbox) void outbox.flush(); };
   window.addEventListener('online', flush);

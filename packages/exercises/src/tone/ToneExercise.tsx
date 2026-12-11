@@ -4,7 +4,7 @@ import { useLearner } from '@vietlearning/state';
 import { Icon } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
-import { say } from '../choice/ChoiceExercise';
+import { playText } from '../audio/coursePlayer';
 import { SlowButton } from '../audio/SlowButton';
 import type { ExerciseItem, ExerciseResult } from '../types';
 import { ContourChart } from './ContourChart';
@@ -43,7 +43,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
           {item.word}
         </p>
         <div className="ex-actions">
-          <button type="button" onClick={() => say(item.word)} className="quiet">
+          <button type="button" onClick={() => void playText(item.word, item.voice)} className="quiet">
             <Icon name="loa" size={20} />
             {t('playSample')}
           </button>

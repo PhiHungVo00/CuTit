@@ -32,5 +32,5 @@ export default function SocialRoute() {
   const friendshipId = /^\/tin-nhan\/ban-be\/([0-9a-f-]+)$/i.exec(path)?.[1];
   if (friendshipId) return <OpenDirectMessageScreen client={client} friendshipId={friendshipId} />;
   const id = params['*'];
-  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen client={client} />;
+  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen key={revision} client={client} />;
 }

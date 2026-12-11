@@ -1,13 +1,21 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { boot, befriend, member } from './social-helpers.mjs';
 
 /** Ảnh đại diện: chỉ JPEG/WebP theo nội dung, ≤ 40 KB, chỉ chính chủ và bạn bè xem được, xóa theo yêu cầu */
 let ctx;
+let dir;
 before(async () => {
-  ctx = await boot();
+  dir = await mkdtemp(join(tmpdir(), 'cutit-avatar-'));
+  ctx = await boot({ BLOB_DIR: dir });
 });
-after(() => ctx.close());
+after(async () => {
+  await ctx?.close();
+  if (dir) await rm(dir, { recursive: true, force: true });
+});
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600, 7)]);
 const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(300, 1)]);
@@ -24,6 +32,7 @@ test('chủ ảnh và bạn bè xem được; người lạ và người chưa c
   const own = await get(lan, lan.userId);
   assert.equal(own.statusCode, 200);
   assert.equal(own.headers['content-type'], 'image/jpeg');
+  assert.equal(own.headers['cache-control'], 'private, no-store');
   assert.equal(own.headers['x-content-type-options'], 'nosniff');
   assert.deepEqual(own.rawPayload, JPEG);
   assert.equal((await get(tom, lan.userId)).statusCode, 200, 'bạn bè xem được');

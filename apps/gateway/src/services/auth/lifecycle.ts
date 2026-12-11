@@ -5,7 +5,8 @@ import { schema, type Db } from '../../db/client.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { lockUserConversations, purgeUserChatTx, type ErasedGroup } from '../chat/accountPurge.js';
 import { lockUserSessions } from './tokens.js';
-import { drainBlobDeletions, stageUserBlobDeletions } from '../feedback/purge.js';
+import { drainBlobDeletions, stageBlobDeletions, stageUserBlobDeletions } from '../feedback/purge.js';
+import { avatarKeys } from '../blob/avatar.js';
 
 /**
  * Vòng đời tài khoản (dự án 3, Task 4): xóa mềm 30 ngày, khôi phục, xóa cứng + bia mộ, thu hồi token.
@@ -125,7 +126,7 @@ const retryable = (err: unknown): boolean => {
 };
 
 /**
- * ĐƯỜNG DUY NHẤT xóa cứng một tài khoản. Trong MỘT giao dịch: khóa cuộc trò chuyện rồi khóa user; ghi khóa tệp góp ý vào hàng
+ * ĐƯỜNG DUY NHẤT xóa cứng một tài khoản. Trong MỘT giao dịch: khóa cuộc trò chuyện rồi khóa user; ghi khóa tệp góp ý và avatar vào hàng
  * xóa; xóa nội dung chat + chuyển chủ nhóm (Dự án 4); bia mộ + xóa user. Tệp xóa khỏi kho SAU commit (lỗi => còn
  * `blob_deletions`, job thử lại). `blob` bỏ trống => chỉ xếp hàng xóa. Idempotent.
  */
@@ -141,9 +142,11 @@ export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: 
       // vừa được thêm vào nhóm trước khi ta giữ được dòng user
       await lockUserConversations(tx, userId);
       const feedbackKeys = await stageUserBlobDeletions(tx, userId);
+      const avatars = avatarKeys(userId);
+      await stageBlobDeletions(tx, avatars, 'account_deleted');
       const chat = await purgeUserChatTx(tx, userId, now);
       const erased = await hardDeleteUserTx(tx, userId, now);
-      return { erased, keys: [...feedbackKeys, ...chat.keys], groups: chat.groups };
+      return { erased, keys: [...feedbackKeys, ...avatars, ...chat.keys], groups: chat.groups };
     });
   let out: Awaited<ReturnType<typeof run>>;
   for (let attempt = 1; ; attempt++) {
@@ -155,10 +158,7 @@ export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: 
     }
   }
   invalidateChatEligibility(userId);
-  if (blob) {
-    await drainBlobDeletions(db, blob, out.keys);
-    if (out.erased) await Promise.all(['webp', 'jpg'].map((e) => blob.delete(`avatar/${userId}.${e}`))).catch(() => undefined); // ảnh đại diện đi cùng tài khoản
-  }
+  if (blob) await drainBlobDeletions(db, blob, out.keys);
   return { erased: out.erased, groups: out.groups };
 }
 

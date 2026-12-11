@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { and, asc, eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { eraseAccount, purgeExpiredAccounts } from '../dist/services/auth/lifecycle.js';
+import { drainBlobDeletions } from '../dist/services/feedback/purge.js';
 import { setup } from './chat-admin-helpers.mjs';
 
 /** Dự án 4 Task 18 — xóa tài khoản: nội dung bị xóa thật, cuộc trò chuyện người khác nguyên vẹn, chủ nhóm được chuyển. */
@@ -93,10 +94,19 @@ test('handle dùng lại được sau xóa cứng; kho tệp lỗi → còn blob
   try {
     const dm = await t.dm(x, y);
     const img = await t.sendImage(x, dm);
+    const avatar = `avatar/${x.userId}.jpg`;
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(20)]);
+    assert.equal((await t.api(x, 'PUT', '/v1/me/avatar', { image: jpeg.toString('base64') })).statusCode, 204);
     const [{ handle }] = await t.rows(schema.socialProfiles, eq(schema.socialProfiles.userId, x.userId));
-    const flaky = { ...t.blob, delete: async () => { throw new Error('kho hỏng'); } };
+    const flaky = { delete: async (key) => {
+      if ([img.key, avatar].includes(key)) throw new Error('kho hỏng');
+      await t.blob.delete(key);
+    } };
     assert.equal((await eraseAccount(t.db, flaky, x.userId, new Date())).erased, true);
-    assert.deepEqual((await t.rows(schema.blobDeletions)).map((d) => d.blobKey), [img.key]);
+    assert.deepEqual((await t.rows(schema.blobDeletions)).map((d) => d.blobKey).sort(), [avatar, img.key].sort());
+    assert.equal(await exists(t, avatar), true);
+    assert.equal(await drainBlobDeletions(t.db, t.blob), 2);
+    assert.equal(await exists(t, avatar), false);
     await t.db.update(schema.socialProfiles).set({ handle }).where(eq(schema.socialProfiles.userId, y.userId));
   } finally {
     await t.close();
