@@ -22,6 +22,10 @@ const config: CapacitorConfig = {
     // Android 15 (targetSdk 35) bắt buộc edge-to-edge: chừa lề cho status bar / thanh điều hướng
     adjustMarginsForEdgeToEdge: 'auto'
   },
+  ios: {
+    // Trang web chiếm toàn màn hình; chừa lề bằng env(safe-area-inset-*) trong CSS (viewport-fit=cover)
+    contentInset: 'never'
+  },
   plugins: {
     // Chỉ flavor `apk` có plugin này (flavor play bỏ qua khóa lạ). Bản release chỉ tải APK từ các host này:
     // đặt APK_DOWNLOAD_HOSTS lúc build, GIỐNG HỆT danh sách của Gateway (docs/van-hanh/PHAT-HANH-BAN-MOI.md)

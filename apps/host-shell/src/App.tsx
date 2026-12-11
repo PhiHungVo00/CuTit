@@ -7,6 +7,7 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
+import { useWideContext } from './shell/useWideContext';
 import { isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -98,17 +99,18 @@ export function App() {
     document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
-  const focus = isFocusRoute(pathname);
+  const hasSideTabs = useWide(591);
+  const hideTabs = isFocusRoute(pathname) && !hasSideTabs;
+  const wideContext = useWideContext();
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
-  const wide = useWide(811);
-  const { Component: DesktopContext } = useDeferredWidget(loadContext, !focus && wide, online);
+  const { Component: DesktopContext } = useDeferredWidget(loadContext, wideContext, online);
 
   return (
-    <div className={focus ? 'shell' : 'shell has-tabs'}>
+    <div className={hideTabs ? 'shell' : 'shell has-tabs'}>
       {!online && (
         <div className="offline-banner" role="status">
           {t('offline')}
@@ -121,7 +123,7 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
-      <main className={focus ? 'shell-main focus' : 'shell-main'}>
+      <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
@@ -136,8 +138,8 @@ export function App() {
         </ScreenErrorBoundary>
       </main>
 
-      {!focus && <TabBar />}
-      {!focus && wide && DesktopContext && <DesktopContext />}
+      {!hideTabs && <TabBar />}
+      {wideContext && DesktopContext && <DesktopContext />}
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );

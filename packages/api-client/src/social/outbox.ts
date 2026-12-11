@@ -118,6 +118,25 @@ function idbOpen(): Promise<IDBDatabase> {
     req.onerror = () => reject(req.error);
   });
 }
+/**
+ * Xóa toàn bộ hàng đợi tin chờ gửi trên máy (IndexedDB + dự phòng localStorage), gồm cả tệp ảnh/giọng nói chưa gửi.
+ * Gọi khi dữ liệu máy bị xóa (đăng xuất, xóa tài khoản): tin của người dùng cũ không được nằm lại trên máy.
+ */
+export async function purgeOutboxStorage(): Promise<void> {
+  try {
+    (globalThis as { localStorage?: KVLike }).localStorage?.removeItem(STORAGE_KEY);
+  } catch {
+    /* kho bị chặn */
+  }
+  if (typeof indexedDB === 'undefined') return;
+  await new Promise<void>((resolve) => {
+    const req = indexedDB.deleteDatabase(IDB_NAME);
+    req.onsuccess = () => resolve();
+    req.onerror = () => resolve();
+    req.onblocked = () => resolve(); // còn kết nối mở: IndexedDB tự xóa khi kết nối cuối đóng
+  });
+}
+
 function idbStore(ownerId?: string): OutboxStore {
   const key = ownerId ? `items:${ownerId}` : 'items';
   const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore, result: (value: T) => void) => void): Promise<T> => {
