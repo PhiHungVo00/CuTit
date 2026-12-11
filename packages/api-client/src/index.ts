@@ -116,7 +116,7 @@ export async function send(
   signal?: AbortSignal,
   accept = 'application/json',
   retried = false,
-  auth?: { getToken: RequestTokenProvider; rejectedToken?: string }
+  auth?: { getToken: RequestTokenProvider; rejectedToken?: string; cache?: RequestCache }
 ): Promise<Response> {
   signal?.throwIfAborted();
   const headers: Record<string, string> = { Accept: accept };
@@ -138,12 +138,12 @@ export async function send(
   const abort = () => timeout.abort();
   signal?.addEventListener('abort', abort, { once: true });
   try {
-    const res = await fetch(`${gatewayConfig().baseUrl}${path}`, { method, headers, body: payload, signal: timeout.signal });
+    const res = await fetch(`${gatewayConfig().baseUrl}${path}`, { method, headers, body: payload, signal: timeout.signal, cache: auth?.cache });
     signal?.throwIfAborted();
     const onUnauthorized = gatewayConfig().onUnauthorized;
     if (res.status === 401 && !retried && (auth || onUnauthorized)) {
       clearTimeout(timer);
-      if (auth) return send(path, method, body, signal, accept, true, { getToken: auth.getToken, rejectedToken: token ?? undefined });
+      if (auth) return send(path, method, body, signal, accept, true, { ...auth, rejectedToken: token ?? undefined });
       if (await onUnauthorized?.()) return send(path, method, body, signal, accept, true);
     }
     if (!res.ok) {
