@@ -93,6 +93,7 @@ export const { useT, t } = defineMessages(
     backToPath: 'Về lộ trình',
     // Tổng kết
     summaryTitle: 'Xong bài “{lesson}”',
+    summaryCutit: 'Bé Cu Tít đang ăn mừng',
     summaryXp: '+{n} XP',
     summaryReview: 'Ôn lại {n} câu để nhớ lâu',
     summaryReviewBtn: 'Ôn ngay',
@@ -229,6 +230,7 @@ export const { useT, t } = defineMessages(
     notFound: 'This lesson doesn’t exist.',
     backToPath: 'Back to path',
     summaryTitle: '“{lesson}” complete',
+    summaryCutit: 'Bé Cu Tít is celebrating',
     summaryXp: '+{n} XP',
     summaryReview: 'Review {n} questions to remember them longer',
     summaryReviewBtn: 'Review now',
