@@ -1,0 +1,44 @@
+# Quy tắc chủ dự án đã chốt (giao diện và giao việc)
+
+> **Đọc trước khi sửa giao diện hoặc giao việc viết code.** Ghi ngày 11/12/2026 để các phiên sau không quên.
+> Chủ dự án đổi ý thì sửa ngay tệp này, ghi ngày. Khi tệp này trái với tài liệu cũ hơn, tệp này thắng.
+
+## Giao diện
+
+| # | Quy tắc |
+|---|---|
+| 1 | Nhân vật trong prototype HTML là **bộ Cu Tít mới**. Bộ nhiều tư thế cũ phải bỏ, không dùng lại ở màn nào. |
+| 2 | **Chỉ làm theme sáng.** Theme tối làm sau cùng. |
+| 3 | Desktop dùng **khung 3 cột**. |
+| 4 | Màn toàn màn hình (bài học, nhập vai, kiểm tra, tin nhắn…) **vẫn giữ tab trái**, nội dung **giãn hết khung**. |
+| 5 | Màn gọi theo **kiểu iMessage**, **avatar người gọi ở giữa**. |
+| 6 | **Không vượt ngân sách CSS.** CSS lười dùng chung một trần 14.6 kB (cấu hình size-limit). |
+
+Prototype HTML là chuẩn về hình ảnh. Dữ liệu giả trong prototype không được đưa vào app (xem [SAN-PHAM-UI.md](SAN-PHAM-UI.md)).
+Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh: mẫu bên trái, app bên phải.
+
+## Giao việc viết code
+
+Claude điều phối, review và chạy test. Phần viết code giao cho CLI bên ngoài để tiết kiệm quota Claude.
+
+| Thứ tự | Công cụ | Model | Mức suy luận |
+|---|---|---|---|
+| Chính | Codex CLI | Sol 6.2 (`gpt-6.2-sol`) | `medium` |
+| Khi Codex hết quota | OpenCode CLI | Ember Muse 1.1 (`opencode/muse-ember-1.1-free`) | tối đa (`max`) |
+
+```powershell
+codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace-write -C <thư-mục> "<việc>"
+```
+
+```powershell
+opencode run -m "opencode/muse-ember-1.1-free#max" "<việc>"
+```
+
+- Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
+- Lệnh OpenCode ở trên **chưa chạy thử**; kiểm mức `max` có được model nhận không trong lần dùng đầu.
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Hỏi chủ dự án trước lần dùng đầu.
+- Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
+
+## Gộp nhánh
+
+Hỏi chủ dự án trước khi gộp bất cứ gì vào `main`.
