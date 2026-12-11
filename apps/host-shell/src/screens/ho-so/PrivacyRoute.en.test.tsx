@@ -15,6 +15,8 @@ describe('Privacy policy (en) by AI provider', () => {
       </MemoryRouter>
     );
     for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'text messages', 'voice', 'video-call frames', 'improve their services']) expect(html).toContain(s);
-    expect(html).toContain('[To fill in');
+    expect(html).toContain('phvformail@gmail.com');
+    expect(html).toContain('30 days');
+    expect(html).not.toContain('[To fill in');
   });
 });

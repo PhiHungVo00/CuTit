@@ -13,7 +13,7 @@ afterEach(() => {
 describe('CuTit', () => {
   it('chọn ảnh theo mood', () => {
     const { container } = render(<CuTit mood="khen" />);
-    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-khen');
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-coach');
   });
 
   it('alt mặc định theo ngôn ngữ vi/en', () => {
@@ -48,7 +48,7 @@ describe('CuTit', () => {
     rerender(<CuTit mood="buon" />);
     expect(container.firstElementChild).toBe(frame);
     expect(container.querySelector('img')).toBe(img);
-    expect(img!.getAttribute('src')).toContain('cutit-buon');
+    expect(img!.getAttribute('src')).toContain('cutit-think');
   });
 
   it('nạp lười, giải mã bất đồng bộ, khai width/height theo size', () => {
@@ -103,7 +103,7 @@ describe('CuTit — ảnh lỗi (ngoại tuyến, P0-3)', () => {
     const { container, rerender } = render(<CuTit mood="khen" />);
     fireEvent.error(container.querySelector('img')!);
     rerender(<CuTit mood="buon" />);
-    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-buon');
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-think');
   });
 });
 
@@ -119,10 +119,10 @@ describe('CuTit — chuyển tư thế mượt (P1-7)', () => {
     const { container, rerender } = render(<CuTit mood="chao" />);
     rerender(<CuTit mood="buon" />);
     const [next, old] = imgs(container);
-    expect(next.getAttribute('src')).toContain('cutit-buon');
+    expect(next.getAttribute('src')).toContain('cutit-think');
     expect(next.className).toContain('ct-cutit__in');
     expect(next.className).not.toContain('is-ready');
-    expect(old.getAttribute('src')).toContain('cutit-chao');
+    expect(old.getAttribute('src')).toContain('cutit-wave');
     expect(old.getAttribute('alt')).toBe('');
     expect(old.getAttribute('aria-hidden')).toBe('true');
     expect(next.alt).toBe('Bé Cu Tít đang buồn');
@@ -137,7 +137,7 @@ describe('CuTit — chuyển tư thế mượt (P1-7)', () => {
       expect(imgs(container)[0].className).toContain('is-ready');
       act(() => void vi.advanceTimersByTime(200));
       expect(imgs(container).length).toBe(1);
-      expect(imgs(container)[0].getAttribute('src')).toContain('cutit-buon');
+      expect(imgs(container)[0].getAttribute('src')).toContain('cutit-think');
       expect(imgs(container)[0].className).not.toContain('ct-cutit__in');
     } finally {
       vi.useRealTimers();
@@ -149,7 +149,7 @@ describe('CuTit — chuyển tư thế mượt (P1-7)', () => {
     rerender(<CuTit mood="buon" />);
     rerender(<CuTit mood="chao" />);
     expect(imgs(container).length).toBe(1);
-    expect(imgs(container)[0].getAttribute('src')).toContain('cutit-chao');
+    expect(imgs(container)[0].getAttribute('src')).toContain('cutit-wave');
   });
 
   it('prop preload tải trước ảnh của tư thế kế (một Image mỗi tư thế)', () => {
@@ -163,7 +163,7 @@ describe('CuTit — chuyển tư thế mượt (P1-7)', () => {
     try {
       render(<CuTit mood="chan-dung" preload={['suy-nghi']} />);
       expect(made.length).toBe(1);
-      expect(made[0]).toContain('cutit-suy-nghi');
+      expect(made[0]).toContain('cutit-think');
     } finally {
       globalThis.Image = Orig;
     }
