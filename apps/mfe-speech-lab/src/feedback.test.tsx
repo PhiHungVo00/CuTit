@@ -74,12 +74,12 @@ describe('Luyện thanh điệu bằng giọng: phản hồi theo điểm', () =
     withResult(90, 'sac');
     render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
     expect(sfx).toEqual(['dung']);
-    expect(mood('an-mung')).toBe(true);
+    expect(mood('happy')).toBe(true);
   });
   it('điểm thấp ⇒ "sai" + "dong-vien"', () => {
     withResult(20, 'huyen');
     render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
     expect(sfx).toEqual(['sai']);
-    expect(mood('dong-vien')).toBe(true);
+    expect(mood('coach')).toBe(true);
   });
 });
