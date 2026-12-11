@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CU_CAST } from '../cu/cast.js';
+import { CU_CAST } from '../cu/CuIcon.js';
 import { CuTit, type CuTitMood } from '../mascot/CuTit.js';
 
 export interface EmptyStateProps {
