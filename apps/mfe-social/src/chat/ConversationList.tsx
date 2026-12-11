@@ -64,7 +64,7 @@ function List({ client }: { client: SocialClient }) {
     <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
       <ConnectionBar state={conn} />
       {items.length === 0 ? (
-        <EmptyState mood="ngu" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
+        <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
       ) : (
         <ul aria-label={t('list.title')} className="m-0 list-none overflow-hidden rounded-2xl border border-line-strong bg-surface p-0 shadow-card">
           {items.map((c) => (
