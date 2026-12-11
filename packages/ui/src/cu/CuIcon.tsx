@@ -18,13 +18,6 @@ export const CU_CAST = {
   happy: new URL('../../assets/cutit/cutit-an-mung.webp', import.meta.url).href
 } as const;
 
-/** Tư thế Cu Tít dùng làm nhân vật trong khung (webp của prototype, tải khi vẽ). */
-export const CU_POSE = {
-  think: new URL('../../assets/cutit/cutit-suy-nghi.webp', import.meta.url).href,
-  praise: new URL('../../assets/cutit/cutit-khen.webp', import.meta.url).href,
-  talk: new URL('../../assets/cutit/cutit-noi.webp', import.meta.url).href
-} as const;
-
 /** Vật phẩm minh họa nhiều màu (symbol `cu-<id>-prop`: card-book, tone-staff, market, village, letter-note…). */
 export function CuProp({ id, className = '' }: { id: string; className?: string }) {
   return (
