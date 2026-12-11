@@ -69,3 +69,9 @@ fcm-service-account*.json
 *.jks
 *.keystore
 android-signing.properties
+
+# iOS (Capacitor): ký/khóa không bao giờ vào repo công khai
+*.p8
+*.p12
+*.mobileprovision
+GoogleService-Info.plist
