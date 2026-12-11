@@ -126,6 +126,10 @@ export const { useT, t } = defineMessages(
 
     // M9
     progressTitle: 'Tiến độ học',
+    progressEyebrow: 'NHẬT KÝ HỌC',
+    progressFolio: 'Nhật ký',
+    progressHeroTitle: 'Nhịp học của bạn',
+    progressHeroCopy: 'Chuỗi ngày, phút học, độ chính xác và thẻ cần ôn, tính ngay trên máy.',
     settingsLink: '⚙️ Tùy chỉnh',
     'skill.pronunciation': 'Phát âm',
     'skill.honorific': 'Xưng hô',
@@ -368,6 +372,10 @@ export const { useT, t } = defineMessages(
     back: '← Back',
 
     progressTitle: 'My progress',
+    progressEyebrow: 'LEARNING LOG',
+    progressFolio: 'Log',
+    progressHeroTitle: 'Your learning rhythm',
+    progressHeroCopy: 'Streak, study minutes, accuracy and cards to review, all kept on your device.',
     settingsLink: '⚙️ Settings',
     'skill.pronunciation': 'Pronunciation',
     'skill.honorific': 'Pronouns',
