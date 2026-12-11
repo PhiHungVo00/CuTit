@@ -10,7 +10,6 @@ import './styles/app.css';
 import { App } from './App';
 import { SCREENS, prefetchScreen } from './routes';
 import { isNativeApp } from './native/bootstrap';
-import { applySwapFontsForNativeApp } from './styles/nativeFonts';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture } from './audio/lazyAudio';
@@ -42,7 +41,12 @@ configureGateway({
 // Trình duyệt/WebView chỉ cho phát sau cử chỉ ⇒ nạp lười + mở khóa ở lần chạm đầu tiên (nhạc nền bắt đầu từ đó).
 startAudioOnFirstGesture();
 
-if (isNativeApp) applySwapFontsForNativeApp();
+// Chỉ app Capacitor cần font-display: swap. Nạp song song với màn đầu rồi áp dụng trước khi render.
+const nativeFontsReady = isNativeApp
+  ? import('./styles/nativeFonts')
+      .then(({ applySwapFontsForNativeApp }) => applySwapFontsForNativeApp())
+      .catch((err) => console.warn('[Native] Không nạp được cấu hình font', err))
+  : undefined;
 
 // Mở thẳng một màn hình (link, khôi phục tab, deep link): tải chunk của nó NGAY, song song với lúc React
 // khởi tạo, thay vì đợi Router render rồi lazy() mới bắt đầu tải (giảm LCP của các route lazy)
@@ -56,7 +60,8 @@ const firstScreen = initialScreen
   ? Promise.race([initialScreen.load().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
   : Promise.resolve();
 
-void firstScreen.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
+const readyToRender = nativeFontsReady ? Promise.all([firstScreen, nativeFontsReady]) : firstScreen;
+void readyToRender.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <BrowserRouter>
