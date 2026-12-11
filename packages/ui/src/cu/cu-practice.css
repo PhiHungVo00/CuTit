@@ -18,7 +18,7 @@
 .cu .feature p{font-size:13px;color:var(--muted)}
 .cu .panel .feature{border-top:3px solid var(--book-rim)}
 .cu .panel .feature:nth-child(2n){border-top-color:var(--green)}
-.cu .text-btn{display:inline-flex;align-items:center;min-height:44px;padding:6px 0;color:var(--green);font:800 13px var(--display);text-align:left;text-decoration:none;background:transparent;border:0;margin-top:auto}
+.cu .text-btn{display:inline-flex;align-items:center;min-height:48px;padding:6px 0;color:var(--green);font:800 13px var(--display);text-align:left;text-decoration:none;background:transparent;border:0;margin-top:auto}
 .cu .sample-deck,.cu .sample-record{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:8px 9px;font-size:13px}
 .cu .sample-deck{background:var(--moss);box-shadow:0 3px 0 var(--line);display:block;padding:11px 13px;border-style:dashed;border-color:var(--book-rim)}
 .cu .sample-deck b{display:block;font:800 20px/1.15 var(--display)}
