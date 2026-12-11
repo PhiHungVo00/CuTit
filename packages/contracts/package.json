@@ -13,6 +13,14 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/avatar": {
+      "types": "./dist/api/avatar.d.ts",
+      "default": "./dist/api/avatar.js"
+    },
+    "./course": {
+      "types": "./dist/course/index.d.ts",
+      "default": "./dist/course/index.js"
+    },
     "./a8": {
       "types": "./dist/a8/sentenceOrder.d.ts",
       "default": "./dist/a8/sentenceOrder.js"

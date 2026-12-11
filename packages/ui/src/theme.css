@@ -2,7 +2,7 @@
  * Design tokens Bé Cu Tít (packages/ui, M3 sở hữu) cho Tailwind CSS v4.
  *
  * Cách dùng trong app:  @import "tailwindcss";  @import "@vietlearning/ui/theme.css";
- * Rồi dùng class ngữ nghĩa: bg-surface, text-ink, border-line, bg-accent, text-accent-ink...
+ * Rồi dùng class ngữ nghĩa: bg-canvas, bg-surface, text-ink, border-line, bg-accent...
  *
  * Màu là CSS variables đổi theo thuộc tính data-theme trên phần tử gốc của màn hình:
  *   data-theme="light" : "Làng quê sáng" (bản sắc mới: nền kem, nhấn vàng rơm, chính xanh lá)
@@ -13,6 +13,7 @@
 
 @theme inline {
   --font-sans: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Baloo 2', 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
   --color-canvas: var(--ct-canvas);
   --color-surface: var(--ct-surface);
@@ -48,9 +49,12 @@
 }
 
 :root {
-  --ct-radius-sm: 12px;
-  --ct-radius-md: 16px;
-  --ct-radius-lg: 24px;
+  --ct-radius-chip: 10px;
+  --ct-radius-sm: 10px;
+  --ct-radius-md: 14px;
+  --ct-radius-lg: 20px;
+  --ct-font-display: 'Baloo 2', 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ct-btn-edge: #0f0a06;
   --ct-motion-fast: 120ms;
   --ct-motion-base: 180ms;
 }
@@ -90,35 +94,118 @@
 }
 
 [data-theme='light'] {
+  /* Bản sáng theo bản bàn giao thiết kế 12/2026 ("chibi tối giản"): nền kem nhạt, chữ xanh rêu đậm, một nút chính xanh lá. */
   color-scheme: light;
-  --ct-canvas: #fbf3e4;
-  --ct-surface: #fffdf8;
-  --ct-surface-2: #f6ecd8;
-  --ct-sunken: #fff8ea;
-  --ct-line: #eadfcb;
-  --ct-line-strong: #6fa544;
-  --ct-ink: #3b2a1e;
-  --ct-ink-soft: #5e4a39;
-  --ct-ink-muted: #75624f;
-  --ct-heading: #5a3e28;
-  --ct-accent: #6fa544;
-  /* Chữ nhỏ màu nhấn trên nền kem: #6fa544 chỉ đạt 2,5:1 => dùng xanh đậm hơn (≥4,5:1) */
-  --ct-accent-text: #3f6b1c;
-  --ct-accent-ink: #1f2e10;
-  --ct-accent-soft: rgb(111 165 68 / 0.16);
+  --ct-canvas: #faf9f5;
+  --ct-surface: #fffefd;
+  --ct-surface-2: #eef5eb;
+  --ct-sunken: #f3f1ea;
+  --ct-line: #dde3d9;
+  --ct-line-strong: #9db3a3;
+  --ct-ink: #29372f;
+  --ct-ink-soft: #3f5046;
+  --ct-ink-muted: #54645b;
+  --ct-heading: #1d3a2b;
+  --ct-accent: #286249;
+  --ct-accent-text: #245e49;
+  --ct-accent-ink: #fffdf4;
+  --ct-accent-soft: rgb(40 98 73 / 0.12);
+  --ct-btn-edge: #16432f;
   --ct-gold: #e9b949;
-  --ct-sky: #cfe8f3;
-  --ct-danger: #c03a27;
-  --ct-danger-soft: #fde4dc;
-  --ct-danger-ink: #8a2616;
-  --ct-chip1-bg: #fde4dc;
-  --ct-chip1-line: #f0a893;
+  --ct-sky: #e3eef0;
+  --ct-danger: #b83a28;
+  --ct-danger-soft: #fbede6;
+  --ct-danger-ink: #783d32;
+  --ct-chip1-bg: #fbede6;
+  --ct-chip1-line: #efb7a3;
   --ct-chip1-ink: #7f2514;
-  --ct-chip2-bg: #fbeec4;
+  --ct-chip2-bg: #fdf1cf;
   --ct-chip2-line: #e9b949;
   --ct-chip2-ink: #6b4208;
-  --ct-chip3-bg: #e1f0d1;
+  --ct-chip3-bg: #e6f1de;
   --ct-chip3-line: #9cc578;
   --ct-chip3-ink: #2f5a14;
-  --ct-shadow-card: 0 6px 20px rgb(90 62 40 / 0.1);
+  --ct-shadow-card: 0 2px 0 rgb(40 98 73 / 0.07);
+}
+
+/* Bề mặt `.cu` (bản đồ, bài học theo prototype) hiện chỉ có bản sáng: ở nền tối vẫn dùng bảng màu sáng để chữ không trôi (bản tối làm sau cùng) */
+.cu {
+  /* Bản sáng theo bản bàn giao thiết kế 12/2026 ("chibi tối giản"): nền kem nhạt, chữ xanh rêu đậm, một nút chính xanh lá. */
+  color-scheme: light;
+  --ct-canvas: #faf9f5;
+  --ct-surface: #fffefd;
+  --ct-surface-2: #eef5eb;
+  --ct-sunken: #f3f1ea;
+  --ct-line: #dde3d9;
+  --ct-line-strong: #9db3a3;
+  --ct-ink: #29372f;
+  --ct-ink-soft: #3f5046;
+  --ct-ink-muted: #54645b;
+  --ct-heading: #1d3a2b;
+  --ct-accent: #286249;
+  --ct-accent-text: #245e49;
+  --ct-accent-ink: #fffdf4;
+  --ct-accent-soft: rgb(40 98 73 / 0.12);
+  --ct-btn-edge: #16432f;
+  --ct-gold: #e9b949;
+  --ct-sky: #e3eef0;
+  --ct-danger: #b83a28;
+  --ct-danger-soft: #fbede6;
+  --ct-danger-ink: #783d32;
+  --ct-chip1-bg: #fbede6;
+  --ct-chip1-line: #efb7a3;
+  --ct-chip1-ink: #7f2514;
+  --ct-chip2-bg: #fdf1cf;
+  --ct-chip2-line: #e9b949;
+  --ct-chip2-ink: #6b4208;
+  --ct-chip3-bg: #e6f1de;
+  --ct-chip3-line: #9cc578;
+  --ct-chip3-ink: #2f5a14;
+  --ct-shadow-card: 0 2px 0 rgb(40 98 73 / 0.07);
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--ct-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Nút chính kiểu "nút bấm có đáy": đáy 3px ép xuống khi nhấn (chỉ transform, không đổi bố cục) */
+  .ct-button--primary:not(:disabled) {
+    box-shadow: 0 3px 0 var(--ct-btn-edge);
+  }
+
+  .ct-button--primary:not(:disabled):active {
+    box-shadow: 0 0 0 var(--ct-btn-edge);
+    transform: translateY(3px);
+  }
+
+  .ct-button:not(:disabled):hover,
+  .ct-segmented-option:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+
+  .ct-link-button:hover {
+    text-decoration: underline;
+  }
+
+  .ct-button:not(:disabled):active,
+  .ct-link-button:active,
+  .ct-list-row:is(a, button):active,
+  .ct-segmented-option:not(:disabled):active,
+  .ct-toggle:not(:disabled):active {
+    transform: translateY(1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-button,
+  .ct-link-button,
+  .ct-list-row,
+  .ct-segmented-option,
+  .ct-toggle {
+    transition: none !important;
+  }
 }

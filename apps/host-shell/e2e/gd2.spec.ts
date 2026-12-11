@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMicStartHook } from './fake-mic';
+import { continueTeaching, VI } from './lesson-helpers';
 
 /** GĐ2 — nói lại câu (A3) và phòng tập thanh điệu. Chạy cả Pixel 7 và màn 320 px. */
 
@@ -57,6 +58,7 @@ async function goToSpeakItem(page: Page) {
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+    if (await continueTeaching(section, VI.teachNext)) continue;
     if (await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).isVisible()) return section;
     const skip = section.getByRole('button', { name: /Không (nghe|nói) được lúc này/ });
     const bank = section.getByRole('group', { name: 'Các từ để ghép' });
@@ -149,10 +151,10 @@ test.describe('GĐ2 Phòng tập thanh điệu', () => {
   test('nghe phân biệt → bắt thanh 10 câu → biểu đồ tiến bộ 6 thanh; mở được từ tab Luyện tập', async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto('/luyen-tap-chung');
-    await page.getByRole('link', { name: /Phòng tập thanh điệu/ }).click();
+    await page.getByRole('link', { name: /Phòng thanh điệu/ }).click();
     await expect(page).toHaveURL(/\/phong-thanh$/);
     await page.goto('/phong-thanh?seed=5');
-    await expect(page.getByRole('heading', { level: 1, name: 'Phòng tập thanh điệu' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Phòng thanh điệu' })).toBeVisible();
     await assertMobileLayout(page);
 
     // Nghe phân biệt (không cần âm thanh để làm được)

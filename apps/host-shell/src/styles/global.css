@@ -13,7 +13,6 @@
   --shell-muted: var(--ct-ink-soft);
   --shell-accent: var(--ct-accent);
   --shell-accent-ink: var(--ct-accent-ink);
-  --shell-accent-text: var(--ct-accent-text);
   --tabbar-h: 64px;
   /* Chỗ chừa cho bong bóng Cu Tít (60px + lề 12px) để nó không che nút/biểu đồ/chữ cuối trang */
   --bubble-space: 72px;
@@ -25,6 +24,18 @@
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+/* `.cu` luôn dùng bảng sáng (xem theme.css): ánh xạ lại để biến --shell-* tính theo bảng đó, không theo nền tối ở :root */
+.cu {
+  --shell-bg: var(--ct-canvas);
+  --shell-surface: var(--ct-surface);
+  --shell-surface-2: var(--ct-surface-2);
+  --shell-border: var(--ct-line);
+  --shell-text: var(--ct-ink);
+  --shell-muted: var(--ct-ink-soft);
+  --shell-accent: var(--ct-accent);
+  --shell-accent-ink: var(--ct-accent-ink);
 }
 
 *,
@@ -55,6 +66,15 @@ textarea {
   color: inherit;
 }
 
+/* Tiêu đề dùng font chibi (Baloo 2); thân bài giữ Be Vietnam Pro. Lớp tiện ích của màn vẫn thắng vì global nằm trong layer base. */
+h1,
+h2,
+h3 {
+  font-family: var(--ct-font-display);
+  letter-spacing: -0.012em;
+  line-height: 1.12;
+}
+
 /* Bỏ trễ 300ms khi chạm, tránh zoom do double-tap trên nút */
 button,
 a,
@@ -67,11 +87,6 @@ input,
 select,
 textarea {
   font-size: max(16px, 1em);
-}
-
-:focus-visible {
-  outline: 3px solid var(--shell-accent);
-  outline-offset: 2px;
 }
 
 /* Người dùng bật "giảm chuyển động": tắt hẳn animation/transition (không đặt thời lượng 0.01ms,
@@ -107,53 +122,112 @@ textarea {
 
 .shell-main {
   flex: 1;
-  padding-bottom: calc(var(--tabbar-h) + var(--safe-bottom) + var(--bubble-space));
 }
 
 .shell-main.focus {
   padding-bottom: var(--safe-bottom);
 }
 
-.tabbar {
-  position: fixed;
-  inset: auto 0 0 0;
+/* Màn có thanh tab: khung cao đúng màn hình, nội dung cuộn BÊN TRÊN thanh tab (thanh không đè lên chữ/nút nào,
+   nên vùng chạm không bao giờ bị che — WCAG 2.5.8 — thay vì dán đáy và phủ lên nội dung). */
+.shell.has-tabs {
+  height: 100dvh;
+  overflow: hidden;
+}
+/* Chỉ .shell-main cuộn: trang không được tự thêm thanh cuộn thứ hai (dải thừa bên phải khi thu phóng / 100vh lệch 100dvh) */
+html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0; height: 100%; }
+/* Màn con luôn phủ hết chiều cao khung cuộn (không còn dải trống dưới màn ngắn): màn kiểu .cu-screen / .min-h-dvh co giãn theo khung */
+.shell-main { display: flex; flex-direction: column; }
+.shell-main > * { flex: 1 0 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+.shell-main > .min-h-dvh { min-height: 0 !important; }
+.shell-main > .cu-screen:not(.fill) { display: flex; flex-direction: column; }
+.shell-main > .cu-screen:not(.fill) > .workspace { flex: 1 0 auto; }
+.has-tabs > .shell-main {
+  min-height: 0;
+  scrollbar-width: thin;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+.has-tabs > .tabs-host {
+  position: static;
+  flex: none;
+  padding-bottom: var(--safe-bottom);
+}
+
+/* Màn rộng: khung 3 cột như `.app-shell` của bản bàn giao (rail 194/164/142 · nội dung · cột phải 225/178, ẩn ≤810).
+   global.css nằm trong layer(base) nên thua cu-base.css (không layer): thuộc tính trùng phải dùng !important.
+   `.shell.has-tabs` là container DUY NHẤT: các luật @container/cqw của rail, cột phải và mọi màn tính theo bề ngang cả khung
+   (đúng như prototype, nơi `.cu` bao cả rail), không theo bề ngang hẹp của riêng từng màn. */
+.has-tabs { container-type: inline-size; }
+.has-tabs .cu { container-type: normal !important; }
+.rail .brand .emblem, .rail-sub { display: none; }
+@media (min-width: 591px) {
+  :root { --tabbar-h: 0px; }
+  /* lưới 3 cột (rail · nội dung · cột phải), tối đa 1440px ở giữa; dải trên cùng (offline/thông báo) trải hết hàng */
+  .shell.has-tabs { --rail: 142px; --ctx: 0px; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) var(--rail) minmax(0, calc(1440px - var(--rail) - var(--ctx))) var(--ctx) minmax(0, 1fr); }
+  .has-tabs > :not(.shell-main):not(.tabs-host):not(.ctx-host) { grid-column: 1 / -1; grid-row: 1; }
+  .has-tabs > .tabs-host { grid-column: 2; grid-row: 2; }
+  .has-tabs > .shell-main { grid-column: 3; grid-row: 2; }
+  .has-tabs > .ctx-host { grid-column: 4; grid-row: 2; }
+  .has-tabs .tabs-host { min-width: 0; overflow-y: auto; padding-bottom: 0; }
+  .has-tabs .tabs-host .rail { min-height: 100dvh !important; }
+  .rail .brand .emblem { display: grid; width: 38px; height: 38px; place-items: center; border-radius: var(--r-ctl); background: #f7ecd0; border: 1px solid #ddcc9f; }
+  .rail .brand .emblem svg { width: 29px; height: 29px; }
+  .rail-sub { display: block; margin: 5px 0 35px 7px; font-size: 10px; letter-spacing: .12em; color: var(--muted); }
+  .rail .brand { font-size: 27px; }
+}
+@media (min-width: 811px) { .shell.has-tabs { --rail: 164px; --ctx: 178px; } }
+@media (min-width: 1041px) { .shell.has-tabs { --rail: 194px; --ctx: 225px; } .rail-sub { margin-left: 43px; } }
+.shell.has-tabs.no-context { --ctx: 0px; }
+/* Khung 591–1040px (rail + nội dung, ± cột phải): bản đồ chỉ còn ~600px, thẻ chặng đang học che Bà Năm => dời Bà Năm lên góc phải trên, nhỏ lại */
+@container (min-width: 591px) and (max-width: 1040px) {
+  .has-tabs .map-cast, .has-tabs .map.advanced .map-cast { width: 84px !important; top: 1% !important; right: 2% !important; }
+  .has-tabs .map-cast img { height: 98px !important; }
+}
+/* Cột phải đã có nhịp học hôm nay: thẻ trùng trong lộ trình ẩn khi cột phải hiện */
+@container (min-width: 811px) { .has-tabs .ct-rhythm { display: none !important; } }
+
+/* Cột phải "Nhịp học hôm nay" (.context của bản bàn giao): 225px từ 1041px, 178px từ 811px; ẩn dưới đó (không render) */
+.has-tabs > .today-rail { border-left: 1px solid var(--line); flex: none; width: 178px; min-height: 0 !important; overflow-y: auto; container-type: normal !important; padding: 36px 12px 29px; background: var(--paper, transparent); }
+@media (min-width: 1041px) { .has-tabs > .today-rail { width: 225px; padding-inline: 18px; } }
+.today-rail .rail-link { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 800; color: var(--green); text-decoration: none; }
+.today-rail .eyebrow { display: block; }
+/* (index CSS đã tỉa luật .context của cu-base: khai lại ở đây, đúng số đo bản bàn giao) */
+.today-rail > section { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.today-rail > section:first-of-type { margin-top: 8px; }
+.today-rail p { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.today-rail .score { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.today-rail .score strong { font: 800 41px/1 var(--display, inherit); }
+.today-rail .score span { font-size: 12px; color: var(--muted); }
+.today-rail .meter { height: 8px; border-radius: 20px; overflow: hidden; background: var(--line); }
+.today-rail .meter i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.today-rail > section.note { margin-top: 15px; padding: 16px; border: 1px solid var(--line); border-radius: var(--r-panel, 20px); background: var(--card); }
+.today-rail h3 { margin: 8px 0 0; font: 800 21px/1.1 var(--display, inherit); }
+
+/* Thanh tab: giao diện lấy từ cu-base.css (.rail/.nav-btn của bản bàn giao); ở đây chỉ đặt chỗ dán đáy.
+   `.tabbar` giữ làm móc cho chấm góp ý và e2e; `.tab-icon` là vỏ icon (chấm đỏ gắn vào đây). */
+.cu-screen,
+.tabs-host {
+  width: 100%;
+  min-height: 0 !important;
+}
+.tabs-host {
+  position: sticky;
+  bottom: 0;
   z-index: 50;
-  display: flex;
-  justify-content: space-around;
-  height: calc(var(--tabbar-h) + var(--safe-bottom));
-  padding: 0 calc(4px + var(--safe-right)) var(--safe-bottom) calc(4px + var(--safe-left));
-  background: var(--shell-bg);
-  border-top: 1px solid var(--shell-border);
+  min-height: 0 !important;
+  background: transparent !important;
 }
-
-.tabbar a {
-  flex: 1;
-  min-width: 48px;
-  max-width: 96px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: var(--shell-muted);
-  text-decoration: none;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 12px;
+.cu-lead {
+  margin: 0 0 14px;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--muted, var(--ct-ink-soft));
 }
-
-.tabbar a .tab-icon {
+.tab-icon {
   position: relative;
-  font-size: 22px;
-  line-height: 1;
-}
-
-.tabbar a[aria-current='page'] {
-  color: var(--shell-accent-text);
-}
-
-.tabbar a[aria-current='page'] .tab-icon {
-  transform: translateY(-1px);
+  display: grid;
+  place-items: center;
 }
 
 /* ---------- Trang chủ ---------- */
@@ -165,10 +239,9 @@ textarea {
 
 .home h1 {
   margin: 0;
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 800;
-  line-height: 1.25;
-  color: var(--shell-accent-text);
+  color: var(--ct-heading);
 }
 
 .onboard-banner {
@@ -189,62 +262,6 @@ textarea {
 .onboard-banner > span:first-child {
   font-size: 28px;
   flex: none;
-}
-
-.screen-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 12px;
-}
-
-.screen-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--shell-surface);
-  border: 1px solid var(--shell-border);
-  color: inherit;
-  text-decoration: none;
-}
-
-.screen-card:active {
-  background: var(--shell-surface-2);
-}
-
-.screen-card .card-icon {
-  font-size: 28px;
-  flex: none;
-}
-
-.screen-card .card-title {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.screen-card .card-desc {
-  font-size: 14px;
-  color: var(--shell-muted);
-}
-
-.badge {
-  margin-left: auto;
-  flex: none;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: var(--shell-surface-2);
-  color: var(--shell-muted);
-}
-
-.badge.ready {
-  background: var(--shell-accent);
-  color: var(--shell-accent-ink);
 }
 
 /* ---------- Trạng thái tải / lỗi ---------- */
@@ -412,6 +429,11 @@ textarea {
   background: transparent;
   color: var(--shell-text);
   cursor: pointer;
+  transition: transform var(--ct-motion-fast);
+}
+
+.back-bar-btn:active {
+  transform: translateY(1px);
 }
 
 /* ---------- Chuyển cảnh: View Transitions (≤ 200 ms) + fade dự phòng cho WebView cũ ---------- */

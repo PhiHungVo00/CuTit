@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { prefetchPack } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { LessonScreen } from './LessonScreen';
@@ -9,7 +10,10 @@ import { TestOutScreen } from './TestOutScreen';
 const sfx = vi.hoisted(() => ({ playSfx: vi.fn(), haptic: vi.fn() }));
 const outcome = vi.hoisted(() => ({ value: { total: 4, firstTryCorrect: 4, accuracy: 1, mistakes: [] as string[], skipped: 0, weakTones: [] as string[] } }));
 vi.mock('@vietlearning/shared/audio', () => sfx);
-vi.mock('@vietlearning/exercises', () => ({ prefetchPack: vi.fn(async () => undefined) }));
+vi.mock('@vietlearning/exercises', () => ({
+  prefetchPack: vi.fn(async () => undefined),
+  prefetchMediaPack: vi.fn(async () => undefined),
+}));
 vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 // phiên giả: bấm “xong” là kết thúc ngay với kết quả cho trước
 vi.mock('../session/SessionRunner', () => ({
@@ -35,14 +39,21 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const renderLesson = () =>
+const renderLesson = (id = 'u1l1') =>
   render(
-    <MemoryRouter initialEntries={['/bai-hoc/u1l1']}>
+    <MemoryRouter initialEntries={[`/bai-hoc/${id}`]}>
       <Routes>
         <Route path="/bai-hoc/:lessonId" element={<LessonScreen />} />
       </Routes>
     </MemoryRouter>
   );
+
+it('chọn miền Nam vẫn tải âm thanh Bắc cho bài Nhập môn', () => {
+  vi.mocked(prefetchPack).mockClear();
+  learnerStore.getState().setPreferences({ dialect: 'south' });
+  renderLesson('u0al1');
+  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith('u0a', 'north');
+});
 
 describe('ăn mừng cuối bài', () => {
   it('xong bài => âm hoàn thành + rung + Cu Tít ăn mừng; ngày đầu lên chuỗi => thêm âm chuỗi ngày', () => {

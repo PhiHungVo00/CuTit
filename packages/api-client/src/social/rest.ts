@@ -51,7 +51,7 @@ import {
   type SendMessageRequest,
   type SocialSettings
 } from '@vietlearning/contracts/api';
-import { GatewayRequestError, request, send } from '../index.js';
+import { GatewayRequestError, request, send, type RequestTokenProvider } from '../index.js';
 
 export type SendMessageResponse = z.infer<typeof SendMessageResponseSchema>;
 
@@ -70,13 +70,13 @@ const qs = (q: Record<string, string | number | undefined>): string => {
   return parts.length ? `?${parts.join('&')}` : '';
 };
 
-function createSocialRestRaw() {
+function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
   /** Gọi route trả 204/thân không quan trọng */
   const act = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: unknown, signal?: AbortSignal): Promise<void> => {
     await send(path, method, body, signal);
   };
-  const json = <S extends ZodTypeAny>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', schema: S, body?: unknown, signal?: AbortSignal): Promise<z.infer<S>> =>
-    request(path, { method, body, schema, signal });
+  const json = <S extends ZodTypeAny>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', schema: S, body?: unknown, signal?: AbortSignal, getToken?: RequestTokenProvider): Promise<z.infer<S>> =>
+    request(path, { method, body, schema, signal, getToken });
 
   return {
     // ----- tuổi, handle, cài đặt, chặn (Task 3) -----
@@ -131,7 +131,7 @@ function createSocialRestRaw() {
     /** Idempotent theo `clientMsgId`: gửi lại cùng id => `duplicate: true`, không thêm tin */
     sendMessage(cid: string, req: SendMessageRequest, signal?: AbortSignal): Promise<SendMessageResponse> {
       const body = check(SendMessageRequestSchema, req, 'Tin nhắn');
-      return json(`/v1/chat/conversations/${enc(cid)}/messages`, 'POST', SendMessageResponseSchema, body, signal);
+      return json(`/v1/chat/conversations/${enc(cid)}/messages`, 'POST', SendMessageResponseSchema, body, signal, getOutboxToken);
     },
     markRead: (cid: string, seq: number, signal?: AbortSignal) => act(`/v1/chat/conversations/${enc(cid)}/read`, 'POST', check(ReadRequestSchema, { seq }, 'Số thứ tự'), signal),
     recallMessage: (id: string, signal?: AbortSignal) => act(`/v1/chat/messages/${enc(id)}/recall`, 'POST', undefined, signal),
@@ -149,7 +149,7 @@ function createSocialRestRaw() {
       const form = new FormData();
       form.append('meta', JSON.stringify({ cid, ...meta }));
       form.append('file', blob, 'file');
-      return json('/v1/chat/attachments', 'POST', AttachmentUploadResponseSchema, form, signal);
+      return json('/v1/chat/attachments', 'POST', AttachmentUploadResponseSchema, form, signal, getOutboxToken);
     },
     attachmentUrl: (id: string, signal?: AbortSignal) => json(`/v1/chat/attachments/${enc(id)}/url`, 'GET', AttachmentUrlResponseSchema, undefined, signal),
 
@@ -187,8 +187,8 @@ function createSocialRestRaw() {
  * Mọi hàm luôn trả Promise (lỗi kiểm thân trước khi gửi cũng là Promise bị từ chối, không ném đồng bộ),
  * để nơi gọi chỉ cần một kiểu xử lý lỗi.
  */
-export function createSocialRest() {
-  const raw = createSocialRestRaw();
+export function createSocialRest(getOutboxToken?: RequestTokenProvider) {
+  const raw = createSocialRestRaw(getOutboxToken);
   const wrapped = Object.fromEntries(
     Object.entries(raw).map(([name, fn]) => [
       name,

@@ -1,11 +1,12 @@
-import { Link } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
+import { Link } from 'react-router-dom';
 import { useUiLanguage } from '@vietlearning/state';
 import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversationList } from '../state/useSocial';
+import { Avatar } from '../avatar';
 import { Gate, StatusScreen } from '../privacy/Gate';
-import { ScreenFrame, linkBtn, Notice } from '../ui';
+import { MaiHero, ScreenFrame, ctaLink, linkBtn, Notice } from '../ui';
 import { ConnectionBar } from './ConnectionBar';
 
 export const convName = (c: Conversation, fallback: string) => c.peer?.displayName ?? c.title ?? fallback;
@@ -17,22 +18,20 @@ function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
   const preview = !lm ? t('list.noMessages') : lm.kind === 'image' ? t('list.image') : lm.kind === 'voice' ? t('list.voice') : lm.kind === 'system' ? t('list.system') : (lm.preview ?? t('list.recalled'));
   const when = lm ? new Date(lm.createdAt).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: 'numeric', month: 'numeric' }) : '';
   return (
-    <li className="border-b border-line">
-      <Link to={`/tin-nhan/${c.id}`} className="flex min-h-12 items-center gap-3 px-3 py-2 text-ink no-underline">
-        <span aria-hidden="true" className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft font-bold text-accent-text">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-baseline gap-2">
-            <span className={'min-w-0 truncate ' + (c.unread > 0 ? 'font-black' : 'font-bold')}>{name}</span>
-            {c.kind === 'group' && c.memberCount !== undefined && <span className="shrink-0 text-sm text-ink-muted">{t('group.memberCount', { n: c.memberCount })}</span>}
+    <li className="row">
+      <Link to={`/tin-nhan/${c.id}`} className="row-link profile-meta">
+        <Avatar userId={c.peer?.id} name={name} cls="avatar" />
+        <span className="who">
+          <span className="who-line">
+            <b className={c.unread > 0 ? 'unread' : undefined}>{name}</b>
+            {c.kind === 'group' && c.memberCount !== undefined && <span className="note">{t('group.memberCount', { n: c.memberCount })}</span>}
           </span>
-          <span className="block truncate text-sm text-ink-soft">{preview}</span>
+          <span className="note who-prev">{preview}</span>
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1 text-sm text-ink-muted">
-          <span>{when}</span>
+        <span className="when">
+          <span className="note">{when}</span>
           {c.unread > 0 && (
-            <span className="inline-flex items-center justify-center rounded-full bg-accent px-2 font-bold text-accent-ink">
+            <span className="badge">
               <span aria-hidden="true">{c.unread}</span>
               <span className="sr-only">{t('list.unread', { n: c.unread })}</span>
             </span>
@@ -53,7 +52,7 @@ function List({ client }: { client: SocialClient }) {
       <Link to="/tin-nhan/moi" className={linkBtn}>
         {t('group.create')}
       </Link>
-      <Link to="/ban-be/tim" className={linkBtn + ' bg-accent text-accent-ink'}>
+      <Link to="/ban-be/tim" className={ctaLink}>
         {t('list.addFriend')}
       </Link>
     </span>
@@ -63,16 +62,17 @@ function List({ client }: { client: SocialClient }) {
   return (
     <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
       <ConnectionBar state={conn} />
+      <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />
       {items.length === 0 ? (
-        <EmptyState mood="ngu" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
+        <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
       ) : (
-        <ul aria-label={t('list.title')} className="m-0 list-none overflow-hidden rounded-2xl border border-line-strong bg-surface p-0 shadow-card">
+        <ul aria-label={t('list.title')} className="card friend-list rows conv-list">
           {items.map((c) => (
             <Row key={c.id} c={c} lang={lang} />
           ))}
         </ul>
       )}
-      <Link to="/ban-be/tim" className="text-sm font-bold text-accent-text">
+      <Link to="/ban-be/tim" className="quiet block">
         {t('list.requests')}
       </Link>
       {typeof navigator !== 'undefined' && navigator.onLine === false && <Notice>{t('offline')}</Notice>}

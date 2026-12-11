@@ -71,8 +71,8 @@ describe('Gửi ảnh / giọng nói trong cuộc trò chuyện', () => {
     expect(await screen.findByRole('button', { name: 'Phát tin thoại' })).toBeTruthy();
   });
 
-  it('tải lên lỗi mạng → vào hàng chờ, giữ nguyên tệp, Gửi lại tải lên lại và không trùng tin', async () => {
-    const upload = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockResolvedValue({ attachmentId: ATT });
+  it('tải lên bị từ chối → giữ nguyên tệp, Gửi lại tải lên lại và không trùng tin', async () => {
+    const upload = vi.fn().mockRejectedValueOnce({ status: 403, code: 'forbidden' }).mockResolvedValue({ attachmentId: ATT });
     const send = vi.fn(async () => ({ id: ids.m(1), seq: 1, createdAt: '2026-11-26T09:00:00.000Z' }));
     show(ok({ uploadAttachment: upload, sendMessage: send }));
     await pick(jpg());
@@ -87,7 +87,7 @@ describe('Gửi ảnh / giọng nói trong cuộc trò chuyện', () => {
     const upload = vi.fn(async () => ({ attachmentId: ATT }));
     const send = vi
       .fn()
-      .mockRejectedValueOnce({ kind: 'offline' })
+      .mockRejectedValueOnce({ status: 403, code: 'forbidden' })
       .mockResolvedValue({ id: ids.m(1), seq: 1, createdAt: '2026-11-26T09:00:00.000Z' });
     show(ok({ uploadAttachment: upload, sendMessage: send }));
     await pick(jpg());

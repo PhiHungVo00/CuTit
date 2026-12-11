@@ -3,7 +3,8 @@
  * và cho client tra gói (packages/exercises). Văn bản đã đổi từ theo miền (A7) trừ từ của bài luyện thanh.
  */
 import { localizeText, type Dialect } from '../dialects/dialectMap.js';
-import { COURSE, findSentence, findWord, sentenceText, type ExerciseRef } from './course.js';
+import { COURSE, findSentence, findWord, sentenceText, type ExerciseRef, type Unit } from './course.js';
+import { findSyllable, findTeachContent, isIntroUnit } from './intro.js';
 import { TONE_SETS } from '../pitch/toneSets.js';
 import { findStory } from './stories.js';
 
@@ -25,9 +26,28 @@ function textsOf(ref: ExerciseRef, dialect: Dialect): string[] {
     case 'story':
       // mỗi câu thoại một tệp: trình phát tra đúng chuỗi localizeText(câu, miền)
       return findStory(ref.story)?.lines.map((l) => localizeText(l.text, dialect)) ?? [];
+    case 'teach':
+    case 'listenPick':
+    case 'pickImage': {
+      const content = findTeachContent(ref.target);
+      if (!content) return [];
+      const { text, sound } = content;
+      if (ref.target.kind === 'word') return [localizeText(text, dialect)];
+      if (sound) return [sound, text];
+      return [text];
+    }
+    case 'assemble': {
+      const syllable = findSyllable(ref.syllable);
+      return syllable ? [syllable.text] : [];
+    }
     default:
       return [];
   }
+}
+
+/** Phần Nhập môn dùng giọng Bắc thống nhất, phần còn lại theo lựa chọn người học. */
+export function packDialect(unit: Unit, dialect: Dialect): Dialect {
+  return isIntroUnit(unit) ? 'north' : dialect;
 }
 
 /**
@@ -37,7 +57,7 @@ function textsOf(ref: ExerciseRef, dialect: Dialect): string[] {
 export function speakableTexts(pack: string, dialect: Dialect): string[] {
   if (pack === 'tones') return [...new Set(TONE_SETS.flatMap((s) => Object.values(s.forms).map((f) => f!.vi.normalize('NFC'))))];
   const unit = COURSE.units.find((u) => u.id === pack);
-  if (!unit) return [];
+  if (!unit || packDialect(unit, dialect) !== dialect) return [];
   const refs = [...unit.lessons.flatMap((l) => l.exercises), ...unit.testOut];
   const seen = new Set<string>();
   const out: string[] = [];

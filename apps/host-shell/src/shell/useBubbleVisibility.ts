@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isAudioBusy, onAudioBusyChange } from '@vietlearning/shared/audio/focus';
-import { isFocusRoute } from './navMap';
+import { isCuTitRoute, isFocusRoute } from './navMap';
 
 export type BubbleVisibility = 'full' | 'mini' | 'hidden';
 type ScrollMode = 'full' | 'mini';
@@ -28,7 +28,7 @@ export function isTextEntry(el: Element | null): boolean {
 
 /** Làm quen (/bat-dau) ẩn bong bóng nhưng giữ thanh tab (bước 1 không có nút Quay lại). */
 export function bubbleVisibility(s: { pathname: string; scrollMode: ScrollMode; keyboardOpen: boolean; audioBusy: boolean }): BubbleVisibility {
-  if (isFocusRoute(s.pathname) || s.pathname === '/bat-dau' || s.keyboardOpen || s.audioBusy) return 'hidden';
+  if (isFocusRoute(s.pathname) || isCuTitRoute(s.pathname) || s.pathname === '/bat-dau' || s.keyboardOpen || s.audioBusy) return 'hidden';
   return s.scrollMode;
 }
 

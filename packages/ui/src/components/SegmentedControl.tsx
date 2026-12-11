@@ -18,6 +18,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
     <div
       role="radiogroup"
       aria-label={label}
+      className="ct-segmented-control"
       style={{
         display: 'inline-flex',
         padding: 3,
@@ -35,6 +36,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             type="button"
             role="radio"
             aria-checked={on}
+            className="ct-segmented-option"
             onClick={() => onChange(o.value)}
             style={{
               minHeight: 40,
@@ -47,7 +49,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
               cursor: 'pointer',
               background: on ? 'var(--ct-accent)' : 'transparent',
               color: on ? 'var(--ct-accent-ink)' : 'var(--ct-ink-soft)',
-              transition: 'background var(--ct-motion-fast) ease',
+              transition: 'background var(--ct-motion-fast) ease, transform var(--ct-motion-fast) ease',
             }}
           >
             {o.label}

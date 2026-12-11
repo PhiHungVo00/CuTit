@@ -1,8 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import { OnboardingScreen } from './OnboardingScreen';
+import { placementNext } from './placementClient';
+
+vi.mock('./placementClient', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./placementClient')>(),
+  placementNext: vi.fn(),
+}));
 
 const show = () =>
   render(
@@ -10,7 +16,6 @@ const show = () =>
       <OnboardingScreen />
     </MemoryRouter>
   );
-const mascot = (c: HTMLElement) => c.querySelector('span.ct-cutit img') as HTMLImageElement | null;
 
 beforeEach(() => {
   learnerStore.getState().reset();
@@ -19,9 +24,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Làm quen (P1-5)', () => {
-  it('bước 1: Cu Tít chào 96px', () => {
+  it('bước 1: thẻ chào có Cu Tít (nhân vật prototype) vẫy tay', () => {
     const { container } = show();
-    const img = mascot(container)!;
+    const img = container.querySelector('.with-mascot img.cast')!;
     expect(img.getAttribute('src')).toContain('cutit-chao');
     expect(img.getAttribute('width')).toBe('96');
   });
@@ -30,8 +35,9 @@ describe('Làm quen (P1-5)', () => {
     const { container } = show();
     fireEvent.click(screen.getByRole('radio', { name: /Du lịch/ }));
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
-    expect(mascot(container)!.getAttribute('src')).toContain('cutit-suy-nghi');
-    expect(mascot(container)!.getAttribute('width')).toBe('72');
+    const img = container.querySelector('.start-head img.cast')!;
+    expect(img.getAttribute('src')).toContain('cutit-suy-nghi');
+    expect(container.querySelector('.with-mascot')).toBeNull();
   });
 
   it('bước 2: chỉ English hiện sẵn, các ngôn ngữ ít dùng gập trong “Xem thêm ngôn ngữ”', () => {
@@ -60,5 +66,33 @@ describe('Làm quen (P1-5)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
     fireEvent.click(screen.getByRole('button', { name: /Next/ }));
     expect(screen.getByText('More languages')).toBeTruthy();
+  });
+
+  const reachBeginnerStep = () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    show();
+    fireEvent.click(screen.getByRole('radio', { name: /Travel/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Northern/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+  };
+
+  it('người mới hoàn toàn vào A1, bắt đầu từ Nhập môn và không gọi xếp lớp', () => {
+    reachBeginnerStep();
+    fireEvent.click(screen.getByRole('button', { name: "Yes, I'm brand new" }));
+    expect(learnerStore.getState().profile).toMatchObject({ onboarded: true, level: 1, skipIntro: false });
+    expect(placementNext).not.toHaveBeenCalled();
+  });
+
+  it('người đã biết chút ít có thể tự chọn trình độ và bỏ qua Nhập môn', () => {
+    reachBeginnerStep();
+    fireEvent.click(screen.getByRole('button', { name: 'I know a little' }));
+    fireEvent.click(screen.getByRole('button', { name: /choose my level/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^A2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start learning' }));
+    expect(learnerStore.getState().profile).toMatchObject({ onboarded: true, level: 2, skipIntro: true });
   });
 });

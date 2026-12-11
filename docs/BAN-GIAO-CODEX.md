@@ -17,7 +17,7 @@ Cần Node 20 trở lên (máy dev dùng 24) và pnpm qua Corepack (phiên bản
 
 ```bash
 corepack pnpm install
-corepack pnpm dev                    # chạy toàn bộ ở chế độ phát triển
+corepack pnpm --parallel --filter @vietlearning/host-shell --filter @vietlearning/gateway dev
 corepack pnpm build                  # build + kiểm kiểu
 git checkout -- AGENTS.md            # nếu turbo tự sửa AGENTS.md thì bỏ thay đổi đó
 corepack pnpm test
@@ -39,6 +39,8 @@ Trên PowerShell đặt biến trước: `$env:VITE_GATEWAY_URL='http://localhos
 - **CSDL:** không có `DATABASE_URL` thì dùng PGlite.
 - **Android:** `corepack pnpm --filter @vietlearning/host-shell android:apk:win` (cần JDK 21 và Android SDK). Cách thử trên máy ảo: `.claude/skills/thu-tren-emulator/SKILL.md`.
 - **Quy trình trước khi gộp:** `.claude/skills/kiem-truoc-khi-gop/SKILL.md`. Các tệp trong `.claude/skills/` viết cho Claude nhưng đọc được như hướng dẫn thường.
+
+Lệnh phát triển ở trên chỉ chạy app học và Gateway. Với checkout mới, xem [Quick Start](../README.md#-3-hướng-dẫn-bắt-đầu-nhanh-quick-start) để build các gói phụ thuộc trước.
 
 Số ca tham chiếu ở lần đo 05/12: Gateway 746 (745 đạt, 1 bỏ qua); host-shell 261 (Vitest) + 13 (node); `mfe-social` 166; e2e 238 đạt, 13 bỏ qua.
 
@@ -69,14 +71,14 @@ Kế hoạch: `docs/superpowers/plans/2026-12-05-sap-xep-lai-du-an.md`.
 
 Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường dẫn (`apps/host-shell/src/shell/noModeBar.test.ts`), TypeScript không báo khi chuyển tệp.
 
-## 5. Kế hoạch tính năng chưa làm
+## 5. Kế hoạch tính năng còn mở
 
 | Việc | Tài liệu (`docs/superpowers/`) | Trạng thái |
 |---|---|---|
-| Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Chưa làm (chưa có `e2e/ban-be-*.spec.ts`, chưa có `docs/nhat-ky/DA4-KIEM-TICH-HOP.md`). Production vẫn mặc định tắt chat |
-| Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Người dùng đã duyệt spec; chưa viết mã |
+| Dự án 4 (bạn bè) — **Task 19**: nối toàn bộ, pháp lý, e2e chat/gọi/nhóm, AVD, rà tổng | `plans/2026-11-25-ban-be.md` | Đã có E2E và kiểm hàng đợi trên WebView. Còn gọi nhóm, thoát đột ngột, hai Android thật, quyền riêng tư và rà tổng. [Báo cáo Task 19](nhat-ky/DA4-KIEM-TICH-HOP.md). Production vẫn mặc định tắt chat. |
+| Dự án 3 — học từ đầu có hình ("Nhập môn") | `specs/` và `plans/2026-12-03-hoc-tu-dau-co-hinh*.md` | Đã triển khai và kiểm bài nháp `a và o` với tranh và giọng Bắc cục bộ. Chờ duyệt học liệu cho bản chấm. |
 | Dự án 5 — quản trị soạn bài, đồng bộ về app | `specs/` và `plans/2026-12-03-quan-tri-soan-bai*.md` | Người dùng đã duyệt spec; chưa viết mã (đọc mã 05/12). Làm sau dự án 3 (dùng chung khuôn `contracts/course`) |
-| Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Cần vẽ bản phác cho người dùng duyệt rồi mới viết spec, kế hoạch |
+| Thiết kế dự án 2 (bài học kiểu game), 4 (bố cục máy tính), 1 (hồ sơ, nhân vật) | `docs/thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md` | Đã có bản phác sáng bấm thử hành trình `a và o`, chờ duyệt trước khi viết spec cho luồng này. Các phần thiết kế còn lại theo kế hoạch. |
 | Gateway trên Azure for Students + tên miền | `specs/2026-12-04-gateway-azure-design.md`, `plans/2026-12-04-gateway-azure.md` | Chưa làm (chưa có `deploy/`). Kế hoạch ghi: chỉ lên mạng sau khi xong Dự án 4 Task 15–19 |
 | Triển khai (Neon, Cloudflare Pages, APK ký) | `plans/2026-12-02-trien-khai-do-an.md` | Chưa triển khai. Phần Render đã được kế hoạch Azure thay |
 | iOS | `plans/2026-12-02-mo-rong-ios.md` | Chỉ có kế hoạch |
@@ -84,6 +86,34 @@ Viết lại tên trong mã thì lưu ý: có test đọc tệp theo đường d
 Ô `- [ ]` trong các kế hoạch cũ không được đánh dấu đều; xem nhật ký và `git log` để biết việc nào đã làm.
 
 Thứ tự người dùng chốt cho nhóm việc học liệu: dự án 3 → 5 → 2 → 4 → 1.
+
+### 5.1. Giao việc cho Codex (cập nhật 07/12)
+
+| Model | Vai trò | Bàn giao đầu ra |
+|---|---|---|
+| Astra 6.2 | Low cho đầu ra cần chỉn chu theo đề bài rõ. Medium cho lập kế hoạch, kiến trúc và phân tích lỗi khó. | Ghi phương án, phụ thuộc và cách nghiệm thu. Đưa quyết định lớn cho người dùng duyệt. Sau khi chốt, giao Sol 6.2 Medium thực thi nếu cần tách vai. |
+| Sol 6.2 | Low cho sửa mã nhỏ đã rõ. Medium cho triển khai, sửa lỗi và kiểm thử. | Sửa trong phạm vi được giao, chạy kiểm thử và ghi kết quả. Chuyển bằng chứng về Astra nếu phát hiện lỗi khó hoặc giả định kiến trúc sai. |
+| Luna | Low cho việc nhỏ lặp lại. Medium khi phải đối chiếu vài điều kiện. Chỉ cân nhắc High nếu Medium bỏ sót và kết quả vẫn dễ kiểm. | Phân loại yêu cầu, tra tài liệu, chuyển việc và tổng hợp trạng thái. |
+| Terra | Low cho ảnh chụp hoặc một bước giao diện đơn giản. Medium cho nhiều màn hình, so bố cục hoặc chỉnh nhỏ dễ kiểm. | Lưu bằng chứng giao diện và chỉ ra màn hoặc trạng thái cần đối chiếu. |
+
+Chọn mức thấp nhất đủ làm việc. Sol và Astra tối đa Medium, kể cả tác vụ con. Phiên điều phối giữ mục tiêu chung, nhận kết quả và đối chiếu tiêu chí nghiệm thu. Dùng một model nếu model đó làm tốt toàn bộ việc.
+
+### 5.2. Phạm vi bổ sung ngày 06/12
+
+**Mốc bản đem chấm (06/12, chọn đầy đủ cả ba phương án):** nghiệm thu Bạn bè theo Task 19, landing đạt E2E, quản trị đạt E2E, hoàn thành một hành trình học giao diện sáng và chạy trọn một bài Nhập môn có hình. Cả năm kết quả cần bằng chứng trên cùng phiên bản.
+
+Xem [bảng tiến độ theo từng việc](superpowers/plans/2026-12-06-tiep-noi-ban-giao-codex.md#bảng-tiến-độ-và-đối-chiếu-bàn-giao) để biết việc nào đã có bằng chứng, ai phụ trách và cần gì để đóng. Xem [mục 0 nhật ký dự án](NHAT_KY_CHUYEN_DOI_MOBILE.md#0-nhật-ký-theo-việc-mới-nhất-ở-trên) để tra lịch sử chỉnh sửa theo ngày.
+
+Các dòng dưới đây ghi yêu cầu và căn cứ ban đầu. Xem [kế hoạch thực hiện theo đợt](superpowers/plans/2026-12-06-tiep-noi-ban-giao-codex.md) để giao việc cho Sol, tra phụ thuộc và các mốc cần người dùng chốt. Người dùng đã duyệt toàn bộ kế hoạch ngày 06/12 và chọn chính bài Nhập môn có hình cho hành trình học sáng. Đợt 0 đã bắt đầu.
+
+| Nhánh việc | Căn cứ và bước tiếp theo | Kết quả cần xem trước khi chuyển bước |
+|---|---|---|
+| Thiết kế sáng | Dùng bản sáng trong `CuTit-Sang-Toi-Dong-Bo.html` để đối chiếu [đề bài giao diện](thiet-ke/GIAO-VIEC-CODEX-THIET-KE-GIAO-DIEN.md). CSV liệt kê 12 màn tương tác mẫu và 19 khung minh họa của app. FIG là bộ khung phiên bản trước. Bốn tệp do người dùng cung cấp ở thư mục `Downloads/CuTit-Bo-Thiet-Ke` trên máy bàn giao. | Lập danh sách màn dùng được, màn còn thiếu trạng thái và màn cần phác lại. Người dùng duyệt phác thảo trước khi viết spec. App học chỉ dùng giao diện sáng ở giai đoạn này. Thiết kế tối để cuối cùng. |
+| Bạn bè trong phần game hóa | Khi bàn dự án 2, đối chiếu luồng học với [Task 19 của Bạn bè](superpowers/plans/2026-11-25-ban-be.md) và các lỗi ở mục 6. Ví dụ để thảo luận là mời một người bạn luyện cùng sau khi học xong. | Chốt điểm vào, người nhận thấy gì, và hành trình học tiếp tục thế nào nếu bạn không tham gia. Kiểm tra phụ thuộc vào kết bạn, quyền riêng tư và nhắn tin trước khi đưa vào spec. |
+| E2E landing | [Suite landing](../apps/landing/e2e/landing.spec.ts) khai báo 29 ca, đã có lệnh chạy trong [CI](../.github/workflows/ci.yml). Đề xuất đi hết hành trình từ nút mở app tới màn đích, rồi từ nút tải APK tới kiểm nội dung bằng SHA-256 với bản thử biết trước. | Có bằng chứng trình duyệt mở đúng màn và tệp tải xuống khớp mã công bố. |
+| E2E quản trị | [Suite admin](../apps/admin/e2e/admin.spec.ts) có hai ca dùng Gateway và PGlite. CI chưa gọi suite này. Đề xuất chạy lại suite hiện có, đưa vào CI rồi bổ sung luồng xử lý báo cáo chat cho từng vai trò. | CI chạy suite trên thay đổi liên quan. Kiểm được kết quả thao tác của người có quyền và trường hợp tài khoản bị giới hạn. |
+
+Hiện trạng E2E trên được xác định bằng đọc mã và cấu hình. Lượt lập kế hoạch chưa chạy lại test. Các phụ thuộc của Nhập môn, quản trị soạn bài và triển khai vẫn được theo dõi trong bảng mục 5; các lỗi thiết bị và phần chưa kiểm có bằng chứng ở mục 6.
 
 ## 6. Việc còn tồn và điều chưa kiểm
 
