@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { CU_CAST, CuProp } from './CuIcon.js';
+import { CU_CAST } from './cast.js';
+import { CuProp } from './CuIcon.js';
 
 export interface CuMockCardProps {
   eyebrow: string;

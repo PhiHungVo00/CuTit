@@ -1,14 +1,15 @@
 import { useSyncExternalStore } from 'react';
 
-const QUERY = '(min-width: 811px)';
-
-function subscribe(cb: () => void) {
-  const mq = window.matchMedia?.(QUERY);
-  mq?.addEventListener?.('change', cb);
-  return () => mq?.removeEventListener?.('change', cb);
-}
-
-/** Từ 811px bản bàn giao hiện cột phải "Nhịp học hôm nay" (dưới đó ẩn) */
-export function useWideContext(): boolean {
-  return useSyncExternalStore(subscribe, () => window.matchMedia?.(QUERY).matches ?? false, () => false);
+/** Màn có chiều rộng ≥ minPx (media query, theo dõi đổi cỡ): 591px = bố cục rộng, 811px = hiện cột phải "Nhịp học hôm nay" */
+export function useMinWidth(minPx: number): boolean {
+  const mq = () => window.matchMedia?.(`(min-width: ${minPx}px)`);
+  return useSyncExternalStore(
+    (cb) => {
+      const m = mq();
+      m?.addEventListener('change', cb);
+      return () => m?.removeEventListener('change', cb);
+    },
+    () => !!mq()?.matches,
+    () => false
+  );
 }
