@@ -49,6 +49,11 @@ export function setGoogleIdTokenProvider(fn: ((nonce: string) => Promise<string>
 
 /** Làm mới sớm 30 s trước hạn để request đang bay không gặp token vừa hết hạn */
 const EARLY_MS = 30_000;
+type SessionOwner = { userId: string; kind: 'account' | 'guest' };
+
+function matchesOwner(stored: StoredAuth | null, owner: SessionOwner): boolean {
+  return stored?.userId === owner.userId && (stored.kind ?? 'guest') === owner.kind;
+}
 
 export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const storage = () => opts.storage ?? gatewayStorage() ?? localStorageKV;
@@ -169,14 +174,14 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     return adopt(r.data);
   }
 
-  async function obtain(expectedAccount?: string): Promise<string> {
+  async function obtain(owner?: SessionOwner): Promise<string> {
     if (blocked) throw blockedError();
     const e = epoch;
     const stored = await load();
-    if (e !== epoch || (expectedAccount && (stored?.kind !== 'account' || stored.userId !== expectedAccount))) throw staleErr();
+    if (e !== epoch || (owner && !matchesOwner(stored, owner))) throw staleErr();
     if (!stored) return createGuest();
     const r = await post('/v1/auth/refresh', { refreshToken: stored.refreshToken }, AuthTokensSchema);
-    if (stored.kind === 'account') {
+    if (stored.kind === 'account' || owner) {
       // Tab khác có thể đổi phiên trong lúc request đang bay mà không tăng epoch của tab này.
       const current = await load();
       if (current?.userId !== stored.userId || current.refreshToken !== stored.refreshToken) throw staleErr();
@@ -220,8 +225,8 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     return locks ? locks.request('becutit.auth.refresh', task) : task();
   }
 
-  function ensure(expectedAccount?: string): Promise<string> {
-    inflight ??= withRefreshLock(() => obtain(expectedAccount)).finally(() => {
+  function ensure(owner?: SessionOwner): Promise<string> {
+    inflight ??= withRefreshLock(() => obtain(owner)).finally(() => {
       inflight = null;
     });
     return inflight;
@@ -244,20 +249,24 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   }
 
   async function getAccountToken(userId: string, rejectedToken?: string): Promise<string> {
+    return getUserToken({ userId, kind: 'account' }, rejectedToken);
+  }
+
+  async function getUserToken(owner: SessionOwner, rejectedToken?: string): Promise<string> {
     const e = epoch;
     const confirmAccount = async () => {
       const current = await load();
-      if (e !== epoch || current?.kind !== 'account' || current.userId !== userId) throw staleErr();
+      if (e !== epoch || !matchesOwner(current, owner)) throw staleErr();
       if (blocked) throw blockedError();
     };
     await confirmAccount();
-    if (access?.userId === userId) {
+    if (access?.userId === owner.userId) {
       if (access.token === rejectedToken) access = null;
       else if (access.exp - EARLY_MS > now()) return access.token;
     }
-    await ensure(userId);
+    await ensure(owner);
     await confirmAccount();
-    if (access?.userId !== userId || access.token === rejectedToken) throw staleErr();
+    if (access?.userId !== owner.userId || access.token === rejectedToken) throw staleErr();
     return access.token;
   }
 
@@ -313,6 +322,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   return {
     getToken,
     getAccountToken,
+    getUserToken,
 
     async handleUnauthorized() {
       access = null;
