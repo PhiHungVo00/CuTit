@@ -19,6 +19,13 @@ export function TabBar() {
   return (
     <div className="cu tabs-host">
     <aside className="rail">
+    <div className="brand">
+      <span className="emblem">
+        <CuIcon id="logo" />
+      </span>
+      Cu Tít
+    </div>
+    <span className="rail-sub">{t('railSub')}</span>
     <nav className="tabbar" aria-label={t('mainNav')}>
       {TAB_IDS.map((id) => (
         <Link
