@@ -11,7 +11,7 @@ export function Page({ children }: { children: ReactNode }) {
   return (
     <div className="cu cu-screen" style={{ minHeight: '100dvh' }}>
       <CuSprite />
-      <div className="workspace" style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))', display: 'grid', gap: 16, alignContent: 'start' }}>
+      <div className="workspace" style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 16, minHeight: '100dvh' }}>
         {children}
       </div>
     </div>

@@ -1,22 +1,7 @@
-/* Màn kết quả của chặng: phần thưởng vào một lần (transform/opacity), tắt khi giảm chuyển động. CSS riêng của chunk bài học (lười). */
-.ct-reward-xp {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 4px 18px;
-  border: 2px solid var(--ct-chip2-line);
-  border-radius: 999px;
-  background: var(--ct-chip2-bg);
-  color: var(--ct-chip2-ink);
-  font-family: var(--ct-font-display);
-  font-weight: 800;
-  font-size: 2rem;
-  line-height: 1.2;
-  animation: ct-ticket 550ms cubic-bezier(0.2, 0.91, 0.32, 1.28) 130ms both;
-}
-@keyframes ct-ticket {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.85);
-  }
-}
+/* Màn kết quả của chặng (CSS riêng của chunk bài học, lười): phần thưởng vào một lần (transform/opacity), tắt khi giảm chuyển động. */
+.cu .game-finish{display:grid;gap:10px}
+.cu .ct-sum-title{font-size:clamp(24px,7cqw,34px);margin:6px 0}
+.cu .ct-reward-xp{font-size:clamp(24px,8cqw,32px);animation:ct-ticket .55s cubic-bezier(.2,.91,.32,1.28) .13s both}
+.cu .ct-sum-words{list-style:none;margin:0;padding:0}.cu .ct-sum-notes{display:grid;gap:8px;justify-items:center;text-align:center}
+.cu .ct-sum-draft{text-align:center}.cu .finish-bar{flex-wrap:wrap}.cu .finish-bar .cta,.cu .finish-bar .quiet{flex:1;text-align:center;display:inline-flex;align-items:center;justify-content:center}
+@keyframes ct-ticket{from{opacity:0;transform:translateY(8px) scale(.85)}}
