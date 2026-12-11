@@ -15,14 +15,14 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
   if (state.status === 'loading')
     return (
       <ScreenFrame title={title} back={back}>
-        <EmptyState mood="suy-nghi" title={t('loading')} />
+        <EmptyState mood="suy-nghi" cast="think" title={t('loading')} />
       </ScreenFrame>
     );
   const text = state.unavailable ? t('unavailable') : state.offline ? t('offline') : t('failed');
   return (
     <ScreenFrame title={title} back={back}>
       <EmptyState
-        mood="buon"
+        mood="buon" cast="think"
         tone="error"
         title={text}
         action={
@@ -80,13 +80,13 @@ export function Gate({ client, title, children }: { client: SocialClient; title:
     case 'restricted':
       return (
         <ScreenFrame title={title} back="/ho-so">
-          <EmptyState mood="buon" title={t('gate.restrictedTitle')} body={t('gate.restrictedBody')} />
+          <EmptyState mood="buon" cast="think" title={t('gate.restrictedTitle')} body={t('gate.restrictedBody')} />
         </ScreenFrame>
       );
     case 'pending_deletion':
       return (
         <ScreenFrame title={title} back="/ho-so">
-          <EmptyState mood="buon" title={t('gate.pendingTitle')} body={t('gate.pendingBody')} />
+          <EmptyState mood="buon" cast="think" title={t('gate.pendingTitle')} body={t('gate.pendingBody')} />
         </ScreenFrame>
       );
     default:

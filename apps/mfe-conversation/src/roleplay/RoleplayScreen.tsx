@@ -121,6 +121,9 @@ function Session({ scenario, lessonId, onExit }: { scenario: RoleplayScenario; l
   );
 }
 
+/** Nhân vật prototype đứng ở đầu mỗi tình huống (Mai là chủ sạp ở tình huống chợ) */
+const SCENARIO_CAST = [CU_CAST.mai, CU_CAST.elder, CU_CAST.wave, CU_CAST.happy, CU_CAST.think, CU_CAST.coach];
+
 /**
  * Màn hình M7: chọn kịch bản, nhập vai với nhân vật, theo dõi nhiệm vụ, tổng kết lỗi + từ mới.
  * `?kb=<kịch bản>&bai=<bài lộ trình>`: mở thẳng bài nhập vai cuối unit (lộ trình chỉ liên kết qua URL).
@@ -164,14 +167,16 @@ export function RoleplayScreen() {
             </header>
           </section>
           <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-            {ROLEPLAY_SCENARIOS.map((s) => (
+            {ROLEPLAY_SCENARIOS.map((s, i) => (
               <li key={s.id}>
                 <button type="button" onClick={() => setScenario(s)} className="scenario">
+                  <img className="cast" src={SCENARIO_CAST[i % SCENARIO_CAST.length]} alt="" width={64} height={64} loading="lazy" />
                   <b>{text.title(s)}</b>
                   <span>
                     {text.place(s)} · {t(`dialect.${s.targetDialect}`)} · {t('taskCount', { n: s.tasks.length })}
                   </span>
-                  <span style={{ color: 'var(--ink)' }}>{t('startWithTask', { task: text.tasks(s)[0] })}</span>
+                  <span className="scenario-start">{t('startWithTask', { task: text.tasks(s)[0] })}</span>
+                  <Icon name="mui-ten-phai" size={20} />
                 </button>
               </li>
             ))}

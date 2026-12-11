@@ -99,18 +99,20 @@ export function App() {
     document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
-  const hasSideTabs = useWide(591);
-  const hideTabs = isFocusRoute(pathname) && !hasSideTabs;
+  const wide = useWide(591);
+  const hideTabs = isFocusRoute(pathname, wide);
+  const stretch = wide && !hideTabs && (isFocusRoute(pathname) || /^\/hoi-thoai\/?$/.test(pathname));
   const wideContext = useWideContext();
+  const showContext = wideContext && !hideTabs && !stretch;
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
-  const { Component: DesktopContext } = useDeferredWidget(loadContext, wideContext, online);
+  const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
 
   return (
-    <div className={hideTabs ? 'shell' : 'shell has-tabs'}>
+    <div className={hideTabs ? 'shell' : `shell has-tabs${stretch ? ' no-context' : ''}`}>
       {!online && (
         <div className="offline-banner" role="status">
           {t('offline')}
@@ -139,7 +141,7 @@ export function App() {
       </main>
 
       {!hideTabs && <TabBar />}
-      {wideContext && DesktopContext && <DesktopContext />}
+      {showContext && DesktopContext && <DesktopContext />}
       {FeedbackDot && <FeedbackDot online={online} />}
     </div>
   );

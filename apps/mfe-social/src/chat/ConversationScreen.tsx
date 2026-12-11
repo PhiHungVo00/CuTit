@@ -4,6 +4,7 @@ import { EmptyState } from '@vietlearning/ui';
 import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversation } from '../state/useSocial';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { Gate, StatusScreen } from '../privacy/Gate';
 import { iconBtn, secondaryBtn } from '../ui';
 import { Composer } from './Composer';
@@ -106,10 +107,11 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
     <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
-      <header className="flex items-center gap-2 border-b border-line bg-surface px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
+      <header className="flex items-center gap-2 border-b border-line bg-accent-soft px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
         <button type="button" aria-label={t('back')} className={iconBtn} onClick={() => navigate('/tin-nhan')}>
           <span aria-hidden="true">←</span>
         </button>
+        <img src={isGroup ? CU_CAST.wave : CU_CAST.mai} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full border border-line bg-surface object-contain" />
         <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{title}</h1>
         <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} onClick={() => navigate(`/goi/moi?cid=${encodeURIComponent(cid)}&video=0`)}>
           <span aria-hidden="true">📞</span>
@@ -151,7 +153,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           </button>
         )}
         {empty ? (
-          <EmptyState mood="ngu" title={t('chat.empty')} />
+          <EmptyState mood="ngu" cast="mai" size={120} title={t('chat.empty')} />
         ) : (
           <ul aria-label={t('chat.msgCount')} className="m-0 flex list-none flex-col gap-2 p-0">
             {c.messages.map((m) => (

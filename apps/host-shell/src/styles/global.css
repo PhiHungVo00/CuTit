@@ -178,6 +178,7 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
 }
 @media (min-width: 811px) { .shell.has-tabs { --rail: 164px; --ctx: 178px; } }
 @media (min-width: 1041px) { .shell.has-tabs { --rail: 194px; --ctx: 225px; } .rail-sub { margin-left: 43px; } }
+.shell.has-tabs.no-context { --ctx: 0px; }
 /* Khung 591–1040px (rail + nội dung, ± cột phải): bản đồ chỉ còn ~600px, thẻ chặng đang học che Bà Năm => dời Bà Năm lên góc phải trên, nhỏ lại */
 @container (min-width: 591px) and (max-width: 1040px) {
   .has-tabs .map-cast, .has-tabs .map.advanced .map-cast { width: 84px !important; top: 1% !important; right: 2% !important; }
