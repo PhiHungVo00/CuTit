@@ -1,7 +1,8 @@
 import type { ComponentType, MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ListRow } from '@vietlearning/ui';
-import { ScreenFrame, linkBtn } from '../common/ui';
+import { CuIcon, CuProp } from '@vietlearning/ui/cu';
+import { PassportFrame } from '../common/PassportFrame';
+import { ScreenFrame } from '../common/ui';
 import { AmThanh } from './groups/AmThanh';
 import { ChuyenDong } from './groups/ChuyenDong';
 import { GiaoDien } from './groups/GiaoDien';
@@ -9,8 +10,7 @@ import { Hoc } from './groups/Hoc';
 import { NgonNgu } from './groups/NgonNgu';
 import { QuyenRiengTu } from './groups/QuyenRiengTu';
 import { TaiKhoan } from './groups/TaiKhoan';
-import { GROUP_ICON, SETTINGS_GROUPS, type SettingsGroupId } from './groups';
-import { Rows } from './parts';
+import { GROUP_CU_ICON, SETTINGS_GROUPS, type SettingsGroupId } from './groups';
 import { useT } from './i18n';
 
 export type { SettingsGroupId };
@@ -24,13 +24,29 @@ export function SettingsIndex() {
     navigate(to);
   };
   return (
-    <ScreenFrame title={t('settingsTitle')}>
-      <Rows>
-        {SETTINGS_GROUPS.map((id) => (
-          <ListRow key={id} icon={GROUP_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} onClick={go(`/cai-dat/${id}`)} />
-        ))}
-      </Rows>
-    </ScreenFrame>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/ho-so" backLabel={t('settingsToProfile')}>
+      <section className="card setting-paper">
+        <header className="inset-head">
+          <div>
+            <p className="eyebrow">{t('settingsEyebrow')}</p>
+            <h2>{t('settingsHeadline')}</h2>
+          </div>
+          <CuProp id="dial-control" className="mini-detail" />
+        </header>
+        <div role="group" className="setting-list">
+          {SETTINGS_GROUPS.map((id) => (
+            <Link key={id} to={`/cai-dat/${id}`} onClick={go(`/cai-dat/${id}`)}>
+              <CuIcon id={GROUP_CU_ICON[id]} />
+              <span>
+                <b>{t(`group.${id}`)}</b>
+                <small>{t(`group.${id}.hint`)}</small>
+              </span>
+              <i aria-hidden="true" className="go">›</i>
+            </Link>
+          ))}
+        </div>
+      </section>
+    </PassportFrame>
   );
 }
 
@@ -48,22 +64,17 @@ const BODY: Record<SettingsGroupId, ComponentType> = {
 export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   const t = useT();
   const Body = BODY[id];
-  const back = (
-    <Link to="/cai-dat" className={linkBtn}>
-      {t('settingsBack')}
-    </Link>
-  );
   if (!Body) {
     return (
-      <ScreenFrame title={t('settingsTitle')} action={back}>
+      <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
         <p className="m-0 text-[15px] text-ink-soft">{t('unknownGroup')}</p>
-      </ScreenFrame>
+      </PassportFrame>
     );
   }
   return (
-    <ScreenFrame title={t(`group.${id}`)} action={back}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
       <Body />
-    </ScreenFrame>
+    </PassportFrame>
   );
 }
 
