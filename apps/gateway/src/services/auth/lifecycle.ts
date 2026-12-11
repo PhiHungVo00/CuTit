@@ -155,7 +155,10 @@ export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: 
     }
   }
   invalidateChatEligibility(userId);
-  if (blob) await drainBlobDeletions(db, blob, out.keys);
+  if (blob) {
+    await drainBlobDeletions(db, blob, out.keys);
+    if (out.erased) await Promise.all(['webp', 'jpg'].map((e) => blob.delete(`avatar/${userId}.${e}`))).catch(() => undefined); // ảnh đại diện đi cùng tài khoản
+  }
   return { erased: out.erased, groups: out.groups };
 }
 

@@ -46,7 +46,7 @@ describe('isFocusRoute', () => {
 });
 
 describe('isFocusRoute (màn rộng ≥591px)', () => {
-  it.each(['/goi-thoai', '/camera', '/goi/abc'])('%s vẫn toàn màn', (p) => expect(isFocusRoute(p, true)).toBe(true));
+  it.each(['/goi-thoai', '/camera', '/goi/abc'])('%s giữ khung trái', (p) => expect(isFocusRoute(p, true)).toBe(false));
   it.each(['/bai-hoc/u1l1', '/kiem-tra/u1', '/nhap-vai', '/tin-nhan/11111111-1111-4111-8111-111111111111'])('%s giữ khung trái', (p) => expect(isFocusRoute(p, true)).toBe(false));
 });
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
+import { CallStage, Hint, Ico } from './CallStage';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
@@ -81,6 +82,10 @@ export interface CallScreenProps {
   start?: { conversationId: string; kind: 'voice' | 'video'; peerName?: string };
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
   video?: boolean;
+  /** Tên người bên kia (từ lời mời) để hiện trên màn gọi trước khi biết danh sách người */
+  peerName?: string;
+  /** Id người bên kia (từ lời mời) để lấy ảnh đại diện */
+  peerId?: string;
   native?: CallNative;
   session?: CallSession;
   media?: MediaDeps;
@@ -100,10 +105,31 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
+  const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
+  const [peerId, setPeerId] = useState(peerIdProp);
+  const startCid = start?.conversationId;
+  // gọi mới: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
+  useEffect(() => {
+    if (!startCid || peer) return;
+    let alive = true;
+    client.rest.listConversations().then(
+      (r) => {
+        const c = r.conversations.find((x) => x.id === startCid);
+        if (!alive || !c) return;
+        setPeer(c.peer?.displayName ?? c.title ?? '');
+        setPeerId(c.peer?.id);
+      },
+      () => undefined
+    );
+    return () => {
+      alive = false;
+    };
+  }, [client, startCid, peer]);
+  const toVideo = start && !wantVideo ? () => (teardown(true), navigate(`/goi/moi?cid=${encodeURIComponent(start.conversationId)}&video=1`)) : undefined;
   const [phase, setPhase] = useState<Phase>('prepare');
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -427,15 +453,45 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
 
   if (phase !== 'active')
     return (
-      <ScreenFrame title={title} back={backTo}>
-        <Notice>{wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')}</Notice>
+      <CallStage
+        title={peer || title}
+        status={
+          <>
+            <Ico n={wantVideo ? 'video' : 'phone'} />
+            {title}
+          </>
+        }
+        pill
+        avatar={peer || '?'}
+        avatarId={peerId}
+        blue={!start}
+        onBack={() => navigate(backTo)}
+        backLabel={t('call.back')}
+        bar={
+          <>
+            {toVideo ? (
+              <button type="button" className="quiet" disabled={phase !== 'prepare'} onClick={toVideo}>
+                <Ico n="video" />
+                {t('call.toVideo')}
+              </button>
+            ) : (
+              <button type="button" className="quiet" onClick={() => navigate(backTo)}>
+                <Ico n="chat" />
+                {t('call.back')}
+              </button>
+            )}
+            <button type="button" className="cta" disabled={phase !== 'prepare'} onClick={() => void go(false)}>
+              <Ico n={wantVideo ? 'video' : 'phone'} />
+              {start ? t('call.start') : t('call.join')}
+            </button>
+          </>
+        }
+      >
+        <Hint pose={start ? 'chao' : 'vui'} text={wantVideo ? t('call.rationaleCam') : t('call.rationaleMic')} />
         {err && <Notice tone="error">{err}</Notice>}
         {phase === 'acquiring' && <Notice>{t('call.acquiring')}</Notice>}
         {phase === 'joining' && <Notice>{t('call.connecting')}</Notice>}
-        <button type="button" className={primaryBtn} disabled={phase !== 'prepare'} onClick={() => void go(false)}>
-          {start ? t('call.start') : t('call.join')}
-        </button>
-      </ScreenFrame>
+      </CallStage>
     );
 
   const joined = people.filter((p) => p.state === 'joined');
@@ -455,16 +511,16 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, native = 
         };
       })
   ];
+  const otherId = joined.find((p) => p.userId !== selfId)?.userId;
+  const otherName = joined.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', ') || peer;
+  const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
   return (
-    <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
-      <h1 className="m-0 px-4 pb-1 pt-[calc(12px+env(safe-area-inset-top))] text-lg font-black text-heading">{joined.length > 1 ? t('call.active') : t('call.ringing')}</h1>
-      <div className="flex flex-col gap-1 px-3">
-        {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
-        {note && <Notice>{note}</Notice>}
-        {relayOff && <Notice>{t('call.relayOff')}</Notice>}
-      </div>
-      <ParticipantGrid tiles={tiles} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} />
-    </div>
+    <CallStage onBack={hangup} backLabel={t('call.back')} ring={joined.length <= 1} blue={!start} avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
+      {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
+      {note && <Notice>{note}</Notice>}
+      {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
+      <ParticipantGrid tiles={tiles} compact={compact} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
+    </CallStage>
   );
 }

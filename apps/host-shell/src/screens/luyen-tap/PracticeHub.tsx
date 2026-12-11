@@ -7,14 +7,16 @@ import { prefetchPath } from '../../routes';
 import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 import { useT } from './exploreI18n';
 
-type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau';
+type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho';
 type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild';
 /** Thẻ phụ (dưới thẻ chính "Ôn tập hôm nay"): biểu tượng + nhãn góc theo mẫu thiết kế */
 const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
   { path: '/phat-am', key: 'phat-am', icon: 'mic', tab: 'tabTone' },
   { path: '/phong-thanh', key: 'phong-thanh', icon: 'mic', tab: 'tabTone' },
   { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabLookup' },
-  { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' }
+  { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' },
+  { path: '/phuong-ngu', key: 'phuong-ngu', icon: 'flag', tab: 'tabLookup' },
+  { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' }
 ];
 
 /** Tab Luyện tập /luyen-tap-chung: thẻ chính (ôn hôm nay) + các cách luyện khác, theo mẫu thiết kế. Chunk lazy. */
@@ -25,8 +27,8 @@ export default function PracticeHub() {
     e.preventDefault();
     go(path);
   };
-  const label = (key: Key) => t(key === 'phong-thanh' ? 'gym.label' : `${key}.label`);
-  const desc = (key: Key) => t(key === 'phong-thanh' ? 'gym.desc' : `${key}.desc`);
+  const label = (key: Key) => t(`${key}.label`);
+  const desc = (key: Key) => t(`${key}.desc`);
   return (
     <CuFrame zone="practice" eyebrow={t('practiceEyebrow')} title={t('exploreTitle')} folio={{ prop: 'card-book', label: t('practiceFolio') }}>
       <section className="practice-hero card with-mascot notebook" aria-labelledby="ct-hub-hero" onPointerDown={() => prefetchPath('/on-tap')}>
@@ -42,7 +44,7 @@ export default function PracticeHub() {
       </section>
       <div className="grid">
         {CARDS.map(({ path, key, icon, tab }) => (
-          <article key={path} className="feature card" onPointerDown={() => prefetchPath(path)}>
+          <article key={path} className="feature card feature-leaf" onPointerDown={() => prefetchPath(path)}>
             <div className="feature-tab">
               <CuIcon id={icon} viewBox="0 0 24 24" />
               <span>{t(tab)}</span>
