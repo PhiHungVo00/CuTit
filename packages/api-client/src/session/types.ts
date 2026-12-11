@@ -99,4 +99,6 @@ export interface SessionOptions {
   now?: () => number;
   /** Lấy ID token Google theo nonce (Host nối với `@vietlearning/native`). Thiếu => lỗi 'google_not_configured' */
   getGoogleIdToken?: (nonce: string) => Promise<string>;
+  /** Khóa liên tab cho bước làm mới token (mặc định `navigator.locks`; `null` = tắt, dùng cho test cô lập) */
+  locks?: { request<R>(name: string, cb: () => Promise<R>): Promise<R> } | null;
 }

@@ -9,6 +9,8 @@ const STATS_EVERY_MS = 5000;
 const PENDING_TTL_MS = 30_000;
 const PENDING_MAX_PER_PEER = 20;
 const PENDING_MAX_PEERS = 10;
+/** Bên polite chờ offer đầu của bên impolite chừng này; quá hạn thì tự gắn track và gửi offer (không để cặp câm vĩnh viễn) */
+export const FIRST_OFFER_WAIT_MS = 5_000;
 
 export interface MeshDeps {
   selfId: string;
@@ -25,13 +27,18 @@ interface Link {
   peer: PerfectPeer;
   state: PeerState;
   restarted: boolean;
+  /** Đã gắn track cục bộ vào kết nối chưa (bên polite gắn muộn, sau offer đầu của bên kia) */
+  attached: boolean;
+  firstOfferTimer: ReturnType<typeof setTimeout> | null;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
 type Listeners = { [E in keyof CallTransportEvents]: Set<(p: CallTransportEvents[E]) => void> };
 
 /**
- * Mesh P2P: mỗi cặp người một RTCPeerConnection (N người => N(N-1)/2 kết nối). Người có userId NHỎ HƠN là impolite.
+ * Mesh P2P: mỗi cặp người một RTCPeerConnection (N người => N(N-1)/2 kết nối). Người có userId NHỎ HƠN là impolite
+ * và là bên DUY NHẤT gửi offer đầu của cặp: bên polite chỉ gắn track sau khi nhận offer đó, nên track của họ đi trong answer
+ * (tránh hai offer đụng độ khi vào nhóm đồng thời, làm hai đầu ICE kẹt và mất tiếng).
  * Một cặp lỗi không làm hỏng cặp khác. Không giữ/đóng track của người gọi: chủ của stream là màn gọi.
  */
 export class MeshTransport implements CallTransport {
@@ -113,19 +120,36 @@ export class MeshTransport implements CallTransport {
       pc,
       state: 'connecting',
       restarted: false,
+      attached: false,
+      firstOfferTimer: null,
       timer: null,
-      peer: new PerfectPeer(pc, { polite, send: (data) => this.deps.send(peerId, data) })
+      peer: new PerfectPeer(pc, { polite, send: (data) => this.deps.send(peerId, data), onRemoteOffer: () => this.attach(link, true) })
     };
     pc.ontrack = (e) => {
       const stream = e.streams[0] as MediaStream | undefined;
       if (stream) this.emit('track', { userId: peerId, stream });
     };
     pc.onconnectionstatechange = () => this.onConn(peerId, link);
-    // Thêm track SAU khi gắn onnegotiationneeded (PerfectPeer đã gắn) để kích hoạt thương lượng đầu
-    const tracks = this.local?.getTracks() ?? [];
-    for (const t of tracks) pc.addTrack(t as never, this.local as never);
-    if (!tracks.length) pc.addTransceiver?.('audio', { direction: 'recvonly' }); // chỉ nghe: vẫn nhận được tiếng
+    if (polite) {
+      // Chờ offer đầu của bên impolite; quá hạn thì tự gửi để cặp không kẹt
+      link.firstOfferTimer = setTimeout(() => {
+        link.firstOfferTimer = null;
+        if (this.links.get(peerId) === link) this.attach(link);
+      }, FIRST_OFFER_WAIT_MS);
+    } else this.attach(link);
     return link;
+  }
+
+  /** Thêm track SAU khi gắn onnegotiationneeded (PerfectPeer đã gắn) để kích hoạt thương lượng đầu (chỉ bên impolite) */
+  private attach(link: Link, fromRemoteOffer = false) {
+    if (link.attached) return;
+    link.attached = true;
+    if (link.firstOfferTimer) clearTimeout(link.firstOfferTimer);
+    link.firstOfferTimer = null;
+    const tracks = this.local?.getTracks() ?? [];
+    for (const t of tracks) link.pc.addTrack(t as never, this.local as never);
+    // Từ offer của bên kia mà không có track: answer tự là recvonly, không thêm transceiver (sẽ gây thương lượng lại)
+    if (!tracks.length && !fromRemoteOffer) link.pc.addTransceiver?.('audio', { direction: 'recvonly' }); // chỉ nghe: vẫn nhận được tiếng
   }
 
   private onConn(peerId: string, link: Link) {
@@ -204,6 +228,8 @@ export class MeshTransport implements CallTransport {
 
   private dispose(link: Link) {
     this.clearTimer(link);
+    if (link.firstOfferTimer) clearTimeout(link.firstOfferTimer);
+    link.firstOfferTimer = null;
     link.peer.close();
     link.pc.onconnectionstatechange = null;
     link.pc.ontrack = null;
