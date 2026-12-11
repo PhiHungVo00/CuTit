@@ -19,7 +19,9 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 ## Giao việc viết code
 
-Claude điều phối, review và chạy test. Phần viết code giao cho CLI bên ngoài để tiết kiệm quota Claude.
+Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
+
+Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
 
 | Thứ tự | Công cụ | Model | Mức suy luận |
 |---|---|---|---|
