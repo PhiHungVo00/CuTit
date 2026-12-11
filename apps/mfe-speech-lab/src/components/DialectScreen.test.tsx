@@ -19,4 +19,17 @@ describe('M6 DialectScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /Lưu để ôn tập/ }));
     expect(learnerStore.getState().srs['dialect:d3']).toBeTruthy();
   });
+
+  it('shows a recovery hint when the search and filters return no words', () => {
+    render(<DialectScreen />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzzqqqq' } });
+    expect(screen.getByRole('status').textContent).toBe('Không tìm thấy từ phù hợp. Hãy đổi từ tìm kiếm hoặc bộ lọc.');
+  });
+
+  it('shows the empty state in English when the UI language is English', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    render(<DialectScreen />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'zzzzqqqq' } });
+    expect(screen.getByRole('status').textContent).toBe('No matching words. Try changing your search or filters.');
+  });
 });

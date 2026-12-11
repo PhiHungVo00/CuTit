@@ -39,7 +39,7 @@ async function setName(page: Page, name: string) {
   await openFriends(page);
   await page.getByLabel('Tên hiển thị cho bạn bè').fill(name);
   await page.getByRole('button', { name: 'Lưu tên' }).click();
-  await expect(page.getByText(`Bạn bè thấy bạn là: ${name}`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`Bạn là: ${name}`)).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('GĐ4c Bạn học hợp tác', () => {
@@ -84,7 +84,7 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await expect(tom.getByLabel('Tên hiển thị cho bạn bè')).toHaveValue('Tom');
     await tom.getByLabel('Tên hiển thị cho bạn bè').fill('Tommy');
     await tom.getByRole('button', { name: 'Lưu tên' }).click();
-    await expect(tom.getByText('Bạn bè thấy bạn là: Tommy')).toBeVisible({ timeout: 15_000 });
+    await expect(tom.getByText('Bạn là: Tommy')).toBeVisible({ timeout: 15_000 });
     await openFriends(lan);
     await expect(lan.getByRole('region', { name: 'Bạn và Tommy' })).toBeVisible({ timeout: 15_000 });
 

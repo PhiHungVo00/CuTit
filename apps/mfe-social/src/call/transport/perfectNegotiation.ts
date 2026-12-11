@@ -8,6 +8,8 @@ import type { PcLike } from './CallTransport';
 export interface PerfectOptions {
   polite: boolean;
   send: (data: Record<string, unknown>) => void;
+  /** Gọi ngay sau khi áp offer của bên kia, TRƯỚC khi tạo answer (bên polite gắn track của mình vào transceiver vừa nhận) */
+  onRemoteOffer?: () => void;
 }
 
 export class PerfectPeer {
@@ -54,6 +56,7 @@ export class PerfectPeer {
         if (this.ignoreOffer) return;
         await this.pc.setRemoteDescription(description);
         if (description.type === 'offer') {
+          this.opts.onRemoteOffer?.();
           await this.pc.setLocalDescription();
           if (!this.closed && this.pc.localDescription) this.opts.send({ description: this.pc.localDescription });
         }

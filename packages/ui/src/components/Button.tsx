@@ -27,17 +27,20 @@ export const Button = ({
   busy = false,
   disabled,
   style,
+  className,
   type = 'button',
   ...props
 }: ButtonProps) => (
   <button
     type={type}
     {...props}
+    className={['ct-button', `ct-button--${variant}`, className].filter(Boolean).join(' ')}
     disabled={busy || disabled}
     aria-busy={busy ? true : undefined}
     style={{
-      fontFamily: 'inherit',
-      fontWeight: 700,
+      fontFamily: 'var(--ct-font-display)',
+      fontWeight: 800,
+      letterSpacing: '0.002em',
       borderRadius: 'var(--ct-radius-md)',
       cursor: busy || disabled ? 'not-allowed' : 'pointer',
       opacity: busy || disabled ? 0.65 : 1,

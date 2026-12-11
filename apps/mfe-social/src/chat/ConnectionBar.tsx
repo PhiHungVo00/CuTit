@@ -19,7 +19,7 @@ export function ConnectionBar({ state }: { state: ConnState }) {
   const text = !online ? t('chat.offlineBar') : state === 'reconnecting' || state === 'connecting' ? t('chat.reconnecting') : null;
   if (!text) return null;
   return (
-    <p role="status" className="m-0 rounded-xl bg-surface-2 px-3 py-2 text-sm font-bold text-ink">
+    <p role="status" className="msg">
       {text}
     </p>
   );

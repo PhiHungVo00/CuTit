@@ -331,7 +331,8 @@ describe('IncomingCall', () => {
     const f = fakeClient();
     mount(f);
     act(() => f.push(invite));
-    expect(screen.getByText('Lan đang gọi thoại cho bạn')).toBeTruthy();
+    expect(screen.getByText('Lan')).toBeTruthy();
+    expect(screen.getByText('Cuộc gọi thoại đến')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
     expect(f.sent).toContainEqual({ t: 'call.decline', callId: CALL });
     expect(screen.queryByRole('alertdialog')).toBeNull();

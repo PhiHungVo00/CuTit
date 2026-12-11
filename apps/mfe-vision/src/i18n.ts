@@ -4,6 +4,9 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     title: 'Camera từ vựng',
+    eyebrow: 'KHUNG QUAN SÁT',
+    heroTitle: 'Chụp vật, học từ',
+    frameHint: 'Khung nhận diện · chưa mở camera',
     cardsLink: 'Thẻ ôn',
     noCamera: 'Thiết bị này không mở được camera trong ứng dụng. Hãy dùng “Chọn ảnh có sẵn”.',
     denied: 'Ứng dụng chưa được cấp quyền camera.',
@@ -23,6 +26,7 @@ export const { useT, t } = defineMessages(
     openSettings: 'Mở cài đặt quyền',
     found: 'Đồ vật trong ảnh',
     none: 'Chưa nhận ra đồ vật nào',
+    emptyHint: 'Hãy thử chụp một đồ vật đơn lẻ ở nơi đủ sáng, hoặc chọn ảnh khác.',
     mock: 'Nhãn mẫu: dịch vụ nhận diện ảnh chưa được nối, kết quả chưa phản ánh ảnh của bạn.',
     listenTo: 'Nghe “{word}”',
     listenSlowTo: 'Nghe chậm “{word}”',
@@ -39,6 +43,9 @@ export const { useT, t } = defineMessages(
   },
   {
     title: 'Camera vocabulary',
+    eyebrow: 'VIEWFINDER',
+    heroTitle: 'Snap it, learn it',
+    frameHint: 'Viewfinder · camera is off',
     cardsLink: 'Review cards',
     noCamera: 'This device can’t open the camera in the app. Use “Choose a photo” instead.',
     denied: 'The app does not have camera permission.',
@@ -58,6 +65,7 @@ export const { useT, t } = defineMessages(
     openSettings: 'Open permission settings',
     found: 'Objects in the photo',
     none: 'No objects recognised',
+    emptyHint: 'Try photographing one object in good light, or choose another photo.',
     mock: 'Sample labels: image recognition is not connected, so these don’t reflect your photo.',
     listenTo: 'Listen to “{word}”',
     listenSlowTo: 'Listen slowly to “{word}”',

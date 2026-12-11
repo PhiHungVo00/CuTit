@@ -12,6 +12,8 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/be-vietnam-pro": "^5.3.0",
     "@vietlearning/api-client": "workspace:*",
     "@vietlearning/contracts": "workspace:*",
     "@vietlearning/ui": "workspace:*",

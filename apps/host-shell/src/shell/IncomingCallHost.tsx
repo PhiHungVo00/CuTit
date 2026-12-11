@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getAuthSession } from '@vietlearning/api-client/session';
+import { installAvatarLoader } from '../social/avatarLoader';
 import { IncomingCall, type SocialClient } from '@vietlearning/mfe-social';
 import { getSocialClient } from '../social/client';
 
@@ -13,6 +14,8 @@ export interface IncomingAuth {
   info(): Promise<{ kind: 'guest' | 'account' } | null>;
   onUserChange(cb: () => void): () => void;
 }
+
+installAvatarLoader();
 
 export default function IncomingCallHost(props: { client?: SocialClient; auth?: IncomingAuth }) {
   const [client] = useState(() => props.client ?? getSocialClient());

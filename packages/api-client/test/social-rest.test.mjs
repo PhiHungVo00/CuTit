@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { configureGateway, GatewayRequestError } from '../dist/index.js';
+import { AUTH_STORAGE_KEY, createAuthSession } from '../dist/session.js';
 import { createSocialRest } from '../dist/social/rest.js';
-import { CID, U1, msg, page, mid, cmid } from './social-helpers.mjs';
+import { CID, U1, U2, msg, page, mid, cmid } from './social-helpers.mjs';
 
 const realFetch = globalThis.fetch;
 test.afterEach(() => {
@@ -62,6 +63,125 @@ test('401 hai lần liên tiếp => lỗi unauthorized, không lặp vô hạn',
   configureGateway({ onUnauthorized: async () => true });
   await assert.rejects(rest.listMessages(CID, {}), (e) => e.kind === 'unauthorized');
   assert.equal(seen.length, 2);
+});
+
+test('đổi tài khoản trong lúc lấy token: request đã hủy không gửi với token mới', async () => {
+  const { seen, rest } = boot(() => json({ id: mid(1), seq: 1, createdAt: '2026-11-26T01:00:00.000Z' }));
+  const controller = new AbortController();
+  configureGateway({ getToken: async () => {
+    controller.abort();
+    return 'token-tai-khoan-khac';
+  } });
+  await assert.rejects(rest.sendMessage(CID, { clientMsgId: cmid(1), kind: 'text', body: 'a' }, controller.signal), { name: 'AbortError' });
+  assert.equal(seen.length, 0);
+});
+
+test('request cũ đã hủy nhận 401: không làm mới token của phiên mới', async () => {
+  const controller = new AbortController();
+  const { seen, rest } = boot(() => {
+    controller.abort();
+    return json({ error: 'unauthorized' }, 401);
+  });
+  let refreshed = 0;
+  configureGateway({ onUnauthorized: async () => { refreshed++; return true; } });
+  await assert.rejects(rest.sendMessage(CID, { clientMsgId: cmid(1), kind: 'text', body: 'a' }, controller.signal), { name: 'AbortError' });
+  assert.equal(refreshed, 0);
+  assert.equal(seen.length, 1);
+});
+
+const textMessage = { clientMsgId: cmid(1), kind: 'text', body: 'xin chào' };
+const sentMessage = { id: mid(1), seq: 1, createdAt: '2026-11-26T01:00:00.000Z' };
+
+function bootAccounts(handler) {
+  const tokens = (userId, n) => ({
+    userId,
+    accessToken: `access-${userId}-${n}`,
+    refreshToken: `refresh-${userId}-${n}`,
+    expiresIn: 900
+  });
+  const store = new Map();
+  function switchAccount(userId) {
+    store.set(AUTH_STORAGE_KEY, JSON.stringify({ userId, kind: 'account', refreshToken: tokens(userId, 0).refreshToken }));
+  }
+  switchAccount(U1);
+  const session = createAuthSession({ locks: null, storage: {
+    get: async (key) => store.get(key) ?? null,
+    set: async (key, value) => void store.set(key, value),
+    remove: async (key) => void store.delete(key)
+  } });
+  const { seen } = boot((_, url, init) => handler({ tokens, switchAccount, session }, new URL(url).pathname, init));
+  configureGateway({ getToken: () => session.getToken(), onUnauthorized: () => session.handleUnauthorized() });
+  const scoped = (userId) => createSocialRest((rejectedToken) => session.getAccountToken(userId, rejectedToken));
+  return { seen, scoped, session, switchAccount, tokens, stored: () => JSON.parse(store.get(AUTH_STORAGE_KEY)) };
+}
+
+test('hàng đợi của tài khoản mới không dùng token cũ trong RAM của tab', async () => {
+  const { seen, scoped, session, switchAccount, tokens } = bootAccounts(({ tokens }, path, init) => {
+    if (path === '/v1/auth/refresh') {
+      const { refreshToken } = JSON.parse(init.body);
+      return json(tokens(refreshToken === tokens(U1, 0).refreshToken ? U1 : U2, 1));
+    }
+    return json(path === '/v1/chat/attachments' ? { attachmentId: mid(5) } : sentMessage);
+  });
+  assert.equal(await session.getToken(), tokens(U1, 1).accessToken);
+  switchAccount(U2);
+  assert.equal((await session.info()).userId, U2);
+
+  await scoped(U2).sendMessage(CID, textMessage);
+  await scoped(U2).uploadAttachment(CID, new Blob(['x']), 'image');
+
+  assert.deepEqual(seen.filter(({ url }) => url.includes('/v1/chat/')).map(({ init }) => init.headers.Authorization), [
+    `Bearer ${tokens(U2, 1).accessToken}`,
+    `Bearer ${tokens(U2, 1).accessToken}`
+  ]);
+});
+
+test('401 của hàng đợi cũ sau khi đổi tài khoản không làm mới token hoặc gửi lại tin', async () => {
+  let sends = 0;
+  const { seen, scoped, session, stored, tokens } = bootAccounts(({ tokens, switchAccount }, path, init) => {
+    if (path === '/v1/auth/refresh') {
+      const { refreshToken } = JSON.parse(init.body);
+      return json(tokens(refreshToken === tokens(U1, 0).refreshToken ? U1 : U2, 1));
+    }
+    if (++sends > 1) return json(sentMessage);
+    switchAccount(U2);
+    return json({ error: 'unauthorized' }, 401);
+  });
+  assert.equal(await session.getToken(), tokens(U1, 1).accessToken);
+  await assert.rejects(scoped(U1).sendMessage(CID, textMessage), (e) => e.kind === 'unauthorized');
+  assert.equal(sends, 1);
+  assert.equal(seen.length, 2);
+  assert.equal(stored().refreshToken, tokens(U2, 0).refreshToken);
+});
+
+test('401 của hàng đợi đang dùng: làm mới token cùng tài khoản và giữ mã tin khi thử lại', async () => {
+  let refreshes = 0;
+  let sends = 0;
+  const { seen, scoped, tokens } = bootAccounts(({ tokens }, path) => {
+    if (path === '/v1/auth/refresh') return json(tokens(U1, ++refreshes));
+    return ++sends === 1 ? json({ error: 'unauthorized' }, 401) : json(sentMessage);
+  });
+
+  assert.deepEqual(await scoped(U1).sendMessage(CID, textMessage), sentMessage);
+  assert.equal(refreshes, 2);
+  const requests = seen.filter(({ url }) => url.includes('/v1/chat/'));
+  assert.deepEqual(requests.map(({ init }) => init.headers.Authorization), [
+    `Bearer ${tokens(U1, 1).accessToken}`,
+    `Bearer ${tokens(U1, 2).accessToken}`
+  ]);
+  assert.deepEqual(requests.map(({ init }) => JSON.parse(init.body)), [textMessage, textMessage]);
+});
+
+test('đổi tài khoản trong lúc hàng đợi làm mới token: phản hồi cũ không ghi đè phiên mới', async () => {
+  const { seen, scoped, stored, tokens } = bootAccounts(({ tokens, switchAccount }, path) => {
+    assert.equal(path, '/v1/auth/refresh');
+    switchAccount(U2);
+    return json(tokens(U1, 1));
+  });
+
+  await assert.rejects(scoped(U1).sendMessage(CID, textMessage), (e) => e.kind === 'unauthorized');
+  assert.equal(seen.length, 1);
+  assert.equal(stored().refreshToken, tokens(U2, 0).refreshToken);
 });
 
 test('lỗi Gateway chuẩn hóa: mã máy đọc được trong .code (vd. not_a_member 403, chat_rate 429)', async () => {

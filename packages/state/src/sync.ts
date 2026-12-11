@@ -314,8 +314,11 @@ export function startSync(opts: SyncOptions): SyncEngine {
       const consents: Record<string, boolean> = {};
       for (const c of snap.consents) consents[c.key] = true;
       const attempts = replace || snap.attempts.length >= s.attempts.length ? snap.attempts.map((a) => ({ ...a })) : s.attempts;
+      const initialProfile = learnerStore.getInitialState().profile;
+      const localProfile = replace ? initialProfile : s.profile;
       learnerStore.setState({
-        profile: snap.profile ? { ...snap.profile } : replace ? learnerStore.getInitialState().profile : s.profile,
+        // skipIntro lưu theo máy: snapshot cùng tài khoản giữ lựa chọn, đổi tài khoản lấy giá trị mặc định.
+        profile: snap.profile ? { ...snap.profile, skipIntro: localProfile.skipIntro } : localProfile,
         preferences: snap.preferences ? { ...snap.preferences } : s.preferences,
         srs,
         activity,

@@ -30,6 +30,7 @@ describe('tương phản chữ (WCAG AA ≥ 4.5)', () => {
       ['ink', 'surface'],
       ['accent-ink', 'accent'],
       ['heading', 'canvas'],
+      ['heading', 'surface'],
       ['ink-soft', 'surface'],
     ];
     for (const [fg, bg] of pairs) {
@@ -39,14 +40,37 @@ describe('tương phản chữ (WCAG AA ≥ 4.5)', () => {
         expect(ratio(t[fg]!, t[bg]!)).toBeGreaterThanOrEqual(4.5);
       });
     }
+    it(`${theme}: focus indicator contrast`, () => {
+      expect(t['accent-text']).toBeDefined();
+      expect(ratio(t['accent-text']!, t.canvas!)).toBeGreaterThanOrEqual(3);
+      expect(ratio(t['accent-text']!, t.surface!)).toBeGreaterThanOrEqual(3);
+    });
   }
   it('bảng sáng đúng đặc tả', () => {
     const t = block(`[data-theme='light']`);
-    expect(t.canvas!.toLowerCase()).toBe('#fbf3e4');
-    expect(t.surface!.toLowerCase()).toBe('#fffdf8');
-    expect(t.heading!.toLowerCase()).toBe('#5a3e28');
-    expect(t.ink!.toLowerCase()).toBe('#3b2a1e');
-    expect(t.accent!.toLowerCase()).toBe('#6fa544');
-    expect(t.line!.toLowerCase()).toBe('#eadfcb');
+    expect(t.canvas!.toLowerCase()).toBe('#faf9f5');
+    expect(t.surface!.toLowerCase()).toBe('#fffefd');
+    expect(t.heading!.toLowerCase()).toBe('#1d3a2b');
+    expect(t.ink!.toLowerCase()).toBe('#29372f');
+    expect(t.accent!.toLowerCase()).toBe('#286249');
+    expect(t.line!.toLowerCase()).toBe('#dde3d9');
+  });
+});
+
+describe('shared control interaction states', () => {
+  it('uses themed focus, hover, pressed, and reduced-motion states', () => {
+    expect(css).toContain(':focus-visible');
+    expect(css).toContain('.ct-button:not(:disabled):hover');
+    expect(css).toContain('.ct-link-button:active');
+    expect(css).toContain('.ct-list-row:is(a, button):active');
+    expect(css).toContain('.ct-segmented-option:not(:disabled):hover');
+    expect(css).toContain('.ct-toggle:not(:disabled):active');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+  });
+
+  it('uses non-geometric hover feedback for links', () => {
+    const hoverRule = css.match(/\.ct-link-button:hover[\s\S]*?\{([^}]+)\}/)?.[1];
+    expect(hoverRule).toContain('text-decoration');
+    expect(hoverRule).not.toContain('transform');
   });
 });

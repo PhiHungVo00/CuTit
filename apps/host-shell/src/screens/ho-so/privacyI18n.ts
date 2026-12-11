@@ -1,7 +1,7 @@
 import { defineMessages } from '@vietlearning/state';
 
 /**
- * Chính sách quyền riêng tư (BẢN NHÁP — cần người phụ trách duyệt trước khi phát hành).
+ * Chính sách quyền riêng tư (chủ dự án đã duyệt nội dung 2026-12-10).
  * Cập nhật 2026-11-21 (dự án 2, Cu Tít AI): nhà cung cấp AI là Google (Gemini), Groq, OpenRouter theo chuỗi dự phòng
  * (docs/van-hanh/AI-CHUOI-DU-PHONG.md); thêm ảnh/khung hình gọi video, lịch sử chat trên máy, hộp đồng ý gộp.
  * Văn bản tự soạn lại; mẫu tham khảo (không chép): docs/phap-ly/THAM-KHAO-MAU.md.
@@ -14,7 +14,10 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT } = defineMessages(
   {
     title: 'Chính sách quyền riêng tư',
-    draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
+    eyebrow: 'DỮ LIỆU CÁ NHÂN',
+    folio: 'Dữ liệu',
+    heroTitle: 'Quyền riêng tư',
+    heroCopy: 'Ứng dụng thu thập gì, để làm gì, giữ bao lâu và bạn có những quyền gì.',
     updated: 'Cập nhật: 21/11/2026',
     intro: 'Ứng dụng “Học Tiếng Việt Cùng Bé Cu Tít” là đồ án môn học tại Trường ĐH Công nghệ Thông tin (UIT). Trang này nói rõ ứng dụng thu thập gì, để làm gì, gửi đi đâu, giữ bao lâu, và bạn có những quyền gì.',
     lawTitle: 'Căn cứ pháp lý',
@@ -60,7 +63,10 @@ export const { useT } = defineMessages(
   },
   {
     title: 'Privacy policy',
-    draft: 'DRAFT — this text has not yet been approved by the project owner and may change.',
+    eyebrow: 'PERSONAL DATA',
+    folio: 'Data',
+    heroTitle: 'Your privacy',
+    heroCopy: 'What the app collects, why, how long it is kept and what rights you have.',
     updated: 'Updated: 21 Nov 2026',
     intro: '“Learn Vietnamese with Cu Tít” is a university course project at the University of Information Technology (UIT). This page explains what the app collects, why, where it is sent, how long it is kept and what your rights are.',
     lawTitle: 'Legal basis',

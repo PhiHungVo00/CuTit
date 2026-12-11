@@ -1,6 +1,6 @@
 import type { ExerciseRef, SentenceBank, ToneId } from '@vietlearning/content';
 
-export type ChoiceVariant = 'meaning' | 'listen' | 'fill' | 'pronoun' | 'dialect' | 'situation';
+export type ChoiceVariant = 'meaning' | 'listen' | 'fill' | 'pronoun' | 'dialect' | 'situation' | 'pickImage' | 'listenPick';
 
 /** Bài tập cụ thể đã dựng từ ExerciseRef (lựa chọn + nhiễu đã chọn theo seed) */
 export type ExerciseItem =
@@ -15,16 +15,30 @@ export type ExerciseItem =
       hint?: string;
       /** chữ được đọc lên (dạng nghe chọn) */
       speak?: string;
+      image?: string;
+      voice?: 'north';
       options: string[];
       answer: string;
       explanation: string;
     }
   | { kind: 'build'; key: string; prompt: string; sentence: SentenceBank }
-  | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string }
+  | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string; voice?: 'north' }
   /** nói lại câu (A3): `text` là câu chuẩn cần đọc (đã đổi theo miền) */
   | { kind: 'speak'; key: string; prompt: string; text: string; translation: string }
   /** truyện ngắn nghe (GĐ2b): câu thoại + câu hỏi hiểu đã đổi theo miền (A7), lựa chọn đã trộn theo seed */
-  | { kind: 'story'; key: string; prompt: string; title: string; titleEn: string; lines: StoryItemLine[]; questions: StoryItemQuestion[] };
+  | { kind: 'story'; key: string; prompt: string; title: string; titleEn: string; lines: StoryItemLine[]; questions: StoryItemQuestion[] }
+  | { kind: 'teach'; key: string; text: string; sound?: string; meaning?: string; image?: string; note?: string; voice?: 'north' }
+  | {
+      kind: 'assemble';
+      key: string;
+      prompt: string;
+      target: { onset: string | null; rime: string; tone: ToneId };
+      /** Chuỗi rỗng trong onsets biểu thị mảnh không có âm đầu (null trong target). */
+      pieces: { onsets: string[]; rimes: string[]; tones: ToneId[] };
+      text: string;
+      image?: string;
+      voice: 'north';
+    };
 
 export interface StoryItemLine {
   speaker: string;

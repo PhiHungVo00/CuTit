@@ -33,7 +33,7 @@ function fakeGateway(routes) {
   };
   return calls;
 }
-const opts = (storage, extra = {}) => ({ storage, baseUrl: () => 'http://gw.test', now: () => 0, ...extra });
+const opts = (storage, extra = {}) => ({ storage, baseUrl: () => 'http://gw.test', now: () => 0, locks: null, ...extra });
 const events = (s) => {
   const list = [];
   s.onUserChange((e) => list.push(e));
@@ -66,6 +66,23 @@ test('Tài khoản: mất mạng / 5xx khi refresh KHÔNG bị coi là đăng xu
   const ev = events(s);
   await assert.rejects(s.getToken(), (e) => e.kind === 'unavailable');
   assert.deepEqual(ev, []);
+});
+
+test('Đổi tài khoản ở tab khác: token mặc định và token hàng đợi cùng thuộc tài khoản đang lưu', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const calls = fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1)), json(tokens(2, { userId: uid(2) }))]
+  });
+  const s = createAuthSession(opts(store));
+  assert.equal(await s.getToken(), 'access-1-xxxxxxxx');
+
+  const otherAccount = { ...ACCOUNT, userId: uid(2), refreshToken: 'refresh-other-xxxxxxxxxxxxxxxx' };
+  await store.set(AUTH_STORAGE_KEY, stored(otherAccount));
+  const defaultToken = await s.getToken();
+  assert.equal(defaultToken, 'access-2-xxxxxxxx');
+  assert.equal(await s.getAccountToken(uid(2)), defaultToken);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body.refreshToken, otherAccount.refreshToken);
 });
 
 test('Khách: refresh hỏng + không có mã khôi phục => hành vi cũ (tạo khách mới)', async () => {
@@ -540,4 +557,14 @@ test('máy chưa có phiên: tạo khách treo, đăng nhập B xong rồi khác
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(JSON.parse(store.m.get(AUTH_STORAGE_KEY)).userId, uid(5));
   assert.equal(await s.getToken(), 'access-3-xxxxxxxx');
+});
+
+test('Làm mới token đi qua khóa liên tab khi có locks (hai lần gọi không chạy chồng)', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const names = [];
+  const locks = { request: async (name, cb) => (names.push(name), cb()) };
+  fakeGateway({ '/v1/auth/refresh': () => json(tokens(1)) });
+  const s = createAuthSession(opts(store, { locks }));
+  await s.getToken();
+  assert.deepEqual(names, ['becutit.auth.refresh']);
 });

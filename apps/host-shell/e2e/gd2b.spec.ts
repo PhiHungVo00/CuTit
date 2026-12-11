@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { continueTeaching, EN, VI } from './lesson-helpers';
 
 /** GĐ2b — xưng hô theo tình huống (A6) và truyện ngắn nghe (A7). Chạy cả Pixel 7 và màn 320 px. */
 
@@ -18,16 +19,17 @@ async function assertMobileLayout(page: Page) {
 }
 
 /** Đi qua các câu (chọn đại / ghép đại / bỏ qua) tới khi nhãn dạng bài bắt đầu bằng `kind` */
-async function goToKind(page: Page, kind: RegExp, s = { skip: /Không (nghe|nói) được lúc này/, bank: 'Các từ để ghép', check: 'Kiểm tra', choices: 'Lựa chọn', next: 'Tiếp →' }) {
+async function goToKind(page: Page, kind: RegExp, s = VI) {
   const section = page.locator('section[aria-labelledby="ct-ex-q"]');
   for (let guard = 0; guard < 20; guard++) {
     await expect(section.locator('#ct-ex-q')).toBeVisible();
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+    if (await continueTeaching(section, s.teachNext)) continue;
     if (kind.test((await section.locator('p').first().textContent()) ?? '')) return section;
     const skip = section.getByRole('button', { name: s.skip });
-    const bank = section.getByRole('group', { name: s.bank });
+    const bank = section.getByRole('group', { name: s.wordBank });
     if (await skip.isVisible()) {
       await skip.click();
       continue;
@@ -55,7 +57,8 @@ test.describe('GĐ2b Xưng hô theo tình huống', () => {
     const group = section.getByRole('group', { name: 'Lựa chọn' });
     await expect(group.getByRole('button')).toHaveCount(4);
     await expect(group.getByRole('button', { name: 'em – anh', exact: true })).toBeVisible();
-    const wrong = (await group.getByRole('button').allTextContents()).find((x) => x !== 'em – anh')!;
+    // Mỗi nút có chữ cái A/B/C/D đứng đầu (aria-hidden): bỏ nó để lấy đúng tên nút
+    const wrong = (await group.getByRole('button').allTextContents()).map((x) => x.replace(/^[A-D]/, '')).find((x) => x !== 'em – anh')!;
     await group.getByRole('button', { name: wrong, exact: true }).click();
     const status = section.getByRole('status');
     await expect(status).toContainText('Đáp án: “em – anh”');
@@ -75,7 +78,7 @@ test.describe('GĐ2b Xưng hô theo tình huống', () => {
     test.use({ locale: 'en-US' });
     test('đề và lời giải tiếng Anh, cảnh tiếng Việt kèm bản dịch', async ({ page }) => {
       await page.goto('/bai-hoc/u1l2');
-      const section = await goToKind(page, /^Who are you talking to\?/, { skip: /Can’t (listen|speak) now/, bank: 'Words to use', check: 'Check', choices: 'Choices', next: 'Next →' });
+      const section = await goToKind(page, /^Who are you talking to\?/, EN);
       await expect(section.locator('p[lang="vi"]').first()).toContainText('26 tuổi');
       await expect(section.getByText('You (female, 20) meet Nam (a man, 26) at a club.')).toBeVisible();
       await section.getByRole('group', { name: 'Choices' }).getByRole('button', { name: 'em – anh', exact: true }).click();

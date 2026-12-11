@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminClient } from '@vietlearning/api-client/admin';
 import { useI18n } from '../i18n.js';
+import { AccessFrame } from '../ops.js';
 import { errorText } from '../session.js';
 import { TotpPage } from './TotpPage.js';
 import { EnrollPage } from './EnrollPage.js';
@@ -21,10 +22,18 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
   const [password, setPassword] = useState('');
 
   if (step.t === 'totp') {
-    return <TotpPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />;
+    return (
+      <AccessFrame step={1}>
+        <TotpPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />
+      </AccessFrame>
+    );
   }
   if (step.t === 'enroll') {
-    return <EnrollPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />;
+    return (
+      <AccessFrame step={2}>
+        <EnrollPage client={client} ticket={step.ticket} onDone={onDone} onRestart={(msg) => (setError(msg), setStep({ t: 'creds' }))} />
+      </AccessFrame>
+    );
   }
 
   async function submit(e: FormEvent) {
@@ -43,8 +52,9 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
   }
 
   return (
-    <main className="card narrow" aria-labelledby="login-h">
-      <h1 id="login-h">{t('loginTitle')}</h1>
+    <AccessFrame step={0}>
+    <section className="ops-access-card" aria-labelledby="login-h">
+      <h2 id="login-h">{t('loginTitle')}</h2>
       {notice && !error ? <p role="status" className="notice">{notice}</p> : null}
       <form onSubmit={submit} noValidate>
         <label>
@@ -60,6 +70,7 @@ export function LoginPage({ client, notice, onDone }: { client: AdminClient; not
           {t('loginBtn')}
         </Button>
       </form>
-    </main>
+    </section>
+    </AccessFrame>
   );
 }

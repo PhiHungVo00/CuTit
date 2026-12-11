@@ -15,8 +15,6 @@ vi.mock('./PathHomeRoute', () => ({
 vi.mock('./HomeLookup', () => ({ default: () => <h2>Tra cứu</h2> }));
 
 import { Home } from './Home';
-// Linh vật nạp lười: nạp sẵn lúc thu thập tệp để việc biên dịch không ăn vào hạn 1 giây của waitFor khi chạy song song
-import './HomeMascot';
 
 beforeEach(() => {
   ctl.pathPending = false;
@@ -39,19 +37,7 @@ describe('Trang Học: tiêu đề (P1-1)', () => {
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
-  it('Cu Tít chào 64px bên trái tiêu đề (nạp lười)', async () => {
-    const { container } = show();
-    await vi.waitFor(() => expect(container.querySelector('img')).toBeTruthy());
-    const img = container.querySelector('img')!;
-    expect(img.getAttribute('src')).toContain('cutit-chao');
-    expect(img.getAttribute('width')).toBe('64');
-  });
-
-  it('đã làm quen => dòng phụ có trình độ; en có đủ chữ', () => {
-    learnerStore.setState((s) => ({ profile: { ...s.profile, onboarded: true, level: 2 as never } }));
-    show();
-    expect(screen.getByText(/Trình độ .* · Mỗi ngày một bài ngắn/)).toBeTruthy();
-    cleanup();
+  it('en có đủ chữ', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     show();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hi there!');

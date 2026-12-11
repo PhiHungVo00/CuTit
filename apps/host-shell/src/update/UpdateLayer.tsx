@@ -1,17 +1,14 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useSyncExternalStore } from 'react';
 import { engine } from './start';
 import { ForcedUpdate } from './ForcedUpdate';
 import { ForcedOfflineBanner, UpdatePrompt } from './UpdatePrompt';
 
 /**
- * Lớp giao diện cập nhật gắn trong App (chunk lười, chỉ bản production). Cho engine biết route hiện tại
- * (để không hiện giữa bài học) rồi vẽ đúng MỘT thứ: màn bắt buộc > dải offline > thẻ nhắc.
+ * Lớp giao diện cập nhật (chunk lười, chỉ bản production). Route được DeferredUpdateLayer báo cho engine
+ * ngay cả khi chunk này chưa tải xong.
  */
 export default function UpdateLayer() {
   const view = useSyncExternalStore(engine.subscribe, engine.getView);
-  const { pathname } = useLocation();
-  useEffect(() => engine.setPath(pathname), [pathname]);
 
   if (view.forced) return <ForcedUpdate onUpdate={() => void engine.runForced()} errorKey={view.error} percent={view.progress} card={view.card} />;
   return (

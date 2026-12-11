@@ -3,7 +3,6 @@ import type { ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
 import { learnerStore, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { Button, Icon } from '@vietlearning/ui';
 import { useT } from '../i18n';
 import { answer, current, startSession, summarize, type SessionState } from './lessonSession';
 
@@ -22,7 +21,11 @@ const SKILL: Record<ExerciseRef['type'], Skill> = {
   dialect: 'dialect',
   speak: 'pronunciation',
   situation: 'honorific',
-  story: 'drill'
+  story: 'drill',
+  teach: 'drill',
+  pickImage: 'drill',
+  listenPick: 'drill',
+  assemble: 'pronunciation'
 };
 
 /** seed xác định theo chuỗi (id bài) để dựng lại được cùng một bài */
@@ -38,6 +41,7 @@ export function seedOf(text: string): number {
  */
 export function SessionRunner({
   refs,
+  toneVoice,
   seedKey,
   maxRetries,
   onFinish,
@@ -45,6 +49,7 @@ export function SessionRunner({
   onClose
 }: {
   refs: readonly ExerciseRef[];
+  toneVoice?: 'north';
   seedKey: string;
   maxRetries?: number;
   onFinish(o: SessionOutcome): void;
@@ -56,10 +61,17 @@ export function SessionRunner({
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
   const entry = current(state);
-  const seed = seedOf(seedKey) + (entry?.slot ?? 0);
-  const item: ExerciseItem | null = useMemo(() => (entry ? buildItem(entry.ref, seed) : null), [entry, seed]);
-  const firstCount = refs.length;
+  // Giữ seed của các câu hỏi cũ khi chèn thẻ dạy vào trước chúng.
+  const questionSlot = refs.slice(0, entry?.slot ?? 0).filter((ref) => ref.type !== 'teach').length;
+  const seed = seedOf(seedKey) + questionSlot;
+  const item: ExerciseItem | null = useMemo(() => {
+    if (!entry) return null;
+    const built = buildItem(entry.ref, seed);
+    return built.kind === 'tone' && toneVoice ? { ...built, voice: toneVoice } : built;
+  }, [entry, seed, toneVoice]);
+  const firstCount = refs.filter((ref) => ref.type !== 'teach').length;
   const answered = Math.min(state.pos, state.queue.length);
+  const questionsAnswered = state.queue.slice(0, answered).filter(({ ref }) => ref.type !== 'teach').length;
 
   const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'>) => {
     const next = answer(state, r);
@@ -72,6 +84,10 @@ export function SessionRunner({
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item) return;
+    if (entry.ref.type === 'teach') {
+      advance(r);
+      return;
+    }
     const learner = learnerStore.getState();
     const progress = progressStore.getState();
     const itemRef = `path:${r.key}`;
@@ -82,7 +98,8 @@ export function SessionRunner({
       progress.recordMistake(r.key);
       // mặt trước thẻ: câu có chỗ trống (nếu có) thay vì đề chung chung “Điền vào chỗ trống”
       // truyện: câu hỏi bị sai (r.front) thay vì đề chung “Nghe truyện rồi trả lời”
-      const front = r.front ?? (item.kind === 'choice' && item.display ? item.display : item.prompt);
+      const prompt = item.kind === 'teach' ? item.text : item.prompt;
+      const front = r.front ?? (item.kind === 'choice' && item.display ? item.display : prompt);
       learner.addCard({ itemRef, front, back: r.answer, source: SKILL[entry.ref.type] });
     } else if (entry.attempt === 1) {
       // đúng ngay lần đầu (ở bài sau hoặc khu Ôn tập) => không còn là “lỗi gần đây”;
@@ -94,32 +111,28 @@ export function SessionRunner({
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex items-center gap-3">
-        <Button variant="secondary" onClick={onClose} aria-label={t('close')} style={{ minWidth: 44, minHeight: 44, padding: 0 }}>
-          <Icon name="quay-lai" size={22} />
-        </Button>
-        <div
-          className="h-3 flex-1 overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-label={t('progress')}
-          aria-valuemin={0}
-          aria-valuemax={state.queue.length}
-          aria-valuenow={answered}
-        >
-          <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
+    <section className="q-card card lesson-paper">
+      <div className="q-top">
+        <button type="button" className="quiet" onClick={onClose} aria-label={t('close')}>
+          <span aria-hidden="true">←</span>
+        </button>
+        <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={answered}>
+          <i className="gain" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
         </div>
-      </header>
+        <span>
+          {Math.min(questionsAnswered + 1, firstCount)} / {firstCount}
+        </span>
+      </div>
       {item && entry && (
         <ExerciseView
           key={`${state.pos}`}
           item={item}
           seed={seed}
-          label={`${title} · ${t('itemOf', { i: Math.min(state.pos + 1, firstCount), n: firstCount })}${entry.attempt > 1 ? ` · ${t('retry')}` : ''}`}
+          label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: Math.min(questionsAnswered + 1, firstCount), n: firstCount })}${entry.attempt > 1 ? ` · ${t('retry')}` : ''}`}
           onDone={onDone}
           onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
         />
       )}
-    </div>
+    </section>
   );
 }

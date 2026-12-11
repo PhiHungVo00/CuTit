@@ -23,11 +23,14 @@ export class FakePc implements PcLike {
   ontrack: ((e: { streams: unknown[]; track: unknown }) => void) | null = null;
   senders: FakeSender[] = [];
   restartIceCalls = 0;
+  offersMade = 0;
+  rollbacks = 0;
   closed = false;
   stats = new Map<string, Record<string, unknown>>();
   constructor(public config?: unknown) {}
   async setLocalDescription(d?: { type: string; sdp?: string }) {
     if (d?.type === 'rollback') {
+      this.rollbacks++;
       this.signalingState = 'stable';
       this.localDescription = null;
       return;
@@ -36,6 +39,7 @@ export class FakePc implements PcLike {
       this.localDescription = { type: 'answer', sdp: `answer-${++seq}` };
       this.signalingState = 'stable';
     } else {
+      this.offersMade++;
       this.localDescription = { type: 'offer', sdp: `offer-${++seq}` };
       this.signalingState = 'have-local-offer';
     }
@@ -43,6 +47,7 @@ export class FakePc implements PcLike {
   async setRemoteDescription(d: { type: string; sdp?: string }) {
     if (d.type === 'offer') {
       if (this.signalingState === 'have-remote-offer') throw new Error('offer thứ hai khi đã có offer');
+      if (this.signalingState === 'have-local-offer') this.rollbacks++;
       this.signalingState = 'have-remote-offer'; // từ have-local-offer: rollback ngầm như trình duyệt
       this.localDescription = null;
     } else {
@@ -54,8 +59,10 @@ export class FakePc implements PcLike {
   async addIceCandidate() {}
   addTrack(track: { kind: string; getSettings?: () => { height?: number } }) {
     const s = new FakeSender(track);
+    // Như trình duyệt: addTrack giữa lúc có offer của bên kia dùng lại transceiver cùng loại vừa nhận => không cần thương lượng lại
+    const reused = this.signalingState === 'have-remote-offer' && !this.senders.some((x) => x.track.kind === track.kind);
     this.senders.push(s);
-    queueMicrotask(() => this.onnegotiationneeded?.());
+    if (!reused) queueMicrotask(() => this.onnegotiationneeded?.());
     return s;
   }
   getSenders() {
