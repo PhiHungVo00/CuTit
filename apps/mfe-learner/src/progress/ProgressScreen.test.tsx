@@ -39,7 +39,7 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
     const { container } = show();
     expect(screen.getByRole('heading', { name: 'Chưa có phút học nào' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Học ngay' }).getAttribute('href')).toBe('/');
-    expect(container.querySelectorAll('.mock-empty img[src*="cutit-suy-nghi"]').length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('.mock-empty img[src*="cutit-think"]').length).toBeGreaterThan(0);
     cleanup();
     learnerStore.setState({ activity: { [dayKey(new Date())]: 720 } });
     show();
