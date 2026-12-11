@@ -21,7 +21,8 @@ const MB = 1024 * 1024;
 const BODY_LIMIT = CHAT_LIMITS.voiceBytes + 256 * 1024;
 /** Trang chat tải nhiều ảnh/tin thoại một lúc: trần theo IP đủ rộng, chỉ để chống dò chữ ký hàng loạt */
 const BLOB_IP_PER_MINUTE = 300;
-const MAINTENANCE_EVERY_MS = 10 * 60_000;
+/** Dọn tệp chat mỗi giờ (tệp chưa gắn quá 1 giờ mới bị dọn nên không cần dày hơn); 10 phút sẽ đánh thức Neon liên tục */
+const MAINTENANCE_EVERY_MS = 60 * 60_000;
 
 /** Phần chữ `meta` đi TRƯỚC phần tệp (kiểm xong mới nhận byte đầu tiên). Khai theo contract: durationMs ≤ 120 000, waveform ≤ 64 số. */
 const UploadMetaSchema = z
