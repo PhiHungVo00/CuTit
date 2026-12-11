@@ -3,3 +3,4 @@ export * from './CuSprite.js';
 export * from './CuScreen.js';
 export * from './CuPage.js';
 export * from './CuFrame.js';
+export * from './CuMockCard.js';

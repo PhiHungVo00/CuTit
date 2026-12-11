@@ -13,3 +13,14 @@ export const GROUP_ICON: Record<SettingsGroupId, IconName> = {
   'quyen-rieng-tu': 'khoa',
   'tai-khoan': 'ho-so'
 };
+
+/** Icon của giao diện mới (symbol `cu-<id>`): có sẵn trong index.html (tab) hoặc CuSprite */
+export const GROUP_CU_ICON: Record<SettingsGroupId, string> = {
+  'giao-dien': 'sun',
+  'ngon-ngu': 'chat',
+  hoc: 'book',
+  'am-thanh': 'mic',
+  'chuyen-dong': 'repeat',
+  'quyen-rieng-tu': 'lock',
+  'tai-khoan': 'user'
+};
