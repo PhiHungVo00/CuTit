@@ -111,7 +111,8 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
               {en ? tone.markEn : tone.mark} · {en ? tone.descriptionEn : tone.description}. {t('example', { meaning: en ? tone.meaningEn : tone.meaning })}
             </p>
           </div>
-          <button type="button" className="quiet" onClick={playSample} style={{ flexShrink: 0 }}>
+          {/* Chừa 1px vì Chrome đôi lúc đo chiều cao 44px thành 43.99997px. */}
+          <button type="button" className="quiet" onClick={playSample} style={{ flexShrink: 0, minWidth: 44, minHeight: 45 }}>
             <Icon name="loa" size={18} />
             {t('playSample')}
           </button>
