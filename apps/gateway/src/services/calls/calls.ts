@@ -59,6 +59,11 @@ export interface CallsService {
   handleFrame(userId: string, frame: WsClientFrame): Promise<void>;
   /** Việc theo thời gian: 45 giây không ai nhấc → `no_answer`; mở quá 6 giờ → `timeout`. Test gọi tay với đồng hồ giả. */
   sweep(): Promise<void>;
+  /**
+   * Như `sweep()` nhưng KHÔNG chạm DB khi biết chắc không còn cuộc gọi mở (để Neon được ngủ).
+   * Lần đầu sau khi khởi động luôn quét (bắt cuộc gọi treo từ lần chạy trước). Trả `true` nếu lần này có chạm DB.
+   */
+  sweepIfNeeded(): Promise<boolean>;
 }
 
 const notFound = () => new GatewayError(404, CallErrorCode.callNotFound, 'Cuộc gọi không còn');
@@ -74,6 +79,10 @@ const ORDER: Record<CallParticipant['state'], number> = { joined: 0, invited: 1,
 export function createCalls(deps: CallsDeps): CallsService {
   const { db, bus, eligibility, backend, ice, budget, now, maxParticipants, log } = deps;
   const iceHits = new Map<string, number[]>();
+  /** Có thể còn cuộc gọi mở không (bộ nhớ, một instance). `true` lúc khởi động để lần quét đầu bắt cuộc gọi treo. */
+  let mayHaveOpenCalls = true;
+  /** Tăng mỗi lần `start()`: lần kiểm "hết cuộc gọi mở" chỉ được tắt cờ nếu không có `start()` nào xen vào giữa. */
+  let startGen = 0;
   /** Hạn 30 lần/giờ/người cho MỌI đường làm Gateway cấp ICE (`/ice` và vào lại cuộc gọi đang ở trong). Vượt → 429. */
   function takeIceToken(userId: string): void {
     const t = now().getTime();
@@ -201,6 +210,9 @@ export function createCalls(deps: CallsDeps): CallsService {
 
   // ------------------------------------------------------------ nghiệp vụ
   async function start(userId: string, input: { conversationId: string; kind: 'voice' | 'video'; inviteIds?: string[] }) {
+    // Bật cờ TRƯỚC khi ghi DB: mọi lần kiểm bắt đầu sau đây đều thấy thế hệ mới (không mất cuộc gọi vừa mở)
+    mayHaveOpenCalls = true;
+    startGen++;
     const d = await db.get();
     await assertEligible(d, eligibility, userId);
     const at = now();
@@ -469,5 +481,16 @@ export function createCalls(deps: CallsDeps): CallsService {
     }
   }
 
-  return { budget, start, join, decline, leave, leaveAll, stats, iceServers, handleFrame, sweep };
+  async function sweepIfNeeded(): Promise<boolean> {
+    if (!mayHaveOpenCalls) return false;
+    const gen = startGen;
+    await sweep();
+    const d = await db.get();
+    const open = await d.select({ id: calls.id }).from(calls).where(isNull(calls.endedAt)).limit(1);
+    // Chỉ tắt cờ khi không còn cuộc gọi mở VÀ không có `start()` xen vào lúc đang chờ truy vấn (truy vấn có thể đọc trạng thái cũ)
+    if (open.length === 0 && startGen === gen) mayHaveOpenCalls = false;
+    return true;
+  }
+
+  return { budget, start, join, decline, leave, leaveAll, stats, iceServers, handleFrame, sweep, sweepIfNeeded };
 }
