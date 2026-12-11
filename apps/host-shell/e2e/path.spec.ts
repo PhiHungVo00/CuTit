@@ -132,7 +132,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await assertMobileLayout(page);
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();
-    await expect(page.locator('.practice-hero a, .grid a')).toHaveCount(5);
+    await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
+    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
   });
 });
 

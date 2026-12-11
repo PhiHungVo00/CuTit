@@ -47,14 +47,11 @@ export function tabOf(pathname: string): TabId | null {
 }
 
 /** Màn tập trung: ẩn thanh tab và bong bóng (bài học, kiểm tra, nhập vai, gọi, camera — đã có nút quay lại). Chat Cu Tít (/hoi-thoai) giữ thanh tab như prototype */
-const ALWAYS_FOCUS = new Set(['/goi-thoai', '/camera', '/goi']);
-/** Chỉ toàn màn trên điện thoại (≤590px); từ 591px trở lên giữ khung trái (thanh tab thành cột) như prototype */
-const NARROW_FOCUS = new Set(['/bai-hoc', '/kiem-tra', '/nhap-vai']);
-/** Một cuộc trò chuyện (/tin-nhan/<id>, trừ /tin-nhan/moi): toàn màn trên điện thoại để ô soạn tin không bị thanh tab che */
+const FOCUS_SEGMENTS = new Set(['/goi-thoai', '/camera', '/goi', '/bai-hoc', '/kiem-tra', '/nhap-vai']);
 const CHAT_ROOM = /^\/tin-nhan\/(?!moi\/?$)[^/]+\/?$/;
-/** `wide` = màn từ 591px: chỉ gọi thoại, gọi bạn và camera còn toàn màn */
+/** Trên điện thoại, màn tập trung chiếm cả màn hình. Desktop giữ cột điều hướng bên trái. */
 export const isFocusRoute = (pathname: string, wide = false): boolean =>
-  ALWAYS_FOCUS.has(first(pathname)) || (!wide && (NARROW_FOCUS.has(first(pathname)) || CHAT_ROOM.test(pathname)));
+  !wide && (FOCUS_SEGMENTS.has(first(pathname)) || CHAT_ROOM.test(pathname));
 
 
 /** Các màn của Cu Tít (bong bóng mở) */

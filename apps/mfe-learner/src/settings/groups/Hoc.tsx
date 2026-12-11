@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { useLearner, type CorrectionLevel, type Dialect } from '@vietlearning/state';
-import { ChoiceGroup, card, secondaryBtn } from '../../common/ui';
 import { useT } from '../../i18n';
-import { SyncLine } from '../parts';
+import { PrefChoice, SettingBlock, SyncLine } from '../parts';
 import { usePrefsUpdate } from '../usePrefs';
 
 interface Voice {
@@ -67,11 +66,8 @@ export function Hoc() {
   return (
     <>
       <SyncLine sync={sync} />
-      <section className={card} aria-labelledby="ct-voice">
-        <h2 id="ct-voice" className="m-0 text-lg font-extrabold text-ink">
-          {t('voiceSection')}
-        </h2>
-        <ChoiceGroup
+      <SettingBlock title={t('voiceSection')} id="ct-voice">
+        <PrefChoice
           name="dialect"
           legend={t('dialectLegend')}
           value={prefs.dialect}
@@ -81,11 +77,11 @@ export function Hoc() {
             update(first && !voices.some((v) => v.id === prefs.voiceId && v.dialect === dialect) ? { dialect, voiceId: first.id } : { dialect }, true);
           }}
         />
-        <ChoiceGroup name="voice" legend={t('voiceLegend')} value={prefs.voiceId} options={shownVoices.map((v) => ({ value: v.id, label: v.name }))} onChange={(voiceId) => update({ voiceId })} />
-        <label className="flex flex-col gap-2">
-          <span className="flex justify-between text-[15px] font-bold text-ink-soft">
+        <PrefChoice name="voice" legend={t('voiceLegend')} value={prefs.voiceId} options={shownVoices.map((v) => ({ value: v.id, label: v.name }))} onChange={(voiceId) => update({ voiceId })} />
+        <label className="pref-range">
+          <span>
             <span>{t('speed')}</span>
-            <span className="text-ink">{prefs.speed.toFixed(2).replace(/\.?0+$/, '')}×</span>
+            <b>{prefs.speed.toFixed(2).replace(/\.?0+$/, '')}×</b>
           </span>
           <input
             type="range"
@@ -95,24 +91,20 @@ export function Hoc() {
             value={prefs.speed}
             onChange={(e) => update({ speed: Number(e.target.value) })}
             aria-valuetext={t('speedValue', { n: prefs.speed })}
-            className="min-h-11 w-full accent-[var(--color-accent)]"
           />
         </label>
-        <button type="button" className={secondaryBtn} onClick={() => void listen()}>
+        <button type="button" className="quiet block" onClick={() => void listen()}>
           {t('tryVoice')}
         </button>
         {speakError && (
-          <p role="alert" className="m-0 rounded-xl bg-danger-soft p-3 text-[15px] text-danger-ink">
+          <p role="alert" className="msg error">
             {speakError}
           </p>
         )}
-      </section>
+      </SettingBlock>
 
-      <section className={card} aria-labelledby="ct-tutor">
-        <h2 id="ct-tutor" className="m-0 text-lg font-extrabold text-ink">
-          {t('tutorSection')}
-        </h2>
-        <ChoiceGroup
+      <SettingBlock title={t('tutorSection')} id="ct-tutor">
+        <PrefChoice
           name="persona"
           legend={t('personaLegend')}
           value={prefs.persona}
@@ -122,14 +114,14 @@ export function Hoc() {
           ]}
           onChange={(persona) => update({ persona })}
         />
-        <ChoiceGroup
+        <PrefChoice
           name="correction"
           legend={t('correctionLegend')}
           value={prefs.correctionLevel}
           options={CORRECTION.map((c) => ({ value: c, label: t(`correction.${c}`), hint: t(`correction.${c}.hint`) }))}
           onChange={(correctionLevel) => update({ correctionLevel })}
         />
-      </section>
+      </SettingBlock>
     </>
   );
 }

@@ -9,3 +9,4 @@ export type { SocialClient, SocialRest, SocialRealtime, ChatOutbox, ConnState } 
 export { CallScreen } from './call/CallScreen';
 export type { CallNative, CallSession } from './call/CallScreen';
 export { IncomingCall } from './call/IncomingCall';
+export { setAvatarLoader } from './avatar';

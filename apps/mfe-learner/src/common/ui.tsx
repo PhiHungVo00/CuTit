@@ -15,9 +15,9 @@ export function ScreenFrame({ title, action, children }: { title: string; action
   );
 }
 
-export const card = 'flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card';
-export const primaryBtn = 'min-h-12 w-full rounded-xl bg-accent px-4 font-extrabold text-accent-ink disabled:opacity-50';
-export const secondaryBtn = 'min-h-12 w-full rounded-xl border border-line-strong bg-surface-2 px-4 font-bold text-ink disabled:opacity-50';
+export const card = 'card stack flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card';
+export const primaryBtn = 'cta min-h-12 w-full rounded-xl bg-accent px-4 font-extrabold text-accent-ink disabled:opacity-50';
+export const secondaryBtn = 'quiet min-h-12 w-full rounded-xl border border-line-strong bg-surface-2 px-4 font-bold text-ink disabled:opacity-50';
 
 /** Vòng quay nhỏ cho nút đang chờ server (ẩn với trình đọc màn hình; chữ đi kèm nói “đang…”) */
 export function Spinner() {
@@ -52,20 +52,22 @@ export function ChoiceGroup<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+    <fieldset className="choices m-0 flex flex-col gap-2 border-0 p-0">
       <legend className="mb-2 p-0 text-[15px] font-bold text-ink-soft">{legend}</legend>
       {options.map((o) => (
         <label
           key={o.value}
+          data-on={value === o.value}
           className={[
-            'flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2',
+            'choice flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-2',
             value === o.value ? 'border-accent bg-accent-soft' : 'border-line bg-surface-2'
           ].join(' ')}
         >
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="size-5 accent-[var(--color-accent)]" />
+          <span aria-hidden="true" className="dot-mark" />
           <span className="flex flex-col">
-            <span className="font-bold text-ink">{o.label}</span>
-            {o.hint && <span className="text-sm text-ink-muted">{o.hint}</span>}
+            <b className="font-bold text-ink">{o.label}</b>
+            {o.hint && <small className="text-sm text-ink-muted">{o.hint}</small>}
           </span>
         </label>
       ))}

@@ -16,7 +16,6 @@ const show = () =>
       <OnboardingScreen />
     </MemoryRouter>
   );
-const mascot = (c: HTMLElement) => c.querySelector('span.ct-cutit img') as HTMLImageElement | null;
 
 beforeEach(() => {
   learnerStore.getState().reset();
@@ -25,9 +24,9 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Làm quen (P1-5)', () => {
-  it('bước 1: Cu Tít chào 96px', () => {
+  it('bước 1: thẻ chào có Cu Tít (nhân vật prototype) vẫy tay', () => {
     const { container } = show();
-    const img = mascot(container)!;
+    const img = container.querySelector('.with-mascot img.cast')!;
     expect(img.getAttribute('src')).toContain('cutit-chao');
     expect(img.getAttribute('width')).toBe('96');
   });
@@ -36,8 +35,9 @@ describe('Làm quen (P1-5)', () => {
     const { container } = show();
     fireEvent.click(screen.getByRole('radio', { name: /Du lịch/ }));
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
-    expect(mascot(container)!.getAttribute('src')).toContain('cutit-suy-nghi');
-    expect(mascot(container)!.getAttribute('width')).toBe('72');
+    const img = container.querySelector('.start-head img.cast')!;
+    expect(img.getAttribute('src')).toContain('cutit-suy-nghi');
+    expect(container.querySelector('.with-mascot')).toBeNull();
   });
 
   it('bước 2: chỉ English hiện sẵn, các ngôn ngữ ít dùng gập trong “Xem thêm ngôn ngữ”', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { Button, Card, Icon } from '@vietlearning/ui';
-import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import { CU_CAST, CuFrame, CuIcon, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { Link } from 'react-router-dom';
@@ -174,6 +174,9 @@ export function ReviewScreen() {
 
   return (
     <CuFrame zone="practice" eyebrow={t('reviewEyebrow')} title={t('reviewTitle')} folio={{ prop: 'card-book', label: t('reviewFolio') }}>
+      <Link to="/luyen-tap-chung" className="quiet detail-back">
+        {t('practiceBack')}
+      </Link>
       {mode.kind === 'practiceDone' && (
         <div role="status" className="banner">
           <CuCast pose="happy" size={48} />
@@ -212,6 +215,10 @@ export function ReviewScreen() {
         ) : (
           <>
             <section role="region" aria-labelledby="ct-due" className="mock-section">
+              <div className="feature-tab">
+                <CuIcon id="repeat" />
+                <span>{t('kickDue')}</span>
+              </div>
               <h2 id="ct-due">
                 {t('dueTitle')} ({due.length})
               </h2>
@@ -229,6 +236,10 @@ export function ReviewScreen() {
             </section>
 
             <section role="region" aria-labelledby="ct-mistakes" className="mock-section">
+              <div className="feature-tab">
+                <CuIcon id="flag" />
+                <span>{t('kickMistakes')}</span>
+              </div>
               <h2 id="ct-mistakes">
                 {t('mistakesTitle')} ({recent.length})
               </h2>
@@ -240,6 +251,10 @@ export function ReviewScreen() {
             </section>
 
             <section role="region" aria-labelledby="ct-tone" className="mock-section">
+              <div className="feature-tab">
+                <CuIcon id="mic" />
+                <span>{t('kickTone')}</span>
+              </div>
               <h2 id="ct-tone">{t('toneTitle')}</h2>
               {weak ? (
                 <>

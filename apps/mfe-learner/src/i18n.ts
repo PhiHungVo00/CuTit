@@ -5,6 +5,10 @@ export const { useT, t } = defineMessages(
   {
     // M11
     startTitle: 'Bắt đầu',
+    startEyebrow: 'HÀNH TRÌNH CỦA BẠN',
+    startHeroEyebrow: 'TRƯỚC KHI RA ĐẦU NGÕ',
+    startHeroTitle: 'Đi dạo với mình nhé!',
+    startHeroText: 'Trả lời vài câu để mình chọn bài hợp với bạn.',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Góp ý / Báo lỗi',
     fbBackToProfile: '← Hồ sơ',
@@ -260,6 +264,10 @@ export const { useT, t } = defineMessages(
   },
   {
     startTitle: 'Get started',
+    startEyebrow: 'YOUR JOURNEY',
+    startHeroEyebrow: 'BEFORE WE HEAD OUT',
+    startHeroTitle: 'Let’s take a walk together!',
+    startHeroText: 'Answer a few questions so I can pick lessons that fit you.',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Feedback / Report a bug',
     fbBackToProfile: '← Profile',

@@ -1,8 +1,8 @@
-import type { ComponentType, MouseEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { CuIcon, CuProp } from '@vietlearning/ui/cu';
+import type { ComponentType } from 'react';
 import { PassportFrame } from '../common/PassportFrame';
-import { ScreenFrame } from '../common/ui';
+import { CuSocialScreen } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-social.css';
+import { LinkRow, Rows, SettingPaper } from './parts';
 import { AmThanh } from './groups/AmThanh';
 import { ChuyenDong } from './groups/ChuyenDong';
 import { GiaoDien } from './groups/GiaoDien';
@@ -18,34 +18,15 @@ export type { SettingsGroupId };
 /** Mục lục Cài đặt (phương án B): 7 nhóm, chạm vào mở trang con /cai-dat/:nhom */
 export function SettingsIndex() {
   const t = useT();
-  const navigate = useNavigate();
-  const go = (to: string) => (e: MouseEvent<HTMLElement>) => {
-    e.preventDefault();
-    navigate(to);
-  };
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/ho-so" backLabel={t('settingsToProfile')}>
-      <section className="card setting-paper">
-        <header className="inset-head">
-          <div>
-            <p className="eyebrow">{t('settingsEyebrow')}</p>
-            <h2>{t('settingsHeadline')}</h2>
-          </div>
-          <CuProp id="dial-control" className="mini-detail" />
-        </header>
-        <div role="group" className="setting-list">
+      <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t('settingsHeadline')}>
+        <Rows>
           {SETTINGS_GROUPS.map((id) => (
-            <Link key={id} to={`/cai-dat/${id}`} onClick={go(`/cai-dat/${id}`)}>
-              <CuIcon id={GROUP_CU_ICON[id]} />
-              <span>
-                <b>{t(`group.${id}`)}</b>
-                <small>{t(`group.${id}.hint`)}</small>
-              </span>
-              <i aria-hidden="true" className="go">›</i>
-            </Link>
+            <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
-        </div>
-      </section>
+        </Rows>
+      </SettingPaper>
     </PassportFrame>
   );
 }
@@ -73,7 +54,11 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   }
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
-      <Body />
+      <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t(`group.${id}`)} flat={id === 'tai-khoan'}>
+        <div className="setting-body">
+          <Body />
+        </div>
+      </SettingPaper>
     </PassportFrame>
   );
 }
@@ -82,16 +67,18 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
 export function PreferencesScreen() {
   const t = useT();
   return (
-    <ScreenFrame title={t('settingsTitle')}>
+    <CuSocialScreen zone="passport" eyebrow={t('settingsEyebrow')} title={t('settingsTitle')}>
       {SETTINGS_GROUPS.map((id) => {
         const Body = BODY[id];
         return (
-          <section key={id} aria-label={t(`group.${id}`)} className="flex flex-col gap-4">
-            <h2 className="m-0 text-lg font-extrabold text-heading">{t(`group.${id}`)}</h2>
-            <Body />
+          <section key={id} aria-label={t(`group.${id}`)} className="card setting-paper">
+            <h2>{t(`group.${id}`)}</h2>
+            <div className="setting-body">
+              <Body />
+            </div>
           </section>
         );
       })}
-    </ScreenFrame>
+    </CuSocialScreen>
   );
 }

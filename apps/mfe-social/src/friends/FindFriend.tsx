@@ -7,7 +7,7 @@ import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { MaiHero, ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 
 function Requests({ client, onBack }: { client: SocialClient; onBack: () => void }) {
   const t = useT();
@@ -46,7 +46,7 @@ function Requests({ client, onBack }: { client: SocialClient; onBack: () => void
       {failed && (
         <EmptyState mood="buon" tone="error" title={t('failed')} action={<button type="button" className={secondaryBtn} onClick={() => setN((x) => x + 1)}>{t('retry')}</button>} />
       )}
-      {!failed && items === null && <p role="status" className="m-0 text-ink-muted">{t('loading')}</p>}
+      {!failed && items === null && <p role="status" className="note">{t('loading')}</p>}
       {done && <Notice>{done}</Notice>}
       {items?.length === 0 && <EmptyState mood="ngu" title={t('req.empty')} />}
       {items && items.length > 0 && (
@@ -68,7 +68,7 @@ function Requests({ client, onBack }: { client: SocialClient; onBack: () => void
           ))}
         </ul>
       )}
-      <button type="button" className="min-h-11 text-left font-bold text-accent-text" onClick={onBack}>
+      <button type="button" className="quiet block" onClick={onBack}>
         {t('req.backToFind')}
       </button>
     </ScreenFrame>
@@ -116,6 +116,7 @@ function Find({ client }: { client: SocialClient }) {
 
   return (
     <ScreenFrame title={t('find.title')} back="/tin-nhan">
+      <MaiHero eyebrow={t('hero.find')} title={t('find.title')} prop="letter-note-prop" />
       <form
         className={card}
         onSubmit={(e) => {
@@ -123,11 +124,11 @@ function Find({ client }: { client: SocialClient }) {
           void submit();
         }}
       >
-        <label htmlFor="friend-handle" className="text-[15px] font-bold text-ink-soft">
+        <label htmlFor="friend-handle" className="lbl">
           {t('find.label')}
         </label>
         <input id="friend-handle" className={input} value={handle} autoCapitalize="none" autoCorrect="off" spellCheck={false} aria-describedby="friend-handle-hint" onChange={(e) => setHandle(e.target.value)} />
-        <p id="friend-handle-hint" className="m-0 text-sm text-ink-muted">
+        <p id="friend-handle-hint" className="note">
           {t('find.hint')}
         </p>
         {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
@@ -135,10 +136,10 @@ function Find({ client }: { client: SocialClient }) {
           {busy ? t('find.sending') : t('find.submit')}
         </button>
       </form>
-      <button type="button" className="min-h-11 text-left font-bold text-accent-text" onClick={() => setView('requests')}>
+      <button type="button" className="quiet block" onClick={() => setView('requests')}>
         {count > 0 ? t('find.viewRequests', { n: count }) : t('find.viewRequestsNone')}
       </button>
-      <Link to="/moi" className="inline-flex min-h-11 items-center font-bold text-accent-text">
+      <Link to="/moi" className="quiet block">
         {t('find.orCode')} {t('find.enterCode')}
       </Link>
     </ScreenFrame>
