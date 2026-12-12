@@ -139,7 +139,7 @@ export function PathHome() {
         createPortal(
           <span className="pill amber streak-button" aria-label={t('streak', { n: streak })}>
             <CuIcon id="flag" />
-            <span data-testid="streak">{streak}</span> {t('streakWord')}
+            <span data-testid="streak">{streak}</span> {t(streak === 1 ? 'streakWordOne' : 'streakWord')}
           </span>,
           headSlot
         )}

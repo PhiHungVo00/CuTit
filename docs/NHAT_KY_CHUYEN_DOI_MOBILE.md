@@ -471,3 +471,4 @@ pnpm --filter @vietlearning/host-shell android:apk:win  # build APK debug trên 
 pnpm --filter @vietlearning/host-shell android:apk   # build APK debug trên macOS/Linux
 pnpm --filter @vietlearning/host-shell android:open  # mở Android Studio
 ```
+| PR-123-I18N | 2026-12-12 / `codex-queue-wave1` | Đối chiếu PR #123 với `origin/main` và lấy lại phần mã từ `569fb500` cho tiếng Anh hiện `1 day` ở Hồ sơ, Tiến độ và Lộ trình. Thêm test tại hai MFE, chỉ lấy phần sửa mã nguồn cùng test. | Tái hiện lỗi ở cả ba màn trước khi sửa. Sau khi sửa, `mfe-learner` 122/122, `mfe-path` 73/73 và `lint:boundaries` đạt. |

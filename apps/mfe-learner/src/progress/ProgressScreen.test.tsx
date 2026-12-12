@@ -20,6 +20,13 @@ afterEach(() => {
 });
 
 describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
+  it('dùng “1 day” trong tiếng Anh khi chuỗi học có đúng một ngày', () => {
+    lang('en');
+    learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
+    show();
+    expect(screen.getByText('1 day')).toBeTruthy();
+  });
+
   it('có thẻ SM-2 đến hạn thì có nút ôn và bấm vào bắt đầu phiên ôn (vi)', () => {
     learnerStore.setState({ srs: { a: card('a'), b: card('b') } });
     show();

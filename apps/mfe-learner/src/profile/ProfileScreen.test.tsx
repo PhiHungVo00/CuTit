@@ -33,6 +33,14 @@ afterEach(() => {
 });
 
 describe('ProfileScreen (phương án B)', () => {
+  it('dùng “1 day” cho cả huy hiệu và ô số liệu trong tiếng Anh', () => {
+    lang('en');
+    learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
+    show();
+    expect(screen.getByRole('link', { name: '1 day' }).getAttribute('href')).toBe('/tien-do');
+    expect(within(screen.getByRole('list', { name: 'Your numbers' })).getByText('1 day')).toBeTruthy();
+  });
+
   it('hiện 4 số liệu: chuỗi ngày, phút học, từ đã thuộc, huy hiệu', () => {
     const today = dayKey(new Date());
     learnerStore.setState({
