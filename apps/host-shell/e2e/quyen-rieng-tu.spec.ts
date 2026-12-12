@@ -6,7 +6,9 @@ test.describe('Quyền riêng tư và khung Cu Tít', () => {
     await page.goto('/quyen-rieng-tu');
     const main = page.locator('main');
     for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'khung hình', 'giọng nói', 'cải thiện dịch vụ']) await expect(main).toContainText(s);
-    await expect(main).toContainText('[Cần điền');
+    await expect(main).toContainText('phvformail@gmail.com');
+    await expect(main).toContainText('30 ngày');
+    await expect(main).not.toContainText('[Cần điền');
   });
 
   test('en: lists the providers and data types', async ({ browser }) => {

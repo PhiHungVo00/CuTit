@@ -182,6 +182,18 @@ async function shot(page: Page, name: string): Promise<void> {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), animations: "disabled" });
 }
 async function noA11yViolations(page: Page): Promise<void> {
+  // Chờ animation hữu hạn chạy xong rồi mới đo tương phản: đo giữa chừng khiến chip
+  // (vd. trạng thái "đã tiếp nhận") bị tính màu đang chuyển và báo lỗi giả. Animation
+  // vô hạn không chờ; đặt trần 5 giây để không treo khi trang còn chuyển động dai.
+  await page.evaluate(async () => {
+    const pending = document
+      .getAnimations()
+      .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+    await Promise.race([
+      Promise.allSettled(pending.map((a) => a.finished)),
+      new Promise<void>((resolve) => setTimeout(() => resolve(), 5000))
+    ]);
+  });
   const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
 }
