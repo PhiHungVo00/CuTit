@@ -88,7 +88,13 @@ export const USER_TABLE_RULES = {
   chat_messages: 'set_null',
   chat_attachments: 'set_null',
   chat_reports: 'set_null',
-  calls: 'set_null'
+  calls: 'set_null',
+  // Quản trị soạn bài: chỉ nhân sự ghi; khách không có dòng nào. FK tự ẩn danh khi xóa tài khoản.
+  content_entries: 'set_null',
+  content_releases: 'set_null',
+  content_audio: 'set_null',
+  content_jobs: 'set_null',
+  tts_stations: 'set_null'
 } as const;
 export const HANDLED_USER_TABLES = Object.keys(USER_TABLE_RULES);
 

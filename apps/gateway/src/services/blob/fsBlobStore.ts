@@ -26,7 +26,11 @@ const EXT_TYPES: Record<string, string> = {
   // giọng nói chat (dự án 4 Task 8): đuôi do SERVER chọn; Content-Type trả cho người xem lấy từ DB
   weba: 'audio/webm',
   ogg: 'audio/ogg',
-  m4a: 'audio/mp4'
+  m4a: 'audio/mp4',
+  // quản trị soạn bài: gói nội dung, âm thanh khóa học, tranh vector (vùng `content/`)
+  json: 'application/json',
+  wav: 'audio/wav',
+  svg: 'image/svg+xml'
 };
 const SEGMENT = /^[A-Za-z0-9_-]{1,80}$/;
 const TTL_MS = 60_000;
