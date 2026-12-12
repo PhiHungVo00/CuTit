@@ -7,7 +7,7 @@
  * (docs/nhat-ky/DUYET-NOI-DUNG.md). Cấu trúc kịch bản tham khảo mô hình nút–lựa chọn của inkjs/ink (MIT, inkle),
  * chỉ lấy ý tưởng, không chép mã, không thêm phụ thuộc.
  */
-import dialogueData from '../data/course/dialogues.json' with { type: 'json' };
+import { getDialogues } from '../source.js';
 import type { ContextExpression } from '../honorifics/HonorificInterpreter.js';
 
 export type DialogueEnd = 'end-ok' | 'end-retry';
@@ -51,10 +51,10 @@ export interface Dialogue {
   reviewed: boolean;
 }
 
-export const DIALOGUES: readonly Dialogue[] = dialogueData as Dialogue[];
+export { getDialogues };
 
 /** Tình huống của unit; bản phát hành (includeUnreviewed=false) bỏ kịch bản chưa duyệt */
 export function dialogueForUnit(unitId: string, opts: { includeUnreviewed: boolean }): Dialogue | undefined {
-  const d = DIALOGUES.find((x) => x.unit === unitId);
+  const d = getDialogues().find((x) => x.unit === unitId);
   return d && (d.reviewed || opts.includeUnreviewed) ? d : undefined;
 }

@@ -1,15 +1,18 @@
 import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { COURSE } from '@vietlearning/content';
+import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { TEST_OUT_PASS } from '../path/pathModel';
+import { unitVisible } from '../path/visibility';
 import { SessionRunner } from '../session/SessionRunner';
-import { Button, Card, CuTit } from '@vietlearning/ui';
+import { useSessionPacks } from '../session/useSessionPacks';
+import { Button, Card } from '@vietlearning/ui';
+import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
-import { cardStack, fullWidth, LinkButton, Page } from './Page';
+import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
@@ -29,18 +32,17 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const t = useT();
   const en = useUiLanguage() === 'en';
   const navigate = useNavigate();
-  const unit = COURSE.units.find((u) => u.id === unitId);
+  const unit = getCourse().units.find((u) => u.id === unitId);
+  const visible = Boolean(unit && unitVisible(unit));
+  const intro = Boolean(unit && isIntroUnit(unit));
   const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number }>('intro');
   const [attempt, setAttempt] = useState(0);
 
-  if (!unit) {
-    return (
-      <Page>
-        <p role="alert" className="m-0 text-ink">{t('notFound')}</p>
-        <LinkButton to="/">{t('backToPath')}</LinkButton>
-      </Page>
-    );
-  }
+  useSessionPacks(visible ? unitId : undefined, intro ? 'north' : undefined);
+
+  // Bộ kiểm tra cần bản app mới hơn: không truyền `unit.testOut` vào SessionRunner
+  if (unit && !testOutSupported(unit.id)) return <NeedsUpdate />;
+  if (!unit || !visible) return <MissingLesson />;
   const title = en ? unit.titleEn : unit.title;
   const pass = Math.round(TEST_OUT_PASS * 100);
 
@@ -50,6 +52,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
         <SessionRunner
           key={attempt}
           refs={unit.testOut}
+          toneVoice={intro ? 'north' : undefined}
           seedKey={`${unit.id}-test-${attempt}`}
           maxRetries={0}
           title={title}
@@ -78,7 +81,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
       </header>
       {typeof phase === 'object' && (
         <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
-          <CuTit mood={phase.passed ? 'an-mung' : 'dong-vien'} size={96} />
+          <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
           <p className="m-0 text-lg font-bold text-heading">
             {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
           </p>

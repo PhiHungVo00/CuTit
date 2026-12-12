@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { SENTENCE_ITEMS } from '@vietlearning/content';
+import { getSentenceItems } from '@vietlearning/content';
 import { shuffledIndices, useSentenceBuilder } from './useSentenceBuilder';
 import { learnerStore } from '@vietlearning/state';
 
 // Lời giải thích A8 trong test là tiếng Việt
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
 
-const s13 = SENTENCE_ITEMS.find((s) => s.id === 's13')!; // Cô ấy | mặc | áo | đỏ
+const s13 = getSentenceItems().find((s) => s.id === 's13')!; // Cô ấy | mặc | áo | đỏ
 
 describe('shuffledIndices', () => {
   it('với mọi câu và nhiều seed: là hoán vị và KHÔNG trùng thứ tự đúng nào', () => {
-    for (const item of SENTENCE_ITEMS) {
+    for (const item of getSentenceItems()) {
       for (let seed = 1; seed < 6; seed++) {
         const a = shuffledIndices(item, seed);
         expect([...a].sort((x, y) => x - y)).toEqual([...Array(item.tokens.length).keys()]);

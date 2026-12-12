@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
-import { CuTit } from '@vietlearning/ui';
-import { BusyLabel, ScreenFrame, card, primaryBtn, secondaryBtn } from '../common/ui';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-know.css';
+import '@vietlearning/ui/cu-start.css';
+import { BusyLabel, card, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
 import { defaultDeps, type AuthDeps } from './deps';
 import { ForgotPassword } from './ForgotPassword';
@@ -160,19 +162,20 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const google = () => (ageConfirmed() ? startGoogle() : setView({ name: 'age' }));
 
   const frame = (children: React.ReactNode) => (
-    <ScreenFrame title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>{children}</ScreenFrame>
+    <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>
+      {children}
+    </CuFrame>
   );
 
   if (view.name === 'age') {
     return frame(
       <section className={card} aria-labelledby="ct-age-h">
-        <h2 id="ct-age-h" className="m-0 text-xl font-extrabold text-heading">
-          {t('ageTitle')}
-        </h2>
-        <p className="m-0 text-[15px] text-ink-soft">{t('ageBody', { age: MIN_AGE })}</p>
-        <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-line bg-surface-2 px-3 py-2 font-bold text-ink">
-          <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} className="size-5 accent-[var(--color-accent)]" />
-          {t('ageConfirm', { age: MIN_AGE })}
+        <h2 id="ct-age-h">{t('ageTitle')}</h2>
+        <p className="caption lead">{t('ageBody', { age: MIN_AGE })}</p>
+        <label className="choice age-check" data-on={ageOk}>
+          <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
+          <span aria-hidden="true" className="dot-mark" />
+          <span>{t('ageConfirm', { age: MIN_AGE })}</span>
         </label>
         <button
           type="button"
@@ -258,32 +261,33 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
 
   const isRegister = tab === 'register';
   return frame(
-    <>
-      <div className="flex items-center gap-3">
-        <CuTit mood="chao" size={88} alt="" />
-        <p className="m-0 text-[15px] text-ink-soft">{isGuest && !notice ? t('authGuestHint') : t('authIntro')}</p>
-      </div>
-      {notice && <Alert kind="info">{t(notice)}</Alert>}
-
-      <section className={card} aria-label={t('tabsLabel')}>
+    <section className="card auth-hero">
+      <header className="mock-hero">
+        <div>
+          <p className="eyebrow">{t('authEyebrow')}</p>
+          <h2>{t('authHeroTitle')}</h2>
+          <p>{isGuest && !notice ? t('authGuestHint') : t('authIntro')}</p>
+        </div>
+        <div className="mock-art" aria-hidden="true">
+          <img className="cast" src={CU_CAST.wave} alt="" width={96} height={110} />
+          <CuProp id="letter-note" />
+        </div>
+      </header>
+      <div className="auth-body" aria-label={t('tabsLabel')}>
+        {notice && <Alert kind="info">{t(notice)}</Alert>}
         {deps.googleAvailable() && (
           <>
-            <button
-              type="button"
-              onClick={() => void google()}
-              disabled={busy !== null}
-              className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-[#747775] bg-white px-4 font-bold text-[#1f1f1f] disabled:opacity-60"
-            >
+            <button type="button" onClick={() => void google()} disabled={busy !== null} className="google-btn">
               <GoogleG />
               {busy === 'google' ? t('googleBusy') : t('google')}
             </button>
-            <p aria-hidden="true" className="m-0 flex items-center gap-3 text-sm text-ink-muted before:h-px before:flex-1 before:bg-line-strong after:h-px after:flex-1 after:bg-line-strong">
+            <p aria-hidden="true" className="or-line">
               {t('or')}
             </p>
           </>
         )}
 
-        <div role="group" aria-label={t('tabsLabel')} className="grid grid-cols-2 gap-2">
+        <div role="group" aria-label={t('tabsLabel')} className="auth-tabs">
           {(['login', 'register'] as const).map((k) => (
             <button
               key={k}
@@ -294,7 +298,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
                 setError(null);
                 setFieldErr({});
               }}
-              className={`min-h-12 rounded-xl border-2 px-2 font-bold ${tab === k ? 'border-accent bg-accent-soft text-ink' : 'border-line bg-surface-2 text-ink-soft'}`}
+              className="quiet"
             >
               {k === 'login' ? t('tabLogin') : t('tabRegister')}
             </button>
@@ -303,7 +307,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
 
         <form
           noValidate
-          className="flex flex-col gap-3"
+          className="stack"
           onSubmit={(e) => {
             e.preventDefault();
             void submit();
@@ -328,13 +332,14 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
             strength={isRegister}
           />
           {isRegister && (
-            <div className="flex flex-col gap-1">
-              <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-line bg-surface-2 px-3 py-2 font-bold text-ink">
-                <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} className="size-5 accent-[var(--color-accent)]" />
-                {t('ageConfirm', { age: MIN_AGE })}
+            <div className="stack">
+              <label className="choice age-check" data-on={ageOk}>
+                <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
+                <span aria-hidden="true" className="dot-mark" />
+                <span>{t('ageConfirm', { age: MIN_AGE })}</span>
               </label>
               {fieldErr.age && (
-                <p role="alert" className="m-0 text-sm font-bold text-danger-ink">
+                <p role="alert" className="msg error">
                   {fieldErr.age}
                 </p>
               )}
@@ -351,7 +356,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
             {t('forgotLink')}
           </button>
         )}
-      </section>
-    </>
+      </div>
+    </section>
   );
 }

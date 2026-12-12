@@ -1,0 +1,93 @@
+{
+  "id": "u0a",
+  "level": "A1",
+  "group": "intro",
+  "title": "Nguyên âm",
+  "titleEn": "Vowels",
+  "icon": "🔤",
+  "reviewed": false,
+  "lessons": [
+    {
+      "id": "u0al1",
+      "title": "a và o",
+      "titleEn": "a and o",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l1" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l1" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "tone", "tone": "sac", "word": "cá" },
+        { "type": "teach", "target": { "kind": "letter", "id": "l3" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l3" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y1" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y1" } },
+        { "type": "tone", "tone": "huyen", "word": "bò" }
+      ]
+    },
+    {
+      "id": "u0al2",
+      "title": "ă và â",
+      "titleEn": "ă and â",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l4" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l4" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l5" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l5" } }
+      ]
+    },
+    {
+      "id": "u0al3",
+      "title": "e và ê",
+      "titleEn": "e and ê",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l6" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l6" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l7" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l7" } }
+      ]
+    },
+    {
+      "id": "u0al4",
+      "title": "i và y",
+      "titleEn": "i and y",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l8" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l8" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l9" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l9" } }
+      ]
+    },
+    {
+      "id": "u0al5",
+      "title": "ô và ơ",
+      "titleEn": "ô and ơ",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l10" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l10" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l11" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l11" } }
+      ]
+    },
+    {
+      "id": "u0al6",
+      "title": "u và ư",
+      "titleEn": "u and ư",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l12" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l12" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l13" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l13" } }
+      ]
+    }
+  ],
+  "testOut": [
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l4" } },
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l5" } },
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l7" } },
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l9" } },
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l11" } },
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l13" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y4" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y1" } }
+  ]
+}

@@ -1,0 +1,104 @@
+import { z } from 'zod';
+import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
+
+/**
+ * Hợp đồng kho nội dung, phát hành và gói nội dung (dự án "Quản trị soạn bài").
+ * Mỗi task thêm schema của route mình vào tệp này trước khi viết route.
+ */
+export { ContentManifestSchema } from '../course/bundle.js';
+
+export const ContentKindSchema = z.enum(CONTENT_KINDS);
+
+// GET /v1/content/packs/:hash.json — hash sha256 hex của thân gói (công khai, immutable)
+export const ContentPackParamsSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/) });
+
+// kết quả phát hành (Task 4)
+export const PublishExcludedSchema = z.object({
+  unitId: z.string().optional(),
+  lessonId: z.string().optional(),
+  /** mục không phải bài (từ, âm tiết, tranh...) bị loại vì trỏ tới mục chưa duyệt */
+  itemId: z.string().optional(),
+  reason: z.literal('unapproved_ref'),
+});
+export const PublishErrorSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type']),
+});
+export const PublishResultSchema = z.object({
+  version: z.number().int().min(1),
+  excluded: z.array(PublishExcludedSchema),
+});
+export const PublishFailureSchema = z.object({
+  error: z.literal('publish_blocked'),
+  errors: z.array(PublishErrorSchema),
+});
+export type PublishResult = z.infer<typeof PublishResultSchema>;
+export type PublishFailure = z.infer<typeof PublishFailureSchema>;
+
+export const ContentManifestResponseSchema = ContentManifestSchema;
+
+// ---------- API soạn và duyệt (Task 7), dưới /admin/v1/content ----------
+
+export const ContentStatusSchema = z.enum(['draft', 'in_review', 'approved', 'rejected', 'superseded']);
+export const ContentOriginSchema = z.enum(['manual', 'import:xlsx', 'import:csv', 'import:zip', 'import:json', 'import:ai', 'seed']);
+
+/** GET /items?kind=&status=&q=&origin=&limit=&offset= — `q` tìm không dấu trên mã và mọi chữ trong nội dung. */
+export const ContentItemsQuerySchema = z.object({
+  kind: ContentKindSchema.optional(),
+  status: ContentStatusSchema.optional(),
+  origin: ContentOriginSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0)
+});
+
+export const ContentItemSummarySchema = z.object({
+  id: z.string(),
+  kind: ContentKindSchema,
+  rev: z.number().int().min(1),
+  status: ContentStatusSchema,
+  origin: ContentOriginSchema,
+  /** nhãn ngắn để hiện trong danh sách (chữ tiếng Việt / tiêu đề / mã) */
+  label: z.string(),
+  editedAt: z.string(),
+  deprecated: z.boolean(),
+  /** mục đã có bản duyệt (bản đang sửa chỉ là nháp sửa dở của nó) */
+  hasApproved: z.boolean()
+});
+export const ContentItemsResponseSchema = z.object({ items: z.array(ContentItemSummarySchema), total: z.number().int().min(0) });
+
+export const ContentEntrySchema = z.object({
+  id: z.string(),
+  kind: ContentKindSchema,
+  rev: z.number().int().min(1),
+  status: ContentStatusSchema,
+  origin: ContentOriginSchema,
+  doc: z.unknown(),
+  editedByShort: z.string().nullable(),
+  editedAt: z.string(),
+  reviewedByShort: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  rejectReason: z.string().nullable(),
+  deprecated: z.boolean()
+});
+export type ContentEntry = z.infer<typeof ContentEntrySchema>;
+
+/** GET /items/:id — bản hiện tại, bản đã duyệt (nếu có) và mọi bản cũ (mới nhất trước). */
+export const ContentItemDetailSchema = z.object({
+  current: ContentEntrySchema,
+  approved: ContentEntrySchema.nullable(),
+  revisions: z.array(ContentEntrySchema)
+});
+
+/** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
+export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
+export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
+
+export const ContentWriteErrorSchema = z.object({
+  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden']),
+  issues: z.array(z.unknown()).optional(),
+  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
+});

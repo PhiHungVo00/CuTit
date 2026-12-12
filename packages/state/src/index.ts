@@ -26,6 +26,8 @@ export function deviceLanguage(): UiLanguage {
 
 export interface Profile {
   onboarded: boolean;
+  /** Người học đã biết tiếng Việt và muốn bắt đầu sau phần Nhập môn. */
+  skipIntro: boolean;
   /** CEFR 1–6 (A1..C2) */
   level: number;
   goal: string | null;
@@ -71,7 +73,7 @@ export interface LearnerState {
   /** Người học đã đọc thông báo quyền riêng tư của tính năng nào (vd. 'voice') */
   consents: Record<string, boolean>;
 
-  completeOnboarding(p: Omit<Profile, 'onboarded'>): void;
+  completeOnboarding(p: Omit<Profile, 'onboarded' | 'skipIntro'> & { skipIntro?: boolean }): void;
   setPreferences(p: Partial<Preferences>): void;
   /** Thêm thẻ (bỏ qua nếu đã có) — vd. lưu từ M4, từ sai ở M5 */
   addCard(card: Pick<SrsCard, 'itemRef' | 'front' | 'back' | 'source'>, now?: Date): void;
@@ -91,7 +93,7 @@ export const dayKey = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const initialData = () => ({
-  profile: { onboarded: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' as Dialect },
+  profile: { onboarded: false, skipIntro: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' as Dialect },
   preferences: { voiceId: 'vi-VN-Standard-A', speed: 1, dialect: 'north' as Dialect, correctionLevel: 'gentle' as CorrectionLevel, persona: 'be_cu_tit', uiLanguage: deviceLanguage() },
   srs: {} as Record<string, SrsCard>,
   attempts: [] as Attempt[],
@@ -142,7 +144,7 @@ export const learnerStore = createStore<LearnerState>()(
       ...initialData(),
 
       completeOnboarding: (p) =>
-        set((s) => ({ profile: { ...p, onboarded: true }, preferences: { ...s.preferences, dialect: p.dialect } })),
+        set((s) => ({ profile: { ...p, onboarded: true, skipIntro: p.skipIntro ?? false }, preferences: { ...s.preferences, dialect: p.dialect } })),
 
       setPreferences: (p) => set((s) => ({ preferences: { ...s.preferences, ...p } })),
 

@@ -50,7 +50,34 @@ module.exports = [
   // chuyển cảnh/fade và luật giảm chuyển động (đo 8.35 kB)
   // 8.4 → 8.7 kB (P0-1 soi FE, 2026-11-21): cutit.css thực sự được nạp (trước đó bị bỏ sót nên đo thiếu ~0.25 kB). Nằm trong tệp CSS
   // lười đi cùng chunk CuTit, KHÔNG vào CSS tải đầu (index-*.css giữ nguyên); đo tổng 8.6 kB.
-  { name: 'CSS toàn app (Tailwind + tokens)', path: 'dist/assets/*.css', limit: '9.5 kB', gzip: true }, // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02: lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại, đo 9.32 kB trên Windows, chừa chỗ cho CI Linux; trước đó) 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười). DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB)
+  // DA2-T5-6: màn chat Messenger thêm lớp tiện ích (đo 8.76 kB).
+  // 8.9 → 9.2 kB (DA1b-P1, 2026-11-22): hoạt ảnh phản hồi + chuyển tư thế Cu Tít + EmptyState
+  // (đo 8.97 kB trên Windows, 9.11 kB trên CI Linux; phần lớn ở CSS lười).
+  // 9.2 → 9.5 kB (Dự án 4 Task 9, 2026-12-02): lớp tiện ích cho nút gửi ảnh/ghi âm/tin thoại
+  // (đo 9.32 kB trên Windows, chừa chỗ cho CI Linux).
+  { name: 'CSS tải đầu (Tailwind + tokens + Baloo 2 + khung giao diện mới cu-base)', path: 'dist/assets/index-*.css', limit: '12.2 kB', gzip: true },
+  // 2026-12-08 (thiết kế mới): tách ngân sách. CSS tải đầu 9.5 → 13.6 kB (đo 13.47): thêm cu-base.css (khung, thanh tab 5 mục, đầu trang, nút/thẻ/huy hiệu) trích NGUYÊN VĂN từ prototype để giống từng điểm ảnh; phần riêng từng màn nằm ở CSS lười.
+  // 2026-12-09 (siết lại 13.6 → 12.2 kB, đo 11.97): bỏ 49 @keyframes của prototype mà không CSS nào dùng (cu-learn.css đã có bản của nó) + 17 luật chết (.app-shell, .emblem, .rail-sub, .text-btn, .home-hero...). Trước đó đo 13.55 kB.
+  // CSS riêng từng nhóm màn (path.css, lesson.css, cutit.css...) tải lười, không chặn lần vẽ đầu.
+  // Trần trước đây là 9.5 kB (đo 8.94 kB cho bản đồ, bài học và kết quả).
+  // 2026-12-10 (chủ dự án duyệt): nhánh nền từng nâng 9.5 → 10.7 kB khi gộp các màn Luyện tập/Tra cứu/Hồ sơ/Ghép câu.
+  // #133 thêm cu-lookup.css cho Tra cứu/Camera/Phương ngữ và đo 10.41 kB trên CI trước khi tách cu-know.
+  // 2026-12-10 (chủ dự án chốt trần chung 14.6 kB): bản gộp thử #128 + #133 + #135 + #139 + #140 đo 13.68 kB.
+  // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
+  // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/FriendCallRoute-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css'], limit: '14.6 kB', gzip: true },
+  // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
+  { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true },
+  // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
+  { name: 'CSS lười màn chat Cu Tít (cu-chat)', path: 'dist/assets/ChatRoute-*.css', limit: '2 kB', gzip: true },
+  { name: 'Cột phải màn rộng: CSS + JS (lazy, chỉ khi ≥811px)', path: ['dist/assets/DesktopContext-*.css', 'dist/assets/DesktopContext-*.js'], limit: '2 kB', gzip: true },
+  // 2026-12-10: Luyện tập / Ôn tập / Tiến độ dựng lại theo prototype: CSS riêng (thẻ có mascot, sổ tay, bảng số) là một tệp lười dùng chung cạnh cu-know, không cộng vào nhóm lộ trình/bài học. Đo 1.59 kB.
+  { name: 'CSS lười nhóm Luyện tập / Ôn tập / Tiến độ (cu-practice)', path: 'dist/assets/cu-practice-*.css', limit: '1.8 kB', gzip: true },
+  // 2026-12-10: nhóm Cài đặt / Góp ý / Riêng tư / Xóa tài khoản có một tệp CSS riêng dùng chung (cu-settings), chỉ tải khi mở một trong các màn đó (đo 1.36 kB sau khi thêm thẻ giấy minh họa Cu Tít cho Góp ý/Riêng tư/Xóa); không cộng vào ngân sách lộ trình/bài học.
+  { name: 'CSS lười nhóm Cài đặt / Góp ý / Riêng tư (cu-settings)', path: 'dist/assets/cu-settings-*.css', limit: '1.5 kB', gzip: true },
+  { name: 'CSS lười Bạn bè + Tin nhắn + Gọi + Cài đặt (cu-social)', path: 'dist/assets/cu-social-*.css', limit: '3.2 kB', gzip: true }, // đo 2.99 kB
+  { name: 'CSS lười màn Gọi (cu-call)', path: 'dist/assets/FriendCallRoute-*.css', limit: '1.2 kB', gzip: true },
+  { name: 'CSS lười nhóm Bắt đầu / Đăng nhập / Phòng thanh (cu-start)', path: 'dist/assets/cu-start-*.css', limit: '2 kB', gzip: true },
   { name: 'M3 Ma trận xưng hô (lazy)', path: 'dist/assets/HonorificScreen-*.js', limit: '15 kB', gzip: true },
   { name: 'M3 Bảng 20 cặp + Radix Dialog (lazy khi mở)', path: 'dist/assets/HonorificExplorerDrawer-*.js', limit: '18 kB', gzip: true },
   { name: 'M2 Luyện thanh điệu (lazy)', path: 'dist/assets/ToneLabRoute-*.js', limit: '9 kB', gzip: true },
@@ -67,7 +94,7 @@ module.exports = [
   { name: 'Dự án 5a Góp ý / Báo lỗi + Góp ý của tôi (lazy)', path: 'dist/assets/FeedbackRoute-*.js', limit: '5.3 kB', gzip: true },
   { name: 'Dự án 5a Chấm đỏ góp ý chưa đọc trên tab Hồ sơ (lazy)', path: 'dist/assets/FeedbackDot-*.js', limit: '1.1 kB', gzip: true }, // DA4 Task 16: bật lối vào chat thì chunk này gắn thêm cuộc gọi đến (lazy), đo ~1.06 kB; tắt chat vẫn nhỏ
   { name: 'M12 Cài đặt mục lục + trang con (lazy)', path: 'dist/assets/SettingsRoute-*.js', limit: '6 kB', gzip: true },
-  { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6 kB', gzip: true },
+  { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6.5 kB', gzip: true }, // 6 → 6.5 kB (2026-12-10): chat dựng lại theo mẫu mới (hội thoại mẫu, chip gợi ý, cột phải, nhịp học hôm nay)
   { name: 'M7 Nhập vai (lazy)', path: 'dist/assets/RoleplayRoute-*.js', limit: '6 kB', gzip: true },
   { name: 'M4 Camera từ vựng (lazy)', path: 'dist/assets/CameraRoute-*.js', limit: '5 kB', gzip: true },
   // GĐ1 Lộ trình (mfe-path + packages/exercises), đo 2026-11-18, mọi chunk đều lazy
@@ -76,16 +103,20 @@ module.exports = [
   // 3.4 → 3.45 kB (R10, 2026-11-18): đo 3.40 kB (+12 B) vì client api-client giờ là chunk lười riêng => thêm một câu
   // `import … from './index-*.js'`; gói đầu đổi lại giảm 4.37 kB. Mã của PathHome không đổi
     // 3.45 → 3.6 kB (Dự án 1 đợt 3, 2026-11-21): thẻ dùng Card/LinkButton chung (style nội tuyến thay lớp Tailwind), +34 B lúc đo
-  { name: 'GĐ1 Phần lộ trình của trang chủ (lazy)', path: 'dist/assets/PathHomeRoute-*.js', limit: '3.6 kB', gzip: true },
+  // 3.6 → 4.6 kB (giao diện mới 2026-12-08): bản đồ chặng theo markup prototype (SVG cảnh, nhân vật, nhiệm vụ) + sprite icon nhiều màu (đo 4.47 kB), chunk lười
+  { name: 'GĐ1 Phần lộ trình của trang chủ (lazy)', path: 'dist/assets/PathHomeRoute-*.js', limit: '4.8 kB', gzip: true }, // Đo 4614 B, vượt trần cũ 4.6 kB. Chủ dự án duyệt nâng từ 4.7 lên 4.8 kB vì tính năng nội dung đổi được của #137 (đo 4762 B).
     // 2.5 → 2.8 kB (DA1b-P1, 2026-11-22): thẻ tổng kết có XP đếm + lời mời ôn lại (đo 2.73 kB), chunk lười
-  { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '2.8 kB', gzip: true },
+  // #134: nguồn nội dung đổi được (đo 2.83 kB trên nhánh soạn bài).
+  // 2.8 → 3 kB (giao diện mới 2026-12-08): khung câu hỏi/đầu trang theo prototype (đo 2.88 kB)
+  { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3 kB', gzip: true },
   { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3 kB', gzip: true },
   { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2 kB', gzip: true },
   { name: 'Dự án 1 Tab Luyện tập: lối vào 5 cách luyện (lazy)', path: 'dist/assets/PracticeHub-*.js', limit: '2.5 kB', gzip: true },
   { name: 'Dự án 1 Tab Bạn bè (lazy)', path: 'dist/assets/FriendsRoute-*.js', limit: '5.5 kB', gzip: true },
     // Dự án 1 đợt 3: Rollup đặt tên chunk theo module đầu (celebration.ts) thay vì SessionRunner; nội dung không đổi
   { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '6.5 kB', gzip: true },
-  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: 'dist/assets/course-*.js', limit: '8.5 kB', gzip: true },
+  // Rollup có thể đặt tên chunk theo course.ts, intro.ts hoặc source.ts (#134). Tính cả các chunk nếu tách riêng.
+  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: ['dist/assets/course-*.js', 'dist/assets/intro-*.js', 'dist/assets/source-*.js'], limit: '11.2 kB', gzip: true }, // Đo 11043 B vì nguồn nội dung đổi được của #134 nằm chung nhóm.
   { name: 'GĐ1 Bài luyện thanh trong phiên học (lazy khi gặp)', path: 'dist/assets/ToneExercise-*.js', limit: '2.5 kB', gzip: true },
   // GĐ3 Hội thoại AI, đo 2026-11-18 (lazy). Phần chat dùng chung M1/M7/gọi thoại tách thành chunk riêng nên M1 còn ~0.7 kB
   // Task 7 (2026-11-21): +video (khung camera, chụp theo lượt, 14 chuỗi vi+en) nên nâng 5 → 6,5 kB; đo 6,14 kB
@@ -118,5 +149,5 @@ module.exports = [
   // DA4 Task 16 (theo rà kien-truc): chi phí THẬT khi mở Tin nhắn lần đầu = SocialRoute + mọi import tĩnh ngoài gói đầu (phiên,
   // client có kiểu, chunk contracts/zod dùng chung). Ghi chú Task 7 "không kéo zod" đúng với riêng chunk SocialRoute, KHÔNG đúng
   // với lần mở đầu kể từ khi nối client thật.
-  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '56 kB', gzip: true } // đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '57.6 kB', gzip: true } // Nâng lên 57.6 kB do tính năng nội dung đổi được của #137, đo 57496 B. Đo 57053 B, vượt trần cũ 57 kB. Lần nâng 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
 ];

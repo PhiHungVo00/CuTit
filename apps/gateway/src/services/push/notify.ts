@@ -178,11 +178,14 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     if (!(await stillRinging())) return;
     const tokens = await activeTokensOf(d, userId);
     if (tokens.length) onSend();
-    for (const locale of ['vi', 'en'] as PushLocale[]) {
-      const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
-      if (!list.length) continue;
-      const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale });
-      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
+    // APK cũ không tự vẽ được thông báo từ tin chỉ-dữ-liệu ⇒ máy chưa báo `callActions` nhận tin có khối notification
+    for (const legacy of [false, true]) {
+      for (const locale of ['vi', 'en'] as PushLocale[]) {
+        const list = tokens.filter((t) => t.locale === locale && t.callActions === !legacy).map((t) => t.token);
+        if (!list.length) continue;
+        const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale, legacy });
+        for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
+      }
     }
   }
 
@@ -192,7 +195,8 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
    */
   async function deliverCallEnd(userId: string, callId: string): Promise<void> {
     if (!provider || stopped) return;
-    const tokens = (await activeTokensOf(await db.get(), userId)).map((t) => t.token);
+    // APK cũ không hiểu tin `call_end` (thông báo của hệ thống tự hết sau khi người dùng gạt/chạm): chỉ máy mới cần
+    const tokens = (await activeTokensOf(await db.get(), userId)).filter((t) => t.callActions).map((t) => t.token);
     const payload = buildCallEndPayload(callId);
     for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(tokens.slice(i, i + PUSH_RULES.batchSize), payload);
   }

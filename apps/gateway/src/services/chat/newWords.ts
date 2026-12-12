@@ -1,4 +1,4 @@
-import { COURSE_WORDS } from '@vietlearning/content';
+import { getCourseWords } from '@vietlearning/content';
 import type { NewWord } from '@vietlearning/contracts';
 
 /** Tối đa số từ mới mỗi lượt (tổng kết buổi nói không bị ngập) */
@@ -39,6 +39,6 @@ export function filterNewWords(reply: string, candidates: { vi: string; en: stri
 
 /** Bộ giả lập: từ của khóa học có trong câu trả lời, ưu tiên cụm dài */
 export function courseWordsIn(reply: string): NewWord[] {
-  const sorted = [...COURSE_WORDS].sort((a, b) => b.vi.length - a.vi.length);
+  const sorted = [...getCourseWords()].sort((a, b) => b.vi.length - a.vi.length);
   return filterNewWords(reply, sorted.map((w) => ({ vi: w.vi, en: w.en })));
 }

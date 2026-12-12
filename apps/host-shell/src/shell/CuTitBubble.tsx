@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { CuTit } from '@vietlearning/ui';
 import { EventBus } from '@vietlearning/shared';
 import { defineMessages, useDeviceSettings } from '@vietlearning/state';
 import { playSfx } from '../audio/lazyAudio';
+import { useDeferredWidget } from '../components/useDeferredWidget';
 import { prefetchPath } from '../routes';
 import { useBubbleVisibility } from './useBubbleVisibility';
 import { useTransitionNavigate } from './useTransitionNavigate';
 
-const BubbleIntro = lazy(() => import('./BubbleIntro'));
+const loadBubbleIntro = () => import('./BubbleIntro');
 
 const { useT } = defineMessages({ ask: 'Hỏi Bé Cu Tít' }, { ask: 'Ask Bé Cu Tít' });
 
@@ -20,22 +21,20 @@ function useThinking(): boolean {
 }
 
 /** Bong bóng Cu Tít góc phải dưới, trên thanh tab: chạm mở thẳng chat. Chunk lười, gắn sau lần vẽ đầu. */
-export default function CuTitBubble() {
+export default function CuTitBubble({ online }: { online: boolean }) {
   const t = useT();
   const go = useTransitionNavigate();
   const { pathname } = useLocation();
   const visibility = useBubbleVisibility(pathname);
   const thinking = useThinking();
   const seenIntro = useDeviceSettings((s) => s.seenBubbleIntro);
+  const showIntro = !seenIntro && visibility === 'full';
+  const { Component: BubbleIntro } = useDeferredWidget(loadBubbleIntro, showIntro, online);
   if (visibility === 'hidden') return null;
   const mini = visibility === 'mini';
   return (
     <>
-      {!seenIntro && !mini && (
-        <Suspense fallback={null}>
-          <BubbleIntro />
-        </Suspense>
-      )}
+      {showIntro && BubbleIntro && <BubbleIntro />}
       <button
         type="button"
         className={mini ? 'cutit-bubble mini' : 'cutit-bubble'}

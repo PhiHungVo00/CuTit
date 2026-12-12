@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ReactElement } from 'react';
 import { Button } from './Button.js';
+import { ListRow } from './ListRow.js';
+import { SegmentedControl } from './SegmentedControl.js';
 import { Toggle } from './Toggle.js';
 import { Icon } from '../icons/Icon.js';
 import { ICON_NAMES } from '../icons/paths.js';
@@ -32,6 +34,31 @@ describe('Button', () => {
   it('không busy ⇒ không disabled', () => {
     const p = props(Button({ children: 'Lưu' }));
     expect(p.disabled).toBeFalsy();
+  });
+  it('exposes the shared theme hook while preserving caller classes', () => {
+    const p = props(Button({ children: 'Lưu', className: 'custom-button' }));
+    expect(p.className).toBe('ct-button ct-button--primary custom-button');
+  });
+});
+
+describe('shared interaction styling hooks', () => {
+  it('marks list rows, segmented options, and toggles for token-based states', () => {
+    const row = props(ListRow({ label: 'Cài đặt' }));
+    expect(row.className).toBe('ct-list-row');
+
+    const segmented = props(
+      SegmentedControl({
+        options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }],
+        value: 'a',
+        onChange: () => {},
+        label: 'Chọn',
+      }),
+    );
+    expect(segmented.className).toBe('ct-segmented-control');
+    expect(props((segmented.children as ReactElement[])[0]).className).toBe('ct-segmented-option');
+
+    const toggle = props(Toggle({ checked: false, onChange: () => {}, label: 'Âm' }));
+    expect(toggle.className).toBe('ct-toggle');
   });
 });
 

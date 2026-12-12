@@ -1073,6 +1073,8 @@ export const pushTokens = pgTable(
     platform: text('platform').$type<'android'>().notNull(),
     appBuild: integer('app_build').notNull().default(0),
     locale: text('locale').$type<'vi' | 'en'>().notNull().default('vi'),
+    /** app tự vẽ thông báo cuộc gọi (nút Trả lời/Từ chối); false = APK cũ, cần tin có khối notification */
+    callActions: boolean('call_actions').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
@@ -1142,3 +1144,134 @@ export const callParticipants = pgTable(
     index('call_participants_user_idx').on(t.userId, t.invitedAt.desc())
   ]
 );
+
+/* ===== Quản trị soạn bài (kho nội dung, phát hành, âm thanh, việc nền, trạm dựng giọng) ===== */
+
+const CONTENT_STATUS_SQL = sql`('draft', 'in_review', 'approved', 'rejected', 'superseded')`;
+
+/** 47. Mục nội dung nhiều bản: nháp / gửi duyệt / đã duyệt. `doc` kiểm bằng Zod của `@vietlearning/contracts/course`. */
+export const contentEntries = pgTable(
+  'content_entries',
+  {
+    id: text('id').notNull(),
+    kind: text('kind').notNull(),
+    rev: integer('rev').notNull(),
+    status: text('status')
+      .$type<'draft' | 'in_review' | 'approved' | 'rejected' | 'superseded'>()
+      .notNull(),
+    origin: text('origin')
+      .$type<'manual' | 'import:xlsx' | 'import:csv' | 'import:zip' | 'import:json' | 'import:ai' | 'seed'>()
+      .notNull(),
+    doc: jsonb('doc').notNull(),
+    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    editedAt: ts('edited_at').notNull().defaultNow(),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedAt: ts('reviewed_at'),
+    rejectReason: text('reject_reason'),
+    deprecated: boolean('deprecated').notNull().default(false)
+  },
+  (t) => [
+    primaryKey({ columns: [t.id, t.rev] }),
+    check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
+    check(
+      'content_entries_kind_ck',
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue')`
+    ),
+    check(
+      'content_entries_origin_ck',
+      sql`${t.origin} in ('manual', 'import:xlsx', 'import:csv', 'import:zip', 'import:json', 'import:ai', 'seed')`
+    ),
+    check('content_entries_rev_ck', sql`${t.rev} >= 1`),
+    index('content_entries_kind_status_idx').on(t.kind, t.status),
+    // nhiều nhất một bản đã duyệt và một bản đang sửa cho mỗi mã
+    uniqueIndex('content_entries_one_approved_uq')
+      .on(t.id)
+      .where(sql`${t.status} = 'approved'`),
+    uniqueIndex('content_entries_one_editing_uq')
+      .on(t.id)
+      .where(sql`${t.status} in ('draft', 'in_review')`)
+  ]
+);
+
+/** 48. Bộ đếm cấp mã mới theo loại: tăng dần, không dùng lại. */
+export const contentIdSeq = pgTable('content_id_seq', {
+  kind: text('kind').primaryKey(),
+  next: integer('next').notNull()
+});
+
+/** 49. Bản phát hành: manifest + ảnh chụp bundle (để quay lại) + bản đồ âm thanh của bản đó. */
+export const contentReleases = pgTable(
+  'content_releases',
+  {
+    version: integer('version').primaryKey(),
+    publishedAt: ts('published_at').notNull().defaultNow(),
+    publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+    manifest: jsonb('manifest').notNull(),
+    rolledBackFrom: integer('rolled_back_from'),
+    snapshot: jsonb('snapshot').notNull(),
+    /** Record<"<unitId>-<dialect>", Record<text, audioKey>> */
+    audioMap: jsonb('audio_map').notNull().default(sql`'{}'::jsonb`)
+  },
+  (t) => [check('content_releases_version_ck', sql`${t.version} >= 1`)]
+);
+
+/** 50. Âm thanh khóa học có nhiều bản (seed / tải lên / thu âm / trạm dựng). */
+export const contentAudio = pgTable(
+  'content_audio',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    text: text('text').notNull(),
+    dialect: text('dialect').$type<'north' | 'central' | 'south'>().notNull(),
+    blobKey: text('blob_key').notNull(),
+    sha256: text('sha256').notNull(),
+    status: text('status')
+      .$type<'draft' | 'in_review' | 'approved' | 'rejected' | 'superseded'>()
+      .notNull(),
+    origin: text('origin').$type<'seed' | 'upload' | 'record' | 'worker'>().notNull(),
+    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    needsHuman: boolean('needs_human').notNull().default(false),
+    createdAt: ts('created_at').notNull().defaultNow()
+  },
+  (t) => [
+    check('content_audio_dialect_ck', sql`${t.dialect} in ('north', 'central', 'south')`),
+    check('content_audio_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
+    check('content_audio_origin_ck', sql`${t.origin} in ('seed', 'upload', 'record', 'worker')`),
+    uniqueIndex('content_audio_one_approved_uq')
+      .on(t.text, t.dialect)
+      .where(sql`${t.status} = 'approved'`)
+  ]
+);
+
+/** 51. Việc nền (nhập tệp, dựng giọng). */
+export const contentJobs = pgTable(
+  'content_jobs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').$type<'import' | 'tts'>().notNull(),
+    status: text('status').$type<'queued' | 'running' | 'ready' | 'failed' | 'accepted'>().notNull(),
+    payload: jsonb('payload').notNull(),
+    result: jsonb('result'),
+    error: text('error'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    lockedBy: text('locked_by'),
+    lockedUntil: ts('locked_until'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow()
+  },
+  (t) => [
+    check('content_jobs_kind_ck', sql`${t.kind} in ('import', 'tts')`),
+    check('content_jobs_status_ck', sql`${t.status} in ('queued', 'running', 'ready', 'failed', 'accepted')`),
+    index('content_jobs_status_idx').on(t.status, t.createdAt)
+  ]
+);
+
+/** 52. Trạm dựng giọng: chỉ lưu băm mã. */
+export const ttsStations = pgTable('tts_stations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  revokedAt: ts('revoked_at')
+});

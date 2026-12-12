@@ -13,10 +13,10 @@ afterEach(() => {
 });
 
 const api = (data: Partial<FriendsResponse>): FriendsApi => ({ list: vi.fn(async () => ({ displayName: 'Lan', invite: null, maxFriends: 5, friends: [], ...data })) }) as unknown as FriendsApi;
-const show = (a: FriendsApi) =>
+const show = (a: FriendsApi, messagingEnabled = false) =>
   render(
     <MemoryRouter>
-      <FriendsScreen api={a} />
+      <FriendsScreen api={a} messagingEnabled={messagingEnabled} />
     </MemoryRouter>
   );
 
@@ -27,15 +27,17 @@ describe('FriendsScreen', () => {
     expect(screen.getByRole('heading', { name: 'Bạn bè' })).toBeTruthy();
   });
 
-  it('đã có bạn: không hiện Cu Tít chào', async () => {
+  it.each([false, true])('đã có bạn: chỉ hiện lối nhắn tin khi bật (%s)', async (messagingEnabled) => {
     const friend = {
       id: '11111111-1111-4111-8111-111111111111',
       displayName: 'Tom',
       since: '2026-11-01T00:00:00.000Z',
       quest: { weekStart: '2026-11-16', weekEnd: '2026-11-22', goalMinutes: 60, totalMinutes: 5, completed: false, members: [{ displayName: 'Lan', minutes: 5, me: true }], streakWeeks: 0 }
     };
-    show(api({ friends: [friend] }));
+    show(api({ friends: [friend] }), messagingEnabled);
     await screen.findAllByText(/Tom/);
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Bé Cu Tít đang chào bạn' })).toBeNull());
+    const message = screen.queryByRole('link', { name: 'Nhắn tin với Tom' });
+    expect(message?.getAttribute('href')).toBe(messagingEnabled ? `/tin-nhan/ban-be/${friend.id}` : undefined);
   });
 });

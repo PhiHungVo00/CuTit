@@ -55,7 +55,7 @@ describe('Cuộc trò chuyện', () => {
   });
 
   it('gửi lỗi ⇒ "Không gửi được" + Gửi lại; gửi lại dùng NGUYÊN clientMsgId', async () => {
-    const send = vi.fn().mockRejectedValueOnce({ kind: 'offline' }).mockResolvedValue({ id: ids.m(1), seq: 1, createdAt: '2026-11-26T09:00:00.000Z' });
+    const send = vi.fn().mockRejectedValueOnce({ status: 403, code: 'blocked' }).mockResolvedValue({ id: ids.m(1), seq: 1, createdAt: '2026-11-26T09:00:00.000Z' });
     show(ok({ sendMessage: send }));
     fireEvent.change(await screen.findByLabelText('Nhập tin nhắn…'), { target: { value: 'alo' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
@@ -67,13 +67,24 @@ describe('Cuộc trò chuyện', () => {
     expect(screen.getAllByText('alo')).toHaveLength(1);
   });
 
-  it('lỗi chat_rate hiện câu riêng; Bỏ tin này xóa tin chờ', async () => {
+  it('lỗi chat_rate hiện câu riêng và tin tiếp tục chờ gửi', async () => {
     show(ok({ sendMessage: async () => Promise.reject({ status: 429, code: 'chat_rate' }) }));
     fireEvent.change(await screen.findByLabelText('Nhập tin nhắn…'), { target: { value: 'nhanh' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('hơi nhanh');
+    await screen.findByText(/hơi nhanh/);
+    expect(screen.getByText('nhanh')).toBeTruthy();
+  });
+
+  it('hàng đợi đầy báo tin chưa lưu và cho bỏ tin', async () => {
+    const f = ok();
+    vi.spyOn(f.client.outbox, 'enqueue').mockRejectedValue({ code: 'outbox_full' });
+    show(f);
+    fireEvent.change(await screen.findByLabelText('Nhập tin nhắn…'), { target: { value: 'đầy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(await screen.findByText(/Hàng đợi gửi tin đã đầy/)).toBeTruthy();
+    expect(screen.getByText(/Chưa lưu được tin này trên thiết bị/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ tin này' }));
-    expect(screen.queryByText('nhanh')).toBeNull();
+    expect(screen.queryByText('đầy')).toBeNull();
   });
 
   it('không gửi tin trống/quá dài', async () => {
@@ -185,7 +196,7 @@ describe('Cuộc trò chuyện', () => {
     const block = vi.fn(async () => undefined);
     show(ok({ blockUser: block }));
     fireEvent.click(await screen.findByRole('button', { name: 'Chặn hoặc báo cáo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Chặn người này' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chặn người này' }));
     expect(screen.getByText(/Chặn Minh\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Có, chặn' }));
     await waitFor(() => expect(block).toHaveBeenCalledWith(ids.u2));
@@ -196,7 +207,7 @@ describe('Cuộc trò chuyện', () => {
     const report = vi.fn(async () => ({ id: ids.m(9) }));
     show(ok({ report }));
     fireEvent.click(await screen.findByRole('button', { name: 'Chặn hoặc báo cáo' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Báo cáo' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Báo cáo' }));
     const dlg = screen.getByRole('dialog');
     const send = within(dlg).getByRole('button', { name: 'Gửi báo cáo' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);

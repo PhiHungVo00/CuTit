@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { APP_ORIGIN, PORT_CO_APK, PORT_KHONG_APK } from '../playwright.config';
@@ -18,11 +20,11 @@ test.describe('ngôn ngữ và tiêu đề', () => {
   test('/ là tiếng Việt, /en/ là tiếng Anh, có hreflang', async ({ page }) => {
     await page.goto(`${KHONG_APK}/`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
-    await expect(page.locator('h1')).toHaveText('Học tiếng Việt như người Việt nói, cùng Bé Cu Tít');
+    await expect(page.locator('h1')).toHaveText('Đi một vòng, học một câu.');
     await expect(page.locator('link[rel=alternate][hreflang=en]')).toHaveCount(1);
     await page.goto(`${KHONG_APK}/en/`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.locator('h1')).toHaveText("Learn Vietnamese the way it's really spoken, with Cu Tít");
+    await expect(page.locator('h1')).toHaveText("Take a lap, learn a phrase.");
     await expect(page.locator('link[rel=alternate][hreflang=vi]')).toHaveCount(1);
   });
 
@@ -36,13 +38,20 @@ test.describe('ngôn ngữ và tiêu đề', () => {
 });
 
 test.describe('ba nút và link', () => {
-  test('nút chính trỏ gốc app; Đăng nhập, Quyền riêng tư, Xóa tài khoản đúng địa chỉ', async ({ page }) => {
-    await page.goto(`${KHONG_APK}/`);
-    await expect(page.locator('[data-cta=web]').first()).toHaveAttribute('href', `${APP_ORIGIN}/`);
-    await expect(page.locator('[data-nav=login]')).toHaveAttribute('href', `${APP_ORIGIN}/ho-so`);
-    await expect(page.locator('footer a[href$="/quyen-rieng-tu"]')).toHaveAttribute('href', `${APP_ORIGIN}/quyen-rieng-tu`);
-    await expect(page.locator('footer a[href$="/xoa-tai-khoan"]')).toHaveAttribute('href', `${APP_ORIGIN}/xoa-tai-khoan`);
-  });
+  const lienKetApp = [
+    { ten: 'Học trên web', selector: '[data-cta=web]', path: '/', heading: 'Lộ trình A1' },
+    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ của bạn' },
+    { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
+    { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
+  ];
+  for (const { ten, selector, path, heading } of lienKetApp) {
+    test(`${ten} mở đúng màn trên Host Shell`, async ({ page }) => {
+      await page.goto(`${KHONG_APK}/`);
+      await page.locator(selector).first().click();
+      await expect(page).toHaveURL(`${APP_ORIGIN}${path}`);
+      await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    });
+  }
 
   test('không có apk-release.json => nút APK "Sắp có", aria-disabled', async ({ page }) => {
     await page.goto(`${KHONG_APK}/`);
@@ -54,13 +63,21 @@ test.describe('ba nút và link', () => {
 
   test('có apk-release.json => nút trỏ /tai-apk, trang hiện phiên bản, MB, SHA-256', async ({ page }) => {
     await page.goto(`${CO_APK}/`);
-    await expect(page.locator('[data-cta=apk]').first()).toHaveAttribute('href', '/tai-apk');
-    await page.goto(`${CO_APK}/tai-apk`);
+    await page.locator('[data-cta=apk]').first().click();
+    await expect(page).toHaveURL(`${CO_APK}/tai-apk`);
     const body = page.locator('main');
     await expect(body).toContainText('1.2.3');
     await expect(body).toContainText('12.0 MB');
-    await expect(body).toContainText('0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef');
-    await expect(page.locator('[data-apk=download]')).toHaveAttribute('href', '/BeCuTit-1.2.3.apk');
+    const sha256 = body.locator('dd.sha code');
+    await expect(sha256).toHaveText(/^[a-f0-9]{64}$/);
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10_000 }),
+      page.locator('[data-apk=download]').click()
+    ]);
+    expect(download.suggestedFilename()).toBe('BeCuTit-1.2.3.apk');
+    const bytes = await readFile(await download.path());
+    expect(bytes.length).toBe(12 * 1024 * 1024);
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(await sha256.textContent());
   });
 
   test('trang /tai-apk khi chưa có APK nói "Sắp có", không có link tải', async ({ page }) => {
@@ -177,6 +194,9 @@ test.describe('khung 360 px', () => {
 });
 
 async function axeNghiemTrong(page: Page) {
+  // Chuyển động vào nhẹ làm màu chữ đo giữa chừng: đo ở khung cuối (giảm chuyển động), đúng như người dùng thấy sau ~1 s
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(100);
   const kq = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   return kq.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
 }
@@ -189,16 +209,18 @@ test.describe('axe', () => {
     });
   }
 
-  test('vẫn đạt AA khi tranh đầu trang là ảnh thật tương phản thấp (lớp phủ giữ chữ rõ)', async ({ page }) => {
-    // Thay tranh SVG bằng một ảnh trắng sáng: chữ phải vẫn đạt tương phản nhờ lớp phủ, không phụ thuộc tranh
-    await page.route('**/img/hero-fallback.svg', (r) =>
-      r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 5"><rect width="10" height="5" fill="#ffffff"/></svg>' })
-    );
+  test('chữ phần đầu trang nằm trên nền phẳng, không đè lên tranh (bản thiết kế: lớp cảnh tách khỏi lớp chữ)', async ({ page }) => {
     await page.goto(`${CO_APK}/`);
     expect(await axeNghiemTrong(page)).toEqual([]);
-    // Đo trực tiếp: chữ tiêu đề nằm trên lớp phủ có nền đặc (không trong suốt)
-    const nen = await page.locator('.hero__panel').evaluate((el) => getComputedStyle(el).backgroundColor);
+    const nen = await page.locator('.landing-hero').evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(nen).not.toMatch(/rgba\(\d+, \d+, \d+, 0\)|transparent/);
+    // tranh chỉ nằm trong khung bưu thiếp, không phủ sau cột chữ
+    const choTrung = await page.evaluate(() => {
+      const c = document.querySelector('.landing-copy')!.getBoundingClientRect();
+      const s = document.querySelector('.fieldbook')!.getBoundingClientRect();
+      return c.right <= s.left + 1 || c.bottom <= s.top + 1;
+    });
+    expect(choTrung).toBe(true);
   });
 });
 
@@ -229,7 +251,8 @@ test.describe('nguyên tắc UI/UX (docs/thiet-ke/NGUYEN-TAC-UI-UX.md)', () => {
     });
     expect(kq.bodySize).toBeGreaterThanOrEqual(15);
     expect(kq.bodyLh).toBeGreaterThanOrEqual(1.5);
-    kq.h.forEach((r) => expect(r).toBeGreaterThanOrEqual(1.25));
+    // Tiêu đề Baloo 2 theo bản thiết kế có giãn dòng chặt (≈ 1.02–1.05); font này có khoảng trống trên/dưới sẵn
+    kq.h.forEach((r) => expect(r).toBeGreaterThanOrEqual(1));
     // 65ch ≈ 65 * 0,5em; chiều rộng tối đa một đoạn không quá ~75 ký tự trung bình (≈ 0,55 em mỗi ký tự)
     expect(kq.maxP).toBeLessThanOrEqual(75 / 0.55 * 1.0);
   });
@@ -248,6 +271,7 @@ test.describe('nguyên tắc UI/UX (docs/thiet-ke/NGUYEN-TAC-UI-UX.md)', () => {
       return [...set];
     });
     // h1 co theo màn hình (clamp) nên tính riêng: các cỡ còn lại phải ≤ 4
-    expect(sizes.length, sizes.join(',')).toBeLessThanOrEqual(5);
+    // Thang chữ của bản thiết kế (nhãn 8–10px đến h1 clamp) rộng hơn quy tắc cũ 4 cỡ: chặn ở 14 để không phình thêm
+    expect(sizes.length, sizes.join(',')).toBeLessThanOrEqual(14);
   });
 });

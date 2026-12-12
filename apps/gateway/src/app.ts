@@ -12,6 +12,7 @@ import { TTSCacheProxy, fileSynthesizer } from './cache/TTSCacheProxy.js';
 import { createTtsProvider, type TtsProvider } from './providers/tts.js';
 import { FileAudioStore } from './services/tts/audioStore.js';
 import { audioRoutes } from './routes/audio.js';
+import { mediaRoutes } from './routes/media.js';
 import type { LlmProvider } from './providers/llm.js';
 import { createAiProviders } from './providers/registry.js';
 import { createSttProvider, type SttProvider } from './providers/stt.js';
@@ -25,12 +26,15 @@ import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
 import { meRoutes } from './routes/me.js';
+import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
 import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
 import { createIdentityProviderFromEnv, type IdentityProvider } from './providers/identity.js';
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
+import { contentReleaseRoutes } from './routes/contentRelease.js';
+import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
 import { createMailProvider, type MailProvider } from './services/mail/MailProvider.js';
@@ -70,7 +74,7 @@ import { TurnBudget } from './services/calls/budget.js';
 import { createTurnProvider } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
 
-/** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn) */
+/** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn). Chỉ chạm DB khi còn cuộc gọi mở (`sweepIfNeeded`), để Neon được ngủ. */
 const CALL_SWEEP_EVERY_MS = 5_000;
 
 /** Dọn audit_events quá hạn: mỗi ngày một lần, lần đầu sau 1 phút (không mở DB lúc khởi động/test) */
@@ -350,10 +354,11 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   // Dự án 4 Task 18: dọn hằng ngày. Chạy cả khi chat tắt (thời hạn lưu vẫn phải đúng); tắt ở test.
   const stopChatCleanup = startChatCleanupJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: clock, sweepCalls: () => calls.sweep() });
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
-  // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()` với đồng hồ giả)
+  // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()`/`sweepIfNeeded()` với đồng hồ giả).
+  // Không có cuộc gọi mở thì bộ hẹn giờ không đụng DB, Neon được ngủ.
   const callTimer =
     config.CHAT_ENABLED && config.NODE_ENV !== 'test'
-      ? setInterval(() => void calls.sweep().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
+      ? setInterval(() => void calls.sweepIfNeeded().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
       : undefined;
   deps.identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
@@ -375,6 +380,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   // Âm thanh dựng sẵn: công khai, ngoài /v1 (xem routes/audio.ts)
   await app.register(audioRoutes, { store: audioStore });
+  await app.register(mediaRoutes, { dir: config.MEDIA_DIR });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
 
@@ -416,6 +422,30 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     { prefix: '/v1/app' }
   );
 
+  // Quản trị soạn bài: manifest + gói nội dung công khai (cùng giới hạn theo IP với /v1/app/version)
+  await app.register(
+    async (contentScope) => {
+      await contentScope.register(rateLimit, {
+        max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
+        timeWindow: '1 minute',
+        keyGenerator: (req) => req.ip,
+        onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
+      });
+      await contentScope.register(contentReleaseRoutes, { db, blob });
+    },
+    { prefix: '/v1/content' }
+  );
+  // Gateway dùng bản phát hành mới nhất (chưa có bản nào thì giữ bản mang sẵn). Lỗi không chặn khởi động.
+  // NODE_ENV=development và DB trống thì tự nạp + phát hành bản số 1. `app.contentReady` để test/lệnh chờ xong.
+  const contentReady = db
+    .get()
+    .then((d) => startupContent(d, blob, { autoSeed: config.NODE_ENV === 'development', audioDir: config.TTS_AUDIO_DIR }))
+    .catch((err: unknown) => {
+      app.log.warn({ err }, 'content release load failed');
+      return null;
+    });
+  app.decorate('contentReady', contentReady);
+
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(
     async (v1) => {
@@ -443,6 +473,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(chatGroupRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(chatReportRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(meAgeRoutes, deps);
+      await v1.register(meAvatarRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
     },

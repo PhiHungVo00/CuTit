@@ -15,6 +15,7 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "db:generate": "drizzle-kit generate",
     "tts:prebuild": "tsx scripts/prebuild-tts.ts",
+    "content:seed": "tsx scripts/content-seed.ts",
     "db:backup": "tsx scripts/backup-db.ts",
     "db:restore-test": "tsx scripts/restore-test.ts",
     "db:migrate:neon": "tsx scripts/migrate-neon.ts",

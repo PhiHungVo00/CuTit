@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { COURSE, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { getCourse, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { badgeStatuses, progressStore, useProgress, weeklySummary, type BadgeStatus } from '@vietlearning/state/progress';
 import { Card } from '@vietlearning/ui';
@@ -11,7 +11,7 @@ import { useT } from './i18n';
  * GĐ4: huy hiệu theo thành thạo + tổng kết tuần. Cả file là một chunk lười (trang chủ lộ trình, tổng kết bài,
  * kiểm tra vượt unit) để không đụng ngân sách tải ban đầu.
  */
-const FACTS = badgeFacts(COURSE);
+const FACTS = badgeFacts(getCourse());
 
 /** Trao huy hiệu vừa đạt + ghi ngày “đã thuộc” — lúc mở và mỗi khi dữ liệu học đổi (an toàn khi gọi nhiều lần) */
 function useAwarding() {
@@ -37,8 +37,8 @@ function useBadgeName() {
   const en = useUiLanguage() === 'en';
   return (key: string): { name: string; desc: string } => {
     if (key.startsWith('unit:')) {
-      const i = COURSE.units.findIndex((u) => `unit:${u.id}` === key);
-      const u = COURSE.units[i];
+      const i = FACTS.units.findIndex((u) => `unit:${u.id}` === key);
+      const u = getCourse().units.find((unit) => unit.id === FACTS.units[i]?.id);
       return { name: t('badge.unit', { n: i + 1 }), desc: t('badge.unit.desc', { unit: u ? (en ? u.titleEn : u.title) : key }) };
     }
     const k = `badge.${key}` as 'badge.tones80';

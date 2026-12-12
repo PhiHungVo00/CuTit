@@ -8,13 +8,13 @@ import './styles/fonts.css';
 import './styles/app.css';
 
 import { App } from './App';
-import { PATH_ROUTES, SCREENS, prefetchScreen } from './routes';
+import { SCREENS, prefetchScreen } from './routes';
 import { isNativeApp } from './native/bootstrap';
-import { applySwapFontsForNativeApp } from './styles/nativeFonts';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
+import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
@@ -32,8 +32,7 @@ configureGateway({
     ? {
         appBuild: Number(import.meta.env.VITE_APP_BUILD),
         appChannel: detectChannel(),
-        onUpdateRequired: (info: { minBuild: number; channel: 'web' | 'play' | 'apk' }) =>
-          void import('./update/start').then((m) => m.forceRequired(info))
+        onUpdateRequired: reportUpdateRequired
       }
     : {})
 });
@@ -42,11 +41,16 @@ configureGateway({
 // Trình duyệt/WebView chỉ cho phát sau cử chỉ ⇒ nạp lười + mở khóa ở lần chạm đầu tiên (nhạc nền bắt đầu từ đó).
 startAudioOnFirstGesture();
 
-if (isNativeApp) applySwapFontsForNativeApp();
+// Chỉ app Capacitor cần font-display: swap. Nạp song song với màn đầu rồi áp dụng trước khi render.
+const nativeFontsReady = isNativeApp
+  ? import('./styles/nativeFonts')
+      .then(({ applySwapFontsForNativeApp }) => applySwapFontsForNativeApp())
+      .catch((err) => console.warn('[Native] Không nạp được cấu hình font', err))
+  : undefined;
 
 // Mở thẳng một màn hình (link, khôi phục tab, deep link): tải chunk của nó NGAY, song song với lúc React
 // khởi tạo, thay vì đợi Router render rồi lazy() mới bắt đầu tải (giảm LCP của các route lazy)
-const initialScreen = [...SCREENS, ...PATH_ROUTES].find((s) => s.path === window.location.pathname);
+const initialScreen = SCREENS.find((s) => s.path === window.location.pathname);
 if (initialScreen) prefetchScreen(initialScreen);
 
 // Chờ chunk màn đầu (tối đa 1 s) rồi mới render: màn vẽ thẳng nội dung, không qua khung chờ Suspense — React 18
@@ -55,8 +59,11 @@ if (initialScreen) prefetchScreen(initialScreen);
 const firstScreen = initialScreen
   ? Promise.race([initialScreen.load().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
   : Promise.resolve();
+// Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
+const contentReady = Promise.race([import('./content/boot').then((m) => m.bootContent()).catch(() => false), new Promise((r) => setTimeout(r, 800))]);
 
-void firstScreen.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
+const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady]);
+void readyToRender.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ThemeProvider>
       <BrowserRouter>
@@ -73,5 +80,5 @@ afterLoad(() => setTimeout(() => void account().then((m) => m.startAccountSync()
 // Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong: kiểm phiên bản mọi kênh; kênh web còn đăng ký
 // Service Worker (chế độ hỏi trước khi tải lại). Trong app Capacitor không có SW: file đã nằm trong gói cài đặt.
 if (import.meta.env.PROD) {
-  afterLoad(() => void import('./update/start').then((m) => m.startUpdates()));
+  afterLoad(bootUpdates);
 }

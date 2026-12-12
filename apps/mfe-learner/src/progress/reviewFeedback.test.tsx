@@ -56,14 +56,15 @@ describe('Ôn thẻ: phản hồi Cu Tít', () => {
 
 describe('Tiến độ: trạng thái rỗng có Cu Tít', () => {
   const show = () => render(<MemoryRouter><ProgressScreen /></MemoryRouter>);
-  it('chưa có thẻ ⇒ Cu Tít ngủ', () => {
+  it('chưa có thẻ ⇒ lời mời luyện tập (nhân vật mẫu chỉ để trang trí)', () => {
     show();
-    expect(screen.getByRole('img', { name: /ngủ/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Luyện tập/ }).getAttribute('href')).toBe('/luyen-tap');
+    expect(screen.queryByRole('img')).toBeNull();
   });
-  it('có thẻ đến hạn ⇒ Cu Tít nhắc học', () => {
+  it('có thẻ đến hạn ⇒ nút ôn thẻ', () => {
     learnerStore.setState({ srs: { a: card('a') } });
     show();
-    expect(screen.getByRole('img', { name: /nhắc/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ôn 1 thẻ/ })).toBeTruthy();
   });
 });
 

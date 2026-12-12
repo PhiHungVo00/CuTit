@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prepareImageDetailed, scaleToFit, type ImageDeps } from './prepareImage';
+import { browserImageDeps, prepareImageDetailed, scaleToFit, type ImageDeps } from './prepareImage';
 
 /** Ảnh JPEG giả có khối EXIF + GPS ở đầu tệp */
 const jpegWithExif = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe1]), 'Exif\0\0GPSLatitude=10.77;GPSLongitude=106.69', new Uint8Array([0xff, 0xd9])], { type: 'image/jpeg' });
@@ -25,6 +25,18 @@ describe('scaleToFit', () => {
 });
 
 describe('prepareImage', () => {
+  it('bộ giải mã trình duyệt đóng bitmap đúng một lần sau khi mã hóa', async () => {
+    const bitmap = { width: 192, height: 192, close: vi.fn() };
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(bitmap));
+    try {
+      const encode = vi.fn(async () => new Blob(['pixels'], { type: 'image/webp' }));
+      await expect(prepareImageDetailed(jpegWithExif(), { ...browserImageDeps, encode })).resolves.toMatchObject({ width: 192, height: 192 });
+      expect(encode.mock.calls).toHaveLength(1);
+      expect(bitmap.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('ra image/webp, KHÔNG còn Exif/GPS (đọc lại byte đầu ra)', async () => {
     const input = jpegWithExif();
     expect(await bytes(input)).toContain('Exif');

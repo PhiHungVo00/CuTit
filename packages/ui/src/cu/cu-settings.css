@@ -1,0 +1,45 @@
+/* Nhóm màn Hồ sơ phụ: Cài đặt (mục lục + 7 nhóm), Góp ý, Góp ý của tôi, Quyền riêng tư, Xóa tài khoản.
+ * Trích từ prototype CuTit-Sang-Toi-Dong-Bo.html (chỉ phần sáng). Nạp lười cùng chunk màn, không vào CSS tải đầu. */
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
+.cu .panel{animation:cu-set-in var(--base) ease-out}
+@keyframes cu-set-in{0%{opacity:.4;transform:translateY(7px)}to{opacity:1;transform:none}}
+.cu .detail-back{margin-bottom:13px;display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none}
+.cu .inset-head{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;margin:0 0 13px;border:1px solid var(--line);border-radius:14px;background:var(--zone-passport)}
+.cu h2{margin:0;font-weight:800}
+.cu .inset-head h2{margin:4px 0 2px}
+.cu .inset-head .mini-detail{flex:0 0 62px;width:62px;height:53px}
+.cu .inset-head .mini-detail svg{width:62px;height:53px}
+.cu .setting-paper{padding:0 16px 6px;overflow:hidden}
+.cu .setting-paper .inset-head{margin:0 -16px 4px;border-width:0 0 1px;border-style:dashed;border-color:var(--ticket-perf);border-radius:0}
+.cu .setting-list{display:grid}
+.cu .setting-list>a{display:flex;align-items:center;gap:10px;min-height:57px;padding:9px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.cu .setting-list>a:last-child{border-bottom:0}
+.cu .setting-list>a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:9px}
+.cu .setting-list svg{width:25px;height:25px;flex:0 0 25px;color:var(--green)}
+.cu .setting-list span{flex:1;min-width:0}
+.cu .setting-list b{display:block;font:800 17px/1.15 var(--display)}
+.cu .setting-list small{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.cu .setting-list .go{flex:0 0 14px;font:700 24px/1 var(--display);font-style:normal;color:var(--muted);text-align:center}
+.cu .cast{object-fit:contain;display:block;max-width:100%}
+.cu .route-mock{padding:0;overflow:hidden;border:1px solid var(--panel-edge);box-shadow:0 3px 0 var(--book-layer)}
+.cu .mock-hero{background:var(--view-wash,var(--moss));border-bottom:1px dashed var(--book-rim);padding:clamp(12px,2.4cqw,26px);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:137px}
+.cu .mock-hero>div:first-child{min-width:0;max-width:54ch}
+.cu .mock-hero h2{font-size:clamp(28px,4.5cqw,46px);line-height:1.02;margin:4px 0 6px;letter-spacing:-.025em}
+.cu .mock-hero p:not(.eyebrow){color:var(--muted);font-size:clamp(12px,1.5cqw,15px)}
+.cu .mock-hero .eyebrow{letter-spacing:.09em;font-size:10px}
+.cu .mock-art{position:relative;align-self:stretch;flex:0 0 clamp(72px,13.5cqw,150px);min-height:85px;display:grid;place-items:center;isolation:isolate}
+.cu .mock-art:before{position:absolute;content:"";z-index:-1;width:75%;aspect-ratio:1;border:1px dashed var(--book-rim);border-radius:50%;background:var(--card)}
+.cu .mock-art .cast{width:70%;height:100%;max-height:135px;place-self:end start}
+.cu .mock-art .prop{position:absolute;width:58%;height:auto;right:0;bottom:1%}
+.cu .mock-body{padding:12px clamp(12px,2.4cqw,26px) 0}
+.cu .mock-actions{padding:13px clamp(12px,2.4cqw,26px);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.cu .sample-caution,.cu .sample-expand{padding:10px 12px;background:var(--paper);border:1px dashed var(--book-rim);border-radius:9px;font-size:13px;margin:0 0 10px}
+.cu .sample-caution{border-left:3px solid var(--rust)}
+.cu .sample-caution b{display:block;font:800 15px/1.2 var(--display);margin-bottom:2px}
+.cu .sample-expand summary{cursor:pointer;min-height:28px;display:flex;align-items:center}
+.cu .sample-expand summary h2{font:800 17px/1.25 var(--display)}
+.cu .sample-expand[open] summary{margin-bottom:6px}
+.cu .sample-expand ul,.cu .sample-expand ol{list-style:revert;margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.55;font-size:14px}
+.cu .mock-body .lead{margin:0 0 10px;font-size:15px;line-height:1.5}
+.cu .mock-body .updated{margin:4px 0 12px;font-size:12px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.cu .panel{animation:none}}

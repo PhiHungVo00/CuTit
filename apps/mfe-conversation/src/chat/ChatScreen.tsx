@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { learnerStore, useLearner } from '@vietlearning/state';
-import { CuTit, Icon } from '@vietlearning/ui';
+import { dayKey, learnerStore, useLearner } from '@vietlearning/state';
+import { useProgress } from '@vietlearning/state/progress';
+import { Icon } from '@vietlearning/ui';
+import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
@@ -77,7 +80,7 @@ export function ChatScreen() {
     };
   }, [mod, cuoc, tinhHuong, nonce]);
 
-  if (!opened) return <div className="min-h-dvh bg-canvas" aria-busy="true" />;
+  if (!opened) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
   return <ChatSession key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
 }
 
@@ -86,6 +89,10 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
   const persona = useLearner((s) => s.preferences.persona);
   const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
   const avatar = persona !== 'co_giao';
+
+  const [samples, setSamples] = useState(true);
+  const minutes = useLearner((st) => Math.round((st.activity[dayKey(new Date())] ?? 0) / 60));
+  const goal = useProgress((st) => st.dailyGoal);
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
@@ -140,36 +147,91 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
   }, [messages, tutorName]);
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-4 pt-[calc(8px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-3">
-        {isMock && (
-          <p role="status" data-testid="mock-banner" className="sticky top-0 z-20 m-0 rounded-xl bg-surface-2 border border-line-strong px-3 py-2 text-sm font-bold text-ink">
-            {t('mockBanner')}
-          </p>
-        )}
-        <ChatHeader remaining={remaining} tutorName={tutorName} onHistory={openHistory} ensureConsent={ensureConsent} />
-        <Link to="/nhap-vai" className="flex min-h-11 items-center gap-1 self-end rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
-          <Icon name="nhap-vai" size={18} />
-          {t('roleplayLink')}
-        </Link>
-        <div role="log" aria-label={t('log')} className="flex min-h-40 flex-col gap-3">
-          {messages.length === 0 && (
-            <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
-              {avatar && <CuTit mood="chao" size={56} />}
-              <p className="m-0 text-[15px] text-ink-soft">{t('chatEmpty', { name: tutorName })}</p>
-            </div>
+    <>
+      <CuFrame fill zone="story" eyebrow={t('chatEyebrow')} title={t('chatHero', { name: tutorName })} folio={{ prop: 'letter-note', label: t('chatFolio') }}>
+        <section className="card chat-card" aria-label={tutorName}>
+          {isMock && (
+            <p role="status" data-testid="mock-banner" className="chat-note" style={{ margin: 0 }}>
+              {t('mockBanner')}
+            </p>
           )}
-          {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => void resend(id)} />
-          ))}
-          <div ref={endRef} />
-        </div>
-        <p className="sr-only" aria-live="polite">
-          {announce}
-        </p>
-        <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => void send(text, o)} onCancel={cancel} />
-      </div>
-
+          <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
+          <div className="chat-sub">
+            <Link to="/nhap-vai" className="quiet detail-back" style={{ margin: 0, padding: '0 12px' }}>
+              <Icon name="nhap-vai" size={18} />
+              {t('roleplayLink')}
+            </Link>
+          </div>
+          <div role="log" aria-label={t('log')} className="chat-log">
+            {messages.length === 0 && (
+              <>
+                <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
+                  <CuIcon id="chat" />
+                  <span>
+                    <small>{t('sampleEyebrow')}</small>
+                    <strong>{t('sampleTitle')}</strong>
+                  </span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className={samples ? 'open' : undefined}>
+                    <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+                {samples ? (
+                  <>
+                    <div className="chat-hello-card">
+                      {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={64} height={72} />}
+                      <div>
+                        <small>CU TÍT</small>
+                        <p lang="vi">{t('sampleHello')}</p>
+                      </div>
+                    </div>
+                    <p className="chat-pick">{t('samplePick')}</p>
+                    <div className="chat-chips">
+                      {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
+                        <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => void send(q)}>
+                          <CuIcon id="chat" />
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <div className="chat-row">
+                    {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={40} height={44} />}
+                    <p className="chat-bub chat-hello">{t('chatEmpty', { name: tutorName })}</p>
+                  </div>
+                )}
+              </>
+            )}
+            {messages.map((m) => (
+              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => void resend(id)} />
+            ))}
+            <div ref={endRef} />
+          </div>
+          <p className="sr-only" aria-live="polite">
+            {announce}
+          </p>
+          <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => void send(text, o)} onCancel={cancel} />
+        </section>
+        <aside className="chat-aside" aria-label={t('asideToday')}>
+          <div>
+            <small>{t('asideToday')}</small>
+            <p className="big">
+              {minutes} <span>{t('asideMinutes', { goal })}</span>
+            </p>
+            <p className="bar" role="presentation">
+              <span style={{ width: `${Math.min(100, Math.round((minutes / Math.max(1, goal)) * 100))}%` }} />
+            </p>
+            <p>{t('asideHint')}</p>
+            <Link to="/">{t('asideTasks')}</Link>
+          </div>
+          <div className="tip">
+            <small>{t('asideTipEyebrow')}</small>
+            <h3>{t('asideTipTitle')}</h3>
+            <p>{t('asideTipText')}</p>
+            <Link to="/xung-ho">{t('asideTipLink')}</Link>
+          </div>
+        </aside>
+      </CuFrame>
       {historyOpen && (
         <HistorySheet
           conversations={rows}
@@ -201,6 +263,6 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           }}
         />
       )}
-    </div>
+    </>
   );
 }

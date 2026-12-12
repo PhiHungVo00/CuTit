@@ -56,12 +56,12 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const p2 = await other.newPage();
     await restore(p2, code);
     await p2.goto('/');
-    await expect(p2.getByTestId('xp')).toHaveText(`⭐ ${xp}`);
-    await expect(p2.getByTestId('streak')).toHaveText(/🔥 1/);
-    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1/4 bài')).toBeVisible();
+    await expect(p2.getByTestId('xp')).toHaveText(String(xp));
+    await expect(p2.getByTestId('streak')).toHaveText("1");
+    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();
-    await expect(p2.getByTestId('xp')).toHaveText(`⭐ ${xp}`);
+    await expect(p2.getByTestId('xp')).toHaveText(String(xp));
     expect((await serverProgress(request, code)).xp).toBe(xp);
     await other.close();
   });
@@ -78,7 +78,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const b = await other.newPage();
     await restore(b, code);
     await b.goto('/');
-    await expect(b.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1/4 bài')).toBeVisible();
+    await expect(b.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     expect(await readXp(b)).toBeGreaterThan(0);
 
     // Máy A xóa tài khoản
@@ -90,7 +90,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     // Máy B mở lại app: Gateway báo account_deleted => xóa dữ liệu trên máy, bắt đầu như người mới
     await b.reload();
     await expect(b.getByRole('alert').filter({ hasText: 'Tài khoản đã bị xóa trên thiết bị khác' })).toBeVisible({ timeout: 15_000 });
-    await expect(b.getByTestId('xp')).toHaveText(/⭐ 0/);
+    await expect(b.getByTestId('xp')).toHaveText("0");
     await expect(b.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
     const stored = await b.evaluate(() => JSON.parse(localStorage.getItem('becutit.progress') ?? '{}').state?.lessons ?? {});
     expect(stored).toEqual({});
@@ -101,12 +101,11 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await other.close();
   });
 
-  test('trang chính sách quyền riêng tư: mở từ Tùy chỉnh, có nhãn bản nháp, song ngữ', async ({ page }) => {
+  test('trang chính sách quyền riêng tư: mở từ Tùy chỉnh, song ngữ', async ({ page }) => {
     await page.goto('/cai-dat/quyen-rieng-tu');
     await page.getByRole('link', { name: 'Đọc chính sách quyền riêng tư' }).click();
     await expect(page).toHaveURL(/\/quyen-rieng-tu$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Chính sách quyền riêng tư' })).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('BẢN NHÁP');
     await expect(page.getByText(/Google \(Gemini\)/).first()).toBeVisible();
     // căn cứ pháp lý mới (không còn Nghị định 13/2023 làm căn cứ chính), quyền rút lại đồng ý, không mua bán dữ liệu
     await expect(page.getByRole('heading', { name: 'Căn cứ pháp lý' })).toBeVisible();
@@ -117,7 +116,9 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await page.getByRole('radio', { name: /English/ }).check();
     await page.goto('/quyen-rieng-tu');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('DRAFT');
+    await expect(page.getByText('Updated: 11 Dec 2026')).toBeVisible();
+    await expect(page.getByText(/phvformail@gmail\.com/)).toBeVisible();
+    await expect(page.getByText(/Retention: 30 days/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your rights' })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow).toBe(false);

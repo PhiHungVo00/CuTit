@@ -4,13 +4,54 @@
  * hoặc từ/câu mới của khóa học (words.json `w*`, sentences.json `cs*`). Bài tập cụ thể (lựa chọn, nhiễu)
  * do packages/exercises dựng từ ref. Cờ reviewed: false = bản nháp; đã duyệt hết ở đợt DUYET-NOI-DUNG (docs/nhat-ky/DUYET-NOI-DUNG.md).
  */
-import unit1 from '../data/course/unit-1.json' with { type: 'json' };
-import unit2 from '../data/course/unit-2.json' with { type: 'json' };
-import unit3 from '../data/course/unit-3.json' with { type: 'json' };
-import wordData from '../data/course/words.json' with { type: 'json' };
-import courseSentenceData from '../data/course/sentences.json' with { type: 'json' };
-import { SENTENCE_ITEMS, type SentenceBank } from '../sentences/sentences.js';
+import type { SentenceBank } from '../sentences/sentences.js';
 import type { ToneId } from '../pitch/PitchReferenceFlyweight.js';
+
+export type TeachTarget = { kind: 'word' | 'syllable' | 'letter' | 'rime'; id: string };
+
+export interface Letter {
+  id: string;
+  glyph: string;
+  kind: 'vowel' | 'consonant' | 'digraph';
+  sound: string;
+  nameAlt?: string;
+  spellingNote?: string;
+  spellingNoteEn?: string;
+  reviewed: boolean;
+}
+
+export interface Rime {
+  id: string;
+  text: string;
+  regionNote?: string;
+  regionNoteEn?: string;
+  reviewed: boolean;
+}
+
+export interface Syllable {
+  id: string;
+  text: string;
+  onset: string | null;
+  rime: string;
+  tone: ToneId;
+  en?: string;
+  image?: string;
+  reviewed: boolean;
+}
+
+export interface MediaAsset {
+  id: string;
+  kind: 'image';
+  source: 'fluent' | 'ai' | 'other';
+  license: string;
+  credit: string;
+  fluentName?: string;
+  altVi: string;
+  altEn: string;
+  /** tên tệp bất biến trong `content/media/` (băm + đuôi) */
+  file?: string;
+  reviewed: boolean;
+}
 
 export type ExerciseRef =
   /** trắc nghiệm nghĩa: vi-en = thấy từ Việt chọn nghĩa; en-vi = thấy nghĩa chọn từ Việt */
@@ -32,7 +73,11 @@ export type ExerciseRef =
   /** xưng hô trong ngữ cảnh (A6, GĐ2b): tình huống hs*, đáp án do luật A6 suy ra */
   | { type: 'situation'; situation: string }
   /** truyện ngắn nghe + câu hỏi hiểu (GĐ2b), truyện st* */
-  | { type: 'story'; story: string };
+  | { type: 'story'; story: string }
+  | { type: 'teach'; target: TeachTarget }
+  | { type: 'pickImage'; target: { kind: 'word' | 'syllable'; id: string } }
+  | { type: 'listenPick'; target: { kind: 'syllable' | 'letter' | 'rime'; id: string } }
+  | { type: 'assemble'; syllable: string };
 
 export interface CourseWord {
   id: string;
@@ -43,6 +88,7 @@ export interface CourseWord {
   note?: string;
   /** ghi chú cho giao diện tiếng Anh */
   noteEn?: string;
+  image?: string;
   reviewed: boolean;
 }
 
@@ -58,6 +104,7 @@ export interface Lesson {
 export interface Unit {
   id: string;
   level: 'A1';
+  group?: 'intro';
   title: string;
   titleEn: string;
   icon: string;
@@ -74,31 +121,9 @@ export interface Course {
   units: Unit[];
 }
 
-export const COURSE: Course = { id: 'vi-a1', units: [unit1, unit2, unit3] as Unit[] };
-export const COURSE_WORDS: readonly CourseWord[] = wordData as CourseWord[];
-export const COURSE_SENTENCES: readonly SentenceBank[] = courseSentenceData as SentenceBank[];
-
-const LESSONS = new Map(COURSE.units.flatMap((unit) => unit.lessons.map((lesson, index) => [lesson.id, { unit, lesson, index }] as const)));
-const WORDS = new Map(COURSE_WORDS.map((w) => [w.id, w]));
-const SENTENCES = new Map([...SENTENCE_ITEMS, ...COURSE_SENTENCES].map((s) => [s.id, s]));
-
-export function findLesson(id: string): { unit: Unit; lesson: Lesson; index: number } | undefined {
-  return LESSONS.get(id);
-}
-
-export function findWord(id: string): CourseWord | undefined {
-  return WORDS.get(id);
-}
-
-/** Tìm trong cả kho 60 câu cũ (s*) lẫn câu mới của khóa học (cs*) */
-export function findSentence(id: string): SentenceBank | undefined {
-  return SENTENCES.get(id);
-}
-
-/** Mọi câu ghép (kho cũ + khóa học), dùng làm nguồn nhiễu cho bài điền từ */
-export const ALL_SENTENCES: readonly SentenceBank[] = [...SENTENCE_ITEMS, ...COURSE_SENTENCES];
-
 /** Câu chuẩn của một câu ghép (thứ tự accepted[0]): dùng chung cho câu đọc mẫu, câu cần nói lại, gói âm thanh */
 export function sentenceText(s: SentenceBank): string {
   return s.accepted[0].map((i) => s.tokens[i].text).join(' ');
 }
+
+export { findLesson, findWord, findSentence } from '../source.js';

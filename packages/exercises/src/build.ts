@@ -4,19 +4,26 @@
  * (chỉ chọn nhiễu ngẫu nhiên có seed); chấm ghép câu dùng A8, luyện thanh dùng A1/A2.
  */
 import {
-  ALL_SENTENCES,
-  COURSE_WORDS,
+  getAllSentences,
+  getCourseWords,
   DIALECT_DICTIONARY,
   HONORIFIC_PAIRS_20,
   PitchReferenceFlyweight,
+  findMedia,
   findSentence,
   findSituation,
   findStory,
+  findSyllable,
+  findTeachContent,
+  introChoicePools,
+  introPieceIds,
   situationAnswer,
   findWord,
   localizeText,
   sentenceText,
   type ExerciseRef,
+  type Syllable,
+  type TeachTarget,
   type ToneId
 } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
@@ -44,10 +51,10 @@ function shuffle<T>(arr: readonly T[], r: () => number): T[] {
 const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
 
 /** Đáp án + (n-1) nhiễu khác đáp án, không trùng nhau (so khớp NFC, không phân biệt hoa thường) */
-function options(answer: string, pool: readonly string[], n: number, r: () => number): string[] {
+function options(answer: string, pool: readonly string[], n: number, r: () => number, prioritizedPools: readonly string[][] = []): string[] {
   const seen = new Set([norm(answer)]);
   const distractors: string[] = [];
-  for (const p of shuffle(pool, r)) {
+  for (const p of [...prioritizedPools.flatMap((group) => shuffle(group, r)), ...shuffle(pool, r)]) {
     if (distractors.length >= n - 1) break;
     if (seen.has(norm(p))) continue;
     seen.add(norm(p));
@@ -56,19 +63,71 @@ function options(answer: string, pool: readonly string[], n: number, r: () => nu
   return shuffle([answer, ...distractors], r);
 }
 
-const wordNum = (id: string) => Number(id.slice(1));
+const numericId = (id: string) => Number(id.slice(1));
 /** Nhiễu ưu tiên từ gần về id (cùng unit, cùng chủ đề) */
 function nearWords(id: string, count = 8) {
-  const n = wordNum(id);
-  return COURSE_WORDS.filter((w) => w.id !== id)
-    .sort((a, b) => Math.abs(wordNum(a.id) - n) - Math.abs(wordNum(b.id) - n))
+  const n = numericId(id);
+  return getCourseWords().filter((w) => w.id !== id)
+    .sort((a, b) => Math.abs(numericId(a.id) - n) - Math.abs(numericId(b.id) - n))
     .slice(0, count);
 }
 
-const toneName = (id: ToneId) => {
+export const toneName = (id: ToneId, language = lang()) => {
   const tone = PitchReferenceFlyweight.get(id);
-  return (lang() === 'en' ? tone.nameEn : tone.name).toLowerCase();
+  return (language === 'en' ? tone.nameEn : tone.name).toLowerCase();
 };
+
+function requireEntry<T>(entry: T | undefined, id: string): T {
+  if (!entry) throw new Error(`Không có mục ${id}`);
+  return entry;
+}
+
+function teachItem(target: TeachTarget, key: string): Extract<ExerciseItem, { kind: 'teach' }> {
+  const content = requireEntry(findTeachContent(target), target.id);
+  const word = target.kind === 'word';
+  const text = word ? loc(content.text) : content.text;
+  return {
+    kind: 'teach',
+    key,
+    text,
+    sound: content.sound ?? text,
+    meaning: content.meaning,
+    note: lang() === 'en' ? content.noteEn : content.note,
+    image: content.image,
+    ...(word ? {} : { voice: 'north' }),
+  };
+}
+
+function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick' }>, key: string, choices: number, r: () => number): ExerciseItem {
+  const { kind, id } = ref.target;
+  const card = teachItem(ref.target, key);
+  const image = ref.type === 'pickImage' && card.image && findMedia(card.image) ? card.image : undefined;
+  const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
+  const pool = pools.pop() ?? [];
+  return {
+    kind: 'choice',
+    key,
+    variant: image ? 'pickImage' : 'listenPick',
+    prompt: t(image ? 'pickImagePrompt' : 'listenPickPrompt'),
+    speak: card.sound,
+    voice: card.voice,
+    image,
+    options: options(card.text, pool, choices, r, pools),
+    answer: card.text,
+    explanation: card.meaning ?? card.note ?? '',
+  };
+}
+
+function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseItem, { kind: 'assemble' }>['pieces'] {
+  const choose = <T,>(answer: T, pool: T[]) => shuffle([answer, ...shuffle(pool.filter((piece) => piece !== answer), r).slice(0, 2)], r);
+  const { onsets, rimes } = introPieceIds(syllable);
+  const tones = PitchReferenceFlyweight.all().map(({ id }) => id);
+  return {
+    onsets: choose(syllable.onset ?? '', onsets),
+    rimes: choose(syllable.rime, rimes),
+    tones: choose(syllable.tone, tones.slice(0, tones.indexOf(syllable.tone) + 1)),
+  };
+}
 
 /**
  * Nhiễu cho bài chọn đại từ: bỏ những cách xưng cũng chấp nhận được với cùng người nghe, để không chấm sai
@@ -112,31 +171,36 @@ function situationDistractors(speaker: string, listener: string): string[] {
 export function refKey(ref: ExerciseRef): string {
   switch (ref.type) {
     case 'meaning':
-      return `meaning:${ref.word}:${ref.dir}`;
+      return `${ref.type}:${ref.word}:${ref.dir}`;
     case 'listen':
-      return `listen:${ref.word}`;
+      return `${ref.type}:${ref.word}`;
     case 'fill':
-      return `fill:${ref.sentence}:${ref.blank}`;
+      return `${ref.type}:${ref.sentence}:${ref.blank}`;
     case 'build':
-      return `build:${ref.sentence}`;
-    case 'tone':
-      return `tone:${ref.tone}:${ref.word}`;
-    case 'pronoun':
-      return `pronoun:${ref.pair}`;
-    case 'dialect':
-      return `dialect:${ref.entry}:${ref.region}`;
     case 'speak':
-      return `speak:${ref.sentence}`;
+      return `${ref.type}:${ref.sentence}`;
+    case 'tone':
+      return `${ref.type}:${ref.tone}:${ref.word}`;
+    case 'pronoun':
+      return `${ref.type}:${ref.pair}`;
+    case 'dialect':
+      return `${ref.type}:${ref.entry}:${ref.region}`;
     case 'situation':
-      return `situation:${ref.situation}`;
+      return `${ref.type}:${ref.situation}`;
     case 'story':
-      return `story:${ref.story}`;
+      return `${ref.type}:${ref.story}`;
+    case 'teach':
+    case 'pickImage':
+    case 'listenPick':
+      return `${ref.type}:${ref.target.kind}:${ref.target.id}`;
+    case 'assemble':
+      return `${ref.type}:${ref.syllable}`;
   }
 }
 
 /** Ngược của refKey; khóa lạ/hỏng => null */
 export function parseRefKey(key: string): ExerciseRef | null {
-  const [type, a, b] = key.split(':');
+  const [type, a, b, extra] = key.split(':');
   if (!a) return null;
   switch (type) {
     case 'meaning':
@@ -146,6 +210,7 @@ export function parseRefKey(key: string): ExerciseRef | null {
     case 'fill':
       return b !== undefined && /^\d+$/.test(b) ? { type, sentence: a, blank: Number(b) } : null;
     case 'build':
+    case 'speak':
       return { type, sentence: a };
     case 'tone':
       return b ? { type, tone: a as ToneId, word: b } : null;
@@ -153,12 +218,21 @@ export function parseRefKey(key: string): ExerciseRef | null {
       return { type, pair: a };
     case 'dialect':
       return b === 'central' || b === 'south' ? { type, entry: a, region: b } : null;
-    case 'speak':
-      return { type, sentence: a };
     case 'situation':
       return { type, situation: a };
     case 'story':
       return { type, story: a };
+    case 'teach':
+      return extra === undefined && b && (a === 'word' || a === 'syllable' || a === 'letter' || a === 'rime')
+        ? { type, target: { kind: a, id: b } } : null;
+    case 'pickImage':
+      return extra === undefined && b && (a === 'word' || a === 'syllable')
+        ? { type, target: { kind: a, id: b } } : null;
+    case 'listenPick':
+      return extra === undefined && b && (a === 'syllable' || a === 'letter' || a === 'rime')
+        ? { type, target: { kind: a, id: b } } : null;
+    case 'assemble':
+      return b === undefined ? { type, syllable: a } : null;
     default:
       return null;
   }
@@ -166,6 +240,7 @@ export function parseRefKey(key: string): ExerciseRef | null {
 
 /** Ref có trỏ tới nội dung có thật không (khóa cũ trong “lỗi gần đây” có thể đã bị xóa khỏi kho) */
 export function isResolvable(ref: ExerciseRef): boolean {
+  if (ref.type === 'pickImage') return Boolean(findTeachContent(ref.target)?.image);
   try {
     buildItem(ref, 1);
     return true;
@@ -178,6 +253,19 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
   const r = rng(seed);
   const key = refKey(ref);
   switch (ref.type) {
+    case 'teach':
+      return teachItem(ref.target, key);
+    case 'pickImage':
+    case 'listenPick':
+      return introChoice(ref, key, choices, r);
+    case 'assemble': {
+      const syllable = requireEntry(findSyllable(ref.syllable), ref.syllable);
+      const { onset, rime, tone, text, image } = syllable;
+      return {
+        kind: 'assemble', key, prompt: t('assemblePrompt'),
+        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: 'north',
+      };
+    }
     case 'meaning': {
       const w = findWord(ref.word);
       if (!w) throw new Error(`Không có từ ${ref.word}`);
@@ -211,7 +299,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const order = s.accepted[0];
       const sentence = loc(order.map((i) => s.tokens[i].text).join(' '));
       const shown = order.map((i) => (i === ref.blank ? '____' : loc(s.tokens[i].text))).join(' ');
-      const pool = ALL_SENTENCES.flatMap((x) => x.tokens.filter((k) => k.tag === tok.tag).map((k) => loc(k.text)));
+      const pool = getAllSentences().flatMap((x) => x.tokens.filter((k) => k.tag === tok.tag).map((k) => loc(k.text)));
       return {
         kind: 'choice',
         key,

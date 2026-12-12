@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COURSE,
+  getCourse,
   HONORIFIC_PAIRS_20,
-  SITUATIONS,
-  STORIES,
+  getSituations,
+  getStories,
   findSituation,
   findStory,
   resolveSituation,
@@ -17,9 +17,9 @@ const isNfc = (s) => s === s.normalize('NFC');
 const lessonRefs = (u) => u.lessons.flatMap((l) => l.exercises);
 
 test('GĐ2b xưng hô ngữ cảnh: mỗi tình huống có cờ reviewed, có cảnh vi + en, ngữ cảnh đủ giới tính', () => {
-  assert.ok(SITUATIONS.length >= 6);
+  assert.ok(getSituations().length >= 6);
   const ids = new Set();
-  for (const s of SITUATIONS) {
+  for (const s of getSituations()) {
     assert.match(s.id, /^hs\d+$/);
     assert.ok(!ids.has(s.id), `trùng ${s.id}`);
     ids.add(s.id);
@@ -35,7 +35,7 @@ test('GĐ2b xưng hô ngữ cảnh: mỗi tình huống có cờ reviewed, có c
 });
 
 test('GĐ2b: đáp án lấy từ luật A6 (HonorificInterpreter), không có dạng gạch chéo, cặp trỏ tới 20 cặp', () => {
-  for (const s of SITUATIONS) {
+  for (const s of getSituations()) {
     const r = resolveSituation(s);
     assert.ok(!r.speaker.includes('/') && !r.listener.includes('/'), `${s.id}: ${r.speaker} – ${r.listener}`);
     assert.ok(r.explanation, s.id);
@@ -53,8 +53,8 @@ test('GĐ2b: đáp án lấy từ luật A6 (HonorificInterpreter), không có d
 });
 
 test('GĐ2b truyện: 1 truyện/unit, có cờ reviewed, câu ngắn NFC, 3 câu hỏi có đáp án không trùng nhiễu', () => {
-  assert.deepEqual(STORIES.map((s) => s.unit), ['u1', 'u2', 'u3']);
-  for (const s of STORIES) {
+  assert.deepEqual(getStories().map((s) => s.unit), ['u1', 'u2', 'u3']);
+  for (const s of getStories()) {
     assert.match(s.id, /^st\d+$/);
     assert.equal(typeof s.reviewed, 'boolean');
     assert.ok(s.title && s.titleEn, s.id);
@@ -80,7 +80,7 @@ test('GĐ2b truyện: 1 truyện/unit, có cờ reviewed, câu ngắn NFC, 3 câ
 });
 
 test('GĐ2b: mỗi unit có ≥ 2 bài xưng hô ngữ cảnh và đúng 1 truyện, ở bài thường (không phải bài 1)', () => {
-  for (const u of COURSE.units) {
+  for (const u of getCourse().units.filter(({ group }) => group !== 'intro')) {
     const refs = lessonRefs(u);
     assert.ok(refs.filter((r) => r.type === 'situation').length >= 2, `${u.id} thiếu bài tình huống`);
     const stories = refs.filter((r) => r.type === 'story');
@@ -91,7 +91,7 @@ test('GĐ2b: mỗi unit có ≥ 2 bài xưng hô ngữ cảnh và đúng 1 truy�
 });
 
 test('GĐ2b: câu của truyện có trong gói âm thanh của unit, đã đổi từ theo miền (A7)', () => {
-  for (const s of STORIES) {
+  for (const s of getStories()) {
     for (const d of ['north', 'central', 'south']) {
       const pack = speakableTexts(s.unit, d);
       for (const l of s.lines) {

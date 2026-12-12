@@ -20,7 +20,7 @@ export function AiConsentDialog({ version, wants, onDone }: { version: number; w
   const [camera, setCamera] = useState(consents.camera === true || wants === 'camera');
   const apply = (key: string, on: boolean) => (on ? learnerStore.getState().giveConsent(key) : learnerStore.getState().revokeConsent(key));
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="ct-ai-consent" className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 p-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="ct-ai-consent" className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4">
       <div className="flex w-full max-w-[560px] flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
         <p id="ct-ai-consent" className="m-0 flex items-center gap-2 text-[17px] font-black text-ink">
           <Icon name="khoa" size={20} />
