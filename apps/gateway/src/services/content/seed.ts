@@ -95,9 +95,7 @@ export async function seedAudio(db: Db, blob: BlobStore, audioDir: string, now: 
       seen.add(id);
       const sha = createHash('sha256').update(wav).digest('hex');
       const blobKey = `content/audio/${sha}.wav`;
-      const had = await blob.get(blobKey, { start: 0, end: 0 });
-      if (had) for await (const _ of had.stream); // đọc hết một byte để đóng dòng chảy
-      if (!had) await blob.put(blobKey, Readable.from(wav), { contentType: 'audio/wav', maxBytes: wav.length + 1 });
+      if (!(await blob.exists(blobKey))) await blob.put(blobKey, Readable.from(wav), { contentType: 'audio/wav', maxBytes: wav.length + 1 });
       await db
         .insert(contentAudio)
         .values({ text, dialect: pack.data.dialect, blobKey, sha256: sha, status: 'approved', origin: 'seed', createdAt: now })

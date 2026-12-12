@@ -379,8 +379,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   });
 
   // Âm thanh dựng sẵn: công khai, ngoài /v1 (xem routes/audio.ts)
-  await app.register(audioRoutes, { store: audioStore });
-  await app.register(mediaRoutes, { dir: config.MEDIA_DIR });
+  await app.register(audioRoutes, { store: audioStore, blob });
+  await app.register(mediaRoutes, { dir: config.MEDIA_DIR, blob });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
 
