@@ -64,6 +64,50 @@
 .secret { word-break: break-all; background: var(--ct-sunken); padding: 0.3rem 0.5rem; border-radius: 8px; }
 .scroll-x { overflow-x: auto; }
 
+.content-layout { display: grid; grid-template-columns: minmax(265px, 0.85fr) minmax(0, 1.35fr); gap: 16px; align-items: start; }
+.content-editor-head { margin-bottom: 12px; }
+.content-editor-head h2, .content-order-row h3 { margin: 0; }
+.content-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.content-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.content-fields label, .content-reference label { margin-bottom: 4px; }
+.content-reference { min-width: 0; }
+.content-results { border: 1px solid var(--ops-rule); border-radius: 12px; padding: 8px; margin-top: 4px; background: var(--ct-surface); }
+.content-results .items { max-height: 240px; overflow: auto; margin-bottom: 4px; }
+.content-results > p, .content-selection { margin: 4px 0; }
+.content-group { min-width: 0; border: 0; border-top: 1px solid var(--ops-rule); margin: 16px 0 0; padding: 12px 0 0; }
+.content-group h3, .content-group legend, .content-group summary { margin: 0; color: var(--ops-mint); font-weight: 800; }
+.content-group > legend { padding-right: 8px; }
+.content-group summary, .content-history summary { cursor: pointer; min-height: 44px; padding-block: 10px; }
+.content-actions { margin-top: 16px; }
+.content-field-error { color: var(--ct-danger-ink); font-size: 13px; margin: 4px 0 0; }
+.content-editor [aria-invalid='true'] { border-color: var(--ct-danger-ink); }
+.content-editor :is(input, textarea, select):disabled { opacity: 0.8; }
+.content-order { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 4px; }
+.content-order-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--ct-line); padding-block: 4px; }
+.content-order-row .item { border-bottom: 0; border-radius: 8px; overflow-wrap: anywhere; }
+.content-order-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.content-move { flex-wrap: nowrap; }
+.content-order-row .copy-btn { min-width: 44px; padding: 0 8px; }
+.content-order-row .copy-btn:disabled { opacity: 0.45; box-shadow: none; cursor: default; }
+.content-lesson, .content-add { background: var(--ops-rail); border: 1px solid var(--ops-rule); border-radius: 12px; padding: 12px; margin-top: 12px; }
+.content-add label { margin-bottom: 8px; }
+.content-exercises { margin-top: 12px; }
+.content-json { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; overflow: auto; padding: 12px; background: var(--ct-sunken); border-radius: 8px; }
+.content-token { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.content-token label { margin-bottom: 4px; }
+.content-order-field { margin-top: 12px; }
+.content-preview .choices { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.content-preview .choice { display: flex; gap: 12px; align-items: center; min-height: 48px; padding: 8px 12px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ct-surface-2); text-align: left; color: var(--ct-ink); font-weight: 700; cursor: pointer; }
+.content-preview .choice span { color: var(--ops-mint); }
+.content-preview .choice[data-result='right'] { background: var(--ops-done-bg); }
+.content-preview .choice[data-result='wrong'] { background: var(--ct-danger-soft); }
+.content-preview .teach-pic { max-height: 190px; object-fit: contain; }
+.content-preview .reaction { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.content-preview .reaction div { display: grid; }
+@media (max-width: 970px) { .content-fields { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .content-layout { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .content-preview .choices, .content-token { grid-template-columns: 1fr; } }
+
 /* ===== Bàn điều hành (theo prototype CuTit-Sang-Toi-Dong-Bo, bản sáng) ===== */
 :root {
   --ops-rail: #f7f8f1; --ops-hero: #e8f2e6; --ops-rule: #cdd9cb; --ops-mint: #245e48;
