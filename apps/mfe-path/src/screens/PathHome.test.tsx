@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { learnerStore } from '@vietlearning/state';
+import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
 
@@ -23,6 +23,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Trang Học (P1-1)', () => {
+  it.each([
+    [0, '0 days'],
+    [1, '1 day'],
+    [2, '2 days']
+  ])('hiện đúng chuỗi %i ngày tại đầu trang tiếng Anh', (count, label) => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const activity = count === 0 ? {} : { [dayKey(today)]: 600 };
+    if (count === 2) activity[dayKey(yesterday)] = 600;
+    learnerStore.setState({ activity });
+    render(<MemoryRouter><div id="path-head-slot" /><PathHome /></MemoryRouter>);
+    expect(screen.getByLabelText(`${count}-day streak`).textContent).toBe(label);
+  });
+
   it('không còn nút đổi ngôn ngữ (đã có ở Cài đặt)', () => {
     show();
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
