@@ -12,7 +12,7 @@ import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/
  */
 
 export interface PushRest {
-  registerPushToken(input: { token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en' }): Promise<unknown>;
+  registerPushToken(input: { token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en'; callActions: boolean }): Promise<unknown>;
   unregisterPushToken(token: string): Promise<unknown>;
 }
 
@@ -139,7 +139,7 @@ export function createPushSync(deps: PushSyncDeps) {
     const mine = gen;
     try {
       const rest = await deps.rest();
-      await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale() });
+      await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale(), callActions: true });
       if (mine === gen) sent = token;
     } catch {
       if (mine === gen && attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
