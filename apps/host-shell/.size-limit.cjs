@@ -104,7 +104,7 @@ module.exports = [
   // `import … from './index-*.js'`; gói đầu đổi lại giảm 4.37 kB. Mã của PathHome không đổi
     // 3.45 → 3.6 kB (Dự án 1 đợt 3, 2026-11-21): thẻ dùng Card/LinkButton chung (style nội tuyến thay lớp Tailwind), +34 B lúc đo
   // 3.6 → 4.6 kB (giao diện mới 2026-12-08): bản đồ chặng theo markup prototype (SVG cảnh, nhân vật, nhiệm vụ) + sprite icon nhiều màu (đo 4.47 kB), chunk lười
-  { name: 'GĐ1 Phần lộ trình của trang chủ (lazy)', path: 'dist/assets/PathHomeRoute-*.js', limit: '4.7 kB', gzip: true }, // Đo 4614 B, vượt trần cũ 4.6 kB.
+  { name: 'GĐ1 Phần lộ trình của trang chủ (lazy)', path: 'dist/assets/PathHomeRoute-*.js', limit: '4.8 kB', gzip: true }, // Đo 4614 B, vượt trần cũ 4.6 kB. Chủ dự án duyệt nâng từ 4.7 lên 4.8 kB vì tính năng nội dung đổi được của #137 (đo 4762 B).
     // 2.5 → 2.8 kB (DA1b-P1, 2026-11-22): thẻ tổng kết có XP đếm + lời mời ôn lại (đo 2.73 kB), chunk lười
   // #134: nguồn nội dung đổi được (đo 2.83 kB trên nhánh soạn bài).
   // 2.8 → 3 kB (giao diện mới 2026-12-08): khung câu hỏi/đầu trang theo prototype (đo 2.88 kB)
