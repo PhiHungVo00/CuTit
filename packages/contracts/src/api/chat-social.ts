@@ -317,7 +317,10 @@ export const PushTokenSchema = z
     token: z.string().min(20).max(4096),
     platform: z.literal('android'),
     appBuild: z.number().int().min(0).max(2 ** 31 - 1),
-    locale: z.enum(['vi', 'en'])
+    locale: z.enum(['vi', 'en']),
+    // Bản app tự vẽ thông báo cuộc gọi có nút Trả lời/Từ chối (nhận tin chỉ-dữ-liệu). APK cũ không gửi trường này ⇒ Gateway gửi
+    // tin có khối `notification` để hệ thống tự vẽ (không nút, chạm thì mở app).
+    callActions: z.boolean().optional()
   })
   .strict();
 export type PushToken = z.infer<typeof PushTokenSchema>;
