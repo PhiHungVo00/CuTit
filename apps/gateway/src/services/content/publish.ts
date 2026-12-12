@@ -45,17 +45,10 @@ export function stableStringify(value: unknown): string {
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-async function blobExists(blob: BlobStore, key: string): Promise<boolean> {
-  const got = await blob.get(key, { start: 0, end: 0 });
-  if (!got) return false;
-  for await (const _ of got.stream); // đọc hết để đóng dòng chảy
-  return true;
-}
-
 async function putPack(blob: BlobStore, json: string): Promise<string> {
   const hash = sha256(json);
   const key = `content/packs/${hash}.json`;
-  if (!(await blobExists(blob, key))) {
+  if (!(await blob.exists(key))) {
     await blob.put(key, Readable.from(Buffer.from(json)), { contentType: 'application/json', maxBytes: Buffer.byteLength(json) + 1 });
   }
   return hash;
