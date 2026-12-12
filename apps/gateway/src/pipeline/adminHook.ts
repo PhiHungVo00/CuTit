@@ -25,7 +25,7 @@ declare module 'fastify' {
   }
   interface FastifyInstance {
     /** Chỉ có trong scope `/admin/v1` (khi bật). Dùng: `{ preHandler: server.requireAdmin('owner') }` */
-    requireAdmin?: (role?: StaffRole) => (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>;
+    requireAdmin?: (role?: StaffRole | StaffRole[]) => (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>;
   }
 }
 
@@ -52,10 +52,12 @@ export function createAdminGuard({ db, clock, key }: AdminGuardDeps) {
     request.admin = { userId: claims.userId, roles, sessionId: claims.sessionId };
   }
 
-  const requireAdmin = (role?: StaffRole) => async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
+  /** `role` là mảng ⇒ khớp BẤT KỲ vai trò nào trong mảng (owner vẫn qua mọi vai trò). */
+  const requireAdmin = (role?: StaffRole | StaffRole[]) => async (request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
     await authenticate(request, reply);
     if (!request.admin) return reply; // authenticate đã trả lỗi
-    if (role && !hasRole(request.admin!.roles, role)) return reply.status(403).send({ error: AdminErrorCode.forbidden });
+    const any = role === undefined ? [undefined] : Array.isArray(role) ? role : [role];
+    if (!any.some((r) => hasRole(request.admin!.roles, r))) return reply.status(403).send({ error: AdminErrorCode.forbidden });
   };
 
   return { authenticate, requireAdmin };

@@ -37,3 +37,68 @@ export type PublishResult = z.infer<typeof PublishResultSchema>;
 export type PublishFailure = z.infer<typeof PublishFailureSchema>;
 
 export const ContentManifestResponseSchema = ContentManifestSchema;
+
+// ---------- API soạn và duyệt (Task 7), dưới /admin/v1/content ----------
+
+export const ContentStatusSchema = z.enum(['draft', 'in_review', 'approved', 'rejected', 'superseded']);
+export const ContentOriginSchema = z.enum(['manual', 'import:xlsx', 'import:csv', 'import:zip', 'import:json', 'import:ai', 'seed']);
+
+/** GET /items?kind=&status=&q=&origin=&limit=&offset= — `q` tìm không dấu trên mã và mọi chữ trong nội dung. */
+export const ContentItemsQuerySchema = z.object({
+  kind: ContentKindSchema.optional(),
+  status: ContentStatusSchema.optional(),
+  origin: ContentOriginSchema.optional(),
+  q: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  offset: z.coerce.number().int().min(0).default(0)
+});
+
+export const ContentItemSummarySchema = z.object({
+  id: z.string(),
+  kind: ContentKindSchema,
+  rev: z.number().int().min(1),
+  status: ContentStatusSchema,
+  origin: ContentOriginSchema,
+  /** nhãn ngắn để hiện trong danh sách (chữ tiếng Việt / tiêu đề / mã) */
+  label: z.string(),
+  editedAt: z.string(),
+  deprecated: z.boolean(),
+  /** mục đã có bản duyệt (bản đang sửa chỉ là nháp sửa dở của nó) */
+  hasApproved: z.boolean()
+});
+export const ContentItemsResponseSchema = z.object({ items: z.array(ContentItemSummarySchema), total: z.number().int().min(0) });
+
+export const ContentEntrySchema = z.object({
+  id: z.string(),
+  kind: ContentKindSchema,
+  rev: z.number().int().min(1),
+  status: ContentStatusSchema,
+  origin: ContentOriginSchema,
+  doc: z.unknown(),
+  editedByShort: z.string().nullable(),
+  editedAt: z.string(),
+  reviewedByShort: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  rejectReason: z.string().nullable(),
+  deprecated: z.boolean()
+});
+export type ContentEntry = z.infer<typeof ContentEntrySchema>;
+
+/** GET /items/:id — bản hiện tại, bản đã duyệt (nếu có) và mọi bản cũ (mới nhất trước). */
+export const ContentItemDetailSchema = z.object({
+  current: ContentEntrySchema,
+  approved: ContentEntrySchema.nullable(),
+  revisions: z.array(ContentEntrySchema)
+});
+
+/** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
+export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
+export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
+
+export const ContentWriteErrorSchema = z.object({
+  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden']),
+  issues: z.array(z.unknown()).optional(),
+  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
+});

@@ -28,6 +28,17 @@ export function MissingLesson() {
   );
 }
 
+/** Bài hay bộ kiểm tra cần bản app mới hơn bản đang chạy. */
+export function NeedsUpdate() {
+  const t = useT();
+  return (
+    <Page>
+      <p role="status" className="m-0 text-ink">{t('updateForLessons')}</p>
+      <LinkButton to="/">{t('backToPath')}</LinkButton>
+    </Page>
+  );
+}
+
 /** Thẻ lộ trình: `Card` chung xếp dọc có khoảng cách */
 export const cardStack: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12 };
 
