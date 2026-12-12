@@ -13,3 +13,4 @@ export * from './feedback.js';
 export * from './admin.js';
 export * from './chat-social.js';
 export * from './calls.js';
+export * from './content.js';

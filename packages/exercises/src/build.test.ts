@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { COURSE, COURSE_SENTENCES } from '@vietlearning/content';
+import { getCourse, getCourseSentences } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import { learnerStore } from '@vietlearning/state';
 import { buildItem, parseRefKey, refKey } from './build';
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi', dialect: 'north' }));
 
-const allRefs = COURSE.units.flatMap((u) => [...u.lessons.flatMap((l) => l.exercises), ...u.testOut]);
+const allRefs = getCourse().units.flatMap((u) => [...u.lessons.flatMap((l) => l.exercises), ...u.testOut]);
 
 describe('buildItem', () => {
   it('dựng được MỌI bài của khóa; lựa chọn chứa đáp án đúng một lần, không trùng và vừa với kho nhiễu', () => {
@@ -134,7 +134,7 @@ describe('refKey / parseRefKey', () => {
 
 describe('câu ghép mới của khóa học (A8)', () => {
   it('mọi thứ tự chấp nhận của cs* đều được A8 chấm đúng', () => {
-    for (const s of COURSE_SENTENCES) {
+    for (const s of getCourseSentences()) {
       for (const acc of s.accepted) {
         const r = checkSentenceOrder(s as unknown as SentenceItem, acc.map((i) => s.tokens[i].text));
         expect(r.valid, s.id).toBe(true);

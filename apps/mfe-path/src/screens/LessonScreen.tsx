@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { COURSE, dialogueForUnit, findLesson, findWord, isIntroUnit, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
@@ -98,7 +98,8 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   }
 
   const words = [...new Set(lesson.exercises.flatMap((r) => (r.type === 'meaning' || r.type === 'listen' ? [findWord(r.word)?.vi ?? ''] : [])).filter(Boolean))];
-  const next = nextLesson({ ...COURSE, units: COURSE.units.filter((entry) => unitVisible(entry)) }, done, testedOut, defaultVisible, skipIntro);
+  const course = getCourse();
+  const next = nextLesson({ ...course, units: course.units.filter((entry) => unitVisible(entry)) }, done, testedOut, defaultVisible, skipIntro);
   const nextIsSame = next.id === lessonId;
   const pct = Math.round(result.accuracy * 100);
 

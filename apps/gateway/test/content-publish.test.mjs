@@ -1,0 +1,259 @@
+import test, { afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { and, eq } from 'drizzle-orm';
+import { BUNDLED, findWord, getCourse, setContentSource } from '@vietlearning/content';
+import { ContentManifestSchema, MIN_APP_BUILD_BY_TYPE, UnitPackSchema, SharedPackSchema } from '@vietlearning/contracts/course';
+import { createDbProvider, schema } from '../dist/db/client.js';
+import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
+import { publish, rollback, stableStringify } from '../dist/services/content/publish.js';
+import { seedAndPublish } from '../dist/services/content/bootstrap.js';
+import { makeApp } from './helpers.mjs';
+
+const { contentEntries, contentReleases } = schema;
+const NOW = new Date('2026-12-09T00:00:00Z');
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+
+async function setup() {
+  const provider = createDbProvider({ DATABASE_URL: undefined, PGLITE_DIR: 'memory://' });
+  const db = await provider.get();
+  const dir = mkdtempSync(join(tmpdir(), 'pub-blob-'));
+  const blob = new FsBlobStore(dir);
+  return { provider, db, blob, dir, close: async () => { await provider.close(); rmSync(dir, { recursive: true, force: true }); } };
+}
+afterEach(() => setContentSource(BUNDLED));
+
+const approvedUnits = BUNDLED.course.units.filter((u) => u.reviewed !== false);
+const readBlobJson = async (blob, hash) => {
+  const got = await blob.get(`content/packs/${hash}.json`);
+  const chunks = [];
+  for await (const c of got.stream) chunks.push(c);
+  return Buffer.concat(chunks).toString('utf8');
+};
+
+test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số unit đã duyệt, gói khớp băm', async () => {
+  const s = await setup();
+  try {
+    const r = await seedAndPublish(s.db, s.blob, { now: NOW });
+    assert.equal(r.version, 1);
+    const [row] = await s.db.select().from(contentReleases);
+    const manifest = ContentManifestSchema.parse(row.manifest);
+    assert.deepEqual(Object.keys(manifest.units).sort(), approvedUnits.map((u) => u.id).sort());
+    for (const [id, u] of Object.entries(manifest.units)) {
+      const body = await readBlobJson(s.blob, u.hash);
+      assert.equal(sha(body), u.hash);
+      const pack = UnitPackSchema.parse(JSON.parse(body));
+      assert.equal(pack.unit.id, id);
+      assert.deepEqual(Object.keys(u.lessons), pack.unit.lessons.map((l) => l.id));
+    }
+    SharedPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.shared.hash)));
+    // unit chưa duyệt (u0a) và hội thoại nháp không vào bản phát hành
+    assert.ok(!('u0a' in manifest.units));
+  } finally {
+    await s.close();
+  }
+});
+
+test('điểm cần soi 1: từ đã duyệt đang có bản nháp sửa dở — bản phát hành vẫn dùng bản duyệt cũ', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const w = BUNDLED.words[0];
+    await s.db.insert(contentEntries).values({ id: w.id, kind: 'word', rev: 2, status: 'draft', origin: 'manual', doc: { ...w, vi: 'ĐANG SỬA' } });
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    const all = (await Promise.all([...Object.values(out.manifest.units).map((u) => u.hash), out.manifest.shared.hash].map((h) => readBlobJson(s.blob, h)))).join('');
+    assert.ok(all.includes(JSON.stringify(w.vi)), 'có bản đã duyệt');
+    assert.ok(!all.includes('ĐANG SỬA'), 'không lấy nháp');
+  } finally {
+    await s.close();
+  }
+});
+
+test('điểm cần soi 5: phát hành hai lần liền không đổi gì — số phiên bản tăng, mọi hash giữ nguyên', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const a = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    const b = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(a.ok && b.ok);
+    assert.deepEqual([a.version, b.version], [2, 3]);
+    const hashes = (m) => ({ ...Object.fromEntries(Object.entries(m.units).map(([k, u]) => [k, u.hash])), shared: m.shared.hash });
+    const [r1] = await s.db.select().from(contentReleases).where(eq(contentReleases.version, 1));
+    assert.deepEqual(hashes(a.manifest), hashes(r1.manifest));
+    assert.deepEqual(hashes(b.manifest), hashes(r1.manifest));
+  } finally {
+    await s.close();
+  }
+});
+
+test('bài trỏ tới mục chỉ có bản nháp: bị loại (excluded), phát hành vẫn thành công', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    await s.db.insert(contentEntries).values({ id: 'w9001', kind: 'word', rev: 1, status: 'draft', origin: 'manual', doc: { id: 'w9001', vi: 'mới', en: 'new', reviewed: false } });
+    const [unitRow] = await s.db.select().from(contentEntries).where(and(eq(contentEntries.id, 'u1'), eq(contentEntries.status, 'approved')));
+    const doc = structuredClone(unitRow.doc);
+    doc.lessons.push({ id: 'u1-moi', title: 'Mới', titleEn: 'New', exercises: [{ type: 'meaning', word: 'w9001', dir: 'vi-en' }] });
+    await s.db.update(contentEntries).set({ doc }).where(and(eq(contentEntries.id, 'u1'), eq(contentEntries.status, 'approved')));
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    assert.ok(!('u1-moi' in out.manifest.units.u1.lessons));
+    assert.deepEqual(out.excluded.filter((e) => e.lessonId), [{ unitId: 'u1', lessonId: 'u1-moi', reason: 'unapproved_ref' }]);
+  } finally {
+    await s.close();
+  }
+});
+
+test('bài đã có ở bản trước mà giờ trỏ tới mục không còn bản duyệt: giữ bản cũ của bài và của mục', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const lesson = BUNDLED.course.units[1].lessons.find((l) => l.exercises.some((e) => e.type === 'meaning'));
+    const wordId = lesson.exercises.find((e) => e.type === 'meaning').word;
+    const w = BUNDLED.words.find((x) => x.id === wordId);
+    await s.db.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, wordId), eq(contentEntries.status, 'approved')));
+    await s.db.insert(contentEntries).values({ id: wordId, kind: 'word', rev: 2, status: 'draft', origin: 'manual', doc: { ...w, vi: 'CHƯA DUYỆT' } });
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    assert.ok(lesson.id in out.manifest.units[BUNDLED.course.units[1].id].lessons, 'bài cũ còn');
+    const all = (await Promise.all([...Object.values(out.manifest.units).map((u) => u.hash), out.manifest.shared.hash].map((h) => readBlobJson(s.blob, h)))).join('');
+    assert.ok(all.includes(JSON.stringify(w.vi)) && !all.includes('CHƯA DUYỆT'));
+  } finally {
+    await s.close();
+  }
+});
+
+test('tham chiếu hỏng (w99999 không tồn tại): trả errors, không ghi dòng phát hành nào', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const [unitRow] = await s.db.select().from(contentEntries).where(and(eq(contentEntries.id, 'u1'), eq(contentEntries.status, 'approved')));
+    const doc = structuredClone(unitRow.doc);
+    doc.lessons[0].exercises.push({ type: 'meaning', word: 'w99999', dir: 'vi-en' });
+    await s.db.update(contentEntries).set({ doc }).where(and(eq(contentEntries.id, 'u1'), eq(contentEntries.status, 'approved')));
+    const before = (await s.db.select().from(contentReleases)).length;
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.equal(out.ok, false);
+    assert.deepEqual(out.errors.filter((e) => e.reason === 'broken_ref'), [{ from: 'u1', to: 'w99999', reason: 'broken_ref' }]);
+    assert.equal((await s.db.select().from(contentReleases)).length, before);
+  } finally {
+    await s.close();
+  }
+});
+
+test('quay lại: bản mới, rolledBackFrom, hash các unit bằng bản được chọn', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const w = BUNDLED.words[0];
+    await s.db.update(contentEntries).set({ doc: { ...w, vi: 'đã đổi' } }).where(and(eq(contentEntries.id, w.id), eq(contentEntries.status, 'approved')));
+    const v2 = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(v2.ok && v2.version === 2);
+    const back = await rollback(s.db, s.blob, 1, { actorUserId: null, now: NOW });
+    assert.deepEqual(back, { ok: true, version: 3 });
+    const rows = await s.db.select().from(contentReleases);
+    const by = Object.fromEntries(rows.map((r) => [r.version, r]));
+    assert.equal(by[3].rolledBackFrom, 1);
+    assert.deepEqual(by[3].manifest.units, by[1].manifest.units);
+    assert.equal(findWord(w.id)?.vi, w.vi, 'tiến trình Gateway dùng bản quay lại');
+    assert.deepEqual(await rollback(s.db, s.blob, 99, { actorUserId: null, now: NOW }), { ok: false, error: 'not_found' });
+  } finally {
+    await s.close();
+  }
+});
+
+test('thứ tự unit: order theo course.unitIds, đổi thứ tự thì order đổi theo và Gateway nạp đúng thứ tự', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const [row1] = await s.db.select().from(contentReleases);
+    const orders = (m) => Object.entries(m.units).sort((a, b) => a[1].order - b[1].order).map(([id]) => id);
+    assert.deepEqual(orders(row1.manifest), approvedUnits.map((u) => u.id));
+    const [course] = await s.db.select().from(contentEntries).where(and(eq(contentEntries.id, 'vi-a1'), eq(contentEntries.status, 'approved')));
+    const ids = [...course.doc.unitIds];
+    const i = ids.indexOf('u1'), j = ids.indexOf('u2');
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    await s.db.update(contentEntries).set({ doc: { id: 'vi-a1', unitIds: ids } }).where(and(eq(contentEntries.id, 'vi-a1'), eq(contentEntries.status, 'approved')));
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    assert.deepEqual(orders(out.manifest), ids.filter((id) => id in out.manifest.units));
+    assert.deepEqual(getCourse().units.map((u) => u.id), orders(out.manifest));
+  } finally {
+    await s.close();
+  }
+});
+
+test('build tối thiểu: bài dùng dạng bài mới ghi vào manifest.lessons và manifest.testOut', async () => {
+  const s = await setup();
+  const saved = { ...MIN_APP_BUILD_BY_TYPE };
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const unit = approvedUnits[0];
+    const withSpeak = unit.lessons.find((l) => l.exercises.some((e) => e.type === 'speak'));
+    MIN_APP_BUILD_BY_TYPE.speak = 7;
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    if (withSpeak) assert.equal(out.manifest.units[unit.id].lessons[withSpeak.id], 7);
+    const testOutHasSpeak = (u) => u.testOut.some((e) => e.type === 'speak');
+    for (const u of approvedUnits) assert.equal(out.manifest.units[u.id].testOut, testOutHasSpeak(u) ? 7 : 0);
+  } finally {
+    Object.assign(MIN_APP_BUILD_BY_TYPE, saved);
+    await s.close();
+  }
+});
+
+test('Gateway khởi động lại trên cùng DB thấy mục của bản mới nhất', async () => {
+  const s = await setup();
+  try {
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const w = BUNDLED.words[0];
+    await s.db.update(contentEntries).set({ doc: { ...w, vi: 'bản mới nhất' } }).where(and(eq(contentEntries.id, w.id), eq(contentEntries.status, 'approved')));
+    assert.ok((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).ok);
+    setContentSource(BUNDLED);
+    assert.equal(findWord(w.id)?.vi, w.vi);
+    const app = await makeApp({}, { db: s.provider, blob: s.blob });
+    await app.contentReady;
+    assert.equal(findWord(w.id)?.vi, 'bản mới nhất');
+    await app.close();
+  } finally {
+    await s.close();
+  }
+});
+
+test('GET /v1/content/manifest và /packs: 404 khi chưa có bản, 200 + ETag + 304, gói bất biến', async () => {
+  const s = await setup();
+  const app = await makeApp({}, { db: s.provider, blob: s.blob });
+  try {
+    assert.equal((await app.inject({ method: 'GET', url: '/v1/content/manifest' })).statusCode, 404);
+    await seedAndPublish(s.db, s.blob, { now: NOW });
+    const r = await app.inject({ method: 'GET', url: '/v1/content/manifest' });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.headers.etag, '"v1"');
+    assert.equal(r.headers['cache-control'], 'no-cache');
+    const manifest = ContentManifestSchema.parse(r.json());
+    assert.equal(Object.keys(manifest.units).length, approvedUnits.length);
+    const again = await app.inject({ method: 'GET', url: '/v1/content/manifest', headers: { 'if-none-match': '"v1"' } });
+    assert.equal(again.statusCode, 304);
+
+    const hash = Object.values(manifest.units)[0].hash;
+    const p = await app.inject({ method: 'GET', url: `/v1/content/packs/${hash}.json` });
+    assert.equal(p.statusCode, 200);
+    assert.equal(sha(p.body), hash);
+    assert.match(p.headers['cache-control'], /immutable/);
+    assert.equal(p.headers['cross-origin-resource-policy'], 'cross-origin');
+    for (const bad of ['xyz.json', `${hash.slice(1)}.json`, `${hash.toUpperCase()}.json`, `${'0'.repeat(64)}.json`]) {
+      assert.equal((await app.inject({ method: 'GET', url: `/v1/content/packs/${bad}` })).statusCode, 404, bad);
+    }
+  } finally {
+    await app.close();
+    await s.close();
+  }
+});
+
+test('stableStringify: khóa sắp xếp, không khoảng trắng, bỏ undefined', () => {
+  assert.equal(stableStringify({ b: 1, a: [{ d: undefined, c: 'x' }] }), '{"a":[{"c":"x"}],"b":1}');
+});

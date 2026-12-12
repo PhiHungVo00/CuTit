@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURSE, packDialect, speakableTexts, sentenceText, findSentence } from '../dist/index.js';
+import { getCourse, packDialect, speakableTexts, sentenceText, findSentence } from '../dist/index.js';
 
 test('Nhập môn chỉ có gói âm thanh Bắc, gồm văn bản của các thẻ', () => {
   assert.deepEqual(speakableTexts('u0a', 'south'), []);
   assert.deepEqual(speakableTexts('u0a', 'central'), []);
   assert.ok(speakableTexts('u0a', 'north').includes('bò'));
-  assert.equal(packDialect(COURSE.units.find((unit) => unit.id === 'u0a'), 'south'), 'north');
-  assert.equal(packDialect(COURSE.units.find((unit) => unit.id === 'u1'), 'south'), 'south');
+  assert.equal(packDialect(getCourse().units.find((unit) => unit.id === 'u0a'), 'south'), 'north');
+  assert.equal(packDialect(getCourse().units.find((unit) => unit.id === 'u1'), 'south'), 'south');
 });
 
 test('Gói âm thanh u1: có từ và câu chuẩn, không trùng, đã NFC', () => {
