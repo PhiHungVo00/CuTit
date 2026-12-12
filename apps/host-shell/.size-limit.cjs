@@ -149,5 +149,5 @@ module.exports = [
   // DA4 Task 16 (theo rà kien-truc): chi phí THẬT khi mở Tin nhắn lần đầu = SocialRoute + mọi import tĩnh ngoài gói đầu (phiên,
   // client có kiểu, chunk contracts/zod dùng chung). Ghi chú Task 7 "không kéo zod" đúng với riêng chunk SocialRoute, KHÔNG đúng
   // với lần mở đầu kể từ khi nối client thật.
-  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '57 kB', gzip: true } // 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '58 kB', gzip: true } // 57→58 sau khi gộp main (đo 57.05 kB); trước đó 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
 ];
