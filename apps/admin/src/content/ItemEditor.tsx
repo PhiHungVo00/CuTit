@@ -9,6 +9,7 @@ import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent } from './permissions';
+import { AudioPanel } from './audio/AudioPanel';
 
 
 export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLabel, title }: {
@@ -42,6 +43,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const blockedSave = busy || !editable || (!changed && !creating) || Object.keys(errors).length > 0 || searching;
   const media = kind === 'media' ? MediaAssetSchema.safeParse(doc).data : undefined;
+  const audioText = audioTextFor(kind, doc);
   const titleField = kind === 'unit' ? doc[lang === 'en' ? 'titleEn' : 'title'] : kind === 'word' ? doc.vi : undefined;
   const heading = (typeof titleField === 'string' && titleField.trim()) || title;
   const kindLabel = t(kindLabels[kind]);
@@ -127,6 +129,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
           onClick={() => void run(() => api.transition(current.id, 'reject', { reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
       </div>}
     </form>
+    {audioText && canEditContent(roles) && <AudioPanel api={api.audio} roles={roles} text={audioText} />}
     {!!saved?.revisions.length && <details className="content-history">
       <summary>{t('contentVersions')}</summary>
       <ul>{saved.revisions.map((revision) => <li key={revision.rev}>
@@ -136,6 +139,23 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
       </li>)}</ul>
     </details>}
   </div>;
+}
+
+/** Văn bản đọc ra tiếng của mục (đúng các văn bản mà gói âm thanh tra theo khi phát hành). */
+function audioTextFor(kind: ContentKind, doc: Doc): string | undefined {
+  const str = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  switch (kind) {
+    case 'word': return str(doc.vi);
+    case 'sentence': {
+      const tokens = Array.isArray(doc.tokens) ? doc.tokens : [];
+      const text = tokens.map((token) => str((token as { text?: unknown }).text)).filter(Boolean).join(' ');
+      return text || undefined;
+    }
+    case 'letter': return str(doc.sound) ?? str(doc.glyph);
+    case 'rime': return str(doc.text);
+    case 'syllable': return str(doc.text);
+    default: return undefined;
+  }
 }
 
 export function statusClass(status: ContentEntry['status']): string {

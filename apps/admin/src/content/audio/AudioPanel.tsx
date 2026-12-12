@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button } from '@vietlearning/ui';
+import { DialectSchema, type ContentAudioEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
+import { useI18n, type T } from '../../i18n';
+import { GATEWAY_URL } from '../../session';
+import { contentError, type ContentAudioApi } from '../api';
+import { statusLabels } from '../labels';
+import { canEditContent, canReviewContent } from '../permissions';
+import { useContentRequest } from '../useContentRequest';
+import { AUDIO_SECONDS_LIMIT, decodeWav } from './encodeWav';
+
+type Dialect = (typeof DialectSchema.options)[number];
+
+const dialectLabels = { north: 'audioNorth', central: 'unitsCentral', south: 'unitsSouth' } as const;
+const originLabels = { seed: 'audioOriginSeed', upload: 'audioOriginUpload', record: 'audioOriginRecord', worker: 'audioOriginWorker' } as const;
+
+function badgeClass(status: ContentAudioEntry['status']): string {
+  if (status === 'approved') return 'st-done';
+  if (status === 'in_review') return 'st-received';
+  return status === 'rejected' ? 'st-warn' : '';
+}
+
+function audioErrorText(t: T, error: unknown): string {
+  if (error instanceof Error && error.message === 'mic') return t('audioMicError');
+  if (error instanceof Error && error.message === 'file_too_large') return t('audioFileTooLarge');
+  if (error instanceof Error && error.message === 'too_long') return t('audioTooLong');
+  if (error instanceof Error && error.message === 'bad_file') return t('audioBadFile');
+  return contentError(t, error);
+}
+
+/**
+ * Bản ghi âm thanh cho một văn bản, theo từng miền: nghe, thu âm ngay trong trang (micro trình duyệt),
+ * tải tệp lên (giải mã về WAV 24 kHz ở trình duyệt), đưa vào hàng chờ trạm dựng, người duyệt nghe rồi duyệt/trả về.
+ */
+export function AudioPanel({ api, roles, text }: {
+  api: ContentAudioApi;
+  roles: readonly StaffRoleValue[];
+  text: string;
+}) {
+  const { t } = useI18n();
+  const normalized = text.normalize('NFC').trim();
+  const [dialect, setDialect] = useState<Dialect>('north');
+  const [working, setWorking] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [error, setError] = useState<unknown>();
+  const [recording, setRecording] = useState(false);
+  const [rejectingId, setRejectingId] = useState<string>();
+  const [reason, setReason] = useState('');
+  const recorderRef = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; timer: ReturnType<typeof setTimeout> }>();
+  const editable = canEditContent(roles);
+  const reviewer = canReviewContent(roles);
+  const list = useContentRequest(
+    () => normalized ? api.list({ text: normalized, dialect }) : undefined,
+    [api, normalized, dialect], 200,
+  );
+
+  useEffect(() => () => {
+    const current = recorderRef.current;
+    if (current) {
+      clearTimeout(current.timer);
+      current.stream.getTracks().forEach((track) => track.stop());
+    }
+  }, []);
+
+  async function sendWav(input: Blob, origin: 'upload' | 'record') {
+    setWorking(origin);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const wav = await decodeWav(input).catch((caught: unknown) => {
+        const message = caught instanceof Error ? caught.message : '';
+        throw new Error(message === 'too_long' || message === 'file_too_large' ? message : 'bad_file');
+      });
+      await api.upload({ text: normalized, dialect, origin }, wav);
+      setNotice('audioUploaded');
+      list.retry();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  async function startRecording() {
+    setError(undefined);
+    setNotice(undefined);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setError(new Error('mic'));
+      return;
+    }
+    const recorder = new MediaRecorder(stream);
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+    recorder.onstop = () => {
+      clearTimeout(timer);
+      stream.getTracks().forEach((track) => track.stop());
+      recorderRef.current = undefined;
+      setRecording(false);
+      void sendWav(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'record');
+    };
+    const timer = setTimeout(() => { if (recorder.state !== 'inactive') recorder.stop(); }, AUDIO_SECONDS_LIMIT * 1000);
+    recorderRef.current = { recorder, stream, chunks, timer };
+    recorder.start();
+    setRecording(true);
+  }
+
+  function stopRecording() {
+    const current = recorderRef.current;
+    if (current && current.recorder.state !== 'inactive') current.recorder.stop();
+  }
+
+  async function queue() {
+    setWorking('queue');
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await api.queue({ texts: [normalized], dialect });
+      setNotice('audioQueued');
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  async function review(entry: ContentAudioEntry, decision: 'approve' | 'reject') {
+    setWorking(entry.id + decision);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      await api.review(entry.id, decision, decision === 'reject' ? { reason: reason.trim() } : undefined);
+      setNotice('saved');
+      setRejectingId(undefined);
+      setReason('');
+      list.retry();
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setWorking(undefined);
+    }
+  }
+
+  if (!normalized) return null;
+  const items = list.data?.items ?? [];
+
+  return <fieldset className="content-group audio-panel">
+    <legend>{t('audioTitle')}</legend>
+    <div className="audio-dialect">
+      <label>{t('audioDialect')}<select value={dialect} onChange={(event) => { setDialect(event.target.value as Dialect); setError(undefined); setNotice(undefined); }}>
+        {DialectSchema.options.map((value) => <option key={value} value={value}>{t(dialectLabels[value])}</option>)}
+      </select></label>
+    </div>
+    {!list.data && !list.error && <p role="status">{t('loading')}</p>}
+    {list.error !== undefined && <div className="error" role="alert">
+      <p>{audioErrorText(t, list.error)}</p>
+      <Button type="button" variant="secondary" onClick={list.retry}>{t('retry')}</Button>
+    </div>}
+    {list.data && items.length === 0 && <p className="content-inline-empty">
+      <strong>{t('audioEmpty')}</strong><br /><span className="muted">{t('audioEmptyHint')}</span>
+    </p>}
+    {!!items.length && <ul className="content-order">
+      {items.map((entry) => <li className="audio-row" key={entry.id}>
+        <div className="row gap">
+          <span className={`badge ${badgeClass(entry.status)}`}>{t(statusLabels[entry.status])}</span>
+          <span className="small muted">{t(originLabels[entry.origin])}</span>
+          <time className="small muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time>
+        </div>
+        <audio controls preload="none" aria-label={t('audioListen')}
+          src={`${GATEWAY_URL.replace(/\/$/, '')}/audio/${entry.key}.wav`} />
+        {entry.rejectReason && <p className="small"><strong>{t('contentReason')}</strong> {entry.rejectReason}</p>}
+        {reviewer && entry.canReview && <div className="row gap">
+          <Button type="button" disabled={working !== undefined} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>
+          <Button type="button" variant="secondary" disabled={working !== undefined}
+            onClick={() => { setRejectingId(rejectingId === entry.id ? undefined : entry.id); setReason(''); }}>{t('contentReject')}</Button>
+        </div>}
+        {rejectingId === entry.id && <div className="content-group">
+          <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason}
+            onChange={(event) => setReason(event.target.value)} /></label>
+          <Button type="button" variant="secondary" disabled={working !== undefined || !reason.trim()}
+            onClick={() => void review(entry, 'reject')}>{t('contentConfirmReject')}</Button>
+        </div>}
+      </li>)}
+    </ul>}
+    {recording && <p role="status" className="small">{t('audioRecordingHint')}</p>}
+    {error !== undefined && <p role="alert" className="error">{audioErrorText(t, error)}</p>}
+    {notice && <p role="status" className="ok">{t(notice as Parameters<T>[0])}</p>}
+    {editable && <div className="audio-actions">
+      {recording
+        ? <Button type="button" variant="secondary" onClick={stopRecording}>{t('audioStop')}</Button>
+        : <Button type="button" variant="secondary" disabled={working !== undefined} onClick={() => void startRecording()}>{t('audioRecord')}</Button>}
+      <label className="audio-upload">{t('audioUpload')}
+        <input type="file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.webm" disabled={working !== undefined || recording}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void sendWav(file, 'upload');
+          }} />
+      </label>
+      <Button type="button" variant="secondary" disabled={working !== undefined || recording} onClick={() => void queue()}>
+        {t('audioQueue')}
+      </Button>
+    </div>}
+  </fieldset>;
+}

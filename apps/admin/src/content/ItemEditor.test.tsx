@@ -15,6 +15,7 @@ const api = {
     items: [{ ...entry, id: 'm800', kind: 'media' as const, label: 'Quả cà', hasApproved: false }], total: 1,
   })),
   detail: vi.fn(), create: vi.fn(), update: save, transition: vi.fn(),
+  audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), queue: vi.fn() },
 };
 const open = (status: ContentEntry['status'] = 'draft') => render(
   <ItemEditor api={api} roles={['editor']} kind="word"

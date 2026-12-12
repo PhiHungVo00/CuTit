@@ -102,6 +102,15 @@ Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn 
 - [ ] Trên Gateway triển khai với dữ liệu mẫu, kiểm quyền editor/reviewer/owner, lịch sử và nhật ký phát hành. Thử quay lại một bản cũ, xác nhận bản được chọn xuất hiện dưới số mới và bản cũ vẫn còn trong lịch sử.
 - [ ] Trên thiết bị thật, thử phát hành và quay lại khi APK đang giữa bài. Xác nhận câu hỏi, đáp án và tiến độ của bài đang làm giữ nguyên, nội dung cập nhật ở lần mở bài kế tiếp và thẻ ôn đã có vẫn còn.
 
+### Task 12 — âm thanh
+
+Đã kiểm ngày 12/12/2026 trên worktree `codex-t12`: Gateway tự động (PGlite + kho tệp tạm) đạt thu/tải MP3→415, WAV 20 giây→422 `too_long`, không tự duyệt, hai bản cùng chữ “cá”/Bắc chỉ một khóa trong gói, phát hành sinh `/audio/packs/u1-north.json`, quay lại bản cũ trỏ lại khóa cũ và tệp cũ vẫn nghe được; admin e2e (giả lập Gateway bằng `page.route`) đạt nghe/duyệt/tải tệp WAV thật/đưa vào hàng chờ, axe 0 vi phạm; ảnh tại `docs/anh-soan-bai/t12/`.
+
+- [ ] **[Chủ dự án duyệt] nới trần size-limit “Mở Tin nhắn lần đầu”.** Đo ngày 12/12/2026: **57,86 kB gzip với trần 57,8 kB, vượt 62 B**; cây sạch tại `e811d880` (trước Task 12) đo 57,66 kB đạt ⇒ schema/action âm thanh trong `packages/contracts` làm chunk dùng chung tăng ~0,20 kB. Không tự nới ở Task 12 (theo quy tắc “vượt thì dừng, ghi số đo”); như Task 9, cần ghi lý do vào `.size-limit.cjs` + nhật ký khi duyệt nâng lên tối thiểu 57,9 kB.
+- [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
+- [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
+- [ ] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review`; đến lúc đó kiểm cả giọng miền Trung “cần người nghe”.
+
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.
 - Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.

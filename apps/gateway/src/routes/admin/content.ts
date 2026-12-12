@@ -30,6 +30,7 @@ import {
   WorkflowError, approveItem, createItem, deprecateItem, labelOf, matches, rejectItem, revisions, submitItem, updateItem
 } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
+import { adminContentAudioRoutes } from './contentAudio.js';
 
 const short = (id: string | null) => (id ? id.slice(0, 8) : null);
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
@@ -55,7 +56,12 @@ function toEntry(r: EntryRow): ContentEntry {
  * Soạn và duyệt nội dung (`/admin/v1/content`). Vai trò: `EDIT` = editor hoặc reviewer (reviewer cũng được soạn, spec 5.3);
  * duyệt/từ chối/ngừng dùng chỉ reviewer (owner qua mọi vai trò). Mọi thao tác ghi `admin_audit_log` cùng transaction.
  */
-export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, blob, guard }) => {
+export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, deps) => {
+  // Bỏ `prefix` (đã là /content ở plugin cha): chuyển tiếp sẽ nhân đôi thành /content/content/audio.
+  const { prefix: _prefix, ...audioDeps } = deps as typeof deps & { prefix?: string };
+  void _prefix;
+  await server.register(adminContentAudioRoutes, audioDeps);
+  const { db, clock, audit, blob, guard } = deps;
   const EDIT = guard(['editor', 'reviewer']);
   const REVIEW = guard('reviewer');
   const actor = (req: FastifyRequest) => {
