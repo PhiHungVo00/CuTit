@@ -1,0 +1,204 @@
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import { schema, type Db } from '../../db/client.js';
+import type { Tx } from '../admin/audit.js';
+import { allocateId, listCurrent, type EntryRow } from './repo.js';
+import { collectRefs } from './refs.js';
+
+const { contentEntries, contentReleases } = schema;
+type Origin = EntryRow['origin'];
+
+/** Lỗi nghiệp vụ của luồng soạn/duyệt; route đổi thành phản hồi HTTP. */
+export class WorkflowError extends Error {
+  constructor(
+    readonly statusCode: number,
+    readonly code: 'not_found' | 'stale' | 'self_review' | 'bad_state' | 'schema' | 'broken_ref' | 'in_use',
+    readonly extra: Record<string, unknown> = {}
+  ) {
+    super(code);
+  }
+}
+
+/** Bỏ dấu để tìm: NFD, bỏ dấu kết hợp, `đ` → `d`, chữ thường. */
+export function fold(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+}
+
+function strings(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') out.push(v);
+  else if (Array.isArray(v)) for (const x of v) strings(x, out);
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) strings(x, out);
+  return out;
+}
+
+/** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
+export function labelOf(id: string, doc: unknown): string {
+  const d = (doc ?? {}) as Record<string, unknown>;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
+  return id;
+}
+
+export const matches = (row: Pick<EntryRow, 'id' | 'doc'>, q: string): boolean => {
+  const needle = fold(q);
+  return fold(row.id).includes(needle) || strings(row.doc).some((s) => fold(s).includes(needle));
+};
+
+async function existingIds(db: Db | Tx, refs: { kind: ContentKind; id: string }[]): Promise<Set<string>> {
+  const ids = [...new Set(refs.map((r) => r.id))];
+  if (!ids.length) return new Set();
+  const rows = await db.selectDistinct({ id: contentEntries.id, kind: contentEntries.kind }).from(contentEntries).where(inArray(contentEntries.id, ids));
+  return new Set(rows.map((r) => `${r.kind}:${r.id}`));
+}
+
+/** Tham chiếu trỏ tới mã không có trong kho (ở bất kỳ trạng thái nào) ⇒ 422 broken_ref. */
+async function assertRefs(db: Db | Tx, kind: ContentKind, id: string, doc: unknown): Promise<void> {
+  const refs = collectRefs(kind, doc);
+  const have = await existingIds(db, refs);
+  const broken = refs.filter((r) => !have.has(`${r.kind}:${r.id}`) && !(r.kind === kind && r.id === id));
+  if (broken.length) throw new WorkflowError(422, 'broken_ref', { refs: broken.map((r) => ({ from: id, to: r.id })) });
+}
+
+/** `doc` của client không mang `id`/`reviewed`; máy chủ đặt `id` và `reviewed = false`, rồi kiểm lại bằng schema đầy đủ. */
+function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<string, unknown> {
+  const draft = draftSchemaFor(kind).safeParse(input);
+  if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
+  const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
+  if ('reviewed' in schemaFor(kind).shape) doc.reviewed = false;
+  const full = schemaFor(kind).safeParse(doc);
+  if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  return full.data as Record<string, unknown>;
+}
+
+const revisions = (db: Db | Tx, id: string) => db.select().from(contentEntries).where(eq(contentEntries.id, id)).orderBy(desc(contentEntries.rev));
+const editingOf = (rows: EntryRow[]) => rows.find((r) => r.status === 'draft' || r.status === 'in_review');
+
+export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
+  return db.transaction(async (tx) => {
+    const id = await allocateId(tx as unknown as Db, input.kind);
+    const doc = checkedDoc(input.kind, id, input.doc);
+    await assertRefs(tx, input.kind, id, doc);
+    const [row] = await tx
+      .insert(contentEntries)
+      .values({ id, kind: input.kind, rev: 1, status: 'draft', origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now })
+      .returning();
+    return row;
+  });
+}
+
+/**
+ * Sửa bản đang sửa (nháp tại chỗ; đang chờ duyệt thì rút về nháp), hoặc tạo bản nháp mới từ bản đã duyệt / bị từ chối.
+ * `baseRev` phải là rev mới nhất của mục, lệch ⇒ 409 stale.
+ */
+export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; actorUserId: string; now: Date }): Promise<EntryRow> {
+  const rows = await revisions(tx, id);
+  if (!rows.length) throw new WorkflowError(404, 'not_found');
+  const latest = rows[0];
+  if (latest.rev !== input.baseRev) throw new WorkflowError(409, 'stale', { currentRev: latest.rev });
+  const kind = latest.kind as ContentKind;
+  const doc = checkedDoc(kind, id, input.doc);
+  await assertRefs(tx, kind, id, doc);
+  const editing = editingOf(rows);
+  if (editing) {
+    const [row] = await tx
+      .update(contentEntries)
+      .set({ doc, status: 'draft', editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
+      .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
+      .returning();
+    return row;
+  }
+  const [row] = await tx
+    .insert(contentEntries)
+    .values({ id, kind, rev: latest.rev + 1, status: 'draft', origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now })
+    .returning();
+  return row;
+}
+
+async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review'): Promise<EntryRow> {
+  const rows = await revisions(tx, id);
+  if (!rows.length) throw new WorkflowError(404, 'not_found');
+  const editing = editingOf(rows);
+  if (!editing || editing.status !== want) throw new WorkflowError(409, 'bad_state', { status: editing?.status ?? rows[0].status });
+  return editing;
+}
+
+export async function submitItem(tx: Tx, id: string, actorUserId: string, now: Date): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'draft');
+  const [row] = await tx
+    .update(contentEntries)
+    .set({ status: 'in_review', editedAt: now, editedBy: e.editedBy ?? actorUserId })
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, e.rev)))
+    .returning();
+  return row;
+}
+
+/** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Không tự duyệt bài mình sửa. */
+export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review');
+  if (e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
+  const kind = e.kind as ContentKind;
+  await assertRefs(tx, kind, id, e.doc);
+  await tx.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
+  const doc = 'reviewed' in schemaFor(kind).shape ? { ...(e.doc as object), reviewed: true } : e.doc;
+  const [row] = await tx
+    .update(contentEntries)
+    .set({ status: 'approved', doc, reviewedBy: reviewerId, reviewedAt: now, rejectReason: null })
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, e.rev)))
+    .returning();
+  return row;
+}
+
+export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason: string, now: Date): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review');
+  const [row] = await tx
+    .update(contentEntries)
+    .set({ status: 'rejected', reviewedBy: reviewerId, reviewedAt: now, rejectReason: reason })
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, e.rev)))
+    .returning();
+  return row;
+}
+
+const SNAPSHOT_FIELD: Record<string, string> = {
+  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
+  situation: 'situations', story: 'stories', dialogue: 'dialogues'
+};
+
+/** Mục đã từng nằm trong một bản phát hành nào chưa. */
+export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
+  const probe = JSON.stringify([{ id }]);
+  const target =
+    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${SNAPSHOT_FIELD[kind]}::text`;
+  if (!target) return true;
+  const rows = await tx.select({ v: contentReleases.version }).from(contentReleases).where(sql`${target} @> ${probe}::jsonb`).limit(1);
+  return rows.length > 0;
+}
+
+export type DeprecateResult = { removed: true } | { removed: false; row: EntryRow };
+
+/**
+ * Ngừng dùng. Mục đã phát hành: đánh dấu `deprecated` ở bản đã duyệt (bản phát hành sau bỏ nó, người học vẫn giữ thẻ ôn).
+ * Mục chưa từng phát hành: xóa hẳn mọi bản, trừ khi mục khác còn trỏ tới nó (409 in_use).
+ */
+export async function deprecateItem(tx: Tx, id: string): Promise<DeprecateResult> {
+  const rows = await revisions(tx, id);
+  if (!rows.length) throw new WorkflowError(404, 'not_found');
+  const kind = rows[0].kind as ContentKind;
+  if (!(await everPublished(tx, kind, id))) {
+    const users = (await listCurrent(tx as unknown as Db))
+      .filter((r) => r.id !== id && collectRefs(r.kind as ContentKind, r.doc).some((x) => x.id === id && x.kind === kind))
+      .map((r) => ({ from: r.id, to: id }));
+    if (users.length) throw new WorkflowError(409, 'in_use', { refs: users });
+    await tx.delete(contentEntries).where(eq(contentEntries.id, id));
+    return { removed: true };
+  }
+  const approved = rows.find((r) => r.status === 'approved');
+  if (!approved) throw new WorkflowError(409, 'bad_state', { status: rows[0].status });
+  const [row] = await tx
+    .update(contentEntries)
+    .set({ deprecated: true })
+    .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, approved.rev)))
+    .returning();
+  return { removed: false, row };
+}
+
+export { revisions };

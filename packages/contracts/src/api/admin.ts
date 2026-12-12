@@ -280,7 +280,13 @@ export const AUDIT_ACTIONS = [
   'chat.lift',
   'role.grant',
   'role.revoke',
-  'totp.reset'
+  'totp.reset',
+  'content.create',
+  'content.update',
+  'content.submit',
+  'content.approve',
+  'content.reject',
+  'content.deprecate'
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;

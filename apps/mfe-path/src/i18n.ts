@@ -93,6 +93,7 @@ export const { useT, t } = defineMessages(
     retry: 'Làm lại',
     notFound: 'Không tìm thấy bài học này.',
     backToPath: 'Về lộ trình',
+    updateForLessons: 'Cập nhật app để học phần này',
     // Tổng kết
     summaryTitle: 'Xong bài “{lesson}”',
     summaryXp: '+{n} XP',
@@ -239,6 +240,7 @@ export const { useT, t } = defineMessages(
     retry: 'Try again',
     notFound: 'This lesson doesn’t exist.',
     backToPath: 'Back to path',
+    updateForLessons: 'Update the app to study this part',
     summaryTitle: '“{lesson}” complete',
     summaryXp: '+{n} XP',
     summaryReview: 'Review {n} questions to remember them longer',

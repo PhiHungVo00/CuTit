@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { getCourse, isIntroUnit } from '@vietlearning/content';
+import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
@@ -12,7 +12,7 @@ import { useSessionPacks } from '../session/useSessionPacks';
 import { Button, Card } from '@vietlearning/ui';
 import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
-import { cardStack, fullWidth, LinkButton, MissingLesson, Page } from './Page';
+import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
@@ -40,6 +40,8 @@ function TestOutBody({ unitId }: { unitId: string }) {
 
   useSessionPacks(visible ? unitId : undefined, intro ? 'north' : undefined);
 
+  // Bộ kiểm tra cần bản app mới hơn: không truyền `unit.testOut` vào SessionRunner
+  if (unit && !testOutSupported(unit.id)) return <NeedsUpdate />;
   if (!unit || !visible) return <MissingLesson />;
   const title = en ? unit.titleEn : unit.title;
   const pass = Math.round(TEST_OUT_PASS * 100);

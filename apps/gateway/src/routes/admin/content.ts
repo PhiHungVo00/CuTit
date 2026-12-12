@@ -1,0 +1,204 @@
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import {
+  ContentCreateRequestSchema,
+  ContentIdParamsSchema,
+  ContentItemDetailSchema,
+  ContentItemsQuerySchema,
+  ContentItemsResponseSchema,
+  ContentRejectRequestSchema,
+  ContentUpdateRequestSchema,
+  type AuditAction,
+  type ContentEntry
+} from '@vietlearning/contracts/api';
+import type { ContentKind } from '@vietlearning/contracts/course';
+import type { RouteDeps } from '../../app.js';
+import type { EntryRow } from '../../services/content/repo.js';
+import { listCurrent } from '../../services/content/repo.js';
+import { parseOr400, respond } from '../../lib/validate.js';
+import { AuditLog } from '../../services/audit/audit.js';
+import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
+import { and, eq, inArray } from 'drizzle-orm';
+import { schema } from '../../db/client.js';
+import {
+  WorkflowError, approveItem, createItem, deprecateItem, labelOf, matches, rejectItem, revisions, submitItem, updateItem
+} from '../../services/content/workflow.js';
+import type { Guard } from './feedback.js';
+
+const short = (id: string | null) => (id ? id.slice(0, 8) : null);
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+function toEntry(r: EntryRow): ContentEntry {
+  return {
+    id: r.id,
+    kind: r.kind as ContentKind,
+    rev: r.rev,
+    status: r.status,
+    origin: r.origin,
+    doc: r.doc,
+    editedByShort: short(r.editedBy),
+    editedAt: r.editedAt.toISOString(),
+    reviewedByShort: short(r.reviewedBy),
+    reviewedAt: iso(r.reviewedAt),
+    rejectReason: r.rejectReason,
+    deprecated: r.deprecated
+  };
+}
+
+/**
+ * Soạn và duyệt nội dung (`/admin/v1/content`). Vai trò: `EDIT` = editor hoặc reviewer (reviewer cũng được soạn, spec 5.3);
+ * duyệt/từ chối/ngừng dùng chỉ reviewer (owner qua mọi vai trò). Mọi thao tác ghi `admin_audit_log` cùng transaction.
+ */
+export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, guard }) => {
+  const EDIT = guard(['editor', 'reviewer']);
+  const REVIEW = guard('reviewer');
+  const actor = (req: FastifyRequest) => {
+    const ctx = AuditLog.context(req);
+    return { actorUserId: req.admin!.userId, actorKind: 'user' as const, ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
+  };
+  const fail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof WorkflowError) return reply.status(err.statusCode).send({ error: err.code, ...err.extra });
+    throw err;
+  };
+  const params = (req: FastifyRequest, reply: FastifyReply) => parseOr400(ContentIdParamsSchema, req.params, reply);
+
+  server.get('/items', { preHandler: EDIT }, async (req, reply) => {
+    const q = parseOr400(ContentItemsQuerySchema, req.query, reply);
+    if (!q) return reply;
+    const d = await db.get();
+    let rows = await listCurrent(d, q.kind);
+    if (q.status) rows = rows.filter((r) => r.status === q.status);
+    if (q.origin) rows = rows.filter((r) => r.origin === q.origin);
+    if (q.q) rows = rows.filter((r) => matches(r, q.q!));
+    const page = rows.slice(q.offset, q.offset + q.limit);
+    const hasApproved = await approvedSet(d, page.map((r) => r.id));
+    return respond(ContentItemsResponseSchema, {
+      total: rows.length,
+      items: page.map((r) => ({
+        id: r.id,
+        kind: r.kind as ContentKind,
+        rev: r.rev,
+        status: r.status,
+        origin: r.origin,
+        label: labelOf(r.id, r.doc),
+        editedAt: r.editedAt.toISOString(),
+        deprecated: r.deprecated,
+        hasApproved: hasApproved.has(r.id)
+      }))
+    });
+  });
+
+  server.get('/items/:id', { preHandler: EDIT }, async (req, reply) => {
+    const p = params(req, reply);
+    if (!p) return reply;
+    const rows = await revisions(await db.get(), p.id);
+    if (!rows.length) return reply.status(404).send({ error: 'not_found' });
+    const current = (await listCurrent(await db.get())).find((r) => r.id === p.id) ?? rows[0];
+    const approved = rows.find((r) => r.status === 'approved');
+    return respond(ContentItemDetailSchema, {
+      current: toEntry(current),
+      approved: approved ? toEntry(approved) : null,
+      revisions: rows.map(toEntry)
+    });
+  });
+
+  server.post('/items', { preHandler: EDIT }, async (req, reply) => {
+    const body = parseOr400(ContentCreateRequestSchema, req.body, reply);
+    if (!body) return reply;
+    const d = await db.get();
+    try {
+      // cấp mã + ghi nhật ký cùng transaction: lỗi ở đâu cũng không còn dòng thừa
+      const row = await d.transaction(async (tx) => {
+        const created = await createItem(tx as never, { kind: body.kind, doc: body.doc, actorUserId: req.admin!.userId, now: clock() });
+        await audit_(tx, req, 'content.create', body.kind, created.id, { rev: created.rev });
+        return created;
+      });
+      return respond(ContentItemDetailSchema, { current: toEntry(row), approved: null, revisions: [toEntry(row)] });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  server.put('/items/:id', { preHandler: EDIT }, async (req, reply) => {
+    const p = params(req, reply);
+    const body = p && parseOr400(ContentUpdateRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return write(req, reply, 'content.update', p.id, (tx) => updateItem(tx, p.id, { doc: body.doc, baseRev: body.baseRev, actorUserId: req.admin!.userId, now: clock() }));
+  });
+
+  server.post('/items/:id/submit', { preHandler: EDIT }, async (req, reply) => {
+    const p = params(req, reply);
+    if (!p) return reply;
+    return write(req, reply, 'content.submit', p.id, (tx) => submitItem(tx, p.id, req.admin!.userId, clock()));
+  });
+
+  server.post('/items/:id/approve', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    if (!p) return reply;
+    return write(req, reply, 'content.approve', p.id, (tx) => approveItem(tx, p.id, req.admin!.userId, clock()));
+  });
+
+  server.post('/items/:id/reject', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    const body = p && parseOr400(ContentRejectRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock()), { reason: body.reason });
+  });
+
+  server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {
+    const p = params(req, reply);
+    if (!p) return reply;
+    const d = await db.get();
+    try {
+      const res = await withAdminAudit(d, await auditEntry(req, 'content.deprecate', p.id), (tx) => deprecateItem(tx, p.id));
+      return res.removed ? { removed: true } : { removed: false, entry: toEntry(res.row) };
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  // --- phụ ---
+  async function approvedSet(d: Awaited<ReturnType<typeof db.get>>, ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await d
+      .select({ id: schema.contentEntries.id })
+      .from(schema.contentEntries)
+      .where(and(inArray(schema.contentEntries.id, ids), eq(schema.contentEntries.status, 'approved')));
+    return new Set(rows.map((r) => r.id));
+  }
+
+  async function auditEntry(req: FastifyRequest, action: AuditAction, id: string, meta: Record<string, unknown> = {}) {
+    const d = await db.get();
+    const rows = await revisions(d, id);
+    if (!rows.length) throw new WorkflowError(404, 'not_found');
+    return { ...actor(req), action, targetType: rows[0].kind, targetId: id, meta };
+  }
+
+  /** Chạy một bước luồng trong transaction kèm một dòng nhật ký, trả mục sau khi đổi. */
+  async function write(
+    req: FastifyRequest,
+    reply: FastifyReply,
+    action: AuditAction,
+    id: string,
+    fn: (tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0]) => Promise<EntryRow>,
+    meta: Record<string, unknown> = {}
+  ) {
+    const d = await db.get();
+    try {
+      const entry = await auditEntry(req, action, id, meta);
+      const row = await withAdminAudit(d, entry, async (tx) => {
+        const r = await fn(tx);
+        entry.meta = { ...meta, rev: r.rev, status: r.status };
+        return r;
+      });
+      const rows = await revisions(d, id);
+      const approved = rows.find((r) => r.status === 'approved');
+      return respond(ContentItemDetailSchema, { current: toEntry(row), approved: approved ? toEntry(approved) : null, revisions: rows.map(toEntry) });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  }
+
+  async function audit_(tx: Parameters<Parameters<Awaited<ReturnType<typeof db.get>>['transaction']>[0]>[0], req: FastifyRequest, action: AuditAction, kind: string, id: string, meta: Record<string, unknown>) {
+    await insertAdminAudit(tx, { ...actor(req), action, targetType: kind, targetId: id, meta });
+  }
+};

@@ -23,7 +23,7 @@ import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contract
 
 const { feedbackReports: reports, feedbackFiles: files, feedbackEvents: events, users } = schema;
 
-export type Guard = (role?: StaffRole) => (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>;
+export type Guard = (role?: StaffRole | StaffRole[]) => (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply | void>;
 
 class AdminHttpError extends Error {
   constructor(
