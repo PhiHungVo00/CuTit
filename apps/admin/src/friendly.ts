@@ -5,9 +5,10 @@ const ACTIONS = new Set([
   'auth_login', 'auth_logout', 'auth_signin', 'auth_register', 'auth_failed', 'auth_failure_burst', 'auth_rate_limited', 'auth_totp_enrolled',
   'auth_backup_code_rotated', 'auth_password_changed', 'auth_password_reset', 'auth_account_merged', 'auth_email_code_sent', 'auth_email_code_failed',
   'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
-  'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'role_grant', 'role_revoke'
+  'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'role_grant', 'role_revoke',
+  'content_publish', 'content_rollback'
 ]);
-const TARGETS = new Set(['feedback', 'user', 'chat_report']);
+const TARGETS = new Set(['feedback', 'user', 'chat_report', 'content_release']);
 const ROLES = new Set(['owner', 'editor', 'reviewer', 'support']);
 const STATUSES = new Set(['received', 'in_progress', 'done']);
 const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);

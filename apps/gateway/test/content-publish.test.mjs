@@ -138,7 +138,9 @@ test('tham chiếu hỏng (w99999 không tồn tại): trả errors, không ghi 
     const before = (await s.db.select().from(contentReleases)).length;
     const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
     assert.equal(out.ok, false);
-    assert.deepEqual(out.errors.filter((e) => e.reason === 'broken_ref'), [{ from: 'u1', to: 'w99999', reason: 'broken_ref' }]);
+    assert.deepEqual(out.errors.filter((e) => e.reason === 'broken_ref'), [
+      { from: 'u1', to: 'w99999', reason: 'broken_ref', itemId: 'u1', label: doc.title }
+    ]);
     assert.equal((await s.db.select().from(contentReleases)).length, before);
   } finally {
     await s.close();

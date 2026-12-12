@@ -17,6 +17,14 @@ import {
   ChatReportQueueResponseSchema,
   ContentItemDetailSchema,
   ContentItemsResponseSchema,
+  PublishResultSchema,
+  ReleaseHistorySchema,
+  ReleasePreviewSchema,
+  RollbackResultSchema,
+  type PublishResult,
+  type ReleaseHistory,
+  type ReleasePreview,
+  type RollbackResult,
   type ContentCreateRequestSchema,
   type ContentItemsQuerySchema,
   type ContentUpdateRequestSchema,
@@ -106,6 +114,10 @@ export interface AdminClient {
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentReleasePreview(): Promise<ReleasePreview>;
+  contentReleaseHistory(): Promise<ReleaseHistory>;
+  contentPublish(): Promise<PublishResult>;
+  contentRollback(version: number): Promise<RollbackResult>;
   hasAccess(): boolean;
 }
 
@@ -278,6 +290,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
-    contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema)
+    contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
+    contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
+    contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
+    contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
+    contentRollback: (version) => authed(`/admin/v1/content/releases/${encodeURIComponent(version)}/rollback`, 'POST', undefined, RollbackResultSchema)
   };
 }
