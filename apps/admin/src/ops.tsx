@@ -88,7 +88,9 @@ export function CardBookProp() {
  * Hộp thoại chi tiết phiếu (như `#ops-case` trong prototype): showModal ⇒ nền mờ, Esc đóng, trả focus về nút đã mở.
  * Đóng bằng nút × hoặc Esc ⇒ `onClose`. Môi trường không có showModal (jsdom) dùng thuộc tính `open`.
  */
-export function CaseDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, className }: {
+  open: boolean; onClose: () => void; children: ReactNode; closeLabel?: string; labelledBy?: string; className?: string;
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -105,8 +107,9 @@ export function CaseDialog({ open, onClose, children }: { open: boolean; onClose
   return (
     <dialog
       ref={ref}
-      className="ops-case"
-      aria-label={t('closeCase')}
+      className={className ? `ops-case ${className}` : 'ops-case'}
+      aria-label={labelledBy ? undefined : t('closeCase')}
+      aria-labelledby={labelledBy}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -114,7 +117,7 @@ export function CaseDialog({ open, onClose, children }: { open: boolean; onClose
     >
       {open ? (
         <div className="ops-case-inner">
-          <button type="button" className="ops-close" aria-label={t('closeCase')} onClick={onClose}>
+          <button type="button" className="ops-close" aria-label={closeLabel ?? t('closeCase')} onClick={onClose}>
             ×
           </button>
           {children}

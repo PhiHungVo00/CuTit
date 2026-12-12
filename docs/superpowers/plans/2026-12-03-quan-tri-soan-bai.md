@@ -367,14 +367,14 @@
   - dựng một `ContentBundle` từ bản đang sửa (gộp với bản đã duyệt), gọi `setContentSource` trong trang quản trị, rồi chạy `buildItem` và `ExerciseView` của `@vietlearning/exercises` cho từng bài tập;
   - đóng xem trước thì trả lại nguồn cũ.
 
-- [ ] **Bước 1: test đỏ** (Vitest + Testing Library, mock `api.ts`):
+- [x] **Bước 1: test đỏ** (Vitest + Testing Library, mock `api.ts`):
   - editor không thấy nút "Duyệt";
   - gõ `vi` rỗng ở mẫu từ → nút Lưu bị khóa, có lỗi hiện ra;
   - ô chọn tranh chỉ nhận mục chọn từ danh sách tìm;
   - xem trước một bài `pick` hiện đúng chữ của từ đang sửa (bản nháp), không phải bản đã duyệt.
-- [ ] **Bước 2:** `pnpm --filter @vietlearning/admin test` → FAIL.
-- [ ] **Bước 3:** cài đặt theo `docs/thiet-ke/NGUYEN-TAC-UI-UX.md`, bố cục máy tính.
-- [ ] **Bước 4:** PASS. `pnpm --filter @vietlearning/admin build` xanh.
+- [x] **Bước 2:** `pnpm --filter @vietlearning/admin test` → FAIL.
+- [x] **Bước 3:** cài đặt theo `docs/thiet-ke/NGUYEN-TAC-UI-UX.md`, bố cục máy tính.
+- [x] **Bước 4:** PASS. `pnpm --filter @vietlearning/admin build` xanh. (Worktree `codex-queue-wave1`, 12/12/2026: e2e admin đạt 5/5 sau khi cài lại `node_modules` bằng pnpm 12.9.1 ghim trong repo; ảnh tại `docs/anh-soan-bai/t8/`.)
 - [ ] **Bước 5:** commit `feat(admin): trang soạn nội dung, xếp bài, xem trước`.
 
 ### Task 9: Trang Phát hành + lịch sử + quay lại
