@@ -1,5 +1,5 @@
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { mkdir, open, readdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
@@ -62,11 +62,24 @@ export class FsBlobStore implements BlobStore {
 
   async get(key: string, range?: { start: number; end?: number }) {
     const abs = this.path(key);
-    const info = await this.fileStat(abs);
-    if (!info) return null;
-    const ext = abs.slice(abs.lastIndexOf('.') + 1);
-    const stream = createReadStream(abs, range ? { start: range.start, end: range.end } : undefined);
-    return { stream, bytes: info.size, contentType: BLOB_CONTENT_TYPES[ext] };
+    // Mở trước và lấy metadata từ cùng handle để luồng đọc không phải mở lại đường dẫn sau khi tệp bị xóa.
+    const file = await open(abs, 'r').catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT' || err.code === 'EISDIR') return null;
+      throw err;
+    });
+    if (!file) return null;
+    try {
+      const info = await file.stat();
+      if (!info.isFile()) {
+        await file.close();
+        return null;
+      }
+      const ext = abs.slice(abs.lastIndexOf('.') + 1);
+      return { stream: file.createReadStream(range), bytes: info.size, contentType: BLOB_CONTENT_TYPES[ext] };
+    } catch (err) {
+      await file.close().catch(() => undefined);
+      throw err;
+    }
   }
 
   async exists(key: string): Promise<boolean> {
