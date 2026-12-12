@@ -16,6 +16,16 @@ export type ContentApi = ReturnType<typeof contentApi>;
 export type ItemDetail = Awaited<ReturnType<ContentApi['detail']>>;
 export type ItemSummary = Awaited<ReturnType<ContentApi['list']>>['items'][number];
 
+export function releaseApi(client: AdminClient) {
+  return {
+    preview: client.contentReleasePreview,
+    history: client.contentReleaseHistory,
+    publish: client.contentPublish,
+    rollback: client.contentRollback,
+  };
+}
+export type ReleaseApi = ReturnType<typeof releaseApi>;
+
 export function contentError(t: T, error: unknown): string {
   if (error instanceof AdminRequestError) {
     switch (error.code) {
@@ -24,6 +34,7 @@ export function contentError(t: T, error: unknown): string {
       case 'broken_ref': return t('contentBrokenRef');
       case 'schema': return t('contentInvalid');
       case 'bad_state': return t('contentBadState');
+      case 'publish_blocked': return t('releaseBlocked');
     }
   }
   return errorText(t, error);
