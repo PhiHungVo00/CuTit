@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, sql, type SQL } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
-import type { BlobStore } from '../blob/BlobStore.js';
+import { assertPurgeable, blobKeyExtension, type BlobStore } from '../blob/BlobStore.js';
 
 /**
  * Dọn tệp góp ý. Nguyên tắc chống mồ côi: KHÓA TỆP được ghi vào `blob_deletions` TRONG CÙNG transaction với thao tác
@@ -31,29 +31,43 @@ export async function stageBlobDeletions(x: Exec, keys: string[], reason: string
  */
 export async function drainBlobDeletions(db: Db, blob: BlobStore, keys?: string[]): Promise<number> {
   let done = 0;
-  const one = async (blobKey: string): Promise<boolean> => {
+  const one = async (blobKey: string, reason?: string): Promise<boolean> => {
+    const row = eq(blobDeletions.blobKey, blobKey);
+    try {
+      // Ảnh đại diện chỉ đi qua hàng xóa khi tài khoản bị xóa cứng.
+      if (blobKey.startsWith('avatar/') && reason === 'account_deleted') blobKeyExtension(blobKey);
+      else assertPurgeable(blobKey);
+    } catch {
+      await db.delete(blobDeletions).where(row);
+      return false;
+    }
     try {
       await blob.delete(blobKey);
-      await db.delete(blobDeletions).where(eq(blobDeletions.blobKey, blobKey));
+      await db.delete(blobDeletions).where(row);
       done++;
       return true;
     } catch {
-      await db.update(blobDeletions).set({ attempts: sql`${blobDeletions.attempts} + 1` }).where(eq(blobDeletions.blobKey, blobKey));
+      await db.update(blobDeletions).set({ attempts: sql`${blobDeletions.attempts} + 1` }).where(row);
       return false;
     }
   };
   if (keys) {
-    for (const k of keys) await one(k);
+    for (const k of keys) {
+      const [queued] = k.startsWith('avatar/')
+        ? await db.select({ reason: blobDeletions.reason }).from(blobDeletions).where(eq(blobDeletions.blobKey, k))
+        : [];
+      await one(k, queued?.reason);
+    }
     return done;
   }
   // Hàng chung: chụp danh sách MỘT lần (ít lần thử trước => dòng hỏng vĩnh viễn dồn về cuối), rồi xử lý lần lượt.
   // Không phân trang theo offset vì attempts đổi làm thứ tự dịch chuyển. Tối đa BATCH * MAX_ROUNDS dòng mỗi lần chạy.
   const rows = await db
-    .select({ blobKey: blobDeletions.blobKey })
+    .select({ blobKey: blobDeletions.blobKey, reason: blobDeletions.reason })
     .from(blobDeletions)
     .orderBy(asc(blobDeletions.attempts), asc(blobDeletions.createdAt), asc(blobDeletions.blobKey))
     .limit(BATCH * MAX_ROUNDS);
-  for (const { blobKey } of rows) await one(blobKey);
+  for (const { blobKey, reason } of rows) await one(blobKey, reason);
   return done;
 }
 
@@ -61,6 +75,7 @@ export async function drainBlobDeletions(db: Db, blob: BlobStore, keys?: string[
 export async function deleteKeysOrQueue(db: Db, blob: BlobStore, keys: string[], reason: string): Promise<void> {
   const failed: string[] = [];
   for (const k of keys) {
+    assertPurgeable(k);
     try {
       await blob.delete(k);
     } catch {

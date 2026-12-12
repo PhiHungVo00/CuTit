@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createBlobStore } from '../dist/services/blob/index.js';
+import { loadConfig } from '../dist/config.js';
 
 /** Kho tệp `fs` (dự án 5a Task 2): khóa do server sinh, chống path traversal, không để lại tệp dở, giới hạn cỡ. */
 const tmp = () => mkdtempSync(join(tmpdir(), 'blob-'));
@@ -95,6 +96,32 @@ test('totalBytes cộng đúng các tệp có sẵn trong thư mục', async () 
   rmSync(dir, { recursive: true, force: true });
 });
 
-test('BLOB_PROVIDER=r2 chưa làm: báo lỗi rõ ràng', () => {
-  assert.throws(() => createBlobStore({ BLOB_PROVIDER: 'r2', BLOB_DIR: '/x' }), /r2/i);
+test('BLOB_PROVIDER=r2 bắt buộc có R2_BUCKET', () => {
+  assert.throws(() => loadConfig({
+    NODE_ENV: 'test', BLOB_PROVIDER: 'r2', R2_ACCOUNT_ID: 'a'.repeat(32),
+    R2_ACCESS_KEY_ID: 'test-id', R2_SECRET_ACCESS_KEY: 'test-secret'
+  }), /R2_BUCKET/);
+  assert.equal(loadConfig({ NODE_ENV: 'test' }).CONTENT_BLOB_CAP_MB, 2000);
+});
+
+test('exists và totalBytes theo tiền tố, kể cả khi ghi đè hoặc xóa', async (t) => {
+  const dir = tmp();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const s = createBlobStore({ BLOB_PROVIDER: 'fs', BLOB_DIR: dir });
+  const key = 'content/packs/unit.json';
+  const write = (k, n) => s.put(k, Readable.from([Buffer.alloc(n)]), { contentType: 'application/octet-stream', maxBytes: 100 });
+  assert.equal(await s.exists(key), false);
+  assert.equal(await s.totalBytes('content/'), 0);
+  await write(KEY, 11);
+  await write(key, 5);
+  assert.equal(await s.exists(key), true);
+  assert.equal(await s.totalBytes(), 16);
+  assert.equal(await s.totalBytes('feedback/'), 11);
+  assert.equal(await s.totalBytes('content/packs/un'), 5);
+  await write(key, 3);
+  assert.equal(await s.totalBytes('content/'), 3);
+  assert.equal(await s.totalBytes(), 14);
+  await s.delete(key);
+  assert.equal(await s.exists(key), false);
+  assert.equal(await s.totalBytes('content/'), 0);
 });
