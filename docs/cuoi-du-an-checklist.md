@@ -81,6 +81,9 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 
 ### Task 8 — kiểm với Gateway triển khai và thiết bị
 
+Đã kiểm ngày 12/12/2026 trên worktree `codex-queue-wave1`: e2e admin đạt 5/5 bằng lệnh chuẩn `pnpm --filter @vietlearning/admin e2e` (repo ghim pnpm 12.9.1, chạy qua `corepack pnpm`), gồm ca `content.spec.ts` soạn từ, xếp unit/bài/bài tập và xem trước từ nháp. Ca này **giả lập Gateway bằng `page.route`**, chưa chạy giao diện Task 8 với Gateway thật; ảnh chụp tại `docs/anh-soan-bai/t8/` (dữ liệu mẫu).
+
+- [ ] Chạy giao diện Task 8 với Gateway thật ở môi trường dev (PGlite đã seed bằng `content:seed`, tài khoản editor/reviewer qua API Task 7): lưu nháp, gửi duyệt, trả về, duyệt, xung đột 409 khi hai người cùng sửa, và nhật ký `content.*`. Kiểm cả khi đóng xem trước thì nguồn nội dung trong trang quản trị trở lại bản cũ.
 - [ ] Trên môi trường thử với dữ liệu mẫu, dùng tài khoản editor và reviewer riêng để lưu nháp, gửi duyệt, trả về kèm lý do rồi duyệt lại. Kiểm quyền support, xung đột khi lưu và nhật ký `content.*`.
 - [ ] Xem trước bài có tranh và âm thanh từ Gateway triển khai. Thử thu giọng trên thiết bị thật với dạng luyện thanh và nói lại câu. Kiểm khi thiếu ảnh, thiết bị từ chối mic và sau khi đóng xem trước.
 - [ ] Sau Task 9, thử từ giao diện duyệt và phát hành một bài mẫu đến APK trên thiết bị. Xác nhận gói mới chỉ có hiệu lực ở bài kế tiếp, cả khi app đang làm bài.
