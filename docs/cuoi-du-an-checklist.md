@@ -2,7 +2,7 @@
 
 Quy tắc của chủ dự án: việc cần **máy thật, tài khoản (Azure, Cloudflare, Neon, Apple) hoặc triển khai thật** để dành cho cuối cùng. Tệp này gom lại để sau này biết còn gì và làm theo thứ tự nào. Không mục nào ở đây đã được triển khai hay thử trên máy thật.
 
-Trạng thái PR (09/12/2026): tất cả là bản nháp, chưa gộp vào `main`. #124, #132, #134 chồng lên nhánh #115 (`claude/project-thread-fwbmg5`); #119 đáy là `main`.
+Trạng thái PR (12/12/2026): #136 và #134 đã gộp vào `main`; #137 gộp qua #150; #132 gộp qua #151 (migration `0014_push_call_actions` sau `0013_content_authoring`); #138 đã đóng; #123 đã đóng, phần mã còn lại ở #152; #119 chưa gộp.
 
 ## 1. iOS (PR #124)
 
@@ -21,16 +21,16 @@ Khi có Mac (hoặc chạy CI macOS), kiểm theo thứ tự:
 
 **Chưa làm (cần Apple Developer, 99 USD/năm hoặc trường xin miễn phí):** đăng nhập Google iOS (OAuth client iOS), push iOS (đổi `push_tokens.platform` và `PushTokenSchema`, cần migration mới và APNs `.p8` trong Firebase), mở Cài đặt (Swift), CallKit/PushKit cho cuộc gọi khi app đóng (cần spec riêng và iPhone thật), icon/splash iOS (đang là mặc định Capacitor), ký + TestFlight. Bảng U1–U7 ở tài liệu gốc. Không commit `.p8`, `.p12`, `.mobileprovision`, `GoogleService-Info.plist`.
 
-## 2. Thông báo cuộc gọi Android cho APK cũ (PR #132)
+## 2. Thông báo cuộc gọi Android cho APK cũ (PR #151 thay #132)
 
-**Chưa triển khai.** Chỉ mới có code và test trong PR.
+**Chưa triển khai.** Mã đã gộp vào `main` qua PR thay thế #151.
 
 - Mục 1 và 2 của PR #92 (nonce cho intent Từ chối, `call_end` thu thông báo) đã nằm sẵn trong #115, #132 không đổi gì.
 - Mục 3: app mới gửi `callActions: true` khi đăng ký token; Gateway lưu `push_tokens.call_actions` (mặc định `false`). Token chưa có cờ (APK cũ) nhận tin FCM kèm khối `notification` (không nút, chạm là mở app) và không nhận `call_end`. Máy mới vẫn nhận tin chỉ-dữ-liệu.
 
 Làm khi cuối dự án, theo thứ tự:
-- [ ] **Triển khai Gateway trước, rồi mới phát APK mới**: `PushTokenSchema` là strict, Gateway cũ từ chối trường `callActions` (APK mới sẽ không đăng ký được push).
-- [ ] Migration trong PR là **`0014_push_call_actions`** (thân PR ghi nhầm là 0013). Chạy trên Neon thật (có sao lưu/nhánh trước). Xem mục 5 về xung đột số migration với #134.
+- [ ] Làm theo thứ tự triển khai ở mục 5: `PushTokenSchema` là strict, Gateway cũ từ chối trường `callActions` (APK mới sẽ không đăng ký được push).
+- [ ] Chạy migration `0014_push_call_actions` sau `0013_content_authoring` trên Neon thật (có sao lưu hoặc tạo nhánh trước).
 - [ ] Chạy toàn bộ bộ test gateway (lần trước quá thời gian nên chưa chạy).
 - [ ] Thử trên emulator/máy thật (skill `thu-tren-emulator`): APK cũ + Gateway mới có thấy cuộc gọi đến; APK mới có nút Nhận/Từ chối; người gọi dập máy thì APK mới thu thông báo.
 - [ ] Hạn chế đã biết, chấp nhận: thông báo của APK cũ không tự thu khi người gọi dập máy. `appBuild` không phân biệt APK cũ/mới (vẫn 1.0.0) nên mới cần cờ rõ ràng.
@@ -43,13 +43,16 @@ Kế hoạch: `docs/superpowers/plans/2026-12-04-gateway-azure.md`. Runbook: `de
 
 Còn lại:
 - [ ] **Task 1 chưa làm: cho Neon ngủ được.** Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
+- [ ] **Sửa trước khi gộp (rà ngày 12/12):** lệnh `sudo sed` trong `deploy/azure` đưa khóa vừa sinh vào đối số dòng lệnh, có thể lọt vào log sudo. Ghi khóa qua stdin hoặc qua tệp tạm có quyền `600`.
+- [ ] **Sửa trước khi gộp (rà ngày 12/12):** tài khoản dịch vụ `becutit` có quyền ghi thư mục chứa `update.sh`, trong khi quy trình chạy script đó bằng sudo. Để thư mục thuộc `root` và bỏ quyền ghi của `becutit` ở đó.
+- [ ] Cả hai bản sửa cần thử trên máy ảo Azure thật trước khi gộp #119, nên để làm vào đợt cuối.
 - [ ] Rà `kien-truc` (bảo mật máy chủ) và `kiem-truoc-khi-gop` trước khi gộp.
 - [ ] Chưa kiểm: `bootstrap.sh` + service trên Ubuntu 24.04 thật; workflow trên GitHub.
 - [ ] **[Người dùng] bước tài khoản:** máy ảo Azure for Students, tên miền, Cloudflare Tunnel, Neon (nhánh `thu-ha-tang`). Chi tiết từng bước trong `deploy/azure/README.md`. Claude không đăng nhập hộ.
 - [ ] Triển khai thật **một lần**, sau khi Dự án 4 Task 15–19 đã gộp. Trước đó chỉ chạy bản thử với `api-thu.<tên miền>` trên nhánh Neon `thu-ha-tang`.
 - [ ] Khi triển khai thử: `HOST=127.0.0.1` + tường lửa chỉ mở 22 (trustProxy), `req.ip` sau tunnel, cổng 465 Gmail bị Azure chặn, Neon thật sự ngủ sau 48 giờ (Review Focus trong kế hoạch).
 - [ ] Thêm `capacitor://localhost` vào `CORS_ORIGIN` nếu thử iOS.
-- [ ] Gateway phải lên **trước** APK có #132 (xem mục 2). Migration #132 và #134 chạy lúc Gateway khởi động/triển khai.
+- [ ] Triển khai Gateway và phát APK theo thứ tự ở mục 5.
 
 ## 4. Quản trị soạn bài: kế hoạch hoàn thành Task 5–16 (PR #134)
 
@@ -58,7 +61,7 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 ### Rào cản phải biết trước khi làm
 1. **Ngân sách gói đầu host-shell còn ~80 B** (67.42/67.5 kB). Mọi mã Task 6 phải nằm trong chunk lười; `main.tsx` chỉ được thêm vài dòng (`setRuntimeAppBuild`, một `import()` động). Nếu vượt thì phải xin chủ dự án nới ngưỡng, không tự nới.
 2. **Xung đột với restyle Quản trị (#121, nằm trên #116, không nằm trên #115).** Task 8–9 sửa `apps/admin`. Đừng làm Task 8–9 trước khi #121 vào cùng dòng nhánh với #134; nếu làm trước sẽ xung đột và phải viết lại giao diện. Task 5–7 không đụng `apps/admin` nên làm trước được.
-3. **Số migration:** #134 dùng `0013_content_authoring` (idx 13), #132 dùng `0014_push_call_actions` (idx 14). Tên không trùng nhưng `_journal.json` của hai nhánh sửa cùng chỗ nên sẽ xung đột khi gộp cái thứ hai. Cách xử lý: gộp #134 trước #132 (hoặc ngược lại) rồi rebase cái còn lại, giữ **cả hai** mục journal theo thứ tự idx 13, 14. Không đổi tên migration đã phát hành. Task 7+ cần migration mới thì dùng `0015` trở đi, kiểm lại journal lúc đó.
+3. Migration `0013_content_authoring` và `0014_push_call_actions` đã vào `main` theo thứ tự 0013, 0014. Task 7+ cần migration mới thì dùng `0015` trở đi, kiểm lại journal lúc đó.
 4. Bảng mới có FK tới `users` phải thêm vào `USER_TABLE_RULES` ở `apps/gateway/src/services/auth/merge.ts`.
 5. Unit `u0a` (Nhập môn) và chữ/vần/âm tiết/tranh/hội thoại của nó đang `reviewed:false` nên không vào bản phát hành 1. Duyệt (Task 7–8) rồi phát hành lại.
 6. Khi Task 7 sửa `requireAdmin` (nhận mảng vai trò) cần `kien-truc` rà quyền.
@@ -83,8 +86,8 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 
 ## 5. Thứ tự gộp và triển khai thật (khi tới cuối)
 
-1. Gộp #115 vào `main` (kéo theo #124, #125, #132, #134, … nếu chúng vẫn nằm trên #115, đổi đáy về `main`).
-2. Giải xung đột `_journal.json` giữa #132 và #134 (mục 4.3).
-3. Triển khai Gateway (#119 + migration 0013, 0014), kiểm `/healthz`.
-4. Phát APK có #132 sau khi Gateway đã lên.
+1. Nếu còn PR chồng lên #115, kiểm tra đáy nhánh trước khi gộp vào `main`.
+2. Sửa và thử hai việc ở mục 3 trên máy ảo Azure thật, rồi mới gộp #119.
+3. **Triển khai Gateway kèm migration `0013_content_authoring` và `0014_push_call_actions` trước khi phát APK có #151.** Kiểm `/healthz` sau khi Gateway lên.
+4. Phát APK có #151 sau khi Gateway đã lên và chạy xong cả hai migration.
 5. iOS/TestFlight sau cùng, chỉ khi có Mac và tài khoản Apple.
