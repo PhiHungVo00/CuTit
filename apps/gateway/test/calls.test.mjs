@@ -16,7 +16,7 @@ test('Mời 1-1: trả join mesh hợp lệ; người đang nối nhận call.in
   const b = await person(t, 'b1');
   const cid = await dm(t, a, b);
   const db = await t.dbp.get();
-  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
   const r = await startCall(t, a, cid, 'video');
   assert.equal(r.statusCode, 200, r.body);
   const body = CallStartResponseSchema.parse(r.json());
@@ -342,7 +342,7 @@ const cancelsFor = (token, callId) => t.pushed.filter((x) => x.tokens.includes(t
 const ringer = async (name) => {
   const p = await person(t, name);
   const db = await t.dbp.get();
-  await db.insert(schema.pushTokens).values({ userId: p.userId, token: `tok-${p.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  await db.insert(schema.pushTokens).values({ userId: p.userId, token: `tok-${p.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
   return p;
 };
 
@@ -381,4 +381,41 @@ test('Hết 45 giây không ai nhấc cũng gửi tin hủy; người không đ�
   await t.app.push.flush();
   assert.equal(cancelsFor(`tok-${c.userId}`, second).length, 0);
   t.bus.setOnline(c.userId, false);
+});
+
+test('APK cũ (token chưa báo callActions): nhận tin có khối notification để hệ thống tự vẽ; không nhận tin hủy', async () => {
+  const a = await person(t, 'la1');
+  const b = await person(t, 'lb1');
+  const cid = await dm(t, a, b);
+  const db = await t.dbp.get();
+  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `old-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  const { callId } = (await startCall(t, a, cid, 'voice')).json();
+  await t.app.push.flush();
+  const ring = t.pushed.find((x) => x.tokens.includes(`old-${b.userId}`) && x.msg.data.type === 'call');
+  assert.ok(ring, 'APK cũ vẫn được đẩy chuông');
+  assert.equal(ring.msg.displayed, true, 'kèm khối notification');
+  assert.equal(ring.msg.data.callId, callId);
+  await act(t, a, callId, 'leave');
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`old-${b.userId}`, callId).length, 0, 'APK cũ không hiểu call_end');
+});
+
+test('Máy mới (callActions) vẫn nhận tin chỉ-dữ-liệu, máy cũ và mới của cùng một người nhận đúng loại tin', async () => {
+  const a = await person(t, 'la2');
+  const b = await ringer('lb2');
+  const cid = await dm(t, a, b);
+  const db = await t.dbp.get();
+  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `old-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  const { callId } = (await startCall(t, a, cid)).json();
+  await t.app.push.flush();
+  const rings = t.pushed.filter((x) => x.msg.data.type === 'call' && x.msg.data.callId === callId);
+  const newer = rings.find((x) => x.tokens.includes(`tok-${b.userId}`));
+  const older = rings.find((x) => x.tokens.includes(`old-${b.userId}`));
+  assert.ok(newer && older);
+  assert.ok(!newer.msg.displayed, 'máy mới tự vẽ nút Trả lời/Từ chối');
+  assert.ok(!newer.tokens.includes(`old-${b.userId}`), 'không trộn hai loại trong một mẻ');
+  await act(t, a, callId, 'leave');
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
+  assert.equal(cancelsFor(`old-${b.userId}`, callId).length, 0);
 });

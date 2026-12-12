@@ -14,6 +14,8 @@ export interface PushMessage {
   ttlSec: number;
   /** nhiều tin cùng cuộc trò chuyện gộp thành một thông báo */
   collapseKey?: string;
+  /** chỉ cuộc gọi: gửi kèm khối `notification` để hệ thống tự vẽ (APK cũ chưa biết tự vẽ từ tin chỉ-dữ-liệu) */
+  displayed?: boolean;
 }
 
 /** callEnd = thời gian đổ chuông tối đa: sau đó thông báo đã tự hết */
@@ -74,13 +76,16 @@ export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; loca
   return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'normal', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
 }
 
-/** Cuộc gọi đến (Task 13 dùng): ưu tiên cao, sống 30 giây (spec 8.3). */
-export function buildCallPayload(call: { callId: string; cid?: string; kind: 'voice' | 'video'; fromName: string }, opts: { locale: PushLocale }): PushMessage {
+/**
+ * Cuộc gọi đến (Task 13 dùng): ưu tiên cao, sống 30 giây (spec 8.3). `legacy` = máy chạy APK cũ: thêm khối notification để hệ
+ * thống tự vẽ thông báo (không nút; chạm mở app). Máy mới nhận tin chỉ-dữ-liệu và tự vẽ thông báo có nút.
+ */
+export function buildCallPayload(call: { callId: string; cid?: string; kind: 'voice' | 'video'; fromName: string }, opts: { locale: PushLocale; legacy?: boolean }): PushMessage {
   const from = clean(call.fromName, NAME_MAX) || '?';
   const t = T[opts.locale];
   const body = t.calling(from);
   const data = PushPayloadSchema.parse({ type: 'call', callId: call.callId, ...(call.cid ? { cid: call.cid } : {}), callKind: call.kind, fromName: from, body, answerLabel: t.answer, declineLabel: t.decline });
-  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}` };
+  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'calls', priority: 'high', ttlSec: PUSH_TTL.call, collapseKey: `call:${call.callId}`, ...(opts.legacy ? { displayed: true } : {}) };
 }
 
 /**

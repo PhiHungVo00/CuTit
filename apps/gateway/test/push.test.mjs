@@ -155,6 +155,8 @@ test('gửi: bật show_push_preview ⇒ có chữ; ảnh/giọng nói luôn ch�
   const long = buildPayload({ ...base, kind: 'text', body: `x\u0000‮${'y'.repeat(500)}` }, { showPreview: true, locale: 'vi' });
   assert.ok(long.body.length < 130 && !/[\u0000‮]/.test(long.body));
   const c = buildCallPayload({ callId: randomUUID(), kind: 'voice', fromName: 'An' }, { locale: 'vi' });
+  assert.ok(!c.displayed, 'máy mới: tin chỉ-dữ-liệu');
+  assert.equal(buildCallPayload({ callId: randomUUID(), kind: 'voice', fromName: 'An' }, { locale: 'vi', legacy: true }).displayed, true);
   assert.equal(c.priority, 'high');
   assert.equal(c.ttlSec, 30);
   assert.equal(c.channel, 'calls');
@@ -393,6 +395,18 @@ test('FCM: ký JWT, gọi HTTP v1, phân loại lỗi (UNREGISTERED/INVALID_ARGU
   assert.equal(send.init.headers.authorization, 'Bearer AT-1');
   const sent = JSON.parse(send.init.body).message;
   assert.equal(sent.android.priority, 'HIGH');
+  // cuộc gọi: chỉ-dữ-liệu cho máy mới; APK cũ (displayed) cần khối notification để hệ thống tự vẽ
+  const callBody = async (displayed) => {
+    const from = calls.length;
+    await p.send(['ok'], { ...buildCallPayload({ callId: randomUUID(), kind: 'voice', fromName: 'An' }, { locale: 'vi', legacy: displayed }) });
+    return JSON.parse(calls.slice(from).find((c) => c.url.includes('messages:send')).init.body).message;
+  };
+  const modern = await callBody(false);
+  assert.equal(modern.notification, undefined);
+  assert.equal(modern.android.notification, undefined);
+  const legacy = await callBody(true);
+  assert.equal(legacy.notification.body, 'An đang gọi');
+  assert.equal(legacy.android.notification.channel_id, 'calls');
   assert.equal(sent.android.ttl, '30s');
   // token truy cập được dùng lại (một lần xin)
   await p.send(['ok'], msgOf());

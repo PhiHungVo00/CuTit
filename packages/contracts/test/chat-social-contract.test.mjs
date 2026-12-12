@@ -206,6 +206,8 @@ test('Báo cáo, nhóm, push token, cài đặt', () => {
   // báo hiệu tính theo BYTE (ký tự nhiều byte)
   bad(WsClientFrameSchema, { t: 'call.signal', callId: U, to: U2, data: { s: 'é'.repeat(5000) } });
   ok(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi' });
+  ok(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: true });
+  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: 'yes' });
   bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'ios', appBuild: 12, locale: 'vi' });
   bad(PushTokenSchema, { token: 'ngắn', platform: 'android', appBuild: 12, locale: 'vi' });
   bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'fr' });
