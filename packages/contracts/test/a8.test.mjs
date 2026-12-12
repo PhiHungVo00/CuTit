@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkSentenceOrder } from '../dist/a8/sentenceOrder.js';
-import { SENTENCE_ITEMS } from '../../content/dist/index.js';
+import { getSentenceItems } from '../../content/dist/index.js';
 
-const item = (id) => SENTENCE_ITEMS.find((s) => s.id === id);
+const item = (id) => getSentenceItems().find((s) => s.id === id);
 const texts = (it, order) => order.map((i) => it.tokens[i].text);
 
 test('Dữ liệu 60 câu: đủ 60, mọi thứ tự chấp nhận là hoán vị hợp lệ, không trùng chữ trong một câu', () => {
-  assert.equal(SENTENCE_ITEMS.length, 60);
-  for (const it of SENTENCE_ITEMS) {
+  assert.equal(getSentenceItems().length, 60);
+  for (const it of getSentenceItems()) {
     const n = it.tokens.length;
     for (const acc of it.accepted) assert.deepEqual([...acc].sort((a, b) => a - b), [...Array(n).keys()], it.id);
     const lower = it.tokens.map((t) => t.text.toLowerCase());
@@ -18,7 +18,7 @@ test('Dữ liệu 60 câu: đủ 60, mọi thứ tự chấp nhận là hoán v�
 });
 
 test('A8: mọi thứ tự chấp nhận của cả 60 câu đều được chấm đúng', () => {
-  for (const it of SENTENCE_ITEMS) for (const acc of it.accepted) assert.equal(checkSentenceOrder(it, texts(it, acc)).valid, true, it.id);
+  for (const it of getSentenceItems()) for (const acc of it.accepted) assert.equal(checkSentenceOrder(it, texts(it, acc)).valid, true, it.id);
 });
 
 test('A8: trạng ngữ thời gian di chuyển được ("Trời hôm nay rất đẹp" cũng đúng)', () => {

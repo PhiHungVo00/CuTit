@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { SENTENCE_ITEMS, type SentenceBank } from '@vietlearning/content';
+import { getSentenceItems, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, useSentenceBuilder } from '@vietlearning/exercises';
@@ -29,9 +29,9 @@ const TOPIC_EN: Record<string, string> = {
 function buildQueue(level: number): SentenceBank[] {
   const due = dueCards(learnerStore.getState().srs)
     .filter((c) => c.itemRef.startsWith('sentence:'))
-    .map((c) => SENTENCE_ITEMS.find((s) => `sentence:${s.id}` === c.itemRef))
+    .map((c) => getSentenceItems().find((s) => `sentence:${s.id}` === c.itemRef))
     .filter((s): s is SentenceBank => Boolean(s));
-  const fresh = SENTENCE_ITEMS.filter((s) => s.level <= Math.max(1, level + 1) && !due.includes(s));
+  const fresh = getSentenceItems().filter((s) => s.level <= Math.max(1, level + 1) && !due.includes(s));
   return [...due, ...fresh];
 }
 

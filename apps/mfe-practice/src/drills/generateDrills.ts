@@ -4,7 +4,7 @@
  * "Thích ứng": thẻ đến hạn ôn (SM-2) lên trước; số lựa chọn và cấp câu theo trình độ người học.
  * GoF Factory Method: mỗi dạng bài có một hàm dựng riêng (make*).
  */
-import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, SENTENCE_ITEMS, type Dialect } from '@vietlearning/content';
+import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, getSentenceItems, type Dialect } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { meaningFor, t as tr } from '../i18n';
 
@@ -89,13 +89,13 @@ function makeHonorificQuiz(r: () => number, n: number): ChoiceDrill {
 }
 
 function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
-  const items = SENTENCE_ITEMS.filter((s) => s.level <= maxLevel && s.tokens.length >= 3);
+  const items = getSentenceItems().filter((s) => s.level <= maxLevel && s.tokens.length >= 3);
   const s = pick(items, r);
   const candidates = s.tokens.map((t, i) => ({ t, i })).filter(({ t }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(t.tag));
   const { t, i } = pick(candidates.length ? candidates : s.tokens.map((t, i) => ({ t, i })), r);
   const order = s.accepted[0];
   const shown = order.map((idx) => (idx === i ? '____' : s.tokens[idx].text)).join(' ');
-  const sameTag = SENTENCE_ITEMS.flatMap((x) => x.tokens.filter((k) => k.tag === t.tag).map((k) => k.text));
+  const sameTag = getSentenceItems().flatMap((x) => x.tokens.filter((k) => k.tag === t.tag).map((k) => k.text));
   return {
     key: `fill:${s.id}:${i}`,
     type: 'fill',
@@ -147,7 +147,7 @@ function makeMatch(r: () => number): MatchDrill {
 
 function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
   const s = pick(
-    SENTENCE_ITEMS.filter((x) => x.level <= maxLevel),
+    getSentenceItems().filter((x) => x.level <= maxLevel),
     r
   );
   return {

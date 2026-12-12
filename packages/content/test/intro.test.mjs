@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURSE, LETTERS, introChoicePools, findMedia, findSyllable, rimeText } from '../dist/index.js';
+import { getCourse, getLetters, introChoicePools, findMedia, findSyllable, rimeText } from '../dist/index.js';
 
 test('tra tiếng và vần một nguyên âm trong kho Nhập môn', () => {
   assert.equal(findSyllable('y1')?.text, 'bò');
@@ -8,7 +8,7 @@ test('tra tiếng và vần một nguyên âm trong kho Nhập môn', () => {
 });
 
 test('u0a đứng đầu khi bật học liệu nháp và có bài mẫu nguyên âm với tranh', () => {
-  const unit = COURSE.units[0];
+  const unit = getCourse().units[0];
   assert.equal(unit.id, 'u0a');
   assert.equal(unit.group, 'intro');
   assert.equal(unit.reviewed, false);
@@ -16,7 +16,7 @@ test('u0a đứng đầu khi bật học liệu nháp và có bài mẫu nguyên
   const usedVowels = new Set(unit.lessons.flatMap(({ exercises }) =>
     exercises.filter(({ type, target }) => type === 'listenPick' && target.kind === 'letter').map(({ target }) => target.id)
   ));
-  assert.deepEqual(usedVowels, new Set(LETTERS.filter(({ kind }) => kind === 'vowel').map(({ id }) => id)));
+  assert.deepEqual(usedVowels, new Set(getLetters().filter(({ kind }) => kind === 'vowel').map(({ id }) => id)));
   const practice = unit.lessons[0].exercises;
   assert.equal(practice[0].type, 'teach');
   const images = practice.filter(({ type }) => type === 'pickImage').map(({ target }) => findMedia(findSyllable(target.id).image));

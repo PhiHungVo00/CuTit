@@ -5,7 +5,6 @@
  * test `situations-stories.test.mjs` ép bản chụp luôn bằng `resolveSituation` (situationsA6.ts, gọi luật thật): đổi luật A6 mà
  * quên chụp lại thì test đỏ. Cờ reviewed (D8): đã duyệt ở đợt DUYET-NOI-DUNG (docs/nhat-ky/DUYET-NOI-DUNG.md).
  */
-import situationData from '../data/course/situations.json' with { type: 'json' };
 import type { ContextExpression } from '../honorifics/HonorificInterpreter.js';
 
 /** Bản chụp kết quả luật A6 cho ngữ cảnh của tình huống */
@@ -33,12 +32,7 @@ export interface Situation {
 /** Đáp án của tình huống (cùng hình dạng bản chụp) */
 export type SituationAnswer = SituationA6;
 
-export const SITUATIONS: readonly Situation[] = situationData as Situation[];
-
-export function findSituation(id: string): Situation | undefined {
-  // không dựng Map ở cấp module: giữ module không có tác dụng phụ để Rollup tree-shake khỏi các màn không dùng
-  return SITUATIONS.find((s) => s.id === id);
-}
+export { getSituations, findSituation } from '../source.js';
 
 /**
  * Đáp án dùng lúc chạy (bản chụp A6). KHÔNG import gì từ honorifics/ ở đây: module này nằm trong chunk dữ liệu
