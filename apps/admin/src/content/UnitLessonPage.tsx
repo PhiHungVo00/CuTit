@@ -13,9 +13,9 @@ import { useContentRequest } from './useContentRequest';
 
 const LessonPreview = lazy(() => import('./LessonPreview').then((module) => ({ default: module.LessonPreview })));
 
-export function UnitLessonPage({ api, roles }: { api: ContentApi; roles: readonly StaffRoleValue[] }) {
+export function UnitLessonPage({ api, roles, initialUnitId }: { api: ContentApi; roles: readonly StaffRoleValue[]; initialUnitId?: string }) {
   const { t } = useI18n();
-  const [unitId, setUnitId] = useState<string>();
+  const [unitId, setUnitId] = useState(initialUnitId);
   const course = useContentRequest(async () => {
     const detail = await api.detail('vi-a1');
     CourseOrderSchema.parse(detail.current.doc);

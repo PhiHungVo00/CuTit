@@ -13,7 +13,7 @@ import { useContentRequest } from './useContentRequest';
 
 const PAGE_SIZE = 20;
 
-export function ContentListPage({ api, roles }: { api: ContentApi; roles: readonly StaffRoleValue[] }) {
+export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi; roles: readonly StaffRoleValue[]; initialItemId?: string }) {
   const { t } = useI18n();
   const [kind, setKind] = useState<ContentKind | ''>('');
   const [status, setStatus] = useState<ContentEntry['status'] | ''>('');
@@ -21,7 +21,9 @@ export function ContentListPage({ api, roles }: { api: ContentApi; roles: readon
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
-  const [selection, setSelection] = useState<{ id: string } | { newKind: ContentKind }>();
+  const [selection, setSelection] = useState<{ id: string } | { newKind: ContentKind } | undefined>(
+    initialItemId ? { id: initialItemId } : undefined,
+  );
   const id = selection && 'id' in selection ? selection.id : undefined;
   const list = useContentRequest(
     () => api.list({ kind: kind || undefined, status: status || undefined, origin: origin || undefined, q: query.trim(), offset, limit: PAGE_SIZE }),

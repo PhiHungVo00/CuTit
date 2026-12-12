@@ -286,7 +286,9 @@ export const AUDIT_ACTIONS = [
   'content.submit',
   'content.approve',
   'content.reject',
-  'content.deprecate'
+  'content.deprecate',
+  'content.publish',
+  'content.rollback'
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
