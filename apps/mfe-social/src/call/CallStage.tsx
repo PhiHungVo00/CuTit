@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { CU_CAST } from '@vietlearning/ui/cu-icon';
 import { Avatar } from '../avatar';
 import '@vietlearning/ui/cu-call.css';
 
@@ -21,8 +20,8 @@ export function Ico({ n, hang }: { n: keyof typeof PATHS; hang?: boolean }) {
   );
 }
 
-/** Cu Tít của prototype (bộ cast trong @vietlearning/ui): chào / nghĩ / vui */
-export const CU_POSE = { chao: CU_CAST.wave, nghi: CU_CAST.think, vui: CU_CAST.happy } as const;
+/** Cu Tít mới (cắt từ bộ ảnh của chủ dự án, nằm ở public/img; thay tệp là đổi hình, không cần sửa mã) */
+export const CU_POSE = { chao: '/img/cu-tit-moi-chao.webp', nghi: '/img/cu-tit-moi-nghi.webp', vui: '/img/cu-tit-moi-vui.webp' } as const;
 
 /**
  * Khung cuộc gọi toàn màn hình theo mẫu thiết kế: nền kem, nút quay lại tròn ở góc trên trái, tên lớn + chip/trạng thái,

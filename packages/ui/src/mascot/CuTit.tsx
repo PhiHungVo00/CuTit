@@ -15,28 +15,19 @@ export interface CuTitProps {
   preload?: readonly CuTitMood[];
 }
 
-// Bộ Cu Tít mới của prototype (QUY-TAC-CHU-DU-AN mục 1): chỉ 4 tư thế wave/think/coach/happy
-// (assets/cast/, trích nguyên từ CuTit-Sang-Toi-Dong-Bo.html). Mood là trạng thái ngữ nghĩa của
-// màn hình, ánh xạ sang tư thế prototype gần nhất. Mỗi ảnh là asset riêng (Vite tách tệp,
-// tải khi ảnh được vẽ) => không vào gói đầu.
-const POSE = {
-  wave: new URL('../../assets/cast/cutit-wave.webp', import.meta.url).href,
-  think: new URL('../../assets/cast/cutit-think.webp', import.meta.url).href,
-  coach: new URL('../../assets/cast/cutit-coach.webp', import.meta.url).href,
-  happy: new URL('../../assets/cast/cutit-happy.webp', import.meta.url).href
-} as const;
+// Mỗi ảnh là một asset riêng (Vite tách tệp, tải khi ảnh được vẽ) => không vào gói đầu
 const SRC: Record<CuTitMood, string> = {
-  chao: POSE.wave,
-  khen: POSE.coach,
-  'an-mung': POSE.happy,
-  'dong-vien': POSE.coach,
-  'suy-nghi': POSE.think,
-  nghe: POSE.think,
-  noi: POSE.wave,
-  'nhac-hoc': POSE.wave,
-  buon: POSE.think,
-  ngu: POSE.think,
-  'chan-dung': POSE.wave
+  chao: new URL('../../assets/cutit/cutit-chao.webp', import.meta.url).href,
+  khen: new URL('../../assets/cutit/cutit-khen.webp', import.meta.url).href,
+  'an-mung': new URL('../../assets/cutit/cutit-an-mung.webp', import.meta.url).href,
+  'dong-vien': new URL('../../assets/cutit/cutit-dong-vien.webp', import.meta.url).href,
+  'suy-nghi': new URL('../../assets/cutit/cutit-suy-nghi.webp', import.meta.url).href,
+  nghe: new URL('../../assets/cutit/cutit-nghe.webp', import.meta.url).href,
+  noi: new URL('../../assets/cutit/cutit-noi.webp', import.meta.url).href,
+  'nhac-hoc': new URL('../../assets/cutit/cutit-nhac-hoc.webp', import.meta.url).href,
+  buon: new URL('../../assets/cutit/cutit-buon.webp', import.meta.url).href,
+  ngu: new URL('../../assets/cutit/cutit-ngu.webp', import.meta.url).href,
+  'chan-dung': new URL('../../assets/cutit/cutit-chan-dung.webp', import.meta.url).href
 };
 
 /** Trạng thái có chuyển động → tên lớp (khai trong cutit.css) */
