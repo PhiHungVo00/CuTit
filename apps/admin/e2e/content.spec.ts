@@ -9,7 +9,8 @@ const at = '2026-12-12T00:00:00.000Z';
 function entry(id: string, kind: ContentEntry['kind'], label: string, doc: object, status: ContentEntry['status'] = 'draft') {
   return {
     id, kind, label, rev: 2, status, doc: { id, ...doc }, editedAt: at,
-    origin: 'manual', editedByShort: 'editor01', reviewedAt: null, reviewedByShort: null,
+    origin: 'manual', editedByShort: 'editor01', reviewedAt: status === 'approved' ? at : null,
+    reviewedByShort: status === 'approved' ? 'editor01' : null,
     rejectReason: null, deprecated: false, hasApproved: status === 'approved',
   };
 }
@@ -50,9 +51,12 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: [releases ? 'owner' : 'editor'] });
     if (url.pathname.endsWith('/queue')) return send({ items: [], nextCursor: null, pendingCount: 0 });
     if (url.pathname.includes('/media/fluent/')) {
+      const name = decodeURIComponent(url.pathname.split('/').at(-1)!).replace(/\.svg$/, '');
+      const images: Record<string, string> = { Cow: 'cow', Cat: 'cat', Dog: 'dog', Carrot: 'carrot' };
+      if (!Object.prototype.hasOwnProperty.call(images, name)) return send({ error: 'not_found' }, 404);
       return route.fulfill({
         status: 200, headers: { ...headers, 'content-type': 'image/svg+xml' },
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="28" fill="#f2a10a"/></svg>',
+        path: resolve('../gateway/data/fluent', name, 'Flat', `${images[name]}_flat.svg`),
       });
     }
     if (url.pathname.endsWith('/content/fluent')) {
@@ -62,13 +66,14 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     }
     if (url.pathname.endsWith('/content/media/fluent') || url.pathname.endsWith('/content/media/upload')) {
       const isUpload = url.pathname.endsWith('/upload');
-      const created = entry(isUpload ? 'm903' : 'm902', 'media', 'Con bò', {
-        kind: 'image', source: isUpload ? 'other' : 'fluent', license: isUpload ? 'CC0' : 'MIT',
-        credit: isUpload ? 'Ảnh chụp thử' : 'Microsoft Fluent Emoji', altVi: 'Con bò', altEn: 'A cow',
-        file: `${'a'.repeat(64)}.${isUpload ? 'webp' : 'svg'}`, reviewed: false,
-      });
+      const altVi = isUpload ? 'Cu Tít chào' : 'Con bò';
+      const created = entry(isUpload ? 'm903' : 'm902', 'media', altVi, {
+        kind: 'image', ...(isUpload ? {} : { source: 'fluent', license: 'MIT', credit: 'Microsoft Fluent Emoji' }),
+        altVi, altEn: isUpload ? 'Cu Tít saying hello' : 'A cow',
+        file: `${'a'.repeat(64)}.${isUpload ? 'webp' : 'svg'}`, reviewed: true,
+      }, 'approved');
       data.push(created);
-      return send({ current: created, approved: null, revisions: [created] });
+      return send({ current: created, approved: created, revisions: [created] });
     }
     if (releases && url.pathname.endsWith('/content/release/preview')) return send(releases.preview);
     if (releases && url.pathname.endsWith('/content/releases')) return send({ items: releases.history });
@@ -163,7 +168,7 @@ test('thêm tranh: chọn từ thư viện Fluent và tải ảnh lên', async (
   const screenshot = async (name: string) => {
     if (shots) await page.screenshot({ path: resolve(shots, name), animations: 'disabled', scale: 'css' });
   };
-  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.setViewportSize({ width: 1120, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
   await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
@@ -174,26 +179,34 @@ test('thêm tranh: chọn từ thư viện Fluent và tải ảnh lên', async (
   await expect(page.getByText('Đã chọn: Cow')).toBeVisible();
   await page.getByLabel('Mô tả ảnh tiếng Việt').fill('Con bò');
   await page.getByLabel('Mô tả ảnh tiếng Anh').fill('A cow');
+  await expect(page.getByLabel(/Giấy phép|Nguồn hoặc tác giả/)).toHaveCount(0);
+  await expect.poll(() => page.getByRole('button', { name: 'Cow', exact: true }).locator('img').evaluate(
+    (img: HTMLImageElement) => img.naturalWidth,
+  )).toBeGreaterThan(0);
   await screenshot('01-thu-vien-fluent.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
+  await page.getByRole('button', { name: 'Lưu tranh' }).click();
   await expect(page.getByLabel('Mô tả ảnh tiếng Việt')).toHaveValue('Con bò');
+  const editor = page.locator('.content-editor');
+  await expect(editor.getByText('Đã duyệt', { exact: true })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Gửi duyệt' })).toHaveCount(0);
+  await expect(editor.getByLabel(/Nguồn tranh|Giấy phép|Ghi công/)).toHaveCount(0);
 
   await page.getByLabel('Soạn mục mới').selectOption('media');
   await page.getByRole('button', { name: 'Tải lên' }).click();
-  await page.getByLabel('Mô tả ảnh tiếng Việt').fill('Con bò');
-  await page.getByLabel('Mô tả ảnh tiếng Anh').fill('A cow');
-  await page.getByLabel('Giấy phép').fill('CC0');
-  await page.getByLabel('Nguồn hoặc tác giả').fill('Ảnh chụp thử');
-  await page.getByLabel('Tệp ảnh').setInputFiles({
-    name: 'cow.png', mimeType: 'image/png',
-    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=', 'base64'),
-  });
-  await expect(page.getByRole('img', { name: 'Xem trước ảnh đã chọn' })).toBeVisible();
+  await page.getByLabel('Mô tả ảnh tiếng Việt').fill('Cu Tít chào');
+  await page.getByLabel('Mô tả ảnh tiếng Anh').fill('Cu Tít saying hello');
+  await expect(page.getByLabel(/Giấy phép|Nguồn hoặc tác giả/)).toHaveCount(0);
+  await page.getByLabel('Tệp ảnh').setInputFiles(resolve('../../packages/ui/assets/cutit/cutit-chao.webp'));
+  await expect.poll(() => page.getByRole('img', { name: 'Xem trước ảnh đã chọn' }).evaluate(
+    (img: HTMLImageElement) => img.naturalWidth,
+  )).toBeGreaterThan(0);
   await screenshot('02-tai-anh-len.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
-  await expect(page.getByLabel('Mô tả ảnh tiếng Việt')).toHaveValue('Con bò');
+  await page.getByRole('button', { name: 'Lưu tranh' }).click();
+  await expect(page.getByLabel('Mô tả ảnh tiếng Việt')).toHaveValue('Cu Tít chào');
+  await expect(editor.getByText('Đã duyệt', { exact: true })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Gửi duyệt' })).toHaveCount(0);
 });
 
 test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi', async ({ page }) => {

@@ -58,8 +58,6 @@ const templates = {
     { name: 'en', label: 'fieldEn', optional: true }, image,
   ],
   media: [
-    { name: 'source', label: 'fieldImageSource', options: [['fluent'], ['ai'], ['other', 'fieldOther']] },
-    { name: 'license', label: 'fieldLicense' }, { name: 'credit', label: 'fieldCredit' },
     { name: 'altVi', label: 'fieldAltVi' }, { name: 'altEn', label: 'fieldAltEn' },
     { name: 'fluentName', label: 'fieldFluentName', optional: true },
   ],

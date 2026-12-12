@@ -137,10 +137,7 @@ const MediaAltSchema = z.object({
   altEn: z.string().trim().min(1).max(250),
 });
 export const FluentMediaRequestSchema = MediaAltSchema.extend({ fluentName: FluentNameSchema }).strict();
-export const UploadMediaFieldsSchema = MediaAltSchema.extend({
-  license: z.string().trim().min(1).max(250),
-  credit: z.string().trim().min(1).max(250),
-}).strict();
+export const UploadMediaFieldsSchema = MediaAltSchema.strict();
 export type FluentMediaRequest = z.infer<typeof FluentMediaRequestSchema>;
 export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
 

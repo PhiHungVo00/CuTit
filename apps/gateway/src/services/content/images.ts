@@ -30,6 +30,12 @@ export async function readFluent(fluentName: string) {
   return readFile(new URL(`fluent/${path}`, dataDir));
 }
 
+export async function fluentImage(fluentName: string, alt: Pick<MediaAsset, 'altVi' | 'altEn'>) {
+  const bytes = await readFluent(fluentName);
+  const doc: ImageDraft = { ...alt, fluentName, kind: 'image', source: 'fluent', license: 'MIT', credit: 'Microsoft Fluent Emoji' };
+  return { bytes, doc };
+}
+
 export async function normalizeImage(bytes: Buffer) {
   if (bytes.length > CONTENT_LIMITS.imageBytes) throw new WorkflowError(413, 'image_too_large');
   if (sniffMedia(bytes)?.media !== 'image') throw new WorkflowError(415, 'unsupported_image');

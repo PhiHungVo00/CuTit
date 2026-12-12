@@ -104,9 +104,9 @@ Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn 
 
 ### Task 11 — tranh Fluent và tải ảnh lên
 
-Đã kiểm ngày 12/12/2026 trên worktree `codex-t11` bằng PGlite + kho tệp tạm và e2e admin (Gateway giả lập bằng `page.route`): tìm Fluent, tải PNG 2000×1000 → WebP 256 px, duyệt, phát hành sinh gói tranh theo unit; ảnh tại `docs/anh-soan-bai/t11/`. **Dừng ở bước kiểm dung lượng:** mở Tin nhắn lần đầu đo **57,84 kB gzip** với trần **57,8 kB**, vượt **39 B**. Giữ nguyên trần; chủ dự án quyết nâng trần (như Task 9) hoặc giao cắt dung lượng. Thử `sideEffects: false` cho `@vietlearning/contracts` làm nhóm Tin nhắn xuống 54,25 kB nhưng nhóm phiên chat lên 12,02/12 kB (+19 B) nên đã hoàn lại.
+PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Việt và tiếng Anh. Gateway tự đặt trạng thái **Đã duyệt**, ghi nhật ký và đưa tranh vào quy trình phát hành gói theo unit. Thông tin nguồn và giấy phép cũ vẫn đọc được. Ảnh giao diện tại `docs/anh-soan-bai/t11/`. Kiểm size-limit đạt **57,83 kB gzip** khi mở Tin nhắn lần đầu, dưới trần **58 kB**.
 
-- [ ] Sau khi qua size-limit, kiểm trên Gateway triển khai với dữ liệu mẫu và kho R2 thật: chọn tranh Fluent, tải ảnh JPG/PNG/WebP thật từ máy, duyệt, phát hành; xác nhận `/media/fluent/<tên>`, `/media/<sha>.webp` và `/media/packs/<unit>.json` trên môi trường triển khai, và gói đóng gói triển khai có gồm `apps/gateway/data/fluent-index.json` cùng thư mục `apps/gateway/data/fluent/` (mã đọc theo đường tương đối từ `dist/`).
+- [ ] Sau khi qua size-limit, kiểm trên Gateway triển khai với dữ liệu mẫu và kho R2 thật: chọn tranh Fluent, tải ảnh JPG/PNG/WebP thật từ máy, kiểm trạng thái đã duyệt và nhật ký ngay sau khi lưu, rồi phát hành. Xác nhận `/media/fluent/<tên>`, `/media/<sha>.webp` và `/media/packs/<unit>.json` trên môi trường triển khai, và gói triển khai có `apps/gateway/data/fluent-index.json` cùng thư mục `apps/gateway/data/fluent/` (mã đọc theo đường tương đối từ `dist/`).
 - [ ] Kiểm tải ảnh lên bằng tệp thật có EXIF xoay chiều, ảnh trong suốt, ảnh quá 5 MB và tệp SVG đổi đuôi; xác nhận thông báo tiếng Việt dễ hiểu trên trang quản trị.
 - [ ] Trên thiết bị thật, mở bài có tranh mới tải lên sau khi phát hành và xác nhận tranh hiện đúng, không vỡ bố cục.
 

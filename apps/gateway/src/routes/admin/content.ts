@@ -25,7 +25,7 @@ import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
 import { previewRelease, publish, rollback } from '../../services/content/publish.js';
-import { normalizeImage, readFluent, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
+import { fluentImage, normalizeImage, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
@@ -84,10 +84,9 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const body = parseOr400(FluentMediaRequestSchema, req.body, reply);
     if (!body) return reply;
     try {
-      const { fluentName } = body;
-      return await saveImage(req, await readFluent(fluentName), 'svg', {
-        ...body, kind: 'image', source: 'fluent', license: 'MIT', credit: 'Microsoft Fluent Emoji',
-      });
+      const { fluentName, ...alt } = body;
+      const { bytes, doc } = await fluentImage(fluentName, alt);
+      return await saveImage(req, bytes, 'svg', doc);
     } catch (err) {
       return fail(reply, err);
     }
@@ -99,7 +98,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       const fields: Record<string, unknown> = Object.create(null);
       let bytes: Buffer | undefined;
       // Busboy báo truncate khi chạm đúng giới hạn. Chừa một byte để chấp nhận đúng 5 MiB.
-      for await (const part of req.parts({ limits: { fileSize: CONTENT_LIMITS.imageBytes + 1, files: 1, fields: 4, parts: 6 } })) {
+      for await (const part of req.parts({ limits: { fileSize: CONTENT_LIMITS.imageBytes + 1, files: 1, fields: 2, parts: 4 } })) {
         if (part.type === 'file') {
           const file = await part.toBuffer();
           if (part.fieldname === 'file') bytes = file;
@@ -132,10 +131,11 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       const created = await createItem(tx as never, {
         kind: 'media', doc: { ...doc, file }, actorUserId: req.admin!.userId, now: clock(),
       });
-      await audit_(tx, req, 'content.create', 'media', created.id, { rev: created.rev, source: doc.source });
+      await audit_(tx, req, 'content.create', 'media', created.id, { rev: created.rev, status: created.status, source: doc.source });
       return created;
     });
-    return respond(ContentItemDetailSchema, { current: toEntry(row), approved: null, revisions: [toEntry(row)] });
+    const entry = toEntry(row);
+    return respond(ContentItemDetailSchema, { current: entry, approved: entry, revisions: [entry] });
   }
 
   server.get('/release/preview', { preHandler: REVIEW }, async () =>
@@ -224,10 +224,11 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       // cấp mã + ghi nhật ký cùng transaction: lỗi ở đâu cũng không còn dòng thừa
       const row = await d.transaction(async (tx) => {
         const created = await createItem(tx as never, { kind: body.kind, doc: body.doc, actorUserId: req.admin!.userId, now: clock() });
-        await audit_(tx, req, 'content.create', body.kind, created.id, { rev: created.rev });
+        await audit_(tx, req, 'content.create', body.kind, created.id, { rev: created.rev, status: created.status });
         return created;
       });
-      return respond(ContentItemDetailSchema, { current: toEntry(row), approved: null, revisions: [toEntry(row)] });
+      const entry = toEntry(row);
+      return respond(ContentItemDetailSchema, { current: entry, approved: row.status === 'approved' ? entry : null, revisions: [entry] });
     } catch (err) {
       return fail(reply, err);
     }

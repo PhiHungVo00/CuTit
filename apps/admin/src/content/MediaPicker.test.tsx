@@ -3,17 +3,15 @@ import { expect, it, vi } from 'vitest';
 import { ContentListPage } from './ContentListPage';
 
 it('tìm và chọn ảnh Fluent, rồi dùng một ảnh khác từ máy', async () => {
-  const draft = {
-    current: { id: 'm30', kind: 'media', doc: { id: 'm30' }, status: 'draft' },
-    revisions: [], approved: null,
-  };
+  const current = { id: 'm30', kind: 'media', doc: { id: 'm30', kind: 'image', altVi: 'Con bò', altEn: 'A cow', reviewed: true }, status: 'approved' };
+  const saved = { current, revisions: [], approved: current };
   const api = {
     list: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-    detail: vi.fn().mockResolvedValue(draft),
+    detail: vi.fn().mockResolvedValue(saved),
     update: vi.fn(), create: vi.fn(), transition: vi.fn(),
     searchFluent: vi.fn().mockResolvedValue({ items: [{ fluentName: 'Cow' }] }),
-    createFluent: vi.fn().mockResolvedValue(draft),
-    uploadImage: vi.fn().mockResolvedValue(draft),
+    createFluent: vi.fn().mockResolvedValue(saved),
+    uploadImage: vi.fn().mockResolvedValue(saved),
   };
   const { unmount } = render(<ContentListPage api={api} roles={['editor']} />);
   const open = () => fireEvent.change(screen.getByLabelText('Soạn mục mới'), { target: { value: 'media' } });
@@ -25,9 +23,11 @@ it('tìm và chọn ảnh Fluent, rồi dùng một ảnh khác từ máy', asyn
   fireEvent.change(screen.getByRole('searchbox', { name: 'Tìm tranh Fluent' }), { target: { value: 'cow' } });
   fireEvent.click(await screen.findByRole('button', { name: 'Cow' }));
   describe();
-  fireEvent.click(screen.getByRole('button', { name: 'Tạo bản nháp' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Lưu tranh' }));
   expect(api.searchFluent).toHaveBeenCalledWith('cow');
   expect(api.createFluent).toHaveBeenCalledWith({ fluentName: 'Cow', altVi: 'Con bò', altEn: 'A cow' });
+  await screen.findByText('Đã duyệt', { selector: '.badge' });
+  expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).toBeNull();
   unmount();
 
   render(<ContentListPage api={api} roles={['editor']} />);
@@ -36,10 +36,10 @@ it('tìm và chọn ảnh Fluent, rồi dùng một ảnh khác từ máy', asyn
   describe();
   const image = new File(['png'], 'cow.png', { type: 'image/png' });
   fireEvent.change(screen.getByLabelText('Tệp ảnh'), { target: { files: [image] } });
-  fireEvent.change(screen.getByLabelText('Giấy phép'), { target: { value: 'CC0' } });
-  const save = screen.getByRole('button', { name: 'Tạo bản nháp' });
-  expect(save.hasAttribute('disabled')).toBe(true);
-  fireEvent.change(screen.getByLabelText('Nguồn hoặc tác giả'), { target: { value: 'Ảnh của tôi' } });
+  expect(screen.queryByLabelText('Giấy phép')).toBeNull();
+  expect(screen.queryByLabelText('Nguồn hoặc tác giả')).toBeNull();
+  const save = screen.getByRole('button', { name: 'Lưu tranh' });
   fireEvent.click(save);
-  expect(api.uploadImage).toHaveBeenCalledWith(image, { altVi: 'Con bò', altEn: 'A cow', license: 'CC0', credit: 'Ảnh của tôi' });
+  expect(api.uploadImage).toHaveBeenCalledWith(image, { altVi: 'Con bò', altEn: 'A cow' });
+  await screen.findByText('Đã duyệt', { selector: '.badge' });
 });

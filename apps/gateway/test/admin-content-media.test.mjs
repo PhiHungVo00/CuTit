@@ -11,7 +11,6 @@ import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
 const alt = { altVi: 'Con bò', altEn: 'A cow' };
-const credit = { ...alt, license: 'CC0', credit: 'Tác giả thử nghiệm' };
 
 function upload(file, fields) {
   const boundary = 'task11-test';
@@ -29,7 +28,7 @@ function upload(file, fields) {
   };
 }
 
-test('Fluent, tải WebP, khởi động lại, duyệt và phát hành gói ảnh', async () => {
+test('Fluent và ảnh tải lên tự duyệt, lưu qua khởi động lại và phát hành gói ảnh', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'content-media-'));
   const dbDir = join(dir, 'db');
   const blobDir = join(dir, 'blobs');
@@ -42,7 +41,7 @@ test('Fluent, tải WebP, khởi động lại, duyệt và phát hành gói ả
       await grant(ctx, name, role);
       return bearer((await enrollFully(ctx, name)).accessToken);
     };
-    const editor = await staff('tranh.bien.tap', 'reviewer');
+    const editor = await staff('tranh.bien.tap', 'editor');
     const reviewer = await staff('tranh.duyet', 'reviewer');
     const support = await staff('tranh.ho.tro', 'support');
     const call = (headers, method, path, payload) => ctx.app.inject({
@@ -54,7 +53,15 @@ test('Fluent, tải WebP, khởi động lại, duyệt và phát hành gói ả
     assert.ok(search.json().items.some((item) => item.fluentName === 'Cow'));
     const fluent = await call(editor, 'POST', '/media/fluent', { ...alt, fluentName: 'Cow' });
     assert.equal(fluent.statusCode, 200, fluent.body);
-    assert.match(fluent.json().current.doc.file, /^[a-f0-9]{64}\.svg$/);
+    const fluentItem = fluent.json().current;
+    assert.deepEqual(fluent.json().approved, fluentItem);
+    assert.equal(fluentItem.status, 'approved');
+    assert.equal(fluentItem.doc.reviewed, true);
+    assert.equal(fluentItem.doc.license, 'MIT');
+    assert.equal(fluentItem.doc.credit, 'Microsoft Fluent Emoji');
+    assert.match(fluentItem.doc.file, /^[a-f0-9]{64}\.svg$/);
+    const auditsFor = async (id) => (await ctx.db()).select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, id));
+    assert.ok((await auditsFor(fluentItem.id)).some((row) => row.action === 'content.create' && row.meta.status === 'approved'));
     const png = await sharp({
       create: { width: 2000, height: 1000, channels: 3, background: '#f2a10a' },
     }).png().toBuffer();
@@ -62,29 +69,37 @@ test('Fluent, tải WebP, khởi động lại, duyệt và phát hành gói ả
       const { headers, payload } = upload(bytes, fields);
       return call({ ...actor, ...headers }, 'POST', '/media/upload', payload);
     };
-    assert.equal((await post(png, credit, support)).statusCode, 403);
-    assert.equal((await post(Buffer.from('<svg/>'), credit)).statusCode, 415);
-    assert.equal((await post(png, { ...credit, license: '' })).statusCode, 422);
-    assert.equal((await post(Buffer.alloc(5 * 1024 * 1024 + 1), credit)).statusCode, 413);
-    const result = await post(png, credit);
+    assert.equal((await post(png, alt, support)).statusCode, 403);
+    assert.equal((await post(Buffer.from('<svg/>'), alt)).statusCode, 415);
+    assert.equal((await post(png, { ...alt, altVi: '' })).statusCode, 422);
+    assert.equal((await post(Buffer.alloc(5 * 1024 * 1024 + 1), alt)).statusCode, 413);
+    const result = await post(png, alt);
     assert.equal(result.statusCode, 200, result.body);
     const { id, status, doc } = result.json().current;
-    assert.equal(status, 'draft');
+    assert.equal(status, 'approved');
+    assert.deepEqual(result.json().approved, result.json().current);
+    assert.equal(doc.reviewed, true);
+    assert.equal(doc.license, undefined);
+    assert.equal(doc.credit, undefined);
     assert.match(doc.file, /^[a-f0-9]{64}\.webp$/);
     const stored = await readFile(join(blobDir, 'content/media', doc.file));
     const { format, width, height } = await sharp(stored).metadata();
     assert.deepEqual([format, width, height], ['webp', 256, 128]);
-    const audits = await (await ctx.db()).select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, id));
-    assert.ok(audits.some((row) => row.action === 'content.create'));
+    assert.ok((await auditsFor(id)).some((row) => row.action === 'content.create' && row.meta.status === 'approved'));
     await ctx.close();
     ctx = await open();
     const step = async (actor, item, action) => {
       const res = await call(actor, 'POST', `/items/${item}/${action}`);
       assert.equal(res.statusCode, 200, res.body);
     };
-    await step(editor, id, 'submit');
-    assert.equal((await call(editor, 'POST', `/items/${id}/approve`)).statusCode, 403);
-    await step(reviewer, id, 'approve');
+    const detail = await call(editor, 'GET', `/items/${id}`);
+    assert.equal(detail.json().approved.status, 'approved');
+    assert.equal((await call(editor, 'POST', `/items/${id}/submit`)).statusCode, 409);
+    const edit = await call(editor, 'PUT', `/items/${id}`, { baseRev: 1, doc: { ...doc, altVi: 'Bò sữa' } });
+    assert.equal(edit.statusCode, 200, edit.body);
+    assert.equal(edit.json().approved.rev, 2);
+    assert.deepEqual(edit.json().revisions.map((revision) => revision.status), ['approved', 'superseded']);
+    assert.ok((await auditsFor(id)).some((row) => row.action === 'content.update' && row.meta.status === 'approved'));
     const unit = BUNDLED.course.units.find((u) => u.reviewed !== false && u.lessons.some(
       (l) => l.exercises.some((e) => e.type === 'listen' || e.type === 'meaning'),
     ));
@@ -92,6 +107,7 @@ test('Fluent, tải WebP, khởi động lại, duyệt và phát hành gói ả
     const word = BUNDLED.words.find((w) => w.id === exercise.word);
     const changed = await call(editor, 'PUT', `/items/${word.id}`, { baseRev: 1, doc: { ...word, image: id } });
     assert.equal(changed.statusCode, 200, changed.body);
+    assert.equal(changed.json().current.status, 'draft');
     await step(editor, word.id, 'submit');
     await step(reviewer, word.id, 'approve');
     const published = await call(reviewer, 'POST', '/release');

@@ -18,14 +18,12 @@ export function MediaPicker({ api, onSaved }: { api: ContentApi; onSaved(item: I
   const [preview, setPreview] = useState<string>();
   const [altVi, setAltVi] = useState('');
   const [altEn, setAltEn] = useState('');
-  const [license, setLicense] = useState('');
-  const [credit, setCredit] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
   const library = mode === 'library';
   const search = useContentRequest(() => library ? api.searchFluent(query.trim()) : undefined, [api, library, query], 200);
   const fluent = FluentMediaRequestSchema.safeParse({ fluentName, altVi, altEn });
-  const upload = UploadMediaFieldsSchema.safeParse({ altVi, altEn, license, credit });
+  const upload = UploadMediaFieldsSchema.safeParse({ altVi, altEn });
   const tooLarge = Boolean(file && file.size > 5 * 1024 * 1024);
   const ready = library ? fluent.success : upload.success && Boolean(file) && !tooLarge;
 
@@ -55,7 +53,7 @@ export function MediaPicker({ api, onSaved }: { api: ContentApi; onSaved(item: I
       <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
       <div className="content-editor-title"><h2>{t('mediaAdd')}</h2></div>
     </header>
-    <div className="row gap media-modes" role="group" aria-label={t('fieldImageSource')}>
+    <div className="row gap media-modes" role="group" aria-label={t('mediaAdd')}>
       {(['library', 'upload'] as const).map((value) => <Button key={value} type="button"
         variant={value === mode ? 'primary' : 'secondary'} aria-pressed={value === mode} disabled={busy}
         onClick={() => { setMode(value); setError(undefined); }}>
@@ -66,7 +64,7 @@ export function MediaPicker({ api, onSaved }: { api: ContentApi; onSaved(item: I
       <fieldset className="content-fieldset" disabled={busy}>
         {library ? <div className="content-filter-box media-source">
           <label>{t('mediaSearch')}
-            <input type="search" maxLength={100} value={query} placeholder={t('mediaSearchHint')}
+            <input key="search" type="search" maxLength={100} value={query} placeholder={t('mediaSearchHint')}
               onChange={(event) => setQuery(event.target.value)} />
           </label>
           {fluentName && <p className="small">{t('mediaSelected', { name: fluentName })}</p>}
@@ -84,10 +82,9 @@ export function MediaPicker({ api, onSaved }: { api: ContentApi; onSaved(item: I
                 </button>
               </li>)}
             </ul> : <ContentEmpty scene="library" title={t('mediaEmpty')} hint={t('mediaEmptyHint')} />}
-          <p className="small muted">Microsoft Fluent Emoji · MIT</p>
         </div> : <div className="content-filter-box media-source">
           <label>{t('mediaFile')}
-            <input type="file" accept="image/png,image/jpeg,image/webp" aria-describedby={fileHint}
+            <input key="file" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby={fileHint}
               onChange={(event) => { setPreview(undefined); setFile(event.target.files?.[0]); setError(undefined); }} />
           </label>
           <p className="small muted" id={fileHint}>{t('mediaFileHint')}</p>
@@ -97,15 +94,11 @@ export function MediaPicker({ api, onSaved }: { api: ContentApi; onSaved(item: I
         <div className="content-fields">
           <label>{t('fieldAltVi')}<input value={altVi} maxLength={250} required onChange={(event) => setAltVi(event.target.value)} /></label>
           <label>{t('fieldAltEn')}<input value={altEn} maxLength={250} required onChange={(event) => setAltEn(event.target.value)} /></label>
-          {!library && <>
-            <label>{t('fieldLicense')}<input value={license} maxLength={250} required onChange={(event) => setLicense(event.target.value)} /></label>
-            <label>{t('mediaCredit')}<input value={credit} maxLength={250} required onChange={(event) => setCredit(event.target.value)} /></label>
-          </>}
         </div>
       </fieldset>
       {error && <p className="error" role="alert">{contentError(t, error.cause)}</p>}
       <div className="row gap content-actions">
-        <Button type="submit" disabled={busy || !ready}>{t(busy ? 'loading' : 'contentCreate')}</Button>
+        <Button type="submit" disabled={busy || !ready}>{t(busy ? 'loading' : 'mediaSave')}</Button>
       </div>
     </form>
   </div>;

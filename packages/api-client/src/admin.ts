@@ -301,7 +301,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentCreateFluent: (body) => authed('/admin/v1/content/media/fluent', 'POST', body, ContentItemDetailSchema),
     contentUploadImage: (file, fields) => {
       const body = new FormData();
-      for (const [name, value] of Object.entries(fields)) body.set(name, value);
+      body.set('altVi', fields.altVi);
+      body.set('altEn', fields.altEn);
       body.set('file', file);
       return authed('/admin/v1/content/media/upload', 'POST', body, ContentItemDetailSchema);
     },
