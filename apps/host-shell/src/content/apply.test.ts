@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { BUNDLED, contentRevision, findWord, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
+import { applyWhenIdle, assembleBundle, minBuildsOf } from './apply';
+import { makeFixture } from './testKit';
+
+afterEach(() => {
+  setContentSource(BUNDLED);
+  setRuntimeAppBuild(0);
+  setLessonMinBuilds({});
+  setTestOutMinBuilds({});
+});
+
+function bundleOf(version: number, words: Record<string, string>) {
+  const fx = makeFixture(version, { a: { word: words.a, lessons: { al1: 0, al2: 9 } }, b: { word: words.b } });
+  const packs = new Map([...fx.packs].map(([h, b]) => [h, JSON.parse(b)] as const));
+  return { bundle: assembleBundle(fx.manifest, packs), builds: minBuildsOf(fx.manifest), fx };
+}
+
+describe('assembleBundle', () => {
+  it('giữ thứ tự unit theo order, gộp mục của gói unit và gói dùng chung', () => {
+    const { bundle } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    expect(bundle.course.units.map((u) => u.id)).toEqual(['a', 'b']);
+    expect(bundle.words.map((w) => w.id)).toEqual(['ws', 'zw1', 'zw2']);
+  });
+  it('bảng build tối thiểu lấy từ manifest', () => {
+    const { builds } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    expect(builds.lessons).toMatchObject({ al1: 0, al2: 9 });
+  });
+});
+
+describe('applyWhenIdle', () => {
+  it('điểm cần soi 2: đang bận ⇒ nguồn không đổi; hết bận ⇒ đổi đúng một lần và phát content:updated', () => {
+    const { bundle, builds } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    let busy = true;
+    const subs = new Set<() => void>();
+    const events: unknown[] = [];
+    const off = EventBus.getInstance().subscribe('content:updated', (d) => events.push(d));
+    const rev = contentRevision();
+    applyWhenIdle(bundle, builds, { isBusy: () => busy, onBusyChange: (cb) => (subs.add(cb), () => subs.delete(cb)) });
+    expect(contentRevision()).toBe(rev);
+    expect(findWord('zw1')).toBeUndefined();
+    subs.forEach((cb) => cb()); // vẫn bận
+    expect(contentRevision()).toBe(rev);
+    busy = false;
+    subs.forEach((cb) => cb());
+    subs.forEach((cb) => cb());
+    expect(contentRevision()).toBe(rev + 1);
+    expect(findWord('zw1')?.id).toBe('zw1');
+    expect(events).toHaveLength(1);
+    expect(subs.size).toBe(0);
+    off();
+  });
+
+  it('không bận ⇒ đổi ngay, kèm bảng build (bài cần build mới bị ẩn)', () => {
+    const { bundle, builds } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    setRuntimeAppBuild(5);
+    applyWhenIdle(bundle, builds, { isBusy: () => false, onBusyChange: () => () => undefined });
+    expect(lessonSupported('al1')).toBe(true);
+    expect(lessonSupported('al2')).toBe(false);
+  });
+
+  it('bản mới đến khi đang chờ thì thay bản chờ cũ', () => {
+    const one = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    const two = bundleOf(2, { a: 'zx1', b: 'zx2' });
+    let busy = true;
+    const subs = new Set<() => void>();
+    const deps = { isBusy: () => busy, onBusyChange: (cb: () => void) => (subs.add(cb), () => subs.delete(cb)) };
+    applyWhenIdle(one.bundle, one.builds, deps);
+    applyWhenIdle(two.bundle, two.builds, deps);
+    busy = false;
+    subs.forEach((cb) => cb());
+    expect(findWord('zx1')?.id).toBe('zx1');
+    expect(findWord('zw1')).toBeUndefined();
+  });
+});

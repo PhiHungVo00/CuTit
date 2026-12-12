@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { getCourse, getDialogues, findLesson, type Lesson } from '@vietlearning/content';
-import { lessonVisible, unitVisible } from './visibility';
+import { afterEach, describe, expect, it } from 'vitest';
+import { getCourse, getDialogues, findLesson, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds, type Lesson } from '@vietlearning/content';
+import { hasUnsupportedLessons, lessonVisible, unitVisible } from './visibility';
 import { lessonStatuses, nextLesson, unitProgress } from './pathModel';
 import { lessonAfter, lessonHref } from './lessonHref';
 import { badgeFacts } from '../motivation/facts';
@@ -53,5 +53,42 @@ describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)
   it('huy hiệu unit đạt được khi bài tình huống bị ẩn (không đòi bài ẩn)', () => {
     expect(badgeFacts(getCourse(), hideRoleplay).units.find(({ id }) => id === 'u1')?.lessonIds).not.toContain('u1l5');
     expect(badgeFacts(getCourse(), showAll).units.find(({ id }) => id === 'u1')?.lessonIds).toContain('u1l5');
+  });
+});
+
+describe('bài cần bản app mới hơn (minAppBuild > build) bị ẩn, không khóa tiến độ', () => {
+  afterEach(() => {
+    setRuntimeAppBuild(0);
+    setLessonMinBuilds({});
+    setTestOutMinBuilds({});
+  });
+  const need = () => {
+    setRuntimeAppBuild(5);
+    setLessonMinBuilds({ u1l2: 9 });
+  };
+
+  it('bài có minAppBuild > build không hiện; bản dev (build 0) hiện hết', () => {
+    const l2 = findLesson('u1l2')!.lesson;
+    need();
+    expect(lessonVisible(l2, true)).toBe(false);
+    expect(lessonVisible(findLesson('u1l1')!.lesson, true)).toBe(true);
+    setRuntimeAppBuild(0);
+    expect(lessonVisible(l2, true)).toBe(true);
+  });
+
+  it('nextLesson bỏ qua bài ẩn; tiến độ unit tính trên các bài còn lại', () => {
+    need();
+    const done1 = { u1l1: rec };
+    expect(nextLesson(getCourse(), done1, {}, showAll).id).toBe('u1l3');
+    expect(unitProgress(unitOne, done1, {}, showAll)).toEqual({ done: 1, total: 4 });
+    expect(lessonStatuses(released, {}, {}, showAll).u1l2).toBeUndefined();
+  });
+
+  it('unit chỉ ẩn khi mọi bài bị ẩn', () => {
+    need();
+    expect(unitVisible(unitOne, true)).toBe(true);
+    setLessonMinBuilds(Object.fromEntries(unitOne.lessons.map((l) => [l.id, 9])));
+    expect(unitVisible(unitOne, true)).toBe(false);
+    expect(hasUnsupportedLessons(getCourse().units)).toBe(true);
   });
 });

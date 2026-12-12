@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
-import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
+import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, lessonSupported, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
@@ -14,7 +14,7 @@ import { useSessionPacks } from '../session/useSessionPacks';
 import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { useCountUp } from '../motivation/useCountUp';
-import { MissingLesson, Page } from './Page';
+import { MissingLesson, NeedsUpdate, Page } from './Page';
 import './lesson.css';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
@@ -51,6 +51,8 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const audioDialect = found ? packDialect(found.unit, dialect) : dialect;
   useSessionPacks(unitId, audioDialect);
 
+  // Bài cần bản app mới hơn: chặn cả URL đã lưu và link cũ, không dựng phiên (SessionRunner/buildItem không chạy)
+  if (found && !lessonSupported(lessonId)) return <NeedsUpdate />;
   if (!found || !unitId) return <MissingLesson />;
   const { unit, lesson } = found;
   // Tình huống cuối unit: chỉ mở khi có kịch bản đã duyệt (hoặc nháp ở bản dev); không thì về lộ trình, không treo phiên rỗng
