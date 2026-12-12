@@ -79,6 +79,12 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 | H | 14 Trạm TTS, 15 Nhập bằng AI | Task 10, 12 | Ít | 14 chạy trên máy cá nhân (VieNeu-TTS), 15 cần khóa LLM; để cuối. |
 | I | 16 Kiểm cuối | Tất cả | | `/security-review`, `kien-truc`, `kiem-truoc-khi-gop`, emulator, báo cáo giai đoạn. |
 
+### Task 10 — Cloudflare R2
+
+- [ ] **[Người dùng] bước tài khoản.** Tạo bucket riêng tư để thử trên Cloudflare R2 và cấp API token giới hạn đọc, ghi, liệt kê, xóa object trong bucket đó.
+- [ ] Đặt `BLOB_PROVIDER=r2`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` trong môi trường Gateway. Sao lưu và chuyển các khóa đang dùng từ kho `fs` nếu môi trường đã có dữ liệu cần giữ.
+- [ ] Thử trên bucket thử nghiệm với dữ liệu mẫu. Kiểm ghi, đọc theo đoạn, xóa, `/audio`, `/media` và xác nhận các job dọn góp ý/chat giữ nguyên `content/`.
+
 ### Task 8 — kiểm với Gateway triển khai và thiết bị
 
 Đã kiểm ngày 12/12/2026 trên worktree `codex-queue-wave1`: e2e admin đạt 5/5 bằng lệnh chuẩn `pnpm --filter @vietlearning/admin e2e` (repo ghim pnpm 12.9.1, chạy qua `corepack pnpm`), gồm ca `content.spec.ts` soạn từ, xếp unit/bài/bài tập và xem trước từ nháp. Ca này **giả lập Gateway bằng `page.route`**, chưa chạy giao diện Task 8 với Gateway thật; ảnh chụp tại `docs/anh-soan-bai/t8/` (dữ liệu mẫu).
