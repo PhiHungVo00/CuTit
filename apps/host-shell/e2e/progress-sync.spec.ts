@@ -116,7 +116,9 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await page.getByRole('radio', { name: /English/ }).check();
     await page.goto('/quyen-rieng-tu');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
-    await expect(page.getByText('Updated: 21 Nov 2026')).toBeVisible();
+    await expect(page.getByText('Updated: 11 Dec 2026')).toBeVisible();
+    await expect(page.getByText(/phvformail@gmail\.com/)).toBeVisible();
+    await expect(page.getByText(/Retention: 30 days/)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Your rights' })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(overflow).toBe(false);

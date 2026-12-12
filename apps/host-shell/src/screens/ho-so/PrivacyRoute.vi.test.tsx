@@ -17,6 +17,8 @@ describe('Chính sách quyền riêng tư (vi) theo nhà cung cấp AI', () => {
     );
     for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'tin nhắn chữ', 'giọng nói', 'khung hình', 'cải thiện dịch vụ']) expect(html).toContain(s);
     expect(html).not.toContain('không chia sẻ dữ liệu cho ai ngoài Google Gemini');
-    expect(html).toContain('[Cần điền');
+    expect(html).toContain('phvformail@gmail.com');
+    expect(html).toContain('30 ngày');
+    expect(html).not.toContain('[Cần điền');
   });
 });
