@@ -15,6 +15,7 @@ import type { BlobStore } from '../blob/BlobStore.js';
 import { loadApproved } from './repo.js';
 import { bundleEntries, collectRefs, exerciseRefs } from './refs.js';
 import { labelOf } from './workflow.js';
+import { buildAudioMap, writeAudioPacks, type AudioMap } from './audioPacks.js';
 
 const { contentEntries, contentReleases } = schema;
 
@@ -223,7 +224,7 @@ async function writeRelease(
   db: Db,
   blob: BlobStore,
   bundle: ContentBundle,
-  opts: ReleaseOptions & { rolledBackFrom?: number; audioMap?: unknown }
+  opts: ReleaseOptions & { rolledBackFrom?: number; audioMap?: AudioMap }
 ): Promise<{ version: number; manifest: ContentManifest }> {
   const { units, shared } = splitPacks(bundle);
   const manifestUnits: ContentManifest['units'] = {};
@@ -239,32 +240,29 @@ async function writeRelease(
   }
   const sharedHash = await putPack(blob, stableStringify(shared));
 
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const version = await db.transaction(async (tx) => {
-        const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${contentReleases.version}), 0)::int` }).from(contentReleases);
-        const v = max + 1;
-        const manifest: ContentManifest = { version: v, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-        await tx.insert(contentReleases).values({
-          version: v,
-          publishedAt: opts.now,
-          publishedBy: opts.actorUserId,
-          manifest,
-          rolledBackFrom: opts.rolledBackFrom ?? null,
-          snapshot: bundle,
-          audioMap: opts.audioMap ?? {}
-        });
-        if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(v) });
-        return v;
-      });
-      const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-      applyToProcess(bundle, manifest);
-      return { version, manifest };
-    } catch (err) {
-      if (attempt < 3 && /unique|duplicate/i.test(String((err as Error).message))) continue; // hai lần phát hành chạm nhau: thử lại
-      throw err;
-    }
-  }
+  const manifest = await db.transaction(async (tx) => {
+    // The public audio names are shared by all releases, so publish and rollback take the same lock.
+    await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
+    const [previous] = await tx.select({ version: contentReleases.version, audioMap: contentReleases.audioMap })
+      .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
+    const version = (previous?.version ?? 0) + 1;
+    const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
+    const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
+    await tx.insert(contentReleases).values({
+      version,
+      publishedAt: opts.now,
+      publishedBy: opts.actorUserId,
+      manifest,
+      rolledBackFrom: opts.rolledBackFrom ?? null,
+      snapshot: bundle,
+      audioMap
+    });
+    if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(version) });
+    await writeAudioPacks(blob, audioMap, (previous?.audioMap ?? {}) as AudioMap);
+    return manifest;
+  });
+  applyToProcess(bundle, manifest);
+  return { version: manifest.version, manifest };
 }
 
 /** Nạp bản phát hành vào tiến trình Gateway (nguồn nội dung + bảng build tối thiểu). */
@@ -410,7 +408,7 @@ export async function rollback(
   const { version } = await writeRelease(db, blob, row.snapshot as ContentBundle, {
     ...opts,
     rolledBackFrom: toVersion,
-    audioMap: row.audioMap
+    audioMap: row.audioMap as AudioMap
   });
   return { ok: true, version };
 }

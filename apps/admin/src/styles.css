@@ -150,6 +150,12 @@
 .content-lesson, .content-add { background: var(--ops-rail); border: 1px solid var(--ops-rule); border-radius: 12px; padding: 12px; margin-top: 16px; }
 .content-lesson-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .content-inline-empty { margin: 8px 0; padding: 12px; background: var(--ct-canvas); border-radius: 8px; }
+.audio-panel .audio-dialect { max-width: 220px; margin-bottom: 8px; }
+.audio-panel .audio-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ct-line); border-radius: 12px; background: var(--ct-surface); }
+.audio-panel .audio-row audio { width: 100%; min-height: 44px; }
+.audio-panel .audio-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 12px; }
+.audio-panel .audio-upload { margin-bottom: 0; }
+.audio-panel .audio-upload input { margin-top: 4px; }
 .content-exercises .content-order-text { padding-inline: 8px; }
 .content-add label { margin-bottom: 8px; }
 .content-exercises { margin-top: 12px; }
