@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { CaseDialog } from '../ops';
 import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi } from './api';
+import { ContentArtwork } from './ContentArtwork';
 import { linkedContent } from './ExerciseForm';
 import { useContentRequest } from './useContentRequest';
 
@@ -99,8 +100,11 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
     else setIndex(index + 1);
   };
 
-  return <CaseDialog open onClose={onClose} closeLabel={t('previewClose')} labelledBy={titleId}>
-    <h2 id={titleId}>{t('previewOpen')} · {lang === 'en' ? lesson.titleEn : lesson.title}</h2>
+  return <CaseDialog open onClose={onClose} closeLabel={t('previewClose')} labelledBy={titleId} className="content-preview-dialog">
+    <header className="content-preview-head">
+      <h2 id={titleId}><span className="eyebrow">{t('previewOpen')}</span>{lang === 'en' ? lesson.titleEn : lesson.title}</h2>
+      <ContentArtwork scene="preview" />
+    </header>
     {request.error !== undefined && <div className="error" role="alert">
       <p>{contentError(t, request.error)}</p>
       <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
@@ -110,12 +114,15 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
       <p role="status">{t('previewDone')}</p>
       {!!items.length && <Button type="button" onClick={() => { setIndex(0); setDone(false); }}>{t('previewRestart')}</Button>}
     </div> : <>
-      <p className="small muted">{t('previewStep', { i: index + 1, n: items.length })}</p>
+      <div className="content-preview-progress">
+        <p className="small muted" id={`${titleId}-progress`}>{t('previewStep', { i: index + 1, n: items.length })}</p>
+        <progress aria-labelledby={`${titleId}-progress`} value={index + 1} max={items.length} />
+      </div>
       {item ? <div className="content-preview"><ExerciseView key={index} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
         <p role="alert" className="error">{t('previewUnavailable')}</p>}
-      <div className="row between content-actions">
+      <div className="row between content-actions content-preview-actions">
         <Button type="button" variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('previewPrevious')}</Button>
-        <Button type="button" variant="secondary" onClick={next}>{t('previewNext')}</Button>
+        <Button type="button" onClick={next}>{t('previewNext')}</Button>
       </div>
     </>)}
   </CaseDialog>;

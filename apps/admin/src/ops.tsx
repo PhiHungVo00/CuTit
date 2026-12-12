@@ -88,8 +88,8 @@ export function CardBookProp() {
  * Hộp thoại chi tiết phiếu (như `#ops-case` trong prototype): showModal ⇒ nền mờ, Esc đóng, trả focus về nút đã mở.
  * Đóng bằng nút × hoặc Esc ⇒ `onClose`. Môi trường không có showModal (jsdom) dùng thuộc tính `open`.
  */
-export function CaseDialog({ open, onClose, children, closeLabel, labelledBy }: {
-  open: boolean; onClose: () => void; children: ReactNode; closeLabel?: string; labelledBy?: string;
+export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, className }: {
+  open: boolean; onClose: () => void; children: ReactNode; closeLabel?: string; labelledBy?: string; className?: string;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
@@ -107,7 +107,7 @@ export function CaseDialog({ open, onClose, children, closeLabel, labelledBy }: 
   return (
     <dialog
       ref={ref}
-      className="ops-case"
+      className={className ? `ops-case ${className}` : 'ops-case'}
       aria-label={labelledBy ? undefined : t('closeCase')}
       aria-labelledby={labelledBy}
       onClose={onClose}

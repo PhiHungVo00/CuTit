@@ -3,7 +3,9 @@ import { Button } from '@vietlearning/ui';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import { CourseOrderSchema, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
+import { OpsGlyph } from '../ops';
 import { contentError, type ContentApi } from './api';
+import { ContentEmpty } from './ContentArtwork';
 import { ExerciseForm, exerciseCaption } from './ExerciseForm';
 import { ItemEditor } from './ItemEditor';
 import { exerciseLabels } from './labels';
@@ -36,6 +38,7 @@ export function UnitLessonPage({ api, roles }: { api: ContentApi; roles: readonl
   return <div className="content-layout">
     <section className="ops-panel">
       <div className="ops-panel-title"><h2>{t('unitsOrder')}</h2></div>
+      <p className="small muted content-section-hint">{t('unitsOrderHint')}</p>
       <RequestStatus request={course} />
       {course.data && <ItemEditor api={api} roles={roles} kind="course" detail={course.data} saveLabel={t('unitsSave')} onSaved={() => undefined}>
         {(doc, set, editable) => <ol className="content-order">
@@ -43,8 +46,11 @@ export function UnitLessonPage({ api, roles }: { api: ContentApi; roles: readonl
             const label = units.data?.get(id) ?? id;
             return <li key={id} className="content-order-row">
               <button type="button" className="item" aria-current={unitId === id} onClick={() => setUnitId(id)}>
-                <span className="excerpt">{label}</span>
-                {label !== id && <span className="small muted">{id}</span>}
+                <span className="content-position" aria-hidden="true">{index + 1}</span>
+                <span className="content-card-copy">
+                  <span className="excerpt">{label}</span>
+                  {label !== id && <span className="small muted">{id}</span>}
+                </span>
               </button>
               {editable && <MoveButtons label={label} index={index} length={ids.length}
                 move={(direction) => set('unitIds', moveAt(ids, index, direction))} />}
@@ -53,8 +59,8 @@ export function UnitLessonPage({ api, roles }: { api: ContentApi; roles: readonl
         </ol>}
       </ItemEditor>}
     </section>
-    <section className="ops-panel">
-      {!unitId && <p className="muted">{t('unitsEdit')}</p>}
+    <section className="ops-panel content-detail">
+      {!unitId && <ContentEmpty scene="lessons" title={t('unitsAwaitSelection')} hint={t('unitsEdit')} />}
       {unitId && <RequestStatus request={unit} />}
       {unit.data && <ItemEditor key={unitId} api={api} roles={roles} kind="unit" detail={unit.data}
         onSaved={units.retry}>
@@ -109,17 +115,25 @@ function UnitLessons({ api, unit, set, editable, errors }: {
           setSelected(id);
         }}>{t('unitsNewLesson')}</Button>}
       </div>
+      {!unit.lessons.length && <p className="content-inline-empty muted">{t('unitsNoLessons')}</p>}
       <ol className="content-order">
         {unit.lessons.map((item, index) => <li key={item.id} className="content-order-row">
           <button type="button" className="item" aria-current={selected === item.id} onClick={() => setSelected(item.id)}>
-            <span className="excerpt">{item.title || t('unitsNewTitle')}</span><span className="small muted">{t('contentCount', { n: item.exercises.length })}</span>
+            <span className="content-position" aria-hidden="true">{index + 1}</span>
+            <span className="content-card-copy">
+              <span className="excerpt">{item.title || t('unitsNewTitle')}</span>
+              <span className="small muted">{t('unitsExerciseCount', { n: item.exercises.length })}</span>
+            </span>
           </button>
           {editable && <MoveButtons label={item.title || t('unitsNewTitle')} index={index} length={unit.lessons.length}
             move={(direction) => set('lessons', moveAt(unit.lessons, index, direction))} />}
         </li>)}
       </ol>
       {lesson && <section key={lesson.id} className="content-lesson">
-        <div className="row between"><h3>{lesson.title || t('unitsNewTitle')}</h3>
+        <div className="row between content-lesson-head"><div className="content-lesson-label">
+          <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
+          <h3>{lesson.title || t('unitsNewTitle')}</h3>
+        </div>
           <Button type="button" variant="secondary" disabled={!lesson.exercises.length} onClick={() => setPreview(true)}>{t('previewOpen')}</Button>
         </div>
         {editable && <div className="content-fields">

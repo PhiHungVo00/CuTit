@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
-import type { ContentKind } from '@vietlearning/contracts/course';
+import { MediaAssetSchema, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
+import { OpsGlyph } from '../ops';
+import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent } from './permissions';
 
 
-export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLabel }: {
+export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLabel, title }: {
   api: ContentApi;
   roles: readonly StaffRoleValue[];
   kind: ContentKind;
@@ -17,8 +19,9 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   onSaved(detail: ItemDetail): void;
   children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>): ReactNode;
   saveLabel?: string;
+  title?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [saved, setSaved] = useState(detail);
   const current = saved?.current;
   const [doc, setDoc] = useState<Doc>(() => current?.doc as Doc ?? initialDoc(kind));
@@ -38,6 +41,10 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   const review = current?.status === 'in_review' && canReviewContent(roles);
   const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const blockedSave = busy || !editable || (!changed && !creating) || Object.keys(errors).length > 0 || searching;
+  const media = kind === 'media' ? MediaAssetSchema.safeParse(doc).data : undefined;
+  const titleField = kind === 'unit' ? doc[lang === 'en' ? 'titleEn' : 'title'] : kind === 'word' ? doc.vi : undefined;
+  const heading = (typeof titleField === 'string' && titleField.trim()) || title;
+  const kindLabel = t(kindLabels[kind]);
 
   function set(name: string, value: unknown) {
     setDoc((previous) => ({ ...previous, [name]: value }));
@@ -66,11 +73,20 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   }
 
   return <div className="content-editor">
-    <header className="row between content-editor-head">
-      <h2>{creating ? t('contentNew') : t(kindLabels[kind])}</h2>
-      {current && <div className="row gap"><span className={`badge ${statusClass(current.status)}`}>{t(statusLabels[current.status])}</span>
-        <span className="small muted">{current.id} · {t('contentVersion', { rev: current.rev })}</span></div>}
+    <header className="content-editor-head">
+      <span className="ops-event-mark" aria-hidden="true">
+        {kind === 'unit' && typeof doc.icon === 'string' && doc.icon ? doc.icon : <OpsGlyph name="book" />}
+      </span>
+      <div className="content-editor-title">
+        {!creating && heading && <p className="eyebrow">{kindLabel}</p>}
+        <h2>{heading || kindLabel}</h2>
+        {current && <p className="small muted">{current.id} · {t('contentVersion', { rev: current.rev })}</p>}
+      </div>
+      {current && <span className={`badge ${statusClass(current.status)}`}>{t(statusLabels[current.status])}</span>}
     </header>
+    {media?.file && <img key={media.file} className="content-media" loading="lazy"
+      src={`${GATEWAY_URL.replace(/\/$/, '')}/media/${media.file}`} alt={lang === 'en' ? media.altEn : media.altVi}
+      onError={(event) => { event.currentTarget.hidden = true; }} />}
     {current?.origin === 'import:ai' && current.status !== 'approved' && <p><span className="badge st-received">{t('contentAi')}</span></p>}
     {current?.deprecated && <p><span className="badge">{t('contentDeprecated')}</span></p>}
     {current?.rejectReason && <p className="body-text"><strong>{t('contentReason')}</strong> {current.rejectReason}</p>}
@@ -97,7 +113,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
       </div>}
       {notice && <p role="status" className="ok">{t('contentSaved')}</p>}
       <div className="row gap content-actions">
-        {editable && <Button type="submit" disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
+        {editable && <Button type="submit" variant={kind === 'course' ? 'secondary' : 'primary'} disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
         {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
           onClick={() => void run(() => api.transition(current.id, 'submit'))}>{t('contentSubmit')}</Button>}
         {review && <>

@@ -96,13 +96,13 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await expect(page.getByRole('status').filter({ hasText: 'Đã lưu bản chỉnh sửa.' })).toBeVisible();
   expect(calls[0]).toMatchObject({ id: 'w801', body: { baseRev: 2, doc: { vi: 'cà tím Nhật' } } });
 
-  await page.getByRole('button', { name: 'Unit và bài', exact: true }).click();
+  await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
   await page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ }).click();
   await expect(page.getByRole('button', { name: 'Xem trước', exact: true })).toBeEnabled();
   await screenshot('02-unit-va-bai.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Đưa Bữa cơm gia đình lên' }).click();
-  await page.getByRole('button', { name: 'Lưu thứ tự unit' }).click();
+  await page.getByRole('button', { name: 'Lưu thứ tự chủ đề' }).click();
   await expect.poll(() => calls[1]).toMatchObject({ id: 'vi-a1', body: { baseRev: 2, doc: { unitIds: ['u802', 'u801'] } } });
 
   await page.getByRole('button', { name: 'Đưa Hỏi giá lên' }).click();

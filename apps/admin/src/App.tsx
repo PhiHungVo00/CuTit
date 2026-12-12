@@ -11,6 +11,7 @@ import { roleLabel } from './friendly.js';
 import { CardBookProp, OpsGlyph, type OpsIcon } from './ops.js';
 import { contentApi } from './content/api.js';
 import { canEditContent } from './content/permissions.js';
+import { ContentArtwork } from './content/ContentArtwork.js';
 
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
@@ -93,6 +94,7 @@ export function App({ handle }: { handle: SessionHandle }) {
       ...(showAudit ? [{ id: 'audit' as View, icon: 'stamp' as OpsIcon, label: t('navAudit'), desc: t('heroAuditDesc') }] : [])
     ];
     const cur = nav.find((n) => n.id === view) ?? nav[0]!;
+    const authoring = cur.id === 'content' || cur.id === 'units';
     return (
       <div className="ops-wrap">
         <aside className="ops-rail">
@@ -120,13 +122,15 @@ export function App({ handle }: { handle: SessionHandle }) {
           </div>
         </aside>
         <main className="ops-main">
-          <div className="ops-hero">
+          <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
-              <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t('heroEyebrow')}</p>
+              <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t(authoring ? 'contentWorkspace' : 'heroEyebrow')}</p>
               <h1>{cur.label}</h1>
               <p className="ops-description">{cur.desc}</p>
             </div>
-            <div className="ops-hero-illustration" aria-hidden="true"><CardBookProp /></div>
+            <div className="ops-hero-illustration" aria-hidden="true">
+              {authoring ? <ContentArtwork scene={cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
+            </div>
           </div>
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
