@@ -1,13 +1,20 @@
-import test from 'node:test';
+import test, { after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { BUNDLED } from '@vietlearning/content';
+import { BUNDLED, setContentSource } from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
+const blobDir = mkdtempSync(join(tmpdir(), 'admin-content-blobs-'));
+after(() => rmSync(blobDir, { recursive: true, force: true }));
+afterEach(() => setContentSource(BUNDLED));
+
 async function world() {
-  const ctx = await makeAdminApp();
+  const ctx = await makeAdminApp({ BLOB_DIR: blobDir });
   await seedFromBundled(await ctx.db(), { now: new Date('2026-12-09T00:00:00Z') });
   const staff = async (name, roles) => {
     const u = await registerUser(ctx, name);
@@ -41,7 +48,9 @@ test('xem trước không ghi, phát hành theo quyền; quay lại tạo bản 
     assert.ok(first.json().added.some((item) => item.id === id));
     assert.equal((await d.select().from(schema.contentReleases)).length, 0);
     assert.equal((await audits(ctx, 'content.publish')).length, 0);
-    assert.equal((await call(reviewer, 'POST', '/release')).json().version, 1);
+    const published = await call(reviewer, 'POST', '/release');
+    assert.equal(published.statusCode, 200, published.body);
+    assert.equal(published.json().version, 1);
     const same = (await call(reviewer, 'GET', '/release/preview')).json();
     assert.deepEqual([same.changedUnits, same.added, same.deprecated, same.errors], [[], [], [], []]);
 
@@ -73,7 +82,10 @@ test('xem trước và phát hành cùng báo lỗi chặn, không tạo bản h
     await d.update(schema.contentEntries).set({ doc: { ...BUNDLED.words[0], image: 'm99999' } }).where(eq(schema.contentEntries.id, BUNDLED.words[0].id));
     const preview = await call(reviewer, 'GET', '/release/preview');
     assert.equal(preview.statusCode, 200, preview.body);
-    assert.ok(preview.json().errors.some((e) => e.from === BUNDLED.words[0].id && e.to === 'm99999'));
+    const { id, vi } = BUNDLED.words[0];
+    assert.deepEqual(preview.json().errors.find((e) => e.from === id && e.to === 'm99999'), {
+      from: id, to: 'm99999', reason: 'broken_ref', itemId: id, label: vi
+    });
     const release = await call(reviewer, 'POST', '/release');
     assert.equal(release.statusCode, 422, release.body);
     assert.deepEqual(release.json().errors, preview.json().errors);
