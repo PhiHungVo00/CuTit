@@ -1,11 +1,14 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
+import { Avatar } from '../avatar';
 import type { Conversation, SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useConnState, useConversation } from '../state/useSocial';
 import { Gate, StatusScreen } from '../privacy/Gate';
 import { iconBtn, secondaryBtn } from '../ui';
+import '@vietlearning/ui/cu-social.css';
 import { Composer } from './Composer';
 import { ConnectionBar } from './ConnectionBar';
 import { MessageBubble, PendingBubble } from './MessageBubble';
@@ -103,18 +106,24 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         <GroupInfo client={client} conv={meta} onClose={() => setInfo(false)} onLeft={() => navigate('/tin-nhan')} />
       </Suspense>
     );
+  const call = (video: boolean) => {
+    const query = new URLSearchParams({ cid, video: video ? '1' : '0', name: title });
+    if (meta?.peer) query.set('uid', meta.peer.id);
+    navigate(`/goi/moi?${query}`);
+  };
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
-    <div className="flex h-dvh flex-col bg-canvas font-sans text-ink">
-      <header className="flex items-center gap-2 border-b border-line bg-surface px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]">
+    <div className="cu cu-screen chat-screen" data-zone="friends">
+      <header className="inset-head chat-head">
         <button type="button" aria-label={t('back')} className={iconBtn} onClick={() => navigate('/tin-nhan')}>
           <span aria-hidden="true">←</span>
         </button>
-        <h1 className="m-0 min-w-0 flex-1 truncate text-lg font-black text-heading">{title}</h1>
-        <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} onClick={() => navigate(`/goi/moi?cid=${encodeURIComponent(cid)}&video=0`)}>
+        <Avatar userId={meta?.peer?.id} name={title} cls="avatar" fallback={<img src={isGroup ? CU_CAST.wave : CU_CAST.mai} alt="" width={40} height={40} />} />
+        <h1>{title}</h1>
+        <button type="button" aria-label={t('chat.callVoice')} className={iconBtn} onClick={() => call(false)}>
           <span aria-hidden="true">📞</span>
         </button>
-        <button type="button" aria-label={t('chat.callVideo')} className={iconBtn} onClick={() => navigate(`/goi/moi?cid=${encodeURIComponent(cid)}&video=1`)}>
+        <button type="button" aria-label={t('chat.callVideo')} className={iconBtn} onClick={() => call(true)}>
           <span aria-hidden="true">🎥</span>
         </button>
         {isGroup && (
@@ -128,12 +137,12 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           </button>
         )}
       </header>
-      <div className="px-3 pt-2">
+      <div className="chat-strip">
         <ConnectionBar state={conn} />
       </div>
       {safety && meta?.peer && (
-        <div className="px-3 pt-2">
-          <Suspense fallback={<p role="status" className="text-ink-muted">{t('loading')}</p>}>
+        <div className="chat-strip">
+          <Suspense fallback={<p role="status" className="note">{t('loading')}</p>}>
             <BlockReport
               client={client}
               cid={cid}
@@ -144,16 +153,16 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           </Suspense>
         </div>
       )}
-      <div ref={box} onScroll={onScroll} className="flex flex-1 flex-col overflow-y-auto px-3 py-3">
+      <div ref={box} onScroll={onScroll} className="chat-scroll">
         {c.hasMore && (
-          <button type="button" className={secondaryBtn + ' mb-2 shrink-0'} onClick={() => void c.loadOlder()}>
+          <button type="button" className={secondaryBtn} onClick={() => void c.loadOlder()}>
             {t('chat.loadOlder')}
           </button>
         )}
         {empty ? (
-          <EmptyState mood="ngu" title={t('chat.empty')} />
+          <EmptyState mood="ngu" cast="mai" size={120} title={t('chat.empty')} />
         ) : (
-          <ul aria-label={t('chat.msgCount')} className="m-0 flex list-none flex-col gap-2 p-0">
+          <ul aria-label={t('chat.msgCount')} className="chat-list">
             {c.messages.map((m) => (
               <Fragment key={m.id}>
                 <MessageBubble m={m} names={names} getAttachmentUrl={client.rest.getAttachmentUrl} onRecall={(id) => void c.recall(id).catch(() => undefined)} onRestore={(id) => void c.restore(id).catch(() => undefined)} />
@@ -173,8 +182,8 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
         )}
       </div>
       {newBelow && (
-        <div className="flex justify-center pb-1">
-          <button type="button" className="min-h-11 rounded-full bg-accent px-4 text-sm font-extrabold text-accent-ink shadow-card" onClick={toBottom}>
+        <div className="chat-strip chat-below">
+          <button type="button" className="cta" onClick={toBottom}>
             {t('chat.newBelow')}
           </button>
         </div>

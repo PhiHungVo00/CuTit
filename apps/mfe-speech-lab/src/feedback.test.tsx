@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
+import { MemoryRouter } from 'react-router-dom';
 
 const sfx = vi.hoisted(() => [] as string[]);
 const rec = vi.hoisted(() => ({ value: { status: 'idle', error: null, result: null as unknown, level: 0, start: vi.fn(), stop: vi.fn() } }));
@@ -19,6 +20,7 @@ import { ToneGymScreen } from './gym/ToneGymScreen';
 import { ToneLabScreen } from './components/ToneLabScreen';
 
 const mood = (m: string) => (screen.queryAllByRole('img') as HTMLImageElement[]).some((i) => i.src.includes(`cutit-${m}`));
+const gymMood = (m: string) => document.querySelector(`img[data-mood="${m}"]`) !== null;
 
 beforeEach(() => {
   sfx.length = 0;
@@ -33,19 +35,19 @@ afterEach(() => {
 
 describe('Phòng tập thanh điệu: phản hồi đúng/sai', () => {
   it('chọn đúng ⇒ sfx "dung" + Cu Tít "khen"', () => {
-    render(<ToneGymScreen />);
+    render(<MemoryRouter><ToneGymScreen /></MemoryRouter>);
     const q = minimalPairQuestion(7);
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone === q.answer)!.vi }));
     expect(sfx).toEqual(['dung']);
-    expect(mood('khen')).toBe(true);
+    expect(gymMood('khen')).toBe(true);
   });
 
   it('chọn sai ⇒ sfx "sai" + Cu Tít "dong-vien"', () => {
-    render(<ToneGymScreen />);
+    render(<MemoryRouter><ToneGymScreen /></MemoryRouter>);
     const q = minimalPairQuestion(7);
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone !== q.answer)!.vi }));
     expect(sfx).toEqual(['sai']);
-    expect(mood('dong-vien')).toBe(true);
+    expect(gymMood('dong-vien')).toBe(true);
   });
 });
 
@@ -55,7 +57,7 @@ describe('Luyện thanh điệu bằng giọng: phản hồi theo điểm', () =
   };
   it('moves focus and selection through the tone radio group with arrow keys', () => {
     rec.value = { status: 'idle', error: null, result: null, level: 0, start: vi.fn(), stop: vi.fn() };
-    render(<ToneLabScreen />);
+    render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
     const radios = screen.getAllByRole('radio');
     const currentIndex = radios.findIndex((radio) => radio.getAttribute('aria-checked') === 'true');
     const current = radios[currentIndex];
@@ -70,13 +72,13 @@ describe('Luyện thanh điệu bằng giọng: phản hồi theo điểm', () =
 
   it('điểm tốt và đúng thanh ⇒ "dung" + "khen"', () => {
     withResult(90, 'sac');
-    render(<ToneLabScreen />);
+    render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
     expect(sfx).toEqual(['dung']);
-    expect(mood('khen')).toBe(true);
+    expect(mood('an-mung')).toBe(true);
   });
   it('điểm thấp ⇒ "sai" + "dong-vien"', () => {
     withResult(20, 'huyen');
-    render(<ToneLabScreen />);
+    render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
     expect(sfx).toEqual(['sai']);
     expect(mood('dong-vien')).toBe(true);
   });

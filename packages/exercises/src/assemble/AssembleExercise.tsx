@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { findLetter, rimeText, type ToneId } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
-import { Button, Icon } from '@vietlearning/ui';
+import { Icon } from '@vietlearning/ui';
 import { playText } from '../audio/coursePlayer';
 import { toneName } from '../build';
 import { answerFeedback, FeedbackMascot } from '../feedback';
@@ -29,8 +29,8 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
   }
   return (
     <div>
-      <p className="mb-2 mt-0 text-sm font-bold text-ink-soft">{label}</p>
-      <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-2">
+      <p className="tray-label">{label}</p>
+      <div role="radiogroup" aria-label={label} className="replies">
         {pieces.map((piece, index) => (
           <button
             key={piece.id}
@@ -42,7 +42,7 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
             disabled={checked}
             onClick={() => onSelect(piece.id)}
             onKeyDown={(event) => moveFocus(event, index)}
-            className={`min-h-12 min-w-12 rounded-xl border-2 px-3 py-1 font-bold ${selected === piece.id ? 'border-accent bg-accent-soft text-heading' : 'border-line bg-surface-2 text-ink'}`}
+            className="quiet word"
           >
             {piece.text}
           </button>
@@ -70,34 +70,38 @@ export function AssembleExercise({ item, onDone }: { item: AssembleItem; onDone(
     tones.find((piece) => piece.id === tone)?.text
   ];
   return (
-    <div className="flex flex-col gap-3">
-      <Button variant="secondary" className="self-start" onClick={() => void playText(item.text, item.voice)}>
+    <div>
+      <button type="button" className="quiet" onClick={() => void playText(item.text, item.voice)}>
         <Icon name="loa" size={20} />
         {t('playSample')}
-      </Button>
-      <div role="group" aria-label={t('assembleSelection')} className="flex flex-wrap items-center justify-center gap-2 rounded-xl bg-sunken p-3 font-bold text-ink">
-        {preview.map((piece, index) => <span key={index} className="min-w-12 rounded-md bg-surface px-2 py-1 text-center">{piece ?? '—'}</span>)}
+      </button>
+      <div role="group" aria-label={t('assembleSelection')} className="phrase assemble-preview">
+        {preview.map((piece, index) => <span key={index} className="quiet word">{piece ?? '—'}</span>)}
       </div>
       <Pieces label={t('assembleOnset')} pieces={onsets} selected={onset} checked={checked} onSelect={setOnset} />
       <Pieces label={t('assembleRime')} pieces={rimes} selected={rime} checked={checked} onSelect={setRime} />
       <Pieces<ToneId> label={t('assembleTone')} pieces={tones} selected={tone} checked={checked} onSelect={setTone} />
       {checked ? (
-        <>
-          <div role="status" className={`flex items-center gap-3 rounded-xl p-3 ${correct ? 'bg-accent-soft text-heading' : 'bg-danger-soft text-danger-ink'}`}>
+        <div role="status" className={`ct-feedback feedback${correct ? '' : ' wrong'}`}>
+          <div className={`reaction ${correct ? 'praise' : 'coach'}`}>
             <FeedbackMascot correct={correct} />
-            <strong>{correct ? `${t('right')}${item.text}` : t('wrong', { answer: item.text })}</strong>
+            <div>
+              <strong>{correct ? `${t('right')}${item.text}` : t('wrong', { answer: item.text })}</strong>
+            </div>
           </div>
-          <Button autoFocus onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.text })}>
+          <button type="button" autoFocus className="cta urgent" onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.text })}>
             {t('next')}
-          </Button>
-        </>
+          </button>
+        </div>
       ) : (
-        <Button disabled={!ready} onClick={() => {
-          setChecked(true);
-          answerFeedback(correct);
-        }}>
-          {t('assembleCheck')}
-        </Button>
+        <div className="thumb-bar">
+          <button type="button" className="cta urgent" disabled={!ready} onClick={() => {
+            setChecked(true);
+            answerFeedback(correct);
+          }}>
+            {t('assembleCheck')}
+          </button>
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import { defineMessages } from '@vietlearning/state';
 
 /**
- * Chính sách quyền riêng tư (BẢN NHÁP — cần người phụ trách duyệt trước khi phát hành).
+ * Chính sách quyền riêng tư (chủ dự án đã duyệt nội dung 2026-12-10).
  * Cập nhật 2026-11-21 (dự án 2, Cu Tít AI): nhà cung cấp AI là Google (Gemini), Groq, OpenRouter theo chuỗi dự phòng
  * (docs/van-hanh/AI-CHUOI-DU-PHONG.md); thêm ảnh/khung hình gọi video, lịch sử chat trên máy, hộp đồng ý gộp.
  * Văn bản tự soạn lại; mẫu tham khảo (không chép): docs/phap-ly/THAM-KHAO-MAU.md.
@@ -9,13 +9,19 @@ import { defineMessages } from '@vietlearning/state';
  * apps/gateway (Gemini cho chat/ảnh/giọng nói/giải thích/hỏi văn hóa, không lưu nội dung), refresh token 90 ngày,
  * bia mộ 90 ngày, bảng consents (khóa + phiên bản nội dung + thời điểm), consent.revoke.
  * Căn cứ pháp lý đã tra 2026-11-19 — chi tiết + mức độ chắc chắn: docs/phap-ly/DANH-GIA-TAC-DONG.md.
+ * 11/12/2026: điền liên hệ chủ dự án, thời gian lưu nhật ký kỹ thuật 30 ngày, và điều khoản
+ * xử lý dữ liệu gói miễn phí của Google/Groq/OpenRouter theo trang chính thức từng bên
+ * (URL + ngày tra cứu ghi ngay trong ai3).
  * Nằm trong chunk lazy của trang này, không ở bundle đầu.
  */
 export const { useT } = defineMessages(
   {
     title: 'Chính sách quyền riêng tư',
-    draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
-    updated: 'Cập nhật: 21/11/2026',
+    eyebrow: 'DỮ LIỆU CÁ NHÂN',
+    folio: 'Dữ liệu',
+    heroTitle: 'Quyền riêng tư',
+    heroCopy: 'Ứng dụng thu thập gì, để làm gì, giữ bao lâu và bạn có những quyền gì.',
+    updated: 'Cập nhật: 11/12/2026',
     intro: 'Ứng dụng “Học Tiếng Việt Cùng Bé Cu Tít” là đồ án môn học tại Trường ĐH Công nghệ Thông tin (UIT). Trang này nói rõ ứng dụng thu thập gì, để làm gì, gửi đi đâu, giữ bao lâu, và bạn có những quyền gì.',
     lawTitle: 'Căn cứ pháp lý',
     law1: 'Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (hiệu lực từ 01/01/2026) và Nghị định 356/2025/NĐ-CP hướng dẫn luật này (thay Nghị định 13/2023/NĐ-CP).',
@@ -29,14 +35,14 @@ export const { useT } = defineMessages(
     collect4: 'Lựa chọn đồng ý: loại (giọng nói, camera), phiên bản nội dung hộp hỏi bạn đã đọc và thời điểm đồng ý — để chứng minh bạn đã đồng ý điều gì. Rút lại thì bản ghi bị xóa.',
     collect5: 'Bộ đếm lượt dùng AI mỗi ngày (chỉ là con số) — để giới hạn hạn mức công bằng. Giữ: tới khi bạn xóa tài khoản.',
     collect7: 'Lịch sử trò chuyện với Cu Tít: chỉ chữ (không lưu ảnh hay âm thanh), lưu trên điện thoại của bạn, tối đa 500 cuộc, không đồng bộ lên máy chủ. Bạn xóa từng cuộc hoặc tất cả trong màn lịch sử trò chuyện; gỡ ứng dụng cũng xóa. Mỗi lượt chat, ứng dụng chỉ gửi kèm tối đa 10 lượt gần nhất và một đoạn tóm tắt ngắn (tối đa 600 ký tự) để Cu Tít nhớ mạch chuyện.',
-    collect6: 'Nhật ký kỹ thuật của máy chủ (thời gian, đường dẫn yêu cầu, địa chỉ IP) — để chống lạm dụng và sửa lỗi. Thời gian lưu: [Cần điền khi có máy chủ phát hành].',
+    collect6: 'Nhật ký kỹ thuật của máy chủ (thời gian, đường dẫn yêu cầu, địa chỉ IP) — để chống lạm dụng và sửa lỗi. Thời gian lưu: 30 ngày, sau đó bị xóa.',
     aiTitle: 'Gửi tới nhà cung cấp AI (có thể ở nước ngoài)',
     ai1: 'Khi bạn nhắn chữ, gửi tin giọng nói, chụp ảnh hoặc gọi Cu Tít, nội dung được gửi qua máy chủ Bé Cu Tít tới một dịch vụ AI để xử lý. Máy chủ thử lần lượt các nhà cung cấp theo thứ tự cấu hình và dùng nhà cung cấp đầu tiên trả lời được; hiện gồm ba bên dưới. Máy chủ của họ có thể đặt ngoài Việt Nam, nên đây là chuyển dữ liệu cá nhân ra nước ngoài; dự án đã soạn hồ sơ đánh giá tác động cho việc này.',
     aiGemini: 'Google (Gemini): nhận tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói. Có thể là nhà cung cấp chính hoặc dự phòng, tùy cấu hình lúc bạn dùng.',
     aiGroq: 'Groq: nhận tin nhắn chữ và bản ghi giọng nói (để chuyển thành chữ); khi Google bận cũng nhận ảnh và khung hình gọi video để nhận diện (dự phòng).',
     aiOpenRouter: 'OpenRouter: chỉ dùng làm dự phòng khi các bên trên bận; nhận tin nhắn chữ (và ảnh, khung hình gọi video khi được cấu hình làm dự phòng cho ảnh). OpenRouter chuyển tiếp yêu cầu tới một nhà vận hành mô hình khác, nên có thêm bên thứ ba xử lý.',
     ai2: 'Các loại dữ liệu gửi đi: tin nhắn chữ (kèm tối đa 10 lượt gần nhất và đoạn tóm tắt ≤ 600 ký tự), bản ghi giọng nói (≤ 15 giây mỗi tin), ảnh bạn chụp ở chat hoặc Camera từ vựng, và khung hình camera chụp mỗi lượt nói khi gọi video (không gửi video liên tục). Kèm theo, máy chủ chỉ gửi trình độ, phương ngữ và ngôn ngữ giải thích — không gửi mã tài khoản, tên hiển thị hay lịch sử học.',
-    ai3: 'Máy chủ Bé Cu Tít không lưu nội dung tin nhắn, ảnh hay giọng nói sau khi xử lý xong. Nhưng sau khi tới nhà cung cấp AI, nội dung nằm dưới điều khoản của họ: tùy gói dịch vụ (đặc biệt gói miễn phí), nhà cung cấp có thể lưu trong một thời gian và có thể dùng để cải thiện dịch vụ của họ. Chúng tôi chưa thể bảo đảm họ không làm vậy. Vì thế đừng gửi thông tin nhạy cảm, đừng chụp mặt người hoặc giấy tờ cá nhân. [Cần điền: gói dịch vụ và điều khoản lưu giữ/dùng dữ liệu của từng nhà cung cấp khi phát hành.]',
+    ai3: 'Máy chủ Bé Cu Tít không lưu nội dung tin nhắn, ảnh hay giọng nói sau khi xử lý xong. Nhưng sau khi tới nhà cung cấp AI, nội dung nằm dưới điều khoản của họ. Ứng dụng dùng các gói miễn phí; theo điều khoản chính thức hiện hành của từng bên (tra cứu ngày 11/12/2026): Google cho gói không trả tiền của Gemini dùng nội dung bạn gửi và câu trả lời để cải thiện dịch vụ, sản phẩm và công nghệ học máy của họ, có thể có người đánh giá đọc và chú thích — không gửi thông tin nhạy cảm hay thông tin cá nhân vào gói này (ai.google.dev/gemini-api/terms). Groq nêu trong điều khoản dịch vụ đám mây rằng họ không truy cập, dùng, lưu hay giữ đầu vào/đầu ra ngoài mức cần để cung cấp dịch vụ, tuân thủ pháp luật và vận hành tin cậy, và không được dùng đầu vào/đầu ra để huấn luyện mô hình khi chưa có phép; yêu cầu suy luận mặc định không được giữ lại (console.groq.com/docs/legal/services-agreement; console.groq.com/docs/your-data). OpenRouter cho biết họ mặc định chỉ ghi siêu dữ liệu của yêu cầu (thời gian, mô hình, số token) và không lưu nội dung nếu không bật ghi nhật ký, nhưng chuyển tiếp nội dung tới nhà vận hành mô hình phía sau — bên đó có thể lưu giữ hoặc dùng để cải thiện theo chính sách của họ (openrouter.ai/privacy; openrouter.ai/docs/guides/privacy/data-collection). Chúng tôi chưa thể bảo đảm họ không làm vậy. Vì thế đừng gửi thông tin nhạy cảm, đừng chụp mặt người hoặc giấy tờ cá nhân.',
     ai4: 'Lần đầu dùng micro, camera, gọi hoặc gọi video, ứng dụng hiện một hộp liệt kê dữ liệu gửi đi và tên các nhà cung cấp ở trên; bạn bật/tắt riêng micro và camera. Hệ điều hành vẫn hỏi quyền khi bạn dùng lần đầu. Bạn học được mà không dùng micro hay camera; vẫn nhắn chữ được. Trả lời của Cu Tít do AI tạo ra và có thể sai.',
     rightsTitle: 'Quyền của bạn',
     rights1: 'Được biết: trang này và các hộp hỏi đồng ý nói rõ dữ liệu nào đi đâu.',
@@ -55,13 +61,16 @@ export const { useT } = defineMessages(
     delete2: 'Các máy khác đang dùng cùng tài khoản sẽ tự xóa dữ liệu ở lần kết nối tiếp theo.',
     delete3: 'Sau khi xóa, máy chủ chỉ giữ bản băm của mã đăng nhập cũ trong 90 ngày để báo cho máy khác của bạn biết tài khoản đã bị xóa (không kèm dữ liệu học).',
     contactTitle: 'Liên hệ',
-    contact1: '[Cần điền: tên và email người phụ trách dự án] — hỏi đáp hoặc yêu cầu về dữ liệu cá nhân.',
+    contact1: 'Võ Phi Hùng, phvformail@gmail.com — hỏi đáp hoặc yêu cầu về dữ liệu cá nhân.',
     back: 'Quay lại'
   },
   {
     title: 'Privacy policy',
-    draft: 'DRAFT — this text has not yet been approved by the project owner and may change.',
-    updated: 'Updated: 21 Nov 2026',
+    eyebrow: 'PERSONAL DATA',
+    folio: 'Data',
+    heroTitle: 'Your privacy',
+    heroCopy: 'What the app collects, why, how long it is kept and what rights you have.',
+    updated: 'Updated: 11 Dec 2026',
     intro: '“Learn Vietnamese with Cu Tít” is a university course project at the University of Information Technology (UIT). This page explains what the app collects, why, where it is sent, how long it is kept and what your rights are.',
     lawTitle: 'Legal basis',
     law1: 'Vietnam’s Law on Personal Data Protection No. 91/2025/QH15 (in force from 1 Jan 2026) and Decree 356/2025/NĐ-CP implementing it (replacing Decree 13/2023/NĐ-CP).',
@@ -75,14 +84,14 @@ export const { useT } = defineMessages(
     collect4: 'Consent choices: the kind (voice, camera), the version of the prompt text you read and when you agreed — to show what you agreed to. Withdrawing deletes the record.',
     collect5: 'A daily AI usage counter (just a number) — to apply fair limits. Kept: until you delete your account.',
     collect7: 'Chat history with Cu Tít: text only (no photos or audio), stored on your phone, up to 500 conversations, never synced to the server. You can delete one or all conversations in the chat history screen; uninstalling the app also removes them. With each chat turn the app sends at most the last 10 turns and a short summary (up to 600 characters) so Cu Tít remembers the thread.',
-    collect6: 'Technical server logs (time, request path, IP address) — to prevent abuse and fix bugs. Retention: [To fill in once there is a production server].',
+    collect6: 'Technical server logs (time, request path, IP address) — to prevent abuse and fix bugs. Retention: 30 days, then deleted.',
     aiTitle: 'Sent to AI providers (possibly outside Vietnam)',
     ai1: 'When you type, send a voice message, take a photo or call Cu Tít, the content is sent through the Cu Tít server to an AI service for processing. The server tries providers in a configured order and uses the first one that answers; today that means the three below. Their servers may be outside Vietnam, so this is a cross-border transfer of personal data; the project has drafted an impact assessment for it.',
     aiGemini: 'Google (Gemini): receives text messages, photos, video-call frames and voice recordings. It may be the main or the fallback provider, depending on configuration at the time you use the app.',
     aiGroq: 'Groq: receives text messages and voice recordings (to turn speech into text); when Google is busy it also receives photos and video-call frames for recognition (fallback).',
     aiOpenRouter: 'OpenRouter: used only as a fallback when the others are busy; receives text messages (and photos and video-call frames when configured as the image fallback). OpenRouter forwards the request to another model operator, so one more third party processes it.',
     ai2: 'Data types sent: text messages (with up to the last 10 turns and a summary of at most 600 characters), voice recordings (up to 15 seconds each), photos you take in chat or Camera vocabulary, and one camera frame per spoken turn during a video call (video is never streamed continuously). Along with it the server only sends your level, dialect and explanation language — never your account ID, display name or learning history.',
-    ai3: 'The Cu Tít server does not keep messages, photos or recordings after processing. But once content reaches an AI provider it is governed by their terms: depending on the plan (especially free plans) a provider may keep it for some time and may use it to improve their services. We cannot guarantee they do not. So please do not send sensitive information, and do not photograph faces or personal documents. [To fill in: each provider’s plan and its retention / data-use terms at release.]',
+    ai3: 'The Cu Tít server does not keep messages, photos or recordings after processing. But once content reaches an AI provider it is governed by their terms. The app uses free plans; under each provider’s current official terms (checked 11 Dec 2026): for Gemini’s unpaid service, Google uses submitted content and responses to improve their services, products and machine-learning technologies, and human reviewers may read and annotate them — do not submit sensitive or personal information to this tier (ai.google.dev/gemini-api/terms). Groq states in its cloud services agreement that it does not access, use, store or retain inputs or outputs except as necessary to provide the services, comply with the law and ensure reliable operation, and may not use inputs or outputs for training without permission; inference requests are not retained by default (console.groq.com/docs/legal/services-agreement; console.groq.com/docs/your-data). OpenRouter states that by default it logs only request metadata (time, model, token counts) and does not store content unless logging is opted in, but forwards content to the model operator behind it, who may retain or use it for improvement under their own policy (openrouter.ai/privacy; openrouter.ai/docs/guides/privacy/data-collection). We cannot guarantee they do not. So please do not send sensitive information, and do not photograph faces or personal documents.',
     ai4: 'The first time you use the microphone, camera, a call or a video call, the app shows a prompt listing the data sent and the providers above; you switch microphone and camera on or off separately. The operating system still asks for permission on first use. You can learn without the microphone or camera, and typing still works. Cu Tít’s replies are AI-generated and may be wrong.',
     rightsTitle: 'Your rights',
     rights1: 'To be informed: this page and the consent prompts say what data goes where.',
@@ -101,7 +110,7 @@ export const { useT } = defineMessages(
     delete2: 'Other devices using the same account clear their data the next time they connect.',
     delete3: 'After deletion, the server keeps only hashes of the old sign-in codes for 90 days so your other devices learn the account is gone (no learning data is kept).',
     contactTitle: 'Contact',
-    contact1: '[To fill in: project owner’s name and email] — questions or requests about personal data.',
+    contact1: 'Võ Phi Hùng, phvformail@gmail.com — questions or requests about personal data.',
     back: 'Back'
   }
 );

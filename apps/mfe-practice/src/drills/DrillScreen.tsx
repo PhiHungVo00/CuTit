@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { answerFeedback, FeedbackMascot } from '@vietlearning/exercises';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
-import { Button, Card, CuTit, Icon } from '@vietlearning/ui';
+import { CuTit, Icon } from '@vietlearning/ui';
+import { PracticeFrame } from '@vietlearning/ui/cu-practice';
+import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-practice.css';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { SlowListen, say as sayAt } from '../listen';
 import { generateSession, type ChoiceDrill, type MatchDrill, type RepeatDrill } from './generateDrills';
@@ -24,16 +27,16 @@ function ChoiceView({ drill, onDone }: { drill: ChoiceDrill; onDone: Done }) {
   return (
     <div className="flex flex-col gap-3">
       {drill.speak && (
-        <div className="flex gap-2 self-start">
-          <Button variant="secondary" onClick={() => say(drill.speak!)}>
+        <div className="replies">
+          <button type="button" className="quiet" onClick={() => say(drill.speak!)}>
             <Icon name="loa" size={20} />
             {t('replay')}
-          </Button>
-          <SlowListen text={drill.speak} base={BASE} />
+          </button>
+          <SlowListen text={drill.speak} base={BASE} className="quiet" />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label={t('choices')}>
-        {drill.options.map((o) => {
+      <div className="choices" role="group" aria-label={t('choices')}>
+        {drill.options.map((o, idx) => {
           const state = chosen === null ? 'idle' : o === drill.answer ? 'right' : o === chosen ? 'wrong' : 'idle';
           return (
             <button
@@ -45,26 +48,28 @@ function ChoiceView({ drill, onDone }: { drill: ChoiceDrill; onDone: Done }) {
                 answerFeedback(o === drill.answer);
               }}
               lang="vi"
-              className={[
-                'min-h-14 rounded-xl border-2 px-2 text-lg font-bold',
-                state === 'right' ? 'border-accent bg-accent text-accent-ink' : state === 'wrong' ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink'
-              ].join(' ')}
+              className="choice"
+              data-result={state === 'idle' ? undefined : state}
+              aria-pressed={chosen === o}
             >
+              <span aria-hidden="true">{String.fromCharCode(65 + idx)}</span>
               {o}
             </button>
           );
         })}
       </div>
       {chosen !== null && (
-        <div role="status" className={['rounded-xl p-3 text-[15px]', correct ? 'bg-accent-soft text-heading' : 'bg-danger-soft text-danger-ink'].join(' ')}>
-          <div className="flex items-center gap-3">
+        <div role="status" className={['feedback', correct ? '' : 'wrong'].join(' ')}>
+          <div className={`reaction ${correct ? 'praise' : 'coach'}`}>
             <FeedbackMascot correct={correct} />
-            <strong>{correct ? t('right') : t('wrong', { answer: drill.answer })}</strong>
+            <div>
+              <strong>{correct ? t('right') : t('wrong', { answer: drill.answer })}</strong>
+              <span>{drill.explanation}</span>
+            </div>
           </div>
-          {drill.explanation}
-          <Button style={{ width: '100%', marginTop: 8 }} onClick={() => onDone(correct ? 5 : 1, correct, drill.answer)}>
+          <button type="button" className="cta urgent" onClick={() => onDone(correct ? 5 : 1, correct, drill.answer)}>
             {t('next')}
-          </Button>
+          </button>
         </div>
       )}
     </div>
@@ -90,44 +95,39 @@ function MatchView({ drill, onDone }: { drill: MatchDrill; onDone: Done }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-ink-muted">{t('matchHint')}</p>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col gap-2" role="group" aria-label={t('north')}>
+      <p className="caption">{t('matchHint')}</p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <div className="choices" role="group" aria-label={t('north')}>
           {drill.pairs.map((p) => (
             <button
               key={p.left}
               type="button"
               aria-pressed={left === p.left}
+              data-result={matched.includes(p.left) ? 'right' : undefined}
               disabled={matched.includes(p.left)}
               onClick={() => setLeft(p.left)}
-              className={['min-h-12 rounded-xl border-2 font-bold', matched.includes(p.left) ? 'border-accent bg-accent-soft text-heading' : left === p.left ? 'border-accent bg-surface text-ink' : 'border-line bg-surface-2 text-ink'].join(' ')}
+              className="choice"
             >
               {p.left}
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-2" role="group" aria-label={t('south')}>
+        <div className="choices" role="group" aria-label={t('south')}>
           {rights.map((r) => {
             const done = drill.pairs.some((p) => p.right === r && matched.includes(p.left));
             return (
-              <button
-                key={r}
-                type="button"
-                disabled={done || !left}
-                onClick={() => tryRight(r)}
-                className={['min-h-12 rounded-xl border-2 font-bold disabled:opacity-60', done ? 'border-accent bg-accent-soft text-heading' : 'border-line bg-surface-2 text-ink'].join(' ')}
-              >
+              <button key={r} type="button" disabled={done || !left} data-result={done ? 'right' : undefined} onClick={() => tryRight(r)} className="choice">
                 {r}
               </button>
             );
           })}
         </div>
       </div>
-      {mistakes > 0 && <p className="m-0 text-sm text-danger">{t('matchMistakes', { n: mistakes })}</p>}
+      {mistakes > 0 && <div className="feedback wrong">{t('matchMistakes', { n: mistakes })}</div>}
       {finished && (
-        <Button onClick={() => onDone(mistakes === 0 ? 5 : mistakes === 1 ? 3 : 1, mistakes === 0, drill.pairs.map((p) => `${p.left} = ${p.right}`).join(', '))}>
+        <button type="button" className="cta urgent" onClick={() => onDone(mistakes === 0 ? 5 : mistakes === 1 ? 3 : 1, mistakes === 0, drill.pairs.map((p) => `${p.left} = ${p.right}`).join(', '))}>
           {t('next')}
-        </Button>
+        </button>
       )}
     </div>
   );
@@ -141,26 +141,28 @@ function RepeatView({ drill, onDone }: { drill: RepeatDrill; onDone: Done }) {
   };
   return (
     <div className="flex flex-col gap-3">
-      <p lang="vi" className="m-0 rounded-xl bg-sunken p-3 text-xl font-extrabold text-ink">
+      <p lang="vi" className="phrase" style={{ font: '800 22px/1.2 var(--display)' }}>
         “{drill.text}”
       </p>
-      <p className="m-0 text-sm text-ink-soft">{drill.translation}</p>
-      <div className="flex gap-2 self-start">
-        <Button variant="secondary" onClick={() => say(drill.text)}>
+      <p className="caption">{drill.translation}</p>
+      <div className="replies">
+        <button type="button" className="quiet" onClick={() => say(drill.text)}>
           <Icon name="loa" size={20} />
           {t('playSample')}
-        </Button>
-        <SlowListen text={drill.text} base={BASE} />
+        </button>
+        <SlowListen text={drill.text} base={BASE} className="quiet" />
       </div>
-      <p className="m-0 text-sm text-ink-muted">{t('repeatHint')}</p>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label={t('selfRate')}>
-        <Button variant="danger" onClick={() => rate(2, false)}>
+      <p className="caption">{t('repeatHint')}</p>
+      <div className="replies" role="group" aria-label={t('selfRate')}>
+        <button type="button" className="quiet" onClick={() => rate(2, false)}>
           {t('hard')}
-        </Button>
-        <Button variant="secondary" onClick={() => rate(4, true)}>
+        </button>
+        <button type="button" className="quiet" onClick={() => rate(4, true)}>
           {t('ok')}
-        </Button>
-        <Button onClick={() => rate(5, true)}>{t('easy')}</Button>
+        </button>
+        <button type="button" className="cta" onClick={() => rate(5, true)}>
+          {t('easy')}
+        </button>
       </div>
     </div>
   );
@@ -209,47 +211,41 @@ export function DrillScreen() {
     setIndex((i) => i + 1);
   };
 
+  const shown = Math.min(index, session.length);
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('drillTitle')}</h1>
-            <Link to="/ghep-cau" className="flex min-h-11 items-center gap-1 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
-              {t('sentenceLink')}
-              <Icon name="mui-ten-phai" size={16} />
-            </Link>
+    <PracticeFrame eyebrow={t('drillEyebrow')} title={t('drillTitle')}>
+      <Link to="/luyen-tap-chung" className="quiet detail-back">
+        {t('practiceLink')}
+      </Link>
+      {!finished && drill && (
+        <section key={`${seed}-${index}`} aria-labelledby="ct-drill-q" className="card q-card">
+          <div className="q-top">
+            <div className="meter" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={session.length} aria-valuenow={shown}>
+              <i className="gain" style={{ width: `${(shown / session.length) * 100}%` }} />
+            </div>
+            <span>
+              {index + 1} / {session.length}
+            </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={session.length} aria-valuenow={Math.min(index, session.length)}>
-            <div className="h-full bg-accent transition-[width]" style={{ width: `${(Math.min(index, session.length) / session.length) * 100}%` }} />
-          </div>
-        </header>
+          <p className="eyebrow">{t('itemOf', { type: t(`type.${drill.type}`), i: index + 1, n: session.length })}</p>
+          <h2 id="ct-drill-q" className="question">
+            {drill.prompt}
+          </h2>
+          {(drill.type === 'quiz' || drill.type === 'fill' || drill.type === 'listen') && <ChoiceView drill={drill} onDone={onDone} />}
+          {drill.type === 'match' && <MatchView drill={drill} onDone={onDone} />}
+          {drill.type === 'repeat' && <RepeatView drill={drill} onDone={onDone} />}
+        </section>
+      )}
 
-        {!finished && drill && (
-          <section key={`${seed}-${index}`} aria-labelledby="ct-drill-q">
-          <Card elevated style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <p className="m-0 text-xs font-bold uppercase tracking-wide text-ink-muted">
-              {t('itemOf', { type: t(`type.${drill.type}`), i: index + 1, n: session.length })}
-            </p>
-            <h2 id="ct-drill-q" className="m-0 text-lg font-extrabold leading-snug text-ink">
-              {drill.prompt}
-            </h2>
-            {(drill.type === 'quiz' || drill.type === 'fill' || drill.type === 'listen') && <ChoiceView drill={drill} onDone={onDone} />}
-            {drill.type === 'match' && <MatchView drill={drill} onDone={onDone} />}
-            {drill.type === 'repeat' && <RepeatView drill={drill} onDone={onDone} />}
-          </Card>
-          </section>
-        )}
-
-        {finished && (
-          <Card role="status" elevated style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, textAlign: 'center' }}>
-            <CuTit mood="an-mung" size={120} />
-            <h2 className="m-0 text-xl font-black text-ink">
-              {t('sessionDone', { score, n: session.length })}
-            </h2>
-            <p className="m-0 text-[15px] text-ink-soft">{t('sessionDoneHint')}</p>
-            <Button
-              style={{ width: '100%' }}
+      {finished && (
+        <section role="status" className="card celebrate">
+          <CuTit mood="an-mung" size={103} />
+          <h2>{t('sessionDone', { score, n: session.length })}</h2>
+          <p>{t('sessionDoneHint')}</p>
+          <div className="thumb-bar">
+            <button
+              type="button"
+              className="cta urgent"
               onClick={() => {
                 setSeed((s) => s + 1);
                 setIndex(0);
@@ -257,10 +253,10 @@ export function DrillScreen() {
               }}
             >
               {t('newSession')}
-            </Button>
-          </Card>
-        )}
-      </div>
-    </div>
+            </button>
+          </div>
+        </section>
+      )}
+    </PracticeFrame>
   );
 }

@@ -14,18 +14,27 @@ export function TeachCard({ item, onDone, headingId }: { item: TeachItem; onDone
   const media = item.image && findMedia(item.image);
   const language = useUiLanguage();
   const dialect = useLearner((s) => s.preferences.dialect);
+  const listen = sound && (
+    <Button variant="secondary" className="shrink-0" onClick={() => void playText(sound, item.voice ?? dialect)}>
+      <Icon name="loa" size={20} />
+      {t('teachListen')}
+    </Button>
+  );
   return (
-    <div className="flex flex-col items-start gap-3">
-      <h2 id={headingId} lang="vi" className="m-0 break-words text-5xl font-black text-ink">{item.text}</h2>
-      {media && <MediaImage id={media.id} alt={language === 'en' ? media.altEn : media.altVi} className="size-32 object-contain" />}
-      {sound && (
-        <Button variant="secondary" onClick={() => void playText(sound, item.voice ?? dialect)}>
-          <Icon name="loa" size={20} />
-          {t('teachListen')}
-        </Button>
-      )}
-      {item.meaning && <p lang="en" className="m-0 text-xl font-bold text-ink">{item.meaning}</p>}
+    <div className="flex flex-col gap-3">
+      <div className="encounter lesson-scene teach-scene">
+        {media && (
+          <div className="person">
+            <MediaImage id={media.id} alt={language === 'en' ? media.altEn : media.altVi} className="teach-pic" />
+          </div>
+        )}
+        <div className="teach-copy">
+          <h2 id={headingId} lang="vi" className="teach-glyph">{item.text}</h2>
+          {item.meaning && <p lang="en" className="teach-meaning">{item.meaning}</p>}
+        </div>
+      </div>
       {item.note && <p className="m-0 text-sm text-ink-soft">{item.note}</p>}
+      {listen && <div className="flex">{listen}</div>}
       <Button
         className="w-full"
         onClick={() => onDone({ key: item.key, correct: true, skipped: false, quality: 5, answer: item.text })}

@@ -23,7 +23,8 @@
     "@vietlearning/state": "workspace:*",
     "@vietlearning/ui": "workspace:*",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

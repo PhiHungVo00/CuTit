@@ -24,7 +24,7 @@ export function HistorySheet({ conversations, onOpen, onNew, onDelete, onDeleteA
   };
   const label = (c: ConversationRow) => (c.scenarioId ? t('practiceScenario', { name: scenarioName(c.scenarioId) }) : c.title || t('untitledChat'));
   return (
-    <div role="dialog" aria-modal="true" aria-labelledby="ct-history-title" className="fixed inset-0 z-30 flex flex-col bg-canvas px-4 pb-6 pt-[calc(16px+env(safe-area-inset-top))]">
+    <div role="dialog" aria-modal="true" aria-labelledby="ct-history-title" className="fixed inset-0 z-[60] flex flex-col bg-canvas px-4 pb-6 pt-[calc(16px+env(safe-area-inset-top))]">
       <div className="mx-auto flex w-full max-w-[560px] flex-1 flex-col gap-3 overflow-y-auto">
         <div className="flex items-center gap-2">
           <h2 id="ct-history-title" className="m-0 flex-1 text-[22px] font-black text-heading">

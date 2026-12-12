@@ -31,7 +31,7 @@ function Open({ client, friendshipId }: { client: SocialClient; friendshipId: st
   if (failure?.peerUnavailable) {
     return (
       <ScreenFrame title={t('list.title')} back="/ban-be">
-        <EmptyState mood="buon" tone="error" title={t('dm.peerUnavailable')} />
+        <EmptyState mood="buon" cast="think" tone="error" title={t('dm.peerUnavailable')} />
       </ScreenFrame>
     );
   }

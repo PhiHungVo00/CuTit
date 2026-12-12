@@ -4,16 +4,18 @@ import { expect, test } from '@playwright/test';
 test.describe('Quyền riêng tư và khung Cu Tít', () => {
   test('vi: liệt kê Google (Gemini), Groq, OpenRouter, loại dữ liệu và việc có thể dùng cải thiện dịch vụ', async ({ page }) => {
     await page.goto('/quyen-rieng-tu');
-    const main = page.locator('article');
+    const main = page.locator('main');
     for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'khung hình', 'giọng nói', 'cải thiện dịch vụ']) await expect(main).toContainText(s);
-    await expect(main).toContainText('[Cần điền');
+    await expect(main).toContainText('phvformail@gmail.com');
+    await expect(main).toContainText('30 ngày');
+    await expect(main).not.toContainText('[Cần điền');
   });
 
   test('en: lists the providers and data types', async ({ browser }) => {
     const ctx = await browser.newContext({ locale: 'en-US' });
     const page = await ctx.newPage();
     await page.goto('/quyen-rieng-tu');
-    const main = page.locator('article');
+    const main = page.locator('main');
     for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'video-call frames', 'improve their services']) await expect(main).toContainText(s);
     await ctx.close();
   });

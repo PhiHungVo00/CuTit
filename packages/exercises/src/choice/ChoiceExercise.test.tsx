@@ -48,13 +48,14 @@ describe('ChoiceExercise', () => {
     expect(onSkip).toHaveBeenCalledOnce();
   });
 
-  it('bảng phản hồi trượt vào (ct-feedback); ô sai lắc, ô đúng nảy', () => {
+  it('bảng phản hồi trượt vào (ct-feedback); ô đúng/sai đánh dấu bằng data-result, không rung', () => {
     render(<ChoiceExercise item={item} onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'cảm ơn' }));
     expect(screen.getByRole('status').className).toContain('ct-feedback');
-    expect(screen.getByRole('button', { name: 'cảm ơn' }).className).toContain('ct-shake');
-    expect(screen.getByRole('button', { name: 'xin chào' }).className).toContain('ct-pop');
-    expect(screen.getByRole('button', { name: 'tạm biệt' }).className).not.toMatch(/ct-shake|ct-pop/);
+    // Thiết kế mới: không rung màn khi sai; trạng thái đúng/sai nằm ở data-result (CSS đổi màu viền/nền, 220 ms)
+    expect(screen.getByRole('button', { name: 'cảm ơn' }).getAttribute('data-result')).toBe('wrong');
+    expect(screen.getByRole('button', { name: 'xin chào' }).getAttribute('data-result')).toBe('right');
+    expect(screen.getByRole('button', { name: 'tạm biệt' }).getAttribute('data-result')).toBeNull();
   });
 });
 

@@ -5,8 +5,20 @@ export const { useT, t } = defineMessages(
   {
     // M11
     startTitle: 'Bắt đầu',
+    startEyebrow: 'HÀNH TRÌNH CỦA BẠN',
+    startHeroEyebrow: 'TRƯỚC KHI RA ĐẦU NGÕ',
+    startHeroTitle: 'Đi dạo với mình nhé!',
+    startHeroText: 'Trả lời vài câu để mình chọn bài hợp với bạn.',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Góp ý / Báo lỗi',
+    fbBackToProfile: '← Hồ sơ',
+    fbHeroTitle: 'Gửi góp ý',
+    fbHeroCopy: 'Góp ý được tách khỏi bài học để bạn gửi khi thuận tiện.',
+    fbMineHeroCopy: 'Theo dõi phản hồi của nhóm Cu Tít.',
+    fbEyebrow: 'HÒM THƯ GÓP Ý',
+    fbFolio: 'Hòm thư',
+    fbMineEyebrow: 'SỔ GÓP Ý',
+    fbMineFolio: 'Sổ góp ý',
     fbKindLegend: 'Bạn muốn gửi gì?',
     'fbKind.bug': 'Báo lỗi',
     'fbKind.idea': 'Góp ý',
@@ -126,6 +138,10 @@ export const { useT, t } = defineMessages(
 
     // M9
     progressTitle: 'Tiến độ học',
+    progressEyebrow: 'NHẬT KÝ HỌC',
+    progressFolio: 'Nhật ký',
+    progressHeroTitle: 'Nhịp học của bạn',
+    progressHeroCopy: 'Chuỗi ngày, phút học, độ chính xác và thẻ cần ôn, tính ngay trên máy.',
     settingsLink: '⚙️ Tùy chỉnh',
     'skill.pronunciation': 'Phát âm',
     'skill.honorific': 'Xưng hô',
@@ -248,8 +264,20 @@ export const { useT, t } = defineMessages(
   },
   {
     startTitle: 'Get started',
+    startEyebrow: 'YOUR JOURNEY',
+    startHeroEyebrow: 'BEFORE WE HEAD OUT',
+    startHeroTitle: 'Let’s take a walk together!',
+    startHeroText: 'Answer a few questions so I can pick lessons that fit you.',
     // Dự án 5a: Góp ý / Báo lỗi
     fbTitle: 'Feedback / Report a bug',
+    fbBackToProfile: '← Profile',
+    fbHeroTitle: 'Send feedback',
+    fbHeroCopy: 'Feedback is kept apart from lessons so you can send it whenever it suits you.',
+    fbMineHeroCopy: 'Follow replies from the Cu Tít team.',
+    fbEyebrow: 'FEEDBACK MAILBOX',
+    fbFolio: 'Mailbox',
+    fbMineEyebrow: 'FEEDBACK LOG',
+    fbMineFolio: 'Log',
     fbKindLegend: 'What would you like to send?',
     'fbKind.bug': 'Report a bug',
     'fbKind.idea': 'Suggestion',
@@ -368,6 +396,10 @@ export const { useT, t } = defineMessages(
     back: '← Back',
 
     progressTitle: 'My progress',
+    progressEyebrow: 'LEARNING LOG',
+    progressFolio: 'Log',
+    progressHeroTitle: 'Your learning rhythm',
+    progressHeroCopy: 'Streak, study minutes, accuracy and cards to review, all kept on your device.',
     settingsLink: '⚙️ Settings',
     'skill.pronunciation': 'Pronunciation',
     'skill.honorific': 'Pronouns',

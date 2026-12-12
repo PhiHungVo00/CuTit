@@ -5,6 +5,12 @@
 
 ---
 
+## 📌 0. Đọc trước khi sửa giao diện hoặc giao việc viết code
+
+**Bắt buộc đọc [`docs/thiet-ke/QUY-TAC-CHU-DU-AN.md`](docs/thiet-ke/QUY-TAC-CHU-DU-AN.md)**: bộ Cu Tít mới, chỉ theme sáng, desktop 3 cột, màn gọi kiểu iMessage, trần CSS; viết code giao Codex CLI (`gpt-6.2-sol`, medium), hết quota thì OpenCode (Muse Ember 1.1, max).
+
+---
+
 ## 🏛️ 1. Cấu Trúc Monorepo & Quy Ước Sở Hữu
 
 Hệ thống được tổ chức theo **Turborepo + PNPM Workspaces**. Mỗi thành viên sở hữu các module độc lập:

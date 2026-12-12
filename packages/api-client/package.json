@@ -33,6 +33,10 @@
       "types": "./dist/social/index.d.ts",
       "default": "./dist/social/index.js"
     },
+    "./avatar": {
+      "types": "./dist/avatar.d.ts",
+      "default": "./dist/avatar.js"
+    },
     "./config": {
       "types": "./dist/config.d.ts",
       "default": "./dist/config.js"

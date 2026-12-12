@@ -2,7 +2,7 @@ import { defineMessages } from '@vietlearning/state';
 
 /**
  * Trang công khai /xoa-tai-khoan (Google Play Data safety yêu cầu một đường dẫn web hướng dẫn xóa tài khoản).
- * BẢN NHÁP — phần chữ pháp lý cần người phụ trách (kien-truc) duyệt trước khi phát hành.
+ * Chủ dự án đã duyệt nội dung 2026-12-10 (bỏ nhãn bản nháp).
  *
  * Mô tả theo hành vi của Gateway (apps/gateway/src/routes/me.ts, services/auth/lifecycle.ts):
  *  - DELETE /v1/me {mode:'grace'}: khóa ngay, thu hồi mọi phiên, xóa cứng sau ACCOUNT_DELETE_GRACE_DAYS = 30 ngày;
@@ -15,7 +15,10 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const vi = {
   title: 'Xóa tài khoản và dữ liệu',
-  draft: 'BẢN NHÁP — nội dung này chưa được người phụ trách dự án duyệt và có thể thay đổi.',
+  eyebrow: 'QUẢN LÝ TÀI KHOẢN',
+  folio: 'Tài khoản',
+  heroTitle: 'Xóa tài khoản',
+  heroCopy: 'Đọc kỹ các bước và dữ liệu nào bị xóa trước khi quyết định.',
   intro:
     'Trang này hướng dẫn xóa tài khoản “Học Tiếng Việt Cùng Bé Cu Tít” và nói rõ dữ liệu nào bị xóa, dữ liệu nào còn giữ và trong bao lâu. Bạn không cần gửi yêu cầu cho ai: tự xóa ngay trong ứng dụng.',
   howTitle: 'Cách xóa trong ứng dụng',
@@ -38,20 +41,23 @@ export const vi = {
   kept1: 'Bản băm (một chiều, không đọc ngược được) của phiên đăng nhập cũ và của mã khôi phục tài khoản khách, chỉ để báo cho thiết bị khác của bạn biết tài khoản đã bị xóa. Bản băm phiên đăng nhập giữ tối đa 90 ngày; bản băm mã khôi phục tài khoản khách giữ lâu dài. Không kèm dữ liệu học.',
   kept2: 'Tên đăng nhập được giữ chỗ 30 ngày để không ai mạo danh bạn, rồi được giải phóng.',
   kept3:
-    'Nhật ký sự kiện bảo mật (loại sự kiện, thời gian, bản băm của địa chỉ IP — không lưu IP thô — và thông tin thiết bị rút gọn) đã được ẩn danh (không còn gắn với tài khoản của bạn), lưu tối đa 180 ngày. Nhật ký kỹ thuật thông thường của máy chủ (thời gian, đường dẫn yêu cầu, địa chỉ IP): thời gian lưu [Cần điền khi có máy chủ phát hành].',
+    'Nhật ký sự kiện bảo mật (loại sự kiện, thời gian, bản băm của địa chỉ IP — không lưu IP thô — và thông tin thiết bị rút gọn) đã được ẩn danh (không còn gắn với tài khoản của bạn), lưu tối đa 180 ngày. Nhật ký kỹ thuật thông thường của máy chủ (thời gian, đường dẫn yêu cầu, địa chỉ IP) được giữ 30 ngày rồi xóa.',
   kept4:
     'Nội dung bạn đã gửi tới nhà cung cấp AI (Google, Groq, OpenRouter) nằm dưới điều khoản của họ; máy chủ Bé Cu Tít không lưu bản sao. Xem Chính sách quyền riêng tư.',
   helpTitle: 'Không vào được ứng dụng?',
-  help1: 'Nếu bạn không còn đăng nhập được, hãy liên hệ người phụ trách để được hỗ trợ xóa tài khoản. Địa chỉ liên hệ quyền riêng tư: Sắp có.',
+  help1: 'Nếu bạn không còn đăng nhập được, hãy liên hệ người phụ trách để được hỗ trợ xóa tài khoản. Địa chỉ liên hệ quyền riêng tư: Võ Phi Hùng, phvformail@gmail.com.',
   linksTitle: 'Xem thêm',
   privacy: 'Chính sách quyền riêng tư',
   signIn: 'Đăng nhập / Hồ sơ',
-  updated: 'Cập nhật: 22/11/2026'
+  updated: 'Cập nhật: 11/12/2026'
 };
 
 export const en: { [K in keyof typeof vi]: string } = {
   title: 'Delete your account and data',
-  draft: 'DRAFT — the project owner has not yet reviewed this text and it may change.',
+  eyebrow: 'ACCOUNT MANAGEMENT',
+  folio: 'Account',
+  heroTitle: 'Delete account',
+  heroCopy: 'Read the steps and what gets deleted before you decide.',
   intro:
     'This page explains how to delete your “Learn Vietnamese with Bé Cu Tít” account, which data is deleted, which data is kept and for how long. You do not need to ask anyone: delete it yourself right inside the app.',
   howTitle: 'How to delete in the app',
@@ -74,15 +80,15 @@ export const en: { [K in keyof typeof vi]: string } = {
   kept1: 'Hashes (one-way, cannot be reversed) of your old sign-in sessions and of a guest account’s recovery code, kept only so your other devices learn the account is gone. Sign-in session hashes are kept for up to 90 days; the guest recovery-code hash is kept long term. They carry no learning data.',
   kept2: 'The username is reserved for 30 days so nobody can impersonate you, then released.',
   kept3:
-    'Security event records (event type, time, a hash of the IP address — the raw IP is not stored — and shortened device info), anonymized (no longer linked to your account) and kept for at most 180 days. Ordinary server technical logs (time, request path, IP address): retention time [To fill in once a production server exists].',
+    'Security event records (event type, time, a hash of the IP address — the raw IP is not stored — and shortened device info), anonymized (no longer linked to your account) and kept for at most 180 days. Ordinary server technical logs (time, request path, IP address) are kept for 30 days, then deleted.',
   kept4:
     'Content you already sent to AI providers (Google, Groq, OpenRouter) falls under their terms; the Bé Cu Tít server keeps no copy. See the Privacy Policy.',
   helpTitle: 'Cannot open the app?',
-  help1: 'If you can no longer sign in, contact the project owner to get help deleting the account. Privacy contact address: Coming soon.',
+  help1: 'If you can no longer sign in, contact the project owner to get help deleting the account. Privacy contact: Võ Phi Hùng, phvformail@gmail.com.',
   linksTitle: 'See also',
   privacy: 'Privacy policy',
   signIn: 'Sign in / Profile',
-  updated: 'Updated: 22/11/2026'
+  updated: 'Updated: 11/12/2026'
 };
 
 export const { useT } = defineMessages(vi, en);

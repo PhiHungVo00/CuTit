@@ -4,7 +4,17 @@ import { defineMessages } from '@vietlearning/state';
 export const { useT, t } = defineMessages(
   {
     // Hồ sơ
-    profileTitle: 'Hồ sơ',
+    profileTitle: 'Hồ sơ của bạn',
+    profileEyebrow: 'HỘ CHIẾU · XÓM CU TÍT',
+    passportEyebrow: 'HỘ CHIẾU · HỒ SƠ',
+    passportName: 'Bạn học tiếng Việt',
+    passportInitials: 'CT',
+    avatarTitle: 'Ảnh đại diện',
+    avatarHint: 'Chỉ bạn bè của bạn thấy ảnh này.',
+    avatarPick: 'Chọn ảnh',
+    avatarRemove: 'Xóa ảnh',
+    avatarFail: 'Chưa đổi được ảnh. Thử một ảnh khác nhé.',
+    avatarBusy: 'Đang lưu…',
     statsLabel: 'Số liệu của bạn',
     statStreak: 'Chuỗi ngày',
     statMinutes: 'Phút học',
@@ -30,7 +40,12 @@ export const { useT, t } = defineMessages(
 
     // Mục lục Cài đặt
     settingsTitle: 'Cài đặt',
+    settingsEyebrow: 'HỘ CHIẾU · TÙY CHỈNH',
+    settingsFolio: 'Tùy chọn',
+    settingsHeadline: 'Trải nghiệm học',
+    settingsToProfile: '← Hồ sơ',
     settingsBack: '← Cài đặt',
+    settingsPaperEyebrow: 'Hộ chiếu · Tùy chỉnh',
     'group.giao-dien': 'Giao diện',
     'group.giao-dien.hint': 'Sáng, tối hoặc theo máy',
     'group.ngon-ngu': 'Ngôn ngữ',
@@ -71,10 +86,21 @@ export const { useT, t } = defineMessages(
 
     // Bạn bè
     friendsScreenTitle: 'Bạn bè',
+    friendsEyebrow: 'Bảng tin của xóm',
     friendsEmpty: 'Mời một người bạn để cùng đặt mục tiêu phút học mỗi tuần nhé!'
   },
   {
-    profileTitle: 'Profile',
+    profileTitle: 'Your profile',
+    profileEyebrow: 'PASSPORT · CU TÍT VILLAGE',
+    passportEyebrow: 'PASSPORT · PROFILE',
+    passportName: 'Vietnamese learner',
+    passportInitials: 'CT',
+    avatarTitle: 'Profile picture',
+    avatarHint: 'Only your friends can see this picture.',
+    avatarPick: 'Choose photo',
+    avatarRemove: 'Remove photo',
+    avatarFail: 'Could not change the photo. Try another one.',
+    avatarBusy: 'Saving…',
     statsLabel: 'Your numbers',
     statStreak: 'Day streak',
     statMinutes: 'Minutes studied',
@@ -99,7 +125,12 @@ export const { useT, t } = defineMessages(
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
+    settingsEyebrow: 'PASSPORT · PREFERENCES',
+    settingsFolio: 'Options',
+    settingsHeadline: 'Your learning experience',
+    settingsToProfile: '← Profile',
     settingsBack: '← Settings',
+    settingsPaperEyebrow: 'Passport · Preferences',
     'group.giao-dien': 'Appearance',
     'group.giao-dien.hint': 'Light, dark or follow the device',
     'group.ngon-ngu': 'Language',
@@ -136,6 +167,7 @@ export const { useT, t } = defineMessages(
     reducedMotionHint: 'Turns off transitions and animations. Also on automatically when the device asks for reduced motion.',
 
     friendsScreenTitle: 'Friends',
+    friendsEyebrow: 'Neighbourhood notices',
     friendsEmpty: 'Invite a friend to set a weekly minutes goal together!'
   }
 );

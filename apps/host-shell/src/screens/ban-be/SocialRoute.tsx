@@ -1,5 +1,6 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
+import { installAvatarLoader } from '../../social/avatarLoader';
 import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
 import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
@@ -11,6 +12,8 @@ const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
  * `/ban-be/tim` (thêm bạn), `/moi` và `/moi/:code` (mã mời). Tên khác `ChatRoute` (chat AI Cu Tít, `/hoi-thoai`).
  * Gộp một chunk + route dạng `/tin-nhan/*` để bản đồ route của gói đầu chỉ thêm 3 mục. `/tin-nhan/moi` = tạo nhóm (Task 14).
  */
+installAvatarLoader();
+
 export default function SocialRoute() {
   const { pathname } = useLocation();
   const params = useParams();
@@ -29,5 +32,5 @@ export default function SocialRoute() {
   const friendshipId = /^\/tin-nhan\/ban-be\/([0-9a-f-]+)$/i.exec(path)?.[1];
   if (friendshipId) return <OpenDirectMessageScreen client={client} friendshipId={friendshipId} />;
   const id = params['*'];
-  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen client={client} />;
+  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen key={revision} client={client} />;
 }

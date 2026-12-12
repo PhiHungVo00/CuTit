@@ -1,17 +1,21 @@
-import { Button } from '@vietlearning/ui';
+import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { DIALECT_DICTIONARY, foldVietnamese, type Dialect, type DialectEntry } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { speechRate, useLearner } from '@vietlearning/state';
+import { CuPage, CuProp } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-learn.css';
+import '@vietlearning/ui/cu-lookup.css';
 import { meaningFor, useT } from '../i18n';
 
 const REGIONS: Dialect[] = ['north', 'central', 'south'];
 
 /**
  * Màn hình M6: đối chiếu từ vựng Bắc / Trung / Nam (A7), nghe từng từ, lưu vào thẻ ôn tập (A4).
+ * Giao diện theo prototype (đầu mục + nút chọn miền + thẻ ví dụ). `back` do host truyền (nút quay lại).
  * Lưu ý trung thực: giọng đọc của máy là MỘT giọng chung; giọng theo từng miền cần TTS phía máy chủ.
  */
-export function DialectScreen() {
+export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const myDialect = useLearner((s) => s.preferences.dialect);
@@ -20,6 +24,9 @@ export function DialectScreen() {
   const [query, setQuery] = useState('');
   const [onlyDifferent, setOnlyDifferent] = useState(false);
   const [speaking, setSpeaking] = useState<string | null>(null);
+  const [region, setRegion] = useState<Dialect>(myDialect);
+
+  const featured = DIALECT_DICTIONARY.find((e) => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
 
   const entries = useMemo(() => {
     const q = foldVietnamese(query.trim());
@@ -47,82 +54,94 @@ export function DialectScreen() {
     });
 
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('dialectTitle')}</h1>
-          <p className="m-0 text-[15px] text-ink-soft">
-            {t('dialectIntro')}
-          </p>
-          <p className="m-0 text-xs text-ink-muted">
-            {t('oneVoice')}
-          </p>
+    <CuPage zone="trail" eyebrow={t('dialectPageEyebrow')} title={t('dialectPageTitle')} back={back}>
+      <section className="card dialect-paper">
+        <header className="inset-head">
+          <div>
+            <p className="eyebrow">{t('dialectEyebrow')}</p>
+            <h2>{t('dialectHero')}</h2>
+            <p className="caption">{t('dialectIntro')}</p>
+          </div>
+          <CuProp id="market" className="mini-detail" />
         </header>
 
-        <label className="relative block">
-          <span className="sr-only">{t('search')}</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t('searchPlaceholder')}
-            className="min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-base text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
-          />
-        </label>
-        <label className="flex min-h-11 items-center gap-3 text-[15px] text-ink-soft">
-          <input type="checkbox" checked={onlyDifferent} onChange={(e) => setOnlyDifferent(e.target.checked)} className="size-5 accent-[var(--ct-accent)]" />
-          {t('onlyDifferent')}
-        </label>
+        <div className="region-tabs" role="group" aria-label={t('pickRegion')}>
+          {REGIONS.map((r) => (
+            <button key={r} type="button" className="quiet" aria-pressed={r === region} onClick={() => setRegion(r)}>
+              {t(`region.${r}`)}
+            </button>
+          ))}
+        </div>
 
-        <p className="m-0 text-sm text-ink-muted" aria-live="polite">
+        {featured && (
+          <div className="feedback regional-example" aria-live="polite">
+            <p className="eyebrow">{t('exampleTag', { region: t(`region.${region}`).toUpperCase() })}</p>
+            <strong lang="vi">{featured[region]}</strong>
+            {t('exampleLine', { region: t(`region.${region}`) })}
+          </div>
+        )}
+
+        <h3 className="more-words">{t('moreWords')}</h3>
+        <div className="lookup-tools">
+          <label>
+            <span className="sr-only">{t('search')}</span>
+            <input type="search" className="lookup-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchPlaceholder')} />
+          </label>
+          <label className="lookup-check">
+            <input type="checkbox" checked={onlyDifferent} onChange={(e) => setOnlyDifferent(e.target.checked)} />
+            {t('onlyDifferent')}
+          </label>
+        </div>
+
+        <p className="caption" aria-live="polite">
           {t('count', { n: entries.length })}
         </p>
         {entries.length === 0 && (
-          <p role="status" className="m-0 rounded-xl border border-line bg-surface p-4 text-sm text-ink-soft">
+          <p role="status" className="lookup-note">
             {t('noResults')}
           </p>
         )}
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        <ul className="lookup-list">
           {entries.map((e) => {
             const saved = Boolean(srs[`dialect:${e.id}`]);
             return (
-              <li key={e.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[15px] font-bold text-ink">{meaningFor(e.meaning, lang)}</span>
-                  {!e.reviewed && <span className="shrink-0 text-xs italic text-ink-muted">{t('unreviewed')}</span>}
+              <li key={e.id} className="lookup-item">
+                <div>
+                  <p className="eyebrow">
+                    {meaningFor(e.meaning, lang)}
+                    {!e.reviewed && ` · ${t('unreviewed')}`}
+                  </p>
+                  <strong lang="vi">{e[region]}</strong>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="others">
                   {REGIONS.map((r) => {
                     const key = `${e.id}:${r}`;
-                    const mine = r === myDialect;
                     return (
                       <button
                         key={r}
                         type="button"
+                        className="quiet"
+                        aria-pressed={r === region}
                         onClick={() => speak(key, e[r])}
-                        aria-label={t('listenTo', { word: e[r], region: t(`region.${r}`) })}
-                        className={[
-                          'flex min-h-16 flex-col items-center justify-center rounded-xl border px-1 leading-tight',
-                          mine ? 'border-accent bg-accent-soft' : 'border-line bg-surface-2',
-                          speaking === key ? 'ring-2 ring-accent' : ''
-                        ].join(' ')}
+                        style={speaking === key ? { outline: '2px solid var(--green)' } : undefined}
                       >
-                        <span className="text-xs font-bold text-ink-muted">{t(`region.${r}`)}</span>
-                        <span lang="vi" className={['text-lg', mine ? 'font-black text-heading' : 'font-bold text-ink'].join(' ')}>
-                          {e[r]}
-                        </span>
+                        {t(`region.${r}`)} <span aria-hidden="true">·</span> <span lang="vi">{e[r]}</span>
+                        <span className="sr-only">{t('listenTo')}</span>
                       </button>
                     );
                   })}
+                  <button type="button" className="quiet" onClick={() => save(e)} disabled={saved}>
+                    {saved ? t('saved') : t('save')}
+                  </button>
                 </div>
-                <Button variant="secondary" onClick={() => save(e)} disabled={saved} style={{ alignSelf: 'flex-start' }}>
-                  {saved ? t('saved') : t('save')}
-                </Button>
               </li>
             );
           })}
         </ul>
-      </div>
-    </div>
+        <p className="caption" style={{ marginTop: 12 }}>
+          {t('oneVoice')}
+        </p>
+      </section>
+    </CuPage>
   );
 }

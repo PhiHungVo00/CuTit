@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
 import { getActiveCall } from './activeCall';
 import { useCT } from './i18n';
-import { primaryBtn, secondaryBtn } from '../ui';
+import { CallStage, Ctl, Ico } from './CallStage';
 
 /** Bằng CALL_LIMITS.ringMs (contracts); không import giá trị để chunk gọi không kéo zod */
 const RING_MS = 45_000;
 
 interface Invite {
   callId: string;
+  from: string;
   kind: 'voice' | 'video';
   name: string;
 }
@@ -43,7 +44,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
           return;
         }
         clear();
-        setInvite({ callId: f.callId, kind: f.kind, name: f.from.displayName });
+        setInvite({ callId: f.callId, from: f.from.id, kind: f.kind, name: f.from.displayName });
         timer.current = setTimeout(() => setInvite(null), RING_MS);
       } else if (f.t === 'call.end') {
         setInvite((cur) => (cur && cur.callId === f.callId ? null : cur));
@@ -61,33 +62,38 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     timer.current = null;
     setInvite(null);
   };
+  const answer = (accept: boolean) => {
+    const id = invite.callId;
+    const v = invite.kind === 'video' ? 1 : 0;
+    if (!accept) decline(id);
+    done();
+    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}&name=${encodeURIComponent(invite.name)}&uid=${invite.from}`);
+  };
   return (
-    <div role="alertdialog" aria-modal="false" aria-label={t('call.incoming')} className="fixed inset-x-3 top-[calc(12px+env(safe-area-inset-top))] z-50 flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 text-ink shadow-card">
-      <p className="m-0 text-base font-extrabold">{t(invite.kind === 'video' ? 'call.incomingVideo' : 'call.incomingVoice', { name: invite.name })}</p>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          className={secondaryBtn}
-          onClick={() => {
-            decline(invite.callId);
-            done();
-          }}
-        >
-          {t('call.decline')}
-        </button>
-        <button
-          type="button"
-          className={primaryBtn}
-          onClick={() => {
-            const id = invite.callId;
-            const v = invite.kind === 'video' ? 1 : 0;
-            done();
-            navigate(`/goi/${encodeURIComponent(id)}?video=${v}`);
-          }}
-        >
-          {t('call.accept')}
-        </button>
-      </div>
-    </div>
+    <CallStage
+      role="alertdialog"
+      label={t('call.incoming')}
+      title={invite.name}
+      status={t(invite.kind === 'video' ? 'call.incomingKindVideo' : 'call.incomingKindVoice')}
+      blue
+      avatar={invite.name}
+      avatarId={invite.from}
+      bar={
+        <>
+          <Ctl big caption={t('call.decline')}>
+            <button type="button" className="no" onClick={() => answer(false)}>
+              <Ico n="phone" hang />
+              <span className="sr-only">{t('call.decline')}</span>
+            </button>
+          </Ctl>
+          <Ctl big caption={t('call.accept')}>
+            <button type="button" className="go" onClick={() => answer(true)}>
+              <Ico n="phone" />
+              <span className="sr-only">{t('call.accept')}</span>
+            </button>
+          </Ctl>
+        </>
+      }
+    />
   );
 }

@@ -7,6 +7,7 @@ import { useUiLanguage } from '@vietlearning/state';
 import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
+import { useMinWidth } from './shell/useWideContext';
 import { isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
@@ -16,10 +17,10 @@ import { useDeferredWidget } from './components/useDeferredWidget';
 import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 
 const loadNotice = () => import('./notice/NoticeBanner');
-// Bong bóng Cu Tít: chunk lười, gắn sau lần vẽ đầu để không tranh LCP/gói đầu
-const loadBubble = () => import('./shell/CuTitBubble');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
 const loadFeedback = () => import('./shell/FeedbackDot');
+// Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
+const loadContext = () => import('./shell/DesktopContext');
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -82,18 +83,23 @@ export function App() {
   // Mỗi lần đổi màn hình: cuộn về đầu (hành vi giống app native)
   useEffect(() => {
     window.scrollTo(0, 0);
+    document.querySelector('.shell-main')?.scrollTo(0, 0);
   }, [pathname]);
 
-  const focus = isFocusRoute(pathname);
+  const wide = useMinWidth(591);
+  const hideTabs = isFocusRoute(pathname, wide);
+  const stretch = wide && (isFocusRoute(pathname) || /^\/hoi-thoai\/?$/.test(pathname));
+  const wideContext = useMinWidth(811);
+  const showContext = wideContext && !hideTabs && !stretch;
   const bubbleReady = useAfterFirstPaint();
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
-  const { Component: CuTitBubble } = useDeferredWidget(loadBubble, bubbleReady && !focus, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
+  const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
 
   return (
-    <div className="shell">
+    <div className={hideTabs ? 'shell' : `shell has-tabs${stretch ? ' no-context' : ''}`}>
       {!online && (
         <div className="offline-banner" role="status">
           {t('offline')}
@@ -106,7 +112,7 @@ export function App() {
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
-      <main className={focus ? 'shell-main focus' : 'shell-main'}>
+      <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
@@ -121,9 +127,9 @@ export function App() {
         </ScreenErrorBoundary>
       </main>
 
-      {!focus && <TabBar />}
+      {!hideTabs && <TabBar />}
+      {showContext && DesktopContext && <DesktopContext />}
       {FeedbackDot && <FeedbackDot online={online} />}
-      {CuTitBubble && !focus && <CuTitBubble online={online} />}
     </div>
   );
 }
