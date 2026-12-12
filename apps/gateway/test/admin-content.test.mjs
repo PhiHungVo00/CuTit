@@ -21,6 +21,67 @@ async function world() {
 const word = (vi = 'quả táo', en = 'apple') => ({ vi, en });
 const audits = async (ctx, action) => (await ctx.db()).select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, action));
 
+test('xem trước không ghi, phát hành theo quyền; quay lại tạo bản mới và có nhật ký', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const editor = await staff('bien.tap', ['editor']);
+    const reviewer = await staff('duyet.1', ['reviewer']);
+    const owner = await staff('chu.app', ['owner']);
+    for (const [method, path] of [['GET', '/release/preview'], ['GET', '/releases'], ['POST', '/release']]) {
+      assert.equal((await call(editor, method, path)).statusCode, 403);
+    }
+    const d = await ctx.db();
+    const created = await call(editor, 'POST', '/items', { kind: 'word', doc: word() });
+    const id = created.json().current.id;
+    assert.equal((await call(editor, 'POST', `/items/${id}/submit`)).statusCode, 200);
+    assert.equal((await call(reviewer, 'POST', `/items/${id}/approve`)).statusCode, 200);
+    const first = await call(reviewer, 'GET', '/release/preview');
+    assert.equal(first.statusCode, 200, first.body);
+    assert.ok(first.json().changedUnits.length > 0);
+    assert.ok(first.json().added.some((item) => item.id === id));
+    assert.equal((await d.select().from(schema.contentReleases)).length, 0);
+    assert.equal((await audits(ctx, 'content.publish')).length, 0);
+    assert.equal((await call(reviewer, 'POST', '/release')).json().version, 1);
+    const same = (await call(reviewer, 'GET', '/release/preview')).json();
+    assert.deepEqual([same.changedUnits, same.added, same.deprecated, same.errors], [[], [], [], []]);
+
+    assert.equal((await call(reviewer, 'POST', `/items/${id}/deprecate`)).statusCode, 200);
+    assert.ok((await call(reviewer, 'GET', '/release/preview')).json().deprecated.some((item) => item.id === id));
+    assert.equal((await call(reviewer, 'POST', '/release')).json().version, 2);
+    assert.equal((await call(reviewer, 'POST', '/releases/1/rollback')).statusCode, 403);
+    assert.equal((await call(owner, 'POST', '/releases/999/rollback')).statusCode, 404);
+    assert.equal((await call(owner, 'POST', '/releases/1.5/rollback')).statusCode, 400);
+    const rolledBack = await call(owner, 'POST', '/releases/1/rollback');
+    assert.equal(rolledBack.statusCode, 200, rolledBack.body);
+    assert.equal(rolledBack.json().version, 3);
+    const history = (await call(reviewer, 'GET', '/releases')).json().items;
+    assert.deepEqual(history.map((r) => [r.version, r.rolledBackFrom]), [[3, 1], [2, null], [1, null]]);
+    assert.equal(history[0].publishedByShort, owner.userId.slice(0, 8));
+    const releases = await d.select().from(schema.contentReleases).orderBy(schema.contentReleases.version);
+    assert.deepEqual(releases[2].snapshot, releases[0].snapshot);
+    assert.deepEqual(releases[2].audioMap, releases[0].audioMap);
+    assert.equal((await audits(ctx, 'content.publish')).length, 2);
+    assert.equal((await audits(ctx, 'content.rollback'))[0].targetId, '3');
+  } finally { await ctx.close(); }
+});
+
+test('xem trước và phát hành cùng báo lỗi chặn, không tạo bản hay nhật ký', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const reviewer = await staff('duyet.1', ['reviewer']);
+    const d = await ctx.db();
+    await d.update(schema.contentEntries).set({ doc: { ...BUNDLED.words[0], image: 'm99999' } }).where(eq(schema.contentEntries.id, BUNDLED.words[0].id));
+    const preview = await call(reviewer, 'GET', '/release/preview');
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.ok(preview.json().errors.some((e) => e.from === BUNDLED.words[0].id && e.to === 'm99999'));
+    const release = await call(reviewer, 'POST', '/release');
+    assert.equal(release.statusCode, 422, release.body);
+    assert.deepEqual(release.json().errors, preview.json().errors);
+    assert.equal((await d.select().from(schema.contentReleases)).length, 0);
+    assert.equal((await audits(ctx, 'content.publish')).length, 0);
+  } finally { await ctx.close(); }
+});
+
 test('editor tạo từ: mã w<n>, draft, bỏ id/reviewed client gửi; có dòng nhật ký', async () => {
   const { ctx, staff, call } = await world();
   try {

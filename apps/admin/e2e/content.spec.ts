@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import type { ContentEntry } from '@vietlearning/contracts/api';
+import type { ContentEntry, ReleaseHistory, ReleasePreview } from '@vietlearning/contracts/api';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
 
 const at = '2026-12-12T00:00:00.000Z';
@@ -14,7 +14,7 @@ function entry(id: string, kind: ContentEntry['kind'], label: string, doc: objec
   };
 }
 
-async function mockContent(page: Page) {
+async function mockContent(page: Page, releases?: { preview: ReleasePreview; history: ReleaseHistory['items'] }) {
   const lesson = {
     id: 'u801-l1', title: 'Chọn rau củ ở chợ', titleEn: 'Picking vegetables',
     exercises: [{ type: 'meaning', word: 'w801', dir: 'en-vi' }, { type: 'listen', word: 'w802' }],
@@ -47,8 +47,14 @@ async function mockContent(page: Page) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const send = (json: unknown, status = 200) => route.fulfill({ json, status, headers });
     if (url.pathname.endsWith('/auth/refresh')) return send({ accessToken: 'fixture-admin', expiresIn: 600 });
-    if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: ['editor'] });
+    if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: [releases ? 'owner' : 'editor'] });
     if (url.pathname.endsWith('/queue')) return send({ items: [], nextCursor: null, pendingCount: 0 });
+    if (releases && url.pathname.endsWith('/content/release/preview')) return send(releases.preview);
+    if (releases && url.pathname.endsWith('/content/releases')) return send({ items: releases.history });
+    if (releases && url.pathname.endsWith('/content/releases/3/rollback')) {
+      releases.history.unshift({ version: 5, publishedAt: at, publishedByShort: 'owner001', rolledBackFrom: 3 });
+      return send({ version: 5 });
+    }
     if (url.pathname.endsWith('/content/items')) {
       const q = url.searchParams;
       const items = data.filter((item) =>
@@ -85,6 +91,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
   await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Phát hành', exact: true })).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
   await page.getByLabel('Tìm nội dung').fill('ca tim');
   await page.getByRole('button', { name: /cà tím.*w801/ }).click();
@@ -125,4 +132,56 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await preview.getByRole('button', { name: 'Đóng xem trước' }).click();
   await expect(preview).toHaveCount(0);
+});
+
+test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi', async ({ page }) => {
+  const releases = {
+    preview: {
+      changedUnits: [{ id: 'u801', label: 'Đi chợ cùng Cu Tít' }],
+      added: [{ id: 'w802', label: 'cà rốt' }, { id: 'w803', label: 'bí đỏ' }],
+      deprecated: [{ id: 'w804', label: 'rau cải' }],
+      excluded: [{ unitId: 'u801', lessonId: 'u801-l2', label: 'Hỏi giá', reason: 'unapproved_ref' }],
+      errors: [], sharedChanged: false,
+    },
+    history: [
+      { version: 4, publishedAt: at, publishedByShort: 'owner001', rolledBackFrom: null },
+      { version: 3, publishedAt: '2026-12-10T03:00:00.000Z', publishedByShort: 'duyet001', rolledBackFrom: null },
+      { version: 2, publishedAt: '2026-12-08T03:00:00.000Z', publishedByShort: 'duyet001', rolledBackFrom: null },
+    ],
+  } satisfies { preview: ReleasePreview; history: ReleaseHistory['items'] };
+  const shots = process.env.E2E_RELEASE_SHOTS;
+  if (shots) await mkdir(shots, { recursive: true });
+  const screenshot = async (name: string) => {
+    if (shots) await page.screenshot({ path: resolve(shots, name), animations: 'disabled', fullPage: true, scale: 'css' });
+  };
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockContent(page, releases);
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const openRelease = () => page.getByRole('button', { name: 'Phát hành', exact: true }).click();
+  await openRelease();
+  await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeEnabled();
+  await expect(page.getByText('Đang dùng', { exact: true })).toBeVisible();
+  await screenshot('01-xem-truoc-va-lich-su.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByRole('button', { name: 'Quay lại bản 3' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Quay lại bản 3?' });
+  await expect(dialog).toBeVisible();
+  await screenshot('02-xac-nhan-quay-lai.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Xác nhận quay lại' }).click();
+  await expect(page.getByText('Đã phát hành bản 5 từ bản 3.')).toBeVisible();
+  await expect(page.getByText('Phát hành lại từ bản 3')).toBeVisible();
+
+  const preview: ReleasePreview = releases.preview;
+  preview.errors.push({ from: 'w801', to: 'm99', reason: 'broken_ref', itemId: 'w801', label: 'cà tím' });
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await openRelease();
+  await expect(page.getByRole('heading', { name: 'Cần sửa trước khi phát hành' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeDisabled();
+  await screenshot('03-can-sua-truoc-khi-phat-hanh.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Mở mục cà tím' }).click();
+  await expect(page.getByLabel('Tiếng Việt', { exact: true })).toHaveValue('cà tím');
 });

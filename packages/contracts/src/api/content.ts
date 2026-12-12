@@ -24,6 +24,8 @@ export const PublishErrorSchema = z.object({
   from: z.string(),
   to: z.string(),
   reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type']),
+  itemId: z.string().optional(),
+  label: z.string().optional(),
 });
 export const PublishResultSchema = z.object({
   version: z.number().int().min(1),
@@ -35,6 +37,32 @@ export const PublishFailureSchema = z.object({
 });
 export type PublishResult = z.infer<typeof PublishResultSchema>;
 export type PublishFailure = z.infer<typeof PublishFailureSchema>;
+
+const ReleaseVersionSchema = z.number().int().min(1).max(2_147_483_647);
+const ReleaseItemSchema = z.object({ id: z.string(), label: z.string() });
+export const ReleasePreviewSchema = z.object({
+  changedUnits: z.array(ReleaseItemSchema),
+  added: z.array(ReleaseItemSchema),
+  deprecated: z.array(ReleaseItemSchema),
+  excluded: z.array(PublishExcludedSchema.extend({ label: z.string() })),
+  errors: z.array(PublishErrorSchema),
+  sharedChanged: z.boolean(),
+});
+export const ReleaseHistorySchema = z.object({
+  items: z.array(z.object({
+    version: ReleaseVersionSchema,
+    publishedAt: z.string().datetime(),
+    publishedByShort: z.string().nullable(),
+    rolledBackFrom: ReleaseVersionSchema.nullable(),
+  })),
+});
+export const RollbackParamsSchema = z.object({
+  version: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(ReleaseVersionSchema),
+});
+export const RollbackResultSchema = z.object({ version: ReleaseVersionSchema });
+export type ReleasePreview = z.infer<typeof ReleasePreviewSchema>;
+export type ReleaseHistory = z.infer<typeof ReleaseHistorySchema>;
+export type RollbackResult = z.infer<typeof RollbackResultSchema>;
 
 export const ContentManifestResponseSchema = ContentManifestSchema;
 
