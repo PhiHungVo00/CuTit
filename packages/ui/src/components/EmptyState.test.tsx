@@ -8,7 +8,7 @@ afterEach(cleanup);
 describe('EmptyState', () => {
   it('hiện Cu Tít đúng tư thế, tiêu đề, lời giải thích và nút hành động', () => {
     const { container } = render(<EmptyState mood="ngu" title="Chưa có gì" body="Làm bài đầu tiên nhé" action={<button type="button">Bắt đầu</button>} />);
-    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-think');
+    expect(container.querySelector('img')!.getAttribute('src')).toContain('cutit-ngu');
     expect(screen.getByRole('heading', { name: 'Chưa có gì' })).toBeTruthy();
     expect(screen.getByText('Làm bài đầu tiên nhé')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Bắt đầu' })).toBeTruthy();

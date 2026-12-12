@@ -7,14 +7,14 @@
 
 | # | Quy tắc |
 |---|---|
-| 1 | Nhân vật trong prototype HTML là **bộ Cu Tít mới**. Bộ nhiều tư thế cũ phải bỏ, không dùng lại ở màn nào. |
+| 1 | Dùng **bộ Cu Tít 11 tư thế viền sticker** đã duyệt ngày 12/12/2026 ([PR #138](https://github.com/PhiHungVo00/CuTit/pull/138), `packages/ui/assets/cutit/`). Bốn tư thế trích từ prototype HTML không được dùng làm ảnh nhân vật. |
 | 2 | **Chỉ làm theme sáng.** Theme tối làm sau cùng. |
 | 3 | Desktop dùng **khung 3 cột**. |
 | 4 | Màn toàn màn hình (bài học, nhập vai, kiểm tra, tin nhắn…) **vẫn giữ tab trái**, nội dung **giãn hết khung**. |
 | 5 | Màn gọi theo **kiểu iMessage**, **avatar người gọi ở giữa**. |
 | 6 | **Không vượt ngân sách CSS.** Mỗi nhóm CSS lười giữ trần riêng của nhóm đó; 14.6 kB là trần của nhóm đầu tiên ("CSS lười theo nhóm màn"), không phải tổng của mọi CSS lười. Nâng bất kỳ trần nào cũng cần chủ dự án duyệt. |
 
-Prototype HTML là chuẩn về hình ảnh. Dữ liệu giả trong prototype không được đưa vào app (xem [SAN-PHAM-UI.md](SAN-PHAM-UI.md)).
+Ngoài hình nhân vật Cu Tít, prototype HTML là chuẩn về hình ảnh. Dữ liệu giả trong prototype không được đưa vào app (xem [SAN-PHAM-UI.md](SAN-PHAM-UI.md)).
 Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh: mẫu bên trái, app bên phải.
 
 ## Giao việc viết code

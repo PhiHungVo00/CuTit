@@ -44,15 +44,15 @@ describe('ChatPanel dùng Cu Tít + âm hiệu ứng', () => {
   it('avatar tin nhắn của Cu Tít là chân dung', () => {
     show();
     const imgs = screen.getAllByRole('img') as HTMLImageElement[];
-    expect(imgs.some((i) => i.src.includes('cutit-wave'))).toBe(true);
+    expect(imgs.some((i) => i.src.includes('cutit-chan-dung'))).toBe(true);
   });
 
   it('đang nghe micro ⇒ avatar chuyển sang mood "nghe"', () => {
     voice.status = 'recording';
     show();
     const imgs = screen.getAllByRole('img') as HTMLImageElement[];
-    expect(imgs.some((i) => i.src.includes('cutit-think'))).toBe(true);
-    expect(imgs.some((i) => i.src.includes('cutit-wave'))).toBe(false);
+    expect(imgs.some((i) => i.src.includes('cutit-nghe'))).toBe(true);
+    expect(imgs.some((i) => i.src.includes('cutit-chan-dung'))).toBe(false);
   });
 
   it('bấm Nghe ⇒ phát cutit-noi TRƯỚC khi đọc', () => {
@@ -70,13 +70,13 @@ describe('ChatPanel báo lỗi bằng Cu Tít buồn (P0-4)', () => {
     const { container } = withError('Hôm nay bạn đã dùng hết lượt nói chuyện với AI. Lượt mới bắt đầu lúc 00:00.', 'quota_exceeded');
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('Lượt mới bắt đầu lúc 00:00');
-    expect(container.querySelector('img[src*="cutit-think"]')).not.toBeNull();
+    expect(container.querySelector('img[src*="cutit-buon"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
   });
 
   it('mất mạng (offline): Cu Tít buồn và vẫn có nút Thử lại', () => {
     const { container } = withError('Mất kết nối giữa chừng. Vui lòng thử lại.', 'offline');
-    expect(container.querySelector('img[src*="cutit-think"]')).not.toBeNull();
+    expect(container.querySelector('img[src*="cutit-buon"]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
     expect(session.retry).toHaveBeenCalled();
   });
@@ -89,6 +89,6 @@ describe('ChatPanel báo lỗi bằng Cu Tít buồn (P0-4)', () => {
 
   it('không lỗi thì không có Cu Tít buồn', () => {
     const { container } = show();
-    expect(container.querySelector('img[src*="cutit-think"]')).toBeNull();
+    expect(container.querySelector('img[src*="cutit-buon"]')).toBeNull();
   });
 });
