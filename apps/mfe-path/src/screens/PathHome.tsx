@@ -1,13 +1,14 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { getCourse, isIntroUnit } from '@vietlearning/content';
+import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
-import { defaultVisible, unitVisible } from '../path/visibility';
+import { defaultVisible, hasUnsupportedLessons, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
@@ -38,6 +39,9 @@ export function PathHome() {
   const [freezeUsed, setFreezeUsed] = useState(0);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
+  // Gói nội dung mới được áp dụng (host-shell phát `content:updated`): vẽ lại lộ trình theo nguồn mới
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => EventBus.getInstance().subscribe('content:updated', refresh), []);
 
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
   useEffect(() => {
@@ -52,9 +56,11 @@ export function PathHome() {
   const gp = goalProgress(activity[today] ?? 0, goal);
   const week = useMemo(() => weekCalendar(learnedDays(activity, xpByDay, []), frozenDays), [activity, xpByDay, frozenDays]);
   const due = dueCards(srs).length;
-  const visibleCourse = { ...getCourse(), units: getCourse().units.filter((unit) => unitVisible(unit)) };
+  const course = getCourse();
+  const visibleCourse = { ...course, units: course.units.filter((unit) => unitVisible(unit)) };
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
+  if (!next) return <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
@@ -251,7 +257,7 @@ export function PathHome() {
               {testedOut[nextUnit.id] ? (
                 <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
               ) : (
-                !chapterDone && (
+                !chapterDone && testOutSupported(nextUnit.id) && (
                   <Link to={`/kiem-tra/${nextUnit.id}`} className="quiet ct-testout">
                     {t('testOut')}
                   </Link>
@@ -278,7 +284,7 @@ export function PathHome() {
                     {testedOut[u.id] ? (
                       <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
                     ) : (
-                      p.done < p.total && (
+                      p.done < p.total && testOutSupported(u.id) && (
                         <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
                           {t('testOut')}
                         </Link>
@@ -290,6 +296,7 @@ export function PathHome() {
               </Fragment>
             );
           })}
+        {hasUnsupportedLessons(course.units) && <p role="status" className="ct-fine">{t('updateForLessons')}</p>}
         <p className="ct-fine">{t('pathNote')}</p>
         <p className="ct-fine ct-draft">{t('draftContent')}</p>
       </section>

@@ -242,12 +242,12 @@
 - Test (`node --test`, chạy được ở CI không DB): `contentHash` trong `release.json` bằng băm tính lại từ `BUNDLED`.
   - Lần đầu tạo `release.json` bằng một bước trong script: `--from-bundled` tính từ dữ liệu hiện có, không cần Gateway.
 
-- [ ] **Bước 1: test đỏ** `content-snapshot.test.mjs` (băm khớp). Sửa một chữ trong `words.json` thì test đỏ. Thử tay rồi hoàn lại.
-- [ ] **Bước 2:** FAIL (chưa có `release.json`).
-- [ ] **Bước 3:** viết script, chạy `pnpm content:snapshot --from-bundled`, rồi chạy thử `--from http://localhost:4000` với Gateway dev đã seed.
+- [x] **Bước 1: test đỏ** `content-snapshot.test.mjs` (băm khớp). Sửa một chữ trong `words.json` thì test đỏ. Thử tay rồi hoàn lại.
+- [x] **Bước 2:** FAIL (chưa có `release.json`).
+- [x] **Bước 3:** viết script, chạy `pnpm content:snapshot --from-bundled`, rồi chạy thử `--from http://localhost:4000` với Gateway dev đã seed.
   - Kết quả phải không đổi nội dung, chỉ có thể đổi thứ tự khóa. Nếu có diff ngoài thứ tự khóa thì Task 3/4 làm sai.
-- [ ] **Bước 4:** PASS.
-- [ ] **Bước 5:** commit `feat(tools): ảnh chụp bản phát hành làm bản mang sẵn`.
+- [x] **Bước 4:** PASS.
+- [x] **Bước 5:** commit `feat(tools): ảnh chụp bản phát hành làm bản mang sẵn`.
 
 ### Task 6: Đồng bộ nội dung ở app
 
@@ -279,7 +279,7 @@
 - `PathHome` nghe `content:updated` để vẽ lại.
 - Chữ mới (vi/en): `updateForLessons` "Cập nhật app để học phần này" / "Update the app to study this part".
 
-- [ ] **Bước 1: test đỏ** (mock `fetch` + `caches` theo cách `packages/exercises/src/audio/coursePlayer.test.ts`):
+- [x] **Bước 1: test đỏ** (mock `fetch` + `caches` theo cách `packages/exercises/src/audio/coursePlayer.test.ts`):
   - manifest có 3 unit, cache đã có 2 hash giống → chỉ gọi `fetch` cho 1 gói;
   - gói tải về sai băm → `'failed'`, manifest cũ còn nguyên;
   - fetch ném lỗi (offline) → `'failed'`, `getContentSource()` vẫn là bản cũ;
@@ -291,10 +291,10 @@
   - `testOut` của unit có build > build app → không có nút kiểm tra vượt; render `TestOutScreen` của unit đó → có chữ "Update the app to study this part", `SessionRunner` không được gọi;
   - render thẳng `LessonScreen` của một bài thường (không roleplay) có `minAppBuild` > build app → có chữ "Update the app to study this part", `SessionRunner` và `buildItem` không được gọi;
   - **Điểm cần soi 3:** `pathModel.test.ts` hoặc test luyện tập: nguồn mới thiếu một từ mà thẻ ôn trỏ tới → `isResolvable` của ref đó `false`, màn ôn không ném lỗi.
-- [ ] **Bước 2:** `pnpm --filter @vietlearning/host-shell test && pnpm --filter @vietlearning/mfe-path test` → FAIL.
-- [ ] **Bước 3:** cài đặt.
-- [ ] **Bước 4:** PASS. `pnpm --filter @vietlearning/host-shell size` tăng ≤ 2 KB gzip. Nếu vượt thì mã đồng bộ đang nằm trong gói đầu, phải chuyển ra chunk lười.
-- [ ] **Bước 5:** commit `feat(host-shell): tải gói nội dung đổi ở nền, đổi bản khi không có bài đang chạy`.
+- [x] **Bước 2:** `pnpm --filter @vietlearning/host-shell test && pnpm --filter @vietlearning/mfe-path test` → FAIL.
+- [x] **Bước 3:** cài đặt.
+- [x] **Bước 4:** PASS. `pnpm --filter @vietlearning/host-shell size` tăng ≤ 2 KB gzip. Nếu vượt thì mã đồng bộ đang nằm trong gói đầu, phải chuyển ra chunk lười.
+- [x] **Bước 5:** commit `feat(host-shell): tải gói nội dung đổi ở nền, đổi bản khi không có bài đang chạy`.
 
 **Kiểm đợt 1:** chạy Gateway dev, sửa tay một từ trong DB (SQL), rồi `publish` bằng script tạm. App web đang mở thấy từ mới ở bài kế tiếp. Ghi kết quả vào nhật ký. Skill `kiem-truoc-khi-gop` + `kien-truc` xem lại (DB), rồi mới gộp đợt 1.
 
@@ -329,7 +329,7 @@
   - `collectRefs` trỏ tới mã không có trong DB thì 422 `broken_ref`. Spec yêu cầu chặn lưu khi trỏ tới mục không tồn tại.
 - Mọi route ghi `admin_audit_log` với `action` = `content.create|update|submit|approve|reject|deprecate`, `targetType` = `kind`, `targetId` = `id`.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - editor tạo từ → mã `w<n>`, trạng thái `draft`;
   - tài khoản **chỉ có vai trò `reviewer`** (không có `editor`) tạo, sửa, gửi duyệt một từ → 200; cũng gọi được `POST /import` (Task 13) và `POST /media/upload` (Task 11); duyệt chính mục đó → 403 `self_review`;
   - editor gọi `approve` → 403;
@@ -341,10 +341,10 @@
   - sửa mục đã duyệt → bản `approved` vẫn còn, có thêm bản `draft`;
   - `q=ca` tìm thấy "cá" và "cà";
   - mỗi thao tác ghi có một dòng `admin_audit_log`.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt.
-- [ ] **Bước 4:** PASS.
-- [ ] **Bước 5:** commit `feat(gateway): API soạn và duyệt nội dung`.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt.
+- [x] **Bước 4:** PASS.
+- [x] **Bước 5:** commit `feat(gateway): API soạn và duyệt nội dung`.
 
 ### Task 8: Trang Nội dung, Unit và bài, xem trước
 

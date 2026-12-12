@@ -13,6 +13,7 @@ Ngân sách không ảnh hưởng hiệu năng thật (ví dụ vài trăm byte 
    - Migration trùng số (`apps/gateway/drizzle/`): xóa migration và snapshot của nhánh vào sau, lấy journal của main, chạy `pnpm --filter @vietlearning/gateway db:generate --name <ten>`, so SQL với bản gốc.
    - `.size-limit.cjs`, `app.ts`, `contracts/api/index.ts`: giữ mục của cả hai bên.
 2. `pnpm install`, rồi `pnpm build` (19/19). Ngay sau đó chạy **`git checkout -- AGENTS.md`**: turbo tự sửa tệp này (R13), không commit thay đổi đó.
+2b. Đổi `packages/content/src/data/**` mà `packages/content/src/data/release.json` không đổi ⇒ **dừng**: chạy `pnpm content:snapshot --from-bundled` (hoặc `--from <gateway-url>` để lấy từ bản phát hành thật), rồi commit `release.json`. Bài `content-snapshot.test.mjs` ở `packages/contracts` sẽ đỏ nếu quên.
 3. `pnpm test` (35/35 task), `pnpm lint:boundaries` (0 vi phạm).
 4. `VITE_GATEWAY_URL=http://localhost:<cổng GW> pnpm --filter @vietlearning/host-shell build`, rồi `pnpm --filter @vietlearning/host-shell size`. Không mục nào "exceeded".
 5. e2e trong `apps/host-shell`: `E2E_PORT=<cổng UI> E2E_GATEWAY_PORT=<cổng GW> npx playwright test --reporter=line`. Mỗi phiên dùng **cổng riêng** để không đụng phiên khác.
