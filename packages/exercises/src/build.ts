@@ -4,8 +4,8 @@
  * (chỉ chọn nhiễu ngẫu nhiên có seed); chấm ghép câu dùng A8, luyện thanh dùng A1/A2.
  */
 import {
-  ALL_SENTENCES,
-  COURSE_WORDS,
+  getAllSentences,
+  getCourseWords,
   DIALECT_DICTIONARY,
   HONORIFIC_PAIRS_20,
   PitchReferenceFlyweight,
@@ -67,7 +67,7 @@ const numericId = (id: string) => Number(id.slice(1));
 /** Nhiễu ưu tiên từ gần về id (cùng unit, cùng chủ đề) */
 function nearWords(id: string, count = 8) {
   const n = numericId(id);
-  return COURSE_WORDS.filter((w) => w.id !== id)
+  return getCourseWords().filter((w) => w.id !== id)
     .sort((a, b) => Math.abs(numericId(a.id) - n) - Math.abs(numericId(b.id) - n))
     .slice(0, count);
 }
@@ -299,7 +299,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const order = s.accepted[0];
       const sentence = loc(order.map((i) => s.tokens[i].text).join(' '));
       const shown = order.map((i) => (i === ref.blank ? '____' : loc(s.tokens[i].text))).join(' ');
-      const pool = ALL_SENTENCES.flatMap((x) => x.tokens.filter((k) => k.tag === tok.tag).map((k) => loc(k.text)));
+      const pool = getAllSentences().flatMap((x) => x.tokens.filter((k) => k.tag === tok.tag).map((k) => loc(k.text)));
       return {
         kind: 'choice',
         key,

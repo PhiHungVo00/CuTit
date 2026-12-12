@@ -1,4 +1,4 @@
-import { COURSE, isIntroUnit, type Course, type ExerciseRef, type Lesson } from '@vietlearning/content';
+import { getCourse, isIntroUnit, type Course, type ExerciseRef, type Lesson } from '@vietlearning/content';
 
 function wordAsked(ref: ExerciseRef): string | undefined {
   if (ref.type === 'meaning' || ref.type === 'listen') return ref.word;
@@ -20,10 +20,10 @@ function indexFirstWordUse(course: Course) {
   return { first, introLessons };
 }
 
-const defaultIndex = indexFirstWordUse(COURSE);
+const defaultIndex = indexFirstWordUse(getCourse());
 
-export function withTeachCards(lesson: Lesson, course: Course = COURSE): ExerciseRef[] {
-  const { first, introLessons } = course === COURSE ? defaultIndex : indexFirstWordUse(course);
+export function withTeachCards(lesson: Lesson, course: Course = getCourse()): ExerciseRef[] {
+  const { first, introLessons } = course === getCourse() ? defaultIndex : indexFirstWordUse(course);
   if (introLessons.has(lesson.id)) return lesson.exercises;
 
   const taught = new Set(lesson.exercises.flatMap((ref) =>

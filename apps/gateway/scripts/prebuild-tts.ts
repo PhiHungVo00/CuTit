@@ -12,7 +12,7 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { COURSE, speakableTexts, type Dialect } from '@vietlearning/content';
+import { getCourse, speakableTexts, type Dialect } from '@vietlearning/content';
 import { loadConfig } from '../src/config.js';
 import { GeminiProvider } from '../src/providers/llm.js';
 import { OpenAiCompatSttProvider, createSttProvider, type SttProvider } from '../src/providers/stt.js';
@@ -28,7 +28,7 @@ const args = (name: string) => process.argv.flatMap((a, i) => (a === `--${name}`
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const DIALECTS: Dialect[] = ['north', 'central', 'south'];
-const ALL_PACKS = [...COURSE.units.map((u) => u.id), 'tones'];
+const ALL_PACKS = [...getCourse().units.map((u) => u.id), 'tones'];
 const packArg = arg('pack', 'all')!;
 const dialectArg = arg('dialect', 'all')!;
 const packs = packArg === 'all' ? ALL_PACKS : [packArg];

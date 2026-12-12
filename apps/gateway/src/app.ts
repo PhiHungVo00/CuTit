@@ -33,6 +33,8 @@ import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
 import { createIdentityProviderFromEnv, type IdentityProvider } from './providers/identity.js';
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
+import { contentReleaseRoutes } from './routes/contentRelease.js';
+import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
 import { createMailProvider, type MailProvider } from './services/mail/MailProvider.js';
@@ -419,6 +421,30 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     },
     { prefix: '/v1/app' }
   );
+
+  // Quản trị soạn bài: manifest + gói nội dung công khai (cùng giới hạn theo IP với /v1/app/version)
+  await app.register(
+    async (contentScope) => {
+      await contentScope.register(rateLimit, {
+        max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
+        timeWindow: '1 minute',
+        keyGenerator: (req) => req.ip,
+        onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
+      });
+      await contentScope.register(contentReleaseRoutes, { db, blob });
+    },
+    { prefix: '/v1/content' }
+  );
+  // Gateway dùng bản phát hành mới nhất (chưa có bản nào thì giữ bản mang sẵn). Lỗi không chặn khởi động.
+  // NODE_ENV=development và DB trống thì tự nạp + phát hành bản số 1. `app.contentReady` để test/lệnh chờ xong.
+  const contentReady = db
+    .get()
+    .then((d) => startupContent(d, blob, { autoSeed: config.NODE_ENV === 'development', audioDir: config.TTS_AUDIO_DIR }))
+    .catch((err: unknown) => {
+      app.log.warn({ err }, 'content release load failed');
+      return null;
+    });
+  app.decorate('contentReady', contentReady);
 
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(
