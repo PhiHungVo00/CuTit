@@ -17,6 +17,9 @@ import {
   ChatReportQueueResponseSchema,
   ContentItemDetailSchema,
   ContentItemsResponseSchema,
+  FluentSearchResponseSchema,
+  type FluentMediaRequest,
+  type UploadMediaFields,
   PublishResultSchema,
   ReleaseHistorySchema,
   ReleasePreviewSchema,
@@ -112,6 +115,9 @@ export interface AdminClient {
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentSearchFluent(q: string): Promise<z.infer<typeof FluentSearchResponseSchema>>;
+  contentCreateFluent(body: FluentMediaRequest): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentReleasePreview(): Promise<ReleasePreview>;
@@ -157,8 +163,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   async function raw(path: string, method: string, body: unknown, token: string | null): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    let payload: string | undefined;
-    if (body !== undefined) {
+    let payload: string | FormData | undefined;
+    if (body instanceof FormData) {
+      payload = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
@@ -289,6 +297,14 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
+    contentSearchFluent: (q) => authed(`/admin/v1/content/fluent${qs({ q })}`, 'GET', undefined, FluentSearchResponseSchema),
+    contentCreateFluent: (body) => authed('/admin/v1/content/media/fluent', 'POST', body, ContentItemDetailSchema),
+    contentUploadImage: (file, fields) => {
+      const body = new FormData();
+      for (const [name, value] of Object.entries(fields)) body.set(name, value);
+      body.set('file', file);
+      return authed('/admin/v1/content/media/upload', 'POST', body, ContentItemDetailSchema);
+    },
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),

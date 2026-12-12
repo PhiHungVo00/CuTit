@@ -23,7 +23,7 @@ export const PublishExcludedSchema = z.object({
 export const PublishErrorSchema = z.object({
   from: z.string(),
   to: z.string(),
-  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type']),
+  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file']),
   itemId: z.string().optional(),
   label: z.string().optional(),
 });
@@ -125,8 +125,28 @@ export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()),
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
+export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
+const FluentNameSchema = z.string().min(1).max(120);
+export const FluentNameParamsSchema = z.object({ fluentName: FluentNameSchema }).strict();
+export const FluentSearchResponseSchema = z.object({
+  items: z.array(FluentNameParamsSchema).max(50),
+});
+
+const MediaAltSchema = z.object({
+  altVi: z.string().trim().min(1).max(250),
+  altEn: z.string().trim().min(1).max(250),
+});
+export const FluentMediaRequestSchema = MediaAltSchema.extend({ fluentName: FluentNameSchema }).strict();
+export const UploadMediaFieldsSchema = MediaAltSchema.extend({
+  license: z.string().trim().min(1).max(250),
+  credit: z.string().trim().min(1).max(250),
+}).strict();
+export type FluentMediaRequest = z.infer<typeof FluentMediaRequestSchema>;
+export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
+
 export const ContentWriteErrorSchema = z.object({
-  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden']),
+  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full']),
   issues: z.array(z.unknown()).optional(),
   refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
 });

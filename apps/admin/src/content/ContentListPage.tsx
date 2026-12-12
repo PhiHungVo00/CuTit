@@ -8,7 +8,9 @@ import { contentError, type ContentApi } from './api';
 import { ContentEmpty } from './ContentArtwork';
 import { editableKinds } from './ItemFields';
 import { ItemEditor, statusClass } from './ItemEditor';
+import { MediaPicker } from './MediaPicker';
 import { kindLabels, originLabel, statusLabels } from './labels';
+import { canEditContent } from './permissions';
 import { useContentRequest } from './useContentRequest';
 
 const PAGE_SIZE = 20;
@@ -30,6 +32,10 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
     [api, kind, status, origin, query, offset, reload], 200,
   );
   const detail = useContentRequest(() => id ? api.detail(id) : undefined, [api, id]);
+  const created = (item: { current: { id: string } }) => {
+    setSelection({ id: item.current.id });
+    setReload((n) => n + 1);
+  };
 
   return <div className="content-layout">
     <section className="ops-panel">
@@ -85,8 +91,9 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
           {editableKinds.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
         </select>
       </label>
-      {selection && 'newKind' in selection && <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind}
-        onSaved={(item) => { setSelection({ id: item.current.id }); setReload((n) => n + 1); }} />}
+      {selection && 'newKind' in selection && (selection.newKind === 'media'
+        ? canEditContent(roles) && <MediaPicker api={api} onSaved={created} />
+        : <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind} onSaved={created} />)}
       {id && detail.data && <ItemEditor key={id} api={api} roles={roles} kind={detail.data.current.kind} detail={detail.data}
         title={list.data?.items.find((item) => item.id === id)?.label}
         onSaved={() => setReload((n) => n + 1)} />}

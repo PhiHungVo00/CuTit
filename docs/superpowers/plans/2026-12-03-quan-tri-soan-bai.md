@@ -473,16 +473,16 @@
 - Gói tranh theo unit (`/media/packs/<unit>.json`, của dự án 3): sinh lúc `publish` **chỉ từ `doc.file` của các mục tranh đã duyệt**, ghi vào `content/media/packs/`. Mục tranh không có `file` là lỗi chặn phát hành (`missing_file`).
 - `MediaPicker`: hai tab "Thư viện" / "Tải lên"; tab tải lên bắt nhập nguồn và giấy phép.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - tải PNG 2000×1000 → tệp lưu là WebP, cạnh dài 256;
   - tải tệp có đuôi `.png` nhưng thân là SVG → 415;
   - thiếu `license` → 422;
   - `fluent?q=cow` có kết quả;
   - tải ảnh lên → **khởi động lại Gateway** trên cùng DB và kho tệp → duyệt → publish → `/media/packs/<unit>.json` trỏ mã tranh tới đúng `<sha>.webp`, và `GET /media/<sha>.webp` trả đúng các byte đã lưu;
   - publish sau khi duyệt mục tranh → `/media/packs/<unit>.json` chứa nó.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt. Cài `sharp` vào `apps/gateway`.
-- [ ] **Bước 4:** PASS.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt. Cài `sharp` vào `apps/gateway`.
+- [x] **Bước 4:** PASS. (Worktree `codex-t11`, 12/12/2026: gateway 798 đạt/0 hỏng, admin 28/28, e2e admin 7/7 gồm ca tranh mới + axe 0; ảnh tại `docs/anh-soan-bai/t11/`. Dừng ở size-limit: mở Tin nhắn lần đầu 57,84/57,8 kB gzip, vượt 39 B — giữ trần chờ chủ dự án quyết.)
 - [ ] **Bước 5:** commit `feat(content): chọn tranh Fluent, tải ảnh lên`.
 
 ### Task 12: Âm thanh: thu âm, tải lên, duyệt, gói âm thanh khi phát hành

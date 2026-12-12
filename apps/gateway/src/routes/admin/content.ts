@@ -7,6 +7,10 @@ import {
   ContentItemsResponseSchema,
   ContentRejectRequestSchema,
   ContentUpdateRequestSchema,
+  FluentMediaRequestSchema,
+  FluentSearchQuerySchema,
+  FluentSearchResponseSchema,
+  UploadMediaFieldsSchema,
   PublishFailureSchema,
   PublishResultSchema,
   ReleaseHistorySchema,
@@ -21,6 +25,8 @@ import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
 import { previewRelease, publish, rollback } from '../../services/content/publish.js';
+import { normalizeImage, readFluent, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
+import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
@@ -55,7 +61,7 @@ function toEntry(r: EntryRow): ContentEntry {
  * Soạn và duyệt nội dung (`/admin/v1/content`). Vai trò: `EDIT` = editor hoặc reviewer (reviewer cũng được soạn, spec 5.3);
  * duyệt/từ chối/ngừng dùng chỉ reviewer (owner qua mọi vai trò). Mọi thao tác ghi `admin_audit_log` cùng transaction.
  */
-export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, blob, guard }) => {
+export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, blob, config, guard }) => {
   const EDIT = guard(['editor', 'reviewer']);
   const REVIEW = guard('reviewer');
   const actor = (req: FastifyRequest) => {
@@ -67,6 +73,70 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     throw err;
   };
   const params = (req: FastifyRequest, reply: FastifyReply) => parseOr400(ContentIdParamsSchema, req.params, reply);
+
+  server.get('/fluent', { preHandler: EDIT }, async (req, reply) => {
+    const query = parseOr400(FluentSearchQuerySchema, req.query, reply);
+    if (!query) return reply;
+    return respond(FluentSearchResponseSchema, { items: await searchFluent(query.q) });
+  });
+
+  server.post('/media/fluent', { preHandler: EDIT }, async (req, reply) => {
+    const body = parseOr400(FluentMediaRequestSchema, req.body, reply);
+    if (!body) return reply;
+    try {
+      const { fluentName } = body;
+      return await saveImage(req, await readFluent(fluentName), 'svg', {
+        ...body, kind: 'image', source: 'fluent', license: 'MIT', credit: 'Microsoft Fluent Emoji',
+      });
+    } catch (err) {
+      return fail(reply, err);
+    }
+  });
+
+  server.post('/media/upload', { preHandler: EDIT }, async (req, reply) => {
+    if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_image' });
+    try {
+      const fields: Record<string, unknown> = Object.create(null);
+      let bytes: Buffer | undefined;
+      // Busboy báo truncate khi chạm đúng giới hạn. Chừa một byte để chấp nhận đúng 5 MiB.
+      for await (const part of req.parts({ limits: { fileSize: CONTENT_LIMITS.imageBytes + 1, files: 1, fields: 4, parts: 6 } })) {
+        if (part.type === 'file') {
+          const file = await part.toBuffer();
+          if (part.fieldname === 'file') bytes = file;
+        } else {
+          if (part.valueTruncated || part.fieldnameTruncated || Object.hasOwn(fields, part.fieldname)) {
+            throw new WorkflowError(422, 'invalid_image_fields');
+          }
+          fields[part.fieldname] = part.value;
+        }
+      }
+      const parsed = UploadMediaFieldsSchema.safeParse(fields);
+      if (!bytes || !parsed.success) throw new WorkflowError(422, 'invalid_image_fields');
+      return await saveImage(req, await normalizeImage(bytes), 'webp', { ...parsed.data, kind: 'image', source: 'other' });
+    } catch (err) {
+      const errors = server.multipartErrors;
+      if (err instanceof errors.RequestFileTooLargeError) return reply.status(413).send({ error: 'image_too_large' });
+      if (err instanceof errors.FilesLimitError || err instanceof errors.FieldsLimitError || err instanceof errors.PartsLimitError) {
+        return reply.status(422).send({ error: 'invalid_image_fields' });
+      }
+      return fail(reply, err);
+    }
+  });
+
+  async function saveImage(req: FastifyRequest, bytes: Buffer, ext: 'svg' | 'webp', doc: ImageDraft) {
+    const d = await db.get();
+    const row = await d.transaction(async (tx) => {
+      // Cấp mã tranh và kiểm dung lượng theo thứ tự giữa các yêu cầu trên cùng DB.
+      await tx.select().from(schema.contentIdSeq).where(eq(schema.contentIdSeq.kind, 'media')).for('update');
+      const file = await storeImage(blob, bytes, ext, config.CONTENT_BLOB_CAP_MB * 1024 * 1024);
+      const created = await createItem(tx as never, {
+        kind: 'media', doc: { ...doc, file }, actorUserId: req.admin!.userId, now: clock(),
+      });
+      await audit_(tx, req, 'content.create', 'media', created.id, { rev: created.rev, source: doc.source });
+      return created;
+    });
+    return respond(ContentItemDetailSchema, { current: toEntry(row), approved: null, revisions: [toEntry(row)] });
+  }
 
   server.get('/release/preview', { preHandler: REVIEW }, async () =>
     respond(ReleasePreviewSchema, await previewRelease(await db.get())));

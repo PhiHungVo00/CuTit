@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
@@ -12,7 +13,7 @@ type Origin = EntryRow['origin'];
 export class WorkflowError extends Error {
   constructor(
     readonly statusCode: number,
-    readonly code: 'not_found' | 'stale' | 'self_review' | 'bad_state' | 'schema' | 'broken_ref' | 'in_use',
+    readonly code: typeof ContentWriteErrorSchema._type.error,
     readonly extra: Record<string, unknown> = {}
   ) {
     super(code);
@@ -34,7 +35,7 @@ function strings(v: unknown, out: string[] = []): string[] {
 /** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
 export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
