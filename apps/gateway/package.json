@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "type": "module",
   "main": "./dist/index.js",
+  "files": [
+    "dist",
+    "drizzle",
+    "config"
+  ],
   "scripts": {
     "build": "tsc -b",
     "dev": "tsx watch src/index.ts",
