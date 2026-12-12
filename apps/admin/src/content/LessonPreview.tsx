@@ -1,0 +1,129 @@
+import { useEffect, useId, useState } from 'react';
+import { Button } from '@vietlearning/ui';
+import { BUNDLED, getContentSource, setContentSource, type ContentBundle } from '@vietlearning/content';
+import { buildItem, ExerciseView, registerPreviewMedia, stopPlayback, type ExerciseItem } from '@vietlearning/exercises';
+import { learnerStore } from '@vietlearning/state';
+import { ContentBundleSchema, schemaFor, type ContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { useI18n } from '../i18n';
+import { CaseDialog } from '../ops';
+import { GATEWAY_URL } from '../session';
+import { contentError, type ContentApi } from './api';
+import { ContentArtwork } from './ContentArtwork';
+import { linkedContent } from './ExerciseForm';
+import { useContentRequest } from './useContentRequest';
+
+const fields = {
+  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables',
+  media: 'media', situation: 'situations', story: 'stories', dialogue: 'dialogues',
+} as const satisfies Partial<Record<ContentKind, keyof ContentBundle>>;
+type LinkedKind = keyof typeof fields;
+
+async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Promise<{ bundle: ContentBundle; media: Map<string, string> }> {
+  const docs = new Map<string, Promise<{ kind: LinkedKind; id: string; doc: { id: string; image?: string; onset?: string | null; rime?: string } }>>();
+  function load(kind: LinkedKind, id: string) {
+    let request = docs.get(id);
+    if (!request) {
+      request = api.detail(id).then(({ current, approved }) => {
+        const entry = current.status === 'superseded' ? approved : current;
+        if (entry?.kind !== kind) throw new Error('Mục xem trước không đúng loại');
+        return { kind, id, doc: schemaFor(kind).parse(entry.doc) as { id: string; image?: string; onset?: string | null; rime?: string } };
+      });
+      docs.set(id, request);
+    }
+    return request;
+  }
+
+  const links = lesson.exercises.flatMap((ref) => {
+    const link = linkedContent(ref);
+    return link && link.kind in fields ? [link] : [];
+  });
+  const targets = await Promise.all(links.map(({ kind, id }) => load(kind as LinkedKind, id)));
+  const dependencies = targets.flatMap(({ kind, doc }) => {
+    const requests: ReturnType<typeof load>[] = [];
+    if (doc.image) requests.push(load('media', doc.image));
+    if (kind === 'syllable' && doc.onset) requests.push(load('letter', doc.onset));
+    if (kind === 'syllable' && doc.rime) requests.push(load(doc.rime.startsWith('l') ? 'letter' : 'rime', doc.rime));
+    return requests;
+  });
+  const entries = [...targets, ...await Promise.all(dependencies)];
+
+  // Kho đi kèm cung cấp phương án nhiễu. Mục tham chiếu trong bài được lấy từ bản đang soạn ở Gateway.
+  const overlays: Partial<Record<(typeof fields)[LinkedKind], Map<string, unknown>>> = {};
+  for (const { kind, id, doc } of entries) {
+    const field = fields[kind];
+    const items = overlays[field] ??= new Map(BUNDLED[field].map((item) => [item.id, item]));
+    items.set(id, doc);
+  }
+  const bundle = ContentBundleSchema.parse({
+    ...BUNDLED,
+    ...Object.fromEntries(Object.entries(overlays).map(([field, items]) => [field, [...items.values()]])),
+    course: { ...BUNDLED.course, units: [unit, ...BUNDLED.course.units.filter((item) => item.id !== unit.id)] },
+  });
+  const media = new Map(bundle.media.flatMap((item) =>
+    overlays.media?.has(item.id) && item.file ? [[item.id, `${GATEWAY_URL.replace(/\/$/, '')}/media/${item.file}`] as const] : []));
+  return { bundle, media };
+}
+
+export function LessonPreview({ api, lesson, unit, onClose }: {
+  api: ContentApi; lesson: Lesson; unit: Unit; onClose(): void;
+}) {
+  const { t, lang } = useI18n();
+  const titleId = useId();
+  const [index, setIndex] = useState(0);
+  const [items, setItems] = useState<Array<ExerciseItem | null>>();
+  const [done, setDone] = useState(false);
+  const request = useContentRequest(() => assemblePreview(api, unit, lesson), [api, unit, lesson]);
+  const data = request.data;
+
+  useEffect(() => {
+    if (!data) return;
+    const previous = getContentSource();
+    const { uiLanguage } = learnerStore.getState().preferences;
+    setContentSource(data.bundle);
+    learnerStore.getState().setPreferences({ uiLanguage: lang });
+    const clearMedia = registerPreviewMedia(titleId, data.media);
+    setItems(lesson.exercises.map((ref, index) => {
+      try { return buildItem(ref, index + 1); }
+      catch { return null; }
+    }));
+    return () => {
+      stopPlayback();
+      clearMedia();
+      setContentSource(previous);
+      learnerStore.getState().setPreferences({ uiLanguage });
+    };
+  }, [data, lang, lesson.exercises, titleId]);
+
+  const item = items?.[index];
+  const next = () => {
+    if (index + 1 === lesson.exercises.length) setDone(true);
+    else setIndex(index + 1);
+  };
+
+  return <CaseDialog open onClose={onClose} closeLabel={t('previewClose')} labelledBy={titleId} className="content-preview-dialog">
+    <header className="content-preview-head">
+      <h2 id={titleId}><span className="eyebrow">{t('previewOpen')}</span>{lang === 'en' ? lesson.titleEn : lesson.title}</h2>
+      <ContentArtwork scene="preview" />
+    </header>
+    {request.error !== undefined && <div className="error" role="alert">
+      <p>{contentError(t, request.error)}</p>
+      <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
+    </div>}
+    {!request.error && !items && <p role="status">{t('loading')}</p>}
+    {items && (done || !items.length ? <div className="content-group">
+      <p role="status">{t('previewDone')}</p>
+      {!!items.length && <Button type="button" onClick={() => { setIndex(0); setDone(false); }}>{t('previewRestart')}</Button>}
+    </div> : <>
+      <div className="content-preview-progress">
+        <p className="small muted" id={`${titleId}-progress`}>{t('previewStep', { i: index + 1, n: items.length })}</p>
+        <progress aria-labelledby={`${titleId}-progress`} value={index + 1} max={items.length} />
+      </div>
+      {item ? <div className="content-preview"><ExerciseView key={index} item={item} seed={index + 1} onDone={next} onSkip={next} /></div> :
+        <p role="alert" className="error">{t('previewUnavailable')}</p>}
+      <div className="row between content-actions content-preview-actions">
+        <Button type="button" variant="secondary" disabled={index === 0} onClick={() => setIndex(index - 1)}>{t('previewPrevious')}</Button>
+        <Button type="button" onClick={next}>{t('previewNext')}</Button>
+      </div>
+    </>)}
+  </CaseDialog>;
+}

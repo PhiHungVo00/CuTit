@@ -196,9 +196,18 @@ importers:
       '@vietlearning/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@vietlearning/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@vietlearning/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@vietlearning/exercises':
+        specifier: workspace:*
+        version: link:../../packages/exercises
+      '@vietlearning/state':
+        specifier: workspace:*
+        version: link:../../packages/state
       '@vietlearning/ui':
         specifier: workspace:*
         version: link:../../packages/ui
