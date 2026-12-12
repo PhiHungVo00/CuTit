@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 /** deploy/azure (repo CÔNG KHAI): không bí mật, Gateway chỉ nghe 127.0.0.1, service siết quyền. Kế hoạch: 2026-12-04-gateway-azure.md Task 2. */
 const root = new URL('../../../', import.meta.url);
@@ -19,7 +20,7 @@ for (const line of envText.split(/\r?\n/)) {
 test('gateway.env.example chỉ khai tên biến Gateway biết', () => {
   assert.ok(Object.keys(env).length > 20);
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.ts') ? [readFileSync(`${d}/${e.name}`, 'utf8')] : []));
-  const src = walk(new URL('apps/gateway/src', root).pathname).join('\n');
+  const src = walk(fileURLToPath(new URL('apps/gateway/src', root))).join('\n');
   for (const k of Object.keys(env)) {
     assert.match(src, new RegExp(`\\b${k}\\b`), `${k} không có trong code Gateway`);
   }
