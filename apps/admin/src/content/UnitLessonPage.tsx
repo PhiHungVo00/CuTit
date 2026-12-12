@@ -1,0 +1,185 @@
+import { lazy, Suspense, useState } from 'react';
+import { Button } from '@vietlearning/ui';
+import type { StaffRoleValue } from '@vietlearning/contracts/api';
+import { CourseOrderSchema, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
+import { useI18n } from '../i18n';
+import { OpsGlyph } from '../ops';
+import { contentError, type ContentApi } from './api';
+import { ContentEmpty } from './ContentArtwork';
+import { ExerciseForm, exerciseCaption } from './ExerciseForm';
+import { ItemEditor } from './ItemEditor';
+import { exerciseLabels } from './labels';
+import { useContentRequest } from './useContentRequest';
+
+const LessonPreview = lazy(() => import('./LessonPreview').then((module) => ({ default: module.LessonPreview })));
+
+export function UnitLessonPage({ api, roles }: { api: ContentApi; roles: readonly StaffRoleValue[] }) {
+  const { t } = useI18n();
+  const [unitId, setUnitId] = useState<string>();
+  const course = useContentRequest(async () => {
+    const detail = await api.detail('vi-a1');
+    CourseOrderSchema.parse(detail.current.doc);
+    return detail;
+  }, [api]);
+  const units = useContentRequest(async () => {
+    const units = new Map<string, string>();
+    let offset = 0;
+    let total: number;
+    do {
+      const page = await api.list({ kind: 'unit', limit: 100, offset });
+      for (const item of page.items) units.set(item.id, item.label);
+      offset += page.items.length;
+      total = page.items.length ? page.total : offset;
+    } while (offset < total);
+    return units;
+  }, [api]);
+  const unit = useContentRequest(() => unitId ? api.detail(unitId) : undefined, [api, unitId]);
+
+  return <div className="content-layout">
+    <section className="ops-panel">
+      <div className="ops-panel-title"><h2>{t('unitsOrder')}</h2></div>
+      <p className="small muted content-section-hint">{t('unitsOrderHint')}</p>
+      <RequestStatus request={course} />
+      {course.data && <ItemEditor api={api} roles={roles} kind="course" detail={course.data} saveLabel={t('unitsSave')} onSaved={() => undefined}>
+        {(doc, set, editable) => <ol className="content-order">
+          {(doc.unitIds as string[]).map((id, index, ids) => {
+            const label = units.data?.get(id) ?? id;
+            return <li key={id} className="content-order-row">
+              <button type="button" className="item" aria-current={unitId === id} onClick={() => setUnitId(id)}>
+                <span className="content-position" aria-hidden="true">{index + 1}</span>
+                <span className="content-card-copy">
+                  <span className="excerpt">{label}</span>
+                  {label !== id && <span className="small muted">{id}</span>}
+                </span>
+              </button>
+              {editable && <MoveButtons label={label} index={index} length={ids.length}
+                move={(direction) => set('unitIds', moveAt(ids, index, direction))} />}
+            </li>;
+          })}
+        </ol>}
+      </ItemEditor>}
+    </section>
+    <section className="ops-panel content-detail">
+      {!unitId && <ContentEmpty scene="lessons" title={t('unitsAwaitSelection')} hint={t('unitsEdit')} />}
+      {unitId && <RequestStatus request={unit} />}
+      {unit.data && <ItemEditor key={unitId} api={api} roles={roles} kind="unit" detail={unit.data}
+        onSaved={units.retry}>
+        {(doc, set, editable, errors) => <UnitLessons api={api} unit={doc as Unit} set={set} editable={editable} errors={errors} />}
+      </ItemEditor>}
+    </section>
+  </div>;
+}
+
+function RequestStatus({ request }: { request: { data?: unknown; error?: unknown; retry(): void } }) {
+  const { t } = useI18n();
+  if (request.error) return <div role="alert" className="error">
+    <p>{contentError(t, request.error)}</p>
+    <Button type="button" variant="secondary" onClick={request.retry}>{t('retry')}</Button>
+  </div>;
+  if (!request.data) return <p role="status">{t('loading')}</p>;
+  return null;
+}
+
+function moveAt<T>(values: readonly T[], index: number, direction: -1 | 1) {
+  const next = [...values];
+  [next[index], next[index + direction]] = [next[index + direction], next[index]];
+  return next;
+}
+
+function MoveButtons({ label, index, length, move }: {
+  label: string; index: number; length: number; move(direction: -1 | 1): void;
+}) {
+  const { t } = useI18n();
+  return <div className="row gap content-move">
+    <button type="button" className="copy-btn" aria-label={t('unitsMoveUp', { label })} disabled={index === 0} onClick={() => move(-1)}>↑</button>
+    <button type="button" className="copy-btn" aria-label={t('unitsMoveDown', { label })} disabled={index === length - 1} onClick={() => move(1)}>↓</button>
+  </div>;
+}
+
+function UnitLessons({ api, unit, set, editable, errors }: {
+  api: ContentApi; unit: Unit; set(name: string, value: unknown): void; editable: boolean; errors: Record<string, string>;
+}) {
+  const { t } = useI18n();
+  const [selected, setSelected] = useState(unit.lessons[0]?.id);
+  const [preview, setPreview] = useState(false);
+  const lesson = unit.lessons.find((item) => item.id === selected);
+  const lessonIndex = unit.lessons.findIndex((item) => item.id === selected);
+  const updateLesson = (changes: Partial<Lesson>) => set('lessons', unit.lessons.map((item) => item === lesson ? { ...item, ...changes } : item));
+  return <>
+    <section className="content-group">
+      <div className="row between">
+        <h3>{t('unitsLessons')}</h3>
+        {editable && <Button type="button" variant="secondary" onClick={() => {
+          const id = `${unit.id}-${crypto.randomUUID()}`;
+          set('lessons', [...unit.lessons, { id, title: '', titleEn: '', exercises: [] }]);
+          setSelected(id);
+        }}>{t('unitsNewLesson')}</Button>}
+      </div>
+      {!unit.lessons.length && <p className="content-inline-empty muted">{t('unitsNoLessons')}</p>}
+      <ol className="content-order">
+        {unit.lessons.map((item, index) => <li key={item.id} className="content-order-row">
+          <button type="button" className="item" aria-current={selected === item.id} onClick={() => setSelected(item.id)}>
+            <span className="content-position" aria-hidden="true">{index + 1}</span>
+            <span className="content-card-copy">
+              <span className="excerpt">{item.title || t('unitsNewTitle')}</span>
+              <span className="small muted">{t('unitsExerciseCount', { n: item.exercises.length })}</span>
+            </span>
+          </button>
+          {editable && <MoveButtons label={item.title || t('unitsNewTitle')} index={index} length={unit.lessons.length}
+            move={(direction) => set('lessons', moveAt(unit.lessons, index, direction))} />}
+        </li>)}
+      </ol>
+      {lesson && <section key={lesson.id} className="content-lesson">
+        <div className="row between content-lesson-head"><div className="content-lesson-label">
+          <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
+          <h3>{lesson.title || t('unitsNewTitle')}</h3>
+        </div>
+          <Button type="button" variant="secondary" disabled={!lesson.exercises.length} onClick={() => setPreview(true)}>{t('previewOpen')}</Button>
+        </div>
+        {editable && <div className="content-fields">
+          {(['title', 'titleEn'] as const).map((name) => {
+            const error = errors[`lessons.${lessonIndex}.${name}`];
+            return <label key={name}>{t(name === 'title' ? 'fieldTitle' : 'fieldTitleEn')}
+              <input value={lesson[name]} aria-invalid={Boolean(error)} onChange={(event) => updateLesson({ [name]: event.target.value })} />
+              {error && <span className="content-field-error">{error}</span>}
+            </label>;
+          })}
+        </div>}
+        <ExerciseOrder api={api} refs={lesson.exercises} editable={editable} onChange={(exercises) => updateLesson({ exercises })} />
+      </section>}
+    </section>
+    <details className="content-group content-test-out">
+      <summary>{t('unitsTestOut')}</summary>
+      <ExerciseOrder api={api} refs={unit.testOut} editable={editable} onChange={(refs) => set('testOut', refs)} />
+    </details>
+    {preview && lesson && <Suspense fallback={<p role="status">{t('loading')}</p>}>
+      <LessonPreview api={api} lesson={lesson} unit={unit} onClose={() => setPreview(false)} />
+    </Suspense>}
+  </>;
+}
+
+function ExerciseOrder({ api, refs, editable, onChange }: {
+  api: ContentApi; refs: ExerciseRef[]; editable: boolean; onChange(refs: ExerciseRef[]): void;
+}) {
+  const { t } = useI18n();
+  return <div className="content-exercises">
+    <h3>{t('unitsExercises')}</h3>
+    {!refs.length && <p className="small muted">{t('unitsNoExercises')}</p>}
+    <ol className="content-order">
+      {refs.map((ref, index) => {
+        const name = t(exerciseLabels[ref.type]);
+        const label = `${index + 1}. ${name}`;
+        return <li className="content-order-row" key={index}>
+          <div className="content-order-text"><strong>{label}</strong>
+            <span className="small muted">{exerciseCaption(ref)}</span>
+          </div>
+          {editable && <div className="row gap">
+            <MoveButtons label={label} index={index} length={refs.length} move={(direction) => onChange(moveAt(refs, index, direction))} />
+            <button type="button" className="copy-btn" aria-label={t('unitsRemove', { label })} onClick={() => onChange(refs.filter((_, i) => i !== index))}>×</button>
+          </div>}
+        </li>;
+      })}
+    </ol>
+    {editable && <ExerciseForm api={api} onAdd={(ref) => onChange([...refs, ref])} />}
+  </div>;
+}

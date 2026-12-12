@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { Button } from '@vietlearning/ui';
+import { CONTENT_KINDS, type ContentKind } from '@vietlearning/contracts/course';
+import { ContentOriginSchema, ContentStatusSchema, type ContentEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
+import { useI18n } from '../i18n';
+import { OpsGlyph } from '../ops';
+import { contentError, type ContentApi } from './api';
+import { ContentEmpty } from './ContentArtwork';
+import { editableKinds } from './ItemFields';
+import { ItemEditor, statusClass } from './ItemEditor';
+import { kindLabels, originLabel, statusLabels } from './labels';
+import { useContentRequest } from './useContentRequest';
+
+const PAGE_SIZE = 20;
+
+export function ContentListPage({ api, roles }: { api: ContentApi; roles: readonly StaffRoleValue[] }) {
+  const { t } = useI18n();
+  const [kind, setKind] = useState<ContentKind | ''>('');
+  const [status, setStatus] = useState<ContentEntry['status'] | ''>('');
+  const [origin, setOrigin] = useState<ContentEntry['origin'] | ''>('');
+  const [query, setQuery] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [selection, setSelection] = useState<{ id: string } | { newKind: ContentKind }>();
+  const id = selection && 'id' in selection ? selection.id : undefined;
+  const list = useContentRequest(
+    () => api.list({ kind: kind || undefined, status: status || undefined, origin: origin || undefined, q: query.trim(), offset, limit: PAGE_SIZE }),
+    [api, kind, status, origin, query, offset, reload], 200,
+  );
+  const detail = useContentRequest(() => id ? api.detail(id) : undefined, [api, id]);
+
+  return <div className="content-layout">
+    <section className="ops-panel">
+      <div className="ops-panel-title">
+        <h2>{t('contentCatalog')}</h2>
+        {list.data && <span className="ops-count">{t('contentCount', { n: list.data.total })}</span>}
+      </div>
+      <div className="content-filter-box">
+        <label>{t('contentSearch')}<input type="search" maxLength={100} value={query} placeholder={t('contentSearchHint')}
+          onChange={(event) => { setQuery(event.target.value); setOffset(0); }} /></label>
+        <div className="filters content-filters">
+          <label>{t('contentKind')}<select value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setOffset(0); }}>
+            <option value="">{t('contentAll')}</option>
+            {CONTENT_KINDS.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
+          </select></label>
+          <label>{t('contentStatus')}<select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setOffset(0); }}>
+            <option value="">{t('contentAll')}</option>
+            {ContentStatusSchema.options.map((value) => <option key={value} value={value}>{t(statusLabels[value])}</option>)}
+          </select></label>
+          <label>{t('contentOrigin')}<select value={origin} onChange={(event) => { setOrigin(event.target.value as typeof origin); setOffset(0); }}>
+            <option value="">{t('contentAll')}</option>
+            {ContentOriginSchema.options.map((value) => <option key={value} value={value}>{originLabel(t, value)}</option>)}
+          </select></label>
+        </div>
+      </div>
+      {!list.data && !list.error && <p role="status">{t('loading')}</p>}
+      {list.error !== undefined && <div className="error" role="alert">
+        <p>{contentError(t, list.error)}</p>
+        <Button type="button" variant="secondary" onClick={() => setReload(reload + 1)}>{t('retry')}</Button>
+      </div>}
+      {list.data && <>{list.data.items.length === 0 ? <ContentEmpty scene="library" title={t('contentEmpty')} hint={t('contentEmptyHint')} /> :
+        <ul className="items content-cards">{list.data.items.map((item) => <li key={item.id}>
+          <button type="button" className="item" aria-current={item.id === id} onClick={() => setSelection({ id: item.id })}>
+            <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
+            <span className="content-card-copy"><span className="excerpt">{item.label}</span>
+              <span className="small muted">{item.id} · {t(kindLabels[item.kind])}</span>
+            </span>
+            <span className={`badge ${statusClass(item.status)}`}>{t(statusLabels[item.status])}</span>
+          </button>
+        </li>)}</ul>}
+        {(offset > 0 || list.data.total > PAGE_SIZE) && <div className="row between content-actions">
+          <Button type="button" variant="secondary" disabled={offset === 0} onClick={() => setOffset(offset - PAGE_SIZE)}>{t('contentPrevious')}</Button>
+          <Button type="button" variant="secondary" disabled={offset + PAGE_SIZE >= list.data.total} onClick={() => setOffset(offset + PAGE_SIZE)}>{t('contentNext')}</Button>
+        </div>}
+      </>}
+    </section>
+    <section className="ops-panel content-detail">
+      <label className="content-create">{t('contentNew')}
+        <select value={selection && 'newKind' in selection ? selection.newKind : ''} onChange={(event) => {
+          if (event.target.value) setSelection({ newKind: event.target.value as ContentKind });
+        }}>
+          <option value="" disabled>{t('contentPickKind')}</option>
+          {editableKinds.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
+        </select>
+      </label>
+      {selection && 'newKind' in selection && <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind}
+        onSaved={(item) => { setSelection({ id: item.current.id }); setReload((n) => n + 1); }} />}
+      {id && detail.data && <ItemEditor key={id} api={api} roles={roles} kind={detail.data.current.kind} detail={detail.data}
+        title={list.data?.items.find((item) => item.id === id)?.label}
+        onSaved={() => setReload((n) => n + 1)} />}
+      {id && !detail.data && !detail.error && <p role="status">{t('loading')}</p>}
+      {id && detail.error !== undefined && <div className="error" role="alert">
+        <p>{contentError(t, detail.error)}</p>
+        <Button type="button" variant="secondary" onClick={detail.retry}>{t('retry')}</Button>
+      </div>}
+      {!selection && <ContentEmpty scene="library" title={t('contentAwaitSelection')} hint={t('contentChooseItem')} />}
+    </section>
+  </div>;
+}

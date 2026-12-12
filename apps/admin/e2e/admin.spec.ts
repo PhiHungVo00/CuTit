@@ -323,6 +323,16 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
 
+  // Task 8: soạn và gửi duyệt qua API thật, rồi kiểm quy tắc không tự duyệt của Gateway.
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
+  await page.getByLabel('Tiếng Việt', { exact: true }).fill('cải thìa thử nghiệm');
+  await page.getByLabel('Tiếng Anh', { exact: true }).fill('bok choy');
+  await page.getByRole('button', { name: 'Tạo bản nháp' }).click();
+  await page.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
+  await page.getByRole('button', { name: 'Duyệt', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Hãy nhờ người khác duyệt mục bạn vừa sửa.');
+
   expect(violations).toEqual([]);
 });
 

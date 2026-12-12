@@ -1,0 +1,145 @@
+import { useState, type ReactNode } from 'react';
+import { Button } from '@vietlearning/ui';
+import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
+import { MediaAssetSchema, type ContentKind } from '@vietlearning/contracts/course';
+import { useI18n } from '../i18n';
+import { OpsGlyph } from '../ops';
+import { GATEWAY_URL } from '../session';
+import { contentError, type ContentApi, type ItemDetail } from './api';
+import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
+import { kindLabels, statusLabels } from './labels';
+import { canEditContent, canReviewContent } from './permissions';
+
+
+export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLabel, title }: {
+  api: ContentApi;
+  roles: readonly StaffRoleValue[];
+  kind: ContentKind;
+  detail?: ItemDetail;
+  onSaved(detail: ItemDetail): void;
+  children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>): ReactNode;
+  saveLabel?: string;
+  title?: string;
+}) {
+  const { t, lang } = useI18n();
+  const [saved, setSaved] = useState(detail);
+  const current = saved?.current;
+  const [doc, setDoc] = useState<Doc>(() => current?.doc as Doc ?? initialDoc(kind));
+  const [changed, setChanged] = useState(false);
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [notice, setNotice] = useState(false);
+  const [reason, setReason] = useState<string>();
+  const creating = !current;
+  const form = isEditableKind(kind);
+  const editable = (form || Boolean(children)) && canEditContent(roles) && !current?.deprecated &&
+    current?.status !== 'in_review' && current?.status !== 'superseded';
+  const errors = validateDoc(kind, doc, creating);
+  const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
+  const searching = Object.values(pending).some(Boolean);
+  const review = current?.status === 'in_review' && canReviewContent(roles);
+  const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
+  const blockedSave = busy || !editable || (!changed && !creating) || Object.keys(errors).length > 0 || searching;
+  const media = kind === 'media' ? MediaAssetSchema.safeParse(doc).data : undefined;
+  const titleField = kind === 'unit' ? doc[lang === 'en' ? 'titleEn' : 'title'] : kind === 'word' ? doc.vi : undefined;
+  const heading = (typeof titleField === 'string' && titleField.trim()) || title;
+  const kindLabel = t(kindLabels[kind]);
+
+  function set(name: string, value: unknown) {
+    setDoc((previous) => ({ ...previous, [name]: value }));
+    setChanged(true);
+    setNotice(false);
+  }
+
+  async function run(action: () => Promise<ItemDetail>) {
+    setBusy(true);
+    setError(undefined);
+    setNotice(false);
+    try {
+      const next = await action();
+      setSaved(next);
+      setDoc(next.current.doc as Doc);
+      setChanged(false);
+      setPending({});
+      setReason(undefined);
+      setNotice(true);
+      onSaved(next);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="content-editor">
+    <header className="content-editor-head">
+      <span className="ops-event-mark" aria-hidden="true">
+        {kind === 'unit' && typeof doc.icon === 'string' && doc.icon ? doc.icon : <OpsGlyph name="book" />}
+      </span>
+      <div className="content-editor-title">
+        {!creating && heading && <p className="eyebrow">{kindLabel}</p>}
+        <h2>{heading || kindLabel}</h2>
+        {current && <p className="small muted">{current.id} · {t('contentVersion', { rev: current.rev })}</p>}
+      </div>
+      {current && <span className={`badge ${statusClass(current.status)}`}>{t(statusLabels[current.status])}</span>}
+    </header>
+    {media?.file && <img key={media.file} className="content-media" loading="lazy"
+      src={`${GATEWAY_URL.replace(/\/$/, '')}/media/${media.file}`} alt={lang === 'en' ? media.altEn : media.altVi}
+      onError={(event) => { event.currentTarget.hidden = true; }} />}
+    {current?.origin === 'import:ai' && current.status !== 'approved' && <p><span className="badge st-received">{t('contentAi')}</span></p>}
+    {current?.deprecated && <p><span className="badge">{t('contentDeprecated')}</span></p>}
+    {current?.rejectReason && <p className="body-text"><strong>{t('contentReason')}</strong> {current.rejectReason}</p>}
+    {saved?.approved && current?.status !== 'approved' && <p className="small muted">{t('contentApprovedVersion', { rev: saved.approved.rev })}</p>}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      if (blockedSave) return;
+      if (current) void run(() => api.update(current.id, doc, current.rev));
+      else if (kind !== 'course') void run(() => api.create({ kind, doc }));
+    }}>
+      {form && <fieldset disabled={!editable || busy} className="content-fieldset">
+        <ItemFields key={current ? `${current.id}:${current.rev}:${notice}` : 'new'} api={api} kind={kind} doc={doc} set={set}
+          errors={fieldErrors} pending={(name, value) => setPending((previous) => ({ ...previous, [name]: value }))} />
+      </fieldset>}
+      {!form && !children && <>
+        <p className="muted">{t('contentReadOnly')}</p>
+        <pre className="content-json">{JSON.stringify(doc, null, 2)}</pre>
+      </>}
+      {children?.(doc, set, editable && !busy, fieldErrors)}
+      {searching && <p className="small muted">{t('contentPickRequired')}</p>}
+      {error !== undefined && <div role="alert" className="error">
+        <p>{contentError(t, error)}</p>
+        {current && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(() => api.detail(current.id))}>{t('contentReload')}</Button>}
+      </div>}
+      {notice && <p role="status" className="ok">{t('contentSaved')}</p>}
+      <div className="row gap content-actions">
+        {editable && <Button type="submit" variant={kind === 'course' ? 'secondary' : 'primary'} disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
+        {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
+          onClick={() => void run(() => api.transition(current.id, 'submit'))}>{t('contentSubmit')}</Button>}
+        {review && <>
+          <Button type="button" disabled={busy} onClick={() => void run(() => api.transition(current.id, 'approve'))}>{t('contentApprove')}</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
+        </>}
+      </div>
+      {review && reason !== undefined && <div className="content-group">
+        <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+        <Button type="button" variant="secondary" disabled={busy || !reason.trim()}
+          onClick={() => void run(() => api.transition(current.id, 'reject', { reason: reason.trim() }))}>{t('contentConfirmReject')}</Button>
+      </div>}
+    </form>
+    {!!saved?.revisions.length && <details className="content-history">
+      <summary>{t('contentVersions')}</summary>
+      <ul>{saved.revisions.map((revision) => <li key={revision.rev}>
+        {t('contentVersion', { rev: revision.rev })} · {t(statusLabels[revision.status])} · <time dateTime={revision.editedAt}>
+          {new Date(revision.editedAt).toLocaleDateString()}
+        </time>
+      </li>)}</ul>
+    </details>}
+  </div>;
+}
+
+export function statusClass(status: ContentEntry['status']): string {
+  if (status === 'approved') return 'st-done';
+  if (status === 'in_review') return 'st-received';
+  return status === 'rejected' ? 'st-warn' : '';
+}

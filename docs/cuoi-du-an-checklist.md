@@ -56,11 +56,11 @@ Còn lại:
 
 ## 4. Quản trị soạn bài: kế hoạch hoàn thành Task 5–16 (PR #134)
 
-Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (có các bước TDD chi tiết cho từng task). Đã xong Task 1–4 (contract, nguồn nội dung đổi được, kho nội dung, phát hành + manifest). Gateway đã phát hành được, nhưng app **chưa** tải gói (cần Task 6).
+Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (có các bước TDD chi tiết cho từng task). Task 1–7 đã vào `main`, gồm phát hành, tải gói về app và API soạn/duyệt. Task 8 bổ sung giao diện trên worktree `codex-queue-wave1`.
 
 ### Rào cản phải biết trước khi làm
 1. **Ngân sách gói đầu host-shell còn ~80 B** (67.42/67.5 kB). Mọi mã Task 6 phải nằm trong chunk lười; `main.tsx` chỉ được thêm vài dòng (`setRuntimeAppBuild`, một `import()` động). Nếu vượt thì phải xin chủ dự án nới ngưỡng, không tự nới.
-2. **Xung đột với restyle Quản trị (#121, nằm trên #116, không nằm trên #115).** Task 8–9 sửa `apps/admin`. Đừng làm Task 8–9 trước khi #121 vào cùng dòng nhánh với #134; nếu làm trước sẽ xung đột và phải viết lại giao diện. Task 5–7 không đụng `apps/admin` nên làm trước được.
+2. **Giao diện Quản trị.** Task 8 dùng lại khung Bàn điều hành bản sáng đã có trong `apps/admin`. Task 9 tiếp tục theo cùng giao diện.
 3. Migration `0013_content_authoring` và `0014_push_call_actions` đã vào `main` theo thứ tự 0013, 0014. Task 7+ cần migration mới thì dùng `0015` trở đi, kiểm lại journal lúc đó.
 4. Bảng mới có FK tới `users` phải thêm vào `USER_TABLE_RULES` ở `apps/gateway/src/services/auth/merge.ts`.
 5. Unit `u0a` (Nhập môn) và chữ/vần/âm tiết/tranh/hội thoại của nó đang `reviewed:false` nên không vào bản phát hành 1. Duyệt (Task 7–8) rồi phát hành lại.
@@ -72,16 +72,25 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 | A | 5 Ảnh chụp bản phát hành làm bản mang sẵn | Gateway dev đã seed | Không | Làm đầu. Diff ngoài thứ tự khóa nghĩa là Task 3/4 sai. |
 | B | 6 Đồng bộ ở app | Task 5 | Không thấy được | Rủi ro ngân sách 80 B. Soi kỹ điểm 2 và 3 trong "Điểm cần soi" của kế hoạch (đang giữa bài, thẻ SM-2 của từ ngừng dùng). Thử emulator để cuối. |
 | C | 7 API soạn và duyệt | Task 4 | Không | AuditLog `content.*`; `kien-truc` rà quyền. |
-| D | 8–9 Trang Nội dung, Unit và bài, Phát hành | Task 7 và **#121 đã vào cùng dòng** | Có (chủ dự án xem ảnh trước/sau) | Chờ #121. |
+| D | 8–9 Trang Nội dung, Unit và bài, Phát hành | Task 7 và khung Bàn điều hành | Có (chủ dự án xem ảnh) | Task 8 có giao diện. Trang Phát hành thuộc Task 9. |
 | E | 10 BlobStore + R2 | Task 4 | Không | Code làm được; chạy R2 thật cần tài khoản Cloudflare: để cuối. |
 | F | 11 Tranh, 12 Âm thanh | Task 10 | Có (trình sửa) | 12 thu âm cần micro thật. |
 | G | 13 Nhập tệp (+13b xuất JSON) | Task 7 | Có | Đủ độc lập, có thể làm song song với E nếu đủ chỗ. |
 | H | 14 Trạm TTS, 15 Nhập bằng AI | Task 10, 12 | Ít | 14 chạy trên máy cá nhân (VieNeu-TTS), 15 cần khóa LLM; để cuối. |
 | I | 16 Kiểm cuối | Tất cả | | `/security-review`, `kien-truc`, `kiem-truoc-khi-gop`, emulator, báo cáo giai đoạn. |
 
+### Task 8 — kiểm với Gateway triển khai và thiết bị
+
+Đã kiểm ngày 12/12/2026 trên worktree `codex-queue-wave1`: e2e admin đạt 5/5 bằng lệnh chuẩn `pnpm --filter @vietlearning/admin e2e` (repo ghim pnpm 12.9.1, chạy qua `corepack pnpm`), gồm ca `content.spec.ts` soạn từ, xếp unit/bài/bài tập và xem trước từ nháp. Ca này **giả lập Gateway bằng `page.route`**, chưa chạy giao diện Task 8 với Gateway thật; ảnh chụp tại `docs/anh-soan-bai/t8/` (dữ liệu mẫu).
+
+- [ ] Chạy giao diện Task 8 với Gateway thật ở môi trường dev (PGlite đã seed bằng `content:seed`, tài khoản editor/reviewer qua API Task 7): lưu nháp, gửi duyệt, trả về, duyệt, xung đột 409 khi hai người cùng sửa, và nhật ký `content.*`. Kiểm cả khi đóng xem trước thì nguồn nội dung trong trang quản trị trở lại bản cũ.
+- [ ] Trên môi trường thử với dữ liệu mẫu, dùng tài khoản editor và reviewer riêng để lưu nháp, gửi duyệt, trả về kèm lý do rồi duyệt lại. Kiểm quyền support, xung đột khi lưu và nhật ký `content.*`.
+- [ ] Xem trước bài có tranh và âm thanh từ Gateway triển khai. Thử thu giọng trên thiết bị thật với dạng luyện thanh và nói lại câu. Kiểm khi thiếu ảnh, thiết bị từ chối mic và sau khi đóng xem trước.
+- [ ] Sau Task 9, thử từ giao diện duyệt và phát hành một bài mẫu đến APK trên thiết bị. Xác nhận gói mới chỉ có hiệu lực ở bài kế tiếp, cả khi app đang làm bài.
+
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.
-- A–C làm được trong một nhánh liền (không chạm giao diện, rủi ro thấp, không cần thiết bị). D chờ #121. Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.
+- Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.
 - Mỗi task xong ghi một dòng vào `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` mục 3.
 
 ## 5. Thứ tự gộp và triển khai thật (khi tới cuối)
