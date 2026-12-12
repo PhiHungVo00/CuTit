@@ -7,6 +7,12 @@ import {
   ContentItemsResponseSchema,
   ContentRejectRequestSchema,
   ContentUpdateRequestSchema,
+  PublishFailureSchema,
+  PublishResultSchema,
+  ReleaseHistorySchema,
+  ReleasePreviewSchema,
+  RollbackParamsSchema,
+  RollbackResultSchema,
   type AuditAction,
   type ContentEntry
 } from '@vietlearning/contracts/api';
@@ -14,10 +20,11 @@ import type { ContentKind } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
+import { previewRelease, publish, rollback } from '../../services/content/publish.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema } from '../../db/client.js';
 import {
   WorkflowError, approveItem, createItem, deprecateItem, labelOf, matches, rejectItem, revisions, submitItem, updateItem
@@ -48,7 +55,7 @@ function toEntry(r: EntryRow): ContentEntry {
  * Soạn và duyệt nội dung (`/admin/v1/content`). Vai trò: `EDIT` = editor hoặc reviewer (reviewer cũng được soạn, spec 5.3);
  * duyệt/từ chối/ngừng dùng chỉ reviewer (owner qua mọi vai trò). Mọi thao tác ghi `admin_audit_log` cùng transaction.
  */
-export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, guard }) => {
+export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, blob, guard }) => {
   const EDIT = guard(['editor', 'reviewer']);
   const REVIEW = guard('reviewer');
   const actor = (req: FastifyRequest) => {
@@ -60,6 +67,44 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     throw err;
   };
   const params = (req: FastifyRequest, reply: FastifyReply) => parseOr400(ContentIdParamsSchema, req.params, reply);
+
+  server.get('/release/preview', { preHandler: REVIEW }, async () =>
+    respond(ReleasePreviewSchema, await previewRelease(await db.get())));
+
+  server.post('/release', { preHandler: REVIEW }, async (req, reply) => {
+    const context = actor(req);
+    const result = await publish(await db.get(), blob, {
+      actorUserId: context.actorUserId, now: clock(),
+      audit: { ...context, action: 'content.publish', targetType: 'content_release' }
+    });
+    if (!result.ok) return reply.status(422).send(respond(PublishFailureSchema, { error: 'publish_blocked', errors: result.errors }));
+    return respond(PublishResultSchema, result);
+  });
+
+  server.get('/releases', { preHandler: REVIEW }, async () => {
+    const t = schema.contentReleases;
+    const d = await db.get();
+    const rows = await d.select({
+      version: t.version, publishedAt: t.publishedAt, publishedBy: t.publishedBy, rolledBackFrom: t.rolledBackFrom
+    }).from(t).orderBy(desc(t.version));
+    return respond(ReleaseHistorySchema, {
+      items: rows.map(({ publishedBy, publishedAt, ...row }) => ({
+        ...row, publishedByShort: short(publishedBy), publishedAt: publishedAt.toISOString()
+      }))
+    });
+  });
+
+  server.post('/releases/:version/rollback', { preHandler: guard('owner') }, async (req, reply) => {
+    const p = parseOr400(RollbackParamsSchema, req.params, reply);
+    if (!p) return reply;
+    const context = actor(req);
+    const result = await rollback(await db.get(), blob, p.version, {
+      actorUserId: context.actorUserId, now: clock(),
+      audit: { ...context, action: 'content.rollback', targetType: 'content_release', meta: { version: p.version } }
+    });
+    if (!result.ok) return reply.status(404).send({ error: result.error });
+    return respond(RollbackResultSchema, result);
+  });
 
   server.get('/items', { preHandler: EDIT }, async (req, reply) => {
     const q = parseOr400(ContentItemsQuerySchema, req.query, reply);
