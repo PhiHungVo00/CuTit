@@ -27,7 +27,7 @@ describe('Làm quen (P1-5)', () => {
   it('bước 1: thẻ chào có Cu Tít (nhân vật prototype) vẫy tay', () => {
     const { container } = show();
     const img = container.querySelector('.with-mascot img.cast')!;
-    expect(img.getAttribute('src')).toContain('cutit-wave');
+    expect(img.getAttribute('src')).toContain('cutit-chao');
     expect(img.getAttribute('width')).toBe('96');
   });
 
@@ -36,7 +36,7 @@ describe('Làm quen (P1-5)', () => {
     fireEvent.click(screen.getByRole('radio', { name: /Du lịch/ }));
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
     const img = container.querySelector('.start-head img.cast')!;
-    expect(img.getAttribute('src')).toContain('cutit-think');
+    expect(img.getAttribute('src')).toContain('cutit-suy-nghi');
     expect(container.querySelector('.with-mascot')).toBeNull();
   });
 

@@ -41,7 +41,7 @@ describe('Camera: Cu Tít suy nghĩ khi chờ phân tích', () => {
     fireEvent.change(input, { target: { files: [new File(['a'], 'a.jpg', { type: 'image/jpeg' })] } });
     await waitFor(() => expect(screen.getByRole('status')).toBeTruthy());
     const imgs = screen.getAllByRole('img') as HTMLImageElement[];
-    expect(imgs.some((i) => i.src.includes('cutit-think'))).toBe(true);
+    expect(imgs.some((i) => i.src.includes('cutit-suy-nghi'))).toBe(true);
   });
 
   it('announces while opening the camera without changing the permission flow', () => {
