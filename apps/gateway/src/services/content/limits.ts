@@ -15,6 +15,7 @@ export const CONTENT_LIMITS = {
   importItems: 1_000,
   /** ảnh tải lên */
   imageBytes: 5 * MB,
+  imagePixels: 40_000_000,
   /** âm thanh tải lên */
   audioBytes: 5 * MB,
   audioSeconds: 15

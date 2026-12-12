@@ -7,6 +7,9 @@ export function contentApi(client: AdminClient) {
     list: client.contentItems,
     detail: client.contentDetail,
     create: client.contentCreate,
+    searchFluent: client.contentSearchFluent,
+    createFluent: client.contentCreateFluent,
+    uploadImage: client.contentUploadImage,
     update: (id: string, doc: Record<string, unknown>, baseRev: number) => client.contentUpdate(id, { doc, baseRev }),
     transition: client.contentTransition,
   };
@@ -35,6 +38,11 @@ export function contentError(t: T, error: unknown): string {
       case 'schema': return t('contentInvalid');
       case 'bad_state': return t('contentBadState');
       case 'publish_blocked': return t('releaseBlocked');
+      case 'image_too_large': return t('mediaTooLarge');
+      case 'unsupported_image': return t('mediaUnsupported');
+      case 'invalid_image': return t('mediaInvalid');
+      case 'invalid_image_fields': return t('mediaRequired');
+      case 'content_storage_full': return t('mediaStorageFull');
     }
   }
   return errorText(t, error);

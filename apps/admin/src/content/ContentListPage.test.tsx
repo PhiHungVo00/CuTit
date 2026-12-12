@@ -9,7 +9,7 @@ it('chuyển lọc loại, trạng thái và nguồn đến Gateway', async () =
     editedAt: '2026-12-12T00:00:00.000Z', deprecated: false, hasApproved: false,
   };
   const list = vi.fn<ContentApi['list']>().mockResolvedValue({ items: [sample], total: 1 });
-  render(<ContentListPage api={{ list, create: vi.fn(), detail: vi.fn(), update: vi.fn(), transition: vi.fn() }} roles={['editor']} />);
+  render(<ContentListPage api={{ list, create: vi.fn(), detail: vi.fn(), update: vi.fn(), transition: vi.fn(), searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn() }} roles={['editor']} />);
   fireEvent.change(screen.getByRole('combobox', { name: 'Loại nội dung' }), { target: { value: 'word' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Trạng thái' }), { target: { value: 'draft' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Nguồn' }), { target: { value: 'import:ai' } });

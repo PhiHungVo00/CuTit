@@ -13,6 +13,7 @@ it('khóa xếp lại khóa học đang chờ duyệt', async () => {
     detail: vi.fn(async () => ({ current, approved: null, revisions: [current] })),
     list: vi.fn(async () => ({ items: [], total: 0 })),
     update: vi.fn(), create: vi.fn(), transition: vi.fn(),
+    searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
   };
   render(<UnitLessonPage api={api} roles={['reviewer']} />);
   expect(await screen.findByRole('button', { name: 'u801' })).toBeTruthy();
