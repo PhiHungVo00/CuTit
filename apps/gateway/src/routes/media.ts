@@ -1,6 +1,8 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { buffer } from 'node:stream/consumers';
 import type { FastifyPluginAsync } from 'fastify';
+import type { BlobStore } from '../services/blob/BlobStore.js';
 
 const IMAGE_FILE = /^[a-f0-9]{64}\.(svg|webp)$/;
 const PACK_FILE = /^[\w-]{1,40}\.json$/;
@@ -19,14 +21,16 @@ async function readMedia(dir: string, name: string): Promise<Buffer | null> {
 }
 
 /** Ảnh khóa học công khai cho thẻ <img> và trình tải gói ảnh theo unit. */
-export const mediaRoutes: FastifyPluginAsync<{ dir: string }> = async (server, { dir }) => {
+export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore }> = async (server, { dir, blob }) => {
   server.get<{ Params: { file: string } }>('/media/:file', async ({ params }, reply) => {
     const extension = IMAGE_FILE.exec(params.file)?.[1];
     if (!extension) return reply.status(404).send({ error: 'not_found' });
-    const image = await readMedia(dir, params.file);
+    const object = await blob.get(`content/media/${params.file}`);
+    const image = object?.stream ?? await readMedia(dir, params.file);
     if (!image) return reply.status(404).send({ error: 'not_found' });
 
     if (extension === 'svg') reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
+    if (object) reply.header('content-length', object.bytes);
     return reply
       .type(extension === 'svg' ? 'image/svg+xml' : 'image/webp')
       .header('cross-origin-resource-policy', 'cross-origin')
@@ -36,7 +40,8 @@ export const mediaRoutes: FastifyPluginAsync<{ dir: string }> = async (server, {
 
   server.get<{ Params: { file: string } }>('/media/packs/:file', async ({ params }, reply) => {
     if (!PACK_FILE.test(params.file)) return reply.status(404).send({ error: 'not_found' });
-    const data = await readMedia(dir, join('packs', params.file));
+    const object = await blob.get(`content/media/packs/${params.file}`);
+    const data = object ? await buffer(object.stream) : await readMedia(dir, join('packs', params.file));
     if (!data) return reply.status(404).send({ error: 'not_found' });
     let pack: unknown;
     try {

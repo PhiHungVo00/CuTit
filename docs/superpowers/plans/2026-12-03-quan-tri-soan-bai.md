@@ -440,15 +440,16 @@
   - URL và header giữ nguyên.
 - `/media` làm tương tự với `content/media/`.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - `exists` đúng cho cả `fs` và `r2` (giả);
   - `totalBytes('content/')` không cộng tệp `feedback/`;
   - chạy `runFeedbackPurge` và dọn chat trên kho có tệp `content/...` → tệp `content/` còn nguyên;
   - `assertPurgeable('content/x')` ném lỗi;
   - `GET /audio/<sha>.wav` trả tệp từ BlobStore khi có, từ `FileAudioStore` khi không;
   - `BLOB_PROVIDER=r2` thiếu `R2_BUCKET` → lỗi cấu hình.
-- [ ] **Bước 2:** FAIL.
+- [x] **Bước 2:** FAIL.
 - [ ] **Bước 3:** cài đặt. Cài `@aws-sdk/client-s3`, `@aws-sdk/lib-storage` (kiểm giấy phép Apache-2.0) vào `apps/gateway`.
+  - Mã và lockfile đã có. Môi trường hiện tại chặn tải SDK và mở khóa kho pnpm. Còn bước cài dependency trên máy có quyền truy cập npm registry.
 - [ ] **Bước 4:** PASS.
 - [ ] **Bước 5:** commit `feat(gateway): ruột r2, vùng content tách khỏi việc dọn tệp`.
 
