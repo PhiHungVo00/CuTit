@@ -125,7 +125,7 @@ describe('FeedbackScreen', () => {
     fireEvent.click(sendBtn());
     await screen.findByText('Cảm ơn bạn! Mình sẽ xem sớm.');
     expect(localStorage.getItem(DRAFT_KEY)).toBeNull();
-    expect(container.querySelector('img.cast[src*="cutit-wave"]')).not.toBeNull();
+    expect(container.querySelector('img.cast[src*="cutit-chao"]')).not.toBeNull();
     expect(submitFeedback.mock.calls[0][0]).toMatchObject({ kind: 'bug', body: BODY, context: { appVersion: '1.4.0', route: '/bai-hoc/u1l3' } });
   });
 

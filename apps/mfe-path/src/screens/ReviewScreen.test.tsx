@@ -65,7 +65,7 @@ describe('Ôn tập rỗng (P1-3)', () => {
   it('chưa có thẻ/lỗi/thanh yếu => Cu Tít nghĩ (nhân vật mẫu mới) + lời mời + nút về lộ trình, không còn ba khối “(0)”', () => {
     const { container } = show();
     expect(screen.getByRole('heading', { name: 'Chưa có gì để ôn' })).toBeTruthy();
-    expect(container.querySelector('.mock-empty img')!.getAttribute('src')).toContain('cutit-think');
+    expect(container.querySelector('.mock-empty img')!.getAttribute('src')).toContain('cutit-suy-nghi');
     expect(screen.getByRole('link', { name: 'Về lộ trình' }).getAttribute('href')).toBe('/');
     expect(screen.queryByText(/Thẻ đến hạn \(0\)/)).toBeNull();
   });
@@ -75,7 +75,7 @@ describe('Ôn tập rỗng (P1-3)', () => {
     learnerStore.setState({ srs: { a: { itemRef: 'a', front: 'a', back: 'a', source: 'drill', ease: 250, intervalDays: 3, repetitions: 1, dueAt: later } } });
     const { container } = show();
     expect(screen.getByRole('heading', { name: 'Hôm nay ôn xong rồi!' })).toBeTruthy();
-    expect(container.querySelector('.mock-empty img')!.getAttribute('src')).toContain('cutit-coach');
+    expect(container.querySelector('.mock-empty img')!.getAttribute('src')).toContain('cutit-dong-vien');
   });
 
   it('có thẻ đến hạn => vẫn hiện khối thẻ đến hạn, không hiện trạng thái rỗng', () => {
