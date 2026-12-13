@@ -165,6 +165,7 @@ export function AudioPanel({ api, roles, text }: {
       {items.map((entry) => <li className="audio-row" key={entry.id}>
         <div className="row gap">
           <span className={`badge ${badgeClass(entry.status)}`}>{t(statusLabels[entry.status])}</span>
+          {entry.needsHuman && <span className="badge st-warn">{t('audioNeedsHuman')}</span>}
           <span className="small muted">{t(originLabels[entry.origin])}</span>
           <time className="small muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time>
         </div>
