@@ -34,12 +34,14 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     entry('w803', 'word', 'bí đỏ', { vi: 'bí đỏ', en: 'pumpkin', reviewed: false }, 'in_review'),
     entry('m801', 'media', 'Giỏ rau củ', { kind: 'image', source: 'fluent', license: 'MIT', credit: 'Microsoft', altVi: 'Giỏ rau củ', altEn: 'Vegetable basket', reviewed: true }, 'approved'),
   ];
-  type AudioRow = { id: string; text: string; dialect: string; key: string; status: string; origin: string; createdAt: string; canReview: boolean; rejectReason: string | null };
+  type AudioRow = { id: string; text: string; dialect: string; key: string; status: string; origin: string; createdAt: string; needsHuman: boolean; canReview: boolean; rejectReason: string | null };
   const audioEntries: AudioRow[] = [
-    { id: '11111111-1111-4111-8111-111111111111', text: 'cà tím', dialect: 'north', key: 'a'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, canReview: true, rejectReason: null },
-    { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, canReview: false, rejectReason: null },
-    { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, canReview: false, rejectReason: null },
+    { id: '11111111-1111-4111-8111-111111111111', text: 'cà tím', dialect: 'north', key: 'a'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, needsHuman: true, canReview: true, rejectReason: null },
+    { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
+    { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
   ];
+  type StationRow = { id: string; name: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null };
+  const stationRows: StationRow[] = [];
   const calls: Array<{ id: string; body: { baseRev: number; doc: Record<string, unknown> } }> = [];
   const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
   await page.route(`http://localhost:${GATEWAY_PORT}/**`, async (route) => {
@@ -56,6 +58,20 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     if (url.pathname.endsWith('/auth/refresh')) return send({ accessToken: 'fixture-admin', expiresIn: 600 });
     if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: [releases ? 'owner' : 'editor'] });
     if (url.pathname.endsWith('/content/audio/queue')) return send({ id: '44444444-4444-4444-8444-444444444444' }, 201);
+    if (url.pathname.endsWith('/content/stations') && request.method() === 'GET') return send({ items: stationRows });
+    if (url.pathname.endsWith('/content/stations') && request.method() === 'POST') {
+      const body = request.postDataJSON() as { name: string };
+      const created: StationRow = { id: '66666666-6666-4666-8666-666666666666', name: body.name, createdAt: at, lastUsedAt: null, revokedAt: null };
+      stationRows.unshift(created);
+      return send({ ...created, token: 'bct_st_' + 'a'.repeat(43) }, 201);
+    }
+    const stationRevoke = url.pathname.match(/\/content\/stations\/([0-9a-f-]+)\/revoke$/);
+    if (stationRevoke) {
+      const row = stationRows.find((station) => station.id === stationRevoke[1]);
+      if (!row) return send({ error: 'not_found' }, 404);
+      row.revokedAt = at;
+      return send(row);
+    }
     if (url.pathname.endsWith('/queue')) return send({ items: [], nextCursor: null, pendingCount: 0 });
     if (url.pathname.includes('/media/fluent/')) {
       const name = decodeURIComponent(url.pathname.split('/').at(-1)!).replace(/\.svg$/, '');
@@ -94,7 +110,7 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
       return send({ items });
     }
     if (url.pathname.endsWith('/content/audio') && request.method() === 'POST') {
-      const created = { id: '55555555-5555-4555-8555-555555555555', text: 'cà tím', dialect: 'north', key: 'd'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, canReview: true, rejectReason: null };
+      const created = { id: '55555555-5555-4555-8555-555555555555', text: 'cà tím', dialect: 'north', key: 'd'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, needsHuman: false, canReview: true, rejectReason: null };
       audioEntries.push(created);
       return send(created, 201);
     }
@@ -340,4 +356,43 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await expect(page.getByText('Đã đưa vào hàng chờ trạm dựng âm thanh.')).toBeVisible();
   await screenshot('03-da-tai-va-dua-vau-hang-cho.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('trạm dựng âm thanh: tạo trạm hiện mã một lần, thu hồi có xác nhận', async ({ page }) => {
+  const releases = {
+    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
+    history: [],
+  } satisfies { preview: ReleasePreview; history: ReleaseHistory['items'] };
+  const shots = process.env.E2E_STATION_SHOTS;
+  if (shots) await mkdir(shots, { recursive: true });
+  const screenshot = async (name: string) => {
+    if (shots) await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled', scale: 'css' });
+  };
+  page.setDefaultTimeout(10_000);
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockContent(page, releases);
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Trạm dựng âm thanh', exact: true }).click();
+  await expect(page.getByText('Chưa có trạm dựng âm thanh nào.')).toBeVisible();
+  await screenshot('01-chua-co-tram.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByLabel('Tên trạm (ví dụ: Máy nhóm)').fill('Máy nhóm');
+  await page.getByRole('button', { name: 'Tạo trạm', exact: true }).click();
+  await expect(page.getByText('bct_st_' + 'a'.repeat(43))).toBeVisible();
+  await expect(page.getByText('Mã trạm chỉ hiện một lần này.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sao chép mã trạm/ })).toBeVisible();
+  await expect(page.getByText('Máy nhóm', { exact: true })).toBeVisible();
+  await screenshot('02-da-tao-ma-tram.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.getByRole('button', { name: 'Thu hồi trạm Máy nhóm' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Thu hồi trạm Máy nhóm?' });
+  await expect(dialog).toBeVisible();
+  await screenshot('03-xac-nhan-thu-hoi.png');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await dialog.getByRole('button', { name: 'Xác nhận thu hồi' }).click();
+  await expect(page.getByText('Đã thu hồi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Đã thu hồi trạm Máy nhóm.')).toBeVisible();
 });
