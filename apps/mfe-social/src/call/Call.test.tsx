@@ -375,6 +375,52 @@ describe('IncomingCall', () => {
     expect(f.sent).toContainEqual({ t: 'call.decline', callId: CALL });
   });
 
+  it('có lời mời => đổ chuông; nhấc, từ chối, người gọi dập máy hay hết giờ đều tắt chuông (lỗi #7)', () => {
+    vi.useFakeTimers();
+    const stops: ReturnType<typeof vi.fn>[] = [];
+    const ring = vi.fn(() => {
+      const s = vi.fn();
+      stops.push(s);
+      return s;
+    });
+    const f = fakeClient();
+    render(
+      <MemoryRouter initialEntries={['/tin-nhan']}>
+        <IncomingCall client={f.client} ring={ring} />
+        <Routes>
+          <Route path="/tin-nhan" element={<p>chat</p>} />
+          <Route path="/goi/:id" element={<p>màn gọi</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    act(() => f.push(invite));
+    expect(ring).toHaveBeenCalledTimes(1);
+    act(() => f.push({ t: 'call.end', callId: CALL, reason: 'hangup' }));
+    expect(stops[0]).toHaveBeenCalled();
+    act(() => f.push(invite));
+    fireEvent.click(screen.getByRole('button', { name: 'Từ chối' }));
+    expect(stops[1]).toHaveBeenCalled();
+    act(() => f.push(invite));
+    act(() => void vi.advanceTimersByTime(45_500));
+    expect(stops[2]).toHaveBeenCalled();
+    act(() => f.push(invite));
+    fireEvent.click(screen.getByRole('button', { name: 'Trả lời' }));
+    expect(stops[3]).toHaveBeenCalled();
+  });
+
+  it('đang trong cuộc gọi khác thì không đổ chuông', () => {
+    setActiveCall('11111111-aaaa-4aaa-8aaa-111111111111');
+    const ring = vi.fn(() => vi.fn());
+    const f = fakeClient();
+    render(
+      <MemoryRouter>
+        <IncomingCall client={f.client} ring={ring} />
+      </MemoryRouter>
+    );
+    act(() => f.push(invite));
+    expect(ring).not.toHaveBeenCalled();
+  });
+
   it('người gọi dập máy (call.end) => lời mời biến mất', () => {
     const f = fakeClient();
     mount(f);

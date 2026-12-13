@@ -4,6 +4,7 @@ import type { SocialClient } from '../client/types';
 import { getActiveCall, leaveOrphanCall } from './activeCall';
 import { useCT } from './i18n';
 import { CallStage, Ctl, Ico } from './CallStage';
+import { startRingtone } from './ringtone';
 
 /** Bằng CALL_LIMITS.ringMs (contracts); không import giá trị để chunk gọi không kéo zod */
 const RING_MS = 45_000;
@@ -20,7 +21,8 @@ interface Invite {
  * => tự tắt (Gateway cũng kết thúc `no_answer`). Đang ở trong cuộc gọi khác => tự từ chối ngay (Gateway ghi `busy`).
  * Host gắn thành phần này (nạp lười) khi có kết nối thật; xem hand-over Task 15.
  */
-export function IncomingCall({ client }: { client: SocialClient }) {
+/** `ring`: bắt đầu đổ chuông, trả hàm tắt (test thay bằng bản giả) */
+export function IncomingCall({ client, ring = startRingtone }: { client: SocialClient; ring?: () => () => void }) {
   const t = useCT();
   const navigate = useNavigate();
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -60,6 +62,15 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       clear();
     };
   }, [client]);
+
+  // Đổ chuông suốt lúc lời mời còn hiện (lỗi #7): nhấc, từ chối, người gọi dập máy hay hết 45 giây đều tắt
+  const ringing = invite?.callId ?? null;
+  const ringRef = useRef(ring);
+  ringRef.current = ring;
+  useEffect(() => {
+    if (!ringing) return;
+    return ringRef.current();
+  }, [ringing]);
 
   if (!invite) return null;
   const done = () => {
