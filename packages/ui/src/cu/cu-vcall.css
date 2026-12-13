@@ -16,7 +16,7 @@
 .cu.vcall .vmain .vname{top:calc(84px + env(safe-area-inset-top));bottom:auto}
 .cu.vcall .vini{display:grid;place-items:center;width:96px;height:96px;border-radius:50%;background:var(--moss);color:var(--green);font:800 40px/1 var(--display)}
 .cu.vcall .vtop,.cu.vcall .vside,.cu.vcall .vbot{position:absolute;z-index:1;transition:opacity .25s}
-.cu.vcall .vtop{inset:0 0 auto;display:flex;align-items:center;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 116px 44px 12px;background:linear-gradient(#000b,#0000);text-shadow:0 1px 3px #0008}
+.cu.vcall .vtop{inset:0 0 auto;display:flex;align-items:flex-start;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 116px 44px 12px;background:linear-gradient(#000b,#0000);text-shadow:0 1px 3px #0008}
 .cu.vcall .vtop h1,.cu.vcall .vtop h2{margin:0;font:800 22px/1.2 var(--display)}
 .cu.vcall .vtop p{margin:0;font-size:14px}
 .cu.vcall .vside{top:calc(12px + env(safe-area-inset-top));right:12px;z-index:2;display:flex;gap:8px}
@@ -37,3 +37,6 @@
 @media(prefers-reduced-motion:reduce){.cu.vcall *{transition:none}}
 /* Máy tính: giữ tab trái (quy tắc 4), khung video nằm trong vùng nội dung, chừa chỗ cho đầu trang để nút đáy không tràn xuống */
 @media(min-width:591px){.cu.vcall{position:relative;inset:auto;z-index:auto;height:max(480px,calc(100dvh - 200px));border-radius:24px}}
+
+/* Hộp nền sáng (thông báo, ô gõ, xin phép) đặt trên nền tối: giữ chữ màu mực, không ăn chữ trắng của khung */
+.cu.vcall .vbot :is(.msg,form,.bg-surface){color:var(--ink,#29372f)}
