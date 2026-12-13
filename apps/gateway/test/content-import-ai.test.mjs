@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { eq } from 'drizzle-orm';
+import { schema } from '../dist/db/client.js';
+import { seedFromBundled } from '../dist/services/content/seed.js';
+import { documentText } from '../dist/services/content/import/ai.js';
+import { splitText } from '../dist/services/content/import/text.js';
+import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
+
+const fixture = (name) => readFile(new URL('./fixtures/import/' + name, import.meta.url));
+
+/** AI giả: trả lần lượt các giá trị đã định, ghi lại yêu cầu để kiểm (không gọi mạng). */
+function fakeLlm(...answers) {
+  const calls = [];
+  return {
+    name: 'fake',
+    calls,
+    async generateJson(req) {
+      calls.push(req);
+      const next = answers.length > 1 ? answers.shift() : answers[0];
+      if (next instanceof Error) throw next;
+      return { json: next, tokens: 1, provider: 'fake' };
+    },
+  };
+}
+
+async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
+  const directory = await mkdtemp(join(tmpdir(), 'cutit-import-ai-'));
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env });
+  t.after(async () => {
+    await ctx.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const db = await ctx.db();
+  await seedFromBundled(db);
+  await registerUser(ctx, 'nhap.ai');
+  await grant(ctx, 'nhap.ai', 'editor');
+  const headers = bearer((await enrollFully(ctx, 'nhap.ai')).accessToken);
+  const call = (method, path, payload) => ctx.app.inject({ method, url: '/admin/v1/content' + path, payload, headers });
+  async function send(bytes, filename) {
+    const boundary = 'test-import-ai-boundary';
+    return ctx.app.inject({
+      method: 'POST', url: '/admin/v1/content/import',
+      headers: { ...headers, 'content-type': 'multipart/form-data; boundary=' + boundary },
+      payload: Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+        bytes, Buffer.from(`\r\n--${boundary}--\r\n`)
+      ]),
+    });
+  }
+  async function run(bytes, filename, llm) {
+    const queued = await send(bytes, filename);
+    assert.equal(queued.statusCode, 202, queued.body);
+    const { jobId } = queued.json();
+    const { runNextImport } = await import('../dist/jobs/contentJobs.js');
+    const { createBlobStore } = await import('../dist/services/blob/index.js');
+    const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
+    await runNextImport(db, blob, ctx.clock, undefined, llm);
+    const job = await call('GET', '/import/' + jobId);
+    assert.equal(job.statusCode, 200, job.body);
+    assert.equal(await blob.exists(`content/import/${jobId}.${filename.split('.').at(-1)}`), false);
+    return { jobId, ...job.json() };
+  }
+  const count = async () => (await db.select({ id: schema.contentEntries.id }).from(schema.contentEntries)).length;
+  return { db, call, send, run, count };
+}
+
+const proposal = {
+  items: [
+    { kind: 'word', ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } },
+    {
+      kind: 'sentence', ref: 'an-bo',
+      doc: {
+        level: 1, topic: 'food', translation: 'I eat an avocado.',
+        tokens: [{ text: 'Tôi', tag: 'word' }, { text: 'ăn', tag: 'word' }, { text: 'quả', tag: 'word' }, { text: 'bơ', tag: 'word' }],
+        accepted: [[0, 1, 2, 3]],
+      },
+    },
+  ],
+  lessons: [{ unitId: 'u1', title: 'Trái cây', exercises: [
+    { type: 'meaning', word: 'bo', dir: 'vi-en' }, { type: 'build', sentence: 'an-bo' },
+  ] }],
+};
+
+test('AI đúng JSON: có mục mới trong xem trước, chưa ghi gì trước khi nhận, nhận => nháp import:ai', async (t) => {
+  const { run, call, count, db } = await aiContext(t);
+  const llm = fakeLlm(proposal);
+  const before = await count();
+  const job = await run(await fixture('tu-vung.docx'), 'tu-vung.docx', llm);
+  assert.equal(job.status, 'ready', JSON.stringify(job));
+  assert.deepEqual(job.result.errors, []);
+  assert.deepEqual(job.result.added.map(({ kind }) => kind), ['word', 'sentence']);
+  const word = job.result.added[0];
+  assert.equal(word.doc.vi, 'quả bơ');
+  // bài mới gắn vào unit có sẵn, tham chiếu trỏ đúng mã tạm của từ/câu mới
+  assert.equal(job.result.changed.length, 1);
+  const unit = job.result.changed[0];
+  assert.equal(unit.id, 'u1');
+  const lesson = unit.after.lessons.at(-1);
+  assert.equal(lesson.title, 'Trái cây');
+  assert.equal(lesson.titleEn, 'Trái cây');
+  assert.deepEqual(lesson.exercises.map((e) => e.word ?? e.sentence), ['new:1', 'new:2']);
+  assert.equal(unit.after.lessons.length, unit.before.lessons.length + 1);
+  // chữ tài liệu được gửi đi như dữ liệu, kèm lời dặn không làm theo lệnh trong tài liệu
+  assert.equal(llm.calls.length, 1);
+  assert.match(llm.calls[0].turns[0].parts[0].text, /quả bơ nghĩa là avocado/);
+  assert.match(llm.calls[0].system, /DỮ LIỆU/);
+  assert.equal(llm.calls[0].accept(proposal), true);
+  assert.equal(llm.calls[0].accept({ items: 'x' }), false);
+  assert.equal(await count(), before, 'chưa nhận thì kho không đổi');
+
+  const accepted = await call('POST', `/import/${job.jobId}/accept`, { rows: [1, 2, 3] });
+  assert.equal(accepted.statusCode, 200, accepted.body);
+  const drafts = await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.origin, 'import:ai'));
+  assert.equal(drafts.length, 3);
+  assert.ok(drafts.every((row) => row.status === 'draft'));
+});
+
+test('AI trả chữ thường hoặc JSON sai: thất bại ai_invalid_output, kho không đổi', async (t) => {
+  const { run, count } = await aiContext(t);
+  const before = await count();
+  for (const answer of ['Đây là danh sách từ...', { items: [{ kind: 'word' }] }, { lessons: [] }]) {
+    const job = await run(Buffer.from('quả bơ: avocado'), 'ghi-chu.txt', fakeLlm(answer));
+    assert.equal(job.status, 'failed');
+    assert.equal(job.error, 'ai_invalid_output');
+  }
+  const bad = Object.assign(new Error('bad'), { code: 'llm_bad_output' });
+  assert.equal((await run(Buffer.from('quả bơ'), 'a.txt', fakeLlm(bad))).error, 'ai_invalid_output');
+  const busy = Object.assign(new Error('busy'), { code: 'llm_busy' });
+  assert.equal((await run(Buffer.from('quả bơ'), 'b.txt', fakeLlm(busy))).error, 'ai_unavailable');
+  assert.equal((await run(Buffer.from('quả bơ'), 'c.txt', undefined)).error, 'ai_unavailable');
+  assert.equal(await count(), before);
+});
+
+test('AI: mục lạ bị báo lỗi theo dòng; bài thiếu unit có sẵn bị báo, không tạo unit mới', async (t) => {
+  const { run } = await aiContext(t);
+  const job = await run(Buffer.from('tài liệu'), 'x.txt', fakeLlm({
+    items: [
+      { kind: 'word', doc: { vi: 'xoài', en: 'mango', script: '<b>x</b>' } },
+      { kind: 'unit', doc: { title: 'Unit mới' } },
+    ],
+    lessons: [{ unitId: 'u999', title: 'Không có unit', exercises: [] }, { title: 'Thiếu unit', exercises: [] }],
+  }));
+  assert.equal(job.status, 'ready');
+  assert.deepEqual(job.result.added, []);
+  assert.deepEqual(job.result.errors.map(({ row, code }) => [row, code]), [[1, 'field'], [2, 'kind'], [3, 'unknown_id'], [4, 'unknown_id']]);
+});
+
+test('tệp hỏng, tệp rỗng và tài liệu quá dài thất bại trước khi gọi AI', async (t) => {
+  const { run } = await aiContext(t);
+  const llm = fakeLlm(proposal);
+  assert.equal((await run(Buffer.from('không phải docx'), 'hong.docx', llm)).error, 'invalid_docx');
+  assert.equal((await run(Buffer.from('không phải pdf'), 'hong.pdf', llm)).error, 'invalid_pdf');
+  assert.equal((await run(Buffer.from('  \n\n '), 'rong.txt', llm)).error, 'empty_text');
+  assert.equal((await run(Buffer.from([0xff, 0xfe, 0x00]), 'sai-ma.txt', llm)).error, 'invalid_utf8');
+  const long = ('đoạn văn dài '.repeat(400) + '\n\n').repeat(70);
+  assert.equal((await run(Buffer.from(long), 'dai.txt', llm)).error, 'text_too_long');
+  assert.equal(llm.calls.length, 0);
+});
+
+test('đọc chữ từ .docx và .pdf; chia văn bản dài theo đoạn', async () => {
+  assert.match(await documentText('docx', await fixture('tu-vung.docx')), /quả bơ nghĩa là avocado\.\n\nCâu: Tôi ăn quả bơ\./);
+  assert.match(await documentText('pdf', await fixture('xin-chao.pdf')), /Xin chao avocado/);
+  const parts = splitText(['a'.repeat(30), 'b'.repeat(30), 'c'.repeat(30)].join('\n\n'), 70);
+  assert.deepEqual(parts.map((p) => p.length), [62, 30]);
+  assert.ok(splitText('x'.repeat(250), 100).every((p) => p.length <= 100));
+});
+
+test('CONTENT_AI_IMPORT_ENABLED=false (mặc định): docx/pdf/txt trả 503 ai_import_disabled, không xếp hàng', async (t) => {
+  const { send, db } = await aiContext(t, {});
+  for (const name of ['tu-vung.docx', 'xin-chao.pdf', 'ghi-chu.txt']) {
+    const res = await send(Buffer.from('x'), name);
+    assert.equal(res.statusCode, 503, res.body);
+    assert.deepEqual(res.json(), { error: 'ai_import_disabled' });
+  }
+  assert.equal((await db.select().from(schema.contentJobs)).length, 0);
+  assert.equal((await send(Buffer.from('x'), 'tu-vung.rtf')).statusCode, 415);
+});

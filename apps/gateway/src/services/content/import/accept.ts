@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { ContentKind } from '@vietlearning/contracts/course';
-import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
+import { ContentImportFormatSchema, type ContentImportFormat } from '@vietlearning/contracts/api/content-import';
 import { schema, type Db } from '../../../db/client.js';
 import { withAdminAudit, type AdminAuditEntry } from '../../admin/audit.js';
 import type { BlobStore } from '../../blob/BlobStore.js';
@@ -13,6 +13,11 @@ import { draftDocument, readSource } from './pipeline.js';
 import { replaceReferences } from './references.js';
 import type { ImportPreview } from './types.js';
 import { readZip } from './zip.js';
+
+/** Nguồn gốc ghi vào kho: mọi tài liệu đọc qua AI (Word/PDF/văn bản) đều là `import:ai`. */
+function importOrigin(format: ContentImportFormat) {
+  return format === 'docx' || format === 'pdf' || format === 'txt' ? 'import:ai' as const : `import:${format}` as const;
+}
 
 const { contentEntries, contentJobs } = schema;
 
@@ -116,7 +121,7 @@ export async function acceptImport(
         drafts.push(id);
       }
       await tx.insert(contentEntries).values({
-        id, kind: item.kind, doc, rev: (latest.get(id)?.rev ?? 0) + 1, origin: `import:${format}`, editedBy: actorId, editedAt: now,
+        id, kind: item.kind, doc, rev: (latest.get(id)?.rev ?? 0) + 1, origin: importOrigin(format), editedBy: actorId, editedAt: now,
         ...(image ? { status: 'approved' as const, reviewedBy: actorId, reviewedAt: now, deprecated: approved.get(id)?.deprecated } : { status: 'draft' as const }),
       });
       const wav = assets?.audio[item.row];

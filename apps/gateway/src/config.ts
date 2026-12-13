@@ -213,6 +213,11 @@ const EnvSchema = z
     R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
     R2_BUCKET: z.string().min(1).optional(),
     CONTENT_BLOB_CAP_MB: z.coerce.number().positive().default(2000),
+    /**
+     * Task 15: nhập .docx/.pdf/văn bản dán qua LLM (dùng chuỗi LLM chung của Gateway). Mặc định TẮT:
+     * chỉ bật khi chủ dự án đã chọn nhà cung cấp cho việc này. Tắt => tải tài liệu lên trả 503 ai_import_disabled.
+     */
+    CONTENT_AI_IMPORT_ENABLED: boolFromEnv.default('false'),
     /** Trần dung lượng tệp góp ý (MB). Vượt => 507 storage_full cho yêu cầu CÓ tệp; bản chỉ có chữ vẫn nhận */
     BLOB_TOTAL_CAP_MB: z.coerce.number().positive().default(8000),
     /** Giới hạn số lần gửi góp ý theo IP mỗi giờ (cộng 5 góp ý/người/ngày) */
