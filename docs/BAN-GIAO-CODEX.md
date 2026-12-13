@@ -144,8 +144,8 @@ Chi tiết, log và cách dựng lại môi trường thử: `docs/nhat-ky/THU-D
 - APK cũ không hiện thông báo cuộc gọi với Gateway mới.
 - Phát hiện refresh token bị dùng lại: Gateway thu hồi cả họ phiên và ghi audit nhưng không đóng WebSocket đang mở (đọc mã 05/12: `apps/gateway/src/routes/auth.ts`).
 - Đăng nhập (theo lượt rà PR #111, chưa tái hiện): đăng nhập bằng mật khẩu cũ chen đúng lúc đổi mật khẩu có thể để sót phiên mới (cửa sổ rất hẹp); hai lần làm mới cùng một token thì lần thua bị coi là dùng lại và người dùng bị đăng xuất.
-- Test đua `apps/gateway/test/auth-concurrency.test.mjs` chỉ chạy khi có `TEST_DATABASE_URL` (Postgres thật), CI bỏ qua; chưa đi qua ba route đổi/đặt lại mật khẩu.
-- Chạy cả bộ test Gateway với `TEST_DATABASE_URL` thì 24 ca đỏ (`chat-attachments`, `feedback`, `feedback-purge`) vì các ca dùng chung bảng rồi đếm toàn bảng; theo lượt rà là lỗi cách viết test, không phải lỗi mã.
+- Test đua `apps/gateway/test/auth-concurrency.test.mjs` chỉ chạy khi có `TEST_DATABASE_URL` (Postgres thật), CI bỏ qua. Từ 13/12 (TEST-POSTGRES-24) đã có ca đi qua ba route đổi/đặt lại mật khẩu (`/v1/me/password`, `/v1/auth/password/reset-backup`, `/v1/auth/password/reset-email`).
+- Chạy cả bộ test Gateway với `TEST_DATABASE_URL`: các ca đỏ vì dùng chung một database rồi đếm toàn bảng (`chat-attachments`, `feedback`, `feedback-purge`, `calls-idle`) đã sửa ngày 13/12 (TEST-POSTGRES-24): test mới cần DB trống thì dùng `testDbProvider()` trong `apps/gateway/test/helpers.mjs` (Postgres: mỗi lần gọi một database mới). Lỗi cách viết test, không phải lỗi mã.
 - Theo lượt rà PR #96 (chưa tái hiện): tin hủy FCM có thể tới trước tin mời; bản app cũ còn hiện dải báo khi đang mở.
 - CI: job `performance` từng chập chờn đỏ ở trang `/` (CLS 0,221); đã sửa ở PR #109, theo dõi xem còn tái diễn không.
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
