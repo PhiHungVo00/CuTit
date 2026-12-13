@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDbProvider, schema } from '../dist/db/client.js';
+import { schema } from '../dist/db/client.js';
 import { classifyRefreshFailure, issueTokens, rotateRefreshToken, sha256 } from '../dist/services/auth/tokens.js';
 import { logoutByRefreshToken, scheduleDeletion } from '../dist/services/auth/lifecycle.js';
 import { revokeAllRefreshTokens } from '../dist/services/auth/accounts.js';
 import { registerPushToken } from '../dist/services/push/tokens.js';
+import { makeApp, testDbProvider } from './helpers.mjs';
 
 /**
  * Đua đồng thời giữa xoay vòng refresh token và các đường thu hồi/đăng ký push. CHỈ chạy trên Postgres thật
@@ -17,8 +18,19 @@ import { registerPushToken } from '../dist/services/push/tokens.js';
 const PG = process.env.TEST_DATABASE_URL;
 const opts = { skip: !PG && 'cần TEST_DATABASE_URL (Postgres thật)', timeout: 30_000 };
 const app = { jwt: { sign: () => 'access' } };
-const dbp = PG ? createDbProvider({ DATABASE_URL: PG, PGLITE_DIR: 'memory://' }) : null;
-test.after(() => dbp?.close());
+const dbp = PG ? testDbProvider() : null;
+/** Gateway thật trên CÙNG database (cho các ca đi qua route HTTP đổi/đặt lại mật khẩu); dựng lười, chỉ khi có Postgres */
+let routeApp = null;
+const sent = [];
+const mail = { name: 'fake', available: () => true, send: async (to, _vi, _en, body) => void sent.push({ to, body }) };
+async function gateway() {
+  routeApp ??= makeApp({ AUTH_RATE_LIMIT_PER_MINUTE: '1000', RATE_LIMIT_PER_MINUTE: '1000', AUTH_LOGIN_SLOWDOWN_MS: '0' }, { db: dbp, mail });
+  return routeApp;
+}
+test.after(async () => {
+  if (routeApp) await (await routeApp).close();
+  await dbp?.close();
+});
 
 function heldBeforeCommit(db) {
   let reached, release;
@@ -124,3 +136,73 @@ test('đua: đăng ký push token giữ khóa => đăng xuất mọi máy đang 
   assert.equal(ok, true);
   assert.equal(await liveTokens(s.db, s.userId), 0);
 });
+
+// ---------- Ba route đổi/đặt lại mật khẩu (đi qua HTTP thật, không gọi thẳng service) ----------
+// Xoay vòng refresh token giữ giao dịch tới sát commit (đã cấp token MỚI nhưng chưa commit), route mật khẩu chạy chen vào:
+// route phải chờ khóa dòng user rồi mới thu hồi, nên token vừa cấp cũng bị thu hồi. Nếu route không khóa đúng thứ tự,
+// lệnh UPDATE thu hồi không thấy dòng token mới (chưa commit lúc đọc) => sót một phiên sống với mật khẩu cũ.
+
+const PW = 'ca-phe-sua-da-42';
+const NEW_PW = 'bun-bo-hue-cay-1';
+const post = (a, url, payload, headers) => a.inject({ method: 'POST', url, payload, ...(headers ? { headers } : {}) });
+
+/** Tài khoản mật khẩu qua /v1/auth/register => { a, db, username, userId, accessToken, refreshToken, backupCode } */
+async function passwordAccount(label) {
+  const a = await gateway();
+  const username = `${label}.${randomUUID().slice(0, 8)}`;
+  const r = await post(a, '/v1/auth/register', { username, password: PW });
+  assert.equal(r.statusCode, 200, r.body);
+  return { a, db: await dbp.get(), username, ...r.json() };
+}
+const refreshWorks = async (a, token) => (await post(a, '/v1/auth/refresh', { refreshToken: token })).statusCode === 200;
+
+test('đua qua route: POST /v1/me/password trong lúc đang xoay token => chỉ còn phiên mới route trả về', opts, async () => {
+  const s = await passwordAccount('doi.mk');
+  const [rotated, res] = await interleave(s.db, rotate(s.refreshToken), () =>
+    post(s.a, '/v1/me/password', { currentPassword: PW, newPassword: NEW_PW }, { authorization: `Bearer ${s.accessToken}` })
+  );
+  assert.ok(rotated, 'xoay vòng đã thắng trước');
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(await liveTokens(s.db, s.userId), 1, 'chỉ còn đúng token route vừa cấp cho máy đang đổi mật khẩu');
+  assert.equal(await refreshWorks(s.a, rotated.refreshToken), false, 'token cấp lúc chen ngang phải bị thu hồi');
+  assert.equal(await refreshWorks(s.a, res.json().refreshToken), true, 'máy vừa đổi mật khẩu vẫn dùng được token mới');
+});
+
+test('đua qua route: POST /v1/auth/password/reset-backup trong lúc đang xoay token => không còn token nào sống', opts, async () => {
+  const s = await passwordAccount('mk.du.phong');
+  const [rotated, res] = await interleave(s.db, rotate(s.refreshToken), () =>
+    post(s.a, '/v1/auth/password/reset-backup', { username: s.username, backupCode: s.backupCode, newPassword: NEW_PW })
+  );
+  assert.ok(rotated, 'xoay vòng đã thắng trước');
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(await liveTokens(s.db, s.userId), 0);
+  assert.equal(await refreshWorks(s.a, rotated.refreshToken), false);
+});
+
+test('đua qua route: POST /v1/auth/password/reset-email trong lúc đang xoay token => không còn token nào sống', opts, async () => {
+  const s = await passwordAccount('quen.mk');
+  const email = `quen.${randomUUID().slice(0, 8)}@example.com`;
+  const auth = { authorization: `Bearer ${s.accessToken}` };
+  assert.equal((await post(s.a, '/v1/me/email/start', { email, currentPassword: PW }, auth)).statusCode, 202);
+  const verify = await post(s.a, '/v1/me/email/verify', { email, code: await codeFor(email) }, auth);
+  assert.equal(verify.statusCode, 200, verify.body);
+  assert.equal((await post(s.a, '/v1/auth/password/forgot', { usernameOrEmail: email })).statusCode, 202);
+  const code = await codeFor(email);
+  const [rotated, res] = await interleave(s.db, rotate(s.refreshToken), () =>
+    post(s.a, '/v1/auth/password/reset-email', { usernameOrEmail: email, code, newPassword: NEW_PW })
+  );
+  assert.ok(rotated, 'xoay vòng đã thắng trước');
+  assert.equal(res.statusCode, 204, res.body);
+  assert.equal(await liveTokens(s.db, s.userId), 0);
+  assert.equal(await refreshWorks(s.a, rotated.refreshToken), false);
+});
+
+/** Mã 6 số trong thư MỚI NHẤT gửi tới `to`; xóa thư sau khi đọc (quên mật khẩu gửi thư ở nền nên chờ tối đa 2 giây) */
+async function codeFor(to) {
+  for (let i = 0; i < 100; i++) {
+    const idx = sent.findLastIndex((m) => m.to === to);
+    if (idx >= 0) return sent.splice(idx, 1)[0].body.match(/\b(\d{6})\b/)[1];
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('không thấy thư gửi ' + to);
+}
