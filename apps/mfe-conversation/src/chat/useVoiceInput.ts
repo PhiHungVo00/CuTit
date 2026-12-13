@@ -3,11 +3,17 @@ import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
 import { SilenceDetector } from '../call/silenceDetector';
 
 export type VoiceStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
-export type VoiceError = 'permission-denied' | 'no-microphone' | 'unsupported' | 'too-short' | 'no-speech' | 'network' | 'quota' | 'failed';
+export type VoiceError = 'permission-denied' | 'no-microphone' | 'unsupported' | 'too-short' | 'no-speech' | 'silent-mic' | 'network' | 'quota' | 'failed';
 
 /** Một câu nói khi luyện hội thoại hiếm khi quá 15 giây: tự dừng để tiết kiệm dữ liệu và quota STT */
 export const MAX_VOICE_MS = 15000;
 const MIN_VOICE_MS = 500;
+/**
+ * Mức to nhất suốt 8 giây mà vẫn dưới chừng này = micro đưa vào im lặng tuyệt đối (phòng yên tĩnh thật vẫn ~0,001 trở lên).
+ * Lỗi #3 thử điện thoại thật: gọi video với Cu Tít báo "chưa nghe thấy" mà không có yêu cầu chép lời nào. Tách lỗi này khỏi
+ * "không nói gì" để chuyển sang gõ chữ thay vì bắt người học nói lại mãi, và ghi một dòng cảnh báo để xem trong logcat.
+ */
+const SILENT_MIC_RMS = 0.0003;
 
 export interface Transcript {
   text: string;
@@ -98,7 +104,9 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
       let n = 0;
       audioMsRef.current = null;
       const detector = autoStop ? new SilenceDetector({ maxMs: MAX_VOICE_MS }) : null;
+      let peak = 0;
       await b.record((rms, audioMs) => {
+        if (rms > peak) peak = rms;
         if (audioMs !== undefined) audioMsRef.current = audioMs;
         if (++n % 8 === 0) setLevel(Math.min(1, rms * 6));
         if (!detector || bridgeRef.current !== b) return;
@@ -109,7 +117,9 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
           window.clearTimeout(timerRef.current);
           b.cancel();
           setLevel(0);
-          setError('no-speech');
+          const deadMic = peak < SILENT_MIC_RMS;
+          if (deadMic) console.warn(`[voice] micro chỉ đưa vào im lặng (mức to nhất ${peak.toExponential(2)}), có thể đang bị camera hoặc ứng dụng khác giữ`);
+          setError(deadMic ? 'silent-mic' : 'no-speech');
           setStatus('idle');
           busyRef.current = false;
         }

@@ -426,6 +426,52 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     r.current.local?.getVideoTracks().forEach((x) => (x.enabled = next));
     setCamOn(next);
   };
+  /**
+   * Đổi camera trước/sau (lỗi #4 điện thoại thật). Tắt camera cũ TRƯỚC (nhiều máy Android không mở được hai camera
+   * cùng lúc), mở camera kia, thay track trong luồng của mình và track đang gửi cho mọi người: không phải gọi lại.
+   * Không mở được camera kia thì mở lại camera cũ và báo một dòng.
+   */
+  const facing = useRef<'user' | 'environment'>('user');
+  const flipping = useRef(false);
+  const flipCam = async () => {
+    const s = r.current;
+    const stream = s.local;
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old || flipping.current) return;
+    flipping.current = true;
+    const run = s.run;
+    const want = facing.current === 'user' ? 'environment' : 'user';
+    const open = async (f: 'user' | 'environment'): Promise<MediaStreamTrack | null> => {
+      for (const c of [{ video: { facingMode: { exact: f } } }, { video: { facingMode: f } }]) {
+        try {
+          const got = await media.getUserMedia(c);
+          const tr = got.getVideoTracks()[0];
+          if (tr) return tr;
+        } catch {
+          /* thử cách kế */
+        }
+      }
+      return null;
+    };
+    try {
+      old.stop();
+      let tr = await open(want);
+      if (tr) facing.current = want;
+      else {
+        setNote(cMsg('call.flipFail'));
+        tr = await open(facing.current);
+      }
+      if (!tr) return;
+      if (s.run !== run || s.local !== stream) return tr.stop();
+      tr.enabled = true;
+      stream.removeTrack(old);
+      stream.addTrack(tr);
+      await s.transport?.replaceVideoTrack?.(tr);
+      setLocal(stream);
+    } finally {
+      flipping.current = false;
+    }
+  };
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
 
@@ -526,7 +572,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       {note && <Notice>{note}</Notice>}
       {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
       <ParticipantGrid tiles={tiles} compact={compact} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
+      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} onFlip={() => void flipCam()} />
     </CallStage>
   );
 }

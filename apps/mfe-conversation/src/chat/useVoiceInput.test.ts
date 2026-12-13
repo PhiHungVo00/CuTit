@@ -142,6 +142,28 @@ describe('nhập bằng giọng nói', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('autoStop: micro trả về im lặng tuyệt đối 8 giây (máy không đưa tiếng vào) => lỗi silent-mic, khác no-speech (lỗi #3 điện thoại thật)', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+    let level: ((rms: number) => void) | undefined;
+    const b = fakeBridge();
+    b.record.mockImplementation(async (cb?: (rms: number) => void) => {
+      level = cb;
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { result } = renderHook(() => useVoiceInput(vi.fn(), async () => b, { autoStop: true }));
+    await act(() => result.current.start());
+    for (let t = 0; t < 8200; t += 50) {
+      vi.advanceTimersByTime(50);
+      await act(async () => level?.(0));
+    }
+    expect(result.current.error).toBe('silent-mic');
+    expect(result.current.status).toBe('idle');
+    expect(b.cancel).toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled(); // để lần thử máy thật thấy trong logcat
+    warn.mockRestore();
+  });
+
   it('từ chối quyền micro / không nghe được lời / mất mạng => lỗi tương ứng', async () => {
     const denied = renderHook(() => useVoiceInput(vi.fn(), async () => fakeBridge({ fail: 'permission-denied' })));
     await act(() => denied.result.current.start());

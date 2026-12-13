@@ -11,7 +11,8 @@ export function CallControls({
   onHangup,
   speakerOn,
   onSpeaker,
-  onVideo
+  onVideo,
+  onFlip
 }: {
   muted: boolean;
   camAvailable: boolean;
@@ -24,6 +25,8 @@ export function CallControls({
   onSpeaker?: () => void;
   /** Cuộc gọi thoại: chuyển sang gọi video (gọi lại bằng video trong cùng cuộc trò chuyện) */
   onVideo?: () => void;
+  /** Gọi video: đổi camera trước/sau */
+  onFlip?: () => void;
 }) {
   const t = useCT();
   return (
@@ -54,6 +57,13 @@ export function CallControls({
             </button>
           </Ctl>
         )
+      )}
+      {camAvailable && camOn && onFlip && (
+        <Ctl caption={t('call.flipCam')}>
+          <button type="button" aria-label={t('call.flipCam')} onClick={onFlip}>
+            <Ico n="flip" />
+          </button>
+        </Ctl>
       )}
       <Ctl caption={t('call.endShort')}>
         <button type="button" aria-label={t('call.hangup')} className="no" onClick={onHangup}>

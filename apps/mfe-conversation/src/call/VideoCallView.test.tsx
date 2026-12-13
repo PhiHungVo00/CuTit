@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const openPreview = vi.fn();
@@ -36,6 +36,22 @@ describe('VideoCallView', () => {
     expect(stop).toHaveBeenCalled(); // tắt đèn camera khi rời màn
   });
 
+  it('bấm Đổi camera ⇒ tắt camera trước rồi mở camera sau; bấm lại về camera trước (lỗi #4 điện thoại thật)', async () => {
+    const stops = [vi.fn(), vi.fn(), vi.fn()];
+    stops.forEach((s) => openPreview.mockResolvedValueOnce(s));
+    const onVideo = vi.fn();
+    render(<VideoCallView onVideo={onVideo} onCameraOff={vi.fn()} />);
+    await act(async () => undefined);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
+    expect(stops[0]).toHaveBeenCalled();
+    expect(openPreview.mock.calls[1][1]).toBe('environment');
+    expect(screen.getByLabelText(/Hình camera của bạn|Your camera view/).className).not.toContain('-scale-x-100'); // camera sau không lật gương
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
+    expect(stops[1]).toHaveBeenCalled();
+    expect(openPreview.mock.calls[2][1]).toBe('user');
+    expect(onVideo).toHaveBeenLastCalledWith(expect.any(HTMLVideoElement));
+  });
+
   it('quyền bị từ chối ⇒ onCameraOff("permission-denied"), không ném lỗi', async () => {
     openPreview.mockRejectedValue(new CameraError('permission-denied'));
     const onCameraOff = vi.fn();
@@ -58,7 +74,7 @@ describe('VideoCallView', () => {
     const onCameraOff = vi.fn();
     render(<VideoCallView onVideo={vi.fn()} onCameraOff={onCameraOff} />);
     await act(async () => undefined);
-    await act(async () => screen.getByRole('button').click());
+    await act(async () => screen.getByRole('button', { name: /Tắt camera|Turn camera off/ }).click());
     expect(stop).toHaveBeenCalled();
     expect(onCameraOff).toHaveBeenCalledWith('user');
   });
@@ -67,6 +83,6 @@ describe('VideoCallView', () => {
     openPreview.mockResolvedValue(vi.fn());
     render(<VideoCallView onVideo={vi.fn()} onCameraOff={vi.fn()} />);
     await act(async () => undefined);
-    expect(screen.getByRole('button').getAttribute('aria-label') || screen.getByRole('button').textContent).toBeTruthy();
+    for (const b of screen.getAllByRole('button')) expect(b.getAttribute('aria-label') || b.textContent).toBeTruthy();
   });
 });

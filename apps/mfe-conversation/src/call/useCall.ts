@@ -49,7 +49,7 @@ function play(url: string, rate: number): Promise<void> {
 }
 
 // Micro không dùng được, hoặc hết thời lượng nhận giọng nói hôm nay => gõ chữ để gọi tiếp (lượt chat vẫn còn)
-const VOICE_TO_TEXT = new Set(['permission-denied', 'no-microphone', 'unsupported', 'quota']);
+const VOICE_TO_TEXT = new Set(['permission-denied', 'no-microphone', 'unsupported', 'quota', 'silent-mic']);
 
 /** Điều phối một cuộc gọi: micro (tự dừng) → STT → lượt chat mode 'call' → đọc trả lời → nghe tiếp. */
 export function useCall(deps?: Partial<SpeakerDeps>, _opts: { video?: boolean } = {}) {

@@ -386,6 +386,37 @@ describe('IncomingCall', () => {
 
 void waitFor;
 
+// ---- Lỗi #4 điện thoại thật: gọi video không đổi được camera trước/sau ----
+describe('Đổi camera trước/sau', () => {
+  it('bấm Đổi camera: tắt camera cũ trước, mở camera sau, thay track gửi đi mà không gọi lại', async () => {
+    const back = mkTrack('video');
+    const s = setup({ video: true, props: { video: true } });
+    const gum = s.media.getUserMedia as ReturnType<typeof vi.fn>;
+    await begin();
+    await activeUi();
+    const old = s.local.tracks.find((x) => x.kind === 'video')!;
+    gum.mockImplementationOnce(async () => ({ getTracks: () => [back], getVideoTracks: () => [back], getAudioTracks: () => [] }) as unknown as MediaStream);
+    const swaps: unknown[] = [];
+    (s.transport as unknown as { replaceVideoTrack: (t: unknown) => Promise<void> }).replaceVideoTrack = async (t) => void swaps.push(t);
+    const stream = s.local.stream as unknown as { removeTrack?: unknown; addTrack?: unknown };
+    stream.removeTrack = vi.fn((t: unknown) => s.local.tracks.splice(s.local.tracks.indexOf(t as never), 1));
+    stream.addTrack = vi.fn((t: unknown) => s.local.tracks.push(t as never));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    await waitFor(() => expect(swaps).toEqual([back]));
+    expect(old.stop).toHaveBeenCalledTimes(1);
+    expect(gum).toHaveBeenLastCalledWith({ video: { facingMode: { exact: 'environment' } } });
+    expect(s.local.stream.getVideoTracks()[0]).toBe(back);
+    expect(s.transport.leaves).toBe(0);
+  });
+
+  it('gọi thoại (không có camera) thì không có nút Đổi camera', async () => {
+    setup();
+    await begin();
+    await activeUi();
+    expect(screen.queryByRole('button', { name: 'Đổi camera' })).toBeNull();
+  });
+});
+
 // ---- Cầu nối native (Task 16): quyền, nút Kết thúc trên thông báo, loa, giữ báo hiệu khi ra nền ----
 describe('CallScreen với cầu nối native', () => {
   function nativeFake() {
