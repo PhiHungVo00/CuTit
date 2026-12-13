@@ -102,9 +102,9 @@ export const SyllableSchema = z.object({
 export const MediaAssetSchema = z.object({
   id: z.string().regex(/^m\d+$/),
   kind: z.literal('image'),
-  source: z.enum(['fluent', 'ai', 'other']),
-  license: z.string(),
-  credit: z.string(),
+  source: z.enum(['fluent', 'ai', 'other']).optional(),
+  license: z.string().optional(),
+  credit: z.string().optional(),
   fluentName: z.string().optional(),
   altVi: z.string(),
   altEn: z.string(),
