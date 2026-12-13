@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
-import type { ContentImportJob, ContentImportResult } from '@vietlearning/contracts/api/content-import';
+import type { ContentImportJob, ContentImportResult, ContentImportTableFormat, ContentImportTemplate } from '@vietlearning/contracts/api/content-import';
 import { CONTENT_KINDS, SentenceBankSchema, type ContentKind } from '@vietlearning/contracts/course';
 import { Button } from '@vietlearning/ui';
 import { useI18n } from '../../i18n';
@@ -9,10 +9,10 @@ import { contentError } from '../api';
 import { ContentEmpty } from '../ContentArtwork';
 import { kindLabels } from '../labels';
 import { importCopy } from './copy';
-import { downloadJson } from './download';
+import { downloadFile, downloadJson } from './download';
 import { ExportPanel } from './ExportPanel';
 
-export type ImportApi = Pick<AdminClient, 'contentImport' | 'contentImportJob' | 'contentImportAccept' | 'contentExport'>;
+export type ImportApi = Pick<AdminClient, 'contentImport' | 'contentImportJob' | 'contentImportAccept' | 'contentImportTemplate' | 'contentExport'>;
 const example = [{ kind: 'word', doc: { vi: 'quả cà', en: 'eggplant' } }];
 
 const kindIcons: Record<ContentKind, OpsIcon> = {
@@ -36,7 +36,7 @@ function itemName(id: string, doc: Record<string, unknown>) {
 }
 
 const sentenceTextSchema = SentenceBankSchema.pick({ tokens: true, accepted: true });
-type SavedItem = { row: number; kind: ContentKind; name: string };
+type SavedItem = { row: number; kind: ContentKind; name: string; approved: boolean };
 
 export function ImportPage({ api, openContent }: { api: ImportApi; openContent(): void }) {
   const { lang, t } = useI18n();
@@ -50,6 +50,9 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
   const [pollError, setPollError] = useState<unknown>();
   const [retry, setRetry] = useState(0);
   const [savedItems, setSavedItems] = useState<SavedItem[]>();
+  const [template, setTemplate] = useState<ContentImportTemplate>('word');
+  const [templateBusy, setTemplateBusy] = useState<ContentImportTableFormat>();
+  const [templateError, setTemplateError] = useState('');
   const savedTitle = useRef<HTMLHeadingElement>(null);
   const accepted = job?.status === 'accepted';
 
@@ -107,13 +110,14 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
   }
 
   async function accept() {
-    if (!jobId || !selectedItems.length) return;
+    if (!jobId || !selectedItems.length || job?.status !== 'ready') return;
     setBusy('accept');
     setError(undefined);
     try {
       const items = [...selectedItems].sort((a, b) => a.row - b.row);
+      const images = new Set(job.result.images);
+      setSavedItems(items.map(({ row, id, kind, doc }) => ({ row, kind, name: itemName(id, doc), approved: images.has(row) })));
       const result = await api.contentImportAccept(jobId, items.map(({ row }) => row));
-      setSavedItems(items.map(({ row, id, kind, doc }) => ({ row, kind, name: itemName(id, doc) })));
       setJob({ status: 'accepted', result });
     } catch (err) {
       setError(err);
@@ -122,14 +126,30 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
     }
   }
 
-  const fileError = file && (!/\.json$/i.test(file.name) ? copy.format : file.size > 20 * 1024 * 1024 ? copy.size : undefined);
+  async function downloadTemplate(format: ContentImportTableFormat) {
+    setTemplateBusy(format);
+    setTemplateError('');
+    try {
+      downloadFile(`${template}.${format}`, await api.contentImportTemplate(template, format));
+    } catch (err) {
+      setTemplateError(contentError(t, err));
+    } finally {
+      setTemplateBusy(undefined);
+    }
+  }
+
+  const maxMb = file && /\.zip$/i.test(file.name) ? 100 : 20;
+  const fileError = file && (!/\.(json|xlsx|csv|zip)$/i.test(file.name) ? copy.format : file.size > maxMb * 1024 * 1024 ? copy.size(maxMb) : undefined);
+  const approvedMedia = job?.status === 'accepted' ? job.result.approvedMedia ?? [] : [];
+  const savedAudio = job?.status === 'accepted' ? job.result.audio ?? [] : [];
   const checking = busy === 'upload' || (!pollError && (job?.status === 'queued' || job?.status === 'running'));
   let feedback = error ? contentError(t, error) : undefined;
   if (error instanceof AdminRequestError) {
     if (error.code === 'import_missing_ref') feedback = copy.missingRef;
     if (error.code === 'bad_state') feedback = copy.alreadyAccepted;
-    if (error.code === 'file_too_large') feedback = copy.size;
+    if (error.code === 'file_too_large') feedback = copy.size(maxMb);
     if (error.code === 'import_unsupported_format') feedback = copy.format;
+    if (error.code === 'import_expired') feedback = copy.failed.import_expired;
   }
   return <div className="content-import">
     <section className="ops-panel">
@@ -137,7 +157,7 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
       <form className="content-group" onSubmit={(event) => { event.preventDefault(); void preview(); }}>
         <label>{copy.file}
           <span className="content-import-file">
-            <input type="file" accept=".json,application/json" disabled={Boolean(busy)} aria-label={copy.file} aria-describedby="import-file-hint"
+            <input type="file" accept=".json,.xlsx,.csv,.zip" disabled={Boolean(busy)} aria-label={copy.file} aria-describedby="import-file-hint"
               onChange={(event) => choose(event.currentTarget.files?.[0])} />
             <span aria-hidden="true" className="content-import-browse">{copy.browse}</span>
             <span aria-hidden="true" className="content-import-filename">{file?.name ?? copy.noFile}</span>
@@ -149,25 +169,46 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
           <Button type="submit" disabled={!file || Boolean(fileError || busy || checking)}>{copy.preview}</Button>
           <Button type="button" variant="secondary" onClick={() => downloadJson('cutit-mau-nhap.json', example)}>{copy.template}</Button>
         </div>
+        <div className="row gap content-import-actions content-import-templates">
+          <label>{copy.templateKind}
+            <select value={template} disabled={!!templateBusy}
+              onChange={({ target }) => setTemplate(target.value === 'sentence' ? 'sentence' : 'word')}>
+              <option value="word">{t(kindLabels.word)}</option>
+              <option value="sentence">{t(kindLabels.sentence)}</option>
+            </select>
+          </label>
+          {(['xlsx', 'csv'] as const).map((format) => <Button key={format} type="button" variant="secondary"
+            disabled={!!templateBusy} onClick={() => void downloadTemplate(format)}>
+            {templateBusy === format ? copy.downloading : copy.templateFormat(format.toUpperCase())}
+          </Button>)}
+        </div>
+        {templateError && <p role="alert" className="error">{templateError}</p>}
+        <p className="small muted">{copy.zipHint}</p>
         <p className="small muted">{copy.license}</p>
       </form>
     </section>
     {job?.status === 'accepted' ? <section className="ops-panel content-import-result" aria-labelledby="import-saved-title">
       <div className="ops-panel-title">
         <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="check" /></span>
-        <h2 id="import-saved-title" ref={savedTitle} tabIndex={-1}>{copy.accepted(job.result.drafts.length)}</h2>
+        <h2 id="import-saved-title" ref={savedTitle} tabIndex={-1}>
+          {approvedMedia.length || savedAudio.length ? copy.acceptedAssets : copy.accepted(job.result.drafts.length)}
+        </h2>
       </div>
-      <p className="muted">{copy.acceptedHint}</p>
+      {job.result.drafts.length > 0 && <p className="muted">{copy.acceptedHint}</p>}
       <ul className="content-import-saved" role="list">
-        {savedItems?.length === job.result.drafts.length ? savedItems.map(({ row, kind, name }) =>
+        {savedItems?.length === job.result.drafts.length + approvedMedia.length ? savedItems.map(({ row, kind, name, approved }) =>
           <li className="content-order-row" key={row}>
             <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name={kindIcons[kind]} /></span>
             <span className="content-card-copy">{t(kindLabels[kind])}: {name}</span>
-            <span className="badge">{t('statusDraft')}</span>
-          </li>) : job.result.drafts.map((id) => <li className="content-order-row" key={id}>
+            <span className="badge">{t(approved ? 'statusApproved' : 'statusDraft')}</span>
+          </li>) : [...job.result.drafts, ...approvedMedia].map((id) => <li className="content-order-row" key={id}>
             <span className="content-card-copy">{copy.itemCode}: {id}</span>
-            <span className="badge">{t('statusDraft')}</span>
+            <span className="badge">{t(approvedMedia.includes(id) ? 'statusApproved' : 'statusDraft')}</span>
           </li>)}
+        {savedAudio.map(({ id, text }) => <li className="content-order-row" key={id}>
+          <span className="content-card-copy">{copy.audio}: {text}</span>
+          <span className="badge">{t('statusReview')}</span>
+        </li>)}
       </ul>
       <Button type="button" onClick={openContent}>{copy.openContent}</Button>
     </section> : <section className="ops-panel">
@@ -175,7 +216,7 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
       <div className="content-group">
         {!job && !checking && <ContentEmpty scene="library" title={copy.empty} hint={copy.emptyHint} />}
         {checking && <p role="status">{copy.checking}</p>}
-        {job?.status === 'failed' && <p role="alert" className="error">{copy.failed[job.error]}</p>}
+        {job?.status === 'failed' && <p role="alert" className="error">{copy.failed[job.error]} {job.detail}</p>}
         {Boolean(pollError) && <p role="alert" className="error">{contentError(t, pollError)}</p>}
         {(Boolean(pollError) || (error instanceof AdminRequestError && error.code === 'bad_state')) && <Button type="button" variant="secondary"
           onClick={() => { setPollError(undefined); setError(undefined); setRetry((value) => value + 1); }}>{copy.retry}</Button>}
@@ -218,6 +259,8 @@ function PreviewTable({ result, checked, toggle, busy }: {
   for (const item of result.changed) rows.set(item.row, { ...item, doc: item.after, status: copy.changed });
   for (const item of result.unchanged) rows.set(item.row, { ...item, status: copy.unchanged });
   const errors = new Map<number, ContentImportResult['errors']>();
+  const images = new Set(result.images);
+  const audio = new Set(result.audio?.map(({ row }) => row));
   for (const issue of result.errors) {
     if (!errors.has(issue.row)) errors.set(issue.row, []);
     errors.get(issue.row)!.push(issue);
@@ -239,16 +282,23 @@ function PreviewTable({ result, checked, toggle, busy }: {
               <input type="checkbox" aria-label={copy.pick(row)} disabled={busy} checked={checked.has(row)} onChange={() => toggle(row)} />
             </label>}</td>
             <th scope="row">{row}</th>
-            <td>{item.kind && `${t(kindLabels[item.kind])}: `}{label ?? '—'}{item.doc && <details>
-              <summary>{copy.details}</summary>
-              {item.before && <><strong>{copy.before}</strong><pre>{JSON.stringify(item.before, null, 2)}</pre><strong>{copy.after}</strong></>}
-              <pre>{JSON.stringify(item.doc, null, 2)}</pre>
-            </details>}</td>
+            <td>
+              <span>{item.kind && `${t(kindLabels[item.kind])}: `}{label ?? '—'}</span>
+              {item.doc && <details>
+                <summary>{copy.details}</summary>
+                {item.before && <><strong>{copy.before}</strong><pre>{JSON.stringify(item.before, null, 2)}</pre><strong>{copy.after}</strong></>}
+                <pre>{JSON.stringify(item.doc, null, 2)}</pre>
+              </details>}
+            </td>
             <td>{issues ? <ul>{issues.map((issue, index) => <li className="content-field-error" key={index}>
               {issue.column && <strong>{copy.column(issue.column)}</strong>}
               {issue.column && ' · '}
               {lang === 'vi' ? issue.message : issue.code === 'broken_ref' ? copy.errors.broken_ref(issue.ref) : copy.errors[issue.code]}
-            </li>)}</ul> : item.status}</td>
+            </li>)}</ul> : <>
+              {item.status}
+              {images.has(row) && <div>{copy.imageApproval}</div>}
+              {audio.has(row) && <div>{copy.audioReview}</div>}
+            </>}</td>
           </tr>;
         })}</tbody>
       </table>

@@ -1,13 +1,18 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { ContentKind } from '@vietlearning/contracts/course';
+import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
 import { schema, type Db } from '../../../db/client.js';
 import { withAdminAudit, type AdminAuditEntry } from '../../admin/audit.js';
+import type { BlobStore } from '../../blob/BlobStore.js';
+import { saveAudioUpload } from '../audio.js';
+import { storeImage } from '../images.js';
 import { allocateId } from '../repo.js';
 import { collectRefs } from '../refs.js';
 import { stableStringify } from '../publish.js';
-import { draftDocument } from './pipeline.js';
+import { draftDocument, readSource } from './pipeline.js';
 import { replaceReferences } from './references.js';
 import type { ImportPreview } from './types.js';
+import { readZip } from './zip.js';
 
 const { contentEntries, contentJobs } = schema;
 
@@ -18,14 +23,16 @@ export class ImportAcceptError extends Error {
 }
 
 export async function acceptImport(
-  db: Db, jobId: string, actorId: string, rows: number[], now: Date, audit: AdminAuditEntry
+  db: Db, jobId: string, actorId: string, rows: number[], now: Date, audit: AdminAuditEntry,
+  storage: { blob: BlobStore; capBytes: number }
 ) {
   return withAdminAudit(db, audit, async (tx) => {
     const [job] = await tx.select().from(contentJobs)
       .where(and(eq(contentJobs.id, jobId), eq(contentJobs.kind, 'import'), eq(contentJobs.createdBy, actorId))).for('update');
     if (!job) throw new ImportAcceptError(404, 'not_found');
     if (job.status !== 'ready') throw new ImportAcceptError(409, 'bad_state');
-    const { result, baseline } = job.result as ImportPreview;
+    const { result, baseline, assets } = job.result as ImportPreview;
+    const format = ContentImportFormatSchema.catch('json').parse((job.payload as { format?: unknown })?.format);
     const options = [
       ...result.added.map((item) => ({ ...item, format: 'new' as const })),
       ...result.changed.map((item) => ({ ...item, doc: item.after, format: 'existing' as const })),
@@ -67,7 +74,6 @@ export async function acceptImport(
     const present = new Map<string, ContentKind>(revisions.map((row) => [row.id, row.kind as ContentKind]));
     for (const { id, item } of documents) present.set(id, item.kind);
 
-    const drafts = [];
     for (const { item, id, doc, refs } of documents) {
       if (refs.some((ref) => present.get(ref.id) !== ref.kind)) throw new ImportAcceptError(422, 'import_missing_ref', item.row);
       const head = latest.get(id);
@@ -79,18 +85,50 @@ export async function acceptImport(
           throw new ImportAcceptError(409, 'stale', item.row);
         }
       }
+    }
+    const hasAssets = selected.some(({ row }) => assets?.images[row] || assets?.audio[row]);
+    const files = hasAssets ? (await readZip(await readSource(storage.blob, jobId, 'zip'))).files : undefined;
+    const assetBytes = (path: string, row: number) => {
+      const bytes = files?.get(path);
+      if (!bytes) throw new ImportAcceptError(409, 'import_expired', row);
+      return bytes;
+    };
+    const drafts: string[] = [];
+    const approvedMedia: string[] = [];
+    const audio: { id: string; text: string }[] = [];
+    for (const { item, id, doc } of documents) {
       const oldDraft = editing.get(id);
       if (oldDraft) {
         await tx.update(contentEntries).set({ status: 'superseded' })
           .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, oldDraft.rev)));
       }
-      drafts.push(id);
+      const image = assets?.images[item.row];
+      if (image) {
+        const file = await storeImage(storage.blob, assetBytes(image, item.row), 'webp', storage.capBytes);
+        Object.assign(doc, { file, reviewed: true });
+        const previous = approved.get(id);
+        if (previous) {
+          await tx.update(contentEntries).set({ status: 'superseded' })
+            .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, previous.rev)));
+        }
+        approvedMedia.push(id);
+      } else {
+        drafts.push(id);
+      }
       await tx.insert(contentEntries).values({
-        id, kind: item.kind, doc, rev: (head?.rev ?? 0) + 1, status: 'draft', origin: 'import:json', editedBy: actorId, editedAt: now,
+        id, kind: item.kind, doc, rev: (latest.get(id)?.rev ?? 0) + 1, origin: `import:${format}`, editedBy: actorId, editedAt: now,
+        ...(image ? { status: 'approved' as const, reviewedBy: actorId, reviewedAt: now, deprecated: approved.get(id)?.deprecated } : { status: 'draft' as const }),
       });
+      const wav = assets?.audio[item.row];
+      if (wav) {
+        const entry = await saveAudioUpload(tx, storage.blob, assetBytes(wav.path, item.row), wav.input, storage.capBytes, now, {
+          actorUserId: actorId, actorKind: audit.actorKind, ipHash: audit.ipHash, userAgent: audit.userAgent,
+        });
+        audio.push({ id: entry.id, text: entry.text });
+      }
     }
-    const accepted = { drafts };
+    const accepted = { drafts, ...(approvedMedia.length ? { approvedMedia } : {}), ...(audio.length ? { audio } : {}) };
     await tx.update(contentJobs).set({ status: 'accepted', result: accepted, updatedAt: now }).where(eq(contentJobs.id, jobId));
-    return accepted;
+    return { accepted, deleteZip: assets !== undefined };
   });
 }

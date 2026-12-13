@@ -25,6 +25,7 @@ const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
 const EDITOR = 'bien.tap.thu';
+const IMPORT_EDITOR = 'nhap.bang.thu';
 const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
@@ -240,13 +241,14 @@ test.beforeAll(async () => {
   const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
   const reporter = await register(SENDER);
   const reported = await register(REPORTED);
-  for (const username of [USER, MODERATOR, SUPPORT, EDITOR]) await register(username);
+  for (const username of [USER, MODERATOR, SUPPORT, EDITOR, IMPORT_EDITOR]) await register(username);
   // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.
   await stopGateway();
   grant(USER, 'owner');
   grant(MODERATOR, 'owner');
   grant(SUPPORT, 'support');
   grant(EDITOR, 'editor');
+  grant(IMPORT_EDITOR, 'editor');
   await startGateway();
   await seedFeedback(reporter.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
   await seedFeedback(reporter.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
@@ -432,6 +434,21 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
 });
 
+async function requestImportPreview(page: Page) {
+  // Worker và trình duyệt có nhịp riêng. Chờ job kết thúc trước khi kiểm nội dung bảng.
+  const completed = page.waitForResponse(async (response) => {
+    const { origin, pathname } = new URL(response.url());
+    if (origin !== GW || response.request().method() !== 'GET' || !/^\/admin\/v1\/content\/import\/[\da-f-]+$/.test(pathname)) return false;
+    if (!response.ok()) return true;
+    const { status } = await response.json();
+    return status !== 'queued' && status !== 'running';
+  });
+  const [response] = await Promise.all([completed, page.getByRole('button', { name: 'Xem trước', exact: true }).click()]);
+  expect(response.ok(), `HTTP ${response.status()} khi đọc job xem trước`).toBe(true);
+  const { status, error, detail } = await response.json();
+  expect(status, [error, detail].filter(Boolean).join(' · ') || 'Trạng thái job xem trước').toBe('ready');
+}
+
 test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất unit', async ({ page }) => {
   const shots = process.env.E2E_IMPORT_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
@@ -465,8 +482,8 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
       accepted: [[1, 2, 0]],
     },
   });
-  await page.getByLabel('Tệp JSON').setInputFiles({ name: 'tu-va-cau.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) });
-  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await page.getByLabel('Tệp nội dung').setInputFiles({ name: 'tu-va-cau.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) });
+  await requestImportPreview(page);
   const table = page.getByRole('table', { name: 'Kết quả xem trước' });
   await expect(table.getByText('Cột vi', { exact: true })).toBeVisible();
   await expect(table.getByText('OK · Mục mới', { exact: true })).toHaveCount(4);
@@ -505,4 +522,55 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   const file = await downloaded;
   expect(file.suggestedFilename()).toBe('cutit-u1-approved.json');
   expect(JSON.parse(readFileSync((await file.path())!, 'utf8')).unit.id).toBe('u1');
+});
+
+test('nhập bảng tính và ZIP, tải mẫu và xem trạng thái tranh, WAV', async ({ page }) => {
+  const shots = process.env.E2E_IMPORT_FORMAT_SHOTS;
+  const capture = async (name: string) => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    if (shots) await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled', scale: 'css' });
+  };
+  if (shots) mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, IMPORT_EDITOR);
+  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
+  await capture('01-chon-tep.png');
+  await page.getByLabel('Loại nội dung của tệp mẫu').selectOption('sentence');
+  const [, download] = await Promise.all([
+    page.waitForResponse(GW + '/admin/v1/content/import/template/sentence.csv').then((response) => {
+      expect(response.status(), 'HTTP khi tải mẫu sentence.csv').toBe(200);
+    }),
+    page.waitForEvent('download', { timeout: 15_000 }),
+    page.getByRole('button', { name: 'Tải mẫu CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('sentence.csv');
+
+  const fixtures = join(ROOT, 'apps/gateway/test/fixtures/import');
+  const file = page.getByLabel('Tệp nội dung');
+  const table = page.getByRole('table', { name: 'Kết quả xem trước' });
+  await file.setInputFiles(join(fixtures, 'words.xlsx'));
+  await requestImportPreview(page);
+  const invalidRow = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: '3', exact: true }) });
+  await expect(invalidRow.getByText('Cột vi', { exact: true })).toBeVisible();
+  await expect(invalidRow.getByText('Giá trị bị thiếu hoặc sai định dạng.', { exact: false })).toBeVisible();
+  try {
+    await expect(table.getByText('Từ: ổi', { exact: true })).toBeVisible();
+  } catch (error) {
+    console.error(await table.innerText());
+    throw error;
+  }
+  await capture('02-xem-truoc-xlsx.png');
+
+  await file.setInputFiles(join(fixtures, 'assets.zip'));
+  await requestImportPreview(page);
+  await expect(table.getByText('Tranh sẽ được duyệt khi nhận.')).toBeVisible();
+  await expect(table.getByText('Âm thanh chờ duyệt')).toBeVisible();
+  await page.getByRole('button', { name: 'Nhận vào nháp', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Đã nhận nội dung' });
+  await expect(result.getByRole('listitem')).toHaveCount(3);
+  await expect(result.getByRole('listitem').filter({ hasText: 'Âm thanh: cà' }).getByText('Chờ duyệt')).toBeVisible();
+  await capture('03-da-nhan-zip.png');
 });

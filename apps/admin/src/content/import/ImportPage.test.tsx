@@ -24,6 +24,7 @@ it.each([
       },
     }),
     contentImportAccept: vi.fn().mockResolvedValue({ drafts: ['cs4', 'w42'] }),
+    contentImportTemplate: vi.fn(),
     contentExport: vi.fn(),
   };
   const user = userEvent.setup();
@@ -31,7 +32,7 @@ it.each([
   const accept = lang === 'vi' ? 'Nhận vào nháp' : 'Save as drafts';
   render(<I18nProvider initial={lang}><ImportPage api={api} openContent={openContent} /></I18nProvider>);
   expect(screen.queryByRole('button', { name: accept })).toBeNull();
-  await user.upload(screen.getByLabelText(lang === 'vi' ? 'Tệp JSON' : 'JSON file'), new File(['[]'], 'words.json', { type: 'application/json' }));
+  await user.upload(screen.getByLabelText(lang === 'vi' ? 'Tệp nội dung' : 'Content file'), new File(['vi,en'], 'words.csv', { type: 'text/csv' }));
   await user.click(screen.getByRole('button', { name: lang === 'vi' ? 'Xem trước' : 'Preview' }));
   const table = await screen.findByRole('table');
   expect(within(table).getByText(lang === 'vi' ? 'Cột vi' : 'Column vi')).toBeTruthy();

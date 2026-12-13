@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -9,7 +9,7 @@ import { schema } from '../dist/db/client.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
-test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và xuất unit', async (t) => {
+async function importContext(t) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-'));
   const ctx = await makeAdminApp({ BLOB_DIR: directory });
   t.after(async () => {
@@ -37,8 +37,8 @@ test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và
       bytes, Buffer.from(`\r\n--${boundary}--\r\n`)
     ]), { ...headers, 'content-type': 'multipart/form-data; boundary=' + boundary });
   }
-  async function preview(data, expiredLease = false) {
-    const uploadResponse = await upload(data);
+  async function preview(data, expiredLease = false, filename = 'words.json') {
+    const uploadResponse = await upload(data, reviewer, filename);
     assert.equal(uploadResponse.statusCode, 202, uploadResponse.body);
     const { jobId } = uploadResponse.json();
     const queued = await call('GET', '/import/' + jobId);
@@ -54,12 +54,18 @@ test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và
     await Promise.all([runNextImport(db, blob, ctx.clock), runNextImport(db, blob, ctx.clock)]);
     const ready = await call('GET', '/import/' + jobId);
     assert.equal(ready.statusCode, 200, ready.body);
-    assert.equal(await blob.exists(`content/import/${jobId}.json`), false);
-    return { path: '/import/' + jobId, ...ready.json() };
+    const key = `content/import/${jobId}.${filename.split('.').at(-1)}`;
+    const { images, audio } = ready.json().result ?? {};
+    assert.equal(await blob.exists(key), filename.endsWith('.zip') && Boolean(images?.length || audio?.length));
+    return { path: '/import/' + jobId, key, blob, ...ready.json() };
   }
+  return { call, upload, preview, db, reviewer, editor, support };
+}
 
+test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và xuất unit', async (t) => {
+  const { call, upload, preview, db, reviewer, editor, support } = await importContext(t);
   assert.equal((await upload([], support)).statusCode, 403);
-  assert.equal((await upload([], reviewer, 'words.xlsx')).statusCode, 415);
+  assert.equal((await upload([], reviewer, 'words.docx')).statusCode, 415);
   const unit = await call('GET', '/export?unit=u1&state=approved', undefined, editor);
   assert.equal(unit.statusCode, 200, unit.body);
   assert.equal(UnitPackSchema.parse(unit.json()).unit.id, 'u1');
@@ -128,4 +134,73 @@ test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và
   const tooMany = await preview(Array.from({ length: 1001 }, () => data[4]));
   assert.equal(tooMany.status, 'failed');
   assert.equal(tooMany.error, 'too_many_rows');
+});
+
+const fixture = (name) => readFile(new URL('./fixtures/import/' + name, import.meta.url));
+
+test('nhập CSV, XLSX và tải tệp mẫu', async (t) => {
+  const { call, preview, db, support } = await importContext(t);
+  for (const [format, count] of [['csv', 1], ['xlsx', 2]]) {
+    const name = `words.${format}`;
+    const job = await preview(await fixture(name), false, name);
+    assert.equal(job.status, 'ready', job.error);
+    assert.equal(job.result.added.length, count);
+    assert.equal(job.result.added[0].doc.vi, 'cà');
+    if (format === 'xlsx') assert.deepEqual(job.result.errors.map(({ row, column }) => [row, column]), [[3, 'vi']]);
+    const accepted = await call('POST', job.path + '/accept', { rows: job.result.added.map(({ row }) => row) });
+    assert.equal(accepted.statusCode, 200, accepted.body);
+    const rows = await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.origin, `import:${format}`));
+    assert.equal(rows.length, count);
+    assert.ok(rows.every(({ status, doc }) => status === 'draft' && doc.reviewed === false));
+  }
+  for (const kind of ['word', 'sentence']) {
+    for (const format of ['xlsx', 'csv']) {
+      const name = `${kind}.${format}`;
+      const template = await call('GET', '/import/template/' + name);
+      assert.equal(template.statusCode, 200, template.body);
+      assert.match(template.headers['content-disposition'], /attachment/);
+      const job = await preview(template.rawPayload, false, name);
+      assert.equal(job.status, 'ready');
+      assert.equal(job.result.added[0].kind, kind);
+      assert.deepEqual(job.result.errors, []);
+      if (kind === 'word' && format === 'xlsx') {
+        const accepted = await call('POST', job.path + '/accept', { rows: [1] });
+        assert.equal(accepted.statusCode, 200, accepted.body);
+        assert.match(accepted.json().drafts[0], /^w\d+$/);
+      }
+    }
+  }
+  assert.equal((await call('GET', '/import/template/word.csv', undefined, support)).statusCode, 403);
+});
+
+test('nhập ZIP có tranh và WAV, chỉ lưu khi chấp nhận', async (t) => {
+  const { call, preview, db } = await importContext(t);
+  const denied = await preview(await fixture('unsafe.zip'), false, 'unsafe.zip');
+  assert.equal(denied.status, 'failed');
+  assert.equal(denied.error, 'zip_unsafe_path');
+  const packaged = await preview(await fixture('assets.zip'), false, 'assets.zip');
+  assert.equal(packaged.status, 'ready');
+  assert.deepEqual(packaged.result.errors, []);
+  assert.deepEqual(packaged.result.images, [2]);
+  assert.deepEqual(packaged.result.audio, [{ row: 1, text: 'cà' }]);
+  assert.equal((await db.select().from(schema.contentAudio)).length, 0);
+  assert.equal((await call('POST', packaged.path + '/accept', { rows: [1] })).statusCode, 422);
+  assert.equal((await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.origin, 'import:zip'))).length, 0);
+  const saved = await call('POST', packaged.path + '/accept', { rows: [1, 2] });
+  assert.equal(saved.statusCode, 200, saved.body);
+  const entries = await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.origin, 'import:zip'));
+  const media = entries.find(({ kind }) => kind === 'media');
+  const syllable = entries.find(({ kind }) => kind === 'syllable');
+  assert.equal(media.status, 'approved');
+  assert.equal(media.doc.reviewed, true);
+  assert.equal(await packaged.blob.exists('content/media/' + media.doc.file), true);
+  assert.equal(syllable.status, 'draft');
+  assert.equal(syllable.doc.image, media.id);
+  assert.equal(syllable.doc.reviewed, false);
+  const [wav] = await db.select().from(schema.contentAudio);
+  assert.equal(wav.status, 'in_review');
+  assert.equal(wav.text, 'cà');
+  assert.equal(await packaged.blob.exists(wav.blobKey), true);
+  assert.equal(await packaged.blob.exists(packaged.key), false);
+  assert.equal((await db.select().from(schema.contentReleases)).length, 0);
 });

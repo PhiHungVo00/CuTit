@@ -20,6 +20,17 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('tải mẫu CSV có Bearer và giữ nguyên dữ liệu nhị phân sau khi làm mới phiên', async () => {
+  const file = Buffer.from('\uFEFFvi,en\r\ncà,eggplant\r\n');
+  const m = mock(json(200, SESSION), json(401, {}), json(200, { ...SESSION, accessToken: 'acc-2' }),
+    new Response(file, { headers: { 'content-type': 'text/csv; charset=utf-8' } }));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  const result = await client.contentImportTemplate('word', 'csv');
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()), file);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/import/template/word.csv');
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-2');
+});
+
 test('đăng nhập: cookie đi kèm (credentials include), không Bearer, access chỉ trong bộ nhớ', async () => {
   const m = mock(json(200, { ticket: 't'.repeat(40), next: 'totp' }), json(200, SESSION), json(200, QUEUE));
   const c = createAdminClient('http://gw.test/', { fetch: m.fn });

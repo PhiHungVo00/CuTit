@@ -13,7 +13,7 @@
 import type { ZodTypeAny, z } from 'zod';
 import {
   ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
-  type ContentExportQuery, type ContentImportJob,
+  type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
 } from '@vietlearning/contracts/api/content-import';
 import {
   AdminChatReportDetailSchema,
@@ -102,7 +102,8 @@ export interface AdminClientOptions {
 export interface AdminClient {
   contentImport(file: File): Promise<{ jobId: string }>;
   contentImportJob(jobId: string): Promise<ContentImportJob>;
-  contentImportAccept(jobId: string, rows: number[]): Promise<{ drafts: string[] }>;
+  contentImportAccept(jobId: string, rows: number[]): Promise<z.infer<typeof ContentImportAcceptedSchema>>;
+  contentImportTemplate(kind: ContentImportTemplate, format: ContentImportTableFormat): Promise<Blob>;
   contentExport(query: ContentExportQuery): Promise<z.infer<typeof ContentExportSchema>>;
   /** Bước 1: mật khẩu ⇒ vé + bước kế (`totp` | `enroll`) */
   login(username: string, password: string): Promise<AdminLoginResponse>;
@@ -249,7 +250,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   }
 
   /** Request cần phiên: 401 ⇒ refresh một lần ⇒ gửi lại một lần. */
-  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  async function authedResponse(path: string, method: string, body?: unknown): Promise<Response> {
     if (!access && !(await refresh())) expire();
     let res = await raw(path, method, body, access);
     if (res.status === 401) {
@@ -259,7 +260,11 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       if (res.status === 401) expire();
     }
     if (!res.ok) throw await errorFrom(res);
-    return parse(res, schema);
+    return res;
+  }
+
+  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S): Promise<z.infer<S>> {
+    return parse(await authedResponse(path, method, body), schema);
   }
 
   /** Request không cần phiên (các bước đăng nhập) */
@@ -350,6 +355,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentImportJob: (id) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}`, 'GET', undefined, ContentImportJobSchema),
     contentImportAccept: (id, rows) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}/accept`, 'POST', { rows }, ContentImportAcceptedSchema),
+    contentImportTemplate: async (kind, format) =>
+      (await authedResponse(`/admin/v1/content/import/template/${kind}.${format}`, 'GET')).blob(),
     contentExport: ({ unit, state }) => authed(`/admin/v1/content/export?${new URLSearchParams({ unit, state })}`, 'GET', undefined, ContentExportSchema),
   };
 }
