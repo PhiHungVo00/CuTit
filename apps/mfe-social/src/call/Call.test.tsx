@@ -92,8 +92,10 @@ describe.each([
     const s = setup({ mode, video: true, props: { video: true } });
     await begin();
     await activeUi();
+    expect(localStorage.getItem('cutit.call.joined')).toBe(CALL); // nhớ để lần mở sau dọn nếu app bị tắt giữa cuộc (lỗi #8)
     fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
     await screen.findByText('danh sách chat');
+    expect(localStorage.getItem('cutit.call.joined')).toBeNull();
     expect(s.local.tracks.every((x) => x.stop.mock.calls.length === 1)).toBe(true);
     expect(s.transport.leaves).toBe(1);
     expect(s.sent).toContainEqual({ t: 'call.leave', callId: CALL });

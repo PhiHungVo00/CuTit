@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
-import { getActiveCall } from './activeCall';
+import { getActiveCall, leaveOrphanCall } from './activeCall';
 import { useCT } from './i18n';
 import { CallStage, Ctl, Ico } from './CallStage';
 
@@ -31,6 +31,11 @@ export function IncomingCall({ client }: { client: SocialClient }) {
     client.realtime.send({ t: 'call.decline', callId });
     void client.rest.declineCall(callId).catch(() => undefined);
   };
+
+  // Lần chạy trước bị tắt giữa cuộc gọi (lỗi #8): rời cuộc mồ côi để người khác gọi tới không bị báo bận
+  useEffect(() => {
+    void leaveOrphanCall((id) => client.rest.leaveCall(id));
+  }, [client]);
 
   useEffect(() => {
     const clear = () => {

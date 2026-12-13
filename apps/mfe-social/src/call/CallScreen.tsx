@@ -8,7 +8,7 @@ import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
 import { ParticipantGrid, type Tile } from './ParticipantGrid';
 import { cMsg, useCT } from './i18n';
-import { getActiveCall, setActiveCall } from './activeCall';
+import { forgetJoinedCall, getActiveCall, leaveOrphanCall, rememberJoinedCall, setActiveCall } from './activeCall';
 import type { CallTransport, PeerState } from './transport/CallTransport';
 import { createTransport as defaultCreateTransport, type TransportFactory } from './transport/createTransport';
 import { qualityPolicy } from './transport/qualityPolicy';
@@ -191,6 +191,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       if (s.nativeOn) void Promise.resolve(native.stopCallService()).catch(() => undefined);
       s.nativeOn = false;
       if (getActiveCall() === s.callId) setActiveCall(null);
+      forgetJoinedCall(s.callId);
       s.releaseHold?.();
       s.releaseHold = null;
       s.releaseAudio?.();
@@ -327,7 +328,11 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
           client.realtime.send({ t: 'call.leave', callId: id });
           void client.rest.leaveCall(id).catch(() => undefined);
         }
+        if (id) forgetJoinedCall(id);
       };
+      // Lần chạy trước bị tắt giữa cuộc gọi (lỗi #8): rời cuộc mồ côi trước, nếu không máy chủ báo call_busy
+      await leaveOrphanCall((orphan) => client.rest.leaveCall(orphan), start ? null : id);
+      if (stale()) return offFrames();
       if (start) {
         const res = await client.rest.startCall({ conversationId: start.conversationId, kind: start.kind });
         id = res.callId;
@@ -340,6 +345,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       if (stale()) return abandon();
       s.callId = id;
       s.joinedServer = true;
+      rememberJoinedCall(id);
       let info = join;
       if (join.mode === 'mesh') {
         try {

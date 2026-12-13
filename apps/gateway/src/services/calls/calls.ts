@@ -33,6 +33,8 @@ const HOUR = 3_600_000;
 const GROUP_DEFAULT_INVITE_MAX_MEMBERS = 10;
 /** call.state chứa tối đa chừng này người (khớp contract) */
 const STATE_MAX = CALL_LIMITS.maxParticipants;
+/** Người đã vào cuộc mà không còn WS nào quá chừng này thì bộ quét cho rời (lỗi #8 điện thoại thật). Cộng với hạn pong của WS. */
+const OFFLINE_LEAVE_MS = 90_000;
 
 export interface CallsDeps {
   db: DbProvider;
@@ -83,6 +85,8 @@ export function createCalls(deps: CallsDeps): CallsService {
   let mayHaveOpenCalls = true;
   /** Tăng mỗi lần `start()`: lần kiểm "hết cuộc gọi mở" chỉ được tắt cờ nếu không có `start()` nào xen vào giữa. */
   let startGen = 0;
+  /** `callId:userId` → lúc bộ quét thấy người đã vào cuộc này không còn WS nào (xem `sweepOffline`) */
+  const offlineSince = new Map<string, number>();
   /** Hạn 30 lần/giờ/người cho MỌI đường làm Gateway cấp ICE (`/ice` và vào lại cuộc gọi đang ở trong). Vượt → 429. */
   function takeIceToken(userId: string): void {
     const t = now().getTime();
@@ -479,6 +483,44 @@ export function createCalls(deps: CallsDeps): CallsService {
         log.warn({ reason: err instanceof Error ? err.name : 'error' }, 'call sweep failed for one call');
       }
     }
+    await sweepOffline(d, at);
+  }
+
+  /**
+   * Lỗi #8 thử điện thoại thật: mất mạng/rút cáp/tắt app giữa cuộc gọi thì client không kịp gửi `leave`, server giữ người đó
+   * "đang trong cuộc gọi" tới 6 giờ → mọi lần gọi sau đều 409 `call_busy`. Người ĐÃ VÀO cuộc mà không còn kết nối WS nào
+   * (trên mọi máy của tài khoản) suốt `OFFLINE_LEAVE_MS` thì cho rời như bấm gác máy.
+   * - Còn WS ở bất kỳ máy nào (gọi ở nền giữ WS qua `holdBackground`, hoặc máy khác cùng tài khoản) → không đụng tới.
+   * - Đổi mạng rồi nối lại trước khi hết ân hạn → đếm lại từ đầu.
+   * - Người mới được mời (chưa vào) không thuộc diện này: đã có luật 45 giây.
+   * Mốc "thấy mất kết nối lần đầu" giữ trong bộ nhớ (một instance, giống `RealtimeHub`); khởi động lại thì đếm lại từ đầu.
+   */
+  async function sweepOffline(d: Db, at: Date): Promise<void> {
+    const rows = await d
+      .select({ callId: cp.callId, userId: cp.userId })
+      .from(cp)
+      .innerJoin(calls, eq(calls.id, cp.callId))
+      .where(and(isNotNull(cp.joinedAt), isNull(cp.leftAt), isNull(calls.endedAt)));
+    const seen = new Set<string>();
+    for (const { callId, userId } of rows) {
+      const key = `${callId}:${userId}`;
+      seen.add(key);
+      if (bus.isOnline(userId)) {
+        offlineSince.delete(key);
+        continue;
+      }
+      const since = offlineSince.get(key);
+      if (since === undefined) {
+        offlineSince.set(key, at.getTime());
+        continue;
+      }
+      if (at.getTime() - since < OFFLINE_LEAVE_MS) continue;
+      offlineSince.delete(key);
+      await leaveOrDecline(userId, callId).catch((err: unknown) =>
+        log.warn({ reason: err instanceof Error ? err.name : 'error' }, 'call sweep: không cho rời được người mất kết nối')
+      );
+    }
+    for (const key of offlineSince.keys()) if (!seen.has(key)) offlineSince.delete(key);
   }
 
   async function sweepIfNeeded(): Promise<boolean> {
