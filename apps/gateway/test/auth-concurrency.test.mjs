@@ -11,7 +11,7 @@ import { makeApp, testDbProvider } from './helpers.mjs';
 
 /**
  * Đua đồng thời giữa xoay vòng refresh token và các đường thu hồi/đăng ký push. CHỈ chạy trên Postgres thật
- * (TEST_DATABASE_URL): PGlite có một kết nối nên mọi giao dịch xếp hàng, không bao giờ lộ lỗi này (CI bỏ qua tệp này).
+ * (TEST_DATABASE_URL): PGlite có một kết nối nên mọi giao dịch xếp hàng, không bao giờ lộ lỗi này (CI chạy tệp này ở job gateway-postgres).
  * Cách dựng xen kẽ tất định: bọc `db.transaction` để giữ giao dịch thứ nhất ngay TRƯỚC commit, cho giao dịch thứ hai
  * chạy tới khi bị khóa chặn (hoặc xong luôn), rồi mới thả.
  */
