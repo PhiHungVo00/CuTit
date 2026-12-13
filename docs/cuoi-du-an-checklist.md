@@ -102,6 +102,12 @@ Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn 
 - [ ] Trên Gateway triển khai với dữ liệu mẫu, kiểm quyền editor/reviewer/owner, lịch sử và nhật ký phát hành. Thử quay lại một bản cũ, xác nhận bản được chọn xuất hiện dưới số mới và bản cũ vẫn còn trong lịch sử.
 - [ ] Trên thiết bị thật, thử phát hành và quay lại khi APK đang giữa bài. Xác nhận câu hỏi, đáp án và tiến độ của bài đang làm giữ nguyên, nội dung cập nhật ở lần mở bài kế tiếp và thẻ ôn đã có vẫn còn.
 
+### Task 13 và 13b — nhập và xuất nội dung
+
+Trang quản trị đã có xem trước JSON, CSV, XLSX và ZIP theo từng dòng, kèm mẫu từ và câu. ZIP nhận một tệp dữ liệu ở thư mục gốc, tranh trong `images/` và WAV trong `audio/`. Phần xuất JSON hỗ trợ chủ đề hoặc toàn bộ kho, với dữ liệu đang soạn hoặc đã duyệt. Chưa triển khai.
+
+- [ ] Chạy lại build Gateway, bộ kiểm thử nhập định dạng mới và e2e admin trong phiên đọc được các thư viện đã khai báo. Cần xác minh tải mẫu, CSV BOM và Windows-1258, XLSX và ZIP trên đúng phiên bản khóa. Thử ZIP với kho tệp cục bộ đã chạy qua bằng `yauzl` 2.10.0 để kiểm tra tương thích.
+- [ ] Kiểm nhận nháp khi hai quản trị viên xử lý cùng một mục trên PostgreSQL thật và kiểm kho tệp R2 thử nghiệm.
 ### Task 11 — tranh Fluent và tải ảnh lên
 
 PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Việt và tiếng Anh. Gateway tự đặt trạng thái **Đã duyệt**, ghi nhật ký và đưa tranh vào quy trình phát hành gói theo unit. Thông tin nguồn và giấy phép cũ vẫn đọc được. Ảnh giao diện tại `docs/anh-soan-bai/t11/`. Kiểm size-limit đạt **57,83 kB gzip** khi mở Tin nhắn lần đầu, dưới trần **58 kB**.

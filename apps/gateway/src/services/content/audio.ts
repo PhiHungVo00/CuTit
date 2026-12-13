@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { ContentAudioEntry, ContentAudioQuery, ContentAudioQueue, ContentAudioUpload } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
-import { withAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
+import { insertAdminAudit, withAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import { BlobError, type BlobStore } from '../blob/BlobStore.js';
 import { CONTENT_LIMITS } from './limits.js';
 import { WorkflowError } from './workflow.js';
@@ -68,24 +68,28 @@ export async function listAudio(db: Db, query: ContentAudioQuery, viewer: string
 export async function uploadAudio(
   db: Db, blob: BlobStore, data: Buffer, input: ContentAudioUpload, capBytes: number, now: Date, staff: Staff
 ) {
+  return db.transaction((tx) => saveAudioUpload(tx, blob, data, input, capBytes, now, staff));
+}
+
+export async function saveAudioUpload(
+  tx: Tx, blob: BlobStore, data: Buffer, input: ContentAudioUpload, capBytes: number, now: Date, staff: Staff
+) {
   validateAudioWav(data);
   const id = randomUUID();
   const sha256 = createHash('sha256').update(data).digest('hex');
   const blobKey = `content/audio/${sha256}.wav`;
-  const row = await withAdminAudit(db, { ...staff, action: 'content.audio_upload', targetType: 'content_audio', targetId: id }, async (tx) => {
-    // Serialize the quota check across uploads, including uploads handled by another Gateway.
-    await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
-    if (!(await blob.exists(blobKey))) {
-      if (await blob.totalBytes('content/') + data.length > capBytes) {
-        throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
-      }
-      await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });
+  // Serialize the quota check across uploads, including uploads handled by another Gateway.
+  await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
+  if (!(await blob.exists(blobKey))) {
+    if (await blob.totalBytes('content/') + data.length > capBytes) {
+      throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
     }
-    const [inserted] = await tx.insert(contentAudio).values({
-      ...input, id, blobKey, sha256, status: 'in_review', editedBy: staff.actorUserId, createdAt: now,
-    }).returning();
-    return inserted;
-  });
+    await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });
+  }
+  const [row] = await tx.insert(contentAudio).values({
+    ...input, id, blobKey, sha256, status: 'in_review', editedBy: staff.actorUserId, createdAt: now,
+  }).returning();
+  await insertAdminAudit(tx, { ...staff, action: 'content.audio_upload', targetType: 'content_audio', targetId: id });
   return toEntry(row, staff.actorUserId);
 }
 

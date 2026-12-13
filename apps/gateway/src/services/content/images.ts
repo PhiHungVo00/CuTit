@@ -53,8 +53,11 @@ export async function normalizeImage(bytes: Buffer) {
 
 export type ImageDraft = Omit<MediaAsset, 'id' | 'reviewed' | 'file'>;
 
+export const imageFileName = (bytes: Buffer, ext: 'svg' | 'webp') =>
+  `${createHash('sha256').update(bytes).digest('hex')}.${ext}`;
+
 export async function storeImage(blob: BlobStore, bytes: Buffer, ext: 'svg' | 'webp', capBytes: number) {
-  const file = `${createHash('sha256').update(bytes).digest('hex')}.${ext}`;
+  const file = imageFileName(bytes, ext);
   const key = `content/media/${file}`;
   if (!(await blob.exists(key))) {
     if (await blob.totalBytes('content/') + bytes.length > capBytes) throw new WorkflowError(413, 'content_storage_full');
