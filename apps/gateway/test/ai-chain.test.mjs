@@ -304,7 +304,8 @@ test('registry: mục thiếu khóa/model bị bỏ qua có báo; chuỗi rỗng
 
   const r = createAiProviders(cfg({ LLM_CHAIN: 'gemini,openrouter:m/a:free,groq:b,nous,together:x', GROQ_API_KEY: 'g'.repeat(20) }));
   assert.equal(r.llm.name, 'chain(groq:b)');
-  assert.equal(r.skipped.length, 4);
+  assert.equal(r.skipped.length, 4, 'nhập AI dùng lại LLM_CHAIN nhưng không báo trùng');
+  assert.equal(r.contentImport.name, 'chain(groq:b)', 'có LLM_CHAIN thì nhập AI bật mặc định');
   assert.ok(r.skipped.some((s) => s.includes('OPENROUTER_API_KEY')));
   assert.ok(r.skipped.some((s) => s.includes('thiếu model')));
   assert.ok(r.skipped.some((s) => s.includes('TOGETHER_API_KEY')));

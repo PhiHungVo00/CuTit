@@ -13,7 +13,7 @@ import type { Guard } from './feedback.js';
 
 const maxBytes = CONTENT_LIMITS.audioBytes;
 
-export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { guard, db, blob, config, clock, audit, tts }) => {
+export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { guard, db, blob, config, clock, audit, contentTts: tts }) => {
   const edit = guard(['editor', 'reviewer']);
   const review = guard('reviewer');
   function staff(req: FastifyRequest) {

@@ -100,3 +100,24 @@ test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài 
   const tooLong = await long.call(long.editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });
   assert.equal(tooLong.statusCode, 422, tooLong.body);
 });
+
+test('mặc định máy chủ: có khóa Gemini thì bật Tạo âm thanh và nhập AI, TTS của người học vẫn tắt; tắt được bằng cấu hình', async () => {
+  const { loadConfig } = await import('../dist/config.js');
+  const { createContentTtsProvider, createTtsProvider } = await import('../dist/providers/tts.js');
+  const key = 'AIza' + 'x'.repeat(35);
+  const none = loadConfig({ NODE_ENV: 'test' });
+  assert.equal(none.CONTENT_TTS_PROVIDER, 'none');
+  assert.equal(none.CONTENT_AI_IMPORT_ENABLED, false);
+  assert.equal(createContentTtsProvider(none), null);
+
+  const on = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key });
+  assert.equal(on.CONTENT_TTS_PROVIDER, 'gemini');
+  assert.equal(on.CONTENT_AI_IMPORT_ENABLED, true);
+  assert.equal(createContentTtsProvider(on)?.name.startsWith('gemini'), true);
+  assert.equal(createTtsProvider(on), null, 'TTS của người học (/v1/speech/synthesize) vẫn tắt mặc định');
+
+  const off = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key, CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false' });
+  assert.equal(createContentTtsProvider(off), null);
+  assert.equal(off.CONTENT_AI_IMPORT_ENABLED, false);
+  assert.equal(loadConfig({ NODE_ENV: 'test', LLM_CHAIN: 'groq' }).CONTENT_AI_IMPORT_ENABLED, true);
+});

@@ -175,6 +175,49 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
 
+  # Thử THẬT giọng Gemini và nhập AI (Task 14/15) bằng khóa thật. Chỉ chạy khi PR gắn nhãn `thu-that`,
+  # vì mỗi lần chạy tốn hạn mức Gemini. Khóa lấy từ secret GEMINI_API_KEY của repo; script không bao giờ in khóa.
+  content-ai-real:
+    if: contains(github.event.pull_request.labels.*.name, 'thu-that')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec turbo run build --filter=@vietlearning/gateway...
+
+      - name: Thử thật Tạo âm thanh và Nhập AI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/am-thanh-that
+          # In WAV dạng base64 trong log để AI trên cloud lấy được (không tải được artifact từ đó)
+          PRINT_AUDIO: ${{ startsWith(github.head_ref, 'claude/') && '1' || '0' }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Chưa có secret GEMINI_API_KEY trong repo (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          node apps/gateway/scripts/content-ai-smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: am-thanh-that
+          path: ${{ runner.temp }}/am-thanh-that
+          if-no-files-found: ignore
+          retention-days: 7
+
   android-apk:
     if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'apk')
     runs-on: ubuntu-latest

@@ -121,6 +121,8 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
   });
   const chainOpts: ChainOptions = { breaker, budgetMs: config.LLM_CHAIN_BUDGET_MS, reserveMs: config.AI_CHAIN_RESERVE_MS, now: deps.now, log: deps.log };
   const skip = (capability: string, e: ChainEntry, why: string) => {
+    // Nhập AI dựng lại đúng danh sách LLM_CHAIN đã báo ở 'llm', không báo trùng.
+    if (capability === 'content-import') return;
     skipped.push(`${capability}:${e.id} (${why})`);
     deps.log?.warn({ capability, source: e.id, why }, 'AI chain entry skipped');
   };

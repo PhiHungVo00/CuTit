@@ -9,7 +9,7 @@ import { RequestPipeline } from './pipeline/RequestPipeline.js';
 import type { Clock, GlobalQuotaStore, QuotaStore } from './pipeline/QuotaStore.js';
 import { DbGlobalQuotaStore, DbQuotaStore } from './pipeline/DbQuotaStore.js';
 import { TTSCacheProxy, fileSynthesizer } from './cache/TTSCacheProxy.js';
-import { createTtsProvider, type TtsProvider } from './providers/tts.js';
+import { createContentTtsProvider, createTtsProvider, type TtsProvider } from './providers/tts.js';
 import { FileAudioStore } from './services/tts/audioStore.js';
 import { audioRoutes } from './routes/audio.js';
 import { mediaRoutes } from './routes/media.js';
@@ -130,6 +130,8 @@ export interface RouteDeps {
   tts: TtsProvider | null;
   /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
   contentLlm?: LlmProvider | null;
+  /** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER); null = tắt */
+  contentTts?: TtsProvider | null;
   tutor: Tutor;
   /** DB mở lười: chỉ route cần dữ liệu người học mới mở */
   db: DbProvider;
@@ -322,7 +324,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   });
   app.decorate('realtime', hub);
   const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({

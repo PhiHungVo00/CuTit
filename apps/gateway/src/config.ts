@@ -214,10 +214,16 @@ const EnvSchema = z
     R2_BUCKET: z.string().min(1).optional(),
     CONTENT_BLOB_CAP_MB: z.coerce.number().positive().default(2000),
     /**
-     * Task 15: nhập .docx/.pdf/văn bản dán qua LLM (dùng chuỗi LLM chung của Gateway). Mặc định TẮT:
-     * chỉ bật khi chủ dự án đã chọn nhà cung cấp cho việc này. Tắt => tải tài liệu lên trả 503 ai_import_disabled.
+     * Nút "Tạo âm thanh" trong trang soạn (Task 14 làm lại), RIÊNG với TTS_PROVIDER của người học (/v1/speech/synthesize
+     * vẫn tắt mặc định). Không đặt => `gemini` nếu có GEMINI_API_KEY, ngược lại tắt. Tắt hẳn: CONTENT_TTS_PROVIDER=none.
+     * `same` = dùng đúng TTS_PROVIDER (vd. VieNeu trên máy qua openai-compatible).
      */
-    CONTENT_AI_IMPORT_ENABLED: boolFromEnv.default('false'),
+    CONTENT_TTS_PROVIDER: z.enum(['none', 'gemini', 'same']).optional(),
+    /**
+     * Task 15: nhập .docx/.pdf/văn bản dán qua LLM. Không đặt => BẬT khi có nguồn LLM thật (LLM_CHAIN hoặc
+     * GEMINI_API_KEY), tắt khi chỉ có bộ giả lập. Tắt hẳn: CONTENT_AI_IMPORT_ENABLED=false (503 ai_import_disabled).
+     */
+    CONTENT_AI_IMPORT_ENABLED: boolFromEnv.optional(),
     /**
      * Thời gian tối đa cho MỘT đoạn tài liệu khi nhập qua AI (ms). Nhập AI dùng chuỗi LLM riêng (cùng LLM_CHAIN) với
      * ngân sách này và ngắt mạch riêng, để tài liệu dài không làm mở ngắt mạch của chat/gia sư cho người học.
@@ -281,6 +287,9 @@ const EnvSchema = z
     CHAT_ENABLED: env.CHAT_ENABLED ?? env.NODE_ENV !== 'production',
     CHAT_BLOB_URL_SECRET: env.CHAT_BLOB_URL_SECRET ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
     PUSH_PROVIDER: env.PUSH_PROVIDER ?? (env.NODE_ENV === 'production' ? ('none' as const) : ('log' as const)),
+    // Người dùng chọn (2026-12-13): hai tính năng soạn bài bật mặc định trên máy chủ khi đã có khóa thật.
+    CONTENT_TTS_PROVIDER: env.CONTENT_TTS_PROVIDER ?? (env.GEMINI_API_KEY ? ('gemini' as const) : ('none' as const)),
+    CONTENT_AI_IMPORT_ENABLED: env.CONTENT_AI_IMPORT_ENABLED ?? Boolean(env.LLM_CHAIN || env.GEMINI_API_KEY),
     apkDownloadHosts: env.APK_DOWNLOAD_HOSTS.split(',')
       .map((h) => h.trim().toLowerCase())
       .filter(Boolean),
