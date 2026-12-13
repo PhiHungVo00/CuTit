@@ -8,20 +8,24 @@ import {
   ContentBundleSchema, lessonMinAppBuild, refsMinAppBuild,
   type ContentKind, type ContentManifest, type SharedPack, type UnitPack
 } from '@vietlearning/contracts/course';
-import type { PublishResult } from '@vietlearning/contracts/api';
+import type { PublishFailure, PublishResult, ReleasePreview } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { insertAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { loadApproved } from './repo.js';
 import { bundleEntries, collectRefs, exerciseRefs } from './refs.js';
+import { labelOf } from './workflow.js';
+import { buildAudioMap, writeReleasePacks, type AudioMap } from './audioPacks.js';
 
 const { contentEntries, contentReleases } = schema;
 
 type Excluded = PublishResult['excluded'][number];
-export interface PublishError {
-  from: string;
-  to: string;
-  reason: 'broken_ref' | 'schema' | 'orphan_unit' | 'unknown_exercise_type';
-}
+export type PublishError = PublishFailure['errors'][number];
+type ReleaseOptions = {
+  actorUserId: string | null;
+  now: Date;
+  audit?: Omit<AdminAuditEntry, 'targetId'>;
+};
 export type PublishOutcome =
   | { ok: true; version: number; excluded: Excluded[]; manifest: ContentManifest }
   | { ok: false; errors: PublishError[] };
@@ -42,17 +46,10 @@ export function stableStringify(value: unknown): string {
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
-async function blobExists(blob: BlobStore, key: string): Promise<boolean> {
-  const got = await blob.get(key, { start: 0, end: 0 });
-  if (!got) return false;
-  for await (const _ of got.stream); // đọc hết để đóng dòng chảy
-  return true;
-}
-
 async function putPack(blob: BlobStore, json: string): Promise<string> {
   const hash = sha256(json);
   const key = `content/packs/${hash}.json`;
-  if (!(await blobExists(blob, key))) {
+  if (!(await blob.exists(key))) {
     await blob.put(key, Readable.from(Buffer.from(json)), { contentType: 'application/json', maxBytes: Buffer.byteLength(json) + 1 });
   }
   return hash;
@@ -65,6 +62,22 @@ const FIELD = {
   word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
   situation: 'situations', story: 'stories', dialogue: 'dialogues'
 } as const;
+
+/** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
+function mediaPacks(bundle: ContentBundle) {
+  const images = new Map(bundle.media.map(({ id, file }) => [id, file]));
+  const words = new Map(bundle.words.map(({ id, image }) => [id, image]));
+  const syllables = new Map(bundle.syllables.map(({ id, image }) => [id, image]));
+  return new Map(bundle.course.units.map((unit) => {
+    const items: Record<string, string> = {};
+    for (const ref of collectRefs('unit', unit)) {
+      const id = ref.kind === 'word' ? words.get(ref.id) : ref.kind === 'syllable' ? syllables.get(ref.id) : undefined;
+      const file = id && images.get(id);
+      if (id && file) items[id] = file;
+    }
+    return [unit.id, { items }] as const;
+  }));
+}
 
 /** Chia bundle thành gói theo unit + gói dùng chung. Mục được đúng một unit tham chiếu vào gói unit đó, còn lại vào `shared`. */
 export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
@@ -227,7 +240,7 @@ async function writeRelease(
   db: Db,
   blob: BlobStore,
   bundle: ContentBundle,
-  opts: { actorUserId: string | null; now: Date; rolledBackFrom?: number; audioMap?: unknown }
+  opts: ReleaseOptions & { rolledBackFrom?: number; audioMap?: AudioMap }
 ): Promise<{ version: number; manifest: ContentManifest }> {
   const { units, shared } = splitPacks(bundle);
   const manifestUnits: ContentManifest['units'] = {};
@@ -243,31 +256,38 @@ async function writeRelease(
   }
   const sharedHash = await putPack(blob, stableStringify(shared));
 
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const version = await db.transaction(async (tx) => {
-        const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${contentReleases.version}), 0)::int` }).from(contentReleases);
-        const v = max + 1;
-        const manifest: ContentManifest = { version: v, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-        await tx.insert(contentReleases).values({
-          version: v,
-          publishedAt: opts.now,
-          publishedBy: opts.actorUserId,
-          manifest,
-          rolledBackFrom: opts.rolledBackFrom ?? null,
-          snapshot: bundle,
-          audioMap: opts.audioMap ?? {}
-        });
-        return v;
-      });
-      const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
-      applyToProcess(bundle, manifest);
-      return { version, manifest };
-    } catch (err) {
-      if (attempt < 3 && /unique|duplicate/i.test(String((err as Error).message))) continue; // hai lần phát hành chạm nhau: thử lại
-      throw err;
+  const manifest = await db.transaction(async (tx) => {
+    // Ph?t h?nh v? quay l?i d?ng c?ng kh?a khi c?p nh?t c?c ???ng d?n g?i ?nh v? ?m thanh.
+    await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
+    const [previous] = await tx.select({ version: contentReleases.version, manifest: contentReleases.manifest, audioMap: contentReleases.audioMap })
+      .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
+    const version = (previous?.version ?? 0) + 1;
+    const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
+    const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
+    await tx.insert(contentReleases).values({
+      version,
+      publishedAt: opts.now,
+      publishedBy: opts.actorUserId,
+      manifest,
+      rolledBackFrom: opts.rolledBackFrom ?? null,
+      snapshot: bundle,
+      audioMap
+    });
+    if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(version) });
+    const packs = mediaPacks(bundle);
+    const previousUnits = (previous?.manifest as ContentManifest | undefined)?.units ?? {};
+    for (const unitId of Object.keys(previousUnits)) {
+      if (!packs.has(unitId)) packs.set(unitId, { items: {} });
     }
-  }
+    const publicPacks = new Map<string, Buffer | null>();
+    for (const [unitId, pack] of packs) {
+      publicPacks.set(`content/media/packs/${unitId}.json`, Buffer.from(stableStringify(pack)));
+    }
+    await writeReleasePacks(blob, publicPacks, audioMap, (previous?.audioMap ?? {}) as AudioMap);
+    return manifest;
+  });
+  applyToProcess(bundle, manifest);
+  return { version: manifest.version, manifest };
 }
 
 /** Nạp bản phát hành vào tiến trình Gateway (nguồn nội dung + bảng build tối thiểu). */
@@ -283,13 +303,27 @@ export function applyToProcess(bundle: ContentBundle, manifest: ContentManifest)
   setTestOutMinBuilds(testOut);
 }
 
-export async function publish(
-  db: Db,
-  blob: BlobStore,
-  opts: { actorUserId: string | null; now: Date }
-): Promise<PublishOutcome> {
+function schemaErrors(bundle: ContentBundle): PublishError[] {
+  const parsed = ContentBundleSchema.safeParse(bundle);
+  if (parsed.success) return [];
+  return parsed.error.issues.slice(0, 20).map(({ path }) => {
+    const [field, index, unitIndex] = path;
+    const item = field === 'course'
+      ? bundle.course.units[typeof unitIndex === 'number' ? unitIndex : -1] ?? bundle.course
+      : (bundle[field as keyof ContentBundle] as { id: string }[] | undefined)?.[typeof index === 'number' ? index : -1];
+    return {
+      from: String(field ?? ''), to: path.join('.'), reason: 'schema',
+      ...(typeof item?.id === 'string' && { itemId: item.id }),
+    };
+  });
+}
+
+async function prepareRelease(db: Db) {
   const state = await loadApproved(db);
-  const errors: PublishError[] = state.orphanUnits.map((id) => ({ from: 'vi-a1', to: id, reason: 'orphan_unit' as const }));
+  const errors: PublishError[] = state.orphanUnits.map((id) => ({ from: 'vi-a1', to: id, reason: 'orphan_unit' as const, itemId: 'vi-a1' }));
+  // Kiểm cấu trúc trước khi đọc tham chiếu, để dữ liệu cũ sai cấu trúc vẫn trả được mục cần sửa.
+  const invalid = schemaErrors(state.bundle);
+  if (invalid.length) return { errors: [...errors, ...invalid] };
   const all = await db.selectDistinct({ kind: contentEntries.kind, id: contentEntries.id }).from(contentEntries);
   const exists = new Set(all.map((r) => key(r.kind as ContentKind, r.id)));
   const prevRow = await latestRelease(db);
@@ -304,14 +338,17 @@ export async function publish(
   if (prev) restoreFromPrev(bundle, prev, listedIds, excluded);
 
   // kiểm cuối: schema, tham chiếu, dạng bài
-  const parsed = ContentBundleSchema.safeParse(bundle);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues.slice(0, 20)) errors.push({ from: String(issue.path[0] ?? ''), to: issue.path.join('.'), reason: 'schema' });
+  const entries = bundleEntries(bundle);
+  errors.push(...schemaErrors(bundle));
+  for (const image of state.bundle.media) {
+    if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
   }
-  const have = new Set(bundleEntries(bundle).map((e) => key(e.kind, e.id)));
-  for (const e of bundleEntries(bundle)) {
+  const have = new Set(entries.map((e) => key(e.kind, e.id)));
+  for (const e of entries) {
     for (const r of collectRefs(e.kind, e.doc)) {
-      if (!have.has(key(r.kind, r.id)) && e.kind !== 'course') errors.push({ from: e.id, to: r.id, reason: 'broken_ref' });
+      if (!have.has(key(r.kind, r.id)) && e.kind !== 'course') {
+        errors.push({ from: e.id, to: r.id, reason: 'broken_ref', itemId: e.id, label: labelOf(e.id, e.doc) });
+      }
     }
   }
   for (const unit of bundle.course.units) {
@@ -319,13 +356,62 @@ export async function publish(
       try {
         lessonMinAppBuild(lesson);
       } catch {
-        errors.push({ from: lesson.id, to: lesson.id, reason: 'unknown_exercise_type' });
+        errors.push({ from: lesson.id, to: lesson.id, reason: 'unknown_exercise_type', itemId: unit.id, label: lesson.title });
       }
     }
+    try {
+      refsMinAppBuild(unit.testOut ?? []);
+    } catch {
+      errors.push({ from: unit.id, to: unit.id, reason: 'unknown_exercise_type', itemId: unit.id, label: unit.title });
+    }
   }
-  if (errors.length) return { ok: false, errors };
-  const { version, manifest } = await writeRelease(db, blob, bundle, { actorUserId: opts.actorUserId, now: opts.now });
-  return { ok: true, version, excluded: dedupeExcluded(excluded), manifest };
+  return { bundle, prev, entries, excluded: dedupeExcluded(excluded), errors, approved: state.bundle };
+}
+
+export async function previewRelease(db: Db): Promise<ReleasePreview> {
+  const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db);
+  if (!bundle) return { changedUnits: [], added: [], deprecated: [], excluded: [], errors, sharedChanged: false };
+  const oldEntries = prev ? bundleEntries(prev) : [];
+  const oldIds = new Set(oldEntries.map((e) => key(e.kind, e.id)));
+  const newIds = new Set(entries.map((e) => key(e.kind, e.id)));
+  const summary = (entry: Entry) => ({ id: entry.id, label: labelOf(entry.id, entry.doc) });
+  const oldUnits = new Map(prev?.course.units.map((unit, index) => [unit.id, { unit, index }]));
+  const newUnitIds = new Set(bundle.course.units.map((unit) => unit.id));
+  // So cả nội dung bài và các mục nằm trong gói của chủ đề, kể cả khi bản thân bài không đổi.
+  const nextPacks = errors.length ? undefined : splitPacks(bundle);
+  const oldPacks = prev && splitPacks(prev);
+  const changedUnits = bundle.course.units.flatMap((unit, index) => {
+    const old = oldUnits.get(unit.id);
+    const changed = nextPacks
+      ? stableStringify(nextPacks.units.get(unit.id)) !== stableStringify(oldPacks?.units.get(unit.id) ?? null)
+      : stableStringify(unit) !== stableStringify(old?.unit ?? null);
+    return changed || old?.index !== index ? [{ id: unit.id, label: unit.title }] : [];
+  });
+  for (const { unit } of oldUnits.values()) {
+    if (!newUnitIds.has(unit.id)) changedUnits.push({ id: unit.id, label: unit.title });
+  }
+  const approvedItems = new Map(bundleEntries(approved).map((e) => [e.id, labelOf(e.id, e.doc)]));
+  const addedOrRemoved = (list: Entry[], ids: Set<string>) =>
+    list.filter((e) => e.kind !== 'course' && e.kind !== 'unit' && !ids.has(key(e.kind, e.id))).map(summary);
+  return {
+    changedUnits,
+    added: addedOrRemoved(entries, oldIds),
+    deprecated: addedOrRemoved(oldEntries, newIds),
+    excluded: excluded.map((e) => {
+      const unit = approved.course.units.find((u) => u.id === e.unitId);
+      const id = e.itemId ?? e.unitId ?? '';
+      return { ...e, label: unit?.lessons.find((l) => l.id === e.lessonId)?.title ?? approvedItems.get(id) ?? id };
+    }),
+    errors,
+    sharedChanged: !!nextPacks && stableStringify(nextPacks.shared) !== stableStringify(oldPacks?.shared ?? {}),
+  };
+}
+
+export async function publish(db: Db, blob: BlobStore, opts: ReleaseOptions): Promise<PublishOutcome> {
+  const { bundle, excluded, errors } = await prepareRelease(db);
+  if (!bundle || errors.length) return { ok: false, errors };
+  const { version, manifest } = await writeRelease(db, blob, bundle, opts);
+  return { ok: true, version, excluded, manifest };
 }
 
 function dedupeExcluded(list: Excluded[]): Excluded[] {
@@ -343,15 +429,14 @@ export async function rollback(
   db: Db,
   blob: BlobStore,
   toVersion: number,
-  opts: { actorUserId: string | null; now: Date }
+  opts: ReleaseOptions
 ): Promise<{ ok: true; version: number } | { ok: false; error: 'not_found' }> {
   const [row] = await db.select().from(contentReleases).where(eq(contentReleases.version, toVersion));
   if (!row) return { ok: false, error: 'not_found' };
   const { version } = await writeRelease(db, blob, row.snapshot as ContentBundle, {
-    actorUserId: opts.actorUserId,
-    now: opts.now,
+    ...opts,
     rolledBackFrom: toVersion,
-    audioMap: row.audioMap
+    audioMap: row.audioMap as AudioMap
   });
   return { ok: true, version };
 }

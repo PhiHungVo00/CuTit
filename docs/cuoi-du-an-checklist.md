@@ -2,7 +2,7 @@
 
 Quy tắc của chủ dự án: việc cần **máy thật, tài khoản (Azure, Cloudflare, Neon, Apple) hoặc triển khai thật** để dành cho cuối cùng. Tệp này gom lại để sau này biết còn gì và làm theo thứ tự nào. Không mục nào ở đây đã được triển khai hay thử trên máy thật.
 
-Trạng thái PR (09/12/2026): tất cả là bản nháp, chưa gộp vào `main`. #124, #132, #134 chồng lên nhánh #115 (`claude/project-thread-fwbmg5`); #119 đáy là `main`.
+Trạng thái PR (12/12/2026): #136 và #134 đã gộp vào `main`; #137 gộp qua #150; #132 gộp qua #151 (migration `0014_push_call_actions` sau `0013_content_authoring`); #138 đã đóng; #123 đã đóng, phần mã còn lại ở #152; #119 chưa gộp.
 
 ## 1. iOS (PR #124)
 
@@ -21,16 +21,16 @@ Khi có Mac (hoặc chạy CI macOS), kiểm theo thứ tự:
 
 **Chưa làm (cần Apple Developer, 99 USD/năm hoặc trường xin miễn phí):** đăng nhập Google iOS (OAuth client iOS), push iOS (đổi `push_tokens.platform` và `PushTokenSchema`, cần migration mới và APNs `.p8` trong Firebase), mở Cài đặt (Swift), CallKit/PushKit cho cuộc gọi khi app đóng (cần spec riêng và iPhone thật), icon/splash iOS (đang là mặc định Capacitor), ký + TestFlight. Bảng U1–U7 ở tài liệu gốc. Không commit `.p8`, `.p12`, `.mobileprovision`, `GoogleService-Info.plist`.
 
-## 2. Thông báo cuộc gọi Android cho APK cũ (PR #132)
+## 2. Thông báo cuộc gọi Android cho APK cũ (PR #151 thay #132)
 
-**Chưa triển khai.** Chỉ mới có code và test trong PR.
+**Chưa triển khai.** Mã đã gộp vào `main` qua PR thay thế #151.
 
 - Mục 1 và 2 của PR #92 (nonce cho intent Từ chối, `call_end` thu thông báo) đã nằm sẵn trong #115, #132 không đổi gì.
 - Mục 3: app mới gửi `callActions: true` khi đăng ký token; Gateway lưu `push_tokens.call_actions` (mặc định `false`). Token chưa có cờ (APK cũ) nhận tin FCM kèm khối `notification` (không nút, chạm là mở app) và không nhận `call_end`. Máy mới vẫn nhận tin chỉ-dữ-liệu.
 
 Làm khi cuối dự án, theo thứ tự:
-- [ ] **Triển khai Gateway trước, rồi mới phát APK mới**: `PushTokenSchema` là strict, Gateway cũ từ chối trường `callActions` (APK mới sẽ không đăng ký được push).
-- [ ] Migration trong PR là **`0014_push_call_actions`** (thân PR ghi nhầm là 0013). Chạy trên Neon thật (có sao lưu/nhánh trước). Xem mục 5 về xung đột số migration với #134.
+- [ ] Làm theo thứ tự triển khai ở mục 5: `PushTokenSchema` là strict, Gateway cũ từ chối trường `callActions` (APK mới sẽ không đăng ký được push).
+- [ ] Chạy migration `0014_push_call_actions` sau `0013_content_authoring` trên Neon thật (có sao lưu hoặc tạo nhánh trước).
 - [ ] Chạy toàn bộ bộ test gateway (lần trước quá thời gian nên chưa chạy).
 - [ ] Thử trên emulator/máy thật (skill `thu-tren-emulator`): APK cũ + Gateway mới có thấy cuộc gọi đến; APK mới có nút Nhận/Từ chối; người gọi dập máy thì APK mới thu thông báo.
 - [ ] Hạn chế đã biết, chấp nhận: thông báo của APK cũ không tự thu khi người gọi dập máy. `appBuild` không phân biệt APK cũ/mới (vẫn 1.0.0) nên mới cần cờ rõ ràng.
@@ -45,6 +45,9 @@ PR #162 (nháp, nhắm vào nhánh của #119, 13/12/2026) sửa 2 lỗi bảo m
 
 Còn lại:
 - [ ] **Task 1 chưa làm: cho Neon ngủ được.** Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
+- [ ] **Sửa trước khi gộp (rà ngày 12/12):** lệnh `sudo sed` trong `deploy/azure` đưa khóa vừa sinh vào đối số dòng lệnh, có thể lọt vào log sudo. Ghi khóa qua stdin hoặc qua tệp tạm có quyền `600`.
+- [ ] **Sửa trước khi gộp (rà ngày 12/12):** tài khoản dịch vụ `becutit` có quyền ghi thư mục chứa `update.sh`, trong khi quy trình chạy script đó bằng sudo. Để thư mục thuộc `root` và bỏ quyền ghi của `becutit` ở đó.
+- [ ] Cả hai bản sửa cần thử trên máy ảo Azure thật trước khi gộp #119, nên để làm vào đợt cuối.
 - [ ] Rà `kien-truc` (bảo mật máy chủ) và `kiem-truoc-khi-gop` trước khi gộp.
 - [ ] Chưa kiểm: `bootstrap.sh` + service trên Ubuntu 24.04 thật; workflow trên GitHub.
 - [ ] Gộp #162 vào nhánh #119 (sau khi rà). Trên máy ảo thật: chạy `bootstrap.sh` (cả lần chạy lại trên máy đã cài bản cũ), kiểm `stat -c '%U %a' /opt/becutit /opt/becutit/releases` ra `root 755`; chạy `sudo /opt/becutit/gen-secrets.sh`, rồi kiểm khóa không có trong log (lệnh dưới không đưa khóa lên dòng lệnh): `sudo bash -c 'k=$(grep ^JWT_SECRET= /etc/becutit/gateway.env | cut -d= -f2); grep -cFf <(printf "%s\n" "$k") /var/log/auth.log'` phải ra `0`.
@@ -53,16 +56,16 @@ Còn lại:
 - [ ] Triển khai thật **một lần**, sau khi Dự án 4 Task 15–19 đã gộp. Trước đó chỉ chạy bản thử với `api-thu.<tên miền>` trên nhánh Neon `thu-ha-tang`.
 - [ ] Khi triển khai thử: `HOST=127.0.0.1` + tường lửa chỉ mở 22 (trustProxy), `req.ip` sau tunnel, cổng 465 Gmail bị Azure chặn, Neon thật sự ngủ sau 48 giờ (Review Focus trong kế hoạch).
 - [ ] Thêm `capacitor://localhost` vào `CORS_ORIGIN` nếu thử iOS.
-- [ ] Gateway phải lên **trước** APK có #132 (xem mục 2). Migration #132 và #134 chạy lúc Gateway khởi động/triển khai.
+- [ ] Triển khai Gateway và phát APK theo thứ tự ở mục 5.
 
 ## 4. Quản trị soạn bài: kế hoạch hoàn thành Task 5–16 (PR #134)
 
-Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (có các bước TDD chi tiết cho từng task). Đã xong Task 1–4 (contract, nguồn nội dung đổi được, kho nội dung, phát hành + manifest). Gateway đã phát hành được, nhưng app **chưa** tải gói (cần Task 6).
+Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (có các bước TDD chi tiết cho từng task). Task 1–7 đã vào `main`, gồm phát hành, tải gói về app và API soạn/duyệt. Task 8 bổ sung giao diện trên worktree `codex-queue-wave1`.
 
 ### Rào cản phải biết trước khi làm
 1. **Ngân sách gói đầu host-shell còn ~80 B** (67.42/67.5 kB). Mọi mã Task 6 phải nằm trong chunk lười; `main.tsx` chỉ được thêm vài dòng (`setRuntimeAppBuild`, một `import()` động). Nếu vượt thì phải xin chủ dự án nới ngưỡng, không tự nới.
-2. **Xung đột với restyle Quản trị (#121, nằm trên #116, không nằm trên #115).** Task 8–9 sửa `apps/admin`. Đừng làm Task 8–9 trước khi #121 vào cùng dòng nhánh với #134; nếu làm trước sẽ xung đột và phải viết lại giao diện. Task 5–7 không đụng `apps/admin` nên làm trước được.
-3. **Số migration:** #134 dùng `0013_content_authoring` (idx 13), #132 dùng `0014_push_call_actions` (idx 14). Tên không trùng nhưng `_journal.json` của hai nhánh sửa cùng chỗ nên sẽ xung đột khi gộp cái thứ hai. Cách xử lý: gộp #134 trước #132 (hoặc ngược lại) rồi rebase cái còn lại, giữ **cả hai** mục journal theo thứ tự idx 13, 14. Không đổi tên migration đã phát hành. Task 7+ cần migration mới thì dùng `0015` trở đi, kiểm lại journal lúc đó.
+2. **Giao diện Quản trị.** Task 8 dùng lại khung Bàn điều hành bản sáng đã có trong `apps/admin`. Task 9 tiếp tục theo cùng giao diện.
+3. Migration `0013_content_authoring` và `0014_push_call_actions` đã vào `main` theo thứ tự 0013, 0014. Task 7+ cần migration mới thì dùng `0015` trở đi, kiểm lại journal lúc đó.
 4. Bảng mới có FK tới `users` phải thêm vào `USER_TABLE_RULES` ở `apps/gateway/src/services/auth/merge.ts`.
 5. Unit `u0a` (Nhập môn) và chữ/vần/âm tiết/tranh/hội thoại của nó đang `reviewed:false` nên không vào bản phát hành 1. Duyệt (Task 7–8) rồi phát hành lại.
 6. Khi Task 7 sửa `requireAdmin` (nhận mảng vai trò) cần `kien-truc` rà quyền.
@@ -73,22 +76,68 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 | A | 5 Ảnh chụp bản phát hành làm bản mang sẵn | Gateway dev đã seed | Không | Làm đầu. Diff ngoài thứ tự khóa nghĩa là Task 3/4 sai. |
 | B | 6 Đồng bộ ở app | Task 5 | Không thấy được | Rủi ro ngân sách 80 B. Soi kỹ điểm 2 và 3 trong "Điểm cần soi" của kế hoạch (đang giữa bài, thẻ SM-2 của từ ngừng dùng). Thử emulator để cuối. |
 | C | 7 API soạn và duyệt | Task 4 | Không | AuditLog `content.*`; `kien-truc` rà quyền. |
-| D | 8–9 Trang Nội dung, Unit và bài, Phát hành | Task 7 và **#121 đã vào cùng dòng** | Có (chủ dự án xem ảnh trước/sau) | Chờ #121. |
+| D | 8–9 Trang Nội dung, Unit và bài, Phát hành | Task 7 và khung Bàn điều hành | Có (chủ dự án xem ảnh) | Task 8 có giao diện. Trang Phát hành thuộc Task 9. |
 | E | 10 BlobStore + R2 | Task 4 | Không | Code làm được; chạy R2 thật cần tài khoản Cloudflare: để cuối. |
 | F | 11 Tranh, 12 Âm thanh | Task 10 | Có (trình sửa) | 12 thu âm cần micro thật. |
 | G | 13 Nhập tệp (+13b xuất JSON) | Task 7 | Có | Đủ độc lập, có thể làm song song với E nếu đủ chỗ. |
 | H | 14 Trạm TTS, 15 Nhập bằng AI | Task 10, 12 | Ít | 14 chạy trên máy cá nhân (VieNeu-TTS), 15 cần khóa LLM; để cuối. |
 | I | 16 Kiểm cuối | Tất cả | | `/security-review`, `kien-truc`, `kiem-truoc-khi-gop`, emulator, báo cáo giai đoạn. |
 
+### Task 10 — Cloudflare R2
+
+- [ ] **[Người dùng] bước tài khoản.** Tạo bucket riêng tư để thử trên Cloudflare R2 và cấp API token giới hạn đọc, ghi, liệt kê, xóa object trong bucket đó.
+- [ ] Đặt `BLOB_PROVIDER=r2`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` trong môi trường Gateway. Sao lưu và chuyển các khóa đang dùng từ kho `fs` nếu môi trường đã có dữ liệu cần giữ.
+- [ ] Thử trên bucket thử nghiệm với dữ liệu mẫu. Kiểm ghi, đọc theo đoạn, xóa, `/audio`, `/media` và xác nhận các job dọn góp ý/chat giữ nguyên `content/`.
+
+### Task 8 — kiểm với Gateway triển khai và thiết bị
+
+Đã kiểm ngày 12/12/2026 trên worktree `codex-queue-wave1`: e2e admin đạt 5/5 bằng lệnh chuẩn `pnpm --filter @vietlearning/admin e2e` (repo ghim pnpm 12.9.1, chạy qua `corepack pnpm`), gồm ca `content.spec.ts` soạn từ, xếp unit/bài/bài tập và xem trước từ nháp. Ca này **giả lập Gateway bằng `page.route`**, chưa chạy giao diện Task 8 với Gateway thật; ảnh chụp tại `docs/anh-soan-bai/t8/` (dữ liệu mẫu).
+
+- [ ] Chạy giao diện Task 8 với Gateway thật ở môi trường dev (PGlite đã seed bằng `content:seed`, tài khoản editor/reviewer qua API Task 7): lưu nháp, gửi duyệt, trả về, duyệt, xung đột 409 khi hai người cùng sửa, và nhật ký `content.*`. Kiểm cả khi đóng xem trước thì nguồn nội dung trong trang quản trị trở lại bản cũ.
+- [ ] Trên môi trường thử với dữ liệu mẫu, dùng tài khoản editor và reviewer riêng để lưu nháp, gửi duyệt, trả về kèm lý do rồi duyệt lại. Kiểm quyền support, xung đột khi lưu và nhật ký `content.*`.
+- [ ] Xem trước bài có tranh và âm thanh từ Gateway triển khai. Thử thu giọng trên thiết bị thật với dạng luyện thanh và nói lại câu. Kiểm khi thiếu ảnh, thiết bị từ chối mic và sau khi đóng xem trước.
+- [ ] Sau Task 9, thử từ giao diện duyệt và phát hành một bài mẫu đến APK trên thiết bị. Xác nhận gói mới chỉ có hiệu lực ở bài kế tiếp, cả khi app đang làm bài.
+
+### Task 9 — phát hành và quay lại
+
+Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn lần đầu đo **57,66 kB gzip** với trần **57,6 kB**, vượt **55 B**. Giữ nguyên trần.
+
+- [ ] Sau khi qua size-limit, nối kiểm thử admin với app web và Gateway PGlite cục bộ. Dùng hai tài khoản riêng để soạn và duyệt một từ, đưa từ vào bài, phát hành và xác nhận app đang mở chỉ thấy từ mới ở lần mở bài kế tiếp.
+- [ ] Trên Gateway triển khai với dữ liệu mẫu, kiểm quyền editor/reviewer/owner, lịch sử và nhật ký phát hành. Thử quay lại một bản cũ, xác nhận bản được chọn xuất hiện dưới số mới và bản cũ vẫn còn trong lịch sử.
+- [ ] Trên thiết bị thật, thử phát hành và quay lại khi APK đang giữa bài. Xác nhận câu hỏi, đáp án và tiến độ của bài đang làm giữ nguyên, nội dung cập nhật ở lần mở bài kế tiếp và thẻ ôn đã có vẫn còn.
+
+### Task 13 và 13b — nhập và xuất nội dung
+
+Trang quản trị đã có xem trước JSON, CSV, XLSX và ZIP theo từng dòng, kèm mẫu từ và câu. ZIP nhận một tệp dữ liệu ở thư mục gốc, tranh trong `images/` và WAV trong `audio/`. Phần xuất JSON hỗ trợ chủ đề hoặc toàn bộ kho, với dữ liệu đang soạn hoặc đã duyệt. Chưa triển khai.
+
+- [ ] Chạy lại build Gateway, bộ kiểm thử nhập định dạng mới và e2e admin trong phiên đọc được các thư viện đã khai báo. Cần xác minh tải mẫu, CSV BOM và Windows-1258, XLSX và ZIP trên đúng phiên bản khóa. Thử ZIP với kho tệp cục bộ đã chạy qua bằng `yauzl` 2.10.0 để kiểm tra tương thích.
+- [ ] Kiểm nhận nháp khi hai quản trị viên xử lý cùng một mục trên PostgreSQL thật và kiểm kho tệp R2 thử nghiệm.
+### Task 11 — tranh Fluent và tải ảnh lên
+
+PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Việt và tiếng Anh. Gateway tự đặt trạng thái **Đã duyệt**, ghi nhật ký và đưa tranh vào quy trình phát hành gói theo unit. Thông tin nguồn và giấy phép cũ vẫn đọc được. Ảnh giao diện tại `docs/anh-soan-bai/t11/`. Kiểm size-limit đạt **57,83 kB gzip** khi mở Tin nhắn lần đầu, dưới trần **58 kB**.
+
+- [ ] Sau khi qua size-limit, kiểm trên Gateway triển khai với dữ liệu mẫu và kho R2 thật: chọn tranh Fluent, tải ảnh JPG/PNG/WebP thật từ máy, kiểm trạng thái đã duyệt và nhật ký ngay sau khi lưu, rồi phát hành. Xác nhận `/media/fluent/<tên>`, `/media/<sha>.webp` và `/media/packs/<unit>.json` trên môi trường triển khai, và gói triển khai có `apps/gateway/data/fluent-index.json` cùng thư mục `apps/gateway/data/fluent/` (mã đọc theo đường tương đối từ `dist/`).
+- [ ] Kiểm tải ảnh lên bằng tệp thật có EXIF xoay chiều, ảnh trong suốt, ảnh quá 5 MB và tệp SVG đổi đuôi; xác nhận thông báo tiếng Việt dễ hiểu trên trang quản trị.
+- [ ] Trên thiết bị thật, mở bài có tranh mới tải lên sau khi phát hành và xác nhận tranh hiện đúng, không vỡ bố cục.
+
+### Task 12 — âm thanh
+
+Đã kiểm ngày 12/12/2026 trên worktree `codex-t12`: Gateway tự động (PGlite + kho tệp tạm) đạt thu/tải MP3→415, WAV 20 giây→422 `too_long`, không tự duyệt, hai bản cùng chữ “cá”/Bắc chỉ một khóa trong gói, phát hành sinh `/audio/packs/u1-north.json`, quay lại bản cũ trỏ lại khóa cũ và tệp cũ vẫn nghe được; admin e2e (giả lập Gateway bằng `page.route`) đạt nghe/duyệt/tải tệp WAV thật/đưa vào hàng chờ, axe 0 vi phạm; ảnh tại `docs/anh-soan-bai/t12/`.
+
+- [x] **Kiểm lại trần “Mở Tin nhắn lần đầu” sau khi gộp Task 11 và Task 12.** Bản gộp đo **58 004 B gzip**, vượt trần 58 kB của Task 11 **4 B** và đạt với trần **58,2 kB** của Task 12. Trước khi gộp, Task 12 từng đo **57,86 kB gzip** với trần **57,8 kB**, vượt **62 B**. Bản trước Task 12 tại `e811d880` đo 57,66 kB.
+- [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
+- [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
+- [ ] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review`; đến lúc đó kiểm cả giọng miền Trung “cần người nghe”.
+
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.
-- A–C làm được trong một nhánh liền (không chạm giao diện, rủi ro thấp, không cần thiết bị). D chờ #121. Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.
+- Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.
 - Mỗi task xong ghi một dòng vào `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` mục 3.
 
 ## 5. Thứ tự gộp và triển khai thật (khi tới cuối)
 
-1. Gộp #115 vào `main` (kéo theo #124, #125, #132, #134, … nếu chúng vẫn nằm trên #115, đổi đáy về `main`).
-2. Giải xung đột `_journal.json` giữa #132 và #134 (mục 4.3).
-3. Triển khai Gateway (#119 + migration 0013, 0014), kiểm `/healthz`.
-4. Phát APK có #132 sau khi Gateway đã lên.
+1. Nếu còn PR chồng lên #115, kiểm tra đáy nhánh trước khi gộp vào `main`.
+2. Sửa và thử hai việc ở mục 3 trên máy ảo Azure thật, rồi mới gộp #119.
+3. **Triển khai Gateway kèm migration `0013_content_authoring` và `0014_push_call_actions` trước khi phát APK có #151.** Kiểm `/healthz` sau khi Gateway lên.
+4. Phát APK có #151 sau khi Gateway đã lên và chạy xong cả hai migration.
 5. iOS/TestFlight sau cùng, chỉ khi có Mac và tài khoản Apple.

@@ -20,6 +20,17 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('tải mẫu CSV có Bearer và giữ nguyên dữ liệu nhị phân sau khi làm mới phiên', async () => {
+  const file = Buffer.from('\uFEFFvi,en\r\ncà,eggplant\r\n');
+  const m = mock(json(200, SESSION), json(401, {}), json(200, { ...SESSION, accessToken: 'acc-2' }),
+    new Response(file, { headers: { 'content-type': 'text/csv; charset=utf-8' } }));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  const result = await client.contentImportTemplate('word', 'csv');
+  assert.deepEqual(Buffer.from(await result.arrayBuffer()), file);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/import/template/word.csv');
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-2');
+});
+
 test('đăng nhập: cookie đi kèm (credentials include), không Bearer, access chỉ trong bộ nhớ', async () => {
   const m = mock(json(200, { ticket: 't'.repeat(40), next: 'totp' }), json(200, SESSION), json(200, QUEUE));
   const c = createAdminClient('http://gw.test/', { fetch: m.fn });
@@ -45,6 +56,25 @@ test('restore: khởi động lại client gọi refresh bằng cookie, không h
   assert.equal(m.calls[0].init.credentials, 'include');
   const s = await c.session();
   assert.deepEqual(s.roles, ['owner']);
+});
+
+test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duyệt', async () => {
+  const at = '2026-12-13T00:00:00.000Z';
+  const alt = { altVi: 'Con bò', altEn: 'A cow' };
+  const current = {
+    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual',
+    doc: { id: 'm42', kind: 'image', reviewed: true, ...alt },
+    editedByShort: 'editor01', editedAt: at, reviewedByShort: 'editor01', reviewedAt: at,
+    rejectReason: null, deprecated: false,
+  };
+  const response = { current, approved: current, revisions: [current] };
+  const m = mock(json(200, SESSION), json(200, response));
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+  const image = new File(['png'], 'cow.png', { type: 'image/png' });
+  assert.deepEqual(await c.contentUploadImage(image, alt), response);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/media/upload');
+  assert.deepEqual(Object.fromEntries(m.calls[1].init.body), { ...alt, file: image });
 });
 
 test('restore: không có cookie (401) => false, không ném', async () => {

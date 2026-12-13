@@ -1,10 +1,10 @@
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { mkdir, open, readdir, rename, rmdir, stat, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { BlobKeyError, BlobTooLargeError, type BlobStore } from './BlobStore.js';
+import { BLOB_CONTENT_TYPES, BlobKeyError, BlobTooLargeError, blobKeyExtension, type BlobStore } from './BlobStore.js';
 
 /**
  * Kho tệp trên đĩa (dev/test; `BLOB_DIR`, mặc định ngoài repo). Tham khảo: mẫu "ghi vào tệp tạm cùng ổ đĩa rồi rename
@@ -15,29 +15,12 @@ import { BlobKeyError, BlobTooLargeError, type BlobStore } from './BlobStore.js'
  *   không `\`, không byte rỗng; sau đó còn kiểm đường dẫn đã resolve nằm TRONG thư mục gốc (hai lớp).
  * - Ghi vào `.tmp/<uuid>` rồi rename: người đọc không bao giờ thấy tệp dở; lỗi/đứt luồng/quá cỡ thì xóa tệp tạm.
  */
-const EXT_TYPES: Record<string, string> = {
-  webp: 'image/webp',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  png: 'image/png',
-  mp4: 'video/mp4',
-  webm: 'video/webm',
-  mov: 'video/quicktime',
-  // giọng nói chat (dự án 4 Task 8): đuôi do SERVER chọn; Content-Type trả cho người xem lấy từ DB
-  weba: 'audio/webm',
-  ogg: 'audio/ogg',
-  m4a: 'audio/mp4',
-  // quản trị soạn bài: gói nội dung, âm thanh khóa học, tranh vector (vùng `content/`)
-  json: 'application/json',
-  wav: 'audio/wav',
-  svg: 'image/svg+xml'
-};
-const SEGMENT = /^[A-Za-z0-9_-]{1,80}$/;
 const TTL_MS = 60_000;
 
 export class FsBlobStore implements BlobStore {
   private readonly root: string;
-  private cache: { value: number; at: number } | null = null;
+  private cache: { prefix: string; value: number; at: number } | null = null;
+  private revision = 0;
 
   constructor(dir: string) {
     this.root = resolve(dir);
@@ -45,14 +28,8 @@ export class FsBlobStore implements BlobStore {
 
   /** Khóa → đường dẫn tuyệt đối trong thư mục gốc; khóa lạ => BlobKeyError */
   private path(key: string): string {
-    const parts = key.split('/');
-    const last = parts.pop() ?? '';
-    const dot = last.lastIndexOf('.');
-    const ext = dot > 0 ? last.slice(dot + 1) : '';
-    if (parts.length === 0 || !parts.every((p) => SEGMENT.test(p)) || !SEGMENT.test(last.slice(0, dot > 0 ? dot : 0)) || !(ext in EXT_TYPES)) {
-      throw new BlobKeyError(key);
-    }
-    const abs = resolve(this.root, ...parts, last);
+    blobKeyExtension(key);
+    const abs = resolve(this.root, key);
     if (!abs.startsWith(this.root + sep)) throw new BlobKeyError(key);
     return abs;
   }
@@ -78,35 +55,57 @@ export class FsBlobStore implements BlobStore {
       await unlink(tmp).catch(() => undefined);
       throw err;
     }
-    if (this.cache) this.cache.value += bytes;
+    this.revision++;
+    if (this.cache && key.startsWith(this.cache.prefix)) this.cache = null;
     return { bytes };
   }
 
   async get(key: string, range?: { start: number; end?: number }) {
     const abs = this.path(key);
-    let size: number;
+    // Mở trước và lấy metadata từ cùng handle để luồng đọc không phải mở lại đường dẫn sau khi tệp bị xóa.
+    const file = await open(abs, 'r').catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT' || err.code === 'EISDIR') return null;
+      throw err;
+    });
+    if (!file) return null;
     try {
-      size = (await stat(abs)).size;
+      const info = await file.stat();
+      if (!info.isFile()) {
+        await file.close();
+        return null;
+      }
+      const ext = abs.slice(abs.lastIndexOf('.') + 1);
+      return { stream: file.createReadStream(range), bytes: info.size, contentType: BLOB_CONTENT_TYPES[ext] };
+    } catch (err) {
+      await file.close().catch(() => undefined);
+      throw err;
+    }
+  }
+
+  async exists(key: string): Promise<boolean> {
+    return (await this.fileStat(this.path(key))) !== null;
+  }
+
+  private async fileStat(file: string) {
+    try {
+      const info = await stat(file);
+      return info.isFile() ? info : null;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw err;
     }
-    const ext = abs.slice(abs.lastIndexOf('.') + 1);
-    const stream = createReadStream(abs, range ? { start: range.start, end: range.end } : undefined);
-    return { stream, bytes: size, contentType: EXT_TYPES[ext] ?? 'application/octet-stream' };
   }
 
   async delete(key: string): Promise<void> {
     const abs = this.path(key);
-    let size = 0;
     try {
-      size = (await stat(abs)).size;
       await unlink(abs);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
       throw err;
     }
-    if (this.cache) this.cache.value = Math.max(0, this.cache.value - size);
+    this.revision++;
+    if (this.cache && key.startsWith(this.cache.prefix)) this.cache = null;
     await rmdir(dirname(abs)).catch(() => undefined); // dọn thư mục góp ý rỗng; còn tệp khác thì rmdir tự từ chối
   }
 
@@ -127,7 +126,6 @@ export class FsBlobStore implements BlobStore {
         if (st.isFile() && now.getTime() - st.mtimeMs > olderThanMs) {
           await unlink(p);
           n++;
-          if (this.cache) this.cache.value = Math.max(0, this.cache.value - st.size);
         }
       } catch {
         /* tệp vừa được rename/xóa bởi lần ghi khác: bỏ qua */
@@ -136,15 +134,16 @@ export class FsBlobStore implements BlobStore {
     return n;
   }
 
-  async totalBytes(): Promise<number> {
+  async totalBytes(prefix = ''): Promise<number> {
     const now = Date.now();
-    if (this.cache && now - this.cache.at < TTL_MS) return this.cache.value;
-    const value = await this.walk(this.root);
-    this.cache = { value, at: now };
+    if (this.cache?.prefix === prefix && now - this.cache.at < TTL_MS) return this.cache.value;
+    const revision = this.revision;
+    const value = await this.walk(this.root, '', prefix);
+    if (this.revision === revision) this.cache = { prefix, value, at: now };
     return value;
   }
 
-  private async walk(dir: string): Promise<number> {
+  private async walk(dir: string, parent: string, prefix: string): Promise<number> {
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
@@ -154,17 +153,13 @@ export class FsBlobStore implements BlobStore {
     }
     let total = 0;
     for (const e of entries) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) total += await this.walk(p);
-      else if (e.isFile()) {
-        // Tệp tạm có thể vừa được rename/xóa bởi lần ghi song song giữa readdir và stat: bỏ qua, không lỗi
-        total += await stat(p).then(
-          (st) => st.size,
-          (err: NodeJS.ErrnoException) => {
-            if (err.code === 'ENOENT') return 0;
-            throw err;
-          }
-        );
+      if (e.name === '.tmp' && !parent) continue;
+      const key = parent + e.name;
+      if (e.isDirectory()) {
+        const nested = `${key}/`;
+        if (nested.startsWith(prefix) || prefix.startsWith(nested)) total += await this.walk(join(dir, e.name), nested, prefix);
+      } else if (e.isFile() && key.startsWith(prefix)) {
+        total += (await this.fileStat(join(dir, e.name)))?.size ?? 0;
       }
     }
     return total;

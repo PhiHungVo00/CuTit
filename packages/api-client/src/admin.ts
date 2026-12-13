@@ -12,9 +12,36 @@
  */
 import type { ZodTypeAny, z } from 'zod';
 import {
+  ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
+  type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
+} from '@vietlearning/contracts/api/content-import';
+import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
+  ContentItemDetailSchema,
+  ContentItemsResponseSchema,
+  ContentAudioEntrySchema,
+  ContentAudioIdSchema,
+  ContentAudioListSchema,
+  type ContentAudioEntry,
+  type ContentAudioQuery,
+  type ContentAudioQueue,
+  type ContentAudioUpload,
+  FluentSearchResponseSchema,
+  type FluentMediaRequest,
+  type UploadMediaFields,
+  PublishResultSchema,
+  ReleaseHistorySchema,
+  ReleasePreviewSchema,
+  RollbackResultSchema,
+  type PublishResult,
+  type ReleaseHistory,
+  type ReleasePreview,
+  type RollbackResult,
+  type ContentCreateRequestSchema,
+  type ContentItemsQuerySchema,
+  type ContentUpdateRequestSchema,
   AdminLoginResponseSchema,
   AdminFeedbackDetailSchema,
   AdminSessionInfoSchema,
@@ -73,6 +100,11 @@ export interface AdminClientOptions {
 }
 
 export interface AdminClient {
+  contentImport(file: File): Promise<{ jobId: string }>;
+  contentImportJob(jobId: string): Promise<ContentImportJob>;
+  contentImportAccept(jobId: string, rows: number[]): Promise<z.infer<typeof ContentImportAcceptedSchema>>;
+  contentImportTemplate(kind: ContentImportTemplate, format: ContentImportTableFormat): Promise<Blob>;
+  contentExport(query: ContentExportQuery): Promise<z.infer<typeof ContentExportSchema>>;
   /** Bước 1: mật khẩu ⇒ vé + bước kế (`totp` | `enroll`) */
   login(username: string, password: string): Promise<AdminLoginResponse>;
   /** Bước 2 (đã có mã 6 số): đúng một trong `code` / `backupCode` */
@@ -96,6 +128,22 @@ export interface AdminClient {
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   audit(q?: { cursor?: string; limit?: number }): Promise<AuditListResponse>;
+  contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
+  contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentSearchFluent(q: string): Promise<z.infer<typeof FluentSearchResponseSchema>>;
+  contentCreateFluent(body: FluentMediaRequest): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
+  contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
+  contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
+  contentAudioQueue(body: ContentAudioQueue): Promise<{ id: string }>;
+  contentReleasePreview(): Promise<ReleasePreview>;
+  contentReleaseHistory(): Promise<ReleaseHistory>;
+  contentPublish(): Promise<PublishResult>;
+  contentRollback(version: number): Promise<RollbackResult>;
   hasAccess(): boolean;
 }
 
@@ -135,8 +183,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   async function raw(path: string, method: string, body: unknown, token: string | null): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    let payload: string | undefined;
-    if (body !== undefined) {
+    let payload: string | FormData | undefined;
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      payload = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
@@ -200,7 +250,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   }
 
   /** Request cần phiên: 401 ⇒ refresh một lần ⇒ gửi lại một lần. */
-  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  async function authedResponse(path: string, method: string, body?: unknown): Promise<Response> {
     if (!access && !(await refresh())) expire();
     let res = await raw(path, method, body, access);
     if (res.status === 401) {
@@ -210,7 +260,11 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       if (res.status === 401) expire();
     }
     if (!res.ok) throw await errorFrom(res);
-    return parse(res, schema);
+    return res;
+  }
+
+  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S): Promise<z.infer<S>> {
+    return parse(await authedResponse(path, method, body), schema);
   }
 
   /** Request không cần phiên (các bước đăng nhập) */
@@ -263,6 +317,46 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
-    audit: (q = {}) => authed(`/admin/v1/audit${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema)
+    audit: (q = {}) => authed(`/admin/v1/audit${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
+    contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
+    contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
+    contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
+    contentSearchFluent: (q) => authed(`/admin/v1/content/fluent${qs({ q })}`, 'GET', undefined, FluentSearchResponseSchema),
+    contentCreateFluent: (body) => authed('/admin/v1/content/media/fluent', 'POST', body, ContentItemDetailSchema),
+    contentUploadImage: (file, fields) => {
+      const body = new FormData();
+      body.set('altVi', fields.altVi);
+      body.set('altEn', fields.altEn);
+      body.set('file', file);
+      return authed('/admin/v1/content/media/upload', 'POST', body, ContentItemDetailSchema);
+    },
+    contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
+    contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
+    contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
+    contentAudioUpload: (input, wav) => {
+      const form = new FormData();
+      form.set('text', input.text);
+      form.set('dialect', input.dialect);
+      form.set('origin', input.origin);
+      form.set('file', wav, 'audio.wav');
+      return authed('/admin/v1/content/audio', 'POST', form, ContentAudioEntrySchema);
+    },
+    contentAudioReview: (id, decision, body) =>
+      authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
+    contentAudioQueue: (body) => authed('/admin/v1/content/audio/queue', 'POST', body, ContentAudioIdSchema),
+    contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
+    contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
+    contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
+    contentRollback: (version) => authed(`/admin/v1/content/releases/${encodeURIComponent(version)}/rollback`, 'POST', undefined, RollbackResultSchema),
+    contentImport: (file) => {
+      const body = new FormData();
+      body.append('file', file);
+      return authed('/admin/v1/content/import', 'POST', body, ContentImportJobIdSchema);
+    },
+    contentImportJob: (id) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}`, 'GET', undefined, ContentImportJobSchema),
+    contentImportAccept: (id, rows) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}/accept`, 'POST', { rows }, ContentImportAcceptedSchema),
+    contentImportTemplate: async (kind, format) =>
+      (await authedResponse(`/admin/v1/content/import/template/${kind}.${format}`, 'GET')).blob(),
+    contentExport: ({ unit, state }) => authed(`/admin/v1/content/export?${new URLSearchParams({ unit, state })}`, 'GET', undefined, ContentExportSchema),
   };
 }

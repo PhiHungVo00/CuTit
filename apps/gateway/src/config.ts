@@ -204,11 +204,16 @@ const EnvSchema = z
     /** Giới hạn theo IP mỗi phút cho /admin/v1/blob (không cần đăng nhập, chữ ký là xác thực) */
     ADMIN_BLOB_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(60),
     // ---- Dự án 5a: góp ý/báo lỗi + kho tệp (spec docs/superpowers/specs/2026-11-21-gop-y-bao-loi-design.md §5.3) ----
-    /** Kho tệp đính kèm. `fs` (mặc định, dev/test) hoặc `r2` (làm ở dự án triển khai) */
+    /** Kho tệp dùng chung. `fs` (mặc định, dev/test) hoặc `r2`. */
     BLOB_PROVIDER: z.enum(['fs', 'r2']).default('fs'),
     /** Thư mục kho tệp `fs`; mặc định ~/.becutit/blobs (ngoài repo) */
     BLOB_DIR: z.string().min(1).optional(),
-    /** Trần dung lượng kho tệp (MB). Vượt => 507 storage_full cho yêu cầu CÓ tệp; bản chỉ có chữ vẫn nhận */
+    R2_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/i).optional(),
+    R2_ACCESS_KEY_ID: z.string().min(1).optional(),
+    R2_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    R2_BUCKET: z.string().min(1).optional(),
+    CONTENT_BLOB_CAP_MB: z.coerce.number().positive().default(2000),
+    /** Trần dung lượng tệp góp ý (MB). Vượt => 507 storage_full cho yêu cầu CÓ tệp; bản chỉ có chữ vẫn nhận */
     BLOB_TOTAL_CAP_MB: z.coerce.number().positive().default(8000),
     /** Giới hạn số lần gửi góp ý theo IP mỗi giờ (cộng 5 góp ý/người/ngày) */
     FEEDBACK_IP_PER_HOUR: z.coerce.number().int().positive().default(20),
@@ -274,6 +279,11 @@ const EnvSchema = z
       .filter(Boolean)
   }))
   .superRefine((env, ctx) => {
+    if (env.BLOB_PROVIDER === 'r2') {
+      for (const key of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] as const) {
+        if (!env[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `BLOB_PROVIDER=r2 cần ${key}` });
+      }
+    }
     if (!env.JWT_SECRET) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

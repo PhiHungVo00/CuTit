@@ -39,6 +39,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
   const badgeCount = useProgress((s) => Object.keys(s.badges).length);
 
   const streak = computeStreak(activity);
+  const streakText = t(streak === 1 ? 'daysOne' : 'daysN', { n: streak });
   const minutes = useMemo(() => Math.round(Object.values(activity).reduce((a, b) => a + b, 0) / 60), [activity]);
   const words = useMemo(() => Object.values(srs).filter((c) => c.repetitions >= MASTERED_REPS).length, [srs]);
 
@@ -74,7 +75,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
           </div>
           <Link className="pill amber streak-button" style={{ minHeight: 44 }} to="/tien-do" onClick={go('/tien-do')}>
             <CuIcon id="flag" />
-            <span>{t('daysN', { n: streak })}</span>
+            <span>{streakText}</span>
           </Link>
         </header>
         <SignInInvite always />
@@ -93,7 +94,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
             </span>
           </header>
           <ul aria-label={t('statsLabel')} className="passport-metrics">
-            <Stat icon="flag" label={t('statStreak')} value={t('daysN', { n: streak })} />
+            <Stat icon="flag" label={t('statStreak')} value={streakText} />
             <Stat icon="sun" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
             <Stat icon="checkmark" label={t('statWords')} value={String(words)} />
             <Stat icon="sparkle" label={t('statBadges')} value={String(badgeCount)} />

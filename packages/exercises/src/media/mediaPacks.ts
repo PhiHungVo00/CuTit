@@ -1,5 +1,15 @@
 export const MEDIA_CACHE = 'becutit-media-v1';
 
+/** Nguồn ảnh tạm cho xem trước. URL do caller lấy từ tài liệu đã kiểm schema. */
+export function registerPreviewMedia(id: string, items: ReadonlyMap<string, string>): () => void {
+  packs.set(id, new Map(items));
+  for (const listener of listeners) listener();
+  return () => {
+    packs.delete(id);
+    for (const listener of listeners) listener();
+  };
+}
+
 const FILE_NAME = /^[0-9a-f]{64}\.(svg|webp)$/;
 const packs = new Map<string, Map<string, string>>();
 const listeners = new Set<() => void>();

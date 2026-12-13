@@ -155,7 +155,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
                 inflight += n;
                 totalIn += n;
                 if (totalIn > TOTAL_BYTES) throw tooLarge('Tổng dung lượng tệp');
-                if ((await blob.totalBytes()) + inflight > capBytes) throw storageFull();
+                if ((await blob.totalBytes('feedback/')) + inflight > capBytes) throw storageFull();
               };
               await check(first.length);
               yield first;

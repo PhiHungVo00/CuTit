@@ -9,6 +9,7 @@ export const { useT, t } = defineMessages(
     // Bản đồ chặng (giao diện mới)
     chapterEyebrow: 'CHƯƠNG {n}',
     streakWord: 'ngày',
+    streakWordOne: 'ngày',
     mascotCelebrate: 'Bé Cu Tít đang ăn mừng',
     mascotCheer: 'Bé Cu Tít đang động viên bạn',
     stepsLabel: '{done} / {total} chặng',
@@ -159,6 +160,7 @@ export const { useT, t } = defineMessages(
   {
     chapterEyebrow: 'CHAPTER {n}',
     streakWord: 'days',
+    streakWordOne: 'day',
     mascotCelebrate: 'Bé Cu Tít is celebrating',
     mascotCheer: 'Bé Cu Tít is cheering you on',
     stepsLabel: '{done} / {total} stops',

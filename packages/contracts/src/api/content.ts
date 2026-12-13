@@ -6,6 +6,7 @@ import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
  * Mỗi task thêm schema của route mình vào tệp này trước khi viết route.
  */
 export { ContentManifestSchema } from '../course/bundle.js';
+export * from './contentAudio.js';
 
 export const ContentKindSchema = z.enum(CONTENT_KINDS);
 
@@ -23,7 +24,9 @@ export const PublishExcludedSchema = z.object({
 export const PublishErrorSchema = z.object({
   from: z.string(),
   to: z.string(),
-  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type']),
+  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file']),
+  itemId: z.string().optional(),
+  label: z.string().optional(),
 });
 export const PublishResultSchema = z.object({
   version: z.number().int().min(1),
@@ -35,6 +38,32 @@ export const PublishFailureSchema = z.object({
 });
 export type PublishResult = z.infer<typeof PublishResultSchema>;
 export type PublishFailure = z.infer<typeof PublishFailureSchema>;
+
+const ReleaseVersionSchema = z.number().int().min(1).max(2_147_483_647);
+const ReleaseItemSchema = z.object({ id: z.string(), label: z.string() });
+export const ReleasePreviewSchema = z.object({
+  changedUnits: z.array(ReleaseItemSchema),
+  added: z.array(ReleaseItemSchema),
+  deprecated: z.array(ReleaseItemSchema),
+  excluded: z.array(PublishExcludedSchema.extend({ label: z.string() })),
+  errors: z.array(PublishErrorSchema),
+  sharedChanged: z.boolean(),
+});
+export const ReleaseHistorySchema = z.object({
+  items: z.array(z.object({
+    version: ReleaseVersionSchema,
+    publishedAt: z.string().datetime(),
+    publishedByShort: z.string().nullable(),
+    rolledBackFrom: ReleaseVersionSchema.nullable(),
+  })),
+});
+export const RollbackParamsSchema = z.object({
+  version: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(ReleaseVersionSchema),
+});
+export const RollbackResultSchema = z.object({ version: ReleaseVersionSchema });
+export type ReleasePreview = z.infer<typeof ReleasePreviewSchema>;
+export type ReleaseHistory = z.infer<typeof ReleaseHistorySchema>;
+export type RollbackResult = z.infer<typeof RollbackResultSchema>;
 
 export const ContentManifestResponseSchema = ContentManifestSchema;
 
@@ -97,8 +126,25 @@ export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()),
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
+export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
+const FluentNameSchema = z.string().min(1).max(120);
+export const FluentNameParamsSchema = z.object({ fluentName: FluentNameSchema }).strict();
+export const FluentSearchResponseSchema = z.object({
+  items: z.array(FluentNameParamsSchema).max(50),
+});
+
+const MediaAltSchema = z.object({
+  altVi: z.string().trim().min(1).max(250),
+  altEn: z.string().trim().min(1).max(250),
+});
+export const FluentMediaRequestSchema = MediaAltSchema.extend({ fluentName: FluentNameSchema }).strict();
+export const UploadMediaFieldsSchema = MediaAltSchema.strict();
+export type FluentMediaRequest = z.infer<typeof FluentMediaRequestSchema>;
+export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
+
 export const ContentWriteErrorSchema = z.object({
-  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden']),
+  error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full']),
   issues: z.array(z.unknown()).optional(),
   refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
 });
