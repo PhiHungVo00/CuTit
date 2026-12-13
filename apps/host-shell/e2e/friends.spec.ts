@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /**
  * GĐ4c: hai “máy” (hai hồ sơ trình duyệt riêng) kết bạn bằng mã mời, cùng học, và cùng thấy tiến độ nhiệm vụ
@@ -7,7 +8,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
  * lên server (activity.set) => server cộng dồn cho nhiệm vụ chung.
  */
 async function learner(browser: Browser, minutesToday: number): Promise<Page> {
-  const ctx = await browser.newContext({ locale: 'vi-VN' });
+  const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
   const page = await ctx.newPage();
   await page.addInitScript((seconds) => {
     if (localStorage.getItem('becutit.learner')) return;

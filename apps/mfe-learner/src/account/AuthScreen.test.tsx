@@ -52,6 +52,12 @@ describe('AuthScreen', () => {
     expect(pw.type).toBe('password');
   });
 
+  it('mở từ nút "Tạo tài khoản" của màn chào (?tab=dang-ky): vào thẳng tab đăng ký', () => {
+    renderAt(<AuthScreen deps={makeDeps().deps} />, '/dang-nhap?tab=dang-ky');
+    expect(screen.getByRole('button', { name: 'Tạo tài khoản', pressed: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Đăng nhập', pressed: false })).toBeTruthy();
+  });
+
   it('tiếng Anh: Continue with Google', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     renderAt(<AuthScreen deps={makeDeps().deps} />);
