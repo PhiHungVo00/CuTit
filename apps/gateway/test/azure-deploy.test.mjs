@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /** deploy/azure (repo CÔNG KHAI): không bí mật, Gateway chỉ nghe 127.0.0.1, service siết quyền. Kế hoạch: 2026-12-04-gateway-azure.md Task 2. */
@@ -9,6 +9,9 @@ const read = (p) => readFileSync(new URL(p, root), 'utf8');
 const envText = read('deploy/azure/gateway.env.example');
 const service = read('deploy/azure/becutit-gateway.service');
 const bootstrap = read('deploy/azure/bootstrap.sh');
+const update = read('deploy/azure/update.sh');
+const genSecrets = existsSync(new URL('deploy/azure/gen-secrets.sh', root)) ? read('deploy/azure/gen-secrets.sh') : '';
+const readme = read('deploy/azure/README.md');
 const config = read('apps/gateway/src/config.ts');
 
 const env = {};
@@ -59,4 +62,30 @@ test('bootstrap tắt SSH mật khẩu và chỉ mở OpenSSH', () => {
   assert.match(bootstrap, /PasswordAuthentication no/);
   assert.match(bootstrap, /ufw allow OpenSSH/);
   assert.doesNotMatch(bootstrap, /ufw allow (4000|80|443)\b/);
+});
+
+test('khóa không đi qua dòng lệnh của sudo (sudo ghi cả dòng lệnh vào auth.log)', () => {
+  // Hướng dẫn cũ `sudo sed -i "s|..|$(openssl rand ..)|"` đưa khóa vào log của sudo và `ps`.
+  for (const [ten, text] of [['gateway.env.example', envText], ['README.md', readme]]) {
+    assert.doesNotMatch(text, /sudo[^\n]*\$\(openssl/, `${ten} còn ghép khóa vào lệnh sudo`);
+    assert.match(text, /sudo \/opt\/becutit\/gen-secrets\.sh/, `${ten} phải chỉ sang gen-secrets.sh`);
+  }
+  // gen-secrets.sh: openssl in ra ống dẫn, không có lệnh ngoài nào nhận khóa làm tham số.
+  assert.match(genSecrets, /openssl rand -base64 48 \| tr -d/);
+  assert.doesNotMatch(genSecrets, /\bsed\b|\becho "\$v"|set -x/);
+  assert.match(bootstrap, /install -m 0700 -o root -g root "\$here\/gen-secrets\.sh" \/opt\/becutit\/gen-secrets\.sh/);
+});
+
+test('/opt/becutit (chứa update.sh) chỉ root ghi được', () => {
+  // Thư mục thuộc becutit => user dịch vụ thay được update.sh rồi chạy mã bằng root ở lần `sudo update.sh` sau.
+  assert.doesNotMatch(bootstrap, /-o "\$APP_USER"[^\n]*\/opt\/becutit/);
+  assert.match(bootstrap, /install -d -m 0755 -o root -g root \/opt\/becutit \/opt\/becutit\/releases/);
+  assert.match(bootstrap, /chown -R root:root \/opt\/becutit\/releases/);
+  assert.match(bootstrap, /install -m 0755 -o root -g root "\$here\/update\.sh"/);
+  // update.sh tự từ chối khi chạy root trên thư mục không thuộc root / ai cũng ghi được / là symlink.
+  assert.match(update, /stat -c %u/);
+  assert.match(update, /8#022/);
+  assert.match(update, /tar --no-same-owner/);
+  // Gateway vẫn chỉ ghi ở /var/lib/becutit.
+  assert.doesNotMatch(service, /ReadWritePaths=[^\n]*\/opt/);
 });
