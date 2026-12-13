@@ -670,9 +670,9 @@ Viết và test được ngay với LLM giả. **Chỉ bật ở môi trường 
 
 ## Task 16: Kiểm cuối
 
-- [ ] `pnpm build && pnpm test && pnpm lint:boundaries` xanh. `pnpm --filter @vietlearning/host-shell size` trong ngân sách.
-- [ ] e2e: `apps/admin/e2e/content.spec.ts` (đợt 2) và `apps/host-shell` e2e (Gateway thật PGlite) xanh, axe không lỗi mới ở trang quản trị.
-- [ ] `/security-review` trên nhánh, chú ý: tải tệp, zip, mã trạm, quyền từng route, nội dung AI.
+- [x] `pnpm build && pnpm test && pnpm lint:boundaries` xanh (PR #165, CI 2026-12-13; Gateway 819 đạt/0 hỏng/10 bỏ qua cần Postgres thật). `pnpm --filter @vietlearning/host-shell size` trong ngân sách.
+- [x] e2e: `apps/admin/e2e/content.spec.ts` (đợt 2) và `apps/host-shell` e2e (Gateway thật PGlite) xanh, axe không lỗi mới ở trang quản trị.
+- [x] `/security-review` trên nhánh (2026-12-13, PR #165: không có lỗ hổng mới; ghi chú: AI có thể đề xuất `id` trùng mục có sẵn, vẫn phải qua xem trước, nhận nháp và duyệt), chú ý: tải tệp, zip, mã trạm, quyền từng route, nội dung AI.
 - [ ] Skill `thu-tren-emulator`: APK mở offline lần đầu học được (bản mang sẵn). Có mạng thì tải gói. Phát hành một từ mới thì app thấy nó ở bài kế tiếp.
 - [ ] `kien-truc` xem lại DB, auth, kho tệp. Skill `kiem-truoc-khi-gop` trước mỗi lần gộp.
 - [ ] Ghi báo cáo giai đoạn theo mẫu `AGENTS.md` vào nhật ký.

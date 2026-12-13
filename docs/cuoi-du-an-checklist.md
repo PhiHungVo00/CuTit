@@ -152,6 +152,12 @@ Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm 
 - [ ] Nhập AI không trừ quota người học (chỉ giới hạn 6 đoạn mỗi tài liệu); cân nhắc giới hạn theo người soạn nếu mở cho nhiều người.
 - [ ] PDF chụp ảnh (scan) chưa đọc được, trang báo “Không tìm thấy chữ trong tài liệu”.
 
+### Task 16 — kiểm cuối (2026-12-13, PR #165)
+
+- [x] Build, test, ranh giới, e2e quản trị và host-shell xanh trên CI; `/security-review` không thấy lỗ hổng mới.
+- [ ] Thử trên emulator (skill `thu-tren-emulator`): cần máy của nhóm, cloud không chạy được.
+- [ ] `kien-truc` xem lại DB, auth, kho tệp; báo cáo giai đoạn theo mẫu `AGENTS.md`.
+
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.
 - Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.
