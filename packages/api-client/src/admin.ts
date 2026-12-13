@@ -17,6 +17,13 @@ import {
   ChatReportQueueResponseSchema,
   ContentItemDetailSchema,
   ContentItemsResponseSchema,
+  ContentAudioEntrySchema,
+  ContentAudioIdSchema,
+  ContentAudioListSchema,
+  type ContentAudioEntry,
+  type ContentAudioQuery,
+  type ContentAudioQueue,
+  type ContentAudioUpload,
   FluentSearchResponseSchema,
   type FluentMediaRequest,
   type UploadMediaFields,
@@ -120,6 +127,10 @@ export interface AdminClient {
   contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
+  contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
+  contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
+  contentAudioQueue(body: ContentAudioQueue): Promise<{ id: string }>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -164,7 +175,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload: string | FormData | undefined;
-    if (body instanceof FormData) {
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
       payload = body;
     } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
@@ -308,6 +319,18 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
+    contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
+    contentAudioUpload: (input, wav) => {
+      const form = new FormData();
+      form.set('text', input.text);
+      form.set('dialect', input.dialect);
+      form.set('origin', input.origin);
+      form.set('file', wav, 'audio.wav');
+      return authed('/admin/v1/content/audio', 'POST', form, ContentAudioEntrySchema);
+    },
+    contentAudioReview: (id, decision, body) =>
+      authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
+    contentAudioQueue: (body) => authed('/admin/v1/content/audio/queue', 'POST', body, ContentAudioIdSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
