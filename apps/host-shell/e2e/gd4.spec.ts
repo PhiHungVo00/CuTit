@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
 import { VI, continueTeaching, solveLesson, type Strings } from './lesson-helpers';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /**
  * GĐ4a — Huy hiệu theo thành thạo + tổng kết tuần (so với chính mình). Chạy cả Pixel 7 và màn 320 px.
@@ -125,7 +126,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
     };
     await expect.poll(serverBadges, { timeout: 15_000 }).toEqual(['testout', 'unit:u2']);
 
-    const ctx = await browser.newContext({ locale: 'vi-VN' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const b = await ctx.newPage();
     await b.goto('/cai-dat/tai-khoan');
     await b.getByLabel('Mã khôi phục từ máy khác').fill(code);

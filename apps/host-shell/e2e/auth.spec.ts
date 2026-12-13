@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { VI, solveLesson } from './lesson-helpers';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /**
  * Dự án 3 Task 7: đăng ký/đăng nhập tên đăng nhập + mật khẩu với Gateway THẬT (PGlite trong RAM).
@@ -61,7 +62,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await expect(page.getByTestId('recovery-code')).toHaveCount(0);
 
     // "Máy khác"
-    const other = await browser.newContext({ locale: 'vi-VN' });
+    const other = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p2 = await other.newPage();
     await p2.goto('/dang-nhap');
     await fillAuth(p2, USER, PASS);
@@ -74,7 +75,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
   });
 
   test('đăng nhập sai: một câu chung', async ({ browser }) => {
-    const ctx = await browser.newContext({ locale: 'vi-VN' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p = await ctx.newPage();
     await p.goto('/dang-nhap');
     await fillAuth(p, USER, 'sai-mat-khau-1');
@@ -85,7 +86,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
 
   test('quên mật khẩu bằng mã dự phòng → mã mới → đăng nhập bằng mật khẩu mới', async ({ browser }) => {
     test.setTimeout(60_000);
-    const ctx = await browser.newContext({ locale: 'vi-VN' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p = await ctx.newPage();
     await p.goto('/dang-nhap');
     // MAIL_PROVIDER=none (mặc định): chỉ có đường mã dự phòng
@@ -111,7 +112,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
 
   test('xóa tài khoản (30 ngày) → đăng nhập lại → hộp "Khôi phục tài khoản?" → khôi phục', async ({ browser }) => {
     test.setTimeout(90_000);
-    const ctx = await browser.newContext({ locale: 'vi-VN' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p = await ctx.newPage();
     await p.goto('/dang-nhap');
     await fillAuth(p, USER, PASS2);

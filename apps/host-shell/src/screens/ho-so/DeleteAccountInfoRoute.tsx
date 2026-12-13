@@ -32,8 +32,8 @@ export default function DeleteAccountInfoRoute() {
             <Link className="quiet" to="/quyen-rieng-tu">
               {t('privacy')}
             </Link>
-            {/* TODO dự án 3 (Task 7): đổi sang /dang-nhap khi màn đăng nhập có route */}
-            <Link className="quiet" to="/ho-so">
+            {/* Màn đăng nhập/đăng ký (dự án 3); đăng nhập xong AuthScreen tự về /ho-so */}
+            <Link className="quiet" to="/dang-nhap">
               {t('signIn')}
             </Link>
           </>

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /**
  * GĐ0: tài khoản khách + đồng bộ local-first với Gateway THẬT (PGlite trong RAM, xem playwright.config.ts).
@@ -70,7 +71,7 @@ test.describe('GĐ0 Tài khoản khách & đồng bộ', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Bắp ngô' }).getByRole('button', { name: /Đã lưu để ôn/ })).toBeVisible();
 
     // “Máy khác” = hồ sơ trình duyệt mới: nhập mã khôi phục => thấy đủ thẻ SRS
-    const other = await browser.newContext({ locale: 'vi-VN' });
+    const other = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p2 = await other.newPage();
     await p2.goto('/cai-dat/tai-khoan');
     await p2.getByLabel('Mã khôi phục từ máy khác').fill(code.toLowerCase());
