@@ -34,15 +34,17 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   const [reason, setReason] = useState<string>();
   const creating = !current;
   const form = isEditableKind(kind);
+  const isMedia = kind === 'media';
   const editable = (form || Boolean(children)) && canEditContent(roles) && !current?.deprecated &&
-    current?.status !== 'in_review' && current?.status !== 'superseded';
+    (isMedia || current?.status !== 'in_review') && current?.status !== 'superseded';
   const errors = validateDoc(kind, doc, creating);
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
-  const review = current?.status === 'in_review' && canReviewContent(roles);
-  const submitting = current?.status === 'draft' && !current.deprecated && canEditContent(roles);
-  const blockedSave = busy || !editable || (!changed && !creating) || Object.keys(errors).length > 0 || searching;
-  const media = kind === 'media' ? MediaAssetSchema.safeParse(doc).data : undefined;
+  const review = !isMedia && current?.status === 'in_review' && canReviewContent(roles);
+  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
+  const needsApproval = isMedia && current && current.status !== 'approved';
+  const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
+  const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
   const audioText = audioTextFor(kind, doc);
   const titleField = kind === 'unit' ? doc[lang === 'en' ? 'titleEn' : 'title'] : kind === 'word' ? doc.vi : undefined;
   const heading = (typeof titleField === 'string' && titleField.trim()) || title;

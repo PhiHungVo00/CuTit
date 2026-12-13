@@ -15,7 +15,7 @@ import type { BlobStore } from '../blob/BlobStore.js';
 import { loadApproved } from './repo.js';
 import { bundleEntries, collectRefs, exerciseRefs } from './refs.js';
 import { labelOf } from './workflow.js';
-import { buildAudioMap, writeAudioPacks, type AudioMap } from './audioPacks.js';
+import { buildAudioMap, writeReleasePacks, type AudioMap } from './audioPacks.js';
 
 const { contentEntries, contentReleases } = schema;
 
@@ -62,6 +62,22 @@ const FIELD = {
   word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
   situation: 'situations', story: 'stories', dialogue: 'dialogues'
 } as const;
+
+/** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
+function mediaPacks(bundle: ContentBundle) {
+  const images = new Map(bundle.media.map(({ id, file }) => [id, file]));
+  const words = new Map(bundle.words.map(({ id, image }) => [id, image]));
+  const syllables = new Map(bundle.syllables.map(({ id, image }) => [id, image]));
+  return new Map(bundle.course.units.map((unit) => {
+    const items: Record<string, string> = {};
+    for (const ref of collectRefs('unit', unit)) {
+      const id = ref.kind === 'word' ? words.get(ref.id) : ref.kind === 'syllable' ? syllables.get(ref.id) : undefined;
+      const file = id && images.get(id);
+      if (id && file) items[id] = file;
+    }
+    return [unit.id, { items }] as const;
+  }));
+}
 
 /** Chia bundle thành gói theo unit + gói dùng chung. Mục được đúng một unit tham chiếu vào gói unit đó, còn lại vào `shared`. */
 export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
@@ -241,9 +257,9 @@ async function writeRelease(
   const sharedHash = await putPack(blob, stableStringify(shared));
 
   const manifest = await db.transaction(async (tx) => {
-    // The public audio names are shared by all releases, so publish and rollback take the same lock.
+    // Ph?t h?nh v? quay l?i d?ng c?ng kh?a khi c?p nh?t c?c ???ng d?n g?i ?nh v? ?m thanh.
     await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
-    const [previous] = await tx.select({ version: contentReleases.version, audioMap: contentReleases.audioMap })
+    const [previous] = await tx.select({ version: contentReleases.version, manifest: contentReleases.manifest, audioMap: contentReleases.audioMap })
       .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
     const version = (previous?.version ?? 0) + 1;
     const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
@@ -258,7 +274,16 @@ async function writeRelease(
       audioMap
     });
     if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(version) });
-    await writeAudioPacks(blob, audioMap, (previous?.audioMap ?? {}) as AudioMap);
+    const packs = mediaPacks(bundle);
+    const previousUnits = (previous?.manifest as ContentManifest | undefined)?.units ?? {};
+    for (const unitId of Object.keys(previousUnits)) {
+      if (!packs.has(unitId)) packs.set(unitId, { items: {} });
+    }
+    const publicPacks = new Map<string, Buffer | null>();
+    for (const [unitId, pack] of packs) {
+      publicPacks.set(`content/media/packs/${unitId}.json`, Buffer.from(stableStringify(pack)));
+    }
+    await writeReleasePacks(blob, publicPacks, audioMap, (previous?.audioMap ?? {}) as AudioMap);
     return manifest;
   });
   applyToProcess(bundle, manifest);
@@ -315,6 +340,9 @@ async function prepareRelease(db: Db) {
   // kiểm cuối: schema, tham chiếu, dạng bài
   const entries = bundleEntries(bundle);
   errors.push(...schemaErrors(bundle));
+  for (const image of state.bundle.media) {
+    if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+  }
   const have = new Set(entries.map((e) => key(e.kind, e.id)));
   for (const e of entries) {
     for (const r of collectRefs(e.kind, e.doc)) {

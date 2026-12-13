@@ -117,6 +117,28 @@
 .content-editor-head .badge { flex-shrink: 0; }
 .content-media { display: block; width: 100%; max-height: 192px; object-fit: contain; background: var(--ct-canvas); border: 1px solid var(--ops-rule); border-radius: 12px; }
 .content-media[hidden] { display: none; }
+.media-modes { margin-bottom: 12px; }
+.media-source > p { margin: 8px 0 0; }
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 8px;
+  padding: 0;
+  margin: 12px 0 0;
+  list-style: none;
+  max-height: 210px;
+  overflow: auto;
+}
+.media-grid .media-choice {
+  display: grid;
+  grid-template: auto 1fr / 1fr;
+  justify-items: center;
+  gap: 4px;
+  height: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.media-choice[aria-pressed='true'] { background: var(--ops-done-bg); border-color: var(--ops-mint); }
 .content-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .content-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .content-fields label, .content-reference label { margin-bottom: 4px; font-size: 13px; }

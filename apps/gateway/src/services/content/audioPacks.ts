@@ -45,17 +45,24 @@ function packBody(name: string, items: AudioPack['items']) {
   })));
 }
 
-/** Synchronize the public names. An absent entry restores the prebuilt fallback for that pack. */
-export async function writeAudioPacks(blob: BlobStore, next: AudioMap, previous: AudioMap): Promise<void> {
+/** C?p nh?t ???ng d?n c?ng khai. X?a g?i ?m thanh ?? b? ?? d?ng l?i g?i d?ng s?n. */
+export async function writeReleasePacks(
+  blob: BlobStore,
+  media: ReadonlyMap<string, Buffer | null>,
+  next: AudioMap,
+  previous: AudioMap,
+): Promise<void> {
+  const packs = new Map(media);
+  for (const name of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+    const file = `${name}.json`;
+    if (!PACK_FILE_RE.test(file)) throw new Error(`Invalid release audio pack: ${file}`);
+    packs.set(`content/audio/packs/${file}`, Object.hasOwn(next, name) ? packBody(name, next[name]) : null);
+  }
   const restore = new Map<string, Buffer | null>();
   const put = (key: string, data: Buffer) =>
     blob.put(key, Readable.from([data]), { contentType: 'application/json', maxBytes: data.length });
   try {
-    for (const name of new Set([...Object.keys(previous), ...Object.keys(next)])) {
-      const file = `${name}.json`;
-      if (!PACK_FILE_RE.test(file)) throw new Error(`Invalid release audio pack: ${file}`);
-      const key = `content/audio/packs/${file}`;
-      const data = Object.hasOwn(next, name) ? packBody(name, next[name]) : null;
+    for (const [key, data] of packs) {
       const object = await blob.get(key);
       const old = object ? await buffer(object.stream) : null;
       if (data && old?.equals(data) || !data && !old) continue;
@@ -66,7 +73,7 @@ export async function writeAudioPacks(blob: BlobStore, next: AudioMap, previous:
   } catch (error) {
     const restored = await Promise.allSettled([...restore].map(([key, old]) => old ? put(key, old) : blob.delete(key)));
     const failures = restored.flatMap((result) => result.status === 'rejected' ? [result.reason] : []);
-    if (failures.length) throw new AggregateError([error, ...failures], 'Failed to restore audio packs after publication failure');
+    if (failures.length) throw new AggregateError([error, ...failures], 'Failed to restore media and audio packs after publication failure');
     throw error;
   }
 }

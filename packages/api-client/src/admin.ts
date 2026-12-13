@@ -24,6 +24,9 @@ import {
   type ContentAudioQuery,
   type ContentAudioQueue,
   type ContentAudioUpload,
+  FluentSearchResponseSchema,
+  type FluentMediaRequest,
+  type UploadMediaFields,
   PublishResultSchema,
   ReleaseHistorySchema,
   ReleasePreviewSchema,
@@ -119,6 +122,9 @@ export interface AdminClient {
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentSearchFluent(q: string): Promise<z.infer<typeof FluentSearchResponseSchema>>;
+  contentCreateFluent(body: FluentMediaRequest): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
@@ -302,6 +308,15 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
+    contentSearchFluent: (q) => authed(`/admin/v1/content/fluent${qs({ q })}`, 'GET', undefined, FluentSearchResponseSchema),
+    contentCreateFluent: (body) => authed('/admin/v1/content/media/fluent', 'POST', body, ContentItemDetailSchema),
+    contentUploadImage: (file, fields) => {
+      const body = new FormData();
+      body.set('altVi', fields.altVi);
+      body.set('altEn', fields.altEn);
+      body.set('file', file);
+      return authed('/admin/v1/content/media/upload', 'POST', body, ContentItemDetailSchema);
+    },
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
