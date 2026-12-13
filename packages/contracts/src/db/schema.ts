@@ -1273,5 +1273,7 @@ export const ttsStations = pgTable('tts_stations', {
   tokenHash: text('token_hash').notNull().unique(),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(),
+  /** lần cuối trạm nhận việc hoặc gửi kết quả (trang Trạm hiển thị để chủ app biết trạm còn chạy không) */
+  lastUsedAt: ts('last_used_at'),
   revokedAt: ts('revoked_at')
 });

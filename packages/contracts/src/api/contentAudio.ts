@@ -18,6 +18,7 @@ export const ContentAudioEntrySchema = z.object({
   status: z.enum(['draft', 'in_review', 'approved', 'rejected', 'superseded']),
   origin: z.enum(['seed', 'upload', 'record', 'worker']),
   createdAt: z.string().datetime(),
+  needsHuman: z.boolean(),
   canReview: z.boolean(),
   rejectReason: z.string().nullable(),
 });
