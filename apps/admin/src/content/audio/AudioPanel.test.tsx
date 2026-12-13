@@ -8,7 +8,7 @@ vi.mock('./encodeWav', () => ({ decodeWav: vi.fn(async () => new Blob(['wav'], {
 const entry = (over: Partial<ContentAudioEntry> = {}): ContentAudioEntry => ({
   id: '11111111-1111-4111-8111-111111111111', text: 'cá', dialect: 'north',
   key: 'a'.repeat(64), status: 'in_review', origin: 'upload',
-  createdAt: '2026-12-12T00:00:00.000Z', canReview: true, rejectReason: null, ...over,
+  createdAt: '2026-12-12T00:00:00.000Z', needsHuman: false, canReview: true, rejectReason: null, ...over,
 });
 
 function setup(items: ContentAudioEntry[], roles: Array<'editor' | 'reviewer' | 'support'> = ['reviewer']) {
