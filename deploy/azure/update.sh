@@ -19,6 +19,16 @@ restart() { [ "${BECUTIT_SKIP_SYSTEMCTL:-0}" = 1 ] || systemctl restart "$SERVIC
 set_current() { ln -sfn "$1" "$ROOT/.current.tmp" && mv -T "$ROOT/.current.tmp" "$ROOT/current"; }
 
 mkdir -p "$REL"
+# Chạy bằng root thì thư mục cài đặt phải thuộc root và không ai khác ghi được; nếu không, user khác
+# (ví dụ user dịch vụ becutit) có thể thay update.sh hay cài bẫy symlink trong releases/.
+if [ "$(id -u)" -eq 0 ]; then
+  for d in "$ROOT" "$REL"; do
+    if [ -L "$d" ] || [ "$(stat -c %u "$d")" != 0 ] || (( 8#$(stat -c %a "$d") & 8#022 )); then
+      echo "!! $d phải thuộc root và chỉ root ghi được. Chạy lại bootstrap.sh rồi thử lại." >&2
+      exit 1
+    fi
+  done
+fi
 PREV=""
 [ -L "$ROOT/current" ] && PREV="$(readlink -f "$ROOT/current")"
 TMP="$(mktemp -d "$REL/.dl.XXXXXX")"
@@ -39,7 +49,8 @@ curl -fsSL --retry 3 -o "$TMP/$F.sha256" "$BASE/$TAG/$F.sha256" || rollback "kh�
 (cd "$TMP" && sha256sum -c "$F.sha256") || rollback "sai SHA-256"
 
 rm -rf "$NEW.partial"; mkdir -p "$NEW.partial"
-tar -xzf "$TMP/$F" -C "$NEW.partial" || rollback "giải nén lỗi"
+# --no-same-owner: tệp giải nén thuộc người chạy (root), không lấy uid của máy build trong gói.
+tar --no-same-owner -xzf "$TMP/$F" -C "$NEW.partial" || rollback "giải nén lỗi"
 [ -f "$NEW.partial/apps/gateway/dist/index.js" ] || rollback "gói thiếu apps/gateway/dist/index.js"
 rm -rf "$NEW"; mv "$NEW.partial" "$NEW"
 rm -rf "$TMP"

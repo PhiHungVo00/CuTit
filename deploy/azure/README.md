@@ -6,9 +6,10 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Bí mật chỉ
 ## Tệp
 | Tệp | Việc |
 |---|---|
-| `bootstrap.sh` | Chạy một lần với sudo: user `becutit`, swap, tự cập nhật bảo mật, ufw chỉ SSH, Node 24, cloudflared, thư mục, tắt SSH mật khẩu, cài service + `update.sh` |
+| `bootstrap.sh` | Chạy một lần với sudo: user `becutit`, swap, tự cập nhật bảo mật, ufw chỉ SSH, Node 24, cloudflared, thư mục, tắt SSH mật khẩu, cài service + `update.sh` + `gen-secrets.sh` (/opt/becutit chỉ root ghi) |
 | `becutit-gateway.service` | systemd, siết quyền, ghi chỉ ở `/var/lib/becutit` |
 | `update.sh <tag>` | Tải Release, kiểm SHA-256, đổi `current`, restart, chờ `/healthz`; hỏng thì quay về bản cũ |
+| `gen-secrets.sh` | Sinh 4 khóa vào `/etc/becutit/gateway.env` mà khóa không lọt vào log của sudo hay `ps`; chỉ điền khóa trống |
 | `gateway.env.example` | Tên biến cho `/etc/becutit/gateway.env` |
 
 ## Thứ tự làm (ai làm gì)
@@ -16,7 +17,7 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Bí mật chỉ
 2. **[Bạn] Cài máy:** `scp -r deploy/azure <user>@<ip>:~/azure && ssh <user>@<ip> 'sudo bash ~/azure/bootstrap.sh'`. Kiểm: `node -v` ra v24, `sudo ufw status` chỉ OpenSSH.
 3. **[Bạn] Tên miền + Cloudflare:** nhận tên miền (Student Pack), thêm vào Cloudflare Free, đổi nameserver, chờ Active. Zero Trust → Networks → Tunnels → tạo `becutit-gateway` → public hostname `api-thu.<tên miền>` → `http://127.0.0.1:4000`. Chạy lệnh cài có token **trên máy ảo**, không dán token vào chat.
 4. **[Bạn] Neon:** tạo nhánh `thu-ha-tang` (bản thử) hoặc dùng `main` (bản thật); lấy chuỗi nối trực tiếp (không `-pooler`).
-5. **[Bạn] Env:** `sudo cp /opt/becutit/gateway.env.example /etc/becutit/gateway.env && sudo chown becutit:becutit /etc/becutit/gateway.env && sudo chmod 600 /etc/becutit/gateway.env`, sinh 4 khóa (hướng dẫn đầu `gateway.env.example`), rồi `sudo nano` điền phần còn lại. FCM: chép tệp JSON vào `/etc/becutit/fcm-service-account.json` (600). Gateway tự chạy migration khi mở.
+5. **[Bạn] Env:** `sudo cp /opt/becutit/gateway.env.example /etc/becutit/gateway.env && sudo chown becutit:becutit /etc/becutit/gateway.env && sudo chmod 600 /etc/becutit/gateway.env`, sinh 4 khóa bằng `sudo /opt/becutit/gen-secrets.sh` (đừng ghép khóa vào lệnh `sudo ...`: sudo ghi cả dòng lệnh vào `/var/log/auth.log`), rồi `sudo nano` điền phần còn lại. FCM: chép tệp JSON vào `/etc/becutit/fcm-service-account.json` (600). Gateway tự chạy migration khi mở.
 6. **Release:** ở GitHub → Actions → "Gateway release" → Run workflow, nhập tag (ví dụ `thu-ha-tang-1`); hoặc đẩy tag `trien-khai-AAAAMMDD`. Dự phòng hết phút Actions: `node apps/gateway/scripts/pack-release.mjs <tag>` rồi tải 2 tệp trong `out/` lên Release thủ công.
 7. **Chạy:** `sudo /opt/becutit/update.sh <tag>` (lần đầu sẽ start service). Kiểm: `curl https://api-thu.<tên miền>/healthz` ra `healthy`.
 
@@ -28,6 +29,7 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Bí mật chỉ
 - **Neon CU-giờ:** sau 48 giờ xem Neon Console → Usage (xem "Chưa làm" bên dưới).
 
 ## Vận hành
+- `/opt/becutit` (mã, `update.sh`, `gen-secrets.sh`) chỉ root ghi được; user `becutit` chỉ đọc. `update.sh` từ chối chạy nếu thư mục này bị đổi chủ hay mở quyền ghi: chạy lại `bootstrap.sh` để sửa.
 - Log: `journalctl -u becutit-gateway -f`; tunnel: `systemctl status cloudflared`.
 - **Rollback:** `sudo /opt/becutit/update.sh <tag cũ>`.
 - **IP nhà đổi, SSH không vào được:** Azure Portal → VM → Networking → sửa luật inbound cổng 22 sang IP mới; khẩn cấp dùng "Run command" hoặc Serial Console.
