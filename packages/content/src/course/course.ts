@@ -42,9 +42,9 @@ export interface Syllable {
 export interface MediaAsset {
   id: string;
   kind: 'image';
-  source: 'fluent' | 'ai' | 'other';
-  license: string;
-  credit: string;
+  source?: 'fluent' | 'ai' | 'other';
+  license?: string;
+  credit?: string;
   fluentName?: string;
   altVi: string;
   altEn: string;

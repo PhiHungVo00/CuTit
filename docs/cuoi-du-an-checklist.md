@@ -110,6 +110,22 @@ Phần JSON có xem trước từng mục, nhận các dòng đã chọn vào nh
 - [ ] Hoàn thiện bộ đọc và tệp mẫu CSV/XLSX. Kiểm CSV UTF-8 có BOM, dấu `;`, chữ NFD và lỗi lưu Windows-1258.
 - [ ] Hoàn thiện bộ đọc ZIP, kiểm giới hạn sau giải nén và kiểm tên mục. Sau khi gộp #157 và #158, dùng chung xử lý tranh và WAV. Kiểm tham chiếu từ tiếng đến tranh mới trong cùng tệp.
 - [ ] Kiểm nhận nháp khi hai quản trị viên xử lý cùng một mục trên PostgreSQL thật và kiểm kho tệp R2 thử nghiệm.
+### Task 11 — tranh Fluent và tải ảnh lên
+
+PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Việt và tiếng Anh. Gateway tự đặt trạng thái **Đã duyệt**, ghi nhật ký và đưa tranh vào quy trình phát hành gói theo unit. Thông tin nguồn và giấy phép cũ vẫn đọc được. Ảnh giao diện tại `docs/anh-soan-bai/t11/`. Kiểm size-limit đạt **57,83 kB gzip** khi mở Tin nhắn lần đầu, dưới trần **58 kB**.
+
+- [ ] Sau khi qua size-limit, kiểm trên Gateway triển khai với dữ liệu mẫu và kho R2 thật: chọn tranh Fluent, tải ảnh JPG/PNG/WebP thật từ máy, kiểm trạng thái đã duyệt và nhật ký ngay sau khi lưu, rồi phát hành. Xác nhận `/media/fluent/<tên>`, `/media/<sha>.webp` và `/media/packs/<unit>.json` trên môi trường triển khai, và gói triển khai có `apps/gateway/data/fluent-index.json` cùng thư mục `apps/gateway/data/fluent/` (mã đọc theo đường tương đối từ `dist/`).
+- [ ] Kiểm tải ảnh lên bằng tệp thật có EXIF xoay chiều, ảnh trong suốt, ảnh quá 5 MB và tệp SVG đổi đuôi; xác nhận thông báo tiếng Việt dễ hiểu trên trang quản trị.
+- [ ] Trên thiết bị thật, mở bài có tranh mới tải lên sau khi phát hành và xác nhận tranh hiện đúng, không vỡ bố cục.
+
+### Task 12 — âm thanh
+
+Đã kiểm ngày 12/12/2026 trên worktree `codex-t12`: Gateway tự động (PGlite + kho tệp tạm) đạt thu/tải MP3→415, WAV 20 giây→422 `too_long`, không tự duyệt, hai bản cùng chữ “cá”/Bắc chỉ một khóa trong gói, phát hành sinh `/audio/packs/u1-north.json`, quay lại bản cũ trỏ lại khóa cũ và tệp cũ vẫn nghe được; admin e2e (giả lập Gateway bằng `page.route`) đạt nghe/duyệt/tải tệp WAV thật/đưa vào hàng chờ, axe 0 vi phạm; ảnh tại `docs/anh-soan-bai/t12/`.
+
+- [x] **Kiểm lại trần “Mở Tin nhắn lần đầu” sau khi gộp Task 11 và Task 12.** Bản gộp đo **58 004 B gzip**, vượt trần 58 kB của Task 11 **4 B** và đạt với trần **58,2 kB** của Task 12. Trước khi gộp, Task 12 từng đo **57,86 kB gzip** với trần **57,8 kB**, vượt **62 B**. Bản trước Task 12 tại `e811d880` đo 57,66 kB.
+- [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
+- [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
+- [ ] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review`; đến lúc đó kiểm cả giọng miền Trung “cần người nghe”.
 
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.

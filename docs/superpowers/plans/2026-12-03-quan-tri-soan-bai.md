@@ -473,16 +473,16 @@
 - Gói tranh theo unit (`/media/packs/<unit>.json`, của dự án 3): sinh lúc `publish` **chỉ từ `doc.file` của các mục tranh đã duyệt**, ghi vào `content/media/packs/`. Mục tranh không có `file` là lỗi chặn phát hành (`missing_file`).
 - `MediaPicker`: hai tab "Thư viện" / "Tải lên"; tab tải lên bắt nhập nguồn và giấy phép.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - tải PNG 2000×1000 → tệp lưu là WebP, cạnh dài 256;
   - tải tệp có đuôi `.png` nhưng thân là SVG → 415;
   - thiếu `license` → 422;
   - `fluent?q=cow` có kết quả;
   - tải ảnh lên → **khởi động lại Gateway** trên cùng DB và kho tệp → duyệt → publish → `/media/packs/<unit>.json` trỏ mã tranh tới đúng `<sha>.webp`, và `GET /media/<sha>.webp` trả đúng các byte đã lưu;
   - publish sau khi duyệt mục tranh → `/media/packs/<unit>.json` chứa nó.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt. Cài `sharp` vào `apps/gateway`.
-- [ ] **Bước 4:** PASS.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt. Cài `sharp` vào `apps/gateway`.
+- [x] **Bước 4:** PASS. (Worktree `codex-t11`, 12/12/2026: gateway 798 đạt/0 hỏng, admin 28/28, e2e admin 7/7 gồm ca tranh mới + axe 0; ảnh tại `docs/anh-soan-bai/t11/`. Dừng ở size-limit: mở Tin nhắn lần đầu 57,84/57,8 kB gzip, vượt 39 B — giữ trần chờ chủ dự án quyết.)
 - [ ] **Bước 5:** commit `feat(content): chọn tranh Fluent, tải ảnh lên`.
 
 ### Task 12: Âm thanh: thu âm, tải lên, duyệt, gói âm thanh khi phát hành
@@ -510,16 +510,16 @@
   - ghi toàn bộ ánh xạ vừa sinh vào `content_releases.audioMap` của bản đó. `rollback` (Task 4) ghi lại các gói âm thanh từ `audioMap` đã lưu. Tệp `.wav` cũ vẫn còn trong `content/audio/` vì khóa theo băm, không bao giờ bị xóa.
 - `AudioPanel`: theo từng mục và từng miền: nghe, thu (MediaRecorder), tải tệp, "Đưa vào hàng chờ trạm"; người duyệt nghe rồi duyệt.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - `encodeWav` (Vitest, dựng `AudioBuffer` giả 1 s 48 kHz stereo) → header có `sampleRate` 24000, 1 kênh, dài ≈ 48 044 byte;
   - Gateway nhận tệp MP3 → 415; WAV 20 s → 422 `too_long`;
   - tác giả duyệt bản của chính mình → 403;
   - hai mục cùng chữ "cá", cùng `north` → gói chỉ có một khóa cho "cá";
   - publish sau khi duyệt → `/audio/packs/u1-north.json` trỏ tới khóa mới, `GET /audio/<khóa>.wav` trả 200;
   - thay bản ghi "cá" (khóa A → khóa B), duyệt, publish (bản N) → `rollback` về bản N−1 → `/audio/packs/u1-north.json` lại trỏ "cá" tới khóa A, và `GET /audio/<A>.wav` vẫn trả 200.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt.
-- [ ] **Bước 4:** PASS.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt.
+- [x] **Bước 4:** PASS. (12/12/2026, worktree `codex-t12`: build 22/22, admin e2e 7/7 + axe 0, ảnh tại `docs/anh-soan-bai/t12/`; size-limit “Mở Tin nhắn lần đầu” đo 57,86/57,8 kB vượt 62 B — chờ chủ dự án duyệt nới trần, xem `docs/cuoi-du-an-checklist.md` mục Task 12.)
 - [ ] **Bước 5:** commit `feat(content): thu và tải âm thanh, duyệt, gói âm thanh khi phát hành`.
 
 ---
