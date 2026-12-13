@@ -12,6 +12,10 @@
  */
 import type { ZodTypeAny, z } from 'zod';
 import {
+  ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
+  type ContentExportQuery, type ContentImportJob,
+} from '@vietlearning/contracts/api/content-import';
+import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
@@ -86,6 +90,10 @@ export interface AdminClientOptions {
 }
 
 export interface AdminClient {
+  contentImport(file: File): Promise<{ jobId: string }>;
+  contentImportJob(jobId: string): Promise<ContentImportJob>;
+  contentImportAccept(jobId: string, rows: number[]): Promise<{ drafts: string[] }>;
+  contentExport(query: ContentExportQuery): Promise<z.infer<typeof ContentExportSchema>>;
   /** Bước 1: mật khẩu ⇒ vé + bước kế (`totp` | `enroll`) */
   login(username: string, password: string): Promise<AdminLoginResponse>;
   /** Bước 2 (đã có mã 6 số): đúng một trong `code` / `backupCode` */
@@ -157,8 +165,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   async function raw(path: string, method: string, body: unknown, token: string | null): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
-    let payload: string | undefined;
-    if (body !== undefined) {
+    let payload: string | FormData | undefined;
+    if (typeof FormData !== 'undefined' && body instanceof FormData) {
+      payload = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
@@ -294,6 +304,14 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
-    contentRollback: (version) => authed(`/admin/v1/content/releases/${encodeURIComponent(version)}/rollback`, 'POST', undefined, RollbackResultSchema)
+    contentRollback: (version) => authed(`/admin/v1/content/releases/${encodeURIComponent(version)}/rollback`, 'POST', undefined, RollbackResultSchema),
+    contentImport: (file) => {
+      const body = new FormData();
+      body.append('file', file);
+      return authed('/admin/v1/content/import', 'POST', body, ContentImportJobIdSchema);
+    },
+    contentImportJob: (id) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}`, 'GET', undefined, ContentImportJobSchema),
+    contentImportAccept: (id, rows) => authed(`/admin/v1/content/import/${encodeURIComponent(id)}/accept`, 'POST', { rows }, ContentImportAcceptedSchema),
+    contentExport: ({ unit, state }) => authed(`/admin/v1/content/export?${new URLSearchParams({ unit, state })}`, 'GET', undefined, ContentExportSchema),
   };
 }

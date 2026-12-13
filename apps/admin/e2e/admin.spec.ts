@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,7 @@ const USER = 'chu.app.thu';
 const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
+const EDITOR = 'bien.tap.thu';
 const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
@@ -95,7 +96,7 @@ async function fixture<T>(path: string, method: string, body?: unknown, token?: 
   return response.json() as Promise<T>;
 }
 
-function grant(username: string, role: 'owner' | 'support'): void {
+function grant(username: string, role: 'owner' | 'support' | 'editor'): void {
   const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'grant', '--username', username, '--role', role], {
     cwd: tmp, env, encoding: 'utf8', timeout: 60_000
   });
@@ -239,12 +240,13 @@ test.beforeAll(async () => {
   const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
   const reporter = await register(SENDER);
   const reported = await register(REPORTED);
-  for (const username of [USER, MODERATOR, SUPPORT]) await register(username);
+  for (const username of [USER, MODERATOR, SUPPORT, EDITOR]) await register(username);
   // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.
   await stopGateway();
   grant(USER, 'owner');
   grant(MODERATOR, 'owner');
   grant(SUPPORT, 'support');
+  grant(EDITOR, 'editor');
   await startGateway();
   await seedFeedback(reporter.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
   await seedFeedback(reporter.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
@@ -428,4 +430,79 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
   await expect(page.getByText('Xử lý báo cáo chat', { exact: true })).toBeVisible();
   await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
+});
+
+test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất unit', async ({ page }) => {
+  const shots = process.env.E2E_IMPORT_SHOTS;
+  if (shots) mkdirSync(shots, { recursive: true });
+  const capture = async (name: string) => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    if (shots) await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled', scale: 'css' });
+  };
+  const checkExportAlignment = async (version: string, action: string) => {
+    const select = (await page.getByLabel(version).boundingBox())!;
+    const button = (await page.getByRole('button', { name: action, exact: true }).boundingBox())!;
+    expect(select.height).toBe(48);
+    expect(button.height).toBe(select.height);
+    expect(button.y).toBeCloseTo(select.y);
+    expect(button.x).toBeGreaterThan(select.x + select.width);
+    expect(button.x + button.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  };
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, EDITOR);
+  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
+  await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
+  await capture('01-chon-tep.png');
+
+  const rows = JSON.parse(readFileSync(join(ROOT, 'apps/gateway/test/fixtures/import/words.json'), 'utf8'));
+  rows.push({ kind: 'word', doc: { vi: 'quả mận', en: 'plum' } }, {
+    kind: 'sentence', doc: {
+      level: 1, topic: 'food', translation: 'I eat eggplant.',
+      tokens: [{ text: 'cà tím.', tag: 'noun' }, { text: 'Em', tag: 'pronoun' }, { text: 'ăn', tag: 'verb' }],
+      accepted: [[1, 2, 0]],
+    },
+  });
+  await page.getByLabel('Tệp JSON').setInputFiles({ name: 'tu-va-cau.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) });
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Kết quả xem trước' });
+  await expect(table.getByText('Cột vi', { exact: true })).toBeVisible();
+  await expect(table.getByText('OK · Mục mới', { exact: true })).toHaveCount(4);
+  await expect(page.getByText('Sẽ lưu 4 mục: 3 từ, 1 câu', { exact: true })).toBeVisible();
+  await table.getByRole('checkbox', { name: 'Chọn dòng 3' }).uncheck();
+  await expect(page.getByText('Sẽ lưu 3 mục: 2 từ, 1 câu', { exact: true })).toBeVisible();
+  await capture('02-xem-truoc.png');
+  await page.getByRole('button', { name: 'Nhận vào nháp', exact: true }).click();
+  const result = page.getByRole('region', { name: 'Đã lưu 3 mục vào bản nháp' });
+  await expect(result.getByRole('listitem')).toHaveCount(3);
+  for (const name of ['Từ: cà tím', 'Từ: quả mận', 'Câu: Em ăn cà tím.']) {
+    await expect(result.getByRole('listitem').filter({ hasText: name }).getByText('Bản nháp')).toBeVisible();
+  }
+  await expect(result.getByText('Các mục này chưa hiện trong app. Vào Nội dung để xem và gửi duyệt.')).toBeVisible();
+  await capture('03-da-luu-nhap.png');
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved 3 items as drafts' })).toBeVisible();
+  await checkExportAlignment('Content version', 'Export JSON');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
+  await page.getByRole('button', { name: 'Đi tới Kho nội dung', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.getByLabel('Tìm nội dung').fill('cà tím');
+  await expect(page.getByRole('button', { name: /cà tím.*Nháp/i }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+  await page.getByRole('button', { name: /\bu1\b/ }).click();
+  await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
+  await page.getByLabel('Phiên bản nội dung').selectOption('approved');
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Xuất JSON', exact: true }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe('cutit-u1-approved.json');
+  expect(JSON.parse(readFileSync((await file.path())!, 'utf8')).unit.id).toBe('u1');
 });

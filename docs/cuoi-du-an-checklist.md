@@ -102,6 +102,15 @@ Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn 
 - [ ] Trên Gateway triển khai với dữ liệu mẫu, kiểm quyền editor/reviewer/owner, lịch sử và nhật ký phát hành. Thử quay lại một bản cũ, xác nhận bản được chọn xuất hiện dưới số mới và bản cũ vẫn còn trong lịch sử.
 - [ ] Trên thiết bị thật, thử phát hành và quay lại khi APK đang giữa bài. Xác nhận câu hỏi, đáp án và tiến độ của bài đang làm giữ nguyên, nội dung cập nhật ở lần mở bài kế tiếp và thẻ ôn đã có vẫn còn.
 
+### Task 13 và 13b — nhập và xuất nội dung
+
+Phần JSON có xem trước từng mục, nhận các dòng đã chọn vào nháp và xuất theo chủ đề hoặc toàn bộ kho. Xuất được cả nội dung đang soạn lẫn nội dung đã duyệt. Chưa triển khai.
+
+- [ ] Cài thư viện cho phần còn lại trong Gateway: `pnpm --filter @vietlearning/gateway add exceljs papaparse yauzl` và `pnpm --filter @vietlearning/gateway add -D @types/papaparse @types/yauzl`. Tham khảo các giấy phép MIT của [ExcelJS](https://github.com/exceljs/exceljs), [Papa Parse](https://github.com/mholt/PapaParse) và [yauzl](https://github.com/thejoshwolfe/yauzl).
+- [ ] Hoàn thiện bộ đọc và tệp mẫu CSV/XLSX. Kiểm CSV UTF-8 có BOM, dấu `;`, chữ NFD và lỗi lưu Windows-1258.
+- [ ] Hoàn thiện bộ đọc ZIP, kiểm giới hạn sau giải nén và kiểm tên mục. Sau khi gộp #157 và #158, dùng chung xử lý tranh và WAV. Kiểm tham chiếu từ tiếng đến tranh mới trong cùng tệp.
+- [ ] Kiểm nhận nháp khi hai quản trị viên xử lý cùng một mục trên PostgreSQL thật và kiểm kho tệp R2 thử nghiệm.
+
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.
 - Phần cần thiết bị/tài khoản (R2, thu âm, trạm TTS, emulator) để cuối theo quy tắc.

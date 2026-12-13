@@ -12,20 +12,22 @@ import { CardBookProp, OpsGlyph, type OpsIcon } from './ops.js';
 import { contentApi, releaseApi } from './content/api.js';
 import { canEditContent, canReviewContent } from './content/permissions.js';
 import { ContentArtwork } from './content/ContentArtwork.js';
+import { importCopy } from './content/import/copy.js';
 
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
+const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release';
+type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import';
 
 /**
  * Khung trang quản trị. Khởi động: thử khôi phục phiên từ cookie refresh (tải lại trang không hỏi lại mã).
  * Phiên chấm dứt giữa chừng (refresh hỏng) ⇒ `handle.onExpired` ⇒ về màn đăng nhập kèm thông báo.
  */
 export function App({ handle }: { handle: SessionHandle }) {
-  const { t, toggle } = useI18n();
+  const { lang, t, toggle } = useI18n();
   const { client } = handle;
   const content = useMemo(() => contentApi(client), [client]);
   const releases = useMemo(() => releaseApi(client), [client]);
@@ -90,6 +92,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     const contentNav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
       { id: 'units', icon: 'book', label: t('navUnits'), desc: t('heroUnitsDesc') },
+      { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
     const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
@@ -147,7 +150,8 @@ export function App({ handle }: { handle: SessionHandle }) {
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :
-                cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
+                cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
+                cur.id === 'import' ? <ImportPage api={client} openContent={() => { setReleaseTarget(undefined); setView('content'); }} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
