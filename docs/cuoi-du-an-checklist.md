@@ -41,10 +41,14 @@ Kế hoạch: `docs/superpowers/plans/2026-12-04-gateway-azure.md`. Runbook: `de
 
 Đã có: `deploy/azure/*`, `pack-release.mjs`, workflow `gateway-release.yml`, test tĩnh; `update.sh` thử cục bộ 5 ca.
 
+PR #162 (nháp, nhắm vào nhánh của #119, 13/12/2026) sửa 2 lỗi bảo mật: sinh khóa bằng `sudo /opt/becutit/gen-secrets.sh` (khóa không lọt vào log của sudo), `/opt/becutit` chỉ root ghi (user `becutit` không thay được `update.sh`). Đã kiểm trong container: `azure-deploy.test.mjs` 8/8, `strace`, `update.sh` 5 ca chạy root. Chi tiết: dòng `AZURE-BAO-MAT` trong nhật ký.
+
 Còn lại:
 - [ ] **Task 1 chưa làm: cho Neon ngủ được.** Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
 - [ ] Rà `kien-truc` (bảo mật máy chủ) và `kiem-truoc-khi-gop` trước khi gộp.
 - [ ] Chưa kiểm: `bootstrap.sh` + service trên Ubuntu 24.04 thật; workflow trên GitHub.
+- [ ] Gộp #162 vào nhánh #119 (sau khi rà). Trên máy ảo thật: chạy `bootstrap.sh` (cả lần chạy lại trên máy đã cài bản cũ), kiểm `stat -c '%U %a' /opt/becutit /opt/becutit/releases` ra `root 755`; chạy `sudo /opt/becutit/gen-secrets.sh`, rồi kiểm khóa không có trong log (lệnh dưới không đưa khóa lên dòng lệnh): `sudo bash -c 'k=$(grep ^JWT_SECRET= /etc/becutit/gateway.env | cut -d= -f2); grep -cFf <(printf "%s\n" "$k") /var/log/auth.log'` phải ra `0`.
+- [ ] Còn ngoài phạm vi #162: `/etc/becutit` và `gateway.env` vẫn thuộc `becutit` (systemd đọc bằng root, nên có thể đổi sang `root`; tệp FCM cần nhóm `becutit` đọc được). Cần `kien-truc` quyết.
 - [ ] **[Người dùng] bước tài khoản:** máy ảo Azure for Students, tên miền, Cloudflare Tunnel, Neon (nhánh `thu-ha-tang`). Chi tiết từng bước trong `deploy/azure/README.md`. Claude không đăng nhập hộ.
 - [ ] Triển khai thật **một lần**, sau khi Dự án 4 Task 15–19 đã gộp. Trước đó chỉ chạy bản thử với `api-thu.<tên miền>` trên nhánh Neon `thu-ha-tang`.
 - [ ] Khi triển khai thử: `HOST=127.0.0.1` + tường lửa chỉ mở 22 (trustProxy), `req.ip` sau tunnel, cổng 465 Gmail bị Azure chặn, Neon thật sự ngủ sau 48 giờ (Review Focus trong kế hoạch).
