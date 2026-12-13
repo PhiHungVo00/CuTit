@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
 import { VI, solveLesson } from './lesson-helpers';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /**
  * Nối GĐ0 ↔ GĐ1: tiến độ lộ trình (XP, bài đã xong) đồng bộ qua Gateway THẬT; xóa tài khoản ở máy A
@@ -52,7 +53,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const code = await recoveryCode(page);
     await expect.poll(() => serverProgress(request, code), { timeout: 15_000 }).toEqual({ xp, lessons: ['u1l1'] });
 
-    const other = await browser.newContext({ locale: 'vi-VN' });
+    const other = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p2 = await other.newPage();
     await restore(p2, code);
     await p2.goto('/');
@@ -74,7 +75,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const code = await recoveryCode(page);
 
     // Máy B khôi phục cùng tài khoản, thấy tiến độ
-    const other = await browser.newContext({ locale: 'vi-VN' });
+    const other = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const b = await other.newPage();
     await restore(b, code);
     await b.goto('/');
