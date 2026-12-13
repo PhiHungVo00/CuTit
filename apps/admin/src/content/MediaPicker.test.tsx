@@ -12,6 +12,7 @@ it('tìm và chọn ảnh Fluent, rồi dùng một ảnh khác từ máy', asyn
     searchFluent: vi.fn().mockResolvedValue({ items: [{ fluentName: 'Cow' }] }),
     createFluent: vi.fn().mockResolvedValue(saved),
     uploadImage: vi.fn().mockResolvedValue(saved),
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), queue: vi.fn() },
   };
   const { unmount } = render(<ContentListPage api={api} roles={['editor']} />);
   const open = () => fireEvent.change(screen.getByLabelText('Soạn mục mới'), { target: { value: 'media' } });

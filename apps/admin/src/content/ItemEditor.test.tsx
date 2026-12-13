@@ -16,6 +16,7 @@ const api = {
   })),
   detail: vi.fn(), create: vi.fn(), update: save, transition: vi.fn(),
   searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
+  audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), queue: vi.fn() },
 };
 const open = (status: ContentEntry['status'] = 'draft') => render(
   <ItemEditor api={api} roles={['editor']} kind="word"

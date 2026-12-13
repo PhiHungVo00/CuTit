@@ -6,6 +6,7 @@ import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
  * Mỗi task thêm schema của route mình vào tệp này trước khi viết route.
  */
 export { ContentManifestSchema } from '../course/bundle.js';
+export * from './contentAudio.js';
 
 export const ContentKindSchema = z.enum(CONTENT_KINDS);
 
