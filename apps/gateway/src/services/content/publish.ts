@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import {
   setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle
 } from '@vietlearning/content';
@@ -61,6 +61,22 @@ const FIELD = {
   word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
   situation: 'situations', story: 'stories', dialogue: 'dialogues'
 } as const;
+
+/** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
+function mediaPacks(bundle: ContentBundle) {
+  const images = new Map(bundle.media.map(({ id, file }) => [id, file]));
+  const words = new Map(bundle.words.map(({ id, image }) => [id, image]));
+  const syllables = new Map(bundle.syllables.map(({ id, image }) => [id, image]));
+  return new Map(bundle.course.units.map((unit) => {
+    const items: Record<string, string> = {};
+    for (const ref of collectRefs('unit', unit)) {
+      const id = ref.kind === 'word' ? words.get(ref.id) : ref.kind === 'syllable' ? syllables.get(ref.id) : undefined;
+      const file = id && images.get(id);
+      if (id && file) items[id] = file;
+    }
+    return [unit.id, { items }] as const;
+  }));
+}
 
 /** Chia bundle thành gói theo unit + gói dùng chung. Mục được đúng một unit tham chiếu vào gói unit đó, còn lại vào `shared`. */
 export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
@@ -242,6 +258,9 @@ async function writeRelease(
   for (let attempt = 0; ; attempt++) {
     try {
       const version = await db.transaction(async (tx) => {
+        // Các lần phát hành và quay lại dùng cùng khóa trước khi cập nhật đường dẫn gói theo unit.
+        await tx.select({ id: contentEntries.id }).from(contentEntries)
+          .where(and(eq(contentEntries.id, 'vi-a1'), eq(contentEntries.status, 'approved'))).for('update');
         const [{ max }] = await tx.select({ max: sql<number>`coalesce(max(${contentReleases.version}), 0)::int` }).from(contentReleases);
         const v = max + 1;
         const manifest: ContentManifest = { version: v, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
@@ -255,6 +274,19 @@ async function writeRelease(
           audioMap: opts.audioMap ?? {}
         });
         if (opts.audit) await insertAdminAudit(tx, { ...opts.audit, targetId: String(v) });
+        const packs = mediaPacks(bundle);
+        const [previous] = await tx.select({ manifest: contentReleases.manifest }).from(contentReleases)
+          .where(eq(contentReleases.version, max));
+        const previousUnits = (previous?.manifest as ContentManifest | undefined)?.units ?? {};
+        for (const unitId of Object.keys(previousUnits)) {
+          if (!packs.has(unitId)) packs.set(unitId, { items: {} });
+        }
+        for (const [unitId, pack] of packs) {
+          const bytes = Buffer.from(stableStringify(pack));
+          await blob.put(`content/media/packs/${unitId}.json`, Readable.from(bytes), {
+            contentType: 'application/json', maxBytes: bytes.length,
+          });
+        }
         return v;
       });
       const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
@@ -317,6 +349,9 @@ async function prepareRelease(db: Db) {
   // kiểm cuối: schema, tham chiếu, dạng bài
   const entries = bundleEntries(bundle);
   errors.push(...schemaErrors(bundle));
+  for (const image of state.bundle.media) {
+    if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+  }
   const have = new Set(entries.map((e) => key(e.kind, e.id)));
   for (const e of entries) {
     for (const r of collectRefs(e.kind, e.doc)) {

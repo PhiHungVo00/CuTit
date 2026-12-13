@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
@@ -12,7 +13,7 @@ type Origin = EntryRow['origin'];
 export class WorkflowError extends Error {
   constructor(
     readonly statusCode: number,
-    readonly code: 'not_found' | 'stale' | 'self_review' | 'bad_state' | 'schema' | 'broken_ref' | 'in_use',
+    readonly code: typeof ContentWriteErrorSchema._type.error,
     readonly extra: Record<string, unknown> = {}
   ) {
     super(code);
@@ -34,7 +35,7 @@ function strings(v: unknown, out: string[] = []): string[] {
 /** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
 export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -59,12 +60,12 @@ async function assertRefs(db: Db | Tx, kind: ContentKind, id: string, doc: unkno
   if (broken.length) throw new WorkflowError(422, 'broken_ref', { refs: broken.map((r) => ({ from: id, to: r.id })) });
 }
 
-/** `doc` của client không mang `id`/`reviewed`; máy chủ đặt `id` và `reviewed = false`, rồi kiểm lại bằng schema đầy đủ. */
+/** Máy chủ đặt `id` và `reviewed` trước khi kiểm lại bằng schema đầy đủ. */
 function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<string, unknown> {
   const draft = draftSchemaFor(kind).safeParse(input);
   if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
   const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
-  if ('reviewed' in schemaFor(kind).shape) doc.reviewed = false;
+  if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
   const full = schemaFor(kind).safeParse(doc);
   if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
   return full.data as Record<string, unknown>;
@@ -73,6 +74,12 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
 const revisions = (db: Db | Tx, id: string) => db.select().from(contentEntries).where(eq(contentEntries.id, id)).orderBy(desc(contentEntries.rev));
 const editingOf = (rows: EntryRow[]) => rows.find((r) => r.status === 'draft' || r.status === 'in_review');
 
+function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
+  return kind === 'media'
+    ? { status: 'approved' as const, reviewedBy: actorUserId, reviewedAt: now }
+    : { status: 'draft' as const };
+}
+
 export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
@@ -80,14 +87,15 @@ export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'co
     await assertRefs(tx, input.kind, id, doc);
     const [row] = await tx
       .insert(contentEntries)
-      .values({ id, kind: input.kind, rev: 1, status: 'draft', origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now })
+      .values({ id, kind: input.kind, rev: 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
+        ...approvalFields(input.kind, input.actorUserId, input.now) })
       .returning();
     return row;
   });
 }
 
 /**
- * Sửa bản đang sửa (nháp tại chỗ; đang chờ duyệt thì rút về nháp), hoặc tạo bản nháp mới từ bản đã duyệt / bị từ chối.
+ * Lưu tranh thành bản đã duyệt. Với nội dung khác, cập nhật bản đang sửa hoặc tạo bản nháp mới.
  * `baseRev` phải là rev mới nhất của mục, lệch ⇒ 409 stale.
  */
 export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; actorUserId: string; now: Date }): Promise<EntryRow> {
@@ -98,18 +106,26 @@ export async function updateItem(tx: Tx, id: string, input: { doc: unknown; base
   const kind = latest.kind as ContentKind;
   const doc = checkedDoc(kind, id, input.doc);
   await assertRefs(tx, kind, id, doc);
+  const approval = approvalFields(kind, input.actorUserId, input.now);
+  const approved = approval.status === 'approved' ? rows.find((row) => row.status === 'approved') : undefined;
+  const publication = approved ? { deprecated: approved.deprecated } : {};
+  if (approval.status === 'approved') {
+    await tx.update(contentEntries).set({ status: 'superseded' })
+      .where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
+  }
   const editing = editingOf(rows);
   if (editing) {
     const [row] = await tx
       .update(contentEntries)
-      .set({ doc, status: 'draft', editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
+      .set({ doc, ...approval, ...publication, editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
       .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
       .returning();
     return row;
   }
   const [row] = await tx
     .insert(contentEntries)
-    .values({ id, kind, rev: latest.rev + 1, status: 'draft', origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now })
+    .values({ id, kind, rev: latest.rev + 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
+      ...approval, ...publication })
     .returning();
   return row;
 }
@@ -118,7 +134,9 @@ async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review'): Prom
   const rows = await revisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const editing = editingOf(rows);
-  if (!editing || editing.status !== want) throw new WorkflowError(409, 'bad_state', { status: editing?.status ?? rows[0].status });
+  if (rows[0].kind === 'media' || !editing || editing.status !== want) {
+    throw new WorkflowError(409, 'bad_state', { status: editing?.status ?? rows[0].status });
+  }
   return editing;
 }
 
