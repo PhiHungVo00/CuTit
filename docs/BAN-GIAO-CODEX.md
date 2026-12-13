@@ -184,3 +184,5 @@ Mã/tài liệu trong các PR này **không có trên `main`**; đừng coi là 
 - Thử tiếp trên điện thoại thật những mục còn lại ở mục 6; đưa bản ghi giọng người bản ngữ.
 - Tạo tài khoản dịch vụ, tên miền, bấm trên trang nhà cung cấp khi triển khai.
 - Giữ keystore ký APK (ngoài repo; xem `docs/van-hanh/KY-APK.md`).
+- Đồng ý bật **Gemini TTS** (nút Tạo âm thanh, `TTS_PROVIDER=gemini`) và **nhập bằng AI** (`CONTENT_AI_IMPORT_ENABLED=true`) trên máy chủ thật, vì cả hai tốn lượt gọi trả tiền. Chi tiết ở `docs/cuoi-du-an-checklist.md` mục Task 14 (làm lại) và Task 15.
+- Quyết định gỡ hẳn API trạm dựng âm thanh, bảng `tts_stations` và `tools/tts-worker` (giao diện đã gỡ 13/12) hay giữ để dùng sau.

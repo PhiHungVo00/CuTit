@@ -631,6 +631,7 @@
 - [ ] **Bước 3:** cài đặt xong (kèm trang Trạm của quản trị, chỉ owner). Chạy thử `worker.py` thật trên máy nhóm với Gateway dev **chưa chạy được trên máy làm task này** (chưa tải VieNeu-TTS/faster-whisper) — đã kiểm logic thuần của worker (WER, `needsHuman`, thân multipart) bằng Python với engine giả; phần chạy thật ghi ở `docs/cuoi-du-an-checklist.md` mục Task 14.
 - [x] **Bước 4:** PASS. (13/12/2026, worktree `codex-t14`: build 22/22, Gateway 809 đạt/0 hỏng + 10 bỏ qua cần Postgres thật, admin 36/36, contracts 88/88, api-client 161/161, `lint:boundaries` sạch, e2e admin 11/11 + axe 0, ảnh tại `docs/anh-soan-bai/t14/`; size-limit đạt nhờ tách schema trạm ra subpath `content-station` — “Mở Tin nhắn lần đầu” 58,02/58,2 kB.)
 - [ ] **Bước 5:** commit `feat(content): trạm dựng âm thanh với mã trạm thu hồi được`.
+- [x] **Làm lại theo yêu cầu người dùng (13/12/2026, nhánh `claude/cutit-task-14-16-btaph4`):** bỏ cơ chế máy ngoài và mã trạm khỏi giao diện. Trong trang soạn có nút **Tạo âm thanh**: `POST /admin/v1/content/audio/synthesize` `{ text, dialect }` (editor/reviewer, 20 lượt/phút theo IP) gọi `TtsProvider` của Gateway (`TTS_PROVIDER`, tạm chọn `gemini`, đổi được bằng cấu hình), ra bản `in_review` nguồn `worker`, tiếng đơn và miền Trung luôn `needsHuman`; chưa bật TTS thì 503 `tts_unavailable`. Ai muốn âm thanh riêng thì thu âm hoặc tải tệp như Task 12. Trang Trạm và nút “Đưa vào hàng chờ trạm” đã gỡ khỏi quản trị; API trạm, bảng `tts_stations`, migration 0015 và `tools/tts-worker` **để nguyên, không còn đường dùng** (gỡ hẳn khi người dùng đồng ý).
 
 ---
 
@@ -654,15 +655,16 @@ Viết và test được ngay với LLM giả. **Chỉ bật ở môi trường 
   - Đầu ra qua `ImportProposalSchema`. Sai thì job `failed` với `error: 'ai_invalid_output'`, không ghi mục nào.
 - Mục từ AI: `origin: 'import:ai'`, luôn là `draft`.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - LLM giả trả JSON đúng → `added` có mục, chưa có mục nào được ghi trước khi `accept`;
   - LLM giả trả chữ thường hoặc JSON sai khuôn → `failed`, DB không đổi;
   - `.docx` mẫu → chữ trích có đúng đoạn văn của tệp;
   - `CONTENT_AI_IMPORT_ENABLED=false` → nhập `.docx` trả 503 `ai_import_disabled`.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt. Cài `mammoth`, `unpdf`.
-- [ ] **Bước 4:** PASS.
-- [ ] **Bước 5:** commit `feat(content): nhập tài liệu qua AI vào bản nháp`.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt. Cài `mammoth`, `unpdf`. Trang Nhập hàng loạt nhận `.docx/.pdf/.txt` và có ô dán văn bản (gửi thành `van-ban-dan.txt`).
+- [x] **Bước 4:** PASS (`content-import-ai.test.mjs` 6/6 với LLM giả, admin vitest, e2e giả lập Gateway).
+- [x] **Bước 5:** commit `feat(content): nhập tài liệu Word/PDF/văn bản qua AI vào bản nháp (Gateway)` và phần giao diện.
+- Lệch kế hoạch: gọi `llm.generateJson` trực tiếp, **không qua quota người học** (giới hạn 6 đoạn × 50 000 ký tự mỗi tài liệu); schema thêm `ref` (tham chiếu mục mới trong cùng đề xuất) và `titleEn` cho bài.
 
 ---
 
