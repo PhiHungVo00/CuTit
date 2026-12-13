@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import type { CallJoinInfo, CallParticipant, SocialClient } from '../client/types';
 import { errCode } from '../client/errors';
 import { Gate } from '../privacy/Gate';
+import { useCallClock, VideoStage } from '@vietlearning/ui/cu';
+import '@vietlearning/ui/cu-vcall.css';
 import { CallStage, Hint, Ico } from './CallStage';
 import { ScreenFrame, Notice, primaryBtn, secondaryBtn } from '../ui';
 import { CallControls } from './CallControls';
-import { ParticipantGrid, type Tile } from './ParticipantGrid';
+import { CallAudio, ParticipantGrid, VideoGrid, type Tile } from './ParticipantGrid';
 import { cMsg, useCT } from './i18n';
 import { forgetJoinedCall, getActiveCall, leaveOrphanCall, rememberJoinedCall, setActiveCall } from './activeCall';
 import type { CallTransport, PeerState } from './transport/CallTransport';
@@ -393,12 +395,14 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName || parts.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', '), video, hangupLabel: t('call.hangup') })).catch(() => undefined);
       // Lỗi #8: mất mạng lâu thì Gateway cho ta rời (call.end gửi lúc ta mất kết nối, không tới). Nối lại thì hỏi lại máy chủ;
       // không còn trong cuộc => kết thúc màn gọi thay vì ngồi trong cuộc gọi chết. Lỗi mạng thì thôi (lần nối sau hỏi tiếp).
-      let wasOff = false;
+      // Chỉ hỏi khi mất kết nối từ 60 giây (Gateway cho rời sau 90 giây): mỗi lần hỏi tốn một lượt ICE trong hạn mức theo giờ.
+      let offAt = 0;
       s.offs.push(
         client.realtime.onState((st) => {
-          if (st !== 'online') return void (wasOff = true);
-          if (!wasOff || stale()) return;
-          wasOff = false;
+          if (st !== 'online') return void (offAt ||= Date.now());
+          const long = offAt > 0 && Date.now() - offAt >= 60_000;
+          offAt = 0;
+          if (!long || stale()) return;
           client.rest.getIceServers(id).catch((e: unknown) => {
             const c = errCode(e);
             if (!stale() && (c === 'call_not_found' || c === 'not_a_member')) finishRemote('timeout');
@@ -495,6 +499,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   };
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
+  // Giờ gọi (gọi video toàn màn hình) đếm từ lúc người kia vào cuộc gọi
+  const clock = useCallClock(phase === 'active' && people.filter((p) => p.state === 'joined').length > 1);
 
   if (phase === 'ended')
     return (
@@ -586,14 +592,61 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   ];
   const otherId = joined.find((p) => p.userId !== selfId)?.userId;
   const otherName = joined.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', ') || peer;
-  const compact = tiles.length <= 2 && !tiles.some((x) => x.videoOn);
+  const status = joined.length > 1 ? t('call.active') : t('call.ringing');
+  const camAvailable = !!local?.getVideoTracks().length;
+  // Tiếng đứng đầu, cùng vị trí ở cả hai khung: đổi khung không tạo lại thẻ <audio>
+  const audio = <CallAudio tiles={tiles} />;
+  if (tiles.some((x) => x.videoOn))
+    return (
+      <>
+        {audio}
+        <VideoStage
+          back={
+            <button type="button" aria-label={t('call.back')} onClick={hangup}>
+              <Ico n="back" />
+            </button>
+          }
+          info={
+            <>
+              <h1>{otherName || t('call.title')}</h1>
+              <p>
+                {status}
+                {clock && ` · ${clock}`}
+              </p>
+            </>
+          }
+          side={
+            camAvailable &&
+            camOn && (
+              <button type="button" aria-label={t('call.flipCam')} onClick={() => void flipCam()}>
+                <Ico n="flip" />
+              </button>
+            )
+          }
+          bar={
+            <>
+              {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
+              {note && <Notice>{note}</Notice>}
+              {relayOff && <Notice>{t('call.relayOff')}</Notice>}
+              <CallControls muted={muted} camAvailable={camAvailable} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
+            </>
+          }
+        >
+          <VideoGrid tiles={tiles} />
+        </VideoStage>
+      </>
+    );
+  const compact = tiles.length <= 2;
   return (
-    <CallStage onBack={hangup} backLabel={t('call.back')} ring={joined.length <= 1} blue={!start} avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={joined.length > 1 ? t('call.active') : t('call.ringing')}>
-      {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
-      {note && <Notice>{note}</Notice>}
-      {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
-      <ParticipantGrid tiles={tiles} compact={compact} />
-      <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} onFlip={() => void flipCam()} />
-    </CallStage>
+    <>
+      {audio}
+      <CallStage onBack={hangup} backLabel={t('call.back')} ring={joined.length <= 1} blue={!start} avatar={compact ? otherName || '?' : undefined} avatarId={otherId ?? peerId} title={otherName || t('call.title')} status={status}>
+        {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
+        {note && <Notice>{note}</Notice>}
+        {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
+        <ParticipantGrid tiles={tiles} compact={compact} />
+        <CallControls muted={muted} camAvailable={camAvailable} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} onFlip={() => void flipCam()} />
+      </CallStage>
+    </>
   );
 }

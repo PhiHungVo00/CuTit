@@ -113,7 +113,10 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
         if (++n % 8 === 0) setLevel(Math.min(1, rms * 6));
         if (!detector || bridgeRef.current !== b) return;
         const e = detector.push(rms, audioMs ?? performance.now());
-        if (e === 'end' || e === 'max') void stop();
+        if (e === 'end' || e === 'max') {
+          muteRef.current = 0; // có tiếng nói: micro chạy được, đếm "im lặng liền nhau" lại từ đầu
+          void stop();
+        }
         else if (e === 'no-speech') {
           bridgeRef.current = null;
           window.clearTimeout(timerRef.current);

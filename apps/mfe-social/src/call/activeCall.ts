@@ -1,3 +1,5 @@
+import { errCode } from '../client/errors';
+
 /** Cuộc gọi đang diễn ra trên máy này (mỗi người một cuộc gọi một lúc): màn gọi đến dùng để tự từ chối khi bận. */
 let active: string | null = null;
 export const getActiveCall = () => active;
@@ -83,8 +85,11 @@ export async function leaveOrphanCall(leave: (id: string) => Promise<unknown>, e
       if (!lock || read() !== id || active === id) return;
       try {
         await leave(id);
-      } catch {
-        /* cuộc đã kết thúc hoặc lỗi mạng: bộ quét của Gateway lo phần còn lại */
+      } catch (e) {
+        // Lỗi mạng/máy chủ: giữ bản ghi để lần sau rời tiếp (đang online thì bộ quét của Gateway không dọn hộ).
+        // Cuộc đã kết thúc hoặc ta không còn trong cuộc thì bỏ bản ghi.
+        const code = errCode(e);
+        if (code !== 'call_not_found' && code !== 'not_a_member') return;
       }
       if (read() === id) write(null);
     })

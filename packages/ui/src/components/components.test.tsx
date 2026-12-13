@@ -71,7 +71,7 @@ describe('Icon', () => {
     expect(p.role).toBe('img');
     expect(p['aria-hidden']).toBeUndefined();
   });
-  it('đủ 20 tên icon theo giao diện', () => {
-    expect(ICON_NAMES).toHaveLength(20);
+  it('đủ 23 tên icon theo giao diện (thêm đổi camera, mic, phụ đề cho màn gọi video)', () => {
+    expect(ICON_NAMES).toHaveLength(23);
   });
 });

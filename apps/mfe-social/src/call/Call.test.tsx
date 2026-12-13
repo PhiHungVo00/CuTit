@@ -519,6 +519,33 @@ describe('Đổi camera trước/sau', () => {
   });
 });
 
+// ---- Gọi video toàn màn hình kiểu ứng dụng nhắn tin (chủ dự án yêu cầu 13/12/2026) ----
+describe('Gọi video toàn màn hình', () => {
+  it('có hình ⇒ khung toàn màn hình: nút Đổi camera ở góc trên, nút điều khiển ở đáy; chạm vào hình ẩn/hiện nút, bấm nút thì không', async () => {
+    setup({ video: true, props: { video: true } });
+    await begin();
+    await activeUi();
+    const stage = document.querySelector('.vcall')!;
+    expect(stage).toBeTruthy();
+    expect(stage.querySelector('.vside')!.contains(screen.getByRole('button', { name: 'Đổi camera' }))).toBe(true);
+    expect(stage.querySelector('.vbot')!.contains(screen.getByRole('group', { name: 'Điều khiển cuộc gọi' }))).toBe(true);
+    fireEvent.click(stage);
+    expect(stage.className).toContain('off');
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt tiếng' }));
+    expect(stage.className).toContain('off'); // bấm nút không đổi trạng thái ẩn/hiện
+    fireEvent.click(stage);
+    expect(stage.className).not.toContain('off');
+  });
+
+  it('gọi thoại vẫn giữ khung cũ (avatar ở giữa), không có khung video', async () => {
+    setup();
+    await begin();
+    await activeUi();
+    expect(document.querySelector('.vcall')).toBeNull();
+    expect(document.querySelector('.call-stage')).toBeTruthy();
+  });
+});
+
 // ---- Cầu nối native (Task 16): quyền, nút Kết thúc trên thông báo, loa, giữ báo hiệu khi ra nền ----
 describe('CallScreen với cầu nối native', () => {
   function nativeFake() {
@@ -667,8 +694,11 @@ describe('chờ WebSocket trước khi vào cuộc gọi', () => {
     await activeUi();
     act(() => fns.forEach((fn) => fn('online'))); // chưa từng mất kết nối: không hỏi
     expect(getIceServers).toHaveBeenCalledTimes(1);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     act(() => fns.forEach((fn) => fn('connecting')));
+    now.mockReturnValue(1_061_000); // mất kết nối 61 giây
     act(() => fns.forEach((fn) => fn('online')));
+    now.mockRestore();
     expect(await screen.findByText('Cuộc gọi đã hết thời gian chờ.')).toBeTruthy();
     expect(getIceServers).toHaveBeenCalledTimes(2);
   });
@@ -680,10 +710,28 @@ describe('chờ WebSocket trước khi vào cuộc gọi', () => {
     s.client.realtime.onState = ((fn: (x: string) => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
     await begin();
     await activeUi();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     act(() => fns.forEach((fn) => fn('connecting')));
+    now.mockReturnValue(1_061_000);
     act(() => fns.forEach((fn) => fn('online')));
+    now.mockRestore();
     await waitFor(() => expect(getIceServers).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('group', { name: /Điều khiển cuộc gọi|Call controls/ })).toBeTruthy();
+  });
+
+  it('mất mạng ngắn (dưới 60 giây) thì không hỏi lại máy chủ: không tốn lượt ICE trong hạn mức theo giờ', async () => {
+    const getIceServers = vi.fn(async () => ({ iceServers: [], relayAvailable: true, ttlSec: 3600 }));
+    const s = setup({ rest: { getIceServers } });
+    const fns = new Set<(x: string) => void>();
+    s.client.realtime.onState = ((fn: (x: string) => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
+    await begin();
+    await activeUi();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    act(() => fns.forEach((fn) => fn('connecting')));
+    now.mockReturnValue(1_010_000);
+    act(() => fns.forEach((fn) => fn('online')));
+    now.mockRestore();
+    expect(getIceServers).toHaveBeenCalledTimes(1);
   });
 
   it('thông báo dịch vụ nền ghi tên người đang gọi cùng', async () => {

@@ -11,7 +11,7 @@
 | 2 | **Chỉ làm theme sáng.** Theme tối làm sau cùng. |
 | 3 | Desktop dùng **khung 3 cột**. |
 | 4 | Màn toàn màn hình (bài học, nhập vai, kiểm tra, tin nhắn…) **vẫn giữ tab trái**, nội dung **giãn hết khung**. |
-| 5 | Màn gọi theo **kiểu iMessage**, **avatar người gọi ở giữa**. |
+| 5 | Gọi thoại theo **kiểu iMessage**, **avatar người gọi ở giữa**. **Gọi video toàn màn hình kiểu Zalo** (chủ dự án đổi ý 13/12/2026, PR #163): hình người kia phủ màn (gọi Cu Tít thì Cu Tít phủ màn), hình mình là ô nhỏ kéo được ở góc, tên + trạng thái + giờ ở trên, nút tròn đè ở đáy, chạm vào hình để ẩn/hiện nút. Chỉ lấy Zalo làm mẫu bố cục, không dùng logo, màu hay hình của Zalo. |
 | 6 | **Không vượt ngân sách CSS.** Mỗi nhóm CSS lười giữ trần riêng của nhóm đó; 14.6 kB là trần của nhóm đầu tiên ("CSS lười theo nhóm màn"), không phải tổng của mọi CSS lười. Nâng bất kỳ trần nào cũng cần chủ dự án duyệt. |
 
 Ngoài hình nhân vật Cu Tít, prototype HTML là chuẩn về hình ảnh. Dữ liệu giả trong prototype không được đưa vào app (xem [SAN-PHAM-UI.md](SAN-PHAM-UI.md)).

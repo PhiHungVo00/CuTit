@@ -73,12 +73,22 @@ describe('cuộc gọi mồ côi', () => {
     expect(leave).not.toHaveBeenCalled();
   });
 
-  it('rời lỗi vẫn quên (máy chủ có bộ quét dự phòng), không lặp mãi', async () => {
+  it('cuộc đã kết thúc / không còn trong cuộc thì quên, không lặp mãi', async () => {
+    for (const code of ['call_not_found', 'not_a_member']) {
+      localStorage.setItem('cutit.call.joined', 'c1');
+      await leaveOrphanCall(async () => {
+        throw Object.assign(new Error(code), { code });
+      });
+      expect(localStorage.getItem('cutit.call.joined')).toBeNull();
+    }
+  });
+
+  it('rời lỗi mạng/máy chủ thì giữ bản ghi để lần mở sau rời tiếp (đang online thì Gateway không tự dọn)', async () => {
     localStorage.setItem('cutit.call.joined', 'c1');
     await leaveOrphanCall(async () => {
-      throw new Error('call_not_found');
+      throw Object.assign(new Error('offline'), { kind: 'offline' });
     });
-    expect(localStorage.getItem('cutit.call.joined')).toBeNull();
+    expect(localStorage.getItem('cutit.call.joined')).toBe('c1');
   });
 
   it('gác máy bình thường thì quên cuộc đã nhớ', () => {

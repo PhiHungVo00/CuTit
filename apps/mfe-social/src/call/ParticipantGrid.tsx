@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { usePipCorner } from '@vietlearning/ui/cu';
 import { useCT } from './i18n';
 
 export interface Tile {
@@ -12,20 +13,65 @@ export interface Tile {
   status?: string;
 }
 
-function Media({ stream, muted, video }: { stream: MediaStream; muted: boolean; video: boolean }) {
+function Media({ stream, video }: { stream: MediaStream; video: boolean }) {
   const v = useRef<HTMLVideoElement>(null);
-  const a = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     if (v.current) v.current.srcObject = stream;
+  }, [stream]);
+  // eslint-disable-next-line jsx-a11y/media-has-caption
+  return <video ref={v} autoPlay playsInline muted className={video ? 'size-full object-cover' : 'hidden'} />;
+}
+
+function Sink({ stream }: { stream: MediaStream }) {
+  const a = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
     if (a.current) a.current.srcObject = stream;
   }, [stream]);
+  return <audio ref={a} autoPlay />;
+}
+
+/**
+ * Tiếng người khác phát qua <audio> (thẻ <video> luôn tắt tiếng để không phát đôi). Đặt ngoài bố cục để đổi giữa khung gọi thoại
+ * và khung gọi video không tạo lại thẻ <audio> (tạo lại có thể ngắt tiếng hoặc bị điện thoại chặn tự phát).
+ */
+export function CallAudio({ tiles }: { tiles: Tile[] }) {
+  return <>{tiles.map((x) => !x.self && x.stream && <Sink key={x.userId} stream={x.stream} />)}</>;
+}
+
+/**
+ * Gọi video toàn màn hình: 1-1 ⇒ hình người kia phủ màn, hình mình là ô nhỏ kéo được ở góc; chỉ có mình ⇒ hình mình phủ màn;
+ * nhóm ⇒ lưới 2 cột phủ màn, mỗi ô có tên.
+ */
+export function VideoGrid({ tiles }: { tiles: Tile[] }) {
+  const t = useCT();
+  const pip = usePipCorner();
+  const one = tiles.length <= 2;
+  const ordered = one ? [...tiles].sort((a, b) => Number(!!a.self) - Number(!!b.self)) : tiles;
   return (
-    <>
-      {/* âm thanh người khác phát qua <audio>; <video> luôn tắt tiếng để không phát đôi */}
-      {!muted && <audio ref={a} autoPlay />}
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={v} autoPlay playsInline muted className={video ? 'size-full object-cover' : 'hidden'} />
-    </>
+    <ul aria-label={t('call.people')} className={one ? 'vone' : 'vgrid'}>
+      {ordered.map((x, i) => {
+        const small = one && i > 0;
+        return (
+          <li key={x.userId} aria-label={x.name} {...(small ? pip : { className: one ? 'vmain' : undefined })}>
+            {x.stream && <Media stream={x.stream} video={!!x.videoOn} />}
+            {!x.videoOn && (
+              <>
+                <span aria-hidden="true" className="vini">
+                  {x.name.slice(0, 1).toUpperCase()}
+                </span>
+                {!small && <span>{t('call.audioOnlyTile')}</span>}
+              </>
+            )}
+            {(!one || x.status) && (
+              <span className="vname">
+                {!one && x.name}
+                {x.status && <span role="status">{!one && ' · '}{x.status}</span>}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -36,7 +82,7 @@ export function ParticipantGrid({ tiles, compact }: { tiles: Tile[]; compact?: b
     <ul aria-label={t('call.people')} className={compact ? 'sr-only' : 'm-0 grid min-h-0 w-full flex-1 list-none grid-cols-2 gap-2 overflow-auto p-2'}>
       {tiles.map((x) => (
         <li key={x.userId} aria-label={x.name} className={compact ? 'rounded-full bg-surface px-3 py-1 text-sm font-bold text-ink' : 'relative flex aspect-[3/4] items-center justify-center overflow-hidden rounded-2xl border border-line-strong bg-surface-2'}>
-          {x.stream && <Media stream={x.stream} muted={!!x.self} video={!!x.videoOn} />}
+          {x.stream && <Media stream={x.stream} video={!!x.videoOn} />}
           {compact ? (
             <>
               <span>{x.name}</span>

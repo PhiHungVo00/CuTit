@@ -33,6 +33,11 @@ test('Cu Tít: gọi video', async ({ page }, info) => {
     await flip.first().click();
     await shot(page, '2-cu-tit-sau-khi-bam-doi-camera');
   }
+  // Toàn màn hình kiểu Zalo: chạm vào giữa hình ⇒ ẩn nút (chỉ bản PR có khung này; main không bấm gì)
+  if (await page.locator('.vcall').count()) {
+    await page.mouse.click(206, 460);
+    await shot(page, '7-cu-tit-cham-an-nut');
+  }
 });
 
 test('Bạn bè: gọi video', async ({ browser, baseURL }, info) => {
@@ -84,6 +89,10 @@ test('Bạn bè: gọi video', async ({ browser, baseURL }, info) => {
     if (await flip.count()) {
       await flip.first().click();
       await shot(lan.page, '6-ban-be-sau-khi-bam-doi-camera');
+    }
+    if (await lan.page.locator('.vcall').count()) {
+      await lan.page.mouse.click(206, 520);
+      await shot(lan.page, '8-ban-be-cham-an-nut');
     }
   } finally {
     for (const c of contexts) await c.close();
