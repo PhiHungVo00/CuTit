@@ -34,6 +34,7 @@ import { createIdentityProviderFromEnv, type IdentityProvider } from './provider
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
 import { contentReleaseRoutes } from './routes/contentRelease.js';
+import { stationTtsRoutes } from './routes/stationTts.js';
 import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
@@ -445,6 +446,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       return null;
     });
   app.decorate('contentReady', contentReady);
+
+  // Trạm dựng âm thanh (Task 14): xác thực bằng mã trạm, NGOÀI scope /v1 (scope đó đòi token người học).
+  await app.register(
+    async (stationScope) => {
+      await stationScope.register(stationTtsRoutes, deps);
+    },
+    { prefix: '/v1/station' }
+  );
 
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(

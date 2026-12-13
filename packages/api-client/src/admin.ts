@@ -16,6 +16,10 @@ import {
   type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
 } from '@vietlearning/contracts/api/content-import';
 import {
+  StationCreatedSchema, StationEntrySchema, StationListSchema,
+  type StationCreated, type StationEntry,
+} from '@vietlearning/contracts/api/content-station';
+import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
@@ -144,6 +148,9 @@ export interface AdminClient {
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
   contentRollback(version: number): Promise<RollbackResult>;
+  contentStations(): Promise<{ items: StationEntry[] }>;
+  contentCreateStation(name: string): Promise<StationCreated>;
+  contentRevokeStation(id: string): Promise<StationEntry>;
   hasAccess(): boolean;
 }
 
@@ -348,6 +355,9 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
     contentRollback: (version) => authed(`/admin/v1/content/releases/${encodeURIComponent(version)}/rollback`, 'POST', undefined, RollbackResultSchema),
+    contentStations: () => authed('/admin/v1/content/stations', 'GET', undefined, StationListSchema),
+    contentCreateStation: (name) => authed('/admin/v1/content/stations', 'POST', { name }, StationCreatedSchema),
+    contentRevokeStation: (id) => authed(`/admin/v1/content/stations/${encodeURIComponent(id)}/revoke`, 'POST', undefined, StationEntrySchema),
     contentImport: (file) => {
       const body = new FormData();
       body.append('file', file);
