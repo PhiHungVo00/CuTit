@@ -1,18 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { createDbProvider, schema } from '../dist/db/client.js';
+import { schema } from '../dist/db/client.js';
 import { InMemoryBus } from '../dist/services/realtime/RealtimeBus.js';
 import { createChatLimiter } from '../dist/services/chat/limits.js';
-import { makeApp, guest } from './helpers.mjs';
+import { makeApp, guest, testDbProvider } from './helpers.mjs';
 
 /**
  * Ứng dụng thử chat: DB PGlite riêng, bus trong bộ nhớ, cổng điều kiện GIẢ (Task 3 làm cổng thật song song —
  * test chat chỉ kiểm cách chat DÙNG cổng, không kiểm luật tuổi). `gate.set(userId, 'minor')` để làm người đó không đủ điều kiện.
  */
 export async function chatApp(env = {}, opts = {}) {
-  // TEST_DATABASE_URL => chạy trên Postgres thật (nhiều kết nối song song: kiểm tranh chấp seq thật). Người dùng/cuộc trò chuyện đều mới
-  // (uuid ngẫu nhiên) nên dùng chung một DB giữa các tệp test được; chạy với --test-concurrency=1.
-  const PG = process.env.TEST_DATABASE_URL;
-  const dbp = createDbProvider(PG ? { DATABASE_URL: PG, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
+  // TEST_DATABASE_URL => chạy trên Postgres thật (nhiều kết nối song song: kiểm tranh chấp seq thật). Mỗi chatApp một database
+  // mới (testDbProvider) vì nhiều test đếm toàn bảng (tệp chat, cuộc gọi đang mở…); chạy với --test-concurrency=1.
+  const dbp = testDbProvider();
   const bus = new InMemoryBus();
   const limiter = createChatLimiter();
   const reasons = new Map();
