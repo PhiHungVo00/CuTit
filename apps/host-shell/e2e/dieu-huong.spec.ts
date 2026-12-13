@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 /** Dự án 1 đợt 2: 5 tab (có tab Cu Tít), chuyển hướng đường cũ, chuyển cảnh. */
 const nav = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: 'Điều hướng chính' });
@@ -95,7 +96,7 @@ test.describe('Trang công khai Xóa tài khoản', () => {
   });
 
   test('en: trang hiện tiếng Anh khi trình duyệt là en-US', async ({ browser }) => {
-    const ctx = await browser.newContext({ locale: 'en-US' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'en-US' });
     const page = await ctx.newPage();
     await page.goto('/xoa-tai-khoan');
     await expect(page.getByRole('heading', { level: 1, name: 'Delete your account and data' })).toBeVisible();

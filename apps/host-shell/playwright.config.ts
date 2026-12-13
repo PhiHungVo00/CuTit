@@ -2,6 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { VERSIONS_FILE } from './e2e/versions';
+import { WELCOME_SEEN_STATE } from './e2e/welcome-state';
 
 /**
  * Test e2e trên cấu hình điện thoại, chạy bằng bản build thật (vite preview) => có cả Service Worker.
@@ -34,7 +35,9 @@ export default defineConfig({
     channel: 'chrome',
     trace: 'retain-on-failure',
     // Kiểm thử cũ khẳng định chữ tiếng Việt: ghim locale; test tiếng Anh tự đặt ngôn ngữ riêng
-    locale: 'vi-VN'
+    locale: 'vi-VN',
+    // Đã qua màn chào lần đầu (welcome.spec.ts tự xóa cờ này để kiểm màn chào)
+    storageState: WELCOME_SEEN_STATE
   },
   projects: [
     { name: 'pixel-7', grepInvert: /@perf/, use: { ...devices['Pixel 7'], channel: 'chrome', locale: 'vi-VN' } },
