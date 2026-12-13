@@ -123,7 +123,14 @@ PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Vi�
 - [x] **Kiểm lại trần “Mở Tin nhắn lần đầu” sau khi gộp Task 11 và Task 12.** Bản gộp đo **58 004 B gzip**, vượt trần 58 kB của Task 11 **4 B** và đạt với trần **58,2 kB** của Task 12. Trước khi gộp, Task 12 từng đo **57,86 kB gzip** với trần **57,8 kB**, vượt **62 B**. Bản trước Task 12 tại `e811d880` đo 57,66 kB.
 - [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
 - [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
-- [ ] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review`; đến lúc đó kiểm cả giọng miền Trung “cần người nghe”.
+- [x] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review` — đã xong phần mã, API và cờ “cần người nghe” cho tiếng đơn/miền Trung; còn chạy tiến trình thật, xem mục Task 14 dưới đây.
+
+### Task 14 — trạm dựng âm thanh
+
+Đã xong phần mã: contract ở subpath `@vietlearning/contracts/api/content-station` (tách riêng để gói đầu khỏi kéo schema trạm vào), migration `0015_tts_station_last_used` thêm `tts_stations.last_used_at`, API quản trị cấp/thu hồi mã (chỉ owner, DB chỉ lưu băm sha256), API trạm `/v1/station/jobs/claim|result` (khóa 10 phút, 120 lượt/phút theo trạm, WAV kiểm như Task 12, bản ghi `in_review` nguồn `worker`, tiếng đơn và miền Trung luôn `needsHuman`), luật Nhập môn (chỉ Bắc) khi đưa vào hàng chờ, trang Trạm trong quản trị và `tools/tts-worker/worker.py`. Đã kiểm tự động: Gateway 809 đạt/0 hỏng (10 bỏ qua cần Postgres thật), admin 36/36, contracts 88/88, api-client 161/161, e2e admin 11/11 kèm axe 0; size-limit đạt (“Mở Tin nhắn lần đầu” 58,02/58,2 kB gzip sau khi tách subpath); ảnh tại `docs/anh-soan-bai/t14/`.
+
+- [ ] **Chạy worker thật trên máy nhóm** (máy này chưa chạy được vì chưa tải model VieNeu-TTS/faster-whisper): cài venv theo `tools/tts-worker/README.md`, tạo trạm ở trang Trạm, chạy Gateway dev đã seed, đưa một câu vào hàng chờ trạm rồi chạy `worker.py`. Kiểm: nhận việc, gửi WAV về thành bản chờ duyệt, nghe được ở trang quản trị, cờ “Cần người nghe” hiện với tiếng đơn và giọng miền Trung, và log không chứa mã trạm.
+- [ ] Kiểm migration `0015` trên Postgres thật (máy này chỉ chạy PGlite) cùng các migration 0013–0014 theo mục 5.
 
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.

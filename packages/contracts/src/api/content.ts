@@ -142,9 +142,11 @@ export const UploadMediaFieldsSchema = MediaAltSchema.strict();
 export type FluentMediaRequest = z.infer<typeof FluentMediaRequestSchema>;
 export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
 
+// Schema trạm dựng âm thanh (Task 14) nằm ở `./api/content-station` để gói đầu không kéo theo.
+
 export const ContentWriteErrorSchema = z.object({
   error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
-    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full']),
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect']),
   issues: z.array(z.unknown()).optional(),
   refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
 });

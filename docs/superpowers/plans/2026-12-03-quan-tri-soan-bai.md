@@ -621,15 +621,15 @@
   - không ghi mã trạm vào log.
 - Âm thanh Nhập môn: `queue` (Task 12) từ chối `dialect !== 'north'` cho văn bản chỉ thuộc unit `group: 'intro'`.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:** (thêm: giới hạn 120/phút theo trạm, trạm khác nộp kết quả bị 403, WAV hỏng 415, tiếng đơn/miền Trung luôn `needsHuman` ở máy chủ, Nhập môn chỉ nhận giọng Bắc khi đưa vào hàng chờ)
   - mã đã thu hồi → claim 401;
   - hai lần claim song song → hai việc khác nhau hoặc một `null`, không trùng;
   - kết quả gửi lên → `content_audio.status === 'in_review'`;
   - mã trạm gọi `/admin/v1/content/items` → 401;
   - DB chỉ có băm, không có mã gốc.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt. Chạy thử `worker.py` trên máy nhóm với Gateway dev, ghi kết quả vào nhật ký.
-- [ ] **Bước 4:** PASS.
+- [x] **Bước 2:** FAIL (404: chưa có route trạm).
+- [ ] **Bước 3:** cài đặt xong (kèm trang Trạm của quản trị, chỉ owner). Chạy thử `worker.py` thật trên máy nhóm với Gateway dev **chưa chạy được trên máy làm task này** (chưa tải VieNeu-TTS/faster-whisper) — đã kiểm logic thuần của worker (WER, `needsHuman`, thân multipart) bằng Python với engine giả; phần chạy thật ghi ở `docs/cuoi-du-an-checklist.md` mục Task 14.
+- [x] **Bước 4:** PASS. (13/12/2026, worktree `codex-t14`: build 22/22, Gateway 809 đạt/0 hỏng + 10 bỏ qua cần Postgres thật, admin 36/36, contracts 88/88, api-client 161/161, `lint:boundaries` sạch, e2e admin 11/11 + axe 0, ảnh tại `docs/anh-soan-bai/t14/`; size-limit đạt nhờ tách schema trạm ra subpath `content-station` — “Mở Tin nhắn lần đầu” 58,02/58,2 kB.)
 - [ ] **Bước 5:** commit `feat(content): trạm dựng âm thanh với mã trạm thu hồi được`.
 
 ---
