@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
+import type { AdminClient } from '@vietlearning/api-client/admin';
 import { CourseOrderSchema, type ExerciseRef, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { OpsGlyph } from '../ops';
@@ -10,10 +11,13 @@ import { ExerciseForm, exerciseCaption } from './ExerciseForm';
 import { ItemEditor } from './ItemEditor';
 import { exerciseLabels } from './labels';
 import { useContentRequest } from './useContentRequest';
+import { ExportPanel } from './import/ExportPanel';
 
 const LessonPreview = lazy(() => import('./LessonPreview').then((module) => ({ default: module.LessonPreview })));
 
-export function UnitLessonPage({ api, roles, initialUnitId }: { api: ContentApi; roles: readonly StaffRoleValue[]; initialUnitId?: string }) {
+export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
+  api: ContentApi; roles: readonly StaffRoleValue[]; initialUnitId?: string; exportJson?: AdminClient['contentExport'];
+}) {
   const { t } = useI18n();
   const [unitId, setUnitId] = useState(initialUnitId);
   const course = useContentRequest(async () => {
@@ -62,6 +66,7 @@ export function UnitLessonPage({ api, roles, initialUnitId }: { api: ContentApi;
     <section className="ops-panel content-detail">
       {!unitId && <ContentEmpty scene="lessons" title={t('unitsAwaitSelection')} hint={t('unitsEdit')} />}
       {unitId && <RequestStatus request={unit} />}
+      {unitId && unit.data && exportJson && <ExportPanel key={unitId} unit={unitId} request={exportJson} />}
       {unit.data && <ItemEditor key={unitId} api={api} roles={roles} kind="unit" detail={unit.data}
         onSaved={units.retry}>
         {(doc, set, editable, errors) => <UnitLessons api={api} unit={doc as Unit} set={set} editable={editable} errors={errors} />}
