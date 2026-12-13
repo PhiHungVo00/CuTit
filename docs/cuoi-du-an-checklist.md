@@ -47,7 +47,7 @@ Còn lại:
 - [ ] **Task 1 chưa làm: cho Neon ngủ được.** Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
 - [x] (đã sửa ở #162, 13/12) **Sửa trước khi gộp (rà ngày 12/12):** lệnh `sudo sed` trong `deploy/azure` đưa khóa vừa sinh vào đối số dòng lệnh, có thể lọt vào log sudo. Ghi khóa qua stdin hoặc qua tệp tạm có quyền `600`.
 - [x] (đã sửa ở #162, 13/12) **Sửa trước khi gộp (rà ngày 12/12):** tài khoản dịch vụ `becutit` có quyền ghi thư mục chứa `update.sh`, trong khi quy trình chạy script đó bằng sudo. Để thư mục thuộc `root` và bỏ quyền ghi của `becutit` ở đó.
-- [ ] Cả hai bản sửa cần thử trên máy ảo Azure thật trước khi gộp #119, nên để làm vào đợt cuối.
+- [ ] **Chủ dự án chốt 13/12: chỉ gộp #119 vào `main` sau khi thử trên máy ảo Azure thật.** Cả hai bản sửa cần thử trên máy ảo Azure thật trước khi gộp #119, nên để làm vào đợt cuối.
 - [ ] Rà `kien-truc` (bảo mật máy chủ) và `kiem-truoc-khi-gop` trước khi gộp.
 - [ ] Chưa kiểm: `bootstrap.sh` + service trên Ubuntu 24.04 thật; workflow trên GitHub.
 - [ ] #162 đã gộp vào nhánh #119 (13/12). Cách thử hai bản sửa trên máy ảo thật: chạy `bootstrap.sh` (cả lần chạy lại trên máy đã cài bản cũ), kiểm `stat -c '%U %a' /opt/becutit /opt/becutit/releases` ra `root 755`; chạy `sudo /opt/becutit/gen-secrets.sh`, rồi kiểm khóa không có trong log (lệnh dưới không đưa khóa lên dòng lệnh): `sudo bash -c 'k=$(grep ^JWT_SECRET= /etc/becutit/gateway.env | cut -d= -f2); grep -cFf <(printf "%s\n" "$k") /var/log/auth.log'` phải ra `0`.
