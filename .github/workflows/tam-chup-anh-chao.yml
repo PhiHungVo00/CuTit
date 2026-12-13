@@ -1,0 +1,86 @@
+# TẠM THỜI: chụp ảnh trước/sau màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học thử bằng khách).
+# Máy cloud của Claude không tải được Chrome, nên chụp trên runner GitHub (có sẵn Chrome). Ảnh in ra log dạng base64.
+# XÓA tệp này trước khi gộp.
+name: Tạm - chụp ảnh màn chào
+
+on:
+  push:
+    branches: [claude/cutit-delete-account-link-20tofk]
+    paths: ['.github/workflows/tam-chup-anh-chao.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  chup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@vietlearning/host-shell
+      - name: Viết script chụp
+        run: |
+          mkdir -p /tmp/anh
+          cat > apps/host-shell/chup-tam.mjs <<'JS'
+          import { chromium, devices } from '@playwright/test';
+          const [port, tag] = process.argv.slice(2);
+          const base = `http://localhost:${port}`;
+          const browser = await chromium.launch({ channel: 'chrome' });
+          const fresh = () => browser.newContext({ ...devices['Pixel 7'], locale: 'vi-VN' });
+          // 1. Lần đầu mở app
+          let ctx = await fresh();
+          let page = await ctx.newPage();
+          await page.goto(base + '/');
+          await page.waitForTimeout(3500);
+          await page.screenshot({ path: `/tmp/anh/${tag}-1-lan-dau-mo-app.png` });
+          // 2. Bấm "Tạo tài khoản" (bản trước không có nút: mở thẳng đường dẫn)
+          const reg = page.getByRole('dialog').getByRole('button', { name: 'Tạo tài khoản' });
+          if (await reg.count()) await reg.click();
+          else await page.goto(base + '/dang-nhap?tab=dang-ky');
+          await page.waitForTimeout(3000);
+          console.log(`${tag}: URL = ${page.url()}`);
+          await page.screenshot({ path: `/tmp/anh/${tag}-2-tao-tai-khoan.png` });
+          await ctx.close();
+          if (tag === 'sau') {
+            // 3. Học thử bằng khách
+            ctx = await fresh();
+            page = await ctx.newPage();
+            await page.goto(base + '/');
+            await page.getByRole('dialog').getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+            await page.waitForTimeout(1500);
+            await page.screenshot({ path: `/tmp/anh/${tag}-3-hoc-thu-bang-khach.png` });
+            // 4. Hồ sơ > Cài đặt > Tài khoản khi đang là khách
+            await page.goto(base + '/cai-dat/tai-khoan');
+            await page.waitForTimeout(4000);
+            await page.screenshot({ path: `/tmp/anh/${tag}-4-tai-khoan-khi-la-khach.png` });
+            await ctx.close();
+          }
+          await browser.close();
+          JS
+      - name: Chụp SAU (nhánh này)
+        working-directory: apps/host-shell
+        run: |
+          (pnpm exec vite preview --port 4401 --strictPort &) ; sleep 5
+          node chup-tam.mjs 4401 sau
+          pkill -f "vite preview --port 4401" || true
+      - name: Chụp TRƯỚC (bản trên main của các tệp đổi)
+        run: |
+          git checkout origin/main -- apps/host-shell/src/screens/hoc/Home.tsx apps/host-shell/src/screens/ho-so/AuthRoute.tsx apps/mfe-learner/src/account/AuthScreen.tsx
+          git diff --cached --stat
+          pnpm exec turbo run build --filter=@vietlearning/host-shell
+          cd apps/host-shell
+          (pnpm exec vite preview --port 4402 --strictPort &) ; sleep 5
+          node chup-tam.mjs 4402 truoc
+      - name: In ảnh ra log (base64)
+        run: |
+          for f in /tmp/anh/*.png; do echo "ANH-BAT-DAU $(basename $f)"; base64 -w0 "$f"; echo; echo "ANH-KET-THUC"; done
