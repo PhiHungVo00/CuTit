@@ -46,7 +46,8 @@ export const BLOB_CONTENT_TYPES: Readonly<Record<string, string>> = {
   webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
   weba: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4',
-  json: 'application/json', wav: 'audio/wav', svg: 'image/svg+xml'
+  json: 'application/json', wav: 'audio/wav', svg: 'image/svg+xml',
+  csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip'
 };
 
 /** Dùng cùng một định dạng khóa cho kho đĩa và kho S3. */

@@ -59,6 +59,14 @@ export async function loadApproved(db: Db): Promise<ApprovedState> {
     .select()
     .from(contentEntries)
     .where(and(eq(contentEntries.status, 'approved'), eq(contentEntries.deprecated, false)));
+  return assembleBundle(rows);
+}
+
+export async function loadCurrentBundle(db: Db): Promise<ContentBundle> {
+  return assembleBundle(await listCurrent(db)).bundle;
+}
+
+function assembleBundle(rows: EntryRow[]): ApprovedState {
   rows.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
   const bundle: ContentBundle = {
     course: { id: 'vi-a1', units: [] },
