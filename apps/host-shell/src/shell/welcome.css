@@ -1,4 +1,5 @@
 /* Màn chào lần đầu (WelcomeSheet, chunk lười): tấm dưới đáy kiểu game, nền mờ của <dialog>. Chỉ giao diện sáng. */
+/* Bộ chọn hai lớp: `.cu button { color: inherit }` (0,1,1) của cu-base thắng một lớp đơn */
 .welcome-sheet {
   width: min(420px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
@@ -33,17 +34,17 @@
   font-weight: 700;
   cursor: pointer;
 }
-.welcome-primary {
+.welcome-sheet .welcome-primary {
   border: 0;
   background: var(--shell-accent);
   color: var(--shell-accent-ink);
 }
-.welcome-secondary {
+.welcome-sheet .welcome-secondary {
   border: 2px solid var(--shell-accent);
   background: transparent;
   color: var(--shell-text);
 }
-.welcome-guest {
+.welcome-sheet .welcome-guest {
   border: 0;
   background: transparent;
   color: var(--shell-text);

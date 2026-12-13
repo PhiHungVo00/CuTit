@@ -1,6 +1,6 @@
 # TẠM THỜI: chụp ảnh trước/sau màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học thử bằng khách).
 # Máy cloud của Claude không tải được Chrome, nên chụp trên runner GitHub (có sẵn Chrome). Ảnh in ra log dạng base64.
-# XÓA tệp này trước khi gộp.
+# XÓA tệp này trước khi gộp. (lần 2: sau khi sửa màu chữ nút Đăng nhập)
 name: Tạm - chụp ảnh màn chào
 
 on:
