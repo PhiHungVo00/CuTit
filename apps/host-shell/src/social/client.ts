@@ -40,7 +40,9 @@ function createHostSocialClient() {
       outbox = createOutbox({
         store: createDefaultStore(next),
         lockName: `becutit.social.outbox:${next}`,
-        online: () => navigator.onLine,
+        // Lỗi #9 điện thoại thật: navigator.onLine có thể báo mất mạng khi máy chỉ tới được Gateway qua đường khác
+        // (adb reverse, mạng nội bộ không ra Internet) => ảnh/tin nằm chờ mãi. WebSocket tới Gateway đang nối = gửi được.
+        online: () => navigator.onLine || realtime.state === 'online',
         rest: {
           sendMessage: outboxRest.sendMessage,
           uploadAttachment: outboxRest.uploadAttachment

@@ -31,9 +31,50 @@ export function scaleToFit(w: number, h: number, maxEdge: number): { width: numb
   return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) };
 }
 
-/** Bộ giải mã/mã hóa thật (trình duyệt). `imageOrientation: from-image` để ảnh chụp dọc không bị xoay sau khi mất EXIF. */
+type DecodeStep = (file: Blob) => Promise<Decoded>;
+
+/** Giải mã bằng thẻ <img>: WebView vẽ được gì thì đọc được nấy (một số máy `createImageBitmap` từ chối ảnh camera) */
+const viaImgElement: DecodeStep = (file) =>
+  new Promise((resolve, reject) => {
+    if (typeof Image === 'undefined' || typeof URL?.createObjectURL !== 'function') return reject(new Error('no image element'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve(Object.assign(img, { width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) }) as unknown as Decoded);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('img decode'));
+    };
+    img.src = url;
+  });
+
+/**
+ * Các cách giải mã lần lượt (lỗi #9 thử điện thoại thật: chọn ảnh xong mà không có yêu cầu tải lên nào). Cách đầu giữ đúng
+ * hướng ảnh chụp dọc (`imageOrientation: from-image`); WebView cũ không nhận tùy chọn đó hoặc từ chối ảnh thì thử tiếp.
+ */
+export const DECODE_STEPS: readonly DecodeStep[] = [
+  (file) => createImageBitmap(file, { imageOrientation: 'from-image' }),
+  (file) => createImageBitmap(file),
+  viaImgElement
+];
+
+export async function decodeImage(file: Blob, steps: readonly DecodeStep[] = DECODE_STEPS): Promise<Decoded> {
+  let last: unknown = new Error('image_decode');
+  for (const step of steps) {
+    try {
+      const d = await step(file);
+      if (d.width > 0 && d.height > 0) return d;
+      d.close?.();
+      last = new Error('empty image');
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
+/** Bộ giải mã/mã hóa thật (trình duyệt). */
 export const browserImageDeps: ImageDeps = {
-  decode: (file) => createImageBitmap(file, { imageOrientation: 'from-image' }),
+  decode: (file) => decodeImage(file),
   async encode(src, w, h, type, quality) {
     const canvas = document.createElement('canvas');
     canvas.width = w;

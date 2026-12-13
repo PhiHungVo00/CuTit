@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { browserImageDeps, prepareImageDetailed, scaleToFit, type ImageDeps } from './prepareImage';
+import { browserImageDeps, decodeImage, prepareImageDetailed, scaleToFit, type ImageDeps } from './prepareImage';
 
 /** Ảnh JPEG giả có khối EXIF + GPS ở đầu tệp */
 const jpegWithExif = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe1]), 'Exif\0\0GPSLatitude=10.77;GPSLongitude=106.69', new Uint8Array([0xff, 0xd9])], { type: 'image/jpeg' });
@@ -72,5 +72,27 @@ describe('prepareImage', () => {
   it('không đọc được ảnh → ném lỗi image_decode', async () => {
     const d: ImageDeps = { decode: async () => Promise.reject(new Error('bad')), encode: async () => null };
     await expect(prepareImageDetailed(jpegWithExif(), d)).rejects.toMatchObject({ code: 'image_decode' });
+  });
+});
+
+describe('giải mã ảnh có đường dự phòng (lỗi #9 điện thoại thật)', () => {
+  it('cách đầu lỗi (WebView cũ không nhận tùy chọn xoay, ảnh lạ) thì thử cách kế, không bỏ cuộc ngay', async () => {
+    const ok = { width: 10, height: 20 };
+    const steps = [vi.fn().mockRejectedValue(new TypeError('x')), vi.fn().mockResolvedValue(ok), vi.fn()];
+    await expect(decodeImage(new Blob(['a'], { type: 'image/jpeg' }), steps)).resolves.toBe(ok);
+    expect(steps[2]).not.toHaveBeenCalled();
+  });
+
+  it('mọi cách đều lỗi thì ném lỗi để màn chat báo không gửi được ảnh', async () => {
+    const steps = [vi.fn().mockRejectedValue(new Error('a')), vi.fn().mockRejectedValue(new Error('b'))];
+    await expect(decodeImage(new Blob(['a']), steps)).rejects.toThrow();
+  });
+
+  it('ảnh rỗng (0×0) coi như lỗi và thử cách kế', async () => {
+    const ok = { width: 3, height: 4 };
+    const close = vi.fn();
+    const steps = [vi.fn().mockResolvedValue({ width: 0, height: 0, close }), vi.fn().mockResolvedValue(ok)];
+    await expect(decodeImage(new Blob(['a']), steps)).resolves.toBe(ok);
+    expect(close).toHaveBeenCalled();
   });
 });
