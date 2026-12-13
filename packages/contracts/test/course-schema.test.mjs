@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { UploadMediaFieldsSchema } from '@vietlearning/contracts/api';
 import {
   getCourse, getCourseWords, getLetters, getMedia, getRimes, getSyllables,
   findLetter, findMedia, findSyllable, findWord, rimeText, teachTargetText,
@@ -29,6 +30,15 @@ test('từ chối ref lạ', () => {
 
 test('assemble cần syllable', () => {
   assert.equal(ExerciseRefSchema.safeParse({ type: 'assemble' }).success, false);
+});
+
+test('tranh đọc được với hoặc không có dữ liệu nguồn và giấy phép cũ', () => {
+  const alt = { altVi: 'Con bò', altEn: 'A cow' };
+  const image = { id: 'm42', kind: 'image', reviewed: true, ...alt };
+  const legacy = { ...image, source: 'fluent', license: 'MIT', credit: 'Microsoft Fluent Emoji' };
+  assert.deepEqual(UploadMediaFieldsSchema.parse(alt), alt);
+  assert.deepEqual(MediaAssetSchema.parse(image), image);
+  assert.deepEqual(MediaAssetSchema.parse(legacy), legacy);
 });
 
 for (const [name, entries, schema] of [

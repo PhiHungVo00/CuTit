@@ -1,0 +1,318 @@
+[
+  {
+    "fluentName": "Airplane",
+    "file": "Airplane/Flat/airplane_flat.svg",
+    "keywords": [
+      "aeroplane",
+      "airplane"
+    ]
+  },
+  {
+    "fluentName": "Automobile",
+    "file": "Automobile/Flat/automobile_flat.svg",
+    "keywords": [
+      "automobile",
+      "car"
+    ]
+  },
+  {
+    "fluentName": "Banana",
+    "file": "Banana/Flat/banana_flat.svg",
+    "keywords": [
+      "banana",
+      "fruit"
+    ]
+  },
+  {
+    "fluentName": "Basket",
+    "file": "Basket/Flat/basket_flat.svg",
+    "keywords": [
+      "basket",
+      "farming",
+      "laundry",
+      "picnic"
+    ]
+  },
+  {
+    "fluentName": "Bicycle",
+    "file": "Bicycle/Flat/bicycle_flat.svg",
+    "keywords": [
+      "bicycle",
+      "bike"
+    ]
+  },
+  {
+    "fluentName": "Broccoli",
+    "file": "Broccoli/Flat/broccoli_flat.svg",
+    "keywords": [
+      "broccoli",
+      "wild cabbage"
+    ]
+  },
+  {
+    "fluentName": "Bus",
+    "file": "Bus/Flat/bus_flat.svg",
+    "keywords": [
+      "bus",
+      "vehicle"
+    ]
+  },
+  {
+    "fluentName": "Butterfly",
+    "file": "Butterfly/Flat/butterfly_flat.svg",
+    "keywords": [
+      "butterfly",
+      "insect",
+      "pretty"
+    ]
+  },
+  {
+    "fluentName": "Carrot",
+    "file": "Carrot/Flat/carrot_flat.svg",
+    "keywords": [
+      "carrot",
+      "food",
+      "vegetable"
+    ]
+  },
+  {
+    "fluentName": "Cat",
+    "file": "Cat/Flat/cat_flat.svg",
+    "keywords": [
+      "cat",
+      "pet"
+    ]
+  },
+  {
+    "fluentName": "Chicken",
+    "file": "Chicken/Flat/chicken_flat.svg",
+    "keywords": [
+      "bird",
+      "chicken"
+    ]
+  },
+  {
+    "fluentName": "Cloud",
+    "file": "Cloud/Flat/cloud_flat.svg",
+    "keywords": [
+      "cloud",
+      "weather"
+    ]
+  },
+  {
+    "fluentName": "Cow",
+    "file": "Cow/Flat/cow_flat.svg",
+    "keywords": [
+      "cow"
+    ]
+  },
+  {
+    "fluentName": "Dog",
+    "file": "Dog/Flat/dog_flat.svg",
+    "keywords": [
+      "dog",
+      "pet"
+    ]
+  },
+  {
+    "fluentName": "Duck",
+    "file": "Duck/Flat/duck_flat.svg",
+    "keywords": [
+      "bird",
+      "duck"
+    ]
+  },
+  {
+    "fluentName": "Eggplant",
+    "file": "Eggplant/Flat/eggplant_flat.svg",
+    "keywords": [
+      "aubergine",
+      "eggplant",
+      "vegetable"
+    ]
+  },
+  {
+    "fluentName": "Elephant",
+    "file": "Elephant/Flat/elephant_flat.svg",
+    "keywords": [
+      "elephant"
+    ]
+  },
+  {
+    "fluentName": "Fish",
+    "file": "Fish/Flat/fish_flat.svg",
+    "keywords": [
+      "fish",
+      "Pisces",
+      "zodiac"
+    ]
+  },
+  {
+    "fluentName": "Frog",
+    "file": "Frog/Flat/frog_flat.svg",
+    "keywords": [
+      "face",
+      "frog"
+    ]
+  },
+  {
+    "fluentName": "Goat",
+    "file": "Goat/Flat/goat_flat.svg",
+    "keywords": [
+      "Capricorn",
+      "goat",
+      "zodiac"
+    ]
+  },
+  {
+    "fluentName": "Grapes",
+    "file": "Grapes/Flat/grapes_flat.svg",
+    "keywords": [
+      "fruit",
+      "grape",
+      "grapes"
+    ]
+  },
+  {
+    "fluentName": "Horse",
+    "file": "Horse/Flat/horse_flat.svg",
+    "keywords": [
+      "equestrian",
+      "horse",
+      "racehorse",
+      "racing"
+    ]
+  },
+  {
+    "fluentName": "House",
+    "file": "House/Flat/house_flat.svg",
+    "keywords": [
+      "home",
+      "house"
+    ]
+  },
+  {
+    "fluentName": "Lion",
+    "file": "Lion/Flat/lion_flat.svg",
+    "keywords": [
+      "face",
+      "Leo",
+      "lion",
+      "zodiac"
+    ]
+  },
+  {
+    "fluentName": "Monkey",
+    "file": "Monkey/Flat/monkey_flat.svg",
+    "keywords": [
+      "monkey"
+    ]
+  },
+  {
+    "fluentName": "Octopus",
+    "file": "Octopus/Flat/octopus_flat.svg",
+    "keywords": [
+      "octopus"
+    ]
+  },
+  {
+    "fluentName": "Pencil",
+    "file": "Pencil/Flat/pencil_flat.svg",
+    "keywords": [
+      "pencil"
+    ]
+  },
+  {
+    "fluentName": "Pig",
+    "file": "Pig/Flat/pig_flat.svg",
+    "keywords": [
+      "pig",
+      "sow"
+    ]
+  },
+  {
+    "fluentName": "Pineapple",
+    "file": "Pineapple/Flat/pineapple_flat.svg",
+    "keywords": [
+      "fruit",
+      "pineapple"
+    ]
+  },
+  {
+    "fluentName": "Rabbit",
+    "file": "Rabbit/Flat/rabbit_flat.svg",
+    "keywords": [
+      "bunny",
+      "pet",
+      "rabbit"
+    ]
+  },
+  {
+    "fluentName": "Rooster",
+    "file": "Rooster/Flat/rooster_flat.svg",
+    "keywords": [
+      "bird",
+      "rooster"
+    ]
+  },
+  {
+    "fluentName": "School",
+    "file": "School/Flat/school_flat.svg",
+    "keywords": [
+      "building",
+      "school"
+    ]
+  },
+  {
+    "fluentName": "Strawberry",
+    "file": "Strawberry/Flat/strawberry_flat.svg",
+    "keywords": [
+      "berry",
+      "fruit",
+      "strawberry"
+    ]
+  },
+  {
+    "fluentName": "Sun",
+    "file": "Sun/Flat/sun_flat.svg",
+    "keywords": [
+      "bright",
+      "rays",
+      "sun",
+      "sunny"
+    ]
+  },
+  {
+    "fluentName": "Sunflower",
+    "file": "Sunflower/Flat/sunflower_flat.svg",
+    "keywords": [
+      "flower",
+      "sun",
+      "sunflower"
+    ]
+  },
+  {
+    "fluentName": "Tiger",
+    "file": "Tiger/Flat/tiger_flat.svg",
+    "keywords": [
+      "tiger"
+    ]
+  },
+  {
+    "fluentName": "Turtle",
+    "file": "Turtle/Flat/turtle_flat.svg",
+    "keywords": [
+      "terrapin",
+      "tortoise",
+      "turtle"
+    ]
+  },
+  {
+    "fluentName": "Watermelon",
+    "file": "Watermelon/Flat/watermelon_flat.svg",
+    "keywords": [
+      "fruit",
+      "watermelon"
+    ]
+  }
+]
