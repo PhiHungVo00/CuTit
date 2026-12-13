@@ -142,7 +142,7 @@ describe('nhập bằng giọng nói', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('autoStop: micro trả về im lặng tuyệt đối 8 giây (máy không đưa tiếng vào) => lỗi silent-mic, khác no-speech (lỗi #3 điện thoại thật)', async () => {
+  it('autoStop: micro trả về im lặng tuyệt đối 8 giây HAI lần liền => lần đầu no-speech (có thể đang nghĩ), lần hai silent-mic (lỗi #3 điện thoại thật)', async () => {
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
     let level: ((rms: number) => void) | undefined;
     const b = fakeBridge();
@@ -151,11 +151,17 @@ describe('nhập bằng giọng nói', () => {
     });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { result } = renderHook(() => useVoiceInput(vi.fn(), async () => b, { autoStop: true }));
-    await act(() => result.current.start());
-    for (let t = 0; t < 8200; t += 50) {
-      vi.advanceTimersByTime(50);
-      await act(async () => level?.(0));
-    }
+    const silentRound = async () => {
+      await act(() => result.current.start());
+      for (let t = 0; t < 8200; t += 50) {
+        vi.advanceTimersByTime(50);
+        await act(async () => level?.(0));
+      }
+    };
+    await silentRound();
+    expect(result.current.error).toBe('no-speech');
+    expect(warn).not.toHaveBeenCalled();
+    await silentRound();
     expect(result.current.error).toBe('silent-mic');
     expect(result.current.status).toBe('idle');
     expect(b.cancel).toHaveBeenCalled();

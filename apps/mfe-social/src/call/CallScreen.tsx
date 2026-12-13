@@ -391,6 +391,20 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       s.offs.push(...[offHang, offRoute].filter((off): off is () => void => !!off));
       const video = wantVideo && !!stream.getVideoTracks().length;
       void Promise.resolve(native.startCallService({ title: t('call.active'), peerName: start?.peerName || parts.filter((p) => p.userId !== selfId).map((p) => p.displayName).join(', '), video, hangupLabel: t('call.hangup') })).catch(() => undefined);
+      // Lỗi #8: mất mạng lâu thì Gateway cho ta rời (call.end gửi lúc ta mất kết nối, không tới). Nối lại thì hỏi lại máy chủ;
+      // không còn trong cuộc => kết thúc màn gọi thay vì ngồi trong cuộc gọi chết. Lỗi mạng thì thôi (lần nối sau hỏi tiếp).
+      let wasOff = false;
+      s.offs.push(
+        client.realtime.onState((st) => {
+          if (st !== 'online') return void (wasOff = true);
+          if (!wasOff || stale()) return;
+          wasOff = false;
+          client.rest.getIceServers(id).catch((e: unknown) => {
+            const c = errCode(e);
+            if (!stale() && (c === 'call_not_found' || c === 'not_a_member')) finishRemote('timeout');
+          });
+        })
+      );
       setPhase('active');
     } catch (e) {
       if (s.done) return;
@@ -441,8 +455,9 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     flipping.current = true;
     const run = s.run;
     const want = facing.current === 'user' ? 'environment' : 'user';
-    const open = async (f: 'user' | 'environment'): Promise<MediaStreamTrack | null> => {
-      for (const c of [{ video: { facingMode: { exact: f } } }, { video: { facingMode: f } }]) {
+    // Camera kia chỉ nhận đúng (exact): máy một camera trả lại camera cũ nếu chỉ "ưu tiên", trông như đã đổi mà không đổi
+    const open = async (f: 'user' | 'environment', strict: boolean): Promise<MediaStreamTrack | null> => {
+      for (const c of strict ? [{ video: { facingMode: { exact: f } } }] : [{ video: { facingMode: { exact: f } } }, { video: { facingMode: f } }]) {
         try {
           const got = await media.getUserMedia(c);
           const tr = got.getVideoTracks()[0];
@@ -455,14 +470,20 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     };
     try {
       old.stop();
-      let tr = await open(want);
+      let tr = await open(want, true);
       if (tr) facing.current = want;
       else {
         setNote(cMsg('call.flipFail'));
-        tr = await open(facing.current);
+        tr = await open(facing.current, false);
       }
-      if (!tr) return;
-      if (s.run !== run || s.local !== stream) return tr.stop();
+      if (s.run !== run || s.local !== stream) return tr?.stop();
+      if (!tr) {
+        // Không mở lại được camera nào: bỏ track đã tắt, báo camera tắt để nút bật camera không điều khiển một track chết
+        stream.removeTrack(old);
+        setCamOn(false);
+        setLocal(stream);
+        return;
+      }
       tr.enabled = true;
       stream.removeTrack(old);
       stream.addTrack(tr);

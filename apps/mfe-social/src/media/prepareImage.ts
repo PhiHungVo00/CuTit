@@ -39,8 +39,17 @@ const viaImgElement: DecodeStep = (file) =>
     if (typeof Image === 'undefined' || typeof URL?.createObjectURL !== 'function') return reject(new Error('no image element'));
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => resolve(Object.assign(img, { width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) }) as unknown as Decoded);
+    // Một số WebView treo không báo gì với ảnh rất lớn: hết 15 giây coi là lỗi để người dùng thấy báo lỗi thay vì chờ mãi
+    const timer = setTimeout(() => {
+      URL.revokeObjectURL(url);
+      reject(new Error('img decode timeout'));
+    }, 15_000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(Object.assign(img, { width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) }) as unknown as Decoded);
+    };
     img.onerror = () => {
+      clearTimeout(timer);
       URL.revokeObjectURL(url);
       reject(new Error('img decode'));
     };

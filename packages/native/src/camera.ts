@@ -135,12 +135,13 @@ export function capturePhoto(): Promise<CapturedImage | null> {
 /**
  * Bật camera trực tiếp vào `video`. Trả hàm đóng (tắt đèn camera). Từ chối quyền ⇒ CameraError('permission-denied').
  */
-export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment'): Promise<() => void> {
+/** `exact`: đòi đúng camera đó (nút đổi camera), máy không có thì lỗi thay vì lặng lẽ mở lại camera đang dùng */
+export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment', exact = false): Promise<() => void> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: exact ? { exact: facing } : { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     });
   } catch (e) {

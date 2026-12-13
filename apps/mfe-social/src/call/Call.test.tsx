@@ -329,6 +329,24 @@ describe('IncomingCall', () => {
       </MemoryRouter>
     );
 
+  it('mở lại app vào thẳng màn gọi cũ: KHÔNG rời cuộc đã nhớ (màn gọi đang vào lại đúng cuộc đó, lỗi #8)', async () => {
+    const lm = { request: vi.fn(async (_n: string, _o: unknown, cb: (l: object) => unknown) => cb({})) };
+    Object.defineProperty(navigator, 'locks', { value: lm, configurable: true });
+    localStorage.setItem('cutit.call.joined', CALL);
+    const leaveCall = vi.fn(async () => undefined);
+    const f = fakeClient({ leaveCall });
+    render(
+      <MemoryRouter initialEntries={['/goi/' + CALL]}>
+        <IncomingCall client={f.client} />
+      </MemoryRouter>
+    );
+    await act(async () => undefined);
+    expect(leaveCall).not.toHaveBeenCalled();
+    expect(lm.request).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true });
+    localStorage.clear();
+  });
+
   it('trả lời => vào màn gọi; từ chối => call.decline; hết 45 giây tự tắt', async () => {
     const f = fakeClient();
     mount(f);
@@ -452,6 +470,44 @@ describe('Đổi camera trước/sau', () => {
     expect(old.stop).toHaveBeenCalledTimes(1);
     expect(gum).toHaveBeenLastCalledWith({ video: { facingMode: { exact: 'environment' } } });
     expect(s.local.stream.getVideoTracks()[0]).toBe(back);
+    expect(s.transport.leaves).toBe(0);
+  });
+
+  it('máy chỉ có một camera: không mở được camera kia thì mở lại camera cũ (exact rồi mới ưu tiên) và báo một dòng', async () => {
+    const front = mkTrack('video');
+    const s = setup({ video: true, props: { video: true } });
+    const gum = s.media.getUserMedia as ReturnType<typeof vi.fn>;
+    await begin();
+    await activeUi();
+    gum.mockImplementationOnce(async () => {
+      throw domErr('OverconstrainedError');
+    });
+    gum.mockImplementationOnce(async () => ({ getTracks: () => [front], getVideoTracks: () => [front], getAudioTracks: () => [] }) as unknown as MediaStream);
+    const swaps: unknown[] = [];
+    (s.transport as unknown as { replaceVideoTrack: (t: unknown) => Promise<void> }).replaceVideoTrack = async (t) => void swaps.push(t);
+    const stream = s.local.stream as unknown as { removeTrack?: unknown; addTrack?: unknown };
+    stream.removeTrack = vi.fn((t: unknown) => s.local.tracks.splice(s.local.tracks.indexOf(t as never), 1));
+    stream.addTrack = vi.fn((t: unknown) => s.local.tracks.push(t as never));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    await waitFor(() => expect(swaps).toEqual([front]));
+    // camera kia chỉ thử "exact" một lần: không lặng lẽ nhận lại camera cũ như thể đã đổi
+    expect(gum.mock.calls.slice(-2).map((c) => c[0])).toEqual([{ video: { facingMode: { exact: 'environment' } } }, { video: { facingMode: { exact: 'user' } } }]);
+  });
+
+  it('không mở lại được camera nào: bỏ track đã tắt và báo camera tắt (nút bật camera không điều khiển track chết)', async () => {
+    const s = setup({ video: true, props: { video: true } });
+    const gum = s.media.getUserMedia as ReturnType<typeof vi.fn>;
+    await begin();
+    await activeUi();
+    gum.mockImplementation(async () => {
+      throw domErr('NotReadableError');
+    });
+    const stream = s.local.stream as unknown as { removeTrack?: unknown; addTrack?: unknown };
+    stream.removeTrack = vi.fn((t: unknown) => s.local.tracks.splice(s.local.tracks.indexOf(t as never), 1));
+    stream.addTrack = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    await waitFor(() => expect(s.local.stream.getVideoTracks()).toEqual([]));
+    expect(screen.queryByRole('button', { name: 'Đổi camera' })).toBeNull(); // camera đã tắt
     expect(s.transport.leaves).toBe(0);
   });
 
@@ -595,7 +651,39 @@ describe('chờ WebSocket trước khi vào cuộc gọi', () => {
     act(() => fns.forEach((fn) => fn('online')));
     await activeUi();
     expect(joinCall).toHaveBeenCalledTimes(1);
-    expect(fns.size).toBe(0);
+    expect(fns.size).toBe(1); // chỉ còn bộ theo dõi nối lại (lỗi #8), bộ chờ online đã gỡ
+  });
+
+  it('mất mạng lâu, máy chủ đã cho rời (lỗi #8): nối lại thì hỏi lại, không còn trong cuộc => kết thúc màn gọi', async () => {
+    let iceCalls = 0;
+    const getIceServers = vi.fn(async () => {
+      if (++iceCalls === 1) return { iceServers: [], relayAvailable: true, ttlSec: 3600 };
+      throw Object.assign(new Error('not member'), { status: 403, code: 'not_a_member' });
+    });
+    const s = setup({ rest: { getIceServers } });
+    const fns = new Set<(x: string) => void>();
+    s.client.realtime.onState = ((fn: (x: string) => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
+    await begin();
+    await activeUi();
+    act(() => fns.forEach((fn) => fn('online'))); // chưa từng mất kết nối: không hỏi
+    expect(getIceServers).toHaveBeenCalledTimes(1);
+    act(() => fns.forEach((fn) => fn('connecting')));
+    act(() => fns.forEach((fn) => fn('online')));
+    expect(await screen.findByText('Cuộc gọi đã hết thời gian chờ.')).toBeTruthy();
+    expect(getIceServers).toHaveBeenCalledTimes(2);
+  });
+
+  it('nối lại mà vẫn trong cuộc (hoặc lỗi mạng) thì cuộc gọi tiếp tục', async () => {
+    const getIceServers = vi.fn(async () => ({ iceServers: [], relayAvailable: true, ttlSec: 3600 }));
+    const s = setup({ rest: { getIceServers } });
+    const fns = new Set<(x: string) => void>();
+    s.client.realtime.onState = ((fn: (x: string) => void) => (fns.add(fn), () => void fns.delete(fn))) as never;
+    await begin();
+    await activeUi();
+    act(() => fns.forEach((fn) => fn('connecting')));
+    act(() => fns.forEach((fn) => fn('online')));
+    await waitFor(() => expect(getIceServers).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('group', { name: /Điều khiển cuộc gọi|Call controls/ })).toBeTruthy();
   });
 
   it('thông báo dịch vụ nền ghi tên người đang gọi cùng', async () => {

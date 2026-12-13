@@ -85,3 +85,19 @@ test('capturePhoto: input accept đúng "image/*" + capture=environment (Capacit
     globalThis.document = prev;
   }
 });
+
+test('openPreview: mặc định "ưu tiên" camera; exact=true (nút Đổi camera) đòi đúng camera đó (lỗi #4 điện thoại thật)', async () => {
+  const asked = [];
+  const stream = { getTracks: () => [] };
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async (c) => (asked.push(c.video.facingMode), stream) } }, configurable: true });
+  try {
+    const video = { play: async () => {} };
+    await openPreview(video, 'user');
+    await openPreview(video, 'environment', true);
+    assert.deepEqual(asked, [{ ideal: 'user' }, { exact: 'environment' }]);
+  } finally {
+    if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+    else delete globalThis.navigator;
+  }
+});

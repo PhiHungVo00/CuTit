@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { SocialClient } from '../client/types';
 import { getActiveCall, leaveOrphanCall } from './activeCall';
 import { useCT } from './i18n';
@@ -25,6 +25,7 @@ interface Invite {
 export function IncomingCall({ client, ring = startRingtone }: { client: SocialClient; ring?: () => () => void }) {
   const t = useCT();
   const navigate = useNavigate();
+  const onCallRoute = useLocation().pathname.startsWith('/goi/');
   const [invite, setInvite] = useState<Invite | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -34,9 +35,12 @@ export function IncomingCall({ client, ring = startRingtone }: { client: SocialC
     void client.rest.declineCall(callId).catch(() => undefined);
   };
 
-  // Lần chạy trước bị tắt giữa cuộc gọi (lỗi #8): rời cuộc mồ côi để người khác gọi tới không bị báo bận
+  // Lần chạy trước bị tắt giữa cuộc gọi (lỗi #8): rời cuộc mồ côi để người khác gọi tới không bị báo bận.
+  // Đang mở màn gọi (mở lại app vào thẳng cuộc gọi cũ) thì để màn gọi tự lo: nó biết cuộc nào đang vào lại.
   useEffect(() => {
-    void leaveOrphanCall((id) => client.rest.leaveCall(id));
+    if (!onCallRoute) void leaveOrphanCall((id) => client.rest.leaveCall(id));
+    // chỉ lúc gắn: đổi trang sau đó không dọn lại
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client]);
 
   useEffect(() => {

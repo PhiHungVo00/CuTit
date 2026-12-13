@@ -23,10 +23,11 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
     let live = true;
     const video = ref.current;
     if (!video) return;
-    openPreview(video, facing).then(
+    openPreview(video, facing, switched.current).then(
       (stop) => {
         if (!live) return stop();
         stopRef.current = stop;
+        switched.current = false;
         cbs.current.onVideo(video);
       },
       (e: unknown) => {

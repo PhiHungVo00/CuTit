@@ -87,4 +87,32 @@ describe('cuộc gọi mồ côi', () => {
     forgetJoinedCall('c1');
     expect(localStorage.getItem('cutit.call.joined')).toBeNull();
   });
+
+  it('khóa cấp chậm (trình duyệt thật): chỉ ghi nhớ cuộc SAU khi có khóa, tab khác dọn lúc đó không rời nhầm', async () => {
+    let grant!: () => void;
+    const slow = {
+      request: vi.fn((_n: string, a: unknown, b?: unknown) => {
+        const cb = (typeof a === 'function' ? a : b) as (l: object) => unknown;
+        return new Promise((res) => (grant = () => res(cb({}))));
+      })
+    };
+    Object.defineProperty(navigator, 'locks', { value: slow, configurable: true });
+    rememberJoinedCall('c1');
+    expect(localStorage.getItem('cutit.call.joined')).toBeNull(); // chưa có khóa thì chưa ghi
+    const leave = vi.fn(async () => undefined);
+    await leaveOrphanCall(leave);
+    expect(leave).not.toHaveBeenCalled();
+    grant();
+    await Promise.resolve();
+    expect(localStorage.getItem('cutit.call.joined')).toBe('c1');
+  });
+
+  it('lượt vào cuộc cũ bị bỏ dở không nhả khóa của cuộc mới', async () => {
+    rememberJoinedCall('c2');
+    forgetJoinedCall('c1'); // lượt cũ bị hủy
+    expect(locks.held.has('cutit-call')).toBe(true);
+    forgetJoinedCall('c2');
+    await Promise.resolve();
+    expect(locks.held.has('cutit-call')).toBe(false);
+  });
 });

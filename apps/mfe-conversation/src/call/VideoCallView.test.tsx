@@ -45,6 +45,8 @@ describe('VideoCallView', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
     expect(stops[0]).toHaveBeenCalled();
     expect(openPreview.mock.calls[1][1]).toBe('environment');
+    expect(openPreview.mock.calls[0][2]).toBe(false); // mở lần đầu chỉ "ưu tiên" camera trước
+    expect(openPreview.mock.calls[1][2]).toBe(true); // đổi camera đòi đúng camera kia: máy một camera báo lỗi thay vì giả vờ đổi
     expect(screen.getByLabelText(/Hình camera của bạn|Your camera view/).className).not.toContain('-scale-x-100'); // camera sau không lật gương
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
     expect(stops[1]).toHaveBeenCalled();

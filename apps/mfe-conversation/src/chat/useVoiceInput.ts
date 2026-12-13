@@ -53,6 +53,8 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
   onTextRef.current = onText;
   // Ref thay vì đọc `status` trong closure: lượt sau của cuộc gọi không bị chặn bởi giá trị cũ
   const busyRef = useRef(false);
+  /** Số lần im lặng tuyệt đối liền nhau: lần đầu có thể người học đang nghĩ (máy lọc ồn trả số 0), lần hai mới coi micro câm */
+  const muteRef = useRef(0);
   const autoStop = options.autoStop === true;
 
   const stop = useCallback(async () => {
@@ -117,8 +119,9 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
           window.clearTimeout(timerRef.current);
           b.cancel();
           setLevel(0);
-          // Micro câm (có thể camera/ứng dụng khác đang giữ): ghi một dòng để xem trong logcat
-          const mute = peak < SILENT_MIC_RMS;
+          // Micro câm hai lần liền (có thể camera/ứng dụng khác đang giữ): báo riêng và ghi một dòng để xem trong logcat
+          muteRef.current = peak < SILENT_MIC_RMS ? muteRef.current + 1 : 0;
+          const mute = muteRef.current > 1;
           if (mute) console.warn('[voice] silent mic', peak);
           setError(mute ? 'silent-mic' : 'no-speech');
           setStatus('idle');

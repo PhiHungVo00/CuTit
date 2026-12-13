@@ -15,6 +15,8 @@ export const setActiveCall = (id: string | null) => {
 const KEY = 'cutit.call.joined';
 const LOCK = 'cutit-call';
 let releaseLock: (() => void) | null = null;
+/** Cuộc gọi đang giữ khóa: lượt vào cuộc cũ bị bỏ dở không được nhả khóa của cuộc mới */
+let lockedFor: string | null = null;
 
 type LockManagerLike = {
   request(name: string, opts: { ifAvailable?: boolean }, cb: (lock: unknown) => unknown): Promise<unknown>;
@@ -41,20 +43,32 @@ function write(id: string | null): void {
 
 /** Gọi ngay khi máy chủ đã xếp ta vào cuộc (startCall/joinCall trả về) */
 export function rememberJoinedCall(id: string): void {
-  write(id);
   const lm = locks();
-  if (!lm || releaseLock) return;
+  if (!lm) return write(id);
+  if (releaseLock) {
+    lockedFor = id;
+    return write(id);
+  }
   let release!: () => void;
   const held = new Promise<void>((res) => (release = res));
   releaseLock = release;
-  void lm.request(LOCK, () => held).catch(() => undefined);
+  lockedFor = id;
+  // Ghi SAU khi đã có khóa: tab khác dọn cuộc mồ côi đúng lúc này thấy khóa đang giữ, không rời nhầm cuộc vừa vào
+  void lm
+    .request(LOCK, () => {
+      if (lockedFor === id) write(id);
+      return held;
+    })
+    .catch(() => undefined);
 }
 
 /** Gọi khi đã rời cuộc (gác máy, bị kết thúc, lỗi) */
 export function forgetJoinedCall(id: string | null): void {
   if (id && read() === id) write(null);
+  if (id && lockedFor && id !== lockedFor) return;
   releaseLock?.();
   releaseLock = null;
+  lockedFor = null;
 }
 
 /** Rời cuộc gọi mồ côi của lần chạy trước (nếu có). Gọi lúc app có kết nối và trước khi gọi/nhận cuộc mới. */
