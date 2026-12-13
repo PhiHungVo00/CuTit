@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { getCourse, speakableTexts } from '@vietlearning/content';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { ContentAudioEntry, ContentAudioQuery, ContentAudioQueue, ContentAudioUpload } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -50,7 +51,8 @@ export function validateAudioWav(data: Buffer): void {
 function toEntry(row: AudioRow, viewer: string, rejectReason: string | null = null): ContentAudioEntry {
   return {
     id: row.id, text: row.text, dialect: row.dialect, key: row.sha256, status: row.status, origin: row.origin,
-    createdAt: row.createdAt.toISOString(), canReview: row.status === 'in_review' && row.editedBy !== viewer, rejectReason
+    createdAt: row.createdAt.toISOString(), needsHuman: row.needsHuman,
+    canReview: row.status === 'in_review' && row.editedBy !== viewer, rejectReason
   };
 }
 
@@ -117,7 +119,27 @@ export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'rej
   return toEntry(row, staff.actorUserId, reason);
 }
 
+/**
+ * Âm thanh Nhập môn chỉ dùng giọng Bắc (quy tắc `packDialect`): văn bản CHỈ thuộc các unit
+ * `group: 'intro'` mà đưa vào hàng chờ miền khác Bắc thì từ chối, để trạm không dựng sai miền.
+ * Văn bản chưa thuộc unit nào (đang soạn nháp) hoặc thuộc cả unit thường thì vẫn cho qua.
+ */
+function assertIntroDialect(texts: string[], dialect: ContentAudioQueue['dialect']): void {
+  if (dialect === 'north') return;
+  const units = getCourse().units;
+  const intro = new Set(units.filter((unit) => unit.group === 'intro')
+    .flatMap((unit) => speakableTexts(unit.id, 'north')));
+  if (!intro.size) return;
+  const other = new Set(units.filter((unit) => unit.group !== 'intro')
+    .flatMap((unit) => speakableTexts(unit.id, 'north')));
+  for (const text of texts) {
+    const key = text.normalize('NFC').trim();
+    if (intro.has(key) && !other.has(key)) throw new WorkflowError(422, 'intro_dialect');
+  }
+}
+
 export async function queueAudio(db: Db, payload: ContentAudioQueue, now: Date, staff: Staff) {
+  assertIntroDialect(payload.texts, payload.dialect);
   const id = randomUUID();
   await withAdminAudit(db, { ...staff, action: 'content.audio_queue', targetType: 'content_job', targetId: id }, async (tx) => {
     await tx.insert(contentJobs).values({
