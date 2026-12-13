@@ -31,6 +31,7 @@ import {
   type ContentAudioEntry,
   type ContentAudioQuery,
   type ContentAudioQueue,
+  type ContentAudioSynthesize,
   type ContentAudioUpload,
   FluentSearchResponseSchema,
   type FluentMediaRequest,
@@ -144,6 +145,8 @@ export interface AdminClient {
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
   contentAudioQueue(body: ContentAudioQueue): Promise<{ id: string }>;
+  /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
+  contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -351,6 +354,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentAudioReview: (id, decision, body) =>
       authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
     contentAudioQueue: (body) => authed('/admin/v1/content/audio/queue', 'POST', body, ContentAudioIdSchema),
+    contentAudioSynthesize: (body) => authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),

@@ -17,7 +17,7 @@ function setup(items: ContentAudioEntry[], roles: Array<'editor' | 'reviewer' | 
     upload: vi.fn(async (_input: { text: string; dialect: 'north' | 'central' | 'south'; origin: 'upload' | 'record' }, _wav: Blob) => entry({ id: '22222222-2222-4222-8222-222222222222' })),
     review: vi.fn(async (id: string, decision: 'approve' | 'reject') =>
       entry({ id, status: decision === 'approve' ? 'approved' : 'rejected', canReview: false })),
-    queue: vi.fn(async () => ({ id: '33333333-3333-4333-8333-333333333333' })),
+    synthesize: vi.fn(async (input: { text: string; dialect: 'north' | 'central' | 'south' }) => entry({ id: '33333333-3333-4333-8333-333333333333', ...input, origin: 'worker', canReview: false })),
   };
   render(<AudioPanel api={api} roles={roles} text="cá" />);
   return api;
@@ -51,9 +51,10 @@ it('rỗng thì hiện lời mời thu/tải, editor không thấy nút duyệt'
   const api = setup([], ['editor']);
   expect(await screen.findByText('Chưa có bản ghi cho chữ này.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Duyệt' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Đưa vào hàng chờ trạm' }));
-  await waitFor(() => expect(api.queue).toHaveBeenCalledWith({ texts: ['cá'], dialect: 'north' }));
-  expect(await screen.findByText('Đã đưa vào hàng chờ trạm dựng âm thanh.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo âm thanh' }));
+  await waitFor(() => expect(api.synthesize).toHaveBeenCalledWith({ text: 'cá', dialect: 'north' }));
+  expect(await screen.findByText('Đã tạo âm thanh. Hãy nghe thử; bản này cần người khác duyệt trước khi phát hành.')).toBeTruthy();
+  await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
   expect(screen.getByLabelText('Tải tệp âm thanh lên')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Thu âm' })).toBeTruthy();
 });
@@ -67,4 +68,14 @@ it('tải tệp lên: giải mã ở trình duyệt rồi gửi WAV kèm văn b�
   const [payload, wav] = api.upload.mock.calls[0]!;
   expect(payload).toEqual({ text: 'cá', dialect: 'north', origin: 'upload' });
   expect(wav).toBeInstanceOf(Blob);
+});
+
+it('máy chủ chưa bật tạo âm thanh thì báo rõ, vẫn còn đường tải tệp', async () => {
+  const api = setup([], ['editor']);
+  await screen.findByText('Chưa có bản ghi cho chữ này.');
+  const { AdminRequestError } = await import('@vietlearning/api-client/admin');
+  api.synthesize.mockRejectedValueOnce(new AdminRequestError('server', 'tts_unavailable', 503, 'tts_unavailable'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo âm thanh' }));
+  expect(await screen.findByText('Máy chủ chưa bật tính năng tạo âm thanh. Bạn vẫn có thể thu âm hoặc tải tệp lên.')).toBeTruthy();
+  expect(screen.getByLabelText('Tải tệp âm thanh lên')).toBeTruthy();
 });

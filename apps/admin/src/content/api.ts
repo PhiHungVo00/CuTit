@@ -16,7 +16,7 @@ export function contentApi(client: AdminClient) {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
       review: client.contentAudioReview,
-      queue: client.contentAudioQueue,
+      synthesize: client.contentAudioSynthesize,
     },
   };
 }
@@ -36,15 +36,6 @@ export function releaseApi(client: AdminClient) {
 }
 export type ReleaseApi = ReturnType<typeof releaseApi>;
 
-export function stationsApi(client: AdminClient) {
-  return {
-    list: client.contentStations,
-    create: client.contentCreateStation,
-    revoke: client.contentRevokeStation,
-  };
-}
-export type StationsApi = ReturnType<typeof stationsApi>;
-
 export function contentError(t: T, error: unknown): string {
   if (error instanceof AdminRequestError) {
     switch (error.code) {
@@ -57,6 +48,7 @@ export function contentError(t: T, error: unknown): string {
       case 'intro_dialect': return t('audioIntroDialect');
       case 'invalid_wav': return t('audioInvalidWav');
       case 'too_long': return t('audioTooLong');
+      case 'tts_unavailable': return t('audioTtsUnavailable');
       case 'image_too_large': return t('mediaTooLarge');
       case 'unsupported_image': return t('mediaUnsupported');
       case 'invalid_image': return t('mediaInvalid');
