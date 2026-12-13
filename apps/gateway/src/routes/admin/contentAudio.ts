@@ -74,7 +74,7 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
   }, async (req, reply) => {
     const body = parseOr400(ContentAudioSynthesizeSchema, req.body, reply);
     if (!body) return reply;
-    if (!tts) return reply.status(503).send({ error: 'tts_unavailable' });
+    if (!tts) return reply.status(503).send({ error: 'tts_disabled' });
     const row = await synthesizeAudio(await db.get(), blob, tts, body, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
     return reply.status(201).send(respond(ContentAudioEntrySchema, row));
   });

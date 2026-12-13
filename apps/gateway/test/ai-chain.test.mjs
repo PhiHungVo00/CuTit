@@ -57,6 +57,16 @@ test('chuỗi: JSON sai Zod (accept=false) => thử nguồn kế, không phải 
   assert.equal(a.calls, 1);
 });
 
+test('chuỗi: mọi nguồn trả sai khuôn => vẫn 503 llm_busy cho người học, nhưng có cờ badOutputOnly', async () => {
+  const accept = (j) => typeof j.reply === 'string';
+  const bad = await chain([fake('a', [{ reply: 1 }]), fake('b', [{ reply: 2 }])]).llm.generateJson({ ...REQ, accept }).catch((e) => e);
+  assert.equal(bad.code, 'llm_busy');
+  assert.equal(bad.badOutputOnly, true);
+  const mixed = await chain([fake('a', [{ reply: 1 }]), fake('b', [busy()])]).llm.generateJson({ ...REQ, accept }).catch((e) => e);
+  assert.equal(mixed.code, 'llm_busy');
+  assert.equal(mixed.badOutputOnly, false);
+});
+
 test('chuỗi: hết nguồn => 503 llm_busy (không phải quota_exceeded), kèm retryAfterSec khi đang ngắt mạch', async () => {
   const a = fake('a', [busy()]);
   const b = fake('b', [new LlmProviderError(504, 'llm_timeout', 'chậm')]);

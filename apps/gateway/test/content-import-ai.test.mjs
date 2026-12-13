@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
-import { documentText } from '../dist/services/content/import/ai.js';
+import { documentText, scopeRefs } from '../dist/services/content/import/ai.js';
+import { ChainExhaustedError } from '../dist/providers/chain.js';
 import { splitText } from '../dist/services/content/import/text.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
@@ -129,6 +130,9 @@ test('AI trả chữ thường hoặc JSON sai: thất bại ai_invalid_output, 
   }
   const bad = Object.assign(new Error('bad'), { code: 'llm_bad_output' });
   assert.equal((await run(Buffer.from('quả bơ'), 'a.txt', fakeLlm(bad))).error, 'ai_invalid_output');
+  // chuỗi nhiều nguồn: mọi nguồn trả sai khuôn => vẫn là ai_invalid_output, không phải "AI bận"
+  assert.equal((await run(Buffer.from('quả bơ'), 'd.txt', fakeLlm(new ChainExhaustedError(2, undefined, true)))).error, 'ai_invalid_output');
+  assert.equal((await run(Buffer.from('quả bơ'), 'e.txt', fakeLlm(new ChainExhaustedError(2)))).error, 'ai_unavailable');
   const busy = Object.assign(new Error('busy'), { code: 'llm_busy' });
   assert.equal((await run(Buffer.from('quả bơ'), 'b.txt', fakeLlm(busy))).error, 'ai_unavailable');
   assert.equal((await run(Buffer.from('quả bơ'), 'c.txt', undefined)).error, 'ai_unavailable');
@@ -178,4 +182,17 @@ test('CONTENT_AI_IMPORT_ENABLED=false (mặc định): docx/pdf/txt trả 503 ai
   }
   assert.equal((await db.select().from(schema.contentJobs)).length, 0);
   assert.equal((await send(Buffer.from('x'), 'tu-vung.rtf')).statusCode, 415);
+});
+
+test('phần sau của tài liệu dài: ref được gắn số phần, mã có sẵn trong kho giữ nguyên', () => {
+  const proposal = {
+    items: [{ kind: 'word', ref: 'w1', doc: { text: 'bơ', image: 'img1' } }, { kind: 'image', ref: 'img1', doc: {} }],
+    lessons: [{ unitId: 'u1', title: 'Bài', exercises: [{ type: 'meaning', word: 'w1' }, { type: 'meaning', word: 'cu-tit' }] }],
+  };
+  assert.deepEqual(scopeRefs(proposal, ''), { items: proposal.items, lessons: proposal.lessons });
+  const scoped = scopeRefs(proposal, 'p2:');
+  assert.deepEqual(scoped.items.map((i) => i.ref), ['p2:w1', 'p2:img1']);
+  assert.equal(scoped.items[0].doc.image, 'p2:img1');
+  assert.deepEqual(scoped.lessons[0].exercises.map((e) => e.word), ['p2:w1', 'cu-tit']);
+  assert.equal(proposal.items[0].ref, 'w1');
 });

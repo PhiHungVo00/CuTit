@@ -128,6 +128,8 @@ export interface RouteDeps {
   stt: SttProvider | null;
   /** null = TTS tắt (mặc định; bật bằng TTS_PROVIDER=gemini) — tệp dựng sẵn vẫn phục vụ được */
   tts: TtsProvider | null;
+  /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
+  contentLlm?: LlmProvider | null;
   tutor: Tutor;
   /** DB mở lười: chỉ route cần dữ liệu người học mới mở */
   db: DbProvider;
@@ -319,7 +321,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ...opts.realtime
   });
   app.decorate('realtime', hub);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({

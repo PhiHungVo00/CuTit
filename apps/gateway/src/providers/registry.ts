@@ -80,6 +80,8 @@ export interface AiProviders {
   vision: LlmProvider | null;
   stt: SttProvider | null;
   breaker: CircuitBreaker;
+  /** Chuỗi riêng cho nhập nội dung qua AI (Task 15): cùng nguồn LLM_CHAIN, ngân sách dài và ngắt mạch riêng; null khi tắt */
+  contentImport: LlmProvider | null;
   /** các mục bị bỏ qua và lý do (đã ghi log); để test/kiểm tra khởi động */
   skipped: string[];
 }
@@ -123,13 +125,13 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
     deps.log?.warn({ capability, source: e.id, why }, 'AI chain entry skipped');
   };
 
-  const gemini = (e: ChainEntry): GeminiProvider | null => (config.GEMINI_API_KEY ? new GeminiProvider(config.GEMINI_API_KEY, e.model ?? config.GEMINI_MODEL, config.LLM_TIMEOUT_MS, deps.fetchImpl) : null);
+  const gemini = (e: ChainEntry, timeoutMs = config.LLM_TIMEOUT_MS): GeminiProvider | null => (config.GEMINI_API_KEY ? new GeminiProvider(config.GEMINI_API_KEY, e.model ?? config.GEMINI_MODEL, timeoutMs, deps.fetchImpl) : null);
 
-  const buildLlm = (capability: 'llm' | 'vision', spec: string | undefined): LlmProvider | null => {
+  const buildLlm = (capability: 'llm' | 'vision' | 'content-import', spec: string | undefined, timeoutMs = config.LLM_TIMEOUT_MS, opts = chainOpts): LlmProvider | null => {
     const sources: { id: string; provider: LlmProvider }[] = [];
     for (const e of parseChain(spec)) {
       if (e.provider === 'gemini') {
-        const g = gemini(e);
+        const g = gemini(e, timeoutMs);
         if (!g) skip(capability, e, 'thiếu GEMINI_API_KEY');
         else sources.push({ id: `gemini:${e.model ?? config.GEMINI_MODEL}`, provider: g });
         continue;
@@ -146,12 +148,12 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
       sources.push({
         id: e.id,
         provider: new OpenAiCompatLlmProvider(
-          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs: config.LLM_TIMEOUT_MS, jsonMode: ep.jsonMode, vision: capability === 'vision' },
+          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs, jsonMode: ep.jsonMode, vision: capability === 'vision' },
           deps.fetchImpl
         )
       });
     }
-    return sources.length ? new FallbackLlmProvider(capability, sources, chainOpts) : null;
+    return sources.length ? new FallbackLlmProvider(capability, sources, opts) : null;
   };
 
   const buildStt = (spec: string | undefined): SttProvider | null => {
@@ -188,6 +190,13 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
     vision: buildLlm('vision', config.VISION_CHAIN ?? defaultVisionSpec(config)),
     stt: buildStt(config.STT_CHAIN ?? defaultSpec(config)),
     breaker,
+    contentImport: config.CONTENT_AI_IMPORT_ENABLED
+      ? buildLlm('content-import', config.LLM_CHAIN ?? defaultSpec(config), config.CONTENT_AI_IMPORT_TIMEOUT_MS, {
+        ...chainOpts,
+        breaker: new CircuitBreaker({ openMs: config.AI_BREAKER_MS, failureThreshold: config.AI_BREAKER_FAILURES, transientOpenMs: config.AI_BREAKER_TRANSIENT_MS, now: deps.now }),
+        budgetMs: config.CONTENT_AI_IMPORT_TIMEOUT_MS
+      })
+      : null,
     skipped
   };
 }

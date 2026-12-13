@@ -48,7 +48,10 @@ export function contentError(t: T, error: unknown): string {
       case 'intro_dialect': return t('audioIntroDialect');
       case 'invalid_wav': return t('audioInvalidWav');
       case 'too_long': return t('audioTooLong');
+      case 'tts_disabled': return t('audioTtsDisabled');
       case 'tts_unavailable': return t('audioTtsUnavailable');
+      case 'tts_quota_exhausted': return t('audioTtsQuota');
+      case 'tts_bad_output': return t('audioTtsBadOutput');
       case 'image_too_large': return t('mediaTooLarge');
       case 'unsupported_image': return t('mediaUnsupported');
       case 'invalid_image': return t('mediaInvalid');

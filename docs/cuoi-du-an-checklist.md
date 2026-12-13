@@ -134,11 +134,11 @@ PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Vi�
 
 ### Task 14 (làm lại) — nút Tạo âm thanh trong trang soạn
 
-Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admin/v1/content/audio/synthesize`, Gateway dựng bằng `TtsProvider` có sẵn và lưu thành bản **chờ duyệt** (nguồn hiện “Tạo tự động”). Muốn âm thanh riêng thì thu âm hoặc tải tệp như cũ. Trang Trạm đã gỡ khỏi quản trị; API trạm, bảng `tts_stations` và `tools/tts-worker` để nguyên không dùng. Hai mục “chạy worker thật” và migration 0015 ở trên chỉ còn cần nếu sau này dùng lại trạm.
+Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admin/v1/content/audio/synthesize`, Gateway dựng bằng `TtsProvider` có sẵn và lưu thành bản **chờ duyệt** (nguồn hiện “Tạo tự động”), ghi người bấm là người soạn nên người đó không tự duyệt được bản của mình. Kho đầy thì báo trước, không gọi TTS. Mã lỗi: chưa bật TTS là `tts_disabled`; dịch vụ đọc lỗi/hết lượt/trả âm hỏng là `tts_unavailable`/`tts_quota_exhausted`/`tts_bad_output`, trang báo riêng từng loại. Muốn âm thanh riêng thì thu âm hoặc tải tệp như cũ. Trang Trạm đã gỡ khỏi quản trị; API trạm, bảng `tts_stations` và `tools/tts-worker` để nguyên không dùng. Hai mục “chạy worker thật” và migration 0015 ở trên chỉ còn cần nếu sau này dùng lại trạm.
 
 - [ ] **Cần người dùng đồng ý trước:** bật TTS trên máy chủ thật (`TTS_PROVIDER=gemini` + `GEMINI_API_KEY`), vì có thể tốn tiền theo lượt gọi Gemini. Chưa bật thì nút báo “Máy chủ chưa bật tính năng tạo âm thanh”.
 - [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
-- [ ] Thời gian chờ của trang quản trị là 15 giây; Gemini có thể chậm hơn với câu dài. Khi đó trang báo hết thời gian nhưng bản ghi vẫn được tạo và hiện sau khi danh sách tự tải lại. Nếu hay gặp thì tăng thời gian chờ riêng cho lệnh này.
+- [x] Trang quản trị chờ riêng lệnh Tạo âm thanh tới 90 giây (Gemini chờ tối đa 60 giây ở Gateway), nút bị khóa trong lúc chờ nên không bấm lặp tốn thêm lượt.
 - [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
 - [ ] Quyết định gỡ hẳn API trạm, bảng `tts_stations` và `tools/tts-worker` (cần migration xóa bảng) hay giữ để dùng sau.
 
@@ -147,7 +147,8 @@ Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm 
 Đã xong mã và test với LLM giả: trang Nhập hàng loạt nhận `.docx/.pdf/.txt` và ô **Hoặc dán văn bản**; Gateway trích chữ (mammoth/unpdf), chia đoạn 50 000 ký tự (tối đa 6 đoạn), gọi LLM theo prompt `content-import-v1`, kiểm đề xuất bằng schema rồi đưa vào bước xem trước như Task 13 (nguồn `import:ai`, luôn là nháp). Cờ `CONTENT_AI_IMPORT_ENABLED` mặc định tắt; tắt thì trả 503 `ai_import_disabled` và trang báo rõ.
 
 - [ ] **Cần người dùng đồng ý trước:** bật `CONTENT_AI_IMPORT_ENABLED=true` trên máy chủ thật (tốn lượt gọi LLM).
-- [ ] Thử với tài liệu thật (giáo trình Word, PDF có chữ, đoạn dán dài). Ngân sách chuỗi LLM hiện là 9 giây mỗi lần gọi (`LLM_CHAIN_BUDGET_MS`); đoạn 50 000 ký tự có thể vượt và báo “AI đang bận”. Nếu gặp thì giảm cỡ đoạn hoặc cho nhập AI ngân sách riêng.
+- [x] Nhập AI dùng **chuỗi LLM riêng**: cùng nguồn `LLM_CHAIN` nhưng ngắt mạch riêng và thời gian chờ riêng `CONTENT_AI_IMPORT_TIMEOUT_MS` (mặc định 90 giây mỗi đoạn), nên tài liệu dài không làm người học thấy “Cu Tít đang bận”. Khi mọi nguồn trả JSON sai khuôn, trang báo “AI trả kết quả không đúng mẫu” chứ không báo “AI bận”. Mã tạm `ref` của các đoạn sau được gắn số đoạn (`p2:...`) để không nối nhầm giữa các đoạn.
+- [ ] Thử với tài liệu thật (giáo trình Word, PDF có chữ, đoạn dán dài) và xem 90 giây có đủ không.
 - [ ] Nhập AI không trừ quota người học (chỉ giới hạn 6 đoạn mỗi tài liệu); cân nhắc giới hạn theo người soạn nếu mở cho nhiều người.
 - [ ] PDF chụp ảnh (scan) chưa đọc được, trang báo “Không tìm thấy chữ trong tài liệu”.
 

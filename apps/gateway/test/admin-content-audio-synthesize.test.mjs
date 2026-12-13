@@ -80,17 +80,21 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   assert.equal((await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'north' })).json().needsHuman, true);
   assert.equal((await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'central' })).json().needsHuman, true);
 
-  // người bấm tạo vẫn duyệt được (bản máy dựng, như trạm cũ)
+  // người khác duyệt được; người bấm tạo thì không tự duyệt bản của mình
   const approved = await call(reviewer, `/audio/${entry.id}/approve`);
   assert.equal(approved.statusCode, 200, approved.body);
+  const own = (await call(reviewer, '/audio/synthesize', { text: 'Bạn ăn cơm', dialect: 'south' })).json();
+  const self = await call(reviewer, `/audio/${own.id}/approve`);
+  assert.equal(self.statusCode, 403, self.body);
 });
 
-test('Tạo âm thanh: chưa bật TTS => 503 tts_unavailable; âm thanh quá dài => 422', async (t) => {
+test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài => 422', async (t) => {
   const off = await context(t, null);
   const res = await off.call(off.editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });
   assert.equal(res.statusCode, 503);
-  assert.deepEqual(res.json(), { error: 'tts_unavailable' });
-  assert.equal((await off.db.select().from(schema.contentAudio)).length > -1, true);
+  assert.deepEqual(res.json(), { error: 'tts_disabled' });
+  assert.equal((await off.db.select().from(schema.contentAudio)).length, 0);
+  assert.equal((await off.db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_synthesize'))).length, 0);
 
   const long = await context(t, fakeTts(16));
   const tooLong = await long.call(long.editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });

@@ -74,7 +74,7 @@ it('máy chủ chưa bật tạo âm thanh thì báo rõ, vẫn còn đường t
   const api = setup([], ['editor']);
   await screen.findByText('Chưa có bản ghi cho chữ này.');
   const { AdminRequestError } = await import('@vietlearning/api-client/admin');
-  api.synthesize.mockRejectedValueOnce(new AdminRequestError('server', 'tts_unavailable', 503, 'tts_unavailable'));
+  api.synthesize.mockRejectedValueOnce(new AdminRequestError('disabled', 'tts_disabled', 503, 'tts_disabled'));
   fireEvent.click(screen.getByRole('button', { name: 'Tạo âm thanh' }));
   expect(await screen.findByText('Máy chủ chưa bật tính năng tạo âm thanh. Bạn vẫn có thể thu âm hoặc tải tệp lên.')).toBeTruthy();
   expect(screen.getByLabelText('Tải tệp âm thanh lên')).toBeTruthy();

@@ -109,6 +109,19 @@ jobs:
           path: apps/admin/shots
           retention-days: 14
           if-no-files-found: ignore
+      # Môi trường cloud của Claude không tải được artifact (máy chủ lưu trữ bị chặn) nhưng đọc được nhật ký job,
+      # nên với nhánh claude/* in ảnh ra nhật ký dạng base64 giữa hai dấu mốc. Nhánh khác bỏ qua bước này.
+      - name: In ảnh giao diện ra nhật ký (nhánh claude/*)
+        if: always() && matrix.app == 'admin' && startsWith(github.head_ref, 'claude/')
+        run: |
+          [ -d apps/admin/shots ] || exit 0
+          find apps/admin/shots -name '*.png' | sort | while read -r f; do
+            echo "::group::$f"
+            echo "ANH-BAT-DAU $f"
+            base64 -w 0 "$f"; echo
+            echo "ANH-KET-THUC $f"
+            echo "::endgroup::"
+          done
       - name: Lưu bằng chứng Playwright khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4

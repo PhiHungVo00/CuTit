@@ -94,13 +94,15 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
 
 /**
  * Nút "Tạo âm thanh" (Task 14 làm lại, 2026-12-13): Gateway gọi `tts.synthesize` (năng lực trừu tượng,
- * nguồn chọn bằng `TTS_PROVIDER`) rồi lưu như bản máy dựng của trạm cũ: `in_review`, nguồn `worker`,
- * `editedBy` trống. Tiếng một âm tiết và miền Trung luôn `needsHuman` (luật D9).
+ * nguồn chọn bằng `TTS_PROVIDER`) rồi lưu bản chờ duyệt nguồn `worker`
+ * với `editedBy` là người bấm, nên người đó không tự duyệt được bản của mình (như tệp tải lên). Tiếng một âm tiết và miền Trung luôn `needsHuman` (luật D9).
  */
 export async function synthesizeAudio(
   db: Db, blob: BlobStore, tts: TtsProvider, input: ContentAudioSynthesize, capBytes: number, now: Date, staff: Staff
 ) {
   assertIntroDialect([input.text], input.dialect);
+  // Kho đã đầy thì báo ngay, khỏi tốn một lượt gọi dịch vụ đọc (storeAudio vẫn kiểm lại trong khóa).
+  if (await blob.totalBytes('content/') >= capBytes) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
   const { wav } = await tts.synthesize({ text: input.text, dialect: input.dialect });
   const data = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
   const needsHuman = input.dialect === 'central' || syllables(input.text).length <= 1;
@@ -108,7 +110,7 @@ export async function synthesizeAudio(
     const { sha256, blobKey } = await storeAudio(tx, blob, data, capBytes);
     const [row] = await tx.insert(contentAudio).values({
       text: input.text, dialect: input.dialect, blobKey, sha256, status: 'in_review', origin: 'worker',
-      editedBy: null, needsHuman, createdAt: now,
+      editedBy: staff.actorUserId, needsHuman, createdAt: now,
     }).returning();
     await insertAdminAudit(tx, {
       ...staff, action: 'content.audio_synthesize', targetType: 'content_audio', targetId: row!.id, meta: { provider: tts.name },
@@ -120,18 +122,8 @@ export async function synthesizeAudio(
 export async function saveAudioUpload(
   tx: Tx, blob: BlobStore, data: Buffer, input: ContentAudioUpload, capBytes: number, now: Date, staff: Staff
 ) {
-  validateAudioWav(data);
   const id = randomUUID();
-  const sha256 = createHash('sha256').update(data).digest('hex');
-  const blobKey = `content/audio/${sha256}.wav`;
-  // Serialize the quota check across uploads, including uploads handled by another Gateway.
-  await tx.execute(sql`lock table ${contentAudio} in share row exclusive mode`);
-  if (!(await blob.exists(blobKey))) {
-    if (await blob.totalBytes('content/') + data.length > capBytes) {
-      throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
-    }
-    await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });
-  }
+  const { sha256, blobKey } = await storeAudio(tx, blob, data, capBytes);
   const [row] = await tx.insert(contentAudio).values({
     ...input, id, blobKey, sha256, status: 'in_review', editedBy: staff.actorUserId, createdAt: now,
   }).returning();

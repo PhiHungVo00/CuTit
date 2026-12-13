@@ -170,7 +170,8 @@ async function runChain<T, R>(
   // (nếu hoàn, gửi lặp lại dữ liệu hỏng sẽ đốt trần chung miễn phí vì ngắt mạch cố ý không đếm các lỗi này)
   if (providerCalls > 0 && allRequestFault) throw new RequestRejectedError(providerCalls);
   const retryAfterSec = retryAfterMs && retryAfterMs > 0 ? Math.min(Math.ceil(retryAfterMs / 1000), 300) : undefined;
-  throw new ChainExhaustedError(providerCalls, retryAfterSec);
+  const badOutputOnly = providerCalls > 0 && failed.every((f) => f.endsWith(':llm_bad_output'));
+  throw new ChainExhaustedError(providerCalls, retryAfterSec, badOutputOnly);
 }
 
 /**
@@ -178,7 +179,12 @@ async function runChain<T, R>(
  * quyết định có hoàn trần dùng chung cả app hay không (gọi thật thì đã đốt hạn mức nhà cung cấp, xem RequestPipeline).
  */
 export class ChainExhaustedError extends GatewayError {
-  constructor(public readonly providerCalls: number, retryAfterSec?: number) {
+  constructor(
+    public readonly providerCalls: number,
+    retryAfterSec?: number,
+    /** mọi nguồn đã gọi đều trả JSON sai khuôn (không phải nguồn hỏng/bận) */
+    public readonly badOutputOnly = false
+  ) {
     super(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây', retryAfterSec ? { retryAfterSec } : undefined);
   }
 }

@@ -83,7 +83,7 @@ export async function proposeContent(llm: LlmProvider, text: string): Promise<Im
   const chunks = splitText(text, CONTENT_LIMITS.aiTextChars);
   // Chặn trước khi gọi AI: tài liệu quá dài sẽ đốt hạn mức chung của cả app.
   if (chunks.length > CONTENT_LIMITS.aiChunks) throw new ImportReadError('text_too_long');
-  for (const chunk of chunks) {
+  for (const [chunkIndex, chunk] of chunks.entries()) {
     let json: unknown;
     try {
       ({ json } = await llm.generateJson({
@@ -96,12 +96,16 @@ export async function proposeContent(llm: LlmProvider, text: string): Promise<Im
       }));
     } catch (err) {
       // Nguồn trả sai định dạng => `ai_invalid_output`; AI bận/hết thời gian/bị chặn => `ai_unavailable`.
-      throw new ImportReadError((err as { code?: unknown })?.code === 'llm_bad_output' ? 'ai_invalid_output' : 'ai_unavailable');
+      // Chuỗi nhiều nguồn gói lỗi cuối thành `llm_busy`; cờ `badOutputOnly` cho biết thật ra mọi nguồn đều trả sai khuôn.
+      const e = err as { code?: unknown; badOutputOnly?: unknown };
+      throw new ImportReadError(e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable');
     }
     const parsed = ImportProposalSchema.safeParse(json);
     if (!parsed.success) throw new ImportReadError('ai_invalid_output');
-    merged.items.push(...parsed.data.items);
-    merged.lessons.push(...(parsed.data.lessons ?? []));
+    // Mỗi phần được AI đọc riêng nên `ref` có thể trùng giữa các phần: gắn số phần vào trước để không nối nhầm.
+    const { items, lessons } = scopeRefs(parsed.data, chunks.length > 1 ? `p${chunkIndex + 1}:` : '');
+    merged.items.push(...items);
+    merged.lessons.push(...lessons);
     if (merged.items.length + merged.lessons.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
   }
   return merged;
@@ -156,4 +160,23 @@ export function proposalRows(proposal: ImportProposal, units: ReadonlyMap<string
   }
   if (rows.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
   return rows;
+}
+
+/** Gắn `prefix` vào mọi `ref` mà phần này tự đặt, ở cả mục lẫn bài học; mã có sẵn trong kho giữ nguyên. */
+export function scopeRefs(proposal: ImportProposal, prefix: string): Required<ImportProposal> {
+  const lessons = proposal.lessons ?? [];
+  if (!prefix) return { items: proposal.items, lessons };
+  const map = new Map<string, string>();
+  for (const item of proposal.items) if (item.ref) map.set(item.ref, `${prefix}${item.ref}`);
+  if (map.size === 0) return { items: proposal.items, lessons };
+  const items = proposal.items.map((item) => ({
+    ...item,
+    ...(item.ref ? { ref: map.get(item.ref) } : {}),
+    doc: isRecord(item.doc) ? replaceReferences(item.kind as ContentKind, item.doc, map) : item.doc,
+  }));
+  const scoped = lessons.map((lesson) => ({
+    ...lesson,
+    exercises: (replaceReferences('unit', { lessons: [{ exercises: lesson.exercises }] }, map).lessons as Array<{ exercises: typeof lesson.exercises }>)[0].exercises,
+  }));
+  return { items, lessons: scoped };
 }
