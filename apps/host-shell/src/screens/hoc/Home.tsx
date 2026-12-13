@@ -1,8 +1,10 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
 import { SCREENS, prefetchScreen } from '../../routes';
 import { useT } from '../../i18n';
+import { useDeferredWidget } from '../../components/useDeferredWidget';
+import { welcomeSeen } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
@@ -15,6 +17,9 @@ if (typeof location !== 'undefined' && location.pathname === '/') void loadPath(
 const PathHome = lazy(loadPath);
 
 const HomeLookup = lazy(() => import('./HomeLookup'));
+
+/** Màn chào lần đầu (chunk lười, tải sau lần vẽ đầu => không đổi LCP của chữ dẫn) */
+const loadWelcome = () => import('../../shell/WelcomeSheet');
 
 function PathSkeleton() {
   const t = useT();
@@ -32,6 +37,10 @@ export function Home() {
   const t = useT();
   const onboarding = SCREENS.find((s) => s.path === '/bat-dau');
   const profile = useLearner((s) => s.profile);
+  // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
+  const [welcome, setWelcome] = useState(() => !profile.onboarded && !welcomeSeen());
+  const closeWelcome = useCallback(() => setWelcome(false), []);
+  const { Component: Welcome } = useDeferredWidget(loadWelcome, welcome, true);
   return (
     <div className="cu cu-screen">
       <div className="workspace">
@@ -66,6 +75,7 @@ export function Home() {
           {/* Tra cứu: cũng nằm CÙNG khối Suspense (tránh CLS khi chunk về lệch nhau, đo 12/2026) */}
           <HomeLookup />
         </Suspense>
+        {welcome && Welcome && <Welcome onClose={closeWelcome} />}
       </div>
     </div>
   );

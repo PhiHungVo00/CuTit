@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 const password = 'mat-khau-e2e-9x';
 
@@ -33,7 +34,7 @@ export async function socialLearner(browser: Browser, baseURL: string | undefine
     await socialRequest('/v1/me/age', 'PUT', accessToken, { birthYear: 1990 });
     await socialRequest('/v1/chat/handle', 'PUT', accessToken, { handle });
   }
-  const context = await browser.newContext({ baseURL, locale: 'vi-VN' });
+  const context = await browser.newContext({ storageState: WELCOME_SEEN_STATE, baseURL, locale: 'vi-VN' });
   try {
     const page = await context.newPage();
     await signInSocialLearner(page, handle);
