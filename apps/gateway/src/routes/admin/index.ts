@@ -15,6 +15,8 @@ import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
 import { adminChatReportRoutes } from './chatReports.js';
 import { adminContentRoutes } from './content.js';
+import { adminContentImportRoutes } from './contentImport.js';
+import { startContentJobs } from '../../jobs/contentJobs.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
 /**
@@ -52,6 +54,9 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
   const adminCrypto = new AdminCrypto(config.ADMIN_MFA_KEY);
   const guard = createAdminGuard({ db, clock, key: adminKey });
   server.decorate('requireAdmin', guard.requireAdmin);
+  if (config.NODE_ENV !== 'test') {
+    server.addHook('onClose', startContentJobs(db, deps.blob, clock, server.log));
+  }
 
   // Bước đăng nhập (không Bearer): giới hạn theo IP như /v1/auth, thêm bộ đếm sai riêng trong route
   await server.register(
@@ -90,6 +95,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminAuditRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
+    await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);

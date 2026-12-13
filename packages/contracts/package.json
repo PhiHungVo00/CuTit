@@ -17,6 +17,10 @@
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"
     },
+    "./api/content-import": {
+      "types": "./dist/api/content-import.d.ts",
+      "default": "./dist/api/content-import.js"
+    },
     "./course": {
       "types": "./dist/course/index.d.ts",
       "default": "./dist/course/index.js"
