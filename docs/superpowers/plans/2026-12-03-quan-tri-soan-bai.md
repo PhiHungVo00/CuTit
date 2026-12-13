@@ -510,16 +510,16 @@
   - ghi toàn bộ ánh xạ vừa sinh vào `content_releases.audioMap` của bản đó. `rollback` (Task 4) ghi lại các gói âm thanh từ `audioMap` đã lưu. Tệp `.wav` cũ vẫn còn trong `content/audio/` vì khóa theo băm, không bao giờ bị xóa.
 - `AudioPanel`: theo từng mục và từng miền: nghe, thu (MediaRecorder), tải tệp, "Đưa vào hàng chờ trạm"; người duyệt nghe rồi duyệt.
 
-- [ ] **Bước 1: test đỏ:**
+- [x] **Bước 1: test đỏ:**
   - `encodeWav` (Vitest, dựng `AudioBuffer` giả 1 s 48 kHz stereo) → header có `sampleRate` 24000, 1 kênh, dài ≈ 48 044 byte;
   - Gateway nhận tệp MP3 → 415; WAV 20 s → 422 `too_long`;
   - tác giả duyệt bản của chính mình → 403;
   - hai mục cùng chữ "cá", cùng `north` → gói chỉ có một khóa cho "cá";
   - publish sau khi duyệt → `/audio/packs/u1-north.json` trỏ tới khóa mới, `GET /audio/<khóa>.wav` trả 200;
   - thay bản ghi "cá" (khóa A → khóa B), duyệt, publish (bản N) → `rollback` về bản N−1 → `/audio/packs/u1-north.json` lại trỏ "cá" tới khóa A, và `GET /audio/<A>.wav` vẫn trả 200.
-- [ ] **Bước 2:** FAIL.
-- [ ] **Bước 3:** cài đặt.
-- [ ] **Bước 4:** PASS.
+- [x] **Bước 2:** FAIL.
+- [x] **Bước 3:** cài đặt.
+- [x] **Bước 4:** PASS. (12/12/2026, worktree `codex-t12`: build 22/22, admin e2e 7/7 + axe 0, ảnh tại `docs/anh-soan-bai/t12/`; size-limit “Mở Tin nhắn lần đầu” đo 57,86/57,8 kB vượt 62 B — chờ chủ dự án duyệt nới trần, xem `docs/cuoi-du-an-checklist.md` mục Task 12.)
 - [ ] **Bước 5:** commit `feat(content): thu và tải âm thanh, duyệt, gói âm thanh khi phát hành`.
 
 ---
