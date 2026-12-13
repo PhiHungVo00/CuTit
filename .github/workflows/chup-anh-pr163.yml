@@ -73,6 +73,22 @@ jobs:
         env:
           CHUP_ANH: ${{ github.workspace }}/anh/${{ matrix.ten }}
 
+      # Giống CI của PR #165: máy cloud của phiên AI không tải được artifact nhưng đọc được nhật ký job,
+      # nên in ảnh ra nhật ký dạng base64 giữa hai dấu mốc.
+      - name: In ảnh ra nhật ký
+        if: always()
+        env:
+          TEN: ${{ matrix.ten }}
+        run: |
+          [ -d anh/"$TEN" ] || exit 0
+          find anh/"$TEN" -name '*.png' | sort | while read -r f; do
+            echo "::group::$f"
+            echo "ANH-BAT-DAU $f"
+            base64 -w 0 "$f"; echo
+            echo "ANH-KET-THUC $f"
+            echo "::endgroup::"
+          done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
