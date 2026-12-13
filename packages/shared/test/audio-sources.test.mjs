@@ -25,8 +25,10 @@ const COORDINATOR = ['packages/shared/src/audio/music.ts', 'packages/shared/src/
 /**
  * Trang giới thiệu (apps/landing) là trang tĩnh riêng, KHÔNG dùng @vietlearning/shared (kéo vào sẽ phá ngân sách 30 kB) và không có nhạc nền
  * của app để dừng. Âm thanh ở đó chỉ phát khi người dùng bấm, và nút tự dừng nguồn đang phát trước khi phát nguồn khác.
+ *
+ * Trang quản trị (apps/admin) là web riêng cho chủ app, không dùng @vietlearning/shared và không có nhạc nền để dừng.
  */
-const SKIP_PREFIX = ['apps/landing/'];
+const SKIP_PREFIX = ['apps/landing/', 'apps/admin/'];
 
 const PATTERN = /new Audio\(|speechSynthesis\.speak|\.speak\(u\)|getUserMedia\(\s*\{\s*audio|AudioWorkletNode\(/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.turbo', 'android', 'e2e', 'test', 'coverage', '.claude', 'docs']);
