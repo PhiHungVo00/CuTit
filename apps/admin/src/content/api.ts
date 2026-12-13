@@ -36,6 +36,15 @@ export function releaseApi(client: AdminClient) {
 }
 export type ReleaseApi = ReturnType<typeof releaseApi>;
 
+export function stationsApi(client: AdminClient) {
+  return {
+    list: client.contentStations,
+    create: client.contentCreateStation,
+    revoke: client.contentRevokeStation,
+  };
+}
+export type StationsApi = ReturnType<typeof stationsApi>;
+
 export function contentError(t: T, error: unknown): string {
   if (error instanceof AdminRequestError) {
     switch (error.code) {
@@ -45,6 +54,7 @@ export function contentError(t: T, error: unknown): string {
       case 'schema': return t('contentInvalid');
       case 'bad_state': return t('contentBadState');
       case 'publish_blocked': return t('releaseBlocked');
+      case 'intro_dialect': return t('audioIntroDialect');
       case 'invalid_wav': return t('audioInvalidWav');
       case 'too_long': return t('audioTooLong');
       case 'image_too_large': return t('mediaTooLarge');
