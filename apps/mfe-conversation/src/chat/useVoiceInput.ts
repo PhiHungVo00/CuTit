@@ -117,9 +117,10 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
           window.clearTimeout(timerRef.current);
           b.cancel();
           setLevel(0);
-          const deadMic = peak < SILENT_MIC_RMS;
-          if (deadMic) console.warn(`[voice] micro chỉ đưa vào im lặng (mức to nhất ${peak.toExponential(2)}), có thể đang bị camera hoặc ứng dụng khác giữ`);
-          setError(deadMic ? 'silent-mic' : 'no-speech');
+          // Micro câm (có thể camera/ứng dụng khác đang giữ): ghi một dòng để xem trong logcat
+          const mute = peak < SILENT_MIC_RMS;
+          if (mute) console.warn('[voice] silent mic', peak);
+          setError(mute ? 'silent-mic' : 'no-speech');
           setStatus('idle');
           busyRef.current = false;
         }
