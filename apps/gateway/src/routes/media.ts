@@ -3,6 +3,10 @@ import { isAbsolute, join, relative, sep } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import type { FastifyPluginAsync } from 'fastify';
 import type { BlobStore } from '../services/blob/BlobStore.js';
+import { FluentNameParamsSchema } from '@vietlearning/contracts/api';
+import { parseOr400 } from '../lib/validate.js';
+import { readFluent } from '../services/content/images.js';
+import { WorkflowError } from '../services/content/workflow.js';
 
 const IMAGE_FILE = /^[a-f0-9]{64}\.(svg|webp)$/;
 const PACK_FILE = /^[\w-]{1,40}\.json$/;
@@ -22,6 +26,22 @@ async function readMedia(dir: string, name: string): Promise<Buffer | null> {
 
 /** Ảnh khóa học công khai cho thẻ <img> và trình tải gói ảnh theo unit. */
 export const mediaRoutes: FastifyPluginAsync<{ dir: string; blob: BlobStore }> = async (server, { dir, blob }) => {
+  server.get('/media/fluent/:fluentName', async (req, reply) => {
+    const params = parseOr400(FluentNameParamsSchema, req.params, reply);
+    if (!params) return reply;
+    try {
+      const svg = await readFluent(params.fluentName);
+      return reply.type('image/svg+xml')
+        .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'")
+        .header('cross-origin-resource-policy', 'cross-origin')
+        .header('cache-control', 'public, max-age=3600')
+        .send(svg);
+    } catch (err) {
+      if (err instanceof WorkflowError && err.statusCode === 404) return reply.status(404).send({ error: 'not_found' });
+      throw err;
+    }
+  });
+
   server.get<{ Params: { file: string } }>('/media/:file', async ({ params }, reply) => {
     const extension = IMAGE_FILE.exec(params.file)?.[1];
     if (!extension) return reply.status(404).send({ error: 'not_found' });

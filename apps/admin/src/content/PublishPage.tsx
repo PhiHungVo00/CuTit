@@ -12,6 +12,7 @@ const errorLabels = {
   schema: 'releaseSchema',
   orphan_unit: 'releaseOrphan',
   unknown_exercise_type: 'releaseUnknownExercise',
+  missing_file: 'releaseMissingFile',
 } as const;
 
 type Action = { kind: 'publish' } | { kind: 'rollback'; version: number };

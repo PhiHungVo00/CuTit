@@ -47,6 +47,25 @@ test('restore: khởi động lại client gọi refresh bằng cookie, không h
   assert.deepEqual(s.roles, ['owner']);
 });
 
+test('tải tranh chỉ gửi tệp và hai mô tả, nhận ngay bản đã duyệt', async () => {
+  const at = '2026-12-13T00:00:00.000Z';
+  const alt = { altVi: 'Con bò', altEn: 'A cow' };
+  const current = {
+    id: 'm42', kind: 'media', rev: 1, status: 'approved', origin: 'manual',
+    doc: { id: 'm42', kind: 'image', reviewed: true, ...alt },
+    editedByShort: 'editor01', editedAt: at, reviewedByShort: 'editor01', reviewedAt: at,
+    rejectReason: null, deprecated: false,
+  };
+  const response = { current, approved: current, revisions: [current] };
+  const m = mock(json(200, SESSION), json(200, response));
+  const c = createAdminClient('http://gw.test', { fetch: m.fn });
+  await c.restore();
+  const image = new File(['png'], 'cow.png', { type: 'image/png' });
+  assert.deepEqual(await c.contentUploadImage(image, alt), response);
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/media/upload');
+  assert.deepEqual(Object.fromEntries(m.calls[1].init.body), { ...alt, file: image });
+});
+
 test('restore: không có cookie (401) => false, không ném', async () => {
   const m = mock(json(401, { error: 'session_expired' }));
   const c = createAdminClient('http://gw.test', { fetch: m.fn });
