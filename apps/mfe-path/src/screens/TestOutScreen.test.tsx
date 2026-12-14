@@ -1,0 +1,42 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { BUNDLED, setContentSource } from '@vietlearning/content';
+import { learnerStore } from '@vietlearning/state';
+import { TestOutScreen } from './TestOutScreen';
+
+vi.mock('../session/useSessionPacks', () => ({ useSessionPacks: vi.fn() }));
+vi.mock('../session/SessionRunner', () => ({
+  SessionRunner: ({ refs, maxRetries }: { refs: unknown[]; maxRetries: number }) => (
+    <output>{refs.length}/{maxRetries}</output>
+  )
+}));
+
+afterEach(() => {
+  cleanup();
+  setContentSource(BUNDLED);
+  learnerStore.getState().reset();
+});
+
+it.each([
+  ['vi', 'Kiểm tra vượt “Nguyên âm”', 'Số câu hỏi', 'Đúng tối thiểu', 'Bắt đầu kiểm tra', 'Về lộ trình'],
+  ['en', 'Test out of “Vowels”', 'Questions', 'Pass mark', 'Start the test', 'Back to path']
+] as const)('mở bài kiểm tra (%s): hiện số câu, mức đạt và bắt đầu đúng một lần mỗi câu', (lang, title, count, pass, start, back) => {
+  const fixture = structuredClone(BUNDLED);
+  const unit = fixture.course.units.find((u) => u.id === 'u1')!;
+  unit.title = 'Nguyên âm';
+  unit.titleEn = 'Vowels';
+  unit.testOut = [{ type: 'teach', target: { kind: 'letter', id: 'l1' } }, ...unit.testOut.slice(0, 3)];
+  setContentSource(fixture);
+  learnerStore.getState().setPreferences({ uiLanguage: lang });
+  render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
+    <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
+  </MemoryRouter>);
+  expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
+  expect(screen.getByText(count).nextElementSibling?.textContent).toBe('3');
+  expect(screen.getByText(pass).nextElementSibling?.textContent).toBe('80%');
+  expect(screen.getByRole('link', { name: back }).getAttribute('href')).toBe('/');
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: start }));
+  expect(screen.getByRole('status').textContent).toBe('4/0');
+});
