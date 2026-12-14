@@ -20,6 +20,8 @@ export type ExerciseItem =
       options: string[];
       answer: string;
       explanation: string;
+      /** Cặp từ đối chiếu lấy từ chính các phương án nhiễu của bài. */
+      glosses?: Record<string, string>;
     }
   | { kind: 'build'; key: string; prompt: string; sentence: SentenceBank }
   | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string; voice?: 'north' }
