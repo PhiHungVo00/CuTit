@@ -37,13 +37,14 @@ export function seedOf(text: string): number {
 
 /**
  * Chạy một phiên bài tập: thanh tiến độ, phản hồi ngay (trong từng dạng bài), câu sai quay lại cuối phiên.
- * Mỗi câu trả lời được ghi ngay: lịch sử làm bài (M9), thẻ ôn SM-2 cho câu sai (A4), “lỗi gần đây”, điểm thanh điệu.
+ * Mỗi câu chỉ ghi lần đầu: lịch sử làm bài (M9), thẻ ôn SM-2 cho câu sai (A4), “lỗi gần đây”, điểm thanh điệu.
  */
 export function SessionRunner({
   refs,
   toneVoice,
   seedKey,
   maxRetries,
+  review = false,
   onFinish,
   title,
   onClose
@@ -52,6 +53,7 @@ export function SessionRunner({
   toneVoice?: 'north';
   seedKey: string;
   maxRetries?: number;
+  review?: boolean;
   onFinish(o: SessionOutcome): void;
   title: string;
   onClose(): void;
@@ -71,7 +73,8 @@ export function SessionRunner({
   }, [entry, seed, toneVoice]);
   const firstCount = refs.filter((ref) => ref.type !== 'teach').length;
   const answered = Math.min(state.pos, state.queue.length);
-  const questionsAnswered = state.queue.slice(0, answered).filter(({ ref }) => ref.type !== 'teach').length;
+  const number = Math.min(questionSlot + 1, firstCount);
+  const retry = entry && entry.attempt > 1;
 
   const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'>) => {
     const next = answer(state, r);
@@ -83,8 +86,9 @@ export function SessionRunner({
   };
 
   const onDone = (r: ExerciseResult) => {
-    if (!entry || !item) return;
-    if (entry.ref.type === 'teach') {
+    if (!entry || !item || r.key !== entry.key) return;
+    // Làm lại cuối bài chỉ để luyện sau khi đã xem đáp án, không phải lượt ôn SM-2 mới.
+    if (entry.ref.type === 'teach' || retry || r.skipped) {
       advance(r);
       return;
     }
@@ -101,9 +105,8 @@ export function SessionRunner({
       const prompt = item.kind === 'teach' ? item.text : item.prompt;
       const front = r.front ?? (item.kind === 'choice' && item.display ? item.display : prompt);
       learner.addCard({ itemRef, front, back: r.answer, source: SKILL[entry.ref.type] });
-    } else if (entry.attempt === 1) {
-      // đúng ngay lần đầu (ở bài sau hoặc khu Ôn tập) => không còn là “lỗi gần đây”;
-      // sửa đúng khi câu quay lại trong CÙNG phiên thì vẫn giữ để ôn lại sau
+    } else {
+      // Đúng ngay lần đầu ở bài sau hoặc khu Ôn tập mới xóa “lỗi gần đây”.
       progress.clearMistake(r.key);
     }
     if (learnerStore.getState().srs[itemRef]) learner.reviewCard(itemRef, r.quality);
@@ -119,16 +122,15 @@ export function SessionRunner({
         <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={answered}>
           <i className="gain" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
         </div>
-        <span>
-          {Math.min(questionsAnswered + 1, firstCount)} / {firstCount}
-        </span>
+        <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
       </div>
       {item && entry && (
         <ExerciseView
           key={`${state.pos}`}
           item={item}
           seed={seed}
-          label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: Math.min(questionsAnswered + 1, firstCount), n: firstCount })}${entry.attempt > 1 ? ` · ${t('retry')}` : ''}`}
+          retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
+          label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
           onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
         />

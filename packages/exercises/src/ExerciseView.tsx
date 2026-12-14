@@ -13,8 +13,11 @@ const SpeakExercise = lazy(() => import('./speak/SpeakExercise'));
 const StoryExercise = lazy(() => import('./story/StoryExercise'));
 const AssembleExercise = lazy(() => import('./assemble/AssembleExercise').then((m) => ({ default: m.AssembleExercise })));
 
-/** Khung chung một bài: nhãn dạng bài + đề, rồi component của dạng đó. */
-export function ExerciseView({ item, seed = 1, onDone, onSkip, label }: { item: ExerciseItem; seed?: number; onDone(r: ExerciseResult): void; onSkip?(): void; label?: string }) {
+/**
+ * retryAtEnd: true khi câu sai sẽ quay lại cuối bài, false khi hết lượt.
+ * Không truyền cho bài vượt hoặc bài tập độc lập: giữ cách chấm và thao tác riêng.
+ */
+export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip, label }: { item: ExerciseItem; seed?: number; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; label?: string }) {
   const t = useT();
   const kind = item.kind === 'choice' ? item.variant : item.kind;
   const introChoice = kind === 'pickImage' || kind === 'listenPick';
@@ -32,24 +35,24 @@ export function ExerciseView({ item, seed = 1, onDone, onSkip, label }: { item: 
       {item.kind === 'teach' && <TeachCard item={item} headingId="ct-ex-q" onDone={onDone} />}
       {item.kind === 'assemble' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <AssembleExercise key={item.key} item={item} onDone={onDone} />
+          <AssembleExercise retryAtEnd={retryAtEnd} key={item.key} item={item} onDone={onDone} />
         </Suspense>
       )}
-      {item.kind === 'choice' && <ChoiceExercise key={item.key} item={item} headingId={introChoice ? 'ct-ex-q' : undefined} onDone={onDone} onSkip={onSkip} />}
-      {item.kind === 'build' && <SentenceExercise item={item} seed={seed} onDone={onDone} />}
+      {item.kind === 'choice' && <ChoiceExercise retryAtEnd={retryAtEnd} key={item.key} item={item} headingId={introChoice ? 'ct-ex-q' : undefined} onDone={onDone} onSkip={onSkip} />}
+      {item.kind === 'build' && <SentenceExercise retryAtEnd={retryAtEnd} item={item} seed={seed} onDone={onDone} />}
       {item.kind === 'speak' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <SpeakExercise item={item} onDone={onDone} onSkip={onSkip} />
+          <SpeakExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} />
         </Suspense>
       )}
       {item.kind === 'story' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <StoryExercise item={item} onDone={onDone} onSkip={onSkip} />
+          <StoryExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} />
         </Suspense>
       )}
       {item.kind === 'tone' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <ToneExercise item={item} onDone={onDone} onSkip={onSkip} />
+          <ToneExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} />
         </Suspense>
       )}
       </div>
