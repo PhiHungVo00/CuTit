@@ -29,6 +29,8 @@ import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
+import { friendChallengeRoutes } from './routes/friendChallenges.js';
+import { challengeExpirySweep } from './services/social/friendChallenges.js';
 import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
 import { createIdentityProviderFromEnv, type IdentityProvider } from './providers/identity.js';
 import { authMeRoutes } from './routes/authMe.js';
@@ -270,6 +272,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   // Dự án 3: xóa cứng tài khoản quá hạn 30 ngày + dọn bia mộ/tên giữ chỗ hết hạn. Chạy mỗi giờ (idempotent, an toàn nhiều instance).
+  const challengesEnabled = config.CHAT_ENABLED && config.FRIEND_CHALLENGES_ENABLED;
+  const sweepChallenges = challengeExpirySweep(db, challengesEnabled);
   const purgeAccounts = () =>
     db
       .get()
@@ -279,9 +283,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       }))
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
-  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+  const hourlyPurge = () => {
     void purgeAccounts();
-    accountTimer = setInterval(() => void purgeAccounts(), ACCOUNT_PURGE_EVERY_MS).unref();
+    void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
+  };
+  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+    hourlyPurge();
+    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   let pushNotifier: PushNotifier | undefined;
@@ -480,6 +488,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
+      if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
       await v1.register(identityRoutes, deps);
       await v1.register(authMeRoutes, deps);
       await v1.register(feedbackRoutes, deps);
