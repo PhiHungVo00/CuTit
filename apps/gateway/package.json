@@ -6,7 +6,9 @@
   "files": [
     "dist",
     "drizzle",
-    "config"
+    "config",
+    "data/fluent-index.json",
+    "data/fluent"
   ],
   "scripts": {
     "build": "tsc -b",

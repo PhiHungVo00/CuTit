@@ -2,7 +2,7 @@
 /**
  * Đóng gói Gateway cho máy ảo Azure: node apps/gateway/scripts/pack-release.mjs <tag>
  * Tạo out/gateway-<tag>.tar.gz + out/gateway-<tag>.tar.gz.sha256 (định dạng `sha256sum -c`).
- * Hình gói (update.sh dựa vào): apps/gateway/dist/index.js, apps/gateway/drizzle/, node_modules (prod). KHÔNG có .env*, .data/.
+ * Hình gói (update.sh dựa vào): apps/gateway/dist/index.js, apps/gateway/drizzle/, data/fluent-index.json + data/fluent/, node_modules (prod). KHÔNG có .env*, .data/.
  * Workflow .github/workflows/gateway-release.yml và người dùng (dự phòng khi hết phút Actions) gọi cùng script này.
  */
 import { execFileSync } from 'node:child_process';
@@ -35,6 +35,16 @@ try {
   for (const bad of ['.env', '.data']) rmSync(join(dest, bad), { recursive: true, force: true });
   if (!existsSync(join(dest, 'dist', 'index.js'))) throw new Error('thiếu dist/index.js sau khi build');
   if (!existsSync(join(dest, 'drizzle'))) throw new Error('thiếu drizzle/ (migration) trong gói');
+
+  // /healthz vẫn xanh nếu thiếu data/. So sánh bản đã đóng gói với nguồn trước khi tạo tarball.
+  const source = join(repo, 'apps', 'gateway', 'data');
+  const catalog = JSON.parse(readFileSync(join(source, 'fluent-index.json'), 'utf8'));
+  if (!catalog.length) throw new Error('chỉ mục tranh Fluent rỗng');
+  for (const file of ['fluent-index.json', 'fluent/LICENSE', ...catalog.map(({ file }) => 'fluent/' + file)]) {
+    if (!readFileSync(join(source, file)).equals(readFileSync(join(dest, 'data', file)))) {
+      throw new Error('tài nguyên Fluent khác bản nguồn: ' + file);
+    }
+  }
 
   const out = join(repo, 'out');
   mkdirSync(out, { recursive: true });
