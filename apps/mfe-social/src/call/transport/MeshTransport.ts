@@ -182,6 +182,14 @@ export class MeshTransport implements CallTransport {
     this.emit('participants', list);
   }
 
+  async replaceVideoTrack(track: MediaStreamTrack): Promise<void> {
+    const jobs: Promise<void>[] = [];
+    for (const link of this.links.values())
+      for (const sender of link.pc.getSenders()) if (sender.track?.kind === 'video' && sender.replaceTrack) jobs.push(sender.replaceTrack(track as never).catch(() => undefined));
+    await Promise.all(jobs);
+    this.setQuality(this.n);
+  }
+
   setQuality(nParticipants: number): void {
     this.n = nParticipants;
     for (const link of this.links.values())
