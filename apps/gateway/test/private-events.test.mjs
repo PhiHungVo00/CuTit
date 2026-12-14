@@ -40,7 +40,7 @@ before(async () => {
   const user = (name) => member({ ...ctx, clock: { now: ctx.clock() },
     call: (who, method, url, payload) => ctx.app.inject({ headers: who.headers, method, url, payload }) }, name);
   alice = await user('Alice'); bob = await user('Binh'); carol = await user('Cam'); outsider = await user('Dao');
-  await db.insert(schema.conversations).values({ id: group, kind: 'group', title: 'Nhóm thử' });
+  await db.insert(schema.conversations).values({ id: group, kind: 'group', title: 'Nhóm thử', lastSeq: 1 });
   for (const p of [alice, bob, carol]) {
     await db.insert(schema.conversationMembers).values({ conversationId: group, userId: p.userId,
       joinedAt: new Date(ctx.state.now - 1000), role: p === alice ? 'owner' : 'member' });
@@ -67,6 +67,7 @@ test('cờ tắt hoặc thiếu nhóm: cả API trực tiếp đều 404, không
   }
   assert.equal((await audits()).length, n);
   assert.equal((await db.select().from(schema.privateEventEntries)).length, 0);
+  assert.deepEqual(await db.select().from(schema.privateEventPreviews), []);
 });
 
 test('phân quyền và nhật ký: không tự duyệt hay phát hành, kể cả owner; không sửa bước đã chốt', async () => {
@@ -84,7 +85,86 @@ test('phân quyền và nhật ký: không tự duyệt hay phát hành, kể c�
   assert.equal(logs.length, 3);
   assert.doesNotMatch(JSON.stringify(logs), /Từ vựng|correct|questions/);
   assert.equal((await get(editor, admin)).headers['cache-control'], 'no-store');
+  ok(await get(editor, admin)); // tải lại không ghi dấu trùng
+  const marks = await db.select().from(schema.privateEventPreviews);
+  assert.equal(marks.length, 2);
+  assert.deepEqual(marks.map((m) => m.userId).sort(), [reviewer.userId, editor.userId].sort());
+  assert.deepEqual(await db.select().from(schema.privateEventEntries), []);
   assert.deepEqual(ok(await get(alice)).events, []);
+});
+
+test('yêu cầu thêm người đến sớm nhưng thực sự nhập nhóm sau phát hành không có vé', async () => {
+  const { addMembers } = await import('../dist/services/chat/groups/quan-ly.js');
+  const { InMemoryBus } = await import('../dist/services/realtime/RealtimeBus.js');
+  const { befriend } = await import('./social-helpers.mjs');
+  await befriend({ call: (who, method, url, payload) =>
+    ctx.app.inject({ headers: who.headers, method, url, payload }) }, alice, outsider);
+  const { id } = ok(await post(editor, admin, draft()));
+  ok(await move(editor, id, 'submit'));
+  ok(await move(reviewer, id, 'approve'));
+  try {
+    await addMembers(db, new InMemoryBus(), alice.userId, group, [outsider.userId], {
+      now: ctx.clock(),
+      gate: async () => {
+        // addMembers đã chụp giờ nhưng chưa khóa lần 2 và ghi thành viên.
+        ctx.advance(1);
+        ok(await move(reviewer, id, 'publish'));
+        return { ok: true };
+      }
+    });
+    assert.equal((await active(alice)).state, 'invited');
+    assert.equal((await play(outsider, id, join)).statusCode, 404);
+    assert.deepEqual(ok(await get(outsider)).events, []);
+  } finally {
+    await db.delete(schema.conversationMembers).where(eq(schema.conversationMembers.userId, outsider.userId));
+  }
+});
+
+test('đã xem đáp án thì mất vai trò cũng không được thi và không có trên bảng của người khác', async () => {
+  const { staffEvents } = await import('../dist/services/social/privateEvents.js');
+  const { id } = ok(await post(editor, admin, draft()));
+  ok(await move(editor, id, 'submit'));
+  ok(await move(reviewer, id, 'approve'));
+  ok(await move(reviewer, id, 'publish'));
+  ctx.advance(60_000);
+  for (const p of [alice, bob]) {
+    ok(await play(p, id, join));
+    ok(await play(p, id, submit([0,0,0,0,0])));
+  }
+  for (const p of [bob, carol]) {
+    await db.insert(schema.staffRoles).values({ userId: p.userId, role: 'editor' });
+    const seen = await staffEvents(db, group, p.userId, ctx.clock());
+    assert.equal(typeof seen.events[0].questions[0].correct, 'number');
+    await db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, p.userId));
+  }
+  assert.equal((await play(carol, id, join)).statusCode, 404);
+  assert.equal((await play(bob, id, submit([1,1,1,1,1]))).statusCode, 404);
+  assert.deepEqual(ok(await get(bob)).events, []);
+  ctx.advance(60_000);
+  assert.equal((await active(alice)).standings.length, 1);
+  assert.deepEqual(ok(await get(bob)).events, []);
+});
+
+test('giải tán nhóm giữ bằng chứng chat nhưng không giữ sự kiện hay điểm', async () => {
+  const { dissolveConversation } = await import('../dist/services/chat/groups/quan-ly.js');
+  const { staffEvents } = await import('../dist/services/social/privateEvents.js');
+  const held = randomUUID();
+  const id = randomUUID();
+  ok(await post(editor, admin, draft()));
+  const [source] = await db.select().from(schema.privateEvents);
+  await db.insert(schema.conversations).values({ id: held, kind: 'group', title: 'Nhóm có bằng chứng', lastSeq: 1 });
+  await db.insert(schema.conversationMembers).values({ conversationId: held, userId: alice.userId, role: 'owner' });
+  await db.insert(schema.chatAttachments).values({ conversationId: held, blobKey: 'chat/' + held + '/proof.webp',
+    media: 'image', contentType: 'image/webp', bytes: 100, pinnedByReport: true });
+  await db.insert(schema.privateEvents).values({ ...source, id, groupId: held, state: 'published', publishedSeq: 1, publishedAt: ctx.clock() });
+  await db.insert(schema.privateEventEntries).values({ eventId: id, userId: alice.userId, score: 5 });
+  assert.equal((await staffEvents(db, held, editor.userId, ctx.clock())).events.length, 1);
+  assert.equal(await db.transaction((tx) => dissolveConversation(tx, held, ctx.clock())), false);
+  assert.equal((await db.select().from(schema.chatAttachments).where(eq(schema.chatAttachments.conversationId, held))).length, 1);
+  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.groupId, held))).length, 0);
+  assert.equal((await db.select().from(schema.privateEventEntries).where(eq(schema.privateEventEntries.eventId, id))).length, 0);
+  assert.deepEqual((await staffEvents(db, held, editor.userId, ctx.clock())).events, []);
+  assert.equal((await db.select().from(schema.privateEvents).where(eq(schema.privateEvents.groupId, group))).length, 1);
 });
 
 test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạng, không XP và thu hồi quyền', async () => {
@@ -153,6 +233,7 @@ test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạn
   await sweep(expiry);
   assert.deepEqual(await db.select().from(schema.privateEvents), []);
   assert.deepEqual(await db.select().from(schema.privateEventEntries), []);
+  assert.deepEqual(await db.select().from(schema.privateEventPreviews), []);
 });
 
 test('không nhận nhóm quá 20 người hoặc cho nhân viên biết đáp án tranh điểm', async () => {
