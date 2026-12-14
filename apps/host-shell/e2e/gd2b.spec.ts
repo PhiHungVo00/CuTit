@@ -69,7 +69,7 @@ test.describe('GĐ2b Xưng hô theo tình huống', () => {
 
     // câu sai quay lại cuối phiên: chọn đúng lần này
     const again = await goToKind(page, /^Xưng hô theo tình huống/);
-    await expect(again.locator('p').first()).toContainText('Làm lại');
+    await expect(page.getByText('Làm lại', { exact: true })).toBeVisible();
     await again.getByRole('group', { name: 'Lựa chọn' }).getByRole('button', { name: 'em – anh', exact: true }).click();
     await expect(again.getByRole('status')).toContainText('Đúng rồi!');
   });

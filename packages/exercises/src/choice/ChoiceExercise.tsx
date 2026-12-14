@@ -18,7 +18,7 @@ export const say = (text: string) => playText(text);
  * Phản hồi ngay sau khi chọn (đúng/sai + giải thích), bấm Tiếp mới trả kết quả.
  * Dạng nghe có nút “Không nghe được lúc này” (máy không có giọng Việt, đang ở nơi công cộng): bỏ qua, không tính sai.
  */
-export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: ChoiceItem; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string }) {
+export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: { item: ChoiceItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string }) {
   const t = useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const [failedImage, setFailedImage] = useState<string>();
@@ -100,6 +100,8 @@ export function ChoiceExercise({ item, onDone, onSkip, headingId }: { item: Choi
             <div>
               <strong>{correct ? t('right') : t('wrong', { answer: item.answer })}</strong>
               <span>{item.explanation}</span>
+              {!correct && retryAtEnd !== undefined && item.glosses?.[chosen] && <span className="block">{item.glosses[chosen]}</span>}
+              {!correct && retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
             </div>
           </div>
           {!correct && <ExplainButton request={{ kind: 'choice', question: [prompt, item.display].filter(Boolean).join(' — '), answer: item.answer, userAnswer: chosen }} />}
