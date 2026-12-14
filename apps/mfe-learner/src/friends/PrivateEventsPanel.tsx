@@ -26,6 +26,11 @@ const { useT } = defineMessages({
 
 const path = '/v1/private-events';
 
+function nextBoundary(events: LearnerEvent[], after: number) {
+  return Math.min(...events.flatMap((e) => [Date.parse(e.startsAt), Date.parse(e.endsAt), Date.parse(e.endsAt) + 86_400_000])
+    .filter((at) => at > after));
+}
+
 export default function PrivateEventsPanel() {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
@@ -35,35 +40,48 @@ export default function PrivateEventsPanel() {
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const pending = useRef<AbortController | null>(null);
+  const pending = useRef<{ controller: AbortController; startedAt: number; reread: boolean } | null>(null);
   async function load(id?: string, body?: EventAction) {
-    if (pending.current) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    const { signal } = controller;
+    if (pending.current) {
+      // Gộp các lần hẹn giờ/hiện lại trang thành một GET. Không bao giờ xếp lại thao tác ghi.
+      if (!body) pending.current.reread = true;
+      return;
+    }
+    const task = { controller: new AbortController(), startedAt: Date.now(), reread: false };
+    pending.current = task;
+    const { signal } = task.controller;
+    function fresh(rows: LearnerEvent[]) {
+      if (signal.aborted) return false;
+      // Có thể đã qua mốc ngay lần tải đầu hoặc trong 200 ms trước khi bộ hẹn giờ chạy.
+      if (nextBoundary(rows, task.startedAt) <= Date.now()) task.reread = true;
+      return !task.reread;
+    }
     setBusy(true);
     setFailed(false);
     setConfirm('');
     try {
       if (id && body) {
         const next = await request(path + '/' + id, { signal, body, schema: LearnerEventSchema });
-        if (!signal.aborted) setEvents((all) => all.map((e) => e.id === id ? next : e));
+        if (fresh(events)) setEvents((all) => all.map((e) => e.id === id ? next : e));
       } else {
         const response = await request(path, { signal, schema: LearnerEventsSchema });
-        if (!signal.aborted) setEvents(response.events);
+        if (fresh(response.events)) setEvents(response.events);
       }
     } catch (err) {
       if (signal.aborted) return;
       const { status } = err as { status?: number };
-      if (status === 401 || status === 403 || status === 404) setEvents([]);
-      else {
+      if (status === 401 || status === 403 || status === 404) {
+        task.reread = false;
+        setEvents([]);
+      } else {
         setFailed(true);
         setEvents((all) => all.filter((e) => e.state !== 'finalized'));
       }
     } finally {
-      if (pending.current === controller) {
+      if (pending.current === task) {
         pending.current = null;
-        setBusy(false);
+        if (task.reread) void load();
+        else setBusy(false);
       }
     }
   }
@@ -76,18 +94,18 @@ export default function PrivateEventsPanel() {
     document.addEventListener('visibilitychange', recheck);
     return () => {
       document.removeEventListener('visibilitychange', recheck);
-      pending.current?.abort();
+      pending.current?.controller.abort();
       pending.current = null;
     };
   }, []);
   useEffect(() => {
     const now = Date.now();
-    const next = Math.min(...events.flatMap((e) => [Date.parse(e.startsAt), Date.parse(e.endsAt), Date.parse(e.endsAt) + 86_400_000])
-      .filter((at) => at > now));
+    const next = nextBoundary(events, now);
     if (!Number.isFinite(next)) return;
     const timer = setTimeout(() => {
       setEvents((all) => all.filter((e) => Date.parse(e.endsAt) + 86_400_000 > Date.now()));
-      void load();
+      // Nếu đã có GET sau mốc thì không xếp thêm một lần đọc cho cùng mốc đó.
+      if (!pending.current || pending.current.startedAt < next) void load();
     // Đồng hồ thiết bị có thể lệch nhiều năm. Timer vượt 2^31 ms sẽ chạy lặp tức thì.
     }, Math.min(next - now + 200, 86_400_000));
     return () => clearTimeout(timer);
