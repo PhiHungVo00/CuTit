@@ -48,7 +48,11 @@ function play(button: HTMLElement, name: string, loop = false): void {
   audio.preload = 'auto';
   current = { audio, button };
   setState(button, 'playing');
-  audio.addEventListener('error', () => showError(button), { once: true });
+  // pause() trong khi đang tải có thể làm play() cũ bị từ chối sau khi đã đổi bài.
+  const onError = () => {
+    if (current?.audio === audio) showError(button);
+  };
+  audio.addEventListener('error', onError, { once: true });
   audio.addEventListener('ended', () => {
     if (current?.audio === audio) {
       setState(button, 'idle');
@@ -56,7 +60,7 @@ function play(button: HTMLElement, name: string, loop = false): void {
     }
   });
   audio.src = audioUrl(name);
-  audio.play().catch(() => showError(button));
+  audio.play().catch(onError);
 }
 
 for (const button of document.querySelectorAll<HTMLElement>('[data-play]')) {

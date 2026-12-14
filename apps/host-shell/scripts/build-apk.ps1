@@ -1,5 +1,5 @@
 <#
-  Build APK debug trên Windows.
+  Build APK debug hoặc kiểm bản phát hành trên Windows.
 
   Vì sao cần script này: Gradle/Java trên Windows lỗi khi đường dẫn dự án có ký tự tiếng Việt
   (ví dụ "Kì cuối", "đồ án"): "Could not find or load main class GradleWrapperMain".
@@ -7,10 +7,11 @@
   Ổ ảo phải trỏ vào GỐC repo, vì capacitor.settings.gradle tham chiếu ../../../node_modules.
 
   Dùng:  pnpm --filter @vietlearning/host-shell android:apk:win       (debug)
-         pnpm --filter @vietlearning/host-shell android:release:win   (release, CHƯA ký)
+         pnpm --filter @vietlearning/host-shell android:release:win   (release, cần BECUTIT_RELEASE_CERT_SHA256 và keystore)
   Tùy chọn: -Drive X:  -JavaHome "C:\...\jdk-21"  -SkipWeb  -Release  -Flavor play|apk (mặc định play; dự án 8: hai kênh phân phối)
+  -Release -AllowUnsignedLocal chỉ để build cục bộ khi không ký; không dùng với -ReleaseManifest.
   Ghi manifest cho trang giới thiệu (chỉ bản -Release ĐÃ KÝ; debug và bản chưa ký không ghi):
-    -ReleaseManifest apps/landing/apk-release.json -ApkUrl https://.../becutit.apk [-MinAndroid 6.0]
+    -Flavor apk -ReleaseManifest apps/landing/apk-release.json -ApkUrl https://.../becutit.apk [-MinAndroid 6.0]
 
   Release: NODE_ENV=production => capacitor.config tắt debug WebView và mixed content;
   bắt buộc VITE_GATEWAY_URL là https (http bị chặn khi tắt mixed content). Ký app: xem nhật ký mục 5.
@@ -20,6 +21,7 @@ param(
   [string]$JavaHome = '',
   [switch]$SkipWeb,
   [switch]$Release,
+  [switch]$AllowUnsignedLocal,
   [string]$ReleaseManifest = '',
   [string]$ApkUrl = '',
   [string]$MinAndroid = '6.0',
@@ -30,9 +32,15 @@ $ErrorActionPreference = 'Stop'
 $hostShell = Split-Path -Parent $PSScriptRoot
 $repoRoot = (Resolve-Path (Join-Path $hostShell '..\..')).Path
 
-if ($ReleaseManifest -and -not $Release) {
-  Write-Warning '-ReleaseManifest chỉ áp dụng cho bản -Release; bản debug KHÔNG ghi apk-release.json.'
-  $ReleaseManifest = ''
+if ($AllowUnsignedLocal -and (-not $Release -or $ReleaseManifest)) {
+  throw '-AllowUnsignedLocal chỉ dùng với -Release cục bộ, không được ghi manifest.'
+}
+if ($ReleaseManifest -and (-not $Release -or $Flavor -ne 'apk')) {
+  throw '-ReleaseManifest cần -Release -Flavor apk (không xuất bản Play hoặc debug).'
+}
+if ($Release -and $SkipWeb) { throw '-Release phải dựng lại Web và đồng bộ cấu hình production.' }
+if ($Release -and -not $AllowUnsignedLocal -and -not $env:BECUTIT_RELEASE_CERT_SHA256) {
+  throw 'Cần BECUTIT_RELEASE_CERT_SHA256 từ chứng chỉ phát hành tin cậy. Chỉ thử cục bộ: -AllowUnsignedLocal.'
 }
 if ($ReleaseManifest -and -not $ApkUrl) { throw '-ReleaseManifest cần thêm -ApkUrl (địa chỉ tải APK, https://... hoặc /...).' }
 
@@ -121,31 +129,36 @@ try {
   $task = if ($Release) { "assemble${flavorCap}Release" } else { "assemble${flavorCap}Debug" }
   .\gradlew.bat $task --no-daemon --console=plain
   if ($LASTEXITCODE) { throw 'Gradle build lỗi' }
-  $apk = if ($Release) {
-    # Chưa có cấu hình ký => Gradle xuất bản chưa ký; ký bằng keystore của nhóm trước khi phát hành
-    # Có keystore chung (xem docs/van-hanh/KY-APK.md) => Gradle xuất app-<flavor>-release.apk đã ký
-    $relDir = Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\release"
-    $signedApk = Join-Path $relDir "app-$Flavor-release.apk"
-    if (Test-Path $signedApk) { $signedApk } else { Join-Path $relDir "app-$Flavor-release-unsigned.apk" }
-  } else {
-    Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\debug\app-$Flavor-debug.apk"
-  }
   if ($Release) {
-    # APK release KHÔNG được debuggable: native chỉ chặn host/https khi không debuggable
-    $aapt = Get-ChildItem "$env:ANDROID_HOMEuild-tools" -Recurse -Filter aapt.exe -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
-    if ($aapt) {
-      if (& $aapt.FullName dump badging $apk | Select-String 'application-debuggable') { throw 'APK release đang debuggable — dừng lại' }
-      Write-Host 'APK release: không debuggable (aapt)'
-    } else { Write-Warning 'Không thấy aapt.exe: chưa kiểm được APK release có debuggable không' }
-  }
-  Write-Host "`nAPK: $apk ($([math]::Round((Get-Item $apk).Length / 1MB, 1)) MB)"
+    # Dùng đúng đầu ra của lần Gradle vừa chạy, không nhặt nhầm APK đã ký từ lần trước.
+    $relDir = Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\release"
+    $meta = Get-Content (Join-Path $relDir 'output-metadata.json') -Raw | ConvertFrom-Json
+    if ($meta.variantName -cne "$($Flavor)Release" -or @($meta.elements).Count -ne 1) {
+      throw 'Gradle không tạo đúng một APK release của flavor đã chọn.'
+    }
+    $fileName = $meta.elements[0].outputFile
+    $unsigned = $fileName -ceq "app-$Flavor-release-unsigned.apk"
+    if (-not $unsigned -and $fileName -cne "app-$Flavor-release.apk") { throw 'Tên đầu ra APK không đúng.' }
+    $apk = Join-Path $relDir $fileName
+    if (-not (Test-Path -LiteralPath $apk -PathType Leaf)) { throw 'Thiếu tệp APK sau khi build.' }
 
-  if ($ReleaseManifest) {
-    # apk-manifest.mjs từ chối APK chưa ký (tên có "unsigned") nên không ghi manifest cho bản dở
-    $manifestPath = if ([IO.Path]::IsPathRooted($ReleaseManifest)) { $ReleaseManifest } else { Join-Path $repoRoot $ReleaseManifest }
-    node (Join-Path $PSScriptRoot 'apk-manifest.mjs') --apk $apk --url $ApkUrl --out $manifestPath --min-android $MinAndroid
-    if ($LASTEXITCODE) { throw 'Không ghi được apk-release.json (APK chưa ký hoặc url sai)' }
+    if ($unsigned) {
+      if (-not $AllowUnsignedLocal -or $ReleaseManifest) { throw 'APK chưa ký, dừng phát hành.' }
+      Write-Warning 'CHỈ THỬ CỤC BỘ: APK chưa ký, không được phát hành, không tạo manifest.'
+    } else {
+      $gate = Join-Path $PSScriptRoot 'apk-manifest.mjs'
+      if ($ReleaseManifest) {
+        $manifestPath = if ([IO.Path]::IsPathRooted($ReleaseManifest)) { $ReleaseManifest } else { Join-Path $repoRoot $ReleaseManifest }
+        node $gate --apk $apk --flavor $Flavor --url $ApkUrl --out $manifestPath --min-android $MinAndroid
+      } else {
+        node $gate --apk $apk --flavor $Flavor --verify-only
+      }
+      if ($LASTEXITCODE -ne 0) { throw 'APK không qua kiểm tra phát hành.' }
+    }
+  } else {
+    $apk = Join-Path $hostShell "android\app\build\outputs\apk\$Flavor\debug\app-$Flavor-debug.apk"
   }
+  Write-Host "`nAPK: $apk ($([math]::Round((Get-Item -LiteralPath $apk).Length / 1MB, 1)) MB)"
 } finally {
   Pop-Location
   if ($needsSubst) { subst $Drive /d | Out-Null }

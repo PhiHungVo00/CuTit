@@ -143,6 +143,24 @@ test('lỗi mạng => offline; hết giờ => timeout', async () => {
   await assert.rejects(c2.login('a', 'b'), (e) => e.kind === 'timeout');
 });
 
+test('Tạo âm thanh: chờ hết 120 giây của nguồn chậm và lưu bản thu, không đổi timeout API khác', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const input = { text: 'Xin chào', dialect: 'north' };
+  const audio = { ...input, id: UUID, key: 'a'.repeat(64), status: 'in_review', origin: 'worker',
+    createdAt: '2026-12-14T00:00:00.000Z', needsHuman: false, canReview: false, rejectReason: null };
+  const delayed = (ms, body) => (_url, init) => {
+    t.mock.timers.tick(ms);
+    init.signal.throwIfAborted();
+    return json(200, body);
+  };
+  const m = mock(json(200, SESSION), delayed(125_000, audio), delayed(151_000, audio), delayed(16_000, QUEUE));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.contentAudioSynthesize(input), audio);
+  await assert.rejects(client.contentAudioSynthesize(input), (e) => e.kind === 'timeout');
+  await assert.rejects(client.queue(), (e) => e.kind === 'timeout');
+  assert.equal(m.calls.length, 4);
+});
+
 test('restore khi mất mạng: ném offline (không nhầm với "chưa đăng nhập")', async () => {
   const c = createAdminClient('http://gw.test', { fetch: mock(new TypeError('x')).fn });
   await assert.rejects(c.restore(), (e) => e.kind === 'offline');
