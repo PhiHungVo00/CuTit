@@ -8,6 +8,10 @@ export class FakeSender {
     return Promise.resolve();
   };
   getParameters = () => this.params;
+  replaceTrack = (t: { kind: string; getSettings?: () => { height?: number } }) => {
+    this.track = t;
+    return Promise.resolve();
+  };
   constructor(public track: { kind: string; getSettings?: () => { height?: number } }) {}
 }
 
