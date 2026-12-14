@@ -138,7 +138,7 @@ Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm 
 
 - [x] Người dùng đồng ý (13/12) bật mặc định trên máy chủ: biến riêng `CONTENT_TTS_PROVIDER` (để trống = Gemini khi có `GEMINI_API_KEY`; `none` = tắt; `same` = dùng chung `TTS_PROVIDER`). TTS cho người học (`TTS_PROVIDER`) vẫn tắt mặc định. Vẫn giới hạn 20 lượt/phút.
 - [ ] Đặt `GEMINI_API_KEY` trong môi trường máy chủ thật (chưa có máy chủ). Gemini có thể tính tiền nếu dùng gói trả phí.
-- [ ] Thử thật: script `apps/gateway/scripts/content-ai-smoke.mjs`, chạy trên CI bằng job `content-ai-real` khi PR gắn nhãn `thu-that` và repo có secret `GEMINI_API_KEY`. **Chưa chạy được vì repo chưa có secret này** (13/12).
+- [ ] Thử thật: script `apps/gateway/scripts/content-ai-smoke.mjs`, chạy trên CI bằng job `content-ai-real` khi PR gắn nhãn `thu-that` và repo có secret `GEMINI_API_KEY`. **Chưa chạy được vì repo chưa có secret này** (13/12). Người dùng chọn (14/12) **để thử thật sau**, gộp PR 165 trước; khi có secret thì gắn nhãn `thu-that` cho một PR bất kỳ để chạy.
 - [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
 - [x] Trang quản trị chờ riêng lệnh Tạo âm thanh tới 90 giây (Gemini chờ tối đa 60 giây ở Gateway), nút bị khóa trong lúc chờ nên không bấm lặp tốn thêm lượt.
 - [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
