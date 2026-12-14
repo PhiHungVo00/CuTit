@@ -18,7 +18,7 @@ vi.mock('@vietlearning/api-client/social', () => ({
   createDefaultStore: (id: string) => id,
   createOutbox: mocks.createOutbox,
   createSocialRest: mocks.createSocialRest,
-  createRealtime: () => Object.assign(mocks.rt, { close: mocks.closeRealtime, onState: vi.fn() })
+  createRealtime: () => Object.assign(mocks.rt, { close: mocks.closeRealtime, on: vi.fn(() => () => undefined), onState: vi.fn(() => () => undefined) })
 }));
 vi.mock('./adapter', () => ({ adaptSocialClient: ({ outbox }: { outbox: unknown }) => ({ outbox }) }));
 

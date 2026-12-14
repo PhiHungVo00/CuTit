@@ -1,8 +1,35 @@
 import { Link } from 'react-router-dom';
-import { dayKey, useLearner } from '@vietlearning/state';
+import { dayKey, defineMessages, useLearner } from '@vietlearning/state';
 import { goalProgress, learnedDays, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
-import { useT } from '../i18n';
 import './desktop-context.css';
+
+// Chỉ tải các chuỗi này cùng cột phải (≥811px).
+const { useT } = defineMessages(
+  {
+    ctxRhythm: 'NHỊP HỌC HÔM NAY',
+    ctxMin: '/ {goal} phút',
+    ctxGoalToday: 'Hôm nay {m}/{goal} phút',
+    ctxGoalMet: 'Đạt mục tiêu hôm nay ✓',
+    ctxGoalStart: 'Bắt đầu một chặng để ghi nhận nhịp học.',
+    ctxProgress: 'Xem tiến độ',
+    ctxNoteEyebrow: 'MỘT CHÚT TIẾNG VIỆT',
+    ctxNoteTitle: '“Dạ” và “ạ”',
+    ctxNoteBody: 'Một tiếng nhỏ ở đầu hay cuối câu làm lời chào lễ phép hơn.',
+    ctxNoteLink: 'Xem cách xưng hô'
+  },
+  {
+    ctxRhythm: 'TODAY’S RHYTHM',
+    ctxMin: '/ {goal} min',
+    ctxGoalToday: 'Today {m}/{goal} min',
+    ctxGoalMet: 'Daily goal reached ✓',
+    ctxGoalStart: 'Start a stop on the map to log your rhythm.',
+    ctxProgress: 'See progress',
+    ctxNoteEyebrow: 'A LITTLE VIETNAMESE',
+    ctxNoteTitle: '“Dạ” and “ạ”',
+    ctxNoteBody: 'A small word at the start or end of a sentence makes a greeting more polite.',
+    ctxNoteLink: 'See how to address people'
+  }
+);
 
 /** Cột phải của màn rộng (≥811px) theo `.context` của bản bàn giao: nhịp học hôm nay + một mẩu tiếng Việt. Chunk lười, chỉ tải khi màn đủ rộng. */
 export default function DesktopContext() {

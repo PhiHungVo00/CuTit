@@ -163,6 +163,15 @@ export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'env
   return stop;
 }
 
+/** Đọc hướng camera mà openPreview thực sự mở. WebView cũ có thể không báo hướng. */
+export function isFrontPreview(video: HTMLVideoElement, requestedFront: boolean): boolean {
+  const stream = video.srcObject as MediaStream | null;
+  const actual = stream?.getVideoTracks()[0]?.getSettings?.().facingMode;
+  if (actual === 'user') return true;
+  if (actual === 'environment') return false;
+  return requestedFront;
+}
+
 /** Chụp một khung hình từ video đang chạy ⇒ JPEG nhỏ */
 export async function grabFrame(video: HTMLVideoElement): Promise<CapturedImage> {
   if (!video.videoWidth || !video.videoHeight) throw new CameraError('failed', 'Camera chưa sẵn sàng');

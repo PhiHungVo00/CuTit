@@ -14,6 +14,7 @@ import { forgetJoinedCall, getActiveCall, leaveOrphanCall, rememberJoinedCall, s
 import type { CallTransport, PeerState } from './transport/CallTransport';
 import { createTransport as defaultCreateTransport, type TransportFactory } from './transport/createTransport';
 import { qualityPolicy } from './transport/qualityPolicy';
+import { blackFrame, facingOf, openCamera } from './callCamera';
 import { acquireMedia, defaultMedia, holdCallAudio, type MediaDeps } from './usePermissions';
 
 /** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
@@ -149,6 +150,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   const r = useRef({
     transport: null as CallTransport | null,
     local: null as MediaStream | null,
+    cameraEnabled: true,
+    cancelBlank: null as (() => void) | null,
     callId: null as string | null,
     offs: [] as (() => void)[],
     nativeOn: false,
@@ -186,6 +189,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
         client.realtime.send({ t: 'call.leave', callId: s.callId });
         void client.rest.leaveCall(s.callId).catch(() => undefined);
       }
+      s.cancelBlank?.();
+      s.cancelBlank = null;
       s.transport?.leave();
       s.transport = null;
       s.local?.getTracks().forEach((tr) => tr.stop());
@@ -231,6 +236,30 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     };
   }, [session, selfId, teardown, client]);
 
+  const facing = useRef<'user' | 'environment'>('user');
+  const opening = useRef(false);
+  const cameraOff = useCallback(() => {
+    const s = r.current;
+    if (!s.cameraEnabled) return;
+    s.cameraEnabled = false;
+    setCamOn(false);
+    const stream = s.local;
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old) return;
+    facing.current = facingOf(old, facing.current);
+    // Chỉ gán enabled=false vẫn khiến Android WebView giữ camera và hiện đèn xanh.
+    old.enabled = false;
+    old.stop();
+    s.cancelBlank?.();
+    const blank = blackFrame();
+    s.cancelBlank = blank?.cancel ?? null;
+    if (blank) {
+      stream.removeTrack(old);
+      stream.addTrack(blank.track);
+      void s.transport?.replaceVideoTrack?.(blank.track);
+    }
+  }, []);
+
   const applyParticipants = useCallback(
     (list: CallParticipant[]) => {
       setPeople(list);
@@ -242,13 +271,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       // 5–6 người: camera tắt sẵn (chuyển từ ít người sang đông thì tắt một lần)
       const vt = s.local?.getVideoTracks()[0];
       if (vt && qualityPolicy(n, 'video').cameraOffByDefault && s.n < 5) {
-        vt.enabled = false;
-        setCamOn(false);
+        cameraOff();
         setNote(cMsg('call.camOffMany'));
       }
       s.n = joined.length;
     },
-    []
+    [cameraOff]
   );
 
   const finishRemote = useCallback(
@@ -439,64 +467,55 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     r.current.local?.getAudioTracks().forEach((x) => (x.enabled = !next));
     setMuted(next);
   };
-  const toggleCam = () => {
-    const next = !camOn;
-    r.current.local?.getVideoTracks().forEach((x) => (x.enabled = next));
-    setCamOn(next);
-  };
-  /**
-   * Đổi camera trước/sau (lỗi #4 điện thoại thật). Tắt camera cũ TRƯỚC (nhiều máy Android không mở được hai camera
-   * cùng lúc), mở camera kia, thay track trong luồng của mình và track đang gửi cho mọi người: không phải gọi lại.
-   * Không mở được camera kia thì mở lại camera cũ và báo một dòng.
-   */
-  const facing = useRef<'user' | 'environment'>('user');
-  const flipping = useRef(false);
-  const flipCam = async () => {
+  const startCamera = async (flip: boolean) => {
     const s = r.current;
     const stream = s.local;
-    const old = stream?.getVideoTracks()[0];
-    if (!stream || !old || flipping.current) return;
-    flipping.current = true;
+    if (!stream || s.done) return;
+    s.cameraEnabled = true;
+    setCamOn(true);
+    if (opening.current) return; // lần đang xin sẽ đọc lại lựa chọn mới nhất
+    opening.current = true;
     const run = s.run;
-    const want = facing.current === 'user' ? 'environment' : 'user';
-    // Camera kia chỉ nhận đúng (exact): máy một camera trả lại camera cũ nếu chỉ "ưu tiên", trông như đã đổi mà không đổi
-    const open = async (f: 'user' | 'environment', strict: boolean): Promise<MediaStreamTrack | null> => {
-      for (const c of strict ? [{ video: { facingMode: { exact: f } } }] : [{ video: { facingMode: { exact: f } } }, { video: { facingMode: f } }]) {
-        try {
-          const got = await media.getUserMedia(c);
-          const tr = got.getVideoTracks()[0];
-          if (tr) return tr;
-        } catch {
-          /* thử cách kế */
-        }
-      }
-      return null;
-    };
+    const active = () => s.run === run && s.local === stream && s.cameraEnabled;
     try {
-      old.stop();
-      let tr = await open(want, true);
-      if (tr) facing.current = want;
-      else {
-        setNote(cMsg('call.flipFail'));
-        tr = await open(facing.current, false);
+      const old = stream.getVideoTracks()[0];
+      if (old && flip) {
+        facing.current = facingOf(old, facing.current);
+        old.stop(); // Android thường chỉ mở được một camera cùng lúc
       }
-      if (s.run !== run || s.local !== stream) return tr?.stop();
-      if (!tr) {
-        // Không mở lại được camera nào: bỏ track đã tắt, báo camera tắt để nút bật camera không điều khiển một track chết
-        stream.removeTrack(old);
-        setCamOn(false);
-        setLocal(stream);
+      const got = await openCamera(media, facing.current, flip, active);
+      const tr = got.track;
+      if (!active()) {
+        if (tr) {
+          tr.enabled = false;
+          tr.stop();
+        }
         return;
       }
-      tr.enabled = true;
-      stream.removeTrack(old);
+      if (!tr) {
+        s.cameraEnabled = false;
+        setCamOn(false);
+        if (flip && old) stream.removeTrack(old);
+        setNote(cMsg(got.denied ? 'call.camDenied' : 'call.camBusy'));
+        return;
+      }
+      facing.current = got.facing;
+      setNote(got.fallback ? cMsg('call.flipFail') : null);
+      s.cancelBlank?.();
+      s.cancelBlank = null;
+      const previous = stream.getVideoTracks()[0]; // có thể đã được thay bằng hình đen
+      if (previous) {
+        if (!flip || old !== previous) previous.stop();
+        stream.removeTrack(previous);
+      }
       stream.addTrack(tr);
-      await s.transport?.replaceVideoTrack?.(tr);
-      setLocal(stream);
+      void s.transport?.replaceVideoTrack?.(tr);
     } finally {
-      flipping.current = false;
+      opening.current = false;
     }
   };
+  const toggleCam = () => r.current.cameraEnabled ? cameraOff() : void startCamera(false);
+  const flipCam = () => startCamera(true);
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
   // Giờ gọi (gọi video toàn màn hình) đếm từ lúc người kia vào cuộc gọi

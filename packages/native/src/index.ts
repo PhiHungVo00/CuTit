@@ -12,6 +12,7 @@ export {
   fileToJpegBase64,
   fitWithin,
   grabFrame,
+  isFrontPreview,
   openPreview,
   toCameraError,
   toJpegBase64,

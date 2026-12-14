@@ -170,7 +170,8 @@ test('hai bạn gọi thoại, nhận audio hai chiều và gọi lại được
       await lan.page.getByRole('button', { name: 'Gọi thoại', exact: true }).click();
       await lan.page.getByRole('button', { name: 'Bắt đầu gọi', exact: true }).click();
       const invitation = mai.page.getByRole('alertdialog', { name: 'Cuộc gọi đến' });
-      await expect(invitation).toContainText('Lan đang gọi thoại cho bạn');
+      await expect(invitation.getByText('Lan', { exact: true })).toBeVisible();
+      await expect(invitation.getByText('Cuộc gọi thoại đến', { exact: true })).toBeVisible();
       return invitation;
     }
 
@@ -235,7 +236,8 @@ test('ba bạn gọi thoại, mỗi người nhận âm thanh từ hai người 
     await lan.page.getByRole('button', { name: 'Bắt đầu gọi', exact: true }).click();
     const join = async (page: Page) => {
       const invitation = page.getByRole('alertdialog', { name: 'Cuộc gọi đến' });
-      await expect(invitation).toContainText('Lan đang gọi thoại cho bạn');
+      await expect(invitation.getByText('Lan', { exact: true })).toBeVisible();
+      await expect(invitation.getByText('Cuộc gọi thoại đến', { exact: true })).toBeVisible();
       await invitation.getByRole('button', { name: 'Trả lời' }).click();
       await page.getByRole('button', { name: 'Vào cuộc gọi' }).click();
     };

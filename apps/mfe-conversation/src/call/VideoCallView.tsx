@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { openPreview } from '@vietlearning/native';
+import { isFrontPreview, openPreview } from '@vietlearning/native';
 import { Icon } from '@vietlearning/ui';
 import { usePipCorner } from '@vietlearning/ui/cu';
 import type { CameraOffReason } from './callMachine';
@@ -16,59 +16,49 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
   const t = useT();
   const pip = usePipCorner();
   const ref = useRef<HTMLVideoElement>(null);
-  const stopRef = useRef<(() => void) | null>(null);
-  const cbs = useRef({ onVideo, onCameraOff });
-  cbs.current = { onVideo, onCameraOff };
   // Đổi camera trước/sau (lỗi #4 điện thoại thật). Đóng camera cũ rồi mới mở camera kia: nhiều máy không mở được hai cái cùng lúc
-  const [facing, setFacing] = useState<'user' | 'environment'>('user');
-  const switched = useRef(false);
+  // Yêu cầu mở và hướng thực có thể khác nhau: lúc mở lần đầu camera trước chỉ là ưu tiên.
+  const [request, setRequest] = useState<[front: boolean, exact: boolean] | null>([true, false]);
+  const [front, setFront] = useState(true);
 
   useEffect(() => {
     let live = true;
     const video = ref.current;
-    if (!video) return;
-    openPreview(video, facing, switched.current).then(
+    if (!video || !request) return;
+    let close: (() => void) | undefined;
+    const [wantFront, exact] = request;
+    openPreview(video, wantFront ? 'user' : 'environment', exact).then(
       (stop) => {
         if (!live) return stop();
-        stopRef.current = stop;
-        switched.current = false;
-        cbs.current.onVideo(video);
+        close = stop;
+        setFront(isFrontPreview(video, wantFront));
+        onVideo(video);
       },
       (e: unknown) => {
         if (!live) return;
         // Không mở được camera kia: quay về camera cũ, cuộc gọi vẫn có hình
-        if (switched.current) {
-          switched.current = false;
-          setFacing((f) => (f === 'user' ? 'environment' : 'user'));
-          return;
-        }
-        cbs.current.onCameraOff((e as { code?: string } | null)?.code === 'permission-denied' ? 'permission-denied' : 'failed');
+        if (exact) return setRequest([!wantFront, false]);
+        onCameraOff((e as { code?: string } | null)?.code === 'permission-denied' ? 'permission-denied' : 'failed');
       }
     );
     return () => {
       live = false;
-      stopRef.current?.();
-      stopRef.current = null;
-      cbs.current.onVideo(null);
+      close?.();
+      onVideo(null);
     };
-  }, [facing]);
+  }, [request, onVideo, onCameraOff]);
 
-  const flip = () => {
-    switched.current = true;
-    setFacing((f) => (f === 'user' ? 'environment' : 'user'));
-  };
+  const flip = () => setRequest([!front, true]);
 
   const turnOff = () => {
-    stopRef.current?.();
-    stopRef.current = null;
-    cbs.current.onVideo(null);
-    cbs.current.onCameraOff('user');
+    setRequest(null); // Đóng đúng luồng trong hàm dọn của hiệu ứng, kể cả khi camera chưa mở xong.
+    onCameraOff('user');
   };
 
   return (
     <>
       <div {...pip}>
-        <video ref={ref} aria-label={t('videoPreview')} className={facing === 'user' ? '-scale-x-100' : undefined} playsInline muted autoPlay />
+        <video ref={ref} aria-label={t('videoPreview')} className={front ? '-scale-x-100' : undefined} playsInline muted autoPlay />
       </div>
       <div className="vside">
         <button type="button" aria-label={t('switchCamera')} onClick={flip}>

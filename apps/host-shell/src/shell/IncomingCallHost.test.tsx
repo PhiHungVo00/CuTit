@@ -17,6 +17,7 @@ function setup(o: { kind?: 'guest' | 'account' | null; ineligible?: string | nul
   let ineligible = o.ineligible ?? null;
   const me = vi.fn(o.me ?? (async () => ({ ineligible })));
   const realtime = {
+    onState: vi.fn(() => () => undefined),
     connect: vi.fn(),
     close: vi.fn(),
     send: vi.fn(() => true),
@@ -43,6 +44,7 @@ function setup(o: { kind?: 'guest' | 'account' | null; ineligible?: string | nul
     ...ui,
     me,
     realtime,
+    listenerCount: () => fns.size,
     path: () => path,
     push: (f: unknown) => act(() => fns.forEach((fn) => fn(f))),
     switchUser: (k: 'guest' | 'account' | null, why: string | null = null) => {
@@ -145,5 +147,50 @@ describe('cuộc gọi đến khi đang mở app', () => {
     await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
     s.unmount();
     expect(s.realtime.close).toHaveBeenCalled();
+  });
+});
+
+describe('lời mời khi khởi động nguội', () => {
+  it('đã có WebSocket của màn chat: giữ lời mời trong lúc chờ REST, chỉ hiện sau khi đủ điều kiện', async () => {
+    let resolve!: (value: unknown) => void;
+    const s = setup({ me: () => new Promise((r) => { resolve = r; }) });
+    await waitFor(() => expect(s.me).toHaveBeenCalledOnce());
+    s.push(invite('video'));
+    expect(dialog()).toBeNull();
+    await act(async () => resolve({ ineligible: null }));
+    expect(dialog()?.textContent).toMatch(/video/i);
+    s.push(invite('video'));
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
+    s.push(invite('video'));
+    expect(dialog()).toBeNull();
+    s.unmount();
+    expect(s.listenerCount()).toBe(0);
+  });
+
+  it('nhận ngay lúc connect trước khi React gắn màn cuộc gọi', async () => {
+    const s = setup();
+    s.realtime.connect.mockImplementation(() => s.push(invite()));
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledOnce());
+    expect(dialog()).toBeTruthy();
+    s.push({ t: 'call.end', callId: CALL, reason: 'hangup' });
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(['end', 'minor', 'guest', 'expired'])('không phát lại lời mời cũ: %s', async (state) => {
+    let resolve!: (value: unknown) => void;
+    const s = setup({ me: () => new Promise((r) => { resolve = r; }) });
+    await waitFor(() => expect(s.me).toHaveBeenCalledOnce());
+    s.push(invite());
+    if (state === 'end') s.push({ t: 'call.end', callId: CALL, reason: 'hangup' });
+    if (state === 'guest') s.switchUser('guest');
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + (state === 'expired' ? 46000 : 0));
+    try {
+      await act(async () => resolve({ ineligible: state === 'minor' ? 'minor' : null }));
+      expect(dialog()).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

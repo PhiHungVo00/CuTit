@@ -3,15 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const openPreview = vi.fn();
-vi.mock('@vietlearning/native', () => ({
-  openPreview: (...a: unknown[]) => openPreview(...a),
-  CameraError: class CameraError extends Error {
-    code: string;
-    constructor(code: string) {
-      super(code);
-      this.code = code;
-    }
-  }
+vi.mock('@vietlearning/native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vietlearning/native')>()),
+  openPreview: (...a: unknown[]) => openPreview(...a)
 }));
 
 import { CameraError } from '@vietlearning/native';
@@ -52,6 +46,29 @@ describe('VideoCallView', () => {
     expect(stops[1]).toHaveBeenCalled();
     expect(openPreview.mock.calls[2][1]).toBe('user');
     expect(onVideo).toHaveBeenLastCalledWith(expect.any(HTMLVideoElement));
+  });
+
+  it.each([false, true])('máy cấp camera sau lúc đầu: đổi đúng sang trước, lật gương theo camera thực (dự phòng: %s)', async (fallback) => {
+    const display = (mode: string) => async (video: HTMLVideoElement) => {
+      const track = { getSettings: () => ({ facingMode: mode }) };
+      Object.assign(video, { srcObject: { getVideoTracks: () => [track] } });
+      return () => { video.srcObject = null; };
+    };
+    openPreview.mockImplementationOnce(display('environment'));
+    if (fallback) openPreview.mockRejectedValueOnce(new CameraError('no-camera'));
+    openPreview.mockImplementationOnce(display(fallback ? 'environment' : 'user'));
+    const onCameraOff = vi.fn();
+    render(<VideoCallView onVideo={vi.fn()} onCameraOff={onCameraOff} />);
+    await act(async () => undefined);
+    const video = screen.getByLabelText(/Hình camera của bạn|Your camera view/);
+    const mirroredAtStart = video.classList.contains('-scale-x-100');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
+    const expected = [['user', false], ['user', true]];
+    if (fallback) expected.push(['environment', false]);
+    expect(openPreview.mock.calls.map((args) => args.slice(1))).toEqual(expected);
+    expect(mirroredAtStart).toBe(false);
+    expect(video.classList.contains('-scale-x-100')).toBe(!fallback);
+    expect(onCameraOff).not.toHaveBeenCalled();
   });
 
   it('quyền bị từ chối ⇒ onCameraOff("permission-denied"), không ném lỗi', async () => {
