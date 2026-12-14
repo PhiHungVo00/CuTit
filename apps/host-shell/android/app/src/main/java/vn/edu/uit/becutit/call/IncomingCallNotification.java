@@ -5,17 +5,26 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 
 import androidx.core.app.NotificationCompat;
+
+import java.util.Locale;
 
 import vn.edu.uit.becutit.MainActivity;
 import vn.edu.uit.becutit.NotificationChannels;
 import vn.edu.uit.becutit.R;
 
-/** Thông báo "<tên> đang gọi" có nút Trả lời / Từ chối, tự biến mất khi hết đổ chuông. */
+/** Thông báo cuộc gọi đến bằng giao diện hệ thống, tự biến mất khi hết đổ chuông. */
 final class IncomingCallNotification {
     private static final int ID = 0;
 
@@ -28,13 +37,20 @@ final class IncomingCallNotification {
         String nonce = CallNonces.issue(ctx, invite.callId);
         PendingIntent answer = open(ctx, invite, IncomingCallRules.ACTION_ANSWER, nonce);
         PendingIntent decline = open(ctx, invite, IncomingCallRules.ACTION_DECLINE, nonce);
+        String title = invite.callerTitle(ctx.getString(R.string.app_name));
+        int green = ctx.getColor(R.color.call_answer);
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, "calls")
-                .setSmallIcon(ctx.getApplicationInfo().icon != 0 ? ctx.getApplicationInfo().icon : R.mipmap.ic_launcher)
-                .setContentTitle(ctx.getString(R.string.app_name))
-                .setContentText(invite.body)
+                .setSmallIcon(R.drawable.ic_stat_incoming_call)
+                .setColor(green)
+                .setContentTitle(title)
+                .setContentText(callType(ctx, invite))
                 .setContentIntent(answer)
-                .addAction(0, invite.declineLabel, decline)
-                .addAction(0, invite.answerLabel, answer)
+                // Lời mời nền không chạy dịch vụ cuộc gọi hay mở toàn màn hình.
+                // Dùng thông báo chuẩn: Android có thể từ chối CallStyle trong trường hợp này.
+                .setLargeIcon(brandIcon(ctx))
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                        label(invite.declineLabel, ctx.getColor(R.color.call_decline)), decline)
+                .addAction(R.drawable.ic_stat_incoming_call, label(invite.answerLabel, green), answer)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -47,6 +63,34 @@ final class IncomingCallNotification {
                     .setDefaults(Notification.DEFAULT_VIBRATE);
         }
         nm.notify(IncomingCallRules.tag(invite.callId), ID, b.build());
+    }
+
+    private static String callType(Context ctx, IncomingCallRules.Invite invite) {
+        String language = invite.labelLanguage();
+        if (language != null) {
+            Configuration config = new Configuration();
+            config.setLocale(Locale.forLanguageTag(language));
+            ctx = ctx.createConfigurationContext(config);
+        }
+        return ctx.getString(invite.video ? R.string.incoming_video : R.string.incoming_voice);
+    }
+
+    /** Hệ thống có thể đổi màu để bảo đảm độ tương phản. Tên nút vẫn đủ nghĩa nếu không có màu. */
+    private static CharSequence label(String text, int color) {
+        SpannableString value = new SpannableString(text);
+        value.setSpan(new ForegroundColorSpan(color), 0, value.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
+        return value;
+    }
+
+    /** Mipmap là PNG ở API 23–25 nhưng là adaptive icon XML từ API 26. */
+    private static Bitmap brandIcon(Context ctx) {
+        Drawable icon = ctx.getDrawable(R.mipmap.ic_launcher_round);
+        if (icon == null) return null;
+        int size = ctx.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_height);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        icon.setBounds(0, 0, size, size);
+        icon.draw(new Canvas(bitmap));
+        return bitmap;
     }
 
     static void cancel(Context ctx, String callId) {

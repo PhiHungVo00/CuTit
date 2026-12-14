@@ -30,12 +30,31 @@ final class IncomingCallRules {
         final String answerLabel;
         final String declineLabel;
 
-        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel) {
+        private final String fromName;
+
+        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel, String fromName) {
             this.callId = callId;
             this.video = video;
             this.body = body;
             this.answerLabel = answerLabel;
             this.declineLabel = declineLabel;
+            this.fromName = fromName;
+        }
+
+        /** Gateway chưa gửi locale riêng, nhưng hai nhãn theo ngôn ngữ app (push/payload.ts).
+         * Không đoán từ tên người gọi. Nếu Gateway đổi nhãn, dùng ngôn ngữ máy. */
+        String labelLanguage() {
+            if ("Trả lời".equals(answerLabel) && "Từ chối".equals(declineLabel)) return "vi";
+            if ("Answer".equals(answerLabel) && "Decline".equals(declineLabel)) return "en";
+            return null;
+        }
+
+        /** Chỉ tách tên nếu đã hiện trong nội dung cũ. Không lộ tên khi tin được ẩn danh. */
+        String callerTitle(String appName) {
+            if (fromName != null && !fromName.trim().isEmpty() && body.startsWith(fromName + " ")) {
+                return "?".equals(fromName) ? appName : fromName;
+            }
+            return body.trim().isEmpty() ? appName : body;
         }
     }
 
@@ -53,7 +72,7 @@ final class IncomingCallRules {
         String answer = data.get("answerLabel");
         String decline = data.get("declineLabel");
         if (!isId(callId) || body == null || answer == null || decline == null) return null;
-        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline);
+        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline, data.get("fromName"));
     }
 
     /** Tin FCM "cuộc gọi đã kết thúc" ⇒ callId cần thu thông báo; không phải ⇒ null. */

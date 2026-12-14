@@ -34,6 +34,45 @@ public class IncomingCallRulesTest {
         assertEquals("Từ chối", i.declineLabel);
     }
 
+    @Test
+    public void callTypeUsesAppLanguageEvenWhenDeviceLanguageDiffers() {
+        Map<String, String> d = data();
+        d.put("fromName", "Answer");
+        assertEquals("vi", IncomingCallRules.parse(d).labelLanguage());
+        d.put("answerLabel", "Answer");
+        d.put("declineLabel", "Decline");
+        assertEquals("en", IncomingCallRules.parse(d).labelLanguage());
+        d.put("declineLabel", "Reject");
+        assertNull(IncomingCallRules.parse(d).labelLanguage());
+    }
+
+    @Test
+    public void callerTitleKeepsVisibleNameForVideoAndVoice() {
+        Map<String, String> d = data();
+        d.put("fromName", "An");
+        assertEquals("An", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("callKind", "voice");
+        d.put("body", "Lan Anh is calling");
+        d.put("fromName", "Lan Anh");
+        IncomingCallRules.Invite voice = IncomingCallRules.parse(d);
+        assertFalse(voice.video);
+        assertEquals("Lan Anh", voice.callerTitle("Bé Cu Tít"));
+    }
+
+    @Test
+    public void callerTitleDoesNotRevealHiddenMetadataOrSendEmptyPerson() {
+        Map<String, String> d = data();
+        assertEquals("An đang gọi", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("fromName", "Lan");
+        d.put("body", "Incoming call");
+        assertEquals("Incoming call", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("body", " ");
+        assertEquals("Bé Cu Tít", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("fromName", "?");
+        d.put("body", "? is calling");
+        assertEquals("Bé Cu Tít", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+    }
+
     /** Gateway cũ (chưa gửi chữ) hoặc dữ liệu hỏng: không vẽ thông báo thiếu chữ, không nhận id lạ */
     @Test
     public void rejectsOtherOrBrokenData() {
