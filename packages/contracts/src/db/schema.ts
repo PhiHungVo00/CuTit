@@ -1277,3 +1277,25 @@ export const ttsStations = pgTable('tts_stations', {
   lastUsedAt: ts('last_used_at'),
   revokedAt: ts('revoked_at')
 });
+
+/** Mỗi cặp chỉ lưu vòng gần nhất, xóa theo quan hệ bạn bè. */
+export const friendChallenges = pgTable(
+  'friend_challenges',
+  {
+    friendshipId: uuid('friendship_id').primaryKey().references(() => friendships.id, { onDelete: 'cascade' }),
+    roundId: uuid('round_id').notNull().defaultRandom(),
+    invitedByA: boolean('invited_by_a').notNull(),
+    status: text('status').$type<'invited' | 'accepted' | 'closed'>().notNull(),
+    version: integer('version').notNull(),
+    questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
+    scoreA: integer('score_a'),
+    scoreB: integer('score_b'),
+    expiresAt: ts('expires_at').notNull()
+  },
+  (t) => [
+    index('friend_challenges_expires_idx').on(t.expiresAt),
+    check('friend_challenge_state_ck', sql`${t.status} in ('invited', 'accepted', 'closed')`),
+    check('friend_challenge_scores_ck', sql`(${t.scoreA} between 0 and 5) and (${t.scoreB} between 0 and 5)`),
+    check('friend_challenge_privacy_ck', sql`${t.status} = 'accepted' or (${t.scoreA} is null and ${t.scoreB} is null)`)
+  ]
+);
