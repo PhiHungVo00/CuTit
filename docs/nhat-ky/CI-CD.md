@@ -85,3 +85,11 @@ Lần đầu Lighthouse chạy trên GitHub (trước đây bước này chưa b
 - Keystore và bản release ký phát hành; Gateway trên Internet (đổi `VITE_GATEWAY_URL` của job APK).
 - Nhật ký tổng `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` chưa có dòng cho việc này. Thêm khi gộp PR, để tránh xung đột số dòng với phiên đang sửa TTS.
 - Người dùng quyết định có merge PR #1 hay không.
+
+## 6. Job `gateway-postgres`: test Gateway trên Postgres thật (13/12, CI-POSTGRES)
+
+- **Vì sao:** các job khác chạy Gateway trên PGlite. PGlite chỉ có một kết nối, nên lỗi tranh chấp (khóa hàng, giao dịch đan xen) không bao giờ lộ ra. 13 ca, ví dụ `auth-concurrency`, chỉ chạy khi có `TEST_DATABASE_URL` nên trước đây CI bỏ qua.
+- **Làm gì:** `docker run postgres:16` tạm trên runner (`max_connections=300`, tắt `fsync`/`synchronous_commit` cho nhanh vì database chỉ sống trong lượt CI), build Gateway, rồi `node --test --test-concurrency=1 "test/**/*.test.mjs"` với `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres`. Mật khẩu này chỉ có trong runner. **Không bao giờ** trỏ vào Neon.
+- **Chặn merge:** có. `verify` giờ đòi cả `gateway-postgres` xanh.
+- **Thời gian:** máy dev ~10 phút cho cả bộ. Job chạy song song với `core` (~22 phút) nên lượt CI không dài thêm.
+- Chạy giống hệt trên máy: bật một Postgres 16 rồi `TEST_DATABASE_URL=<url> node --test --test-concurrency=1 "test/**/*.test.mjs"` trong `apps/gateway` (sau khi build).
