@@ -1,0 +1,17 @@
+# Sự kiện từ vựng nhóm riêng (bản thử)
+
+**Không mở cho người dùng thật.** Đây là một đường thử khác với lời mời 1–1, bảng Chăm chỉ hay XP bài học. Không phát hành toàn hệ thống, không thêm mã mời có thể chuyển tiếp. Chỉ mở trên cơ sở dữ liệu dùng thử cho đúng một nhóm chat được cấu hình sẵn, 2–20 thành viên còn trong nhóm. Phải bật cả API quản trị, chat và `PRIVATE_EVENTS_ENABLED=true`, đặt `PRIVATE_EVENTS_GROUP_ID` là UUID nhóm, rồi bật `VITE_PRIVATE_EVENTS_ENABLED=true` khi build hai giao diện (app học cần thêm chat). Mặc định không đăng ký các API, không tải thẻ.
+
+## Quyền và các bước
+
+1. Người soạn xem số phiên bản mới nhất, chọn kho từ vựng đã phát hành, đặt tên và giờ bắt đầu/kết thúc. Thời lượng tối đa 24 giờ; giờ kết thúc không xa hơn 7 ngày. Gateway trộn một lần năm câu đã duyệt, mỗi câu bốn lựa chọn. Lưu ảnh chụp đề chỉ trên máy chủ. Người soạn xem trước rồi gửi duyệt. Đề sai thì bỏ bản nháp và tạo bản mới.
+2. Tài khoản nhân viên không được tham gia thi. Người duyệt khác người soạn đọc bản xem trước, phê duyệt rồi phát hành trước giờ bắt đầu. Dùng quyền hiện có: người duyệt có thể phát hành, chủ hệ thống thừa hưởng quyền, không ai tự duyệt/phát hành đề của mình. Ghi nhật ký quản trị cùng giao dịch, không đưa nội dung câu hỏi hoặc người học vào nhật ký. Không có đường sửa đề/điểm.
+3. Trong **Bạn bè**, chỉ tài khoản đủ điều kiện chat đã tham gia nhóm trước khi phát hành và còn đủ quyền mới thấy lời mời. Không ai biết điểm qua mã hay liên kết công khai. Người chơi đồng ý chia sẻ điểm trong sự kiện rồi làm trong khoảng từ giờ mở đến ngay trước giờ kết thúc. Nộp một lần; gửi lại không đổi điểm. Rút lui bỏ điểm và không cho làm lại. Không lưu lựa chọn từng câu.
+4. Đến giờ kết thúc tự chốt theo đồng hồ Gateway, không cần nút quản trị. Chỉ người đã nộp và còn đủ quyền xem bảng điểm theo bí danh riêng của sự kiện, đồng điểm cùng hạng. Lọc lại điều kiện nhóm, thời điểm gia nhập, chặn hai chiều, quyền chat và đồng ý. Xóa tài khoản hoặc giải tán nhóm xóa dữ liệu liên quan. Hết 24 giờ sau giờ kết thúc, không hiển thị nữa; dọn vật lý theo lượt quét mỗi giờ của Gateway (khi chạy ổn định, trong 25 giờ sau giờ kết thúc). Nếu máy dừng, dọn vào lần quét thành công sau khởi động. Hạn này không thay đổi chính sách của bản sao lưu hoặc nhật ký quản trị.
+
+## Kiểm tra trước khi cân nhắc triển khai
+
+- Không cờ, sai nhóm, nhóm riêng tư không hợp lệ: không lộ dữ liệu và không ghi lệnh quản trị/người chơi. Thử cả khi đã có dữ liệu.
+- Soạn → gửi → duyệt → phát hành bằng hai tài khoản quản trị MFA khác nhau; từ chối tự duyệt, phát hành sai bước, yêu cầu ngoài vai trò; xác nhận khóa phiên bản và nhật ký.
+- Hai người chơi đồng ý, làm đúng cùng đề kể cả sau phát hành kho mới, gửi đồng thời / thử lại, không XP, không rò đáp án; kiểm cạnh thời gian, chặn, rời/nhập lại, rút lui, xóa tài khoản, đồng hạng, hết hạn và dọn cả khi tắt.
+- Kiểm PGlite và PostgreSQL 16 tạm, migration mới và nâng cấp, kiểm ứng dụng trên Chromium và trần gói không thay đổi. Không suy từ ca thử sang Android thật, nhóm thật hoặc hạ tầng thật.
