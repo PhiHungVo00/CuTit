@@ -62,3 +62,30 @@ describe('Trang Học: không xô bố cục khi chunk lười về lệch nhau 
     expect(path.compareDocumentPosition(lookup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('Hướng dẫn trang Học', () => {
+  it.each([
+    ['vi', 1, 'Trình độ A1', 'Mỗi ngày một chặng ngắn'],
+    ['vi', 3, 'Trình độ B1', 'Mỗi ngày một chặng ngắn'],
+    ['en', 6, 'Level C2', 'One short stop a day']
+  ] as const)('chỉ mở lần đầu, đúng bậc %s %i và không gập khi đang đọc', async (uiLanguage, level, label, guide) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    learnerStore.getState().completeOnboarding({ level, goal: 'daily', nativeLang: 'en', dialect: 'north' });
+    const first = show();
+    await screen.findByText('lộ trình');
+    expect(screen.getByText(new RegExp(guide)).textContent).toContain(label + ' · ');
+    first.unmount();
+    const next = show();
+    const summary = screen.getByText(label);
+    expect(summary.closest('details')?.open).toBe(false);
+    summary.click();
+    expect(summary.closest('details')?.open).toBe(true);
+    expect(summary.parentElement?.textContent).toContain(guide);
+    next.unmount();
+    learnerStore.getState().reset();
+    learnerStore.getState().completeOnboarding({ level, goal: 'daily', nativeLang: 'en', dialect: 'north' });
+    learnerStore.getState().setPreferences({ uiLanguage });
+    show();
+    expect(screen.getByText(new RegExp(guide)).textContent).toContain(label + ' · ');
+  });
+});
