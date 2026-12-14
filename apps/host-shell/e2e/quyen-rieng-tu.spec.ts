@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { WELCOME_SEEN_STATE } from './welcome-state';
 
 // Dự án 2 Task 8: chính sách quyền riêng tư theo nhà cung cấp AI + thanh chế độ Cu Tít đã gỡ
 test.describe('Quyền riêng tư và khung Cu Tít', () => {
@@ -12,7 +13,7 @@ test.describe('Quyền riêng tư và khung Cu Tít', () => {
   });
 
   test('en: lists the providers and data types', async ({ browser }) => {
-    const ctx = await browser.newContext({ locale: 'en-US' });
+    const ctx = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'en-US' });
     const page = await ctx.newPage();
     await page.goto('/quyen-rieng-tu');
     const main = page.locator('main');

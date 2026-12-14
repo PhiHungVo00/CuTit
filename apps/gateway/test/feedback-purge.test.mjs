@@ -7,18 +7,17 @@ import { Readable } from 'node:stream';
 import { eq } from 'drizzle-orm';
 import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
-import { createDbProvider, schema } from '../dist/db/client.js';
+import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { drainBlobDeletions, purgeUserFeedbackBlobs, runFeedbackPurge } from '../dist/services/feedback/purge.js';
 import { purgeExpiredAccounts } from '../dist/services/auth/lifecycle.js';
-import { guest, ORIGIN } from './helpers.mjs';
+import { guest, ORIGIN, testDbProvider } from './helpers.mjs';
 
 /**
  * Dọn tệp góp ý (dự án 5a Task 2): mốc theo done_at (ảnh 180 ngày, video 90 ngày), góp ý chưa xong 365 ngày từ created_at,
  * chữ giữ nguyên, thử lại hàng xóa lỗi, xóa tài khoản (cả đường job quá hạn 30 ngày).
- * TEST_DATABASE_URL => chạy trên Postgres thật (mỗi tệp một DB mới, --test-concurrency=1).
+ * TEST_DATABASE_URL => chạy trên Postgres thật (mỗi lần setup() một database mới, xem testDbProvider; --test-concurrency=1).
  */
-const PG = process.env.TEST_DATABASE_URL;
 const DAY = 24 * 3600 * 1000;
 const NOW = new Date('2026-11-25T00:00:00.000Z');
 const ago = (days) => new Date(NOW.getTime() - days * DAY);
@@ -36,7 +35,7 @@ const walk = (dir) => {
 
 async function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'fbp-'));
-  const dbp = createDbProvider(PG ? { DATABASE_URL: PG, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
+  const dbp = testDbProvider();
   const app = await buildApp(loadConfig({ NODE_ENV: 'test', CORS_ORIGIN: ORIGIN, GUEST_QUOTA_FACTOR: '1', BLOB_DIR: dir }), { logger: false, db: dbp });
   const db = await dbp.get();
   const blob = createBlobStore({ BLOB_PROVIDER: 'fs', BLOB_DIR: dir });
