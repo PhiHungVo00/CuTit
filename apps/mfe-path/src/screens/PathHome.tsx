@@ -22,7 +22,7 @@ const Motivation = lazy(() => import('../motivation/Motivation'));
 
 /**
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
- * một nút chính “Học tiếp”, thẻ “Ôn hôm nay (n)”, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
+ * một nút chính “Học tiếp”, lối riêng vào Ôn tập, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
  */
 export function PathHome() {
   const t = useT();
@@ -239,9 +239,9 @@ export function PathHome() {
             <Link to="/on-tap" className="quiet map-link">
               <CuIcon id="train-flag" />
               <span>
-                {t('reviewToday')} ({due})<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
+                {t('reviewTitle')}<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
               </span>
-              <b aria-hidden="true">↗</b>
+              <b aria-hidden="true">→</b>
             </Link>
             <Link to="/xung-ho" className="quiet map-link">
               <CuIcon id="book" />
@@ -249,7 +249,7 @@ export function PathHome() {
                 {t('glossaryTitle')}
                 <small>{t('glossarySub')}</small>
               </span>
-              <b aria-hidden="true">↗</b>
+              <b aria-hidden="true">→</b>
             </Link>
           </div>
           <div className="ct-all">
