@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { DialectSchema } from './speech.js';
 
+/** Thời gian chờ tối đa của nhà cung cấp, chưa gồm lưu âm thanh và trả kết quả. */
+export const CONTENT_TTS_MAX_PROVIDER_MS = 120_000;
+
 const AudioTextSchema = z.string().trim().min(1).max(500).transform((text) => text.normalize('NFC'));
 const DialectTextSchema = z.object({ text: AudioTextSchema, dialect: DialectSchema }).strict();
 export const ContentAudioQuerySchema = DialectTextSchema;

@@ -123,6 +123,8 @@ export function PathHome() {
 
   const activeStops = stopsOf(nextUnit);
   const activeIdx = activeStops.findIndex((l) => l.id === next.id);
+  // Như SessionRunner: thẻ dạy chỉ giới thiệu kiến thức, không phải câu hỏi.
+  const questionCount = next.exercises.filter((ref) => ref.type !== 'teach').length;
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
   const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
   const afterNext = activeStops[activeIdx + 1];
@@ -202,7 +204,7 @@ export function PathHome() {
                 <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
               </div>
               <div className="mission">
-                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(next.exercises.length, 1) })}</p>
+                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(questionCount, 1) })}</p>
                 <h3>{en ? next.titleEn : next.title}</h3>
                 <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
                 <Link to={lessonHref(next)} aria-current="step" className="cta play">

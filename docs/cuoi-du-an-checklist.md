@@ -140,7 +140,7 @@ Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm 
 - [ ] Đặt `GEMINI_API_KEY` trong môi trường máy chủ thật (chưa có máy chủ). Gemini có thể tính tiền nếu dùng gói trả phí.
 - [ ] Thử thật: script `apps/gateway/scripts/content-ai-smoke.mjs`, chạy trên CI bằng job `content-ai-real` khi PR gắn nhãn `thu-that` và repo có secret `GEMINI_API_KEY`. **Chưa chạy được vì repo chưa có secret này** (13/12). Người dùng chọn (14/12) **để thử thật sau**, gộp PR 165 trước; khi có secret thì gắn nhãn `thu-that` cho một PR bất kỳ để chạy.
 - [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
-- [x] Trang quản trị chờ riêng lệnh Tạo âm thanh tới 90 giây (Gemini chờ tối đa 60 giây ở Gateway), nút bị khóa trong lúc chờ nên không bấm lặp tốn thêm lượt.
+- [x] Trang quản trị chờ riêng lệnh **Tạo âm thanh** tối đa 150 giây: Gateway cho nguồn tương thích OpenAI tối đa 120 giây (Gemini mặc định 60 giây), thêm 30 giây để lưu và trả kết quả. Nút bị khóa trong lúc chờ để tránh bấm lặp.
 - [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
 - [ ] Quyết định gỡ hẳn API trạm, bảng `tts_stations` và `tools/tts-worker` (cần migration xóa bảng) hay giữ để dùng sau.
 

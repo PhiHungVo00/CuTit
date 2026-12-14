@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { CONTENT_LIMITS } from './services/content/limits.js';
 
 /**
  * Thứ tự nạp biến môi trường (biến đã có thì KHÔNG bị ghi đè):
@@ -228,7 +229,7 @@ const EnvSchema = z
      * Thời gian tối đa cho MỘT đoạn tài liệu khi nhập qua AI (ms). Nhập AI dùng chuỗi LLM riêng (cùng LLM_CHAIN) với
      * ngân sách này và ngắt mạch riêng, để tài liệu dài không làm mở ngắt mạch của chat/gia sư cho người học.
      */
-    CONTENT_AI_IMPORT_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(300_000).default(90_000),
+    CONTENT_AI_IMPORT_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(CONTENT_LIMITS.aiChunkMaxMs).default(90_000),
     /** Trần dung lượng tệp góp ý (MB). Vượt => 507 storage_full cho yêu cầu CÓ tệp; bản chỉ có chữ vẫn nhận */
     BLOB_TOTAL_CAP_MB: z.coerce.number().positive().default(8000),
     /** Giới hạn số lần gửi góp ý theo IP mỗi giờ (cộng 5 góp ý/người/ngày) */

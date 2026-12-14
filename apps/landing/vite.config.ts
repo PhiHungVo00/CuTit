@@ -8,43 +8,31 @@ const root = __dirname;
 
 /**
  * Biến build:
- *  - LANDING_APP_ORIGIN : gốc của app (mặc định http://localhost:5173 khi dev), vd https://app.<tên>.id.vn
+ *  - LANDING_APP_ORIGIN : gốc của app (mặc định http://localhost:3000 khi dev), vd https://app.<tên>.id.vn
  *  - LANDING_SITE_ORIGIN: gốc của trang giới thiệu, dùng cho canonical/hreflang/Open Graph/sitemap (mặc định rỗng => đường dẫn tương đối, không sinh sitemap)
  *  - LANDING_APK_FILE   : đường dẫn apk-release.json (mặc định apps/landing/apk-release.json)
  */
-const appOrigin = (process.env.LANDING_APP_ORIGIN || 'http://localhost:5173').replace(/\/$/, '');
+const appOrigin = (process.env.LANDING_APP_ORIGIN || 'http://localhost:3000').replace(/\/$/, '');
 const siteOrigin = (process.env.LANDING_SITE_ORIGIN || '').replace(/\/$/, '');
 const apkFile = process.env.LANDING_APK_FILE || resolve(root, 'apk-release.json');
 
-// Lưu ý: WAV im lặng 0,5 giây chỉ để GIỮ CHỖ khi Task 2 chưa đưa tệp thật vào public/. Tệp thật (nếu có) luôn thắng.
-function silentWav(): Buffer {
-  const rate = 8000;
-  const n = rate / 2;
-  const b = Buffer.alloc(44 + n, 0x80);
-  b.write('RIFF', 0);
-  b.writeUInt32LE(36 + n, 4);
-  b.write('WAVEfmt ', 8);
-  b.writeUInt32LE(16, 16);
-  b.writeUInt16LE(1, 20);
-  b.writeUInt16LE(1, 22);
-  b.writeUInt32LE(rate, 24);
-  b.writeUInt32LE(rate, 28);
-  b.writeUInt16LE(1, 32);
-  b.writeUInt16LE(8, 34);
-  b.write('data', 36);
-  b.writeUInt32LE(n, 40);
-  return b;
+/** Vite chép các tệp public/audio vào dist; không thay tệp thiếu bằng âm thanh im lặng. */
+function requireAudio() {
+  for (const name of ['ba-mien-bac', 'ba-mien-trung', 'ba-mien-nam', 'sang-lang']) {
+    for (const ext of ['ogg', 'mp3']) {
+      const file = `public/audio/${name}.${ext}`;
+      if (!existsSync(resolve(root, file))) throw new Error(`[landing] Thiếu ${file}`);
+    }
+  }
 }
-const PLACEHOLDERS: Record<string, () => Buffer | Uint8Array> = {};
-for (const n of ['ba-mien-bac', 'ba-mien-trung', 'ba-mien-nam', 'sang-lang']) for (const ext of ['ogg', 'mp3']) PLACEHOLDERS[`audio/${n}.${ext}`] = silentWav;
 
-/** Dựng HTML 4 trang từ messages.ts + chèn preload font 800 (Be Vietnam Pro + Baloo 2) + tệp giữ chỗ + sitemap */
 function landingPages(): Plugin {
   const ctx = (): RenderContext => ({ appOrigin, siteOrigin, apk: readApkRelease(apkFile) });
   let cached: RenderContext | null = null;
   return {
     name: 'landing-pages',
     buildStart() {
+      requireAudio();
       cached = ctx();
     },
     transformIndexHtml: {
@@ -101,28 +89,14 @@ function dirUrls(): Plugin {
   };
 }
 
-function placeholders(): Plugin {
+function sitemap(): Plugin {
   return {
-    name: 'landing-placeholders',
+    name: 'landing-sitemap',
     generateBundle() {
-      for (const [file, make] of Object.entries(PLACEHOLDERS)) {
-        if (existsSync(resolve(root, 'public', file))) continue;
-        this.emitFile({ type: 'asset', fileName: file, source: make() });
-      }
       if (siteOrigin) {
         const urls = ['/', '/en/', '/tai-apk', '/en/tai-apk'].map((p) => `  <url><loc>${siteOrigin}${p}</loc></url>`).join('\n');
         this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n` });
       }
-    },
-    // Dev server: phục vụ cùng tệp giữ chỗ để trang xem được khi chưa có tài nguyên thật
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        const key = (req.url ?? '').split('?')[0].replace(/^\//, '');
-        const make = PLACEHOLDERS[key];
-        if (!make || existsSync(resolve(root, 'public', key))) return next();
-        res.setHeader('Content-Type', key.endsWith('.webp') ? 'image/webp' : 'audio/wav');
-        res.end(make());
-      });
     }
   };
 }
@@ -130,7 +104,7 @@ function placeholders(): Plugin {
 export default defineConfig({
   root,
   base: '/',
-  plugins: [landingPages(), fontPreload(), placeholders(), dirUrls()],
+  plugins: [landingPages(), fontPreload(), sitemap(), dirUrls()],
   build: {
     target: 'es2020',
     assetsInlineLimit: 0,
