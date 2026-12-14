@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { fitWithin, encodeUnderLimit, toCameraError, CameraError, MAX_SIDE, MAX_BASE64_CHARS, capturePhoto, openPreview, grabFrame } =
+const { fitWithin, encodeUnderLimit, toCameraError, CameraError, MAX_SIDE, MAX_BASE64_CHARS, capturePhoto, openPreview, isFrontPreview, grabFrame } =
   await import('../dist/index.js');
 
 test('ảnh 4000×3000 ⇒ 768×576, không phóng to ảnh nhỏ, ảnh rỗng ⇒ 0', () => {
@@ -84,4 +84,66 @@ test('capturePhoto: input accept đúng "image/*" + capture=environment (Capacit
   } finally {
     globalThis.document = prev;
   }
+});
+
+test('openPreview: mặc định "ưu tiên" camera; exact=true (nút Đổi camera) đòi đúng camera đó (lỗi #4 điện thoại thật)', async () => {
+  const asked = [];
+  const stream = { getTracks: () => [] };
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async (c) => (asked.push(c.video.facingMode), stream) } }, configurable: true });
+  try {
+    const video = { play: async () => {} };
+    await openPreview(video, 'user');
+    await openPreview(video, 'environment', true);
+    assert.deepEqual(asked, [{ ideal: 'user' }, { exact: 'environment' }]);
+  } finally {
+    if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+    else delete globalThis.navigator;
+  }
+});
+
+for (const phase of ['getUserMedia', 'play']) {
+  test(`openPreview: hủy khi chờ ${phase} không làm mất hình của lần mở sau`, async () => {
+    const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const gate = Promise.withResolvers();
+    let stopped = 0;
+    const old = { getTracks: () => [{ stop: () => { stopped++; } }] };
+    const next = { getTracks: () => [] };
+    let first = true;
+    const getUserMedia = async () => {
+      if (!first) return next;
+      first = false;
+      if (phase === 'getUserMedia') await gate.promise;
+      return old;
+    };
+    Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia } }, configurable: true });
+    try {
+      const controller = new AbortController();
+      const video = { srcObject: null, play: async () => { if (video.srcObject === old) await gate.promise; } };
+      const request = openPreview(video, 'user', false, controller.signal);
+      await Promise.resolve();
+      if (phase === 'play') assert.equal(video.srcObject, old);
+      controller.abort();
+      if (phase === 'play') assert.equal(stopped, 1);
+      const stop = await openPreview(video, 'environment', true);
+      gate.resolve();
+      await assert.rejects(request, CameraError);
+      assert.equal(stopped, 1);
+      assert.equal(video.srcObject, next);
+      stop();
+      assert.equal(video.srcObject, null);
+    } finally {
+      if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+      else delete globalThis.navigator;
+    }
+  });
+}
+
+test('isFrontPreview: dùng hướng máy cấp, chỉ dùng yêu cầu khi không biết hướng', () => {
+  const preview = (track) => ({ srcObject: { getVideoTracks: () => [track] } });
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({ facingMode: 'environment' }) }), true), false);
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({ facingMode: 'user' }) }), false), true);
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({}) }), false), false);
+  assert.equal(isFrontPreview(preview({}), true), true);
+  assert.equal(isFrontPreview({ srcObject: null }, false), false);
 });

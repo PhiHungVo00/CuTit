@@ -30,7 +30,7 @@ const P = (userId: string, displayName: string, state: CallParticipant['state'] 
 const mkTrack = (kind: 'audio' | 'video') => ({ kind, enabled: true, stop: vi.fn() });
 function mkStream(video = false) {
   const tracks = [mkTrack('audio'), ...(video ? [mkTrack('video')] : [])];
-  return { tracks, stream: { getTracks: () => tracks, getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'), getVideoTracks: () => tracks.filter((x) => x.kind === 'video') } as unknown as MediaStream };
+  return { tracks, stream: { removeTrack: (t: never) => tracks.splice(tracks.indexOf(t), 1), addTrack: (t: never) => tracks.push(t), getTracks: () => tracks, getAudioTracks: () => tracks.filter((x) => x.kind === 'audio'), getVideoTracks: () => tracks.filter((x) => x.kind === 'video') } as unknown as MediaStream };
 }
 const domErr = (name: string) => Object.assign(new Error(name), { name });
 
@@ -307,9 +307,13 @@ describe('CallScreen: quyền micro/camera', () => {
     await begin();
     await activeUi();
     expect(s.local.tracks[1]!.enabled).toBe(false);
+    expect(s.local.tracks[1]!.stop).toHaveBeenCalled();
     expect(screen.getByText(/camera tắt sẵn/)).toBeTruthy();
+    const next = mkStream(true);
+    vi.mocked(s.media.getUserMedia).mockResolvedValueOnce(next.stream);
     fireEvent.click(screen.getByRole('button', { name: 'Bật camera' }));
-    expect(s.local.tracks[1]!.enabled).toBe(true);
+    await waitFor(() => expect(s.local.tracks[1]).toBe(next.tracks[1]));
+    expect(next.tracks[1]!.enabled).toBe(true);
     expect(s.transport.quality.at(-1)).toBe(5);
   });
 });
@@ -589,5 +593,262 @@ describe('phiên đổi / bị kết thúc giữa cuộc gọi', () => {
     s.unmount();
     expect(f.offChange).toHaveBeenCalled();
     expect(f.offBefore).toHaveBeenCalled();
+  });
+});
+
+// ---- Lỗi #4 điện thoại thật: gọi video không đổi được camera trước/sau ----
+describe('Đổi camera trước/sau', () => {
+  // getUserMedia chưa trả về: kiểm trạng thái NGAY KHI giao track cho transport.
+  async function pendingFlip(rear = false, fallback = false) {
+    const s = setup({ video: true, props: { video: true } });
+    const old = s.local.stream.getVideoTracks()[0]!;
+    Object.assign(old, { getSettings: () => ({ facingMode: rear ? 'environment' : 'user' }) });
+    const current = [old];
+    Object.assign(s.local.stream, {
+      getVideoTracks: () => current,
+      removeTrack: (t: MediaStreamTrack) => current.splice(current.indexOf(t), 1),
+      addTrack: (t: MediaStreamTrack) => current.push(t)
+    });
+    const sent: boolean[] = [];
+    Object.assign(s.transport, { replaceVideoTrack: async (t: MediaStreamTrack) => { sent.push(t.enabled); } });
+    await begin();
+    await activeUi();
+    const gum = vi.mocked(s.media.getUserMedia);
+    if (fallback) gum.mockRejectedValueOnce(domErr('OverconstrainedError'));
+    let resolve!: (stream: MediaStream) => void;
+    const pending = new Promise<MediaStream>((done) => { resolve = done; });
+    gum.mockReturnValueOnce(pending);
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    if (fallback) await waitFor(() => expect(gum).toHaveBeenCalledTimes(3));
+    const next = mkStream(true).stream;
+    const finish = () => act(async () => { resolve(next); });
+    return { s, gum, sent, finish, track: next.getVideoTracks()[0]! };
+  }
+
+  it.each([false, true])('tắt lúc đang đổi: không gửi hình dù phải mở lại camera cũ (dự phòng: %s)', async (fallback) => {
+    const { sent, finish, track, gum } = await pendingFlip(false, fallback);
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt camera' }));
+    await finish();
+    expect(sent).toEqual([]); // không gửi cả track đã tắt
+    expect(track.enabled).toBe(false);
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    gum.mockResolvedValueOnce(mkStream(true).stream);
+    fireEvent.click(screen.getByRole('button', { name: 'Bật camera' }));
+    await waitFor(() => expect(sent).toEqual([true]));
+    expect(track.enabled).toBe(false);
+  });
+
+  it('tắt rồi bật lại lúc đang đổi: giữ lựa chọn cuối cùng', async () => {
+    const { finish, sent } = await pendingFlip();
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt camera' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bật camera' }));
+    await finish();
+    expect(sent).toEqual([true]);
+  });
+
+  it('đủ 5 người lúc đang đổi: vẫn áp dụng tự tắt camera', async () => {
+    const { s, finish, sent, track } = await pendingFlip();
+    const participants = [P(ids.u1, 'Minh'), P(ids.u2, 'A'), P(ids.u3, 'B'), P(ids.f1, 'C'), P(ids.f2, 'D')];
+    act(() => s.push({ t: 'call.state', callId: CALL, participants }));
+    await finish();
+    expect(sent).toEqual([]);
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Bật camera' })).toBeTruthy();
+  });
+
+  it.each([false, true])('mở đầu bằng camera sau: đổi sang trước, dự phòng đúng hướng cũ (%s)', async (fallback) => {
+    const { gum, finish } = await pendingFlip(true, fallback);
+    await finish();
+    const directions = fallback ? ['user', 'environment'] : ['user'];
+    expect(gum.mock.calls.slice(1).map(([c]) => c)).toEqual(directions.map(exact => ({ video: { facingMode: { exact } } })));
+  });
+
+  it('rời cuộc gọi khi đang đổi: dừng track mới, không gửi hình', async () => {
+    const { finish, track, sent } = await pendingFlip();
+    fireEvent.click(screen.getByRole('button', { name: 'Kết thúc cuộc gọi' }));
+    await finish();
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('bấm Đổi camera: tắt camera cũ trước, mở camera sau, thay track gửi đi mà không gọi lại', async () => {
+    const back = mkTrack('video');
+    const s = setup({ video: true, props: { video: true } });
+    const gum = s.media.getUserMedia as ReturnType<typeof vi.fn>;
+    await begin();
+    await activeUi();
+    const old = s.local.tracks.find((x) => x.kind === 'video')!;
+    gum.mockImplementationOnce(async () => ({ getTracks: () => [back], getVideoTracks: () => [back], getAudioTracks: () => [] }) as unknown as MediaStream);
+    const swaps: unknown[] = [];
+    (s.transport as unknown as { replaceVideoTrack: (t: unknown) => Promise<void> }).replaceVideoTrack = async (t) => void swaps.push(t);
+    const stream = s.local.stream as unknown as { removeTrack?: unknown; addTrack?: unknown };
+    stream.removeTrack = vi.fn((t: unknown) => s.local.tracks.splice(s.local.tracks.indexOf(t as never), 1));
+    stream.addTrack = vi.fn((t: unknown) => s.local.tracks.push(t as never));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    await waitFor(() => expect(swaps).toEqual([back]));
+    expect(old.stop).toHaveBeenCalledTimes(1);
+    expect(gum).toHaveBeenLastCalledWith({ video: { facingMode: { exact: 'environment' } } });
+    expect(s.local.stream.getVideoTracks()[0]).toBe(back);
+    expect(s.transport.leaves).toBe(0);
+  });
+
+  it('máy chỉ có một camera: không mở được camera kia thì mở lại camera cũ (exact rồi mới ưu tiên) và báo một dòng', async () => {
+    const front = mkTrack('video');
+    const s = setup({ video: true, props: { video: true } });
+    const gum = s.media.getUserMedia as ReturnType<typeof vi.fn>;
+    await begin();
+    await activeUi();
+    gum.mockImplementationOnce(async () => {
+      throw domErr('OverconstrainedError');
+    });
+    gum.mockImplementationOnce(async () => ({ getTracks: () => [front], getVideoTracks: () => [front], getAudioTracks: () => [] }) as unknown as MediaStream);
+    const swaps: unknown[] = [];
+    (s.transport as unknown as { replaceVideoTrack: (t: unknown) => Promise<void> }).replaceVideoTrack = async (t) => void swaps.push(t);
+    const stream = s.local.stream as unknown as { removeTrack?: unknown; addTrack?: unknown };
+    stream.removeTrack = vi.fn((t: unknown) => s.local.tracks.splice(s.local.tracks.indexOf(t as never), 1));
+    stream.addTrack = vi.fn((t: unknown) => s.local.tracks.push(t as never));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi camera' }));
+    await waitFor(() => expect(swaps).toEqual([front]));
+    // camera kia chỉ thử "exact" một lần: không lặng lẽ nhận lại camera cũ như thể đã đổi
+    expect(gum.mock.calls.slice(-2).map((c) => c[0])).toEqual([{ video: { facingMode: { exact: 'environment' } } }, { video: { facingMode: { exact: 'user' } } }]);
+  });
+
+  it('gọi thoại (không có camera) thì không có nút Đổi camera', async () => {
+    setup();
+    await begin();
+    await activeUi();
+    expect(screen.queryByRole('button', { name: 'Đổi camera' })).toBeNull();
+  });
+});
+
+
+describe('Nhả camera khi tắt hình', () => {
+  const tap = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  async function startVideo() {
+    const s = setup({ video: true, props: { video: true } });
+    const [mic, camera] = s.local.tracks;
+    Object.assign(camera!, { getSettings: () => ({ facingMode: 'environment' }) });
+    const send = vi.fn(async (_t: MediaStreamTrack) => {});
+    Object.assign(s.transport, { replaceVideoTrack: send });
+    await begin();
+    await activeUi();
+    return { ...s, mic: mic!, camera: camera!, send, gum: vi.mocked(s.media.getUserMedia) };
+  }
+
+  it.each([false, true])('đổi và khôi phục đều lỗi: để người dùng tự bật lại trong cuộc gọi (có hình đen: %s)', async (blank) => {
+    const { local, mic, camera, send, gum, transport } = await startVideo();
+    const placeholder = mkTrack('video');
+    const create = document.createElement.bind(document);
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+      const el = create(tag, options);
+      if (tag === 'canvas' && blank) Object.assign(el, {
+        captureStream: () => ({ getVideoTracks: () => [placeholder] }), getContext: () => ({ fillRect: vi.fn() })
+      });
+      return el;
+    });
+    try {
+      gum.mockRejectedValue(domErr('NotReadableError'));
+      tap('Đổi camera');
+      await screen.findByText(cMsg('call.camBusy'));
+      expect(screen.queryByRole('button', { name: 'Đổi camera' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Bật camera' })).toBeTruthy();
+      expect(gum).toHaveBeenCalledTimes(4); // vào cuộc gọi, đổi, khôi phục (đúng hướng rồi ưu tiên)
+      expect(camera.stop).toHaveBeenCalledTimes(1);
+      expect(camera.enabled).toBe(false);
+      expect(send.mock.calls.map(([tr]) => tr)).toEqual(blank ? [placeholder] : []);
+      expect(local.stream.getVideoTracks()).toEqual([blank ? placeholder : camera]);
+      if (blank) expect(placeholder.enabled).toBe(false);
+      const next = mkStream(true);
+      gum.mockResolvedValueOnce(next.stream);
+      tap('Bật camera');
+      await waitFor(() => expect(send).toHaveBeenLastCalledWith(next.tracks[1]));
+      expect(gum).toHaveBeenLastCalledWith({ video: { facingMode: { exact: 'environment' } } });
+      expect(local.stream.getVideoTracks()).toEqual([next.tracks[1]]);
+      expect(screen.queryByText(cMsg('call.camBusy'))).toBeNull();
+      expect(mic.stop).not.toHaveBeenCalled();
+      expect(transport.joins).toBe(1);
+      expect(transport.leaves).toBe(0);
+      if (blank) expect(placeholder.stop).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('tắt phải dừng camera ngay, bật lại đúng hướng không xin lại mic; gác máy dừng track mới', async () => {
+    const { mic, camera, gum, send, transport } = await startVideo();
+    const next = mkStream(true);
+    gum.mockResolvedValueOnce(next.stream);
+    tap('Tắt camera');
+    expect(camera.stop).toHaveBeenCalledTimes(1);
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(mic.enabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Đổi camera' })).toBeNull();
+    tap('Bật camera');
+    await waitFor(() => expect(send).toHaveBeenCalledWith(next.tracks[1]));
+    expect(gum).toHaveBeenLastCalledWith({ video: { facingMode: { exact: 'environment' } } });
+    expect(transport.joins).toBe(1);
+    tap('Kết thúc cuộc gọi');
+    expect(mic.stop).toHaveBeenCalledTimes(1);
+    expect(next.tracks[1]!.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Tắt camera', 'Kết thúc cuộc gọi'])('%s lúc xin lại quyền: track đến muộn không được gửi', async (action) => {
+    const { gum, send } = await startVideo();
+    const next = mkStream(true);
+    let resolve!: (stream: MediaStream) => void;
+    gum.mockReturnValueOnce(new Promise((res) => { resolve = res; }));
+    tap('Tắt camera');
+    tap('Bật camera');
+    expect(gum).toHaveBeenCalledTimes(2);
+    tap(action);
+    await act(async () => resolve(next.stream));
+    expect(next.tracks[1]!.stop).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalledWith(next.tracks[1]);
+  });
+
+  it('mất quyền camera khi bật lại: vẫn giữ tiếng, không lặp xin quyền, cho thử lại', async () => {
+    const { gum, mic, send, transport } = await startVideo();
+    gum.mockRejectedValueOnce(domErr('NotAllowedError'));
+    tap('Tắt camera');
+    tap('Bật camera');
+    await screen.findByText('Chưa có quyền camera nên cuộc gọi chỉ có tiếng.');
+    expect(gum).toHaveBeenCalledTimes(2);
+    expect(mic.stop).not.toHaveBeenCalled();
+    expect(transport.leaves).toBe(0);
+    const next = mkStream(true);
+    gum.mockResolvedValueOnce(next.stream);
+    tap('Bật camera');
+    await waitFor(() => expect(send).toHaveBeenCalledWith(next.tracks[1]));
+    expect(screen.queryByText('Chưa có quyền camera nên cuộc gọi chỉ có tiếng.')).toBeNull();
+  });
+
+  it('thay bằng hình đen, dừng cả track thay thế khi rời, không giữ camera', async () => {
+    const { camera, mic, send } = await startVideo();
+    const placeholder = Object.assign(mkTrack('video'), { requestFrame: vi.fn() });
+    vi.useFakeTimers();
+    const captureStream = vi.fn(() => ({ getVideoTracks: () => [placeholder] }));
+    const real = document.createElement.bind(document);
+    const create = vi.spyOn(document, 'createElement').mockImplementation((tag, options) => {
+      const el = real(tag, options);
+      if (tag === 'canvas') Object.assign(el, { captureStream, getContext: () => ({ fillRect: vi.fn() }) });
+      return el;
+    });
+    try {
+      tap('Tắt camera');
+      expect(camera.stop).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(placeholder);
+      expect(placeholder.enabled).toBe(false);
+      // Một khung duy nhất có thể bị mất trước lúc thay sender, để lại hình cuối trên máy nhận.
+      vi.advanceTimersByTime(1200);
+      expect(placeholder.requestFrame.mock.calls.length).toBeGreaterThan(1);
+      expect(mic.stop).not.toHaveBeenCalled();
+      tap('Kết thúc cuộc gọi');
+      expect(placeholder.stop).toHaveBeenCalledTimes(1);
+      const count = placeholder.requestFrame.mock.calls.length;
+      vi.advanceTimersByTime(2000);
+      expect(placeholder.requestFrame).toHaveBeenCalledTimes(count);
+    } finally {
+      create.mockRestore();
+    }
   });
 });
