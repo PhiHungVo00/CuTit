@@ -71,7 +71,8 @@ describe('Icon', () => {
     expect(p.role).toBe('img');
     expect(p['aria-hidden']).toBeUndefined();
   });
-  it('đủ 20 tên icon theo giao diện', () => {
-    expect(ICON_NAMES).toHaveLength(20);
+  it('đủ 21 tên icon, gồm đổi camera', () => {
+    expect(ICON_NAMES).toHaveLength(21);
+    expect(ICON_NAMES).toContain('doi-camera');
   });
 });
