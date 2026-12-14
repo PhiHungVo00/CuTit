@@ -27,7 +27,7 @@ it('dùng từ nháp trong bài chọn đáp án và khôi phục nguồn khi đ
       { current: image, approved: image, revisions: [image] } : { current, approved, revisions: [current, approved] }),
     create: vi.fn(), update: vi.fn(), transition: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
-    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), queue: vi.fn() },
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
   };
   const view = render(<LessonPreview api={api} unit={unit} lesson={lesson} onClose={() => view.unmount()} />);
   expect(await screen.findByRole('button', { name: 'cà tím bản nháp' })).toBeTruthy();

@@ -151,6 +151,13 @@ export class OpenAiCompatTtsProvider implements TtsProvider {
  * TTS chỉ bật khi cấu hình RÕ RÀNG `TTS_PROVIDER=gemini` (không suy ra từ việc có khóa): máy dev có khóa Gemini,
  * nếu tự bật thì mọi lần gọi /speech/synthesize sẽ tiêu hạn mức 10 lần/ngày.
  */
+/** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER), độc lập với TTS của người học */
+export function createContentTtsProvider(config: GatewayConfig): TtsProvider | null {
+  if (config.CONTENT_TTS_PROVIDER === 'same') return createTtsProvider(config);
+  if (config.CONTENT_TTS_PROVIDER !== 'gemini' || !config.GEMINI_API_KEY) return null;
+  return new GeminiTtsProvider(config.GEMINI_API_KEY, config.GEMINI_TTS_MODEL, config.GEMINI_TTS_VOICE);
+}
+
 export function createTtsProvider(config: GatewayConfig): TtsProvider | null {
   if (config.TTS_PROVIDER === 'openai-compatible') {
     return new OpenAiCompatTtsProvider(config.TTS_BASE_URL, config.TTS_MODEL, {

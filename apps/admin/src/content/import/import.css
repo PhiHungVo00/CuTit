@@ -31,3 +31,4 @@
 .content-export-controls { display: grid; grid-template-columns: minmax(0, max-content) max-content; align-items: end; gap: 0.5rem; }
 .content-export-controls label { gap: 0.25rem; min-width: 0; margin: 0; }
 .content-export-controls select { margin: 0; height: 48px; font: 600 1rem/1.5 var(--ct-font-display); }
+.content-import-paste textarea { display: block; width: 100%; min-height: 8rem; margin-top: 0.25rem; }

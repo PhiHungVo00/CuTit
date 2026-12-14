@@ -51,3 +51,42 @@ it.each([
   await user.click(screen.getByRole('button', { name: open }));
   expect(openContent).toHaveBeenCalledOnce();
 });
+
+function aiApi(over: Partial<ImportApi> = {}): ImportApi {
+  return {
+    contentImport: vi.fn().mockResolvedValue({ jobId: '29365637-2c20-4610-9d01-a2b50c82f033' }),
+    contentImportJob: vi.fn().mockResolvedValue({ status: 'failed', error: 'empty_text' }),
+    contentImportAccept: vi.fn(),
+    contentImportTemplate: vi.fn(),
+    contentExport: vi.fn(),
+    ...over,
+  };
+}
+
+it('dán văn bản: gửi thành tệp .txt rồi báo lỗi tài liệu rỗng dễ hiểu', async () => {
+  const api = aiApi();
+  const user = userEvent.setup();
+  render(<I18nProvider initial="vi"><ImportPage api={api} openContent={vi.fn()} /></I18nProvider>);
+  const preview = screen.getByRole('button', { name: 'Xem trước văn bản dán' });
+  expect(preview).toHaveProperty('disabled', true);
+  await user.type(screen.getByLabelText('Hoặc dán văn bản'), '  Xin chào. Tôi tên là Lan.  ');
+  await user.click(preview);
+  const sent = vi.mocked(api.contentImport).mock.calls[0]![0] as File;
+  expect(sent.name).toBe('van-ban-dan.txt');
+  expect(sent.type).toBe('text/plain');
+  const body = await new Promise<string>((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.readAsText(sent); });
+  expect(body).toBe('Xin chào. Tôi tên là Lan.');
+  expect(await screen.findByText(/Không tìm thấy chữ trong tài liệu/)).toBeTruthy();
+  expect(screen.getByText('Văn bản dán')).toBeTruthy();
+});
+
+it('nhận tệp Word/PDF; máy chủ tắt AI thì nói rõ', async () => {
+  const { AdminRequestError } = await import('@vietlearning/api-client/admin');
+  const api = aiApi({ contentImport: vi.fn().mockRejectedValue(new AdminRequestError('disabled', 'ai_import_disabled', 503, 'ai_import_disabled')) });
+  const user = userEvent.setup();
+  render(<I18nProvider initial="vi"><ImportPage api={api} openContent={vi.fn()} /></I18nProvider>);
+  await user.upload(screen.getByLabelText('Tệp nội dung'), new File(['%PDF'], 'bai-hoc.pdf', { type: 'application/pdf' }));
+  expect(screen.queryByText(/Hãy chọn tệp có đuôi/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Xem trước' }));
+  expect(await screen.findByText('Máy chủ chưa bật nhập bằng AI. Bạn vẫn nhập được JSON, XLSX, CSV và ZIP.')).toBeTruthy();
+});

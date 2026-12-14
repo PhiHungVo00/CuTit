@@ -47,7 +47,9 @@ export const BLOB_CONTENT_TYPES: Readonly<Record<string, string>> = {
   mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
   weba: 'audio/webm', ogg: 'audio/ogg', m4a: 'audio/mp4',
   json: 'application/json', wav: 'audio/wav', svg: 'image/svg+xml',
-  csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip'
+  csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', zip: 'application/zip',
+  // Tệp nguồn tạm của nhập tài liệu qua AI (Task 15), chỉ nằm ở content/import/ và bị xóa sau khi đọc
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pdf: 'application/pdf', txt: 'text/plain; charset=utf-8'
 };
 
 /** Dùng cùng một định dạng khóa cho kho đĩa và kho S3. */

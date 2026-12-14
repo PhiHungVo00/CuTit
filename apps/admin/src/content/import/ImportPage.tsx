@@ -13,6 +13,7 @@ import { downloadFile, downloadJson } from './download';
 import { ExportPanel } from './ExportPanel';
 
 export type ImportApi = Pick<AdminClient, 'contentImport' | 'contentImportJob' | 'contentImportAccept' | 'contentImportTemplate' | 'contentExport'>;
+const PASTED_NAME = 'van-ban-dan.txt';
 const example = [{ kind: 'word', doc: { vi: 'quả cà', en: 'eggplant' } }];
 
 const kindIcons: Record<ContentKind, OpsIcon> = {
@@ -42,6 +43,7 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
   const { lang, t } = useI18n();
   const copy = importCopy(lang);
   const [file, setFile] = useState<File>();
+  const [pasted, setPasted] = useState('');
   const [jobId, setJobId] = useState<string>();
   const [job, setJob] = useState<ContentImportJob>();
   const [selected, setSelected] = useState<number[]>([]);
@@ -94,12 +96,12 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
     setSavedItems(undefined);
   }
 
-  async function preview() {
-    if (!file) return;
+  async function preview(source = file) {
+    if (!source) return;
     setBusy('upload');
-    choose(file);
+    choose(source);
     try {
-      const result = await api.contentImport(file);
+      const result = await api.contentImport(source);
       setJob({ status: 'queued' });
       setJobId(result.jobId);
     } catch (err) {
@@ -139,7 +141,8 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
   }
 
   const maxMb = file && /\.zip$/i.test(file.name) ? 100 : 20;
-  const fileError = file && (!/\.(json|xlsx|csv|zip)$/i.test(file.name) ? copy.format : file.size > maxMb * 1024 * 1024 ? copy.size(maxMb) : undefined);
+  const pastedFile = () => new File([pasted.trim()], PASTED_NAME, { type: 'text/plain' });
+  const fileError = file && (!/\.(json|xlsx|csv|zip|docx|pdf|txt)$/i.test(file.name) ? copy.format : file.size > maxMb * 1024 * 1024 ? copy.size(maxMb) : undefined);
   const approvedMedia = job?.status === 'accepted' ? job.result.approvedMedia ?? [] : [];
   const savedAudio = job?.status === 'accepted' ? job.result.audio ?? [] : [];
   const checking = busy === 'upload' || (!pollError && (job?.status === 'queued' || job?.status === 'running'));
@@ -150,6 +153,7 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
     if (error.code === 'file_too_large') feedback = copy.size(maxMb);
     if (error.code === 'import_unsupported_format') feedback = copy.format;
     if (error.code === 'import_expired') feedback = copy.failed.import_expired;
+    if (error.code === 'ai_import_disabled') feedback = copy.aiDisabled;
   }
   return <div className="content-import">
     <section className="ops-panel">
@@ -157,10 +161,10 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
       <form className="content-group" onSubmit={(event) => { event.preventDefault(); void preview(); }}>
         <label>{copy.file}
           <span className="content-import-file">
-            <input type="file" accept=".json,.xlsx,.csv,.zip" disabled={Boolean(busy)} aria-label={copy.file} aria-describedby="import-file-hint"
+            <input type="file" accept=".json,.xlsx,.csv,.zip,.docx,.pdf,.txt" disabled={Boolean(busy)} aria-label={copy.file} aria-describedby="import-file-hint"
               onChange={(event) => choose(event.currentTarget.files?.[0])} />
             <span aria-hidden="true" className="content-import-browse">{copy.browse}</span>
-            <span aria-hidden="true" className="content-import-filename">{file?.name ?? copy.noFile}</span>
+            <span aria-hidden="true" className="content-import-filename">{file?.name === PASTED_NAME ? copy.pasteName : file?.name ?? copy.noFile}</span>
           </span>
         </label>
         <p className="small muted" id="import-file-hint">{copy.constraints}</p>
@@ -184,7 +188,18 @@ export function ImportPage({ api, openContent }: { api: ImportApi; openContent()
         </div>
         {templateError && <p role="alert" className="error">{templateError}</p>}
         <p className="small muted">{copy.zipHint}</p>
+        <p className="small muted">{copy.aiHint}</p>
         <p className="small muted">{copy.license}</p>
+      </form>
+      <form className="content-group content-import-paste" onSubmit={(event) => { event.preventDefault(); void preview(pastedFile()); }}>
+        <label>{copy.paste}
+          <textarea rows={5} value={pasted} disabled={Boolean(busy)} aria-describedby="import-paste-hint"
+            onChange={(event) => setPasted(event.target.value)} />
+        </label>
+        <p className="small muted" id="import-paste-hint">{copy.pasteHint}</p>
+        <div className="row gap content-import-actions">
+          <Button type="submit" variant="secondary" disabled={!pasted.trim() || Boolean(busy || checking)}>{copy.pastePreview}</Button>
+        </div>
       </form>
     </section>
     {job?.status === 'accepted' ? <section className="ops-panel content-import-result" aria-labelledby="import-saved-title">
