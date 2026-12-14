@@ -52,7 +52,7 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
   );
 }
 
-export function AssembleExercise({ item, onDone }: { item: AssembleItem; onDone(r: ExerciseResult): void }) {
+export function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
   const t = useT();
   const language = useUiLanguage();
   const [onset, setOnset] = useState<string>();
@@ -64,6 +64,11 @@ export function AssembleExercise({ item, onDone }: { item: AssembleItem; onDone(
   const onsets = item.pieces.onsets.map((id) => id ? { id, text: findLetter(id)?.glyph ?? id } : { id, text: '∅', label: t('assembleNoOnset') });
   const rimes = item.pieces.rimes.map((id) => ({ id, text: rimeText(id) ?? id }));
   const tones = item.pieces.tones.map((id) => ({ id, text: toneName(id, language) }));
+  const solution = [
+    item.target.onset ? findLetter(item.target.onset)?.glyph : t('assembleNoOnset'),
+    rimeText(item.target.rime),
+    toneName(item.target.tone, language)
+  ];
   const preview = [
     onsets.find((piece) => piece.id === onset)?.text,
     rimes.find((piece) => piece.id === rime)?.text,
@@ -87,6 +92,8 @@ export function AssembleExercise({ item, onDone }: { item: AssembleItem; onDone(
             <FeedbackMascot correct={correct} />
             <div>
               <strong>{correct ? `${t('right')}${item.text}` : t('wrong', { answer: item.text })}</strong>
+              {!correct && retryAtEnd !== undefined && solution.every(Boolean) && <span className="block">{solution.join(' + ')}</span>}
+              {!correct && retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
             </div>
           </div>
           <button type="button" autoFocus className="cta urgent" onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.text })}>
