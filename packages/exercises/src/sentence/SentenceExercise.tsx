@@ -12,7 +12,7 @@ import { useSentenceBuilder } from './useSentenceBuilder';
 type BuildItem = Extract<ExerciseItem, { kind: 'build' }>;
 
 /** Ghép câu trong phiên học: chạm từ theo thứ tự, kiểm tra MỘT lần bằng A8, sai thì xem câu đúng + lời giải thích. */
-export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed: number; onDone(r: ExerciseResult): void }) {
+export function SentenceExercise({ item, retryAtEnd, seed, onDone }: { item: BuildItem; seed: number; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
   const t = useT();
   const b = useSentenceBuilder(item.sentence, seed);
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -112,6 +112,7 @@ export function SentenceExercise({ item, seed, onDone }: { item: BuildItem; seed
                   <span key={e}>{e}</span>
                 ))}
                 <strong>{t('correctOrder', { sentence: correctSentence })}</strong>
+                {retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
               </div>
             </div>
             <ExplainButton request={{ kind: 'build', question: item.prompt, answer: correctSentence, userAnswer: sentence }} />
