@@ -113,6 +113,13 @@
       "when": 1797149352213,
       "tag": "0015_tts_station_last_used",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797266846435,
+      "tag": "0016_friend_challenges",
+      "breakpoints": true
     }
   ]
 }
