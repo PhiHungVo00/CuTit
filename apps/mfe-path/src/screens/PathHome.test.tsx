@@ -71,6 +71,21 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
   });
 
+  it.each([
+    ['vi', 'CHẶNG 01 · 6 CÂU', 'CHẶNG 02 · 2 CÂU', 'CHẶNG 01 · 8 CÂU'],
+    ['en', 'STOP 01 · 6 QUESTIONS', 'STOP 02 · 2 QUESTIONS', 'STOP 01 · 8 QUESTIONS']
+  ] as const)('không tính thẻ dạy vào số câu trên lộ trình (%s)', (uiLanguage, first, second, regular) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    show();
+    expect(screen.getByText(first)).toBeTruthy();
+
+    act(() => progressStore.getState().completeLesson('u0al1', { total: 6, firstTryCorrect: 6 }));
+    expect(screen.getByText(second)).toBeTruthy();
+
+    act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
+    expect(screen.getByText(regular)).toBeTruthy();
+  });
+
   it('marks the real next lesson on the path and moves it when progress is recorded', () => {
     show();
     const path = screen.getByRole('region', { name: 'Lộ trình A1' });

@@ -317,6 +317,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
       const initialProfile = learnerStore.getInitialState().profile;
       const localProfile = replace ? initialProfile : s.profile;
       learnerStore.setState({
+        seenLead: replace ? null : s.seenLead,
         // skipIntro lưu theo máy: snapshot cùng tài khoản giữ lựa chọn, đổi tài khoản lấy giá trị mặc định.
         profile: snap.profile ? { ...snap.profile, skipIntro: localProfile.skipIntro } : localProfile,
         preferences: snap.preferences ? { ...snap.preferences } : s.preferences,
