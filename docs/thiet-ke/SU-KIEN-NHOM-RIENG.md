@@ -9,6 +9,14 @@
 3. Trong **Bạn bè**, chỉ tài khoản đủ điều kiện chat đã tham gia nhóm trước khi phát hành và còn đủ quyền mới thấy lời mời. Không ai biết điểm qua mã hay liên kết công khai. Người chơi đồng ý chia sẻ điểm trong sự kiện rồi làm trong khoảng từ giờ mở đến ngay trước giờ kết thúc. Nộp một lần; gửi lại không đổi điểm. Rút lui bỏ điểm và không cho làm lại. Không lưu lựa chọn từng câu.
 4. Đến giờ kết thúc tự chốt theo đồng hồ Gateway, không cần nút quản trị. Chỉ người đã nộp và còn đủ quyền xem bảng điểm theo bí danh riêng của sự kiện, đồng điểm cùng hạng. Lọc lại điều kiện nhóm, thời điểm gia nhập, chặn hai chiều, quyền chat và đồng ý. Xóa tài khoản hoặc giải tán nhóm xóa dữ liệu liên quan. Hết 24 giờ sau giờ kết thúc, không hiển thị nữa; dọn vật lý theo lượt quét mỗi giờ của Gateway (khi chạy ổn định, trong 25 giờ sau giờ kết thúc). Nếu máy dừng, dọn vào lần quét thành công sau khởi động. Hạn này không thay đổi chính sách của bản sao lưu hoặc nhật ký quản trị.
 
+## Ba điều kiện cần giữ
+
+- Nhóm tạo qua luồng chat có tin hệ thống số 1. Khi thêm người, dịch vụ ghi tin mới và lưu số thứ tự **trước** lượt thêm vào `joinedSeq`. Chỉ nhận thành viên có `joinedSeq` **nhỏ hơn** số thứ tự khi phát hành, kể cả khi thao tác nhập nhóm lấy giờ sớm nhưng hoàn tất muộn. Không tăng số đếm tin vì sự kiện.
+- API quản trị cấp cả đáp án cho trình duyệt, kể cả lúc chưa mở khung xem trước. Tác giả không được thi. Với nhân viên khác, ngay trước khi trả đáp án, Gateway ghi dấu gồm mã sự kiện và mã tài khoản trong `private_event_previews` (0018). Không có tên, đáp án hay điểm trong dấu này. Mỗi cặp một dòng, không tạo lượt chơi. Kể cả sau khi mất vai trò, người đã được cấp đáp án không thể thi hoặc xuất hiện trên bảng. Xóa dấu cùng sự kiện hay tài khoản.
+- Khi giải tán, xóa sự kiện, lượt chơi và dấu xem ngay cả khi phải giữ hội thoại để lưu bằng chứng của báo cáo chat. Không thêm dữ liệu thi vào báo cáo.
+
+**Dữ liệu thử:** tạo mới ở 0018. Migration 0017 giữ nguyên; nếu còn bản thử cũ, 0018 không dựng lại lịch sử ai đã xem đáp án trước khi có dấu. Không dùng lại các vòng đó cho người học thật.
+
 ## Kiểm tra trước khi cân nhắc triển khai
 
 - Không cờ, sai nhóm, nhóm riêng tư không hợp lệ: không lộ dữ liệu và không ghi lệnh quản trị/người chơi. Thử cả khi đã có dữ liệu.
