@@ -1,18 +1,20 @@
 import { lazy, Suspense, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { TEST_OUT_PASS } from '../path/pathModel';
-import { unitVisible } from '../path/visibility';
+import { questionCount, unitVisible } from '../path/visibility';
 import { SessionRunner } from '../session/SessionRunner';
 import { useSessionPacks } from '../session/useSessionPacks';
 import { Button, Card } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { CuCast } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
+import './test-out.css';
 
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
@@ -33,16 +35,18 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const en = useUiLanguage() === 'en';
   const navigate = useNavigate();
   const unit = getCourse().units.find((u) => u.id === unitId);
-  const visible = Boolean(unit && unitVisible(unit));
+  const count = unit ? questionCount(unit.testOut) : 0;
+  const visible = Boolean(unit && count > 0 && unitVisible(unit));
   const intro = Boolean(unit && isIntroUnit(unit));
   const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number }>('intro');
   const [attempt, setAttempt] = useState(0);
 
-  useSessionPacks(visible ? unitId : undefined, intro ? 'north' : undefined);
+  const supported = testOutSupported(unitId);
+  useSessionPacks(visible && supported ? unitId : undefined, intro ? 'north' : undefined);
 
   // Bộ kiểm tra cần bản app mới hơn: không truyền `unit.testOut` vào SessionRunner
-  if (unit && !testOutSupported(unit.id)) return <NeedsUpdate />;
   if (!unit || !visible) return <MissingLesson />;
+  if (!supported) return <NeedsUpdate />;
   const title = en ? unit.titleEn : unit.title;
   const pass = Math.round(TEST_OUT_PASS * 100);
 
@@ -73,35 +77,60 @@ function TestOutBody({ unitId }: { unitId: string }) {
     );
   }
 
+  const start = () => {
+    setAttempt((a) => a + 1);
+    setPhase('run');
+  };
+  const heading = t('testOutTitle', { unit: title });
+  if (phase === 'intro') {
+    return (
+      <Page>
+        <div className="ct-exam">
+          <header>
+            <div className="ct-exam-scene" aria-hidden="true">
+              <CuIcon id="home-scene" viewBox="0 0 260 168" />
+              <CuCast pose="coach" size={120} />
+            </div>
+            <h1 aria-label={heading}>
+              <span>{t('testOutKicker')}</span>
+              {title}
+            </h1>
+          </header>
+          <div>
+            <dl>
+              <div><dt>{t('testOutCount')}</dt><dd>{count}</dd></div>
+              <div><dt>{t('testOutPass')}</dt><dd>{pass}%</dd></div>
+            </dl>
+            <p>{t('testOutRules')}</p>
+            <Button style={fullWidth} onClick={start}>
+              <CuIcon id="play" viewBox="0 0 24 24" />
+              {t('testOutStart')}
+            </Button>
+            <Link to="/">{t('backToPath')}</Link>
+          </div>
+        </div>
+      </Page>
+    );
+  }
+
   return (
     <Page>
       <header className="flex flex-col gap-2 border-b-2 border-line pb-4">
-        <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('testOutTitle', { unit: title })}</h1>
-        <p className="m-0 text-[15px] text-ink-soft">{t('testOutIntro', { n: unit.testOut.length, pct: pass })}</p>
+        <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{heading}</h1>
+        <p className="m-0 text-[15px] text-ink-soft">{t('testOutIntro', { n: count, pct: pass })}</p>
       </header>
-      {typeof phase === 'object' && (
-        <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
-          <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
-          <p className="m-0 text-lg font-bold text-heading">
-            {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
-          </p>
-        </Card>
-      )}
-      {typeof phase === 'object' && phase.passed && (
+      <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
+        <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
+        <p className="m-0 text-lg font-bold text-heading">
+          {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
+        </p>
+      </Card>
+      {phase.passed ? (
         <Suspense fallback={null}>
           <Motivation part="notice" />
         </Suspense>
-      )}
-      {(phase === 'intro' || (typeof phase === 'object' && !phase.passed)) && (
-        <Button
-          style={fullWidth}
-          onClick={() => {
-            setAttempt((a) => a + 1);
-            setPhase('run');
-          }}
-        >
-          {phase === 'intro' ? t('testOutStart') : t('testOutAgain')}
-        </Button>
+      ) : (
+        <Button style={fullWidth} onClick={start}>{t('testOutAgain')}</Button>
       )}
       <LinkButton to="/" variant="secondary">
         {t('backToPath')}
