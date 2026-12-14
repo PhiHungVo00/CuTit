@@ -11,7 +11,7 @@
 - Đường dẫn: biến môi trường `BECUTIT_SIGNING_PROPERTIES`; nếu không đặt thì `~/.becutit/signing/android-signing.properties`.
 - Tệp có 4 khóa: `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. (`storeFile` có thể bắt đầu bằng `~`, hoặc là đường dẫn tương đối so với thư mục chứa tệp properties.)
 - **Có tệp và đủ 4 khóa** ⇒ cả `debug` và `release` được ký bằng keystore chung.
-- **Không có tệp, thiếu khóa, hoặc có properties nhưng chưa có tệp keystore** ⇒ Gradle quay về như cũ: debug ký bằng khóa debug của Android, release không ký. Build không hỏng.
+- **Không có tệp, thiếu khóa, hoặc có properties nhưng chưa có tệp keystore** ⇒ Gradle ký debug bằng khóa debug của Android và tạo release chưa ký. Script phát hành sẽ dừng, trừ khi chọn rõ chế độ thử cục bộ ở mục 5.
 - Đầu mỗi lần build Gradle in một dòng `Ký APK: …` cho biết đang dùng keystore chung hay khóa debug (chỉ in đường dẫn). Thấy "KHÓA DEBUG" mà bạn muốn khóa chung ⇒ kiểm lại đường dẫn. Đường dẫn chấp nhận `~`, và trên Windows cả dạng Git Bash `/c/Users/...`.
 
 Keystore chung hiện ở `~/.becutit/signing/becutit-android.jks` (alias `becutit`), do chủ dự án giữ. Thành viên khác xin chủ dự án gửi qua kênh riêng tư (không qua Git, không qua kênh công khai), đặt vào cùng thư mục rồi tạo tệp properties.
@@ -53,7 +53,16 @@ Tìm dòng `SHA1:`. SHA-1 của khóa chung hiện tại: `A6:AF:10:27:B1:E3:C7:
 
 ## 5. Build
 
-Không đổi lệnh: `pnpm --filter @vietlearning/host-shell android:apk:win` (debug) hoặc `android:release:win`. Khi có tệp properties, APK debug và release đều mang chứng chỉ chung; release đã ký có tên `app-<flavor>-release.apk` (không còn hậu tố `-unsigned`).
+Debug không thay đổi: `pnpm --filter @vietlearning/host-shell android:apk:win`.
+
+**Bản phát hành:** cần Node 24.2+, JDK 21, Android SDK Build Tools (aapt và apksigner), `VITE_GATEWAY_URL` HTTPS và biến môi trường `BECUTIT_RELEASE_CERT_SHA256`. Đây là **vân tay SHA-256 của chứng chỉ ký tin cậy** do chủ phát hành đối chiếu từ hồ sơ ký độc lập: 64 chữ số hex, có thể có dấu hai chấm giữa từng byte. Không lấy từ chính tệp đang kiểm, không dùng SHA-1 ở mục 3 hoặc SHA-256 của tệp APK. Không cần đưa khóa riêng hay mật khẩu vào lệnh.
+
+- `pnpm --filter @vietlearning/host-shell android:release:win -Flavor apk`: bản cài tay, cần `APK_DOWNLOAD_HOSTS` khớp Gateway. `-Flavor play` kiểm riêng bản Play, không tạo manifest tải trực tiếp. Bản phát hành không dùng `-SkipWeb`.
+- Khi xuất manifest, thêm `-ReleaseManifest apps/landing/apk-release.json -ApkUrl https://…/becutit.apk`. Cả lệnh này và chạy riêng `node scripts/apk-manifest.mjs` đều kiểm APK trước khi ghi. Nếu kiểm thất bại phải dừng phát hành; manifest cũ không đại diện cho lần build mới.
+- Kiểm lại một APK có sẵn, không ghi tệp, từ `apps/host-shell`: `node scripts/apk-manifest.mjs --apk "<đường dẫn.apk>" --verify-only --flavor apk`.
+- Chỉ khi thiếu cấu hình ký và muốn dựng thử nội bộ: `-Release -AllowUnsignedLocal` với `build-apk.ps1`. Tệp chưa ký bị gắn nhãn, không tạo manifest, không phân phối. Cờ này không bỏ kiểm chữ ký của tệp đã ký.
+
+Cổng kiểm dùng [apksigner verify](https://developer.android.com/tools/apksigner) và đối chiếu đúng một chứng chỉ. Nếu cần quay vòng khóa hoặc ký nhiều chứng chỉ, phải duyệt chính sách mới trước. Script còn kiểm gói, phiên bản, quyền theo flavor, cờ debug Android, cấu hình WebView và danh sách host của bản cài tay bên trong APK. Kiểm thành công không thay cho thử cài mới và nâng cấp trên máy thật.
 
 ## 6. Kiểm trước khi commit
 
