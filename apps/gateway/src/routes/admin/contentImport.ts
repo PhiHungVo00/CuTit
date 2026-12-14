@@ -3,7 +3,7 @@ import { extname } from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  ContentExportQuerySchema, ContentExportSchema, ContentImportAcceptedSchema, ContentImportAcceptSchema,
+  ContentExportQuerySchema, ContentExportSchema, ContentImportAcceptedSchema, ContentImportAcceptSchema, ContentImportAiFormatSchema,
   ContentImportFormatSchema, ContentImportJobIdSchema, ContentImportJobSchema, ContentImportTemplateSchema, ContentImportTableFormatSchema,
   type ContentImportFormat,
 } from '@vietlearning/contracts/api/content-import';
@@ -27,6 +27,9 @@ const contentTypes: Record<ContentImportFormat, string> = {
   csv: 'text/csv; charset=utf-8',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   zip: 'application/zip',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pdf: 'application/pdf',
+  txt: 'text/plain; charset=utf-8',
 };
 
 export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, audit, blob, guard, clock, config }) => {
@@ -58,6 +61,11 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
         if (!format.success) {
           part.file.resume();
           return reply.status(415).send({ error: 'import_unsupported_format' });
+        }
+        if (ContentImportAiFormatSchema.safeParse(format.data).success && !config.CONTENT_AI_IMPORT_ENABLED) {
+          // Nhập qua AI tắt mặc định (Task 15): không lưu tệp, không xếp hàng.
+          part.file.resume();
+          return reply.status(503).send({ error: 'ai_import_disabled' });
         }
         const maxBytes = importByteLimit(format.data);
         const key = importBlobKey(id, format.data);

@@ -40,8 +40,6 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
     { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
   ];
-  type StationRow = { id: string; name: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null };
-  const stationRows: StationRow[] = [];
   const calls: Array<{ id: string; body: { baseRev: number; doc: Record<string, unknown> } }> = [];
   const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
   await page.route(`http://localhost:${GATEWAY_PORT}/**`, async (route) => {
@@ -57,20 +55,11 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     const send = (json: unknown, status = 200) => route.fulfill({ json, status, headers });
     if (url.pathname.endsWith('/auth/refresh')) return send({ accessToken: 'fixture-admin', expiresIn: 600 });
     if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: [releases ? 'owner' : 'editor'] });
-    if (url.pathname.endsWith('/content/audio/queue')) return send({ id: '44444444-4444-4444-8444-444444444444' }, 201);
-    if (url.pathname.endsWith('/content/stations') && request.method() === 'GET') return send({ items: stationRows });
-    if (url.pathname.endsWith('/content/stations') && request.method() === 'POST') {
-      const body = request.postDataJSON() as { name: string };
-      const created: StationRow = { id: '66666666-6666-4666-8666-666666666666', name: body.name, createdAt: at, lastUsedAt: null, revokedAt: null };
-      stationRows.unshift(created);
-      return send({ ...created, token: 'bct_st_' + 'a'.repeat(43) }, 201);
-    }
-    const stationRevoke = url.pathname.match(/\/content\/stations\/([0-9a-f-]+)\/revoke$/);
-    if (stationRevoke) {
-      const row = stationRows.find((station) => station.id === stationRevoke[1]);
-      if (!row) return send({ error: 'not_found' }, 404);
-      row.revokedAt = at;
-      return send(row);
+    if (url.pathname.endsWith('/content/audio/synthesize')) {
+      const body = request.postDataJSON() as { text: string; dialect: string };
+      const created: AudioRow = { id: '44444444-4444-4444-8444-444444444444', text: body.text, dialect: body.dialect, key: 'e'.repeat(64), status: 'in_review', origin: 'worker', createdAt: at, needsHuman: false, canReview: false, rejectReason: null };
+      audioEntries.push(created);
+      return send(created, 201);
     }
     if (url.pathname.endsWith('/queue')) return send({ items: [], nextCursor: null, pendingCount: 0 });
     if (url.pathname.includes('/media/fluent/')) {
@@ -352,47 +341,73 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await expect(page.getByText('Đã gửi bản ghi mới. Hãy nhờ người khác nghe và duyệt.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(3);
 
-  await page.getByRole('button', { name: 'Đưa vào hàng chờ trạm' }).click();
-  await expect(page.getByText('Đã đưa vào hàng chờ trạm dựng âm thanh.')).toBeVisible();
-  await screenshot('03-da-tai-va-dua-vau-hang-cho.png');
+  await page.getByRole('button', { name: 'Tạo âm thanh', exact: true }).click();
+  await expect(page.getByText('Đã tạo âm thanh. Hãy nghe thử; bản này cần người khác duyệt trước khi phát hành.')).toBeVisible();
+  await expect(page.locator('audio')).toHaveCount(4);
+  await expect(page.locator('fieldset.audio-panel').getByText('Tạo tự động')).toBeVisible();
+  await screenshot('03-da-tai-va-tao-am-thanh.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test('trạm dựng âm thanh: tạo trạm hiện mã một lần, thu hồi có xác nhận', async ({ page }) => {
-  const releases = {
-    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
-    history: [],
-  } satisfies { preview: ReleasePreview; history: ReleaseHistory['items'] };
-  const shots = process.env.E2E_STATION_SHOTS;
+
+test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy chủ tắt AI', async ({ page }) => {
+  const shots = process.env.E2E_AI_IMPORT_SHOTS;
   if (shots) await mkdir(shots, { recursive: true });
-  const screenshot = async (name: string) => {
+  const capture = async (name: string) => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     if (shots) await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled', scale: 'css' });
   };
   page.setDefaultTimeout(10_000);
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await mockContent(page, releases);
+  await mockContent(page);
+  const jobId = '77777777-7777-4777-8777-777777777777';
+  const uploads: string[] = [];
+  const headers = {
+    'access-control-allow-origin': `http://localhost:${ADMIN_PORT}`,
+    'access-control-allow-credentials': 'true',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-methods': 'GET, PUT, POST, OPTIONS',
+  };
+  await page.route(`http://localhost:${GATEWAY_PORT}/admin/v1/content/import**`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fallback();
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/content/import') && request.method() === 'POST') {
+      const body = request.postDataBuffer()?.toString('utf8') ?? '';
+      uploads.push(body);
+      if (body.includes('filename="bai-hoc.pdf"')) return route.fulfill({ status: 503, json: { error: 'ai_import_disabled' }, headers });
+      return route.fulfill({ status: 202, json: { jobId }, headers });
+    }
+    if (url.pathname.endsWith(`/content/import/${jobId}`)) return route.fulfill({ json: {
+      status: 'ready',
+      result: {
+        added: [
+          { row: 1, id: 'new:1', kind: 'word', doc: { vi: 'xin chào', en: 'hello' } },
+          { row: 2, id: 'new:2', kind: 'sentence', doc: { level: 1, topic: 'greeting', translation: 'My name is Lan.', tokens: [{ text: 'Tôi', tag: 'pronoun' }, { text: 'tên là', tag: 'verb' }, { text: 'Lan.', tag: 'noun' }], accepted: [[0, 1, 2]] } },
+        ],
+        changed: [{ row: 3, id: 'u801', kind: 'unit', before: { title: 'Đi chợ cùng Cu Tít', lessons: [] }, after: { title: 'Đi chợ cùng Cu Tít', lessons: [{ id: 'u801l3', title: 'Chào hỏi', exercises: [] }] } }],
+        unchanged: [],
+        errors: [],
+      },
+    }, headers });
+    return route.fallback();
+  });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Trạm dựng âm thanh', exact: true }).click();
-  await expect(page.getByText('Chưa có trạm dựng âm thanh nào.')).toBeVisible();
-  await screenshot('01-chua-co-tram.png');
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
+  await page.getByLabel('Hoặc dán văn bản').fill('Bài 3: Chào hỏi. Xin chào! Tôi tên là Lan.');
+  await capture('01-dan-van-ban.png');
 
-  await page.getByLabel('Tên trạm (ví dụ: Máy nhóm)').fill('Máy nhóm');
-  await page.getByRole('button', { name: 'Tạo trạm', exact: true }).click();
-  await expect(page.getByText('bct_st_' + 'a'.repeat(43))).toBeVisible();
-  await expect(page.getByText('Mã trạm chỉ hiện một lần này.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /Sao chép mã trạm/ })).toBeVisible();
-  await expect(page.getByText('Máy nhóm', { exact: true })).toBeVisible();
-  await screenshot('02-da-tao-ma-tram.png');
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await page.getByRole('button', { name: 'Xem trước văn bản dán', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Kết quả xem trước' });
+  await expect(table.getByText('OK · Mục mới', { exact: true })).toHaveCount(2);
+  await expect(table.getByText('OK · Có thay đổi', { exact: true })).toBeVisible();
+  expect(uploads[0]).toContain('filename="van-ban-dan.txt"');
+  await capture('02-de-xuat-tu-ai.png');
 
-  await page.getByRole('button', { name: 'Thu hồi trạm Máy nhóm' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Thu hồi trạm Máy nhóm?' });
-  await expect(dialog).toBeVisible();
-  await screenshot('03-xac-nhan-thu-hoi.png');
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await dialog.getByRole('button', { name: 'Xác nhận thu hồi' }).click();
-  await expect(page.getByText('Đã thu hồi', { exact: true })).toBeVisible();
-  await expect(page.getByText('Đã thu hồi trạm Máy nhóm.')).toBeVisible();
+  await page.getByLabel('Tệp nội dung').setInputFiles({ name: 'bai-hoc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(page.getByText('Máy chủ chưa bật nhập bằng AI. Bạn vẫn nhập được JSON, XLSX, CSV và ZIP.')).toBeVisible();
+  await capture('03-may-chu-tat-ai.png');
 });

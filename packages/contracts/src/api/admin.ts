@@ -295,6 +295,7 @@ export const AUDIT_ACTIONS = [
   'content.audio_approve',
   'content.audio_reject',
   'content.audio_queue',
+  'content.audio_synthesize',
   'content.station_create',
   'content.station_revoke'
 ] as const;

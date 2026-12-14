@@ -31,6 +31,7 @@ import {
   type ContentAudioEntry,
   type ContentAudioQuery,
   type ContentAudioQueue,
+  type ContentAudioSynthesize,
   type ContentAudioUpload,
   FluentSearchResponseSchema,
   type FluentMediaRequest,
@@ -144,6 +145,8 @@ export interface AdminClient {
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
   contentAudioQueue(body: ContentAudioQueue): Promise<{ id: string }>;
+  /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
+  contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -155,6 +158,8 @@ export interface AdminClient {
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+/** Tạo âm thanh chờ dịch vụ đọc tới 60 giây ở Gateway; client không được bỏ cuộc sớm hơn kẻo bấm lại tốn thêm một lượt. */
+const SYNTHESIZE_TIMEOUT_MS = 90_000;
 
 /** URL ký chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
 function checkedUrl(r: SignedUrl): SignedUrl {
@@ -187,7 +192,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   let access: string | null = null;
   let refreshing: Promise<boolean> | null = null;
 
-  async function raw(path: string, method: string, body: unknown, token: string | null): Promise<Response> {
+  async function raw(path: string, method: string, body: unknown, token: string | null, wait = timeoutMs): Promise<Response> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;
     let payload: string | FormData | undefined;
@@ -198,7 +203,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
       payload = JSON.stringify(body);
     }
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    const timer = setTimeout(() => ctl.abort(), wait);
     try {
       return await doFetch(root + path, { method, headers, body: payload, credentials: 'include', cache: 'no-store', signal: ctl.signal });
     } catch (e) {
@@ -257,21 +262,21 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
   }
 
   /** Request cần phiên: 401 ⇒ refresh một lần ⇒ gửi lại một lần. */
-  async function authedResponse(path: string, method: string, body?: unknown): Promise<Response> {
+  async function authedResponse(path: string, method: string, body?: unknown, wait?: number): Promise<Response> {
     if (!access && !(await refresh())) expire();
-    let res = await raw(path, method, body, access);
+    let res = await raw(path, method, body, access, wait);
     if (res.status === 401) {
       access = null;
       if (!(await refresh())) expire();
-      res = await raw(path, method, body, access);
+      res = await raw(path, method, body, access, wait);
       if (res.status === 401) expire();
     }
     if (!res.ok) throw await errorFrom(res);
     return res;
   }
 
-  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S): Promise<z.infer<S>> {
-    return parse(await authedResponse(path, method, body), schema);
+  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S, wait?: number): Promise<z.infer<S>> {
+    return parse(await authedResponse(path, method, body, wait), schema);
   }
 
   /** Request không cần phiên (các bước đăng nhập) */
@@ -351,6 +356,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentAudioReview: (id, decision, body) =>
       authed(`/admin/v1/content/audio/${encodeURIComponent(id)}/${decision}`, 'POST', body, ContentAudioEntrySchema),
     contentAudioQueue: (body) => authed('/admin/v1/content/audio/queue', 'POST', body, ContentAudioIdSchema),
+    contentAudioSynthesize: (body) =>
+      authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema, Math.max(timeoutMs, SYNTHESIZE_TIMEOUT_MS)),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
