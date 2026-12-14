@@ -14,13 +14,15 @@ import { canEditContent, canReviewContent } from './content/permissions.js';
 import { ContentArtwork } from './content/ContentArtwork.js';
 import { importCopy } from './content/import/copy.js';
 
+const PrivateEventsPage = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true'
+  ? lazy(() => import('./content/PrivateEventsPage.js').then((m) => ({ default: m.PrivateEventsPage }))) : null;
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import';
+type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
 
 /**
  * Khung trang quản trị. Khởi động: thử khôi phục phiên từ cookie refresh (tải lại trang không hỏi lại mã).
@@ -94,6 +96,7 @@ export function App({ handle }: { handle: SessionHandle }) {
       { id: 'units', icon: 'book', label: t('navUnits'), desc: t('heroUnitsDesc') },
       { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
+    if (PrivateEventsPage) contentNav.push({ id: 'events', icon: 'stamp', label: t('navEvents'), desc: t('heroEventsDesc') });
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
     const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
@@ -115,7 +118,7 @@ export function App({ handle }: { handle: SessionHandle }) {
             <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
           </div>
           <p className="ops-rail-caption">{t('railCaption')}</p>
-          <nav id="ops-nav" aria-label={t('appName')}>
+          <nav id="ops-nav" data-private-events={PrivateEventsPage && canEditContent(roles) ? true : undefined} aria-label={t('appName')}>
             {nav.map((n) => (
               <button key={n.id} type="button" aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
                 if (n.id !== cur.id) setReleaseTarget(undefined);
@@ -152,6 +155,7 @@ export function App({ handle }: { handle: SessionHandle }) {
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
                 cur.id === 'import' ? <ImportPage api={client} openContent={() => { setReleaseTarget(undefined); setView('content'); }} /> :
+                cur.id === 'events' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={canReviewContent(roles)} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}

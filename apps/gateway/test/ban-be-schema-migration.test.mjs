@@ -470,3 +470,33 @@ test('RealtimeBus (InMemoryBus): phát cho người nhận không trùng, subscr
   bus.setOnline('u1', false);
   assert.deepEqual([bus.isOnline('u1'), bus.isForeground('u1')], [false, false]);
 });
+
+test('Migration 0017: nâng từ nhóm 0016, giới hạn điểm, giữ nguyên lượt qua chạy lại và dọn theo nhóm', async () => {
+  const old = releasedFolder(16);
+  const db = await openDb();
+  try {
+    await db.migrate(old);
+    assert.equal(await exists(db, 'private_events'), false);
+    const owner = await newUser(db);
+    const group = await newGroup(db, owner);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'conversation_members'), 1);
+    const result = await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'test','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`, [group]);
+    const id = result.rows[0].id;
+    const add = 'insert into private_event_entries (event_id,user_id,score) values ($1,$2,$3)';
+    await fails(db, add, [id, owner, 6], /check/i);
+    await db.query(add, [id, owner, 0]);
+    await fails(db, add, [id, owner, 2]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'private_event_entries'), 1);
+    await db.query('delete from conversations where id=$1', [group]);
+    assert.equal(await count(db, 'private_events'), 0);
+    assert.equal(await count(db, 'private_event_entries'), 0);
+    assert.equal(await count(db, 'users'), 1);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+  }
+});
