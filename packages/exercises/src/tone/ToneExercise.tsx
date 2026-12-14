@@ -17,13 +17,15 @@ type ToneItem = Extract<ExerciseItem, { kind: 'tone' }>;
  * Luyện thanh trong phiên học: nghe mẫu → ghi âm → A1 (F0) + A2 (so contour) chấm điểm.
  * Luôn có nút “Không nói được lúc này” (micro bị từ chối, nơi công cộng, máy ảo không có micro): bỏ qua, không tính sai.
  */
-export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem; onDone(r: ExerciseResult): void; onSkip?(): void }) {
+export default function ToneExercise({ item, retryAtEnd, onDone, onSkip }: { item: ToneItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void }) {
   const t = useT();
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const tone = PitchReferenceFlyweight.get(item.tone);
   const { status, error, result, level, start, stop } = useToneRecorder(item.tone);
   const recording = status === 'recording' || status === 'starting';
   const feedbackRef = useRef<HTMLDivElement>(null);
+  // Điểm đã chấm trong bài phải được giữ đến khi bấm Tiếp. Lỗi thu âm chưa có điểm thì vẫn cho thử lại.
+  const scored = Boolean(result && retryAtEnd !== undefined);
   const v = result ? verdict(result.targetScore.score, result.bestMatch === item.tone) : null;
   const best = result ? PitchReferenceFlyweight.get(result.bestMatch) : null;
 
@@ -57,7 +59,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
         <button
           type="button"
           onClick={() => (recording ? void stop() : void start())}
-          disabled={status === 'analyzing' || status === 'starting'}
+          disabled={scored || status === 'analyzing' || status === 'starting'}
           aria-pressed={recording}
           aria-label={recording ? t('stopRec') : t('startRec')}
           className="mic"
@@ -72,7 +74,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
           {status === 'starting' && t('status.starting')}
           {status === 'recording' && t('status.recording', { s: MAX_RECORD_MS / 1000 })}
           {status === 'analyzing' && t('status.analyzing')}
-          {(status === 'done' || status === 'error') && t('status.again')}
+          {!scored && (status === 'done' || status === 'error') && t('status.again')}
         </p>
       </div>
 
@@ -89,6 +91,7 @@ export default function ToneExercise({ item, onDone, onSkip }: { item: ToneItem;
               <div>
                 <strong>{t(`verdict.${v}`)}</strong>
                 <span>{t('toneScore', { score: result.targetScore.score })}</span>
+                {v === 'bad' && retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
                 {result.bestMatch !== item.tone && <span>{t('soundsLike', { tone: (en ? best.nameEn : best.name).toLowerCase() })}</span>}
               </div>
             </div>
