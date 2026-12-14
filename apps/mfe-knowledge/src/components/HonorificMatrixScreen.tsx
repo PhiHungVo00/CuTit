@@ -2,7 +2,6 @@ import { Suspense, lazy, type ReactNode, useCallback, useEffect, useRef, useStat
 import { HONORIFIC_PAIRS_20 } from '@vietlearning/content';
 import { useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon, CuProp } from '@vietlearning/ui/cu';
-import type { RelationCategory } from '@vietlearning/content';
 import '@vietlearning/ui/cu-know.css';
 import { CuTitWisdomCard } from './CuTitWisdomCard';
 import { useT } from '../i18n';
@@ -12,11 +11,11 @@ const loadDrawer = () => import('./HonorificExplorerDrawer');
 const HonorificExplorerDrawer = lazy(() => loadDrawer().then((m) => ({ default: m.HonorificExplorerDrawer })));
 import { ControlPanel } from './honorific/ControlPanel';
 import { SentencePanel } from './honorific/SentencePanel';
-import { useHonorificPlayground } from './honorific/useHonorificPlayground';
-import { type Theme, type AgeStep, type ContextStep, type PartnerGender } from './honorific/options';
+import { useHonorificPlayground, type HonorificPreset } from './honorific/useHonorificPlayground';
+import type { Theme } from './honorific/options';
 
 /** Ba lối tra cứu nhanh của prototype: người đối diện → bộ tham số đưa vào A6 (vẫn chỉnh tiếp được ở bàn chi tiết) */
-const WHO: { id: 'grandma' | 'aunt' | 'friend'; relation: RelationCategory; age: AgeStep; ctx: ContextStep; partner: PartnerGender }[] = [
+const WHO: (HonorificPreset & { id: 'grandma' | 'aunt' | 'friend' })[] = [
   { id: 'grandma', relation: 'traditional', age: 0, ctx: 0, partner: 'female' },
   { id: 'aunt', relation: 'kin', age: 0, ctx: 1, partner: 'female' },
   { id: 'friend', relation: 'social', age: 2, ctx: 2, partner: 'neutral' }
@@ -49,7 +48,8 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
   };
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
-  const pg = useHonorificPlayground();
+  // Khởi tạo ngay mẫu Bà để không hiển thị hoặc phát cặp tạm sang Host.
+  const pg = useHonorificPlayground(WHO[0]);
   const { state, result } = pg;
 
   const applyWho = (w: (typeof WHO)[number]) => {
@@ -61,14 +61,6 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
   const activeWho = WHO.find(
     (w) => state.explicitPair === null && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
   );
-  // Như prototype: mở màn là đã có sẵn một câu mẫu (Bà); chỉ chạy một lần
-  const seeded = useRef(false);
-  useEffect(() => {
-    if (seeded.current) return;
-    seeded.current = true;
-    applyWho(WHO[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const castById = { grandma: CU_CAST.elder, aunt: CU_CAST.wave, friend: CU_CAST.mai };
   const cast = activeWho ? castById[activeWho.id] : state.ageStep === 0 ? CU_CAST.elder : state.ageStep === 1 ? CU_CAST.wave : CU_CAST.mai;
 
