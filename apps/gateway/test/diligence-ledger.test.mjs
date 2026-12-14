@@ -358,3 +358,20 @@ test('tiếp tục được từ một instance khác, giờ hoàn tất do máy
   assert.deepEqual(await other.open(a, p), closed);
   assert.deepEqual((await other.compare(b, link)).peer, { verifiedLessonXp: 25, verifiedLessonDays: 1 });
 });
+
+test('phạm vi v1: không bỏ câu chưa chấm được để cấp XP cho bài hỗn hợp hoặc nhập vai', async () => {
+  const u = await person(), grantId = await join(u);
+  const lessons = release.snapshot.course.units.flatMap(unit => unit.lessons);
+  // Ghim 15 bài gốc. Thêm bài mới vào khóa học không thay đổi bộ kiểm này.
+  const mixed = ['u1l2', 'u1l3', 'u1l4', 'u2l1', 'u2l2', 'u2l3', 'u2l4', 'u3l1', 'u3l2', 'u3l3', 'u3l4'];
+  const roleplays = ['u1l5', 'u2l5', 'u3l5'];
+  for (const lessonId of [...mixed, ...roleplays]) {
+    const lesson = lessons.find(l => l.id === lessonId);
+    assert.ok(lesson, lessonId);
+    if (roleplays.includes(lessonId)) assert.ok(lesson.roleplay);
+    else assert.ok(lesson.exercises.some(e => e.type === 'tone' || e.type === 'speak'));
+    await hidden(ledger.open(u, { ...proposal(grantId), lessonId }));
+  }
+  assert.deepEqual(await db.select().from(attempts).where(eq(attempts.grantId, grantId)), []);
+  assert.equal((await receipt(u, grantId)).verifiedLessonXp, 25);
+});

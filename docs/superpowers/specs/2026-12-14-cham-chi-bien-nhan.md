@@ -14,4 +14,14 @@ Không đăng ký route; không đổi cấu hình, CSDL sản phẩm, giao di�
 - Một **biên nhận** là hàng đã hoàn tất gắn với đợt đồng ý của đúng tài khoản. Có phiên bản bài, dấu băm hai gói và mã bài, số câu, số đúng lần đầu, giờ mở và hoàn tất. Không phải chữ ký số gửi cho máy để nộp lại. Máy chủ tự truy vấn trong DB; không có hàm nhận kết quả từ bên ngoài. Đề tạm bị bỏ lúc hoàn tất hoặc khi mở lượt mới sau hạn. Tối đa 10.000 lượt hoàn tất trong một truy vấn so sánh; vượt thì không trả số liệu thay vì cắt bớt chuỗi.
 - Điểm dùng quy tắc `lesson-v1`: 10 + làm tròn 10 × tỉ lệ đúng lần đầu + 5 nếu đúng hết; bài rỗng không được mở. Ví dụ 6/8 được 18 XP, 8/8 được 25 XP. Giờ tính điểm là lúc hoàn tất. Câu sai thử lại không đếm thêm, học lại từ đầu là lượt riêng như `completeLesson`. Không tính điểm vượt bài, ôn thẻ hoặc điểm nhiệm vụ. Không đọc hay sửa dữ liệu cá nhân từ `daily_activity`, `lesson_progress`.
 - Chạy sau khi dựng Gateway và các gói phụ thuộc: `cd apps/gateway && node --test test/diligence-ledger.test.mjs`. Mặc định bộ kiểm dùng PGlite bộ nhớ; đường Postgres dùng `testDbProvider` của dự án trên cụm kiểm thử riêng. Hai bảng tên `qa_diligence_*` chỉ do fixture tạo; không có migration.
-- Bước kế: thêm bộ chấm tham chiếu cho câu điền từ và câu chọn cố định theo gói phát hành. Chặn nguyên bài nếu còn loại chưa chấm được; chỉ mở khi đã kiểm toàn câu, lượt sai và giới hạn số lần. Luyện nói/nghe cần bằng chứng phù hợp, ôn và vượt bài cần quy tắc điểm riêng. Khi làm giao diện phải ghi rõ phạm vi đã xác minh; không gửi bù kết quả offline do thiết bị tự khai, không giảm XP cá nhân.
+
+## Độ phủ trên bản v1 đi kèm mã nguồn
+
+Đã mở thử 15 bài từ ảnh chụp dữ liệu do `seedAndPublish` dựng cục bộ, **không phải máy chủ đang chạy**. Trong 12 bài có 135 câu, chỉ **1/12 bài** (`u1l1`) được chấm trọn vẹn. Cả 11 bài còn lại đều có câu luyện thanh hoặc nói. Ba bài nhập vai không phải bài có câu; không tự gán điểm. Bộ kiểm ghim danh sách bài gốc thay vì coi đây là số liệu cố định của mọi phiên bản.
+
+Mốc ít loại còn thiếu nhất là `u2l2` (Số từ 6 đến 10). Bảy câu nghĩa có thể dùng bộ chấm hiện tại. Hai dạng tiếp theo có thể kiểm mà **không cần thu giọng**:
+
+- Nghe/chọn `w22`: ghim bản âm đã duyệt của “bảy” theo đúng `audioMap` của gói, giọng và mã băm; không tự tổng hợp khi thiếu. Kiểm đáp án lựa chọn, không khẳng định người học đã nghe.
+- Tình huống `hs3`: ghim đáp án `em – chị` (h11) và phương án nhiễu như màn học.
+
+Còn một câu luyện thanh hỏi “bảy”. Kết quả hiện do thiết bị tự chấm, chưa phải bằng chứng Gateway có thể xác nhận. Không cấp XP cho cả bài nếu chưa giải quyết câu này; hai dạng trên là bước đề xuất, không nằm trong bản thử. Không lấy, tải lên hoặc lưu giọng người học. Muốn đổi cách xử lý dữ liệu giọng phải thống nhất riêng trước. Ôn và vượt bài cần quy tắc điểm riêng. Khi nối giao diện phải ghi rõ phạm vi đã xác minh; không gửi bù kết quả offline do thiết bị tự khai, không giảm XP cá nhân.
