@@ -26,7 +26,7 @@ const show = (start = '/') =>
   render(
     <MemoryRouter initialEntries={[start]}>
       <Tabs />
-      <FeedbackDot online />
+      <FeedbackDot />
     </MemoryRouter>
   );
 const dot = () => screen.getByTestId('icon').querySelector('[aria-hidden="true"]');

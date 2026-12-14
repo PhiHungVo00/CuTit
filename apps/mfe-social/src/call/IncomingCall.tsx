@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { WsServerFrame } from '@vietlearning/contracts/api';
 import type { SocialClient } from '../client/types';
 import { getActiveCall } from './activeCall';
 import { useCT } from './i18n';
@@ -20,7 +21,10 @@ interface Invite {
  * => tự tắt (Gateway cũng kết thúc `no_answer`). Đang ở trong cuộc gọi khác => tự từ chối ngay (Gateway ghi `busy`).
  * Host gắn thành phần này (nạp lười) khi có kết nối thật; xem hand-over Task 15.
  */
-export function IncomingCall({ client }: { client: SocialClient }) {
+export function IncomingCall({ client, subscribe = client.realtime.on }: {
+  client: SocialClient;
+  subscribe?: (fn: (frame: WsServerFrame, receivedAt?: number) => void) => () => void;
+}) {
   const t = useCT();
   const navigate = useNavigate();
   const [invite, setInvite] = useState<Invite | null>(null);
@@ -37,15 +41,18 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       if (timer.current) clearTimeout(timer.current);
       timer.current = null;
     };
-    const off = client.realtime.on((f) => {
+    const off = subscribe((f, receivedAt) => {
       if (f.t === 'call.invite') {
+        // Tính từ lúc nhận trên socket, không cộng thêm thời gian đợi tải giao diện/kiểm quyền.
+        const remaining = RING_MS - (receivedAt == null ? 0 : Math.max(0, Date.now() - receivedAt));
+        if (remaining <= 0) return;
         if (getActiveCall()) {
           decline(f.callId);
           return;
         }
         clear();
         setInvite({ callId: f.callId, from: f.from.id, kind: f.kind, name: f.from.displayName });
-        timer.current = setTimeout(() => setInvite(null), RING_MS);
+        timer.current = setTimeout(() => setInvite(null), remaining);
       } else if (f.t === 'call.end') {
         setInvite((cur) => (cur && cur.callId === f.callId ? null : cur));
       }
@@ -54,7 +61,7 @@ export function IncomingCall({ client }: { client: SocialClient }) {
       off();
       clear();
     };
-  }, [client]);
+  }, [client, subscribe]);
 
   if (!invite) return null;
   const done = () => {

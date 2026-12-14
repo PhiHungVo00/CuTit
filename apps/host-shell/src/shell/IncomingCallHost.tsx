@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { getAuthSession } from '@vietlearning/api-client/session';
 import { installAvatarLoader } from '../social/avatarLoader';
 import { IncomingCall, type SocialClient } from '@vietlearning/mfe-social';
+import { incomingCalls } from '../social/incoming';
 import { getSocialClient } from '../social/client';
 
 /**
- * Cuộc gọi đến khi app ĐANG MỞ (Dự án 4, spec mục 9). Chunk LƯỜI (FeedbackDot nạp sau lần vẽ đầu, chỉ khi lối vào chat bật).
+ * Cuộc gọi đến khi app ĐANG MỞ (Dự án 4, spec mục 9). Chunk LƯỜI (App nạp riêng, chỉ khi lối vào chat bật).
  * Chỉ người đủ điều kiện chat mới nối WebSocket: chưa đăng nhập / khách thì không hỏi gì (không tự tạo tài khoản khách);
  * tuổi, handle, khóa chat, chờ xóa do Gateway trả ở `me().ineligible`. Chặn do Gateway lọc: người bị chặn không phát được
  * `call.invite`. Lúc app ở nền, WebSocket tự đóng và thông báo đẩy lo phần đổ chuông.
@@ -20,9 +21,10 @@ installAvatarLoader();
 export default function IncomingCallHost(props: { client?: SocialClient; auth?: IncomingAuth }) {
   const [client] = useState(() => props.client ?? getSocialClient());
   const [auth] = useState<IncomingAuth>(() => props.auth ?? getAuthSession());
-  const [on, setOn] = useState(false);
+  const [inbox, setInbox] = useState<ReturnType<typeof incomingCalls> | null>(null);
 
   useEffect(() => {
+    const calls = incomingCalls(client.realtime);
     let alive = true;
     let run = 0;
     let eligible = false;
@@ -44,7 +46,8 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       if (!alive || mine !== run) return;
       eligible = ok;
       refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
-      setOn(ok);
+      if (!ok) calls.clear();
+      setInbox(ok ? calls : null);
       if (ok) client.realtime.connect();
     };
     const retry = () => void (!eligible && !refused && check());
@@ -52,7 +55,8 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     const offUser = auth.onUserChange(() => {
       eligible = false;
       refused = false;
-      setOn(false);
+      calls.clear();
+      setInbox(null);
       client.realtime.close();
       void check();
     });
@@ -62,6 +66,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     void check();
     return () => {
       alive = false;
+      calls.dispose();
       offUser();
       window.removeEventListener('online', retry);
       window.removeEventListener('becutit:chat-eligible', gatePassed);
@@ -70,5 +75,5 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     };
   }, [client, auth]);
 
-  return on ? <IncomingCall client={client} /> : null;
+  return inbox ? <IncomingCall client={client} subscribe={inbox.subscribe} /> : null;
 }
