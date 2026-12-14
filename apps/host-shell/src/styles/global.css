@@ -224,6 +224,20 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
   line-height: 1.5;
   color: var(--muted, var(--ct-ink-soft));
 }
+details.cu-lead {
+  margin: 0;
+  font-size: 15px;
+}
+details.cu-lead[open] {
+  padding-bottom: 8px;
+}
+.cu-lead summary {
+  outline-offset: -3px;
+  line-height: 44px;
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 700;
+}
 .tab-icon {
   position: relative;
   display: grid;
