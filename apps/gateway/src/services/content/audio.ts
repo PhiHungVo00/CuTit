@@ -2,7 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { getCourse, speakableTexts } from '@vietlearning/content';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import type { ContentAudioEntry, ContentAudioQuery, ContentAudioQueue, ContentAudioUpload } from '@vietlearning/contracts/api';
+import type {
+  ContentAudioEntry, ContentAudioQuery, ContentAudioQueue, ContentAudioSynthesize, ContentAudioUpload
+} from '@vietlearning/contracts/api';
+import type { TtsProvider } from '../../providers/tts.js';
+import { syllables } from '../assessment/text.js';
 import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, withAdminAudit, type AdminAuditEntry, type Tx } from '../admin/audit.js';
 import { BlobError, type BlobStore } from '../blob/BlobStore.js';
@@ -73,11 +77,8 @@ export async function uploadAudio(
   return db.transaction((tx) => saveAudioUpload(tx, blob, data, input, capBytes, now, staff));
 }
 
-export async function saveAudioUpload(
-  tx: Tx, blob: BlobStore, data: Buffer, input: ContentAudioUpload, capBytes: number, now: Date, staff: Staff
-) {
+async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: number) {
   validateAudioWav(data);
-  const id = randomUUID();
   const sha256 = createHash('sha256').update(data).digest('hex');
   const blobKey = `content/audio/${sha256}.wav`;
   // Serialize the quota check across uploads, including uploads handled by another Gateway.
@@ -88,6 +89,41 @@ export async function saveAudioUpload(
     }
     await blob.put(blobKey, Readable.from([data]), { contentType: 'audio/wav', maxBytes: CONTENT_LIMITS.audioBytes });
   }
+  return { sha256, blobKey };
+}
+
+/**
+ * Nút "Tạo âm thanh" (Task 14 làm lại, 2026-12-13): Gateway gọi `tts.synthesize` (năng lực trừu tượng,
+ * nguồn chọn bằng `TTS_PROVIDER`) rồi lưu bản chờ duyệt nguồn `worker`
+ * với `editedBy` là người bấm, nên người đó không tự duyệt được bản của mình (như tệp tải lên). Tiếng một âm tiết và miền Trung luôn `needsHuman` (luật D9).
+ */
+export async function synthesizeAudio(
+  db: Db, blob: BlobStore, tts: TtsProvider, input: ContentAudioSynthesize, capBytes: number, now: Date, staff: Staff
+) {
+  assertIntroDialect([input.text], input.dialect);
+  // Kho đã đầy thì báo ngay, khỏi tốn một lượt gọi dịch vụ đọc (storeAudio vẫn kiểm lại trong khóa).
+  if (await blob.totalBytes('content/') >= capBytes) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
+  const { wav } = await tts.synthesize({ text: input.text, dialect: input.dialect });
+  const data = Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength);
+  const needsHuman = input.dialect === 'central' || syllables(input.text).length <= 1;
+  return db.transaction(async (tx) => {
+    const { sha256, blobKey } = await storeAudio(tx, blob, data, capBytes);
+    const [row] = await tx.insert(contentAudio).values({
+      text: input.text, dialect: input.dialect, blobKey, sha256, status: 'in_review', origin: 'worker',
+      editedBy: staff.actorUserId, needsHuman, createdAt: now,
+    }).returning();
+    await insertAdminAudit(tx, {
+      ...staff, action: 'content.audio_synthesize', targetType: 'content_audio', targetId: row!.id, meta: { provider: tts.name },
+    });
+    return toEntry(row!, staff.actorUserId);
+  });
+}
+
+export async function saveAudioUpload(
+  tx: Tx, blob: BlobStore, data: Buffer, input: ContentAudioUpload, capBytes: number, now: Date, staff: Staff
+) {
+  const id = randomUUID();
+  const { sha256, blobKey } = await storeAudio(tx, blob, data, capBytes);
   const [row] = await tx.insert(contentAudio).values({
     ...input, id, blobKey, sha256, status: 'in_review', editedBy: staff.actorUserId, createdAt: now,
   }).returning();

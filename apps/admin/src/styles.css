@@ -107,9 +107,6 @@
 .release-blockers { border: 1px solid var(--ct-danger-ink); }
 .release-blockers h3 { margin: 0; color: var(--ct-danger-ink); }
 .release-feedback { border: 1px solid var(--ops-rule); }
-.station-token { display: grid; gap: 8px; margin-top: 16px; padding: 12px; border: 1px solid var(--ct-danger-ink); border-radius: 12px; background: var(--ct-canvas); }
-.station-token code { overflow-wrap: anywhere; }
-.station-row .content-card-copy { flex-basis: 180px; }
 .ops-case.release-confirm { max-width: min(480px, calc(100% - 32px)); }
 .release-confirm h2 { padding-right: 44px; }
 .content-editor-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }

@@ -9,7 +9,7 @@ import { AuditPage } from './audit/AuditPage.js';
 import { ChatReportPage } from './chatreports/ChatReportPage.js';
 import { roleLabel } from './friendly.js';
 import { CardBookProp, OpsGlyph, type OpsIcon } from './ops.js';
-import { contentApi, releaseApi, stationsApi } from './content/api.js';
+import { contentApi, releaseApi } from './content/api.js';
 import { canEditContent, canReviewContent } from './content/permissions.js';
 import { ContentArtwork } from './content/ContentArtwork.js';
 import { importCopy } from './content/import/copy.js';
@@ -18,10 +18,9 @@ const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
-const StationsPage = lazy(() => import('./content/StationsPage.js').then((module) => ({ default: module.StationsPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'stations';
+type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import';
 
 /**
  * Khung trang quản trị. Khởi động: thử khôi phục phiên từ cookie refresh (tải lại trang không hỏi lại mã).
@@ -32,7 +31,6 @@ export function App({ handle }: { handle: SessionHandle }) {
   const { client } = handle;
   const content = useMemo(() => contentApi(client), [client]);
   const releases = useMemo(() => releaseApi(client), [client]);
-  const stations = useMemo(() => stationsApi(client), [client]);
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
@@ -97,7 +95,6 @@ export function App({ handle }: { handle: SessionHandle }) {
       { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
-    if (roles.includes('owner')) contentNav.push({ id: 'stations', icon: 'lock', label: t('navStations'), desc: t('heroStationsDesc') });
     const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
       { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
@@ -156,7 +153,6 @@ export function App({ handle }: { handle: SessionHandle }) {
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
                 cur.id === 'import' ? <ImportPage api={client} openContent={() => { setReleaseTarget(undefined); setView('content'); }} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
-                cur.id === 'stations' ? <StationsPage api={stations} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
             </Suspense>

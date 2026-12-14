@@ -56,7 +56,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
   const guard = createAdminGuard({ db, clock, key: adminKey });
   server.decorate('requireAdmin', guard.requireAdmin);
   if (config.NODE_ENV !== 'test') {
-    server.addHook('onClose', startContentJobs(db, deps.blob, clock, server.log));
+    server.addHook('onClose', startContentJobs(db, deps.blob, clock, server.log, deps.contentLlm));
   }
 
   // Bước đăng nhập (không Bearer): giới hạn theo IP như /v1/auth, thêm bộ đếm sai riêng trong route

@@ -57,6 +57,16 @@ test('chuỗi: JSON sai Zod (accept=false) => thử nguồn kế, không phải 
   assert.equal(a.calls, 1);
 });
 
+test('chuỗi: mọi nguồn trả sai khuôn => vẫn 503 llm_busy cho người học, nhưng có cờ badOutputOnly', async () => {
+  const accept = (j) => typeof j.reply === 'string';
+  const bad = await chain([fake('a', [{ reply: 1 }]), fake('b', [{ reply: 2 }])]).llm.generateJson({ ...REQ, accept }).catch((e) => e);
+  assert.equal(bad.code, 'llm_busy');
+  assert.equal(bad.badOutputOnly, true);
+  const mixed = await chain([fake('a', [{ reply: 1 }]), fake('b', [busy()])]).llm.generateJson({ ...REQ, accept }).catch((e) => e);
+  assert.equal(mixed.code, 'llm_busy');
+  assert.equal(mixed.badOutputOnly, false);
+});
+
 test('chuỗi: hết nguồn => 503 llm_busy (không phải quota_exceeded), kèm retryAfterSec khi đang ngắt mạch', async () => {
   const a = fake('a', [busy()]);
   const b = fake('b', [new LlmProviderError(504, 'llm_timeout', 'chậm')]);
@@ -294,7 +304,8 @@ test('registry: mục thiếu khóa/model bị bỏ qua có báo; chuỗi rỗng
 
   const r = createAiProviders(cfg({ LLM_CHAIN: 'gemini,openrouter:m/a:free,groq:b,nous,together:x', GROQ_API_KEY: 'g'.repeat(20) }));
   assert.equal(r.llm.name, 'chain(groq:b)');
-  assert.equal(r.skipped.length, 4);
+  assert.equal(r.skipped.length, 4, 'nhập AI dùng lại LLM_CHAIN nhưng không báo trùng');
+  assert.equal(r.contentImport.name, 'chain(groq:b)', 'có LLM_CHAIN thì nhập AI bật mặc định');
   assert.ok(r.skipped.some((s) => s.includes('OPENROUTER_API_KEY')));
   assert.ok(r.skipped.some((s) => s.includes('thiếu model')));
   assert.ok(r.skipped.some((s) => s.includes('TOGETHER_API_KEY')));
