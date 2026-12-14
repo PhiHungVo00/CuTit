@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { fitWithin, encodeUnderLimit, toCameraError, CameraError, MAX_SIDE, MAX_BASE64_CHARS, capturePhoto, openPreview, grabFrame } =
+const { fitWithin, encodeUnderLimit, toCameraError, CameraError, MAX_SIDE, MAX_BASE64_CHARS, capturePhoto, openPreview, isFrontPreview, grabFrame } =
   await import('../dist/index.js');
 
 test('ảnh 4000×3000 ⇒ 768×576, không phóng to ảnh nhỏ, ảnh rỗng ⇒ 0', () => {
@@ -84,4 +84,29 @@ test('capturePhoto: input accept đúng "image/*" + capture=environment (Capacit
   } finally {
     globalThis.document = prev;
   }
+});
+
+test('openPreview: mặc định "ưu tiên" camera; exact=true (nút Đổi camera) đòi đúng camera đó (lỗi #4 điện thoại thật)', async () => {
+  const asked = [];
+  const stream = { getTracks: () => [] };
+  const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async (c) => (asked.push(c.video.facingMode), stream) } }, configurable: true });
+  try {
+    const video = { play: async () => {} };
+    await openPreview(video, 'user');
+    await openPreview(video, 'environment', true);
+    assert.deepEqual(asked, [{ ideal: 'user' }, { exact: 'environment' }]);
+  } finally {
+    if (prev) Object.defineProperty(globalThis, 'navigator', prev);
+    else delete globalThis.navigator;
+  }
+});
+
+test('isFrontPreview: dùng hướng máy cấp, chỉ dùng yêu cầu khi không biết hướng', () => {
+  const preview = (track) => ({ srcObject: { getVideoTracks: () => [track] } });
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({ facingMode: 'environment' }) }), true), false);
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({ facingMode: 'user' }) }), false), true);
+  assert.equal(isFrontPreview(preview({ getSettings: () => ({}) }), false), false);
+  assert.equal(isFrontPreview(preview({}), true), true);
+  assert.equal(isFrontPreview({ srcObject: null }, false), false);
 });
