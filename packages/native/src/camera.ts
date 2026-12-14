@@ -133,33 +133,52 @@ export function capturePhoto(): Promise<CapturedImage | null> {
 }
 
 /**
+ * Khi hủy lúc chờ cấp quyền, phải nhả luồng đến muộn mà không gắn nó vào video.
  * Bật camera trực tiếp vào `video`. Trả hàm đóng (tắt đèn camera). Từ chối quyền ⇒ CameraError('permission-denied').
  */
-export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment'): Promise<() => void> {
+/** `exact`: đòi đúng camera đó (nút đổi camera), máy không có thì lỗi thay vì lặng lẽ mở lại camera đang dùng */
+export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment', exact = false, signal?: AbortSignal): Promise<() => void> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: exact ? { exact: facing } : { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false,
     });
   } catch (e) {
     throw toCameraError(e);
   }
+  let stopped = false;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
     stream.getTracks().forEach((t) => t.stop());
     if (video.srcObject === stream) video.srcObject = null;
   };
   try {
+    if (signal?.aborted) throw new CameraError('failed');
+    signal?.addEventListener('abort', stop, { once: true });
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
     await video.play().catch(() => undefined);
+    if (signal?.aborted) throw new CameraError('failed');
   } catch (e) {
     stop();
     throw toCameraError(e);
+  } finally {
+    signal?.removeEventListener('abort', stop);
   }
   return stop;
+}
+
+/** Đọc hướng camera mà openPreview thực sự mở. WebView cũ có thể không báo hướng. */
+export function isFrontPreview(video: HTMLVideoElement, requestedFront: boolean): boolean {
+  const stream = video.srcObject as MediaStream | null;
+  const actual = stream?.getVideoTracks()[0]?.getSettings?.().facingMode;
+  if (actual === 'user') return true;
+  if (actual === 'environment') return false;
+  return requestedFront;
 }
 
 /** Chụp một khung hình từ video đang chạy ⇒ JPEG nhỏ */

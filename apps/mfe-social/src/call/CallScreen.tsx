@@ -12,6 +12,7 @@ import { getActiveCall, setActiveCall } from './activeCall';
 import type { CallTransport, PeerState } from './transport/CallTransport';
 import { createTransport as defaultCreateTransport, type TransportFactory } from './transport/createTransport';
 import { qualityPolicy } from './transport/qualityPolicy';
+import { blackFrame, facingOf, openCamera } from './callCamera';
 import { acquireMedia, defaultMedia, holdCallAudio, type MediaDeps } from './usePermissions';
 
 /** Cầu nối năng lực thiết bị cho cuộc gọi (Task 16 cấp bản Android; mặc định không làm gì, web bỏ qua) */
@@ -147,6 +148,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   const r = useRef({
     transport: null as CallTransport | null,
     local: null as MediaStream | null,
+    cameraEnabled: true,
+    cancelBlank: null as (() => void) | null,
     callId: null as string | null,
     offs: [] as (() => void)[],
     nativeOn: false,
@@ -184,6 +187,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
         client.realtime.send({ t: 'call.leave', callId: s.callId });
         void client.rest.leaveCall(s.callId).catch(() => undefined);
       }
+      s.cancelBlank?.();
+      s.cancelBlank = null;
       s.transport?.leave();
       s.transport = null;
       s.local?.getTracks().forEach((tr) => tr.stop());
@@ -228,6 +233,30 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     };
   }, [session, selfId, teardown, client]);
 
+  const facing = useRef<'user' | 'environment'>('user');
+  const opening = useRef(false);
+  const cameraOff = useCallback((stopped?: MediaStreamTrack) => {
+    const s = r.current;
+    if (!s.cameraEnabled) return;
+    s.cameraEnabled = false;
+    setCamOn(false);
+    const stream = s.local;
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old) return;
+    facing.current = facingOf(old, facing.current);
+    // Chỉ gán enabled=false vẫn khiến Android WebView giữ camera và hiện đèn xanh.
+    old.enabled = false;
+    if (old !== stopped) old.stop();
+    s.cancelBlank?.();
+    const blank = blackFrame();
+    s.cancelBlank = blank?.cancel ?? null;
+    if (blank) {
+      stream.removeTrack(old);
+      stream.addTrack(blank.track);
+      void s.transport?.replaceVideoTrack?.(blank.track);
+    }
+  }, []);
+
   const applyParticipants = useCallback(
     (list: CallParticipant[]) => {
       setPeople(list);
@@ -239,13 +268,12 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       // 5–6 người: camera tắt sẵn (chuyển từ ít người sang đông thì tắt một lần)
       const vt = s.local?.getVideoTracks()[0];
       if (vt && qualityPolicy(n, 'video').cameraOffByDefault && s.n < 5) {
-        vt.enabled = false;
-        setCamOn(false);
+        cameraOff();
         setNote(cMsg('call.camOffMany'));
       }
       s.n = joined.length;
     },
-    []
+    [cameraOff]
   );
 
   const finishRemote = useCallback(
@@ -415,11 +443,58 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     r.current.local?.getAudioTracks().forEach((x) => (x.enabled = !next));
     setMuted(next);
   };
-  const toggleCam = () => {
-    const next = !camOn;
-    r.current.local?.getVideoTracks().forEach((x) => (x.enabled = next));
-    setCamOn(next);
+  const startCamera = async (flip: boolean) => {
+    const s = r.current;
+    const stream = s.local;
+    if (!stream || s.done) return;
+    s.cameraEnabled = true;
+    setCamOn(true);
+    if (opening.current) return; // lần đang xin sẽ đọc lại lựa chọn mới nhất
+    opening.current = true;
+    const run = s.run;
+    const active = () => s.run === run && s.local === stream && s.cameraEnabled;
+    try {
+      const old = stream.getVideoTracks()[0];
+      if (old && flip) {
+        facing.current = facingOf(old, facing.current);
+        old.stop(); // Android thường chỉ mở được một camera cùng lúc
+      }
+      const got = await openCamera(media, facing.current, flip, active);
+      const tr = got.track;
+      if (!active()) {
+        if (tr) {
+          tr.enabled = false;
+          tr.stop();
+        }
+        return;
+      }
+      if (!tr) {
+        // Đổi và khôi phục đều lỗi: giữ kênh hình như khi tự tắt để còn nút Bật.
+        if (flip) cameraOff(old);
+        else {
+          s.cameraEnabled = false;
+          setCamOn(false);
+        }
+        setNote(cMsg(got.denied ? 'call.camDenied' : 'call.camBusy'));
+        return;
+      }
+      facing.current = got.facing;
+      setNote(got.fallback ? cMsg('call.flipFail') : null);
+      s.cancelBlank?.();
+      s.cancelBlank = null;
+      const previous = stream.getVideoTracks()[0]; // có thể đã được thay bằng hình đen
+      if (previous) {
+        if (!flip || old !== previous) previous.stop();
+        stream.removeTrack(previous);
+      }
+      stream.addTrack(tr);
+      void s.transport?.replaceVideoTrack?.(tr);
+    } finally {
+      opening.current = false;
+    }
   };
+  const toggleCam = () => r.current.cameraEnabled ? cameraOff() : void startCamera(false);
+  const flipCam = () => startCamera(true);
 
   const title = wantVideo ? t('call.prepareVideo') : t('call.prepareVoice');
 
@@ -519,6 +594,11 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
       {listenOnly && <Notice>{t('call.listenOnlyBadge')}</Notice>}
       {note && <Notice>{note}</Notice>}
       {relayOff && <Hint pose="nghi" icon={<Ico n="bars" />} text={t('call.relayOff')} />}
+      {camOn && !!local?.getVideoTracks().length && (
+        <button type="button" className="stage-back" style={{ left: 'auto', right: 14, display: 'grid', placeItems: 'center' }} aria-label={t('call.flipCam')} onClick={() => void flipCam()}>
+          <Ico n="flip" />
+        </button>
+      )}
       <ParticipantGrid tiles={tiles} compact={compact} />
       <CallControls muted={muted} camAvailable={!!local?.getVideoTracks().length} camOn={camOn} onMute={toggleMute} onCam={toggleCam} onHangup={hangup} speakerOn={speaker} onSpeaker={native.setSpeaker ? toggleSpeaker : undefined} onVideo={toVideo} />
     </CallStage>
