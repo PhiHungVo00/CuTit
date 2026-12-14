@@ -28,7 +28,7 @@ function useLoad<T>(fetcher: () => Promise<T>, deps: unknown[]): { state: Load<T
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
-  return { state, reload: useCallback(() => setN((x) => x + 1), []), set: (d) => setState({ status: 'ready', data: d }) };
+  return { state, reload: useCallback(() => setN((x) => x + 1), []), set: useCallback((data: T) => setState({ status: 'ready', data }), []) };
 }
 
 export const useMe = (client: SocialClient) => useLoad(() => client.rest.me(), [client]);
@@ -53,23 +53,31 @@ export function useConversationList(client: SocialClient) {
   list.current = data;
   const { set } = load;
   useEffect(() => {
-    client.realtime.connect();
-    return client.realtime.on((f) => {
+    // REST có thể về trước hello_ok: lấy bù tin tới trong khoảng trống ấy, cả khi nối lại.
+    const rt = client.realtime;
+    let prev = rt.state;
+    const offState = rt.onState((state) => {
+      if (state === 'online' && prev !== 'online') reload();
+      prev = state;
+    });
+    const off = rt.on((f) => {
       if (f.t === 'msg') {
         const cur = list.current;
         const m = f.message;
-        if (!cur || !cur.some((c) => c.id === m.cid)) return reload();
-        set(
-          cur
-            .map((c) =>
-              c.id === m.cid
-                ? { ...c, lastSeq: Math.max(c.lastSeq, m.seq), unread: m.mine ? c.unread : c.unread + 1, lastMessage: { seq: m.seq, kind: m.kind, createdAt: m.createdAt, preview: m.body?.slice(0, 120) } }
-                : c
-            )
-            .sort(byRecent)
-        );
+        const known = cur?.find((c) => c.id === m.cid);
+        if (!cur || !known || m.seq > known.lastSeq + 1) return reload();
+        if (m.seq <= known.lastSeq) return; // REST đã chứa tin này hoặc khung lặp
+        const next = cur.map((c) =>
+          c.id === m.cid
+            ? { ...c, lastSeq: m.seq, unread: m.mine ? c.unread : c.unread + 1, lastMessage: { seq: m.seq, kind: m.kind, createdAt: m.createdAt, preview: m.body?.slice(0, 120) } }
+            : c
+        ).sort(byRecent);
+        list.current = next; // nhiều khung có thể tới trước lần kết xuất tiếp theo
+        set(next);
       } else if (f.t === 'conv' || (f.t === 'friend' && f.change === 'accepted')) reload();
     });
+    rt.connect();
+    return () => { off(); offState(); };
   }, [client, reload, set]);
   useEffect(() => {
     if (data) emitUnread(data.reduce((a, c) => a + c.unread, 0));

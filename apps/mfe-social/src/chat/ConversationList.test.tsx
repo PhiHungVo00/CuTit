@@ -57,6 +57,84 @@ describe('Danh sách cuộc trò chuyện', () => {
     expect(screen.getByText('1 tin chưa đọc', { selector: '.sr-only' })).toBeTruthy();
   });
 
+  it.each(['connecting', 'reconnecting'] as const)('bù tin tới giữa REST và lúc WebSocket nối xong (%s)', async (state) => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ conversations: [conv({ id: ids.c1, lastSeq: 0 })], nextCursor: null })
+      .mockResolvedValue({ conversations: [conv({ id: ids.c1, lastSeq: 9, lastMessage: recent, unread: 1 })], nextCursor: null });
+    const f = fakeClient({ me: async () => eligibleMe as never, listConversations: list }, { state });
+    const connect = vi.spyOn(f.realtime, 'connect');
+    const view = show(f);
+    await screen.findByRole('listitem');
+    expect(list).toHaveBeenCalledTimes(1);
+    act(() => f.setState('online'));
+    expect(await screen.findByText('1 tin chưa đọc')).toBeTruthy();
+    expect(screen.getByText(recent.preview)).toBeTruthy();
+    act(() => {
+      f.setState('online');
+      f.push({ t: 'msg', message: msg(9) }); // bản sao đã nằm trong REST
+    });
+    expect(screen.getByText('1 tin chưa đọc')).toBeTruthy();
+    expect(screen.getByText(recent.preview)).toBeTruthy();
+    expect(connect).toHaveBeenCalledTimes(1);
+    view.unmount();
+    act(() => { f.setState('reconnecting'); f.setState('online'); });
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('không đếm lặp hay mất tin khi nhiều khung tới liền nhau', async () => {
+    const list = vi.fn().mockResolvedValue({ conversations: [conv({ id: ids.c1, lastSeq: 1 })], nextCursor: null });
+    const f = fakeClient({ me: async () => eligibleMe as never, listConversations: list });
+    show(f);
+    await screen.findByRole('listitem');
+    act(() => {
+      for (const seq of [2, 3, 3, 2]) f.push({ t: 'msg', message: msg(seq) });
+    });
+    expect(screen.getByText('2 tin chưa đọc')).toBeTruthy();
+    expect(screen.getByText('tin 3')).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('khung nhảy số: lấy số chưa đọc đúng từ máy chủ thay vì chỉ cộng một', async () => {
+    const list = vi.fn()
+      .mockResolvedValueOnce({ conversations: [conv({ id: ids.c1, lastSeq: 4 })], nextCursor: null })
+      .mockResolvedValue({ conversations: [conv({ id: ids.c1, lastSeq: 9, lastMessage: recent, unread: 3 })], nextCursor: null });
+    const f = fakeClient({ me: async () => eligibleMe as never, listConversations: list });
+    show(f);
+    await screen.findByRole('listitem');
+    act(() => f.push({ t: 'msg', message: msg(9) }));
+    expect(await screen.findByText('3 tin chưa đọc')).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('đổi tài khoản trong lúc bù tin: không dùng kết quả cũ và gỡ bộ nghe cũ', async () => {
+    let finish!: () => void;
+    const slow = new Promise<void>((resolve) => { finish = resolve; });
+    const list = vi.fn()
+      .mockResolvedValueOnce({ conversations: [], nextCursor: null })
+      .mockImplementation(async () => {
+        await slow;
+        return { conversations: [conv({ id: ids.c1, lastSeq: 9, lastMessage: recent, unread: 1 })], nextCursor: null };
+      });
+    const before = fakeClient({ me: async () => eligibleMe as never, listConversations: list }, { state: 'connecting' });
+    const after = fakeClient({ me: async () => eligibleMe as never, listConversations: async () => ({ conversations: [conv({ id: ids.c2, lastMessage: old })], nextCursor: null }) });
+    const view = render(<MemoryRouter><ChatListScreen key={1} client={before.client} /></MemoryRouter>);
+    await screen.findByText('Chưa có cuộc trò chuyện nào');
+    act(() => before.setState('online'));
+    expect(list).toHaveBeenCalledTimes(2);
+    view.rerender(<MemoryRouter><ChatListScreen key={2} client={after.client} /></MemoryRouter>);
+    await screen.findByText(old.preview);
+    await act(async () => {
+      finish();
+      before.setState('reconnecting');
+      before.setState('online');
+      before.push({ t: 'msg', message: msg(10) });
+    });
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(old.preview)).toBeTruthy();
+    expect(screen.queryByText(recent.preview)).toBeNull();
+    expect(screen.queryByText('1 tin chưa đọc')).toBeNull();
+  });
+
   it('rỗng ⇒ có Cu Tít và nút Thêm bạn', async () => {
     show(fakeClient({ me: async () => eligibleMe as never, listConversations: async () => ({ conversations: [], nextCursor: null }) }));
     expect(await screen.findByText('Chưa có cuộc trò chuyện nào')).toBeTruthy();
