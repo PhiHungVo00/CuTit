@@ -11,6 +11,8 @@ export const CONTENT_LIMITS = {
   zipFiles: 2_000,
   /** chữ trích ra mỗi lần gửi AI */
   aiTextChars: 50_000,
+  /** số phần gửi AI tối đa mỗi tài liệu (mỗi phần là một lượt gọi AI tính vào hạn mức chung) */
+  aiChunks: 6,
   /** số mục mỗi lần nhập */
   importItems: 1_000,
   /** ảnh tải lên */

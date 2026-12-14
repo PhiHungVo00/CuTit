@@ -98,6 +98,31 @@ jobs:
       - name: Build các phụ thuộc của suite
         run: pnpm exec turbo run build --filter=@vietlearning/${{ matrix.dependency }}... --filter=@vietlearning/${{ matrix.app }}...
       - run: pnpm --filter @vietlearning/${{ matrix.app }} e2e
+        env:
+          # Ảnh giao diện để người duyệt xem trước khi gộp (chỉ trang quản trị dùng các biến này).
+          E2E_AUDIO_SHOTS: ${{ github.workspace }}/apps/admin/shots/am-thanh
+          E2E_AI_IMPORT_SHOTS: ${{ github.workspace }}/apps/admin/shots/nhap-ai
+      - name: Lưu ảnh giao diện quản trị
+        if: always() && matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-giao-dien-admin
+          path: apps/admin/shots
+          retention-days: 14
+          if-no-files-found: ignore
+      # Môi trường cloud của Claude không tải được artifact (máy chủ lưu trữ bị chặn) nhưng đọc được nhật ký job,
+      # nên với nhánh claude/* in ảnh ra nhật ký dạng base64 giữa hai dấu mốc. Nhánh khác bỏ qua bước này.
+      - name: In ảnh giao diện ra nhật ký (nhánh claude/*)
+        if: always() && matrix.app == 'admin' && startsWith(github.head_ref, 'claude/')
+        run: |
+          [ -d apps/admin/shots ] || exit 0
+          find apps/admin/shots -name '*.png' | sort | while read -r f; do
+            echo "::group::$f"
+            echo "ANH-BAT-DAU $f"
+            base64 -w 0 "$f"; echo
+            echo "ANH-KET-THUC $f"
+            echo "::endgroup::"
+          done
       - name: Lưu bằng chứng Playwright khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
@@ -193,6 +218,49 @@ jobs:
         run: pnpm --filter @vietlearning/host-shell perf
         env:
           CHROME_PATH: /usr/bin/google-chrome
+
+  # Thử THẬT giọng Gemini và nhập AI (Task 14/15) bằng khóa thật. Chỉ chạy khi PR gắn nhãn `thu-that`,
+  # vì mỗi lần chạy tốn hạn mức Gemini. Khóa lấy từ secret GEMINI_API_KEY của repo; script không bao giờ in khóa.
+  content-ai-real:
+    if: contains(github.event.pull_request.labels.*.name, 'thu-that')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec turbo run build --filter=@vietlearning/gateway...
+
+      - name: Thử thật Tạo âm thanh và Nhập AI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/am-thanh-that
+          # In WAV dạng base64 trong log để AI trên cloud lấy được (không tải được artifact từ đó)
+          PRINT_AUDIO: ${{ startsWith(github.head_ref, 'claude/') && '1' || '0' }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Chưa có secret GEMINI_API_KEY trong repo (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          node apps/gateway/scripts/content-ai-smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: am-thanh-that
+          path: ${{ runner.temp }}/am-thanh-that
+          if-no-files-found: ignore
+          retention-days: 7
 
   android-apk:
     if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'apk')

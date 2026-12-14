@@ -3,6 +3,7 @@ import { and, asc, eq, lt, or, sql } from 'drizzle-orm';
 import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
 import type { FastifyBaseLogger } from 'fastify';
 import { schema, type Db, type DbProvider } from '../db/client.js';
+import type { LlmProvider } from '../providers/llm.js';
 import type { BlobStore } from '../services/blob/BlobStore.js';
 import { ImportReadError, importBlobKey } from '../services/content/import/types.js';
 import { runImport } from '../services/content/import/pipeline.js';
@@ -11,7 +12,10 @@ const jobs = schema.contentJobs;
 const LEASE_MS = 5 * 60_000;
 const ZIP_PREVIEW_MS = 24 * 60 * 60_000;
 
-export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger): Promise<void> {
+/** `llm` chỉ dùng cho tài liệu Word/PDF/văn bản (Task 15); vắng => các tài liệu đó thất bại `ai_unavailable`. */
+export async function runNextImport(
+  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null
+): Promise<void> {
   const now = clock();
   const expired = await db.update(jobs).set({
     status: 'failed', error: 'import_expired', result: null, updatedAt: now,
@@ -34,7 +38,7 @@ export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, 
 
   const payload = job.payload as { format?: unknown; name?: string };
   const format = ContentImportFormatSchema.catch('json').parse(payload?.format);
-  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name })
+  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, llm ?? undefined)
     .then((result) => ({ status: 'ready' as const, result, error: null }))
     .catch((err: unknown) => {
       if (!(err instanceof ImportReadError)) log?.warn({ jobId: job.id, name: err instanceof Error ? err.name : undefined }, 'content import read failed');
@@ -49,11 +53,11 @@ export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, 
   }
 }
 
-export function startContentJobs(db: DbProvider, blob: BlobStore, clock: () => Date, log: FastifyBaseLogger) {
+export function startContentJobs(db: DbProvider, blob: BlobStore, clock: () => Date, log: FastifyBaseLogger, llm?: LlmProvider | null) {
   let active: Promise<void> | undefined;
   const timer = setInterval(() => {
     if (active) return;
-    active = db.get().then((d) => runNextImport(d, blob, clock, log))
+    active = db.get().then((d) => runNextImport(d, blob, clock, log, llm))
       .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import worker failed'))
       .finally(() => { active = undefined; });
   }, 2_000).unref();
