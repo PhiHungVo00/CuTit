@@ -1,0 +1,88 @@
+.cu .ct-exam {
+  margin-block: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 292px), 1fr));
+  border: 1px solid var(--book-rim);
+  border-radius: var(--r-panel);
+  box-shadow: 0 4px var(--book-layer);
+  background: var(--card);
+  color: var(--ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cu .ct-exam header {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 18px 14px 22px;
+  background: linear-gradient(var(--zone-trail), var(--map-paper));
+  border-radius: inherit;
+}
+.cu .ct-exam-scene {
+  width: min(100%, clamp(190px, 32dvh, 282px));
+  position: relative;
+}
+.cu .ct-exam-scene svg { display: block; width: 100%; height: auto; aspect-ratio: 260 / 168; }
+.cu .ct-exam-scene img {
+  position: absolute;
+  bottom: 7%;
+  left: 36%;
+  width: 47%;
+  height: auto;
+}
+.cu .ct-exam h1 {
+  margin: 8px 0 0;
+  font: 800 2rem/1.12 var(--display);
+  text-wrap: balance;
+}
+.cu .ct-exam h1 span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--green);
+  font: 800 .78rem/1.4 var(--font-sans, 'Be Vietnam Pro', sans-serif);
+  text-transform: uppercase;
+  letter-spacing: .12em;
+}
+.cu .ct-exam > div {
+  align-self: center;
+  padding: 18px clamp(16px, 4vw, 32px) 10px;
+}
+.cu .ct-exam dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed var(--book-rim);
+}
+.cu .ct-exam dl div {
+  padding-inline: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+.cu .ct-exam dl div + div { border-left: 1px solid var(--line); }
+.cu .ct-exam dt { font-size: .875rem; font-weight: 700; }
+.cu .ct-exam dd {
+  margin: 0;
+  color: var(--green);
+  font: 800 2rem/1 var(--display);
+}
+.cu .ct-exam p {
+  margin: 16px auto 22px;
+  max-width: 40ch;
+  font-size: .9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.cu .ct-exam button svg { width: 22px; height: 22px; flex: none; }
+.cu .ct-exam a {
+  display: grid;
+  place-items: center;
+  margin-top: 8px;
+  min-height: 48px;
+  color: var(--green);
+  font: 800 1rem/1.3 var(--display);
+  text-decoration: none;
+}
+.cu .ct-exam a:hover { text-decoration: underline; }

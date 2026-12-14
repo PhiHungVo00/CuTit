@@ -1,14 +1,14 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
+import { getCourse, isIntroUnit } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
-import { defaultVisible, hasUnsupportedLessons, unitVisible } from '../path/visibility';
+import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
 import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
@@ -124,7 +124,7 @@ export function PathHome() {
   const activeStops = stopsOf(nextUnit);
   const activeIdx = activeStops.findIndex((l) => l.id === next.id);
   // Như SessionRunner: thẻ dạy chỉ giới thiệu kiến thức, không phải câu hỏi.
-  const questionCount = next.exercises.filter((ref) => ref.type !== 'teach').length;
+  const count = questionCount(next.exercises);
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
   const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
   const afterNext = activeStops[activeIdx + 1];
@@ -204,7 +204,7 @@ export function PathHome() {
                 <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
               </div>
               <div className="mission">
-                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(questionCount, 1) })}</p>
+                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
                 <h3>{en ? next.titleEn : next.title}</h3>
                 <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
                 <Link to={lessonHref(next)} aria-current="step" className="cta play">
@@ -259,7 +259,7 @@ export function PathHome() {
               {testedOut[nextUnit.id] ? (
                 <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
               ) : (
-                !chapterDone && testOutSupported(nextUnit.id) && (
+                !chapterDone && canTestOut(nextUnit) && (
                   <Link to={`/kiem-tra/${nextUnit.id}`} className="quiet ct-testout">
                     {t('testOut')}
                   </Link>
@@ -286,7 +286,7 @@ export function PathHome() {
                     {testedOut[u.id] ? (
                       <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
                     ) : (
-                      p.done < p.total && testOutSupported(u.id) && (
+                      p.done < p.total && canTestOut(u) && (
                         <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
                           {t('testOut')}
                         </Link>

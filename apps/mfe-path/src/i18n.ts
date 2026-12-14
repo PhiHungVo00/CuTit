@@ -147,6 +147,10 @@ export const { useT, t } = defineMessages(
     // Kiểm tra vượt unit
     testOutTitle: 'Kiểm tra vượt “{unit}”',
     testOutIntro: '{n} câu, không làm lại câu sai. Đúng từ {pct}% trở lên là vượt unit: mọi bài trong unit được tính là đã xong.',
+    testOutKicker: 'Kiểm tra vượt',
+    testOutCount: 'Số câu hỏi',
+    testOutPass: 'Đúng tối thiểu',
+    testOutRules: 'Bạn chỉ được trả lời mỗi câu một lần. Nếu đạt, bạn sẽ hoàn thành mọi bài trong chủ đề này.',
     testOutStart: 'Bắt đầu kiểm tra',
     testOutPassed: 'Đạt {pct}%! Bạn đã vượt unit này (+{xp} XP).',
     testOutFailed: 'Lần này đúng {pct}%. Các bài trong unit vẫn mở để bạn học dần, thử lại lúc nào cũng được.',
@@ -292,6 +296,10 @@ export const { useT, t } = defineMessages(
 
     testOutTitle: 'Test out of “{unit}”',
     testOutIntro: '{n} items, no retries. Score {pct}% or more to pass: every lesson in the unit counts as done.',
+    testOutKicker: 'Test out of',
+    testOutCount: 'Questions',
+    testOutPass: 'Pass mark',
+    testOutRules: 'One try per question. Pass the test to complete every lesson in this unit.',
     testOutStart: 'Start the test',
     testOutPassed: '{pct}%! You passed this unit (+{xp} XP).',
     testOutFailed: 'You scored {pct}% this time. The unit’s lessons stay open, and you can retry any time.',
