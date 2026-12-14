@@ -159,5 +159,18 @@ a{color:var(--green)}
 [hidden]{display:none!important}
 .landing .faq summary{display:list-item;padding-block:10px;line-height:24px}
 .landing .faq details{padding-block:0}
-.landing .quiet{white-space:nowrap}
+.landing .quiet{white-space:nowrap;box-sizing:border-box;min-height:44px}
+.landing .outbound-arrow{width:12px;height:12px}
+/* Chừa viền focus và vùng chạm 44px cho cả VI/EN khi đầu trang hẹp. */
+@container(max-width:440px){
+  .landing-nav{padding-inline:12px;gap:6px;flex-wrap:wrap}
+  .landing-nav__right{margin-left:auto;gap:4px}
+  .landing-nav .brand{font-size:clamp(18px,10cqw - 14px,27px);gap:5px;min-height:44px}
+  .landing-nav .quiet{padding-inline:7px;gap:4px}
+}
+@container(max-width:359px){
+  .landing-nav{padding-inline:8px;gap:4px}
+  .landing-nav .quiet{padding-inline:5px;gap:3px;font-size:13px}
+  .landing-nav__right{gap:0}
+}
 .ba__q{margin-top:0}
