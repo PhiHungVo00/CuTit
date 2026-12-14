@@ -471,15 +471,17 @@ test('RealtimeBus (InMemoryBus): phát cho người nhận không trùng, subscr
   assert.deepEqual([bus.isOnline('u1'), bus.isForeground('u1')], [false, false]);
 });
 
-test('Migration 0017: nâng từ nhóm 0016, giới hạn điểm, giữ nguyên lượt qua chạy lại và dọn theo nhóm', async () => {
+test('Migration 0016 → 0017 → 0018: giữ điểm, dọn dấu xem đáp án theo tài khoản và nhóm', async () => {
   const old = releasedFolder(16);
+  const pilot = releasedFolder(17);
   const db = await openDb();
   try {
     await db.migrate(old);
     assert.equal(await exists(db, 'private_events'), false);
     const owner = await newUser(db);
     const group = await newGroup(db, owner);
-    await db.migrate(MIGRATIONS);
+    await db.migrate(pilot);
+    assert.equal(await exists(db, 'private_event_previews'), false);
     assert.equal(await count(db, 'conversation_members'), 1);
     const result = await db.query(`insert into private_events
       (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
@@ -491,12 +493,24 @@ test('Migration 0017: nâng từ nhóm 0016, giới hạn điểm, giữ nguyên
     await fails(db, add, [id, owner, 2]);
     await db.migrate(MIGRATIONS);
     assert.equal(await count(db, 'private_event_entries'), 1);
+    const preview = 'insert into private_event_previews (event_id,user_id) values ($1,$2)';
+    const staff = await newUser(db);
+    await db.query(preview, [id, staff]);
+    await fails(db, preview, [id, staff]);
+    await db.query('delete from users where id=$1', [staff]);
+    assert.equal(await count(db, 'private_event_previews'), 0);
+    await db.query(preview, [id, owner]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'private_event_previews'), 1);
+    assert.equal(await count(db, 'private_event_entries'), 1);
     await db.query('delete from conversations where id=$1', [group]);
     assert.equal(await count(db, 'private_events'), 0);
     assert.equal(await count(db, 'private_event_entries'), 0);
+    assert.equal(await count(db, 'private_event_previews'), 0);
     assert.equal(await count(db, 'users'), 1);
   } finally {
     await db.close();
     rmSync(old, { recursive: true, force: true });
+    rmSync(pilot, { recursive: true, force: true });
   }
 });

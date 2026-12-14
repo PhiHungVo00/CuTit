@@ -1333,3 +1333,12 @@ export const privateEventEntries = pgTable('private_event_entries', {
   index('private_event_entries_user_idx').on(t.userId),
   check('private_event_score_ck', sql`${t.score} between 0 and 5 AND (not ${t.withdrawn} OR ${t.score} is null)`)
 ]);
+
+/** Chỉ nhân viên đã được cấp đáp án. Không lưu danh sách người học được mời. */
+export const privateEventPreviews = pgTable('private_event_previews', {
+  eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
+  userId: userRef()
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  index('private_event_previews_user_idx').on(t.userId)
+]);

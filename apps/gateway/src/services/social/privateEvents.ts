@@ -8,7 +8,7 @@ import { freshChatEligibility } from './eligibility.js';
 import { isBlockedEitherWay } from './blocks.js';
 import { countCorrect, pinQuestions } from './friendChallenges.js';
 
-const { conversations, conversationMembers: members, privateEvents: events, privateEventEntries: entries } = schema;
+const { conversations, conversationMembers: members, privateEvents: events, privateEventEntries: entries, privateEventPreviews: previews } = schema;
 type Event = typeof events.$inferSelect;
 type Entry = typeof entries.$inferSelect;
 type Member = typeof members.$inferSelect;
@@ -44,16 +44,26 @@ async function groupForWrite(db: Db, groupId: string) {
     .where(and(eq(conversations.id, groupId), eq(conversations.kind, 'group'))).for('share');
   if (!group) throw unavailable();
   const users = await roster(db, groupId);
-  if (users.length > 20) throw unavailable();
+  if (group.seq < 1 || users.length > 20) throw unavailable();
   return { ...group, users };
 }
 
+// Ghi trước khi cấp đáp án, trong giao dịch giữ khóa sự kiện. Thu vai trò sau đó
+// không biến người đã biết đáp án thành thí sinh. Không tạo lượt chơi giả.
+async function markPreview(db: Db, rows: Event[], userId: string) {
+  const seen = rows.filter((event) => event.createdBy !== userId).map(({ id: eventId }) => ({ eventId, userId }));
+  if (seen.length) await db.insert(previews).values(seen).onConflictDoNothing();
+}
+
 export async function staffEvents(db: Db, groupId: string, actor: string, now: Date) {
-  const [latest] = await db.select({ version: schema.contentReleases.version }).from(schema.contentReleases)
-    .orderBy(desc(schema.contentReleases.version)).limit(1);
-  const rows = await db.select().from(events).where(and(eq(events.groupId, groupId), gt(events.expiresAt, now)))
-    .orderBy(desc(events.startsAt));
-  return { version: latest?.version ?? null, events: rows.map((r) => forStaff(r, actor, now)) };
+  return db.transaction(async (tx) => {
+    const [latest] = await tx.select({ version: schema.contentReleases.version }).from(schema.contentReleases)
+      .orderBy(desc(schema.contentReleases.version)).limit(1);
+    const rows = await tx.select().from(events).where(and(eq(events.groupId, groupId), gt(events.expiresAt, now)))
+      .orderBy(desc(events.startsAt), asc(events.id)).for('share');
+    await markPreview(tx, rows, actor);
+    return { version: latest?.version ?? null, events: rows.map((r) => forStaff(r, actor, now)) };
+  });
 }
 
 export async function draftEvent(db: Db, groupId: string, id: string, actor: string, body: EventDraft, clock: () => Date) {
@@ -84,13 +94,17 @@ export async function advanceEvent(db: Db, groupId: string, id: string, actor: s
   const [row] = await db.update(events).set({
     state: state[action], ...(action === 'publish' ? { publishedAt: now, publishedSeq: group.seq } : {})
   }).where(eq(events.id, event.id)).returning();
+  await markPreview(db, [row!], actor);
   return forStaff(row!, actor, now);
 }
 
 // Không lưu danh sách những người không đồng ý. Người rời rồi vào lại không được đọc vòng cũ.
 function invited(event: Event, member: Member | undefined) {
+  // createGroup ghi tin số 1, addMembers luôn ghi ít nhất một tin và lưu
+  // joinedSeq = số TRƯỚC khi thêm. Bằng mốc phát hành là vào SAU khi phát hành,
+  // dù yêu cầu đã lấy giờ trước đó. Không tạo khe trống trong số tin nhắn.
   return member && event.publishedAt && event.publishedSeq !== null &&
-    member.joinedAt <= event.publishedAt && member.joinedSeq <= event.publishedSeq;
+    member.joinedAt <= event.publishedAt && member.joinedSeq < event.publishedSeq;
 }
 
 // Người có quyền xem trước đáp án không được ghi điểm cho chính họ.
@@ -99,9 +113,11 @@ async function learner(db: Db, userId: string, now: Date) {
 }
 
 async function standings(db: Db, event: Event, viewer: string, users: Member[], now: Date) {
-  const submitted = await db.select().from(entries).where(eq(entries.eventId, event.id));
+  const submitted = await db.select({ entry: entries }).from(entries)
+    .leftJoin(previews, and(eq(previews.eventId, entries.eventId), eq(previews.userId, entries.userId)))
+    .where(and(eq(entries.eventId, event.id), isNull(previews.userId)));
   const visible: { alias: string; score: number; mine: boolean }[] = [];
-  for (const row of submitted) {
+  for (const { entry: row } of submitted) {
     if (row.withdrawn || row.score === null || !invited(event, users.find((m) => m.userId === row.userId))) continue;
     if (row.userId !== viewer && (!(await learner(db, row.userId, now)) ||
       await isBlockedEitherWay(db, viewer, row.userId))) continue;
@@ -131,7 +147,8 @@ export async function listEvents(db: Db, groupId: string, userId: string, now: D
   if (!viewer || users.length > 20 || !(await learner(db, userId, now))) return { events: available };
   const rows = await db.select({ event: events, entry: entries }).from(events)
     .leftJoin(entries, and(eq(entries.eventId, events.id), eq(entries.userId, userId)))
-    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now)))
+    .leftJoin(previews, and(eq(previews.eventId, events.id), eq(previews.userId, userId)))
+    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now), isNull(previews.userId)))
     .orderBy(asc(events.startsAt));
   for (const { event, entry } of rows) {
     if (!invited(event, viewer) || event.createdBy === userId) continue;
@@ -149,6 +166,8 @@ export async function playEvent(db: Db, groupId: string, id: string, userId: str
     const now = clock();
     if (!e || e.createdBy === userId || e.expiresAt <= now || !invited(e, users.find((m) => m.userId === userId)) ||
       !(await learner(tx, userId, now))) throw unavailable();
+    const seen = await tx.select().from(previews).where(and(eq(previews.eventId, id), eq(previews.userId, userId)));
+    if (seen.length) throw unavailable();
     const key = and(eq(entries.eventId, id), eq(entries.userId, userId));
     const [prior] = await tx.select().from(entries).where(key);
     if (body.action === 'withdraw') {
