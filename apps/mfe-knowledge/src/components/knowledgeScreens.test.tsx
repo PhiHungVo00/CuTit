@@ -35,6 +35,18 @@ describe('Task 12 — mfe-knowledge dùng thành phần chung', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('Xưng hô: mở thẳng ví dụ Bà, không phát một cặp tạm trước lựa chọn đầu tiên', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+    const pairs: string[] = [];
+    render(<HonorificMatrixScreen onPairChange={({ pairId }) => pairs.push(pairId)} />);
+    expect(pairs).toEqual(['h1']);
+    expect(screen.getByRole('button', { name: 'Bà' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Cô' }));
+    expect(screen.getByRole('button', { name: 'Cô' }).getAttribute('aria-pressed')).toBe('true');
+    expect(pairs).toHaveLength(2);
+    expect(pairs[1]).not.toBe('h1');
+  });
+
   it('Xưng hô: không còn công tắc sáng/tối (giao diện chỉ đổi ở Cài đặt)', () => {
     render(<HonorificMatrixScreen />);
     expect(screen.queryByRole('radiogroup', { name: /Giao diện|Theme/ })).toBeNull();

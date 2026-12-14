@@ -7,6 +7,13 @@ import {
 } from '@vietlearning/content';
 import type { AgeStep, ContextStep, Gender, PartnerGender } from './options';
 
+export interface HonorificPreset {
+  relation: RelationCategory;
+  age: AgeStep;
+  ctx: ContextStep;
+  partner: PartnerGender;
+}
+
 /** Một interpreter dùng chung (không có state), không cần tạo lại mỗi lần render. */
 const interpreter = new HonorificInterpreter();
 
@@ -55,12 +62,12 @@ function contextStepFromPair(pair: HonorificPairItem): ContextStep {
  * Toàn bộ state + logic của bàn điều khiển xưng hô (Thuật toán A6), tách khỏi giao diện
  * để các component chỉ lo hiển thị và có thể test logic riêng.
  */
-export function useHonorificPlayground() {
-  const [ageStep, setAgeStepRaw] = useState<AgeStep>(0);
-  const [contextStep, setContextStepRaw] = useState<ContextStep>(0);
-  const [relation, setRelationRaw] = useState<RelationCategory>('kin');
+export function useHonorificPlayground(initial?: HonorificPreset) {
+  const [ageStep, setAgeStepRaw] = useState<AgeStep>(initial?.age ?? 0);
+  const [contextStep, setContextStepRaw] = useState<ContextStep>(initial?.ctx ?? 0);
+  const [relation, setRelationRaw] = useState<RelationCategory>(initial?.relation ?? 'kin');
   const [userGender, setUserGenderRaw] = useState<Gender>('male');
-  const [partnerGender, setPartnerGenderRaw] = useState<PartnerGender>('male');
+  const [partnerGender, setPartnerGenderRaw] = useState<PartnerGender>(initial?.partner ?? 'male');
   const [isReversed, setIsReversedRaw] = useState(false);
   const [explicitPair, setExplicitPair] = useState<HonorificPairItem | null>(null);
 

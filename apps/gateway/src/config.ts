@@ -174,6 +174,7 @@ const EnvSchema = z
     // ---- Dự án 4 (Task 5): WebSocket /ws ----
     /** Cờ chat/gọi. Mặc định: TẮT ở production, BẬT ở dev/test. Tắt => /ws không đăng ký (404). (Task 4 dùng chung cờ này.) */
     CHAT_ENABLED: boolFromEnv.optional(),
+    FRIEND_CHALLENGES_ENABLED: boolFromEnv.optional(),
     /** Giới hạn bắt tay GET /ws theo IP (số lần nối/phút); sau khi nối còn giới hạn khung/giây theo kết nối */
     WS_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(30),
     // ---- Dự án 5a: trang quản trị /admin/v1 (spec docs/superpowers/specs/2026-11-21-gop-y-bao-loi-design.md mục 5.4) ----
@@ -286,6 +287,7 @@ const EnvSchema = z
     APP_VERSIONS_FILE: env.APP_VERSIONS_FILE ?? DEFAULT_APP_VERSIONS_FILE,
     ADMIN_API_ENABLED: env.ADMIN_API_ENABLED ?? env.NODE_ENV !== 'production',
     CHAT_ENABLED: env.CHAT_ENABLED ?? env.NODE_ENV !== 'production',
+    FRIEND_CHALLENGES_ENABLED: env.FRIEND_CHALLENGES_ENABLED ?? false,
     CHAT_BLOB_URL_SECRET: env.CHAT_BLOB_URL_SECRET ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
     PUSH_PROVIDER: env.PUSH_PROVIDER ?? (env.NODE_ENV === 'production' ? ('none' as const) : ('log' as const)),
     // Người dùng chọn (2026-12-13): hai tính năng soạn bài bật mặc định trên máy chủ khi đã có khóa thật.

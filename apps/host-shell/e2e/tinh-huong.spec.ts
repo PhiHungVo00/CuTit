@@ -7,6 +7,9 @@ import { expect, test, type Page } from '@playwright/test';
 const rec = { best: 1, times: 1, at: new Date().toISOString() };
 
 async function seedUnit1Done4(page: Page, drafts: boolean) {
+  // Chỉ ca xem nháp dùng gói mang sẵn. Gói đã duyệt từ Gateway không có hội thoại d-u1;
+  // nếu vừa đồng bộ khi bấm Học tiếp, lộ trình sẽ đổi từ 4/5 sang 4/4 và mở u2l1.
+  if (drafts) await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.addInitScript(
     ({ rec, drafts }) => {
       if (sessionStorage.getItem('e2e.seeded')) return;
@@ -24,6 +27,7 @@ test.describe('Tình huống cuối unit', () => {
     await page.goto('/');
     await expect(page.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('4 / 4 chặng')).toBeVisible();
     await expect(page.getByRole('link', { name: /Nhập vai: Gặp hàng xóm mới/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Học tiếp/ }).first()).toHaveAttribute('href', '/bai-hoc/u2l1');
     await page.goto('/bai-hoc/u1l5');
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole('region', { name: /Chào hỏi & xưng hô/ })).toBeVisible();
@@ -34,7 +38,9 @@ test.describe('Tình huống cuối unit', () => {
     await page.goto('/');
     const unit1 = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
     await expect(unit1.getByText('4 / 5 chặng')).toBeVisible();
-    await page.getByRole('link', { name: /^Học tiếp/ }).first().click();
+    const resume = page.getByRole('link', { name: /^Học tiếp/ }).first();
+    await expect(resume).toHaveAttribute('href', '/bai-hoc/u1l5');
+    await resume.click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l5$/);
 
     // chọn xưng hô sai ở nút đầu: nhận gợi ý đúng, vẫn đi tiếp
