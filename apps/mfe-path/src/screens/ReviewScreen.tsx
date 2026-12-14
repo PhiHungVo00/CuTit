@@ -141,6 +141,7 @@ export function ReviewScreen() {
     return (
       <Page>
         <SessionRunner
+          review
           refs={mode.refs}
           seedKey={mode.seedKey}
           title={t('reviewTitle')}
