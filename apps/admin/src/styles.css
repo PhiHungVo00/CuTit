@@ -390,3 +390,11 @@
 .ops-rail-note .small { margin-bottom: 2px; }
 @media (max-width: 690px) { .rail-btn { width: auto; flex: 1 1 120px; min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .rail-btn { transition: none; } }
+
+/* Khi thêm Sự kiện, tối đa 8 mục: cho đủ chỗ chạm trên màn hẹp. */
+@media (max-width: 520px) {
+  #ops-nav[data-private-events] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.private-event-preview summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+.private-event-preview li { padding: 8px 0; border-top: 1px solid var(--ops-rule); }
+.private-event-preview li > b { display: block; color: var(--ops-mint); }
