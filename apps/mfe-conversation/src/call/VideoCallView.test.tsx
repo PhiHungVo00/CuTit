@@ -65,10 +65,46 @@ describe('VideoCallView', () => {
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: /Đổi camera|Switch camera/ })));
     const expected = [['user', false], ['user', true]];
     if (fallback) expected.push(['environment', false]);
-    expect(openPreview.mock.calls.map((args) => args.slice(1))).toEqual(expected);
+    expect(openPreview.mock.calls.map((args) => args.slice(1, 3))).toEqual(expected);
     expect(mirroredAtStart).toBe(false);
     expect(video.classList.contains('-scale-x-100')).toBe(!fallback);
     expect(onCameraOff).not.toHaveBeenCalled();
+  });
+
+  it('chờ mở xong mới cho đổi camera, kể cả khi đang quay lại camera cũ', async () => {
+    const pending: Array<(stop: () => void) => void> = [];
+    const wait = () => new Promise<() => void>((resolve) => pending.push(resolve));
+    openPreview.mockImplementationOnce(wait).mockRejectedValueOnce(new CameraError('no-camera')).mockImplementationOnce(wait);
+    render(<VideoCallView onVideo={vi.fn()} onCameraOff={vi.fn()} />);
+    const flip = screen.getByRole('button', { name: /Đổi camera|Switch camera/ }) as HTMLButtonElement;
+    expect(flip.disabled).toBe(true);
+    fireEvent.click(flip);
+    expect(openPreview).toHaveBeenCalledTimes(1);
+    const close = vi.fn();
+    await act(async () => pending[0](close));
+    expect(flip.disabled).toBe(false);
+    await act(async () => { fireEvent.click(flip); });
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(flip.disabled).toBe(true);
+    fireEvent.click(flip);
+    expect(openPreview).toHaveBeenCalledTimes(3);
+    await act(async () => pending[1](vi.fn()));
+    expect(flip.disabled).toBe(false);
+  });
+
+  it('vẫn tắt được khi đang xin camera và bỏ qua kết quả đến muộn', async () => {
+    let finish!: (stop: () => void) => void;
+    openPreview.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    const onCameraOff = vi.fn();
+    const onVideo = vi.fn();
+    render(<VideoCallView onVideo={onVideo} onCameraOff={onCameraOff} />);
+    fireEvent.click(screen.getByRole('button', { name: /Tắt camera|Turn camera off/ }));
+    expect(onCameraOff).toHaveBeenCalledWith('user');
+    expect(openPreview.mock.calls[0][3]?.aborted).toBe(true);
+    const close = vi.fn();
+    await act(async () => finish(close));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(onVideo).not.toHaveBeenCalledWith(expect.any(HTMLVideoElement));
   });
 
   it('quyền bị từ chối ⇒ onCameraOff("permission-denied"), không ném lỗi', async () => {

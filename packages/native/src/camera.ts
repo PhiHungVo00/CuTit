@@ -133,10 +133,11 @@ export function capturePhoto(): Promise<CapturedImage | null> {
 }
 
 /**
+ * Khi hủy lúc chờ cấp quyền, phải nhả luồng đến muộn mà không gắn nó vào video.
  * Bật camera trực tiếp vào `video`. Trả hàm đóng (tắt đèn camera). Từ chối quyền ⇒ CameraError('permission-denied').
  */
 /** `exact`: đòi đúng camera đó (nút đổi camera), máy không có thì lỗi thay vì lặng lẽ mở lại camera đang dùng */
-export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment', exact = false): Promise<() => void> {
+export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'environment' = 'environment', exact = false, signal?: AbortSignal): Promise<() => void> {
   if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) throw new CameraError('unsupported');
   let stream: MediaStream;
   try {
@@ -147,18 +148,26 @@ export async function openPreview(video: HTMLVideoElement, facing: 'user' | 'env
   } catch (e) {
     throw toCameraError(e);
   }
+  let stopped = false;
   const stop = () => {
+    if (stopped) return;
+    stopped = true;
     stream.getTracks().forEach((t) => t.stop());
     if (video.srcObject === stream) video.srcObject = null;
   };
   try {
+    if (signal?.aborted) throw new CameraError('failed');
+    signal?.addEventListener('abort', stop, { once: true });
     video.srcObject = stream;
     video.muted = true;
     video.playsInline = true;
     await video.play().catch(() => undefined);
+    if (signal?.aborted) throw new CameraError('failed');
   } catch (e) {
     stop();
     throw toCameraError(e);
+  } finally {
+    signal?.removeEventListener('abort', stop);
   }
   return stop;
 }

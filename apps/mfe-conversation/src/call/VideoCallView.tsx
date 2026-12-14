@@ -15,30 +15,34 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
   // Đổi camera trước/sau (lỗi #4 điện thoại thật). Đóng camera cũ rồi mới mở camera kia: nhiều máy không mở được hai cái cùng lúc
   // Yêu cầu mở và hướng thực có thể khác nhau: lúc mở lần đầu camera trước chỉ là ưu tiên.
   const [request, setRequest] = useState<[front: boolean, exact: boolean] | null>([true, false]);
+  // Chỉ cho đổi hướng khi đúng yêu cầu hiện tại đã mở xong, kể cả lúc mở dự phòng.
+  const [ready, setReady] = useState<typeof request>(null);
   const [front, setFront] = useState(true);
 
   useEffect(() => {
-    let live = true;
     const video = ref.current;
     if (!video || !request) return;
+    const controller = new AbortController();
+    setReady(null);
     let close: (() => void) | undefined;
     const [wantFront, exact] = request;
-    openPreview(video, wantFront ? 'user' : 'environment', exact).then(
+    openPreview(video, wantFront ? 'user' : 'environment', exact, controller.signal).then(
       (stop) => {
-        if (!live) return stop();
+        if (controller.signal.aborted) return stop();
         close = stop;
         setFront(isFrontPreview(video, wantFront));
+        setReady(request);
         onVideo(video);
       },
       (e: unknown) => {
-        if (!live) return;
+        if (controller.signal.aborted) return;
         // Không mở được camera kia: quay về camera cũ, cuộc gọi vẫn có hình
         if (exact) return setRequest([!wantFront, false]);
         onCameraOff((e as { code?: string } | null)?.code === 'permission-denied' ? 'permission-denied' : 'failed');
       }
     );
     return () => {
-      live = false;
+      controller.abort();
       close?.();
       onVideo(null);
     };
@@ -54,7 +58,7 @@ export function VideoCallView({ onVideo, onCameraOff }: { onVideo: (video: HTMLV
   return (
     <div className="relative w-full overflow-hidden rounded-2xl border border-line-strong bg-surface-2">
       <video ref={ref} aria-label={t('videoPreview')} className={front ? 'block aspect-[4/3] w-full -scale-x-100 object-cover' : 'block aspect-[4/3] w-full object-cover'} playsInline muted autoPlay />
-      <Button variant="secondary" aria-label={t('switchCamera')} onClick={flip} style={{ position: 'absolute', right: 8, top: 8 }}>
+      <Button variant="secondary" aria-label={t('switchCamera')} disabled={!request || ready !== request} onClick={flip} style={{ position: 'absolute', right: 8, top: 8 }}>
         <Icon name="doi-camera" size={20} />
       </Button>
       <Button variant="secondary" aria-label={t('cameraOff')} onClick={turnOff} style={{ position: 'absolute', right: 8, bottom: 8 }}>
