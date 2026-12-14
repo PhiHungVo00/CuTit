@@ -119,6 +119,28 @@ public class IncomingCallRulesTest {
         assertNull(IncomingCallRules.parse(d));
     }
 
+    @Test
+    public void endedCallCannotRingAgainEvenIfTheInviteIsDeliveredLast() {
+        Map<String, String> states = new HashMap<>();
+        assertTrue(IncomingCallRules.canRing(states, ID, 10_000));
+        states.put(IncomingCallRules.closedKey(ID), IncomingCallRules.nonceEntry("", 85_000));
+        assertFalse(IncomingCallRules.canRing(states, ID, 10_001));
+        assertFalse(IncomingCallRules.canRing(states, ID, 40_000));
+        assertTrue(IncomingCallRules.canRing(states, ID, 85_001));
+    }
+
+    @Test
+    public void closingOneCallDoesNotBlockAnotherOrOverwriteItsAction() {
+        String other = "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+        Map<String, String> states = new HashMap<>();
+        String nonce = IncomingCallRules.newNonce();
+        states.put(other, IncomingCallRules.nonceEntry(nonce, 85_000));
+        states.put(IncomingCallRules.closedKey(ID), IncomingCallRules.nonceEntry("", 85_000));
+        assertNotEquals(ID, IncomingCallRules.closedKey(ID));
+        assertTrue(IncomingCallRules.canRing(states, other, 10_001));
+        assertTrue(IncomingCallRules.nonceMatches(states.get(other), nonce, 10_001));
+    }
+
     /** MainActivity exported: nút chỉ được nhận khi intent mang đúng nonce của thông báo còn hạn */
     @Test
     public void nonceMustMatchAndNotExpire() {

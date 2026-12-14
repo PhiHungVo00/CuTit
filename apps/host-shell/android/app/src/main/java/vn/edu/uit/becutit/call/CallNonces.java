@@ -16,27 +16,38 @@ final class CallNonces {
         return ctx.getSharedPreferences("becutit.callNonces", Context.MODE_PRIVATE);
     }
 
-    static String issue(Context ctx, String callId) {
+    static synchronized String issue(Context ctx, String callId) {
         SharedPreferences p = prefs(ctx);
         long now = System.currentTimeMillis();
-        SharedPreferences.Editor e = p.edit();
-        for (Map.Entry<String, ?> old : p.getAll().entrySet()) {
-            Object v = old.getValue();
-            if (!(v instanceof String) || IncomingCallRules.nonceExpired((String) v, now)) e.remove(old.getKey());
-        }
+        Map<String, ?> states = p.getAll();
+        if (!IncomingCallRules.canRing(states, callId, now)) return null;
         String nonce = IncomingCallRules.newNonce();
-        e.putString(callId, IncomingCallRules.nonceEntry(nonce, now + IncomingCallRules.NONCE_MS)).apply();
+        prune(p, states, now).putString(callId, IncomingCallRules.nonceEntry(nonce, now + IncomingCallRules.NONCE_MS)).apply();
         return nonce;
     }
 
+    private static SharedPreferences.Editor prune(SharedPreferences p, Map<String, ?> states, long now) {
+        SharedPreferences.Editor e = p.edit();
+        for (Map.Entry<String, ?> old : states.entrySet()) {
+            Object v = old.getValue();
+            if (!(v instanceof String) || IncomingCallRules.nonceExpired((String) v, now)) e.remove(old.getKey());
+        }
+        return e;
+    }
+
     /** Đúng nonce thì nhận MỘT lần rồi bỏ; sai nonce không đụng tới bản đã lưu. */
-    static boolean consume(Context ctx, String callId, String given) {
+    static synchronized boolean consume(Context ctx, String callId, String given) {
         if (!IncomingCallRules.nonceMatches(prefs(ctx).getString(callId, null), given, System.currentTimeMillis())) return false;
-        forget(ctx, callId);
+        close(ctx, callId);
         return true;
     }
 
-    static void forget(Context ctx, String callId) {
-        prefs(ctx).edit().remove(callId).apply();
+    /** Giữ dấu đóng qua lần khởi động lại, lâu hơn TTL 30 giây của lời mời. */
+    static synchronized void close(Context ctx, String callId) {
+        SharedPreferences p = prefs(ctx);
+        long now = System.currentTimeMillis();
+        prune(p, p.getAll(), now).remove(callId)
+                .putString(IncomingCallRules.closedKey(callId), IncomingCallRules.nonceEntry("", now + IncomingCallRules.NONCE_MS))
+                .apply();
     }
 }

@@ -30,11 +30,12 @@ final class IncomingCallNotification {
 
     private IncomingCallNotification() {}
 
-    static void show(Context ctx, IncomingCallRules.Invite invite, long remainingMs) {
+    static synchronized void show(Context ctx, IncomingCallRules.Invite invite, long remainingMs) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm == null) return;
         NotificationChannels.ensure(ctx);
         String nonce = CallNonces.issue(ctx, invite.callId);
+        if (nonce == null) return; // lời mời đến trễ hoặc lặp lại sau khi đã xử lý
         PendingIntent answer = open(ctx, invite, IncomingCallRules.ACTION_ANSWER, nonce);
         PendingIntent decline = open(ctx, invite, IncomingCallRules.ACTION_DECLINE, nonce);
         String title = invite.callerTitle(ctx.getString(R.string.app_name));
@@ -93,7 +94,7 @@ final class IncomingCallNotification {
         return bitmap;
     }
 
-    static void cancel(Context ctx, String callId) {
+    static synchronized void cancel(Context ctx, String callId) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(IncomingCallRules.tag(callId), ID);
     }

@@ -82,6 +82,16 @@ final class IncomingCallRules {
         return isId(callId) ? callId : null;
     }
 
+    static String closedKey(String callId) {
+        return "closed:" + callId;
+    }
+
+    /** Gói hủy có thể đến trước lời mời. Dấu đóng dùng khóa riêng, không bao giờ là nonce của một nút. */
+    static boolean canRing(Map<String, ?> states, String callId, long now) {
+        Object closed = states.get(closedKey(callId));
+        return !(closed instanceof String) || nonceExpired((String) closed, now);
+    }
+
     /**
      * MainActivity exported (launcher + deep link) nên app khác biết callId có thể tự gửi intent Từ chối. Mỗi thông báo gắn
      * một nonce ngẫu nhiên vào PendingIntent; chỉ intent mang đúng nonce còn hạn mới được nhận.
