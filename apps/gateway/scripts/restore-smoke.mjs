@@ -13,14 +13,29 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { encodeWav } from '@vietlearning/audio-dsp';
 
-assert.equal(process.argv.length, 2, 'Không nhận tham số. Chỉ chạy trên dữ liệu giả.');
+// Không đọc giá trị cấu hình thật, không nhận cả URL localhost từ ngoài.
+// Từ chối trước khi tạo thư mục, khởi động Postgres hoặc nạp Gateway.
+const externalConfig = [
+  'DATABASE_URL', 'DATABASE_URL_UNPOOLED', 'BACKUP_DATABASE_URL', 'RESTORE_DATABASE_URL', 'TEST_DATABASE_URL',
+  'PGHOST', 'PGHOSTADDR', 'PGPORT', 'PGUSER', 'PGDATABASE', 'PGPASSWORD', 'PGPASSFILE', 'PGSERVICE', 'PGSERVICEFILE',
+  'PGOPTIONS', 'PGDATA', 'PG_DUMP', 'PG_RESTORE', 'BACKUP_DIR', 'BLOB_DIR', 'BLOB_PROVIDER', 'TTS_AUDIO_DIR', 'MEDIA_DIR',
+  'DOTENV_CONFIG_PATH', 'DOTENV_KEY', 'BECUTIT_ENV_FILE'
+];
+if (process.argv.length !== 2 || process.env.NODE_ENV === 'production' || externalConfig.some(k => Object.hasOwn(process.env, k))) {
+  console.error('Dừng diễn tập: cần môi trường trống và không nhận tham số. Xem BACKUP.md.');
+  process.exit(2);
+}
 const gateway = fileURLToPath(new URL('../', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const secret = () => randomBytes(24).toString('hex');
 const port = randomInt(50000, 64000);
 const password = secret();
 const address = 'postgresql://qa:' + password + '@127.0.0.1:' + port + '/';
-const source = address + 'qa_source', target = address + 'qa_recovery';
+const admin = address + 'postgres', source = address + 'qa_source', target = address + 'qa_recovery';
+function local(url) {
+  if (![admin, source, target].includes(url) || new URL(url).hostname !== '127.0.0.1') throw Error('Sai đích diễn tập.');
+  return url;
+}
 const work = mkdtempSync(join(tmpdir(), 'cutit-restore-'));
 const data = join(work, 'pg'), pass = join(work, 'pw');
 const backup = join(work, 'backup'), copy = join(work, 'copy');
@@ -46,9 +61,9 @@ function run(command, args, extra = {}, expectedError) {
   const output = (r.stdout + r.stderr).replaceAll(password, '[redacted]');
   if (expectedError) {
     assert.equal(r.status, 1, 'Lệnh phải bị từ chối: ' + expectedError);
-    assert.match(output, expectedError);
+    assert.ok(expectedError.test(output), 'Không đúng lý do từ chối dự kiến.');
   } else {
-    assert.equal(r.status, 0, command + ': ' + output.slice(-500));
+    assert.equal(r.status, 0, 'Lỗi bước ' + command + ' (không in đầu ra của tiến trình con).');
   }
   return output;
 }
@@ -63,7 +78,7 @@ function files(dir) {
 }
 
 async function database(url, action) {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(local(url), { max: 1, onnotice: () => {} });
   try {
     const [info] = await sql`select current_setting('data_directory') as dir, host(inet_server_addr()) as ip`;
     assert.equal(info.ip, '127.0.0.1');
@@ -85,7 +100,7 @@ const snapshot = url => database(url, async sql => {
 });
 
 async function exercise() {
-  await database(address + 'postgres', async sql => {
+  await database(admin, async sql => {
     await sql`create database qa_source`;
     await sql`create database qa_recovery`;
   });
@@ -95,7 +110,7 @@ async function exercise() {
   const { FileAudioStore } = await import('../dist/services/tts/audioStore.js');
   const { makeApp, guest } = await import('../test/helpers.mjs');
   const build = async (url, dir, seed) => {
-    const db = createDbProvider({ DATABASE_URL: url, PGLITE_DIR: 'memory://' });
+    const db = createDbProvider({ DATABASE_URL: local(url), PGLITE_DIR: 'memory://' });
     const blob = new FsBlobStore(dir);
     try {
       if (seed) {
@@ -136,13 +151,17 @@ async function exercise() {
   assert.equal(before.content_audio.n, 1);
   assert.equal(before.content_releases.n, 1);
   const script = (name, args, to, fail) => run(process.execPath, ['--import', 'tsx', 'scripts/' + name + '.ts', ...args],
-    { DATABASE_URL: source, BACKUP_DIR: backup, ...(to && { RESTORE_DATABASE_URL: to }) }, fail);
+    { DATABASE_URL: local(source), BACKUP_DIR: backup, ...(to && { RESTORE_DATABASE_URL: local(to) }) }, fail);
   script('backup-db', []);
   const name = readdirSync(backup).find(n => /^becutit-\d{8}T\d{6}Z\.dump$/.test(n));
   assert.ok(name);
   const original = files(objects);
-  cpSync(objects, join(backup, 'objects'), { recursive: true });
-  cpSync(backup, copy, { recursive: true });
+  const copyNew = (from, to) => {
+    assert.ok(!existsSync(to), 'Không ghi đè thư mục có sẵn.');
+    cpSync(from, to, { recursive: true, force: false, errorOnExist: true });
+  };
+  copyNew(objects, join(backup, 'objects'));
+  copyNew(backup, copy);
   const file = join(copy, name);
   const checksum = readFileSync(file + '.sha256', 'utf8').trim();
   const verify = bytes => assert.equal(sha(bytes) + '  ' + name, checksum);
@@ -168,7 +187,7 @@ async function exercise() {
     const audio = '/audio/' + audioKey + '.wav';
     await request(recovered, audio, undefined, undefined, 404); // DB và healthz tốt chưa có nghĩa là đủ tệp
     console.log('DB khớp và /healthz trả 200; âm thanh vẫn trả 404 trước khi khôi phục tệp.');
-    cpSync(join(copy, 'objects'), restored, { recursive: true });
+    copyNew(join(copy, 'objects'), restored);
     assert.deepEqual(files(restored), original);
     const manifest = (await request(recovered, '/v1/content/manifest')).json();
     assert.equal(manifest.version, 1);
@@ -200,7 +219,9 @@ async function exercise() {
 const old = process.cwd();
 try {
   process.chdir(work);
+  writeFileSync(env.DOTENV_CONFIG_PATH, '', { flag: 'wx', mode: 0o600 });
   process.env.BECUTIT_ENV_FILE = env.BECUTIT_ENV_FILE;
+  process.env.DOTENV_CONFIG_PATH = env.DOTENV_CONFIG_PATH;
   for (const tool of ['initdb', 'pg_ctl', 'pg_dump', 'pg_restore']) {
     const version = run(tool, ['--version']).trim();
     assert.match(version, /\(PostgreSQL\) 16\./);

@@ -91,6 +91,10 @@ Lệnh không nhận URL hay tệp đầu vào. Nó sinh thông tin kết nối 
 
 Đây không phải lần thử kho ngoài định kỳ. Còn phải phục hồi từ bản sao độc lập, đối chiếu lệnh xóa và phiên đã thu hồi, thử quyền của tài khoản dịch vụ, xác nhận lịch chạy, thời gian lưu, người phụ trách và đo RPO/RTO thực tế. Bản dump dùng `--no-owner --no-privileges`, không chứng minh quyền vận hành đã khôi phục.
 
+**Kiểm chốt cách ly của lệnh diễn tập.** Không dùng lệnh này để nạp bản sao thật. Nếu nhận tham số ngoài, `NODE_ENV=production` hoặc cấu hình DB, kho tệp hay đường dẫn dotenv, lệnh dừng với mã 2. Chỉ cho phép URL tự sinh trong cụm tạm, kiểm địa chỉ loopback và thư mục cụm, dùng tệp cấu hình trống và không chép đè thư mục đã tồn tại. Các chốt này không thay thế quy trình kiểm đích của hai lệnh vận hành độc lập.
+
+Ví dụ kiểm từ chối trước khi động tới DB: `env -i PATH="$PATH" BACKUP_DIR=khong-dung node apps/gateway/scripts/restore-smoke.mjs` phải dừng với mã 2, không in giá trị biến. Khi kiểm, 28 cấu hình/tham số giả đều bị từ chối, gồm cả URL ngoài máy và URL localhost đưa từ ngoài. Chạy lại môi trường trống: `becutit-20261214T171811Z.dump`, 153.086 byte, 0,3 giây cho bước khôi phục DB, kết quả đối chiếu không đổi.
+
 ## 4. Sổ thử khôi phục định kỳ
 
 | Ngày | Bản backup | Nơi khôi phục | Kết quả | Thời gian | Người |
