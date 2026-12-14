@@ -56,6 +56,9 @@ function footer(lang: Lang, ctx: RenderContext): string {
 </div></footer>`;
 }
 
+// Không phụ thuộc vào việc phông hệ thống có ký tự mũi tên hay không.
+const outboundArrow = '<svg class="outbound-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg>';
+
 /** Chân và đầu trang của trang chủ theo bản thiết kế (nền sáng, Baloo 2). Hai nút chính vẫn là "web" và "APK". */
 function homeNav(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
@@ -65,7 +68,7 @@ function homeNav(lang: Lang, ctx: RenderContext): string {
   <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><svg aria-hidden="true"><use href="#logo-bird"></use></svg></span>${esc(m.brand)}</a>
   <div class="landing-nav__right">
     <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
-    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} <span aria-hidden="true">↗</span></a>
+    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} ${outboundArrow}</a>
   </div>
 </header>`;
 }
@@ -87,7 +90,7 @@ function homeFooter(lang: Lang, ctx: RenderContext): string {
 function home(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
   const apk = ctx.apk
-    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} <span aria-hidden="true">↗</span></a>`
+    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} ${outboundArrow}</a>`
     : `<button class="text-btn" type="button" data-cta="apk" aria-disabled="true">${esc(m.cta.apkSoon)}</button>`;
   const worlds = SCENES.map((svg, i) => `<div class="mini-world" data-world="${i}" data-active="${i === 0}" aria-hidden="true">${svg}</div>`).join('');
   const actors = ACTORS.map(

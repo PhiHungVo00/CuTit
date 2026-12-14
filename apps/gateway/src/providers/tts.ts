@@ -1,4 +1,5 @@
 import { pcm16ToWav } from '@vietlearning/audio-dsp';
+import { CONTENT_TTS_MAX_PROVIDER_MS } from '@vietlearning/contracts/api';
 import type { GatewayConfig } from '../config.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 
@@ -112,7 +113,7 @@ export class OpenAiCompatTtsProvider implements TtsProvider {
     private readonly baseUrl: string,
     readonly model: string,
     private readonly voices: Record<Dialect, string>,
-    private readonly timeoutMs = 120_000,
+    private readonly timeoutMs: number = CONTENT_TTS_MAX_PROVIDER_MS,
     private readonly fetchImpl: typeof fetch = fetch
   ) {}
 

@@ -64,6 +64,8 @@ export interface Attempt {
 }
 
 export interface LearnerState {
+  /** Hướng dẫn đã đọc trên máy: 0 = khách chưa xếp lớp, 1–6 = bậc CEFR. Không gửi lên máy chủ. */
+  seenLead: number | null;
   profile: Profile;
   preferences: Preferences;
   srs: Record<string, SrsCard>;
@@ -93,6 +95,7 @@ export const dayKey = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const initialData = () => ({
+  seenLead: null as number | null,
   profile: { onboarded: false, skipIntro: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' as Dialect },
   preferences: { voiceId: 'vi-VN-Standard-A', speed: 1, dialect: 'north' as Dialect, correctionLevel: 'gentle' as CorrectionLevel, persona: 'be_cu_tit', uiLanguage: deviceLanguage() },
   srs: {} as Record<string, SrsCard>,
@@ -189,7 +192,7 @@ export const learnerStore = createStore<LearnerState>()(
         const p = (persisted ?? {}) as Partial<LearnerState>;
         return { ...current, ...p, profile: { ...current.profile, ...p.profile }, preferences: { ...current.preferences, ...p.preferences } };
       },
-      partialize: (s) => ({ profile: s.profile, preferences: s.preferences, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents })
+      partialize: (s) => ({ seenLead: s.seenLead, profile: s.profile, preferences: s.preferences, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents })
     }
   )
 );

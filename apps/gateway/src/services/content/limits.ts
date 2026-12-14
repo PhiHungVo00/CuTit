@@ -13,6 +13,8 @@ export const CONTENT_LIMITS = {
   aiTextChars: 50_000,
   /** số phần gửi AI tối đa mỗi tài liệu (mỗi phần là một lượt gọi AI tính vào hạn mức chung) */
   aiChunks: 6,
+  /** Trần thời gian xử lý một đoạn AI, dùng chung cho cấu hình và gia hạn khóa tác vụ. */
+  aiChunkMaxMs: 300_000,
   /** số mục mỗi lần nhập */
   importItems: 1_000,
   /** ảnh tải lên */

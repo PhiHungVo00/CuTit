@@ -64,13 +64,13 @@ Tổ chức theo **Turborepo + PNPM Workspaces**: 12 ứng dụng trong `apps/` 
 ## 🚀 3. Hướng Dẫn Bắt Đầu Nhanh (Quick Start)
 
 ### Điều kiện tiên quyết:
-- **Node.js:** v20+ hoặc v24+
-- **PNPM** qua Corepack (phiên bản ghim ở `packageManager` trong `package.json`)
+- **Node.js 24** và **pnpm 12.9.1** qua Corepack như CI. Node 20 không đủ cho toàn bộ dự án (`unpdf` cần Node 22 trở lên, Lighthouse cần từ 22.19).
+- Chỉ khi dựng APK: **JDK 21**, Android SDK Platform **35**, Build Tools và Platform Tools (`adb`). Trên Windows, script dùng PowerShell 7 (`pwsh`), tìm Microsoft OpenJDK 21 và SDK trong `%LOCALAPPDATA%\Android\Sdk`. Nếu cài chỗ khác, đặt `ANDROID_HOME` và truyền `-JavaHome` cho script.
 
 ### Cài đặt và chạy:
 ```bash
 # 1. Cài đặt các gói phụ thuộc
-corepack pnpm install
+corepack pnpm install --frozen-lockfile
 
 # 2. Build app học, Gateway và các gói phụ thuộc
 corepack pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
@@ -82,6 +82,26 @@ corepack pnpm --parallel --filter @vietlearning/host-shell --filter @vietlearnin
 Mở app tại `http://localhost:3000`. Kiểm Gateway tại `http://localhost:4000/healthz`.
 
 Khóa nhà cung cấp AI (nếu cần) đặt ở `~/.becutit/gateway.env` (Windows: `%USERPROFILE%\.becutit\gateway.env`), ngoài repo, dùng chung mọi checkout. Tên các biến xem `.env.example`.
+
+### Trang giới thiệu và đường dẫn đến app
+
+Giữ app học và Gateway đang chạy. Mở terminal khác ở gốc repo và chạy `corepack pnpm --filter @vietlearning/landing dev`. Trang giới thiệu thường mở ở `http://localhost:5173`; nút **Bắt đầu học** phải đưa sang app học ở `http://localhost:3000`. Nếu app chạy ở địa chỉ khác, đặt biến môi trường **`LANDING_APP_ORIGIN`** của tiến trình chạy landing trước khi khởi động hoặc build, rồi thử lại cả nút Đăng nhập và các liên kết cuối trang.
+
+Khi triển khai, đặt `LANDING_APP_ORIGIN` thành địa chỉ HTTPS của **app học**, không phải Gateway hay chính trang giới thiệu. Bản mặc định không kèm APK phát hành: nút **Tải APK (Sắp có)** không tải tệp. Chỉ bật tải sau khi đã lưu trữ bản APK có chữ ký và tạo đúng `apps/landing/apk-release.json` theo [quy trình phát hành](docs/van-hanh/PHAT-HANH-BAN-MOI.md). Không dùng tệp mẫu E2E để phát hành.
+
+### Thử trên Android bằng Windows
+
+1. **Chọn đúng Gateway.** Máy ảo Android dùng `http://10.0.2.2:4000` (như hai bản debug trong CI). Điện thoại thật dùng Gateway HTTPS có chứng chỉ hợp lệ hoặc, chỉ khi thử với dữ liệu mẫu trên Wi-Fi riêng, dùng IP LAN của máy tính chạy Gateway (xem `ipconfig`). Không dùng `localhost` của điện thoại để chỉ máy tính.
+2. **Chạy Gateway.** Cho phép origin của app Android `https://localhost` trong danh sách `CORS_ORIGIN` phía Gateway, giữ các origin cần dùng khác. Khi thử LAN, kiểm tra Gateway lắng nghe trên IP LAN và chỉ cho phép thiết bị thử truy cập cổng 4000 trên mạng riêng. Khởi động lại Gateway sau khi đổi cấu hình. Mở `http://<IP-LAN>:4000/healthz` trên điện thoại để kiểm kết nối.
+3. **Dựng lại APK** mỗi khi đổi URL hoặc cờ. Ví dụ PowerShell chạy ở gốc repo sau khi cài phụ thuộc (thay IP bằng IP thật):
+
+```powershell
+$env:VITE_GATEWAY_URL = 'http://192.168.1.20:4000'
+corepack pnpm --filter @vietlearning/host-shell android:apk:win -Flavor apk
+adb install -r apps/host-shell/android/app/build/outputs/apk/apk/debug/app-apk-debug.apk
+```
+
+4. **Kiểm bằng chính APK vừa cài.** Mở bằng khách, thử một bài rồi kiểm tra tiến độ khi mở lại. Muốn thử nhắn tin/cuộc gọi, đặt `VITE_CHAT_ENABLED=true` trước khi build và bật `CHAT_ENABLED=true` ở Gateway. Đăng nhập Google cần `VITE_GOOGLE_WEB_CLIENT_ID` cùng [chứng chỉ ký có SHA-1 đã đăng ký](docs/van-hanh/KY-APK.md). APK debug CI không dùng khóa ký chung của nhóm. Đây không phải bản phát hành; bản release bắt buộc Gateway HTTPS.
 
 ### Kiến trúc ghép MFE cho mobile (quyết định 2026-11-15)
 - Bản mobile/PWA/Capacitor **không dùng Module Federation runtime**: Host import điểm vào công khai

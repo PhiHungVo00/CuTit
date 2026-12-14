@@ -23,6 +23,7 @@ import {
   AdminChatReportDetailSchema,
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
+  CONTENT_TTS_MAX_PROVIDER_MS,
   ContentItemDetailSchema,
   ContentItemsResponseSchema,
   ContentAudioEntrySchema,
@@ -158,8 +159,8 @@ export interface AdminClient {
 }
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-/** Tạo âm thanh chờ dịch vụ đọc tới 60 giây ở Gateway; client không được bỏ cuộc sớm hơn kẻo bấm lại tốn thêm một lượt. */
-const SYNTHESIZE_TIMEOUT_MS = 90_000;
+/** Chờ cả nguồn chậm nhất, cộng 30 giây cho Gateway lưu tệp, ghi DB và trả kết quả. */
+const SYNTHESIZE_TIMEOUT_MS = CONTENT_TTS_MAX_PROVIDER_MS + 30_000;
 
 /** URL ký chỉ nhận http(s) (không bao giờ trả `javascript:`/`data:`) */
 function checkedUrl(r: SignedUrl): SignedUrl {

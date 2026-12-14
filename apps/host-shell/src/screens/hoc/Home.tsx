@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { cefrLabel, useLearner } from '@vietlearning/state';
+import { cefrLabel, learnerStore, useLearner } from '@vietlearning/state';
 import { SCREENS, prefetchScreen } from '../../routes';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
@@ -39,6 +39,13 @@ export function Home() {
   const profile = useLearner((s) => s.profile);
   // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
   const [welcome, setWelcome] = useState(() => !profile.onboarded && !welcomeSeen());
+  // Giữ nguyên hướng dẫn trong lượt đang xem, kể cả khi đồng bộ hoặc đổi ngôn ngữ.
+  const [seenLead] = useState(() => learnerStore.getState().seenLead);
+  const level = profile.onboarded ? profile.level : 0;
+  useEffect(() => {
+    if (!welcome && seenLead !== level) learnerStore.setState({ seenLead: level });
+  }, [welcome, level, seenLead]);
+  const label = level ? t('homeLevel', { level: cefrLabel(level) }) : '';
   const closeWelcome = useCallback(() => setWelcome(false), []);
   const { Component: Welcome } = useDeferredWidget(loadWelcome, welcome, true);
   return (
@@ -55,10 +62,17 @@ export function Home() {
         </header>
         {/* Dòng dẫn rộng hết lề: khối chữ lớn nhất của màn đầu và là chữ thường trực (không nằm trong chunk lười), nên LCP là chữ
             này (Lighthouse mobile, 4x CPU) chứ không phải tiêu đề chương/nút trong chunk lộ trình về muộn (đo CI: LCP 3,6 s) */}
-        <p className="cu-lead">
-          {profile.onboarded ? t('homeLevel', { level: cefrLabel(profile.level) }) : ''}
-          {t('homeLead')}
-        </p>
+        {seenLead === level ? (
+          <details className="cu-lead">
+            <summary>{label || t('homeHelp')}</summary>
+            {t('homeLead')}
+          </details>
+        ) : (
+          <p className="cu-lead">
+            {label && label + ' · '}
+            {t('homeLead')}
+          </p>
+        )}
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
           <PathHome />

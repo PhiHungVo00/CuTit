@@ -78,12 +78,13 @@ export async function documentText(format: ContentImportAiFormat, bytes: Buffer)
 }
 
 /** Gọi AI cho từng phần ≤ 50 000 ký tự rồi gộp đề xuất. Lỗi ở bất kỳ phần nào => cả lần nhập thất bại, không ghi gì. */
-export async function proposeContent(llm: LlmProvider, text: string): Promise<ImportProposal> {
+export async function proposeContent(llm: LlmProvider, text: string, beforeChunk?: () => Promise<void>): Promise<ImportProposal> {
   const merged: Required<ImportProposal> = { items: [], lessons: [] };
   const chunks = splitText(text, CONTENT_LIMITS.aiTextChars);
   // Chặn trước khi gọi AI: tài liệu quá dài sẽ đốt hạn mức chung của cả app.
   if (chunks.length > CONTENT_LIMITS.aiChunks) throw new ImportReadError('text_too_long');
   for (const [chunkIndex, chunk] of chunks.entries()) {
+    await beforeChunk?.();
     let json: unknown;
     try {
       ({ json } = await llm.generateJson({

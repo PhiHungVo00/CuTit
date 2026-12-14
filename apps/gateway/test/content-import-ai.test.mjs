@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
+import { runNextImport } from '../dist/jobs/contentJobs.js';
+import { createBlobStore } from '../dist/services/blob/index.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { documentText, scopeRefs } from '../dist/services/content/import/ai.js';
 import { ChainExhaustedError } from '../dist/providers/chain.js';
@@ -52,21 +54,20 @@ async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
       ]),
     });
   }
+  const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
+  const worker = (llm) => runNextImport(db, blob, ctx.clock, undefined, llm);
   async function run(bytes, filename, llm) {
     const queued = await send(bytes, filename);
     assert.equal(queued.statusCode, 202, queued.body);
     const { jobId } = queued.json();
-    const { runNextImport } = await import('../dist/jobs/contentJobs.js');
-    const { createBlobStore } = await import('../dist/services/blob/index.js');
-    const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
-    await runNextImport(db, blob, ctx.clock, undefined, llm);
+    await worker(llm);
     const job = await call('GET', '/import/' + jobId);
     assert.equal(job.statusCode, 200, job.body);
     assert.equal(await blob.exists(`content/import/${jobId}.${filename.split('.').at(-1)}`), false);
     return { jobId, ...job.json() };
   }
   const count = async () => (await db.select({ id: schema.contentEntries.id }).from(schema.contentEntries)).length;
-  return { db, call, send, run, count };
+  return { db, call, send, run, count, worker, advance: ctx.advance };
 }
 
 const proposal = {
@@ -85,6 +86,61 @@ const proposal = {
     { type: 'meaning', word: 'bo', dir: 'vi-en' }, { type: 'build', sentence: 'an-bo' },
   ] }],
 };
+
+test('khóa AI: 6 đoạn mất 8 phút không để Gateway khác gọi AI lần nữa', async (t) => {
+  const { run, advance, worker } = await aiContext(t);
+  const rival = fakeLlm(proposal);
+  let calls = 0;
+  const result = await run(Buffer.from('a'.repeat(300_000)), 'dai.txt', {
+    name: 'slow',
+    async generateJson() {
+      calls++;
+      advance(80_000);
+      await worker(rival);
+      return { json: proposal, tokens: 1 };
+    },
+  });
+  assert.equal(rival.calls.length, 0);
+  assert.equal(calls, 6);
+  assert.equal(result.status, 'ready');
+});
+
+test('khóa AI: khi quá hạn, Gateway khác nhận lại và chủ cũ không gọi đoạn tiếp', async (t) => {
+  const { run, advance, worker } = await aiContext(t);
+  const rival = fakeLlm(proposal);
+  let calls = 0;
+  const result = await run(Buffer.from('a'.repeat(60_000)), 'tre.txt', {
+    name: 'stalled',
+    async generateJson() {
+      calls++;
+      if (calls === 1) {
+        advance(7 * 60_000);
+        await worker(rival);
+      }
+      return { json: proposal, tokens: 1 };
+    },
+  });
+  assert.equal(rival.calls.length, 2);
+  assert.equal(calls, 1);
+  assert.equal(result.status, 'ready');
+});
+
+test('khóa AI: đủ 300 giây theo cấu hình tối đa và thời gian lưu', async (t) => {
+  const { run, advance, worker } = await aiContext(t, {
+    CONTENT_AI_IMPORT_ENABLED: 'true', CONTENT_AI_IMPORT_TIMEOUT_MS: '300000',
+  });
+  const rival = fakeLlm(proposal);
+  const result = await run(Buffer.from('quả bơ'), 'may-cham.txt', {
+    name: 'slowest',
+    async generateJson() {
+      advance(305_000);
+      await worker(rival);
+      return { json: proposal, tokens: 1 };
+    },
+  });
+  assert.equal(rival.calls.length, 0);
+  assert.equal(result.status, 'ready');
+});
 
 test('AI đúng JSON: có mục mới trong xem trước, chưa ghi gì trước khi nhận, nhận => nháp import:ai', async (t) => {
   const { run, call, count, db } = await aiContext(t);

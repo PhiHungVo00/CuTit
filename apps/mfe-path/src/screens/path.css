@@ -178,3 +178,25 @@
 .cu .workspace > .q-card {
   width: 100%;
 }
+
+/* Màn hẹp: giữ nguyên cỡ chữ và vùng chạm. Để thẻ mở bài lớn lên theo chữ
+ * thay vì chồng lên phần quà được ghim ở dưới bản đồ. */
+@media (max-width: 420px) {
+  .cu .ct-path .map {
+    height: auto;
+    min-height: 390px;
+    padding-block: 98px 144px;
+  }
+  .cu .ct-path .map-active { position: static; margin-inline: 5% 6%; }
+  .cu .ct-path .reward { bottom: 90px; }
+  .cu .ct-path .mission .play { scroll-margin-block: 12px; }
+}
+
+@media (max-width: 350px) {
+  .cu .ct-path .ct-chapters { gap: 8px; }
+  .cu .ct-path .world-hud { gap: 6px; padding-inline: 8px; }
+  .cu .ct-path .hud-progress { padding-inline: 5px; }
+  .cu .ct-path .hud-dots { gap: 2px; }
+  .cu .ct-path .hud-dots i { width: 7px; }
+  .cu .ct-path .map-active { margin-inline: 3% 4%; }
+}
