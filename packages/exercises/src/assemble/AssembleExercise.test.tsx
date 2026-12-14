@@ -18,7 +18,7 @@ afterEach(cleanup);
 
 it.each([true, false])('chấm đủ 3 mảnh và hiện chữ đúng, kết quả %s', async (correct) => {
   const onDone = vi.fn();
-  render(<ExerciseView item={item} onDone={onDone} />);
+  render(<ExerciseView item={item} retryAtEnd onDone={onDone} />);
   const check = await screen.findByRole('button', { name: 'Kiểm tra' });
   expect(check).toHaveProperty('disabled', true);
   fireEvent.click(screen.getByRole('radio', { name: 'b' }));
@@ -26,6 +26,7 @@ it.each([true, false])('chấm đủ 3 mảnh và hiện chữ đúng, kết qu�
   fireEvent.click(screen.getByRole('radio', { name: 'thanh ngang' }));
   fireEvent.click(check);
   expect(screen.getByRole('status').textContent).toContain('ba');
+  if (!correct) expect(screen.getByRole('status').textContent).toContain('b + a + thanh ngang');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tiếp →' }));
   fireEvent.click(screen.getByRole('button', { name: 'Tiếp →' }));
   expect(onDone).toHaveBeenCalledWith({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: 'ba' });

@@ -51,11 +51,11 @@ async function openDb() {
 }
 
 /** Bản sao thư mục migration chỉ tới 0011 (giả lập DB production hiện tại) */
-function releasedFolder() {
+function releasedFolder(limit = LAST_RELEASED) {
   const dir = mkdtempSync(join(tmpdir(), 'mig-0011-'));
   mkdirSync(join(dir, 'meta'));
   const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'));
-  journal.entries = journal.entries.filter((e) => e.idx <= LAST_RELEASED);
+  journal.entries = journal.entries.filter((e) => e.idx <= limit);
   for (const e of journal.entries) copyFileSync(join(MIGRATIONS, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
   writeFileSync(join(dir, 'meta', '_journal.json'), JSON.stringify(journal));
   return dir;
@@ -83,6 +83,35 @@ async function newGroup(db, owner, title = 'Nhóm học') {
 async function newMsg(db, cid, seq, sender, extra = '') {
   return (await db.query(`insert into chat_messages (conversation_id, seq, sender_id, client_msg_id, kind, body) values ($1, $2, $3, gen_random_uuid(), 'text', 'xin chào'${extra}) returning id`, [cid, seq, sender])).rows[0].id;
 }
+
+test('Migration 0016: nâng từ 0015 giữ nguyên bạn bè; chạy lại được, xóa theo quan hệ', async () => {
+  const old = releasedFolder(15);
+  const db = await openDb();
+  try {
+    await db.migrate(old);
+    assert.equal(await exists(db, 'friend_challenges'), false);
+    const [a, b] = [await newUser(db), await newUser(db)].sort();
+    const { id } = (await db.query('insert into friendships (user_a, user_b) values ($1,$2) returning id', [a, b])).rows[0];
+    await db.migrate(MIGRATIONS);
+    assert.equal(await exists(db, 'friend_challenges'), true);
+    assert.equal(await count(db, 'friendships'), 1);
+    assert.equal(await count(db, 'friend_challenges'), 0);
+    assert.equal((await db.query("select count(*)::int as n from pg_indexes where indexname='friend_challenges_expires_idx'")).rows[0].n, 1);
+    const insert = "insert into friend_challenges (friendship_id, invited_by_a, status, version, questions, expires_at, score_a) values ($1, true, $2, 1, '[]', now(), $3)";
+    await fails(db, insert, [id, 'invited', 1], /check/i);
+    await fails(db, insert, [id, 'accepted', 6], /check/i);
+    await db.query(insert, [id, 'accepted', 0]);
+    await fails(db, insert, [id, 'accepted', 1]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'friend_challenges'), 1);
+    await db.query('delete from friendships where id = $1', [id]);
+    assert.equal(await count(db, 'friend_challenges'), 0);
+    assert.equal(await count(db, 'users'), 2);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+  }
+});
 
 test('Migration 4: nâng từ 0011 có dữ liệu — không mất dữ liệu cũ, tạo đủ bảng mới, bảng AI chat cũ nguyên vẹn', async () => {
   const old = releasedFolder();
@@ -126,6 +155,7 @@ test('Migration 4: DB trống — tên bảng mới không đụng bảng cũ; K
   try {
     await db.migrate(MIGRATIONS);
     for (const t of NEW_TABLES) assert.equal(await exists(db, t), true, t);
+    assert.equal(await exists(db, 'friend_challenges'), true);
     const cols = (await db.query(`select table_name, column_name from information_schema.columns where table_schema = 'public'`)).rows;
     const bad = cols.filter((c) => /birth|dob|year_of|age_year|ngay_sinh|nam_sinh/i.test(c.column_name));
     assert.deepEqual(bad, [], 'không được có cột lưu năm/ngày sinh');
