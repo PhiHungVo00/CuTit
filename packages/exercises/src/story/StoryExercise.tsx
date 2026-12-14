@@ -24,7 +24,7 @@ const btn = 'min-h-12 rounded-xl border border-line bg-surface-2 px-4 font-bold 
  * thì TTS của máy), bản dịch ẩn mặc định, rồi trả lời từng câu hỏi hiểu với phản hồi ngay.
  * “Không nghe được lúc này” bỏ qua cả truyện, không tính đúng/sai.
  */
-export default function StoryExercise({ item, onDone, onSkip }: { item: StoryItem; onDone(r: ExerciseResult): void; onSkip?(): void }) {
+export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { item: StoryItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void }) {
   const t = useT();
   const en = learnerStore.getState().preferences.uiLanguage === 'en';
   const [showEn, setShowEn] = useState(false);
@@ -172,6 +172,7 @@ export default function StoryExercise({ item, onDone, onSkip }: { item: StoryIte
             <strong>{correct ? t('right') : t('wrong', { answer: q.answer })}</strong>
           </div>
           {last && <span className="block">{t('storyScore', { r: right, n: item.questions.length })}</span>}
+          {last && retryAtEnd && !gradeStory(right, item.questions.length).correct && <span className="block">{t('retryAtEnd')}</span>}
           <button type="button" onClick={next} className="mt-2 block min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink">
             {t('next')}
           </button>

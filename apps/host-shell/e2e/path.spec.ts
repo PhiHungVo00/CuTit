@@ -42,6 +42,50 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
   });
 
+  test('ngoại tuyến: giải thích ngay, làm lại cuối bài rồi mới mở Ôn tập riêng', async ({ page, context }) => {
+    test.setTimeout(60_000);
+    await page.goto('/');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await page.reload();
+    await expect(page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
+    await context.setOffline(true);
+    await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
+    const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const choices = page.getByRole('group', { name: VI.choices });
+    await press(VI.teachNext);
+    await choices.getByRole('button').filter({ hasNotText: 'hello' }).first().click();
+    const feedback = page.getByRole('status').filter({ hasText: '“xin chào” = hello.' });
+    await expect(feedback).toContainText('Bạn sẽ làm lại câu này ở cuối bài.');
+    await assertMobileLayout(page);
+    await press(VI.next);
+    for (const [index, answer] of ['thank you', 'goodbye', 'sorry; excuse me', 'xin chào', 'cảm ơn'].entries()) {
+      if (index < 3) await press(VI.teachNext);
+      await choices.getByRole('button', { name: answer, exact: true }).click();
+      await press(VI.next);
+    }
+    const bank = page.getByRole('group', { name: VI.wordBank });
+    for (const word of ['Chào', 'chị', 'ạ']) await bank.getByRole('button', { name: word, exact: true }).click();
+    await press(VI.check);
+    await press(VI.next);
+    await press('tạm biệt');
+    await press(VI.next);
+    await expect(page.getByText('Làm lại', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '“xin chào” nghĩa là gì?' })).toBeVisible();
+    await press('hello');
+    await press(VI.next);
+    await expect(page.getByText('Đúng ngay lần đầu: 88%')).toBeVisible();
+    await expect(page.getByTestId('xp-final')).toHaveAttribute('aria-label', '+19 XP');
+    await page.getByRole('link', { name: 'Về lộ trình' }).click();
+    await page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ }).click();
+    await expect(page.getByRole('heading', { name: 'Lỗi gần đây (1)' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Thẻ đến hạn (0)' })).toBeVisible();
+    await press('Làm lại 1 câu');
+    await press('hello');
+    await press(VI.next);
+    await expect(page.getByRole('heading', { name: 'Hôm nay ôn xong rồi!' })).toBeVisible();
+  });
+
   test('đi hết unit 1; XP và chuỗi ngày còn sau khi tải lại; câu sai vào khu Ôn tập', async ({ page }) => {
     test.setTimeout(150_000);
     await page.goto('/');
@@ -86,8 +130,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.clock.install({ time: tomorrow });
     await page.goto('/');
     await expect(page.getByTestId('streak')).toHaveText("1");
-    const reviewLink = page.getByRole('link', { name: /Ôn hôm nay \((\d+)\)/ });
-    const due = Number(((await reviewLink.textContent()) ?? '').match(/\((\d+)\)/)?.[1]);
+    const reviewLink = page.getByRole('link', { name: /Ôn tập.*\d+ thẻ đến hạn/ });
+    const due = Number(((await reviewLink.textContent()) ?? '').match(/(\d+) thẻ đến hạn/)?.[1]);
     expect(due).toBeGreaterThan(0);
     await reviewLink.click();
     await page.getByRole('button', { name: /^Ôn \d+ thẻ$/ }).click();
@@ -128,7 +172,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     await expect(page.locator('[aria-busy="true"]')).toBeVisible();
     await expect(page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Ôn hôm nay \(0\)/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây và thẻ ôn/ })).toBeVisible();
     await assertMobileLayout(page);
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();

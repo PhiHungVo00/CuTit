@@ -57,7 +57,9 @@ describe('Trang Học (P1-1)', () => {
   it('nút chính vẫn là “Bắt đầu bài đầu tiên” và nằm trước các thẻ phụ', () => {
     show();
     const cta = screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
-    const review = screen.getByRole('link', { name: /Ôn hôm nay/ });
+    const review = screen.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ });
+    expect(review.getAttribute('href')).toBe('/on-tap');
+    expect(review.textContent).not.toContain('(0)');
     expect(cta.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
