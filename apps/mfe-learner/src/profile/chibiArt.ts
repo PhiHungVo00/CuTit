@@ -1,6 +1,6 @@
 import { CU_PORTRAIT } from '@vietlearning/ui/cu';
 import { encodeAvatarCanvas } from './compressAvatar';
-import { blouseLayer, canvas2d, dyeShirt, hairDecoration, hatLayer, scarfLayer } from './rasterLayers';
+import { blouseLayer, canvas2d, dyeShirt, hairDecoration, hatLayer, hatRear, scarfLayer, snugHatDecoration } from './rasterLayers';
 
 export const avatarLayers = ['hair', 'face', 'outfit', 'accessory', 'backdrop'] as const;
 export const avatarToggles = ['hat', 'scarf', 'glasses'] as const;
@@ -80,6 +80,7 @@ export function avatarPlan(pick: ChibiChoices) {
     outfit: art !== outfit ? outfit : null,
     accessory: art !== accessory ? accessory : null,
     hat: pick.hat,
+    snugHat: pick.hair >= 4,
     scarf: pick.scarf,
     glasses: pick.glasses && art !== 'glasses',
     backdrop: backdropColors[pick.backdrop]
@@ -160,7 +161,7 @@ async function composite(plan: ReturnType<typeof avatarPlan>, opaque: boolean): 
   ]);
   const { canvas, ctx } = canvas2d(SIZE);
   // Mặt trong nón nằm sau tóc; vành trước được đặt lại ở trên tóc sau cùng.
-  if (hat) ctx.drawImage(hat, 0, 0, SIZE, SIZE);
+  if (hat) hatRear(ctx, hat, SIZE, plan.snugHat);
   ctx.drawImage(base, 0, 0, SIZE, SIZE);
   if (short) blendPatch(ctx, short, [.283, .359, .734, .534], 'all');
   if (face && plan.face) for (const box of faceBoxes[plan.face]) blendPatch(ctx, face, box, 'all');
@@ -170,10 +171,11 @@ async function composite(plan: ReturnType<typeof avatarPlan>, opaque: boolean): 
     if (plan.outfit === 'blouse' && outfit) blouseLayer(ctx, outfit, SIZE);
     else if (plan.outfit && plan.outfit !== 'blouse') dyeShirt(ctx, SIZE, tint[plan.outfit]);
     if (source && plan.scarf) scarfLayer(ctx, source, SIZE);
-    if (hat) hatLayer(ctx, hat, SIZE);
+    if (hat) hatLayer(ctx, hat, SIZE, plan.snugHat);
   }
   if (accessory && plan.accessory) {
-    if (plan.hat) blendPatch(ctx, accessory, hatBoxes[plan.accessory], 'hat');
+    if (plan.hat && plan.snugHat) snugHatDecoration(ctx, accessory, SIZE, plan.accessory === 'flower');
+    else if (plan.hat) blendPatch(ctx, accessory, hatBoxes[plan.accessory], 'hat');
     else hairDecoration(ctx, accessory, SIZE, plan.accessory === 'flower');
   }
   if (plan.glasses) frames(ctx);
