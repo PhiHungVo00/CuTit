@@ -9,3 +9,70 @@
 .cu .teach-scene{margin:0;min-height:0;gap:16px;padding-block:12px}.cu .teach-pick{justify-content:center}
 .cu .teach-scene .person{flex:none;width:112px;height:112px;background:none;border:0;border-radius:0}.cu .teach-scene img.teach-pic{width:100px;height:100px;max-height:none;object-fit:contain}.cu .teach-scene.teach-pick img.teach-pic{width:128px;height:128px}
 .cu .teach-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.cu .teach-scene h2.teach-glyph{margin:0;overflow-wrap:anywhere;font-size:60px;font-weight:900;line-height:1}.cu .teach-meaning{margin:0;font-size:18px;font-weight:700}
+
+
+/* Cảnh làng trong tiêu đề và thẻ kết quả dùng chung một sân khấu.
+ * Chỉ diễn viên/đạo cụ di chuyển, nội dung và đích chạm luôn sẵn sàng. */
+.cu .ct-scene {
+  position: relative;
+  flex: none;
+  width: clamp(96px, 36%, 182px);
+  aspect-ratio: 260 / 168;
+  pointer-events: none;
+}
+.cu .ct-scene svg { width: 100%; height: 100%; display: block }
+.cu .celebrate .ct-scene { width: min(100%, 196px) }
+.cu .ct-scene span {
+  position: absolute;
+  width: 55%;
+  height: 88%;
+  left: 32%;
+  bottom: 10%;
+  transform-origin: bottom;
+}
+.cu .ct-scene img.cast { position: absolute; width: 100%; height: 100%; animation: none }
+.cu .ct-scene img + img { opacity: 0 }
+.cu .ct-scene i {
+  position: absolute;
+  top: 22%;
+  right: 3%;
+  font: 24px/1 Georgia, serif;
+  color: #916429;
+}
+.cu .ct-scene i:last-child { top: 3%; right: 62% }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduced-motion=true]) .ct-scene svg { animation: ct-horizon .52s var(--ease-out) both }
+  html:not([data-reduced-motion=true]) .ct-scene span { animation: ct-greet .95s ease-out both }
+  html:not([data-reduced-motion=true]) .ct-scene .ct-flight { animation-name: ct-leap }
+  html:not([data-reduced-motion=true]) .ct-flight img.cast { animation: ct-switch .44s linear both }
+  html:not([data-reduced-motion=true]) .ct-flight img + img.cast { animation-direction: reverse }
+  html:not([data-reduced-motion=true]) .ct-scene i { animation: ct-glint .43s .42s var(--ease-stamp) both }
+  html:not([data-reduced-motion=true]) .ct-scene i:last-child { animation-delay: .54s }
+  html:not([data-reduced-motion=true]) .app-head + .lesson-paper .ex { animation: cu-arrive .18s ease-out }
+}
+@keyframes ct-horizon {
+  from { opacity: .2; transform: translateX(12%) }
+}
+@keyframes ct-greet {
+  0% { opacity: .2; transform: translate(-76%, 6%) scale(.65) }
+  28% { transform: translate(-36%,-9%) rotate(-9deg) }
+  45% { transform: translateX(-18%) scaleY(.92) }
+  67% { transform: translateY(-6%) rotate(6deg) }
+  85% { transform: rotate(-4deg) }
+}
+/* Đổi nét chào sang ăn mừng khi bật nhảy, dùng lại hình đã nạp ở đầu bài. */
+@keyframes ct-switch {
+  0%, 46% { opacity: 0 }
+  54%, 100% { opacity: 1 }
+}
+@keyframes ct-leap {
+  0% { transform: translateX(22%) scale(.74) }
+  20% { transform: scale(1.05,.88) }
+  42% { transform: translateY(-12%) rotate(-9deg) scale(1.03) }
+  62% { transform: scale(1.04,.95) }
+  78% { transform: translateY(-4%) rotate(4deg) }
+}
+@keyframes ct-glint {
+  from { transform: scale(0) rotate(-55deg) }
+  64% { transform: scale(1.4) }
+}

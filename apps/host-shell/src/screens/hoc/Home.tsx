@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import { cefrLabel, learnerStore, useLearner } from '@vietlearning/state';
-import { SCREENS, prefetchScreen } from '../../routes';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
 import { welcomeSeen } from '../../shell/welcomeFlag';
@@ -35,10 +34,10 @@ function PathSkeleton() {
 
 export function Home() {
   const t = useT();
-  const onboarding = SCREENS.find((s) => s.path === '/bat-dau');
   const profile = useLearner((s) => s.profile);
   // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
-  const [welcome, setWelcome] = useState(() => !profile.onboarded && !welcomeSeen());
+  const openSpotlight = useLocation().state?.learnerTour === true;
+  const [welcome, setWelcome] = useState(() => openSpotlight || (!profile.onboarded && !welcomeSeen()));
   // Giữ nguyên hướng dẫn trong lượt đang xem, kể cả khi đồng bộ hoặc đổi ngôn ngữ.
   const [seenLead] = useState(() => learnerStore.getState().seenLead);
   const level = profile.onboarded ? profile.level : 0;
@@ -76,20 +75,10 @@ export function Home() {
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
           <PathHome />
-          {!profile.onboarded && onboarding && (
-            <Link className="onboard-banner" to="/bat-dau" onPointerDown={() => prefetchScreen(onboarding)} onFocus={() => prefetchScreen(onboarding)}>
-              <span aria-hidden="true">🌱</span>
-              <span>
-                <strong>{t('onboardTitle')}</strong>
-                <br />
-                {t('onboardBody')}
-              </span>
-            </Link>
-          )}
-          {/* Tra cứu: cũng nằm CÙNG khối Suspense (tránh CLS khi chunk về lệch nhau, đo 12/2026) */}
-          <HomeLookup />
+          {/* Mời làm quen và tra cứu chung chunk đã có, chung Suspense với lộ trình để không xê dịch bố cục. */}
+          <HomeLookup showOnboarding={!profile.onboarded} />
         </Suspense>
-        {welcome && Welcome && <Welcome onClose={closeWelcome} />}
+        {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
       </div>
     </div>
   );

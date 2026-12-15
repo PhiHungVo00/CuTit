@@ -131,7 +131,7 @@ export function App() {
         </ScreenErrorBoundary>
       </main>
 
-      {!hideTabs && <TabBar />}
+      {!hideTabs && <TabBar online={online} />}
       {showContext && DesktopContext && <DesktopContext />}
       {IncomingCallHost && <IncomingCallHost />}
       {FeedbackDot && <FeedbackDot />}

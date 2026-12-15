@@ -22,6 +22,7 @@ async function passTestOut(page: Page, unit: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const status = page.getByRole('status').filter({ hasText: /%/ });
     if (/Bạn đã vượt unit/.test((await status.textContent()) ?? '')) break;
+    await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Thử lại' }).click();
     await solveLesson(page, S, memory);
   }
@@ -32,6 +33,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
   test('vượt unit 1 => thông báo nhẹ “Huy hiệu mới”; đã xem thì không báo lại; danh sách ghi đã có / còn thiếu', async ({ page }) => {
     test.setTimeout(120_000);
     await passTestOut(page, 'u1');
+    await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toBeVisible();
     const notice = page.getByRole('status').filter({ hasText: 'Huy hiệu mới' });
     await expect(notice).toContainText('Xong unit 1');
     await expect(notice).toContainText('Vượt rào');

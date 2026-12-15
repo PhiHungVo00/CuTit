@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { PitchReferenceFlyweight } from '@vietlearning/content';
 import { useLearner } from '@vietlearning/state';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { playText } from '../audio/coursePlayer';
@@ -35,7 +35,7 @@ export default function ToneExercise({ item, retryAtEnd, onDone, onSkip }: { ite
   }, [result]);
 
   useEffect(() => {
-    if (status === 'done' || status === 'error') feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (status === 'done' || status === 'error') scrollExerciseFeedback(feedbackRef.current);
   }, [status]);
 
   return (
