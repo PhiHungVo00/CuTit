@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import type { AssessResponse, AssessWord } from '@vietlearning/contracts/api';
 import { learnerStore, useLearner } from '@vietlearning/state';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { say } from '../choice/ChoiceExercise';
@@ -103,7 +103,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
   }, [result]);
 
   useEffect(() => {
-    if (status === 'done' || error) feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (status === 'done' || error) scrollExerciseFeedback(feedbackRef.current);
   }, [status, error]);
 
   const onMic = () => {

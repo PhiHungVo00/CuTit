@@ -1,0 +1,165 @@
+import { useEffect, useRef, useState } from 'react';
+import type { AdminSessionInfo } from '@vietlearning/contracts/api';
+import { canReviewContent } from './content/permissions.js';
+import { useI18n } from './i18n.js';
+import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
+import './admin-guide.css';
+
+type Topic = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import';
+type Entry = { id: Topic; label: string };
+
+const copy = {
+  vi: {
+    title: 'Hướng dẫn quản trị',
+    first: 'Lần đầu vào Quản trị? Xem nhanh các mục bạn có quyền sử dụng.',
+    skip: 'Bỏ qua',
+    back: 'Quay lại',
+    next: 'Tiếp theo',
+    done: 'Xong',
+    progress: (i: number, n: number) => `Bước ${i}/${n}`,
+    here: (name: string) => `Bạn đang ở: ${name}`,
+    intro: 'Chỉ xem cách dùng ở đây, không thực hiện thao tác.',
+    topics: {
+      queue: 'Lọc góp ý theo trạng thái hoặc loại. Mở một phiếu để xem chi tiết, đổi trạng thái và gửi lời nhắn.',
+      chat: 'Đọc báo cáo và phần tin nhắn được lưu kèm. Xem kỹ bằng chứng trước khi cảnh báo hoặc giới hạn chat.',
+      content: 'Tìm từ, câu, chủ đề, hình và âm thanh. Soạn bản nháp, kiểm tra rồi gửi duyệt.',
+      units: 'Xếp thứ tự chủ đề, bài học và bài tập. Dùng Xem trước để thử bài như người học.',
+      import: 'Dùng tệp mẫu hoặc chọn tệp của bạn. Xem trước từng dòng và chọn mục lưu vào bản nháp.',
+      release: 'Xem mục đã duyệt và kiểm tra lỗi trước khi phát hành cho người học.',
+      audit: 'Xem nhật ký thao tác quản trị và thời điểm thực hiện. Dùng Tải thêm để xem các mục cũ.',
+    },
+    review: 'Có thể duyệt hoặc trả lại nội dung chờ duyệt.',
+    rollback: 'Chủ app có thể quay về bản phát hành trước.',
+  },
+  en: {
+    title: 'Admin guide',
+    first: 'New to Admin? See what you have permission to use.',
+    skip: 'Skip',
+    back: 'Back',
+    next: 'Next',
+    done: 'Done',
+    progress: (i: number, n: number) => `Step ${i} of ${n}`,
+    here: (name: string) => `You are here: ${name}`,
+    intro: 'This is a walkthrough; it does not perform actions.',
+    topics: {
+      queue: 'Filter feedback by status or type. Open an item to read it, update its status and send a message.',
+      chat: 'Read a report and its saved message excerpt. Check the evidence before issuing a warning or restricting chat.',
+      content: 'Find words, sentences, units, images and audio. Write a draft, check it and submit it for review.',
+      units: 'Reorder units, lessons and exercises. Use Preview to try a lesson as a learner.',
+      import: 'Use a template or choose your own file. Preview each row and select which items to save as drafts.',
+      release: 'Review approved material and check for errors before publishing it to learners.',
+      audit: 'See which admin actions were recorded and when. Use Load more to view older entries.',
+    },
+    review: 'You can also approve or return content awaiting review.',
+    rollback: 'The app owner can roll back to a previous release.',
+  },
+};
+
+// Chỉ trỏ vào điều khiển đã hiện trên trang hiện tại; không mở dữ liệu hoặc màn khác hộ người dùng.
+const contextual: Record<Topic, { selector: string; vi: string; en: string; textVi: string; textEn: string }> = {
+  queue: { selector: '.filters select', vi: 'Lọc theo trạng thái', en: 'Filter by status',
+    textVi: 'Chọn trạng thái ở đây để chỉ xem những góp ý cần tìm. Có thể dùng thêm bộ lọc Loại ngay cạnh.',
+    textEn: 'Choose a status here to narrow the feedback list. Use the Type filter beside it to narrow it further.' },
+  chat: { selector: 'section > label select', vi: 'Lọc báo cáo chat', en: 'Filter chat reports',
+    textVi: 'Chọn trạng thái để xem những báo cáo mới, đang xử lý hoặc đã đóng.',
+    textEn: 'Choose a status to find new reports, reports in progress or closed reports.' },
+  content: { selector: 'input[type="search"]', vi: 'Tìm nội dung', en: 'Search content',
+    textVi: 'Nhập từ khóa để tìm mục cần xem hoặc sửa. Bộ lọc bên dưới giúp thu hẹp kết quả.',
+    textEn: 'Enter a keyword to find an entry to view or edit. Narrow the results using the filters below.' },
+  units: { selector: '.content-order .item', vi: 'Chọn chủ đề', en: 'Choose a unit',
+    textVi: 'Chọn thẻ để mở các bài học của chủ đề. Tại đó có thể đổi thứ tự hoặc xem thử bài.',
+    textEn: 'Select a card to see the unit’s lessons. You can reorder lessons or try a preview there.' },
+  import: { selector: 'input[type="file"]', vi: 'Chọn tệp để nhập', en: 'Choose a file to import',
+    textVi: 'Chọn tệp ở đây, sau đó xem trước từng dòng. Nội dung chỉ được lưu khi bạn chọn và xác nhận trong trang nhập.',
+    textEn: 'Choose a file here, then preview each row. Entries are saved only when you select and confirm them on the import page.' },
+  release: { selector: '.ops-panel-title h2', vi: 'Kiểm tra trước khi phát hành', en: 'Check before publishing',
+    textVi: 'Xem nội dung đã thay đổi và lỗi cần sửa ở đây, trước khi quyết định phát hành.',
+    textEn: 'Check what changed and look for issues here before deciding whether to publish.' },
+  audit: { selector: '#audit-h', vi: 'Nhật ký thao tác', en: 'Action history',
+    textVi: 'Mỗi dòng bên dưới ghi thao tác và thời điểm. Nếu còn dữ liệu cũ, nút Tải thêm nằm bên dưới danh sách.',
+    textEn: 'Each row below shows the action and time. If more history is available, Load more is below the list.' },
+};
+
+export function guideScope(info: AdminSessionInfo) {
+  return JSON.stringify([info.userIdShort, [...new Set(info.roles)].sort()]);
+}
+
+/** Mục hướng dẫn nhận cùng danh sách đã lọc quyền với menu, không tự suy đoán quyền từ cờ lần đầu. */
+export function AdminGuide({ info, entries, current }: {
+  info: AdminSessionInfo;
+  entries: readonly Entry[];
+  current: Topic;
+}) {
+  const { lang } = useI18n();
+  const labels = copy[lang];
+  // App đặt key theo tài khoản + vai trò để không mang trạng thái mở/đóng sang một phiên khác.
+  const scope = guideScope(info);
+  const [first, setFirst] = useState(false);
+  const [tour, setTour] = useState<AdminStep[]>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const storageKey = useRef<string>();
+  const acknowledged = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        // Chỉ lưu cờ UI dưới khóa băm cục bộ, không lưu mã tài khoản thô, vai trò hay phiên đăng nhập.
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(scope));
+        if (!active) return;
+        const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+        storageKey.current = `cutit:admin-guide:v1:${hash}`;
+        if (acknowledged.current) localStorage.setItem(storageKey.current, '1');
+        else setFirst(localStorage.getItem(storageKey.current) !== '1');
+      } catch {
+        if (active && !acknowledged.current) setFirst(true);
+      }
+    })();
+    return () => { active = false; };
+  }, [scope]);
+
+  function acknowledge() {
+    if (acknowledged.current) return;
+    acknowledged.current = true;
+    setFirst(false);
+    try { if (storageKey.current) localStorage.setItem(storageKey.current, '1'); }
+    catch { /* Chặn storage không cản trở việc dùng quản trị. */ }
+  }
+  function start() {
+    acknowledge();
+    const contextualStep = contextual[current];
+    const textFor = (id: Topic) => labels.topics[id] +
+      (id === 'content' && canReviewContent(info.roles) ? ` ${labels.review}` : '') +
+      (id === 'release' && info.roles.includes('owner') ? ` ${labels.rollback}` : '');
+    const entry = entries.find(({ id }) => id === current);
+    const steps: AdminStep[] = [
+      { id: 'workspace', target: '[data-admin-guide="view"]', title: labels.here(entry?.label ?? labels.title), text: `${textFor(current)} ${labels.intro}` },
+      { id: `control-${current}`, target: `.ops-swap ${contextualStep.selector}`, title: contextualStep[lang],
+        text: lang === 'vi' ? contextualStep.textVi : contextualStep.textEn },
+      ...entries.map(({ id, label }) => ({
+        id: `nav-${id}`, target: `[data-admin-guide="nav-${id}"]`, title: label, text: textFor(id),
+      })),
+    ].filter(step => findAdminTarget(step.target));
+    if (steps.length) setTour(steps);
+  }
+
+  return (
+    <aside className="ops-guide" aria-label={labels.title}>
+      <div className="ops-guide-header">
+        <button type="button" ref={opener} className="ops-guide-trigger" aria-haspopup="dialog" onClick={start}>
+          {labels.title}
+        </button>
+        {first && <>
+          <p className="ops-guide-first">{labels.first}</p>
+          <button type="button" className="linklike ops-guide-skip" onClick={() => { acknowledge(); opener.current?.focus(); }}>
+            {labels.skip}
+          </button>
+        </>}
+      </div>
+      {tour && <AdminSpotlight steps={tour} labels={labels} onExit={() => {
+        setTour(undefined);
+        requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
+      }} />}
+    </aside>
+  );
+}
