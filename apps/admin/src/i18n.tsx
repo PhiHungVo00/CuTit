@@ -316,6 +316,7 @@ const vi = {
   // khung
   navQueue: 'Góp ý bài học',
   navAudit: 'Nhật ký',
+  noWorkspace: 'Tài khoản này chưa được phân quyền vào mục nào. Hãy liên hệ chủ app nếu bạn cần quyền truy cập.',
   signedInAs: 'Đăng nhập với vai trò {roles}',
   // hàng chờ
   queueTitle: 'Góp ý chờ xử lý',
@@ -799,6 +800,7 @@ const en: Record<Key, string> = {
   noticeLoggedOut: 'Signed out.',
   navQueue: 'Lesson feedback',
   navAudit: 'Audit log',
+  noWorkspace: 'This account does not have access to any sections. Contact the app owner if you need access.',
   signedInAs: 'Signed in with role {roles}',
   queueTitle: 'Feedback queue',
   pending: '{n} not done',
