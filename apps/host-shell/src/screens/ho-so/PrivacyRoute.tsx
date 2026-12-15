@@ -26,7 +26,7 @@ export default function PrivacyRoute() {
     </button>
   );
   return (
-    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')} folio={{ prop: 'card-book', label: t('folio') }} back={back}>
+    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')} back={back}>
       <CuMockCard eyebrow={t('eyebrow')} title={t('heroTitle')} copy={t('heroCopy')} prop="card-book">
         <p className="lead">{t('intro')}</p>
         {SECTIONS.map((s) => (
@@ -34,7 +34,7 @@ export default function PrivacyRoute() {
             <summary>
               <h2 id={`pv-${s.title}`}>{t(s.title)}</h2>
             </summary>
-            <ul aria-labelledby={`pv-${s.title}`}>
+            <ul className="wrap-anywhere" aria-labelledby={`pv-${s.title}`}>
               {s.items.map((k) => (
                 <li key={k}>{t(k)}</li>
               ))}

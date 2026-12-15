@@ -39,7 +39,7 @@ export function ProgressScreen() {
   const totalCards = Object.keys(srs).length;
 
   return (
-    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} folio={{ prop: 'letter-note', label: t('progressFolio') }}>
+    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')}>
       {reviewing ? (
         <ReviewSession cards={reviewing} onClose={() => setReviewing(null)} />
       ) : (
