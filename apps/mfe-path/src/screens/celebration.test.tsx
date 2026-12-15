@@ -125,3 +125,25 @@ describe('màn xong bài (P1-2)', () => {
     expect(link.getAttribute('href')).toBe('/on-tap');
   });
 });
+
+describe('cảnh mở và khép bài', () => {
+  it('bắt đầu ngay; đổi từ cảnh chào sang ăn mừng dù chưa xem hết hoạt cảnh', () => {
+    const { container } = renderLesson();
+    const hello = container.querySelector('header .ct-scene');
+    expect(hello?.querySelector('img')?.src).toContain('cutit-chao');
+    expect(hello?.querySelector('img')?.alt).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(hello?.isConnected).toBe(false);
+    expect(screen.getByRole('status').querySelector('.ct-scene img')?.getAttribute('src')).toContain('cutit-an-mung');
+    expect(screen.getByRole('link', { name: /Về lộ trình/ })).toBeTruthy();
+    expect(sfx.playSfx.mock.calls.filter(([sound]) => sound === 'hoan-thanh')).toHaveLength(1);
+  });
+
+  it('mời luyện lại thay vì tung sao khi chưa đúng câu nào', () => {
+    outcome.value = { total: 2, firstTryCorrect: 0, accuracy: 0, mistakes: ['a'], skipped: 1, weakTones: [] };
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(screen.getByRole('status').querySelector('.ct-scene img')?.getAttribute('src')).toContain('cutit-dong-vien');
+    expect(screen.getByRole('link', { name: 'Ôn ngay' })).toBeTruthy();
+  });
+});
