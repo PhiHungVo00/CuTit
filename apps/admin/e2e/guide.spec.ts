@@ -31,27 +31,56 @@ async function accountFixture(page: Page, account: Account) {
 
 const openGuide = (page: Page, name = 'Hướng dẫn quản trị') => page.getByRole('button', { name, exact: true });
 const skip = (page: Page) => page.getByRole('button', { name: 'Bỏ qua', exact: true });
+const tour = (page: Page) => page.getByRole('dialog');
+const next = (page: Page, lang: 'vi' | 'en' = 'vi') => tour(page).getByRole('button', { name: lang === 'vi' ? 'Tiếp theo' : 'Next' });
+const step = (page: Page, id: string) => expect(tour(page)).toHaveAttribute('data-spotlight-step', id);
 
-test('hướng dẫn: bỏ qua, mở lại; ghi nhớ riêng theo tài khoản và các vai trò', async ({ page }) => {
+async function checkHole(page: Page, target: string) {
+  await expect.poll(() => page.evaluate((selector) => {
+    const control = document.querySelector(selector)?.getBoundingClientRect();
+    const hole = document.querySelector('[data-spotlight-hole]')?.getBoundingClientRect();
+    const card = document.querySelector('.ops-tour-card')?.getBoundingClientRect();
+    if (!control || !hole || !card) return false;
+    const fixture = document.elementFromPoint((control.left + control.right) / 2, (control.top + control.bottom) / 2);
+    return hole.top <= control.top && hole.left <= control.left && hole.bottom >= control.bottom && hole.right >= control.right &&
+      card.left >= 0 && card.right <= innerWidth + 1 && card.top >= 0 && card.bottom <= innerHeight + 1 &&
+      (card.left >= hole.right || card.right <= hole.left || card.top >= hole.bottom || card.bottom <= hole.top) &&
+      fixture instanceof HTMLDialogElement;
+  }, target)).toBe(true);
+}
+
+test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở lại hướng dẫn được', async ({ page }) => {
   const account: Account = { userIdShort: 'abcd1234', roles: ['editor'] };
   await accountFixture(page, account);
   await page.goto(admin);
   await expect(skip(page)).toBeVisible();
   await skip(page).click();
   await expect(openGuide(page)).toBeFocused();
-  await expect(skip(page)).toHaveCount(0);
   await page.reload();
   await expect(openGuide(page)).toBeVisible();
   await expect(skip(page)).toHaveCount(0);
   await openGuide(page).click();
-  await expect(page.getByRole('heading', { name: 'Bạn có thể làm gì?' })).toBeVisible();
+  await step(page, 'workspace');
+  await next(page).click();
+  await step(page, 'control-content');
+  await expect(tour(page)).toContainText('Tìm nội dung');
+  const editorSteps = (await tour(page).locator('.ops-tour-progress').textContent())?.split('/')[1];
+  expect(editorSteps).toBe('5'); // tiêu đề, ô tìm, 3 mục được cấp
+  await page.keyboard.press('Escape');
+  await expect(openGuide(page)).toBeFocused();
 
   account.roles = ['reviewer', 'editor'];
   await page.reload();
   await expect(skip(page)).toBeVisible();
   await openGuide(page).click();
-  await expect(page.getByRole('button', { name: 'Mở Phát hành' })).toBeVisible();
-  await expect(page.getByText(/quay về bản phát hành trước/i)).toHaveCount(0);
+  await step(page, 'workspace');
+  await expect(tour(page)).toContainText('Có thể duyệt');
+  await expect(tour(page).locator('.ops-tour-progress')).toHaveText('Bước 1/6');
+  for (let i = 0; i < 5; i++) await next(page).click();
+  await step(page, 'nav-release');
+  await expect(tour(page)).not.toContainText('quay về bản phát hành trước');
+  await tour(page).getByRole('button', { name: 'Xong', exact: true }).click();
+  await expect(openGuide(page)).toBeFocused();
   account.roles.reverse();
   await page.reload();
   await expect(openGuide(page)).toBeVisible();
@@ -59,7 +88,6 @@ test('hướng dẫn: bỏ qua, mở lại; ghi nhớ riêng theo tài khoản v
   account.userIdShort = 'efgh5678';
   await page.reload();
   await expect(skip(page)).toBeVisible();
-
   account.roles = ['support'];
   await page.reload();
   await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
@@ -67,46 +95,64 @@ test('hướng dẫn: bỏ qua, mở lại; ghi nhớ riêng theo tài khoản v
   await expect(page.locator('#ops-nav')).toHaveCount(0);
 });
 
-test('hướng dẫn: theo đúng menu, thao tác bàn phím và không cần mạng sau khi đăng nhập', async ({ page, context }) => {
+test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn phím + thiếu đích + đổi kích thước', async ({ page, context }) => {
   const calls = await accountFixture(page, { userIdShort: 'abcd1234', roles: ['owner'] });
   await page.setViewportSize({ width: 320, height: 750 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(admin);
   const opener = openGuide(page);
-  await expect(opener).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
   const before = calls.slice();
   await context.setOffline(true);
   await opener.focus();
   await page.keyboard.press('Enter');
-  const guide = page.getByRole('region', { name: 'Bạn có thể làm gì?' });
-  await expect(guide).toBeVisible();
-  const navNames = await page.locator('#ops-nav button').allTextContents();
-  expect(await guide.locator('h3').allTextContents()).toEqual(navNames);
-  await expect(guide.getByText(/quay về bản phát hành trước/i)).toBeVisible();
-  await expect(opener).toBeFocused();
+  await step(page, 'workspace');
+  await checkHole(page, '[data-admin-guide="view"]');
+  await expect(tour(page).getByRole('heading')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(next(page)).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(guide.getByRole('button', { name: 'Mở Báo cáo chat' })).toBeFocused();
+  await expect(tour(page).getByRole('button', { name: 'Bỏ qua' })).toBeFocused();
+  await next(page).click();
+  await step(page, 'control-queue');
+  await checkHole(page, '.ops-swap .filters select');
+  await next(page).click();
+  await step(page, 'nav-queue');
+  await checkHole(page, '[data-admin-guide="nav-queue"]');
+
+  // Nút biến mất (vai trò khác/DOM đổi) thì không bị kẹt; đi tới đích kế tiếp còn tồn tại.
+  await page.evaluate(() => document.querySelector('[data-admin-guide="nav-chat"]')?.removeAttribute('data-admin-guide'));
+  await next(page).click();
+  await step(page, 'nav-content');
+  await checkHole(page, '[data-admin-guide="nav-content"]');
+  await page.setViewportSize({ width: 1280, height: 830 });
+  await checkHole(page, '[data-admin-guide="nav-content"]');
+  const box = (await page.locator('[data-admin-guide="nav-content"]').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await step(page, 'nav-content'); // điểm sáng chỉ để chỉ dẫn, click không mở trang nền
+  expect(await tour(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  await tour(page).getByRole('button', { name: 'Quay lại' }).click();
+  await step(page, 'nav-queue');
   await page.keyboard.press('Escape');
-  await expect(guide).toBeHidden();
+  await expect(tour(page)).toHaveCount(0);
   await expect(opener).toBeFocused();
   expect(calls).toEqual(before);
+
   await context.setOffline(false);
   await page.getByRole('button', { name: 'English', exact: true }).click();
+  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByRole('searchbox').waitFor();
   await openGuide(page, 'Admin guide').click();
-  const guideEN = page.getByRole('region', { name: 'What can you do?' });
-  await expect(guideEN).toBeVisible();
-  expect(await guideEN.locator('h3').allTextContents()).toEqual(await page.locator('#ops-nav button').allTextContents());
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  expect(await guideEN.evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await guideEN.getByRole('button', { name: 'Open Content', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Content', level: 1 })).toBeFocused();
-  await expect(guideEN).toBeHidden();
+  await step(page, 'workspace');
+  await next(page, 'en').click();
+  await step(page, 'control-content');
+  await expect(tour(page)).toContainText('Search content');
+  await checkHole(page, '.ops-swap input[type="search"]');
   expect(calls.filter((call) => !/^GET |^POST \/admin\/v1\/auth\/refresh$/.test(call))).toEqual([]);
 });
 
-test('không lưu được trạng thái vẫn xem, bỏ qua và mở lại hướng dẫn được', async ({ page }) => {
+test('kho lưu trữ bị chặn vẫn mở và thoát được hướng dẫn', async ({ page }) => {
   await page.addInitScript(() => {
     const fail = () => { throw new DOMException('Storage unavailable', 'SecurityError'); };
     Storage.prototype.getItem = fail;
@@ -116,6 +162,9 @@ test('không lưu được trạng thái vẫn xem, bỏ qua và mở lại hư�
   await page.goto(admin);
   await skip(page).click();
   await openGuide(page).click();
-  await expect(page.getByRole('heading', { name: 'Bạn có thể làm gì?' })).toBeVisible();
+  await step(page, 'workspace');
+  await tour(page).getByRole('button', { name: 'Bỏ qua' }).click();
+  await expect(tour(page)).toHaveCount(0);
   await expect(skip(page)).toHaveCount(0);
+  await expect(openGuide(page)).toBeFocused();
 });

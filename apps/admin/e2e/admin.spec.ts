@@ -276,7 +276,14 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(guide).toBeVisible();
   await expect(skipGuide).toBeVisible();
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
-  await skipGuide.click();
+  await guide.click();
+  const spotlight = page.getByRole('dialog');
+  await expect(spotlight).toHaveAttribute('data-spotlight-step', 'workspace');
+  await expect(spotlight.locator('[data-spotlight-hole]')).toBeVisible();
+  await spotlight.getByRole('button', { name: 'Tiếp theo' }).click();
+  await expect(spotlight).toHaveAttribute('data-spotlight-step', 'control-queue');
+  await page.keyboard.press('Escape');
+  await expect(spotlight).toHaveCount(0);
   await expect(guide).toBeFocused();
 
   // hàng chờ: 2 góp ý, 2 chưa xong
@@ -324,7 +331,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(skipGuide).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
   const stored = await page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) }));
-  // Chỉ đúng một tùy chọn giao diện sau thao tác Bỏ qua; vẫn cấm lưu phiên/mã đăng nhập.
+  // Chỉ đúng một tùy chọn giao diện sau khi mở hướng dẫn; vẫn cấm lưu phiên/mã đăng nhập.
   expect(stored).toEqual({ local: [[expect.stringMatching(/^cutit:admin-guide:v1:[0-9a-f]{64}$/), '1']], session: [] });
   expect(await page.evaluate(() => document.cookie)).toBe('');
 
