@@ -243,6 +243,21 @@ details.cu-lead[open] {
   display: grid;
   place-items: center;
 }
+.tabbar [aria-busy] {
+  box-shadow: inset 0 -3px var(--green);
+}
+.tabbar [aria-busy] .tab-icon::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+html[data-reduced-motion] .tab-icon::before {
+  animation: none !important;
+}
 
 /* ---------- Trang chủ ---------- */
 .home {

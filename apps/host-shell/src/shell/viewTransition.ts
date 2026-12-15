@@ -36,16 +36,21 @@ export async function navigateWithTransition(
   navigate: (to: string) => void,
   to: string,
   load?: () => Promise<unknown>,
-  env: TransitionEnv = browserEnv()
+  env: TransitionEnv = browserEnv(),
+  signal?: AbortSignal
 ): Promise<void> {
   try {
     await load?.();
   } catch {
     /* vẫn điều hướng */
   }
+  // Không huỷ import dùng chung, chỉ bỏ điều hướng cũ. Callback của trình duyệt có thể chạy muộn.
+  if (signal?.aborted) return;
   if (env.reducedMotion()) return navigate(to);
   if (env.startViewTransition) {
-    env.startViewTransition(() => env.flush(() => navigate(to)));
+    env.startViewTransition(() => {
+      if (!signal?.aborted) env.flush(() => navigate(to));
+    });
     return;
   }
   navigate(to);
