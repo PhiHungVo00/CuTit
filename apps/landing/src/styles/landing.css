@@ -32,10 +32,11 @@ a { color: var(--ct-accent-text); }
 .skip:focus { left: 8px; top: 8px; }
 
 /* Thanh trên */
-.top__in { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-bottom: 8px; }
+.top__in { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; padding-bottom: 8px; }
 .brand { display: flex; align-items: center; gap: 8px; color: var(--ct-heading); text-decoration: none; font-weight: 800; min-height: 44px; }
 .brand img { border-radius: 10px; }
-.top__right { display: flex; align-items: center; gap: 8px; font-size: .8125rem; }
+.brand__name { white-space: nowrap; }
+.top__right { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: .8125rem; }
 .lang { display: flex; align-items: center; gap: 4px; }
 .lang__opt { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: center; color: var(--ct-ink-soft); text-decoration: none; font-weight: 700; }
 .lang__opt[aria-current] { color: var(--ct-heading); text-decoration: underline; }
@@ -90,7 +91,7 @@ details p { margin: 0 0 12px; }
 
 .foot { border-top: 1px solid var(--ct-line); font-size: .8125rem; }
 .foot__in { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding-top: 16px; padding-bottom: 24px; color: var(--ct-ink-muted); }
-.foot a { color: var(--ct-ink-soft); display: inline-flex; align-items: center; min-height: 44px; }
+.foot a { min-width: 44px; color: var(--ct-ink-soft); display: inline-flex; align-items: center; min-height: 44px; }
 
 /* Trang /tai-apk */
 .apk { max-width: 720px; }
@@ -101,13 +102,51 @@ details p { margin: 0 0 12px; }
 .facts dt { font-size: .8125rem; color: var(--ct-ink-muted); }
 .facts dd { margin: 0; font-weight: 700; }
 .sha code { font-size: .8125rem; word-break: break-all; }
-.note { background: var(--ct-chip2-bg); color: var(--ct-chip2-ink); border-radius: 12px; padding: 12px; }
+.apk__web {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(76px, 23vw, 144px);
+  gap: 12px;
+  align-items: center;
+  padding: clamp(16px, 4vw, 28px);
+  margin-block: 20px;
+  background: var(--ct-surface-2);
+  border: 1px solid var(--ct-line);
+  border-radius: var(--ct-radius-lg);
+}
+.apk__web img { grid-column: 2; grid-row: 1 / 4; }
+.apk__web p { margin: 0; }
+.apk__web a { justify-self: start; font-weight: 800; }
+.apk__status {
+  justify-self: start;
+  font: inherit;
+  font-size: .8125rem;
+  font-weight: 800;
+  border: 0;
+  border-radius: 99px;
+  padding: 4px 12px;
+  background: var(--ct-chip2-bg);
+  color: var(--ct-chip2-ink);
+}
+.apk summary { display: list-item; padding-block: 10px; line-height: 1.5; max-width: none; }
+.apk__back { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 520px) {
+  .apk__web img { grid-row: 1 / 3; }
+  .apk__web a { grid-column: 1 / -1; justify-self: stretch; }
+}
 .steps { padding-left: 1.3rem; }
 .steps li { margin-bottom: 8px; }
 
 @media (max-width: 480px) {
   .hero__cutit { width: 140px; height: 140px; }
   .top__right { gap: 6px; }
+}
+@media (max-width: 380px) {
+  .top__in { padding-inline: 8px; gap: 4px; }
+  .brand { gap: 4px; font-size: .875rem; }
+  .brand img { width: 30px; }
+  .top__right { gap: 4px; }
+  .lang { gap: 2px; }
+  .pill { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero__cutit { animation: none; }
