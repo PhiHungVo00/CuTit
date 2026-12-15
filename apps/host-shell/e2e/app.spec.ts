@@ -610,6 +610,19 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   });
 
+  test('Xưng hô: cả ba nút chọn người đối diện nằm gọn trong thẻ', async ({ page }) => {
+    await page.goto('/xung-ho');
+    const group = page.getByRole('group', { name: 'Person you are talking to' });
+    const friend = group.getByRole('button', { name: 'Friend', exact: true });
+    await expect(friend).toBeVisible();
+    await assertMobileLayout(page);
+    // Thẻ có thể tràn ra lề trong khi cả trang vẫn vừa màn hình.
+    const overflow = await group.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, 'nhóm chọn người đối diện không tràn ngang').toBe(0);
+    await friend.click();
+    await expect(friend).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('các màn hình hiển thị tiếng Anh, bố cục mobile vẫn chuẩn', async ({ page }) => {
     const screens: [string, string][] = [
       ['/xung-ho', 'Pronoun matrix'],
