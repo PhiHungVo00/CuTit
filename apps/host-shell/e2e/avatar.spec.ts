@@ -23,9 +23,10 @@ test('khách chạm ảnh → màn riêng, thử bằng bàn phím, quay lại m
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
   await expect(preview).toBeVisible();
   const before = await preview.getAttribute('src');
+  await pickCategory(page, 'Tóc');
   await page.getByRole('radio', { name: 'Mái rối' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Rẽ mái' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Mái lệch' })).toBeChecked();
   await expect(preview).not.toHaveAttribute('src', before!);
   await context.setOffline(true);
   await pickCategory(page, 'Khuôn mặt');
@@ -61,7 +62,8 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   await pickCategory(page, 'Phụ kiện');
   await pickOption(page, 'Kính tròn');
   await pickCategory(page, 'Nền');
-  await pickOption(page, 'Đồng xanh');
+  await pickOption(page, 'Kem ấm');
+  await expect(preview).toHaveAttribute('src', /glasses/);
   const draft = await preview.getAttribute('src');
   await context.setOffline(true);
   await expect(save).toBeDisabled();
@@ -83,7 +85,7 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
 
   await open();
   await pickCategory(page, 'Nền');
-  await pickOption(page, 'Đồng xanh');
+  await pickOption(page, 'Kem ấm');
   const put = response('PUT');
   await save.click();
   const res = await put;
@@ -94,6 +96,24 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   await expect(avatar.getByRole('status')).toHaveText('Đã lưu nhân vật làm ảnh đại diện.');
   await expect(savedImage).toBeVisible();
   expect(await photoBytes()).not.toBe(oldHash);
+  await page.reload();
+  await expect(savedImage).toBeVisible();
+  const firstChibi = await photoBytes();
+  await open();
+  await pickCategory(page, 'Tóc');
+  await pickOption(page, 'Mái gợn');
+  await pickCategory(page, 'Khuôn mặt');
+  await pickOption(page, 'Cười híp mắt');
+  await pickCategory(page, 'Trang phục');
+  await pickOption(page, 'Áo chàm');
+  await pickCategory(page, 'Phụ kiện');
+  await pickOption(page, 'Hoa nhỏ');
+  await expect(preview).toHaveAttribute('src', /^data:image\/png/);
+  const secondPut = response('PUT');
+  await save.click();
+  expect((await secondPut).status()).toBe(204);
+  await expect(savedImage).toBeVisible();
+  expect(await photoBytes()).not.toBe(firstChibi);
   await page.reload();
   await expect(savedImage).toBeVisible();
   expect(await savedImage.evaluate(async (el: HTMLImageElement) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; })).toEqual([256, 256]);
