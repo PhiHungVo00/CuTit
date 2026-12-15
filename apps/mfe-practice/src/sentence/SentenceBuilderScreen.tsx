@@ -3,7 +3,7 @@ import { getSentenceItems, type SentenceBank } from '@vietlearning/content';
 import { dueCards, learnerStore, useLearner } from '@vietlearning/state';
 import { SlowListen, say } from '../listen';
 import { answerFeedback, useSentenceBuilder } from '@vietlearning/exercises';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { CU_CAST, CuScreen } from '@vietlearning/ui/cu';
 import { Link } from 'react-router-dom';
 import '@vietlearning/ui/cu-learn.css';
@@ -45,7 +45,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
   const feedbackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (b.result) feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (b.result) scrollExerciseFeedback(feedbackRef.current);
   }, [b.result]);
 
   const onCheck = () => {
