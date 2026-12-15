@@ -11,10 +11,47 @@ export function canvas2d(size: number) {
   return { canvas, ctx };
 }
 
-export function hatLayer(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number) {
-  into.save();
-  into.scale(size, size);
+const hatFit = (snug: boolean) => snug ? { x: .035, y: .064, scale: .93 } : { x: 0, y: 0, scale: 1 };
+
+export function hatRear(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number, snug: boolean) {
+  const fit = hatFit(snug);
+  into.drawImage(image, fit.x * size, fit.y * size, fit.scale * size, fit.scale * size);
+}
+
+function hatShadow(into: CanvasRenderingContext2D, size: number) {
+  const fit = hatFit(true);
+  const { canvas, ctx } = canvas2d(size);
+  ctx.save();
+  ctx.translate(fit.x * size, fit.y * size);
+  ctx.scale(fit.scale * size, fit.scale * size);
+  ctx.beginPath();
+  ctx.moveTo(.14, .413);
+  ctx.bezierCurveTo(.32, .313, .449, .307, .505, .317);
+  ctx.bezierCurveTo(.655, .314, .788, .389, .86, .427);
+  ctx.lineWidth = .025;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(52,33,26,.29)';
+  ctx.filter = 'blur(1px)';
+  ctx.stroke();
+  ctx.restore();
+  const strokes = ctx.getImageData(0, 0, size, size);
+  const hair = into.getImageData(0, 0, size, size).data;
+  for (let i = 0; i < strokes.data.length; i += 4) {
+    // Chỉ đổ bóng lên tóc còn nằm dưới vành, không tô thêm viền hoặc da.
+    const dark = clamp((138 - Math.max(hair[i], hair[i + 1], hair[i + 2])) / 48);
+    strokes.data[i + 3] *= dark * hair[i + 3] / 255;
+  }
+  ctx.putImageData(strokes, 0, 0);
+  into.drawImage(canvas, 0, 0);
+}
+
+export function hatLayer(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number, snug: boolean) {
   // Mặt ngoài của cùng một tệp nón phủ phía trên tóc; mặt trong đã nằm sau tóc.
+  const fit = hatFit(snug);
+  if (snug) hatShadow(into, size);
+  into.save();
+  into.translate(fit.x * size, fit.y * size);
+  into.scale(fit.scale * size, fit.scale * size);
   into.beginPath();
   into.moveTo(0, 0);
   into.lineTo(1, 0);
@@ -92,14 +129,27 @@ export function scarfLayer(into: CanvasRenderingContext2D, image: HTMLImageEleme
   });
 }
 
+const decorationBox = (flower: boolean): Box => flower ? [.614, .172, .777, .303] : [.669, .187, .843, .361];
+
+function decorationPigment(flower: boolean, pixels: Uint8ClampedArray, i: number) {
+  const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+  const pink = clamp((r - g - (flower ? 32 : 43)) / 13) * clamp(((flower ? 46 : 35) - g + b) / 21);
+  const leaf = flower ? clamp((g - r + 8) / 16) * clamp((g - b - 7) / 17) : 0;
+  return Math.max(pink, leaf);
+}
+
 export function hairDecoration(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number, flower: boolean) {
-  const box: Box = flower ? [.614, .172, .777, .303] : [.669, .187, .843, .361];
   // Chuyển đúng cánh hoa/nơ raster từ nón xuống tóc, không đưa mảng màu rơm đi theo.
-  overlayPixels(into, image, size, box, (_x, _y, top, under, i, s) => {
-    const r = top[s], g = top[s + 1], b = top[s + 2];
-    const pink = clamp((r - g - (flower ? 32 : 43)) / 13) * clamp(((flower ? 46 : 35) - g + b) / 21);
-    const leaf = flower ? clamp((g - r + 8) / 16) * clamp((g - b - 7) / 17) : 0;
+  overlayPixels(into, image, size, decorationBox(flower), (_x, _y, top, under, i, s) => {
     const hair = clamp((120 - Math.max(under[i], under[i + 1], under[i + 2])) / 40);
-    return Math.max(pink, leaf) * hair;
+    return decorationPigment(flower, top, s) * hair;
   }, .12);
+}
+
+export function snugHatDecoration(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number, flower: boolean) {
+  // Nơ/hoa đi cùng với vị trí vành đã hạ. Không chép cả mảng tóc/rơm của ảnh nguồn.
+  const prop = canvas2d(size);
+  overlayPixels(prop.ctx, image, size, decorationBox(flower), (_x, _y, top, _under, _i, s) => decorationPigment(flower, top, s));
+  const fit = hatFit(true);
+  into.drawImage(prop.canvas, fit.x * size, fit.y * size, fit.scale * size, fit.scale * size);
 }
