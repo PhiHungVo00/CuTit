@@ -3,6 +3,14 @@ import { installFakeMicStartHook } from './fake-mic';
 
 /** Không có tràn ngang + mọi nút/link trong <main> chạm được (>= 44px chiều cao). */
 async function assertMobileLayout(page: Page) {
+  // Khi panel còn dịch dọc, Chrome có thể đo nút cao 44px thành 43.99994px.
+  // Chỉ chờ hiệu ứng hữu hạn trên chính panel, vẫn kiểm nghiêm ngưỡng 44px.
+  await page.evaluate(async () => {
+    const motion = [...document.querySelectorAll('.cu .panel')]
+      .flatMap((panel) => panel.getAnimations())
+      .filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(motion.map((a) => a.finished));
+  });
   const info = await page.evaluate(() => ({
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
