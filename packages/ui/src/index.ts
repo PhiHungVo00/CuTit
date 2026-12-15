@@ -8,3 +8,4 @@ export * from './components/EmptyState.js';
 export * from './icons/Icon.js';
 export * from './icons/paths.js';
 export * from './mascot/CuTit.js';
+export { scrollExerciseFeedback } from './scrollExerciseFeedback.js';
