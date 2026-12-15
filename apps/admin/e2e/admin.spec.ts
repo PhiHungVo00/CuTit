@@ -350,24 +350,26 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
 
 test('support đăng nhập được nhưng Gateway từ chối xem và xử lý báo cáo chat', async ({ page }) => {
   await page.goto(ADMIN_ORIGIN + '/');
+  const session = page.waitForResponse((r) => r.url() === GW + '/admin/v1/session' && r.request().method() === 'GET');
+  const queues: string[] = [];
+  page.on('request', (r) => { if (r.url().startsWith(GW + '/admin/v1/queue')) queues.push(r.url()); });
   await enrollStaff(page, SUPPORT);
   await expect(page.getByText(/vai trò Hỗ trợ/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Nhật ký' })).toHaveCount(0);
-  await expect(page.getByRole('alert')).toContainText('Bạn không có quyền làm việc này.');
+  await expect(page.getByRole('status')).toContainText('chưa được phân quyền vào mục nào');
+  await expect(page.getByRole('button', { name: /Nhật ký|Góp ý bài học|Báo cáo chat|Quấy rối/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
+  expect(queues).toEqual([]);
 
-  const queueResponse = page.waitForResponse((r) => r.url().startsWith(`${GW}/admin/v1/queue?type=chat_report`) && r.request().method() === 'GET');
-  await page.getByRole('button', { name: 'Báo cáo chat' }).click();
-  const denied = await queueResponse;
-  expect(denied.status()).toBe(403);
-  await expect(page.getByRole('heading', { name: 'Báo cáo tin nhắn' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Bạn không có quyền làm việc này.');
-  await expect(page.getByRole('button', { name: /Quấy rối/ })).toHaveCount(0);
-
-  // Dùng chính phiên support đã đăng nhập để kiểm quyền trên Gateway.
-  const auth = await denied.request().headerValue('authorization');
+  // Gọi trực tiếp bằng chính phiên support: không chỉ ẩn nút ở trình duyệt.
+  const auth = await (await session).request().headerValue('authorization');
   if (!auth?.startsWith('Bearer ')) throw new Error('Thiếu phiên quản trị trong request của support');
   const path = `/admin/v1/chat/reports/${chat.reportId}`;
-  for (const response of [await api(path, 'GET', undefined, auth.slice(7)), await api(`${path}/resolve`, 'POST', { action: 'dismiss' }, auth.slice(7))]) {
+  for (const response of [
+    await api('/admin/v1/queue?type=feedback', 'GET', undefined, auth.slice(7)),
+    await api('/admin/v1/queue?type=chat_report', 'GET', undefined, auth.slice(7)),
+    await api(path, 'GET', undefined, auth.slice(7)),
+    await api(`${path}/resolve`, 'POST', { action: 'dismiss' }, auth.slice(7)),
+  ]) {
     expect(response.status).toBe(403);
     expect((await response.json()).error).toBe('forbidden');
   }
@@ -386,6 +388,21 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   const target = detail.getByRole('listitem').filter({ hasText: 'tin bị báo' });
   await expect(target).toContainText(REPORTED_MESSAGE);
   await expect(detail.getByText(LATER_MESSAGE)).toHaveCount(0);
+
+  // Nội dung bị báo phải nằm dưới nhãn, không đè lên giờ gửi hoặc bị xé nền khi xuống dòng.
+  const viewport = page.viewportSize()!;
+  for (const width of [320, 390, 1280, 1440]) {
+    await page.setViewportSize({ width, height: width < 400 ? 640 : 800 });
+    const readable = await target.evaluate((row) => {
+      const message = row.querySelector('.body-text')!;
+      const tag = row.querySelector('.chip')!;
+      const rect = message.getBoundingClientRect();
+      return message.getClientRects().length === 1 && rect.top >= tag.getBoundingClientRect().bottom
+        && rect.right <= row.getBoundingClientRect().right + 1 && row.scrollWidth <= row.clientWidth + 1;
+    });
+    expect(readable, `Bản chụp tin nhắn ở ${width}px`).toBe(true);
+  }
+  await page.setViewportSize(viewport);
 
   await detail.getByLabel('Thời hạn khóa chat').selectOption('1');
   await detail.getByRole('button', { name: 'Khóa chat…' }).click();
@@ -469,6 +486,8 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, EDITOR);
+  await expect(page.getByRole('heading', { name: 'Nội dung', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Góp ý bài học|Báo cáo chat|Phát hành|Nhật ký/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');

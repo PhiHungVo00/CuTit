@@ -24,15 +24,13 @@ export function createSessionHandle(baseUrl: string = GATEWAY_URL): SessionHandl
   };
 }
 
-/**
- * Quyền hiển thị ở client (CHỈ để ẩn/khóa nút). Quyền thật do server kiểm mỗi request: hiện tại Gateway chỉ cho `owner`,
- * các vai trò khác sẽ nhận 403 và giao diện báo "không có quyền".
- */
+// Hai hàng chờ, tệp/kết quả xử lý và nhật ký đều dành cho owner. Gateway vẫn kiểm từng request.
+const isOwner = (roles: readonly StaffRoleValue[]) => roles.includes('owner');
 export const can = {
-  viewQueue: (roles: readonly StaffRoleValue[]) => roles.length > 0,
-  changeStatus: (roles: readonly StaffRoleValue[]) => roles.includes('owner') || roles.includes('editor'),
-  viewFiles: (roles: readonly StaffRoleValue[]) => roles.includes('owner') || roles.includes('editor') || roles.includes('reviewer'),
-  viewAudit: (roles: readonly StaffRoleValue[]) => roles.includes('owner')
+  viewQueue: isOwner,
+  changeStatus: isOwner,
+  viewFiles: isOwner,
+  viewAudit: isOwner
 };
 
 /** Đổi lỗi của client thành câu tiếng người (không lộ chi tiết kỹ thuật) */
