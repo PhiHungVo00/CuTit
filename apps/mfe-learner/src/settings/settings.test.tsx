@@ -45,6 +45,15 @@ describe('SettingsIndex', () => {
 });
 
 describe('SettingsGroup', () => {
+  it.each(['vi', 'en'] as const)('chỉ có một tiêu đề nhóm, có nhãn vùng và đường quay lại (%s)', (uiLanguage) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    group('giao-dien');
+    const name = uiLanguage === 'vi' ? 'Giao diện' : 'Appearance';
+    expect(screen.getByRole('heading', { name }).tagName).toBe('H1');
+    expect(screen.getByRole('region', { name })).toBeTruthy();
+    expect(screen.getByRole('link').getAttribute('href')).toBe('/cai-dat');
+  });
+
   it('Âm thanh: tắt Nhạc nền ⇒ deviceSettings.music === false', () => {
     group('am-thanh');
     fireEvent.click(screen.getByRole('switch', { name: 'Nhạc nền' }));
@@ -92,6 +101,8 @@ describe('SettingsGroup', () => {
     group('tai-khoan');
     expect(await screen.findByRole('button', { name: /Xóa tài khoản và dữ liệu/ })).toBeTruthy();
     expect(screen.getByText('Dùng tài khoản từ máy khác')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tài khoản' }).tagName).toBe('H1');
+    expect(screen.getByRole('region', { name: 'Đăng nhập / Tạo tài khoản' })).toBeTruthy();
   });
 
   it('chuỗi có bản tiếng Anh', () => {

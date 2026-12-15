@@ -102,6 +102,67 @@ test('Android: không hiện gợi ý "dùng bản web"', async ({ page }) => {
   await expect(page.locator('[data-apk=not-android]')).toBeHidden();
 });
 
+test.describe('Hướng dẫn APK', () => {
+  for (const path of ['/tai-apk', '/en/tai-apk']) {
+    test(`${path}: nhãn hiệu không tách dòng và nút đăng nhập không bị đẩy khỏi khung`, async ({ page }) => {
+      await page.goto(CO_APK + path);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const brand = page.locator('.brand__name');
+        const lines = await brand.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        });
+        expect(lines, `khung ${width}px`).toBe(1);
+        const login = page.locator('[data-nav=login]');
+        await page.locator('[data-lang-switch=en]').focus();
+        await page.keyboard.press('Tab');
+        await expect(login).toBeFocused();
+        const box = await login.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            sameRow: rect.top < document.querySelector('.brand')!.getBoundingClientRect().bottom,
+            focusRight: rect.right + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+          };
+        });
+        expect(box.sameRow).toBe(true);
+        expect(box.focusRight).toBeLessThanOrEqual(width);
+      }
+    });
+
+    test(`${path}: Android chưa có APK thì học ngay trên web`, async ({ page }) => {
+      await page.goto(KHONG_APK + path);
+      const web = page.locator('main [data-cta=web]');
+      await expect(web).toBeVisible();
+      await expect(web).toHaveAttribute('href', APP_ORIGIN + '/');
+      await expect(page.locator('main a[data-apk=download]')).toHaveCount(0);
+      const guide = page.locator('main summary');
+      await expect(guide).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps li')).toHaveCount(3);
+      await expect(page.locator('main .steps')).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps')).toBeHidden();
+      await web.click();
+      await expect(page).toHaveURL(APP_ORIGIN + '/');
+      await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
+    });
+  }
+});
+
+test.describe('Hướng dẫn APK trên máy tính', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' });
+  test('chưa có APK chỉ gợi ý mở bản web một lần', async ({ page }) => {
+    await page.goto(KHONG_APK + '/tai-apk');
+    await expect(page.locator('main a[href="' + APP_ORIGIN + '/"]')).toHaveCount(1);
+    await expect(page.locator('[data-apk=not-android]')).toHaveCount(0);
+    await expect(page.locator('[data-apk=download]')).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 test.describe('âm thanh', () => {
   test('tải trang không phát và không tải âm thanh nào', async ({ page }) => {
     const yeuCauAmThanh: string[] = [];
