@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { defineMessages } from '@vietlearning/state';
 import { primaryBtn, secondaryBtn } from '../common/ui';
-import { avatarLayers, avatarChoices, avatarImage, avatarPresets, backdropColors, changeChoice, exportChibi, initialAvatarImage, initialChibi, sameChoices, type AvatarLayer, type ChibiChoices } from './chibiArt';
+import { avatarLayers, avatarChoices, avatarImage, avatarPresets, avatarToggles, backdropColors, changeChoice, exportChibi, initialAvatarImage, initialChibi, sameChoices, type AvatarLayer, type ChibiChoices } from './chibiArt';
 import './chibi-avatar.css';
 
 const { useT } = defineMessages(
@@ -13,11 +13,14 @@ const { useT } = defineMessages(
     replace: 'Chỉ thay ảnh hiện tại khi bạn bấm lưu thành công.',
     failed: 'Chưa lưu được nhân vật. Ảnh cũ vẫn giữ nguyên. Thử lại nhé.',
     preset: 'Mẫu', hair: 'Tóc', face: 'Khuôn mặt', outfit: 'Trang phục', accessory: 'Phụ kiện', backdrop: 'Nền',
-    preset0: 'Gốc', preset1: 'Áo xanh rêu', preset2: 'Kính tròn',
+    preset0: 'Nam', preset1: 'Nữ', preset2: 'Áo xanh rêu', preset3: 'Kính tròn',
+    presetTip: 'Mẫu khởi đầu thôi. Bạn vẫn đổi được mọi phần.',
+    hat: 'Nón lá', scarf: 'Khăn rằn', glasses: 'Kính tròn',
     hair0: 'Mái rối', hair1: 'Mái lệch', hair2: 'Mái bằng', hair3: 'Mái gợn',
+    hair4: 'Tóc chạm vai', hair5: 'Tóc dài', hair6: 'Tóc buộc cao', hair7: 'Hai bím tóc',
     face0: 'Cười tươi', face1: 'Nháy mắt', face2: 'Cười híp mắt', face3: 'Ngạc nhiên',
-    outfit0: 'Áo nâu', outfit1: 'Áo xanh rêu', outfit2: 'Áo chàm', outfit3: 'Áo vàng',
-    accessory0: 'Không thêm', accessory1: 'Kính tròn', accessory2: 'Nơ vải', accessory3: 'Hoa nhỏ',
+    outfit0: 'Áo nâu', outfit1: 'Áo xanh rêu', outfit2: 'Áo chàm', outfit3: 'Áo vàng', outfit4: 'Áo cổ sen',
+    accessory0: 'Không thêm', accessory1: 'Nơ vải', accessory2: 'Hoa nhỏ',
     backdrop0: 'Xanh lá nhạt', backdrop1: 'Kem ấm', backdrop2: 'Tím nhạt', backdrop3: 'Xanh trời nhạt'
   },
   {
@@ -28,11 +31,14 @@ const { useT } = defineMessages(
     replace: 'Your current picture only changes after a successful save.',
     failed: 'Could not save your character. Your previous picture is unchanged. Try again.',
     preset: 'Styles', hair: 'Hair', face: 'Face', outfit: 'Outfit', accessory: 'Accessories', backdrop: 'Background',
-    preset0: 'Original', preset1: 'Moss green', preset2: 'Round glasses',
+    preset0: 'Male', preset1: 'Female', preset2: 'Moss green', preset3: 'Round glasses',
+    presetTip: 'A starting look. Every part is still yours to change.',
+    hat: 'Conical hat', scarf: 'Checked scarf', glasses: 'Round glasses',
     hair0: 'Messy bangs', hair1: 'Side-swept fringe', hair2: 'Straight fringe', hair3: 'Wavy bangs',
+    hair4: 'Shoulder-length bob', hair5: 'Long hair', hair6: 'High ponytail', hair7: 'Two braids',
     face0: 'Smile', face1: 'Wink', face2: 'Eyes-closed smile', face3: 'Surprised',
-    outfit0: 'Brown top', outfit1: 'Moss green', outfit2: 'Indigo top', outfit3: 'Gold top',
-    accessory0: 'None', accessory1: 'Round glasses', accessory2: 'Bow', accessory3: 'Little flower',
+    outfit0: 'Brown top', outfit1: 'Moss green', outfit2: 'Indigo top', outfit3: 'Gold top', outfit4: 'Peter Pan blouse',
+    accessory0: 'None', accessory1: 'Bow', accessory2: 'Little flower',
     backdrop0: 'Pale green', backdrop1: 'Warm cream', backdrop2: 'Pale violet', backdrop3: 'Pale blue'
   }
 );
@@ -47,7 +53,7 @@ type Props = {
 
 const categories = ['preset', ...avatarLayers] as const;
 type Category = (typeof categories)[number];
-const presetIds = [0, 1, 2] as const;
+const presetIds = [0, 1, 2, 3] as const;
 const icons: Record<Category, string> = {
   preset: 'm11 2 1.7 5.3L18 9l-5.3 1.7L11 16l-1.7-5.3L4 9l5.3-1.7zM19 14v6m-3-3h6',
   hair: 'M4 18c-2-8 2-14 8-14s10 6 8 14l-4-4-3 2-2-3-4 3z',
@@ -58,15 +64,15 @@ const icons: Record<Category, string> = {
 };
 
 function AvatarBitmap({ pick, alt = '', large = false }: { pick: ChibiChoices; alt?: string; large?: boolean }) {
-  const { hair, face, outfit, accessory } = pick;
+  const { hair, face, outfit, accessory, hat, scarf, glasses } = pick;
   const [url, setUrl] = useState(() => initialAvatarImage(pick));
   useEffect(() => {
     let keep = true;
-    void avatarImage({ hair, face, outfit, accessory, backdrop: 0 }).then((src) => {
+    void avatarImage({ hair, face, outfit, accessory, hat, scarf, glasses, backdrop: 0 }).then((src) => {
       if (keep) setUrl(src);
     }).catch(() => undefined);
     return () => { keep = false; };
-  }, [hair, face, outfit, accessory]);
+  }, [hair, face, outfit, accessory, hat, scarf, glasses]);
   return <img className={large ? 'chibi-avatar-preview' : undefined} src={url} width={large ? 256 : 80} height={large ? 256 : 80} alt={alt} />;
 }
 
@@ -93,8 +99,8 @@ export default function ChibiAvatarBuilder({ canSave, online, busy, onSave, onCa
   }
   const choices = layer === 'preset' ? presetIds.map((idx) => ({
     key: idx, label: t(`preset${idx}`), next: avatarPresets[idx]
-  })) : avatarChoices.map((choice) => ({
-    key: choice, label: t(`${layer}${choice}`), next: changeChoice(pick, layer, choice)
+  })) : avatarChoices[layer].map((choice) => ({
+    key: choice, label: t(`${layer}${choice}` as Parameters<typeof t>[0]), next: changeChoice(pick, layer, choice)
   }));
   return (
     <section className="chibi-avatar" onKeyDown={keyDown} aria-labelledby={id + '-title'}>
@@ -119,6 +125,20 @@ export default function ChibiAvatarBuilder({ canSave, online, busy, onSave, onCa
           </fieldset>
           <fieldset key={layer} className="chibi-avatar-group" disabled={busy}>
             <legend>{t(layer)}</legend>
+            {layer === 'preset' && <p className="chibi-avatar-preset-tip">{t('presetTip')}</p>}
+            {layer === 'accessory' && (
+              <div className="chibi-avatar-toggles">
+                {avatarToggles.map((key) => (
+                  <label key={key} data-selected={pick[key]}>
+                    <input type="checkbox" checked={pick[key]} onChange={(e) => {
+                      const checked = e.target.checked;
+                      setPick((p) => ({ ...p, [key]: checked }));
+                    }} />
+                    <span>{t(key)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
             <div className="chibi-avatar-choices" data-count={choices.length}>
               {choices.map(({ key, label, next }) => (
                 <label key={key} className="chibi-avatar-option" data-selected={sameChoices(pick, next)}>
