@@ -300,6 +300,11 @@
   .ops-panel { border-radius: 14px; }
 }
 
+/* Tối đa 4 cột trên màn hẹp (trừ 3 khoảng cách 4px). Ít mục hơn thì chia đều hàng. */
+@media (max-width: 520px) {
+  #ops-nav { grid-template-columns: repeat(auto-fit, minmax(calc((100% - 12px) / 4), 1fr)); }
+}
+
 /* Màn đăng nhập & xác thực: thanh bước + thẻ nội dung (prototype #ops-access) */
 .ops-nav-static { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 0; padding: 7px 8px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ops-hero); box-shadow: inset 3px 0 var(--ops-mint); color: var(--ops-mint); font-size: 14px; font-weight: 800; line-height: 1.18; }
 .ops-nav-static svg { width: 22px; height: 22px; flex: 0 0 22px; }
