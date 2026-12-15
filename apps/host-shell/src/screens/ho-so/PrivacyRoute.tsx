@@ -34,7 +34,7 @@ export default function PrivacyRoute() {
             <summary>
               <h2 id={`pv-${s.title}`}>{t(s.title)}</h2>
             </summary>
-            <ul aria-labelledby={`pv-${s.title}`}>
+            <ul className="wrap-anywhere" aria-labelledby={`pv-${s.title}`}>
               {s.items.map((k) => (
                 <li key={k}>{t(k)}</li>
               ))}
