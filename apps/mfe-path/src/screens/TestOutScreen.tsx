@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
-import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { TEST_OUT_PASS } from '../path/pathModel';
 import { questionCount, unitVisible } from '../path/visibility';
@@ -12,7 +11,7 @@ import { useSessionPacks } from '../session/useSessionPacks';
 import { Button, Card } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
 import { CuCast } from './Cast';
-import { celebrateFinish, currentStreak } from '../motivation/celebration';
+import { EarnedMoment, finishTestOut, type Moment } from '../motivation/EarnedMoment';
 import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
 import './test-out.css';
 
@@ -38,7 +37,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const count = unit ? questionCount(unit.testOut) : 0;
   const visible = Boolean(unit && count > 0 && unitVisible(unit));
   const intro = Boolean(unit && isIntroUnit(unit));
-  const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number }>('intro');
+  const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number; moment: Moment }>('intro');
   const [attempt, setAttempt] = useState(0);
 
   const supported = testOutSupported(unitId);
@@ -63,14 +62,12 @@ function TestOutBody({ unitId }: { unitId: string }) {
           onClose={() => navigate('/')}
           onFinish={(o) => {
             const passed = o.total > 0 && o.accuracy >= TEST_OUT_PASS;
-            const streakBefore = currentStreak();
-            const xp = passed ? progressStore.getState().passTestOut(unit.id) : 0;
-            if (passed) celebrateFinish(streakBefore);
-            else {
+            const reward = passed ? finishTestOut(unit.id) : { xp: 0, moment: null };
+            if (!passed) {
               playSfx('sai');
               haptic('loi');
             }
-            setPhase({ pct: Math.round(o.accuracy * 100), passed, xp });
+            setPhase({ pct: Math.round(o.accuracy * 100), passed, ...reward });
           }}
         />
       </Page>
@@ -125,6 +122,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
           {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
         </p>
       </Card>
+      <EarnedMoment moment={phase.moment} />
       {phase.passed ? (
         <Suspense fallback={null}>
           <Motivation part="notice" />
