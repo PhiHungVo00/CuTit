@@ -141,7 +141,6 @@ export function RoleplayScreen() {
       zone="story"
       eyebrow={t('roleplayEyebrow')}
       title={t('roleplayTitle')}
-      folio={{ prop: 'market', label: t('roleplayFolio') }}
       back={
         <Link to="/hoi-thoai" className="quiet detail-back" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Icon name="chat" size={18} />

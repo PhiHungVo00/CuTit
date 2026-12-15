@@ -174,7 +174,7 @@ export function ReviewScreen() {
   );
 
   return (
-    <CuFrame zone="practice" eyebrow={t('reviewEyebrow')} title={t('reviewTitle')} folio={{ prop: 'card-book', label: t('reviewFolio') }}>
+    <CuFrame zone="practice" eyebrow={t('reviewEyebrow')} title={t('reviewTitle')}>
       <Link to="/luyen-tap-chung" className="quiet detail-back">
         {t('practiceBack')}
       </Link>
