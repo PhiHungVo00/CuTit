@@ -161,7 +161,7 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
 
   if (status === 'done') {
     return (
-      <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
+      <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
         <CuMockCard
           eyebrow={t('fbEyebrow')}
           title={t('fbHeroTitle')}
@@ -190,7 +190,7 @@ export function FeedbackScreen({ initialKind, error, context }: FeedbackScreenPr
   const x = 'absolute flex items-center justify-center rounded-full bg-transparent p-0';
   const xBox = { top: -14, right: -14, width: 44, height: 44 };
   return (
-    <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} folio={{ prop: 'letter-note', label: t('fbFolio') }} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
+    <PassportFrame eyebrow={t('fbEyebrow')} title={t('fbTitle')} backTo="/ho-so" backLabel={t('fbBackToProfile')}>
       <CuMockCard
         eyebrow={t('fbEyebrow')}
         title={t('fbHeroTitle')}

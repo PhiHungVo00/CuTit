@@ -21,7 +21,7 @@ const SECTIONS: { title: Key; items: Key[]; ordered?: boolean }[] = [
 export default function DeleteAccountInfoRoute() {
   const t = useT();
   return (
-    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')} folio={{ prop: 'card-book', label: t('folio') }}>
+    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')}>
       <CuMockCard
         eyebrow={t('eyebrow')}
         title={t('heroTitle')}
