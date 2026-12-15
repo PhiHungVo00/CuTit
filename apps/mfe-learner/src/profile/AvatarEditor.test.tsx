@@ -1,23 +1,131 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { avatarUrl, removeAvatar, uploadAvatar } from '@vietlearning/api-client/avatar';
 import { AvatarEditor } from './AvatarEditor';
+import { compressAvatar } from './compressAvatar';
+import { exportChibi, initialChibi } from './chibiArt';
 import type { AuthDeps } from '../account/deps';
 
 vi.mock('@vietlearning/api-client/avatar', () => ({ avatarUrl: vi.fn(async () => null), uploadAvatar: vi.fn(), removeAvatar: vi.fn() }));
+vi.mock('./compressAvatar', () => ({ compressAvatar: vi.fn() }));
+vi.mock('./chibiArt', async (original) => ({ ...(await original<typeof import('./chibiArt')>()), exportChibi: vi.fn() }));
 
-const deps = (kind: 'account' | 'guest') => ({ session: async () => ({ info: async () => ({ userId: 'u1', kind }) }) }) as unknown as AuthDeps;
+const picture = new Blob(['jpeg fixture'], { type: 'image/jpeg' });
+const makeDeps = (kind: 'account' | 'guest', userId = 'u1') => ({ session: async () => ({ info: async () => ({ userId, kind }) }) }) as unknown as AuthDeps;
+const choose = /Chọn ảnh|Choose photo/;
+const generate = /Tạo nhân vật|Create a character/;
+const save = /Lưu làm ảnh đại diện|Save as profile picture/;
+const remove = /Xóa ảnh|Remove photo/;
+const preview = /Xem trước nhân vật|Character preview/;
+const imgSrc = (img: HTMLElement) => img.getAttribute('src');
+const open = async () => {
+  fireEvent.click(screen.getByRole('button', { name: generate }));
+  return screen.findByRole('img', { name: preview });
+};
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(avatarUrl).mockResolvedValue(null);
+  vi.mocked(uploadAvatar).mockResolvedValue();
+  vi.mocked(removeAvatar).mockResolvedValue();
+  vi.mocked(exportChibi).mockResolvedValue(picture);
+  vi.mocked(compressAvatar).mockResolvedValue(picture);
+  vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe('AvatarEditor', () => {
-  it('khách: không hiện (khách không có bạn bè)', async () => {
-    const { container } = render(<AvatarEditor deps={deps('guest')} />);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(container.textContent).toBe('');
+  it('khách tự phối được, không thể tải, lưu hay xóa', async () => {
+    render(<AvatarEditor deps={makeDeps('guest')} />);
+    const img = await open();
+    const before = imgSrc(img);
+    fireEvent.click(screen.getByRole('radio', { name: /Tóc xoăn|Curls/ }));
+    expect(imgSrc(img)).not.toBe(before);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: save }).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: choose })).toBeNull();
+    expect(avatarUrl).not.toHaveBeenCalled();
+    expect(uploadAvatar).not.toHaveBeenCalled();
   });
-  it('tài khoản thật: hiện nút chọn ảnh, chưa có ảnh thì chưa có nút xóa', async () => {
-    render(<AvatarEditor deps={deps('account')} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: /Chọn ảnh|Choose photo/ })).toBeTruthy());
-    expect(screen.queryByRole('button', { name: /Xóa ảnh|Remove photo/ })).toBeNull();
+  it('mất mạng vẫn phối được; nút lưu đổi trạng thái khi có mạng', async () => {
+    render(<AvatarEditor deps={makeDeps('account')} />);
+    const img = await open();
+    const before = imgSrc(img);
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+    fireEvent(window, new Event('offline'));
+    fireEvent.click(screen.getByRole('radio', { name: /Nắng ấm|Sunshine/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Đồng xanh|Fields/ }));
+    expect(imgSrc(img)).not.toBe(before);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: save }).disabled).toBe(true);
+    expect(exportChibi).not.toHaveBeenCalled();
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
+    fireEvent(window, new Event('online'));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: save }).disabled).toBe(false);
+  });
+  it('hủy thử kiểu không thay ảnh cũ', async () => {
+    vi.mocked(avatarUrl).mockResolvedValue('blob:old');
+    const { container } = render(<AvatarEditor deps={makeDeps('account')} />);
+    await screen.findByRole('button', { name: remove });
+    await open();
+    fireEvent.click(screen.getByRole('radio', { name: /Áo đỏ|Red top/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Hủy|Cancel/ }));
+    expect(container.querySelector('img')?.src).toBe('blob:old');
+    expect(uploadAvatar).not.toHaveBeenCalled();
+  });
+  it('lưu đúng lựa chọn sau bấm, tải lại ảnh, đóng trình tạo', async () => {
+    vi.mocked(avatarUrl).mockResolvedValueOnce('blob:old').mockResolvedValue('blob:new');
+    const { container } = render(<AvatarEditor deps={makeDeps('account')} />);
+    await screen.findByRole('button', { name: remove });
+    await open();
+    fireEvent.click(screen.getByRole('radio', { name: /Nháy mắt|Wink/ }));
+    expect(uploadAvatar).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: save }));
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(exportChibi).toHaveBeenCalledWith({ ...initialChibi, face: 2 });
+    expect(uploadAvatar).toHaveBeenCalledExactlyOnceWith(picture);
+    expect(screen.queryByRole('img', { name: preview })).toBeNull();
+    expect(container.querySelector('img')?.src).toBe('blob:new');
+  });
+  it('lỗi lưu không mất ảnh cũ hoặc bản đang phối', async () => {
+    vi.mocked(avatarUrl).mockResolvedValue('blob:old');
+    vi.mocked(uploadAvatar).mockRejectedValue(new Error('server'));
+    const { container } = render(<AvatarEditor deps={makeDeps('account')} />);
+    await screen.findByRole('button', { name: remove });
+    const img = await open();
+    fireEvent.click(screen.getByRole('radio', { name: /Kính tròn|Round glasses/ }));
+    const draft = imgSrc(img);
+    fireEvent.click(screen.getByRole('button', { name: save }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(imgSrc(img)).toBe(draft);
+    expect(container.querySelector('img[src="blob:old"]')).toBeTruthy();
+  });
+  it('tài khoản đổi trong lúc dựng ảnh thì không gửi ảnh sang tài khoản mới', async () => {
+    const first = makeDeps('account');
+    vi.mocked(exportChibi).mockImplementationOnce(async () => {
+      first.session = makeDeps('account', 'u2').session;
+      return picture;
+    });
+    render(<AvatarEditor deps={first} />);
+    await screen.findByRole('button', { name: choose });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: save }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(uploadAvatar).not.toHaveBeenCalled();
+  });
+  it('vẫn tải ảnh từ tệp và xóa ảnh như trước', async () => {
+    vi.mocked(avatarUrl).mockResolvedValueOnce(null).mockResolvedValue('blob:uploaded');
+    render(<AvatarEditor deps={makeDeps('account')} />);
+    await screen.findByRole('button', { name: choose });
+    const f = new File(['fixture'], 'qa.png', { type: 'image/png' });
+    const section = await screen.findByRole('region', { name: /Ảnh đại diện|Profile picture/ });
+    fireEvent.change(within(section).getByLabelText(choose), { target: { files: [f] } });
+    const button = await screen.findByRole('button', { name: remove });
+    expect(compressAvatar).toHaveBeenCalledExactlyOnceWith(f);
+    expect(uploadAvatar).toHaveBeenCalledExactlyOnceWith(picture);
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole('button', { name: remove })).toBeNull());
+    expect(removeAvatar).toHaveBeenCalledTimes(1);
   });
 });
