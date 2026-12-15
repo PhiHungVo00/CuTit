@@ -208,7 +208,13 @@
 .content-preview .teach-pic { display: block; max-height: 192px; margin: 8px auto; object-fit: contain; }
 .content-preview .reaction { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .content-preview .reaction div { display: grid; }
-@media (max-width: 850px) { .content-layout { grid-template-columns: 1fr; } }
+.content-return { display: none; }
+@media (max-width: 850px) {
+  .content-layout { grid-template-columns: 1fr; }
+  .content-return { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; color: var(--ops-mint); }
+  /* Ngay cả khi mới đang tải, cuộn được đầu khung chi tiết tới đúng tầm đọc. */
+  .content-detail:has(> .content-return) { min-height: calc(100svh - 24px); scroll-margin-top: 12px; }
+}
 @media (max-width: 480px) {
   .content-fields, .content-preview .choices, .content-token { grid-template-columns: 1fr; }
   .content-editor-head { flex-wrap: wrap; }
