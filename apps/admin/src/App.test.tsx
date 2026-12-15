@@ -250,6 +250,20 @@ describe('hàng chờ và chi tiết', () => {
     expect(await screen.findByText('3 chưa xong')).toBeTruthy();
   });
 
+  it('mỗi mục điều hướng quản trị có một hình khác nhau, nhãn vẫn dành cho trình đọc màn hình', async () => {
+    setup();
+    const menu = await screen.findByRole('navigation');
+    const buttons = within(menu).getAllByRole('button');
+    expect(buttons).toHaveLength(7);
+    const shapes = buttons.map((button) => {
+      const svg = button.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(button.textContent?.trim()).not.toBe('');
+      return svg?.innerHTML;
+    });
+    expect(new Set(shapes).size).toBe(buttons.length);
+  });
+
   it('owner thấy nhật ký quản trị', async () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký' }));

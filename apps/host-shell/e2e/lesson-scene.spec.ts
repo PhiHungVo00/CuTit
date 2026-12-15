@@ -1,0 +1,36 @@
+import { expect, test } from '@playwright/test';
+import { solveLesson, VI } from './lesson-helpers';
+
+for (const mode of ['normal', 'app', 'os'] as const) {
+  test(`cảnh bài học (${mode}): chuyển câu không phát lại, rời tổng kết không phải chờ`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: mode === 'os' ? 'reduce' : 'no-preference' });
+    if (mode === 'app') {
+      await page.addInitScript(() => localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { reducedMotion: true } })));
+    }
+    await page.goto('/');
+    const start = page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
+    await start.click();
+
+    const actor = page.locator('header .ct-scene span');
+    await expect(actor).toHaveCSS('animation-name', mode === 'normal' ? 'ct-greet' : 'none');
+    const entry = await actor.elementHandle();
+    await page.getByRole('button', { name: VI.teachNext, exact: true }).click();
+    expect(await entry.evaluate((el) => el.isConnected)).toBe(true);
+    await expect(page.locator('.lesson-paper .ex')).toHaveCSS('animation-name', mode === 'normal' ? 'cu-arrive' : 'none');
+    await page.locator('.q-top button').click();
+    await start.click();
+    await solveLesson(page, VI);
+    const scene = page.locator('.celebrate .ct-scene');
+    await expect(scene).toBeVisible();
+    if (mode === 'normal') {
+      await expect(scene.locator('span')).toHaveCSS('animation-name', /ct-(leap|greet)/);
+    } else {
+      await expect(scene.locator('span')).toHaveCSS('animation-name', 'none');
+      await expect(scene.locator('img').first()).toHaveCSS('opacity', '1');
+      await expect(page.getByTestId('xp-final')).toHaveText(await page.getByTestId('xp-final').getAttribute('aria-label') ?? '');
+    }
+    await page.getByRole('link', { name: 'Về lộ trình' }).click();
+    await expect(scene).toHaveCount(0);
+    await expect(page.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
+  });
+}
