@@ -88,7 +88,7 @@ export default function WelcomeSheet({ onClose, openSpotlight = false }: { onClo
   return (
     <dialog
       ref={ref}
-      className="welcome-sheet"
+      className="welcome-sheet border border-line bg-surface text-ink text-center"
       aria-labelledby="welcome-title"
       aria-describedby="welcome-intro"
       onCancel={(e) => {
@@ -99,27 +99,27 @@ export default function WelcomeSheet({ onClose, openSpotlight = false }: { onClo
       <CuTit mood="dong-vien" size={66} animate={false} alt="" />
       <h2 id="welcome-title">{t('title')}</h2>
       <p id="welcome-intro">{t('body')}</p>
-      <ol className="welcome-steps" aria-label={t('steps')}>
+      <ol className="welcome-steps grid list-none border border-line bg-surface-2" aria-label={t('steps')}>
         {STEPS.map((key, i) => (
-          <li key={key}><span aria-hidden="true">{i + 1}</span>{t(key)}</li>
+          <li key={key} className="flex items-center"><span className="grid place-items-center rounded-full bg-accent text-accent-ink font-extrabold" aria-hidden="true">{i + 1}</span>{t(key)}</li>
         ))}
       </ol>
-      <button type="button" className="welcome-primary" onClick={close}>
+      <button type="button" className="welcome-primary block w-full border border-accent bg-accent" onClick={close}>
         {t('guest')}
       </button>
-      <button type="button" className="welcome-secondary" onPointerDown={() => void loadTour().catch(() => undefined)} onClick={() => {
+      <button type="button" className="welcome-secondary block w-full border border-line bg-surface-2" onPointerDown={() => void loadTour().catch(() => undefined)} onClick={() => {
         markWelcomeSeen();
         ref.current?.close?.();
         setShowTour(true);
       }}>
         {t('guide')} <span aria-hidden="true">→</span>
       </button>
-      <p className="welcome-note">{t('saved')}</p>
-      <div className="welcome-account">
-        <button type="button" onPointerDown={() => prefetchPath('/dang-nhap')} onClick={() => go('/dang-nhap')}>
+      <p className="welcome-note text-ink-soft">{t('saved')}</p>
+      <div className="welcome-account grid grid-cols-2">
+        <button type="button" className="block w-full border-0 bg-transparent underline" onPointerDown={() => prefetchPath('/dang-nhap')} onClick={() => go('/dang-nhap')}>
           {t('signIn')}
         </button>
-        <button type="button" onPointerDown={() => prefetchPath('/dang-nhap')} onClick={() => go('/dang-nhap?tab=dang-ky')}>
+        <button type="button" className="block w-full border-0 bg-transparent underline" onPointerDown={() => prefetchPath('/dang-nhap')} onClick={() => go('/dang-nhap?tab=dang-ky')}>
           {t('register')}
         </button>
       </div>
