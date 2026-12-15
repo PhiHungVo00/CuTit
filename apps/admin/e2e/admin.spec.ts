@@ -270,6 +270,15 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
 
   const backup = await enrollStaff(page, USER, true);
 
+  // Gợi ý lần đầu xuất hiện sau đăng nhập thật, không chặn thao tác xử lý góp ý.
+  const guide = page.getByRole('button', { name: 'Hướng dẫn quản trị', exact: true });
+  const skipGuide = page.getByRole('button', { name: 'Bỏ qua', exact: true });
+  await expect(guide).toBeVisible();
+  await expect(skipGuide).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  await skipGuide.click();
+  await expect(guide).toBeFocused();
+
   // hàng chờ: 2 góp ý, 2 chưa xong
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
   await expect(page.getByText('2 chưa xong')).toBeVisible();
@@ -311,8 +320,12 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
   await page.reload();
+  await expect(guide).toBeVisible();
+  await expect(skipGuide).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
-  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  const stored = await page.evaluate(() => ({ local: Object.entries(localStorage), session: Object.entries(sessionStorage) }));
+  // Chỉ đúng một tùy chọn giao diện sau thao tác Bỏ qua; vẫn cấm lưu phiên/mã đăng nhập.
+  expect(stored).toEqual({ local: [[expect.stringMatching(/^cutit:admin-guide:v1:[0-9a-f]{64}$/), '1']], session: [] });
   expect(await page.evaluate(() => document.cookie)).toBe('');
 
   // đăng xuất → mã dự phòng
