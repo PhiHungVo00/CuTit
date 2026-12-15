@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminSessionInfo } from '@vietlearning/contracts/api';
 import { useI18n } from './i18n.js';
@@ -13,6 +13,7 @@ import { contentApi, releaseApi } from './content/api.js';
 import { canEditContent, canReviewContent } from './content/permissions.js';
 import { ContentArtwork } from './content/ContentArtwork.js';
 import { importCopy } from './content/import/copy.js';
+import { AdminGuide, guideScope } from './AdminGuide.js';
 
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
@@ -34,6 +35,14 @@ export function App({ handle }: { handle: SessionHandle }) {
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
+  const workspaceHeading = useRef<HTMLHeadingElement>(null);
+  const followGuide = useRef(false);
+  useEffect(() => {
+    if (!followGuide.current) return;
+    followGuide.current = false;
+    workspaceHeading.current?.focus({ preventScroll: true });
+    workspaceHeading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }, [view]);
 
   const boot = useCallback(async () => {
     setPhase({ t: 'boot' });
@@ -154,13 +163,19 @@ export function App({ handle }: { handle: SessionHandle }) {
           <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
               <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t(authoring ? 'contentWorkspace' : 'heroEyebrow')}</p>
-              <h1>{cur.label}</h1>
+              <h1 ref={workspaceHeading} tabIndex={-1}>{cur.label}</h1>
               <p className="ops-description">{cur.desc}</p>
             </div>
             <div className="ops-hero-illustration" aria-hidden="true">
               {authoring ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
             </div>
           </div>
+          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id}
+            onOpen={(id) => {
+              followGuide.current = true;
+              setReleaseTarget(undefined);
+              setView(id);
+            }} />
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :
