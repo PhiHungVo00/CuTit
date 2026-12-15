@@ -88,20 +88,42 @@ export function App({ handle }: { handle: SessionHandle }) {
     );
   else {
     const { roles } = phase.info;
-    const showAudit = can.viewAudit(roles);
     const contentNav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
       { id: 'units', icon: 'book', label: t('navUnits'), desc: t('heroUnitsDesc') },
       { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
-    const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
+    const nav: typeof contentNav = [];
+    if (can.viewQueue(roles)) nav.push(
       { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
       { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
-      ...(canEditContent(roles) ? contentNav : []),
-      ...(showAudit ? [{ id: 'audit' as View, icon: 'stamp' as OpsIcon, label: t('navAudit'), desc: t('heroAuditDesc') }] : [])
-    ];
-    const cur = nav.find((n) => n.id === view) ?? nav[0]!;
+    );
+    if (canEditContent(roles)) nav.push(...contentNav);
+    if (can.viewAudit(roles)) nav.push({ id: 'audit', icon: 'stamp', label: t('navAudit'), desc: t('heroAuditDesc') });
+
+    const sessionControls = (
+      <div className="ops-rail-note">
+        <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
+        <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
+          {t('logout')}
+        </button>
+        <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+          {t('langSwitch')}
+        </button>
+      </div>
+    );
+    // Không gửi yêu cầu vào hàng chờ khi đăng nhập hoặc khôi phục một phiên không có quyền.
+    const cur = nav.find((n) => n.id === view) ?? nav[0];
+    if (!cur) return (
+      <main className="shell">
+        <div className="card narrow">
+          <h1>{t('appName')}</h1>
+          <p role="status">{t('noWorkspace')}</p>
+          {sessionControls}
+        </div>
+      </main>
+    );
     const authoring = contentNav.some((item) => item.id === cur.id);
     const openReleaseItem = (id: string) => {
       setReleaseTarget(id);
@@ -126,15 +148,7 @@ export function App({ handle }: { handle: SessionHandle }) {
               </button>
             ))}
           </nav>
-          <div className="ops-rail-note">
-            <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
-            <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
-              {t('logout')}
-            </button>
-            <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
-              {t('langSwitch')}
-            </button>
-          </div>
+          {sessionControls}
         </aside>
         <main className="ops-main">
           <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
