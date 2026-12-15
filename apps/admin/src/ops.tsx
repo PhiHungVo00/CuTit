@@ -9,7 +9,7 @@ const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: strin
   </svg>
 );
 
-export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock';
+export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history';
 
 export function OpsGlyph({ name }: { name: OpsIcon }) {
   switch (name) {
@@ -19,6 +19,38 @@ export function OpsGlyph({ name }: { name: OpsIcon }) {
           <path d="M12 7c-2-2-5-2-8-2l-.8 13c3-.7 6-.4 8.8 1.5 2.8-1.9 5.8-2.2 8.8-1.5L20 5c-3 0-6 0-8 2Z" fill="#bfdecd" />
           <path d="M12 7v11m-5-7 2 .2m6 0 2-.2m-10 3.5 2 .2" />
           <circle cx="19" cy="5" r="2" fill="#ffdb72" stroke="none" />
+        </Svg>
+      );
+    case 'inbox':
+      return (
+        <Svg>
+          <rect x="4" y="5.5" width="16" height="13" rx="3" fill="#f6dfaa" />
+          <path d="m5.4 8 5.2 4.3a2 2 0 0 0 2.8 0L18.6 8M5.7 16l3.2-3m9.4 3-3.2-3" />
+        </Svg>
+      );
+    case 'units':
+      return (
+        <Svg>
+          <path d="M12 8v3m-6 3v-3h12v3" />
+          <rect x="8.8" y="3" width="6.4" height="5.6" rx="1.4" fill="#ded8ef" />
+          <rect x="2.8" y="14" width="6.4" height="6" rx="1.4" fill="#bfdecd" />
+          <rect x="14.8" y="14" width="6.4" height="6" rx="1.4" fill="#bfdecd" />
+        </Svg>
+      );
+    case 'import':
+      return (
+        <Svg>
+          <path d="M4 13.5v4.3A2.2 2.2 0 0 0 6.2 20h11.6a2.2 2.2 0 0 0 2.2-2.2v-4.3" fill="#bfdecd" />
+          <path d="M4 13.5h4.3l1.2 2h5l1.2-2H20M12 3.8v7.8m-3-3.1 3 3.1 3-3.1" />
+        </Svg>
+      );
+    case 'history':
+      return (
+        <Svg>
+          <path d="M5.5 3.6h8.2l3.7 3.8v11.7a1.7 1.7 0 0 1-1.7 1.7H5.5a1.7 1.7 0 0 1-1.7-1.7V5.3a1.7 1.7 0 0 1 1.7-1.7Z" fill="#ded8ef" />
+          <path d="M13.7 3.8v3.8h3.5M7.3 9h3.6m-3.6 4h2.1m-2.1 4h2.1" />
+          <circle cx="16.7" cy="16.5" r="4.3" fill="#f6dfaa" />
+          <path d="M16.7 14.3v2.2l1.4 1.2" />
         </Svg>
       );
     case 'chat':
