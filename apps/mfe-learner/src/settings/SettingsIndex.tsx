@@ -19,12 +19,13 @@ export type { SettingsGroupId };
 export function SettingsIndex() {
   const t = useT();
   return (
-    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/ho-so" backLabel={t('settingsToProfile')}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')}>
       <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t('settingsHeadline')}>
         <Rows>
           {SETTINGS_GROUPS.map((id) => (
             <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
+          <LinkRow icon="sparkle" label={t('learnerGuide')} hint={t('learnerGuideHint')} to="/huong-dan" />
         </Rows>
       </SettingPaper>
     </PassportFrame>
