@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { playSfx } from '@vietlearning/shared/audio';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import type { ReactNode } from 'react';
@@ -40,7 +40,7 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
   const feedbackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (status === 'done' || status === 'error') {
-      feedbackRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      scrollExerciseFeedback(feedbackRef.current);
     }
   }, [status]);
 
