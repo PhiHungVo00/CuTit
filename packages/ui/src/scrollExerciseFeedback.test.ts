@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { scrollExerciseFeedback } from './scrollExerciseFeedback';
+import { scrollExerciseFeedback, scrollWithMotionPreference } from './scrollExerciseFeedback';
 
 afterEach(() => {
   delete document.documentElement.dataset.reducedMotion;
@@ -28,5 +28,14 @@ describe('cuộn đến phản hồi bài', () => {
   it('không lỗi nếu phản hồi chưa hiện hoặc engine không có scrollIntoView', () => {
     expect(() => scrollExerciseFeedback(null)).not.toThrow();
     expect(() => scrollExerciseFeedback(document.createElement('div'))).not.toThrow();
+  });
+
+  it('giữ vị trí giữa của thẻ văn hoá khi tắt cuộn mượt', () => {
+    document.documentElement.dataset.reducedMotion = 'true';
+    const node = document.createElement('li');
+    const scroll = vi.fn();
+    Object.defineProperty(node, 'scrollIntoView', { value: scroll });
+    scrollWithMotionPreference(node, 'center');
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'center', behavior: 'instant' });
   });
 });
