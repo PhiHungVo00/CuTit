@@ -411,3 +411,40 @@ test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy ch�
   await expect(page.getByText('Máy chủ chưa bật nhập bằng AI. Bạn vẫn nhập được JSON, XLSX, CSV và ZIP.')).toBeVisible();
   await capture('03-may-chu-tat-ai.png');
 });
+
+test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab đúng thứ tự ở cả hai ngôn ngữ', async ({ page }) => {
+  await mockContent(page, {
+    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
+    history: [],
+  });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const buttons = page.locator('#ops-nav button');
+  await expect(buttons.first()).toBeVisible();
+  const count = await buttons.count();
+  expect(count).toBeGreaterThanOrEqual(7);
+  for (const lang of ['vi', 'en']) {
+    if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Góp ý bài học' : 'Lesson feedback');
+    for (const width of [320, 390, 520, 521, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bad = await buttons.evaluateAll(async (nodes) => {
+        await document.fonts.ready;
+        return nodes.filter((button) => {
+          const box = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector('span')!);
+          return box.width < 44 || box.height < 44 || box.left < 0 || box.right > innerWidth ||
+            [...range.getClientRects()].some((r) => r.left < box.left - 1 || r.right > box.right + 1 ||
+              r.top < box.top - 1 || r.bottom > box.bottom + 1);
+        }).map((b) => b.textContent);
+      });
+      expect.soft(bad, `${lang} – ${width}px`).toEqual([]);
+      await buttons.first().focus();
+      for (let index = 1; index < count; index++) {
+        await page.keyboard.press('Tab');
+        await expect(buttons.nth(index)).toBeFocused();
+      }
+      await expect(buttons.first()).toHaveAttribute('aria-current', 'page');
+    }
+  }
+});
