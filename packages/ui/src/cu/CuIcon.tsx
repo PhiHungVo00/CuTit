@@ -7,6 +7,9 @@ export function CuIcon({ id, viewBox, className }: { id: string; viewBox?: strin
   );
 }
 
+/** Portrait chính thức, dùng chung bitmap với CuTit mood chan-dung. */
+export const CU_PORTRAIT = new URL('../../assets/cutit/cutit-chan-dung.webp', import.meta.url).href;
+
 /** Nhân vật phụ trích từ prototype (webp, tải khi vẽ): Bà Năm, Mai. Cu Tít dùng <CuTit /> có sẵn. */
 export const CU_CAST = {
   elder: new URL('../../assets/cast/ba-nam.webp', import.meta.url).href,
