@@ -264,7 +264,7 @@ export function ToneGymScreen() {
   }, [dialect]);
   const tabs: Tab[] = ['pairs', 'catch', 'progress'];
   return (
-    <CuFrame zone="practice" eyebrow={t('room')} title={t('title')} folio={{ prop: 'tone-staff', label: t('folio') }}>
+    <CuFrame zone="practice" eyebrow={t('room')} title={t('title')}>
       <Link to="/luyen-tap-chung" className="quiet detail-back">
         {t('back')}
       </Link>

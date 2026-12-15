@@ -92,7 +92,6 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
       zone="trail"
       eyebrow={t('cultureEyebrow')}
       title={t('cultureTitle')}
-      folio={{ prop: 'village', label: t('cultureFolio') }}
       back={back}
     >
       <section role="region" aria-labelledby="ct-ask" className="card route-mock">
