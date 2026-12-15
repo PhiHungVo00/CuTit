@@ -1,13 +1,31 @@
 import { CU_PORTRAIT } from '@vietlearning/ui/cu';
 import { encodeAvatarCanvas } from './compressAvatar';
+import { blouseLayer, canvas2d, dyeShirt, hairDecoration, hatLayer, scarfLayer } from './rasterLayers';
 
 export const avatarLayers = ['hair', 'face', 'outfit', 'accessory', 'backdrop'] as const;
+export const avatarToggles = ['hat', 'scarf', 'glasses'] as const;
 export type AvatarLayer = (typeof avatarLayers)[number];
-export type Choice = 0 | 1 | 2 | 3;
-export type ChibiChoices = Record<AvatarLayer, Choice>;
-export const avatarChoices = [0, 1, 2, 3] as const;
-export const initialChibi: ChibiChoices = { hair: 0, face: 0, outfit: 0, accessory: 0, backdrop: 0 };
-export const avatarPresets = [initialChibi, { ...initialChibi, outfit: 1 }, { ...initialChibi, accessory: 1 }] as const;
+export type AvatarToggle = (typeof avatarToggles)[number];
+type Four = 0 | 1 | 2 | 3;
+export type ChibiChoices = {
+  hair: Four | 4 | 5 | 6 | 7;
+  face: Four;
+  outfit: Four | 4;
+  accessory: 0 | 1 | 2;
+  backdrop: Four;
+} & Record<AvatarToggle, boolean>;
+const four = [0, 1, 2, 3] as const;
+export const avatarChoices: Record<AvatarLayer, readonly number[]> = {
+  hair: [...four, 4, 5, 6, 7], face: four, outfit: [...four, 4], accessory: [0, 1, 2], backdrop: four
+};
+export const initialChibi: ChibiChoices = { hair: 0, face: 0, outfit: 0, accessory: 0, backdrop: 0, hat: true, scarf: true, glasses: false };
+// Đây là mẫu hình có thể sửa tiếp. Không ghi thông tin giới tính lên hồ sơ.
+export const avatarPresets = [
+  initialChibi,
+  { ...initialChibi, hair: 5, outfit: 4, backdrop: 2, hat: false, scarf: false },
+  { ...initialChibi, outfit: 1 },
+  { ...initialChibi, glasses: true }
+] as const;
 export const backdropColors = ['#e6eee0', '#faecd4', '#ece8f3', '#e0edf4'] as const;
 
 const images = {
@@ -23,14 +41,25 @@ const images = {
   indigo: new URL('./avatar-art/outfit-indigo.webp', import.meta.url).href,
   ochre: new URL('./avatar-art/outfit-gold.webp', import.meta.url).href,
   bow: new URL('./avatar-art/accessory-bow.webp', import.meta.url).href,
-  flower: new URL('./avatar-art/accessory-flower.webp', import.meta.url).href
+  flower: new URL('./avatar-art/accessory-flower.webp', import.meta.url).href,
+  bare: new URL('./avatar-art/bare-bare.webp', import.meta.url).href,
+  bob: new URL('./avatar-art/bare-bob.webp', import.meta.url).href,
+  long: new URL('./avatar-art/bare-long.webp', import.meta.url).href,
+  pony: new URL('./avatar-art/bare-pony.webp', import.meta.url).href,
+  braids: new URL('./avatar-art/bare-braids.webp', import.meta.url).href,
+  blouse: new URL('./avatar-art/bare-blouse.webp', import.meta.url).href,
+  hat: new URL('./avatar-art/bare-hat.webp', import.meta.url).href
 };
 type Art = keyof typeof images;
 const SIZE = 256;
-const hairArt = [null, 'side', 'straight', 'wave'] as const;
+const shortHair: readonly (Art | null)[] = [null, 'side', 'straight', 'wave'];
+const bareHair = ['bare', 'bare', 'bare', 'bare', 'bob', 'long', 'pony', 'braids'] as const;
 const faceArt = [null, 'wink', 'laugh', 'wonder'] as const;
-const outfitArt = [null, 'green', 'indigo', 'ochre'] as const;
-const accessoryArt = [null, 'glasses', 'bow', 'flower'] as const;
+const outfitArt = [null, 'green', 'indigo', 'ochre', 'blouse'] as const;
+const accessoryArt = [null, 'bow', 'flower'] as const;
+const tint = {
+  green: [-37, 17, -3], indigo: [-90, -18, 48], ochre: [45, 36, -8]
+} as const;
 type Box = readonly [left: number, top: number, right: number, bottom: number];
 const rightEye: Box = [.535, .528, .742, .69];
 const leftEye: Box = [.266, .523, .455, .69];
@@ -39,24 +68,30 @@ const faceBoxes = { wink: [rightEye], laugh: [leftEye, rightEye], wonder: [smile
 const hatBoxes = { bow: [.653, .188, .865, .371], flower: [.604, .166, .79, .31] } as const;
 
 export function avatarPlan(pick: ChibiChoices) {
-  const hair = hairArt[pick.hair], face = faceArt[pick.face], outfit = outfitArt[pick.outfit], accessory = accessoryArt[pick.accessory];
-  // Dùng nguyên chân dung hay ảnh mẫu khi chỉ chọn một lớp. Tổ hợp lấy các mảnh từ cùng bộ raster này.
-  const art: Art = hair ?? face ?? accessory ?? outfit ?? 'original';
+  const short = shortHair[pick.hair] ?? null;
+  const face = faceArt[pick.face], outfit = outfitArt[pick.outfit], accessory = accessoryArt[pick.accessory];
+  const legacy = pick.hair < 4 && pick.hat && pick.scarf && pick.outfit !== 4;
+  // Lối tắt giữ nguyên mẫu cũ khi các món gốc đều còn; lối mới bắt đầu bằng ảnh không nón/khăn.
+  const art: Art = legacy ? short ?? face ?? accessory ?? (pick.glasses ? 'glasses' : null) ?? outfit ?? 'original' : bareHair[pick.hair];
   return {
-    art,
+    art, legacy,
+    short: !legacy ? short : null,
     face: art !== face ? face : null,
     outfit: art !== outfit ? outfit : null,
     accessory: art !== accessory ? accessory : null,
+    hat: pick.hat,
+    scarf: pick.scarf,
+    glasses: pick.glasses && art !== 'glasses',
     backdrop: backdropColors[pick.backdrop]
   };
 }
 
 export function sameChoices(a: ChibiChoices, b: ChibiChoices): boolean {
-  return avatarLayers.every((key) => a[key] === b[key]);
+  return [...avatarLayers, ...avatarToggles].every((key) => a[key] === b[key]);
 }
 
-export function changeChoice(pick: ChibiChoices, layer: AvatarLayer, choice: Choice): ChibiChoices {
-  return { ...pick, [layer]: choice };
+export function changeChoice(pick: ChibiChoices, layer: AvatarLayer, choice: number): ChibiChoices {
+  return avatarChoices[layer].includes(choice) ? { ...pick, [layer]: choice } : pick;
 }
 
 const decoded = new Map<Art, Promise<HTMLImageElement>>();
@@ -71,14 +106,6 @@ function bitmap(key: Art) {
   return job;
 }
 
-function canvas2d() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = SIZE;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('avatar_canvas');
-  return { canvas, ctx };
-}
-
 // Hai mảnh lấy từ cùng bộ bitmap, cùng tỉ lệ khuôn. Mép hòa mềm 2px chỉ nằm trong vùng cố định.
 const blendPatch = (
   into: CanvasRenderingContext2D,
@@ -86,7 +113,7 @@ const blendPatch = (
   box: Box,
   axes: 'top' | 'all' | 'hat'
 ) => {
-  const { canvas, ctx } = canvas2d();
+  const { canvas, ctx } = canvas2d(SIZE);
   ctx.drawImage(image, 0, 0, SIZE, SIZE);
   const patch = ctx.getImageData(0, 0, SIZE, SIZE);
   const [x0, y0, x1, y1] = box.map((i) => i * SIZE);
@@ -122,23 +149,43 @@ function frames(g: CanvasRenderingContext2D) {
 }
 
 async function composite(plan: ReturnType<typeof avatarPlan>, opaque: boolean): Promise<HTMLCanvasElement> {
-  const [base, face, outfit, accessory] = await Promise.all([
+  const [base, face, outfit, accessory, source, short, hat] = await Promise.all([
     bitmap(plan.art),
     plan.face ? bitmap(plan.face) : null,
-    plan.outfit ? bitmap(plan.outfit) : null,
-    plan.accessory && plan.accessory !== 'glasses' ? bitmap(plan.accessory) : null
+    plan.outfit && (plan.legacy || plan.outfit === 'blouse') ? bitmap(plan.outfit) : null,
+    plan.accessory ? bitmap(plan.accessory) : null,
+    !plan.legacy && plan.scarf ? bitmap('original') : null,
+    plan.short ? bitmap(plan.short) : null,
+    !plan.legacy && plan.hat ? bitmap('hat') : null
   ]);
-  const { canvas, ctx } = canvas2d();
-  if (opaque) {
-    ctx.fillStyle = plan.backdrop;
-    ctx.fillRect(0, 0, SIZE, SIZE);
-  }
+  const { canvas, ctx } = canvas2d(SIZE);
+  // Mặt trong nón nằm sau tóc; vành trước được đặt lại ở trên tóc sau cùng.
+  if (hat) ctx.drawImage(hat, 0, 0, SIZE, SIZE);
   ctx.drawImage(base, 0, 0, SIZE, SIZE);
+  if (short) blendPatch(ctx, short, [.283, .359, .734, .534], 'all');
   if (face && plan.face) for (const box of faceBoxes[plan.face]) blendPatch(ctx, face, box, 'all');
-  if (outfit) blendPatch(ctx, outfit, [0, .803, 1, 1], 'top');
-  if (plan.accessory === 'glasses') frames(ctx);
-  else if (accessory && plan.accessory) blendPatch(ctx, accessory, hatBoxes[plan.accessory], 'hat');
-  return canvas;
+  if (plan.legacy) {
+    if (outfit) blendPatch(ctx, outfit, [0, .803, 1, 1], 'top');
+  } else {
+    if (plan.outfit === 'blouse' && outfit) blouseLayer(ctx, outfit, SIZE);
+    else if (plan.outfit && plan.outfit !== 'blouse') dyeShirt(ctx, SIZE, tint[plan.outfit]);
+    if (source && plan.scarf) scarfLayer(ctx, source, SIZE);
+    if (hat) hatLayer(ctx, hat, SIZE);
+  }
+  if (accessory && plan.accessory) {
+    if (plan.hat) blendPatch(ctx, accessory, hatBoxes[plan.accessory], 'hat');
+    else hairDecoration(ctx, accessory, SIZE, plan.accessory === 'flower');
+  }
+  if (plan.glasses) frames(ctx);
+  // Tóc không nón có phần trống trên đầu, căn giữa sau khi ghép đồng nhất cả xem trước và ảnh lưu.
+  if (!opaque && plan.hat) return canvas;
+  const result = canvas2d(SIZE);
+  if (opaque) {
+    result.ctx.fillStyle = plan.backdrop;
+    result.ctx.fillRect(0, 0, SIZE, SIZE);
+  }
+  result.ctx.drawImage(canvas, 0, plan.hat ? 0 : -Math.round(SIZE * .075));
+  return result.canvas;
 }
 
 export function initialAvatarImage(pick: ChibiChoices): string {
@@ -147,7 +194,7 @@ export function initialAvatarImage(pick: ChibiChoices): string {
 
 export async function avatarImage(pick: ChibiChoices): Promise<string> {
   const plan = avatarPlan(pick);
-  if (!plan.face && !plan.outfit && !plan.accessory) {
+  if (plan.legacy && !plan.face && !plan.outfit && !plan.accessory && !plan.glasses) {
     await bitmap(plan.art);
     return images[plan.art];
   }

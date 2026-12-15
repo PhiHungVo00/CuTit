@@ -1,26 +1,31 @@
 import { expect, it } from 'vitest';
-import { avatarChoices, avatarLayers, avatarPlan, avatarPresets, changeChoice, initialAvatarImage, initialChibi, sameChoices } from './chibiArt';
+import { avatarChoices, avatarLayers, avatarPlan, avatarPresets, changeChoice, initialAvatarImage, initialChibi, sameChoices, type ChibiChoices } from './chibiArt';
 
-it('giữ nguyên tệp chân dung mặc định và hai mẫu raster đã duyệt', () => {
-  expect(initialAvatarImage(initialChibi)).toContain('cutit-chan-dung.webp');
-  expect(initialAvatarImage(avatarPresets[1])).toContain('green.webp');
-  expect(initialAvatarImage(avatarPresets[2])).toContain('glasses.webp');
-  expect(avatarPlan(avatarPresets[2])).toMatchObject({ art: 'glasses', accessory: null, face: null, outfit: null });
+it('giữ nguyên WebP mặc định và hai mẫu V3 đã duyệt', () => {
+  expect(initialAvatarImage(avatarPresets[0])).toContain('cutit-chan-dung.webp');
+  expect(initialAvatarImage(avatarPresets[2])).toContain('green.webp');
+  expect(initialAvatarImage(avatarPresets[3])).toContain('glasses.webp');
+  expect(avatarPlan(avatarPresets[3])).toMatchObject({ art: 'glasses', accessory: null, glasses: false });
 });
-it('chọn một nhóm không ghi đè bốn nhóm khác', () => {
-  const many = { hair: 3, face: 2, outfit: 1, accessory: 2, backdrop: 1 } as const;
-  expect(changeChoice(many, 'outfit', 3)).toEqual({ ...many, outfit: 3 });
-  expect(sameChoices(changeChoice(many, 'outfit', 3), many)).toBe(false);
-  expect(sameChoices({ ...many }, many)).toBe(true);
-  expect(avatarPlan(many)).toMatchObject({ art: 'wave', face: 'laugh', outfit: 'green', accessory: 'bow' });
+it('mẫu khởi đầu không khóa phối tóc, áo, nét mặt hay phụ kiện', () => {
+  const female = avatarPresets[1];
+  expect(avatarPlan(female)).toMatchObject({ art: 'long', hat: false, scarf: false, outfit: 'blouse' });
+  const cross = changeChoice(changeChoice(female, 'hair', 2), 'outfit', 1);
+  expect(cross).toEqual({ ...female, hair: 2, outfit: 1 });
+  expect(avatarPlan(cross)).toMatchObject({ art: 'bare', short: 'straight', outfit: 'green' });
+  expect(changeChoice(cross, 'face', 9)).toBe(cross);
+  expect(sameChoices(cross, { ...cross, hat: true })).toBe(false);
 });
-it('bốn lựa chọn mỗi nhóm ánh xạ sang đủ lớp, từng cấu hình có kế hoạch riêng', () => {
-  const planned = new Set<string>();
-  for (const hair of avatarChoices) for (const face of avatarChoices) for (const outfit of avatarChoices) {
-    for (const accessory of avatarChoices) for (const backdrop of avatarChoices) {
-      const plan = avatarPlan({ hair, face, outfit, accessory, backdrop });
-      planned.add(JSON.stringify(plan));
-    }
+it('nón, khăn và kính độc lập; ảnh nền dài không có nón hay khăn sẵn', () => {
+  for (const hat of [false, true]) for (const scarf of [false, true]) for (const glasses of [false, true]) {
+    const p = { ...avatarPresets[1], hat, scarf, glasses } satisfies ChibiChoices;
+    expect(avatarPlan(p)).toMatchObject({ art: 'long', legacy: false, hat, scarf, glasses });
   }
-  expect(planned.size).toBe(avatarChoices.length ** avatarLayers.length);
+});
+it('các nhóm thật sự đổi lớp và không đè lựa chọn khác', () => {
+  expect(avatarLayers.map((k) => avatarChoices[k].length)).toEqual([8, 4, 5, 3, 4]);
+  const many = { ...avatarPresets[1], face: 2, outfit: 1, accessory: 2, backdrop: 1 } as const;
+  expect(changeChoice(many, 'outfit', 3)).toEqual({ ...many, outfit: 3 });
+  expect(avatarPlan(many)).toMatchObject({ art: 'long', face: 'laugh', outfit: 'green', accessory: 'flower' });
+  expect(sameChoices(many, { ...many })).toBe(true);
 });
