@@ -54,8 +54,8 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   }
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
-      <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t(`group.${id}`)} flat={id === 'tai-khoan'}>
-        <div className="setting-body">
+      <SettingPaper flat={id === 'tai-khoan'}>
+        <div className="setting-body pt-3">
           <Body />
         </div>
       </SettingPaper>
