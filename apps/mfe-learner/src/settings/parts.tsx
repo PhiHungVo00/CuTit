@@ -7,19 +7,21 @@ import type { Sync } from './usePrefs';
 /** Biểu tượng hàng cài đặt: chỉ dùng bộ icon nhiều màu của prototype (cu-*) */
 export type PrefIcon = 'sun' | 'chat' | 'book' | 'repeat' | 'lock' | 'user' | 'mic' | 'sparkle';
 
-/** Tờ giấy cài đặt của prototype: đầu `inset-head` (nhãn + tiêu đề + hình dial) rồi nội dung */
-export function SettingPaper({ eyebrow, title, flat, children }: { eyebrow: string; title: string; flat?: boolean; children: ReactNode }) {
+/** Chỉ mục lục có tiêu đề phụ. Trang nhóm dùng lại tên từ h1 của PassportFrame. */
+export function SettingPaper({ eyebrow, title, flat, children }: { eyebrow?: string; title?: string; flat?: boolean; children: ReactNode }) {
   return (
-    <section className={flat ? 'card setting-paper flat' : 'card setting-paper'} aria-labelledby="setting-paper-title">
-      <header className="inset-head">
-        <div>
-          <p className="eyebrow">{eyebrow}</p>
-          <h2 id="setting-paper-title">{title}</h2>
-        </div>
-        <span className="prop mini-detail" aria-hidden="true">
-          <CuIcon id="dial-control-prop" viewBox="0 0 100 82" />
-        </span>
-      </header>
+    <section className={flat ? 'card setting-paper flat' : 'card setting-paper'} aria-labelledby={title ? 'setting-paper-title' : 'view-title'}>
+      {title && (
+        <header className="inset-head">
+          <div>
+            <p className="eyebrow">{eyebrow}</p>
+            <h2 id="setting-paper-title">{title}</h2>
+          </div>
+          <span className="prop mini-detail" aria-hidden="true">
+            <CuIcon id="dial-control-prop" viewBox="0 0 100 82" />
+          </span>
+        </header>
+      )}
       {children}
     </section>
   );
