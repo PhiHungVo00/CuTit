@@ -47,6 +47,7 @@ export const SCREENS: ScreenRoute[] = [
   screen('/camera', () => import('./screens/cu-tit/CameraRoute')),
   screen('/ho-so', () => import('./screens/ho-so/ProfileRoute')),
   screen('/ho-so/nhan-vat', () => import('./screens/ho-so/AvatarStudioRoute')),
+  screen('/huong-dan', () => import('./screens/ho-so/LearnerGuideRoute')),
   screen('/bat-dau', () => import('./screens/ho-so/OnboardingRoute')),
   screen('/bai-hoc/:lessonId', () => import('./screens/hoc/LessonRoute')),
   screen('/kiem-tra/:unitId', () => import('./screens/hoc/TestOutRoute')),

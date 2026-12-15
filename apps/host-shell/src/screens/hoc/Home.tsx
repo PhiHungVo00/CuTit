@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { cefrLabel, learnerStore, useLearner } from '@vietlearning/state';
 import { SCREENS, prefetchScreen } from '../../routes';
 import { useT } from '../../i18n';
@@ -38,7 +38,8 @@ export function Home() {
   const onboarding = SCREENS.find((s) => s.path === '/bat-dau');
   const profile = useLearner((s) => s.profile);
   // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
-  const [welcome, setWelcome] = useState(() => !profile.onboarded && !welcomeSeen());
+  const openSpotlight = useLocation().state?.learnerTour === true;
+  const [welcome, setWelcome] = useState(() => openSpotlight || (!profile.onboarded && !welcomeSeen()));
   // Giữ nguyên hướng dẫn trong lượt đang xem, kể cả khi đồng bộ hoặc đổi ngôn ngữ.
   const [seenLead] = useState(() => learnerStore.getState().seenLead);
   const level = profile.onboarded ? profile.level : 0;
@@ -89,7 +90,7 @@ export function Home() {
           {/* Tra cứu: cũng nằm CÙNG khối Suspense (tránh CLS khi chunk về lệch nhau, đo 12/2026) */}
           <HomeLookup />
         </Suspense>
-        {welcome && Welcome && <Welcome onClose={closeWelcome} />}
+        {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
       </div>
     </div>
   );
