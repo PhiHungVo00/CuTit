@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, lessonSupported, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
-import { progressStore, useProgress } from '@vietlearning/state/progress';
+import { useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { nextLesson } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
@@ -12,7 +12,7 @@ import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { withTeachCards } from '../session/teachCards';
 import { useSessionPacks } from '../session/useSessionPacks';
 import { LessonScene } from './Cast';
-import { celebrateFinish, currentStreak } from '../motivation/celebration';
+import { EarnedMoment, finishLesson, type Moment } from '../motivation/EarnedMoment';
 import { useCountUp } from '../motivation/useCountUp';
 import { MissingLesson, NeedsUpdate, Page } from './Page';
 import './lesson.css';
@@ -25,6 +25,7 @@ const LessonDialogue = lazy(() => import('./LessonDialogue'));
 interface Finished extends SessionOutcome {
   xp: number;
   freezeEarned: boolean;
+  moment: Moment;
 }
 
 /**
@@ -59,10 +60,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
-    const streakBefore = currentStreak();
-    const reward = progressStore.getState().completeLesson(lessonId, { total: outcome.total, firstTryCorrect: outcome.firstTryCorrect });
-    celebrateFinish(streakBefore, playSound);
-    setResult({ ...outcome, ...reward });
+    setResult({ ...outcome, ...finishLesson(lessonId, outcome, playSound) });
     void syncReminders().catch(() => undefined);
   };
 
@@ -109,6 +107,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   return (
     <Page>
       <SummaryCard result={result} lessonTitle={lessonTitle} pct={pct}>
+        <EarnedMoment moment={result.moment} />
         <Suspense fallback={null}>
           <Motivation part="notice" />
         </Suspense>

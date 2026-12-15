@@ -325,15 +325,18 @@
 .ops-case-inner > article.card { border: 0; padding: 0; background: transparent; }
 .ops-case-inner h2 { padding-right: 40px; }
 .ops-close { position: absolute; top: 10px; right: 10px; z-index: 1; min-width: 44px; min-height: 44px; border: 1px solid var(--ct-line); border-radius: 12px; background: var(--ct-surface); color: var(--ct-ink); font: inherit; font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; }
-.ops-case[open] .ops-case-inner { animation: case-drift 390ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
-@keyframes case-drift { from { opacity: 0.4; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.ops-close:hover { background: var(--ops-hero); border-color: var(--ops-mint); }
+.ops-close:active, .item:enabled:active { background: var(--ops-rule); box-shadow: inset 0 0 0 2px var(--ops-mint); }
+
+/* Khung có nút: hiện ngay tại đích, không trượt khỏi con trỏ hoặc ngón tay. */
+.ops-swap .ops-panel, .ops-case[open] .ops-case-inner { animation: ops-reveal var(--ct-motion-base) ease-out both; }
+@keyframes ops-reveal { from { opacity: 0.72; } to { opacity: 1; } }
 
 /* Chuyển động theo prototype (.ops-auto-*): chỉ transform/opacity, chạy một lần khi vào hoặc đổi mục */
 .ops-hero-illustration { animation: auto-paper-lift 1120ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
-.ops-swap .ops-kpi, .ops-swap .ops-panel { animation: auto-paper-card 650ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
+.ops-swap .ops-kpi { animation: auto-paper-card 650ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
 .ops-swap .ops-kpi:nth-child(2) { animation-delay: 115ms; }
 .ops-swap .ops-kpi:nth-child(3) { animation-delay: 220ms; }
-.ops-swap .ops-panel { animation-duration: 560ms; animation-delay: 90ms; }
 @keyframes auto-paper-lift { 0% { opacity: 0.35; transform: translate(18px, 14px) rotate(8deg) scale(0.82); } 66% { transform: translate(-3px, -3px) rotate(-2deg) scale(1.02); } 100% { opacity: 1; transform: none; } }
 @keyframes auto-paper-card { 0% { opacity: 0.32; transform: translateY(11px); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
