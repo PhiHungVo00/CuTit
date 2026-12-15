@@ -51,7 +51,7 @@ const FOCUS_SEGMENTS = new Set(['/goi-thoai', '/camera', '/goi', '/bai-hoc', '/k
 const CHAT_ROOM = /^\/tin-nhan\/(?!moi\/?$)[^/]+\/?$/;
 /** Trên điện thoại, màn tập trung chiếm cả màn hình. Desktop giữ cột điều hướng bên trái. */
 export const isFocusRoute = (pathname: string, wide = false): boolean =>
-  !wide && (FOCUS_SEGMENTS.has(first(pathname)) || CHAT_ROOM.test(pathname));
+  !wide && (FOCUS_SEGMENTS.has(first(pathname)) || CHAT_ROOM.test(pathname) || /^\/ho-so\/nhan-vat\/?$/.test(pathname));
 
 
 /** Các màn của Cu Tít (bong bóng mở) */
