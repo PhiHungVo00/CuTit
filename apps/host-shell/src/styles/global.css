@@ -101,6 +101,15 @@ textarea {
   }
 }
 
+/* Công tắc trong app có cùng hiệu lực CSS như tùy chọn giảm chuyển động của hệ điều hành. */
+html[data-reduced-motion='true'] *,
+html[data-reduced-motion='true'] *::before,
+html[data-reduced-motion='true'] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
