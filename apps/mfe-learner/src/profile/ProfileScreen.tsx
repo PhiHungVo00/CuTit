@@ -28,7 +28,7 @@ function Stat({ icon, label, value }: { icon: string; label: string; value: stri
 
 /** Hồ sơ theo bản thiết kế "hộ chiếu": đầu trang + thẻ hộ chiếu (4 số liệu, lối vào). Dữ liệu offline trên máy. */
 /** `messagesEnabled`: Host bật dòng Tin nhắn (Dự án 4); mfe-learner không biết gì về mfe-social, chỉ đi tới /tin-nhan. */
-export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: boolean } = {}) {
+export function ProfileScreen({ messagesEnabled = false, avatarSaved = false }: { messagesEnabled?: boolean; avatarSaved?: boolean } = {}) {
   const t = useT();
   const navigate = useNavigate();
   const profile = useLearner((s) => s.profile);
@@ -79,7 +79,7 @@ export function ProfileScreen({ messagesEnabled = false }: { messagesEnabled?: b
           </Link>
         </header>
         <SignInInvite always />
-        <AvatarEditor />
+        <AvatarEditor saved={avatarSaved} />
         <section className="card profile-passport" aria-label={t('statsLabel')}>
           <header className="passport-head">
             <div className="profile-meta">
