@@ -252,6 +252,40 @@ details.cu-lead[open] {
   display: grid;
   place-items: center;
 }
+.tabbar [aria-busy] {
+  box-shadow: inset 0 -3px var(--green);
+}
+.tabbar [aria-busy] .tab-icon::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--line);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+html[data-reduced-motion] .tab-icon::before {
+  animation: none !important;
+}
+.nav-delay {
+  position: fixed;
+  z-index: 55;
+  inset-inline: 10px;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 14px);
+  text-align: center;
+  pointer-events: none;
+}
+.nav-delay span {
+  display: inline-block;
+  padding: 7px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 2px 8px #1e30242b;
+  font-size: 13px;
+  font-weight: 800;
+}
 
 /* ---------- Trang chủ ---------- */
 .home {
