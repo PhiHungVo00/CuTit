@@ -139,6 +139,14 @@ test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên c�
   const hat = page.getByRole('checkbox', { name: 'Nón lá' });
   const scarf = page.getByRole('checkbox', { name: 'Khăn rằn' });
   const glasses = page.getByRole('checkbox', { name: 'Kính tròn' });
+  // Hàng trên có ba hình vật phẩm; hàng dưới có nơ, hoa và ô “không thêm”.
+  const thumbnails = page.locator('.chibi-avatar-controls .chibi-avatar-item img');
+  await expect(thumbnails).toHaveCount(5);
+  await expect.poll(() => thumbnails.evaluateAll((imgs) => imgs.every((img) =>
+    img instanceof HTMLImageElement && img.complete && img.naturalWidth >= 64 &&
+    img.naturalHeight >= 64 && img.getBoundingClientRect().height >= 40
+  ))).toBe(true);
+  expect(await thumbnails.evaluateAll((imgs) => new Set(imgs.map((i) => i.getAttribute('src'))).size)).toBe(5);
   await expect(hat).not.toBeChecked();
   await expect(scarf).not.toBeChecked();
   await expect(glasses).not.toBeChecked();
