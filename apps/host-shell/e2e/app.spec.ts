@@ -3,6 +3,14 @@ import { installFakeMicStartHook } from './fake-mic';
 
 /** Không có tràn ngang + mọi nút/link trong <main> chạm được (>= 44px chiều cao). */
 async function assertMobileLayout(page: Page) {
+  // Khi panel còn dịch dọc, Chrome có thể đo nút cao 44px thành 43.99994px.
+  // Chỉ chờ hiệu ứng hữu hạn trên chính panel, vẫn kiểm nghiêm ngưỡng 44px.
+  await page.evaluate(async () => {
+    const motion = [...document.querySelectorAll('.cu .panel')]
+      .flatMap((panel) => panel.getAnimations())
+      .filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(motion.map((a) => a.finished));
+  });
   const info = await page.evaluate(() => ({
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
@@ -600,6 +608,19 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  });
+
+  test('Xưng hô: cả ba nút chọn người đối diện nằm gọn trong thẻ', async ({ page }) => {
+    await page.goto('/xung-ho');
+    const group = page.getByRole('group', { name: 'Person you are talking to' });
+    const friend = group.getByRole('button', { name: 'Friend', exact: true });
+    await expect(friend).toBeVisible();
+    await assertMobileLayout(page);
+    // Thẻ có thể tràn ra lề trong khi cả trang vẫn vừa màn hình.
+    const overflow = await group.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, 'nhóm chọn người đối diện không tràn ngang').toBe(0);
+    await friend.click();
+    await expect(friend).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('các màn hình hiển thị tiếng Anh, bố cục mobile vẫn chuẩn', async ({ page }) => {
