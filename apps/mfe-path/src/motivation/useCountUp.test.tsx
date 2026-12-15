@@ -13,6 +13,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   delete document.documentElement.dataset.reducedMotion;
 });
 
@@ -32,6 +33,12 @@ describe('useCountUp', () => {
     document.documentElement.dataset.reducedMotion = 'true';
     const { getByTestId } = render(<Probe to={10} />);
     expect(getByTestId('n').textContent).toBe('10');
+  });
+
+  it('giảm chuyển động ở hệ điều hành => hiện thẳng đích', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }));
+    const { getByTestId } = render(<Probe to={9} />);
+    expect(getByTestId('n').textContent).toBe('9');
   });
 
   it('đích bằng 0 => 0', () => {
