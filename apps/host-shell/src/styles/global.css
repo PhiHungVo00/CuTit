@@ -258,6 +258,25 @@ details.cu-lead[open] {
 html[data-reduced-motion] .tab-icon::before {
   animation: none !important;
 }
+.nav-delay {
+  position: fixed;
+  z-index: 55;
+  inset-inline: 10px;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 14px);
+  text-align: center;
+  pointer-events: none;
+}
+.nav-delay span {
+  display: inline-block;
+  padding: 7px 13px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 2px 8px #1e30242b;
+  font-size: 13px;
+  font-weight: 800;
+}
 
 /* ---------- Trang chủ ---------- */
 .home {

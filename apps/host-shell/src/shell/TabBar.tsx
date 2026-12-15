@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { CuIcon } from '@vietlearning/ui/cu-icon';
 import { playSfx } from '../audio/lazyAudio';
@@ -13,7 +13,7 @@ const ICON: Record<TabId, string> = { hoc: 'book', 'luyen-tap': 'repeat', 'cu-ti
 const LABEL = { hoc: 'learn', 'luyen-tap': 'tabPractice', 'cu-tit': 'tabCuTit', 'ban-be': 'tabFriends', 'ho-so': 'tabProfile' } as const;
 
 /** Thanh 5 tab: Học · Luyện tập · Cu Tít · Bạn bè · Hồ sơ. Tab sáng theo bản đồ route (tabOf), không theo đường dẫn khớp tuyệt đối. */
-export function TabBar() {
+export function TabBar({ online = true }: { online?: boolean }) {
   const t = useT();
   const location = useLocation();
   const { pathname } = location;
@@ -21,11 +21,24 @@ export function TabBar() {
   const go = useTransitionNavigate();
   const intent = useRef<AbortController>();
   const [pending, setPending] = useState<TabId>();
+  const [delay, setDelay] = useState<'loading' | 'connectionSlow'>();
   // Back, liên kết trong bài và điều hướng từ thông báo cũng thay thế lần chạm cũ.
   useLayoutEffect(() => {
     setPending(undefined);
     return () => intent.current?.abort();
   }, [location]);
+  useEffect(() => {
+    setDelay(undefined);
+    if (!pending || !online) return;
+    // Đợi đủ lâu mới báo; chỉ dùng ước lượng cục bộ của trình duyệt, không gọi thử mạng.
+    const timer = window.setTimeout(() => {
+      if (!navigator.onLine) return;
+      const net = (navigator as Navigator & { connection?: { effectiveType?: string; rtt?: number } }).connection;
+      const slow = net?.effectiveType === 'slow-2g' || net?.effectiveType === '2g' || (net?.rtt ?? 0) >= 1000;
+      setDelay(slow ? 'connectionSlow' : 'loading');
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [pending, online]);
   return (
     <div className="cu tabs-host">
     <aside className="rail">
@@ -50,6 +63,7 @@ export function TabBar() {
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             e.preventDefault();
             intent.current?.abort();
+            if (pending !== id || pathname === TAB_HOME[id]) setDelay(undefined);
             if (pathname === TAB_HOME[id]) return setPending(undefined);
             if (active !== id) playSfx('chuyen-tab');
             if (!isNativeApp) {
@@ -67,6 +81,9 @@ export function TabBar() {
       ))}
     </nav>
     </aside>
+    <div aria-live="polite" aria-atomic="true" className="nav-delay">
+      {online && pending && delay && <span>{t(delay)}</span>}
+    </div>
     </div>
   );
 }
