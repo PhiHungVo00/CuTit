@@ -54,6 +54,22 @@ type Props = {
 const categories = ['preset', ...avatarLayers] as const;
 type Category = (typeof categories)[number];
 const presetIds = [0, 1, 2, 3] as const;
+const accessoryPictures = {
+  hat: new URL('./avatar-art/items/hat.webp', import.meta.url).href,
+  scarf: new URL('./avatar-art/items/scarf.webp', import.meta.url).href,
+  glasses: new URL('./avatar-art/items/glasses.webp', import.meta.url).href,
+  bow: new URL('./avatar-art/items/bow.webp', import.meta.url).href,
+  flower: new URL('./avatar-art/items/flower.webp', import.meta.url).href
+};
+const decorationPictures = [undefined, accessoryPictures.bow, accessoryPictures.flower] as const;
+
+function AccessoryPicture({ src }: { src?: string }) {
+  return (
+    <span className="chibi-avatar-item" aria-hidden="true">
+      {src ? <img src={src} width={64} height={54} alt="" draggable={false} /> : <span className="chibi-avatar-item-empty" />}
+    </span>
+  );
+}
 const icons: Record<Category, string> = {
   preset: 'm11 2 1.7 5.3L18 9l-5.3 1.7L11 16l-1.7-5.3L4 9l5.3-1.7zM19 14v6m-3-3h6',
   hair: 'M4 18c-2-8 2-14 8-14s10 6 8 14l-4-4-3 2-2-3-4 3z',
@@ -130,20 +146,25 @@ export default function ChibiAvatarBuilder({ canSave, online, busy, onSave, onCa
               <div className="chibi-avatar-toggles">
                 {avatarToggles.map((key) => (
                   <label key={key} data-selected={pick[key]}>
-                    <input type="checkbox" checked={pick[key]} onChange={(e) => {
-                      const checked = e.target.checked;
-                      setPick((p) => ({ ...p, [key]: checked }));
-                    }} />
-                    <span>{t(key)}</span>
+                    <AccessoryPicture src={accessoryPictures[key]} />
+                    <span className="chibi-avatar-item-name">
+                      <input type="checkbox" checked={pick[key]} onChange={(e) => {
+                        const checked = e.target.checked;
+                        setPick((p) => ({ ...p, [key]: checked }));
+                      }} />
+                      <span>{t(key)}</span>
+                    </span>
                   </label>
                 ))}
               </div>
             )}
             <div className="chibi-avatar-choices" data-count={choices.length}>
               {choices.map(({ key, label, next }) => (
-                <label key={key} className="chibi-avatar-option" data-selected={sameChoices(pick, next)}>
+                <label key={key} className={layer === 'accessory' ? 'chibi-avatar-option chibi-avatar-decoration' : 'chibi-avatar-option'} data-selected={sameChoices(pick, next)}>
                   <input type="radio" name={id + '-choice'} checked={sameChoices(pick, next)} onChange={() => setPick(next)} />
-                  <span className="chibi-avatar-thumb" style={{ backgroundColor: backdropColors[next.backdrop] }}><AvatarBitmap pick={next} /></span>
+                  {layer === 'accessory'
+                    ? <AccessoryPicture src={decorationPictures[next.accessory]} />
+                    : <span className="chibi-avatar-thumb" style={{ backgroundColor: backdropColors[next.backdrop] }}><AvatarBitmap pick={next} /></span>}
                   <span>{label}</span>
                 </label>
               ))}
