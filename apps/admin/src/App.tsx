@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { AdminSessionInfo } from '@vietlearning/contracts/api';
 import { useI18n } from './i18n.js';
@@ -35,15 +35,6 @@ export function App({ handle }: { handle: SessionHandle }) {
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
-  const workspaceHeading = useRef<HTMLHeadingElement>(null);
-  const followGuide = useRef(false);
-  useEffect(() => {
-    if (!followGuide.current) return;
-    followGuide.current = false;
-    workspaceHeading.current?.focus({ preventScroll: true });
-    workspaceHeading.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }, [view]);
-
   const boot = useCallback(async () => {
     setPhase({ t: 'boot' });
     try {
@@ -148,7 +139,7 @@ export function App({ handle }: { handle: SessionHandle }) {
           <p className="ops-rail-caption">{t('railCaption')}</p>
           <nav id="ops-nav" aria-label={t('appName')}>
             {nav.map((n) => (
-              <button key={n.id} type="button" aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
+              <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
                 if (n.id !== cur.id) setReleaseTarget(undefined);
                 setView(n.id);
               }}>
@@ -163,19 +154,14 @@ export function App({ handle }: { handle: SessionHandle }) {
           <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
               <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t(authoring ? 'contentWorkspace' : 'heroEyebrow')}</p>
-              <h1 ref={workspaceHeading} tabIndex={-1}>{cur.label}</h1>
+              <h1 data-admin-guide="view">{cur.label}</h1>
               <p className="ops-description">{cur.desc}</p>
             </div>
             <div className="ops-hero-illustration" aria-hidden="true">
               {authoring ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
             </div>
           </div>
-          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id}
-            onOpen={(id) => {
-              followGuide.current = true;
-              setReleaseTarget(undefined);
-              setView(id);
-            }} />
+          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} />
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :
