@@ -41,6 +41,7 @@ export function CameraScreen() {
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const videoRef = useRef<HTMLVideoElement>(null);
+  const liveActions = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -50,6 +51,19 @@ export function CameraScreen() {
   const consent = useLearner((s) => s.consents.camera === true);
   /** Hộp xin đồng ý đang mở cho thao tác nào (chưa đồng ý thì không mở camera, không gửi ảnh) */
   const [ask, setAsk] = useState<null | 'camera' | 'pick'>(null);
+
+  const askRef = useRef<HTMLDivElement>(null);
+
+  // Không đặt tiêu điểm lên nút Đồng ý. Đưa cả lời giải thích và hai lựa chọn vào tầm nhìn.
+  useEffect(() => {
+    if (!ask) return;
+    const opener = document.activeElement;
+    askRef.current?.focus({ preventScroll: true });
+    askRef.current?.scrollIntoView?.({ block: 'nearest' });
+    return () => {
+      if (opener instanceof HTMLButtonElement) opener.focus();
+    };
+  }, [ask]);
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -89,6 +103,7 @@ export function CameraScreen() {
     if (phase.kind === 'live' && videoRef.current && streamRef.current) {
       videoRef.current.srcObject = streamRef.current;
       void videoRef.current.play().catch(() => undefined);
+      liveActions.current?.scrollIntoView?.({ block: 'nearest' });
     }
   }, [phase.kind]);
 
@@ -162,7 +177,7 @@ export function CameraScreen() {
           </figure>
 
           {phase.kind === 'live' ? (
-            <div className="mock-actions">
+            <div ref={liveActions} className="mock-actions">
               <button type="button" className="cta" onClick={() => void capture()}>
                 <Icon name="camera" size={20} />
                 {t('capture')}
@@ -195,7 +210,7 @@ export function CameraScreen() {
           )}
 
           {ask && (
-            <div role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
+            <div ref={askRef} tabIndex={-1} role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
               <p id="ct-camera-consent" className="m-0 text-[15px] font-bold text-ink">
                 {t('consentTitle')}
               </p>
