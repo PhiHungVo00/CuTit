@@ -1,0 +1,19 @@
+.learner-spotlight{position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;background:transparent;color:var(--shell-text)}
+.learner-spotlight::backdrop{background:transparent}
+.spotlight-hole,.spotlight-shade{position:fixed;pointer-events:none}
+.spotlight-hole{border-radius:14px;box-shadow:0 0 0 2px #f3cf76,0 0 0 200vmax #101b16b8}
+.spotlight-shade{inset:0;background:#101b16b8}
+.spotlight-tip{position:fixed;left:10px;top:10px;width:min(330px,calc(100% - 20px));overflow:auto;overscroll-behavior:contain;padding:10px 12px 8px;border:1px solid var(--shell-border);border-radius:15px;background:var(--shell-surface);box-shadow:0 4px 18px #101b1655;font-size:14px}
+.spotlight-tip h2{margin:2px 0;font-size:20px;line-height:1.2}
+.spotlight-tip p{margin:4px 0 6px;line-height:1.4}
+.spotlight-count{font-weight:800;color:var(--shell-muted)}
+.spotlight-controls{display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between}
+.spotlight-tip button,.spotlight-lesson{min-height:44px;min-width:44px;padding:4px 9px;border-radius:9px;font:inherit;font-weight:750}
+.spotlight-tip button{border:1px solid var(--shell-border);background:var(--shell-surface-2)}
+.spotlight-tip .spotlight-next,.spotlight-lesson{background:var(--shell-accent);color:var(--shell-accent-ink)}
+.spotlight-tip .spotlight-book,.spotlight-lesson{display:inline-flex;align-items:center;justify-content:center;margin-block:2px;text-decoration:underline}
+.spotlight-tip .spotlight-book{border:0;background:none}
+.spotlight-tip h2{animation:spotlight-enter .15s ease-out}
+@keyframes spotlight-enter{from{opacity:.5;transform:translateY(3px)}}
+html[data-reduced-motion=true] .spotlight-tip h2{animation:none}
+@media(prefers-reduced-motion:reduce){.spotlight-tip h2{animation:none}}
