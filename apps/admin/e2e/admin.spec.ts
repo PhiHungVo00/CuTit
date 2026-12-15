@@ -410,6 +410,24 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await expect(dialog).toContainText('1 ngày');
   await dialog.getByRole('button', { name: 'Hủy' }).click();
   await expect(dialog).toHaveCount(0);
+
+  // Sau khi Hủy, con trỏ có thể nằm sát đáy nút vừa hiện lại. Nút không được
+  // nhảy lên khỏi con trỏ rồi hạ xuống lặp lại, kể cả khi đã tắt chuyển động.
+  const restrict = detail.getByRole('button', { name: 'Khóa chat…' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.mouse.move(0, 0);
+  const bounds = (await restrict.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height - 0.5);
+  const positions = await restrict.evaluate(async (button) => {
+    const ys = [];
+    for (let i = 0; i < 8; i++) {
+      await new Promise<void>((done) => requestAnimationFrame(() => done()));
+      ys.push(button.getBoundingClientRect().top);
+    }
+    return ys;
+  });
+  expect(positions.every((y) => Math.abs(y - bounds.y) < 0.5)).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(detail.getByText('Đang xem', { exact: true })).toBeVisible();
   const messages = `/v1/chat/conversations/${chat.conversationId}/messages`;
   expect((await api(messages, 'GET', undefined, chat.reportedToken)).status).toBe(200);
