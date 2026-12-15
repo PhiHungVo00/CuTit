@@ -35,6 +35,7 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/moi': 'ban-be',
   '/ho-so': 'ho-so',
   '/tien-do': 'ho-so',
+  '/huong-dan': 'ho-so',
   '/cai-dat': 'ho-so',
   '/bat-dau': 'ho-so',
   '/gop-y': 'ho-so',
