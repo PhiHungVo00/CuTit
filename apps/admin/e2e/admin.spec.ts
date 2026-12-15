@@ -551,7 +551,8 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   await page.getByLabel('Tìm nội dung').fill('cà tím');
   await expect(page.getByRole('button', { name: /cà tím.*Nháp/i }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
-  await page.getByRole('button', { name: /\bu1\b/ }).click();
+  // Trước khi có nhãn, hai nút sắp xếp cũng đọc tên “u1”; chỉ thẻ chủ đề hiển thị mã này.
+  await page.getByRole('button').filter({ has: page.getByText('u1', { exact: true }) }).click();
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
   await page.getByLabel('Phiên bản nội dung').selectOption('approved');
   const downloaded = page.waitForEvent('download');
