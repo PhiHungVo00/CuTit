@@ -17,7 +17,7 @@ export function PassportFrame({
 }: {
   eyebrow: string;
   title: string;
-  folio: { prop: string; label: string };
+  folio?: { prop: string; label: string };
   backTo?: string;
   backLabel?: string;
   children: ReactNode;
