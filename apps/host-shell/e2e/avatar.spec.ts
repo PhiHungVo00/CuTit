@@ -10,13 +10,16 @@ const solidPng = async (page: Page) => page.evaluate(() => {
   g.fillRect(0, 0, 256, 256);
   return c.toDataURL('image/png').split(',')[1];
 });
+const pickCategory = (page: Page, name: string) => page.locator('.chibi-avatar-tab').filter({ hasText: new RegExp('^' + name + '$') }).click();
+const pickOption = (page: Page, name: string) => page.locator('.chibi-avatar-option').filter({ hasText: new RegExp('^' + name + '$') }).click();
 
-test('khách phối chibi và duyệt bàn phím, không gửi ảnh', async ({ page, context }) => {
+test('khách chạm ảnh → màn riêng, thử bằng bàn phím, quay lại mà không gửi', async ({ page, context }) => {
   const writes: string[] = [];
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/v1/me/avatar') writes.push(r.method()); });
   await page.goto('/ho-so');
-  const create = page.getByRole('button', { name: 'Tạo nhân vật', exact: true });
-  await create.click();
+  const edit = page.getByRole('link', { name: 'Chỉnh ảnh đại diện' });
+  await edit.click();
+  await expect(page).toHaveURL(/\/ho-so\/nhan-vat$/);
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
   await expect(preview).toBeVisible();
   const before = await preview.getAttribute('src');
@@ -25,15 +28,16 @@ test('khách phối chibi và duyệt bàn phím, không gửi ảnh', async ({ 
   await expect(page.getByRole('radio', { name: 'Rẽ mái' })).toBeChecked();
   await expect(preview).not.toHaveAttribute('src', before!);
   await context.setOffline(true);
-  await page.getByRole('radio', { name: 'Nháy mắt' }).check();
+  await pickCategory(page, 'Khuôn mặt');
+  await pickOption(page, 'Nháy mắt');
   await expect(page.getByRole('button', { name: 'Lưu làm ảnh đại diện' })).toBeDisabled();
   await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/\/ho-so$/);
   await expect(preview).toHaveCount(0);
-  await expect(create).toBeFocused();
   expect(writes).toEqual([]);
 });
 
-test('tài khoản vẫn chọn/xóa ảnh; tạo chibi chỉ thay ảnh sau lưu, giữ bản thử nếu lỗi', async ({ page, context }) => {
+test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau khi lưu', async ({ page, context }) => {
   const username = 'chibi.' + randomBytes(5).toString('hex');
   await socialRequest('/v1/auth/register', 'POST', undefined, { username, password: 'mat-khau-e2e-9x' });
   await signInSocialLearner(page, username);
@@ -42,31 +46,44 @@ test('tài khoản vẫn chọn/xóa ảnh; tạo chibi chỉ thay ảnh sau lư
   const beforePut = response('PUT');
   await avatar.locator('input[type=file]').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from(await solidPng(page), 'base64') });
   expect((await beforePut).status()).toBe(204);
-  const savedImage = avatar.locator('img[alt=""]');
+  const savedImage = avatar.locator('img[data-profile-photo="true"]');
   await expect(savedImage).toBeVisible();
-  const oldSrc = await savedImage.getAttribute('src');
-  await avatar.getByRole('button', { name: 'Tạo nhân vật' }).click();
-  const preview = avatar.getByRole('img', { name: 'Xem trước nhân vật' });
-  const save = avatar.getByRole('button', { name: 'Lưu làm ảnh đại diện' });
-  await avatar.getByRole('radio', { name: 'Kính tròn' }).check();
-  await avatar.getByRole('radio', { name: 'Đồng xanh' }).check();
+  const photoBytes = () => savedImage.evaluate(async el => {
+    const bytes = await (await fetch((el as HTMLImageElement).src)).arrayBuffer();
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].join(':');
+  });
+  const oldHash = await photoBytes();
+  const open = () => avatar.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  await open();
+  const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
+  const save = page.getByRole('button', { name: 'Lưu làm ảnh đại diện' });
+  await expect(preview).toBeVisible();
+  await pickCategory(page, 'Phụ kiện');
+  await pickOption(page, 'Kính tròn');
+  await pickCategory(page, 'Nền');
+  await pickOption(page, 'Đồng xanh');
   const draft = await preview.getAttribute('src');
-  await expect(savedImage).toHaveAttribute('src', oldSrc!);
   await context.setOffline(true);
   await expect(save).toBeDisabled();
   await context.setOffline(false);
   await expect(save).toBeEnabled();
-  // Thay duy nhất phản hồi lần gửi thất bại; Gateway thật cho các lần còn lại.
   const endpoint = '**/v1/me/avatar';
   await page.route(endpoint, (route) => {
     if (route.request().method() === 'PUT') return route.fulfill({ status: 503, body: '{}' });
     return route.continue();
   });
   await save.click();
-  await expect(avatar.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Chưa lưu được nhân vật' })).toBeVisible();
   await expect(preview).toHaveAttribute('src', draft!);
-  await expect(savedImage).toHaveAttribute('src', oldSrc!);
   await page.unroute(endpoint);
+  await page.getByRole('button', { name: 'Hủy', exact: true }).click();
+  await expect(page).toHaveURL(/\/ho-so$/);
+  await expect(savedImage).toBeVisible();
+  expect(await photoBytes()).toBe(oldHash);
+
+  await open();
+  await pickCategory(page, 'Nền');
+  await pickOption(page, 'Đồng xanh');
   const put = response('PUT');
   await save.click();
   const res = await put;
@@ -75,13 +92,11 @@ test('tài khoản vẫn chọn/xóa ảnh; tạo chibi chỉ thay ảnh sau lư
   expect(jpeg.subarray(0, 3).toString('hex')).toBe('ffd8ff');
   expect(jpeg.length).toBeLessThanOrEqual(36 * 1024);
   await expect(avatar.getByRole('status')).toHaveText('Đã lưu nhân vật làm ảnh đại diện.');
-  await expect(preview).toHaveCount(0);
-  await expect(savedImage).not.toHaveAttribute('src', oldSrc!);
-
+  await expect(savedImage).toBeVisible();
+  expect(await photoBytes()).not.toBe(oldHash);
   await page.reload();
   await expect(savedImage).toBeVisible();
-  const shape = await savedImage.evaluate(async (el: HTMLImageElement) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; });
-  expect(shape).toEqual([256, 256]);
+  expect(await savedImage.evaluate(async (el: HTMLImageElement) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; })).toEqual([256, 256]);
   const deleted = response('DELETE');
   await avatar.getByRole('button', { name: 'Xóa ảnh' }).click();
   expect((await deleted).status()).toBe(204);

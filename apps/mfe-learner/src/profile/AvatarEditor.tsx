@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { card, primaryBtn, secondaryBtn } from '../common/ui';
 import { defaultDeps, type AuthDeps } from '../account/deps';
 import { useT } from '../settings/i18n';
@@ -7,17 +9,15 @@ import { compressAvatar } from './compressAvatar';
 const ChibiAvatarBuilder = lazy(() => import('./ChibiAvatarBuilder'));
 
 /** Khách vẫn được phối nhân vật trên máy, chỉ tài khoản mới đổi ảnh trên máy chủ. */
-export function AvatarEditor({ deps = defaultDeps }: { deps?: AuthDeps }) {
+export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { deps?: AuthDeps; finish?: (saved: boolean) => void; saved?: boolean }) {
   const t = useT();
   const [uid, setUid] = useState<string | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [builder, setBuilder] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [showSaved, setShowSaved] = useState(saved);
   const [online, setOnline] = useState(() => navigator.onLine);
   const file = useRef<HTMLInputElement>(null);
-  const creator = useRef<HTMLButtonElement>(null);
   const running = useRef(false);
 
   useEffect(() => {
@@ -45,7 +45,7 @@ export function AvatarEditor({ deps = defaultDeps }: { deps?: AuthDeps }) {
     running.current = true;
     setBusy(true);
     setFailed(false);
-    setSaved(false);
+    setShowSaved(false);
     try {
       await update(uid);
       if (kind === 'remove') setSrc(null);
@@ -70,21 +70,40 @@ export function AvatarEditor({ deps = defaultDeps }: { deps?: AuthDeps }) {
     if (active?.userId !== id || active.kind !== 'account') throw new Error('avatar_session_changed');
     await m.uploadAvatar(blob);
   };
-  const close = () => {
-    setBuilder(false);
-    creator.current?.focus();
-  };
+  if (finish) {
+    return (
+      <Suspense fallback={<p role="status">{t('avatarLoading')}</p>}>
+        <ChibiAvatarBuilder
+          canSave={!!uid}
+          online={online}
+          busy={busy}
+          onCancel={() => finish(false)}
+          onSave={async (photo) => {
+            if (!navigator.onLine) return false;
+            const ok = await run((id) => put(photo, id), 'chibi');
+            if (ok) finish(true);
+            return ok;
+          }}
+        />
+      </Suspense>
+    );
+  }
   return (
     <section className={card} aria-labelledby="avatar-title">
       <h2 id="avatar-title" className="m-0 text-base font-extrabold text-heading">{t('avatarTitle')}</h2>
+      <div className="flex items-center gap-3">
+        <Link
+          to="/ho-so/nhan-vat"
+          aria-label={t('avatarEditPhoto')}
+          className="quiet flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line-strong bg-surface-2"
+        >
+          <img src={src ?? CU_CAST.wave} alt="" className="size-full object-cover" width={48} height={48} data-profile-photo={!!src} />
+        </Link>
+        <Link to="/ho-so/nhan-vat" className="quiet min-h-12">{t('avatarCreate')}</Link>
+      </div>
       {uid && (
         <>
-          <div className="flex items-center gap-3">
-            <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line-strong bg-surface-2 text-2xl font-black text-heading">
-              {src ? <img src={src} alt="" className="size-full object-cover" /> : '?'}
-            </span>
-            <p className="m-0 text-sm text-ink-soft">{t('avatarHint')}</p>
-          </div>
+          <p className="m-0 text-sm text-ink-soft">{t('avatarHint')}</p>
           <input
             ref={file}
             type="file"
@@ -97,49 +116,17 @@ export function AvatarEditor({ deps = defaultDeps }: { deps?: AuthDeps }) {
               if (f) void run((id) => put(() => compressAvatar(f), id), 'photo');
             }}
           />
-          <button type="button" className={primaryBtn} disabled={busy || builder} onClick={() => file.current?.click()}>
-            {busy && !builder ? t('avatarBusy') : t('avatarPick')}
+          <button type="button" className={primaryBtn} disabled={busy} onClick={() => file.current?.click()}>
+            {busy ? t('avatarBusy') : t('avatarPick')}
           </button>
           {src && (
-            <button type="button" className={secondaryBtn} disabled={busy || builder} onClick={() => void run(() => import('@vietlearning/api-client/avatar').then((m) => m.removeAvatar()), 'remove')}>
+            <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void run(() => import('@vietlearning/api-client/avatar').then((m) => m.removeAvatar()), 'remove')}>
               {t('avatarRemove')}
             </button>
           )}
         </>
       )}
-      <button
-        ref={creator}
-        type="button"
-        className={secondaryBtn}
-        aria-disabled={busy}
-        aria-expanded={builder}
-        aria-controls="avatar-builder"
-        onClick={() => { if (!busy) { setBuilder((open) => !open); setSaved(false); } }}
-      >
-        {t('avatarCreate')}
-      </button>
-      <div id="avatar-builder" hidden={!builder}>
-        {builder && (
-          <Suspense fallback={<p role="status">{t('avatarLoading')}</p>}>
-            <ChibiAvatarBuilder
-              canSave={!!uid}
-              online={online}
-              busy={busy}
-              onCancel={close}
-              onSave={async (photo) => {
-                if (!navigator.onLine) return false;
-                const ok = await run((id) => put(photo, id), 'chibi');
-                if (ok) {
-                  close();
-                  setSaved(true);
-                }
-                return ok;
-              }}
-            />
-          </Suspense>
-        )}
-      </div>
-      {saved && <p role="status" className="m-0 text-sm font-bold text-ink">{t('avatarSaved')}</p>}
+      {showSaved && <p role="status" className="m-0 text-sm font-bold text-ink">{t('avatarSaved')}</p>}
       {failed && <p role="alert" className="m-0 text-sm font-bold text-ink">{t('avatarFail')}</p>}
     </section>
   );
