@@ -136,6 +136,73 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
   return calls;
 }
 
+test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
+  const writes = await mockContent(page);
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const detail = page.getByRole('region', { name: 'Chi tiết nội dung' });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  const field = page.getByLabel('Tiếng Việt', { exact: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 390, 850]) {
+    await page.setViewportSize({ width, height: 640 });
+    await item.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    await item.click();
+    await expect(detail).toBeFocused();
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeInViewport();
+    await field.fill('cà tím đang sửa');
+    await back.click();
+    await expect(item).toBeFocused();
+    await expect(item).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Enter');
+    await expect(detail).toBeFocused();
+    await expect(field).toHaveValue('cà tím đang sửa');
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(item).toBeFocused();
+  }
+
+  for (const width of [851, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await item.click();
+    await expect(item).toBeFocused();
+    await expect(back).toBeHidden();
+    await expect(field).toHaveValue('cà tím đang sửa');
+  }
+  expect(writes).toEqual([]);
+});
+
+test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đích an toàn nếu thẻ đã khuất', async ({ page }) => {
+  await mockContent(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
+  const search = page.getByLabel('Tìm nội dung');
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  await kind.selectOption('word');
+  await search.fill('ca tim');
+  await item.click();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(item).toBeFocused();
+  await expect(search).toHaveValue('ca tim');
+  await expect(kind).toHaveValue('word');
+  await search.fill('bi do');
+  await expect(page.getByRole('button', { name: /bí đỏ.*w803/ })).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await back.click();
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(search).toHaveValue('bi do');
+});
+
 test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({ page }) => {
   page.setDefaultTimeout(10_000);
   const calls = await mockContent(page);
