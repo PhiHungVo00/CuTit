@@ -110,7 +110,7 @@ describe('AvatarEditor', () => {
     await screen.findByRole('button', { name: remove });
     const img = await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Phụ kiện$|^Accessories$/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Kính tròn|Round glasses/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Kính tròn|Round glasses/ }));
     await waitFor(() => expect(imgSrc(img)).toMatch(/glasses/));
     const draft = imgSrc(img);
     fireEvent.click(screen.getByRole('button', { name: save }));
