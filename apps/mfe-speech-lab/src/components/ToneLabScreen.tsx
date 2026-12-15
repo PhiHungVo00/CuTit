@@ -64,7 +64,6 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
       zone="practice"
       eyebrow={t('toneEyebrow')}
       title={t('toneTitle')}
-      folio={{ prop: 'tone-staff', label: t('toneFolio') }}
       back={back}
     >
       <section aria-labelledby="ct-tone-pick" className="card">
