@@ -104,6 +104,12 @@ export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, cl
       else d.removeAttribute('open');
     }
   }, [open]);
+  // Như Esc: để trình duyệt trả focus trước khi onClose gỡ hộp thoại xem trước.
+  function dismiss() {
+    const dialog = ref.current;
+    if (typeof dialog?.close === 'function') dialog.close();
+    else onClose();
+  }
   return (
     <dialog
       ref={ref}
@@ -112,12 +118,12 @@ export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, cl
       aria-labelledby={labelledBy}
       onClose={onClose}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismiss();
       }}
     >
       {open ? (
         <div className="ops-case-inner">
-          <button type="button" className="ops-close" aria-label={closeLabel ?? t('closeCase')} onClick={onClose}>
+          <button type="button" className="ops-close" aria-label={closeLabel ?? t('closeCase')} onClick={dismiss}>
             ×
           </button>
           {children}
