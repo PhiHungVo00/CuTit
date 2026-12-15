@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { CONTENT_KINDS, type ContentKind } from '@vietlearning/contracts/course';
 import { ContentOriginSchema, ContentStatusSchema, type ContentEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
@@ -23,10 +23,32 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
-  const [selection, setSelection] = useState<{ id: string } | { newKind: ContentKind } | undefined>(
+  const [selection, setSelection] = useState<{ id: string; listScroll?: number } | { newKind: ContentKind } | undefined>(
     initialItemId ? { id: initialItemId } : undefined,
   );
   const id = selection && 'id' in selection ? selection.id : undefined;
+  const detailPanel = useRef<HTMLElement>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
+  const selectedCard = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+
+  // Chỉ dịch chuyển sau thao tác chọn thẻ ở bố cục một cột. Tải xong, lưu, lọc lại
+  // hay xoay màn hình không được giành tiêu điểm, kể cả khi đã quay về danh sách.
+  useLayoutEffect(() => {
+    if (!selection || !('id' in selection) || selection.listScroll === undefined || !returnButton.current?.getClientRects().length) return;
+    detailPanel.current?.focus({ preventScroll: true });
+    detailPanel.current?.scrollIntoView({ block: 'start' });
+  }, [selection]);
+
+  const returnToList = () => {
+    const target = selectedCard.current ?? search.current;
+    if (selectedCard.current && selection && 'id' in selection && selection.listScroll !== undefined) {
+      window.scrollTo(0, selection.listScroll);
+    }
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
+  };
+
   const list = useContentRequest(
     () => api.list({ kind: kind || undefined, status: status || undefined, origin: origin || undefined, q: query.trim(), offset, limit: PAGE_SIZE }),
     [api, kind, status, origin, query, offset, reload], 200,
@@ -44,7 +66,7 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
         {list.data && <span className="ops-count">{t('contentCount', { n: list.data.total })}</span>}
       </div>
       <div className="content-filter-box">
-        <label>{t('contentSearch')}<input type="search" maxLength={100} value={query} placeholder={t('contentSearchHint')}
+        <label>{t('contentSearch')}<input ref={search} type="search" maxLength={100} value={query} placeholder={t('contentSearchHint')}
           onChange={(event) => { setQuery(event.target.value); setOffset(0); }} /></label>
         <div className="filters content-filters">
           <label>{t('contentKind')}<select value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setOffset(0); }}>
@@ -68,7 +90,8 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
       </div>}
       {list.data && <>{list.data.items.length === 0 ? <ContentEmpty scene="library" title={t('contentEmpty')} hint={t('contentEmptyHint')} /> :
         <ul className="items content-cards">{list.data.items.map((item) => <li key={item.id}>
-          <button type="button" className="item" aria-current={item.id === id} onClick={() => setSelection({ id: item.id })}>
+          <button ref={item.id === id ? selectedCard : undefined} type="button" className="item" aria-current={item.id === id}
+            onClick={() => setSelection({ id: item.id, listScroll: window.scrollY })}>
             <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
             <span className="content-card-copy"><span className="excerpt">{item.label}</span>
               <span className="small muted">{item.id} · {t(kindLabels[item.kind])}</span>
@@ -82,7 +105,11 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
         </div>}
       </>}
     </section>
-    <section className="ops-panel content-detail">
+    <section className="ops-panel content-detail" ref={detailPanel} tabIndex={id ? -1 : undefined}
+      aria-label={id ? t('contentDetail') : undefined}>
+      {id && <button ref={returnButton} type="button" className="linklike content-return" onClick={returnToList}>
+        <span aria-hidden="true">←</span> {t('contentBackToList')}
+      </button>}
       <label className="content-create">{t('contentNew')}
         <select value={selection && 'newKind' in selection ? selection.newKind : ''} onChange={(event) => {
           if (event.target.value) setSelection({ newKind: event.target.value as ContentKind });
