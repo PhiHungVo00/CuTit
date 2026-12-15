@@ -9,7 +9,10 @@ import type { AuthDeps } from '../account/deps';
 
 vi.mock('@vietlearning/api-client/avatar', () => ({ avatarUrl: vi.fn(async () => null), uploadAvatar: vi.fn(), removeAvatar: vi.fn() }));
 vi.mock('./compressAvatar', () => ({ compressAvatar: vi.fn() }));
-vi.mock('./chibiArt', async (original) => ({ ...(await original<typeof import('./chibiArt')>()), exportChibi: vi.fn() }));
+vi.mock('./chibiArt', async (original) => {
+  const real = await original<typeof import('./chibiArt')>();
+  return { ...real, avatarImage: vi.fn(async (pick) => real.initialAvatarImage(pick)), exportChibi: vi.fn() };
+});
 
 const picture = new Blob(['jpeg fixture'], { type: 'image/jpeg' });
 const makeDeps = (kind: 'account' | 'guest', userId = 'u1') => ({ session: async () => ({ info: async () => ({ userId, kind }) }) }) as unknown as AuthDeps;
@@ -50,8 +53,9 @@ describe('AvatarEditor', () => {
     start(makeDeps('guest'));
     const img = await open();
     const before = imgSrc(img);
-    fireEvent.click(screen.getByRole('radio', { name: /Tóc xoăn|Curls/ }));
-    expect(imgSrc(img)).not.toBe(before);
+    fireEvent.click(screen.getByRole('radio', { name: /^Tóc$|^Hair$/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Mái gợn|Wavy bangs/ }));
+    await waitFor(() => expect(imgSrc(img)).not.toBe(before));
     expect(screen.getByRole<HTMLButtonElement>('button', { name: save }).disabled).toBe(true);
     expect(screen.queryByRole('button', { name: choose })).toBeNull();
     expect(avatarUrl).not.toHaveBeenCalled();
@@ -60,12 +64,12 @@ describe('AvatarEditor', () => {
   it('mất mạng vẫn phối được; nút lưu đổi trạng thái khi có mạng', async () => {
     start(makeDeps('account'));
     const img = await open();
-    const before = imgSrc(img);
+    const before = img.parentElement?.style.backgroundColor;
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
     fireEvent(window, new Event('offline'));
     fireEvent.click(screen.getByRole('radio', { name: /^Nền$|^Background$/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Đồng xanh|Fields/ }));
-    expect(imgSrc(img)).not.toBe(before);
+    fireEvent.click(screen.getByRole('radio', { name: /Kem ấm|Warm cream/ }));
+    expect(img.parentElement?.style.backgroundColor).not.toBe(before);
     expect(screen.getByRole<HTMLButtonElement>('button', { name: save }).disabled).toBe(true);
     expect(exportChibi).not.toHaveBeenCalled();
     vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(true);
@@ -78,7 +82,7 @@ describe('AvatarEditor', () => {
     await screen.findByRole('button', { name: remove });
     await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Trang phục$|^Outfit$/ }));
-    fireEvent.click(screen.getByRole('radio', { name: /Áo đỏ|Red top/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Áo vàng|Gold top/ }));
     fireEvent.click(screen.getByRole('button', { name: /Hủy|Cancel/ }));
     await waitFor(() => expect(container.querySelector('img')?.src).toBe('blob:old'));
     expect(uploadAvatar).not.toHaveBeenCalled();
@@ -94,7 +98,7 @@ describe('AvatarEditor', () => {
     expect(uploadAvatar).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: save }));
     expect(await screen.findByRole('status')).toBeTruthy();
-    expect(exportChibi).toHaveBeenCalledWith({ ...initialChibi, face: 2 });
+    expect(exportChibi).toHaveBeenCalledWith({ ...initialChibi, face: 1 });
     expect(uploadAvatar).toHaveBeenCalledExactlyOnceWith(picture);
     expect(screen.queryByRole('img', { name: preview })).toBeNull();
     await waitFor(() => expect(container.querySelector('img')?.src).toBe('blob:new'));
@@ -107,6 +111,7 @@ describe('AvatarEditor', () => {
     const img = await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Phụ kiện$|^Accessories$/ }));
     fireEvent.click(screen.getByRole('radio', { name: /Kính tròn|Round glasses/ }));
+    await waitFor(() => expect(imgSrc(img)).toMatch(/glasses/));
     const draft = imgSrc(img);
     fireEvent.click(screen.getByRole('button', { name: save }));
     expect(await screen.findByRole('alert')).toBeTruthy();
