@@ -25,6 +25,7 @@ export function SettingsIndex() {
           {SETTINGS_GROUPS.map((id) => (
             <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
+          <LinkRow icon="sparkle" label={t('learnerGuide')} hint={t('learnerGuideHint')} to="/huong-dan" />
         </Rows>
       </SettingPaper>
     </PassportFrame>
