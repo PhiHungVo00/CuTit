@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { learnerStore } from '@vietlearning/state';
 import { playText, stopPlayback } from '../audio/coursePlayer';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
@@ -43,7 +43,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
     []
   );
   useEffect(() => {
-    if (chosen !== null) feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (chosen !== null) scrollExerciseFeedback(feedbackRef.current);
   }, [chosen]);
 
   const playAll = async () => {
