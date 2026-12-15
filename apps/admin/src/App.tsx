@@ -90,17 +90,17 @@ export function App({ handle }: { handle: SessionHandle }) {
     const { roles } = phase.info;
     const contentNav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
-      { id: 'units', icon: 'book', label: t('navUnits'), desc: t('heroUnitsDesc') },
-      { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
+      { id: 'units', icon: 'units', label: t('navUnits'), desc: t('heroUnitsDesc') },
+      { id: 'import', icon: 'import', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
     const nav: typeof contentNav = [];
     if (can.viewQueue(roles)) nav.push(
-      { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
+      { id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') },
       { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
     );
     if (canEditContent(roles)) nav.push(...contentNav);
-    if (can.viewAudit(roles)) nav.push({ id: 'audit', icon: 'stamp', label: t('navAudit'), desc: t('heroAuditDesc') });
+    if (can.viewAudit(roles)) nav.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
 
     const sessionControls = (
       <div className="ops-rail-note">
