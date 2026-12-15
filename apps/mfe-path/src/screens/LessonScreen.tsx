@@ -11,7 +11,7 @@ import { syncReminders } from '../motivation/reminders';
 import { SessionRunner, type SessionOutcome } from '../session/SessionRunner';
 import { withTeachCards } from '../session/teachCards';
 import { useSessionPacks } from '../session/useSessionPacks';
-import { CuCast } from './Cast';
+import { LessonScene } from './Cast';
 import { celebrateFinish, currentStreak } from '../motivation/celebration';
 import { useCountUp } from '../motivation/useCountUp';
 import { MissingLesson, NeedsUpdate, Page } from './Page';
@@ -85,6 +85,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
             <p className="eyebrow">{en ? unit.titleEn : unit.title}</p>
             <h1 id="view-title">{lessonTitle}</h1>
           </div>
+          <LessonScene />
         </header>
         <SessionRunner
           key={lessonId}
@@ -155,9 +156,7 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
   return (
     <section role="status" aria-labelledby="ct-sum" className="q-card card game-finish">
       <div className="celebrate">
-        <span className="burst burst-a" aria-hidden="true">✦</span>
-        <span className="burst burst-b" aria-hidden="true">✧</span>
-        <CuCast pose="happy" size={103} />
+        <LessonScene pose={result.firstTryCorrect ? 'happy' : 'coach'} />
         <h1 id="ct-sum" className="ct-sum-title">
           {t('summaryTitle', { lesson: lessonTitle })}
         </h1>
