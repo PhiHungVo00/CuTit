@@ -46,13 +46,14 @@ const show = () =>
   );
 
 describe('Màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học thử bằng khách)', () => {
-  it('người mới: hiện ba lựa chọn, không gọi mạng', async () => {
+  it('người mới: học thử, xem hướng dẫn hoặc tài khoản, không gọi mạng', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     show();
     expect(await screen.findByRole('dialog', { name: 'Chào bạn mới!' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Tạo tài khoản' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Học thử, chưa cần tài khoản' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Xem hướng dẫn' })).toBeTruthy();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
