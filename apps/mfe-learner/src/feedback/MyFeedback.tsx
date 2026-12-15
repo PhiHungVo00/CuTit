@@ -42,7 +42,7 @@ export function MyFeedback() {
   };
 
   return (
-    <PassportFrame eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} folio={{ prop: 'letter-note', label: t('fbMineFolio') }} backTo="/gop-y" backLabel={t('fbBackToForm')}>
+    <PassportFrame eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} backTo="/gop-y" backLabel={t('fbBackToForm')}>
       <CuMockCard eyebrow={t('fbMineEyebrow')} title={t('fbMineTitle')} copy={t('fbMineHeroCopy')} prop="letter-note">
       {failed && (
         <div role="alert" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4">
