@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@vietlearning/api-client": "workspace:*",
     "@vietlearning/content": "workspace:*",
     "@vietlearning/exercises": "workspace:*",
     "@vietlearning/native": "workspace:*",
