@@ -337,6 +337,51 @@ test('giữ nền trong cuộc gọi: ẩn app không đóng socket, báo foregr
   assert.equal(s.rt.state, 'idle');
 });
 
+test('đổi ON → OFF khi trở lại: không mở lại socket và không lặp; ON lại sau thao tác mới', async () => {
+  let enabled = true;
+  const s = setup({ canOpen: async () => enabled });
+  await s.goOnline();
+  s.visibility.set(false);
+  enabled = false;
+  s.visibility.set(true);
+  await s.scheduler.advance(60_000);
+  await flush();
+  assert.equal(s.rt.state, 'idle');
+  assert.equal(s.rt.stats().opened, 1);
+  assert.deepEqual(s.scheduler.pending(), []);
+  enabled = true;
+  s.rt.connect();
+  await flush();
+  assert.equal(s.rt.stats().opened, 2);
+  s.rt.close();
+});
+
+test('không hồi sinh lần nối đã hủy; chỉ một lần hỏi dù connect liên tiếp', async () => {
+  let release, n = 0;
+  const s = setup({ canOpen: () => new Promise((resolve) => { ++n; release = resolve; }) });
+  s.rt.connect();
+  s.rt.connect();
+  assert.equal(n, 1);
+  s.rt.close();
+  release(true);
+  await flush();
+  assert.equal(s.rt.stats().opened, 0);
+});
+
+test('hỏi trạng thái gặp lỗi tạm thời: lùi nhịp, không mở sớm', async () => {
+  let n = 0;
+  const s = setup({ canOpen: async () => { if (++n === 1) throw new Error('timeout'); return true; } });
+  s.rt.connect();
+  await flush();
+  assert.equal(s.rt.state, 'reconnecting');
+  assert.equal(s.rt.stats().opened, 0);
+  assert.equal(s.scheduler.pending()[0], 1000);
+  await s.scheduler.advance(1000);
+  await flush();
+  assert.equal(s.rt.stats().opened, 1);
+  s.rt.close();
+});
+
 test('Android Home khi WebView còn visible: báo nền trước khi đóng, đồng bộ khi quay lại', async () => {
   const doc = new EventTarget();
   let background = false;
@@ -367,5 +412,36 @@ test('Android Home khi WebView còn visible: báo nền trước khi đóng, đ�
     app(true);
     await s.scheduler.advance(1000);
     assert.equal(s.WebSocket.instances.length, 2);
+  } finally { delete globalThis.document; }
+});
+
+test('Android resume checks OFF once before socket; #213 reports background and #225 preserves server veto', async () => {
+  const doc = new EventTarget();
+  let background = false, available = true, checks = 0;
+  doc.visibilityState = 'visible';
+  doc.documentElement = { hasAttribute: key => key === 'data-app-background' && background };
+  globalThis.document = doc;
+  const app = active => { background = !active; doc.dispatchEvent(new Event('becutit:app-visibility')); };
+  try {
+    const s = setup({ visibility: undefined, canOpen: async () => { ++checks; return available; } });
+    await s.goOnline();
+    const ws = s.last();
+    app(false);
+    assert.deepEqual(ws.sent.at(-1), { t: 'visibility', foreground: false });
+    available = false;
+    app(true);
+    app(true);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(60_000);
+    await flush();
+    assert.equal(checks, 2);
+    assert.equal(s.rt.stats().opened, 1);
+    assert.equal(s.rt.state, 'idle');
+    assert.deepEqual(s.scheduler.pending(), []);
+    available = true;
+    s.rt.connect();
+    await flush();
+    assert.equal(s.rt.stats().opened, 2);
+    s.rt.close();
   } finally { delete globalThis.document; }
 });
