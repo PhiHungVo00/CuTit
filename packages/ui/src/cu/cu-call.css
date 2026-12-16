@@ -27,3 +27,12 @@
 .cu .ctl .no{background:#d8453b}
 
 @media(min-width:591px){.cu.call-stage:not([role=alertdialog]){position:relative;inset:auto;z-index:auto;min-height:100%;max-width:none}}
+
+.call-prep .av svg{width:38%;height:38%;fill:currentColor;stroke:none}
+@media(max-width:590px) and (max-height:700px){
+  .cu.call-prep{gap:10px;padding-top:calc(64px + env(safe-area-inset-top))}
+  .call-prep .av{width:min(40vw,22dvh)}
+  .call-prep .hint img{flex-basis:64px;width:64px;height:64px}
+  .call-prep .stage-bar{gap:8px;align-items:stretch}
+  .call-prep .stage-bar button{flex:1;min-width:0;padding-inline:8px;font-size:14px}
+}
