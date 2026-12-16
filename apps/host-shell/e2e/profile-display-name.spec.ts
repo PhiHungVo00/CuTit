@@ -3,11 +3,11 @@ import { expect, test } from '@playwright/test';
 import { signInSocialLearner, socialRequest } from './ban-be-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
 
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'pixel-7', 'mỗi ca tự đo 320 và desktop'));
 const path = '/ho-so/ten-hien-thi';
 const field = 'Tên hiển thị cho bạn bè';
 
-test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn dùng được khi tắt chat', async ({ browser, baseURL }) => {
+test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn dùng được khi tắt chat', async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== 'pixel-7', 'ca này tự đo 320 và desktop');
   test.setTimeout(75_000);
   const handle = 'ten.' + randomBytes(5).toString('hex');
   const auth = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, {
@@ -60,7 +60,8 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
   } finally { await context.close(); }
 });
 
-test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để đặt tên; @handle tách riêng', async ({ browser, baseURL }) => {
+test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để đặt tên; @handle tách riêng', async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== 'pixel-7', 'luồng thiết lập chat thử một lần');
   test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'ca này chỉ dùng khi bản test bật chat');
   test.setTimeout(60_000);
   const handle = 'ten.' + randomBytes(5).toString('hex');
@@ -86,5 +87,45 @@ test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để 
     await editHandle.fill(handle);
     await page.locator('main').getByRole('button', { name: 'Lưu tên' }).click();
     await expect(page.locator('main').getByRole('heading', { name: 'Tin nhắn', exact: true, level: 1 })).toBeVisible();
+  } finally { await context.close(); }
+});
+
+test('lối Tên hiển thị có vùng chạm thật ≥44 px cả VI/EN và vào được bằng bàn phím', async ({ browser, baseURL }, info) => {
+  test.setTimeout(55_000);
+  const handle = 'cham.' + randomBytes(5).toString('hex');
+  await socialRequest('/v1/auth/register', 'POST', undefined, { username: handle, password: 'mat-khau-e2e-9x' });
+  const context = await browser.newContext({
+    baseURL, storageState: WELCOME_SEEN_STATE, locale: 'vi-VN',
+    viewport: { width: info.project.name === 'android-nho-320' ? 320 : 390, height: 640 },
+    isMobile: true, hasTouch: true
+  });
+  try {
+    const page = await context.newPage();
+    await signInSocialLearner(page, handle);
+    for (const [lang, name, back] of [['vi', 'Tên hiển thị', 'Quay lại'], ['en', 'Display name', 'Back']]) {
+      if (lang === 'en') {
+        await page.goto('/cai-dat/ngon-ngu');
+        await page.getByRole('radio', { name: 'English', exact: true }).check();
+      }
+      await page.goto('/ho-so');
+      const link = page.getByRole('link', { name, exact: true });
+      await link.scrollIntoViewIfNeeded();
+      await page.evaluate(() => document.fonts.ready);
+      const rect = await link.evaluate((a) => {
+        const r = a.getBoundingClientRect();
+        return { width: r.width, height: r.height, hitsPadding: a.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3)) };
+      });
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      expect(rect.hitsPadding).toBe(true);
+      await link.tap({ position: { x: rect.width / 2, y: rect.height - 3 } });
+      await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
+      await page.getByRole('link', { name: back, exact: true }).click();
+      await expect(page).toHaveURL(/\/ho-so$/);
+      await link.focus();
+      await expect(link).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
+    }
   } finally { await context.close(); }
 });

@@ -77,7 +77,9 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
         </header>
         <SignInInvite always />
         <AvatarEditor saved={avatarSaved} />
-        {row(t('rowDisplayName'), '/ho-so/ten-hien-thi')}
+        <Link className="quiet inline-flex min-h-11 min-w-11 items-center justify-center" to="/ho-so/ten-hien-thi" onClick={go('/ho-so/ten-hien-thi')}>
+          {t('rowDisplayName')}
+        </Link>
         {nameSaved && <p role="status">{t('displayNameSaved')}</p>}
         <section className="card profile-passport" aria-label={t('statsLabel')}>
           <header className="passport-head">
