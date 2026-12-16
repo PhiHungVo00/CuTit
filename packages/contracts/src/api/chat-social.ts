@@ -125,6 +125,8 @@ export const CHAT_INELIGIBLE_REASONS = ['guest', 'pending_deletion', 'minor', 'a
 export const ChatIneligibleReasonSchema = z.enum(CHAT_INELIGIBLE_REASONS);
 /** GET /v1/chat/settings */
 export const SocialMeSchema = z.object({
+  /** Cờ phía máy chủ, chỉ đọc; Gateway cũ chưa trả trường này. Tách riêng với điều kiện cá nhân. */
+  chatAvailable: z.boolean().optional(),
   handle: z.string().nullable(),
   /** gợi ý: tên đăng nhập (tài khoản mật khẩu) */
   suggestedHandle: z.string().nullable(),

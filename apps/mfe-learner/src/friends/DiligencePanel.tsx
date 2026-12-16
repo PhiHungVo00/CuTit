@@ -63,7 +63,7 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
   const t = useT();
   const [selected, select] = useState('');
   const [invites, setInvites] = useState<string[]>([]);
-  const untilConfirmed = useRef(new Set<string>());
+  const consumedAt = useRef(new Map<string, number>());
   const friend = friends.find(f => f.id === selected) ?? friends.find(f => invites.includes(f.id)) ?? friends[0];
   useEffect(() => {
     if (!enabled) return;
@@ -73,13 +73,16 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
     const refresh = async () => {
       controller?.abort();
       if (disposed || sessionChanged || !navigator.onLine || document.hidden) { setInvites([]); return; }
+      const startedAt = performance.now();
       const signal = (controller = new AbortController()).signal;
       try {
         const api = await diligenceAccount();
         const ids = !signal.aborted && api ? (await api.ready(signal)).incomingIds : [];
         if (!signal.aborted) {
-          for (const i of untilConfirmed.current) if (!ids.includes(i)) untilConfirmed.current.delete(i);
-          setInvites(ids.filter(i => !untilConfirmed.current.has(i)));
+          // Chặn riêng câu trả lời bắt đầu trước thao tác. Lời mời mới từ cùng bạn vẫn hiện ở lượt đọc mới.
+          const consumed = consumedAt.current;
+          setInvites(ids.filter(i => (consumed.get(i) ?? -1) < startedAt));
+          for (const [id, when] of consumed) if (when < startedAt) consumed.delete(id);
         }
       } catch {
         if (!signal.aborted) setInvites([]);
@@ -89,7 +92,7 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
       if (!disposed) unsubscribe = m.getAuthSession().onUserChange(() => {
         sessionChanged = true;
         controller?.abort();
-        untilConfirmed.current.clear();
+        consumedAt.current.clear();
         setInvites([]);
       });
     }, () => undefined);
@@ -118,7 +121,7 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
     </label>
   ) : undefined;
   const consumeInvite = () => {
-    untilConfirmed.current.add(friend.id);
+    consumedAt.current.set(friend.id, performance.now());
     setInvites(ids => ids.filter(i => i !== friend.id));
   };
   return <DiligencePanel key={friend.id} source={source} friend={friend} name={name} onChoice={consumeInvite}

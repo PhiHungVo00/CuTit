@@ -162,6 +162,13 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       b.on('request', r => { if (/\/v1\/diligence\/(start|finish)$/.test(r.url())) hits.push(r.url()); });
       expect(await session(b, false)).toBe(xpFirst);
       expect(hits).toEqual([]);
+      await button(a, 'Mời cùng giữ chuỗi').click();
+      await b.goto('/ban-be');
+      await expect(board(b).getByText('1 lời mời mới', { exact: true })).toBeVisible();
+      await button(b, 'Đồng ý').click();
+      await expect(count(b)).toHaveText('0 ngày cùng học');
+      await expect(board(b).getByText('1 lời mời mới', { exact: true })).toHaveCount(0);
+      await expect(board(b).getByText('Chưa xác nhận hôm nay', { exact: true })).toHaveCount(2);
     } finally { await mai.context.close(); }
   } finally { await lan.context.close(); }
 });
