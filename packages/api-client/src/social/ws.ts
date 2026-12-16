@@ -80,13 +80,24 @@ const defaultScheduler: Scheduler = {
 };
 
 function defaultVisibility(): VisibilitySource {
+  // Android WebView có thể còn báo visible sau Home. Shell gửi thêm trạng thái Activity.
+  const isVisible = () => typeof document === 'undefined' ||
+    (document.visibilityState !== 'hidden' && !document.documentElement?.hasAttribute('data-app-background'));
   return {
-    isVisible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+    isVisible,
     subscribe(cb) {
       if (typeof document === 'undefined') return () => {};
-      const fn = () => cb(document.visibilityState !== 'hidden');
+      let previous = isVisible();
+      const fn = () => {
+        const next = isVisible();
+        if (previous !== next) cb(previous = next);
+      };
       document.addEventListener('visibilitychange', fn);
-      return () => document.removeEventListener('visibilitychange', fn);
+      document.addEventListener('becutit:app-visibility', fn);
+      return () => {
+        document.removeEventListener('visibilitychange', fn);
+        document.removeEventListener('becutit:app-visibility', fn);
+      };
     }
   };
 }
@@ -410,14 +421,14 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
 
   function onVisibility(v: boolean): void {
     if (!wanted) return;
-    if (holds > 0 && ws && state === 'online') {
-      // Giữ nối: chỉ báo máy chủ đang ở nền (để vẫn nhận thông báo đẩy tin nhắn)
+    if ((!v || holds > 0) && ws && state === 'online') {
+      // Báo nền ngay trước khi đóng, không chờ máy chủ phát hiện socket chết. Giữ nối khi đang gọi.
       try {
         ws.send(JSON.stringify({ t: 'visibility', foreground: v }));
       } catch {
         /* socket đóng giữa chừng: onclose lo */
       }
-      return;
+      if (holds > 0) return;
     }
     if (!v && !holds) {
       dropSocket();

@@ -232,3 +232,29 @@ it('gặp lỗi tạm thời rồi thử lại đúng một lần, dừng hẳn 
     vi.useRealTimers();
   }
 });
+
+it('Android Home vẫn báo visible: chỉ kiểm OFF rồi ON khi Activity thực sự hiện', async () => {
+  let chatAvailable = true;
+  const s = setup({ me: async () => ({ chatAvailable, ineligible: null }) });
+  const background = () => document.documentElement.setAttribute('data-app-background', '');
+  const resume = () => document.documentElement.removeAttribute('data-app-background');
+  const notify = () => fireEvent(document, new Event('becutit:app-visibility'));
+  try {
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledOnce());
+    background();
+    chatAvailable = false;
+    notify();
+    fireEvent(window, new Event('online'));
+    await settle();
+    expect(s.me).toHaveBeenCalledOnce();
+    resume();
+    notify();
+    await waitFor(() => expect(s.realtime.close).toHaveBeenCalled());
+    expect(s.realtime.connect).toHaveBeenCalledOnce();
+    chatAvailable = true;
+    notify();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledTimes(2));
+  } finally {
+    resume();
+  }
+});
