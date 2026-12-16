@@ -41,10 +41,3 @@ export interface ChannelUpdater {
   /** Chỉ kênh apk: scheduler gọi sau mỗi lần kiểm có `update_available` để tự tải ngầm (Wi-Fi) */
   prepare?(r: AppVersionResponse, hooks?: UpdaterHooks): Promise<void>;
 }
-
-/** Nạp lười đúng kênh (plugin Play chỉ được import trong play.ts) */
-export async function loadUpdater(channel: AppChannel): Promise<ChannelUpdater> {
-  if (channel === 'play') return (await import('./play')).updater;
-  if (channel === 'apk') return (await import('./apk')).updater;
-  return (await import('./web')).updater;
-}

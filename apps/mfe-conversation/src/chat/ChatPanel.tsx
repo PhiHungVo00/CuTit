@@ -8,6 +8,7 @@ import { AgentBlockView } from './AgentBlockView';
 import type { useChatSession } from './useChatSession';
 import { useVoiceInput } from './useVoiceInput';
 import { useT } from '../i18n';
+import { useFollowReply } from './useFollowReply';
 
 type Session = ReturnType<typeof useChatSession>;
 
@@ -22,7 +23,7 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
   const { messages, busy, turnState, error, errorCode, send, retry, cancel } = session;
   const [draft, setDraft] = useState('');
   const [announce, setAnnounce] = useState('');
-  const endRef = useRef<HTMLDivElement>(null);
+  const { tail, followOnSend } = useFollowReply(messages);
   const lastDoneId = useRef<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [voiceNote, setVoiceNote] = useState('');
@@ -43,9 +44,8 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
     void voice.start();
   };
 
-  // Cuộn xuống tin mới; thông báo câu trả lời MỘT lần khi xong (không đọc từng token)
+  // Thông báo câu trả lời MỘT lần khi xong (không đọc từng token).
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
     const last = messages[messages.length - 1];
     if (last?.role === 'tutor' && !last.pending && last.id !== lastDoneId.current) {
       lastDoneId.current = last.id;
@@ -56,6 +56,7 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || busy) return;
+    followOnSend();
     void send(draft);
     setDraft('');
     setVoiceNote('');
@@ -112,7 +113,7 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
             </div>
           )
         )}
-        <div ref={endRef} />
+        <div ref={tail} />
       </div>
 
       <p className="sr-only" aria-live="polite">
@@ -126,7 +127,7 @@ export function ChatPanel({ session, placeholder, emptyHint, tutorName, avatar =
             <p className="m-0 text-[15px]">{error}</p>
             {/* Hết lượt hôm nay: thử lại chỉ tốn công (mai mới có lượt mới) ⇒ không hiện nút */}
             {errorCode !== 'quota_exceeded' && (
-              <Button variant="secondary" onClick={retry}>
+              <Button variant="secondary" onClick={() => { followOnSend(); void retry(); }}>
                 {t('retry')}
               </Button>
             )}
