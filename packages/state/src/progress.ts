@@ -33,7 +33,7 @@ export const PROGRESS_VERSION = 1;
 
 export interface ProgressState extends ProgressData {
   /** Ghi một bài đã xong; trả XP nhận được và có kiếm thêm đóng băng không */
-  completeLesson(lessonId: string, r: { total: number; firstTryCorrect: number }, now?: Date): { xp: number; freezeEarned: boolean };
+  completeLesson(lessonId: string, r: { total: number; firstTryCorrect: number }, now?: Date, recordLocalQuest?: boolean): { xp: number; freezeEarned: boolean };
   passTestOut(unitId: string, now?: Date): number;
   addXp(amount: number, now?: Date): void;
   recordMistake(key: string, now?: Date): void;
@@ -72,7 +72,7 @@ export const progressStore = createStore<ProgressState>()(
     (set, get) => ({
       ...initialProgress(),
 
-      completeLesson: (lessonId, r, now = new Date()) => {
+      completeLesson: (lessonId, r, now = new Date(), recordLocalQuest = false) => {
         const s = get();
         const xp = lessonXp(r);
         const accuracy = r.total > 0 ? r.firstTryCorrect / r.total : 0;
@@ -84,7 +84,9 @@ export const progressStore = createStore<ProgressState>()(
           lessons: { ...s.lessons, [lessonId]: { best: Math.max(prev?.best ?? 0, accuracy), times: (prev?.times ?? 0) + 1, at: now.toISOString() } },
           lessonsDone,
           freezes,
-          lessonsByDay: addLessonDay(s.lessonsByDay, now)
+          lessonsByDay: addLessonDay(s.lessonsByDay, now),
+          // Riêng bản xem thử: phiên rỗng / bỏ qua hết không tạo dấu đã làm nhiệm vụ.
+          ...(recordLocalQuest && xp > 0 ? { questLessonDay: dayKey(now) } : {})
         });
         return { xp, freezeEarned: freezes > s.freezes };
       },
@@ -175,6 +177,7 @@ export const progressStore = createStore<ProgressState>()(
         toneStats: s.toneStats,
         badges: s.badges,
         lessonsByDay: s.lessonsByDay,
+        questLessonDay: s.questLessonDay,
         knownAt: s.knownAt,
         toneWeek: s.toneWeek
       })

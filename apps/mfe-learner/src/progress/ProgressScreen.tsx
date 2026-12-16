@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { accuracyBySkill, cefrLabel, computeStreak, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
@@ -7,6 +7,9 @@ import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
 import { ReviewSession } from './ReviewSession';
 import { formatDue, lastSevenDays, nextDue } from './stats';
+
+const DailyQuest = (import.meta as ImportMeta & { env: { VITE_DAILY_QUEST_PREVIEW?: string } }).env.VITE_DAILY_QUEST_PREVIEW === 'true'
+  ? lazy(() => import('./DailyQuest')) : null;
 
 function Tile({ value, label }: { value: string; label: string }) {
   return (
@@ -70,6 +73,8 @@ export function ProgressScreen() {
               </Link>
             </div>
           </section>
+
+          {DailyQuest && <Suspense fallback={null}><DailyQuest /></Suspense>}
 
           <section role="region" aria-labelledby="ct-srs" className="card route-mock">
             <div className="mock-section">

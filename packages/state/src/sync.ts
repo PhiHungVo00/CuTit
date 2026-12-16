@@ -284,7 +284,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
         : replace
           ? { lessonsDone: Object.keys(lessons).length, freezes: 0, dailyGoal: initialProgress().dailyGoal }
           : {}),
-      ...(replace ? { mistakes: [], toneStats: {}, lessonsByDay: {}, knownAt: {}, toneWeek: null } : {})
+      ...(replace ? { mistakes: [], toneStats: {}, lessonsByDay: {}, questLessonDay: undefined, knownAt: {}, toneWeek: null } : {})
     };
     progressStore.setState(next);
     const goalDays = [...new Set([...(replace ? [] : pshadow().goalDays), ...flags.goalMet])];

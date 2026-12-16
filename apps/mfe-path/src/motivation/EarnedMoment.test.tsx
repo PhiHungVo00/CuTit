@@ -101,3 +101,13 @@ it('bài trước bị ghi đè bởi trạng thái mới: không dùng lại k�
   act(() => { lesson(); });
   expect(screen.queryByText('1 ngày liên tiếp')).toBeNull();
 });
+
+it('giữ XP và tổng kết cũ, chỉ ghi nhiệm vụ trên bản bật cờ sau bài có câu trả lời', () => {
+  const preview = process.env.VITE_DAILY_QUEST_PREVIEW === 'true';
+  expect(finishLesson('empty', { total: 0, firstTryCorrect: 0 }).xp).toBe(0);
+  expect(progressStore.getState().questLessonDay).toBeUndefined();
+  expect(lesson().xp).toBe(25);
+  expect(progressStore.getState().questLessonDay).toBe(preview ? ago(0) : undefined);
+  expect(progressStore.getState().xpByDay[ago(0)]).toBe(25);
+  expect(progressStore.getState().lessonsByDay[ago(0)]).toBe(2);
+});

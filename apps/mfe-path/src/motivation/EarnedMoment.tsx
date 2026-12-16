@@ -34,7 +34,8 @@ function finish<T extends { xp: number }>(id: string, grant: (now: Date) => T, w
 }
 
 export function finishLesson(id: string, score: { total: number; firstTryCorrect: number }, withSfx = true) {
-  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now), withSfx);
+  const questPreview = (import.meta as ImportMeta & { env?: { VITE_DAILY_QUEST_PREVIEW?: string } }).env?.VITE_DAILY_QUEST_PREVIEW === 'true';
+  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now, questPreview), withSfx);
 }
 
 export function finishTestOut(id: string) {

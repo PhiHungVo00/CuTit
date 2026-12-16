@@ -177,6 +177,8 @@ export interface ProgressData {
   badges: Record<string, EarnedBadge>;
   /** số bài xong theo ngày (tổng kết tuần; chỉ trên máy) */
   lessonsByDay: Record<string, number>;
+  /** Ngày hoàn thành một bài có câu trả lời trong bản thử nhiệm vụ. Không đồng bộ, không điền hồi tố. */
+  questLessonDay?: string;
   /** itemRef thẻ => ngày “đã thuộc” (khoảng ôn ≥ 6 ngày lần đầu thấy; chỉ trên máy) */
   knownAt: Record<string, string>;
   /** mốc điểm thanh đầu tuần để tìm thanh tiến bộ nhất (chỉ trên máy) */
@@ -198,6 +200,7 @@ export const initialProgress = (): ProgressData => ({
   toneStats: {},
   badges: {},
   lessonsByDay: {},
+  questLessonDay: undefined,
   knownAt: {},
   toneWeek: null
 });
@@ -234,6 +237,7 @@ export function migrateProgress(persisted: unknown, _version: number): ProgressD
         )
       : {},
     lessonsByDay: numRecord(p.lessonsByDay),
+    questLessonDay: typeof p.questLessonDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.questLessonDay) ? p.questLessonDay : undefined,
     knownAt: isObj(p.knownAt) ? (Object.fromEntries(Object.entries(p.knownAt).filter(([, d]) => typeof d === 'string')) as Record<string, string>) : {},
     toneWeek: isObj(p.toneWeek) && typeof p.toneWeek.week === 'string' && isObj(p.toneWeek.base) ? (p.toneWeek as unknown as ToneWeek) : null
   };
