@@ -168,3 +168,20 @@ describe('Cổng điều kiện chat', () => {
     expect(screen.getByRole('link', { name: 'Về trang học' })).toBeTruthy();
   });
 });
+
+it('Gateway tắt chat: không mở màn hay xin thông báo, vẫn cho tìm bạn', async () => {
+  const got = vi.fn();
+  window.addEventListener('becutit:chat-eligible', got);
+  try {
+    const { client } = fakeClient({ me: async () => me(null, { chatAvailable: false }) });
+    show(client);
+    await screen.findByText(/Tin nhắn chưa mở/);
+    expect(screen.queryByText('NỘI DUNG CHAT')).toBeNull();
+    cleanup();
+    render(<MemoryRouter><Gate friendsOnly client={client} title="Tìm"><p>TÌM BẠN</p></Gate></MemoryRouter>);
+    await screen.findByText('TÌM BẠN');
+    expect(got).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('becutit:chat-eligible', got);
+  }
+});

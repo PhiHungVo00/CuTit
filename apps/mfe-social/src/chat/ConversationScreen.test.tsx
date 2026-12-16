@@ -217,3 +217,18 @@ describe('Cuộc trò chuyện', () => {
     expect(await screen.findByText(/Cảm ơn bạn/)).toBeTruthy();
   });
 });
+
+it('nháp không tự gửi sau khi mở lại và không lộ sang tài khoản khác', async () => {
+  const send = vi.fn();
+  const a = ok({ sendMessage: send });
+  const edit = () => screen.findByLabelText('Nhập tin nhắn…') as Promise<HTMLTextAreaElement>;
+  show(a);
+  fireEvent.change(await edit(), { target: { value: 'chữ chưa gửi' } });
+  cleanup();
+  show(ok());
+  expect((await edit()).value).toBe('');
+  cleanup();
+  show(a);
+  expect((await edit()).value).toBe('chữ chưa gửi');
+  expect(send).not.toHaveBeenCalled();
+});

@@ -150,7 +150,7 @@ function Find({ client }: { client: SocialClient }) {
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
-    <Gate client={client} title={t('find.title')}>
+    <Gate friendsOnly client={client} title={t('find.title')}>
       <Find client={client} />
     </Gate>
   );

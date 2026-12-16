@@ -53,6 +53,8 @@ export interface RealtimeOptions {
   build?: number;
   /** id thiết bị (uuid); mặc định mỗi client một id ngẫu nhiên */
   device?: string;
+  /** Kiểm tra ngay trước mỗi lần mở, kể cả kết nối lại. false = dừng; lỗi mạng = lùi nhịp. */
+  canOpen?: () => Promise<boolean>;
   getToken?: () => Promise<string | null>;
   /** Làm mới access token (Gateway 401 / `auth_expiring`); null => không làm mới được */
   refreshToken?: () => Promise<string | null>;
@@ -144,6 +146,7 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
 
   let state: RealtimeState = 'idle';
   let wanted = false;
+  let checking = false;
   let holds = 0;
   let ws: WebSocketLike | null = null;
   let gen = 0; // đổi mỗi lần bỏ một socket => sự kiện muộn của socket cũ bị bỏ qua
@@ -174,6 +177,7 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
   };
   const dropSocket = (): void => {
     gen++;
+    checking = false;
     const old = ws;
     ws = null;
     clearTimers();
@@ -226,6 +230,22 @@ export function createRealtime(opts: RealtimeOptions = {}): Realtime {
   }
 
   function openSocket(): void {
+    if (!wanted || !visible() || ws || checking) return;
+    if (!opts.canOpen) return dial();
+    const mine = ++gen;
+    checking = true;
+    void opts.canOpen().then(
+      (ok) => {
+        if (mine !== gen) return;
+        checking = false;
+        if (!ok) return stopWith();
+        dial();
+      },
+      () => { if (mine === gen) handleLoss(); }
+    );
+  }
+
+  function dial(): void {
     if (!wanted || !visible() || ws) return;
     const Ctor = opts.WebSocket ?? (globalThis.WebSocket as unknown as WebSocketCtor | undefined);
     if (!Ctor) {

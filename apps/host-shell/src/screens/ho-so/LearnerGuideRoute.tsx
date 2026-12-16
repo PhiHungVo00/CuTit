@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { defineMessages } from '@vietlearning/state';
 import { CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
-import { SOCIAL_ENTRY_ENABLED } from '../../social/flag';
+import { useChatEnabled } from '../../social/chatAvailability';
 import './learner-guide.css';
 
 const { useT } = defineMessages(
@@ -81,6 +81,7 @@ const TOPICS = [
 
 /** Trang giới thiệu tĩnh: không đọc hồ sơ/token, không hỏi quyền hay khởi động phiên. */
 export default function LearnerGuideRoute() {
+  const chatEnabled = useChatEnabled();
   const t = useT();
   const { state } = useLocation();
   const firstVisit = state?.fromWelcome === true;
@@ -102,7 +103,7 @@ export default function LearnerGuideRoute() {
             <section className="card grid min-w-0 gap-2" key={id} aria-labelledby={`guide-${id}`}>
               <h2 id={`guide-${id}`} className="flex items-center gap-2"><CuIcon id={icon} className="h-6 w-6 shrink-0" />{t(id)}</h2>
               <p>{t(text)}</p>
-              {id === 'friends' && SOCIAL_ENTRY_ENABLED && <p data-guide-messages>{t('messaging')}</p>}
+              {id === 'friends' && chatEnabled && <p data-guide-messages>{t('messaging')}</p>}
               <ul className="m-0 list-none p-0">{links.map(([path, key]) => <li key={path}><Link className="inline-flex min-h-11 items-center font-bold underline" to={path}>{t(key)}</Link></li>)}</ul>
             </section>
           ))}
