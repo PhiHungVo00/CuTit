@@ -42,7 +42,7 @@ function Requests({ client, onBack }: { client: SocialClient; onBack: () => void
   };
 
   return (
-    <ScreenFrame title={t('req.title')} back="/tin-nhan">
+    <ScreenFrame title={t('req.title')} back="/ban-be">
       {failed && (
         <EmptyState mood="buon" tone="error" title={t('failed')} action={<button type="button" className={secondaryBtn} onClick={() => setN((x) => x + 1)}>{t('retry')}</button>} />
       )}
@@ -115,7 +115,7 @@ function Find({ client }: { client: SocialClient }) {
   };
 
   return (
-    <ScreenFrame title={t('find.title')} back="/tin-nhan">
+    <ScreenFrame title={t('find.title')} back="/ban-be">
       <MaiHero eyebrow={t('hero.find')} title={t('find.title')} prop="letter-note-prop" />
       <form
         className={card}
@@ -150,7 +150,7 @@ function Find({ client }: { client: SocialClient }) {
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
-    <Gate friendsOnly client={client} title={t('find.title')}>
+    <Gate friendsOnly back="/ban-be" client={client} title={t('find.title')}>
       <Find client={client} />
     </Gate>
   );
