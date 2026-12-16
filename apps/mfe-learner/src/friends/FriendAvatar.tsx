@@ -49,8 +49,8 @@ export function FriendAvatar({ name, kind, id, side, size }: { name: string; kin
       void read();
     }, () => undefined);
     const visibility = () => { if (document.hidden) stop(); else void read(); };
-    // Bảng Chăm chỉ tự đọc lại quyền và tạo lại các dòng sau mỗi lần cập nhật (15s).
-    const interval = kind !== 'diligence' ? window.setInterval(() => void read(), REFRESH_MS) : undefined;
+    // Phải đọc lại ảnh kể cả khi thẻ chuỗi giữ nguyên key (ảnh có thể đã đổi/xóa).
+    const interval = window.setInterval(() => void read(), REFRESH_MS);
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('offline', stop);
     window.addEventListener('online', visibility);

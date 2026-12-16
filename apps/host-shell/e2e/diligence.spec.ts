@@ -1,12 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
-import { connectLearners, socialLearner } from './ban-be-helpers';
+import { connectLearners, socialLearner, socialRequest } from './ban-be-helpers';
 import { solveLesson, VI } from './lesson-helpers';
 
 const on = process.env.VITE_CHAT_ENABLED === 'true' && process.env.VITE_DILIGENCE_ENABLED === 'true' &&
   process.env.CHAT_ENABLED === 'true' && process.env.DILIGENCE_ENABLED === 'true';
 const board = (page: Page) => page.getByRole('region', { name: 'Chuỗi cùng bạn' });
 const button = (page: Page, name: string) => board(page).getByRole('button', { name, exact: true });
+test.use({ actionTimeout: 10_000, navigationTimeout: 20_000 });
 const count = (page: Page) => board(page).getByTestId('paired-streak-days');
 
 test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá nhân', async ({ browser, baseURL }, info) => {
@@ -18,6 +19,13 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
     try {
       await connectLearners(lan, mai);
       const a = lan.page, b = mai.page;
+      for (const [name, page] of [['A', a], ['B', b]] as const) {
+        page.on('response', r => {
+          const path = new URL(r.url()).pathname;
+          if (path.startsWith('/v1/diligence') && !path.includes('/avatar')) console.info(name, path, r.status());
+        });
+      }
+      console.info('Connected synthetic learners');
       await a.setViewportSize({ width: 390, height: 844 });
       await b.setViewportSize({ width: 320, height: 640 });
       await a.goto('/ban-be');
@@ -35,6 +43,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       };
       await saveAvatar(a, true);
       await saveAvatar(b, false);
+      console.info('Both profile portraits saved');
       await a.goto('/ban-be');
       await expect(quest.locator('.avatar img')).toBeVisible();
       await quest.screenshot({ path: info.outputPath('avatar-friend-after.png') });
@@ -47,14 +56,24 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await board(b).screenshot({ path: info.outputPath('consent-390.png') });
       await button(b, 'Đồng ý').click();
       await expect(count(b)).toHaveText('0 ngày cùng học');
+      console.info('Invite accepted; shared count 0');
       await a.emulateMedia({ reducedMotion: 'reduce' });
       await b.emulateMedia({ reducedMotion: 'reduce' });
       const session = async (page: Page, verified: boolean) => {
-        const proof = verified ? page.waitForResponse(r => r.url().endsWith('/v1/diligence/finish') && r.request().method() === 'POST') : null;
-        await page.goto('/bai-hoc/u1l2'); // bài thường có cả đoạn không chấm trong chuỗi chung
-        await solveLesson(page, VI);
-        if (proof) {
+        const proof = verified ? page.waitForResponse(
+          r => r.url().endsWith('/v1/diligence/finish') && r.request().method() === 'POST', { timeout: 75_000 }
+        ).catch(() => null) : Promise.resolve(null);
+        await page.goto('/bai-hoc/u1l2'); // có đoạn nghe/nói không đưa vào bằng chứng chung
+        const step = async () => {
+          const title = await page.locator('#ct-ex-q').textContent({ timeout: 2_000 }).catch(() => '');
+          console.info('Lesson step preview', title?.replace(/\s+/g, ' ').slice(0, 70));
+        };
+        await solveLesson(page, VI, new Map(), step);
+        console.info('Lesson completed; waiting for proof:', verified);
+        if (verified) {
           const response = await proof;
+          expect(response, 'No Gateway finish response after the real lesson').toBeTruthy();
+          if (!response) throw new Error('No Gateway finish response');
           expect(response.status(), await response.text()).toBe(200);
           expect(await response.json()).toEqual({ recorded: true });
         }
@@ -70,6 +89,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       expect(await session(b, true)).toBe(xpFirst);
       await b.goto('/ban-be');
       await expect(count(b)).toHaveText('1 ngày cùng học');
+      console.info('Both completed; shared count 1');
       await expect(board(b).locator('li .avatar img')).toHaveCount(2);
       await expect(board(b).getByText('Đã xác nhận hôm nay', { exact: true })).toHaveCount(2);
       const { violations } = await new AxeBuilder({ page: b }).include('section[aria-label="Chuỗi cùng bạn"]')
@@ -101,6 +121,11 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await mai.context.setOffline(false);
       await expect(imgs).toHaveCount(2);
       expect(await b.evaluate(async url => await fetch(url).then(() => false, () => true), old)).toBe(true);
+      // Lan xóa ảnh từ phiên riêng. Mai vẫn mở thẻ: bỏ ảnh cũ, giữ chữ cái và chuỗi.
+      await socialRequest('/v1/me/avatar', 'DELETE', lan.accessToken);
+      await expect(imgs).toHaveCount(1, { timeout: 20_000 });
+      await expect(count(b)).toHaveText('1 ngày cùng học');
+
       await button(a, 'Dừng chuỗi chung').click();
       await button(a, 'Dừng và xóa chuỗi').click();
       await expect(count(a)).toHaveCount(0);

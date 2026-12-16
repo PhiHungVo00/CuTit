@@ -58,12 +58,14 @@ jobs:
           # Không chấp nhận ca bị bỏ qua hoặc nhầm luồng OFF.
           test -s test-results/*/verified-test-390.png
           test -s test-results/*/verified-days-320.png
-      - name: Chỉ lưu ảnh thẻ của hai hồ sơ giả
+      - name: Chỉ lưu ảnh và ngữ cảnh của hai hồ sơ giả
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: chuoi-cung-ban-320-390
           path: |
             apps/host-shell/test-results/*/avatar-*.png
+            apps/host-shell/test-results/*/error-context.md
             apps/host-shell/test-results/*/consent-390.png
             apps/host-shell/test-results/*/verified-*.png
           retention-days: 5
