@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { accuracyBySkill, cefrLabel, computeStreak, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
-import { ReviewSession } from './ReviewSession';
+const ReviewSession = lazy(() => import('./ReviewSession').then(m => ({ default: m.ReviewSession })));
 import { formatDue, lastSevenDays, nextDue } from './stats';
 
 function Tile({ value, label }: { value: string; label: string }) {
@@ -20,7 +20,7 @@ function Tile({ value, label }: { value: string; label: string }) {
 }
 
 /** Màn hình M9: chuỗi ngày, thời gian học, độ chính xác theo kỹ năng, ôn thẻ SM-2 đến hạn. Dữ liệu offline trên máy. */
-export function ProgressScreen() {
+export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const profile = useLearner((s) => s.profile);
@@ -41,9 +41,10 @@ export function ProgressScreen() {
   return (
     <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')}>
       {reviewing ? (
-        <ReviewSession cards={reviewing} onClose={() => setReviewing(null)} />
+        <Suspense fallback={null}><ReviewSession cards={reviewing} onClose={() => setReviewing(null)} /></Suspense>
       ) : (
         <div className="stack">
+          {questPanel}
           <section className="card route-mock" aria-labelledby="ct-progress-hero">
             <header className="mock-hero">
               <div>
