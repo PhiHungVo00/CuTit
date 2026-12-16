@@ -7,11 +7,23 @@
 - [ ] `pnpm build`, `pnpm test`, `pnpm lint:boundaries`, `pnpm size` đạt; `git checkout -- AGENTS.md` nếu turbo tự sửa.
 - [ ] Keystore ký release có (hoãn), `versionCode` tăng.
 
-## B. Thử một lượt chat thật trên bản release
-- [ ] Gateway phát hành có ít nhất một khóa AI trong biến môi trường server (không trong app).
-- [ ] Cài APK release lên máy thật hoặc AVD, mở bong bóng Cu Tít, **nhắn một câu chữ** ⇒ có trả lời, không báo lỗi; dòng phụ “Còn N lượt”.
-- [ ] Header `x-ai-provider` của lượt đó đúng nhà cung cấp dự kiến (xem log Gateway `AI source answered`).
-- [ ] Lần đầu bấm 🎤/📷/📞/📹 thấy hộp “Quyền khi nói chuyện với Cu Tít” với đủ tên nhà cung cấp.
+## B. Chặn phát hành nếu cấu hình thực tế không khớp bản dựng
+
+Các bước dưới đây là điều kiện phải kiểm, **không phải** xác nhận máy chủ thật đã cấu hình đúng. Kiểm trong môi trường cô lập, chặn kết nối ra ngoài. Không chép tệp môi trường, giá trị cấu hình, định danh, mã xác thực hoặc dữ liệu người dùng vào nhật ký, ảnh, PR hay CI. Chỉ ghi đạt / chưa đạt / chưa kiểm theo nhóm. Thiếu bằng chứng thì chưa phát hành.
+
+### B1. Tài khoản
+
+- [ ] Gateway chạy `NODE_ENV=production`, đặt rõ `AUTH_REQUIRED=true` và kiểm lại kết quả sau khi nạp cấu hình. Không dùng `false` ngoài thử nghiệm cô lập: cấu hình vẫn có thể được chấp nhận, nên khởi động thành công chưa đủ. Xác nhận đường dẫn cần đăng nhập từ chối yêu cầu không có phiên.
+- [ ] **Mã dự phòng** vẫn dùng được khi không có thư. Giữ `MAIL_PROVIDER=none` và không đặt `VITE_MAIL_RESET=1` nếu chưa có dịch vụ gửi thư thật được bảo vệ. Phản hồi 202 khi quên mật khẩu không chứng minh đã gửi thư.
+- [ ] Chỉ hiển thị khôi phục **bằng email** khi cấu hình bản dựng `VITE_MAIL_RESET=1` khớp Gateway `MAIL_PROVIDER=gmail-smtp`: SMTP dùng TLS, thông tin xác thực chỉ ở kho bí mật máy chủ, địa chỉ `MAIL_FROM` khớp địa chỉ đã được phép gửi (nếu bỏ trống thì dùng tài khoản SMTP). Ca giả lập không thay thế xác nhận giao thư qua hộp thư kiểm thử được phép.
+- [ ] **Google:** giữ ẩn nếu chưa cấu hình. Nếu bật, `VITE_GOOGLE_WEB_CLIENT_ID` của bản dựng phải khớp `GOOGLE_WEB_CLIENT_ID` của Gateway và đúng môi trường. Kiểm đúng nguồn web hoặc ứng dụng đã đăng ký; không lấy việc nút xuất hiện làm bằng chứng đăng nhập thành công.
+
+### B2. Bản mọi lứa tuổi: không mặc định gửi nội dung cho AI bên ngoài
+
+- [ ] Khi chưa duyệt riêng nhà cung cấp, đối tượng sử dụng và luồng dữ liệu: không cấp khóa AI, không cấu hình các chuỗi `LLM_CHAIN`, `VISION_CHAIN`, `STT_CHAIN`; đặt `TTS_PROVIDER=none`, `CONTENT_TTS_PROVIDER=none`, `CONTENT_AI_IMPORT_ENABLED=false`. Để trống chuỗi chưa đủ: khóa dự phòng có thể tự bật phân tích ảnh hoặc các tác vụ khác; TTS kiểu `openai-compatible` có thể kết nối mà không cần khóa.
+- [ ] Kiểm **giá trị có hiệu lực**, không chỉ tệp mẫu: trong môi trường cách ly dùng `loadConfig` rồi chỉ khởi tạo `createAiProviders`, `createTtsProvider`, `createContentTtsProvider`. Bốn nguồn văn bản, hình ảnh, nhận giọng và nhập nội dung cùng hai bộ đọc phải đều trả về `null`. Không gọi suy luận, không gửi thử ảnh/âm thanh. Kiểm cả đường dự phòng và chặn lưu lượng đến dịch vụ AI ngoài dự kiến.
+- [ ] **Câu trả lời mẫu không phải AI thật.** Không có nhà cung cấp, Gateway vẫn có thể trả nội dung mẫu (`mock: true`); điều này cũng không có nghĩa ứng dụng chạy hoàn toàn ngoại tuyến. Trên bản dựng VI/EN, ghi rõ khi đang mô phỏng hoặc ẩn chức năng chưa hỗ trợ. Kiểm cả lời mời, màn xin quyền, chính sách và thông báo lỗi: không hứa có AI thật, không nêu đang gửi ra ngoài nếu không gửi, không bỏ sót dữ liệu vẫn chuyển tới Gateway.
+- [ ] Nếu phạm vi đổi sang AI thật, phải duyệt lại quyền riêng tư, điều kiện độ tuổi, nhà cung cấp và dự phòng theo nguồn chính thức còn hiệu lực **trước** khi bật. Chỉ thử riêng sau khi được phép; không dùng dữ liệu người học để kiểm. Ghi rõ phạm vi đã kiểm và chưa kiểm.
 
 ## C. Pháp lý (người dùng điền — AI không tự điền)
 - [ ] Tên và email người phụ trách ở mục “Liên hệ” của `/quyen-rieng-tu` (`apps/host-shell/src/screens/ho-so/privacyI18n.ts` khóa `contact1`) — hiện còn `[Cần điền]`.
