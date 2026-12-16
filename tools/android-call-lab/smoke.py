@@ -86,7 +86,10 @@ shot("02-ready")
 tap("Thử gọi thoại")
 count(1)
 shell("cmd", "statusbar", "expand-notifications")
-time.sleep(1)
+# AVD GPU runs at variable speed. An active NotificationRecord alone is not a
+# visual assertion: wait until the notification shade actually shows our caller.
+node("Mai · Bản thử")
+time.sleep(.8)
 shot("03-voice")
 shell("cmd", "statusbar", "collapse")
 time.sleep(.5)
@@ -99,7 +102,10 @@ shot("04-stale")
 tap("Thử gọi video")
 count(1)
 shell("cmd", "statusbar", "expand-notifications")
-time.sleep(1)
+# AVD GPU runs at variable speed. An active NotificationRecord alone is not a
+# visual assertion: wait until the notification shade actually shows our caller.
+node("Mai · Bản thử")
+time.sleep(.8)
 shot("05-video")
 shell("cmd", "statusbar", "collapse")
 shell("pm", "revoke", PKG, POST)
