@@ -204,13 +204,15 @@ async function withoutPendingDeletion(db: Db, userId: string, rows: FriendshipRo
 }
 
 export async function listFriends(db: Db, userId: string, today: string, now = new Date()): Promise<FriendsResponse> {
-  const [displayName, inv, rows] = await Promise.all([
+  const [displayName, inv, rows, choice] = await Promise.all([
     displayNameOf(db, userId),
     db.select().from(friendInvites).where(and(eq(friendInvites.userId, userId), gt(friendInvites.expiresAt, now))),
-    db.select().from(friendships).where(mine(userId)).orderBy(friendships.createdAt)
+    db.select().from(friendships).where(mine(userId)).orderBy(friendships.createdAt),
+    db.select({ at: schema.diligenceChoices.grantedAt }).from(schema.diligenceChoices).where(eq(schema.diligenceChoices.userId, userId))
   ]);
   const visible = await withoutPendingDeletion(db, userId, rows);
   return {
+    ...(choice[0]?.at ? { diligenceShared: true as const } : {}),
     displayName,
     invite: inv[0] ? { code: formatInviteCode(inv[0].code), expiresAt: inv[0].expiresAt.toISOString() } : null,
     maxFriends: MAX_FRIENDS,
