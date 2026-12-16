@@ -30,8 +30,9 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/goi-thoai': 'cu-tit',
   '/camera': 'cu-tit',
   '/ban-be': 'ban-be',
-  // Dự án 4: tin nhắn mở từ Hồ sơ (không thêm tab mới); mã mời thuộc tab Bạn bè
-  '/tin-nhan': 'ho-so',
+  // Hộp thư thuộc Bạn bè; giữ nguyên những URL đã lưu và deep link thông báo.
+  '/tin-nhan': 'ban-be',
+  '/goi': 'ban-be',
   '/moi': 'ban-be',
   '/ho-so': 'ho-so',
   '/tien-do': 'ho-so',

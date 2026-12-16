@@ -38,6 +38,8 @@ async function openFriends(page: Page) {
 
 async function setName(page: Page, name: string) {
   await openFriends(page);
+  await page.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).click();
+  await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
   await page.getByLabel('Tên hiển thị cho bạn bè').fill(name);
   await page.getByRole('button', { name: 'Lưu tên' }).click();
   await expect(page.getByText(`Bạn là: ${name}`)).toBeVisible({ timeout: 15_000 });
@@ -80,11 +82,15 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     await openFriends(tom);
     await expect(tom.getByRole('region', { name: 'Bạn và Lan' }).getByText('Chúng ta: 65/90 phút tuần này')).toBeVisible({ timeout: 15_000 });
 
-    // Đổi tên hiển thị sau khi đã đặt (việc sót GĐ4c) => bạn thấy tên mới
-    await tom.getByRole('button', { name: 'Đổi tên' }).click();
+    // Đổi tên trong Hồ sơ; màn Bạn bè chỉ đọc và bạn học kiểm được tên mới.
+    await expect(tom.getByRole('button', { name: 'Đổi tên' })).toHaveCount(0);
+    await tom.locator('.tabbar a[href="/ho-so"]').click();
+    await tom.getByRole('link', { name: 'Tên hiển thị', exact: true }).click();
     await expect(tom.getByLabel('Tên hiển thị cho bạn bè')).toHaveValue('Tom');
     await tom.getByLabel('Tên hiển thị cho bạn bè').fill('Tommy');
     await tom.getByRole('button', { name: 'Lưu tên' }).click();
+    await expect(tom.getByRole('status').filter({ hasText: 'Đã lưu tên hiển thị.' })).toBeVisible();
+    await openFriends(tom);
     await expect(tom.getByText('Bạn là: Tommy')).toBeVisible({ timeout: 15_000 });
     await openFriends(lan);
     await expect(lan.getByRole('region', { name: 'Bạn và Tommy' })).toBeVisible({ timeout: 15_000 });

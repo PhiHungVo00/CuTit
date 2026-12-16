@@ -108,20 +108,24 @@ export async function chooseSharing(db: Db, user: string, body: ShareChoice, clo
   return result.state;
 }
 
-export async function readyFor(db: Db, user: string, now: Date, enabled: boolean) {
-  const incomingIds: string[] = [];
-  if (!enabled || !(await freshChatEligibility(db, user, now)).ok) return { active: false, incomingIds };
+export async function readyFor(db: Db, user: string, now: Date, enabled: boolean, list = false) {
+  const incomingIds: string[] = [], pairIds: string[] = [];
+  const canShare = enabled && (await freshChatEligibility(db, user, now)).ok;
+  if (!canShare && !list) return { active: false, incomingIds };
   const rows = await db.select({ f: friends, p: pair }).from(pair)
     .innerJoin(friends, eq(pair.friendshipId, friends.id)).where(mine(user));
   let active = false;
   for (const { f, p } of rows) {
-    if (p.acceptedAt ? p.acceptedAt <= now : (f.userA === user) !== p.invitedByA) {
-      if (!await eligible(db, f, now)) continue;
+    const sentByMe = (f.userA === user) === p.invitedByA;
+    // Đang tắt/thiếu điều kiện: chỉ liệt kê cặp mình từng đồng ý hoặc mời, để còn rút được.
+    // Không gửi tên, trạng thái/ngày học hoặc lời mời tới chưa đồng ý trong chế độ này.
+    if (list && (p.acceptedAt || sentByMe) && !await isBlockedEitherWay(db, f.userA, f.userB)) pairIds.push(f.id);
+    if (canShare && (p.acceptedAt ? p.acceptedAt <= now : !sentByMe) && await eligible(db, f, now)) {
       if (p.acceptedAt) active = true;
       else incomingIds.push(f.id);
     }
   }
-  return { active, incomingIds };
+  return { active, incomingIds, ...(list ? { pairIds } : {}) };
 }
 export function beginRun(db: Db, user: string, body: BeginRun, clock: () => Date) {
   return db.transaction(async tx => {

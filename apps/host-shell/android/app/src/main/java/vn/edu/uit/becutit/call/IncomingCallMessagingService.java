@@ -25,9 +25,9 @@ public class IncomingCallMessagingService extends MessagingService {
     public void onMessageReceived(@NonNull RemoteMessage message) {
         String ended = IncomingCallRules.endedCallId(message.getData());
         if (ended != null) {
-            // người gọi gác máy / cuộc gọi hết trước khi thông báo tự hết hạn
+            // Đánh dấu đóng trước: lời mời đồng thời hoặc đến muộn không thể dựng lại sau thao tác hủy.
+            CallNonces.close(this, ended);
             IncomingCallNotification.cancel(this, ended);
-            CallNonces.forget(this, ended);
             return;
         }
         synchronized (PushConsent.class) {
@@ -39,7 +39,12 @@ public class IncomingCallMessagingService extends MessagingService {
                 else showMessage(message, id);
                 return;
             }
-            super.onMessageReceived(message);
+            if (!"call".equals(message.getData().get("type"))) {
+                super.onMessageReceived(message);
+                return;
+            }
+            // Mời gọi có nút Android riêng. Không giữ thêm bản sao JS có thể hiện sau
+            // khi trả lời, sau lệnh hủy hoặc sau khi tài khoản đổi.
             IncomingCallRules.Invite invite = IncomingCallRules.parse(message.getData());
             if (invite == null) return;
             long left = IncomingCallRules.remainingMs(message.getSentTime(), System.currentTimeMillis());

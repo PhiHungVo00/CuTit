@@ -12,8 +12,8 @@ export const diligenceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { d
   const live = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
   const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'private, no-store'); });
-  server.get('/diligence', async req =>
-    respond(DiligenceReady, await readyFor(await db.get(), requireUserId(req), clock(), live)));
+  server.get<{ Querystring: { list?: string } }>('/diligence', async req =>
+    respond(DiligenceReady, await readyFor(await db.get(), requireUserId(req), clock(), live, req.query.list === '1')));
   server.post('/diligence/pair', async (req, reply) => {
     const body = parseOr400(DiligencePair, req.body, reply);
     if (!body) return reply;

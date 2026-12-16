@@ -12,7 +12,7 @@ export async function diligenceAccount() {
   if (user?.kind !== 'account' || auth.blockedReason()) return null;
   const getToken = (rejected?: string) => auth.getAccountToken(user.userId, rejected);
   return {
-    ready: (signal?: AbortSignal) => request(path, { schema: DiligenceReady, getToken, signal }),
+    ready: (signal?: AbortSignal, list = false) => request(list ? path + '?list=1' : path, { schema: DiligenceReady, getToken, signal }),
     choose: (body: Omit<ShareChoice, 'policy'>, signal?: AbortSignal) => request(path + '/choice', {
       schema: DiligencePairState, getToken, signal, body: { ...body, policy: DILIGENCE_POLICY }
     }),

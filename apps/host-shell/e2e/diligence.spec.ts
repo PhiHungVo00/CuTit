@@ -88,24 +88,22 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       };
       const xpFirst = await session(a, true);
       expect(xpFirst).toBeGreaterThan(0);
-      await button(b, 'Cập nhật').click();
       await expect(count(b)).toHaveText('0 ngày cùng học');
-      await expect(board(b).getByText('Đã xác nhận hôm nay', { exact: true })).toHaveCount(1);
-      await expect(board(b).getByText('Chưa xác nhận hôm nay', { exact: true })).toHaveCount(1);
+      await expect(board(b).getByText('Hôm nay: Bạn ấy đã học', { exact: true })).toBeVisible({ timeout: 21_000 });
       await board(b).screenshot({ path: info.outputPath('verified-alone-320.png') });
       expect(await session(b, true)).toBe(xpFirst);
       await b.goto('/ban-be');
       await expect(count(b)).toHaveText('1 ngày cùng học');
       console.info('Both completed; shared count 1');
-      await expect(board(b).locator('li .avatar img')).toHaveCount(2);
-      await expect(board(b).getByText('Đã xác nhận hôm nay', { exact: true })).toHaveCount(2);
+      await expect(board(b).locator('li .avatar img')).toHaveCount(1);
+      await expect(board(b).getByText('Hôm nay: Cả hai đã học', { exact: true })).toBeVisible();
       const { violations } = await new AxeBuilder({ page: b }).include('section[aria-label="Chuỗi cùng bạn"]')
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       expect(violations).toEqual([]);
       await board(b).screenshot({ path: info.outputPath('verified-days-320.png') });
       await a.goto('/ban-be');
       await expect(count(a)).toHaveText('1 ngày cùng học');
-      await expect(board(a).locator('li .avatar img')).toHaveCount(2);
+      await expect(board(a).locator('li .avatar img')).toHaveCount(1);
       await board(a).screenshot({ path: info.outputPath('verified-test-390.png') });
 
       for (const locale of ['vi', 'en'] as const) {
@@ -115,22 +113,22 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
         const panel = b.getByRole('region', { name: locale === 'vi' ? 'Chuỗi cùng bạn' : 'Friend Streak' });
         for (const width of [320, 390, 1440]) {
           await b.setViewportSize({ width, height: 840 });
-          await expect(panel.locator('li .avatar img')).toHaveCount(2);
+          await expect(panel.locator('li .avatar img')).toHaveCount(1);
           expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         }
       }
       await b.goto('/cai-dat/ngon-ngu'); await b.getByRole('radio', { name: /Tiếng Việt/ }).check(); await b.goto('/ban-be');
       const imgs = board(b).locator('li .avatar img');
-      await expect(imgs).toHaveCount(2);
+      await expect(imgs).toHaveCount(1);
       const old = (await imgs.first().getAttribute('src'))!;
       await mai.context.setOffline(true);
       await expect(imgs).toHaveCount(0);
       await mai.context.setOffline(false);
-      await expect(imgs).toHaveCount(2);
+      await expect(imgs).toHaveCount(1);
       expect(await b.evaluate(async url => await fetch(url).then(() => false, () => true), old)).toBe(true);
       // Lan xóa ảnh từ phiên riêng. Mai vẫn mở thẻ: bỏ ảnh cũ, giữ chữ cái và chuỗi.
       await socialRequest('/v1/me/avatar', 'DELETE', lan.accessToken);
-      await expect(imgs).toHaveCount(1, { timeout: 20_000 });
+      await expect(imgs).toHaveCount(0, { timeout: 20_000 });
       await expect(count(b)).toHaveText('1 ngày cùng học');
 
       // Làm cùng bài khi đã có vé nhưng mất mạng trước khi hoàn tất.
@@ -151,7 +149,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await expect(count(b)).toHaveText('1 ngày cùng học');
       expect(offlineFinishes).toEqual([]);
       b.off('request', observeFinish);
-      await button(a, 'Dừng chuỗi chung').click();
+      await button(a, 'Tùy chọn chuỗi với Mai').click();
       await button(a, 'Dừng và xóa chuỗi').click();
       await expect(count(a)).toHaveCount(0);
       // Không bấm Refresh ở B: kiểm tra tự thu hồi bảng và ảnh ở phiên kia.
@@ -168,7 +166,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await button(b, 'Đồng ý').click();
       await expect(count(b)).toHaveText('0 ngày cùng học');
       await expect(board(b).getByText('1 lời mời mới', { exact: true })).toHaveCount(0);
-      await expect(board(b).getByText('Chưa xác nhận hôm nay', { exact: true })).toHaveCount(2);
+      await expect(board(b).getByText('Hôm nay: Chưa ai xác nhận', { exact: true })).toBeVisible();
     } finally { await mai.context.close(); }
   } finally { await lan.context.close(); }
 });

@@ -29,6 +29,7 @@ const ok = (r) => {
   return r.json();
 };
 const get = async (u, server) => ok(await call(u, 'GET', '/v1/diligence', undefined, server));
+const list = async (u, server) => ok(await call(u, 'GET', '/v1/diligence?list=1', undefined, server));
 const post = (u, action, payload, server) => call(u, 'POST', '/v1/diligence/' + action, payload, server);
 const choose = (u, action, revision = null, friendshipId = id, server) =>
   post(u, 'choice', { action, revision, friendshipId, policy: DILIGENCE_POLICY }, server);
@@ -111,6 +112,41 @@ test('mời, chờ, không tự chấp nhận; chỉ cả hai hoàn tất mới 
   const other = await study(b); await view(a, 1, true, true); await view(b, 1, true, true);
   assert.deepEqual(ok(await finish(b, other)), { recorded: true });
   await study(a); await view(a, 1, true, true);
+});
+
+test('danh sách chỉ liệt kê cặp của phiên hiện tại; tắt cờ vẫn cho bên đã đồng ý rút', async () => {
+  const friendship = await befriend(ctx, a, c);
+  const sent = ok(await choose(a, 'invite'));
+  const received = ok(await choose(c, 'invite', null, friendship));
+  assert.deepEqual(await list(a), { active: false, incomingIds: [friendship], pairIds: [id] });
+  assert.deepEqual(await list(b), { active: false, incomingIds: [id], pairIds: [] });
+  assert.deepEqual(await list(c), { active: false, incomingIds: [], pairIds: [friendship] });
+  assert.deepEqual(await get(a), { active: false, incomingIds: [friendship] });
+  assert.equal(await pair(b, friendship), null);
+  const active = ok(await choose(b, 'accept', sent.revision));
+  assert.deepEqual(await list(b), { active: true, incomingIds: [], pairIds: [id] });
+  await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, a.userId));
+  try {
+    assert.deepEqual(await list(a), { active: false, incomingIds: [], pairIds: [id] });
+    assert.deepEqual(await list(b), { active: false, incomingIds: [], pairIds: [id] });
+    assert.deepEqual(await pair(b), { mode: 'closed', revision: active.revision });
+  } finally { await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, a.userId)); }
+  const off = await makeApp({ ...env, DILIGENCE_ENABLED: 'false' }, opts);
+  try {
+    assert.deepEqual(await list(a, off), { active: false, incomingIds: [], pairIds: [id] });
+    assert.deepEqual(await list(c, off), { active: false, incomingIds: [], pairIds: [friendship] });
+    assert.deepEqual(await pair(a, id, off), { mode: 'closed', revision: active.revision });
+    assert.equal(ok(await choose(b, 'end', active.revision, id, off)), null);
+    assert.deepEqual(await list(a, off), { active: false, incomingIds: [], pairIds: [] });
+  } finally { await off.close(); }
+  await db.insert(schema.userBlocks).values({ blockerId: c.userId, blockedId: a.userId });
+  try {
+    assert.deepEqual(await list(c), { active: false, incomingIds: [], pairIds: [] });
+    assert.deepEqual(await list(a), { active: false, incomingIds: [], pairIds: [] });
+  } finally { await db.delete(schema.userBlocks); }
+  ok(await choose(c, 'end', received.revision, friendship));
+  await db.delete(schema.friendships).where(eq(schema.friendships.id, friendship));
+  assert.deepEqual(await list(c), { active: false, incomingIds: [], pairIds: [] });
 });
 
 test('qua 17h UTC, khác ngày không gộp; bỏ ngày thực sự thì đứt, không đóng băng', async () => {

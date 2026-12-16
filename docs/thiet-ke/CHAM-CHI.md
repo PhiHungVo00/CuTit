@@ -17,3 +17,9 @@ Tham khảo bản chính thức của Duolingo về [Friend Streak](https://blog
 ## Kiểm thử
 
 ON cô lập: hai hồ sơ giả, cả hai học bài có phần âm thanh nhưng không gửi giọng; A học một mình → 0 ngày, B hoàn tất cùng ngày → 1, rút → ẩn cả ảnh và số ngày; so XP cá nhân khi không chia sẻ. Gateway: cả 12 × 3, đua chấp nhận 5/6, đúng 0 vẫn nhận, sai/thiếu đề và hết hạn không nhận, nửa đêm VN/ngày bỏ lỡ/chung một ngày, rút/chặn/xóa, avatar theo đúng cặp. GitHub giữ ảnh 320/390 và kiểm ngôn ngữ/kích thước đến desktop. Chỉ gộp sau khi kiểm đúng cây cuối và hai điều kiện dữ liệu.
+
+## Danh sách gọn
+
+Một hàng mỗi bạn: ảnh/tên bên trái, ngày chuỗi và trạng thái hôm nay bên phải. Theo bố cục [Friend Streak](https://blog.duolingo.com/friend-streak/), dùng chữ, màu và tranh Cu Tít. Lời mời chưa có ngày/ảnh. Hành động dừng nằm trong tùy chọn có xác nhận và có thể đóng bằng Escape.
+
+`GET /v1/diligence?list=1` chỉ thêm trường tùy chọn `pairIds` gồm cặp của phiên hiện tại đã chấp nhận hoặc đã mời, tối đa 5 chuỗi + 5 lời mời đã gửi. Tắt cờ vẫn có ID cặp đã tham gia để dừng, không có ngày/ảnh. Mỗi trang chỉ hỏi chi tiết 5 lời mời đến; không quét danh sách bạn bè. Đáp ứng mặc định cho bản cũ và lúc mở bài giữ nguyên. Không chỉnh schema, điều kiện tính ngày, XP hoặc quyền.

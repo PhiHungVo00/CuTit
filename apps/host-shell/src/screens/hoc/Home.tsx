@@ -11,11 +11,15 @@ import { welcomeSeen } from '../../shell/welcomeFlag';
  * không đợi tới lúc render; trong lúc chờ hiện khung xương (skeleton).
  */
 const loadPath = () => import('./PathHomeRoute');
+const loadCheckpoint = () => import('./HomeCheckpoint');
 // Mở thẳng một màn khác (deep link) thì không tải trước chunk lộ trình
-if (typeof location !== 'undefined' && location.pathname === '/') void loadPath().catch(() => undefined);
+if (typeof location !== 'undefined' && location.pathname === '/') {
+  void loadPath().catch(() => undefined);
+  void loadCheckpoint().catch(() => undefined);
+}
 const PathHome = lazy(loadPath);
 
-const HomeLookup = lazy(() => import('./HomeLookup'));
+const HomeCheckpoint = lazy(loadCheckpoint);
 
 /** Màn chào lần đầu (chunk lười, tải sau lần vẽ đầu => không đổi LCP của chữ dẫn) */
 const loadWelcome = () => import('../../shell/WelcomeSheet');
@@ -74,9 +78,7 @@ export function Home() {
         )}
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
-          <PathHome />
-          {/* Mời làm quen và tra cứu chung chunk đã có, chung Suspense với lộ trình để không xê dịch bố cục. */}
-          <HomeLookup showOnboarding={!profile.onboarded} />
+          <PathHome checkpoint={<HomeCheckpoint showPlacement={!profile.onboarded} />} />
         </Suspense>
         {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
       </div>
