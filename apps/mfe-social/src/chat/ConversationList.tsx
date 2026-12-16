@@ -62,6 +62,7 @@ function List({ client }: { client: SocialClient }) {
   return (
     <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
       <ConnectionBar state={conn} />
+      <div data-chat-push="ask" hidden />
       <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />
       {items.length === 0 ? (
         <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
