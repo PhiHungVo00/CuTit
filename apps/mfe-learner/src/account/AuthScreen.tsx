@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
-import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import { CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-start.css';
+import { PassportFrame } from '../common/PassportFrame';
 import { BusyLabel, card, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
 import { defaultDeps, type AuthDeps } from './deps';
@@ -262,103 +263,98 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   }
 
   const isRegister = tab === 'register';
-  return frame(
-    <section className="card auth-hero">
-      <header className="mock-hero">
-        <div>
-          <p className="eyebrow">{t('authEyebrow')}</p>
-          <h2>{t('authHeroTitle')}</h2>
-          <p>{isGuest && !notice ? t('authGuestHint') : t('authIntro')}</p>
-        </div>
-        <div className="mock-art" aria-hidden="true">
-          <img className="cast" src={CU_CAST.wave} alt="" width={96} height={110} />
-          <CuProp id="letter-note" />
-        </div>
-      </header>
-      <div className="auth-body" aria-label={t('tabsLabel')}>
-        {notice && <Alert kind="info">{t(notice)}</Alert>}
-        {deps.googleAvailable() && (
-          <>
-            <button type="button" onClick={() => void google()} disabled={busy !== null} className="google-btn">
-              <GoogleG />
-              {busy === 'google' ? t('googleBusy') : t('google')}
-            </button>
-            <p aria-hidden="true" className="or-line">
-              {t('or')}
-            </p>
-          </>
-        )}
-
-        <div role="group" aria-label={t('tabsLabel')} className="auth-tabs">
-          {(['login', 'register'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={tab === k}
-              onClick={() => {
-                setTab(k);
-                setError(null);
-                setFieldErr({});
-              }}
-              className="quiet"
-            >
-              {k === 'login' ? t('tabLogin') : t('tabRegister')}
-            </button>
-          ))}
-        </div>
-
-        <form
-          noValidate
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <TextField
-            label={t('username')}
-            value={username}
-            onChange={setUsername}
-            autoComplete="username"
-            maxLength={64}
-            hint={isRegister ? t('usernameHint') : undefined}
-            error={fieldErr.username}
-          />
-          <PasswordField
-            label={t('password')}
-            value={password}
-            onChange={setPassword}
-            autoComplete={isRegister ? 'new-password' : 'current-password'}
-            hint={isRegister ? t('passwordHint') : undefined}
-            error={fieldErr.password}
-            strength={isRegister}
-          />
-          {isRegister && (
-            <div className="stack">
-              <label className="choice age-check" data-on={ageOk}>
-                <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
-                <span aria-hidden="true" className="dot-mark" />
-                <span>{t('ageConfirm', { age: MIN_AGE })}</span>
-              </label>
-              {fieldErr.age && (
-                <p role="alert" className="msg error">
-                  {fieldErr.age}
-                </p>
-              )}
-            </div>
+  return (
+    <PassportFrame
+      eyebrow={t('authEyebrow')}
+      title={isRegister ? t('tabRegister') : t('authTitle')}
+      letterIntro={isGuest && !notice ? t('authGuestHint') : t('authIntro')}
+    >
+      <section className="card auth-hero">
+        <div className="auth-body" aria-label={t('tabsLabel')}>
+          {notice && <Alert kind="info">{t(notice)}</Alert>}
+          {deps.googleAvailable() && (
+            <>
+              <button type="button" onClick={() => void google()} disabled={busy !== null} className="google-btn">
+                <GoogleG />
+                {busy === 'google' ? t('googleBusy') : t('google')}
+              </button>
+              <p aria-hidden="true" className="or-line">
+                {t('or')}
+              </p>
+            </>
           )}
-          {error && <Alert>{error}</Alert>}
-          <button type="submit" className={primaryBtn} disabled={busy !== null}>
-            <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
-          </button>
-        </form>
 
-        {!isRegister && (
-          <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={() => setView({ name: 'forgot' })}>
-            {t('forgotLink')}
-          </button>
-        )}
-      </div>
-    </section>
+          <div role="group" aria-label={t('tabsLabel')} className="auth-tabs">
+            {(['login', 'register'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={tab === k}
+                onClick={() => {
+                  setTab(k);
+                  setError(null);
+                  setFieldErr({});
+                }}
+                className="quiet"
+              >
+                {k === 'login' ? t('tabLogin') : t('tabRegister')}
+              </button>
+            ))}
+          </div>
+
+          <form
+            noValidate
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <TextField
+              label={t('username')}
+              value={username}
+              onChange={setUsername}
+              autoComplete="username"
+              maxLength={64}
+              hint={isRegister ? t('usernameHint') : undefined}
+              error={fieldErr.username}
+            />
+            <PasswordField
+              label={t('password')}
+              value={password}
+              onChange={setPassword}
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
+              hint={isRegister ? t('passwordHint') : undefined}
+              error={fieldErr.password}
+              strength={isRegister}
+            />
+            {isRegister && (
+              <div className="stack">
+                <label className="choice age-check" data-on={ageOk}>
+                  <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
+                  <span aria-hidden="true" className="dot-mark" />
+                  <span>{t('ageConfirm', { age: MIN_AGE })}</span>
+                </label>
+                {fieldErr.age && (
+                  <p role="alert" className="msg error">
+                    {fieldErr.age}
+                  </p>
+                )}
+              </div>
+            )}
+            {error && <Alert>{error}</Alert>}
+            <button type="submit" className={primaryBtn} disabled={busy !== null}>
+              <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
+            </button>
+          </form>
+
+          {!isRegister && (
+            <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={() => setView({ name: 'forgot' })}>
+              {t('forgotLink')}
+            </button>
+          )}
+        </div>
+      </section>
+    </PassportFrame>
   );
 }
