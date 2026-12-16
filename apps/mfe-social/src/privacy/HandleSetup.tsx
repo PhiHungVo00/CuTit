@@ -9,7 +9,7 @@ import { ScreenFrame, card, input, linkBtn, Notice, primaryBtn } from '../ui';
 export const normalizeHandle = (s: string) => s.trim().replace(/^@/, '').toLowerCase();
 export const isValidHandle = (h: string) => /^[a-z0-9._]{3,24}$/.test(h) && !h.startsWith('.') && !h.endsWith('.') && !h.includes('..');
 
-export function HandleSetup({ client, suggested, onDone }: { client: SocialClient; suggested: string | null; onDone: () => void }) {
+export function HandleSetup({ client, suggested, onDone, back = '/ho-so' }: { client: SocialClient; suggested: string | null; onDone: () => void; back?: string }) {
   const t = useT();
   const [value, setValue] = useState(suggested ?? '');
   const [busy, setBusy] = useState(false);
@@ -31,7 +31,7 @@ export function HandleSetup({ client, suggested, onDone }: { client: SocialClien
   };
 
   return (
-    <ScreenFrame title={t('handle.title')} back="/ho-so">
+    <ScreenFrame title={t('handle.title')} back={back}>
       <p className="m-0 text-[15px] text-ink-soft">{t('handle.intro')}</p>
       <form
         className={card}

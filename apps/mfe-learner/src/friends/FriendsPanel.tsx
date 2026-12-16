@@ -143,7 +143,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
  * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
  * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
  */
-export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = false }: { api?: FriendsApi; onData?: (d: FriendsResponse) => void; messagingEnabled?: boolean }) {
+export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { api?: FriendsApi; messagingEnabled?: boolean }) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const [data, setData] = useState<FriendsResponse | null>(null);
@@ -166,7 +166,6 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
       const d = await api.list(today());
       if (!alive.current) return;
       setData(d);
-      onData?.(d);
       setLoad('ok');
     } catch (e) {
       if (!alive.current) return;
@@ -300,7 +299,7 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         </Suspense>
       )}
       {data.friends.length === 0 ? (
-        <p className="card note">{t('empty')}</p>
+        <EmptyState mood="chao" size={112} title={t('empty')} />
       ) : (
         data.friends.map((f) => (
           <Quest
