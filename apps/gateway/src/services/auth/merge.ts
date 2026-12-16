@@ -89,6 +89,11 @@ export const USER_TABLE_RULES = {
   chat_attachments: 'set_null',
   chat_reports: 'set_null',
   calls: 'set_null',
+  // Khách không thể dự thi hay xem đáp án. Không chuyển đồng ý, điểm, dấu xem
+  // hoặc tư cách người soạn sang tài khoản đích dù còn dữ liệu thử cũ.
+  private_events: 'set_null',
+  private_event_entries: 'cascade',
+  private_event_previews: 'cascade',
   // Quản trị soạn bài: chỉ nhân sự ghi; khách không có dòng nào. FK tự ẩn danh khi xóa tài khoản.
   content_entries: 'set_null',
   content_releases: 'set_null',
