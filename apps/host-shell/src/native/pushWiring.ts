@@ -105,7 +105,18 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   // Mở app nguội bằng deep link: sự kiện appUrlOpen có thể đã qua trước khi nghe
   void App.getLaunchUrl().then((r) => go(r?.url), () => undefined);
 
-  void App.addListener('appStateChange', ({ isActive }) => { if (isActive) void controller.refresh(); });
+  const activity = (active: boolean) => {
+    document.documentElement.toggleAttribute('data-app-background', !active);
+    document.dispatchEvent(new Event('becutit:app-visibility'));
+  };
+  let observed = false;
+  await App.addListener('appStateChange', ({ isActive }) => {
+    observed = true;
+    activity(isActive);
+    if (isActive) void controller.refresh();
+  });
+  // Kết quả đọc ban đầu có thể về sau sự kiện Home/Quay lại; không ghi đè trạng thái mới.
+  void App.getState().then(({ isActive }) => { if (!observed) activity(isActive); }, () => undefined);
   window.addEventListener('online', () => void controller.refresh());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void controller.refresh(); });
 }
