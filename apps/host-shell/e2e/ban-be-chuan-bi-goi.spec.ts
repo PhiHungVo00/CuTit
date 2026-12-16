@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { connectLearners, socialLearner, socialRequest } from './ban-be-helpers';
@@ -16,8 +16,8 @@ test('chuẩn bị gọi hiển thị ảnh được phép cùng tên, giữ vù
         Reflect.set(window, '__testPrepMediaCalls', 0);
         if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
           value: async () => {
-            Reflect.set(window, '__testPrepMediaCalls', 1);
-            throw new Error('không được xin quyền khi chưa bấm');
+            Reflect.set(window, '__testPrepMediaCalls', Number(Reflect.get(window, '__testPrepMediaCalls')) + 1);
+            throw new DOMException('Quyền micro bị từ chối trong kiểm thử', 'NotAllowedError');
           }
         });
       });
@@ -27,13 +27,20 @@ test('chuẩn bị gọi hiển thị ảnh được phép cùng tên, giữ vù
       });
       await page.setViewportSize({ width: 320, height: 592 });
       // Không có thông tin người gọi thì một tiêu đề + biểu tượng trung tính, không tìm ảnh theo suy đoán.
-      await page.goto('/goi/' + randomUUID());
+      const legacy = '/goi/' + randomUUID();
+      await page.goto(legacy + '?video=0&name=TenKhongTinCay&uid=' + randomUUID());
+      await expect.poll(() => new URL(page.url()).search).toBe('?video=0');
       const stage = page.locator('.call-prep');
       await expect(stage.getByRole('heading', { name: 'Gọi thoại', exact: true })).toBeVisible();
       await expect(stage.locator('.chip')).toHaveCount(0);
       await expect(stage.locator('.av svg[aria-hidden="true"]')).toBeVisible();
+      await expect(stage.getByText('TenKhongTinCay', { exact: true })).toHaveCount(0);
+      await expect(stage.getByRole('button', { name: 'Vào cuộc gọi', exact: true })).toBeVisible();
+      await stage.locator('button.stage-back').press('Enter');
+      await expect(page).toHaveURL(/\/tin-nhan$/);
 
       const image = await readFile(new URL('../../../packages/ui/assets/cast/mai.webp', import.meta.url));
+      const avatarHash = createHash('sha256').update(image).digest('hex');
       await socialRequest('/v1/me/avatar', 'PUT', mai.accessToken, { image: image.toString('base64') });
       const friend = await connectLearners(an, mai);
       const { id: cid } = await socialRequest<{ id: string }>('/v1/chat/conversations', 'POST', an.accessToken, { peerFriendshipId: friend.id });
@@ -53,6 +60,15 @@ test('chuẩn bị gọi hiển thị ảnh được phép cùng tên, giữ vù
             await expect(picture).toBeVisible();
             await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
             await expect(picture).toHaveAttribute('alt', '');
+            // Đúng ảnh đã cấp quyền, không phải một ảnh hợp lệ bất kỳ.
+            if (width === 320 && !video) {
+              const loaded = await picture.evaluate(async (img: HTMLImageElement) => {
+                const bytes = await (await fetch(img.src)).arrayBuffer();
+                const sha = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+                return Array.from(sha, n => n.toString(16).padStart(2, '0')).join('');
+              });
+              expect(loaded).toBe(avatarHash);
+            }
             await page.evaluate(() => document.fonts.ready);
             const controls = await stage.locator('.stage-bar button').evaluateAll((buttons) =>
               buttons.map((button) => {
@@ -73,6 +89,28 @@ test('chuẩn bị gọi hiển thị ảnh được phép cùng tên, giữ vù
           }
         }
       }
+      // Người bạn đã được phép gọi nhưng chưa đặt ảnh: giữ tên, dùng đúng chữ cái đầu.
+      await mai.page.setViewportSize({ width: 320, height: 592 });
+      await mai.page.goto('/goi/moi?cid=' + cid + '&video=0');
+      const initials = mai.page.locator('.call-prep');
+      await expect(initials.getByRole('heading', { name: 'An', exact: true })).toBeVisible();
+      await expect(initials.locator('.av')).toHaveText('A');
+      await expect(initials.locator('.av img')).toHaveCount(0);
+
+      // Cả nút đổi sang video và đường quay về tin nhắn vẫn hoạt động; chưa xin quyền.
+      await page.setViewportSize({ width: 320, height: 592 });
+      await page.goto('/goi/moi?cid=' + cid + '&video=0');
+      await stage.getByRole('button', { name: 'Video call', exact: true }).press('Enter');
+      await expect.poll(() => new URL(page.url()).searchParams.get('video')).toBe('1');
+      await stage.getByRole('button', { name: 'Back to messages', exact: true }).first().press('Enter');
+      await expect(page).toHaveURL(/\/tin-nhan$/);
+      expect(await page.evaluate(() => Reflect.get(window, '__testPrepMediaCalls'))).toBe(0);
+      expect(callPosts).toEqual([]);
+      // Từ chối micro khi chủ động bấm vẫn vào đúng màn, không tạo cuộc gọi lỗi.
+      await page.goto('/goi/moi?cid=' + cid + '&video=0');
+      await stage.getByRole('button', { name: 'Start call', exact: true }).press('Enter');
+      await expect(page.getByRole('heading', { name: 'No microphone access', exact: true })).toBeVisible();
+      expect(await page.evaluate(() => Reflect.get(window, '__testPrepMediaCalls'))).toBe(1);
       expect(callPosts).toEqual([]);
     } finally {
       await mai.context.close();
