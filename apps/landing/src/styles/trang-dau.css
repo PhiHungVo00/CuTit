@@ -180,3 +180,15 @@ a{color:var(--green)}
   .landing-nav__right{gap:0}
 }
 .ba__q{margin-top:0}
+
+/* Màn hẹp: giữ nhân vật trong tầm mắt sau lời mời học, không giấu nút APK hoặc âm thanh. */
+@container(max-width:440px){
+  .landing-hero{gap:10px;padding-top:16px}
+  .landing-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+  .landing-copy>:not(.hero-footnote,.music){grid-column:1/-1}
+  .landing-copy .hero-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+  .landing-copy .hero-actions .cta{padding:10px 12px;min-height:50px}
+  .landing-copy .hero-actions .text-btn{justify-self:start;text-wrap:balance}
+  .landing-copy .hero-footnote,.landing-copy .music{margin-top:10px}
+  .landing-copy .music{max-width:42cqw}
+}
