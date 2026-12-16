@@ -4,4 +4,6 @@
     <string name="title_activity_main">Bé Cu Tít</string>
     <string name="package_name">vn.edu.uit.becutit</string>
     <string name="custom_url_scheme">vn.edu.uit.becutit</string>
+    <string name="incoming_voice">Incoming voice call</string>
+    <string name="incoming_video">Incoming video call</string>
 </resources>

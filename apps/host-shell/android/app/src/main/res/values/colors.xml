@@ -2,4 +2,6 @@
 <resources>
     <!-- Màu nền "gỗ mộc" của app; dùng cho vùng status bar / navigation bar khi Android 15 vẽ tràn viền -->
     <color name="app_background">#FBF3E4</color>
+    <color name="call_answer">#286249</color>
+    <color name="call_decline">#AD3029</color>
 </resources>
