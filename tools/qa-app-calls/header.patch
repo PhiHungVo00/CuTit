@@ -1,0 +1,51 @@
+diff --git a/apps/mfe-social/src/chat/ConversationList.tsx b/apps/mfe-social/src/chat/ConversationList.tsx
+index fc01a3bff..ffa583250 100644
+--- a/apps/mfe-social/src/chat/ConversationList.tsx
++++ b/apps/mfe-social/src/chat/ConversationList.tsx
+@@ -48,14 +48,14 @@ function List({ client }: { client: SocialClient }) {
+   const conn = useConnState(client);
+   const { state, reload } = useConversationList(client);
+   const add = (
+-    <span className="flex gap-2">
++    <div className="messages-actions">
+       <Link to="/tin-nhan/moi" className={linkBtn}>
+         {t('group.create')}
+       </Link>
+       <Link to="/ban-be/tim" className={ctaLink}>
+         {t('list.addFriend')}
+       </Link>
+-    </span>
++    </div>
+   );
+   if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
+   const items = state.data;
+diff --git a/packages/ui/src/cu/CuSocialScreen.tsx b/packages/ui/src/cu/CuSocialScreen.tsx
+index 359fad16c..ee952bd9e 100644
+--- a/packages/ui/src/cu/CuSocialScreen.tsx
++++ b/packages/ui/src/cu/CuSocialScreen.tsx
+@@ -14,7 +14,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, children }: { zon
+   return (
+     <div className="cu cu-screen">
+       <div className="workspace" data-zone={zone}>
+-        <header className="app-head">
++        <header className={action ? "app-head head-with-actions" : "app-head"}>
+           <div>
+             <p className="eyebrow">{eyebrow}</p>
+             <h1 id="view-title">{title}</h1>
+diff --git a/packages/ui/src/cu/cu-social.css b/packages/ui/src/cu/cu-social.css
+index 38c710436..2cacfe9ef 100644
+--- a/packages/ui/src/cu/cu-social.css
++++ b/packages/ui/src/cu/cu-social.css
+@@ -3,7 +3,11 @@
+ /* app */
+ .cu .workspace[data-zone=friends]{--zone:var(--zone-friends);--view-wash:var(--zone-friends);--view-shift:10px}
+ .cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport);--view-shift:7px}
+-.cu .head-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
++.cu .workspace .app-head.head-with-actions{flex-wrap:wrap}
++.cu .workspace .app-head.head-with-actions>div:first-child{flex-basis:auto;min-width:min(10rem,100%)}
++.cu .messages-actions{display:flex;flex-wrap:wrap;gap:8px}
++.cu .messages-actions a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
++.cu .head-end{max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
+ .cu .panel{display:grid;gap:13px;align-content:start}
+ .cu .panel>*{margin:0}
+ .cu .quiet,.cu .cta{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;cursor:pointer;color:var(--ink)}

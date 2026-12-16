@@ -19,6 +19,7 @@ Bảng ở mục 3 là bảng cũ: dù lời dẫn bên dưới nhắc "mục 3"
 
 | Mã | Ngày / nhánh | Việc đã làm | Kiểm chứng |
 |---|---|---|---|
+| APP-CALL-03 | 16/12/2026 | #216: Home để WebView visible nhưng Activity ở nền; sau vá lifecycle CI 49700068489 báo đúng foreground=false, Gateway tạo lời mời. | Phân biệt hàng đợi cập nhật và khóa Android đang hiện khi lặp; thử tạm tiêu đề #222 trên bản build cô lập. Chưa kết luận nhấc máy hay FCM thật. |
 | QA-ANDROID-FOREGROUND | 16/12/2026 • #216 | Android 15 về Home nhưng Gateway vẫn báo đang xem sau 15 giây (run 49698539391). Thử kết hợp lifecycle Android và visibility của WebView; báo nền trước khi đóng socket, giữ tín hiệu nếu đang gọi. | 22/22 ca WebSocket + typecheck Host; AVD kiểm đủ 2 chiều và chống thông báo lặp. Không có FCM thật. |
 | CALL-QA-APP | 16/12/2026 • qa/two-account-android-calls | Chỉ CI cho nhánh thử, ghép hiển thị #172 vào #213 trên bản Play Debug có mã gói riêng. Hai tài khoản thử, đăng nhập web và Android, bật sau khi đồng ý, Trả lời đúng cuộc, gác máy, tắt. | Chỉ thay đường vận chuyển Firebase bằng ADB; kiểm qua ảnh và tiến trình CI, không kết luận FCM thật, loa hay mic thật. Không phát hành APK, không di trú CSDL thật. |
 | PUSH-LAYOUT | 16/12/2026 • #213 | Ẩn ô thông báo rỗng bằng thuộc tính HTML, không sinh thêm CSS tải đầu; giữ nguyên trần gói. | Build, typecheck và size-limit Host đạt. Gọi từ giao diện web tới Gateway bộ nhớ và kiểm mã đồng ý của bản tin thành công; kiểm Android tách riêng tại #216. |

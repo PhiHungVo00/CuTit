@@ -20,8 +20,11 @@ const shot = async (name) => {
   await delay(500);
   writeFileSync('evidence/' + name + '.png', adb('exec-out', 'screencap', '-p'));
 };
-const driver = () => adb('shell', 'dumpsys', 'notification', '--noredact').toString().split('Ranking Config')[0]
-  .split('\n').filter(line => line.trim().startsWith('NotificationRecord(') && line.includes('pkg=' + pkg + ' ') && line.includes('tag=call:')).length;
+// Dumpsys may show an update both in the queue and active list. Count only actual shade keys.
+const driver = () => {
+  const keys = adb('shell', 'cmd', 'notification', 'list').toString().trim().split('\n');
+  return keys.filter(k => k.includes('|' + pkg + '|0|call:')).length;
+};
 const send = (data) => {
   const encoded = Buffer.from(JSON.stringify(data)).toString('base64url');
   const result = adb('shell', 'am', 'broadcast', '--user', '0', '-n', pkg + '/vn.edu.uit.becutit.call.QaDelivery', '--es', 'testdata', encoded);
@@ -106,7 +109,21 @@ try {
   step('Previous OS permission alone must not enroll Mai');
   await b.goto(origin + '/tin-nhan');
   await visible(b.getByRole('button', { name: /^(Bật thông báo|Turn on)$/, exact: true }));
+  console.log('Viewport', await b.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, getComputedStyle(document.body).fontSize]));
   await shot('01-off');
+  step('Confirm both header controls in Android WebView');
+  for (const target of ['/tin-nhan/moi','/ban-be/tim']) {
+    const control = b.locator('.messages-actions a[href="'+target+'"]');
+    await visible(control);
+    const box = await control.boundingBox();
+    const title = await b.locator('#view-title').boundingBox();
+    assert.ok(box && title && box.height >= 44 && (box.y >= title.y+title.height || box.x >= title.x+title.width));
+    await control.click();
+    await expect.poll(() => new URL(b.url()).pathname).toBe(target);
+    await b.goto(origin + '/tin-nhan');
+    await visible(b.getByRole('button', { name: /^(Bật thông báo|Turn on)$/ }));
+  }
+  console.log('PASS: both header links visible, separate, correct destinations');
   assert.equal((await tokens()).length, 0);
   step('Opt in through the native app');
   await click(b, /^(Bật thông báo|Turn on)$/);
@@ -129,9 +146,13 @@ try {
   const [call] = await db.select().from(schema.calls);
   assert.ok(call && call.id === invitation.callId && call.initiatorId === lan.userId && invitation.consentId === rows[0].consentId);
   await a.screenshot({ path: 'evidence/03-web-caller.png' });
+  step('One incoming key in Android notification list');
   await expect.poll(driver).toBe(1);
+  step('Same invitation delivered twice');
   send(invitation);
-  assert.equal(driver(), 1);
+  await delay(500);
+  console.log('Active Android call keys after duplicate', driver());
+  await expect.poll(driver).toBe(1);
   step('Answer on Android notification');
   execFileSync('python3', ['tools/qa-app-calls/answer.py'], { stdio: 'inherit', timeout: 21000 });
   await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + invitation.callId);
@@ -170,6 +191,10 @@ try {
   if (b && !b.isClosed()) {
     const info = await b.evaluate(() => [location.pathname.split('/')[1], ...[...document.querySelectorAll('button')].slice(0, 12).map(x => x.textContent?.slice(0, 32))]).catch(() => null);
     console.error('Android route and buttons:', info);
+  }
+  if (stage.includes('invitation') || stage.includes('notification')) {
+    console.log('Active call count', driver());
+    adb('shell','cmd','statusbar','expand-notifications');
   }
   if (b && !b.isClosed() && !stage.includes('sign in')) await shot('android-debug').catch(() => {});
   if (a && !a.isClosed() && !stage.includes('sign in')) await a.screenshot({ path: 'evidence/web-debug.png' }).catch(() => {});

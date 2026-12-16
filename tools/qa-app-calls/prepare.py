@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 from shutil import copyfile
+import subprocess
 
 if (os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_HEAD_REF") != "qa/two-account-android-calls"
         or os.getenv("GITHUB_BASE_REF") != "fix/android-push-consent" or os.getenv("APP_FLOW_TEST") != "two-account-avd"
@@ -9,6 +10,8 @@ if (os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("GITHUB_HEAD_REF") != "qa
     raise SystemExit("Run only in the disposable QA pull-request job")
 app = Path("apps/host-shell/android/app")
 assert not list(app.rglob("google-services.json"))
+# #222 header-only fixture applied to disposable build only.
+subprocess.run(["git", "apply", "tools/qa-app-calls/header.patch"], check=True)
 
 
 def replace(path, old, new):
