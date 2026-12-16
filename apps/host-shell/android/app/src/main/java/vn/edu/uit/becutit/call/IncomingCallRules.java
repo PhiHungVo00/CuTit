@@ -11,6 +11,7 @@ final class IncomingCallRules {
     static final String ACTION_ANSWER = "vn.edu.uit.becutit.CALL_ANSWER";
     static final String ACTION_DECLINE = "vn.edu.uit.becutit.CALL_DECLINE";
     static final String EXTRA_CALL_ID = "callId";
+    static final String EXTRA_CONVERSATION = "conversationId";
     static final String EXTRA_VIDEO = "video";
     static final String EXTRA_NONCE = "nonce";
     /** khớp thời gian người gọi chờ ở Gateway */
@@ -25,17 +26,38 @@ final class IncomingCallRules {
 
     static final class Invite {
         final String callId;
+        final String conversationId;
         final boolean video;
         final String body;
         final String answerLabel;
         final String declineLabel;
 
-        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel) {
+        private final String fromName;
+
+        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel, String fromName, String conversationId) {
             this.callId = callId;
             this.video = video;
             this.body = body;
             this.answerLabel = answerLabel;
             this.declineLabel = declineLabel;
+            this.fromName = fromName;
+            this.conversationId = isId(conversationId) ? conversationId : null;
+        }
+
+        /** Gateway chưa gửi locale riêng, nhưng hai nhãn theo ngôn ngữ app (push/payload.ts).
+         * Không đoán từ tên người gọi. Nếu Gateway đổi nhãn, dùng ngôn ngữ máy. */
+        String labelLanguage() {
+            if ("Trả lời".equals(answerLabel) && "Từ chối".equals(declineLabel)) return "vi";
+            if ("Answer".equals(answerLabel) && "Decline".equals(declineLabel)) return "en";
+            return null;
+        }
+
+        /** Chỉ tách tên nếu đã hiện trong nội dung cũ. Không lộ tên khi tin được ẩn danh. */
+        String callerTitle(String appName) {
+            if (fromName != null && !fromName.trim().isEmpty() && body.startsWith(fromName + " ")) {
+                return "?".equals(fromName) ? appName : fromName;
+            }
+            return body.trim().isEmpty() ? appName : body;
         }
     }
 
@@ -53,7 +75,7 @@ final class IncomingCallRules {
         String answer = data.get("answerLabel");
         String decline = data.get("declineLabel");
         if (!isId(callId) || body == null || answer == null || decline == null) return null;
-        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline);
+        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline, data.get("fromName"), data.get("cid"));
     }
 
     /** Tin FCM "cuộc gọi đã kết thúc" ⇒ callId cần thu thông báo; không phải ⇒ null. */
@@ -61,6 +83,22 @@ final class IncomingCallRules {
         if (!"call_end".equals(data.get("type"))) return null;
         String callId = data.get("callId");
         return isId(callId) ? callId : null;
+    }
+
+    static String closedKey(String callId) {
+        return "closed:" + callId;
+    }
+
+    /** Gói hủy có thể đến trước lời mời. Dấu đóng dùng khóa riêng, không bao giờ là nonce của một nút. */
+    static boolean canRing(Map<String, ?> states, String callId, long now) {
+        Object closed = states.get(closedKey(callId));
+        return !(closed instanceof String) || nonceExpired((String) closed, now);
+    }
+
+    /** Không gia hạn thông báo hay thay mã hành động khi cùng lời mời được chuyển hai lần. */
+    static boolean canIssue(Map<String, ?> states, String callId, long now) {
+        Object active = states.get(callId);
+        return canRing(states, callId, now) && (!(active instanceof String) || nonceExpired((String) active, now));
     }
 
     /**

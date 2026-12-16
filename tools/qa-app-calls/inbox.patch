@@ -1,0 +1,59 @@
+diff --git a/apps/mfe-social/src/chat/ConversationList.tsx b/apps/mfe-social/src/chat/ConversationList.tsx
+--- a/apps/mfe-social/src/chat/ConversationList.tsx
++++ b/apps/mfe-social/src/chat/ConversationList.tsx
+@@ -60,7 +60,7 @@
+   if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
+   const items = state.data;
+   return (
+-    <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
++    <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined} compactTitle={items.length > 0}>
+       <ConnectionBar state={conn} />
+       <div data-chat-push="ask" hidden />
+       {items.length === 0 && <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />}
+diff --git a/apps/mfe-social/src/ui.tsx b/apps/mfe-social/src/ui.tsx
+--- a/apps/mfe-social/src/ui.tsx
++++ b/apps/mfe-social/src/ui.tsx
+@@ -5,11 +5,11 @@
+ import { useT } from './i18n';
+ 
+ /** Khung màn hình Bạn bè/Tin nhắn (giao diện mới: đầu trang khu “bảng tin”, tờ giấy nội dung). `back` = nơi quay lại; không có thì không hiện nút. */
+-export function ScreenFrame({ title, back, action, children }: { title: string; back?: string; action?: ReactNode; children: ReactNode }) {
++export function ScreenFrame({ title, back, action, compactTitle, children }: { compactTitle?: boolean; title: string; back?: string; action?: ReactNode; children: ReactNode }) {
+   const t = useT();
+   const navigate = useNavigate();
+   return (
+-    <CuSocialScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action}>
++    <CuSocialScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action} compactTitle={compactTitle}>
+       {back && (
+         <button type="button" className="quiet detail-back" onClick={() => navigate(back)}>
+           <span aria-hidden="true">←</span> {t('back')}
+diff --git a/packages/ui/src/cu/CuSocialScreen.tsx b/packages/ui/src/cu/CuSocialScreen.tsx
+--- a/packages/ui/src/cu/CuSocialScreen.tsx
++++ b/packages/ui/src/cu/CuSocialScreen.tsx
+@@ -10,9 +10,9 @@
+  * Khung màn của giao diện mới (markup trích từ prototype): `.cu` → `.workspace[data-zone]` → `header.app-head`.
+  * `action` thay huy hiệu chuỗi ngày ở góc phải khi màn có nút riêng. Cần nạp `cu-social.css` cùng màn (tải lười).
+  */
+-export function CuSocialScreen({ zone, eyebrow, title, action, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; children: ReactNode }) {
++export function CuSocialScreen({ zone, eyebrow, title, action, compactTitle, children }: { compactTitle?: boolean; zone: CuZone; eyebrow: string; title: string; action?: ReactNode; children: ReactNode }) {
+   return (
+-    <div className="cu cu-screen">
++    <div className="cu cu-screen" data-compact-title={compactTitle ? "" : undefined}>
+       <div className="workspace" data-zone={zone}>
+         <header className={action ? "app-head head-with-actions" : "app-head"}>
+           <div>
+diff --git a/packages/ui/src/cu/cu-social.css b/packages/ui/src/cu/cu-social.css
+--- a/packages/ui/src/cu/cu-social.css
++++ b/packages/ui/src/cu/cu-social.css
+@@ -7,6 +7,11 @@
+ .cu .workspace .app-head.head-with-actions>div:first-child{flex-basis:auto;min-width:min(10rem,100%)}
+ .cu .messages-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .cu .messages-actions a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
++@container (width<=390px){
++.cu[data-compact-title] .workspace .app-head{padding-block:6px}
++.cu[data-compact-title] .workspace .app-head .eyebrow{display:none}
++.cu[data-compact-title] .workspace .app-head h1{margin-top:0}
++}
+ .cu .head-end{max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
+ .cu .panel{display:grid;gap:13px;align-content:start}
+ .cu .panel>*{margin:0}

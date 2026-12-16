@@ -45,6 +45,21 @@ for _ in range(5):
     nodes = list(tree.iter("node"))
     name = any("Lan" in n.get("text", "") for n in nodes)
     answer = next((n for n in nodes if n.get("text", "").casefold() in ("trả lời", "answer")), None)
+    if sys.argv[1] == "preview":
+        locale, kind = sys.argv[2:4]
+        subtitle = {
+            ("vi", "voice"): "Cuộc gọi thoại đến", ("vi", "video"): "Cuộc gọi video đến",
+            ("en", "voice"): "Incoming voice call", ("en", "video"): "Incoming video call"
+        }[locale, kind]
+        required = [subtitle] + (["Trả lời", "Từ chối"] if locale == "vi" else ["Answer", "Decline"])
+        texts = [n.get("text", "").casefold().strip() for n in nodes]
+        if name and all(value.casefold() in texts for value in required):
+            shot("09-" + locale + "-" + kind)
+            shell("cmd", "statusbar", "collapse")
+            print("PASS: localized Android notification and actions", locale, kind)
+            break
+        time.sleep(.4)
+        continue
     if name and answer is not None:
         assert answer.attrib["enabled"] == "true"
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", answer.attrib["bounds"]))
@@ -55,4 +70,4 @@ for _ in range(5):
     time.sleep(.3)
 else:
     shot("drawer-debug")
-    raise AssertionError("Missing caller name or Answer action")
+    raise AssertionError("Missing notification title, language, type or action")

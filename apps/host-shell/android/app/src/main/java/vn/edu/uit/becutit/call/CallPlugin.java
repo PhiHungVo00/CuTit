@@ -74,6 +74,12 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         JSObject ret = new JSObject();
         ret.put("action", IncomingCallRules.ACTION_ANSWER.equals(action) ? "answer" : "decline");
         ret.put("callId", callId);
+        // Chỉ sau khi đã xác minh nonce một lần. Không lưu hay truyền tên hiển thị qua intent/URL.
+        String conversationId = intent.getStringExtra(IncomingCallRules.EXTRA_CONVERSATION);
+        intent.removeExtra(IncomingCallRules.EXTRA_CONVERSATION);
+        if (IncomingCallRules.ACTION_ANSWER.equals(action) && IncomingCallRules.isId(conversationId)) {
+            ret.put("conversationId", conversationId);
+        }
         ret.put("video", intent.getBooleanExtra(IncomingCallRules.EXTRA_VIDEO, false));
         ret.put("inApp", visible);
         // giữ lại tới khi JS nghe (mở nguội)

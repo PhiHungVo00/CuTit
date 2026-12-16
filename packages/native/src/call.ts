@@ -16,6 +16,7 @@ export interface CallPermissions {
 export interface CallAction {
   action: 'answer' | 'decline';
   callId: string;
+  conversationId?: string;
   video: boolean;
   /** app đang hiển thị lúc bấm nút */
   inApp: boolean;
@@ -115,9 +116,10 @@ export function createCallBridge(deps: CallDeps): CallBridge {
       return listen('hangup', (() => cb()) as (payload: never) => void);
     },
     onCallAction(cb) {
-      return listen('callAction', ((e: { action?: unknown; callId?: unknown; video?: unknown; inApp?: unknown }) => {
+      return listen('callAction', ((e: { action?: unknown; callId?: unknown; conversationId?: unknown; video?: unknown; inApp?: unknown }) => {
         if ((e?.action === 'answer' || e?.action === 'decline') && typeof e.callId === 'string' && UUID.test(e.callId)) {
-          cb({ action: e.action, callId: e.callId, video: e.video === true, inApp: e.inApp === true });
+          const cid = e.action === 'answer' && typeof e.conversationId === 'string' && UUID.test(e.conversationId) ? e.conversationId : undefined;
+          cb({ action: e.action, callId: e.callId, video: e.video === true, inApp: e.inApp === true, ...(cid ? { conversationId: cid } : {}) });
         }
       }) as (payload: never) => void);
     },

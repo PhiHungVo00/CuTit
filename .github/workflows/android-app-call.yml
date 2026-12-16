@@ -1,7 +1,7 @@
 name: Android call across two app sessions
 on:
   pull_request:
-    branches: ['fix/android-push-consent']
+    branches: ['fix/android-call-participant-current']
     types: [opened, synchronize, reopened]
     paths:
       - 'tools/qa-app-calls/**'
@@ -28,19 +28,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: temp-app
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          path: pinned-172
-          ref: e540e20bb1526fc6fa9fc57359b003a441dd5560
-          sparse-checkout: |
-            apps/host-shell/android/app/src
-            apps/host-shell/src/native
-            apps/host-shell/src/shell
-            apps/host-shell/src/screens/ban-be
-            apps/mfe-social/src/call
-            packages/native/src
-            packages/native/test
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:

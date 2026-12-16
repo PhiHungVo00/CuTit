@@ -1,6 +1,6 @@
 // Runs under apps/host-shell ONLY on this PR's disposable machine.
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, _android, expect } from '@playwright/test';
 import { makeApp } from '../gateway/test/helpers.mjs';
 import { createDbProvider, schema } from '../gateway/dist/db/client.js';
+import { buildCallPayload } from '../gateway/dist/services/push/payload.js';
 import { FcmProvider } from '../gateway/dist/services/push/fcmProvider.js';
 
 const pkg = 'vn.edu.uit.becutit.callqa';
@@ -72,7 +73,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 const visible = locator => expect(locator).toBeVisible({ timeout: 16000 });
 async function login(page, origin, username) {
   page.setDefaultTimeout(18000);
-  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/').slice(0,3).join('/')); });
+  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/')[1]); });
   page.on('pageerror', e => console.log('Page error', e.name));
   if (origin === web) await page.goto(web);
   await page.evaluate(() => { localStorage.setItem('becutit.welcome', '1'); });
@@ -90,7 +91,7 @@ let stage = 'seed';
 const step = s => { console.log('Step:', s); stage = s; };
 try {
   const { entries } = JSON.parse(readFileSync('apps/gateway/drizzle/meta/_journal.json', 'utf8'));
-  assert.deepEqual(entries.slice(-2).map(x => x.tag), ['0018_private_event_previews', '0019_push_opt_in']);
+  assert.deepEqual(entries.slice(18, 20).map(x => x.tag), ['0018_private_event_previews', '0019_push_opt_in']);
   const probes = await db.select({ event: schema.privateEventPreviews.eventId }).from(schema.privateEventPreviews).limit(1);
   const enrolled = await db.select({ consent: schema.pushTokens.consentId }).from(schema.pushTokens).limit(1);
   assert.deepEqual([probes, enrolled], [[], []]);
@@ -124,21 +125,21 @@ try {
     assert.ok(matches, 'wrong caller avatar or non-private source');
     console.log('PASS: decoded authenticated avatar bytes match,', label);
   };
-  step('Lan: sign in in the real web app');
+  step('Caller: sign in in the real web app');
   browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   a = await browser.newPage({ locale: 'vi-VN', viewport: { width: 410, height: 890 } });
   await login(a, web, lan.username);
   await a.goto(web + '/ban-be');
   await a.getByRole('link', { name: 'Nhắn tin với Mai' }).click();
   await expect(a).toHaveURL(/\/tin-nhan\/[a-f0-9-]{36}$/i, { timeout: 16000 });
-  step('Mai: sign in in Play Debug on Android 15');
+  step('Callee: sign in in Play Debug on Android 15');
   [device] = await _android.devices({ omitDriverInstall: true });
   const view = await device.webView({ pkg, timeout: 25000 });
   b = await view.page();
   const origin = await b.evaluate(() => location.origin);
   assert.ok(['https://localhost', 'http://localhost'].includes(origin), 'Unexpected WebView origin');
   await login(b, origin, mai.username);
-  step('Previous OS permission alone must not enroll Mai');
+  step('Previous OS permission alone must not enroll Callee');
   await b.goto(origin + '/tin-nhan');
   await visible(b.getByRole('button', { name: /^(Bật thông báo|Turn on)$/, exact: true }));
   console.log('Viewport', await b.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, getComputedStyle(document.body).fontSize]));
@@ -151,7 +152,31 @@ try {
       const at = y => el.contains(document.elementFromPoint(left + width / 2, y));
       return { top, bottom, topExposed: at(top + 2), centerExposed: at((top + bottom) / 2), bottomExposed: at(bottom - 2) };
     });
-    console.log('Inbox geometry:', name, bounds);
+    console.log('Inbox geometry:', name, JSON.stringify(bounds));
+    if (name === '01-off') {
+      // Large-text layout probe inside WebView, not a device-wide font or user setting.
+      const rootSize = await b.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+      const sizeProbe = await b.addStyleTag({ content: ':root{font-size:' + (1.25 * parseFloat(rootSize)) + 'px!important}' });
+      try {
+        const enlarged = await first.evaluate(async el => {
+          el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const box = el.getBoundingClientRect();
+          const center = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return {
+            root: getComputedStyle(document.documentElement).fontSize, centerExposed: el.contains(center),
+            withinWidth: box.left >= 0 && box.right <= innerWidth + 1, top: box.top, bottom: box.bottom,
+          };
+        });
+        console.log('Inbox scrolled, root text 125%:', JSON.stringify(enlarged));
+        await shot('01-off-text-125');
+      } finally {
+        await sizeProbe.evaluate(el => el.remove());
+        await first.evaluate(el => {
+          for (let node = el.parentElement; node; node = node.parentElement) node.scrollTop = 0;
+        });
+      }
+    }
   };
   await inboxScreen('01-off');
   step('Confirm both header controls in Android WebView');
@@ -175,7 +200,7 @@ try {
   assert.ok(rows.length === 1 && rows[0].userId === mai.userId && rows[0].consentId);
   await inboxScreen('02-on');
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 10000 }).toBe(true);
-  step('Mai sends the app to background');
+  step('Callee sends the app to background');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
   await delay(1300);
   const visibility = await b.evaluate(() => [document.visibilityState, document.documentElement.hasAttribute('data-app-background')]);
@@ -206,7 +231,7 @@ try {
     const before = messages.filter(x => x.type === 'call').length;
     if (new URL(a.url()).pathname !== new URL(conversation).pathname) await a.goto(conversation);
     await observeRtc(a);
-    step('Lan starts a voice call from the conversation');
+    step('Caller starts a voice call from the conversation');
     await click(a, 'Gọi thoại');
     await click(a, 'Bắt đầu gọi');
     await expect.poll(() => messages.filter(x => x.type === 'call').length, { timeout: 13000 }).toBe(before + 1);
@@ -281,7 +306,13 @@ try {
     console.log('PASS:', label, 'start, one invitation, Answer, same call ID joined by both, hangup');
   }
   await callAndAnswer(false);
-  step('While Mai is in front: one in-app invitation, no background push');
+  const reordered = { ...messages.filter(x => x.type === 'call').at(-1), callId: '05797f5c-4fea-4a13-9131-d20828012139' };
+  send({ type: 'call_end', callId: reordered.callId, consentId: reordered.consentId });
+  send(reordered);
+  await delay(500);
+  assert.equal(driver(), 0, 'early cancel must block a reordered invitation');
+  console.log('PASS: earlier cancellation prevents a late alert');
+  step('While Callee is in front: one in-app invitation, no background push');
   await b.goto(origin + '/tin-nhan');
   await visible(b.getByRole('button', { name: /^(Tắt thông báo|Turn off)$/ }));
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(true);
@@ -334,10 +365,39 @@ try {
   assert.equal(alive(), false, 'Android did not reclaim the background app');
   await expect.poll(() => app.realtime.isOnline(mai.userId)).toBe(false);
   console.log('PASS: no process and no live socket before call');
+  // Keep the original DM outside the default inbox page during cold launch.
+  const original = messages.filter(x => x.type === 'call').at(-1).cid;
+  assert.ok(original);
+  const extra = await db.insert(schema.conversations).values(
+    Array.from({ length: 40 }, (_, i) => ({ kind: 'group', title: 'QA ' + (i + 1), createdBy: mai.userId }))
+  ).returning({ id: schema.conversations.id });
+  await db.insert(schema.conversationMembers).values(
+    extra.map(({ id }) => ({ conversationId: id, userId: mai.userId, role: 'owner' }))
+  );
+  const firstPage = await api('GET', '/v1/chat/conversations', mai);
+  assert.equal(firstPage.conversations.length, 40);
+  assert.ok(firstPage.nextCursor && !firstPage.conversations.some(c => c.id === original));
+  console.log('PASS: interrupted conversation outside first 40 entries, cold acceptance must use the authorized exact lookup');
   await callAndAnswer(true);
+  step('Verify standard notification labels in both languages and call kinds');
+  // Isolated rendering checks only: no video call, camera permission or network push.
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(false);
+  for (const locale of ['vi', 'en']) for (const kind of ['voice', 'video']) {
+    const callId = randomUUID();
+    const data = buildCallPayload({ callId, kind, fromName: 'Lan' }, { locale }).data;
+    send({ ...data, consentId: rows[0].consentId });
+    await expect.poll(driver).toBe(1);
+    execFileSync('python3', ['tools/qa-app-calls/answer.py', 'preview', locale, kind], { stdio: 'inherit', timeout: 30000 });
+    send({ type: 'call_end', callId, consentId: rows[0].consentId });
+    await expect.poll(driver).toBe(0);
+    await delay(700);
+  }
+  adb('shell', 'am', 'start', '-W', '-n', pkg + '/vn.edu.uit.becutit.MainActivity');
   step('Stop alerts from the app');
   const invitation = messages.filter(x => x.type === 'call').at(-1);
   await b.goto(origin + '/tin-nhan');
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(true);
   await click(b, /^(Tắt thông báo|Turn off)$/);
   await expect.poll(async () => (await tokens()).length).toBe(0);
   await shot('07-disabled');
@@ -347,9 +407,9 @@ try {
   assert.equal(driver(), 0);
   console.log('PASS: two logins, zero implicit tokens, explicit ON, background notification, same call ID joined by both, hangup, explicit OFF. Synthetic FCM, no audio measurement.');
 } catch (error) {
-  console.error('Failed at:', stage, error.name, error.message.split('\n')[0].slice(0,160));
+  console.error('Failed at:', stage, error.name);
   if (b && !b.isClosed()) {
-    const info = await b.evaluate(() => [location.pathname.split('/')[1], ...[...document.querySelectorAll('button')].slice(0, 12).map(x => x.textContent?.slice(0, 32))]).catch(() => null);
+    const info = await b.evaluate(() => [location.pathname.split('/')[1], document.querySelectorAll('button').length]).catch(() => null);
     console.error('Android route and buttons:', info);
   }
   if (stage.includes('invitation') || stage.includes('notification')) {
