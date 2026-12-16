@@ -84,3 +84,8 @@
 .cu .bg-accent{color:var(--btnt)}
 .cu .eyebrow svg{width:16px;height:16px}
 .cu .goal-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.cu .goal-row .field{width:auto}
+@container (width<=390px){
+.cu[data-compact-title] .workspace .app-head{padding-block:6px}
+.cu[data-compact-title] .workspace .app-head .eyebrow{display:none}
+.cu[data-compact-title] .workspace .app-head h1{margin-top:0}
+}

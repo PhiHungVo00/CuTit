@@ -60,10 +60,10 @@ function List({ client }: { client: SocialClient }) {
   if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
   const items = state.data;
   return (
-    <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined}>
+    <ScreenFrame title={t('list.title')} back="/ho-so" action={items.length > 0 ? add : undefined} compactTitle={items.length > 0}>
       <ConnectionBar state={conn} />
       <div data-chat-push="ask" hidden />
-      <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />
+      {items.length === 0 && <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop="letter-note-prop" />}
       {items.length === 0 ? (
         <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} action={add} />
       ) : (
