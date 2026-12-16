@@ -24,11 +24,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Làm quen (P1-5)', () => {
-  it('bước 1: thẻ chào có Cu Tít (nhân vật prototype) vẫy tay', () => {
+  it('bước 1: một Cu Tít vẫy tay cạnh câu hỏi mục tiêu', () => {
     const { container } = show();
-    const img = container.querySelector('.with-mascot img.cast')!;
-    expect(img.getAttribute('src')).toContain('cutit-chao');
-    expect(img.getAttribute('width')).toBe('96');
+    const pictures = container.querySelectorAll('.start-card img.cast');
+    expect(pictures).toHaveLength(1);
+    expect(pictures[0].getAttribute('src')).toContain('cutit-chao');
+    expect(pictures[0].getAttribute('alt')).toBe('');
   });
 
   it('các bước chọn sau đó: Cu Tít suy nghĩ', () => {
