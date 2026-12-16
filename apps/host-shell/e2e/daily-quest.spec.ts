@@ -9,6 +9,7 @@ test('daily quests: disabled stays absent', async ({ page }) => {
   test.skip(enabled);
   await page.goto('/tien-do');
   await expect(page.getByRole('heading', { name: 'Nhiệm vụ hôm nay' })).toHaveCount(0);
+  await expect(page.locator('.workspace .panel')).not.toHaveAttribute('style', /animation/);
   await page.goto('/on-tap/nhiem-vu');
   await expect(page.getByRole('button', { name: 'Bắt đầu ôn kỹ năng' })).toHaveCount(0);
 });
@@ -31,6 +32,19 @@ test('daily quests: actual lesson and skill review, replay, next local day, narr
     await page.goto('/tien-do');
     const quests = page.getByRole('region', { name: 'Nhiệm vụ hôm nay' });
     await expect(quests.getByRole('status')).toHaveText('0/3 đã hoàn thành');
+    // Bật lại chuyển động có thể bắt đầu hiệu ứng mờ của khung bọc, kể cả khi nội dung đã hiện.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const fadedAncestor = await quests.evaluate(node => {
+      for (let el: Element | null = node; el; el = el.parentElement) {
+        if (Number(getComputedStyle(el).opacity) < 1 || el.getAnimations().some(a =>
+          a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some(k => Number(k.opacity) < 1))) {
+          return el.className;
+        }
+      }
+      return null;
+    });
+    expect(fadedAncestor).toBeNull();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await expect(quests.getByRole('link')).toHaveCount(1);
     await expect(quests.getByRole('link', { name: 'Mở lộ trình' })).toHaveAttribute('href', '/');
     await quests.screenshot({ path: info.outputPath('nhiem-vu-moi-0-390.png'), scale: 'css' });
