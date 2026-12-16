@@ -290,9 +290,14 @@ test('createGroup / createDm / báo cáo / push-token / cài đặt kiểm thân
   await rest.createGroup({ title: 'Lớp', memberIds: [U1] });
   await rest.createDm(mid(2));
   assert.deepEqual(await rest.report({ conversationId: CID, reportedUserId: U1, reason: 'spam' }), { id: mid(9) });
-  await rest.registerPushToken({ token: 't'.repeat(30), platform: 'android', appBuild: 1, locale: 'vi' });
+  await rest.registerPushToken({ optIn: true, consentId: CID, token: 't'.repeat(30), platform: 'android', appBuild: 1, locale: 'vi' });
   await rest.unregisterPushToken('t'.repeat(30));
-  assert.equal(seen.length, 5);
+  await rest.checkPushCapability();
+  await rest.revokePushConsent(CID);
+  assert.equal(seen.length, 7);
+  assert.ok(seen[5].url.endsWith('/v1/chat/push-capability'));
+  assert.equal(seen[6].init.method, 'DELETE');
+  assert.ok(seen[6].url.endsWith('/v1/chat/push-consents/' + CID));
   assert.ok(seen[4].url.endsWith(`/v1/chat/push-tokens/${'t'.repeat(30)}`));
 });
 
