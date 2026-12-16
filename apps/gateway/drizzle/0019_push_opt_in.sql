@@ -1,0 +1,1 @@
+ALTER TABLE "push_tokens" ADD COLUMN "consent_id" uuid;
