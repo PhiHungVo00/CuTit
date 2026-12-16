@@ -12,7 +12,7 @@ import { FakeSfuTransport, FakeTransport } from './transport/FakeTransport';
 import type { TransportFactory } from './transport/createTransport';
 import type { MediaDeps } from './usePermissions';
 import { cMsg } from './i18n';
-import { eligibleMe, fakeClient, ids } from '../test/fakeClient';
+import { conv, eligibleMe, fakeClient, ids } from '../test/fakeClient';
 import type { SocialRest } from '../client/types';
 
 afterEach(() => {
@@ -548,6 +548,20 @@ describe('phiên đổi / bị kết thúc giữa cuộc gọi', () => {
       beforeEnd: () => act(async () => void (await before?.()))
     };
   }
+  it.each(['switch', 'logout'])('hủy lượt tra tên khi %s, bỏ phản hồi cũ', async mode => {
+    const f = sessionFake();
+    let resolve!: (c: ReturnType<typeof conv>) => void;
+    const getConversation = vi.fn<SocialRest['getConversation']>(() => new Promise(r => { resolve = r; }));
+    setup({ rest: { getConversation }, props: { session: f.session, invitedConversationId: ids.c1 } });
+    await waitFor(() => expect(getConversation).toHaveBeenCalledOnce());
+    if (mode === 'switch') f.change(ids.u3, 'signed-in');
+    else await f.beforeEnd();
+    expect(getConversation.mock.calls[0]![1]?.aborted).toBe(true);
+    await act(async () => resolve(conv({ id: ids.c1 })));
+    expect(screen.queryByText('Minh')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Vào cuộc gọi' })).toBeNull();
+  });
+
   async function active() {
     const f = sessionFake();
     const leaveCall = vi.fn(async () => undefined);
@@ -851,4 +865,58 @@ describe('Nhả camera khi tắt hình', () => {
       create.mockRestore();
     }
   });
+});
+
+it('Mở từ thông báo: tra đúng hội thoại nằm ngoài 40 mục đầu, không tự vào cuộc', async () => {
+  const cid = ids.m(41);
+  const listConversations = vi.fn(async () => ({
+    conversations: Array.from({ length: 40 }, (_, i) => conv({ id: ids.m(i + 1) })), nextCursor: 'next'
+  }));
+  const getConversation = vi.fn(async (id: string) => conv({ id, peer: { id: ids.u2, displayName: 'Lan' } }));
+  const s = setup({ rest: { listConversations, getConversation }, props: { invitedConversationId: cid } });
+  expect(await screen.findByRole('heading', { name: 'Lan' })).toBeTruthy();
+  expect(getConversation).toHaveBeenCalledOnce();
+  expect(getConversation).toHaveBeenCalledWith(cid, expect.any(AbortSignal));
+  expect(listConversations).not.toHaveBeenCalled();
+  expect(s.media.getUserMedia).not.toHaveBeenCalled();
+  expect(s.transport.joins).toBe(0);
+});
+
+it.each(['missing', 'mismatch', 'no-peer'])('tra không được (%s) thì không đoán tên, vẫn bấm vào đúng cuộc', async mode => {
+  const getConversation = vi.fn(async () => {
+    if (mode === 'missing') throw { status: 403 };
+    return mode === 'mismatch' ? conv({ id: ids.c2 }) : conv({ id: ids.c1, peer: undefined });
+  });
+  const s = setup({ rest: { getConversation }, props: { invitedConversationId: ids.c1 } });
+  await waitFor(() => expect(getConversation).toHaveBeenCalledOnce());
+  expect(screen.queryByRole('heading', { name: 'Minh' })).toBeNull();
+  await begin();
+  await activeUi();
+  expect(s.transport.joins).toBe(1);
+});
+
+it('hủy tra quá hạn, không hiện tên trả về muộn và không ngăn trả lời', async () => {
+  vi.useFakeTimers();
+  let resolve!: (c: ReturnType<typeof conv>) => void;
+  const getConversation = vi.fn<SocialRest['getConversation']>(() => new Promise(r => { resolve = r; }));
+  setup({ rest: { getConversation }, props: { invitedConversationId: ids.c1 } });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  expect(getConversation).toHaveBeenCalledOnce();
+  await act(async () => { await vi.advanceTimersByTimeAsync(3500); });
+  expect(getConversation.mock.calls[0]![1]?.aborted).toBe(true);
+  await act(async () => resolve(conv({ id: ids.c1 })));
+  expect(screen.queryByText('Minh')).toBeNull();
+  vi.useRealTimers();
+  await begin();
+  await activeUi();
+});
+
+it('kết thúc trong lúc chưa tra xong hủy yêu cầu ngay', async () => {
+  const getConversation = vi.fn<SocialRest['getConversation']>(() => new Promise(() => {}));
+  const s = setup({ rest: { getConversation }, props: { invitedConversationId: ids.c1 } });
+  await begin();
+  await activeUi();
+  expect(getConversation.mock.calls[0]![1]?.aborted).toBe(false);
+  act(() => s.push({ t: 'call.end', callId: CALL, reason: 'hangup' }));
+  expect(getConversation.mock.calls[0]![1]?.aborted).toBe(true);
 });

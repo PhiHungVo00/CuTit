@@ -11,9 +11,18 @@ const HoldToTalk = lazy(() => import('../media/HoldToTalk').then((m) => ({ defau
 export type OnSendMedia = (kind: 'image' | 'voice', blob: Blob, meta: AttachmentMeta) => void;
 
 /** Ô soạn tin: Enter gửi, Shift+Enter xuống dòng. Không gửi tin trống/quá dài. Có thêm gửi ảnh và giữ để nói (khi có `onSendMedia`). */
-export function Composer({ onSend, onSendMedia }: { onSend: (body: string) => void; onSendMedia?: OnSendMedia }) {
+export function Composer({ onSend, onSendMedia, initialText, onDraft }: {
+  onSend: (body: string) => void;
+  onSendMedia?: OnSendMedia;
+  initialText?: string;
+  onDraft?: (text: string) => void;
+}) {
   const t = useT();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialText ?? '');
+  function edit(value: string) {
+    setText(value);
+    onDraft?.(value);
+  }
   const [imgErr, setImgErr] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const body = text.trim();
@@ -21,7 +30,7 @@ export function Composer({ onSend, onSendMedia }: { onSend: (body: string) => vo
   const submit = () => {
     if (!body || tooLong) return;
     onSend(body);
-    setText('');
+    edit('');
   };
 
   const onPick = async (f: File | undefined) => {
@@ -57,7 +66,7 @@ export function Composer({ onSend, onSendMedia }: { onSend: (body: string) => vo
         rows={1}
         value={text}
         className="field chat-input"
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => edit(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
