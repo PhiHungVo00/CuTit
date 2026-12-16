@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -46,6 +46,7 @@ describe('Trang Học (P1-1)', () => {
 
   it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
     show();
+    fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
     // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
     expect(screen.queryByTestId('streak')).toBeNull();
     expect(screen.getByTestId('xp').textContent).toBe("0");
