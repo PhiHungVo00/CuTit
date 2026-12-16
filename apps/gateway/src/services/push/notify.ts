@@ -85,13 +85,25 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
   };
 
   /** gửi một mẻ ≤ 500 token, thử lại có giới hạn token gặp lỗi tạm; lỗi nhà cung cấp chỉ ghi log gọn */
-  async function sendBatch(tokens: string[], msg: ReturnType<typeof buildPayload>, stillWanted?: () => Promise<boolean>): Promise<void> {
+  async function sendBatch(userId: string, tokens: string[], msg: ReturnType<typeof buildPayload>, stillWanted?: () => Promise<boolean>): Promise<void> {
     if (!provider) return;
     let todo = tokens;
+    const original = new Map<string, string>();
     for (let attempt = 0; ; attempt++) {
+      const d = await db.get();
+      if (msg.data.type !== 'call_end' && (bus.isForeground(userId) || !(await eligibility(d, userId)).ok)) return;
+      const current = new Map<string, string>();
+      for (const row of await activeTokensOf(d, userId)) {
+        if (row.consentId && (!attempt || original.get(row.token) === row.consentId)) {
+          current.set(row.token, row.consentId);
+          if (!attempt) original.set(row.token, row.consentId);
+        }
+      }
+      todo = todo.filter((t) => current.has(t));
+      if (!todo.length || stopped) return;
       let retry: string[] = [];
       try {
-        const r = await provider.send(todo, msg);
+        const r = await provider.send(todo, msg, current);
         if (r.invalid.length) await disableTokens(await db.get(), r.invalid, now());
         retry = r.retry ?? [];
         if (r.config) log.warn({ rejected: r.config }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
@@ -154,7 +166,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
       if (!list.length) continue;
       const payload = buildPayload({ cid: m.cid, kind, body: m.body, fromName: m.sender.displayName }, { showPreview: mem.preview, locale });
-      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload);
+      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(userId, list.slice(i, i + PUSH_RULES.batchSize), payload);
     }
   }
 
@@ -184,7 +196,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
         const list = tokens.filter((t) => t.locale === locale && t.callActions === !legacy).map((t) => t.token);
         if (!list.length) continue;
         const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale, legacy });
-        for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
+        for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(userId, list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
       }
     }
   }
@@ -198,7 +210,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     // APK cũ không hiểu tin `call_end` (thông báo của hệ thống tự hết sau khi người dùng gạt/chạm): chỉ máy mới cần
     const tokens = (await activeTokensOf(await db.get(), userId)).filter((t) => t.callActions).map((t) => t.token);
     const payload = buildCallEndPayload(callId);
-    for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(tokens.slice(i, i + PUSH_RULES.batchSize), payload);
+    for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(userId, tokens.slice(i, i + PUSH_RULES.batchSize), payload);
   }
 
   function endRinging(callId: string): void {

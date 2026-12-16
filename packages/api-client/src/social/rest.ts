@@ -167,6 +167,8 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
       const body = check(ReportCreateSchema, input, 'Báo cáo');
       return json('/v1/chat/reports', 'POST', ReportCreateResponseSchema, body, signal);
     },
+    checkPushCapability: (signal?: AbortSignal) => act('/v1/chat/push-capability', 'POST', undefined, signal),
+    revokePushConsent: (consentId: string, signal?: AbortSignal) => act(`/v1/chat/push-consents/${enc(consentId)}`, 'DELETE', undefined, signal),
     registerPushToken: (input: PushToken, signal?: AbortSignal) => act('/v1/chat/push-tokens', 'POST', check(PushTokenSchema, input, 'Token'), signal),
     unregisterPushToken: (token: string, signal?: AbortSignal) => act(`/v1/chat/push-tokens/${enc(token)}`, 'DELETE', undefined, signal),
 

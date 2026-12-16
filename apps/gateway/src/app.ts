@@ -335,11 +335,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
   const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
+  const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
+  // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
+  const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({
       db,
       bus: deps.bus,
-      provider: opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log),
+      provider: pushProvider,
       eligibility: opts.chatEligibility ?? chatEligibility,
       log: app.log,
       now: clock,
@@ -499,7 +502,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meAgeRoutes, deps);
       await v1.register(meAvatarRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
-      await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(pushTokenRoutes, { ...deps, available: Boolean(pushProvider), eligibility: opts.chatEligibility ?? chatEligibility });
     },
     { prefix: '/v1' }
   );

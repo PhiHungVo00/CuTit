@@ -1075,6 +1075,8 @@ export const pushTokens = pgTable(
     locale: text('locale').$type<'vi' | 'en'>().notNull().default('vi'),
     /** app tự vẽ thông báo cuộc gọi (nút Trả lời/Từ chối); false = APK cũ, cần tin có khối notification */
     callActions: boolean('call_actions').notNull().default(false),
+    // Mỗi lần chủ động Bật được một mã mới. NULL = máy cũ/chưa hỏi: không được gửi, kể cả sau khi bật lại máy chủ.
+    consentId: uuid('consent_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
