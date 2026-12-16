@@ -28,6 +28,7 @@ function setup(enabled = true) {
   const revoke = vi.fn(async (_id: string) => undefined);
   const transport = {
     enable: vi.fn(async (_id: string) => 'granted' as const),
+    registering: vi.fn((_id: string) => false),
     disable: vi.fn(async () => undefined),
     onUserChange: vi.fn(async () => undefined)
   };
@@ -68,6 +69,28 @@ describe('đồng ý thông báo chat trên thiết bị', () => {
     await next.refresh();
     expect(s.transport.enable).toHaveBeenLastCalledWith(id);
     expect(s.native.request).toHaveBeenCalledTimes(1);
+  });
+  it('xác nhận không mất sau khi lỗi mạng tạm thời hết, không đăng ký trùng', async () => {
+    const s = setup();
+    await s.control.enable();
+    s.control.registered(s.transport.enable.mock.calls[0][0]);
+    s.capability.mockRejectedValueOnce(new Error('offline'));
+    await s.control.refresh();
+    expect(s.control.state()).toBe('unavailable');
+    await s.control.refresh();
+    expect(s.control.state()).toBe('on');
+    expect(s.transport.enable).toHaveBeenCalledTimes(1);
+  });
+  it('giữ hàng đợi khi DELETE thành công nhưng POST cũ còn chờ, xóa sau khi mạng phục hồi', async () => {
+    const s = setup();
+    await s.control.enable();
+    s.transport.registering.mockReturnValue(true);
+    await s.control.disable();
+    expect(s.pending.size).toBe(1);
+    s.transport.registering.mockReturnValue(false);
+    await s.control.refresh();
+    await vi.waitFor(() => expect(s.pending.size).toBe(0));
+    expect(s.revoke).toHaveBeenCalledTimes(2);
   });
   it('tắt ngoại tuyến chặn ngay; mở lại app chỉ thử xóa bằng tài khoản đã bật', async () => {
     const s = setup();

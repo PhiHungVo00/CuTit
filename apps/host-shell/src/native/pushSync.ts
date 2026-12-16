@@ -122,6 +122,8 @@ export function createCallActionHandler(deps: CallActionDeps) {
 export function createPushSync(deps: PushSyncDeps) {
   let active: string | undefined;
   let sent: string | undefined;
+  // Không xác nhận đã xóa khi một POST cùng mã vẫn có thể ghi lại sau DELETE.
+  const posting = new Map<string, number>();
   let offToken: (() => void) | undefined;
   let offOpen: (() => void) | undefined;
   let enabling: Promise<PushPermission> | undefined;
@@ -144,7 +146,14 @@ export function createPushSync(deps: PushSyncDeps) {
     try {
       const rest = await deps.rest();
       if (mine !== gen || !(await deps.canSend(consentId)) || mine !== gen) return;
-      await rest.registerPushToken({ consentId, optIn: true, token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale(), callActions: true });
+      posting.set(consentId, (posting.get(consentId) ?? 0) + 1);
+      try {
+        await rest.registerPushToken({ consentId, optIn: true, token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale(), callActions: true });
+      } finally {
+        const left = (posting.get(consentId) ?? 1) - 1;
+        if (left) posting.set(consentId, left);
+        else posting.delete(consentId);
+      }
       if (mine === gen) {
         sent = token;
         deps.onRegistered?.(consentId);
@@ -158,6 +167,7 @@ export function createPushSync(deps: PushSyncDeps) {
   };
 
   return {
+    registering: (id: string): boolean => posting.has(id),
     /** Gọi khi người dùng đủ điều kiện chat và đã thấy lời giải thích. Gọi nhiều lần an toàn. */
     enable(consentId: string): Promise<PushPermission> {
       if (!consentId) return Promise.resolve('denied');
