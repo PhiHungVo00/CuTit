@@ -13,7 +13,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { dayKey, learnerStore, safeStorage } from './index.js';
 import { badgeStatuses, knownDay, newlyEarned, weekStart, KNOWN_DAYS, type BadgeFacts } from './badges.js';
 import {
-  applyStreakFreezes,
+  applyStreakFreezes, QUEST_LESSON, QUEST_PATH, questDay,
+  type QuestDay,
   freezesEarned,
   initialProgress,
   learnedDays,
@@ -32,8 +33,11 @@ export * from './badges.js';
 export const PROGRESS_VERSION = 1;
 
 export interface ProgressState extends ProgressData {
+  /** Tăng khi thay chủ hồ sơ; không lưu và không đồng bộ. */
+  questEpoch: number;
+  recordQuest(bits: number, epoch: number, now?: Date): void;
   /** Ghi một bài đã xong; trả XP nhận được và có kiếm thêm đóng băng không */
-  completeLesson(lessonId: string, r: { total: number; firstTryCorrect: number }, now?: Date): { xp: number; freezeEarned: boolean };
+  completeLesson(lessonId: string, r: { total: number; firstTryCorrect: number }, now?: Date, quest?: { unit: string; epoch: number }): { xp: number; freezeEarned: boolean };
   passTestOut(unitId: string, now?: Date): number;
   addXp(amount: number, now?: Date): void;
   recordMistake(key: string, now?: Date): void;
@@ -67,12 +71,23 @@ const addDayXp = (xpByDay: Record<string, number>, amount: number, now: Date) =>
   return { ...xpByDay, [k]: (xpByDay[k] ?? 0) + amount };
 };
 
+function applyQuest(s: ProgressState, bits: number, epoch: number, now: Date): QuestDay | undefined {
+  const current = questDay(s.dailyQuest);
+  if (epoch !== s.questEpoch || !Number.isInteger(bits) || bits < 1 || bits > 7 || !Number.isFinite(+now)) return current;
+  const day = dayKey(now);
+  // Chỉ ghi đi tới; đổi đồng hồ lùi không ghi đè chứng cứ đã có.
+  if (current && current.day >= day) return current.day === day ? { day, bits: current.bits | bits } : current;
+  return { day, bits };
+}
+
 export const progressStore = createStore<ProgressState>()(
   persist(
     (set, get) => ({
       ...initialProgress(),
+      questEpoch: 0,
+      recordQuest: (bits, epoch, now = new Date()) => set(s => ({ dailyQuest: applyQuest(s, bits, epoch, now) })),
 
-      completeLesson: (lessonId, r, now = new Date()) => {
+      completeLesson: (lessonId, r, now = new Date(), quest) => {
         const s = get();
         const xp = lessonXp(r);
         const accuracy = r.total > 0 ? r.firstTryCorrect / r.total : 0;
@@ -84,7 +99,9 @@ export const progressStore = createStore<ProgressState>()(
           lessons: { ...s.lessons, [lessonId]: { best: Math.max(prev?.best ?? 0, accuracy), times: (prev?.times ?? 0) + 1, at: now.toISOString() } },
           lessonsDone,
           freezes,
-          lessonsByDay: addLessonDay(s.lessonsByDay, now)
+          lessonsByDay: addLessonDay(s.lessonsByDay, now),
+          ...(quest && r.total > 0 ? { dailyQuest: applyQuest(s,
+            QUEST_LESSON | (!prev && !s.testedOut[quest.unit] ? QUEST_PATH : 0), quest.epoch, now) } : {})
         });
         return { xp, freezeEarned: freezes > s.freezes };
       },
@@ -153,7 +170,7 @@ export const progressStore = createStore<ProgressState>()(
 
       setReminder: (p) => set((s) => ({ reminder: { ...s.reminder, ...p } })),
 
-      resetProgress: () => set(initialProgress())
+      resetProgress: () => set(s => ({ ...initialProgress(), dailyQuest: undefined, questEpoch: s.questEpoch + 1 }))
     }),
     {
       name: 'becutit.progress',
@@ -175,6 +192,7 @@ export const progressStore = createStore<ProgressState>()(
         toneStats: s.toneStats,
         badges: s.badges,
         lessonsByDay: s.lessonsByDay,
+        dailyQuest: s.dailyQuest,
         knownAt: s.knownAt,
         toneWeek: s.toneWeek
       })
