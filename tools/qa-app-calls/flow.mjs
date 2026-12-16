@@ -114,9 +114,13 @@ try {
   const rows = await tokens();
   assert.ok(rows.length === 1 && rows[0].userId === mai.userId && rows[0].consentId);
   await shot('02-on');
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 10000 }).toBe(true);
   step('Mai sends the app to background');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
-  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 15000 }).toBe(false);
+  await delay(1300);
+  const visibility = await b.evaluate(() => [document.visibilityState, document.documentElement.hasAttribute('data-app-background')]);
+  console.log('Background after Home: WebView, Activity, serverForeground', visibility, app.realtime.isForeground(mai.userId));
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 9000 }).toBe(false);
   step('Lan starts a voice call from the conversation');
   await click(a, 'Gọi thoại');
   await click(a, 'Bắt đầu gọi');
@@ -126,6 +130,8 @@ try {
   assert.ok(call && call.id === invitation.callId && call.initiatorId === lan.userId && invitation.consentId === rows[0].consentId);
   await a.screenshot({ path: 'evidence/03-web-caller.png' });
   await expect.poll(driver).toBe(1);
+  send(invitation);
+  assert.equal(driver(), 1);
   step('Answer on Android notification');
   execFileSync('python3', ['tools/qa-app-calls/answer.py'], { stdio: 'inherit', timeout: 21000 });
   await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + invitation.callId);
@@ -133,7 +139,14 @@ try {
   await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
   await shot('05-ready');
   await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
-  await visible(b.getByRole('button', { name: /^(Kết thúc cuộc gọi|End call)$/, exact: true }));
+  const joined = b.getByRole('button', { name: /^(Kết thúc cuộc gọi|End call)$/ });
+  const muted = b.getByRole('button', { name: /^(Vào ở chế độ chỉ nghe|Join in listen-only mode)$/ });
+  await visible(joined.or(muted));
+  if (await muted.isVisible()) {
+    console.log('Audio device absent, use explicit listen-only on the AVD');
+    await muted.click();
+  }
+  await visible(joined);
   await expect.poll(async () => {
     const active = (await db.select().from(schema.callParticipants)).filter(x => x.callId === call.id && x.joinedAt && !x.leftAt);
     return active.length === 2 && [lan.userId, mai.userId].every(id => active.some(x => x.userId === id));
@@ -147,6 +160,10 @@ try {
   await click(b, /^(Tắt thông báo|Turn off)$/);
   await expect.poll(async () => (await tokens()).length).toBe(0);
   await shot('07-disabled');
+  step('Reject a late invitation after opt out');
+  send({ ...invitation, callId: 'fd919d05-5a2c-4e8e-b08e-46f9b594c353' });
+  await delay(1000);
+  assert.equal(driver(), 0);
   console.log('PASS: two logins, zero implicit tokens, explicit ON, background notification, same call ID joined by both, hangup, explicit OFF. Synthetic FCM, no audio measurement.');
 } catch (error) {
   console.error('Failed at:', stage, error.name, error.message.split('\n')[0].slice(0,160));

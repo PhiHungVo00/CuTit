@@ -336,3 +336,36 @@ test('giữ nền trong cuộc gọi: ẩn app không đóng socket, báo foregr
   await flush();
   assert.equal(s.rt.state, 'idle');
 });
+
+test('Android Home khi WebView còn visible: báo nền trước khi đóng, đồng bộ khi quay lại', async () => {
+  const doc = new EventTarget();
+  let background = false;
+  doc.visibilityState = 'visible';
+  doc.documentElement = { hasAttribute: key => key === 'data-app-background' && background };
+  globalThis.document = doc;
+  const app = active => { background = !active; doc.dispatchEvent(new Event('becutit:app-visibility')); };
+  try {
+    const s = setup({visibility: undefined});
+    await s.goOnline();
+    const ws = s.last();
+    app(false);
+    assert.deepEqual(ws.sent.at(-1), { t: 'visibility', foreground: false });
+    assert.equal(ws.closedBy, 'client');
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 1);
+    doc.visibilityState = 'hidden';
+    app(true);
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 1);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 2);
+    s.rt.close();
+    app(false);
+    app(true);
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 2);
+  } finally { delete globalThis.document; }
+});
