@@ -4,6 +4,7 @@ import type { FriendQuest } from '@vietlearning/contracts/api';
 import { defineMessages } from '@vietlearning/state';
 import { CuTit } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
+import { FriendAvatar } from './FriendAvatar';
 
 const { useT } = defineMessages(
   {
@@ -93,14 +94,14 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
       </select>
     </label>
   );
-  return <Panel key={friend?.id ?? 'none'} source={source} selector={selector} />;
+  return <Panel key={friend?.id ?? 'none'} source={source} selector={selector} friendshipId={friend?.id} />;
 }
 
 export function DiligencePanel({ source, session }: { source?: PanelSource; session?: string }) {
   return source && session ? <Panel key={session} source={source} /> : null;
 }
 
-function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode }) {
+function Panel({ source, selector, friendshipId }: { source: PanelSource; selector?: ReactNode; friendshipId?: string }) {
   const t = useT();
   const [streak, setStreak] = useState(false);
   const [board, setBoard] = useState<NonNullable<DiligenceView> | 'busy' | 'error' | 'offline' | 'hidden'>('busy');
@@ -214,15 +215,16 @@ function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode
         const unit = streak ? t(value === 1 ? 'day' : 'days') : 'XP';
         return (
           <div key={me ? 'self' : 'peer'} role="listitem" style={{
-            display: 'grid', gridTemplateColumns: '34px minmax(0,1fr) auto', gap: '4px 9px', alignItems: 'center', padding: '5px 2px'
+            display: 'grid', gridTemplateColumns: '28px 36px minmax(0,1fr) auto', gap: '4px 9px', alignItems: 'center', padding: '5px 2px'
           }}>
             <strong style={{
-              display: 'grid', placeItems: 'center', gridRow: 'span 2', height: 34, borderRadius: '50%',
+              display: 'grid', placeItems: 'center', gridRow: 'span 2', height: 28, borderRadius: '50%',
               font: '800 16px var(--display)', background: first && value > 0 ? 'var(--gold)' : 'var(--moss)'
             }}>#{first ? 1 : 2}</strong>
+            <FriendAvatar kind="diligence" id={friendshipId} side={me ? 'self' : 'peer'} name={row.name} size="rank" />
             <span style={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{row.name}{me && <span className="note"> ({t('me')})</span>}</span>
             <strong style={{ font: '800 19px/1.2 var(--display)', color: 'var(--green)' }}>{value} {unit}</strong>
-            <span aria-hidden="true" style={{ gridColumn: '2 / -1', background: 'var(--moss)', height: 7, borderRadius: 6 }}>
+            <span aria-hidden="true" style={{ gridColumn: '3 / -1', background: 'var(--moss)', height: 7, borderRadius: 6 }}>
               <span style={{ display: 'block', background: 'var(--btn)', width: (best ? value / best * 100 : 0) + '%', height: '100%', borderRadius: 6 }} />
             </span>
           </div>

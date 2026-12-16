@@ -14,9 +14,10 @@ import {
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
 import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
+import { FriendAvatar } from './FriendAvatar';
 
 const ChallengePanel = (import.meta as ImportMeta & { env: { VITE_FRIEND_CHALLENGES_ENABLED?: string } })
   .env.VITE_FRIEND_CHALLENGES_ENABLED === 'true' ? lazy(() => import('./ChallengePanel')) : null;
@@ -41,7 +42,6 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 /** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
 const cta = 'cta block';
@@ -72,9 +72,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       <div className="rows">
         <article className="row">
           <div className="profile-meta">
-            <span className="avatar" aria-hidden="true">
-              {initials(f.displayName)}
-            </span>
+            <FriendAvatar name={f.displayName} kind="friend" id={f.id} />
             <div>
               <h3>{t('questTitle', { name: f.displayName })}</h3>
               <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
@@ -282,9 +280,7 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         nameForm(() => (setRenaming(false), setMsg(null)))
       ) : (
         <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
-          <div className="friend-sticker">
-            <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
-          </div>
+          <FriendAvatar name={data.displayName ?? ''} kind="own" size="profile" />
           <div>
             <p className="eyebrow">{t('profileEyebrow')}</p>
             <h2>{t('youAre', { name: data.displayName })}</h2>

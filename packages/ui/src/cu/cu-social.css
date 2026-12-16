@@ -85,3 +85,5 @@
 .cu .bg-accent{color:var(--btnt)}
 .cu .eyebrow svg{width:16px;height:16px}
 .cu .goal-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.cu .goal-row .field{width:auto}
+
+.cu .avatar-profile{flex-basis:52px;width:52px;height:52px}.cu .avatar-rank{width:36px;height:36px;grid-row:span 2}.cu .profile-meta>div{min-width:0;overflow-wrap:anywhere}

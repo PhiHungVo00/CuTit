@@ -63,6 +63,7 @@ jobs:
         with:
           name: cham-chi-320-390
           path: |
+            apps/host-shell/test-results/*/avatar-*.png
             apps/host-shell/test-results/*/consent-390.png
             apps/host-shell/test-results/*/verified-*.png
           retention-days: 5
