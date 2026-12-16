@@ -189,6 +189,11 @@ try {
     step('Confirm joining on the same call ID');
     await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
     await observeRtc(b);
+    await visible(b.getByRole('heading', { name: 'Lan', exact: true }));
+    assert.equal(new URL(b.url()).search, '', 'no caller details in the Android action URL');
+    const bar = await b.locator('.call-prep .stage-bar').boundingBox();
+    assert.ok(bar && bar.y >= 0 && bar.y + bar.height <= await b.evaluate(() => innerHeight) + 1, 'call controls outside viewport');
+    console.log('PASS: correct peer in preparation, no identity in URL, control bar fits', label);
     await shot('05-ready-' + label);
     await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
     step('Handle separate Android nearby devices permission: ' + label);
@@ -219,6 +224,7 @@ try {
       await delay(500);
     }
     console.log('WebRTC caller and callee transport', label, JSON.stringify(rtc));
+    assert.ok(rtc.every(x => x.state === 'connected' && x.received > 0 && x.sent > 0), 'expected bidirectional WebRTC packets');
     step('Hang up');
     await click(a, /^(Kết thúc cuộc gọi|End call)$/);
     await expect.poll(async () => !!(await db.select().from(schema.calls)).find(x => x.id === call.id)?.endedAt).toBe(true);

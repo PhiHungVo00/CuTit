@@ -1,0 +1,48 @@
+--- a/apps/host-shell/src/native/pushWiring.ts
++++ b/apps/host-shell/src/native/pushWiring.ts
+@@ -1,3 +1,4 @@
++import { clearCallHint } from './callHint';
+ import { onCallAction } from '@vietlearning/native/call';
+ import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
+ import { createPushConsent } from './pushConsent';
+@@ -82,8 +83,14 @@
+   const ready = controller.refresh();
+   if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
+   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
++  auth.onBeforeEnd(async () => clearCallHint());
++  auth.onUserChange(clearCallHint);
+   const callAction = createCallActionHandler({
+     navigate,
++    owner: async () => {
++      const info = await auth.info();
++      return info?.kind === 'account' ? info.userId : null;
++    },
+     declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
+     minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
+   });
+--- a/apps/host-shell/src/native/pushSync.ts
++++ b/apps/host-shell/src/native/pushSync.ts
+@@ -1,3 +1,4 @@
++import { captureCallHint } from './callHint';
+ import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
+ 
+ /**
+@@ -74,6 +75,7 @@
+ }
+ 
+ export interface CallActionDeps {
++  owner?: () => Promise<string | null>;
+   navigate: (path: string) => void;
+   declineCall: (callId: string) => Promise<unknown>;
+   /** đưa app xuống nền sau khi từ chối: người dùng không định mở app */
+@@ -100,8 +102,9 @@
+  */
+ export function createCallActionHandler(deps: CallActionDeps) {
+   const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+-  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean; inApp?: boolean }): Promise<void> => {
++  return async (a: { action: 'answer' | 'decline'; callId: string; conversationId?: string; video: boolean; inApp?: boolean }): Promise<void> => {
+     if (a.action === 'answer') {
++      if (a.conversationId && deps.owner && !await captureCallHint(a.callId, a.conversationId, deps.owner)) return;
+       const p = pushOpenPath({ type: 'call', callId: a.callId, callKind: a.video ? 'video' : 'voice' });
+       if (p) deps.navigate(p);
+       return;
