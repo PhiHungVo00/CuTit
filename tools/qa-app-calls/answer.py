@@ -1,5 +1,6 @@
 """Smoke for the disposable AVD in the call-lab job, not a user's phone."""
 import os
+import sys
 from pathlib import Path
 import re
 import subprocess
@@ -47,7 +48,7 @@ for _ in range(5):
     if name and answer is not None:
         assert answer.attrib["enabled"] == "true"
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", answer.attrib["bounds"]))
-        shot("04-notification")
+        shot("04-notification-" + sys.argv[1])
         shell("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
         print("PASS: notification with caller name, tapped Answer")
         break

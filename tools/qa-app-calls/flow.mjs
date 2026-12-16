@@ -47,7 +47,7 @@ const provider = new FcmProvider({
 const dbp = createDbProvider({ PGLITE_DIR: 'memory://' });
 const app = await makeApp({
   CHAT_ENABLED: 'true', CORS_ORIGIN: 'https://localhost,http://localhost,' + web,
-  TURN_PROVIDER: 'none', STUN_URLS: 'disabled', PUSH_PROVIDER: 'none',
+  TURN_PROVIDER: 'none', STUN_URLS: 'stun:127.0.0.1:3478', PUSH_PROVIDER: 'none',
   AUTH_LOGIN_SLOWDOWN_MS: '0', AUTH_RATE_LIMIT_PER_MINUTE: '200', RATE_LIMIT_PER_MINUTE: '2000'
 }, { db: dbp, push: { provider, retryDelaysMs: [] } });
 const db = await dbp.get();
@@ -138,45 +138,134 @@ try {
   const visibility = await b.evaluate(() => [document.visibilityState, document.documentElement.hasAttribute('data-app-background')]);
   console.log('Background after Home: WebView, Activity, serverForeground', visibility, app.realtime.isForeground(mai.userId));
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 9000 }).toBe(false);
-  step('Lan starts a voice call from the conversation');
+  const conversation = a.url();
+  // Observe the browser's real WebRTC transport, without altering SDP, ICE or microphone tracks.
+  async function observeRtc(page) {
+    await page.evaluate(() => {
+      if (window.qaPeer) return;
+      window.qaPeer = [];
+      const old = RTCPeerConnection.prototype.setRemoteDescription;
+      RTCPeerConnection.prototype.setRemoteDescription = function(...args) {
+        if (!window.qaPeer.includes(this)) window.qaPeer.push(this);
+        return Reflect.apply(old, this, args);
+      };
+    });
+  }
+  const rtcStats = page => page.evaluate(async () => {
+    const pc = window.qaPeer?.at(-1);
+    if (!pc) return { state: 'waiting' };
+    const stats = [...(await pc.getStats()).values()];
+    const data = type => stats.find(x => x.kind === 'audio' && x.type === type);
+    return { state: pc.connectionState, received: data('inbound-rtp')?.packetsReceived || 0, sent: data('outbound-rtp')?.packetsSent || 0 };
+  });
+  async function callAndAnswer(cold) {
+    const label = cold ? 'cold' : 'warm';
+    const before = messages.filter(x => x.type === 'call').length;
+    if (new URL(a.url()).pathname !== new URL(conversation).pathname) await a.goto(conversation);
+    await observeRtc(a);
+    step('Lan starts a voice call from the conversation');
+    await click(a, 'Gọi thoại');
+    await click(a, 'Bắt đầu gọi');
+    await expect.poll(() => messages.filter(x => x.type === 'call').length, { timeout: 13000 }).toBe(before + 1);
+    const invitation = messages.filter(x => x.type === 'call').at(-1);
+    const call = (await db.select().from(schema.calls)).find(x => x.id === invitation.callId);
+    assert.ok(call && call.id === invitation.callId && call.initiatorId === lan.userId && invitation.consentId === rows[0].consentId);
+    await a.screenshot({ path: 'evidence/03-web-caller-' + label + '.png' });
+    step('One incoming key in Android notification list');
+    await expect.poll(driver).toBe(1);
+    step('Same invitation delivered twice');
+    send(invitation);
+    await delay(500);
+    console.log('Active Android call keys after duplicate', driver());
+    await expect.poll(driver).toBe(1);
+    step('Answer on Android notification');
+    execFileSync('python3', ['tools/qa-app-calls/answer.py', label], { stdio: 'inherit', timeout: 21000 });
+    if (cold) {
+      [device] = await _android.devices({ omitDriverInstall: true });
+      b = await (await device.webView({ pkg, timeout: 25000 })).page();
+      b.setDefaultTimeout(18000);
+    }
+    await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + invitation.callId);
+    step('Confirm joining on the same call ID');
+    await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
+    await observeRtc(b);
+    await shot('05-ready-' + label);
+    await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
+    step('Handle separate Android nearby devices permission: ' + label);
+    execFileSync('python3', ['tools/qa-app-calls/permission.py', cold ? 'allow' : 'deny'], { stdio: 'inherit', timeout: 21000 });
+    const joined = b.getByRole('button', { name: /^(Kết thúc cuộc gọi|End call)$/ });
+    const muted = b.getByRole('button', { name: /^(Vào ở chế độ chỉ nghe|Join in listen-only mode)$/ });
+    await visible(joined.or(muted));
+    if (await muted.isVisible()) {
+      console.log('Audio device absent, use explicit listen-only on the AVD');
+      await muted.click();
+    }
+    await visible(joined);
+    await expect.poll(async () => {
+      const active = (await db.select().from(schema.callParticipants)).filter(x => x.callId === call.id && x.joinedAt && !x.leftAt);
+      return active.length === 2 && [lan.userId, mai.userId].every(id => active.some(x => x.userId === id));
+    }).toBe(true);
+    step('Callee and caller both show the right live person');
+    await visible(a.getByRole('heading', {name:'Mai',exact:true}));
+    await visible(b.getByRole('heading', { name: 'Lan', exact: true }));
+    await visible(a.getByText('Đang trong cuộc gọi', { exact: true }));
+    await visible(b.getByText(/^(Đang trong cuộc gọi|In a call)$/, { exact: true }));
+    await shot('06-joined-' + label);
+    await a.screenshot({path:'evidence/06-web-joined-' + label + '.png'});
+    let rtc;
+    for (let i=0;i<20;i++) {
+      rtc = await Promise.all([rtcStats(a),rtcStats(b)]);
+      if (rtc.every(x => x.state === 'connected' && x.received > 0 && x.sent > 0)) break;
+      await delay(500);
+    }
+    console.log('WebRTC caller and callee transport', label, JSON.stringify(rtc));
+    step('Hang up');
+    await click(a, /^(Kết thúc cuộc gọi|End call)$/);
+    await expect.poll(async () => !!(await db.select().from(schema.calls)).find(x => x.id === call.id)?.endedAt).toBe(true);
+    await expect.poll(driver).toBe(0);
+    send(invitation);
+    await delay(500);
+    assert.equal(driver(), 0, 'late duplicate after hangup');
+
+    console.log('PASS:', label, 'start, one invitation, Answer, same call ID joined by both, hangup');
+  }
+  await callAndAnswer(false);
+  step('While Mai is in front: one in-app invitation, no background push');
+  await b.goto(origin + '/tin-nhan');
+  await visible(b.getByRole('button', { name: /^(Tắt thông báo|Turn off)$/ }));
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(true);
+  const pushedBefore = messages.filter(x => x.type === 'call').length;
+  await a.goto(conversation);
   await click(a, 'Gọi thoại');
   await click(a, 'Bắt đầu gọi');
-  await expect.poll(() => messages.filter(x => x.type === 'call').length, { timeout: 13000 }).toBe(1);
-  const invitation = messages.find(x => x.type === 'call');
-  const [call] = await db.select().from(schema.calls);
-  assert.ok(call && call.id === invitation.callId && call.initiatorId === lan.userId && invitation.consentId === rows[0].consentId);
-  await a.screenshot({ path: 'evidence/03-web-caller.png' });
-  step('One incoming key in Android notification list');
-  await expect.poll(driver).toBe(1);
-  step('Same invitation delivered twice');
-  send(invitation);
-  await delay(500);
-  console.log('Active Android call keys after duplicate', driver());
-  await expect.poll(driver).toBe(1);
-  step('Answer on Android notification');
-  execFileSync('python3', ['tools/qa-app-calls/answer.py'], { stdio: 'inherit', timeout: 21000 });
-  await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + invitation.callId);
-  step('Confirm joining on the same call ID');
-  await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
-  await shot('05-ready');
-  await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
-  const joined = b.getByRole('button', { name: /^(Kết thúc cuộc gọi|End call)$/ });
-  const muted = b.getByRole('button', { name: /^(Vào ở chế độ chỉ nghe|Join in listen-only mode)$/ });
-  await visible(joined.or(muted));
-  if (await muted.isVisible()) {
-    console.log('Audio device absent, use explicit listen-only on the AVD');
-    await muted.click();
+  await visible(b.getByRole('alertdialog').getByRole('heading', { name:'Lan', exact:true }));
+  await shot('07-in-app');
+  await delay(2200);
+  assert.equal(driver(), 0);
+  assert.equal(messages.filter(x => x.type === 'call').length, pushedBefore);
+  await click(b, /^(Decline|Từ chối)$/);
+  await expect.poll(async () => (await db.select().from(schema.calls)).every(x=>!!x.endedAt)).toBe(true);
+  console.log('PASS: active WebView received one invitation without a system notification, then declined');
+  step('Cold start: Home then Android kills background process, not force-stop');
+  adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(false);
+  await device.close();
+  device = b = undefined;
+  const alive = () => {
+    try { return adb('shell','pidof',pkg).toString().trim().length > 0; }
+    catch (e) { if (e.status === 1) return false; throw e; }
+  };
+  await delay(2000);
+  for (let i=0; i<5 && alive(); i++) {
+    adb('shell','am','kill','--user','0',pkg);
+    await delay(1500);
   }
-  await visible(joined);
-  await expect.poll(async () => {
-    const active = (await db.select().from(schema.callParticipants)).filter(x => x.callId === call.id && x.joinedAt && !x.leftAt);
-    return active.length === 2 && [lan.userId, mai.userId].every(id => active.some(x => x.userId === id));
-  }).toBe(true);
-  await shot('06-joined');
-  step('Hang up and turn off');
-  await click(a, /^(Kết thúc cuộc gọi|End call)$/);
-  await expect.poll(async () => !!(await db.select().from(schema.calls))[0]?.endedAt).toBe(true);
-  await expect.poll(driver).toBe(0);
+  assert.equal(alive(), false, 'Android did not reclaim the background app');
+  await expect.poll(() => app.realtime.isOnline(mai.userId)).toBe(false);
+  console.log('PASS: no process and no live socket before call');
+  await callAndAnswer(true);
+  step('Stop alerts from the app');
+  const invitation = messages.filter(x => x.type === 'call').at(-1);
   await b.goto(origin + '/tin-nhan');
   await click(b, /^(Tắt thông báo|Turn off)$/);
   await expect.poll(async () => (await tokens()).length).toBe(0);
