@@ -51,14 +51,23 @@ jobs:
           if [ ! -w /dev/kvm ]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/disposable-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
           echo no | avdmanager create avd --name callLab --package 'system-images;android-35;google_apis;x86_64'
-          emulator -avd callLab -port 5582 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator -list-avds | grep -Fx callLab
+          adb start-server
+          emulator -avd callLab -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu software -camera-back none -camera-front none -memory 2048 -cores 2 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
           EMU=$!
           trap 'kill "$EMU" 2>/dev/null || true' EXIT
-          timeout 180 adb -s emulator-5582 wait-for-device
           for i in $(seq 1 90); do
-            [ "$(adb -s emulator-5582 shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
+            if ! kill -0 "$EMU" 2>/dev/null; then tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -q '^device'; then break; fi
+            sleep 2
+          done
+          adb -s emulator-5554 get-state || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for i in $(seq 1 90); do
+            [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
             kill -0 "$EMU" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
             sleep 2
           done

@@ -13,7 +13,7 @@ OUT.mkdir(exist_ok=True)
 
 
 def adb(*args, raw=False):
-    data = subprocess.check_output(["adb", "-s", "emulator-5582", *args], timeout=30)
+    data = subprocess.check_output(["adb", "-s", "emulator-5554", *args], timeout=30)
     return data if raw else data.decode().strip()
 
 
@@ -61,6 +61,7 @@ def count(want):
         if got == want:
             return
         time.sleep(.4)
+    print([line.strip() for line in active.splitlines() if PKG in line and "NotificationRecord(" in line][:4])
     shot("count-failure")
     raise AssertionError(f"expected {want} active calls, got {got}")
 
