@@ -292,8 +292,11 @@ describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     await s.sync.disable();
+    expect(s.sync.registering(CID)).toBe(true);
+    expect(s.rest.revokePushConsent).toHaveBeenCalledTimes(1);
     ok();
-    await new Promise((r) => setTimeout(r, 5));
+    await vi.waitFor(() => expect(s.rest.revokePushConsent).toHaveBeenCalledTimes(2));
+    expect(s.sync.registering(CID)).toBe(false);
     // đăng ký lại cùng token (đăng nhập người khác) phải gửi lại, không bị chặn bởi "sent" cũ
     await s.sync.enable(CID);
     s.fireToken(TOKEN);
