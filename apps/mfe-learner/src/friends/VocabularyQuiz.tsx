@@ -21,7 +21,10 @@ export function VocabularyQuiz({ round, busy, submit }: { round: { questions: { 
   };
   return (
     <>
-      <h3 ref={heading} lang="vi" tabIndex={-1} style={{ fontSize: '1.375rem' }} aria-live="polite">{current.prompt}</h3>
+      <div aria-hidden="true" className="qbar" style={{ height: 6 }}>
+        <div style={{ width: ((i + 1) / round.questions.length) * 100 + '%' }} />
+      </div>
+      <h3 ref={heading} lang="vi" tabIndex={-1} style={{ fontSize: '1.6rem', textAlign: 'center' }} aria-live="polite">{current.prompt}</h3>
       <fieldset key={i} className="pref-choice" disabled={busy}>
         <legend>{t('question', { i: i + 1, n: round.questions.length })}</legend>
         {current.options.map((option, at) => (

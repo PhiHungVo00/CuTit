@@ -1,3 +1,5 @@
+import { CU_CAST } from '@vietlearning/ui/cu';
+import { ActivityHeading } from './ActivityHeading';
 import { VocabularyQuiz } from './VocabularyQuiz';
 import { useEffect, useRef, useState } from 'react';
 import { request } from '@vietlearning/api-client';
@@ -106,7 +108,7 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
     <section className="card stack" aria-label={t('title')} aria-busy={busy} style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
       {playing ? <p className="eyebrow">{t('playing', { name })}</p> : (
         <>
-          <h2>{t('title')}</h2>
+          <ActivityHeading title={t('title')} />
           <p className="note">{t('rules')}</p>
         </>
       )}
@@ -132,11 +134,17 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
                 <VocabularyQuiz key={current.roundId} round={current} busy={busy}
                   submit={(answers) => void run({ action: 'submit', roundId: current.roundId, answers })} />
               ) : current.state === 'result' ? (
-                <div role="status">
-                  <h3>{t(current.mine === current.theirs ? 'draw' : current.mine > current.theirs ? 'win' : 'lose', { name })}</h3>
-                  <p>{t('result', { name, mine: current.mine, theirs: current.theirs, n: CHALLENGE_LENGTH })}</p>
+                <div className="quest-detail" role="status" style={{
+                  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 5, background: 'var(--moss)',
+                }}>
+                  <div>
+                    <h3 style={{ fontSize: '1.3rem' }}>{t(current.mine === current.theirs ? 'draw' : current.mine > current.theirs ? 'win' : 'lose', { name })}</h3>
+                    <p style={{ fontWeight: 600 }}>{t('result', { name, mine: current.mine, theirs: current.theirs, n: CHALLENGE_LENGTH })}</p>
+                  </div>
+                  <img className="cast" src={current.mine < current.theirs ? CU_CAST.coach : CU_CAST.happy}
+                    alt="" width={68} height={68} style={{ flex: 'none' }} />
                 </div>
-              ) : <p role="status">{t(current.state, { name })}</p>}
+              ) : <p className="quest-detail" role="status">{t(current.state, { name })}</p>}
               {current.state === 'incoming' && (
                 <button type="button" className="cta block" disabled={busy}
                   onClick={() => void run({ action: 'accept', roundId: current.roundId })}>{t('accept')}</button>
