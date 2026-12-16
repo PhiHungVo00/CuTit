@@ -1,5 +1,6 @@
 package vn.edu.uit.becutit;
 
+import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -13,8 +14,34 @@ import vn.edu.uit.becutit.call.CallForegroundService;
 import vn.edu.uit.becutit.call.CallPlugin;
 
 public class MainActivity extends BridgeActivity {
+    private static volatile boolean visible;
+    public static boolean isVisible() { return visible; }
+
+    @Override public void onResume() {
+        super.onResume();
+        visible = true;
+    }
+
+    @Override public void onStop() {
+        visible = false;
+        super.onStop();
+    }
+
+    private void discardOldMessage(Intent intent) {
+        if (intent != null && intent.hasExtra("pushConsentId") &&
+                !PushConsent.accepts(this, intent.getStringExtra("pushConsentId"))) {
+            intent.setData(null).setAction(Intent.ACTION_MAIN);
+        }
+    }
+
+    @Override public void onNewIntent(Intent intent) {
+        discardOldMessage(intent);
+        super.onNewIntent(intent);
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        discardOldMessage(getIntent());
         // Activity được dựng lại (hệ thống giết tiến trình) vẫn mang intent cũ, Capacitor sẽ phát lại cho plugin:
         // đừng Trả lời/Từ chối lần nữa
         if (savedInstanceState != null) CallPlugin.dropCallAction(getIntent());
