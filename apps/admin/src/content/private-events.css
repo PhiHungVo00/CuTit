@@ -1,0 +1,29 @@
+/* Không đặt chiều rộng theo viewport: khung bị thu hẹp khi có thanh điều hướng. */
+.ops-pilots { align-items: start; overflow-wrap: anywhere; }
+.ops-pilots .content-fields { grid-template-columns: minmax(0, 1fr); margin-bottom: 8px; }
+.ops-pilots .ops-panel-title { flex-wrap: wrap; }
+.ops-pilots .ops-panel-title h2 { font-size: clamp(23px, 2.4vw, 31px); }
+.ops-pilot-rules, .ops-pilot-hint, .ops-pilot-window, .ops-pilot-meta { font-size: 14px; line-height: 1.5; }
+.ops-pilot-rules { background: var(--ops-hero); padding: 12px 14px; border-radius: 12px; }
+.ops-pilot-times { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.ops-pilots :is(label, input, select) { min-width: 0; }
+.ops-pilot-hint { margin: 0 0 16px; }
+.ops-pilot-record + .ops-pilot-record { margin-top: 18px; border-top: 1px solid var(--ops-rule); padding-top: 18px; }
+.ops-pilot-meta, .ops-pilot-window, .ops-pilots .content-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ops-pilot-meta { color: var(--ct-ink-muted); font-size: 13px; }
+.ops-pilot-meta [data-phase='pending'] { background: var(--ops-hot-bg); color: var(--ops-hot); }
+.ops-pilot-record h3 { font: 800 21px/1.2 var(--ct-font-display); color: var(--ct-ink); margin: 10px 0 4px; }
+.ops-pilot-window { margin-bottom: 12px; gap: 2px 6px; }
+.ops-pilot-record .private-event-preview { border: 1px solid var(--ops-rule); border-radius: 12px; padding: 0 12px; }
+.ops-pilot-record summary { min-height: 44px; color: var(--ops-mint); font-size: 15px; line-height: 1.7; }
+.ops-pilot-record li { padding: 11px 0; }
+.ops-pilot-record li > b { margin-bottom: 7px; }
+.ops-pilot-answers { display: flex; align-items: start; flex-wrap: wrap; gap: 5px; font-size: 14px; }
+.ops-pilot-answers > * { color: var(--ct-ink-muted); background: var(--ct-canvas); padding: 4px 9px; border-radius: 8px; }
+.ops-pilot-answers > strong { color: var(--ops-mint); background: var(--ops-hero); }
+@media (min-width: 960px) {
+  .content-layout.release-layout.ops-pilots { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+}
+@media (max-width: 520px) {
+  .ops-pilots .content-fieldset > button, .ops-pilots .content-actions button { width: 100%; }
+}

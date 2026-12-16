@@ -1,3 +1,4 @@
+import { ActivityHeading } from './ActivityHeading';
 import { useEffect, useRef, useState } from 'react';
 import { request } from '@vietlearning/api-client';
 import {
@@ -34,7 +35,7 @@ function nextBoundary(events: LearnerEvent[], after: number) {
 export default function PrivateEventsPanel() {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
-  const date = (iso: string) => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en');
+  const date = (iso: string) => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en', { dateStyle: 'short', timeStyle: 'short' });
   const [events, setEvents] = useState<LearnerEvent[]>([]);
   const [consent, setConsent] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -122,14 +123,24 @@ export default function PrivateEventsPanel() {
   }, [events]);
   if (!failed && !events.length) return null;
   return <section className="card stack" aria-label={t('group')} aria-busy={busy} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-    <h2>{t('group')}</h2>
-    <p className="note">{t('rules')}</p>
+    {events.length === 1 && events[0].state === 'play'
+      ? <p className="eyebrow">{t('group')}</p>
+      : <>
+        <ActivityHeading group title={t('group')} />
+        <p className="note">{t('rules')}</p>
+      </>}
     {failed && <p role="alert">{t('error')}</p>}
     {events.map((e) => <article key={e.id} className="stack" style={{ minWidth: 0 }}>
-      <h3>{e.title}</h3>
-      <p className="note">{t('begin')}: {date(e.startsAt)}<br />{t('end')}: {date(e.endsAt)}</p>
+      <div className="quest-detail" style={{ background: 'var(--zone-friends)' }}>
+        <h3 style={{ fontSize: '1.125rem', lineHeight: 1.2 }}>{e.title}</h3>
+        <div className="note" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 8px' }}>
+          {e.state !== 'play' && <><span>{t('begin')}</span><time dateTime={e.startsAt}>{date(e.startsAt)}</time></>}
+          <span>{t('end')}</span><time dateTime={e.endsAt}>{date(e.endsAt)}</time>
+        </div>
+      </div>
       {e.state === 'invited' && <>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}><input style={{ flexShrink: 0, width: 20, height: 20 }} type="checkbox" checked={consent === e.id} disabled={busy}
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
+          <input style={{ flexShrink: 0, width: 20, height: 20, accentColor: 'var(--green)' }} type="checkbox" checked={consent === e.id} disabled={busy}
           onChange={(ev) => setConsent(ev.target.checked ? e.id : '')} /> {t('consent')}</label>
         <button className="cta block" type="button" disabled={busy || consent !== e.id}
           onClick={() => void load(e.id, { action: 'join', consent: true })}>{t('join')}</button>
@@ -137,8 +148,22 @@ export default function PrivateEventsPanel() {
       {e.state === 'play' && <VocabularyQuiz round={e} busy={busy} submit={(answers) => void load(e.id, { action: 'submit', answers })} />}
       {(e.state === 'waiting' || e.state === 'submitted' || e.state === 'withdrawn') && <p role="status">{t(e.state)}</p>}
       {e.state === 'finalized' && <>
-        <h4>{t('standings')}</h4>
-        {e.standings.map((r) => <p key={r.alias}>{t('rank', { n: r.rank })} · {r.mine ? t('me') : t('player') + ' ' + r.alias} · <strong>{r.score}/5</strong></p>)}
+        <div className="stack">
+          <h4 style={{ font: '800 1.2rem/1.2 var(--display)' }}>{t('standings')}</h4>
+          <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 5 }}>
+            {e.standings.map((r) => (
+              <li key={r.alias} style={{
+                display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: 8, alignItems: 'center',
+                background: r.mine ? 'var(--moss)' : 'var(--paper)', borderRadius: 12, padding: '8px 10px', fontSize: 14,
+              }}>
+                <span className="lbl" style={{ padding: '4px 8px', borderRadius: 9,
+                  background: r.rank === 1 ? 'var(--gold)' : 'var(--card)' }}>{t('rank', { n: r.rank })}</span>
+                <span style={{ fontWeight: r.mine ? 800 : 500 }}>{r.mine ? t('me') : t('player') + ' ' + r.alias}</span>
+                <strong style={{ font: '800 1.2rem/1.1 var(--display)' }}>{r.score}/5</strong>
+              </li>
+            ))}
+          </ol>
+        </div>
       </>}
       {!['invited', 'withdrawn'].includes(e.state) && (confirm === e.id ? <>
         <button type="button" className="quiet block" disabled={busy} onClick={() => void load(e.id, { action: 'withdraw' })}>{t('confirm')}</button>
