@@ -136,6 +136,7 @@ export const FriendQuestSchema = z.object({
 export type FriendQuest = z.infer<typeof FriendQuestSchema>;
 
 export const FriendsResponseSchema = z.object({
+  diligenceShared: z.literal(true).optional(),
   displayName: z.string().nullable(),
   invite: FriendInviteResponseSchema.nullable(),
   maxFriends: z.number().int().positive(),
