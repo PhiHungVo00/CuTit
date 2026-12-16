@@ -29,6 +29,8 @@ export const { useT, t } = defineMessages(
     minutesN: '{n} phút',
     rowProgress: 'Tiến độ học',
     rowProgressHint: 'Ôn thẻ, phút học 7 ngày, độ chính xác',
+    rowDisplayName: 'Tên hiển thị',
+    displayNameSaved: 'Đã lưu tên hiển thị.',
     rowFriends: 'Bạn học',
     rowFriendsHint: 'Nhiệm vụ tuần chung, không xếp hạng',
     rowPlacement: 'Xếp lớp',
@@ -40,7 +42,7 @@ export const { useT, t } = defineMessages(
     rowFeedbackHint: 'Gửi lỗi hoặc ý tưởng, xem lời trả lời',
     rowFeedbackDot: 'Có tin mới',
     rowMessages: 'Tin nhắn',
-    rowMessagesHint: 'Nhắn tin với bạn bè',
+    rowFindAndRequests: 'Tìm bạn và lời mời',
     rowMessagesDot: 'Có tin nhắn chưa đọc',
 
     // Mục lục Cài đặt
@@ -94,7 +96,6 @@ export const { useT, t } = defineMessages(
     // Bạn bè
     friendsScreenTitle: 'Bạn bè',
     friendsEyebrow: 'Bảng tin của xóm',
-    friendsEmpty: 'Mời một người bạn để cùng đặt mục tiêu phút học mỗi tuần nhé!'
   },
   {
     profileTitle: 'Your profile',
@@ -122,6 +123,8 @@ export const { useT, t } = defineMessages(
     minutesN: '{n} min',
     rowProgress: 'Learning progress',
     rowProgressHint: 'Review cards, 7-day minutes, accuracy',
+    rowDisplayName: 'Display name',
+    displayNameSaved: 'Display name saved.',
     rowFriends: 'Study buddies',
     rowFriendsHint: 'Shared weekly quest, no ranking',
     rowPlacement: 'Placement',
@@ -133,7 +136,7 @@ export const { useT, t } = defineMessages(
     rowFeedbackHint: 'Send a bug or idea, read replies',
     rowFeedbackDot: 'New reply',
     rowMessages: 'Messages',
-    rowMessagesHint: 'Chat with your friends',
+    rowFindAndRequests: 'Find friends and requests',
     rowMessagesDot: 'Unread messages',
 
     settingsTitle: 'Settings',
@@ -182,6 +185,5 @@ export const { useT, t } = defineMessages(
 
     friendsScreenTitle: 'Friends',
     friendsEyebrow: 'Neighbourhood notices',
-    friendsEmpty: 'Invite a friend to set a weekly minutes goal together!'
   }
 );
