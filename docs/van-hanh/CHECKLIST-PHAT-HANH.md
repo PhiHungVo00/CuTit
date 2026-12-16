@@ -25,6 +25,20 @@ Các bước dưới đây là điều kiện phải kiểm, **không phải** x
 - [ ] **Câu trả lời mẫu không phải AI thật.** Không có nhà cung cấp, Gateway vẫn có thể trả nội dung mẫu (`mock: true`); điều này cũng không có nghĩa ứng dụng chạy hoàn toàn ngoại tuyến. Trên bản dựng VI/EN, ghi rõ khi đang mô phỏng hoặc ẩn chức năng chưa hỗ trợ. Kiểm cả lời mời, màn xin quyền, chính sách và thông báo lỗi: không hứa có AI thật, không nêu đang gửi ra ngoài nếu không gửi, không bỏ sót dữ liệu vẫn chuyển tới Gateway.
 - [ ] Nếu phạm vi đổi sang AI thật, phải duyệt lại quyền riêng tư, điều kiện độ tuổi, nhà cung cấp và dự phòng theo nguồn chính thức còn hiệu lực **trước** khi bật. Chỉ thử riêng sau khi được phép; không dùng dữ liệu người học để kiểm. Ghi rõ phạm vi đã kiểm và chưa kiểm.
 
+### B3. Chưa cho phép bật AI production — đối chiếu ngày 16/12/2026
+
+**Vấn đề chưa xử lý bằng mã:** lời xin quyền VI/EN ở `VoiceConsent`, `AiConsentDialog`, `CameraScreen` và chính sách `privacyI18n.ts` mô tả việc chuyển nội dung cho các dịch vụ ngoài. Tuy vậy, Gateway có thể chạy không có nhà cung cấp. Nhãn mẫu trên câu trả lời xuất hiện **sau** khi ứng dụng đã gửi nội dung đến Gateway. Đổi mỗi lời nhắc không giải quyết được việc truyền dữ liệu.
+
+Kiểm cô lập với dữ liệu tự tạo, Gateway và PGlite tạm; đưa yêu cầu trực tiếp vào máy chủ, chặn mạng, không gọi nhà cung cấp:
+
+- `/v1/chat/turn`: sự kiện cuối của luồng SSE có `mock: true`; bản JSON thường không có trường này. Hai lượt thử vẫn tăng hai lượt chat và bộ đếm token của Cu Tít.
+- `/v1/speech/transcribe` và `/v1/vision/label` nhận nội dung trước khi trả kết quả mẫu. Âm thanh thử tăng một giây; với trần ảnh thử là một, yêu cầu ảnh thứ hai trả 429. Đây là hạn mức nội bộ của ứng dụng, không phải bằng chứng tính phí của bên ngoài. Không suy ra hiện trạng máy chủ thật từ phép thử này.
+
+**Điều kiện gỡ chặn trong thay đổi riêng:**
+- [ ] Trước khi xin quyền hoặc gửi, biết trạng thái hỗ trợ thật của từng tác vụ. Nếu tắt, không rõ hoặc kiểm tra lỗi, không tải nội dung lên để lấy kết quả mẫu và không trừ hạn mức. Nếu vẫn cung cấp ví dụ, dùng ví dụ cục bộ có nhãn.
+- [ ] Gateway kiểm lại độc lập và chặn đường gửi không được phép, kể cả nguồn dự phòng. Kiểm bằng dữ liệu tổng hợp khi tắt, mất kết nối và thay đổi cấu hình giữa phiên: không có yêu cầu mang nội dung ra ngoài, không tăng bộ đếm khi chỉ xem mẫu.
+- [ ] Đồng bộ lời xin quyền, chính sách và nhãn kết quả theo trạng thái có hiệu lực ở cả VI/EN; bảo đảm giao diện không suy ra có AI thật chỉ vì trường đánh dấu vắng mặt. Không giảm phạm vi xin phép. Chỉ xem xét bật sau khi đủ cả mục B1, B2, B3 và C.
+
 ## C. Pháp lý (người dùng điền — AI không tự điền)
 - [ ] Tên và email người phụ trách ở mục “Liên hệ” của `/quyen-rieng-tu` (`apps/host-shell/src/screens/ho-so/privacyI18n.ts` khóa `contact1`) — hiện còn `[Cần điền]`.
 - [ ] Thời gian lưu nhật ký máy chủ (`collect6`), gói + điều khoản Gemini/Groq/OpenRouter (`ai3`).
