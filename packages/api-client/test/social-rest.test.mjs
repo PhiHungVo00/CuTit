@@ -249,6 +249,27 @@ test('handle_not_found: mọi lỗi cùng một dạng, client không phân bi�
   assert.equal(e.code, 'handle_not_found');
 });
 
+test('getConversation: một GET xác thực theo mã hội thoại; không đọc trang danh sách', async () => {
+  const item = { id: CID, kind: 'dm', title: null, lastSeq: 9, unread: 2, muted: false };
+  const { rest, seen } = boot(() => json(item));
+  assert.deepEqual(await rest.getConversation(CID), item);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, 'http://gw.test/v1/chat/conversations/' + CID);
+  assert.equal(seen[0].init.method, 'GET');
+  assert.equal(seen[0].init.headers.Authorization, 'Bearer tok-abc');
+});
+
+test('getConversation: không gửi mã sai hoặc yêu cầu đã hủy; 403 không đọc thêm dữ liệu', async () => {
+  const { rest, seen } = boot(() => json({ error: 'not_a_member' }, 403));
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(rest.getConversation('..'), e => e.kind === 'invalid-request');
+  await assert.rejects(rest.getConversation(CID, controller.signal), { name: 'AbortError' });
+  assert.equal(seen.length, 0);
+  await assert.rejects(rest.getConversation(CID), e => e.status === 403);
+  assert.equal(seen.length, 1);
+});
+
 test('listConversations + markRead + recall/restore + mute + hide', async () => {
   const conv = { id: CID, kind: 'dm', title: null, lastSeq: 9, unread: 2, muted: false };
   const { seen, rest } = boot((i) => (i === 0 ? json({ conversations: [conv], nextCursor: null }) : noContent()));
