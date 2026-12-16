@@ -15,10 +15,15 @@ import { useContentRequest } from './useContentRequest';
 
 const PAGE_SIZE = 20;
 
-export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi; roles: readonly StaffRoleValue[]; initialItemId?: string }) {
+export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }: {
+  api: ContentApi;
+  roles: readonly StaffRoleValue[];
+  initialItemId?: string;
+  reviewRequest?: number;
+}) {
   const { t } = useI18n();
   const [kind, setKind] = useState<ContentKind | ''>('');
-  const [status, setStatus] = useState<ContentEntry['status'] | ''>('');
+  const [status, setStatus] = useState<ContentEntry['status'] | ''>(reviewRequest ? 'in_review' : '');
   const [origin, setOrigin] = useState<ContentEntry['origin'] | ''>('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
@@ -31,6 +36,22 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
   const returnButton = useRef<HTMLButtonElement>(null);
   const selectedCard = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const statusFilter = useRef<HTMLSelectElement>(null);
+  const [lastReviewRequest, setLastReviewRequest] = useState(reviewRequest);
+  // Chỉ đặt lại bộ lọc khi bấm lối tắt. Không tháo trình soạn đang mở hoặc đổi màn mặc định.
+  if (lastReviewRequest !== reviewRequest) {
+    setLastReviewRequest(reviewRequest);
+    if (reviewRequest) {
+      setKind('');
+      setStatus('in_review');
+      setOrigin('');
+      setQuery('');
+      setOffset(0);
+    }
+  }
+  useLayoutEffect(() => {
+    if (reviewRequest) statusFilter.current?.focus();
+  }, [reviewRequest]);
 
   // Chỉ dịch chuyển sau thao tác chọn thẻ ở bố cục một cột. Tải xong, lưu, lọc lại
   // hay xoay màn hình không được giành tiêu điểm, kể cả khi đã quay về danh sách.
@@ -73,7 +94,7 @@ export function ContentListPage({ api, roles, initialItemId }: { api: ContentApi
             <option value="">{t('contentAll')}</option>
             {CONTENT_KINDS.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
           </select></label>
-          <label>{t('contentStatus')}<select value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setOffset(0); }}>
+          <label>{t('contentStatus')}<select ref={statusFilter} value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setOffset(0); }}>
             <option value="">{t('contentAll')}</option>
             {ContentStatusSchema.options.map((value) => <option key={value} value={value}>{t(statusLabels[value])}</option>)}
           </select></label>
