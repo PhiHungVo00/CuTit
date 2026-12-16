@@ -240,6 +240,12 @@
 .ops-brand small { font-size: 10px; font-weight: 800; color: var(--ct-ink-muted); letter-spacing: 0.135em; }
 .ops-rail-caption { font-size: 11px; color: var(--ct-ink-muted); letter-spacing: 0.09em; text-transform: uppercase; font-weight: 800; margin: 0 6px 8px; }
 #ops-nav { display: grid; gap: 5px; }
+#ops-nav.ops-nav-grouped { gap: 12px; }
+.ops-nav-group { min-width: 0; }
+.ops-nav-group + .ops-nav-group { border-top: 1px solid var(--ct-line); padding-top: 8px; }
+.ops-nav-group-label { margin: 0 8px 4px; color: var(--ct-ink-muted); font-size: 11px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
+.ops-nav-group-items { display: grid; gap: 2px; }
+#ops-nav .ops-nav-review { color: var(--ops-mint); }
 #ops-nav button { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 7px 8px; text-align: left; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ct-ink); font: inherit; font-size: 14px; font-weight: 800; line-height: 1.18; cursor: pointer; }
 #ops-nav button svg { width: 22px; height: 22px; flex: 0 0 22px; }
 #ops-nav button[aria-current='page'] { color: var(--ops-mint); background: var(--ops-hero); border-color: var(--ops-rule); box-shadow: inset 3px 0 var(--ops-mint); }
@@ -288,6 +294,12 @@
   .ops-rail { padding: 8px 11px; border: 0; border-bottom: 1px solid var(--ct-line); }
   .ops-brand, .ops-rail-caption { display: none; }
   #ops-nav { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; }
+  #ops-nav.ops-nav-grouped { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .ops-nav-group-label { margin: 0 2px 1px; }
+  .ops-nav-group + .ops-nav-group { padding-top: 4px; }
+  .ops-nav-group-items { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+  .ops-nav-group-items button:only-child { grid-column: 1 / -1; }
+  #ops-nav .ops-nav-group-items button:only-child { flex-direction: row; gap: 8px; padding-inline: 8px; }
   #ops-nav button { flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 5px 2px; font-size: 12px; }
   #ops-nav button[aria-current='page'] { box-shadow: inset 0 -2px var(--ops-mint); }
   #ops-nav button svg { width: 20px; height: 20px; flex-basis: 20px; }
@@ -428,9 +440,6 @@
 @media (prefers-reduced-motion: reduce) { .rail-btn { transition: none; } }
 
 /* Khi thêm Sự kiện, tối đa 8 mục: cho đủ chỗ chạm trên màn hẹp. */
-@media (max-width: 520px) {
-  #ops-nav[data-private-events] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
 .private-event-preview summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
 .private-event-preview li { padding: 8px 0; border-top: 1px solid var(--ops-rule); }
 .private-event-preview li > b { display: block; color: var(--ops-mint); }
