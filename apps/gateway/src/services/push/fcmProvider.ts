@@ -109,7 +109,7 @@ export class FcmProvider implements PushProvider {
     return j.access_token;
   }
 
-  async send(tokens: string[], msg: PushMessage): Promise<{ invalid: string[]; retry: string[]; config: number }> {
+  async send(tokens: string[], msg: PushMessage, consents?: ReadonlyMap<string, string>): Promise<{ invalid: string[]; retry: string[]; config: number }> {
     const invalid: string[] = [];
     const retry: string[] = [];
     let config = 0; // lỗi cấu hình/nội dung (project_id sai, payload sai): KHÔNG vô hiệu token, KHÔNG thử lại
@@ -123,11 +123,13 @@ export class FcmProvider implements PushProvider {
         const i = next++;
         if (i >= tokens.length) return;
         const token = tokens[i];
+        const consentId = consents?.get(token);
+        if (consents && !consentId) continue;
         try {
           const res = await this.fetchImpl(url, {
             method: 'POST',
             headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
-            body: JSON.stringify(toFcmBody(token, msg)),
+            body: JSON.stringify(toFcmBody(token, msg, consentId)),
             signal: AbortSignal.timeout(this.timeoutMs),
             redirect: 'error'
           });
@@ -156,15 +158,17 @@ export class FcmProvider implements PushProvider {
   }
 }
 
-function toFcmBody(token: string, m: PushMessage): object {
+function toFcmBody(token: string, m: PushMessage, consentId?: string): object {
   // Cuộc gọi (spec 8.3/8.4): tin CHỈ-DỮ-LIỆU. Có khối `notification` thì Android tự vẽ khi app nền/đã tắt, không gọi mã app
   // ⇒ không gắn được nút Trả lời/Từ chối.
-  const dataOnly = m.channel === 'calls' && !m.displayed;
+  // Android bỏ qua service khi có khối notification. Máy đã opt-in phải kiểm mã hiện hành NGAY TRƯỚC KHI HIỂN THỊ,
+  // kể cả tin nhắn đã xếp hàng trước lúc thu hồi khi mất mạng.
+  const dataOnly = !!consentId || (m.channel === 'calls' && !m.displayed);
   return {
     message: {
       token,
       ...(dataOnly ? {} : { notification: { title: m.title, body: m.body } }),
-      data: m.data,
+      data: consentId ? { ...m.data, consentId, title: m.title, body: m.body } : m.data,
       android: {
         priority: m.priority === 'high' ? 'HIGH' : 'NORMAL',
         ttl: `${m.ttlSec}s`,

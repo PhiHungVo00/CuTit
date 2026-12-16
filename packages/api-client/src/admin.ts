@@ -11,6 +11,7 @@
  *  - Không có khóa bí mật nào ở đây (Nguyên tắc 2). Quyền thật luôn do server kiểm; vai trò ở client chỉ để ẩn/khóa nút.
  */
 import type { ZodTypeAny, z } from 'zod';
+import { AdminEventSchema, AdminEventsSchema, type AdminEvent, type EventDraft, type EventTransition } from '@vietlearning/contracts/api/private-event';
 import {
   ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
   type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
@@ -148,6 +149,9 @@ export interface AdminClient {
   contentAudioQueue(body: ContentAudioQueue): Promise<{ id: string }>;
   /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
   contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
+  privateEvents(): Promise<z.infer<typeof AdminEventsSchema>>;
+  createPrivateEvent(body: EventDraft): Promise<AdminEvent>;
+  reviewPrivateEvent(id: string, action: EventTransition): Promise<AdminEvent>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -359,6 +363,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentAudioQueue: (body) => authed('/admin/v1/content/audio/queue', 'POST', body, ContentAudioIdSchema),
     contentAudioSynthesize: (body) =>
       authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema, Math.max(timeoutMs, SYNTHESIZE_TIMEOUT_MS)),
+    privateEvents: () => authed('/admin/v1/private-events', 'GET', undefined, AdminEventsSchema),
+    createPrivateEvent: (body) => authed('/admin/v1/private-events', 'POST', body, AdminEventSchema),
+    reviewPrivateEvent: (id, action) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'POST', { action }, AdminEventSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),
