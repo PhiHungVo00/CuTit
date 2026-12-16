@@ -49,11 +49,14 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
   const [error, setError] = useState<ErrorKey | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  const invalidated = useRef(false);
+  const [verified, setVerified] = useState(false);
   const active = friends.find((f) => f.id === selected) ?? friends[0];
   const current = rounds?.find((r) => r.friendshipId === active?.id);
 
   async function run(body?: FriendChallengeAction) {
-    if (pending.current) return;
+    if (pending.current || document.hidden) return;
+    invalidated.current = false;
     const controller = new AbortController();
     pending.current = controller;
     const { signal } = controller;
@@ -62,17 +65,24 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
     try {
       if (!body) {
         const { rounds: fresh } = await request(endpoint, { schema: FriendChallengesSchema, signal });
-        if (signal.aborted) return;
+        if (signal.aborted || invalidated.current) return;
+        setHidden(false);
+        setVerified(true);
         setRounds(fresh);
         setSelected((id) => id || (fresh.find((r) => r.state === 'incoming') ?? fresh[0])?.friendshipId || '');
       } else {
         const next = await request(endpoint + '/' + active.id, { schema: FriendChallengeSchema, body, signal });
-        if (signal.aborted) return;
+        if (signal.aborted || invalidated.current) return;
+        if (!verified && next.state === 'result') {
+          invalidated.current = true;
+          return;
+        }
         setSelected(active.id);
         setRounds((rows) => [next, ...(rows ?? []).filter((row) => row.friendshipId !== next.friendshipId)]);
       }
     } catch (e) {
-      if (signal.aborted) return;
+      if (signal.aborted || invalidated.current) return;
+      setVerified(false);
       const { status, code } = e as { status?: number; code?: string };
       if (status === 401 || status === 403 || (!body && (status === 404 || status === 409))) {
         setHidden(true);
@@ -86,18 +96,47 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
     } finally {
       if (pending.current === controller) {
         pending.current = null;
-        setBusy(false);
+        // Chỉ xác minh lại bằng GET, không phát lại lệnh nhận lời hoặc nộp bài.
+        if (invalidated.current && !document.hidden && navigator.onLine) void run();
+        else setBusy(false);
       }
     }
   }
 
   useEffect(() => {
-    void run();
+    let suspended = document.hidden || !navigator.onLine;
+    const recheck = () => {
+      const paused = document.hidden || !navigator.onLine;
+      if (paused === suspended) return;
+      suspended = paused;
+      if (paused) {
+        setVerified(false);
+        if (pending.current) invalidated.current = true;
+        if (!navigator.onLine) setError('failed');
+      } else if (!pending.current) void run();
+    };
+    if (!suspended) void run();
+    else if (!navigator.onLine) setError('failed');
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('online', recheck);
+    window.addEventListener('offline', recheck);
     return () => {
+      document.removeEventListener('visibilitychange', recheck);
+      window.removeEventListener('online', recheck);
+      window.removeEventListener('offline', recheck);
       pending.current?.abort();
       pending.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    // Không hỏi liên tục khi không có vòng, đã đóng, bị từ chối hoặc mất mạng.
+    if (error || hidden || !rounds?.some((row) => row.state !== 'closed')) return;
+    const timer = setInterval(() => {
+      if (!pending.current && !document.hidden && navigator.onLine) void run();
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [rounds, error, hidden]);
 
   if (hidden || !active) return null;
   const name = active.displayName;
@@ -126,7 +165,7 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
             </>
           )}
           {!current && <button type="button" className="cta block" disabled={busy} onClick={() => void run({ action: 'invite' })}>{t('invite')}</button>}
-          {current && (
+          {current && (current.state !== 'result' || verified) && (
             <>
               {current.state === 'play' ? (
                 <VocabularyQuiz key={current.roundId} round={current} busy={busy}
