@@ -17,6 +17,10 @@
       "types": "./dist/api/friendChallenge.d.ts",
       "default": "./dist/api/friendChallenge.js"
     },
+    "./api/diligence": {
+      "types": "./dist/api/diligence.d.ts",
+      "default": "./dist/api/diligence.js"
+    },
     "./api/avatar": {
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"

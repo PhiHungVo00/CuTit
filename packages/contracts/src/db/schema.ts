@@ -1199,6 +1199,31 @@ export const contentIdSeq = pgTable('content_id_seq', {
   next: integer('next').notNull()
 });
 
+/** So sánh theo cặp: không đọc XP đồng bộ, không lưu đáp án hay âm thanh. */
+export const diligenceChoices = pgTable('diligence_choices', {
+  userId: userRef().primaryKey(),
+  revision: uuid('revision').notNull().unique(),
+  grantedAt: ts('granted_at'),
+  policy: text('policy').notNull()
+});
+
+export const diligenceRuns = pgTable('diligence_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  grant: uuid('grant').notNull().references(() => diligenceChoices.revision, { onDelete: 'cascade' }),
+  kind: text('kind').notNull(),
+  target: text('target').notNull(),
+  dialect: text('dialect').notNull(),
+  version: integer('version').notNull(),
+  openedAt: ts('opened_at').notNull(),
+  completedAt: ts('completed_at'),
+  xp: integer('xp')
+}, (t) => [
+  index('diligence_runs_grant_opened').on(t.grant, t.openedAt),
+  index('diligence_runs_opened').on(t.openedAt),
+  check('diligence_runs_result', sql`(${t.completedAt} is null and ${t.xp} is null)
+    or (${t.completedAt} >= ${t.openedAt} and ${t.completedAt} is not null and ${t.xp} is not null and ${t.xp} between 0 and 30)`)
+]);
+
 /** 49. Bản phát hành: manifest + ảnh chụp bundle (để quay lại) + bản đồ âm thanh của bản đó. */
 export const contentReleases = pgTable(
   'content_releases',

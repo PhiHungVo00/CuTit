@@ -120,6 +120,13 @@
       "when": 1797266846435,
       "tag": "0016_friend_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797384470131,
+      "tag": "0019_verified_diligence",
+      "breakpoints": true
     }
   ]
 }

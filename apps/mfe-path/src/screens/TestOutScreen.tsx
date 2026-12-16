@@ -58,6 +58,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
           toneVoice={intro ? 'north' : undefined}
           seedKey={`${unit.id}-test-${attempt}`}
           maxRetries={0}
+          ranked={{ kind: 'test', target: unit.id }}
           title={title}
           onClose={() => navigate('/')}
           onFinish={(o) => {

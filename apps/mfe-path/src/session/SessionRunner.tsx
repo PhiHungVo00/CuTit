@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
 import { learnerStore, type Skill } from '@vietlearning/state';
@@ -45,6 +45,7 @@ export function SessionRunner({
   seedKey,
   maxRetries,
   review = false,
+  ranked,
   onFinish,
   title,
   onClose
@@ -54,6 +55,7 @@ export function SessionRunner({
   seedKey: string;
   maxRetries?: number;
   review?: boolean;
+  ranked?: { kind: 'test' | 'lesson'; target: string };
   onFinish(o: SessionOutcome): void;
   title: string;
   onClose(): void;
@@ -62,6 +64,18 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(() => startSession(refs, maxRetries));
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
+  // Không mở phiên trong khu ôn, bài có giọng nói, bản tắt tính năng hoặc khi mất mạng.
+  type Submit = (answers: (string | number[])[]) => Promise<unknown>;
+  const receipt = useRef<Promise<Submit | null>>();
+  const answers = useRef<(string | number[])[]>([]);
+  useEffect(() => {
+    if ((import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string } }).env.VITE_CHAT_ENABLED !== 'true' ||
+        (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED !== 'true' ||
+        !ranked || review || receipt.current || !navigator.onLine) return;
+    const dialect = learnerStore.getState().preferences.dialect;
+    receipt.current = import('@vietlearning/api-client/diligence')
+      .then(client => client.beginDiligence({ ...ranked, dialect }, refs)).catch(() => null);
+  }, [ranked, refs, review]);
   const entry = current(state);
   // Giữ seed của các câu hỏi cũ khi chèn thẻ dạy vào trước chúng.
   const questionSlot = refs.slice(0, entry?.slot ?? 0).filter((ref) => ref.type !== 'teach').length;
@@ -81,12 +95,17 @@ export function SessionRunner({
     setState(next);
     if (next.done && !finished.current) {
       finished.current = true;
+      // Không chờ mạng, không xếp hàng gửi lại. XP cá nhân vẫn tính như trước.
+      if (receipt.current && navigator.onLine) {
+        void receipt.current.then(send => send?.(answers.current)).catch(() => undefined);
+      }
       onFinish({ ...summarize(next), weakTones: [...weakTones.current] });
     }
   };
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key) return;
+    if (receipt.current && r.selected !== undefined) answers.current.push(r.selected);
     // Làm lại cuối bài chỉ để luyện sau khi đã xem đáp án, không phải lượt ôn SM-2 mới.
     if (entry.ref.type === 'teach' || retry || r.skipped) {
       advance(r);
