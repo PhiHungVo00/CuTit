@@ -104,6 +104,7 @@ final class IncomingCallNotification {
         Intent i = new Intent(ctx, MainActivity.class)
                 .setAction(action)
                 .putExtra(IncomingCallRules.EXTRA_CALL_ID, invite.callId)
+                .putExtra(IncomingCallRules.EXTRA_CONVERSATION, invite.conversationId)
                 .putExtra(IncomingCallRules.EXTRA_VIDEO, invite.video)
                 .putExtra(IncomingCallRules.EXTRA_NONCE, nonce)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);

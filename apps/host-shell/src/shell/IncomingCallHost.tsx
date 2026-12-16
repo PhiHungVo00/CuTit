@@ -1,3 +1,4 @@
+import { clearCallHint, rememberCallHint } from '../native/callHint';
 import { useEffect, useState } from 'react';
 import { getAuthSession } from '@vietlearning/api-client/session';
 import { installAvatarLoader } from '../social/avatarLoader';
@@ -13,7 +14,7 @@ import { getSocialClient } from '../social/client';
  * `call.invite`. Lúc app ở nền, WebSocket tự đóng và thông báo đẩy lo phần đổ chuông.
  */
 export interface IncomingAuth {
-  info(): Promise<{ kind: 'guest' | 'account' } | null>;
+  info(): Promise<{ kind: 'guest' | 'account'; userId: string } | null>;
   onUserChange(cb: () => void): () => void;
 }
 
@@ -23,7 +24,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
   const enabled = useChatEnabled();
   const [client] = useState(() => props.client ?? getSocialClient());
   const [auth] = useState<IncomingAuth>(() => props.auth ?? getAuthSession());
-  const [inbox, setInbox] = useState<ReturnType<typeof incomingCalls> | null>(null);
+  const [inbox, setInbox] = useState<{ calls: ReturnType<typeof incomingCalls>; owner: string } | null>(null);
 
   useEffect(() => {
     const calls = incomingCalls(client.realtime);
@@ -40,9 +41,12 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       clearTimeout(retryTimer);
       const mine = ++run;
       let ok = false;
+      let owner = '';
       let why: string | null | undefined;
       try {
-        if ((await auth.info())?.kind === 'account') {
+        const info = await auth.info();
+        if (info?.kind === 'account') {
+          owner = info.userId;
           if (!alive || mine !== run) return;
           const me = await client.rest.me();
           why = me.ineligible;
@@ -58,13 +62,17 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       if (!ok && eligible) client.realtime.close();
       eligible = ok;
       refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
-      if (!ok) calls.clear();
-      setInbox(ok ? calls : null);
+      if (!ok) {
+        calls.clear();
+        clearCallHint();
+      }
+      setInbox(ok ? { calls, owner } : null);
       if (ok) client.realtime.connect();
     };
     const retry = () => void (foreground() && !refused && check());
     const gatePassed = () => void (!eligible && check());
     const offUser = auth.onUserChange(() => {
+      clearCallHint();
       eligible = false;
       refused = false;
       calls.clear();
@@ -90,5 +98,8 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     };
   }, [client, auth]);
 
-  return enabled && inbox ? <IncomingCall client={client} subscribe={inbox.subscribe} /> : null;
+  return enabled && inbox ? (
+    <IncomingCall client={client} subscribe={inbox.calls.subscribe}
+      onAnswer={(callId, cid) => rememberCallHint(callId, cid, inbox.owner)} />
+  ) : null;
 }
