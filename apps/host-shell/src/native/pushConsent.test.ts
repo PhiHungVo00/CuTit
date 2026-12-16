@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createCallActionHandler } from './pushSync';
+import { clearCallHint, takeCallHint } from './callHint';
 import { createPushConsent } from './pushConsent';
 
 function setup(enabled = true) {
@@ -168,5 +170,92 @@ describe('đồng ý thông báo chat trên thiết bị', () => {
     await call;
     expect(s.native.grant).not.toHaveBeenCalled();
     expect(s.transport.enable).not.toHaveBeenCalled();
+  });
+});
+
+describe('nút gọi được giữ khi Bridge chưa sẵn sàng', () => {
+  const callId = '6b17527d-b36a-4547-ba5f-28fe6605ed74';
+  const conversationId = '13c0f956-249a-4b67-9b07-5b3bba364325';
+  const action = (consentId: string) => ({ callId, conversationId, consentId, video: false, action: 'answer' as const });
+  function callbacks(control: ReturnType<typeof setup>['control']) {
+    const navigate = vi.fn(), declineCall = vi.fn(), minimize = vi.fn();
+    const handle = createCallActionHandler({ grant: control.callGrant, navigate, declineCall, minimize, wait: async () => {} });
+    return { navigate, declineCall, minimize, handle };
+  }
+  it.each(['lan', 'mai'])('không chuyển nút cũ sang lần đồng ý mới của %s', async owner => {
+    clearCallHint();
+    const s = setup();
+    await s.control.enable();
+    const held = action(s.transport.enable.mock.calls[0][0]);
+    const h = callbacks(s.control);
+    await s.control.disable();
+    s.owner(owner);
+    await s.control.enable();
+    expect(s.control.active()).toBe(true);
+    await h.handle(held);
+    await h.handle({ ...held, action: 'decline' });
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(h.declineCall).not.toHaveBeenCalled();
+    expect(h.minimize).not.toHaveBeenCalled();
+    expect(takeCallHint(callId, owner)).toBeUndefined();
+    await h.handle(action(s.transport.enable.mock.calls[1][0]));
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith('/goi/' + callId);
+    expect(takeCallHint(callId, owner)).toBe(conversationId);
+  });
+  it('đổi chủ trong lúc đọc quyết định cục bộ, chưa tới sự kiện đăng xuất', async () => {
+    const s = setup();
+    await s.control.enable();
+    const held = action(s.transport.enable.mock.calls[0][0]);
+    const h = callbacks(s.control);
+    s.native.read.mockImplementationOnce(async () => {
+      s.owner('mai');
+      return { consentId: held.consentId, hasRecord: true, pending: [] };
+    });
+    await h.handle(held);
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(takeCallHint(callId, 'mai')).toBeUndefined();
+  });
+  it('tắt trong lúc đọc cục bộ: kể cả kết quả mang mã cũ đúng cũng không mở cuộc gọi', async () => {
+    const s = setup();
+    await s.control.enable();
+    const held = action(s.transport.enable.mock.calls[0][0]);
+    const h = callbacks(s.control);
+    s.native.read.mockImplementationOnce(async () => {
+      await s.control.disable();
+      return { consentId: held.consentId, hasRecord: true, pending: [] };
+    });
+    await h.handle(held);
+    expect(s.control.active()).toBe(false);
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(takeCallHint(callId, 'lan')).toBeUndefined();
+  });
+  it('thu quyền OS hoặc thiếu lần đồng ý: không điều hướng, không gửi từ chối', async () => {
+    const s = setup();
+    await s.control.enable();
+    const held = action(s.transport.enable.mock.calls[0][0]);
+    const h = callbacks(s.control);
+    await h.handle(action(''));
+    s.permission('denied');
+    await h.handle(held);
+    await h.handle({ ...held, action: 'decline' });
+    expect(h.navigate).not.toHaveBeenCalled();
+    expect(h.declineCall).not.toHaveBeenCalled();
+    expect(h.minimize).not.toHaveBeenCalled();
+  });
+  it('hủy lần từ chối đang chờ và không thử lại, không thu app sau đổi phiên', async () => {
+    const s = setup();
+    await s.control.enable();
+    const h = callbacks(s.control);
+    h.declineCall.mockImplementation(async (_id: string, signal: AbortSignal) => {
+      await s.control.disable();
+      expect(signal.aborted).toBe(true);
+      s.owner('mai');
+      await s.control.enable();
+      throw new Error('network');
+    });
+    await h.handle({ ...action(s.transport.enable.mock.calls[0][0]), action: 'decline' });
+    expect(h.declineCall).toHaveBeenCalledTimes(1);
+    expect(h.declineCall.mock.calls[0][1].aborted).toBe(true);
+    expect(h.minimize).not.toHaveBeenCalled();
   });
 });
