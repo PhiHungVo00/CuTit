@@ -197,3 +197,38 @@ describe('lời mời khi khởi động nguội', () => {
     }
   });
 });
+
+it('kiểm tra cả khi đang đủ điều kiện: đóng cuộc gọi khi Gateway tắt, chỉ nối lại nếu bật', async () => {
+  let enabled = true;
+  const s = setup({ me: async () => ({ chatAvailable: enabled, ineligible: null }) });
+  await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledOnce());
+  s.push(invite());
+  expect(dialog()).toBeTruthy();
+  enabled = false;
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(s.realtime.close).toHaveBeenCalled();
+  fireEvent(window, new Event('online'));
+  await settle();
+  expect(s.realtime.connect).toHaveBeenCalledOnce();
+  enabled = true;
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledTimes(2));
+});
+
+it('gặp lỗi tạm thời rồi thử lại đúng một lần, dừng hẳn sau khi unmount', async () => {
+  vi.useFakeTimers();
+  try {
+    const s = setup({ me: async () => { throw new Error('timeout'); } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(s.me).toHaveBeenCalledTimes(2);
+    fireEvent(window, new Event('online'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(s.me).toHaveBeenCalledTimes(3);
+    s.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(s.me).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
