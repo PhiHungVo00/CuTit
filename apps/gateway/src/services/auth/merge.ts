@@ -62,6 +62,7 @@ export const USER_TABLE_RULES = {
   learner_progress: 'move',
   ai_usage: 'move',
   social_profiles: 'move',
+  diligence_runs: 'cascade',
   friendships: 'move',
   consents: 'cascade',
   refresh_tokens: 'cascade',
