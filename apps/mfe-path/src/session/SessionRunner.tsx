@@ -73,7 +73,7 @@ export function SessionRunner({
         (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED !== 'true' ||
         !ranked || review || receipt.current || !navigator.onLine) return;
     const dialect = learnerStore.getState().preferences.dialect;
-    receipt.current = import('@vietlearning/api-client/diligence')
+    receipt.current = import('./startDiligence')
       .then(client => client.beginDiligence({ ...ranked, dialect }, refs)).catch(() => null);
   }, [ranked, refs, review]);
   const entry = current(state);

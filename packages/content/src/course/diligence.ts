@@ -1,0 +1,31 @@
+import { DIALECT_DICTIONARY, localizeText, type Dialect } from '../dialects/dialectMap.js';
+import { HONORIFIC_PAIRS_20 } from '../honorifics/HonorificInterpreter.js';
+import type { ContentBundle } from '../source.js';
+import type { ExerciseRef } from './course.js';
+
+/**
+ * Ràng buộc đúng đề đang làm, kể cả khi máy đang dùng gói cài sẵn hoặc chờ áp dụng gói mới.
+ * Mảng cố định để không phụ thuộc thứ tự khóa JSON. Không có câu trả lời của người học.
+ * Bỏ thẻ dạy: app có thể chèn thêm thẻ này; chúng không cho điểm và không đổi thứ tự câu hỏi.
+ */
+export async function diligenceDigest(
+  refs: readonly ExerciseRef[], dialect: Dialect, data: { words: Readonly<ContentBundle['words']>; sentences: Readonly<ContentBundle['sentences']> }
+): Promise<string> {
+  const questions = refs.filter(r => r.type !== 'teach').map(r => {
+    if (r.type === 'meaning') {
+      const w = data.words.find(row => row.id === r.word);
+      return [r.type, r.dir, r.word, w?.vi, w?.en, w && localizeText(w.vi, dialect), w?.reviewed];
+    }
+    if (r.type === 'fill' || r.type === 'build') {
+      const s = data.sentences.find(row => row.id === r.sentence);
+      return [r.type, r.sentence, r.type === 'fill' ? r.blank : null, s?.translation, s?.reviewed,
+        s?.tokens.map(t => [t.text, localizeText(t.text, dialect), t.tag]), s?.accepted];
+    }
+    if (r.type === 'pronoun') return [r.type, r.pair, HONORIFIC_PAIRS_20.find(p => p.id === r.pair)];
+    if (r.type === 'dialect') return [r.type, r.entry, r.region, DIALECT_DICTIONARY.find(w => w.id === r.entry)];
+    return null;
+  });
+  const bytes = new TextEncoder().encode(JSON.stringify([dialect, questions]));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+}

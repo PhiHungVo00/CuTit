@@ -24,14 +24,3 @@ export async function diligenceAccount() {
     finish: (body: FinishRun) => request(path + '/finish', { schema: DiligenceResult, getToken, body })
   };
 }
-
-export async function beginDiligence(lesson: Omit<BeginRun, 'revision'>, refs: readonly { type: string }[]) {
-  if (refs.some(r => !['teach', 'meaning', 'build', 'pronoun', 'dialect', 'fill'].includes(r.type))) return null;
-  const account = await diligenceAccount();
-  if (!account) return null;
-  const state = await account.state();
-  if (state?.mode !== 'on' || !state.revision) return null;
-  const ticket = await account.start({ ...lesson, revision: state.revision });
-  if (!ticket) return null;
-  return (answers: FinishRun['answers']) => account.finish({ ...ticket, answers });
-}
