@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ContentEntry, ReleaseHistory, ReleasePreview } from '@vietlearning/contracts/api';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
@@ -135,6 +135,115 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
   });
   return calls;
 }
+
+test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
+  const writes = await mockContent(page);
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const detail = page.getByRole('region', { name: 'Chi tiết nội dung' });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  const field = page.getByLabel('Tiếng Việt', { exact: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 390, 850]) {
+    await page.setViewportSize({ width, height: 640 });
+    await item.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    await item.click();
+    await expect(detail).toBeFocused();
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeInViewport();
+    await field.fill('cà tím đang sửa');
+    await back.click();
+    await expect(item).toBeFocused();
+    await expect(item).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Enter');
+    await expect(detail).toBeFocused();
+    await expect(field).toHaveValue('cà tím đang sửa');
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(item).toBeFocused();
+  }
+
+  for (const width of [851, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await item.click();
+    await expect(item).toBeFocused();
+    await expect(back).toBeHidden();
+    await expect(field).toHaveValue('cà tím đang sửa');
+  }
+  expect(writes).toEqual([]);
+});
+
+test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đích an toàn nếu thẻ đã khuất', async ({ page }) => {
+  await mockContent(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
+  const search = page.getByLabel('Tìm nội dung');
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  await kind.selectOption('word');
+  await search.fill('ca tim');
+  await item.click();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(item).toBeFocused();
+  await expect(search).toHaveValue('ca tim');
+  await expect(kind).toHaveValue('word');
+  await search.fill('bi do');
+  await expect(page.getByRole('button', { name: /bí đỏ.*w803/ })).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await back.click();
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(search).toHaveValue('bi do');
+});
+
+test('chuyển mục và xem trước: các nút không trượt khi xuất hiện, giảm chuyển động tắt hiệu ứng', async ({ page }) => {
+  await mockContent(page);
+  // Tua chính hoạt ảnh của khung, tránh phụ thuộc tốc độ máy chạy và thời gian tải dữ liệu.
+  async function checkFrame(button: Locator, reduce: boolean) {
+    const result = await button.evaluate((target) => {
+      const animations = target.closest('.ops-panel, .ops-case-inner')!.getAnimations();
+      const positions = [0, 0.5, 1].map((fraction) => {
+        for (const animation of animations) {
+          animation.pause();
+          animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) * fraction;
+        }
+        const { x, y } = target.getBoundingClientRect();
+        return [x, y];
+      });
+      return { count: animations.length, positions };
+    });
+    if (reduce) expect(result.count).toBe(0);
+    else expect(result.count).toBeGreaterThan(0);
+    expect(result.positions[0]).toEqual(result.positions[2]);
+    expect(result.positions[1]).toEqual(result.positions[2]);
+  }
+
+  for (const reduce of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await page.goto(`http://localhost:${ADMIN_PORT}/`);
+    await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+    const unit = page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ });
+    await expect(unit).toBeVisible();
+    await checkFrame(unit, reduce);
+    await unit.click();
+    const preview = page.getByRole('button', { name: 'Xem trước', exact: true });
+    await preview.click();
+    const close = page.getByRole('button', { name: 'Đóng xem trước' });
+    await expect(close).toBeFocused();
+    await checkFrame(close, reduce);
+    if (reduce) await page.keyboard.press('Escape');
+    else await close.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(preview).toBeFocused();
+  }
+});
 
 test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({ page }) => {
   page.setDefaultTimeout(10_000);
@@ -271,8 +380,15 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
   await screenshot('01-xem-truoc-va-lich-su.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-  await page.getByRole('button', { name: 'Quay lại bản 3' }).click();
+  const rollback = page.getByRole('button', { name: 'Quay lại bản 3' });
+  await rollback.click();
   const dialog = page.getByRole('dialog', { name: 'Quay lại bản 3?' });
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(3, 3); // nền ngoài hộp thoại chỉ hủy, không xác nhận
+  await expect(dialog).toBeHidden();
+  await expect(rollback).toBeFocused();
+  expect(releases.history[0].version).toBe(4);
+  await rollback.click();
   await expect(dialog).toBeVisible();
   await screenshot('02-xac-nhan-quay-lai.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -410,4 +526,41 @@ test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy ch�
   await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
   await expect(page.getByText('Máy chủ chưa bật nhập bằng AI. Bạn vẫn nhập được JSON, XLSX, CSV và ZIP.')).toBeVisible();
   await capture('03-may-chu-tat-ai.png');
+});
+
+test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab đúng thứ tự ở cả hai ngôn ngữ', async ({ page }) => {
+  await mockContent(page, {
+    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
+    history: [],
+  });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const buttons = page.locator('#ops-nav button');
+  await expect(buttons.first()).toBeVisible();
+  const count = await buttons.count();
+  expect(count).toBeGreaterThanOrEqual(7);
+  for (const lang of ['vi', 'en']) {
+    if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Góp ý bài học' : 'Lesson feedback');
+    for (const width of [320, 390, 520, 521, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bad = await buttons.evaluateAll(async (nodes) => {
+        await document.fonts.ready;
+        return nodes.filter((button) => {
+          const box = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector('span')!);
+          return box.width < 44 || box.height < 44 || box.left < 0 || box.right > innerWidth ||
+            [...range.getClientRects()].some((r) => r.left < box.left - 1 || r.right > box.right + 1 ||
+              r.top < box.top - 1 || r.bottom > box.bottom + 1);
+        }).map((b) => b.textContent);
+      });
+      expect.soft(bad, `${lang} – ${width}px`).toEqual([]);
+      await buttons.first().focus();
+      for (let index = 1; index < count; index++) {
+        await page.keyboard.press('Tab');
+        await expect(buttons.nth(index)).toBeFocused();
+      }
+      await expect(buttons.first()).toHaveAttribute('aria-current', 'page');
+    }
+  }
 });

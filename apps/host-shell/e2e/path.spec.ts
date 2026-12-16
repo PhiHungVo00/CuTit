@@ -19,6 +19,16 @@ async function assertMobileLayout(page: Page) {
   expect(info.small, 'vùng chạm < 44px').toEqual([]);
 }
 
+async function assertTouchBoxes(page: Page, selector: string, count: number) {
+  // Đo chính nút/liên kết sau khi bố cục ổn định, không tính cả thẻ bao quanh.
+  await expect.poll(() => page.locator(selector).evaluateAll((items) =>
+    items.map((item) => {
+      const { width, height } = item.getBoundingClientRect();
+      return width >= 44 && height >= 44;
+    })
+  )).toEqual(Array(count).fill(true));
+}
+
 const readStat = async (page: Page, id: string) => Number(((await page.getByTestId(id).textContent()) ?? '').replace(/\D/g, ''));
 
 test.describe('GĐ1 Lộ trình', () => {
@@ -31,6 +41,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l1');
     await firstLesson.click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l1$/);
+    await assertTouchBoxes(page, '.lesson-paper .q-top button', 1);
     await solveLesson(page, VI);
     const ms = Date.now() - t0;
     console.log(`  Bài đầu tiên xong sau ${ms} ms`);
@@ -95,6 +106,7 @@ test.describe('GĐ1 Lộ trình', () => {
     for (const id of ['u1l1', 'u1l2', 'u1l3', 'u1l4']) {
       await expect(page).toHaveURL(new RegExp(`/bai-hoc/${id}$`));
       await solveLesson(page, VI, memory);
+      await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toHaveCount(id === 'u1l1' ? 1 : 0);
       if (id !== 'u1l4') await page.getByRole('link', { name: /^Học tiếp:/ }).click();
     }
     // bản phát hành: tình huống cuối unit còn là bản nháp (reviewed:false) nên ẩn, “Học tiếp” sang unit 2 (xem tinh-huong.spec.ts)
@@ -177,7 +189,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();
     await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
-    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
+    await assertTouchBoxes(page, '.feature-leaf a', 6);
   });
 });
 
@@ -190,6 +202,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
     await expect(page.getByRole('link', { name: /Start your first lesson/ })).toBeVisible();
     await assertMobileLayout(page);
     await page.getByRole('link', { name: /Start your first lesson/ }).click();
+    await assertTouchBoxes(page, '.lesson-paper .q-top button', 1);
     await solveLesson(page, EN, new Map(), () => assertMobileLayout(page));
     await expect(page.getByText(/Right first time: \d+%/)).toBeVisible();
     await assertMobileLayout(page);
@@ -205,6 +218,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
     await assertMobileLayout(page);
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Practice' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Practice' })).toBeVisible();
+    await assertTouchBoxes(page, '.feature-leaf a', 6);
     await assertMobileLayout(page);
   });
 });

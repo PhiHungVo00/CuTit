@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { playText } from '../audio/coursePlayer';
 import { SlowButton } from '../audio/SlowButton';
 import { ExplainButton } from '../explain/ExplainButton';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { MediaImage, useMediaUrl } from '../media/MediaImage';
@@ -36,7 +36,7 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: 
   }, [item]);
 
   useEffect(() => {
-    if (chosen !== null) feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (chosen !== null) scrollExerciseFeedback(feedbackRef.current);
   }, [chosen]);
 
   const correct = chosen === item.answer;

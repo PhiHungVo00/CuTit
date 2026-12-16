@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '@vietlearning/ui';
-import type { AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
 import type { AdminEvent, EventTransition } from '@vietlearning/contracts/api/private-event';
 import { useI18n } from '../i18n';
 import { errorText } from '../session';
@@ -53,7 +53,13 @@ export function PrivateEventsPage({ client, canReview }: { client: Client; canRe
       setSaved(true);
       feed.retry();
     } catch (e) {
-      setError(errorText(t, e));
+      // Không để đề, đáp án và nút duyệt cũ trên màn hình khi quyền hoặc trạng thái đã đổi.
+      if (e instanceof AdminRequestError &&
+        (e.kind === 'disabled' || [401, 403, 404, 409].includes(e.status ?? 0))) {
+        feed.retry();
+      } else {
+        setError(errorText(t, e));
+      }
     } finally {
       setWorking(false);
     }

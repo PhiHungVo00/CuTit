@@ -23,3 +23,11 @@
 - Soạn → gửi → duyệt → phát hành bằng hai tài khoản quản trị MFA khác nhau; từ chối tự duyệt, phát hành sai bước, yêu cầu ngoài vai trò; xác nhận khóa phiên bản và nhật ký.
 - Hai người chơi đồng ý, làm đúng cùng đề kể cả sau phát hành kho mới, gửi đồng thời / thử lại, không XP, không rò đáp án; kiểm cạnh thời gian, chặn, rời/nhập lại, rút lui, xóa tài khoản, đồng hạng, hết hạn và dọn cả khi tắt.
 - Kiểm PGlite và PostgreSQL 16 tạm, migration mới và nâng cấp, kiểm ứng dụng trên Chromium và trần gói không thay đổi. Không suy từ ca thử sang Android thật, nhóm thật hoặc hạ tầng thật.
+
+## Đối chiếu khi triển khai có kiểm soát
+
+1. Không tái sử dụng tài khoản, dữ liệu hay cấu hình của bộ thử. Chỉ xét mở cho **một** nhóm đã xác nhận, có 2–20 người đủ điều kiện, kho từ có bản đã phát hành và hai tài khoản nhân viên độc lập đã thiết lập MFA (người soạn, người duyệt). Không suy ra đồng ý chia sẻ điểm từ việc đã là bạn hay đã vào nhóm.
+2. Sao lưu và kiểm khả năng khôi phục trước khi chạy migration theo nhật ký (0016 → 0017 → 0018). Giữ cờ tắt trong bước nâng cấu trúc. Nếu từng chạy 0017 trước khi ghi nhận lượt xem đáp án, **không mở lại** các vòng cũ; dùng nhóm và vòng mới. Không cài dữ liệu thử hay mã MFA trong bản triển khai.
+3. Kiểm API quản trị, MFA, kho từ, chat, quyền và nhóm trước; cấu hình phía Gateway như trên, kiểm cả đường đọc và ghi bằng tài khoản được phép rồi mới phát hành hai giao diện đã build đúng cờ và cùng địa chỉ Gateway. Thử lại quy trình nhận lời, rút điểm, chặn, hẹn giờ và hai người duyệt độc lập. Chặn phát hành nếu API hoặc tài khoản lệch quyền, có dữ liệu không thuộc nhóm, hay máy chủ chưa sẵn sàng.
+4. Khi phải dừng: tắt PRIVATE_EVENTS_ENABLED ở Gateway và khởi động lại đủ bản sao trước, kiểm GET/POST 404; phát hành lại bản giao diện đã tắt VITE_PRIVATE_EVENTS_ENABLED. Không hạ bảng dữ liệu hay kéo theo tắt chat. Giữ lịch dọn và kiểm tra hết hạn. Phía người học kiểm lại khi đổi thẻ, khi tới giờ và mỗi 30 giây lúc đang xem hạng; không hứa thu hồi tức thời trên máy mất mạng. Màn quản trị loại bỏ đề cũ khi thao tác bị từ chối và không tự gửi lại lệnh.
+5. Bật lại không gia hạn giờ thi hay tạo lượt mới. Xác minh lại nhóm và điều kiện từng người, thời hạn, điểm và nhật ký trước khi mở lại. Không đổi nhóm chỉ để tiếp tục vòng cũ. Bật/tắt sự kiện không thay thế cặp cờ riêng cho 1–1 hay Chăm chỉ.

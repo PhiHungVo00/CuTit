@@ -41,7 +41,9 @@ describe('phản hồi đúng/sai (Cu Tít)', () => {
   it('FeedbackMascot: đúng ⇒ khen, sai ⇒ động viên', () => {
     const { rerender } = render(<FeedbackMascot correct />);
     expect(screen.getByRole('img').getAttribute('alt')).toMatch(/khen/);
+    expect(screen.getByRole('img').parentElement?.querySelector('i')?.getAttribute('aria-hidden')).toBe('true');
     rerender(<FeedbackMascot correct={false} />);
+    expect(screen.getByRole('img').parentElement?.querySelector('i')).toBeNull();
     expect(screen.getByRole('img').getAttribute('alt')).toMatch(/động viên/);
   });
 
@@ -56,6 +58,8 @@ describe('phản hồi đúng/sai (Cu Tít)', () => {
   it('trắc nghiệm: chọn sai ⇒ âm sai + Cu Tít động viên', () => {
     render(<ChoiceExercise item={item} onDone={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'bye' }));
+    fireEvent.click(screen.getByRole('button', { name: 'hello' }));
+    expect(sfx.playSfx).toHaveBeenCalledTimes(1);
     expect(sfx.playSfx).toHaveBeenCalledWith('sai');
     expect(sfx.haptic).toHaveBeenCalledWith('loi');
     expect(screen.getByRole('status').querySelector('img')?.getAttribute('alt')).toMatch(/động viên/);
