@@ -86,3 +86,4 @@
 .cu :is(.row-link,.inbox-actions a):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .cu .inbox-paper input::placeholder{color:var(--muted);opacity:1}
 .cu .friends-inbox .dot{border-radius:50%;width:9px;height:9px;background:var(--gold)}
+.cu .avatar-rank{width:36px;height:36px}
