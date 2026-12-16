@@ -135,6 +135,37 @@ describe('Danh sách cuộc trò chuyện', () => {
     expect(screen.queryByText('1 tin chưa đọc')).toBeNull();
   });
 
+  it('tìm trong các hội thoại đang tải, giữ thứ tự, xử lý dấu và không gọi mạng', async () => {
+    const list = vi.fn().mockResolvedValue({
+      nextCursor: 'older-page',
+      conversations: [
+        conv({ id: ids.c1, peer: { id: ids.u1, displayName: 'Đỗ Mai' }, lastMessage: recent, unread: 101 }),
+        conv({ id: ids.c2, kind: 'group', peer: undefined, title: 'Nhóm tập nói', lastMessage: old, memberCount: 3 })
+      ]
+    });
+    show(fakeClient({ me: async () => eligibleMe as never, listConversations: list }));
+    const input = await screen.findByRole('searchbox', { name: 'Tìm tên hội thoại' });
+    fireEvent.change(input, { target: { value: '  DO   mai  ' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Đỗ Mai')).toBeTruthy();
+    expect(screen.getByText('99+')).toBeTruthy();
+    expect(screen.getByText('101 tin chưa đọc')).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'nhom tap' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Nhóm tập nói')).toBeTruthy();
+    fireEvent.change(input, { target: { value: old.preview } }); // không dò lịch sử hay cả nội dung trong preview
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.getByText(/Không thấy tên này.*danh sách đã tải/)).toBeTruthy();
+    const e = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+    fireEvent(input, e);
+    expect((input as HTMLInputElement).value).toBe(old.preview);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it('rỗng ⇒ có Cu Tít và nút Thêm bạn', async () => {
     show(fakeClient({ me: async () => eligibleMe as never, listConversations: async () => ({ conversations: [], nextCursor: null }) }));
     expect(await screen.findByText('Chưa có cuộc trò chuyện nào')).toBeTruthy();
