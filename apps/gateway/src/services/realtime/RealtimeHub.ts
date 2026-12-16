@@ -57,6 +57,7 @@ interface Conn {
   tokenExpMs: number;
   expiringSent: boolean;
   foreground: boolean;
+  pongs: number;
   /** có một lượt hello/auth đang chờ DB — khung kế tiếp cùng loại bị coi là vi phạm */
   busy: boolean;
   readonly connectedAt: number;
@@ -140,6 +141,28 @@ export class RealtimeHub implements RealtimeBus {
   isForeground(userId: string): boolean {
     for (const c of this.byUser.get(userId) ?? []) if (c.foreground) return true;
     return false;
+  }
+
+  /**
+   * Một máy đang xem và còn phản hồi là đủ để tránh đổ chuông lặp trên mọi máy.
+   * Chỉ ping socket đã xác thực ở nền trước, SAU khi lời mời được phát cùng kênh.
+   * Không dựa vào lastRxAt (khung đến có thể cũ) hay coi đây là người dùng đã nhấc.
+   */
+  probeCallForeground(userId: string): () => boolean {
+    const before = new WeakMap<Conn, number>();
+    for (const c of this.byUser.get(userId) ?? []) {
+      if (c.state !== 'ready' || !c.foreground) continue;
+      before.set(c, c.pongs);
+      this.send(c, encodeServerFrame({ t: 'ping' }));
+    }
+    return () => {
+      for (const c of this.byUser.get(userId) ?? []) {
+        if (c.state !== 'ready' || !c.foreground) continue;
+        const initial = before.get(c);
+        if (initial === undefined || c.pongs > initial) return true;
+      }
+      return false;
+    };
   }
 
   // ---------------------------------------------------------------- vận hành
@@ -238,6 +261,7 @@ export class RealtimeHub implements RealtimeBus {
       tokenExpMs: 0,
       expiringSent: false,
       foreground: false,
+      pongs: 0,
       busy: false,
       connectedAt: now,
       lastRxAt: now,
@@ -315,6 +339,7 @@ export class RealtimeHub implements RealtimeBus {
         await this.onAuth(conn, frame.token);
         return;
       case 'pong':
+        conn.pongs++;
         return;
       case 'visibility':
         conn.foreground = frame.foreground;

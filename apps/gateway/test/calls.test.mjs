@@ -418,3 +418,18 @@ test('Chỉ gửi tin dữ liệu và tin hủy đến máy đã đồng ý, kh�
   assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
   assert.equal(cancelsFor(`old-${b.userId}`, callId).length, 0);
 });
+
+test('Khi bạn nhấc máy: thu chuông ngay ở các máy khác cùng tài khoản, không gửi lại khi gác', async () => {
+  const a = await person(t, 'ca-joined');
+  const b = await ringer('cb-joined');
+  const cid = await dm(t, a, b);
+  const { callId } = (await startCall(t, a, cid)).json();
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 0);
+  assert.equal((await act(t, b, callId, 'join')).statusCode, 200);
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
+  await act(t, a, callId, 'leave');
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
+});
