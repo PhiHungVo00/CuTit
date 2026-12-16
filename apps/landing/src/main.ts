@@ -16,10 +16,18 @@ function audioUrl(name: string): string {
 }
 
 const music = document.querySelector<HTMLElement>('[data-music]');
+const playStatus = document.querySelector<HTMLElement>('[data-play-status]');
 let current: { audio: HTMLAudioElement; button: HTMLElement } | null = null;
 
-function setState(button: HTMLElement, state: 'idle' | 'playing' | 'error'): void {
+function setState(button: HTMLElement, state: 'idle' | 'loading' | 'playing' | 'error'): void {
   button.dataset.state = state;
+  const region = button.dataset.region;
+  if (!region) return;
+  const on = state === 'loading' || state === 'playing';
+  button.setAttribute('aria-pressed', String(on));
+  if (!playStatus) return;
+  playStatus.dataset.state = state;
+  playStatus.textContent = on ? `${playStatus.dataset[state]} ${region}${state === 'loading' ? '…' : ''}` : '';
 }
 
 function stopCurrent(): void {
@@ -32,8 +40,10 @@ function stopCurrent(): void {
 
 function showError(button: HTMLElement): void {
   setState(button, 'error');
-  const status = document.querySelector<HTMLElement>('[data-play-status]');
-  if (status) status.textContent = button.dataset.error ?? '';
+  if (playStatus) {
+    playStatus.dataset.state = 'error';
+    playStatus.textContent = button.dataset.error ?? '';
+  }
   if (current?.button === button) current = null;
   if (button === music) setMusic(false);
 }
@@ -41,13 +51,18 @@ function showError(button: HTMLElement): void {
 /** Phát một tệp âm thanh theo yêu cầu của người dùng. Mọi lỗi (404, mạng, bị chặn) đều thành trạng thái "error" */
 function play(button: HTMLElement, name: string, loop = false): void {
   stopCurrent();
-  const status = document.querySelector<HTMLElement>('[data-play-status]');
-  if (status) status.textContent = '';
+  if (playStatus) playStatus.textContent = '';
   const audio = new Audio();
   audio.loop = loop;
   audio.preload = 'auto';
   current = { audio, button };
-  setState(button, 'playing');
+  setState(button, 'loading');
+  audio.addEventListener('playing', () => {
+    if (current?.audio === audio) setState(button, 'playing');
+  });
+  audio.addEventListener('waiting', () => {
+    if (current?.audio === audio && !audio.paused) setState(button, 'loading');
+  });
   // pause() trong khi đang tải có thể làm play() cũ bị từ chối sau khi đã đổi bài.
   const onError = () => {
     if (current?.audio === audio) showError(button);
@@ -65,7 +80,7 @@ function play(button: HTMLElement, name: string, loop = false): void {
 
 for (const button of document.querySelectorAll<HTMLElement>('[data-play]')) {
   button.addEventListener('click', () => {
-    if (button.dataset.state === 'playing') return stopCurrent();
+    if (current?.button === button) return stopCurrent();
     play(button, `ba-mien-${button.dataset.play}`);
   });
 }
