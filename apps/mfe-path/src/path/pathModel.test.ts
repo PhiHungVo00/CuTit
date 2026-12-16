@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getCourse, findLesson, type Unit } from '@vietlearning/content';
-import { introSkipped, lessonStatuses, nextLesson, unitProgress, weakestTone } from './pathModel';
+import { introSkipped, lessonStatuses, nextLesson, testOutResult, unitProgress, weakestTone } from './pathModel';
 import { unitVisible } from './visibility';
 
 const rec = { best: 1, times: 1, at: '2026-11-17T10:00:00.000Z' };
@@ -22,12 +22,14 @@ describe('pathModel', () => {
     expect(lessonStatuses(getCourse(), { u1l1: rec }, {}).u1l1).toBe('done');
   });
 
-  it('vượt unit => mọi bài của unit tính là xong, tiếp theo là unit sau', () => {
-    const st = lessonStatuses(getCourse(), {}, { u1: '2026-11-17' });
+  it('vượt chủ đề đổi Học tiếp nhưng không tính bài đã bỏ qua là đã làm', () => {
+    const st = lessonStatuses(getCourse(), { u1l1: rec }, { u1: '2026-11-17' });
     const unit = findLesson('u1l1')!.unit;
-    expect(unit.lessons.every((l) => st[l.id] === 'done')).toBe(true);
+    expect(st.u1l1).toBe('done');
+    expect(st.u1l2).toBe('skipped');
+    expect(st.u2l1).toBe('next');
     expect(nextLesson(getCourse(), {}, { u1: '2026-11-17' }).id).toBe('u2l1');
-    expect(unitProgress(unit, {}, { u1: 'x' })).toEqual({ done: 5, total: 5 });
+    expect(unitProgress(unit, { u1l1: rec })).toEqual({ done: 1, total: 5 });
   });
 
   it('xong hết khóa => “Học tiếp” trỏ bài cuối để ôn lại', () => {
@@ -61,7 +63,16 @@ describe('lộ trình có Nhập môn', () => {
     expect(introSkipped(course, {}, { u1: '2026-11-17' }, false)).toBe(true);
   });
 
-  it('chỉ tính hoàn thành các bài thuộc chính đợt Nhập môn đã vượt', () => {
-    expect(lessonStatuses(course, {}, { u0a: '2026-11-17' })).toMatchObject({ u0al1: 'done', u0bl1: 'next' });
+  it('chỉ đánh dấu bỏ qua các bài thuộc chính đợt Nhập môn đã vượt', () => {
+    expect(lessonStatuses(course, {}, { u0a: '2026-11-17' })).toMatchObject({ u0al1: 'skipped', u0bl1: 'next' });
   });
+});
+
+it.each([
+  [10, 8, true, true, 80],
+  [10, 7, true, false, 70],
+  [9, 9, false, false, 90],
+  [0, 0, false, false, 0]
+] as const)('đề 10 câu: đã trả lời %i, đúng %i; đủ đề %s, vượt %s', (total, firstTryCorrect, complete, passed, pct) => {
+  expect(testOutResult(10, { total, firstTryCorrect })).toEqual({ complete, passed, pct });
 });
