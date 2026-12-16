@@ -208,7 +208,13 @@
 .content-preview .teach-pic { display: block; max-height: 192px; margin: 8px auto; object-fit: contain; }
 .content-preview .reaction { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
 .content-preview .reaction div { display: grid; }
-@media (max-width: 850px) { .content-layout { grid-template-columns: 1fr; } }
+.content-return { display: none; }
+@media (max-width: 850px) {
+  .content-layout { grid-template-columns: 1fr; }
+  .content-return { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; color: var(--ops-mint); }
+  /* Ngay cả khi mới đang tải, cuộn được đầu khung chi tiết tới đúng tầm đọc. */
+  .content-detail:has(> .content-return) { min-height: calc(100svh - 24px); scroll-margin-top: 12px; }
+}
 @media (max-width: 480px) {
   .content-fields, .content-preview .choices, .content-token { grid-template-columns: 1fr; }
   .content-editor-head { flex-wrap: wrap; }
@@ -294,6 +300,11 @@
   .ops-panel { border-radius: 14px; }
 }
 
+/* Tối đa 4 cột trên màn hẹp (trừ 3 khoảng cách 4px). Ít mục hơn thì chia đều hàng. */
+@media (max-width: 520px) {
+  #ops-nav { grid-template-columns: repeat(auto-fit, minmax(calc((100% - 12px) / 4), 1fr)); }
+}
+
 /* Màn đăng nhập & xác thực: thanh bước + thẻ nội dung (prototype #ops-access) */
 .ops-nav-static { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 0; padding: 7px 8px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ops-hero); box-shadow: inset 3px 0 var(--ops-mint); color: var(--ops-mint); font-size: 14px; font-weight: 800; line-height: 1.18; }
 .ops-nav-static svg { width: 22px; height: 22px; flex: 0 0 22px; }
@@ -314,15 +325,18 @@
 .ops-case-inner > article.card { border: 0; padding: 0; background: transparent; }
 .ops-case-inner h2 { padding-right: 40px; }
 .ops-close { position: absolute; top: 10px; right: 10px; z-index: 1; min-width: 44px; min-height: 44px; border: 1px solid var(--ct-line); border-radius: 12px; background: var(--ct-surface); color: var(--ct-ink); font: inherit; font-size: 22px; font-weight: 800; line-height: 1; cursor: pointer; }
-.ops-case[open] .ops-case-inner { animation: case-drift 390ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
-@keyframes case-drift { from { opacity: 0.4; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.ops-close:hover { background: var(--ops-hero); border-color: var(--ops-mint); }
+.ops-close:active, .item:enabled:active { background: var(--ops-rule); box-shadow: inset 0 0 0 2px var(--ops-mint); }
+
+/* Khung có nút: hiện ngay tại đích, không trượt khỏi con trỏ hoặc ngón tay. */
+.ops-swap .ops-panel, .ops-case[open] .ops-case-inner { animation: ops-reveal var(--ct-motion-base) ease-out both; }
+@keyframes ops-reveal { from { opacity: 0.72; } to { opacity: 1; } }
 
 /* Chuyển động theo prototype (.ops-auto-*): chỉ transform/opacity, chạy một lần khi vào hoặc đổi mục */
 .ops-hero-illustration { animation: auto-paper-lift 1120ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
-.ops-swap .ops-kpi, .ops-swap .ops-panel { animation: auto-paper-card 650ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
+.ops-swap .ops-kpi { animation: auto-paper-card 650ms cubic-bezier(0.18, 0.76, 0.24, 1) both; }
 .ops-swap .ops-kpi:nth-child(2) { animation-delay: 115ms; }
 .ops-swap .ops-kpi:nth-child(3) { animation-delay: 220ms; }
-.ops-swap .ops-panel { animation-duration: 560ms; animation-delay: 90ms; }
 @keyframes auto-paper-lift { 0% { opacity: 0.35; transform: translate(18px, 14px) rotate(8deg) scale(0.82); } 66% { transform: translate(-3px, -3px) rotate(-2deg) scale(1.02); } 100% { opacity: 1; transform: none; } }
 @keyframes auto-paper-card { 0% { opacity: 0.32; transform: translateY(11px); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
@@ -336,6 +350,10 @@
 .ops-case-inner .row.gap .muted { color: var(--ct-ink-soft); font-size: 13px; }
 .ops-case-inner .chip { font-size: 13px; padding: 0.15rem 0.65rem; }
 .ops-case-inner .body-text { margin: 0 0 1.1rem; padding: 14px 16px; background: #fffaf0; border: 1px solid #ecd9a8; border-left: 6px solid var(--ops-hot); border-radius: 12px; color: var(--ct-ink); font-size: 17px; font-weight: 600; line-height: 1.5; box-shadow: 0 2px 0 rgb(128 80 20 / 0.12); }
+/* Tách lời nhắn khỏi mốc giờ và nhãn: nền có đệm trên span nội tuyến chồng lên dòng trước. */
+.ops-case-inner .timeline .body-text { display: block; margin: 0.5rem 0; }
+/* Hủy xác nhận làm hàng nút hiện lại ngay dưới con trỏ. Giữ vùng rê chuột đứng yên ở mép nút. */
+.ops-case-inner .status-form .ct-button:not(:disabled):hover:not(:active) { transform: none; }
 .ops-case-inner h3 { color: var(--ops-mint); font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; font-family: var(--font-sans); }
 
 /* Nhật ký: dòng sự kiện có dấu tem như prototype */

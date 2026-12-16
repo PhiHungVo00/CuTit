@@ -19,12 +19,13 @@ export type { SettingsGroupId };
 export function SettingsIndex() {
   const t = useT();
   return (
-    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/ho-so" backLabel={t('settingsToProfile')}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')}>
       <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t('settingsHeadline')}>
         <Rows>
           {SETTINGS_GROUPS.map((id) => (
             <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
+          <LinkRow icon="sparkle" label={t('learnerGuide')} hint={t('learnerGuideHint')} to="/huong-dan" />
         </Rows>
       </SettingPaper>
     </PassportFrame>
@@ -54,8 +55,8 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   }
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
-      <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t(`group.${id}`)} flat={id === 'tai-khoan'}>
-        <div className="setting-body">
+      <SettingPaper flat={id === 'tai-khoan'}>
+        <div className="setting-body pt-3">
           <Body />
         </div>
       </SettingPaper>
