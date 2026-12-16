@@ -85,16 +85,20 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
   auth.onBeforeEnd(async () => clearCallHint());
   auth.onUserChange(clearCallHint);
-  const callAction = createCallActionHandler({
-    navigate,
-    owner: async () => {
-      const info = await auth.info();
-      return info?.kind === 'account' ? info.userId : null;
-    },
-    declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
-    minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
+  if (SOCIAL_ENTRY_ENABLED) onCallAction((a) => {
+    // Cả lúc mở nguội và sau khi nạp mô-đun: phải còn đúng lần đồng ý khi tạo nút.
+    void ready.then(async () => {
+      const original = controller.callGrant(a.consentId);
+      if (!original || !await original.valid() || original.signal.aborted) return;
+      const [{ App }, api] = await Promise.all([import('@capacitor/app'), rest()]);
+      await createCallActionHandler({
+        grant: id => id === a.consentId && !original.signal.aborted ? original : undefined,
+        navigate,
+        declineCall: createDeclineCall(auth, api.declineCall),
+        minimize: () => App.minimizeApp()
+      })(a);
+    }).catch(() => undefined);
   });
-  if (SOCIAL_ENTRY_ENABLED) onCallAction((a) => void ready.then(() => { if (controller.active()) void callAction(a); }));
   // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
   onPushReceived((n) => {
     if (!SOCIAL_ENTRY_ENABLED || !controller.active()) return;

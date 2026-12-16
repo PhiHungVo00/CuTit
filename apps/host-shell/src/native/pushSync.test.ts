@@ -348,6 +348,10 @@ describe('disable() chậm bị phiên mới thay thế (Codex #80)', () => {
   });
 });
 
+const consentId = 'a17ced69-fc02-4423-a1bc-8b97784caac1';
+const actionSignal = new AbortController().signal;
+const grant = (id: string) => id === consentId ? { owner: 'A', signal: actionSignal, valid: async () => true } : undefined;
+
 describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4)', () => {
   function make(fail = 0) {
     let left = fail;
@@ -357,14 +361,14 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
     const navigate = vi.fn();
     const minimize = vi.fn(async () => undefined);
     const wait = vi.fn(async (_ms: number) => undefined);
-    const handle = createCallActionHandler({ navigate, declineCall, minimize, wait });
+    const handle = createCallActionHandler({ grant, navigate, declineCall, minimize, wait });
     return { handle, navigate, declineCall, minimize, wait };
   }
 
   it('Trả lời ⇒ mở màn gọi (video theo loại cuộc gọi), không từ chối, không thu app', async () => {
     const m = make();
-    await m.handle({ action: 'answer', callId: CALL, video: false });
-    await m.handle({ action: 'answer', callId: CALL, video: true });
+    await m.handle({ consentId, action: 'answer', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'answer', callId: CALL, video: true });
     expect(m.navigate.mock.calls).toEqual([[`/goi/${CALL}`], [`/goi/${CALL}?video=1`]]);
     expect(m.declineCall).not.toHaveBeenCalled();
     expect(m.minimize).not.toHaveBeenCalled();
@@ -372,29 +376,29 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
 
   it('Từ chối ⇒ gọi decline rồi thu app xuống, không vào màn gọi', async () => {
     const m = make();
-    await m.handle({ action: 'decline', callId: CALL, video: false });
-    expect(m.declineCall).toHaveBeenCalledExactlyOnceWith(CALL);
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
+    expect(m.declineCall).toHaveBeenCalledExactlyOnceWith(CALL, actionSignal, 'A');
     expect(m.navigate).not.toHaveBeenCalled();
     expect(m.minimize).toHaveBeenCalledOnce();
   });
 
   it('đang ở trong app lúc bấm Từ chối ⇒ từ chối nhưng KHÔNG thu app', async () => {
     const m = make();
-    await m.handle({ action: 'decline', callId: CALL, video: false, inApp: true });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false, inApp: true });
     expect(m.declineCall).toHaveBeenCalledOnce();
     expect(m.minimize).not.toHaveBeenCalled();
   });
 
   it('mạng chưa sẵn lúc mở nguội ⇒ thử lại', async () => {
     const m = make(2);
-    await m.handle({ action: 'decline', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(m.declineCall).toHaveBeenCalledTimes(3);
     expect(m.wait).toHaveBeenCalledTimes(2);
   });
 
   it('hỏng hẳn ⇒ thử tối đa 3 lần rồi vẫn thu app (người gọi nhận "không trả lời" sau 45 giây)', async () => {
     const m = make(99);
-    await m.handle({ action: 'decline', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(m.declineCall).toHaveBeenCalledTimes(3);
     expect(m.minimize).toHaveBeenCalledOnce();
   });
@@ -403,19 +407,20 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
 describe('createDeclineCall (không tự tạo tài khoản khách)', () => {
   it.each([
     ['đã đăng xuất', null],
-    ['khách', { kind: 'guest' as const }]
+    ['khách', { kind: 'guest' as const }],
+    ['chuyển tài khoản lúc xác minh', { kind: 'account' as const, userId: 'B' }]
   ])('%s ⇒ không gọi mạng, vẫn thu app', async (_name, info) => {
     const send = vi.fn(async () => undefined);
     const minimize = vi.fn(async () => undefined);
-    const handle = createCallActionHandler({ navigate: vi.fn(), declineCall: createDeclineCall({ info: async () => info }, send), minimize });
-    await handle({ action: 'decline', callId: CALL, video: false });
+    const handle = createCallActionHandler({ grant, navigate: vi.fn(), declineCall: createDeclineCall({ info: async () => info }, send), minimize });
+    await handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(send).not.toHaveBeenCalled();
     expect(minimize).toHaveBeenCalledOnce();
   });
 
   it('tài khoản thật ⇒ gửi từ chối', async () => {
     const send = vi.fn(async () => undefined);
-    await createDeclineCall({ info: async () => ({ kind: 'account' as const }) }, send)(CALL);
-    expect(send).toHaveBeenCalledExactlyOnceWith(CALL);
+    await createDeclineCall({ info: async () => ({ kind: 'account' as const, userId: 'A' }) }, send)(CALL, actionSignal, 'A');
+    expect(send).toHaveBeenCalledExactlyOnceWith(CALL, actionSignal);
   });
 });
