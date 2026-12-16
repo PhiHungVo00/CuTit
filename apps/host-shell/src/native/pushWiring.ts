@@ -1,3 +1,4 @@
+import { clearCallHint } from './callHint';
 import { onCallAction } from '@vietlearning/native/call';
 import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { createPushConsent } from './pushConsent';
@@ -82,8 +83,14 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   const ready = controller.refresh();
   if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
+  auth.onBeforeEnd(async () => clearCallHint());
+  auth.onUserChange(clearCallHint);
   const callAction = createCallActionHandler({
     navigate,
+    owner: async () => {
+      const info = await auth.info();
+      return info?.kind === 'account' ? info.userId : null;
+    },
     declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
     minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
   });
