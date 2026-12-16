@@ -18,8 +18,10 @@ import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
-const ChallengePanel = (import.meta as ImportMeta & { env: { VITE_FRIEND_CHALLENGES_ENABLED?: string } })
-  .env.VITE_FRIEND_CHALLENGES_ENABLED === 'true' ? lazy(() => import('./ChallengePanel')) : null;
+const FriendActivities =
+  (import.meta as ImportMeta & { env: { VITE_PRIVATE_EVENTS_ENABLED?: string } }).env.VITE_PRIVATE_EVENTS_ENABLED === 'true' ||
+  (import.meta as ImportMeta & { env: { VITE_FRIEND_CHALLENGES_ENABLED?: string } }).env.VITE_FRIEND_CHALLENGES_ENABLED === 'true'
+    ? lazy(() => import('./FriendActivities')) : null;
 
 /** Gọi Gateway /v1/friends (test tiêm bản giả). `today` = ngày địa phương để tính tuần của nhiệm vụ chung */
 export interface FriendsApi {
@@ -292,9 +294,9 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         </section>
       )}
 
-      {messagingEnabled && ChallengePanel && data.friends.length > 0 && (
+      {messagingEnabled && FriendActivities && (
         <Suspense fallback={null}>
-          <ChallengePanel friends={data.friends} />
+          <FriendActivities friends={data.friends} />
         </Suspense>
       )}
       {data.friends.length === 0 ? (

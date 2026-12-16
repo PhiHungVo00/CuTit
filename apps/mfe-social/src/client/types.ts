@@ -22,6 +22,7 @@ import type {
  */
 /** Khớp SocialMeSchema (contracts/api/chat-social.ts; contracts chưa export kiểu này) */
 export interface SocialMe {
+  chatAvailable?: boolean;
   handle: string | null;
   suggestedHandle: string | null;
   ineligible: 'guest' | 'pending_deletion' | 'minor' | 'age_unknown' | 'no_handle' | 'restricted' | null;
