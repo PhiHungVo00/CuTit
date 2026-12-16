@@ -41,12 +41,12 @@ export default function FeedbackDot() {
 
   // Tìm biểu tượng tab SAU khi vẽ xong (effect): ra khỏi màn tập trung thì TabBar mới mount cùng lượt commit
   useEffect(() => {
-    setHost(count > 0 ? document.querySelector('.tabbar a[href="/ho-so"] .tab-icon') : null);
-  }, [count, pathname]);
-  // Dự án 4: cùng chunk lười này hỏi số tin nhắn chưa đọc (không thêm chunk/mã vào App)
+    setHost(document.querySelector('.tabbar a[href="/ho-so"] .tab-icon'));
+  }, [pathname]);
+  // Hộp thư ở Bạn bè: vẫn dùng chunk nền đã có, nhưng chỉ hỏi khi vào đúng mục.
   return (
     <>
-      {SOCIAL_ENTRY_ENABLED && <ChatUnreadProbe />}
+      {SOCIAL_ENTRY_ENABLED && /^\/ban-be\/?$/.test(pathname) && <ChatUnreadProbe />}
       {host && count > 0 && createPortal(
     <>
       <span aria-hidden="true" style={{ position: 'absolute', top: 0, right: -3, width: 10, height: 10, borderRadius: '50%', background: '#C0553A' }} />
