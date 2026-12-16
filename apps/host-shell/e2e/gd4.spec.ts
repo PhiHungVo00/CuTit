@@ -29,6 +29,11 @@ async function passTestOut(page: Page, unit: string) {
   await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
 }
 
+async function openExtra(page: Page, en = false) {
+  const summary = page.locator('summary').filter({ hasText: en ? 'Badges, weekly summary and reminders' : 'Huy hiệu, tổng kết và nhắc học' });
+  await summary.click();
+}
+
 test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
   test('vượt unit 1 => thông báo nhẹ “Huy hiệu mới”; đã xem thì không báo lại; danh sách ghi đã có / còn thiếu', async ({ page }) => {
     test.setTimeout(120_000);
@@ -44,6 +49,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
     await expect(notice).toHaveCount(0);
 
     await page.reload();
+    await openExtra(page);
     await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: 'Huy hiệu mới' })).toHaveCount(0);
     await page.getByText(/Huy hiệu \(2\/\d+\)/).click();
@@ -61,6 +67,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
     await page.goto('/bai-hoc/u1l1');
     await solveLesson(page, VI);
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
+    await openExtra(page);
     const week = page.getByRole('region', { name: 'Tổng kết tuần' });
     await expect(week).toContainText('1 bài');
     await expect(week).toContainText('Chưa có số liệu tuần trước');
@@ -81,6 +88,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
       localStorage.setItem('becutit.learner', JSON.stringify(l));
     });
     await page.reload();
+    await openExtra(page);
     await expect(week).toContainText('tuần trước 3 bài');
     await expect(week).toContainText('tuần trước 20 phút');
     await expect(week).not.toContainText('Chưa có số liệu tuần trước');
@@ -90,6 +98,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
     await page.goto('/cai-dat/ngon-ngu');
     await page.getByRole('radio', { name: /English/ }).check();
     await page.goto('/');
+    await openExtra(page, true);
     await expect(page.getByRole('region', { name: 'Weekly summary' })).toContainText('last week 3 lessons');
     await expect(page.getByText(/Badges \(\d+\/\d+\)/)).toBeVisible();
     await noOverflow(page);
@@ -135,6 +144,7 @@ test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
     await b.getByRole('button', { name: 'Khôi phục trên máy này' }).click();
     await expect(b.getByText(/✓ Đã khôi phục/)).toBeVisible({ timeout: 15_000 });
     await b.goto('/');
+    await openExtra(b);
     await expect(b.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
     await b.getByText(/Huy hiệu \(2\/\d+\)/).click();
     await expect(b.getByRole('list', { name: 'Huy hiệu' }).getByRole('listitem').filter({ hasText: 'Xong unit 2' })).toContainText('Đã có');
