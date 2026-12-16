@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { defineMessages } from '@vietlearning/state';
 import { CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
-import { SOCIAL_ENTRY_ENABLED } from '../../social/flag';
+import { useChatEnabled } from '../../social/chatAvailability';
 import './learner-guide.css';
 
 const { useT } = defineMessages(
@@ -28,10 +28,10 @@ const { useT } = defineMessages(
     ask: 'Mở Cu Tít',
     friends: 'Bạn bè',
     friendsText: 'Kết nối với bạn và xem mục tiêu học cùng nhau.',
-    messaging: 'Nếu thấy mục Tin nhắn trong Hồ sơ, bạn có thể mở cuộc trò chuyện ở đó. Tính năng còn tùy phiên bản và quyền tài khoản.',
+    messaging: 'Nếu đã bật tính năng, vào Bạn bè › Tin nhắn để mở cuộc trò chuyện. Tính năng còn tùy phiên bản và quyền tài khoản.',
     friendsOpen: 'Mở Bạn bè',
     profile: 'Hồ sơ và Cài đặt',
-    profileText: 'Xem tiến độ, đổi ảnh đại diện, ngôn ngữ, âm thanh và quyền riêng tư. Muốn lưu tiến độ trên nhiều máy, mở Tài khoản để đăng nhập.',
+    profileText: 'Xem tiến độ, đổi tên hiển thị hoặc ảnh đại diện; quản lý ngôn ngữ, âm thanh và quyền riêng tư. Muốn lưu tiến độ trên nhiều máy, mở Tài khoản để đăng nhập.',
     progress: 'Xem tiến độ',
     settings: 'Mở Cài đặt',
     feedback: 'Góp ý hoặc báo lỗi',
@@ -59,10 +59,10 @@ const { useT } = defineMessages(
     ask: 'Open Cu Tít',
     friends: 'Friends',
     friendsText: 'Connect with friends and see shared learning goals.',
-    messaging: 'If Messages appears in Profile, open conversations there. Availability depends on the app version and your account.',
+    messaging: 'When available, open Friends › Messages to get to your conversations. Availability depends on the app version and your account.',
     friendsOpen: 'Open Friends',
     profile: 'Profile and settings',
-    profileText: 'Track progress, change your picture, and adjust language, sound and privacy settings. To keep progress across devices, go to Account and sign in.',
+    profileText: 'Track progress, change your display name or picture, and adjust language, sound and privacy settings. To keep progress across devices, go to Account and sign in.',
     progress: 'See progress',
     settings: 'Open Settings',
     feedback: 'Send feedback or report a bug',
@@ -81,6 +81,7 @@ const TOPICS = [
 
 /** Trang giới thiệu tĩnh: không đọc hồ sơ/token, không hỏi quyền hay khởi động phiên. */
 export default function LearnerGuideRoute() {
+  const chatEnabled = useChatEnabled();
   const t = useT();
   const { state } = useLocation();
   const firstVisit = state?.fromWelcome === true;
@@ -102,7 +103,7 @@ export default function LearnerGuideRoute() {
             <section className="card grid min-w-0 gap-2" key={id} aria-labelledby={`guide-${id}`}>
               <h2 id={`guide-${id}`} className="flex items-center gap-2"><CuIcon id={icon} className="h-6 w-6 shrink-0" />{t(id)}</h2>
               <p>{t(text)}</p>
-              {id === 'friends' && SOCIAL_ENTRY_ENABLED && <p data-guide-messages>{t('messaging')}</p>}
+              {id === 'friends' && chatEnabled && <p data-guide-messages>{t('messaging')}</p>}
               <ul className="m-0 list-none p-0">{links.map(([path, key]) => <li key={path}><Link className="inline-flex min-h-11 items-center font-bold underline" to={path}>{t(key)}</Link></li>)}</ul>
             </section>
           ))}
