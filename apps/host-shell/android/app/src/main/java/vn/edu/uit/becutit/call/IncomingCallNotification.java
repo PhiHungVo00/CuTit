@@ -32,7 +32,7 @@ final class IncomingCallNotification {
 
     static synchronized void show(Context ctx, IncomingCallRules.Invite invite, long remainingMs) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-        if (nm == null) return;
+        if (nm == null || invite.consentId == null) return;
         NotificationChannels.ensure(ctx);
         String nonce = CallNonces.issue(ctx, invite.callId);
         if (nonce == null) return; // lời mời đến trễ hoặc lặp lại sau khi đã xử lý
@@ -104,6 +104,7 @@ final class IncomingCallNotification {
         Intent i = new Intent(ctx, MainActivity.class)
                 .setAction(action)
                 .putExtra(IncomingCallRules.EXTRA_CALL_ID, invite.callId)
+                .putExtra(IncomingCallRules.EXTRA_CONSENT, invite.consentId)
                 .putExtra(IncomingCallRules.EXTRA_CONVERSATION, invite.conversationId)
                 .putExtra(IncomingCallRules.EXTRA_VIDEO, invite.video)
                 .putExtra(IncomingCallRules.EXTRA_NONCE, nonce)

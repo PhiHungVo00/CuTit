@@ -73,7 +73,7 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 const visible = locator => expect(locator).toBeVisible({ timeout: 16000 });
 async function login(page, origin, username) {
   page.setDefaultTimeout(18000);
-  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/')[1]); });
+  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.includes('/avatar') ? 'avatar' : 'other'); });
   page.on('pageerror', e => console.log('Page error', e.name));
   if (origin === web) await page.goto(web);
   await page.evaluate(() => { localStorage.setItem('becutit.welcome', '1'); });
@@ -226,6 +226,12 @@ try {
     const data = type => stats.find(x => x.kind === 'audio' && x.type === type);
     return { state: pc.connectionState, received: data('inbound-rtp')?.packetsReceived || 0, sent: data('outbound-rtp')?.packetsSent || 0 };
   });
+  const banner = () => b.locator('button[role=status]');
+  async function noCallMirror(context) {
+    assert.equal(await banner().count(), 0, 'a generic alert covered ' + context);
+    assert.equal(driver(), 0, 'a native alert outlived ' + context);
+    console.log('PASS: no native or generic duplicate after', context);
+  }
   async function callAndAnswer(cold) {
     const label = cold ? 'cold' : 'warm';
     const before = messages.filter(x => x.type === 'call').length;
@@ -264,6 +270,7 @@ try {
     console.log('PASS: correct peer in preparation, no identity in URL, control bar fits', label);
     await avatar('prepare ' + label);
     await shot('05-ready-' + label);
+    await noCallMirror('answer ' + label);
     await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
     step('Handle separate Android nearby devices permission: ' + label);
     execFileSync('python3', ['tools/qa-app-calls/permission.py', cold ? 'allow' : 'deny'], { stdio: 'inherit', timeout: 21000 });
@@ -301,7 +308,7 @@ try {
     await expect.poll(driver).toBe(0);
     send(invitation);
     await delay(500);
-    assert.equal(driver(), 0, 'late duplicate after hangup');
+    await noCallMirror('late delivery after hangup');
 
     console.log('PASS:', label, 'start, one invitation, Answer, same call ID joined by both, hangup');
   }
@@ -310,12 +317,22 @@ try {
   send({ type: 'call_end', callId: reordered.callId, consentId: reordered.consentId });
   send(reordered);
   await delay(500);
-  assert.equal(driver(), 0, 'early cancel must block a reordered invitation');
+  await noCallMirror('early cancel');
+  send({ ...reordered, callId: randomUUID(), consentId: randomUUID() });
+  await delay(500);
+  await noCallMirror('unrecognized consent');
   console.log('PASS: earlier cancellation prevents a late alert');
   step('While Callee is in front: one in-app invitation, no background push');
   await b.goto(origin + '/tin-nhan');
   await visible(b.getByRole('button', { name: /^(Tắt thông báo|Turn off)$/ }));
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(true);
+  // Reuse only this test owner's active grant; unrelated foreground banners still work.
+  send({ type: 'friend', title: 'QA', body: 'QA friend', consentId: reordered.consentId });
+  await visible(banner().getByText('QA friend', { exact: true }));
+  send({ type: 'msg', cid: reordered.cid, title: 'QA', body: 'QA message', consentId: reordered.consentId });
+  await visible(banner().getByText('QA message', { exact: true }));
+  await expect.poll(() => banner().count(), { timeout: 9000 }).toBe(0);
+  console.log('PASS: non-call friend and chat foreground banners preserved');
   const pushedBefore = messages.filter(x => x.type === 'call').length;
   await a.goto(conversation);
   await click(a, 'Gọi thoại');
@@ -323,6 +340,8 @@ try {
   await visible(b.getByRole('alertdialog').getByRole('heading', { name:'Lan', exact:true }));
   await avatar('in-app invite');
   await shot('07-in-app');
+  assert.equal(await b.getByRole('alertdialog').count(), 1);
+  await noCallMirror('single foreground invitation');
   await delay(2200);
   assert.equal(driver(), 0);
   assert.equal(messages.filter(x => x.type === 'call').length, pushedBefore);
@@ -404,7 +423,7 @@ try {
   step('Reject a late invitation after opt out');
   send({ ...invitation, callId: 'fd919d05-5a2c-4e8e-b08e-46f9b594c353' });
   await delay(1000);
-  assert.equal(driver(), 0);
+  await noCallMirror('opt out');
   console.log('PASS: two logins, zero implicit tokens, explicit ON, background notification, same call ID joined by both, hangup, explicit OFF. Synthetic FCM, no audio measurement.');
 } catch (error) {
   console.error('Failed at:', stage, error.name);

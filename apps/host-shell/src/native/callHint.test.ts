@@ -13,8 +13,10 @@ afterEach(() => {
 
 it('Android Answer không thêm tên hay mã hội thoại vào URL, đúng người và mã cuộc gọi chỉ lấy được một lần', async () => {
   const navigate = vi.fn();
-  const act = createCallActionHandler({ owner, navigate, minimize: vi.fn(), declineCall: vi.fn() });
-  await act({ action: 'answer', callId, conversationId, video: false });
+  const consentId = 'a17ced69-fc02-4423-a1bc-8b97784caac1';
+  const grant = () => ({ owner: 'mai', signal: new AbortController().signal, valid: async () => true });
+  const act = createCallActionHandler({ grant, navigate, minimize: vi.fn(), declineCall: vi.fn() });
+  await act({ action: 'answer', consentId, callId, conversationId, video: false });
   expect(navigate.mock.calls).toEqual([['/goi/' + callId]]);
   expect(takeCallHint(callId, 'mai')).toBe(conversationId);
   expect(takeCallHint(callId, 'mai')).toBeUndefined();

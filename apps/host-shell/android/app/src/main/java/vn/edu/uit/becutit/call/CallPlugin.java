@@ -20,6 +20,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
 import java.util.List;
 
+import vn.edu.uit.becutit.PushConsent;
+
 /** Cầu nối JS (packages/native/src/call.ts) cho dịch vụ cuộc gọi. */
 @CapacitorPlugin(
         name = "CallBridge",
@@ -66,21 +68,25 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
         // Mở lại từ màn đa nhiệm gửi lại intent cũ: đừng trả lời/từ chối lần nữa
         boolean replay = (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
         String callId = intent.getStringExtra(IncomingCallRules.EXTRA_CALL_ID);
-        intent.setAction(Intent.ACTION_MAIN);
-        if (replay || !IncomingCallRules.isId(callId)) return;
-        // MainActivity exported: chỉ nhận intent từ chính thông báo của app (đúng nonce)
-        if (!CallNonces.consume(getContext(), callId, intent.getStringExtra(IncomingCallRules.EXTRA_NONCE))) return;
-        IncomingCallNotification.cancel(getContext(), callId);
+        String consentId = intent.getStringExtra(IncomingCallRules.EXTRA_CONSENT);
+        String nonce = intent.getStringExtra(IncomingCallRules.EXTRA_NONCE);
+        String conversationId = intent.getStringExtra(IncomingCallRules.EXTRA_CONVERSATION);
+        boolean video = intent.getBooleanExtra(IncomingCallRules.EXTRA_VIDEO, false);
+        dropCallAction(intent);
+        if (replay || !IncomingCallRules.isId(callId) || !IncomingCallRules.isId(consentId)) return;
+        synchronized (PushConsent.class) {
+            if (!PushConsent.accepts(getContext(), consentId) || !CallNonces.consume(getContext(), callId, nonce)) return;
+            IncomingCallNotification.cancel(getContext(), callId);
+        }
         JSObject ret = new JSObject();
         ret.put("action", IncomingCallRules.ACTION_ANSWER.equals(action) ? "answer" : "decline");
         ret.put("callId", callId);
-        // Chỉ sau khi đã xác minh nonce một lần. Không lưu hay truyền tên hiển thị qua intent/URL.
-        String conversationId = intent.getStringExtra(IncomingCallRules.EXTRA_CONVERSATION);
-        intent.removeExtra(IncomingCallRules.EXTRA_CONVERSATION);
+        // Mã cục bộ để kiểm lần đồng ý gốc khi JS bắt đầu nghe. Không đưa lên URL.
+        ret.put("consentId", consentId);
         if (IncomingCallRules.ACTION_ANSWER.equals(action) && IncomingCallRules.isId(conversationId)) {
             ret.put("conversationId", conversationId);
         }
-        ret.put("video", intent.getBooleanExtra(IncomingCallRules.EXTRA_VIDEO, false));
+        ret.put("video", video);
         ret.put("inApp", visible);
         // giữ lại tới khi JS nghe (mở nguội)
         notifyListeners("callAction", ret, true);
@@ -91,7 +97,14 @@ public class CallPlugin extends Plugin implements CallForegroundService.Events {
     }
 
     public static void dropCallAction(Intent intent) {
-        if (intent != null && isCallAction(intent.getAction())) intent.setAction(Intent.ACTION_MAIN);
+        if (intent == null || !isCallAction(intent.getAction())) return;
+        intent.setAction(Intent.ACTION_MAIN);
+        // Dọn sớm, kể cả khi khôi phục Activity cũ hoặc đã đổi/tắt lần đồng ý.
+        intent.removeExtra(IncomingCallRules.EXTRA_CONVERSATION);
+        intent.removeExtra(IncomingCallRules.EXTRA_CONSENT);
+        intent.removeExtra(IncomingCallRules.EXTRA_NONCE);
+        intent.removeExtra(IncomingCallRules.EXTRA_CALL_ID);
+        intent.removeExtra(IncomingCallRules.EXTRA_VIDEO);
     }
 
     private void stopOrphan() {

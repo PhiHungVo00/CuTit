@@ -11,6 +11,7 @@ final class IncomingCallRules {
     static final String ACTION_ANSWER = "vn.edu.uit.becutit.CALL_ANSWER";
     static final String ACTION_DECLINE = "vn.edu.uit.becutit.CALL_DECLINE";
     static final String EXTRA_CALL_ID = "callId";
+    static final String EXTRA_CONSENT = "consentId";
     static final String EXTRA_CONVERSATION = "conversationId";
     static final String EXTRA_VIDEO = "video";
     static final String EXTRA_NONCE = "nonce";
@@ -27,6 +28,7 @@ final class IncomingCallRules {
     static final class Invite {
         final String callId;
         final String conversationId;
+        final String consentId;
         final boolean video;
         final String body;
         final String answerLabel;
@@ -34,13 +36,14 @@ final class IncomingCallRules {
 
         private final String fromName;
 
-        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel, String fromName, String conversationId) {
+        private Invite(String callId, boolean video, String body, String answerLabel, String declineLabel, String fromName, String conversationId, String consentId) {
             this.callId = callId;
             this.video = video;
             this.body = body;
             this.answerLabel = answerLabel;
             this.declineLabel = declineLabel;
             this.fromName = fromName;
+            this.consentId = isId(consentId) ? consentId : null;
             this.conversationId = isId(conversationId) ? conversationId : null;
         }
 
@@ -75,7 +78,7 @@ final class IncomingCallRules {
         String answer = data.get("answerLabel");
         String decline = data.get("declineLabel");
         if (!isId(callId) || body == null || answer == null || decline == null) return null;
-        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline, data.get("fromName"), data.get("cid"));
+        return new Invite(callId, "video".equals(data.get("callKind")), body, answer, decline, data.get("fromName"), data.get("cid"), data.get("consentId"));
     }
 
     /** Tin FCM "cuộc gọi đã kết thúc" ⇒ callId cần thu thông báo; không phải ⇒ null. */
