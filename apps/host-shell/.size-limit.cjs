@@ -22,10 +22,10 @@ function staticClosure(entry) {
 }
 
 /** Phần tải thêm khi mở màn `entry` lần đầu: bỏ những gì gói đầu đã tải */
-function openCost(entry) {
+function openCost(...entries) {
   const initial = new Set([...staticClosure('app'), ...staticClosure('react')]);
-  const extra = staticClosure(entry).filter((f) => !initial.has(f));
-  return extra.length ? extra.map((f) => `dist/assets/${f}`) : [`dist/assets/${entry}-*.js`];
+  const extra = [...new Set(entries.flatMap(staticClosure))].filter((f) => !initial.has(f));
+  return extra.length ? extra.map((f) => `dist/assets/${f}`) : entries.map((entry) => `dist/assets/${entry}-*.js`);
 }
 
 module.exports = [
@@ -153,5 +153,5 @@ module.exports = [
   // client có kiểu, chunk contracts/zod dùng chung). Ghi chú Task 7 "không kéo zod" đúng với riêng chunk SocialRoute, KHÔNG đúng
   // với lần mở đầu kể từ khi nối client thật.
   // Gộp Task 11 (tranh) và Task 12 (âm thanh): đo 58 004 B gzip sau build, vượt trần 58 kB 4 B; dùng trần 58,2 kB của nhánh Task 12.
-  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '58.2 kB', gzip: true } // 57.8→58 (Task 11 ảnh: schema tranh vào chunk contracts dùng chung, đo 57,84 kB); trước đó: Trang Phát hành (Task 9) thêm schema vào chunk contracts dùng chung, đo 57,66 kB. Nâng lên 57.6 kB do tính năng nội dung đổi được của #137, đo 57496 B. Đo 57053 B, vượt trần cũ 57 kB. Lần nâng 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute', 'ConversationListRoute'), limit: '58.2 kB', gzip: true } // 57.8→58 (Task 11 ảnh: schema tranh vào chunk contracts dùng chung, đo 57,84 kB); trước đó: Trang Phát hành (Task 9) thêm schema vào chunk contracts dùng chung, đo 57,66 kB. Nâng lên 57.6 kB do tính năng nội dung đổi được của #137, đo 57496 B. Đo 57053 B, vượt trần cũ 57 kB. Lần nâng 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
 ];

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { installAvatarLoader } from '../../social/avatarLoader';
-import { ChatListScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
+import { CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
 import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
 import { useChatEnabled } from '../../social/chatAvailability';
 import SocialSoonRoute from './SocialSoonRoute';
@@ -9,6 +9,8 @@ import SocialSoonRoute from './SocialSoonRoute';
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
 // Mở danh sách tin nhắn không cần bộ soạn, đính kèm hay lịch sử của từng cuộc trò chuyện.
 const ChatScreen = lazy(() => import('./ConversationRoute'));
+// Chỉ tải thanh tìm và giao diện hộp thư trên đường dẫn danh sách.
+const ChatListScreen = lazy(() => import('./ConversationListRoute'));
 
 /**
  * Cổng chung cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
@@ -43,5 +45,9 @@ function SocialScreen({ path }: { path: string }) {
   const friendshipId = /^\/tin-nhan\/ban-be\/([0-9a-f-]+)$/i.exec(path)?.[1];
   if (friendshipId) return <OpenDirectMessageScreen client={client} friendshipId={friendshipId} />;
   const id = params['*'];
-  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : <ChatListScreen key={revision} client={client} />;
+  return id ? <ChatScreen key={`${revision}:${id}`} client={client} conversationId={id} /> : (
+    <Suspense fallback={null}>
+      <ChatListScreen key={revision} client={client} />
+    </Suspense>
+  );
 }
