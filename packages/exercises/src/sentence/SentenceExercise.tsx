@@ -24,7 +24,7 @@ export function SentenceExercise({ item, retryAtEnd, seed, onDone }: { item: Bui
     if (b.result) scrollExerciseFeedback(feedbackRef.current);
   }, [b.result]);
 
-  const done = (correct: boolean) => onDone({ key: item.key, correct, skipped: false, quality: correct ? 4 : 1, answer: correctSentence });
+  const done = (correct: boolean) => onDone({ key: item.key, selected: [...b.placed], correct, skipped: false, quality: correct ? 4 : 1, answer: correctSentence });
 
   return (
     <div>
