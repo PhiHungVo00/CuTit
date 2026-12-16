@@ -336,3 +336,48 @@ test('giữ nền trong cuộc gọi: ẩn app không đóng socket, báo foregr
   await flush();
   assert.equal(s.rt.state, 'idle');
 });
+
+test('đổi ON → OFF khi trở lại: không mở lại socket và không lặp; ON lại sau thao tác mới', async () => {
+  let enabled = true;
+  const s = setup({ canOpen: async () => enabled });
+  await s.goOnline();
+  s.visibility.set(false);
+  enabled = false;
+  s.visibility.set(true);
+  await s.scheduler.advance(60_000);
+  await flush();
+  assert.equal(s.rt.state, 'idle');
+  assert.equal(s.rt.stats().opened, 1);
+  assert.deepEqual(s.scheduler.pending(), []);
+  enabled = true;
+  s.rt.connect();
+  await flush();
+  assert.equal(s.rt.stats().opened, 2);
+  s.rt.close();
+});
+
+test('không hồi sinh lần nối đã hủy; chỉ một lần hỏi dù connect liên tiếp', async () => {
+  let release, n = 0;
+  const s = setup({ canOpen: () => new Promise((resolve) => { ++n; release = resolve; }) });
+  s.rt.connect();
+  s.rt.connect();
+  assert.equal(n, 1);
+  s.rt.close();
+  release(true);
+  await flush();
+  assert.equal(s.rt.stats().opened, 0);
+});
+
+test('hỏi trạng thái gặp lỗi tạm thời: lùi nhịp, không mở sớm', async () => {
+  let n = 0;
+  const s = setup({ canOpen: async () => { if (++n === 1) throw new Error('timeout'); return true; } });
+  s.rt.connect();
+  await flush();
+  assert.equal(s.rt.state, 'reconnecting');
+  assert.equal(s.rt.stats().opened, 0);
+  assert.equal(s.scheduler.pending()[0], 1000);
+  await s.scheduler.advance(1000);
+  await flush();
+  assert.equal(s.rt.stats().opened, 1);
+  s.rt.close();
+});
