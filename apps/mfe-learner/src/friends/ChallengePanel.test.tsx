@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import { request } from '@vietlearning/api-client';
 import ChallengePanel from './ChallengePanel';
@@ -20,6 +20,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   learnerStore.getState().reset();
 });
 
@@ -87,4 +89,79 @@ describe('Thử thách giữa hai bạn', () => {
     }));
     await screen.findByText('Vòng này đã đóng.');
   });
+});
+
+describe('Đổi cổng và tính riêng tư khi đang mở trang', () => {
+  const result = { ...base, state: 'result', mine: 3, theirs: 4 };
+  const afterMs = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const hidden = () => vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const visibility = () => document.dispatchEvent(new Event('visibilitychange'));
+
+  it('vòng chưa đóng tự xác minh, tắt cổng bỏ điểm và không thăm dò, mở lại khi quay về', async () => {
+    vi.useFakeTimers();
+    const tab = hidden();
+    api.mockResolvedValueOnce({ rounds: [result] }).mockRejectedValueOnce({ status: 404 }).mockResolvedValueOnce({ rounds: [result] });
+    await act(async () => { show(); });
+    expect(screen.getByText(/Bạn: 3/)).toBeTruthy();
+    await afterMs(29_999);
+    expect(api).toHaveBeenCalledTimes(1);
+    await afterMs(1);
+    expect(screen.queryByRole('region')).toBeNull();
+    await afterMs(90_000);
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(async () => { tab.mockReturnValue(true); visibility(); });
+    await act(async () => { tab.mockReturnValue(false); visibility(); visibility(); });
+    expect(screen.getByText(/Bạn: 3/)).toBeTruthy();
+    expect(api).toHaveBeenCalledTimes(3);
+    expect(api.mock.calls.every(([, opts]) => !opts?.body)).toBe(true);
+  });
+
+  it('ẩn thẻ khi đang đọc: không hiện kết quả về muộn; mạng lỗi không giữ điểm cũ', async () => {
+    vi.useFakeTimers();
+    const tab = hidden();
+    let release!: (data: unknown) => void;
+    api.mockResolvedValueOnce({ rounds: [result] })
+      .mockReturnValueOnce(new Promise((resolve) => { release = resolve; }))
+      .mockRejectedValueOnce({ kind: 'offline' });
+    await act(async () => { show(); });
+    await afterMs(30_000);
+    await act(async () => { tab.mockReturnValue(true); visibility(); });
+    await act(async () => { release({ rounds: [result] }); });
+    expect(screen.queryByText(/Bạn: 3/)).toBeNull();
+    await afterMs(120_000);
+    expect(api).toHaveBeenCalledTimes(2);
+    await act(async () => { tab.mockReturnValue(false); visibility(); });
+    expect(screen.queryByText(/Bạn: 3/)).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await afterMs(60_000);
+    expect(api).toHaveBeenCalledTimes(3);
+  });
+
+  it('không thử lại POST khi đổi thẻ; không gọi lúc rảnh và sau khi đóng', async () => {
+    vi.useFakeTimers();
+    const tab = hidden();
+    let release!: (data: unknown) => void;
+    api.mockResolvedValueOnce({ rounds: [] }).mockReturnValueOnce(new Promise((resolve) => { release = resolve; }))
+      .mockResolvedValueOnce({ rounds: [{ ...base, state: 'closed' }] });
+    await act(async () => { show(); });
+    await afterMs(120_000);
+    expect(api).toHaveBeenCalledTimes(1);
+    click('Mời cùng chơi');
+    await act(async () => { tab.mockReturnValue(true); visibility(); tab.mockReturnValue(false); visibility(); });
+    await act(async () => { release({ ...base, state: 'outgoing' }); });
+    await afterMs(120_000);
+    expect(api).toHaveBeenCalledTimes(3);
+    expect(api.mock.calls.filter(([, opts]) => opts?.body)).toHaveLength(1);
+  });
+});
+
+it('giữ câu đã chọn qua lần tự kiểm tra cùng vòng, không gửi bài tự động', async () => {
+  vi.useFakeTimers();
+  api.mockResolvedValue({ rounds: [play] });
+  await act(async () => { show(); });
+  fireEvent.click(screen.getByRole('radio', { name: 'fish' }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect((screen.getByRole('radio', { name: 'fish' }) as HTMLInputElement).checked).toBe(true);
+  expect(api).toHaveBeenCalledTimes(2);
+  expect(api.mock.calls.every(([, opts]) => !opts?.body)).toBe(true);
 });

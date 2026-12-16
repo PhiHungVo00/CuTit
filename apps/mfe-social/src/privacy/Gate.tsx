@@ -45,17 +45,19 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
  * Cổng điều kiện dùng chat: một `switch` trên `ineligible` của Gateway (khách: mời tạo tài khoản; chưa khai tuổi: cổng tuổi;
  * dưới 18: màn giải thích; chưa có handle: đặt tên; bị khóa/chờ xóa: giải thích). Đủ điều kiện mới vẽ `children`.
  */
-export function Gate({ client, title, children }: { client: SocialClient; title: string; children: ReactNode }) {
+export function Gate({ client, title, children, friendsOnly }: { friendsOnly?: boolean; client: SocialClient; title: string; children: ReactNode }) {
   const t = useT();
   const me = useMe(client);
   const [minor, setMinor] = useState(false);
-  // Báo Host "đủ điều kiện chat" (Host chỉ hiện lời xin quyền thông báo cho người này). Tên sự kiện trùng pushWiring.ts.
-  const ok = me.state.status === 'ready' && !minor && !me.state.data.ineligible;
+  // Báo Host cả khi vừa hoàn tất khai tuổi/đặt handle từ Tìm bạn; hai cờ tắt không được xin quyền.
+  const ok = me.state.status === 'ready' && me.state.data.chatAvailable !== false && !minor && !me.state.data.ineligible;
   useEffect(() => {
     if (ok) window.dispatchEvent(new Event('becutit:chat-eligible'));
   }, [ok]);
   if (me.state.status !== 'ready') return <StatusScreen title={title} state={me.state} onRetry={me.reload} back="/ho-so" />;
   const d = me.state.data;
+  if (!friendsOnly && d.chatAvailable === false)
+    return <StatusScreen title={title} state={{ status: 'error', offline: false, unavailable: true }} onRetry={me.reload} back="/ban-be" />;
   if (minor || d.ineligible === 'minor') return <MinorNotice />;
   switch (d.ineligible) {
     case 'guest':

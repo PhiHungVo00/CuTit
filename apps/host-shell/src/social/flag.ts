@@ -1,6 +1,7 @@
 /**
- * Lối vào tin nhắn (dòng ở Hồ sơ, chấm đỏ) chỉ hiện khi build bật `VITE_CHAT_ENABLED=true`, hoặc khi chạy dev/test.
- * Production mặc định TẮT (cờ máy chủ CHAT_ENABLED cũng mặc định false): bật cùng lúc sau Task 17 + 19.
+ * Ở bản phát hành chỉ bật chat bằng VITE_CHAT_ENABLED=true, cùng CHAT_ENABLED của Gateway.
+ * Dev/test mặc định bật nếu không đặt cờ; đặt false hoặc giá trị lạ luôn tắt.
  * Tách tệp riêng để gói đầu không kéo client vào.
  */
-export const SOCIAL_ENTRY_ENABLED: boolean = import.meta.env.VITE_CHAT_ENABLED === 'true' || !import.meta.env.PROD;
+const configured = import.meta.env.VITE_CHAT_ENABLED;
+export const SOCIAL_ENTRY_ENABLED: boolean = configured === undefined ? !import.meta.env.PROD : configured === 'true';

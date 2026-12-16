@@ -289,6 +289,7 @@ export const AUDIT_ACTIONS = [
   'content.deprecate',
   'content.import.queue',
   'content.import.accept',
+  'event.create', 'event.submit', 'event.approve', 'event.publish',
   'content.publish',
   'content.rollback',
   'content.audio_upload',
