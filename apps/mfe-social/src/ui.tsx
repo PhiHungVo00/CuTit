@@ -5,11 +5,11 @@ import '@vietlearning/ui/cu-social.css';
 import { useT } from './i18n';
 
 /** Khung màn hình Bạn bè/Tin nhắn (giao diện mới: đầu trang khu “bảng tin”, tờ giấy nội dung). `back` = nơi quay lại; không có thì không hiện nút. */
-export function ScreenFrame({ title, back, action, children }: { title: string; back?: string; action?: ReactNode; children: ReactNode }) {
+export function ScreenFrame({ title, back, action, compactTitle, children }: { compactTitle?: boolean; title: string; back?: string; action?: ReactNode; children: ReactNode }) {
   const t = useT();
   const navigate = useNavigate();
   return (
-    <CuSocialScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action}>
+    <CuSocialScreen zone="friends" eyebrow={t('frame.eyebrow')} title={title} action={action} compactTitle={compactTitle}>
       {back && (
         <button type="button" className="quiet detail-back" onClick={() => navigate(back)}>
           <span aria-hidden="true">←</span> {t('back')}
