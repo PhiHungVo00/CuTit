@@ -51,7 +51,7 @@ export default function PrivateEventsPanel() {
     pending.current = task;
     const { signal } = task.controller;
     function fresh(rows: LearnerEvent[]) {
-      if (signal.aborted) return false;
+      if (signal.aborted || document.hidden) return false;
       // Có thể đã qua mốc ngay lần tải đầu hoặc trong 200 ms trước khi bộ hẹn giờ chạy.
       if (nextBoundary(rows, task.startedAt) <= Date.now()) task.reread = true;
       return !task.reread;
@@ -72,6 +72,7 @@ export default function PrivateEventsPanel() {
       const { status } = err as { status?: number };
       if (status === 401 || status === 403 || status === 404) {
         task.reread = false;
+        setConsent('');
         setEvents([]);
       } else {
         setFailed(true);
@@ -109,6 +110,15 @@ export default function PrivateEventsPanel() {
     // Đồng hồ thiết bị có thể lệch nhiều năm. Timer vượt 2^31 ms sẽ chạy lặp tức thì.
     }, Math.min(next - now + 200, 86_400_000));
     return () => clearTimeout(timer);
+  }, [events]);
+  // Chỉ khi bảng điểm đang hiển thị: rút điểm, đổi quyền hay tắt cổng không chờ đến hết 24 giờ.
+  // Không thăm dò màn hình ẩn hoặc lúc đang làm bài; không thử lại thao tác ghi.
+  useEffect(() => {
+    if (!events.some((e) => e.state === 'finalized')) return;
+    const timer = setInterval(() => {
+      if (!document.hidden && !pending.current) void load();
+    }, 30_000);
+    return () => clearInterval(timer);
   }, [events]);
   if (!failed && !events.length) return null;
   return <section className="card stack" aria-label={t('group')} aria-busy={busy} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
