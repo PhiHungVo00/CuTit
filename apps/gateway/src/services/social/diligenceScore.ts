@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { desc } from 'drizzle-orm';
-import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
+import { diligenceDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { BeginRun, FinishRun } from '@vietlearning/contracts/api/diligence';
 import { ContentBundleSchema, ContentManifestSchema } from '@vietlearning/contracts/course';
@@ -70,7 +70,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
     if (!q) return null; // bài hỗn hợp, thiếu hoặc chưa duyệt
     questions.push(q);
   }
-  return { version: row.version, questions };
+  return { version: row.version, questions, contentHash: await diligenceDigest(refs, dialect, data) };
 }
 
 /** Như lessonSession và gamification: tối đa hai lượt sửa không cộng điểm; kiểm tra vượt không làm lại. */
