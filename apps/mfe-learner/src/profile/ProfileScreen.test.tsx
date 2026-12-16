@@ -102,22 +102,12 @@ describe('ProfileScreen (phương án B)', () => {
   });
 });
 
-describe('Dòng Tin nhắn (Dự án 4)', () => {
-  it('ẩn khi Host chưa bật; bật thì có dòng dẫn tới /tin-nhan và chấm đỏ khi có tin chưa đọc', async () => {
+describe('Đường dẫn Bạn bè trong Hồ sơ', () => {
+  it('giữ lối vào Bạn bè và Cài đặt, không nhân đôi hộp thư', () => {
     show();
-    expect(screen.queryByText('Tin nhắn')).toBeNull();
-    cleanup();
-    render(
-      <MemoryRouter>
-        <ProfileScreen messagesEnabled />
-      </MemoryRouter>
-    );
-    const row = screen.getByText('Tin nhắn').closest('a')!;
-    expect(row.getAttribute('href')).toBe('/tin-nhan');
-    expect(screen.queryByText('Có tin nhắn chưa đọc')).toBeNull();
-    window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 3 }));
-    await waitFor(() => expect(screen.getByText('Có tin nhắn chưa đọc')).toBeTruthy());
-    window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 0 }));
-    await waitFor(() => expect(screen.queryByText('Có tin nhắn chưa đọc')).toBeNull());
+    const links = screen.getAllByRole('link').map(a => a.getAttribute('href'));
+    expect(links).toContain('/ban-be');
+    expect(links).toContain('/cai-dat');
+    expect(links).not.toContain('/tin-nhan');
   });
 });
