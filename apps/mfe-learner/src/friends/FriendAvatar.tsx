@@ -66,3 +66,5 @@ export function FriendAvatar({ name, kind, id, side, size }: { name: string; kin
   }, [id, kind, side, key]);
   return <AvatarCircle cls={size ? 'avatar avatar-' + size : 'avatar'} name={name} src={value?.key === key ? value.src : null} />;
 }
+
+export default FriendAvatar;
