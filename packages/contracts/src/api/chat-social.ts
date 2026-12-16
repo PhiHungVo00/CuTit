@@ -125,6 +125,8 @@ export const CHAT_INELIGIBLE_REASONS = ['guest', 'pending_deletion', 'minor', 'a
 export const ChatIneligibleReasonSchema = z.enum(CHAT_INELIGIBLE_REASONS);
 /** GET /v1/chat/settings */
 export const SocialMeSchema = z.object({
+  /** Cờ phía máy chủ, chỉ đọc; Gateway cũ chưa trả trường này. Tách riêng với điều kiện cá nhân. */
+  chatAvailable: z.boolean().optional(),
   handle: z.string().nullable(),
   /** gợi ý: tên đăng nhập (tài khoản mật khẩu) */
   suggestedHandle: z.string().nullable(),
@@ -312,8 +314,11 @@ export const ChatWarningsResponseSchema = z.object({ warnings: z.array(ChatWarni
 export type ChatWarningsResponse = z.infer<typeof ChatWarningsResponseSchema>;
 
 // ---------- Thông báo đẩy ----------
+export const PushConsentParamsSchema = z.object({ consentId: Uuid });
 export const PushTokenSchema = z
   .object({
+    optIn: z.literal(true),
+    consentId: Uuid,
     token: z.string().min(20).max(4096),
     platform: z.literal('android'),
     appBuild: z.number().int().min(0).max(2 ** 31 - 1),
@@ -335,7 +340,10 @@ export const PushPayloadSchema = z.object({
   callKind: z.enum(['voice', 'video']).optional(),
   // KHÔNG đặt tên khóa là `from`, `message_type`, `google*`, `gcm*`: FCM giữ riêng và từ chối cả gói
   fromName: z.string().max(100).optional(),
-  // Chỉ cuộc gọi (tin chỉ-dữ-liệu, app Android tự vẽ thông báo): chữ thông báo và chữ hai nút theo ngôn ngữ app
+  // Gắn riêng theo từng thiết bị ngay tại lớp gửi; máy chỉ hiển thị nếu mã khớp.
+  consentId: Uuid.optional(),
+  title: z.string().max(100).optional(),
+  // Tin chỉ-dữ-liệu, app Android tự vẽ thông báo và hai nút cuộc gọi theo ngôn ngữ app.
   body: z.string().max(200).optional(),
   answerLabel: z.string().max(40).optional(),
   declineLabel: z.string().max(40).optional()
