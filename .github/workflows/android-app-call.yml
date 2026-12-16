@@ -1,0 +1,110 @@
+name: Android call across two app sessions
+on:
+  pull_request:
+    branches: ['fix/android-push-consent']
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'tools/qa-app-calls/**'
+      - '.github/workflows/android-app-call.yml'
+permissions:
+  contents: read
+concurrency:
+  group: call-ui-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  two-users:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/two-account-android-calls'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: temp-app
+    env:
+      APP_FLOW_TEST: two-account-avd
+      VITE_CHAT_ENABLED: 'true'
+      VITE_GATEWAY_URL: http://127.0.0.1:4000
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: temp-app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: pinned-172
+          ref: 50783168a6c2e5c22667d2dac5975f919b97a238
+          sparse-checkout: apps/host-shell/android/app/src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: temp-app/package.json
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build the real app and Gateway in disposable runner
+        run: |
+          pnpm install --frozen-lockfile
+          python3 tools/qa-app-calls/prepare.py
+          pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --env-mode=loose
+          pnpm --filter @vietlearning/host-shell exec cap sync android
+          cd apps/host-shell/android
+          ./gradlew testPlayDebugUnitTest assemblePlayDebug --no-daemon
+          APK=app/build/outputs/apk/play/debug/app-play-debug.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/check.txt"
+          grep -F "package: name='vn.edu.uit.becutit.callqa'" "$RUNNER_TEMP/check.txt"
+          grep -F 'application-debuggable' "$RUNNER_TEMP/check.txt"
+      - name: Android 15 and Chrome, disposable accounts only
+        timeout-minutes: 13
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/disposable-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --name twoUsers --package 'system-images;android-35;google_apis;x86_64'
+          emulator -list-avds | grep -Fx twoUsers
+          adb start-server
+          emulator -avd twoUsers -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu software -camera-back none -camera-front none -memory 2048 -cores 2 -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMU=$!
+          trap 'kill "$EMU" 2>/dev/null || true' EXIT
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMU" 2>/dev/null; then tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; fi
+            if adb -s emulator-5554 get-state 2>/dev/null | grep -q '^device'; then break; fi
+            sleep 2
+          done
+          adb -s emulator-5554 get-state || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          for i in $(seq 1 90); do
+            [ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
+            kill -0 "$EMU" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            sleep 2
+          done
+          PKG=vn.edu.uit.becutit.callqa
+          adb reverse tcp:4000 tcp:4000
+          adb install -r apps/host-shell/android/app/build/outputs/apk/play/debug/app-play-debug.apk
+          adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+          adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell am start -W -n "$PKG/vn.edu.uit.becutit.MainActivity"
+          pnpm --filter @vietlearning/host-shell exec vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          cp tools/qa-app-calls/flow.mjs apps/host-shell/.qa-call.mjs
+          node apps/host-shell/.qa-call.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Two-users-Android15
+          path: temp-app/evidence/*.png
+          retention-days: 3
+          if-no-files-found: ignore
