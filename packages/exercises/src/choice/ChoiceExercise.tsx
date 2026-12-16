@@ -105,7 +105,7 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: 
             </div>
           </div>
           {!correct && <ExplainButton request={{ kind: 'choice', question: [prompt, item.display].filter(Boolean).join(' — '), answer: item.answer, userAnswer: chosen }} />}
-          <button type="button" onClick={() => onDone({ key: item.key, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })} className="cta urgent">
+          <button type="button" onClick={() => onDone({ key: item.key, selected: chosen, correct, skipped: false, quality: correct ? 5 : 1, answer: item.answer })} className="cta urgent">
             {t('next')}
           </button>
         </div>

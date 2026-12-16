@@ -29,7 +29,7 @@ describe('ChoiceExercise', () => {
     fireEvent.click(screen.getByRole('button', { name: 'cảm ơn' }));
     expect(screen.getByRole('status').textContent).toContain('Đáp án: “xin chào”');
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp →' }));
-    expect(onDone).toHaveBeenCalledWith({ key: 'listen:w1', correct: false, skipped: false, quality: 1, answer: 'xin chào' });
+    expect(onDone).toHaveBeenCalledWith({ key: 'listen:w1', selected: 'cảm ơn', correct: false, skipped: false, quality: 1, answer: 'xin chào' });
   });
 
   it('chọn đúng => kết quả đúng (quality 5); không đổi được lựa chọn sau khi chọn', () => {
