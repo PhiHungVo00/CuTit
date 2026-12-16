@@ -48,14 +48,14 @@ function List({ client }: { client: SocialClient }) {
   const conn = useConnState(client);
   const { state, reload } = useConversationList(client);
   const add = (
-    <span className="flex gap-2">
+    <div className="messages-actions">
       <Link to="/tin-nhan/moi" className={linkBtn}>
         {t('group.create')}
       </Link>
       <Link to="/ban-be/tim" className={ctaLink}>
         {t('list.addFriend')}
       </Link>
-    </span>
+    </div>
   );
   if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
   const items = state.data;

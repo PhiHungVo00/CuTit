@@ -14,7 +14,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, children }: { zon
   return (
     <div className="cu cu-screen">
       <div className="workspace" data-zone={zone}>
-        <header className="app-head">
+        <header className={action ? "app-head head-with-actions" : "app-head"}>
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h1 id="view-title">{title}</h1>
