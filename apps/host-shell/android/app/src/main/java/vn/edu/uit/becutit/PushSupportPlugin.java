@@ -31,4 +31,42 @@ public class PushSupportPlugin extends Plugin {
         ret.put("configured", configured);
         call.resolve(ret);
     }
+
+    @PluginMethod
+    public void readConsent(PluginCall call) {
+        String owner = call.getString("owner", "");
+        JSObject out = new JSObject();
+        out.put("consentId", PushConsent.read(getContext(), owner));
+        out.put("hasRecord", PushConsent.hasRecord(getContext()));
+        out.put("pending", PushConsent.pending(getContext(), owner));
+        call.resolve(out);
+    }
+
+    @PluginMethod
+    public void grantConsent(PluginCall call) {
+        String owner = call.getString("owner", "");
+        if (owner.isEmpty()) {
+            call.reject("Missing account");
+            return;
+        }
+        try {
+            JSObject out = new JSObject();
+            out.put("consentId", PushConsent.grant(getContext(), owner));
+            call.resolve(out);
+        } catch (Exception ignored) {
+            call.reject("Cannot save notification preference");
+        }
+    }
+
+    @PluginMethod
+    public void revokeConsent(PluginCall call) {
+        PushConsent.revoke(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void confirmRevocation(PluginCall call) {
+        PushConsent.cleared(getContext(), call.getString("owner", ""), call.getString("consentId", ""));
+        call.resolve();
+    }
 }
