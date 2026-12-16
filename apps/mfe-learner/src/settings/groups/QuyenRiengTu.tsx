@@ -26,7 +26,7 @@ export function QuyenRiengTu() {
           ))}
         </Rows>
       </SettingBlock>
-      <div data-chat-push="revoke" className="empty:hidden" />
+      <div data-chat-push="revoke" hidden />
       <p className="note">{t('consentRevokeHint')}</p>
       {/* Trang chính sách nằm ở Host: chỉ link bằng URL (không import chéo) */}
       <Link to="/quyen-rieng-tu" className="quiet">
