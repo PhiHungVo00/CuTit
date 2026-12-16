@@ -14,9 +14,16 @@ export async function captureCallHint(callId: string, conversationId: string, ow
   const mine = version;
   const id = await owner().catch(() => null);
   if (!id || mine !== version) return false;
-  hint = { callId, conversationId, owner: id, until: Date.now() + 45_000 };
-  timer = setTimeout(clearCallHint, 45_000);
+  rememberCallHint(callId, conversationId, id);
   return true;
+}
+
+// Lời mời từ WS đã qua cổng truy cập: chỉ chuyển hai mã qua bộ nhớ của đúng tài khoản.
+export function rememberCallHint(callId: string, conversationId: string, owner: string): void {
+  clearCallHint();
+  if (!owner || !conversationId) return;
+  hint = { callId, conversationId, owner, until: Date.now() + 45_000 };
+  timer = setTimeout(clearCallHint, 45_000);
 }
 
 export function takeCallHint(callId: string | undefined, owner: string | null): string | undefined {

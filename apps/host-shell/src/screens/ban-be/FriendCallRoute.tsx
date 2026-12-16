@@ -15,7 +15,15 @@ installAvatarLoader();
  */
 export default function FriendCallRoute() {
   const { callId } = useParams();
-  const [q] = useSearchParams();
+  const [q, setQuery] = useSearchParams();
+  // Liên kết cũ vẫn tới đúng cuộc. Tuyệt đối không dùng danh tính từ URL để vẽ tên hay tải ảnh.
+  useEffect(() => {
+    if (!q.has('name') && !q.has('uid')) return;
+    const safe = new URLSearchParams(q);
+    safe.delete('name');
+    safe.delete('uid');
+    setQuery(safe, { replace: true });
+  }, [q, setQuery]);
   const [native] = useState(callNative);
   const [user, setUser] = useState<{ callId?: string; selfId: string; conversationId?: string }>();
   const [session, setSession] = useState<CallSession>();
@@ -44,8 +52,6 @@ export default function FriendCallRoute() {
       // Deep link sang cuộc gọi khác khi đang ở màn gọi: dựng lại màn (dọn cuộc cũ)
       key={`${callId}:${cid ?? ''}:${video ? 1 : 0}`}
       native={native}
-      peerName={q.get('name') ?? undefined}
-      peerId={q.get('uid') ?? undefined}
       session={session}
       client={getSocialClient()}
       selfId={user.selfId}
