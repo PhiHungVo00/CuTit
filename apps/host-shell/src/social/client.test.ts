@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
 
 const mocks = vi.hoisted(() => ({
   info: vi.fn(),
@@ -21,7 +26,18 @@ vi.mock('@vietlearning/api-client/social', () => ({
 }));
 vi.mock('./adapter', () => ({ adaptSocialClient: ({ outbox }: { outbox: unknown }) => ({ outbox }) }));
 
+it('leaves queued messages untouched when opening a friend invite with chat disabled', async () => {
+  vi.stubEnv('VITE_CHAT_ENABLED', 'false');
+  mocks.info.mockResolvedValue({ kind: 'account', userId: 'first' });
+  const { getSocialSnapshot } = await import('./client');
+  getSocialSnapshot();
+  await vi.waitFor(() => expect(getSocialSnapshot().revision).toBeGreaterThan(0));
+  window.dispatchEvent(new Event('online'));
+  expect(mocks.createOutbox).not.toHaveBeenCalled();
+});
+
 it('closes the previous outbox and binds the new account after a storage change', async () => {
+  vi.stubEnv('VITE_CHAT_ENABLED', 'true');
   const close = vi.fn();
   mocks.createOutbox.mockImplementation(() => ({ close }));
   mocks.info.mockResolvedValue({ kind: 'account', userId: 'first' });

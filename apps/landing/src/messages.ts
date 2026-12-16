@@ -20,6 +20,8 @@ export type Messages = {
     trung: string;
     nam: string;
     error: string;
+    loading: string;
+    playing: string;
     honorific: string;
     toGrandpa: string;
     toSister: string;
@@ -72,6 +74,8 @@ const vi: Messages = {
     title: 'Một câu, ba miền',
     sentence: 'Chào bạn, bạn ăn cơm chưa?',
     hint: 'Bấm để nghe người Bắc, Trung, Nam nói cùng một câu.',
+    loading: 'Đang tải:',
+    playing: 'Đang phát:',
     bac: 'Bắc',
     trung: 'Trung',
     nam: 'Nam',
@@ -158,6 +162,8 @@ const en: Messages = {
     title: 'One sentence, three accents',
     sentence: 'Chào bạn, bạn ăn cơm chưa?',
     hint: 'Tap to hear the same sentence in Northern, Central and Southern Vietnamese.',
+    loading: 'Loading:',
+    playing: 'Playing:',
     bac: 'North',
     trung: 'Central',
     nam: 'South',
