@@ -62,6 +62,10 @@ jobs:
 
   # Mỗi cấu hình có runner và Gateway PGlite riêng. Giữ một worker để tránh tranh CPU/thiết bị âm thanh.
   mobile-e2e:
+    # Hai ca tuổi/nhóm mở thẳng /tin-nhan: bật rõ ở bản E2E và Gateway tạm, không ở bản phát hành.
+    env:
+      VITE_CHAT_ENABLED: 'true'
+      CHAT_ENABLED: 'true'
     name: E2E ${{ matrix.project }}
     runs-on: ubuntu-latest
     timeout-minutes: 25

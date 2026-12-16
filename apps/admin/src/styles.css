@@ -308,9 +308,27 @@
 /* Màn đăng nhập & xác thực: thanh bước + thẻ nội dung (prototype #ops-access) */
 .ops-nav-static { display: flex; align-items: center; gap: 8px; min-height: 46px; margin: 0; padding: 7px 8px; border: 1px solid var(--ops-rule); border-radius: 10px; background: var(--ops-hero); box-shadow: inset 3px 0 var(--ops-mint); color: var(--ops-mint); font-size: 14px; font-weight: 800; line-height: 1.18; }
 .ops-nav-static svg { width: 22px; height: 22px; flex: 0 0 22px; }
-.ops-steps { display: flex; gap: 5px; flex-wrap: wrap; margin: 0 0 14px; padding: 0; list-style: none; }
-.ops-steps li { min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border: 1px solid var(--ct-line); border-radius: 12px; background: var(--ct-surface); font-size: 14px; font-weight: 800; color: var(--ct-ink-muted); }
-.ops-steps li[aria-current='step'] { background: var(--ops-hero); border-color: var(--ops-mint); color: var(--ops-mint); }
+.ops-access:not([data-enroll]) .ops-main { max-width: 620px; align-self: center; }
+.ops-access:not([data-enroll]) .ops-access-card > * { max-width: none; }
+.ops-access .ops-hero { padding: clamp(12px, 2.6vw, 24px); margin-bottom: 12px; }
+.ops-access .ops-hero::before { width: clamp(110px, 18vw, 158px); top: -32px; }
+.ops-access .ops-hero h1 { font-size: clamp(25px, 4.3vw, 37px); text-wrap: balance; }
+.ops-access .ops-hero-illustration { width: clamp(58px, 11vw, 90px); }
+.ops-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.ops-steps li { display: grid; place-items: center; padding: 0 2px 7px; border-bottom: 3px solid var(--ct-line); color: var(--ct-ink-muted); font-size: clamp(12px, 2.6vw, 14px); font-weight: 700; text-align: center; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.ops-steps li[aria-current='step'] { border-color: var(--ops-mint); color: var(--ops-mint); font-weight: 800; }
+@media (max-width: 690px) {
+  .ops-access .ops-rail { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .ops-access #ops-nav { display: none; }
+  .ops-access .ops-brand { display: flex; margin: 0; }
+  .ops-access .ops-brand > span { width: 40px; height: 40px; flex-basis: 40px; }
+  .ops-access .ops-brand b { font-size: 23px; }
+  .ops-access .ops-brand small { display: block; font-size: 9px; }
+  .ops-access .ops-rail-note { margin: 0; border: none; padding: 0; }
+  .ops-access .rail-btn { min-height: 44px; }
+  .ops-access .ops-hero h1 { font-size: 25px; }
+  .ops-access .ops-hero .ops-description { text-wrap: pretty; }
+}
 .ops-access-card { padding: clamp(12px, 2vw, 20px); background: var(--ops-hero); border: 1px solid var(--ops-rule); border-radius: 12px; }
 .ops-access-card > h2 { margin: 0 0 0.5rem; font-size: clamp(24px, 3vw, 29px); color: var(--ct-ink); }
 .ops-access-card form, .ops-access-card > *:not(h2) { max-width: 420px; }
@@ -408,3 +426,11 @@
 .ops-rail-note .small { margin-bottom: 2px; }
 @media (max-width: 690px) { .rail-btn { width: auto; flex: 1 1 120px; min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { .rail-btn { transition: none; } }
+
+/* Khi thêm Sự kiện, tối đa 8 mục: cho đủ chỗ chạm trên màn hẹp. */
+@media (max-width: 520px) {
+  #ops-nav[data-private-events] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.private-event-preview summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
+.private-event-preview li { padding: 8px 0; border-top: 1px solid var(--ops-rule); }
+.private-event-preview li > b { display: block; color: var(--ops-mint); }
