@@ -70,7 +70,7 @@ export function beginRun(db: Db, user: string, body: BeginRun, clock: () => Date
     if ((used?.n ?? 0) >= 32) throw new GatewayError(429, 'diligence_daily_limit');
     const { kind, target, dialect } = body;
     const plan = await gradingPlan(tx, kind, target, dialect, now);
-    if (!plan) return null;
+    if (!plan || plan.contentHash !== body.contentHash) return null;
     const [run] = await tx.insert(runs).values({
       kind, target, dialect, version: plan.version, grant: c.grant, openedAt: now
     }).returning({ run: runs.id });
