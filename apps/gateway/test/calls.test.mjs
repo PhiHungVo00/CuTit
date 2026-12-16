@@ -29,7 +29,7 @@ test('Mời 1-1: trả join mesh hợp lệ; người đang nối nhận call.in
   assert.equal(inv[0].cid, cid);
   assert.equal(inv[0].from.id, a.userId);
   assert.equal(framesOf(t, a, 'call.invite').length, 0, 'người gọi không tự nhận lời mời');
-  await new Promise((res) => setTimeout(res, 50));
+  await t.app.push.flush();
   const p = t.pushed.find((x) => x.tokens.includes(`tok-${b.userId}`));
   assert.ok(p, 'người không nối nhận push');
   assert.equal(p.msg.priority, 'high');
@@ -51,7 +51,7 @@ test('Người đang nối WS nền trước không bị push chuông', async ()
   t.bus.setOnline(b.userId, true);
   t.pushed.length = 0;
   const r = await startCall(t, a, cid);
-  await new Promise((res) => setTimeout(res, 50));
+  await t.app.push.flush();
   assert.equal(t.pushed.filter((x) => x.tokens.includes(`tok-${b.userId}`)).length, 0);
   t.bus.setOnline(b.userId, false);
   await act(t, a, r.json().callId, 'leave');
@@ -351,15 +351,47 @@ test('Người gọi gác sớm: người đã được đẩy chuông nhận ti
   const b = await ringer('cb1');
   const cid = await dm(t, a, b);
   const { callId } = (await startCall(t, a, cid)).json();
+  // 200 chỉ xác nhận cuộc gọi đã tạo. Chờ đúng tín hiệu gửi xong, không đoán theo tốc độ DB.
+  await t.app.push.flush();
+  const token = `tok-${b.userId}`;
+  const sent = () => t.pushed.filter((x) => x.tokens.includes(token) && x.msg.data.callId === callId).map((x) => x.msg.data.type);
+  assert.deepEqual(sent(), ['call'], 'nhà cung cấp đã nhận đúng lời mời');
   t.bus.setOnline(b.userId, true); // mở app sau khi thông báo đã hiện
   await act(t, a, callId, 'leave');
   await t.app.push.flush();
   const [c] = cancelsFor(`tok-${b.userId}`, callId);
+  assert.deepEqual(sent(), ['call', 'call_end'], 'đúng một lệnh hủy sau lời mời');
   assert.ok(c, 'có tin hủy');
   assert.deepEqual(c.msg.data, { type: 'call_end', callId });
   assert.equal(c.msg.channel, 'calls', "kênh calls ⇒ FCM chỉ-dữ-liệu");
   assert.equal(c.msg.collapseKey, `call:${callId}`);
   t.bus.setOnline(b.userId, false);
+});
+
+test('Gác trước khi kịp gửi chuông: không đẩy lời mời trễ, không đẩy cả lệnh hủy rỗng', async () => {
+  const a = await person(t, 'ca-before');
+  const b = await ringer('cb-before');
+  const cid = await dm(t, a, b);
+  let cancelled;
+  // Phát hủy cùng lượt với lời mời, trước khi Promise gửi chuông chạy. DB vẫn mở để kiểm đúng chốt hủy.
+  const off = t.bus.subscribe((users, frame) => {
+    if (frame.t === 'call.invite' && users.includes(b.userId)) {
+      cancelled = frame.callId;
+      t.bus.publish(users, { t: 'call.end', callId: frame.callId, reason: 'hangup' });
+    }
+  });
+  try {
+    const { callId } = (await startCall(t, a, cid)).json();
+    assert.ok(callId);
+    assert.equal(cancelled, callId);
+    await t.app.push.flush();
+    assert.equal(t.pushed.some((x) => x.msg.data.callId === callId), false);
+    await act(t, a, callId, 'leave');
+    await t.app.push.flush();
+    assert.equal(t.pushed.some((x) => x.msg.data.callId === callId), false);
+  } finally {
+    off();
+  }
 });
 
 test('Hết 45 giây không ai nhấc cũng gửi tin hủy; người không được đẩy chuông thì không', async () => {
