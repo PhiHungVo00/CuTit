@@ -3,6 +3,7 @@ import { getAuthSession } from '@vietlearning/api-client/session';
 import { installAvatarLoader } from '../social/avatarLoader';
 import { IncomingCall, type SocialClient } from '@vietlearning/mfe-social';
 import { incomingCalls } from '../social/incoming';
+import { useChatEnabled } from '../social/chatAvailability';
 import { getSocialClient } from '../social/client';
 
 /**
@@ -19,6 +20,7 @@ export interface IncomingAuth {
 installAvatarLoader();
 
 export default function IncomingCallHost(props: { client?: SocialClient; auth?: IncomingAuth }) {
+  const enabled = useChatEnabled();
   const [client] = useState(() => props.client ?? getSocialClient());
   const [auth] = useState<IncomingAuth>(() => props.auth ?? getAuthSession());
   const [inbox, setInbox] = useState<ReturnType<typeof incomingCalls> | null>(null);
@@ -31,26 +33,34 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     // máy chủ đã trả lời "không đủ điều kiện" vì lý do chỉ đổi qua cổng chat: đừng hỏi lại mỗi lần quay lại app.
     // (khóa chat có hạn, chờ xóa đã khôi phục thì tự hết mà không báo sự kiện nào => vẫn hỏi lại)
     let refused = false;
-    const check = async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const check = async (retryOnce = true) => {
+      clearTimeout(retryTimer);
       const mine = ++run;
       let ok = false;
       let why: string | null | undefined;
       try {
         if ((await auth.info())?.kind === 'account') {
-          why = (await client.rest.me()).ineligible;
-          ok = !why;
+          if (!alive || mine !== run) return;
+          const me = await client.rest.me();
+          why = me.ineligible;
+          ok = me.chatAvailable !== false && !why;
         }
       } catch {
-        return; // mất mạng / máy chủ lỗi: thử lại ở sự kiện kế tiếp
+        // Nếu có mạng lại ngay trong khoảng hãm 3 giây, thử một lần sau đó; không lặp vô hạn.
+        if (retryOnce && alive && mine === run && navigator.onLine && !document.hidden)
+          retryTimer = setTimeout(() => { if (!document.hidden && navigator.onLine) void check(false); }, 3200);
+        return;
       }
       if (!alive || mine !== run) return;
+      if (!ok && eligible) client.realtime.close();
       eligible = ok;
       refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
       if (!ok) calls.clear();
       setInbox(ok ? calls : null);
       if (ok) client.realtime.connect();
     };
-    const retry = () => void (!eligible && !refused && check());
+    const retry = () => void (!document.hidden && !refused && check());
     const gatePassed = () => void (!eligible && check());
     const offUser = auth.onUserChange(() => {
       eligible = false;
@@ -66,6 +76,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     void check();
     return () => {
       alive = false;
+      clearTimeout(retryTimer);
       calls.dispose();
       offUser();
       window.removeEventListener('online', retry);
@@ -75,5 +86,5 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     };
   }, [client, auth]);
 
-  return inbox ? <IncomingCall client={client} subscribe={inbox.subscribe} /> : null;
+  return enabled && inbox ? <IncomingCall client={client} subscribe={inbox.subscribe} /> : null;
 }

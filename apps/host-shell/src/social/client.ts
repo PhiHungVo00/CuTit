@@ -2,6 +2,7 @@ import { GatewayRequestError, gatewayBaseUrl } from '@vietlearning/api-client';
 import { AUTH_STORAGE_KEY, getAuthSession } from '@vietlearning/api-client/session';
 import { createDefaultStore, createOutbox, createRealtime, createSocialRest, type Outbox } from '@vietlearning/api-client/social';
 import type { ChatOutbox, SocialClient } from '@vietlearning/mfe-social';
+import { chatAvailability } from './chatAvailability';
 import { SOCIAL_ENTRY_ENABLED } from './flag';
 import { incomingCalls } from './incoming';
 import { adaptSocialClient } from './adapter';
@@ -20,7 +21,15 @@ const noOutbox: ChatOutbox = {
 function createHostSocialClient() {
   const session = getAuthSession();
   const rest = createSocialRest();
-  const realtime = createRealtime();
+  const gate = chatAvailability(rest.getSocialMe, () => realtime.close());
+  if (SOCIAL_ENTRY_ENABLED) rest.getSocialMe = gate.read;
+  const realtime = createRealtime({
+    async canOpen() {
+      if (!SOCIAL_ENTRY_ENABLED) return false;
+      const me = await gate.read();
+      return me.chatAvailable !== false && !me.ineligible;
+    }
+  });
   if (SOCIAL_ENTRY_ENABLED) incomingCalls(realtime);
   const listeners = new Set<() => void>();
   const adapt = (outbox: ChatOutbox) => adaptSocialClient({ rest, realtime, outbox, baseUrl: gatewayBaseUrl });
@@ -30,9 +39,10 @@ function createHostSocialClient() {
   let generation = 0;
   let outbox: Outbox | undefined;
 
-  function changeOwner(next: string | null, renew = false) {
+  function changeOwner(next: string | null, renew = false, initial = false) {
     generation++;
     if (next === owner && !renew) return;
+    if (!initial) gate.reset();
     owner = next;
     outbox?.close();
     realtime.close();
@@ -44,10 +54,11 @@ function createHostSocialClient() {
       outbox = createOutbox({
         store: createDefaultStore(next),
         lockName: `becutit.social.outbox:${next}`,
-        online: () => navigator.onLine,
+        online: () => navigator.onLine && gate.allowed(),
         rest: {
-          sendMessage: outboxRest.sendMessage,
-          uploadAttachment: outboxRest.uploadAttachment
+          sendMessage: (cid, body, signal) => gate.send(signal, (s) => outboxRest.sendMessage(cid, body, s)),
+          uploadAttachment: (cid, blob, media, signal, meta) =>
+            gate.send(signal, (s) => outboxRest.uploadAttachment(cid, blob, media, s, meta))
         }
       });
     }
@@ -70,13 +81,13 @@ function createHostSocialClient() {
     changeOwner(reason === 'guest' || reason === 'recovered' ? null : userId, reason === 'password-changed');
   });
 
-  function syncOwner() {
+  function syncOwner(initial = false) {
     const observed = ++generation;
     void session.info().then((info) => {
-      if (observed === generation) changeOwner(info?.kind === 'account' && !session.blockedReason() ? info.userId : null);
+      if (observed === generation) changeOwner(info?.kind === 'account' && !session.blockedReason() ? info.userId : null, false, initial);
     }, () => undefined);
   }
-  syncOwner();
+  syncOwner(true);
 
   // Kho dùng chung giữa các tab. Outbox mới dùng Bearer được ràng buộc với tài khoản mới.
   window.addEventListener('storage', (event) => {
