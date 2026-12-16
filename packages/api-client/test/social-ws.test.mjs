@@ -381,3 +381,67 @@ test('hỏi trạng thái gặp lỗi tạm thời: lùi nhịp, không mở s�
   assert.equal(s.rt.stats().opened, 1);
   s.rt.close();
 });
+
+test('Android Home khi WebView còn visible: báo nền trước khi đóng, đồng bộ khi quay lại', async () => {
+  const doc = new EventTarget();
+  let background = false;
+  doc.visibilityState = 'visible';
+  doc.documentElement = { hasAttribute: key => key === 'data-app-background' && background };
+  globalThis.document = doc;
+  const app = active => { background = !active; doc.dispatchEvent(new Event('becutit:app-visibility')); };
+  try {
+    const s = setup({visibility: undefined});
+    await s.goOnline();
+    const ws = s.last();
+    app(false);
+    assert.deepEqual(ws.sent.at(-1), { t: 'visibility', foreground: false });
+    assert.equal(ws.closedBy, 'client');
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 1);
+    doc.visibilityState = 'hidden';
+    app(true);
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 1);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 2);
+    s.rt.close();
+    app(false);
+    app(true);
+    await s.scheduler.advance(1000);
+    assert.equal(s.WebSocket.instances.length, 2);
+  } finally { delete globalThis.document; }
+});
+
+test('Android resume checks OFF once before socket; #213 reports background and #225 preserves server veto', async () => {
+  const doc = new EventTarget();
+  let background = false, available = true, checks = 0;
+  doc.visibilityState = 'visible';
+  doc.documentElement = { hasAttribute: key => key === 'data-app-background' && background };
+  globalThis.document = doc;
+  const app = active => { background = !active; doc.dispatchEvent(new Event('becutit:app-visibility')); };
+  try {
+    const s = setup({ visibility: undefined, canOpen: async () => { ++checks; return available; } });
+    await s.goOnline();
+    const ws = s.last();
+    app(false);
+    assert.deepEqual(ws.sent.at(-1), { t: 'visibility', foreground: false });
+    available = false;
+    app(true);
+    app(true);
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await s.scheduler.advance(60_000);
+    await flush();
+    assert.equal(checks, 2);
+    assert.equal(s.rt.stats().opened, 1);
+    assert.equal(s.rt.state, 'idle');
+    assert.deepEqual(s.scheduler.pending(), []);
+    available = true;
+    s.rt.connect();
+    await flush();
+    assert.equal(s.rt.stats().opened, 2);
+    s.rt.close();
+  } finally { delete globalThis.document; }
+});

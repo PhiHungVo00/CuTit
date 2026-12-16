@@ -254,7 +254,9 @@ describe('hàng chờ và chi tiết', () => {
     setup();
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
-    expect(buttons).toHaveLength(7);
+    const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
+    expect(buttons).toHaveLength(eventsEnabled ? 8 : 7);
+    expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');

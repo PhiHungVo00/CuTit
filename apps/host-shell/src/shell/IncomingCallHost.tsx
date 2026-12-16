@@ -33,6 +33,8 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     // máy chủ đã trả lời "không đủ điều kiện" vì lý do chỉ đổi qua cổng chat: đừng hỏi lại mỗi lần quay lại app.
     // (khóa chat có hạn, chờ xóa đã khôi phục thì tự hết mà không báo sự kiện nào => vẫn hỏi lại)
     let refused = false;
+    // Chia sẻ dấu hiệu Android đã có với WebSocket; WebView có thể còn báo visible sau Home.
+    const foreground = () => !document.hidden && !document.documentElement.hasAttribute('data-app-background');
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const check = async (retryOnce = true) => {
       clearTimeout(retryTimer);
@@ -48,8 +50,8 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
         }
       } catch {
         // Nếu có mạng lại ngay trong khoảng hãm 3 giây, thử một lần sau đó; không lặp vô hạn.
-        if (retryOnce && alive && mine === run && navigator.onLine && !document.hidden)
-          retryTimer = setTimeout(() => { if (!document.hidden && navigator.onLine) void check(false); }, 3200);
+        if (retryOnce && alive && mine === run && navigator.onLine && foreground())
+          retryTimer = setTimeout(() => { if (foreground() && navigator.onLine) void check(false); }, 3200);
         return;
       }
       if (!alive || mine !== run) return;
@@ -60,7 +62,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       setInbox(ok ? calls : null);
       if (ok) client.realtime.connect();
     };
-    const retry = () => void (!document.hidden && !refused && check());
+    const retry = () => void (foreground() && !refused && check());
     const gatePassed = () => void (!eligible && check());
     const offUser = auth.onUserChange(() => {
       eligible = false;
@@ -73,6 +75,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
     window.addEventListener('online', retry);
     window.addEventListener('becutit:chat-eligible', gatePassed);
     document.addEventListener('visibilitychange', retry);
+    document.addEventListener('becutit:app-visibility', retry);
     void check();
     return () => {
       alive = false;
@@ -82,6 +85,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       window.removeEventListener('online', retry);
       window.removeEventListener('becutit:chat-eligible', gatePassed);
       document.removeEventListener('visibilitychange', retry);
+      document.removeEventListener('becutit:app-visibility', retry);
       if (eligible) client.realtime.close();
     };
   }, [client, auth]);
