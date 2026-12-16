@@ -1,7 +1,7 @@
 import type { AppChannel } from '@vietlearning/contracts/api';
 import { gatewayBaseUrl } from '@vietlearning/api-client/config';
 import { isAudioBusy, onAudioBusyChange } from '@vietlearning/shared/audio/focus';
-import { detectChannel, loadUpdater } from './channel';
+import { detectChannel, type ChannelUpdater } from './channel';
 import { clearPendingRequirement, updateBuild } from './loadUpdates';
 import { createEngine } from './scheduler';
 
@@ -54,4 +54,11 @@ export function startUpdates(): void {
 
 export function forceRequired(info: { minBuild: number; channel: AppChannel }): void {
   engine.forceRequired(info);
+}
+
+/** Nạp lười đúng kênh (plugin Play chỉ được import trong play.ts) */
+async function loadUpdater(channel: AppChannel): Promise<ChannelUpdater> {
+  if (channel === 'play') return (await import('./play')).updater;
+  if (channel === 'apk') return (await import('./apk')).updater;
+  return (await import('./web')).updater;
 }
