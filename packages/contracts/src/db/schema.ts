@@ -1301,3 +1301,46 @@ export const friendChallenges = pgTable(
     check('friend_challenge_privacy_ck', sql`${t.status} = 'accepted' or (${t.scoreA} is null and ${t.scoreB} is null)`)
   ]
 );
+
+/** Sự kiện riêng – chỉ giữ người đã đồng ý, không giữ lựa chọn của bài nộp. */
+export const privateEvents = pgTable('private_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  version: integer('version').notNull(),
+  questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
+  startsAt: ts('starts_at').notNull(),
+  endsAt: ts('ends_at').notNull(),
+  publishedAt: ts('published_at'),
+  publishedSeq: bigint('published_seq', { mode: 'number' }),
+  expiresAt: ts('expires_at').notNull()
+}, (t) => [
+  index('private_events_group_idx').on(t.groupId, t.startsAt),
+  index('private_events_expiry_idx').on(t.expiresAt),
+  check('private_events_schedule_ck', sql`${t.startsAt} < ${t.endsAt} AND ${t.endsAt} < ${t.expiresAt}`),
+  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published')`),
+  check('private_events_publish_ck', sql`(${t.state} = 'published') = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`)
+]);
+
+export const privateEventEntries = pgTable('private_event_entries', {
+  eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
+  userId: userRef(),
+  anonymousId: uuid('anonymous_id').notNull().defaultRandom(),
+  score: integer('score'),
+  withdrawn: boolean('withdrawn').notNull().default(false)
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  index('private_event_entries_user_idx').on(t.userId),
+  check('private_event_score_ck', sql`${t.score} between 0 and 5 AND (not ${t.withdrawn} OR ${t.score} is null)`)
+]);
+
+/** Chỉ nhân viên đã được cấp đáp án. Không lưu danh sách người học được mời. */
+export const privateEventPreviews = pgTable('private_event_previews', {
+  eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
+  userId: userRef()
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  index('private_event_previews_user_idx').on(t.userId)
+]);

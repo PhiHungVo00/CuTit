@@ -14,6 +14,7 @@ import { adminFeedbackRoutes } from './feedback.js';
 import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
 import { adminChatReportRoutes } from './chatReports.js';
+import { adminEventRoutes } from './privateEvents.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
 import { adminContentStationRoutes } from './contentStations.js';
@@ -95,6 +96,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminFeedbackRoutes, feedbackDeps);
     await scope.register(adminAuditRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
+    await scope.register(adminEventRoutes, feedbackDeps);
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
     await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
     await scope.register(adminContentStationRoutes, { ...feedbackDeps, prefix: '/content' });

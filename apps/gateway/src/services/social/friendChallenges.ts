@@ -17,6 +17,10 @@ const unavailable = () => new GatewayError(404, 'challenge_unavailable');
 const stale = () => new GatewayError(409, 'challenge_changed');
 const missingContent = () => new GatewayError(409, 'challenge_content_unavailable');
 
+export function countCorrect(questions: Round['questions'], answers: readonly number[]) {
+  return questions.reduce((sum, q, i) => sum + Number(q.correct === answers[i]), 0);
+}
+
 function shuffle<T>(items: T[]): T[] {
   for (let n = items.length - 1; n > 0; n--) {
     const i = randomInt(n + 1);
@@ -26,7 +30,7 @@ function shuffle<T>(items: T[]): T[] {
 }
 
 /** Chỉ lấy từ snapshot đã phát hành, không đọc hàng chờ duyệt. Bỏ cả hai phía nếu trùng từ/nghĩa. */
-async function pinQuestions(db: Db): Promise<Pick<Round, 'questions' | 'version'>> {
+export async function pinQuestions(db: Db): Promise<Pick<Round, 'questions' | 'version'>> {
   const [release] = await db.select({ version: contentReleases.version, snapshot: contentReleases.snapshot })
     .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
   const words = (release?.snapshot as { words?: unknown } | undefined)?.words;
@@ -152,7 +156,7 @@ export async function changeChallenge(db: Db, user: string, friendshipId: string
       if (row.status !== 'accepted') throw stale();
       // Gửi lại sau khi mất phản hồi: chỉ trả trạng thái; kể cả chọn khác cũng không được chấm lần hai.
       if ((isA ? row.scoreA : row.scoreB) !== null) return present(row, isA);
-      const score = row.questions.reduce((sum, q, i) => sum + Number(q.correct === body.answers[i]), 0);
+      const score = countCorrect(row.questions, body.answers);
       changes = isA ? { scoreA: score } : { scoreB: score };
     }
     const [next] = await tx.update(friendChallenges).set(changes).where(key).returning();
