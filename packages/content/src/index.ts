@@ -26,3 +26,5 @@ export * from './course/situationsA6.js';
 export * from './course/stories.js';
 export * from './pitch/toneSets.js';
 export * from './source.js';
+
+export { dailyPractice, finishedRegularPath } from './course/dailyPractice.js';

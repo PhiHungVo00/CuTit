@@ -6,3 +6,5 @@ export { PathHome } from './screens/PathHome';
 export { LessonScreen } from './screens/LessonScreen';
 export { ReviewScreen } from './screens/ReviewScreen';
 export { TestOutScreen } from './screens/TestOutScreen';
+
+export { DailySkillPractice } from './screens/DailySkillPractice';
