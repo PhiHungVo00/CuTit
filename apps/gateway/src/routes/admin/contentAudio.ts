@@ -1,19 +1,19 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
   ContentAudioEntrySchema, ContentAudioIdSchema, ContentAudioListSchema, ContentAudioQuerySchema,
-  ContentAudioQueueSchema, ContentAudioUploadSchema, ContentRejectRequestSchema
+  ContentAudioQueueSchema, ContentAudioSynthesizeSchema, ContentAudioUploadSchema, ContentRejectRequestSchema
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { BlobTooLargeError } from '../../services/blob/BlobStore.js';
-import { listAudio, queueAudio, reviewAudio, uploadAudio } from '../../services/content/audio.js';
+import { listAudio, queueAudio, reviewAudio, synthesizeAudio, uploadAudio } from '../../services/content/audio.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import type { Guard } from './feedback.js';
 
 const maxBytes = CONTENT_LIMITS.audioBytes;
 
-export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { guard, db, blob, config, clock, audit }) => {
+export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { guard, db, blob, config, clock, audit, contentTts: tts }) => {
   const edit = guard(['editor', 'reviewer']);
   const review = guard('reviewer');
   function staff(req: FastifyRequest) {
@@ -66,6 +66,18 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
       return respond(ContentAudioEntrySchema, await reviewAudio(await db.get(), params.id, decision, staff(req), body?.reason));
     });
   }
+
+  // Tạo âm thanh trực tiếp từ trang soạn. Mỗi lần bấm là một lượt gọi TTS, nên có trần riêng (20 lượt/phút theo IP).
+  server.post('/audio/synthesize', {
+    preHandler: edit,
+    config: { rateLimit: { max: 20, timeWindow: 60_000 } },
+  }, async (req, reply) => {
+    const body = parseOr400(ContentAudioSynthesizeSchema, req.body, reply);
+    if (!body) return reply;
+    if (!tts) return reply.status(503).send({ error: 'tts_disabled' });
+    const row = await synthesizeAudio(await db.get(), blob, tts, body, config.CONTENT_BLOB_CAP_MB * 1024 ** 2, clock(), staff(req));
+    return reply.status(201).send(respond(ContentAudioEntrySchema, row));
+  });
 
   server.post('/audio/queue', { preHandler: edit }, async (req, reply) => {
     const body = parseOr400(ContentAudioQueueSchema, req.body, reply);

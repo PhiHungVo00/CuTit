@@ -144,8 +144,8 @@ Chi tiết, log và cách dựng lại môi trường thử: `docs/nhat-ky/THU-D
 - APK cũ không hiện thông báo cuộc gọi với Gateway mới.
 - Phát hiện refresh token bị dùng lại: Gateway thu hồi cả họ phiên và ghi audit nhưng không đóng WebSocket đang mở (đọc mã 05/12: `apps/gateway/src/routes/auth.ts`).
 - Đăng nhập (theo lượt rà PR #111, chưa tái hiện): đăng nhập bằng mật khẩu cũ chen đúng lúc đổi mật khẩu có thể để sót phiên mới (cửa sổ rất hẹp); hai lần làm mới cùng một token thì lần thua bị coi là dùng lại và người dùng bị đăng xuất.
-- Test đua `apps/gateway/test/auth-concurrency.test.mjs` chỉ chạy khi có `TEST_DATABASE_URL` (Postgres thật), CI bỏ qua; chưa đi qua ba route đổi/đặt lại mật khẩu.
-- Chạy cả bộ test Gateway với `TEST_DATABASE_URL` thì 24 ca đỏ (`chat-attachments`, `feedback`, `feedback-purge`) vì các ca dùng chung bảng rồi đếm toàn bảng; theo lượt rà là lỗi cách viết test, không phải lỗi mã.
+- Test đua `apps/gateway/test/auth-concurrency.test.mjs` chỉ chạy khi có `TEST_DATABASE_URL` (Postgres thật). Từ 13/12 CI chạy nó ở job `gateway-postgres` (CI-POSTGRES). Từ 13/12 (TEST-POSTGRES-24) đã có ca đi qua ba route đổi/đặt lại mật khẩu (`/v1/me/password`, `/v1/auth/password/reset-backup`, `/v1/auth/password/reset-email`).
+- Chạy cả bộ test Gateway với `TEST_DATABASE_URL`: các ca đỏ vì dùng chung một database rồi đếm toàn bảng (`chat-attachments`, `feedback`, `feedback-purge`, `calls-idle`) đã sửa ngày 13/12 (TEST-POSTGRES-24): test mới cần DB trống thì dùng `testDbProvider()` trong `apps/gateway/test/helpers.mjs` (Postgres: mỗi lần gọi một database mới). Lỗi cách viết test, không phải lỗi mã. Từ 13/12 CI chạy cả bộ này trên Postgres 16 thật ở job `gateway-postgres`, job này chặn merge qua `verify`.
 - Theo lượt rà PR #96 (chưa tái hiện): tin hủy FCM có thể tới trước tin mời; bản app cũ còn hiện dải báo khi đang mở.
 - CI: job `performance` từng chập chờn đỏ ở trang `/` (CLS 0,221); đã sửa ở PR #109, theo dõi xem còn tái diễn không.
 - Test chờ phần tải lười có thể chập chờn khi máy rất tải (đã sửa các ca gặp ở `mfe-learner`, `mfe-social`).
@@ -184,3 +184,5 @@ Mã/tài liệu trong các PR này **không có trên `main`**; đừng coi là 
 - Thử tiếp trên điện thoại thật những mục còn lại ở mục 6; đưa bản ghi giọng người bản ngữ.
 - Tạo tài khoản dịch vụ, tên miền, bấm trên trang nhà cung cấp khi triển khai.
 - Giữ keystore ký APK (ngoài repo; xem `docs/van-hanh/KY-APK.md`).
+- Đã đồng ý (13/12): nút Tạo âm thanh (Gemini) và nhập bằng AI **bật mặc định** trên máy chủ khi có `GEMINI_API_KEY`; tắt bằng `CONTENT_TTS_PROVIDER=none` / `CONTENT_AI_IMPORT_ENABLED=false`. Còn cần: thêm secret `GEMINI_API_KEY` vào repo (để thử thật trên CI, nhãn PR `thu-that`; người dùng chọn để sau, 14/12) và đặt khóa trong môi trường máy chủ. Chi tiết ở `docs/cuoi-du-an-checklist.md` mục Task 14 (làm lại) và Task 15.
+- Quyết định gỡ hẳn API trạm dựng âm thanh, bảng `tts_stations` và `tools/tts-worker` (giao diện đã gỡ 13/12) hay giữ để dùng sau.

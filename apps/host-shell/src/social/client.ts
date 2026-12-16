@@ -2,6 +2,8 @@ import { GatewayRequestError, gatewayBaseUrl } from '@vietlearning/api-client';
 import { AUTH_STORAGE_KEY, getAuthSession } from '@vietlearning/api-client/session';
 import { createDefaultStore, createOutbox, createRealtime, createSocialRest, type Outbox } from '@vietlearning/api-client/social';
 import type { ChatOutbox, SocialClient } from '@vietlearning/mfe-social';
+import { SOCIAL_ENTRY_ENABLED } from './flag';
+import { incomingCalls } from './incoming';
 import { adaptSocialClient } from './adapter';
 
 const inactive = () => new GatewayRequestError('unauthorized', 'Phiên đã kết thúc', 401, 'signed_out');
@@ -19,6 +21,7 @@ function createHostSocialClient() {
   const session = getAuthSession();
   const rest = createSocialRest();
   const realtime = createRealtime();
+  if (SOCIAL_ENTRY_ENABLED) incomingCalls(realtime);
   const listeners = new Set<() => void>();
   const adapt = (outbox: ChatOutbox) => adaptSocialClient({ rest, realtime, outbox, baseUrl: gatewayBaseUrl });
 

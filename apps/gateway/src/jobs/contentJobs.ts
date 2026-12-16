@@ -3,15 +3,22 @@ import { and, asc, eq, lt, or, sql } from 'drizzle-orm';
 import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
 import type { FastifyBaseLogger } from 'fastify';
 import { schema, type Db, type DbProvider } from '../db/client.js';
+import type { LlmProvider } from '../providers/llm.js';
 import type { BlobStore } from '../services/blob/BlobStore.js';
 import { ImportReadError, importBlobKey } from '../services/content/import/types.js';
 import { runImport } from '../services/content/import/pipeline.js';
+import { CONTENT_LIMITS } from '../services/content/limits.js';
 
 const jobs = schema.contentJobs;
 const LEASE_MS = 5 * 60_000;
+// Một lượt AI dài nhất + 1 phút cho xử lý kết quả, lưu bản xem trước và độ trễ.
+const AI_LEASE_MS = CONTENT_LIMITS.aiChunkMaxMs + 60_000;
 const ZIP_PREVIEW_MS = 24 * 60 * 60_000;
 
-export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger): Promise<void> {
+/** `llm` chỉ dùng cho tài liệu Word/PDF/văn bản (Task 15); vắng => các tài liệu đó thất bại `ai_unavailable`. */
+export async function runNextImport(
+  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null
+): Promise<void> {
   const now = clock();
   const expired = await db.update(jobs).set({
     status: 'failed', error: 'import_expired', result: null, updatedAt: now,
@@ -34,7 +41,17 @@ export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, 
 
   const payload = job.payload as { format?: unknown; name?: string };
   const format = ContentImportFormatSchema.catch('json').parse(payload?.format);
-  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name })
+  const owned = and(eq(jobs.id, job.id), eq(jobs.status, 'running'), eq(jobs.lockedBy, lockedBy));
+  // Gia hạn theo tiến độ thay vì giữ khóa suốt tài liệu: worker chết vẫn thu hồi được.
+  // Nếu chủ mới đã nhận việc, không gửi thêm đoạn nào cho AI và không ghi đè kết quả.
+  async function renewForChunk() {
+    const renewedAt = clock();
+    const [held] = await db.update(jobs).set({
+      lockedUntil: new Date(renewedAt.getTime() + AI_LEASE_MS), updatedAt: renewedAt,
+    }).where(owned).returning({ id: jobs.id });
+    if (!held) throw new ImportReadError('read_failed');
+  }
+  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, llm ?? undefined, renewForChunk)
     .then((result) => ({ status: 'ready' as const, result, error: null }))
     .catch((err: unknown) => {
       if (!(err instanceof ImportReadError)) log?.warn({ jobId: job.id, name: err instanceof Error ? err.name : undefined }, 'content import read failed');
@@ -43,17 +60,17 @@ export async function runNextImport(db: Db, blob: BlobStore, clock: () => Date, 
     });
   const [finished] = await db.update(jobs).set({
     ...outcome, lockedBy: null, lockedUntil: null, updatedAt: clock(),
-  }).where(and(eq(jobs.id, job.id), eq(jobs.lockedBy, lockedBy))).returning({ id: jobs.id });
+  }).where(owned).returning({ id: jobs.id });
   if (finished && !(outcome.status === 'ready' && outcome.result.assets)) {
     await blob.delete(importBlobKey(job.id, format)).catch(() => log?.warn({ jobId: job.id }, 'content import source cleanup failed'));
   }
 }
 
-export function startContentJobs(db: DbProvider, blob: BlobStore, clock: () => Date, log: FastifyBaseLogger) {
+export function startContentJobs(db: DbProvider, blob: BlobStore, clock: () => Date, log: FastifyBaseLogger, llm?: LlmProvider | null) {
   let active: Promise<void> | undefined;
   const timer = setInterval(() => {
     if (active) return;
-    active = db.get().then((d) => runNextImport(d, blob, clock, log))
+    active = db.get().then((d) => runNextImport(d, blob, clock, log, llm))
       .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import worker failed'))
       .finally(() => { active = undefined; });
   }, 2_000).unref();

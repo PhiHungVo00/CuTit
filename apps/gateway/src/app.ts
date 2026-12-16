@@ -9,7 +9,7 @@ import { RequestPipeline } from './pipeline/RequestPipeline.js';
 import type { Clock, GlobalQuotaStore, QuotaStore } from './pipeline/QuotaStore.js';
 import { DbGlobalQuotaStore, DbQuotaStore } from './pipeline/DbQuotaStore.js';
 import { TTSCacheProxy, fileSynthesizer } from './cache/TTSCacheProxy.js';
-import { createTtsProvider, type TtsProvider } from './providers/tts.js';
+import { createContentTtsProvider, createTtsProvider, type TtsProvider } from './providers/tts.js';
 import { FileAudioStore } from './services/tts/audioStore.js';
 import { audioRoutes } from './routes/audio.js';
 import { mediaRoutes } from './routes/media.js';
@@ -29,11 +29,14 @@ import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
+import { friendChallengeRoutes } from './routes/friendChallenges.js';
+import { challengeExpirySweep } from './services/social/friendChallenges.js';
 import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
 import { createIdentityProviderFromEnv, type IdentityProvider } from './providers/identity.js';
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
 import { contentReleaseRoutes } from './routes/contentRelease.js';
+import { stationTtsRoutes } from './routes/stationTts.js';
 import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
@@ -127,6 +130,10 @@ export interface RouteDeps {
   stt: SttProvider | null;
   /** null = TTS tắt (mặc định; bật bằng TTS_PROVIDER=gemini) — tệp dựng sẵn vẫn phục vụ được */
   tts: TtsProvider | null;
+  /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
+  contentLlm?: LlmProvider | null;
+  /** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER); null = tắt */
+  contentTts?: TtsProvider | null;
   tutor: Tutor;
   /** DB mở lười: chỉ route cần dữ liệu người học mới mở */
   db: DbProvider;
@@ -265,6 +272,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   // Dự án 3: xóa cứng tài khoản quá hạn 30 ngày + dọn bia mộ/tên giữ chỗ hết hạn. Chạy mỗi giờ (idempotent, an toàn nhiều instance).
+  const challengesEnabled = config.CHAT_ENABLED && config.FRIEND_CHALLENGES_ENABLED;
+  const sweepChallenges = challengeExpirySweep(db, challengesEnabled);
   const purgeAccounts = () =>
     db
       .get()
@@ -274,9 +283,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       }))
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
-  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+  const hourlyPurge = () => {
     void purgeAccounts();
-    accountTimer = setInterval(() => void purgeAccounts(), ACCOUNT_PURGE_EVERY_MS).unref();
+    void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
+  };
+  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+    hourlyPurge();
+    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   let pushNotifier: PushNotifier | undefined;
@@ -318,7 +331,9 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ...opts.realtime
   });
   app.decorate('realtime', hub);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
+  const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({
@@ -446,6 +461,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     });
   app.decorate('contentReady', contentReady);
 
+  // Trạm dựng âm thanh (Task 14): xác thực bằng mã trạm, NGOÀI scope /v1 (scope đó đòi token người học).
+  await app.register(
+    async (stationScope) => {
+      await stationScope.register(stationTtsRoutes, deps);
+    },
+    { prefix: '/v1/station' }
+  );
+
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(
     async (v1) => {
@@ -465,6 +488,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
+      if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
       await v1.register(identityRoutes, deps);
       await v1.register(authMeRoutes, deps);
       await v1.register(feedbackRoutes, deps);

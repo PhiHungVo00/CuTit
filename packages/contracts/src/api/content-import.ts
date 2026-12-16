@@ -6,7 +6,10 @@ import { ContentKindSchema } from './content.js';
 const RowNumber = z.number().int().min(1).max(1000);
 const Doc = z.record(z.unknown());
 const Row = z.object({ row: RowNumber, id: z.string(), kind: ContentKindSchema });
-export const ContentImportFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip']);
+export const ContentImportFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', 'docx', 'pdf', 'txt']);
+/** Định dạng tài liệu đọc bằng AI (Task 15): chỉ bật khi `CONTENT_AI_IMPORT_ENABLED=true`. `txt` = văn bản dán. */
+export const ContentImportAiFormatSchema = z.enum(['docx', 'pdf', 'txt']);
+export type ContentImportAiFormat = z.infer<typeof ContentImportAiFormatSchema>;
 export const ContentImportTemplateSchema = z.enum(['word', 'sentence']);
 export const ContentImportTableFormatSchema = z.enum(['xlsx', 'csv']);
 export type ContentImportFormat = z.infer<typeof ContentImportFormatSchema>;
@@ -41,7 +44,8 @@ export const ContentImportJobSchema = z.discriminatedUnion('status', [
     status: z.literal('failed'),
     error: z.enum(['invalid_utf8', 'invalid_json', 'invalid_shape', 'too_many_rows', 'read_failed',
       'invalid_csv', 'invalid_xlsx', 'invalid_zip', 'zip_unsafe_path', 'zip_limit', 'zip_file_type',
-      'zip_invalid_image', 'zip_invalid_wav', 'import_expired']),
+      'zip_invalid_image', 'zip_invalid_wav', 'import_expired',
+      'invalid_docx', 'invalid_pdf', 'empty_text', 'text_too_long', 'ai_unavailable', 'ai_invalid_output']),
     detail: z.string().optional(),
   }),
   z.object({ status: z.literal('accepted'), result: ContentImportAcceptedSchema }),
@@ -57,3 +61,25 @@ export const ContentExportSchema = z.union([UnitPackSchema, ContentBundleSchema]
 export type ContentImportResult = z.infer<typeof ContentImportResultSchema>;
 export type ContentImportJob = z.infer<typeof ContentImportJobSchema>;
 export type ContentExportQuery = z.infer<typeof ContentExportQuerySchema>;
+
+/**
+ * Đề xuất của AI khi đọc tài liệu (Task 15). `doc` và `exercises` chưa được tin: pipeline nhập
+ * kiểm lại từng mục bằng `schemaFor`/`draftSchemaFor` như mọi nguồn khác.
+ * - `ref`: tên tạm do AI đặt cho mục mới, để bài học trong cùng đề xuất trỏ tới mục đó.
+ * - `lessons`: bài học thêm vào cuối một unit có sẵn (`unitId`); thiếu `unitId` thì báo lỗi dòng.
+ */
+export const ImportProposalSchema = z.object({
+  items: z.array(z.object({
+    kind: ContentKindSchema,
+    id: z.string().max(100).optional(),
+    ref: z.string().max(100).optional(),
+    doc: z.record(z.unknown()),
+  })).max(1000),
+  lessons: z.array(z.object({
+    unitId: z.string().max(100).optional(),
+    title: z.string().max(200),
+    titleEn: z.string().max(200).optional(),
+    exercises: z.array(z.unknown()).max(200),
+  })).max(100).optional(),
+});
+export type ImportProposal = z.infer<typeof ImportProposalSchema>;

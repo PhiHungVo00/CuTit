@@ -13,12 +13,15 @@ import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
 import { onNotice, readNotice } from './notice/notice';
 import { recordRoute } from './shell/routeTrail';
+import { SOCIAL_ENTRY_ENABLED } from './social/flag';
 import { useDeferredWidget } from './components/useDeferredWidget';
 import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 
 const loadNotice = () => import('./notice/NoticeBanner');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
 const loadFeedback = () => import('./shell/FeedbackDot');
+// Không chờ chấm góp ý: màn Tin nhắn có thể đã mở WebSocket ngay sau khi khởi động.
+const loadIncoming = SOCIAL_ENTRY_ENABLED ? () => import('./shell/IncomingCallHost') : null;
 // Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
 const loadContext = () => import('./shell/DesktopContext');
 
@@ -95,6 +98,7 @@ export function App() {
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
+  const { Component: IncomingCallHost } = useDeferredWidget(loadIncoming, true, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
   const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
 
@@ -127,9 +131,10 @@ export function App() {
         </ScreenErrorBoundary>
       </main>
 
-      {!hideTabs && <TabBar />}
+      {!hideTabs && <TabBar online={online} />}
       {showContext && DesktopContext && <DesktopContext />}
-      {FeedbackDot && <FeedbackDot online={online} />}
+      {IncomingCallHost && <IncomingCallHost />}
+      {FeedbackDot && <FeedbackDot />}
     </div>
   );
 }

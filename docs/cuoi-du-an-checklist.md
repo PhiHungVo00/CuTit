@@ -127,7 +127,42 @@ PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Vi�
 - [x] **Kiểm lại trần “Mở Tin nhắn lần đầu” sau khi gộp Task 11 và Task 12.** Bản gộp đo **58 004 B gzip**, vượt trần 58 kB của Task 11 **4 B** và đạt với trần **58,2 kB** của Task 12. Trước khi gộp, Task 12 từng đo **57,86 kB gzip** với trần **57,8 kB**, vượt **62 B**. Bản trước Task 12 tại `e811d880` đo 57,66 kB.
 - [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
 - [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
-- [ ] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review`; đến lúc đó kiểm cả giọng miền Trung “cần người nghe”.
+- [x] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review` — đã xong phần mã, API và cờ “cần người nghe” cho tiếng đơn/miền Trung; còn chạy tiến trình thật, xem mục Task 14 dưới đây.
+
+### Task 14 — trạm dựng âm thanh
+
+Đã xong phần mã: contract ở subpath `@vietlearning/contracts/api/content-station` (tách riêng để gói đầu khỏi kéo schema trạm vào), migration `0015_tts_station_last_used` thêm `tts_stations.last_used_at`, API quản trị cấp/thu hồi mã (chỉ owner, DB chỉ lưu băm sha256), API trạm `/v1/station/jobs/claim|result` (khóa 10 phút, 120 lượt/phút theo trạm, WAV kiểm như Task 12, bản ghi `in_review` nguồn `worker`, tiếng đơn và miền Trung luôn `needsHuman`), luật Nhập môn (chỉ Bắc) khi đưa vào hàng chờ, trang Trạm trong quản trị và `tools/tts-worker/worker.py`. Đã kiểm tự động: Gateway 809 đạt/0 hỏng (10 bỏ qua cần Postgres thật), admin 36/36, contracts 88/88, api-client 161/161, e2e admin 11/11 kèm axe 0; size-limit đạt (“Mở Tin nhắn lần đầu” 58,02/58,2 kB gzip sau khi tách subpath); ảnh tại `docs/anh-soan-bai/t14/`.
+
+- [ ] **Chạy worker thật trên máy nhóm** (máy này chưa chạy được vì chưa tải model VieNeu-TTS/faster-whisper): cài venv theo `tools/tts-worker/README.md`, tạo trạm ở trang Trạm, chạy Gateway dev đã seed, đưa một câu vào hàng chờ trạm rồi chạy `worker.py`. Kiểm: nhận việc, gửi WAV về thành bản chờ duyệt, nghe được ở trang quản trị, cờ “Cần người nghe” hiện với tiếng đơn và giọng miền Trung, và log không chứa mã trạm.
+- [ ] Kiểm migration `0015` trên Postgres thật (máy này chỉ chạy PGlite) cùng các migration 0013–0014 theo mục 5.
+
+### Task 14 (làm lại) — nút Tạo âm thanh trong trang soạn
+
+Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admin/v1/content/audio/synthesize`, Gateway dựng bằng `TtsProvider` có sẵn và lưu thành bản **chờ duyệt** (nguồn hiện “Tạo tự động”), ghi người bấm là người soạn nên người đó không tự duyệt được bản của mình. Kho đầy thì báo trước, không gọi TTS. Mã lỗi: chưa bật TTS là `tts_disabled`; dịch vụ đọc lỗi/hết lượt/trả âm hỏng là `tts_unavailable`/`tts_quota_exhausted`/`tts_bad_output`, trang báo riêng từng loại. Muốn âm thanh riêng thì thu âm hoặc tải tệp như cũ. Trang Trạm đã gỡ khỏi quản trị; API trạm, bảng `tts_stations` và `tools/tts-worker` để nguyên không dùng. Hai mục “chạy worker thật” và migration 0015 ở trên chỉ còn cần nếu sau này dùng lại trạm.
+
+- [x] Người dùng đồng ý (13/12) bật mặc định trên máy chủ: biến riêng `CONTENT_TTS_PROVIDER` (để trống = Gemini khi có `GEMINI_API_KEY`; `none` = tắt; `same` = dùng chung `TTS_PROVIDER`). TTS cho người học (`TTS_PROVIDER`) vẫn tắt mặc định. Vẫn giới hạn 20 lượt/phút.
+- [ ] Đặt `GEMINI_API_KEY` trong môi trường máy chủ thật (chưa có máy chủ). Gemini có thể tính tiền nếu dùng gói trả phí.
+- [ ] Thử thật: script `apps/gateway/scripts/content-ai-smoke.mjs`, chạy trên CI bằng job `content-ai-real` khi PR gắn nhãn `thu-that` và repo có secret `GEMINI_API_KEY`. **Chưa chạy được vì repo chưa có secret này** (13/12). Người dùng chọn (14/12) **để thử thật sau**, gộp PR 165 trước; khi có secret thì gắn nhãn `thu-that` cho một PR bất kỳ để chạy.
+- [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
+- [x] Trang quản trị chờ riêng lệnh **Tạo âm thanh** tối đa 150 giây: Gateway cho nguồn tương thích OpenAI tối đa 120 giây (Gemini mặc định 60 giây), thêm 30 giây để lưu và trả kết quả. Nút bị khóa trong lúc chờ để tránh bấm lặp.
+- [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
+- [ ] Quyết định gỡ hẳn API trạm, bảng `tts_stations` và `tools/tts-worker` (cần migration xóa bảng) hay giữ để dùng sau.
+
+### Task 15 — nhập Word, PDF, văn bản qua AI
+
+Đã xong mã và test với LLM giả: trang Nhập hàng loạt nhận `.docx/.pdf/.txt` và ô **Hoặc dán văn bản**; Gateway trích chữ (mammoth/unpdf), chia đoạn 50 000 ký tự (tối đa 6 đoạn), gọi LLM theo prompt `content-import-v1`, kiểm đề xuất bằng schema rồi đưa vào bước xem trước như Task 13 (nguồn `import:ai`, luôn là nháp). Cờ `CONTENT_AI_IMPORT_ENABLED` để trống thì **bật khi có nguồn LLM thật** (`LLM_CHAIN` hoặc `GEMINI_API_KEY`, theo người dùng chọn 13/12); `false` thì tắt, trả 503 `ai_import_disabled` và trang báo rõ.
+
+- [x] Người dùng đồng ý bật mặc định trên máy chủ (13/12). Thử thật dùng chung job `content-ai-real` ở Task 14, chưa chạy được vì repo chưa có secret `GEMINI_API_KEY`.
+- [x] Nhập AI dùng **chuỗi LLM riêng**: cùng nguồn `LLM_CHAIN` nhưng ngắt mạch riêng và thời gian chờ riêng `CONTENT_AI_IMPORT_TIMEOUT_MS` (mặc định 90 giây mỗi đoạn), nên tài liệu dài không làm người học thấy “Cu Tít đang bận”. Khi mọi nguồn trả JSON sai khuôn, trang báo “AI trả kết quả không đúng mẫu” chứ không báo “AI bận”. Mã tạm `ref` của các đoạn sau được gắn số đoạn (`p2:...`) để không nối nhầm giữa các đoạn.
+- [ ] Thử với tài liệu thật (giáo trình Word, PDF có chữ, đoạn dán dài) và xem 90 giây có đủ không.
+- [ ] Nhập AI không trừ quota người học (chỉ giới hạn 6 đoạn mỗi tài liệu); cân nhắc giới hạn theo người soạn nếu mở cho nhiều người.
+- [ ] PDF chụp ảnh (scan) chưa đọc được, trang báo “Không tìm thấy chữ trong tài liệu”.
+
+### Task 16 — kiểm cuối (2026-12-13, PR #165)
+
+- [x] Build, test, ranh giới, e2e quản trị và host-shell xanh trên CI; `/security-review` không thấy lỗ hổng mới.
+- [ ] Thử trên emulator (skill `thu-tren-emulator`): cần máy của nhóm, cloud không chạy được.
+- [ ] `kien-truc` xem lại DB, auth, kho tệp; báo cáo giai đoạn theo mẫu `AGENTS.md`.
 
 ### Gợi ý
 - Nếu mục tiêu chính là buổi chấm: **A, B, C xong là đủ để vòng "soạn → phát hành → app tự cập nhật" chạy được** (soạn qua API/seed). D thêm giao diện, E–H là phần mở rộng; không làm cũng không hỏng gì đã có.

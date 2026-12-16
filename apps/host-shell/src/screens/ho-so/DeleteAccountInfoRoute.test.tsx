@@ -23,10 +23,11 @@ describe('Trang công khai Xóa tài khoản (vi)', () => {
     expect(html).not.toContain('Sắp có');
   });
 
-  it('link tới /quyen-rieng-tu và /ho-so (Đăng nhập tạm), không có biểu mẫu', async () => {
+  it('link tới /quyen-rieng-tu và màn đăng nhập /dang-nhap, không có biểu mẫu', async () => {
     const html = await render();
     expect(html).toContain('href="/quyen-rieng-tu"');
-    expect(html).toContain('href="/ho-so"');
+    expect(html).toContain('href="/dang-nhap"');
+    expect(html).not.toContain('href="/ho-so"');
     expect(html).not.toContain('<form');
     expect(html).not.toContain('<input');
   });

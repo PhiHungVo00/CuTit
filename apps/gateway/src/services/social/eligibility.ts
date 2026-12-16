@@ -26,7 +26,8 @@ export function clearChatEligibilityCache(): void {
   cache.clear();
 }
 
-async function compute(db: Db, userId: string, now: Date): Promise<ChatEligibility> {
+/** Không qua cache, kể cả khi đọc lại trong một giao dịch thay đổi quyền chia sẻ điểm. */
+export async function freshChatEligibility(db: Db, userId: string, now: Date): Promise<ChatEligibility> {
   const { users, socialProfiles, chatRestrictions } = schema;
   const [u] = await db
     .select({ isGuest: users.isGuest, deleteAt: users.deleteAt, isAdult: users.isAdult, handle: socialProfiles.handle })
@@ -53,7 +54,7 @@ async function compute(db: Db, userId: string, now: Date): Promise<ChatEligibili
 export async function chatEligibility(db: Db, userId: string, now: Date = new Date()): Promise<ChatEligibility> {
   const hit = cache.get(userId);
   if (hit && hit.until > now.getTime()) return hit.value;
-  const value = await compute(db, userId, now);
+  const value = await freshChatEligibility(db, userId, now);
   if (cache.size >= CACHE_MAX) {
     for (const [k, v] of cache) if (v.until <= now.getTime()) cache.delete(k);
     if (cache.size >= CACHE_MAX) cache.clear();

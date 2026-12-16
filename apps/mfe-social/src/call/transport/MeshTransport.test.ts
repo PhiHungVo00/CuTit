@@ -91,6 +91,24 @@ describe('MeshTransport', () => {
     expect(video!.params.encodings[0]).toMatchObject({ maxBitrate: 120_000, maxFramerate: 10, scaleResolutionDownBy: 720 / 160 });
   });
 
+  it('đổi camera: thay track hình ở mọi kết nối, không đụng track tiếng, không thương lượng lại (lỗi #4)', async () => {
+    const net = network(3);
+    const t = net.transports[0]!;
+    await t.join(info, local(true));
+    net.transports.forEach((x) => void x.join(info, local(true)));
+    net.transports.forEach((x) => x.setParticipants(net.ids));
+    await flush(80);
+    const mine = net.pcs.filter((p) => p.owner === net.ids[0]);
+    const offersBefore = mine.map((p) => p.pc.localDescription?.sdp);
+    const back = track('video');
+    await t.replaceVideoTrack(back as unknown as MediaStreamTrack);
+    for (const { pc } of mine) {
+      expect(pc.senders.find((x) => x.track.kind === 'video')!.track).toBe(back);
+      expect(pc.senders.find((x) => x.track.kind === 'audio')!.track.kind).toBe('audio');
+    }
+    expect(mine.map((p) => p.pc.localDescription?.sdp)).toEqual(offersBefore);
+  });
+
   it('đếm giây đi qua relay mỗi 5 giây và báo qua sự kiện stats (tổng cộng dồn)', async () => {
     const net = network(2);
     const t = net.transports[0]!;

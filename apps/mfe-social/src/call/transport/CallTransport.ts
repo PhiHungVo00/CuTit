@@ -29,6 +29,8 @@ export interface CallTransport {
   setQuality(nParticipants: number): void;
   /** Danh sách userId đang ở trong cuộc gọi (gồm cả mình). Bản SFU có thể bỏ qua. */
   setParticipants(userIds: string[]): void;
+  /** Đổi camera trước/sau giữa cuộc gọi: thay track hình đang gửi cho mọi người, không thương lượng lại (lỗi #4 điện thoại thật) */
+  replaceVideoTrack?(track: MediaStreamTrack): Promise<void>;
 }
 
 /** Phần RTCPeerConnection mà MeshTransport dùng: viết thành giao diện để test bằng bản giả (jsdom không có WebRTC) */
@@ -36,6 +38,7 @@ export interface RtpSenderLike {
   track: { kind: string; getSettings?: () => { height?: number } } | null;
   getParameters(): { encodings?: Record<string, unknown>[] };
   setParameters(p: { encodings?: Record<string, unknown>[] }): Promise<void>;
+  replaceTrack?(track: never): Promise<void>;
 }
 export interface PcLike {
   readonly signalingState: string;

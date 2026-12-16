@@ -13,6 +13,10 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/friend-challenge": {
+      "types": "./dist/api/friendChallenge.d.ts",
+      "default": "./dist/api/friendChallenge.js"
+    },
     "./api/avatar": {
       "types": "./dist/api/avatar.d.ts",
       "default": "./dist/api/avatar.js"
@@ -20,6 +24,10 @@
     "./api/content-import": {
       "types": "./dist/api/content-import.d.ts",
       "default": "./dist/api/content-import.js"
+    },
+    "./api/content-station": {
+      "types": "./dist/api/contentStation.d.ts",
+      "default": "./dist/api/contentStation.js"
     },
     "./course": {
       "types": "./dist/course/index.d.ts",

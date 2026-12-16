@@ -6,17 +6,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../dist/config.js';
 import { buildApp } from '../dist/app.js';
-import { createDbProvider, schema } from '../dist/db/client.js';
+import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { sniffMedia } from '../dist/services/feedback/fileSniff.js';
-import { guest, ORIGIN } from './helpers.mjs';
+import { guest, ORIGIN, testDbProvider } from './helpers.mjs';
 
 /**
  * Góp ý/báo lỗi (dự án 5a Task 2): gửi kèm ảnh/video, kiểm loại theo magic bytes, giới hạn, quyền theo người dùng,
  * dọn tệp khi xóa tài khoản. Mặc định PGlite; đặt TEST_DATABASE_URL để chạy trên Postgres thật
- * (mỗi tệp test một DB mới, --test-concurrency=1).
+ * (mỗi lần setup() một database mới, xem testDbProvider; --test-concurrency=1).
  */
-const PG = process.env.TEST_DATABASE_URL;
 const MB = 1024 * 1024;
 const META = {
   kind: 'bug',
@@ -57,7 +56,7 @@ const walk = (dir) => {
 
 async function setup(env = {}, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fb-'));
-  const dbp = createDbProvider(PG ? { DATABASE_URL: PG, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
+  const dbp = testDbProvider();
   const config = loadConfig({ NODE_ENV: 'test', CORS_ORIGIN: ORIGIN, GUEST_QUOTA_FACTOR: '1', BLOB_DIR: dir, FEEDBACK_IP_PER_HOUR: '1000', ...env });
   const app = await buildApp(config, { logger: false, db: dbp, ...opts });
   const db = await dbp.get();
@@ -377,7 +376,6 @@ test('DELETE /v1/me khi kho tệp ném lỗi khi xóa => tài khoản vẫn xóa
   await t.done();
 });
 
-void PG;
 
 test('M1: trần kho nhỏ + nhiều yêu cầu song song => tổng đĩa không vượt trần, có yêu cầu bị 507', async () => {
   const t = await setup({ BLOB_TOTAL_CAP_MB: '1' });

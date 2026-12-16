@@ -112,17 +112,19 @@ export function AudioPanel({ api, roles, text }: {
     if (current && current.recorder.state !== 'inactive') current.recorder.stop();
   }
 
-  async function queue() {
-    setWorking('queue');
+  async function synthesize() {
+    setWorking('synthesize');
     setError(undefined);
     setNotice(undefined);
     try {
-      await api.queue({ texts: [normalized], dialect });
-      setNotice('audioQueued');
+      await api.synthesize({ text: normalized, dialect });
+      setNotice('audioSynthesized');
     } catch (caught) {
       setError(caught);
     } finally {
       setWorking(undefined);
+      // Máy đọc có thể chậm hơn thời gian chờ của trình duyệt; tải lại danh sách để thấy bản vừa tạo.
+      list.retry();
     }
   }
 
@@ -165,6 +167,7 @@ export function AudioPanel({ api, roles, text }: {
       {items.map((entry) => <li className="audio-row" key={entry.id}>
         <div className="row gap">
           <span className={`badge ${badgeClass(entry.status)}`}>{t(statusLabels[entry.status])}</span>
+          {entry.needsHuman && <span className="badge st-warn">{t('audioNeedsHuman')}</span>}
           <span className="small muted">{t(originLabels[entry.origin])}</span>
           <time className="small muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time>
         </div>
@@ -199,8 +202,8 @@ export function AudioPanel({ api, roles, text }: {
             if (file) void sendWav(file, 'upload');
           }} />
       </label>
-      <Button type="button" variant="secondary" disabled={working !== undefined || recording} onClick={() => void queue()}>
-        {t('audioQueue')}
+      <Button type="button" disabled={working !== undefined || recording} onClick={() => void synthesize()}>
+        {working === 'synthesize' ? t('audioSynthesizing') : t('audioSynthesize')}
       </Button>
     </div>}
   </fieldset>;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
@@ -64,7 +64,9 @@ function GoogleG() {
 export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; onDone?: () => void }) {
   const t = useT();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('login');
+  // /dang-nhap?tab=dang-ky (nút "Tạo tài khoản" ở màn chào lần đầu) mở thẳng tab đăng ký
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'dang-ky' ? 'register' : 'login');
   const [view, setView] = useState<View>({ name: 'form' });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

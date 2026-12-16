@@ -13,6 +13,7 @@ import { contentApi, releaseApi } from './content/api.js';
 import { canEditContent, canReviewContent } from './content/permissions.js';
 import { ContentArtwork } from './content/ContentArtwork.js';
 import { importCopy } from './content/import/copy.js';
+import { AdminGuide, guideScope } from './AdminGuide.js';
 
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
@@ -34,7 +35,6 @@ export function App({ handle }: { handle: SessionHandle }) {
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
-
   const boot = useCallback(async () => {
     setPhase({ t: 'boot' });
     try {
@@ -88,20 +88,42 @@ export function App({ handle }: { handle: SessionHandle }) {
     );
   else {
     const { roles } = phase.info;
-    const showAudit = can.viewAudit(roles);
     const contentNav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
-      { id: 'units', icon: 'book', label: t('navUnits'), desc: t('heroUnitsDesc') },
-      { id: 'import', icon: 'book', label: importCopy(lang).nav, desc: importCopy(lang).intro },
+      { id: 'units', icon: 'units', label: t('navUnits'), desc: t('heroUnitsDesc') },
+      { id: 'import', icon: 'import', label: importCopy(lang).nav, desc: importCopy(lang).intro },
     ];
     if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
-    const nav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
-      { id: 'queue', icon: 'book', label: t('navQueue'), desc: t('heroQueueDesc') },
+    const nav: typeof contentNav = [];
+    if (can.viewQueue(roles)) nav.push(
+      { id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') },
       { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
-      ...(canEditContent(roles) ? contentNav : []),
-      ...(showAudit ? [{ id: 'audit' as View, icon: 'stamp' as OpsIcon, label: t('navAudit'), desc: t('heroAuditDesc') }] : [])
-    ];
-    const cur = nav.find((n) => n.id === view) ?? nav[0]!;
+    );
+    if (canEditContent(roles)) nav.push(...contentNav);
+    if (can.viewAudit(roles)) nav.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
+
+    const sessionControls = (
+      <div className="ops-rail-note">
+        <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
+        <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
+          {t('logout')}
+        </button>
+        <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
+          {t('langSwitch')}
+        </button>
+      </div>
+    );
+    // Không gửi yêu cầu vào hàng chờ khi đăng nhập hoặc khôi phục một phiên không có quyền.
+    const cur = nav.find((n) => n.id === view) ?? nav[0];
+    if (!cur) return (
+      <main className="shell">
+        <div className="card narrow">
+          <h1>{t('appName')}</h1>
+          <p role="status">{t('noWorkspace')}</p>
+          {sessionControls}
+        </div>
+      </main>
+    );
     const authoring = contentNav.some((item) => item.id === cur.id);
     const openReleaseItem = (id: string) => {
       setReleaseTarget(id);
@@ -117,7 +139,7 @@ export function App({ handle }: { handle: SessionHandle }) {
           <p className="ops-rail-caption">{t('railCaption')}</p>
           <nav id="ops-nav" aria-label={t('appName')}>
             {nav.map((n) => (
-              <button key={n.id} type="button" aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
+              <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
                 if (n.id !== cur.id) setReleaseTarget(undefined);
                 setView(n.id);
               }}>
@@ -126,27 +148,20 @@ export function App({ handle }: { handle: SessionHandle }) {
               </button>
             ))}
           </nav>
-          <div className="ops-rail-note">
-            <span className="small">{t('signedInAs', { roles: roles.map((r) => roleLabel(t, r)).join(', ') })}</span>
-            <button type="button" className="rail-btn rail-btn-out" onClick={() => void logout()}>
-              {t('logout')}
-            </button>
-            <button type="button" className="rail-btn" onClick={toggle} lang={t('langSwitch') === 'English' ? 'en' : 'vi'}>
-              {t('langSwitch')}
-            </button>
-          </div>
+          {sessionControls}
         </aside>
         <main className="ops-main">
           <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
               <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t(authoring ? 'contentWorkspace' : 'heroEyebrow')}</p>
-              <h1>{cur.label}</h1>
+              <h1 data-admin-guide="view">{cur.label}</h1>
               <p className="ops-description">{cur.desc}</p>
             </div>
             <div className="ops-hero-illustration" aria-hidden="true">
               {authoring ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
             </div>
           </div>
+          <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} />
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
               {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :

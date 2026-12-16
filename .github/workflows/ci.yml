@@ -1,6 +1,7 @@
 # CI/CD: chặn hồi quy (chức năng, ranh giới module, kích thước bundle, trải nghiệm mobile) + tự build APK debug.
 # Nhật ký: docs/nhat-ky/CI-CD.md
-#   verify      — chặn merge: build, unit test, ranh giới, size, e2e (Gateway thật, PGlite, KHÔNG có khóa AI).
+#   verify      — chặn merge: build, unit test, ranh giới, size, e2e (Gateway thật, PGlite, KHÔNG có khóa AI),
+#                 và job gateway-postgres: toàn bộ test Gateway trên Postgres 16 thật (container dùng một lần, không phải Neon).
 #   performance — đo hiệu năng (e2e @perf CPU chậm 4× + Lighthouse), KHÔNG chặn merge (R12): số đo trên runner dùng
 #                 chung dao động (cùng mã, M3 mở mất 1166–1636 ms qua 3 lượt); ngân sách giữ nguyên, vẫn báo kết quả thật.
 #   android-apk — CD: APK debug (chưa ký phát hành; keystore để sau). Chạy khi push lên main, hoặc PR có nhãn `apk`.
@@ -97,6 +98,31 @@ jobs:
       - name: Build các phụ thuộc của suite
         run: pnpm exec turbo run build --filter=@vietlearning/${{ matrix.dependency }}... --filter=@vietlearning/${{ matrix.app }}...
       - run: pnpm --filter @vietlearning/${{ matrix.app }} e2e
+        env:
+          # Ảnh giao diện để người duyệt xem trước khi gộp (chỉ trang quản trị dùng các biến này).
+          E2E_AUDIO_SHOTS: ${{ github.workspace }}/apps/admin/shots/am-thanh
+          E2E_AI_IMPORT_SHOTS: ${{ github.workspace }}/apps/admin/shots/nhap-ai
+      - name: Lưu ảnh giao diện quản trị
+        if: always() && matrix.app == 'admin'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-giao-dien-admin
+          path: apps/admin/shots
+          retention-days: 14
+          if-no-files-found: ignore
+      # Môi trường cloud của Claude không tải được artifact (máy chủ lưu trữ bị chặn) nhưng đọc được nhật ký job,
+      # nên với nhánh claude/* in ảnh ra nhật ký dạng base64 giữa hai dấu mốc. Nhánh khác bỏ qua bước này.
+      - name: In ảnh giao diện ra nhật ký (nhánh claude/*)
+        if: always() && matrix.app == 'admin' && startsWith(github.head_ref, 'claude/')
+        run: |
+          [ -d apps/admin/shots ] || exit 0
+          find apps/admin/shots -name '*.png' | sort | while read -r f; do
+            echo "::group::$f"
+            echo "ANH-BAT-DAU $f"
+            base64 -w 0 "$f"; echo
+            echo "ANH-KET-THUC $f"
+            echo "::endgroup::"
+          done
       - name: Lưu bằng chứng Playwright khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
@@ -105,9 +131,51 @@ jobs:
           path: apps/${{ matrix.app }}/test-results
           if-no-files-found: ignore
 
+  # Test Gateway trên Postgres thật. PGlite chỉ có một kết nối nên không lộ được lỗi tranh chấp
+  # (khóa hàng, giao dịch đan xen); 13 ca chỉ chạy khi có TEST_DATABASE_URL. Database là container
+  # dùng một lần trên runner, mật khẩu chỉ dùng trong runner, KHÔNG bao giờ trỏ vào Neon.
+  # Chạy song song với core (~22 phút) nên không làm lượt CI dài thêm.
+  gateway-postgres:
+    name: Gateway trên Postgres
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Chạy bằng docker run (không dùng services:) để truyền được tham số máy chủ.
+      # fsync/synchronous_commit tắt cho nhanh: database chỉ sống trong lượt CI này.
+      - name: Khởi động Postgres 16 tạm
+        run: |
+          docker run -d --name pg-test -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16 \
+            -c max_connections=300 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+          for i in $(seq 1 30); do
+            docker exec pg-test pg_isready -U postgres -h 127.0.0.1 && exit 0
+            sleep 2
+          done
+          docker logs pg-test
+          exit 1
+
+      - name: Build Gateway (kèm các gói phụ thuộc)
+        run: pnpm exec turbo run build --filter=@vietlearning/gateway...
+
+      # --test-concurrency=1: các tệp test tạo/xóa database riêng trên cùng một máy chủ
+      - name: Test Gateway trên Postgres thật
+        working-directory: apps/gateway
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: node --test --test-concurrency=1 "test/**/*.test.mjs"
+
   # Giữ tên check verify cho quy tắc bảo vệ nhánh hiện có.
   verify:
-    needs: [core, web-e2e]
+    needs: [core, web-e2e, gateway-postgres]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -115,7 +183,8 @@ jobs:
         env:
           CORE_RESULT: ${{ needs.core.result }}
           WEB_RESULT: ${{ needs.web-e2e.result }}
-        run: test "$CORE_RESULT" = success && test "$WEB_RESULT" = success
+          PG_RESULT: ${{ needs.gateway-postgres.result }}
+        run: test "$CORE_RESULT" = success && test "$WEB_RESULT" = success && test "$PG_RESULT" = success
 
   performance:
     runs-on: ubuntu-latest
@@ -149,6 +218,49 @@ jobs:
         run: pnpm --filter @vietlearning/host-shell perf
         env:
           CHROME_PATH: /usr/bin/google-chrome
+
+  # Thử THẬT giọng Gemini và nhập AI (Task 14/15) bằng khóa thật. Chỉ chạy khi PR gắn nhãn `thu-that`,
+  # vì mỗi lần chạy tốn hạn mức Gemini. Khóa lấy từ secret GEMINI_API_KEY của repo; script không bao giờ in khóa.
+  content-ai-real:
+    if: contains(github.event.pull_request.labels.*.name, 'thu-that')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec turbo run build --filter=@vietlearning/gateway...
+
+      - name: Thử thật Tạo âm thanh và Nhập AI
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/am-thanh-that
+          # In WAV dạng base64 trong log để AI trên cloud lấy được (không tải được artifact từ đó)
+          PRINT_AUDIO: ${{ startsWith(github.head_ref, 'claude/') && '1' || '0' }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Chưa có secret GEMINI_API_KEY trong repo (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          node apps/gateway/scripts/content-ai-smoke.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: am-thanh-that
+          path: ${{ runner.temp }}/am-thanh-that
+          if-no-files-found: ignore
+          retention-days: 7
 
   android-apk:
     if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'apk')

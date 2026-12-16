@@ -1,14 +1,16 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { installAvatarLoader } from '../../social/avatarLoader';
-import { ChatListScreen, ChatScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
+import { ChatListScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
 import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
 import SocialSoonRoute from './SocialSoonRoute';
 // Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
+// Mở danh sách tin nhắn không cần bộ soạn, đính kèm hay lịch sử của từng cuộc trò chuyện.
+const ChatScreen = lazy(() => import('./ConversationRoute'));
 
 /**
- * Một chunk cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
+ * Cổng chung cho các màn chat của mfe-social (Dự án 4): `/tin-nhan` (danh sách), `/tin-nhan/:id` (cuộc trò chuyện),
  * `/ban-be/tim` (thêm bạn), `/moi` và `/moi/:code` (mã mời). Tên khác `ChatRoute` (chat AI Cu Tít, `/hoi-thoai`).
  * Gộp một chunk + route dạng `/tin-nhan/*` để bản đồ route của gói đầu chỉ thêm 3 mục. `/tin-nhan/moi` = tạo nhóm (Task 14).
  */

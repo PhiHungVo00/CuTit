@@ -6,6 +6,8 @@ import type { BlobStore } from '../../blob/BlobStore.js';
 import { collectRefs } from '../refs.js';
 import { stableStringify } from '../publish.js';
 import { listCurrent } from '../repo.js';
+import type { LlmProvider } from '../../../providers/llm.js';
+import { documentText, proposalRows, proposeContent } from './ai.js';
 import { csvReader } from './csv.js';
 import { isRecord, jsonReader } from './json.js';
 import { replaceReferences } from './references.js';
@@ -44,8 +46,19 @@ export async function readSource(blob: BlobStore, id: string, format: ContentImp
   return Buffer.concat(chunks, bytes);
 }
 
-export async function runImport(db: Db, blob: BlobStore, job: { id: string; format: ContentImportFormat; name?: string }): Promise<ImportPreview> {
+export async function runImport(
+  db: Db, blob: BlobStore, job: { id: string; format: ContentImportFormat; name?: string }, llm?: LlmProvider,
+  beforeAiChunk?: () => Promise<void>
+): Promise<ImportPreview> {
   const bytes = await readSource(blob, job.id, job.format);
+  if (job.format === 'docx' || job.format === 'pdf' || job.format === 'txt') {
+    // Task 15: AI chỉ đề xuất; kết quả vẫn qua bước kiểm Zod + xem trước như mọi định dạng khác.
+    if (!llm) throw new ImportReadError('ai_unavailable');
+    const text = await documentText(job.format, bytes);
+    const proposal = await proposeContent(llm, text, beforeAiChunk);
+    const units = new Map((await listCurrent(db, 'unit')).map((row) => [row.id, row.doc as { lessons?: unknown }]));
+    return previewRows(db, proposalRows(proposal, units));
+  }
   if (job.format === 'zip') {
     const { rows, files } = await readZip(bytes);
     const archive = zipRows(rows, files);

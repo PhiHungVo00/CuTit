@@ -102,6 +102,67 @@ test('Android: không hiện gợi ý "dùng bản web"', async ({ page }) => {
   await expect(page.locator('[data-apk=not-android]')).toBeHidden();
 });
 
+test.describe('Hướng dẫn APK', () => {
+  for (const path of ['/tai-apk', '/en/tai-apk']) {
+    test(`${path}: nhãn hiệu không tách dòng và nút đăng nhập không bị đẩy khỏi khung`, async ({ page }) => {
+      await page.goto(CO_APK + path);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const brand = page.locator('.brand__name');
+        const lines = await brand.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        });
+        expect(lines, `khung ${width}px`).toBe(1);
+        const login = page.locator('[data-nav=login]');
+        await page.locator('[data-lang-switch=en]').focus();
+        await page.keyboard.press('Tab');
+        await expect(login).toBeFocused();
+        const box = await login.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            sameRow: rect.top < document.querySelector('.brand')!.getBoundingClientRect().bottom,
+            focusRight: rect.right + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+          };
+        });
+        expect(box.sameRow).toBe(true);
+        expect(box.focusRight).toBeLessThanOrEqual(width);
+      }
+    });
+
+    test(`${path}: Android chưa có APK thì học ngay trên web`, async ({ page }) => {
+      await page.goto(KHONG_APK + path);
+      const web = page.locator('main [data-cta=web]');
+      await expect(web).toBeVisible();
+      await expect(web).toHaveAttribute('href', APP_ORIGIN + '/');
+      await expect(page.locator('main a[data-apk=download]')).toHaveCount(0);
+      const guide = page.locator('main summary');
+      await expect(guide).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps li')).toHaveCount(3);
+      await expect(page.locator('main .steps')).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps')).toBeHidden();
+      await web.click();
+      await expect(page).toHaveURL(APP_ORIGIN + '/');
+      await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
+    });
+  }
+});
+
+test.describe('Hướng dẫn APK trên máy tính', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' });
+  test('chưa có APK chỉ gợi ý mở bản web một lần', async ({ page }) => {
+    await page.goto(KHONG_APK + '/tai-apk');
+    await expect(page.locator('main a[href="' + APP_ORIGIN + '/"]')).toHaveCount(1);
+    await expect(page.locator('[data-apk=not-android]')).toHaveCount(0);
+    await expect(page.locator('[data-apk=download]')).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 test.describe('âm thanh', () => {
   test('tải trang không phát và không tải âm thanh nào', async ({ page }) => {
     const yeuCauAmThanh: string[] = [];
@@ -132,6 +193,63 @@ test.describe('âm thanh', () => {
     await page.locator('[data-play=nam]').click();
     await expect(page.locator('[data-play=nam]')).toHaveAttribute('data-state', 'error');
     expect(loi).toEqual([]);
+  });
+
+  for (const ext of ['ogg', 'mp3']) {
+    test(`Nghe làng quê: có tín hiệu thật, bật/tắt và nhường chỗ cho giọng đọc (${ext})`, async ({ page }) => {
+      // Đo đầu ra của chính Audio trang phát, không suy ra từ nhãn, HTTP 200 hoặc tên tệp.
+      await page.addInitScript((format) => {
+        const canPlay = HTMLMediaElement.prototype.canPlayType;
+        if (format === 'mp3') {
+          HTMLMediaElement.prototype.canPlayType = function (type) {
+            return type.startsWith('audio/ogg') ? '' : canPlay.call(this, type);
+          };
+        }
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (this.src.includes('/sang-lang.')) {
+            const ctx = new AudioContext();
+            const analyser = ctx.createAnalyser();
+            ctx.createMediaElementSource(this).connect(analyser).connect(ctx.destination);
+            const samples = new Float32Array(analyser.fftSize);
+            Object.assign(window, {
+              musicProbe: () => {
+                analyser.getFloatTimeDomainData(samples);
+                return { paused: this.paused, sound: samples.some((v) => Math.abs(v) > 0.005) };
+              }
+            });
+          }
+          return play.call(this);
+        };
+      }, ext);
+      const probe = () => page.evaluate(() =>
+        (window as Window & { musicProbe?: () => { paused: boolean; sound: boolean } }).musicProbe?.()
+      );
+      await page.goto(`${KHONG_APK}/`);
+      const music = page.locator('[data-music]');
+      const req = page.waitForRequest(`**/audio/sang-lang.${ext}`);
+      await music.click();
+      await req;
+      await expect.poll(probe).toEqual({ paused: false, sound: true });
+      await expect(music).toHaveAttribute('aria-pressed', 'true');
+      await music.click();
+      await expect.poll(async () => (await probe())?.paused).toBe(true);
+      await expect(music).toHaveAttribute('aria-pressed', 'false');
+      await music.click();
+      await expect.poll(probe).toEqual({ paused: false, sound: true });
+      await page.locator('[data-play=bac]').click();
+      await expect.poll(async () => (await probe())?.paused).toBe(true);
+      await expect(music).toHaveAttribute('aria-pressed', 'false');
+    });
+  }
+
+  test('dừng nhạc ngay khi đang tải không phải là lỗi phát', async ({ page }) => {
+    await page.goto(`${KHONG_APK}/`);
+    const music = page.locator('[data-music]');
+    await music.evaluate((button) => { if (button instanceof HTMLButtonElement) { button.click(); button.click(); } });
+    await expect(music).toHaveAttribute('data-state', 'idle');
+    await expect(music).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-play-status]')).toBeEmpty();
   });
 
   test('nút "Nghe làng quê" không tự phát', async ({ page }) => {
@@ -181,6 +299,34 @@ test('hỏi đáp mở được bằng <details>, không cần JS', async ({ bro
   await expect(muc).toHaveAttribute('open', '');
   await ctx.close();
 });
+
+// Không chỉ đo scrollWidth: khung có container-type có thể che phần nút vượt lề.
+for (const path of ['/', '/en/']) {
+  test(`đầu trang ${path} giữ đủ nút đăng nhập và viền focus`, async ({ page }) => {
+    await page.goto(`${CO_APK}${path}`);
+    await page.evaluate(() => document.fonts.ready);
+    const login = page.locator('[data-nav=login]');
+    for (const width of [320, 351, 359, 360, 390, 430, 440, 441, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.locator('[data-lang-switch=en]').focus();
+      await page.keyboard.press('Tab');
+      await expect(login).toBeFocused();
+      const box = await login.evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        const css = getComputedStyle(el);
+        return {
+          height: rect.height,
+          sameRow: rect.top < document.querySelector('.landing-nav .brand')!.getBoundingClientRect().bottom,
+          focusRight: rect.right + parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset)
+        };
+      });
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.sameRow, `khung ${width}px`).toBe(true);
+      expect(box.focusRight, `khung ${width}px`).toBeLessThanOrEqual(width);
+    }
+    await expect(login.locator('svg[aria-hidden=true]')).toHaveCount(1);
+  });
+}
 
 test.describe('khung 360 px', () => {
   test.use({ viewport: { width: 360, height: 740 } });

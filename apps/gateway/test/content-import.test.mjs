@@ -65,7 +65,7 @@ async function importContext(t) {
 test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và xuất unit', async (t) => {
   const { call, upload, preview, db, reviewer, editor, support } = await importContext(t);
   assert.equal((await upload([], support)).statusCode, 403);
-  assert.equal((await upload([], reviewer, 'words.docx')).statusCode, 415);
+  assert.equal((await upload([], reviewer, 'words.rtf')).statusCode, 415);
   const unit = await call('GET', '/export?unit=u1&state=approved', undefined, editor);
   assert.equal(unit.statusCode, 200, unit.body);
   assert.equal(UnitPackSchema.parse(unit.json()).unit.id, 'u1');

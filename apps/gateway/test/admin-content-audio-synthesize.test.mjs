@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { eq } from 'drizzle-orm';
+import { schema } from '../dist/db/client.js';
+import { seedFromBundled } from '../dist/services/content/seed.js';
+import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
+
+function wav(seconds) {
+  const size = seconds * 48_000;
+  const data = Buffer.alloc(44 + size);
+  data.write('RIFF', 0);
+  data.writeUInt32LE(data.length - 8, 4);
+  data.write('WAVEfmt ', 8);
+  data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20);
+  data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(24_000, 24);
+  data.writeUInt32LE(48_000, 28);
+  data.writeUInt16LE(2, 32);
+  data.writeUInt16LE(16, 34);
+  data.write('data', 36);
+  data.writeUInt32LE(size, 40);
+  return data;
+}
+
+/** TTS giả: không gọi mạng, ghi lại yêu cầu. */
+function fakeTts(seconds = 1) {
+  const calls = [];
+  return {
+    name: 'fake-tts', model: 'fake', voice: 'fake', promptVersion: 'test', calls,
+    async synthesize(req) {
+      calls.push(req);
+      return { wav: new Uint8Array(wav(seconds)) };
+    },
+  };
+}
+
+async function context(t, tts) {
+  const dir = await mkdtemp(join(tmpdir(), 'content-audio-tts-'));
+  const ctx = await makeAdminApp({ BLOB_DIR: dir }, { tts });
+  t.after(async () => {
+    await ctx.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const db = await ctx.db();
+  await seedFromBundled(db);
+  async function staff(name, role) {
+    await registerUser(ctx, name);
+    await grant(ctx, name, role);
+    return bearer((await enrollFully(ctx, name)).accessToken);
+  }
+  const editor = await staff('soan.am.thanh', 'editor');
+  const support = await staff('ho.tro.am', 'support');
+  const reviewer = await staff('duyet.am.thanh', 'reviewer');
+  const call = (headers, path, payload) => ctx.app.inject({ method: 'POST', url: '/admin/v1/content' + path, headers, payload });
+  return { db, editor, support, reviewer, call };
+}
+
+test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn worker, có nhật ký', async (t) => {
+  const tts = fakeTts();
+  const { db, editor, support, reviewer, call } = await context(t, tts);
+  assert.equal((await call(support, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'south' })).statusCode, 403);
+  assert.equal((await call(editor, '/audio/synthesize', { text: '', dialect: 'south' })).statusCode, 400);
+
+  const res = await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm'.normalize('NFD'), dialect: 'south' });
+  assert.equal(res.statusCode, 201, res.body);
+  const entry = res.json();
+  assert.equal(entry.text, 'Tôi ăn cơm');
+  assert.equal(entry.status, 'in_review');
+  assert.equal(entry.origin, 'worker');
+  assert.equal(entry.needsHuman, false);
+  assert.deepEqual(tts.calls, [{ text: 'Tôi ăn cơm', dialect: 'south' }]);
+  const [audit] = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_synthesize'));
+  assert.equal(audit.targetId, entry.id);
+
+  // tiếng một âm tiết và miền Trung luôn cần người nghe (luật D9)
+  assert.equal((await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'north' })).json().needsHuman, true);
+  assert.equal((await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'central' })).json().needsHuman, true);
+
+  // người khác duyệt được; người bấm tạo thì không tự duyệt bản của mình
+  const approved = await call(reviewer, `/audio/${entry.id}/approve`);
+  assert.equal(approved.statusCode, 200, approved.body);
+  const own = (await call(reviewer, '/audio/synthesize', { text: 'Bạn ăn cơm', dialect: 'south' })).json();
+  const self = await call(reviewer, `/audio/${own.id}/approve`);
+  assert.equal(self.statusCode, 403, self.body);
+});
+
+test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài => 422', async (t) => {
+  const off = await context(t, null);
+  const res = await off.call(off.editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(res.json(), { error: 'tts_disabled' });
+  assert.equal((await off.db.select().from(schema.contentAudio)).length, 0);
+  assert.equal((await off.db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_synthesize'))).length, 0);
+
+  const long = await context(t, fakeTts(16));
+  const tooLong = await long.call(long.editor, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });
+  assert.equal(tooLong.statusCode, 422, tooLong.body);
+});
+
+test('mặc định máy chủ: có khóa Gemini thì bật Tạo âm thanh và nhập AI, TTS của người học vẫn tắt; tắt được bằng cấu hình', async () => {
+  const { loadConfig } = await import('../dist/config.js');
+  const { createContentTtsProvider, createTtsProvider } = await import('../dist/providers/tts.js');
+  const key = 'AIza' + 'x'.repeat(35);
+  const none = loadConfig({ NODE_ENV: 'test' });
+  assert.equal(none.CONTENT_TTS_PROVIDER, 'none');
+  assert.equal(none.CONTENT_AI_IMPORT_ENABLED, false);
+  assert.equal(createContentTtsProvider(none), null);
+
+  const on = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key });
+  assert.equal(on.CONTENT_TTS_PROVIDER, 'gemini');
+  assert.equal(on.CONTENT_AI_IMPORT_ENABLED, true);
+  assert.equal(createContentTtsProvider(on)?.name.startsWith('gemini'), true);
+  assert.equal(createTtsProvider(on), null, 'TTS của người học (/v1/speech/synthesize) vẫn tắt mặc định');
+
+  const off = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: key, CONTENT_TTS_PROVIDER: 'none', CONTENT_AI_IMPORT_ENABLED: 'false' });
+  assert.equal(createContentTtsProvider(off), null);
+  assert.equal(off.CONTENT_AI_IMPORT_ENABLED, false);
+  assert.equal(loadConfig({ NODE_ENV: 'test', LLM_CHAIN: 'groq' }).CONTENT_AI_IMPORT_ENABLED, true);
+});

@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import type { ContentEntry, ReleaseHistory, ReleasePreview } from '@vietlearning/contracts/api';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
@@ -34,11 +34,11 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     entry('w803', 'word', 'bí đỏ', { vi: 'bí đỏ', en: 'pumpkin', reviewed: false }, 'in_review'),
     entry('m801', 'media', 'Giỏ rau củ', { kind: 'image', source: 'fluent', license: 'MIT', credit: 'Microsoft', altVi: 'Giỏ rau củ', altEn: 'Vegetable basket', reviewed: true }, 'approved'),
   ];
-  type AudioRow = { id: string; text: string; dialect: string; key: string; status: string; origin: string; createdAt: string; canReview: boolean; rejectReason: string | null };
+  type AudioRow = { id: string; text: string; dialect: string; key: string; status: string; origin: string; createdAt: string; needsHuman: boolean; canReview: boolean; rejectReason: string | null };
   const audioEntries: AudioRow[] = [
-    { id: '11111111-1111-4111-8111-111111111111', text: 'cà tím', dialect: 'north', key: 'a'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, canReview: true, rejectReason: null },
-    { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, canReview: false, rejectReason: null },
-    { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, canReview: false, rejectReason: null },
+    { id: '11111111-1111-4111-8111-111111111111', text: 'cà tím', dialect: 'north', key: 'a'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, needsHuman: true, canReview: true, rejectReason: null },
+    { id: '22222222-2222-4222-8222-222222222222', text: 'cà tím', dialect: 'north', key: 'b'.repeat(64), status: 'approved', origin: 'record', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
+    { id: '33333333-3333-4333-8333-333333333333', text: 'cà rốt', dialect: 'north', key: 'c'.repeat(64), status: 'approved', origin: 'seed', createdAt: at, needsHuman: false, canReview: false, rejectReason: null },
   ];
   const calls: Array<{ id: string; body: { baseRev: number; doc: Record<string, unknown> } }> = [];
   const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
@@ -55,7 +55,12 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
     const send = (json: unknown, status = 200) => route.fulfill({ json, status, headers });
     if (url.pathname.endsWith('/auth/refresh')) return send({ accessToken: 'fixture-admin', expiresIn: 600 });
     if (url.pathname.endsWith('/session')) return send({ userIdShort: 'editor01', roles: [releases ? 'owner' : 'editor'] });
-    if (url.pathname.endsWith('/content/audio/queue')) return send({ id: '44444444-4444-4444-8444-444444444444' }, 201);
+    if (url.pathname.endsWith('/content/audio/synthesize')) {
+      const body = request.postDataJSON() as { text: string; dialect: string };
+      const created: AudioRow = { id: '44444444-4444-4444-8444-444444444444', text: body.text, dialect: body.dialect, key: 'e'.repeat(64), status: 'in_review', origin: 'worker', createdAt: at, needsHuman: false, canReview: false, rejectReason: null };
+      audioEntries.push(created);
+      return send(created, 201);
+    }
     if (url.pathname.endsWith('/queue')) return send({ items: [], nextCursor: null, pendingCount: 0 });
     if (url.pathname.includes('/media/fluent/')) {
       const name = decodeURIComponent(url.pathname.split('/').at(-1)!).replace(/\.svg$/, '');
@@ -94,7 +99,7 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
       return send({ items });
     }
     if (url.pathname.endsWith('/content/audio') && request.method() === 'POST') {
-      const created = { id: '55555555-5555-4555-8555-555555555555', text: 'cà tím', dialect: 'north', key: 'd'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, canReview: true, rejectReason: null };
+      const created = { id: '55555555-5555-4555-8555-555555555555', text: 'cà tím', dialect: 'north', key: 'd'.repeat(64), status: 'in_review', origin: 'upload', createdAt: at, needsHuman: false, canReview: true, rejectReason: null };
       audioEntries.push(created);
       return send(created, 201);
     }
@@ -130,6 +135,115 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
   });
   return calls;
 }
+
+test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
+  const writes = await mockContent(page);
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const detail = page.getByRole('region', { name: 'Chi tiết nội dung' });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  const field = page.getByLabel('Tiếng Việt', { exact: true });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 390, 850]) {
+    await page.setViewportSize({ width, height: 640 });
+    await item.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    await item.click();
+    await expect(detail).toBeFocused();
+    await expect(back).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeInViewport();
+    await field.fill('cà tím đang sửa');
+    await back.click();
+    await expect(item).toBeFocused();
+    await expect(item).toBeInViewport({ ratio: 1 });
+    expect(Math.abs(await page.evaluate(() => window.scrollY) - before)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Enter');
+    await expect(detail).toBeFocused();
+    await expect(field).toHaveValue('cà tím đang sửa');
+    await page.keyboard.press('Tab');
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(item).toBeFocused();
+  }
+
+  for (const width of [851, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await item.click();
+    await expect(item).toBeFocused();
+    await expect(back).toBeHidden();
+    await expect(field).toHaveValue('cà tím đang sửa');
+  }
+  expect(writes).toEqual([]);
+});
+
+test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đích an toàn nếu thẻ đã khuất', async ({ page }) => {
+  await mockContent(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
+  const search = page.getByLabel('Tìm nội dung');
+  const item = page.getByRole('button', { name: /cà tím.*w801/ });
+  const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
+  await kind.selectOption('word');
+  await search.fill('ca tim');
+  await item.click();
+  await expect(back).toBeInViewport({ ratio: 1 });
+  await back.click();
+  await expect(item).toBeFocused();
+  await expect(search).toHaveValue('ca tim');
+  await expect(kind).toHaveValue('word');
+  await search.fill('bi do');
+  await expect(page.getByRole('button', { name: /bí đỏ.*w803/ })).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await back.click();
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(search).toHaveValue('bi do');
+});
+
+test('chuyển mục và xem trước: các nút không trượt khi xuất hiện, giảm chuyển động tắt hiệu ứng', async ({ page }) => {
+  await mockContent(page);
+  // Tua chính hoạt ảnh của khung, tránh phụ thuộc tốc độ máy chạy và thời gian tải dữ liệu.
+  async function checkFrame(button: Locator, reduce: boolean) {
+    const result = await button.evaluate((target) => {
+      const animations = target.closest('.ops-panel, .ops-case-inner')!.getAnimations();
+      const positions = [0, 0.5, 1].map((fraction) => {
+        for (const animation of animations) {
+          animation.pause();
+          animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) * fraction;
+        }
+        const { x, y } = target.getBoundingClientRect();
+        return [x, y];
+      });
+      return { count: animations.length, positions };
+    });
+    if (reduce) expect(result.count).toBe(0);
+    else expect(result.count).toBeGreaterThan(0);
+    expect(result.positions[0]).toEqual(result.positions[2]);
+    expect(result.positions[1]).toEqual(result.positions[2]);
+  }
+
+  for (const reduce of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
+    await page.goto(`http://localhost:${ADMIN_PORT}/`);
+    await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+    const unit = page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ });
+    await expect(unit).toBeVisible();
+    await checkFrame(unit, reduce);
+    await unit.click();
+    const preview = page.getByRole('button', { name: 'Xem trước', exact: true });
+    await preview.click();
+    const close = page.getByRole('button', { name: 'Đóng xem trước' });
+    await expect(close).toBeFocused();
+    await checkFrame(close, reduce);
+    if (reduce) await page.keyboard.press('Escape');
+    else await close.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(preview).toBeFocused();
+  }
+});
 
 test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({ page }) => {
   page.setDefaultTimeout(10_000);
@@ -266,8 +380,15 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
   await screenshot('01-xem-truoc-va-lich-su.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-  await page.getByRole('button', { name: 'Quay lại bản 3' }).click();
+  const rollback = page.getByRole('button', { name: 'Quay lại bản 3' });
+  await rollback.click();
   const dialog = page.getByRole('dialog', { name: 'Quay lại bản 3?' });
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(3, 3); // nền ngoài hộp thoại chỉ hủy, không xác nhận
+  await expect(dialog).toBeHidden();
+  await expect(rollback).toBeFocused();
+  expect(releases.history[0].version).toBe(4);
+  await rollback.click();
   await expect(dialog).toBeVisible();
   await screenshot('02-xac-nhan-quay-lai.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -336,8 +457,110 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await expect(page.getByText('Đã gửi bản ghi mới. Hãy nhờ người khác nghe và duyệt.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(3);
 
-  await page.getByRole('button', { name: 'Đưa vào hàng chờ trạm' }).click();
-  await expect(page.getByText('Đã đưa vào hàng chờ trạm dựng âm thanh.')).toBeVisible();
-  await screenshot('03-da-tai-va-dua-vau-hang-cho.png');
+  await page.getByRole('button', { name: 'Tạo âm thanh', exact: true }).click();
+  await expect(page.getByText('Đã tạo âm thanh. Hãy nghe thử; bản này cần người khác duyệt trước khi phát hành.')).toBeVisible();
+  await expect(page.locator('audio')).toHaveCount(4);
+  await expect(page.locator('fieldset.audio-panel').getByText('Tạo tự động')).toBeVisible();
+  await screenshot('03-da-tai-va-tao-am-thanh.png');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+
+test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy chủ tắt AI', async ({ page }) => {
+  const shots = process.env.E2E_AI_IMPORT_SHOTS;
+  if (shots) await mkdir(shots, { recursive: true });
+  const capture = async (name: string) => {
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    if (shots) await page.screenshot({ path: resolve(shots, name), fullPage: true, animations: 'disabled', scale: 'css' });
+  };
+  page.setDefaultTimeout(10_000);
+  await page.setViewportSize({ width: 1120, height: 780 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockContent(page);
+  const jobId = '77777777-7777-4777-8777-777777777777';
+  const uploads: string[] = [];
+  const headers = {
+    'access-control-allow-origin': `http://localhost:${ADMIN_PORT}`,
+    'access-control-allow-credentials': 'true',
+    'access-control-allow-headers': 'authorization, content-type',
+    'access-control-allow-methods': 'GET, PUT, POST, OPTIONS',
+  };
+  await page.route(`http://localhost:${GATEWAY_PORT}/admin/v1/content/import**`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fallback();
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('/content/import') && request.method() === 'POST') {
+      const body = request.postDataBuffer()?.toString('utf8') ?? '';
+      uploads.push(body);
+      if (body.includes('filename="bai-hoc.pdf"')) return route.fulfill({ status: 503, json: { error: 'ai_import_disabled' }, headers });
+      return route.fulfill({ status: 202, json: { jobId }, headers });
+    }
+    if (url.pathname.endsWith(`/content/import/${jobId}`)) return route.fulfill({ json: {
+      status: 'ready',
+      result: {
+        added: [
+          { row: 1, id: 'new:1', kind: 'word', doc: { vi: 'xin chào', en: 'hello' } },
+          { row: 2, id: 'new:2', kind: 'sentence', doc: { level: 1, topic: 'greeting', translation: 'My name is Lan.', tokens: [{ text: 'Tôi', tag: 'pronoun' }, { text: 'tên là', tag: 'verb' }, { text: 'Lan.', tag: 'noun' }], accepted: [[0, 1, 2]] } },
+        ],
+        changed: [{ row: 3, id: 'u801', kind: 'unit', before: { title: 'Đi chợ cùng Cu Tít', lessons: [] }, after: { title: 'Đi chợ cùng Cu Tít', lessons: [{ id: 'u801l3', title: 'Chào hỏi', exercises: [] }] } }],
+        unchanged: [],
+        errors: [],
+      },
+    }, headers });
+    return route.fallback();
+  });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
+  await page.getByLabel('Hoặc dán văn bản').fill('Bài 3: Chào hỏi. Xin chào! Tôi tên là Lan.');
+  await capture('01-dan-van-ban.png');
+
+  await page.getByRole('button', { name: 'Xem trước văn bản dán', exact: true }).click();
+  const table = page.getByRole('table', { name: 'Kết quả xem trước' });
+  await expect(table.getByText('OK · Mục mới', { exact: true })).toHaveCount(2);
+  await expect(table.getByText('OK · Có thay đổi', { exact: true })).toBeVisible();
+  expect(uploads[0]).toContain('filename="van-ban-dan.txt"');
+  await capture('02-de-xuat-tu-ai.png');
+
+  await page.getByLabel('Tệp nội dung').setInputFiles({ name: 'bai-hoc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  await page.getByRole('button', { name: 'Xem trước', exact: true }).click();
+  await expect(page.getByText('Máy chủ chưa bật nhập bằng AI. Bạn vẫn nhập được JSON, XLSX, CSV và ZIP.')).toBeVisible();
+  await capture('03-may-chu-tat-ai.png');
+});
+
+test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab đúng thứ tự ở cả hai ngôn ngữ', async ({ page }) => {
+  await mockContent(page, {
+    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
+    history: [],
+  });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const buttons = page.locator('#ops-nav button');
+  await expect(buttons.first()).toBeVisible();
+  const count = await buttons.count();
+  expect(count).toBeGreaterThanOrEqual(7);
+  for (const lang of ['vi', 'en']) {
+    if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
+    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Góp ý bài học' : 'Lesson feedback');
+    for (const width of [320, 390, 520, 521, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bad = await buttons.evaluateAll(async (nodes) => {
+        await document.fonts.ready;
+        return nodes.filter((button) => {
+          const box = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector('span')!);
+          return box.width < 44 || box.height < 44 || box.left < 0 || box.right > innerWidth ||
+            [...range.getClientRects()].some((r) => r.left < box.left - 1 || r.right > box.right + 1 ||
+              r.top < box.top - 1 || r.bottom > box.bottom + 1);
+        }).map((b) => b.textContent);
+      });
+      expect.soft(bad, `${lang} – ${width}px`).toEqual([]);
+      await buttons.first().focus();
+      for (let index = 1; index < count; index++) {
+        await page.keyboard.press('Tab');
+        await expect(buttons.nth(index)).toBeFocused();
+      }
+      await expect(buttons.first()).toHaveAttribute('aria-current', 'page');
+    }
+  }
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import type { AssessResponse, AssessWord } from '@vietlearning/contracts/api';
 import { learnerStore, useLearner } from '@vietlearning/state';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { useT } from '../i18n';
 import { say } from '../choice/ChoiceExercise';
@@ -85,7 +85,7 @@ export function SpeakResult({ result }: { result: AssessResponse }) {
  * Nói lại câu (A3 + A2): nghe mẫu → ghi âm cả câu → Gateway chấm từng âm tiết → tô màu.
  * Lần đầu: xin đồng ý gửi giọng nói (cùng khóa `consents.voice` với M1). Luôn có “Không nói được lúc này”.
  */
-export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: SpeakItem; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn }) {
+export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn }) {
   const t = useT();
   const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess);
   const consent = useLearner((s) => s.consents.voice === true);
@@ -93,6 +93,8 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
   const recording = status === 'recording' || status === 'starting';
   const feedbackRef = useRef<HTMLDivElement>(null);
   const grade = result ? gradeAssess(result) : null;
+  // Trong bài học, chỉ thu lại ngay khi chưa chấm được. Ngoài phiên giữ nút cũ.
+  const allowRepeat = grade?.skipped || retryAtEnd === undefined;
 
   // phản hồi một lần cho mỗi kết quả chấm thật (mock/bỏ qua không tính đúng/sai)
   useEffect(() => {
@@ -101,7 +103,7 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
   }, [result]);
 
   useEffect(() => {
-    if (status === 'done' || error) feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (status === 'done' || error) scrollExerciseFeedback(feedbackRef.current);
   }, [status, error]);
 
   const onMic = () => {
@@ -191,14 +193,17 @@ export default function SpeakExercise({ item, onDone, onSkip, assess }: { item: 
                 <div>
                   <strong>{t(grade.correct ? (grade.score >= 90 ? 'verdict.good' : 'verdict.ok') : 'verdict.bad')}</strong>
                   <span>{t('speakScore', { score: grade.score })}</span>
+                  {!grade.correct && !grade.skipped && retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
                 </div>
               </div>
             )}
             <SpeakResult result={result} />
-            <div className="thumb-bar two">
-              <button type="button" onClick={reset} className="quiet">
-                {t('speakRetry')}
-              </button>
+            <div className={allowRepeat ? 'thumb-bar two' : 'thumb-bar'}>
+              {allowRepeat && (
+                <button type="button" onClick={reset} className="quiet">
+                  {t('speakRetry')}
+                </button>
+              )}
               <button
                 type="button"
                 // mock (chưa chấm được chữ) => coi như bỏ qua: không ghi lượt sai, không tạo thẻ ôn

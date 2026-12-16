@@ -56,6 +56,9 @@ function footer(lang: Lang, ctx: RenderContext): string {
 </div></footer>`;
 }
 
+// Không phụ thuộc vào việc phông hệ thống có ký tự mũi tên hay không.
+const outboundArrow = '<svg class="outbound-arrow" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 13 13 3M4 3h9v9"/></svg>';
+
 /** Chân và đầu trang của trang chủ theo bản thiết kế (nền sáng, Baloo 2). Hai nút chính vẫn là "web" và "APK". */
 function homeNav(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
@@ -65,7 +68,7 @@ function homeNav(lang: Lang, ctx: RenderContext): string {
   <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><svg aria-hidden="true"><use href="#logo-bird"></use></svg></span>${esc(m.brand)}</a>
   <div class="landing-nav__right">
     <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
-    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} <span aria-hidden="true">↗</span></a>
+    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} ${outboundArrow}</a>
   </div>
 </header>`;
 }
@@ -87,7 +90,7 @@ function homeFooter(lang: Lang, ctx: RenderContext): string {
 function home(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
   const apk = ctx.apk
-    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} <span aria-hidden="true">↗</span></a>`
+    ? `<a class="text-btn" data-cta="apk" href="${PATHS.apk[lang]}">${esc(m.cta.apk)} ${outboundArrow}</a>`
     : `<button class="text-btn" type="button" data-cta="apk" aria-disabled="true">${esc(m.cta.apkSoon)}</button>`;
   const worlds = SCENES.map((svg, i) => `<div class="mini-world" data-world="${i}" data-active="${i === 0}" aria-hidden="true">${svg}</div>`).join('');
   const actors = ACTORS.map(
@@ -158,30 +161,35 @@ ${homeFooter(lang, ctx)}
 }
 
 function apkPage(lang: Lang, ctx: RenderContext): string {
-  const m = messages[lang];
+  const m = messages[lang].apk;
   const a = ctx.apk;
-  const dl = a
-    ? `<a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(m.apk.download)}</a>`
-    : `<button class="btn btn--main" type="button" data-apk="download" aria-disabled="true">${esc(m.apk.download)} (${esc(m.apk.soon)})</button>`;
-  const facts = a
-    ? `<dl class="facts">
-      <div><dt>${esc(m.apk.version)}</dt><dd>${esc(a.version)}</dd></div>
-      <div><dt>${esc(m.apk.size)}</dt><dd>${esc(formatMb(a.bytes))}</dd></div>
-      <div><dt>${esc(m.apk.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
-      <div><dt>${esc(m.apk.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
-    </dl>`
-    : `<p class="note">${esc(m.apk.soonNote)}</p>`;
-  const steps = m.apk.steps.map((s) => `<li>${esc(s)}</li>`).join('\n');
+  const web = `<a class="btn btn--main" data-cta="web" href="${esc(ctx.appOrigin)}/">${esc(m.openWeb)}</a>`;
+  const steps = `<ol class="steps">${m.steps.map((s) => `<li>${esc(s)}</li>`).join('\n')}</ol>`;
+  // Khi chưa có tệp, kể cả Android cũng cần đường học ngay. Không đợi JS đoán thiết bị.
+  const content = a
+    ? `<p>${esc(m.intro)}</p>
+    <div class="apk__not-android" data-apk="not-android" hidden><p>${esc(m.notAndroid)}</p>${web}</div>
+    <dl class="facts">
+      <div><dt>${esc(m.version)}</dt><dd>${esc(a.version)}</dd></div>
+      <div><dt>${esc(m.size)}</dt><dd>${esc(formatMb(a.bytes))}</dd></div>
+      <div><dt>${esc(m.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
+      <div><dt>${esc(m.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
+    </dl>
+    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(m.download)}</a></p>
+    <h2>${esc(m.stepsTitle)}</h2>
+    ${steps}`
+    : `<div class="apk__web">
+      <button class="apk__status" type="button" data-apk="download" aria-disabled="true" disabled>APK · ${esc(m.soon)}</button>
+      <p>${esc(m.soonNote)}</p>
+      ${web}
+      <img src="/img/cutit-chao.webp" width="144" height="144" alt="">
+    </div>
+    <details><summary>${esc(messages[lang].footer.apkGuide)}</summary>${steps}</details>`;
   return `${header(lang, 'apk', ctx)}
 <main id="main" class="wrap section apk">
-  <h1>${esc(m.apk.title)}</h1>
-  <p>${esc(m.apk.intro)}</p>
-  <div class="apk__not-android" data-apk="not-android" hidden><p>${esc(m.apk.notAndroid)}</p><a class="btn btn--main" href="${ctx.appOrigin}/">${esc(m.apk.notAndroidCta)}</a></div>
-  ${facts}
-  <p>${dl}</p>
-  <h2>${esc(m.apk.stepsTitle)}</h2>
-  <ol class="steps">${steps}</ol>
-  <p><a href="${PATHS.home[lang]}">${esc(m.apk.back)}</a></p>
+  <h1>${esc(m.title)}</h1>
+  ${content}
+  <a class="apk__back" href="${PATHS.home[lang]}">${esc(m.back)}</a>
 </main>
 ${footer(lang, ctx)}`;
 }

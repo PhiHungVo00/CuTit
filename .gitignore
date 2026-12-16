@@ -76,3 +76,4 @@ out/
 *.p12
 *.mobileprovision
 GoogleService-Info.plist
+apps/admin/shots/

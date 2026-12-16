@@ -21,7 +21,7 @@ const SECTIONS: { title: Key; items: Key[]; ordered?: boolean }[] = [
 export default function DeleteAccountInfoRoute() {
   const t = useT();
   return (
-    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')} folio={{ prop: 'card-book', label: t('folio') }}>
+    <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')}>
       <CuMockCard
         eyebrow={t('eyebrow')}
         title={t('heroTitle')}
@@ -32,8 +32,8 @@ export default function DeleteAccountInfoRoute() {
             <Link className="quiet" to="/quyen-rieng-tu">
               {t('privacy')}
             </Link>
-            {/* TODO dự án 3 (Task 7): đổi sang /dang-nhap khi màn đăng nhập có route */}
-            <Link className="quiet" to="/ho-so">
+            {/* Màn đăng nhập/đăng ký (dự án 3); đăng nhập xong AuthScreen tự về /ho-so */}
+            <Link className="quiet" to="/dang-nhap">
               {t('signIn')}
             </Link>
           </>
