@@ -49,8 +49,8 @@ export function Gate({ client, title, children, friendsOnly }: { friendsOnly?: b
   const t = useT();
   const me = useMe(client);
   const [minor, setMinor] = useState(false);
-  // Báo Host "đủ điều kiện chat" (Host chỉ hiện lời xin quyền thông báo cho người này). Tên sự kiện trùng pushWiring.ts.
-  const ok = !friendsOnly && me.state.status === 'ready' && me.state.data.chatAvailable !== false && !minor && !me.state.data.ineligible;
+  // Báo Host cả khi vừa hoàn tất khai tuổi/đặt handle từ Tìm bạn; hai cờ tắt không được xin quyền.
+  const ok = me.state.status === 'ready' && me.state.data.chatAvailable !== false && !minor && !me.state.data.ineligible;
   useEffect(() => {
     if (ok) window.dispatchEvent(new Event('becutit:chat-eligible'));
   }, [ok]);
