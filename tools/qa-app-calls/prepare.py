@@ -31,7 +31,9 @@ for rel in ["main/" + call + x + ".java" for x in ["CallPlugin", "CallNonces", "
     dest.parent.mkdir(parents=True, exist_ok=True)
     copyfile(Path("../pinned-172") / dest, dest)
 # Only the two host wiring files overlap #213's independent consent work.
-for path in ["apps/host-shell/src/native/callHint.ts", "apps/host-shell/src/native/callHint.test.ts",
+for path in ["apps/host-shell/src/shell/IncomingCallHost.tsx", "apps/host-shell/src/shell/IncomingCallHost.test.tsx",
+             "apps/mfe-social/src/call/IncomingCall.tsx", "apps/host-shell/src/screens/ban-be/FriendCallRoute.test.tsx",
+             "apps/host-shell/src/native/callHint.ts", "apps/host-shell/src/native/callHint.test.ts",
              "apps/host-shell/src/screens/ban-be/FriendCallRoute.tsx", "apps/mfe-social/src/call/CallScreen.tsx",
              "apps/mfe-social/src/call/Call.test.tsx", "packages/native/src/call.ts", "packages/native/test/call.test.mjs"]:
     copyfile(Path("../pinned-172") / path, path)

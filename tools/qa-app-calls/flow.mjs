@@ -1,8 +1,10 @@
 // Runs under apps/host-shell ONLY on this PR's disposable machine.
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, _android, expect } from '@playwright/test';
 import { makeApp } from '../gateway/test/helpers.mjs';
@@ -39,6 +41,7 @@ const provider = new FcmProvider({
   if (String(url).includes('oauth2')) return new Response(JSON.stringify({ access_token: 'local', expires_in: 3600 }));
   const m = JSON.parse(init.body).message;
   assert.ok(m.token === 'synthetic-device-for-android-ci' && !m.notification && m.data.consentId, 'Invalid envelope');
+  assert.ok(!Object.keys(m.data).some(x=>/avatar|photo|fromId|peerId|senderId|userId/i.test(x)), 'no photo or peer IDs in push');
   console.log('Gateway serialized:', m.data.type);
   send(m.data);
   messages.push(m.data);
@@ -46,7 +49,7 @@ const provider = new FcmProvider({
 } });
 const dbp = createDbProvider({ PGLITE_DIR: 'memory://' });
 const app = await makeApp({
-  CHAT_ENABLED: 'true', CORS_ORIGIN: 'https://localhost,http://localhost,' + web,
+  BLOB_DIR: mkdtempSync(join(tmpdir(), 'qa-avatar-')), CHAT_ENABLED: 'true', CORS_ORIGIN: 'https://localhost,http://localhost,' + web,
   TURN_PROVIDER: 'none', STUN_URLS: 'stun:127.0.0.1:3478', PUSH_PROVIDER: 'none',
   AUTH_LOGIN_SLOWDOWN_MS: '0', AUTH_RATE_LIMIT_PER_MINUTE: '200', RATE_LIMIT_PER_MINUTE: '2000'
 }, { db: dbp, push: { provider, retryDelaysMs: [] } });
@@ -89,9 +92,32 @@ try {
   await app.listen({ host: '127.0.0.1', port: 4000 });
   const lan = await learner('nhom.lan1234', 'Lan');
   const mai = await learner('nhom.mai5678', 'Mai');
+  const portrait = readFileSync('packages/ui/assets/cutit/cutit-chan-dung.webp');
+  const hash = createHash('sha256').update(portrait).digest('hex');
+  await api('PUT', '/v1/me/avatar', lan, { image: portrait.toString('base64') });
+  const canSee = async () => app.inject({
+    method: 'GET', url: '/v1/users/' + lan.userId + '/avatar', headers: { authorization: 'Bearer ' + mai.accessToken }
+  });
+  assert.equal((await canSee()).statusCode, 404, 'not yet friends');
   await api('POST', '/v1/friends/requests', lan, { handle: mai.username });
   const { requests } = await api('GET', '/v1/friends/requests', mai);
   await api('POST', '/v1/friends/requests/' + requests[0].id + '/accept', mai);
+  const photo = await canSee();
+  assert.equal(photo.statusCode, 200);
+  assert.equal(createHash('sha256').update(photo.rawPayload).digest('hex'), hash);
+  const avatar = async label => {
+    const img = b.locator('.call-stage .av img').first();
+    await visible(img);
+    const matches = await img.evaluate(async (node, hash) => {
+      await node.decode();
+      if (!node.src.startsWith('blob:') || !node.naturalWidth || !node.naturalHeight) return false;
+      const raw = await (await fetch(node.src)).arrayBuffer();
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+      return Array.from(digest, x => x.toString(16).padStart(2, '0')).join('') === hash;
+    }, hash);
+    assert.ok(matches, 'wrong caller avatar or non-private source');
+    console.log('PASS: decoded authenticated avatar bytes match,', label);
+  };
   step('Lan: sign in in the real web app');
   browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   a = await browser.newPage({ locale: 'vi-VN', viewport: { width: 410, height: 890 } });
@@ -194,6 +220,7 @@ try {
     const bar = await b.locator('.call-prep .stage-bar').boundingBox();
     assert.ok(bar && bar.y >= 0 && bar.y + bar.height <= await b.evaluate(() => innerHeight) + 1, 'call controls outside viewport');
     console.log('PASS: correct peer in preparation, no identity in URL, control bar fits', label);
+    await avatar('prepare ' + label);
     await shot('05-ready-' + label);
     await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
     step('Handle separate Android nearby devices permission: ' + label);
@@ -215,6 +242,7 @@ try {
     await visible(b.getByRole('heading', { name: 'Lan', exact: true }));
     await visible(a.getByText('Đang trong cuộc gọi', { exact: true }));
     await visible(b.getByText(/^(Đang trong cuộc gọi|In a call)$/, { exact: true }));
+    await avatar('connected ' + label);
     await shot('06-joined-' + label);
     await a.screenshot({path:'evidence/06-web-joined-' + label + '.png'});
     let rtc;
@@ -245,6 +273,7 @@ try {
   await click(a, 'Gọi thoại');
   await click(a, 'Bắt đầu gọi');
   await visible(b.getByRole('alertdialog').getByRole('heading', { name:'Lan', exact:true }));
+  await avatar('in-app invite');
   await shot('07-in-app');
   await delay(2200);
   assert.equal(driver(), 0);
@@ -252,6 +281,25 @@ try {
   await click(b, /^(Decline|Từ chối)$/);
   await expect.poll(async () => (await db.select().from(schema.calls)).every(x=>!!x.endedAt)).toBe(true);
   console.log('PASS: active WebView received one invitation without a system notification, then declined');
+  step('Accept in-app and verify only the opaque call and kind are in the address');
+  await a.goto(conversation);
+  await click(a, 'Gọi thoại');
+  await click(a, 'Bắt đầu gọi');
+  await visible(b.getByRole('alertdialog').getByRole('heading', { name:'Lan', exact:true }));
+  const foreground = (await db.select().from(schema.calls)).find(x => !x.endedAt);
+  assert.ok(foreground && foreground.initiatorId === lan.userId);
+  await click(b, /^(Trả lời|Answer|Accept)$/);
+  await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + foreground.id);
+  await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
+  await visible(b.getByRole('heading', { name: 'Lan', exact: true }));
+  assert.equal(new URL(b.url()).search, '?video=0');
+  await avatar('foreground answer');
+  await shot('08-foreground-ready');
+  await click(a, /^(Kết thúc cuộc gọi|End call)$/);
+  await expect.poll(async () => (await db.select().from(schema.calls)).every(x=>!!x.endedAt)).toBe(true);
+  await b.goto(origin + '/tin-nhan');
+  await visible(b.getByRole('button', { name: /^(Tắt thông báo|Turn off)$/ }));
+  await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(true);
   step('Cold start: Home then Android kills background process, not force-stop');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 12000 }).toBe(false);
