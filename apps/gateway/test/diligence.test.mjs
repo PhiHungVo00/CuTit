@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { eq } from 'drizzle-orm';
 import { DILIGENCE_POLICY } from '@vietlearning/contracts/api/diligence';
-import { BUNDLED, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
+import { BUNDLED, diligenceDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
 import { seedAndPublish } from '../dist/services/content/bootstrap.js';
 import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
@@ -32,8 +32,12 @@ const get = async (u, server) => ok(await call(u, 'GET', '/v1/diligence', undefi
 const post = (u, action, payload, server) => call(u, 'POST', '/v1/diligence/' + action, payload, server);
 const choose = (u, share = true, revision = null, server) => post(u, 'choice', { share, revision, policy: DILIGENCE_POLICY }, server);
 const pair = async (u, friendshipId = id) => ok(await post(u, 'compare', { friendshipId }));
-const begin = (u, revision, target = 'u1l1', kind = 'lesson', dialect = 'north') =>
-  post(u, 'start', { revision, kind, target, dialect });
+const begin = async (u, revision, target = 'u1l1', kind = 'lesson', dialect = 'north') => {
+  const refs = kind === 'test' ? BUNDLED.course.units.find(x => x.id === target)?.testOut
+    : BUNDLED.course.units.flatMap(x => x.lessons).find(l => l.id === target)?.exercises;
+  const contentHash = await diligenceDigest(refs ?? [], dialect, BUNDLED);
+  return post(u, 'start', { revision, kind, target, dialect, contentHash });
+};
 const lesson = BUNDLED.course.units.find(u => u.id === 'u1').lessons[0].exercises;
 function solve(refs, dialect = 'north') {
   const loc = s => localizeText(s, dialect);
@@ -94,6 +98,21 @@ test('không có quyền: chưa khai tuổi, dưới 18, khách, chưa có handl
   }
   ok(await choose(c));
   assert.equal(await pair(c), null);
+});
+
+test('không cấp vé khi bộ câu hỏi, từ điển hoặc thứ tự khác máy chủ', async () => {
+  const { revision } = ok(await choose(a));
+  const body = { kind: 'lesson', target: 'u1l1', revision, dialect: 'north' };
+  const old = structuredClone(BUNDLED);
+  old.words.find(w => w.id === 'w1').en = 'Different previous answer';
+  assert.equal((await post(a, 'start', body)).statusCode, 400);
+  for (const contentHash of [
+    await diligenceDigest(lesson, 'north', old),
+    await diligenceDigest([...lesson].reverse(), 'north', BUNDLED),
+    await diligenceDigest(lesson, 'central', BUNDLED)
+  ]) assert.equal(ok(await post(a, 'start', { ...body, contentHash })), null);
+  assert.equal((await db.select().from(schema.diligenceRuns)).length, 0);
+  assert.ok(ok(await begin(a, revision)));
 });
 
 test('bài thật, bật hai phía; không hồi tố, tính một lần, tính tuần và ngày theo UTC+7', async () => {

@@ -79,6 +79,12 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await button(a, 'Cập nhật').click();
       await expect(region(a).getByText(/Tạm dừng xếp hạng/)).toBeVisible();
       await expect(region(a).getByRole('listitem')).toHaveCount(0);
+      await a.unroute('**/v1/diligence/compare');
+      await button(a, 'Cập nhật').click();
+      await expect(region(a).getByText((xp + 30) + ' XP', { exact: true })).toBeVisible();
+      await a.route('**/v1/diligence/compare', route => route.fulfill({ status: 503, json: {} }));
+      await button(a, 'Cập nhật').click();
+      await expect(region(a).getByText(/Tạm dừng xếp hạng/)).toBeVisible();
       await button(a, 'Ngừng chia sẻ').click();
       await expect(button(a, join)).toBeVisible();
       await expect(region(b).getByText(/Chưa có kết quả chung/)).toBeVisible({ timeout: 22_000 });

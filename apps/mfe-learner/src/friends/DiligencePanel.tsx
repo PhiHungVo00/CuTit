@@ -36,7 +36,7 @@ type Member = { name: string; verifiedLessonXp: number; verifiedLessonDays: numb
 export type DiligenceView =
   | null
   | { state: 'off' }
-  | { state: 'alone' | 'withdraw' }
+  | { state: 'alone' | 'withdraw' | 'retry' }
   | { state: 'pair'; self: Member; peer: Member };
 
 interface PanelSource {
@@ -62,7 +62,7 @@ function sourceFor(friend: Friend | undefined, name: string, enabled: boolean): 
       // Lỗi tải bảng không được che nút rút quyền hoặc giữ bảng điểm cũ.
       const pair = friend && await client.compare(friend.id, signal).catch(() => undefined);
       if (signal.aborted) return null;
-      if (friend && pair === undefined) return { state: 'withdraw' };
+      if (friend && pair === undefined) return { state: 'retry' };
       if (!friend || !pair) return { state: 'alone' };
       return {
         state: 'pair',
@@ -161,6 +161,7 @@ function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode
   const leave = <button className="quiet block" type="button" onClick={() => void update(false)}>{t('off')}</button>;
   if (board.state === 'withdraw') return shell(<><p>{t('withdrawn')}</p>{leave}</>);
   const controls = <><button className="quiet block" type="button" onClick={() => void update()}>{t('refresh')}</button>{leave}</>;
+  if (board.state === 'retry') return shell(<>{selector}<p role="status">{t('withdrawn')}</p>{controls}</>);
   if (board.state === 'alone') return shell(<>{selector}<p className="note">{t('alone')}</p>{controls}</>);
   if (board.state !== 'pair') return null;
 

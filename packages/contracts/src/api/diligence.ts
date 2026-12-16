@@ -20,6 +20,7 @@ export const DiligenceTotals = z.object({ self: totals, peer: totals }).strict()
 export const DiligenceBegin = z.object({
   revision: id,
   kind: z.enum(['lesson', 'test']),
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/),
   target: z.string().min(1).max(80),
   dialect: z.enum(['north', 'central', 'south'])
 }).strict();
