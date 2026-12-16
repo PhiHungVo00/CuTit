@@ -773,6 +773,9 @@ importers:
 
   apps/mfe-path:
     dependencies:
+      '@vietlearning/api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@vietlearning/content':
         specifier: workspace:*
         version: link:../../packages/content
