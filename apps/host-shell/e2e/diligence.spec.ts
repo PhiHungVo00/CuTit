@@ -35,7 +35,12 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await quest.screenshot({ path: info.outputPath('avatar-before.png') });
       const saveAvatar = async (page: Page, glasses: boolean) => {
         await page.goto('/ho-so/nhan-vat');
-        if (glasses) await page.getByRole('checkbox', { name: 'Kính tròn' }).check();
+        if (glasses) {
+          await page.locator('.chibi-avatar-tab').filter({ hasText: /^Phụ kiện$/ }).click();
+          await page.getByRole('checkbox', { name: 'Kính tròn', exact: true }).check();
+        } else {
+          await page.locator('.chibi-avatar-option').filter({ hasText: /^Nữ$/ }).click();
+        }
         const saved = page.waitForResponse(r => r.url().endsWith('/v1/me/avatar') && r.request().method() === 'PUT');
         await page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
         expect((await saved).status()).toBe(204);
@@ -126,6 +131,24 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await expect(imgs).toHaveCount(1, { timeout: 20_000 });
       await expect(count(b)).toHaveText('1 ngày cùng học');
 
+      // Làm cùng bài khi đã có vé nhưng mất mạng trước khi hoàn tất.
+      await b.emulateMedia({ reducedMotion: 'reduce' });
+      const offlineFinishes: string[] = [];
+      const observeFinish = (r: import('@playwright/test').Request) => {
+        if (r.url().endsWith('/v1/diligence/finish')) offlineFinishes.push(r.method());
+      };
+      b.on('request', observeFinish);
+      const ticket = b.waitForResponse(r => r.url().endsWith('/v1/diligence/start') && r.request().method() === 'POST', { timeout: 18_000 });
+      await b.goto('/bai-hoc/u1l2');
+      expect((await (await ticket).json())?.run).toBeTruthy();
+      await mai.context.setOffline(true);
+      await solveLesson(b, VI);
+      expect(Number(await b.getByTestId('xp-count').textContent())).toBe(xpFirst);
+      await mai.context.setOffline(false);
+      await b.goto('/ban-be');
+      await expect(count(b)).toHaveText('1 ngày cùng học');
+      expect(offlineFinishes).toEqual([]);
+      b.off('request', observeFinish);
       await button(a, 'Dừng chuỗi chung').click();
       await button(a, 'Dừng và xóa chuỗi').click();
       await expect(count(a)).toHaveCount(0);
