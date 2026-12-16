@@ -70,6 +70,8 @@ const vi = {
   contentNew: "Soạn mục mới",
   contentPickKind: "Chọn loại nội dung",
   contentCatalog: "Kho nội dung",
+  contentDetail: "Chi tiết nội dung",
+  contentBackToList: "Về danh sách nội dung",
   contentAwaitSelection: "Bạn muốn soạn gì hôm nay?",
   contentChooseItem: "Chọn một mục trong kho để chỉnh sửa, hoặc chọn loại nội dung để bắt đầu bản nháp.",
   contentCreate: "Tạo bản nháp",
@@ -319,6 +321,7 @@ const vi = {
   // khung
   navQueue: 'Góp ý bài học',
   navAudit: 'Nhật ký',
+  noWorkspace: 'Tài khoản này chưa được phân quyền vào mục nào. Hãy liên hệ chủ app nếu bạn cần quyền truy cập.',
   signedInAs: 'Đăng nhập với vai trò {roles}',
   // hàng chờ
   queueTitle: 'Góp ý chờ xử lý',
@@ -559,6 +562,8 @@ const en: Record<Key, string> = {
   contentNew: "New item",
   contentPickKind: "Choose a content type",
   contentCatalog: "Content library",
+  contentDetail: "Content details",
+  contentBackToList: "Back to content list",
   contentAwaitSelection: "What would you like to work on?",
   contentChooseItem: "Select an item from the library to edit it, or choose a content type to start a draft.",
   contentCreate: "Create draft",
@@ -805,6 +810,7 @@ const en: Record<Key, string> = {
   noticeLoggedOut: 'Signed out.',
   navQueue: 'Lesson feedback',
   navAudit: 'Audit log',
+  noWorkspace: 'This account does not have access to any sections. Contact the app owner if you need access.',
   signedInAs: 'Signed in with role {roles}',
   queueTitle: 'Feedback queue',
   pending: '{n} not done',

@@ -1,3 +1,4 @@
+import { AdminRequestError } from '@vietlearning/api-client/admin';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PrivateEventsPage } from './PrivateEventsPage';
@@ -29,4 +30,19 @@ it('chỉ gửi sau khi người duyệt xác nhận; xem được đáp án tr�
   expect(api.reviewPrivateEvent).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Xác nhận phát hành'));
   await waitFor(() => expect(api.reviewPrivateEvent).toHaveBeenCalledWith('one', 'publish'));
+});
+
+it.each([401, 403, 404, 409, 503])('không giữ đề cũ sau khi thao tác bị từ chối (%i)', async (status) => {
+  const api = view(true, false);
+  await screen.findByText('Buổi học');
+  const error = new AdminRequestError(status === 503 ? 'disabled' : 'not-found', 'unavailable', status);
+  api.reviewPrivateEvent.mockRejectedValueOnce(error);
+  api.privateEvents.mockRejectedValueOnce(error);
+  fireEvent.click(screen.getByText('Phát hành cho nhóm'));
+  fireEvent.click(screen.getByText('Xác nhận phát hành'));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Buổi học')).toBeNull();
+  expect(screen.queryByText('Xem đề và đáp án')).toBeNull();
+  expect(api.reviewPrivateEvent).toHaveBeenCalledTimes(1);
+  expect(api.privateEvents).toHaveBeenCalledTimes(2);
 });

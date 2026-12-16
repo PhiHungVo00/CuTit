@@ -142,3 +142,40 @@ it('đăng ký một sự kiện khác không nuốt giờ mở đề của lư�
   expect(screen.getByText('xin chào')).toBeTruthy();
   expect(api.mock.calls.map(([url]) => url)).toEqual(['/v1/private-events', '/v1/private-events/two', '/v1/private-events']);
 });
+
+it('bảng điểm đang mở: người rút biến mất, tắt cổng thì xóa và ngừng đọc', async () => {
+  vi.useFakeTimers({ now: Date.parse(event.endsAt) + 1_000 });
+  const result = { ...event, state: 'finalized', standings: [{ alias: '1b222222', score: 5, rank: 1, mine: false }] };
+  api.mockResolvedValueOnce({ events: [result] })
+    .mockResolvedValueOnce({ events: [{ ...result, standings: [] }] }).mockRejectedValueOnce({ status: 404 });
+  await act(async () => { render(<PrivateEventsPanel />); });
+  expect(screen.getByText(/1b222222/)).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(screen.queryByText(/1b222222/)).toBeNull();
+  expect(screen.getByText('Bảng điểm nhóm')).toBeTruthy();
+  await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+  expect(screen.queryByRole('region')).toBeNull();
+  await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+  expect(api).toHaveBeenCalledTimes(3);
+  expect(api.mock.calls.every(([, opts]) => !opts?.body)).toBe(true);
+});
+
+it('ẩn thẻ lúc đang tải thì bỏ bảng về muộn; hiện lại mới xác minh', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  try {
+    const old = defer();
+    api.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ events: [] });
+    render(<PrivateEventsPanel />);
+    hidden.mockReturnValue(true);
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => { old.resolve({ events: [{ ...event, state: 'finalized', standings: [] }] }); });
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(api).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole('region')).toBeNull();
+  } finally {
+    hidden.mockRestore();
+  }
+});
