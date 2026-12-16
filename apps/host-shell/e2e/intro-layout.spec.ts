@@ -16,6 +16,16 @@ test('nút vào bài trên màn nhỏ: đủ chỗ, cả khi ngoại tuyến và
   await page.evaluate(async () => { await document.fonts.ready; });
   await expect(cta).toBeInViewport({ ratio: 1 });
   expect(await cta.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  const review = page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ });
+  await expect(review).toHaveAttribute('href', '/on-tap');
+  await expect(review).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => review.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 5));
+  })).toBe(true);
+  // Bài gợi ý nổi bật, nhưng các bài chưa làm vẫn có link thật, không được ghi như khóa.
+  const future = page.locator('.ct-trail a[href^="/bai-hoc/"][data-state="open"]').first();
+  await expect(future).toContainText('Chưa học');
 
   // Khi khung nhìn hẹp hơn nữa, giữ nguyên cỡ chữ và cho cuộn đến toàn bộ nút.
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });

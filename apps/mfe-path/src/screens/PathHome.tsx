@@ -67,16 +67,15 @@ export function PathHome() {
 
   const pad = (n: number) => String(n).padStart(2, '0');
   const stopsOf = (u: (typeof visibleCourse.units)[number]) => u.lessons.filter(defaultVisible);
-  const props = ['village', 'market', 'river'] as const;
 
-  /** Danh sách chặng của một chương: đường nét đứt, chặng hiện tại nổi bật (link thật tới từng bài) */
+  /** Một đường chặng thống nhất: mọi bài thực sự mở được, kể cả chưa học. */
   const trail = (u: (typeof visibleCourse.units)[number]) => (
-    <ol className="ct-trail">
+    <ol className="ct-trail" role="list">
       {stopsOf(u).map((l, i) => {
         const st = statuses[l.id];
         return (
-          <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
-            <Link to={lessonHref(l)} data-state={st} className="ct-stop" aria-current={st === 'next' && u !== nextUnit ? 'step' : undefined}>
+          <li key={l.id}>
+            <Link to={lessonHref(l)} data-state={st} className="ct-stop">
               <span aria-hidden="true" className="ct-pin">
                 {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
               </span>
@@ -91,7 +90,7 @@ export function PathHome() {
     </ol>
   );
 
-  const hud = (u: (typeof visibleCourse.units)[number], n: number, p: { done: number; total: number }, Title: 'h2') => (
+  const hud = (u: (typeof visibleCourse.units)[number], n: number, p: { done: number; total: number }) => (
     <header className="world-hud">
       <div className="world-heading">
         <span className="chapter-sticker" aria-hidden="true">
@@ -100,7 +99,7 @@ export function PathHome() {
         </span>
         <div>
           <p className="eyebrow">{t('chapterEyebrow', { n: pad(n) })}</p>
-          <Title id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</Title>
+          <h2 id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</h2>
         </div>
       </div>
       <div className="hud-progress" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
@@ -126,13 +125,8 @@ export function PathHome() {
   // Như SessionRunner: thẻ dạy chỉ giới thiệu kiến thức, không phải câu hỏi.
   const count = questionCount(next.exercises);
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
-  const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
-  const afterNext = activeStops[activeIdx + 1];
   const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
   const chapterDone = activeP.done >= activeP.total;
-  const castKind = chapterNo % 2 ? 'elder' : 'mai';
-  const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
-  const ActiveTitle = 'h2' as const;
 
   return (
     <div className="panel ct-path">
@@ -160,80 +154,23 @@ export function PathHome() {
           {t('pathTitle')}
         </h2>
         {nextUnit === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
-        {/* Chương đang học: bản đồ có cảnh, đường đi, nhân vật và nhiệm vụ nổi bật (một điểm nhấn) */}
+        {/* Gợi ý thật từ tiến độ, không phải khóa lộ trình. */}
         <section role="region" aria-labelledby={`ct-${nextUnit.id}`} className="world">
-          {hud(nextUnit, chapterNo, activeP, ActiveTitle)}
-          <div className="map">
-            <svg className="map-diorama" viewBox="0 0 260 168" aria-hidden="true">
-              <use href="#cu-home-scene" />
-            </svg>
-            <span className="map-coordinate" aria-hidden="true">
-              {(en ? nextUnit.titleEn : nextUnit.title).toLocaleUpperCase(en ? 'en' : 'vi')}
-              <span>✦</span>
-            </span>
-            <span className="prop pond-corner" aria-hidden="true">
-              <CuIcon id="lotus-prop" viewBox="0 0 100 82" />
-            </span>
-            <svg className="trail-art" aria-hidden="true" viewBox="0 0 420 400" preserveAspectRatio="none">
-              <path d="M73 20 C65 50,180 43,169 99 S104 175,114 205 S295 256,269 302 S96 320,101 388" />
-              <path d="M73 20 C65 50,180 43,169 99 S104 175,114 205 S295 256,269 302 S96 320,101 388" />
-              <path pathLength="1" className="trail-done" d={activeP.done ? 'M73 20 C65 50,180 43,169 99 S104 175,114 205' : 'M73 20 C69 36,90 42,110 47'} />
-            </svg>
-            {prevDone && (
-              <div className="map-stop at-first" data-state="done">
-                <span className="pin" aria-hidden="true">
-                  <CuIcon id="checkmark" />
-                </span>
-                <div className="pin-copy">
-                  <strong>{en ? prevDone.titleEn : prevDone.title}</strong>
-                  <small>{t('stopPassed')}</small>
-                </div>
-              </div>
-            )}
-            <div className="map-cast" aria-hidden="true">
-              <div className="village-island">
-                <span className="prop map-prop" aria-hidden="true">
-                  <CuIcon id={`${props[(chapterNo - 1) % 3]}-prop`} viewBox="0 0 100 82" />
-                </span>
-              </div>
-              <img className={`cast ${castKind}`} src={CU_CAST[castKind]} alt="" width="125" height="154" loading="lazy" decoding="async" />
-              <span>{castName}</span>
+          {hud(nextUnit, chapterNo, activeP)}
+          <div className="ct-next" id="current-mission">
+            <div className="mission">
+              <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: count })}</p>
+              <h3>{en ? next.titleEn : next.title}</h3>
+              <Link to={lessonHref(next)} aria-current={chapterDone ? undefined : 'step'} className="cta play">
+                <CuIcon id="play" />
+                {chapterDone ? t('replayStop') : isNew ? t('startFirst') : t('continue')}
+                {!isNew && <span className="sr-only">: {en ? next.titleEn : next.title}</span>} <span aria-hidden="true">→</span>
+              </Link>
             </div>
-            <div className="map-active" id="current-mission">
-              <div className="active-pin" aria-hidden="true">
-                <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
-              </div>
-              <div className="mission">
-                <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
-                <h3>{en ? next.titleEn : next.title}</h3>
-                <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
-                <Link to={lessonHref(next)} aria-current="step" className="cta play">
-                  <CuIcon id="play" />
-                  {isNew ? t('startFirst') : t('continue')}
-                  {!isNew && <span className="sr-only">: {en ? next.titleEn : next.title}</span>} <span aria-hidden="true">→</span>
-                </Link>
-              </div>
+            <div className="ct-next-art" aria-hidden="true">
+              <svg viewBox="0 0 260 168"><use href="#cu-home-scene" /></svg>
+              <img src={CU_CAST.wave} alt="" width="128" height="128" loading="lazy" decoding="async" />
             </div>
-            <div className="map-stop reward" data-state={chapterDone ? 'done' : 'locked'}>
-              <span className="pin" aria-hidden="true">
-                <CuIcon id="stamp" />
-              </span>
-              <div className="pin-copy">
-                <strong>{t('rewardTitle', { n: pad(chapterNo) })}</strong>
-                <small>{chapterDone ? t('rewardReady') : t('rewardLocked')}</small>
-              </div>
-            </div>
-            {afterNext && (
-              <div className="map-stop at-last" data-state="locked">
-                <span className="pin" aria-hidden="true">
-                  <CuIcon id="lock" />
-                </span>
-                <div className="pin-copy">
-                  <strong>{en ? afterNext.titleEn : afterNext.title}</strong>
-                  <small>{t('stopLockedAfter')}</small>
-                </div>
-              </div>
-            )}
           </div>
           <div className="map-links">
             <Link to="/on-tap" className="quiet map-link">
@@ -265,6 +202,10 @@ export function PathHome() {
                   </Link>
                 )
               )}
+              <p className="ct-postcard">
+                <CuIcon id="stamp" />
+                <span><strong>{t('rewardTitle', { n: pad(chapterNo) })}</strong><br />{chapterDone ? t('rewardReady') : t('rewardLocked')}</span>
+              </p>
               {nextUnit.dialectNotes && nextUnit.dialectNotes.length > 0 && <DialectDetails ids={nextUnit.dialectNotes} />}
             </div>
           </div>
@@ -275,12 +216,11 @@ export function PathHome() {
           .filter((u) => u !== nextUnit)
           .map((u) => {
             const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
-            const UnitTitle = 'h2' as const;
             return (
               <Fragment key={u.id}>
                 {u === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
                 <section role="region" aria-labelledby={`ct-${u.id}`} className="world">
-                  {hud(u, visibleCourse.units.indexOf(u) + 1, p, UnitTitle)}
+                  {hud(u, visibleCourse.units.indexOf(u) + 1, p)}
                   {trail(u)}
                   <div className="ct-world-foot">
                     {testedOut[u.id] ? (

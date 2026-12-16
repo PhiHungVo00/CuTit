@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { getCourse } from '@vietlearning/content';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
@@ -86,6 +87,17 @@ describe('Trang Học (P1-1)', () => {
 
     act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
     expect(screen.getByText(regular)).toBeTruthy();
+  });
+
+  it('đã xong các chương thì ghi Học lại, không gắn bài tiếp hoặc khóa bài', () => {
+    show();
+    const done = Object.fromEntries(getCourse().units.map((unit) => [unit.id, '2026-12-16']));
+    act(() => progressStore.setState({ testedOut: done }));
+    const path = screen.getByRole('region', { name: 'Lộ trình A1' });
+    expect(path.querySelector('a[aria-current="step"]')).toBeNull();
+    expect(screen.getByRole('link', { name: /^Học lại\s*:\s*\S/ }).getAttribute('href')).toMatch(/^\/bai-hoc\//);
+    expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+    expect(screen.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ }).getAttribute('href')).toBe('/on-tap');
   });
 
   it('marks the real next lesson on the path and moves it when progress is recorded', () => {
