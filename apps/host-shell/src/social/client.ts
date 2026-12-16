@@ -21,8 +21,10 @@ const noOutbox: ChatOutbox = {
 function createHostSocialClient() {
   const session = getAuthSession();
   const rest = createSocialRest();
-  const gate = chatAvailability(rest.getSocialMe, () => realtime.close());
-  if (SOCIAL_ENTRY_ENABLED) rest.getSocialMe = gate.read;
+  const read = rest.getSocialMe;
+  const gate = chatAvailability(read, () => realtime.close());
+  // Tìm bạn vẫn đọc được handle/tuổi; không bật chat nếu riêng bản dựng đã tắt.
+  rest.getSocialMe = SOCIAL_ENTRY_ENABLED ? gate.read : async (signal) => ({ ...(await read(signal)), chatAvailable: false });
   const realtime = createRealtime({
     async canOpen() {
       if (!SOCIAL_ENTRY_ENABLED) return false;
