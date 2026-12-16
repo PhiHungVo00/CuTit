@@ -174,6 +174,8 @@ const EnvSchema = z
     // ---- Dự án 4 (Task 5): WebSocket /ws ----
     /** Cờ chat/gọi. Mặc định: TẮT ở production, BẬT ở dev/test. Tắt => /ws không đăng ký (404). (Task 4 dùng chung cờ này.) */
     CHAT_ENABLED: boolFromEnv.optional(),
+    PRIVATE_EVENTS_ENABLED: boolFromEnv.optional(),
+    PRIVATE_EVENTS_GROUP_ID: z.string().uuid().optional(),
     FRIEND_CHALLENGES_ENABLED: boolFromEnv.optional(),
     /** Giới hạn bắt tay GET /ws theo IP (số lần nối/phút); sau khi nối còn giới hạn khung/giây theo kết nối */
     WS_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(30),
@@ -287,6 +289,7 @@ const EnvSchema = z
     APP_VERSIONS_FILE: env.APP_VERSIONS_FILE ?? DEFAULT_APP_VERSIONS_FILE,
     ADMIN_API_ENABLED: env.ADMIN_API_ENABLED ?? env.NODE_ENV !== 'production',
     CHAT_ENABLED: env.CHAT_ENABLED ?? env.NODE_ENV !== 'production',
+    PRIVATE_EVENTS_ENABLED: env.PRIVATE_EVENTS_ENABLED ?? false,
     FRIEND_CHALLENGES_ENABLED: env.FRIEND_CHALLENGES_ENABLED ?? false,
     CHAT_BLOB_URL_SECRET: env.CHAT_BLOB_URL_SECRET ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
     PUSH_PROVIDER: env.PUSH_PROVIDER ?? (env.NODE_ENV === 'production' ? ('none' as const) : ('log' as const)),
