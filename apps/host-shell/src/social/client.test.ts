@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
   info: vi.fn(),
   getAccountToken: vi.fn(),
   createOutbox: vi.fn(),
-  createSocialRest: vi.fn((_getToken?: (rejected?: string) => Promise<string>) => ({})),
+  createSocialRest: vi.fn((_getToken?: (rejected?: string) => Promise<string>) => ({
+    getSocialMe: async () => ({ chatAvailable: true, ineligible: null, handle: 'minh' })
+  })),
   closeRealtime: vi.fn()
 }));
 
@@ -24,7 +26,9 @@ vi.mock('@vietlearning/api-client/social', () => ({
   createSocialRest: mocks.createSocialRest,
   createRealtime: () => ({ close: mocks.closeRealtime, on: vi.fn(() => () => undefined), onState: vi.fn(() => () => undefined) })
 }));
-vi.mock('./adapter', () => ({ adaptSocialClient: ({ outbox }: { outbox: unknown }) => ({ outbox }) }));
+vi.mock('./adapter', () => ({
+  adaptSocialClient: ({ outbox, rest }: { outbox: unknown; rest: { getSocialMe: () => Promise<unknown> } }) => ({ outbox, rest: { me: rest.getSocialMe } })
+}));
 
 it('leaves queued messages untouched when opening a friend invite with chat disabled', async () => {
   vi.stubEnv('VITE_CHAT_ENABLED', 'false');
@@ -34,6 +38,8 @@ it('leaves queued messages untouched when opening a friend invite with chat disa
   await vi.waitFor(() => expect(getSocialSnapshot().revision).toBeGreaterThan(0));
   window.dispatchEvent(new Event('online'));
   expect(mocks.createOutbox).not.toHaveBeenCalled();
+  // Máy chủ bật nhưng build tắt: Tìm bạn còn dùng được, không phát tín hiệu mời quyền chat.
+  expect(await getSocialSnapshot().client.rest.me()).toMatchObject({ chatAvailable: false, ineligible: null, handle: 'minh' });
 });
 
 it('closes the previous outbox and binds the new account after a storage change', async () => {
