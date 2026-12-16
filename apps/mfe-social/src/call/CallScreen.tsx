@@ -530,14 +530,10 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     return (
       <CallStage
         title={peer || title}
-        status={
-          <>
-            <Ico n={wantVideo ? 'video' : 'phone'} />
-            {title}
-          </>
-        }
+        status={peer ? <><Ico n={wantVideo ? 'video' : 'phone'} />{title}</> : undefined}
         pill
-        avatar={peer || '?'}
+        preparing
+        avatar={peer}
         avatarId={peerId}
         blue={!start}
         onBack={() => navigate(backTo)}
