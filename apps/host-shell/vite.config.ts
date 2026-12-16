@@ -81,6 +81,14 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
+    // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
+    modulePreload: {
+      resolveDependencies(filename, deps, { hostType }) {
+        return hostType === 'js' && filename.startsWith('assets/startDiligence-')
+          ? deps.filter(p => p === filename || p.endsWith('.css') || /^assets\/(diligence|session)-/.test(p)) : deps;
+      }
+    },
     // Nén kỹ hơn ở lúc build để giảm gói khởi động, giữ thời điểm nạp các chunk.
     minify: 'terser',
     terserOptions: { compress: { passes: 2 } },

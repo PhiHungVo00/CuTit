@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   timestamp,
+  date,
   integer,
   jsonb,
   boolean,
@@ -1202,6 +1203,44 @@ export const contentIdSeq = pgTable('content_id_seq', {
 });
 
 /** 49. Bản phát hành: manifest + ảnh chụp bundle (để quay lại) + bản đồ âm thanh của bản đó. */
+export const diligencePairs = pgTable('diligence_pairs', {
+  friendshipId: uuid('friendship_id').primaryKey().references(() => friendships.id, { onDelete: 'cascade' }),
+  revision: uuid('revision').notNull().unique(),
+  invitedByA: boolean('invited_by_a').notNull(),
+  createdAt: ts('created_at').notNull(),
+  acceptedAt: ts('accepted_at'),
+  lastSharedDay: date('last_shared_day', { mode: 'string' }),
+  sharedDays: integer('shared_days').notNull().default(0)
+});
+
+export const diligenceDays = pgTable('diligence_days', {
+  revision: uuid('revision').notNull().references(() => diligencePairs.revision, { onDelete: 'cascade' }),
+  date: date('date', { mode: 'string' }).notNull(),
+  aDone: boolean('a_done').notNull().default(false),
+  bDone: boolean('b_done').notNull().default(false)
+}, (t) => [
+  primaryKey({ columns: [t.revision, t.date] }),
+  index('diligence_days_date').on(t.date)
+]);
+
+/** Vé ngắn hạn: chỉ gói/câu hỏi/quan hệ, không lưu đáp án, XP hay âm thanh. */
+export const diligenceRuns = pgTable('diligence_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  revisions: uuid('revisions').array().notNull(),
+  target: text('target').notNull(),
+  dialect: text('dialect').notNull(),
+  version: integer('version').notNull(),
+  openedAt: ts('opened_at').notNull(),
+  completedAt: ts('completed_at'),
+  recorded: boolean('recorded')
+}, (t) => [
+  index('diligence_runs_user_opened').on(t.userId, t.openedAt),
+  index('diligence_runs_opened').on(t.openedAt),
+  check('diligence_runs_result', sql`(${t.completedAt} is null and ${t.recorded} is null)
+    or (${t.completedAt} >= ${t.openedAt} and ${t.completedAt} is not null and ${t.recorded} is not null)`)
+]);
+
 export const contentReleases = pgTable(
   'content_releases',
   {
