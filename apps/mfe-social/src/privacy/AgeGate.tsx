@@ -11,7 +11,7 @@ const OLDEST = 1920;
  * Cổng tuổi: hỏi NĂM SINH một lần (chọn năm, không ô ngày). Năm chỉ nằm trong `useState` của form này; form bị gỡ ngay khi
  * lưu xong nên không còn ở DOM/state/localStorage. Lỗi KHÔNG nhắc lại giá trị. Gateway chỉ giữ cờ đủ/chưa đủ.
  */
-export function AgeGate({ client, onDone }: { client: SocialClient; onDone: (isAdult: boolean) => void }) {
+export function AgeGate({ client, onDone, back = '/ho-so' }: { client: SocialClient; onDone: (isAdult: boolean) => void; back?: string }) {
   const t = useT();
   const [year, setYear] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function AgeGate({ client, onDone }: { client: SocialClient; onDone: (isA
   };
 
   return (
-    <ScreenFrame title={t('age.title')} back="/ho-so">
+    <ScreenFrame title={t('age.title')} back={back}>
       <EmptyState mood="ngu" title={t('age.intro')} size={72} />
       <form
         className={card}
@@ -68,10 +68,10 @@ export function AgeGate({ client, onDone }: { client: SocialClient; onDone: (isA
 }
 
 /** Màn 6b: dưới 18 — thân thiện, nói rõ cái gì khóa, vẫn học bình thường. */
-export function MinorNotice() {
+export function MinorNotice({ back = '/ho-so' }: { back?: string }) {
   const t = useT();
   return (
-    <ScreenFrame title={t('list.title')} back="/ho-so">
+    <ScreenFrame title={t('list.title')} back={back}>
       <EmptyState
         mood="suy-nghi"
         title={t('age.minorTitle')}
