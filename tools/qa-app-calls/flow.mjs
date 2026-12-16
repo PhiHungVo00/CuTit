@@ -66,14 +66,17 @@ const click = (page, name) => page.getByRole('button', { name, exact: true }).cl
 const visible = locator => expect(locator).toBeVisible({ timeout: 16000 });
 async function login(page, origin, username) {
   page.setDefaultTimeout(18000);
-  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/').slice(0,4).join('/')); });
+  page.on('response', r => { if (r.status() >= 400) console.log('HTTP', r.status(), new URL(r.url()).pathname.split('/').slice(0,3).join('/')); });
   page.on('pageerror', e => console.log('Page error', e.name));
   if (origin === web) await page.goto(web);
   await page.evaluate(() => { localStorage.setItem('becutit.welcome', '1'); });
+  if (origin !== web) await page.addInitScript(() => Object.defineProperty(navigator, 'language', { get: () => 'vi-VN' }));
   await page.goto(origin + '/dang-nhap');
-  await page.getByLabel('Tên đăng nhập').fill(username);
-  await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
-  await page.locator('form').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  console.log('Login locale', await page.evaluate(() => navigator.language));
+  await visible(page.locator('form input[type="password"]'));
+  await page.getByLabel(/Tên đăng nhập|Username/).fill(username);
+  await page.getByLabel(/^(Mật khẩu|Password)$/, { exact: true }).fill(password);
+  await page.locator('form').getByRole('button', { name: /^(Đăng nhập|Sign in)$/, exact: true }).click();
   await expect(page).toHaveURL(/\/ho-so$/, { timeout: 25000 });
 }
 let browser, device, a, b;
@@ -102,12 +105,12 @@ try {
   await login(b, origin, mai.username);
   step('Previous OS permission alone must not enroll Mai');
   await b.goto(origin + '/tin-nhan');
-  await visible(b.getByRole('button', { name: 'Bật thông báo', exact: true }));
+  await visible(b.getByRole('button', { name: /^(Bật thông báo|Turn on)$/, exact: true }));
   await shot('01-off');
   assert.equal((await tokens()).length, 0);
   step('Opt in through the native app');
-  await click(b, 'Bật thông báo');
-  await visible(b.getByText('Đang bật trên máy này.', { exact: true }));
+  await click(b, /^(Bật thông báo|Turn on)$/);
+  await visible(b.getByText(/^(Đang bật trên máy này|On for this device)\.$/, { exact: true }));
   const rows = await tokens();
   assert.ok(rows.length === 1 && rows[0].userId === mai.userId && rows[0].consentId);
   await shot('02-on');
@@ -127,26 +130,30 @@ try {
   execFileSync('python3', ['tools/qa-app-calls/answer.py'], { stdio: 'inherit', timeout: 21000 });
   await expect.poll(() => new URL(b.url()).pathname, { timeout: 12000 }).toBe('/goi/' + invitation.callId);
   step('Confirm joining on the same call ID');
-  await visible(b.getByRole('button', { name: 'Vào cuộc gọi' }));
+  await visible(b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }));
   await shot('05-ready');
-  await b.getByRole('button', { name: 'Vào cuộc gọi' }).click();
-  await visible(b.getByRole('button', { name: 'Kết thúc cuộc gọi', exact: true }));
+  await b.getByRole('button', { name: /^(Vào cuộc gọi|Join call)$/ }).click();
+  await visible(b.getByRole('button', { name: /^(Kết thúc cuộc gọi|End call)$/, exact: true }));
   await expect.poll(async () => {
     const active = (await db.select().from(schema.callParticipants)).filter(x => x.callId === call.id && x.joinedAt && !x.leftAt);
     return active.length === 2 && [lan.userId, mai.userId].every(id => active.some(x => x.userId === id));
   }).toBe(true);
   await shot('06-joined');
   step('Hang up and turn off');
-  await click(a, 'Kết thúc cuộc gọi');
+  await click(a, /^(Kết thúc cuộc gọi|End call)$/);
   await expect.poll(async () => !!(await db.select().from(schema.calls))[0]?.endedAt).toBe(true);
   await expect.poll(driver).toBe(0);
   await b.goto(origin + '/tin-nhan');
-  await click(b, 'Tắt thông báo');
+  await click(b, /^(Tắt thông báo|Turn off)$/);
   await expect.poll(async () => (await tokens()).length).toBe(0);
   await shot('07-disabled');
   console.log('PASS: two logins, zero implicit tokens, explicit ON, background notification, same call ID joined by both, hangup, explicit OFF. Synthetic FCM, no audio measurement.');
 } catch (error) {
   console.error('Failed at:', stage, error.name, error.message.split('\n')[0].slice(0,160));
+  if (b && !b.isClosed()) {
+    const info = await b.evaluate(() => [location.pathname.split('/')[1], ...[...document.querySelectorAll('button')].slice(0, 12).map(x => x.textContent?.slice(0, 32))]).catch(() => null);
+    console.error('Android route and buttons:', info);
+  }
   if (b && !b.isClosed() && !stage.includes('sign in')) await shot('android-debug').catch(() => {});
   if (a && !a.isClosed() && !stage.includes('sign in')) await a.screenshot({ path: 'evidence/web-debug.png' }).catch(() => {});
   process.exitCode = 1;

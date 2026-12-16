@@ -53,7 +53,10 @@ function mountPromptOnChatList(): void {
   let unmount: (() => void) | undefined;
   const show = () => {
     const next = document.querySelector<HTMLElement>('[data-chat-push]');
-    if (next === host) return;
+    if (next === host) {
+      if (host) host.hidden = !host.firstElementChild;
+      return;
+    }
     unmount?.();
     host = next;
     unmount = host ? mountPushPrompt(host, controller) : undefined;
