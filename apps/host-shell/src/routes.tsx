@@ -46,6 +46,7 @@ export const SCREENS: ScreenRoute[] = [
   screen('/ghep-cau', () => import('./screens/luyen-tap/SentenceRoute')),
   screen('/camera', () => import('./screens/cu-tit/CameraRoute')),
   screen('/ho-so', () => import('./screens/ho-so/ProfileRoute')),
+  screen('/ho-so/ten-hien-thi', () => import('./screens/ho-so/DisplayNameRoute')),
   screen('/ho-so/nhan-vat', () => import('./screens/ho-so/AvatarStudioRoute')),
   screen('/huong-dan', () => import('./screens/ho-so/LearnerGuideRoute')),
   screen('/bat-dau', () => import('./screens/ho-so/OnboardingRoute')),

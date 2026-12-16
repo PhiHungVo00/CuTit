@@ -26,7 +26,7 @@ function Stat({ icon, label, value }: { icon: string; label: string; value: stri
 }
 
 /** Hồ sơ theo bản thiết kế "hộ chiếu": đầu trang + thẻ hộ chiếu (4 số liệu, lối vào). Dữ liệu offline trên máy. */
-export function ProfileScreen({ avatarSaved = false }: { avatarSaved?: boolean } = {}) {
+export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avatarSaved?: boolean; nameSaved?: boolean } = {}) {
   const t = useT();
   const navigate = useNavigate();
   const profile = useLearner((s) => s.profile);
@@ -77,6 +77,8 @@ export function ProfileScreen({ avatarSaved = false }: { avatarSaved?: boolean }
         </header>
         <SignInInvite always />
         <AvatarEditor saved={avatarSaved} />
+        {row(t('rowDisplayName'), '/ho-so/ten-hien-thi')}
+        {nameSaved && <p role="status">{t('displayNameSaved')}</p>}
         <section className="card profile-passport" aria-label={t('statsLabel')}>
           <header className="passport-head">
             <div className="profile-meta">

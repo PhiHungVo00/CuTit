@@ -49,7 +49,7 @@ export function HandleSetup({ client, suggested, onDone, back = '/ho-so' }: { cl
         </p>
         {err && <Notice tone="error">{t(`handle.err.${err}`)}</Notice>}
         {err === 'display_name_required' && (
-          <Link to="/ban-be" className={linkBtn}>{t('handle.openFriends')}</Link>
+          <Link to="/ho-so/ten-hien-thi" state={{ returnTo: back === '/ban-be' ? '/tin-nhan' : '/ho-so' }} className={linkBtn}>{t('handle.openProfile')}</Link>
         )}
         <button type="submit" className={primaryBtn} disabled={busy || !value.trim()}>
           {t('handle.save')}

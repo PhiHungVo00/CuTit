@@ -18,6 +18,7 @@ describe('tabOf', () => {
     ['/ban-be', 'ban-be'],
     ['/ho-so', 'ho-so'],
     ['/ho-so/nhan-vat', 'ho-so'],
+    ['/ho-so/ten-hien-thi', 'ho-so'],
     ['/tien-do', 'ho-so'],
     ['/cai-dat', 'ho-so'],
     ['/cai-dat/am-thanh', 'ho-so'],
