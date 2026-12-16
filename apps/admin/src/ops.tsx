@@ -178,7 +178,7 @@ export function AccessFrame({ step, children }: { step: 0 | 1 | 2; children: Rea
   const { t, toggle } = useI18n();
   const steps = [t('stepLogin'), t('stepTotp'), t('stepEnroll')];
   return (
-    <div className="ops-wrap">
+    <div className="ops-wrap ops-access" data-enroll={step === 2 || undefined}>
       <aside className="ops-rail">
         <div className="ops-brand">
           <span aria-hidden="true"><OpsGlyph name="bird" /></span>
