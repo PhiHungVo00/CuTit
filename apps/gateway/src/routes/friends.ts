@@ -65,6 +65,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db,
   const guard = async (req: FastifyRequest) => ({ userId: requireUserId(req), d: await db.get() });
 
   server.get('/friends', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
     const { userId, d } = await guard(req);
     if (!parseOr400(FriendsQuerySchema, req.query, reply)) return reply;
     return respond(FriendsResponseSchema, await listFriends(d, userId, todayOf(req)));

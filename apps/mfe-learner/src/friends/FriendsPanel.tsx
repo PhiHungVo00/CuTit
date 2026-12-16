@@ -138,9 +138,13 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
 }
 
 /**
- * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
- * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
+ * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Chăm chỉ là mục tự nguyện riêng, không thay đổi
+ * nhiệm vụ tuần chung “chúng ta”: thành viên luôn theo thứ tự cố định (mình trước).
  */
+const DiligencePanel = lazy(() => import('./DiligencePanel'));
+const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
+  && (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED === 'true';
+
 export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = false }: { api?: FriendsApi; onData?: (d: FriendsResponse) => void; messagingEnabled?: boolean }) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
@@ -312,6 +316,11 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
             onRemove={() => void run(`remove:${f.id}`, async () => (await api.remove(f.id), null))}
           />
         ))
+      )}
+      {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (
+        <Suspense fallback={null}>
+          <DiligencePanel name={data.displayName ?? ""} friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+        </Suspense>
       )}
       {!renaming && status}
 

@@ -90,6 +90,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
           refs={withTeachCards(lesson)}
           toneVoice={isIntroUnit(unit) ? 'north' : undefined}
           seedKey={lessonId}
+          ranked={{ kind: 'lesson', target: lessonId }}
           title={lessonTitle}
           onClose={() => navigate('/')}
           onFinish={finish}
