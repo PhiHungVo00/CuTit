@@ -181,6 +181,65 @@ test.describe('âm thanh', () => {
     await yc;
   });
 
+  for (const { path, motion, loading, playing } of [
+    { path: '/', motion: 'no-preference', loading: 'Đang tải: Bắc…', playing: 'Đang phát: Bắc' },
+    { path: '/en/', motion: 'reduce', loading: 'Loading: North…', playing: 'Playing: North' },
+  ] as const) {
+    test(`giọng đọc ${path}: chờ tải, xác nhận phát thật, dừng (${motion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      let release!: () => void;
+      const gate = new Promise<void>((done) => { release = done; });
+      await page.route('**/audio/ba-mien-bac.*', async (route) => { await gate; await route.continue(); });
+      await page.goto(`${KHONG_APK}${path}`);
+      const button = page.locator('[data-play=bac]');
+      const status = page.locator('[data-play-status]');
+      const requested = page.waitForRequest('**/audio/ba-mien-bac.*');
+      await button.tap();
+      await requested;
+      try {
+        await expect(button).toHaveAttribute('data-state', 'loading');
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(status).toHaveText(loading);
+        const animation = await button.locator('.play__icon').evaluate((icon) => getComputedStyle(icon, '::before').animationName);
+        expect(animation).toBe(motion === 'reduce' ? 'none' : 'audio-wait');
+      } finally { release(); }
+      await expect(button).toHaveAttribute('data-state', 'playing');
+      await expect(status).toHaveText(playing);
+      await button.tap();
+      await expect(button).toHaveAttribute('data-state', 'idle');
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toBeEmpty();
+    });
+  }
+
+  test('giọng đọc: tắt lúc chờ hoặc đổi miền không khôi phục trạng thái của âm đã bỏ', async ({ page }) => {
+    const errors = loiJs(page);
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    await page.route('**/audio/ba-mien-bac.*', async (route) => { await gate; await route.continue(); });
+    await page.goto(`${KHONG_APK}/`);
+    const north = page.locator('[data-play=bac]');
+    const south = page.locator('[data-play=nam]');
+    const status = page.locator('[data-play-status]');
+    try {
+      const requested = page.waitForRequest('**/audio/ba-mien-bac.*');
+      await north.tap();
+      await requested;
+      await expect(north).toHaveAttribute('data-state', 'loading');
+      await north.tap();
+      await expect(north).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toBeEmpty();
+      await north.tap();
+      await expect(north).toHaveAttribute('data-state', 'loading');
+      await south.tap();
+      await expect(south).toHaveAttribute('data-state', 'playing');
+      await expect(north).toHaveAttribute('data-state', 'idle');
+    } finally { release(); }
+    await expect(status).toHaveText('Đang phát: Nam');
+    await expect(north).toHaveAttribute('aria-pressed', 'false');
+    expect(errors).toEqual([]);
+  });
+
   test('tệp âm thanh 404 => nút báo lỗi nhẹ, không lỗi JS', async ({ page }) => {
     const loi = loiJs(page);
     await page.route('**/audio/**', (r) => r.fulfill({ status: 404, body: 'khong co' }));
