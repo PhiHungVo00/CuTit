@@ -18,6 +18,7 @@ describe('tabOf', () => {
     ['/ban-be', 'ban-be'],
     ['/ho-so', 'ho-so'],
     ['/ho-so/nhan-vat', 'ho-so'],
+    ['/ho-so/ten-hien-thi', 'ho-so'],
     ['/tien-do', 'ho-so'],
     ['/cai-dat', 'ho-so'],
     ['/cai-dat/am-thanh', 'ho-so'],
@@ -26,8 +27,10 @@ describe('tabOf', () => {
     ['/gop-y/cua-toi', 'ho-so'],
     ['/dang-nhap', 'ho-so'],
     ['/quyen-rieng-tu', 'ho-so'],
-    ['/tin-nhan', 'ho-so'],
-    ['/tin-nhan/moi', 'ho-so'],
+    ['/tin-nhan', 'ban-be'],
+    ['/tin-nhan/moi', 'ban-be'],
+    ['/tin-nhan/11111111-1111-4111-8111-111111111111', 'ban-be'],
+    ['/goi/11111111-1111-4111-8111-111111111111', 'ban-be'],
     ['/moi/ABCD2345', 'ban-be']
   ])('%s ⇒ %s', (p, tab) => expect(tabOf(p)).toBe(tab));
 

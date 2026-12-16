@@ -11,6 +11,7 @@ import {
   AttachmentUploadResponseSchema,
   AttachmentUrlResponseSchema,
   CHAT_LIMITS,
+  ConversationIdParamsSchema,
   ConversationListSchema,
   ConversationSchema,
   FriendRequestCreateSchema,
@@ -113,6 +114,11 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
     acceptInvite: (code: string, signal?: AbortSignal) => json('/v1/friends/accept', 'POST', FriendQuestSchema, { code }, signal),
 
     // ----- cuộc trò chuyện + tin (Task 4) -----
+    /** Đã có sẵn trên Gateway: chỉ thành viên hiện tại của đúng cuộc trò chuyện. */
+    getConversation(cid: string, signal?: AbortSignal): Promise<Conversation> {
+      const { id } = check(ConversationIdParamsSchema, { id: cid }, 'Cuộc trò chuyện');
+      return json('/v1/chat/conversations/' + enc(id), 'GET', ConversationSchema, undefined, signal);
+    },
     listConversations(q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
       return json(`/v1/chat/conversations${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', ConversationListSchema, undefined, signal);
     },
@@ -167,6 +173,8 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
       const body = check(ReportCreateSchema, input, 'Báo cáo');
       return json('/v1/chat/reports', 'POST', ReportCreateResponseSchema, body, signal);
     },
+    checkPushCapability: (signal?: AbortSignal) => act('/v1/chat/push-capability', 'POST', undefined, signal),
+    revokePushConsent: (consentId: string, signal?: AbortSignal) => act(`/v1/chat/push-consents/${enc(consentId)}`, 'DELETE', undefined, signal),
     registerPushToken: (input: PushToken, signal?: AbortSignal) => act('/v1/chat/push-tokens', 'POST', check(PushTokenSchema, input, 'Token'), signal),
     unregisterPushToken: (token: string, signal?: AbortSignal) => act(`/v1/chat/push-tokens/${enc(token)}`, 'DELETE', undefined, signal),
 

@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { getCourse, isIntroUnit } from '@vietlearning/content';
@@ -9,7 +9,6 @@ import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
-import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
@@ -19,12 +18,13 @@ import './path.css';
 const DialectCard = lazy(() => import('./DialectCard'));
 // GĐ4: huy hiệu + tổng kết tuần (một chunk lười, cùng module)
 const Motivation = lazy(() => import('../motivation/Motivation'));
+const GoalPanel = lazy(() => import('./GoalPanel').then((module) => ({ default: module.GoalPanel })));
 
 /**
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
  * một nút chính “Học tiếp”, lối riêng vào Ôn tập, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
  */
-export function PathHome() {
+export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const t = useT();
   const en = useUiLanguage() === 'en';
   const activity = useLearner((s) => s.activity);
@@ -37,6 +37,7 @@ export function PathHome() {
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
   // Gói nội dung mới được áp dụng (host-shell phát `content:updated`): vẽ lại lộ trình theo nguồn mới
@@ -60,7 +61,7 @@ export function PathHome() {
   const visibleCourse = { ...course, units: course.units.filter((unit) => unitVisible(unit)) };
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
-  if (!next) return <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>;
+  if (!next) return <><p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>{checkpoint}</>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
@@ -303,44 +304,50 @@ export function PathHome() {
         <p className="ct-fine ct-draft">{t('draftContent')}</p>
       </section>
 
-      <section aria-labelledby="ct-rhythm" className="card ct-rhythm">
-        <span className="eyebrow" id="ct-rhythm">
-          {t('todayRhythm')}
-        </span>
-        <div className="score">
-          <strong>{gp.minutes}</strong>
-          <span>/ {goal} min</span>
-        </div>
-        <div className="meter" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
-          <i style={{ width: `${gp.ratio * 100}%` }} />
-        </div>
-        <p>{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
-        <ul className="ct-chips" aria-label={t('statsLabel')}>
-          <li className="pill" aria-label={t('xpLabel')}>
-            <span data-testid="xp">{totalXp(xpByDay)}</span> XP
-          </li>
-          <li className="pill" aria-label={t('freezesLabel', { n: freezes })}>
-            {t('freezes', { n: freezes })}
-          </li>
-        </ul>
-        <ol className="ct-week" aria-label={t('weekTitle')}>
-          {week.map((d) => (
-            <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
-              <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
-              <span aria-hidden="true" className="ct-day" data-status={d.status}>
-                {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {checkpoint}
+      <details onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-ink-soft">{t('pathExtras')}</summary>
+        <div className="grid gap-4">
+          <section aria-labelledby="ct-rhythm" className="card ct-rhythm">
+            <span className="eyebrow" id="ct-rhythm">
+              {t('todayRhythm')}
+            </span>
+            <div className="score">
+              <strong>{gp.minutes}</strong>
+              <span>/ {goal} min</span>
+            </div>
+            <div className="meter" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
+              <i style={{ width: `${gp.ratio * 100}%` }} />
+            </div>
+            <p>{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
+            <ul className="ct-chips" aria-label={t('statsLabel')}>
+              <li className="pill" aria-label={t('xpLabel')}>
+                <span data-testid="xp">{totalXp(xpByDay)}</span> XP
+              </li>
+              <li className="pill" aria-label={t('freezesLabel', { n: freezes })}>
+                {t('freezes', { n: freezes })}
+              </li>
+            </ul>
+            <ol className="ct-week" aria-label={t('weekTitle')}>
+              {week.map((d) => (
+                <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
+                  <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
+                  <span aria-hidden="true" className="ct-day" data-status={d.status}>
+                    {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-      {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
-      <Suspense fallback={null}>
-        <Motivation part="panel" />
-      </Suspense>
+          {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
+          <Suspense fallback={null}>
+            <Motivation part="panel" />
+          </Suspense>
 
-      <GoalPanel />
+          {extrasOpen && <Suspense fallback={null}><GoalPanel /></Suspense>}
+        </div>
+      </details>
     </div>
   );
 }
