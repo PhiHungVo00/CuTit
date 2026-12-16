@@ -79,11 +79,11 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
           <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
             <Link to={lessonHref(l)} data-state={st} className="ct-stop" aria-current={st === 'next' && u !== nextUnit ? 'step' : undefined}>
               <span aria-hidden="true" className="ct-pin">
-                {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
+                {st === 'done' ? '✓' : st === 'skipped' ? '↪' : l.roleplay ? '🎭' : i + 1}
               </span>
               <span className="flex-1">
                 <strong>{en ? l.titleEn : l.title}</strong>
-                <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
+                <small>{t(st === 'done' ? 'lessonDone' : st === 'skipped' ? 'lessonSkipped' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
               </span>
             </Link>
           </li>
@@ -129,7 +129,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
   const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
   const afterNext = activeStops[activeIdx + 1];
-  const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
+  const activeP = unitProgress(nextUnit, lessons, defaultVisible);
   const chapterDone = activeP.done >= activeP.total;
   const castKind = chapterNo % 2 ? 'elder' : 'mai';
   const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
@@ -275,7 +275,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
         {visibleCourse.units
           .filter((u) => u !== nextUnit)
           .map((u) => {
-            const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
+            const p = unitProgress(u, lessons, defaultVisible);
             const UnitTitle = 'h2' as const;
             return (
               <Fragment key={u.id}>
