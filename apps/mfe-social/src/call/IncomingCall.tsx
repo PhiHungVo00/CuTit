@@ -11,6 +11,7 @@ const RING_MS = 45_000;
 
 interface Invite {
   callId: string;
+  cid: string;
   from: string;
   kind: 'voice' | 'video';
   name: string;
@@ -21,8 +22,9 @@ interface Invite {
  * => tự tắt (Gateway cũng kết thúc `no_answer`). Đang ở trong cuộc gọi khác => tự từ chối ngay (Gateway ghi `busy`).
  * Host gắn thành phần này (nạp lười) khi có kết nối thật; xem hand-over Task 15.
  */
-export function IncomingCall({ client, subscribe = client.realtime.on }: {
+export function IncomingCall({ client, onAnswer, subscribe = client.realtime.on }: {
   client: SocialClient;
+  onAnswer?: (callId: string, conversationId: string) => void;
   subscribe?: (fn: (frame: WsServerFrame, receivedAt?: number) => void) => () => void;
 }) {
   const t = useCT();
@@ -51,7 +53,7 @@ export function IncomingCall({ client, subscribe = client.realtime.on }: {
           return;
         }
         clear();
-        setInvite({ callId: f.callId, from: f.from.id, kind: f.kind, name: f.from.displayName });
+        setInvite({ callId: f.callId, cid: f.cid, from: f.from.id, kind: f.kind, name: f.from.displayName });
         timer.current = setTimeout(() => setInvite(null), remaining);
       } else if (f.t === 'call.end') {
         setInvite((cur) => (cur && cur.callId === f.callId ? null : cur));
@@ -74,7 +76,10 @@ export function IncomingCall({ client, subscribe = client.realtime.on }: {
     const v = invite.kind === 'video' ? 1 : 0;
     if (!accept) decline(id);
     done();
-    if (accept) navigate(`/goi/${encodeURIComponent(id)}?video=${v}&name=${encodeURIComponent(invite.name)}&uid=${invite.from}`);
+    if (accept) {
+      onAnswer?.(id, invite.cid);
+      navigate(`/goi/${encodeURIComponent(id)}?video=${v}`);
+    }
   };
   return (
     <CallStage
