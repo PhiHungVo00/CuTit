@@ -282,17 +282,16 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         nameForm(() => (setRenaming(false), setMsg(null)))
       ) : (
         <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
-          <span aria-hidden="true" className="paper-pin" />
           <div className="friend-sticker">
             <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
           </div>
           <div>
             <p className="eyebrow">{t('profileEyebrow')}</p>
             <h2>{t('youAre', { name: data.displayName })}</h2>
-            <button type="button" className="quiet" disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
-              {t('rename')}
-            </button>
           </div>
+          <button type="button" className="quiet" disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
+            {t('rename')}
+          </button>
         </section>
       )}
 

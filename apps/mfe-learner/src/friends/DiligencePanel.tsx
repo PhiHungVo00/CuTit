@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { diligenceAccount } from '@vietlearning/api-client/diligence';
 import type { FriendQuest } from '@vietlearning/contracts/api';
 import { defineMessages } from '@vietlearning/state';
+import { CuTit } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
 
 const { useT } = defineMessages(
   {
     title: 'Chăm chỉ', friends: 'Cùng bạn học', xp: 'XP đã xác minh', streak: 'Chuỗi đã xác minh',
     pair: 'So với', refresh: 'Cập nhật', withdrawn: 'Tạm dừng xếp hạng. Bạn vẫn có thể ngừng chia sẻ.',
     day: 'ngày', days: 'ngày', me: 'Bạn',
-    scope: 'Từ khi là bạn và cùng bật, hai bạn thấy XP tuần và chuỗi đã xác minh của nhau. Máy chủ chấm lựa chọn, chỉ lưu phiên và điểm tối đa 90 ngày. Tắt để xóa.',
-    grading: 'Tuần từ thứ Hai (giờ Việt Nam). Chỉ tính bài Xin chào! và kiểm tra vượt chủ đề do máy chủ chấm trực tuyến, không phải tổng XP.',
-    practice: 'Tối đa 90 ngày liên tiếp có XP đã xác minh, không tính ngày đóng băng.',
+    scope: 'Hai bạn thấy XP tuần và chuỗi của nhau từ khi đã kết bạn và cùng bật chia sẻ.',
+    privacy: 'Chỉ lưu phiên và điểm tối đa 90 ngày. Ngừng chia sẻ để xóa.',
+    grading: 'Chỉ XP từ “Xin chào!” và bài vượt do máy chủ chấm, không phải tổng XP. Tuần từ thứ Hai, giờ VN.',
+    practice: 'Chuỗi tối đa 90 ngày liền có XP đã xác minh, không tính ngày đóng băng.',
     on: 'Tham gia cùng bạn bè', off: 'Ngừng chia sẻ', retry: 'Thử lại',
     error: 'Chưa xác nhận được trạng thái chia sẻ. Hãy thử lại.',
     offline: 'Cần có mạng để xem hoặc đổi trạng thái chia sẻ.',
@@ -20,8 +23,9 @@ const { useT } = defineMessages(
     title: 'Study habits', friends: 'Study buddies', xp: 'Verified XP', streak: 'Verified streak',
     pair: 'Compare with', refresh: 'Refresh', withdrawn: 'Rankings paused. You can still stop sharing.',
     day: 'day', days: 'days', me: 'You',
-    scope: 'Once both friends opt in, you see each other’s verified weekly XP and streak. The server grades choices and keeps only sessions and scores for up to 90 days. Stop sharing to erase them.',
-    grading: 'Week starts Monday, Vietnam time. Online server-graded Hello! lessons and unit tests only. Not your total XP.',
+    scope: 'You can see each other’s weekly XP and streak once you are friends and both opt in.',
+    privacy: 'Sessions and scores are kept for up to 90 days. Stop sharing to erase them.',
+    grading: 'Not your total XP. Only server-graded Hello! lessons and unit tests count. Weeks start Monday, Vietnam time.',
     practice: 'Up to 90 consecutive days earning verified XP. Streak freezes do not count.',
     on: 'Join friends', off: 'Stop sharing', retry: 'Try again',
     error: 'Could not confirm sharing status. Please try again.',
@@ -142,8 +146,17 @@ function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode
   }, [board]);
   if (board === 'hidden') return null;
   const shell = (body: ReactNode) => (
-    <section className="card stack friend-list" aria-label={t('title')}>
-      <header><p className="eyebrow">{t('friends')}</p><h2>{t('title')}</h2></header>
+    <section className="card stack friend-list" aria-label={t('title')} style={{ gridTemplateColumns: 'minmax(0,1fr)' }}>
+      <header style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 12px 4px 16px',
+        borderRadius: 14, background: 'linear-gradient(105deg, var(--moss) 25%, var(--zone-friends))'
+      }}>
+        <div>
+          <p className="eyebrow">{t('friends')}</p>
+          <h2 style={{ fontSize: 26, lineHeight: 1.12, marginTop: 3 }}>{t('title')}</h2>
+        </div>
+        <CuTit mood="khen" size={78} animate={false} alt="" />
+      </header>
       {body}
     </section>
   );
@@ -151,43 +164,72 @@ function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode
     <p role="status">{t(board)}</p>
     {board === 'error' && <button className="quiet block" type="button" onClick={() => void update()}>{t('retry')}</button>}
   </>);
+  const note = (icon: string, text: string) => (
+    <div className="note" style={{ display: 'grid', gridTemplateColumns: '22px minmax(0,1fr)', gap: 8, lineHeight: 1.45 }}>
+      <span aria-hidden="true"><CuIcon id={icon} /></span><p>{text}</p>
+    </div>
+  );
   if (board.state === 'off') return shell(<>
-    <p>{t('scope')}</p>
-    <p className="note">{t('grading')}</p>
-    <p className="note">{t('practice')}</p>
-    <button className="cta block" type="button" onClick={() => void update(true)}>{t('on')}</button>
+    <p style={{ fontSize: 15, lineHeight: 1.45, fontWeight: 500 }}>{t('scope')}</p>
+    {note('sparkle', t('grading'))}
+    {note('sun', t('practice'))}
+    {note('lock', t('privacy'))}
+    <button type="button" className="cta block" onClick={() => void update(true)}>{t('on')}</button>
   </>);
 
-  const leave = <button className="quiet block" type="button" onClick={() => void update(false)}>{t('off')}</button>;
+  const leave = <button type="button" className="quiet" style={{ borderColor: 'transparent', color: 'var(--muted)' }} onClick={() => void update(false)}>{t('off')}</button>;
   if (board.state === 'withdraw') return shell(<><p>{t('withdrawn')}</p>{leave}</>);
-  const controls = <><button className="quiet block" type="button" onClick={() => void update()}>{t('refresh')}</button>{leave}</>;
+  const controls = (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }}>
+      <button type="button" className="quiet" style={{ color: 'var(--green)' }} onClick={() => void update()}>{t('refresh')}</button>
+      {leave}
+    </div>
+  );
   if (board.state === 'retry') return shell(<>{selector}<p role="status">{t('withdrawn')}</p>{controls}</>);
   if (board.state === 'alone') return shell(<>{selector}<p className="note">{t('alone')}</p>{controls}</>);
   if (board.state !== 'pair') return null;
 
   const metric = streak ? 'verifiedLessonDays' : 'verifiedLessonXp';
   const rows = [board.self, board.peer].sort((a, b) => b[metric] - a[metric]);
+  const best = rows[0][metric];
   return shell(<>
     {selector}
-    <div className="row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-      <button type="button" style={{ fontSize: 14, padding: 6 }} className={streak ? 'quiet' : 'cta'} aria-pressed={!streak} onClick={() => setStreak(false)}>{t('xp')}</button>
-      <button type="button" style={{ fontSize: 14, padding: 6 }} className={streak ? 'cta' : 'quiet'} aria-pressed={streak} onClick={() => setStreak(true)}>{t('streak')}</button>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 4, padding: 4, borderRadius: 16, background: 'var(--paper)' }}>
+      {(['xp', 'streak'] as const).map(mode => {
+        const selected = (mode === 'streak') === streak;
+        return (
+          <button type="button" key={mode} style={{
+            fontSize: 14, padding: '6px 4px', boxShadow: 'none', border: 'none', borderRadius: 12,
+            ...(!selected && { background: 'transparent', color: 'var(--green)' })
+          }} className={selected ? 'cta' : 'quiet'} aria-pressed={selected}
+            onClick={() => setStreak(mode === 'streak')}>{t(mode)}</button>
+        );
+      })}
     </div>
-    <p className="note">{t(streak ? 'practice' : 'grading')}</p>
-    <div className="rows" role="list">
+    <div className="stack" role="list">
       {rows.map(row => {
         const me = row === board.self;
         const value = row[metric];
+        const first = value === best;
         const unit = streak ? t(value === 1 ? 'day' : 'days') : 'XP';
         return (
-          <div key={me ? 'self' : 'peer'} className="row" role="listitem">
-            <strong>#{value === rows[0][metric] ? 1 : 2}</strong>
-            <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{row.name}{me ? ' (' + t('me') + ')' : ''}</span>
-            <strong>{value} {unit}</strong>
+          <div key={me ? 'self' : 'peer'} role="listitem" style={{
+            display: 'grid', gridTemplateColumns: '34px minmax(0,1fr) auto', gap: '4px 9px', alignItems: 'center', padding: '5px 2px'
+          }}>
+            <strong style={{
+              display: 'grid', placeItems: 'center', gridRow: 'span 2', height: 34, borderRadius: '50%',
+              font: '800 16px var(--display)', background: first && value > 0 ? 'var(--gold)' : 'var(--moss)'
+            }}>#{first ? 1 : 2}</strong>
+            <span style={{ fontWeight: 650, overflowWrap: 'anywhere' }}>{row.name}{me && <span className="note"> ({t('me')})</span>}</span>
+            <strong style={{ font: '800 19px/1.2 var(--display)', color: 'var(--green)' }}>{value} {unit}</strong>
+            <span aria-hidden="true" style={{ gridColumn: '2 / -1', background: 'var(--moss)', height: 7, borderRadius: 6 }}>
+              <span style={{ display: 'block', background: 'var(--btn)', width: (best ? value / best * 100 : 0) + '%', height: '100%', borderRadius: 6 }} />
+            </span>
           </div>
         );
       })}
     </div>
+    {note(streak ? 'sun' : 'sparkle', t(streak ? 'practice' : 'grading'))}
     {controls}
   </>);
 }
