@@ -39,7 +39,12 @@ public class IncomingCallMessagingService extends MessagingService {
                 else showMessage(message, id);
                 return;
             }
-            super.onMessageReceived(message);
+            if (!"call".equals(message.getData().get("type"))) {
+                super.onMessageReceived(message);
+                return;
+            }
+            // Mời gọi có nút Android riêng. Không giữ thêm bản sao JS có thể hiện sau
+            // khi trả lời, sau lệnh hủy hoặc sau khi tài khoản đổi.
             IncomingCallRules.Invite invite = IncomingCallRules.parse(message.getData());
             if (invite == null) return;
             long left = IncomingCallRules.remainingMs(message.getSentTime(), System.currentTimeMillis());
