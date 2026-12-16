@@ -1,3 +1,4 @@
+import { VocabularyQuiz } from './VocabularyQuiz';
 import { useEffect, useRef, useState } from 'react';
 import { request } from '@vietlearning/api-client';
 import {
@@ -15,7 +16,6 @@ const { useT } = defineMessages({
   accept: 'Nhận lời', decline: 'Từ chối', cancel: 'Hủy lời mời', leave: 'Rút lui',
   waiting: 'Đã nộp. Đang chờ {name}.', closed: 'Vòng này đã đóng.',
   result: 'Bạn: {mine}/{n} · {name}: {theirs}/{n}', draw: 'Hòa nhau!', win: 'Bạn thắng!', lose: '{name} thắng!',
-  question: 'Câu {i}/{n} · Chọn nghĩa tiếng Anh', next: 'Câu tiếp', back: 'Câu trước', submit: 'Nộp bài',
   expires: 'Kết thúc lúc {time}', refresh: 'Cập nhật', loading: 'Đang tải…',
   failed: 'Chưa kết nối được. Hãy bấm Cập nhật để kiểm tra lại.',
   changed: 'Trạng thái đã thay đổi. Hãy bấm Cập nhật.', content: 'Chưa có đủ từ đã duyệt để tạo vòng chơi.',
@@ -28,7 +28,6 @@ const { useT } = defineMessages({
   accept: 'Accept', decline: 'Decline', cancel: 'Cancel invitation', leave: 'Withdraw',
   waiting: 'Submitted. Waiting for {name}.', closed: 'This round is closed.',
   result: 'You: {mine}/{n} · {name}: {theirs}/{n}', draw: 'It’s a tie!', win: 'You won!', lose: '{name} won!',
-  question: 'Question {i}/{n} · Choose the English meaning', next: 'Next question', back: 'Previous question', submit: 'Submit',
   expires: 'Ends {time}', refresh: 'Refresh', loading: 'Loading…',
   failed: 'Could not connect. Refresh to check again.',
   changed: 'The round has changed. Refresh to update.', content: 'Not enough approved vocabulary to play yet.',
@@ -36,46 +35,8 @@ const { useT } = defineMessages({
 });
 
 type Friend = Pick<FriendQuest, 'id' | 'displayName'>;
-type Play = Extract<FriendChallenge, { state: 'play' }>;
 type ErrorKey = 'failed' | 'changed' | 'content' | 'unavailable' | 'limited';
 const endpoint = '/v1/friend-challenges';
-
-function Quiz({ round, busy, submit }: { round: Play; busy: boolean; submit: (answers: number[]) => void }) {
-  const t = useT();
-  const [answers, setAnswers] = useState<number[]>([]);
-  const [i, setIndex] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const current = round.questions[i];
-  const last = i === round.questions.length - 1;
-  const go = (index: number) => {
-    setIndex(index);
-    heading.current?.focus();
-  };
-  return (
-    <>
-      <h3 ref={heading} lang="vi" tabIndex={-1} style={{ fontSize: '1.375rem' }} aria-live="polite">{current.prompt}</h3>
-      <fieldset key={i} className="pref-choice" disabled={busy}>
-        <legend>{t('question', { i: i + 1, n: round.questions.length })}</legend>
-        {current.options.map((option, at) => (
-          <label key={at} className={answers[i] === at ? 'on' : ''}>
-            <input type="radio" name="challenge-answer" value={at} checked={answers[i] === at}
-              onChange={() => {
-                const next = [...answers];
-                next[i] = at;
-                setAnswers(next);
-              }} />
-            <span lang="en">{option}</span>
-          </label>
-        ))}
-      </fieldset>
-      <div style={{ display: 'flex', gap: 8 }}>
-        {i > 0 && <button type="button" className="quiet block" disabled={busy} onClick={() => go(i - 1)}>{t('back')}</button>}
-        <button type="button" className="cta block" disabled={busy || answers[i] === undefined}
-          onClick={() => last ? submit(answers) : go(i + 1)}>{t(last ? 'submit' : 'next')}</button>
-      </div>
-    </>
-  );
-}
 
 /** Không lưu ở máy. Lựa chọn chỉ rời trang khi người chơi bấm nộp bài. */
 export default function ChallengePanel({ friends }: { friends: Friend[] }) {
@@ -207,7 +168,7 @@ export default function ChallengePanel({ friends }: { friends: Friend[] }) {
           {current && (current.state !== 'result' || verified) && (
             <>
               {current.state === 'play' ? (
-                <Quiz key={current.roundId} round={current} busy={busy}
+                <VocabularyQuiz key={current.roundId} round={current} busy={busy}
                   submit={(answers) => void run({ action: 'submit', roundId: current.roundId, answers })} />
               ) : current.state === 'result' ? (
                 <div role="status">
