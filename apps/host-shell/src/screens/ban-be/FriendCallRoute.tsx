@@ -1,3 +1,4 @@
+import { takeCallHint } from '../../native/callHint';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { CallScreen, type CallSession } from '@vietlearning/mfe-social';
@@ -16,7 +17,7 @@ export default function FriendCallRoute() {
   const { callId } = useParams();
   const [q] = useSearchParams();
   const [native] = useState(callNative);
-  const [selfId, setSelfId] = useState<string | null>(null);
+  const [user, setUser] = useState<{ callId?: string; selfId: string; conversationId?: string }>();
   const [session, setSession] = useState<CallSession>();
   useEffect(() => {
     let alive = true;
@@ -27,13 +28,15 @@ export default function FriendCallRoute() {
         if (alive) setSession(auth);
         return auth.info();
       })
-      .then((i) => alive && setSelfId(i?.userId ?? ''))
-      .catch(() => alive && setSelfId(''));
+      .then((i) => {
+        if (alive) setUser({ callId, selfId: i?.userId ?? '', conversationId: takeCallHint(callId, i?.kind === 'account' ? i.userId : null) });
+      })
+      .catch(() => alive && setUser({ callId, selfId: '' }));
     return () => {
       alive = false;
     };
-  }, []);
-  if (selfId === null) return null;
+  }, [callId]);
+  if (!user || user.callId !== callId) return null;
   const video = q.get('video') === '1';
   const cid = q.get('cid');
   return (
@@ -45,7 +48,8 @@ export default function FriendCallRoute() {
       peerId={q.get('uid') ?? undefined}
       session={session}
       client={getSocialClient()}
-      selfId={selfId}
+      selfId={user.selfId}
+      invitedConversationId={user.conversationId}
       {...(callId === 'moi' && cid ? { start: { conversationId: cid, kind: video ? ('video' as const) : ('voice' as const) } } : { callId, video })}
     />
   );

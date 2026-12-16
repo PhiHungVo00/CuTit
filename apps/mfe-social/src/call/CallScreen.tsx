@@ -79,6 +79,8 @@ export interface CallScreenProps {
   selfId: string;
   /** Vào cuộc gọi sẵn có (người được mời trả lời) */
   callId?: string;
+  /** Tin nhắn đến từ thông báo Android đã được kiểm; không lấy từ query. */
+  invitedConversationId?: string;
   /** Hoặc bắt đầu cuộc gọi mới trong một cuộc trò chuyện */
   start?: { conversationId: string; kind: 'voice' | 'video'; peerName?: string };
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
@@ -106,14 +108,14 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
   const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
   const [peerId, setPeerId] = useState(peerIdProp);
-  const startCid = start?.conversationId;
-  // gọi mới: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
+  const startCid = start?.conversationId ?? invitedConversationId;
+  // Gọi mới hoặc mở từ thông báo đã xác thực: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
   useEffect(() => {
     if (!startCid || peer) return;
     let alive = true;

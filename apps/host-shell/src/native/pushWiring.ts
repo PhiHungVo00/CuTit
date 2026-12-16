@@ -1,3 +1,4 @@
+import { clearCallHint } from './callHint';
 import { onCallAction } from '@vietlearning/native/call';
 import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { learnerStore } from '@vietlearning/state';
@@ -66,14 +67,20 @@ function mountPromptOnChatList(): void {
 let started = false;
 
 /** Gọi MỘT lần khi mở app native: nghe chạm thông báo + deep link (kể cả mở app nguội) và gắn đăng xuất/xóa tài khoản. */
-export async function startPushWiring(navigate: (path: string) => void, auth: { info(): Promise<{ kind: 'guest' | 'account' } | null>; onBeforeEnd(cb: () => Promise<void>): unknown; onUserChange(cb: (e: { reason: string }) => void): unknown }): Promise<void> {
+export async function startPushWiring(navigate: (path: string) => void, auth: { info(): Promise<{ kind: 'guest' | 'account'; userId: string } | null>; onBeforeEnd(cb: () => Promise<void>): unknown; onUserChange(cb: (e: { reason: string }) => void): unknown }): Promise<void> {
   if (started) return;
   started = true;
   navigateFn = navigate;
   sync.listenOpen();
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
+  auth.onBeforeEnd(async () => clearCallHint());
+  auth.onUserChange(clearCallHint);
   const callAction = createCallActionHandler({
     navigate,
+    owner: async () => {
+      const info = await auth.info();
+      return info?.kind === 'account' ? info.userId : null;
+    },
     declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
     minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
   });

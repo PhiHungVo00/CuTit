@@ -1,3 +1,4 @@
+import { captureCallHint } from './callHint';
 import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
 
 /**
@@ -72,6 +73,7 @@ export function deepLinkPath(url: string): string | null {
 }
 
 export interface CallActionDeps {
+  owner?: () => Promise<string | null>;
   navigate: (path: string) => void;
   declineCall: (callId: string) => Promise<unknown>;
   /** đưa app xuống nền sau khi từ chối: người dùng không định mở app */
@@ -98,8 +100,9 @@ const DECLINE_RETRY_MS = [1_000, 3_000];
  */
 export function createCallActionHandler(deps: CallActionDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean; inApp?: boolean }): Promise<void> => {
+  return async (a: { action: 'answer' | 'decline'; callId: string; conversationId?: string; video: boolean; inApp?: boolean }): Promise<void> => {
     if (a.action === 'answer') {
+      if (a.conversationId && deps.owner && !await captureCallHint(a.callId, a.conversationId, deps.owner)) return;
       const p = pushOpenPath({ type: 'call', callId: a.callId, callKind: a.video ? 'video' : 'voice' });
       if (p) deps.navigate(p);
       return;

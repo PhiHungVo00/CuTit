@@ -12,7 +12,7 @@ import { FakeSfuTransport, FakeTransport } from './transport/FakeTransport';
 import type { TransportFactory } from './transport/createTransport';
 import type { MediaDeps } from './usePermissions';
 import { cMsg } from './i18n';
-import { eligibleMe, fakeClient, ids } from '../test/fakeClient';
+import { conv, eligibleMe, fakeClient, ids } from '../test/fakeClient';
 import type { SocialRest } from '../client/types';
 
 afterEach(() => {
@@ -851,4 +851,22 @@ describe('Nhả camera khi tắt hình', () => {
       create.mockRestore();
     }
   });
+});
+
+it('Mở từ thông báo: chỉ lấy tên hội thoại khớp từ phiên hiện tại, không tự vào cuộc', async () => {
+  const listConversations = vi.fn(async () => ({
+    conversations: [conv({ id: ids.u1 }), conv({ id: ids.u2, peer: { id: ids.u2, displayName: 'Lan' } })],
+    nextCursor: null
+  }));
+  const s = setup({ rest: { listConversations }, props: { invitedConversationId: ids.u2 } });
+  expect(await screen.findByRole('heading', { name: 'Lan' })).toBeTruthy();
+  expect(s.media.getUserMedia).not.toHaveBeenCalled();
+  expect(s.transport.joins).toBe(0);
+});
+
+it('Không tìm thấy hội thoại thì không lấy tên người khác từ danh sách', async () => {
+  const listConversations = vi.fn(async () => ({ conversations: [conv({ id: ids.u1 })], nextCursor: null }));
+  setup({ rest: { listConversations }, props: { invitedConversationId: ids.u2 } });
+  await waitFor(() => expect(listConversations).toHaveBeenCalledOnce());
+  expect(screen.queryByRole('heading', { name: 'Minh' })).toBeNull();
 });
