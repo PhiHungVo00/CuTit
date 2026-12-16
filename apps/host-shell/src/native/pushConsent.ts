@@ -9,7 +9,7 @@ interface Deps {
   permission(): Promise<PushPermission | 'prompt'>;
   capability(): Promise<unknown>;
   revoke(id: string): Promise<unknown>;
-  transport: Pick<ReturnType<typeof createPushSync>, 'enable' | 'disable' | 'onUserChange'>;
+  transport: Pick<ReturnType<typeof createPushSync>, 'enable' | 'disable' | 'onUserChange' | 'registering'>;
 }
 
 /** Một lần đồng ý = một mã mới cho đúng tài khoản và bản cài. Quyền OS (có thể chỉ dành cho nhắc học) không phải quyết định. */
@@ -17,6 +17,7 @@ export function createPushConsent(d: Deps) {
   let state: View = 'off';
   let current: { owner: string; id: string } | undefined;
   let generation = 0;
+  let acknowledged: string | undefined;
   let ongoing: Promise<void> | undefined;
   const subscribers = new Set<() => void>();
   const update = (view: View) => {
@@ -30,13 +31,14 @@ export function createPushConsent(d: Deps) {
     for (const id of pending) {
       if (owner !== await d.owner()) return;
       await d.revoke(id);
-      if (owner === await d.owner()) await d.native.confirm(owner, id);
+      if (owner === await d.owner() && !d.transport.registering(id)) await d.native.confirm(owner, id);
     }
   }
 
   async function disable(to: View = 'off') {
     const mine = ++generation;
     current = undefined;
+    acknowledged = undefined;
     ongoing = undefined;
     update(to);
     // Chặn hiển thị và hủy notification cục bộ ngay cả khi REST/FCM không truy cập được.
@@ -77,7 +79,7 @@ export function createPushConsent(d: Deps) {
     let permission = await d.permission();
     if (mine !== generation) return;
     if (!explicit && permission !== 'granted') return disable('denied');
-    const connected = current?.owner === owner && current.id === saved.consentId && state === 'on';
+    const connected = current?.owner === owner && current.id === saved.consentId && acknowledged === current.id;
     if (!connected) update('connecting');
     try {
       await d.capability();
@@ -94,7 +96,7 @@ export function createPushConsent(d: Deps) {
       return;
     }
     if (mine !== generation || owner !== await d.owner() || mine !== generation) return;
-    if (connected) return;
+    if (connected) return update('on');
     if (explicit && permission === 'prompt') permission = await d.native.request() ? 'granted' : 'denied';
     if (mine !== generation) return;
     if (permission !== 'granted') return disable(permission === 'denied' ? 'denied' : 'unavailable');
@@ -126,7 +128,7 @@ export function createPushConsent(d: Deps) {
     enable: () => refresh(true),
     disable: () => disable(),
     refresh: () => refresh(),
-    registered(id: string) { if (current?.id === id) update('on'); },
+    registered(id: string) { if (current?.id === id) { acknowledged = id; update('on'); } },
     async canSend(id: string) {
       const grant = current;
       if (!grant || grant.id !== id || grant.owner !== await d.owner()) return false;
