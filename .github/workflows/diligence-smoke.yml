@@ -1,0 +1,69 @@
+name: Chăm chỉ · bật thử
+on:
+  pull_request:
+    paths:
+      - .github/workflows/diligence-smoke.yml
+      - apps/host-shell/e2e/diligence.spec.ts
+      - apps/mfe-learner/src/friends/DiligencePanel*
+      - apps/mfe-learner/src/friends/FriendsPanel.tsx
+      - apps/mfe-path/src/session/SessionRunner.tsx
+      - apps/mfe-path/src/session/startDiligence.ts
+      - apps/gateway/src/routes/diligence.ts
+      - apps/gateway/src/services/social/diligence*.ts
+      - apps/gateway/test/diligence.test.mjs
+      - packages/api-client/src/diligence.ts
+      - packages/contracts/src/api/diligence.ts
+      - packages/content/src/course/diligence.ts
+
+permissions:
+  contents: read
+concurrency:
+  group: diligence-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    name: Chăm chỉ ON · hai tài khoản thử
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build Gateway và thư viện như CI
+        run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway...
+      # Chỉ áp dụng lên bản tạm của job này. Vite chạy trực tiếp để Turbo không lọc cờ.
+      - name: Dựng lại host bật cờ và kiểm tra PGlite bằng Chrome
+        working-directory: apps/host-shell
+        env:
+          CHAT_ENABLED: 'true'
+          DILIGENCE_ENABLED: 'true'
+          VITE_CHAT_ENABLED: 'true'
+          VITE_DILIGENCE_ENABLED: 'true'
+          E2E_PORT: '44261'
+          E2E_GATEWAY_PORT: '44260'
+          VITE_GATEWAY_URL: http://localhost:44260
+        run: |
+          pnpm exec vite build
+          test -s dist/sw.js
+          pnpm exec playwright test e2e/diligence.spec.ts --project=pixel-7 --retries=0 --trace off
+          # Không chấp nhận ca bị bỏ qua hoặc nhầm luồng OFF.
+          test -s test-results/*/verified-test-390.png
+          test -s test-results/*/verified-days-320.png
+      - name: Chỉ lưu ảnh thẻ của hai hồ sơ giả
+        uses: actions/upload-artifact@v4
+        with:
+          name: cham-chi-320-390
+          path: |
+            apps/host-shell/test-results/*/consent-390.png
+            apps/host-shell/test-results/*/verified-*.png
+          retention-days: 5
+          if-no-files-found: error
