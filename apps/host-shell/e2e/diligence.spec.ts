@@ -56,11 +56,13 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await expect(board(a).getByText(/Chờ bạn đồng ý/)).toBeVisible();
       await b.goto('/ban-be');
       await expect(button(b, 'Đồng ý')).toBeVisible();
+      await expect(board(b).getByText('1 lời mời mới', { exact: true })).toBeVisible();
       await expect(board(b).getByText(/xác nhận hôm nay/i)).toHaveCount(0);
       await expect(board(b).locator('li .avatar img')).toHaveCount(0);
       await board(b).screenshot({ path: info.outputPath('consent-390.png') });
       await button(b, 'Đồng ý').click();
       await expect(count(b)).toHaveText('0 ngày cùng học');
+      expect(await board(b).getByText('1 lời mời mới', { exact: true }).count()).toBe(0);
       console.info('Invite accepted; shared count 0');
       await a.emulateMedia({ reducedMotion: 'reduce' });
       await b.emulateMedia({ reducedMotion: 'reduce' });
@@ -152,8 +154,8 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
       await button(a, 'Dừng chuỗi chung').click();
       await button(a, 'Dừng và xóa chuỗi').click();
       await expect(count(a)).toHaveCount(0);
-      await button(b, 'Cập nhật').click();
-      await expect(count(b)).toHaveCount(0);
+      // Không bấm Refresh ở B: kiểm tra tự thu hồi bảng và ảnh ở phiên kia.
+      await expect(count(b)).toHaveCount(0, { timeout: 21_000 });
       await expect(imgs).toHaveCount(0);
       await expect(button(b, 'Mời cùng giữ chuỗi')).toBeVisible();
       const hits: string[] = [];

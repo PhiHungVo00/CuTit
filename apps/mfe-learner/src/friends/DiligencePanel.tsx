@@ -7,7 +7,7 @@ import { CuTit } from '@vietlearning/ui';
 import { FriendAvatar } from './FriendAvatar';
 
 const { useT } = defineMessages({
-  title: 'Chuỗi cùng bạn', kicker: 'Cùng học mỗi ngày', select: 'Bạn học', incoming: '{n} lời mời mới',
+  title: 'Chuỗi cùng bạn', kicker: 'Cùng học mỗi ngày', select: 'Bạn học', incoming: '{n} lời mời mới', oneInvite: '1 lời mời mới',
   invite: 'Mời cùng giữ chuỗi', accept: 'Đồng ý', cancel: 'Bỏ qua', cancelInvite: 'Hủy lời mời',
   outgoing: 'Đã mời. Chờ bạn đồng ý để bắt đầu.', request: 'Bạn này muốn cùng bạn giữ chuỗi.',
   rules: 'Cả hai hoàn tất một bài thường trong cùng ngày thì chuỗi dài thêm 1 ngày (giờ Việt Nam).',
@@ -19,7 +19,7 @@ const { useT } = defineMessages({
   todo: 'Chưa xác nhận hôm nay', count: '{n} ngày cùng học', oneDay: '1 ngày cùng học', today: 'Hôm nay · giờ Việt Nam',
   end: 'Dừng chuỗi chung', endAsk: 'Dừng sẽ xóa lịch sử chuỗi của cả hai.', endConfirm: 'Dừng và xóa chuỗi', keep: 'Giữ chuỗi',
 }, {
-  title: 'Friend Streak', kicker: 'Study together daily', select: 'Study buddy', incoming: '{n} new invites',
+  title: 'Friend Streak', kicker: 'Study together daily', select: 'Study buddy', incoming: '{n} new invites', oneInvite: '1 new invite',
   invite: 'Invite to a streak', accept: 'Accept', cancel: 'Decline', cancelInvite: 'Cancel invite',
   outgoing: 'Invite sent. Your friend needs to accept.', request: 'Your friend invited you to a shared streak.',
   rules: 'You both need to finish a regular lesson on the same day to add one day (Vietnam time).',
@@ -63,29 +63,45 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
   const t = useT();
   const [selected, select] = useState('');
   const [invites, setInvites] = useState<string[]>([]);
+  const untilConfirmed = useRef(new Set<string>());
   const friend = friends.find(f => f.id === selected) ?? friends.find(f => invites.includes(f.id)) ?? friends[0];
   useEffect(() => {
     if (!enabled) return;
     let controller: AbortController | undefined;
+    let disposed = false, sessionChanged = false;
+    let unsubscribe: (() => void) | undefined;
     const refresh = async () => {
       controller?.abort();
-      if (!navigator.onLine || document.hidden) { setInvites([]); return; }
+      if (disposed || sessionChanged || !navigator.onLine || document.hidden) { setInvites([]); return; }
       const signal = (controller = new AbortController()).signal;
       try {
         const api = await diligenceAccount();
         const ids = !signal.aborted && api ? (await api.ready(signal)).incomingIds : [];
-        if (!signal.aborted) setInvites(ids);
+        if (!signal.aborted) {
+          for (const i of untilConfirmed.current) if (!ids.includes(i)) untilConfirmed.current.delete(i);
+          setInvites(ids.filter(i => !untilConfirmed.current.has(i)));
+        }
       } catch {
         if (!signal.aborted) setInvites([]);
       }
     };
+    void import('@vietlearning/api-client/session').then(m => {
+      if (!disposed) unsubscribe = m.getAuthSession().onUserChange(() => {
+        sessionChanged = true;
+        controller?.abort();
+        untilConfirmed.current.clear();
+        setInvites([]);
+      });
+    }, () => undefined);
     void refresh();
     const timer = window.setInterval(() => void refresh(), 15_000);
     window.addEventListener('offline', refresh);
     window.addEventListener('online', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      disposed = true;
       controller?.abort();
+      unsubscribe?.();
       window.clearInterval(timer);
       window.removeEventListener('offline', refresh);
       window.removeEventListener('online', refresh);
@@ -101,11 +117,15 @@ export default function ConnectedDiligence({ friends, enabled, name }: { friends
       </select>
     </label>
   ) : undefined;
-  return <DiligencePanel key={friend.id} source={source} friend={friend} name={name}
-    selector={invites.length ? <><p className="note">{t('incoming', { n: invites.length })}</p>{selector}</> : selector} />;
+  const consumeInvite = () => {
+    untilConfirmed.current.add(friend.id);
+    setInvites(ids => ids.filter(i => i !== friend.id));
+  };
+  return <DiligencePanel key={friend.id} source={source} friend={friend} name={name} onChoice={consumeInvite}
+    selector={invites.length ? <><p className="note">{invites.length === 1 ? t('oneInvite') : t('incoming', { n: invites.length })}</p>{selector}</> : selector} />;
 }
 
-export function DiligencePanel({ source, friend, name, selector }: { source: Source; friend: Friend; name: string; selector?: ReactNode }) {
+export function DiligencePanel({ source, friend, name, selector, onChoice }: { source: Source; friend: Friend; name: string; selector?: ReactNode; onChoice?: () => void }) {
   const t = useT();
   const [view, setView] = useState<View | 'loading' | 'hidden' | 'error' | 'offline'>('loading');
   const [end, setEnd] = useState(false);
@@ -132,7 +152,7 @@ export function DiligencePanel({ source, friend, name, selector }: { source: Sou
       if (signal.aborted || sealed.current) return;
       latest.current = state;
       setView(state ?? 'hidden');
-      if (action) { setEnd(false); setLimit(false); }
+      if (action) { setEnd(false); setLimit(false); onChoice?.(); }
     } catch (err) {
       if (signal.aborted) return;
       if ((err as { code?: string })?.code === 'diligence_pair_limit') {
