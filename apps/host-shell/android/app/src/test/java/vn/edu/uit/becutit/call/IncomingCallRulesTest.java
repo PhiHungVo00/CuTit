@@ -34,6 +34,60 @@ public class IncomingCallRulesTest {
         assertEquals("Từ chối", i.declineLabel);
     }
 
+    @Test
+    public void callTypeUsesAppLanguageEvenWhenDeviceLanguageDiffers() {
+        Map<String, String> d = data();
+        d.put("fromName", "Answer");
+        assertEquals("vi", IncomingCallRules.parse(d).labelLanguage());
+        d.put("answerLabel", "Answer");
+        d.put("declineLabel", "Decline");
+        assertEquals("en", IncomingCallRules.parse(d).labelLanguage());
+        d.put("declineLabel", "Reject");
+        assertNull(IncomingCallRules.parse(d).labelLanguage());
+    }
+
+    @Test
+    public void matchesBothAppLanguagesForVoiceAndVideo() {
+        for (boolean video : new boolean[] {false, true}) {
+            for (boolean vi : new boolean[] {false, true}) {
+                Map<String, String> input = data();
+                input.put("callKind", video ? "video" : "voice");
+                input.put("answerLabel", vi ? "Trả lời" : "Answer");
+                input.put("declineLabel", vi ? "Từ chối" : "Decline");
+                IncomingCallRules.Invite invite = IncomingCallRules.parse(input);
+                assertEquals(video, invite.video);
+                assertEquals(vi ? "vi" : "en", invite.labelLanguage());
+            }
+        }
+    }
+
+    @Test
+    public void callerTitleKeepsVisibleNameForVideoAndVoice() {
+        Map<String, String> d = data();
+        d.put("fromName", "An");
+        assertEquals("An", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("callKind", "voice");
+        d.put("body", "Lan Anh is calling");
+        d.put("fromName", "Lan Anh");
+        IncomingCallRules.Invite voice = IncomingCallRules.parse(d);
+        assertFalse(voice.video);
+        assertEquals("Lan Anh", voice.callerTitle("Bé Cu Tít"));
+    }
+
+    @Test
+    public void callerTitleDoesNotRevealHiddenMetadataOrSendEmptyPerson() {
+        Map<String, String> d = data();
+        assertEquals("An đang gọi", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("fromName", "Lan");
+        d.put("body", "Incoming call");
+        assertEquals("Incoming call", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("body", " ");
+        assertEquals("Bé Cu Tít", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+        d.put("fromName", "?");
+        d.put("body", "? is calling");
+        assertEquals("Bé Cu Tít", IncomingCallRules.parse(d).callerTitle("Bé Cu Tít"));
+    }
+
     /** Gateway cũ (chưa gửi chữ) hoặc dữ liệu hỏng: không vẽ thông báo thiếu chữ, không nhận id lạ */
     @Test
     public void rejectsOtherOrBrokenData() {
@@ -78,6 +132,43 @@ public class IncomingCallRulesTest {
         assertNull(IncomingCallRules.endedCallId(d));
         assertNull(IncomingCallRules.endedCallId(data()));
         assertNull(IncomingCallRules.parse(d));
+    }
+
+    @Test
+    public void endedCallCannotRingAgainEvenIfTheInviteIsDeliveredLast() {
+        Map<String, String> states = new HashMap<>();
+        assertTrue(IncomingCallRules.canRing(states, ID, 10_000));
+        states.put(IncomingCallRules.closedKey(ID), IncomingCallRules.nonceEntry("", 85_000));
+        assertFalse(IncomingCallRules.canRing(states, ID, 10_001));
+        assertFalse(IncomingCallRules.canRing(states, ID, 40_000));
+        assertTrue(IncomingCallRules.canRing(states, ID, 85_001));
+    }
+
+    @Test
+    public void repeatedInviteCannotReplaceLiveButtonsOrReopenClosedCall() {
+        Map<String, String> states = new HashMap<>();
+        String nonce = IncomingCallRules.newNonce();
+        assertTrue(IncomingCallRules.canIssue(states, ID, 10_000));
+        states.put(ID, IncomingCallRules.nonceEntry(nonce, 85_000));
+        assertFalse(IncomingCallRules.canIssue(states, ID, 10_001));
+        assertTrue(IncomingCallRules.nonceMatches(states.get(ID), nonce, 10_001));
+        assertTrue(IncomingCallRules.canIssue(states, ID, 85_001));
+        states.remove(ID);
+        states.put(IncomingCallRules.closedKey(ID), IncomingCallRules.nonceEntry("", 100_000));
+        assertFalse(IncomingCallRules.canIssue(states, ID, 85_002));
+        assertTrue(IncomingCallRules.canIssue(states, ID, 100_001));
+    }
+
+    @Test
+    public void closingOneCallDoesNotBlockAnotherOrOverwriteItsAction() {
+        String other = "9a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
+        Map<String, String> states = new HashMap<>();
+        String nonce = IncomingCallRules.newNonce();
+        states.put(other, IncomingCallRules.nonceEntry(nonce, 85_000));
+        states.put(IncomingCallRules.closedKey(ID), IncomingCallRules.nonceEntry("", 85_000));
+        assertNotEquals(ID, IncomingCallRules.closedKey(ID));
+        assertTrue(IncomingCallRules.canRing(states, other, 10_001));
+        assertTrue(IncomingCallRules.nonceMatches(states.get(other), nonce, 10_001));
     }
 
     /** MainActivity exported: nút chỉ được nhận khi intent mang đúng nonce của thông báo còn hạn */
