@@ -22,9 +22,9 @@ const sync = createPushSync({
       registerPushToken: api.registerPushToken,
       revokePushConsent: async (id) => {
         const owner = await getOwner();
-        if (!owner || !(await pushConsent.read(owner)).pending.includes(id)) return;
+        if (!owner) return;
         await api.revokePushConsent(id);
-        if (owner === await getOwner()) await pushConsent.confirm(owner, id);
+        if (owner === await getOwner() && !sync.registering(id)) await pushConsent.confirm(owner, id);
       }
     };
   },
