@@ -1,0 +1,49 @@
+plugins {
+    id 'com.android.application' version '8.7.2'
+}
+
+// Tách khỏi app chính: không thay biến thể, quyền hoặc khóa ký của app.
+def appSrc = file('../../apps/host-shell/android/app/src')
+def sources = layout.buildDirectory.dir('fromApp')
+def copySources = tasks.register('prepareCallLabSources', Sync) {
+    from(appSrc) {
+        include 'main/java/vn/edu/uit/becutit/NotificationChannels.java'
+        include 'main/java/vn/edu/uit/becutit/call/CallNonces.java'
+        include 'main/java/vn/edu/uit/becutit/call/IncomingCallRules.java'
+        include 'main/java/vn/edu/uit/becutit/call/IncomingCallNotification.java'
+        include 'main/res/mipmap-*/**'
+        include 'main/res/drawable/ic_stat_incoming_call.xml'
+        include 'main/res/values*/colors.xml'
+        include 'main/res/values*/strings.xml'
+        include 'main/res/values/ic_launcher_background.xml'
+        include 'test/java/vn/edu/uit/becutit/call/IncomingCallRulesTest.java'
+    }
+    into sources
+}
+
+android {
+    namespace 'vn.edu.uit.becutit'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.edu.uit.becutit.calllab'
+        minSdk 23
+        targetSdk 35
+        versionCode 1
+        versionName '1.0-lab'
+    }
+    sourceSets {
+        main.java.srcDir(sources.map { it.dir('main/java') })
+        main.res.srcDir(sources.map { it.dir('main/res') })
+        test.java.srcDir(sources.map { it.dir('test/java') })
+    }
+}
+androidComponents {
+    beforeVariants(selector().all()) { b ->
+        b.enable = b.buildType == 'debug' && providers.gradleProperty('callLab').orNull == 'true'
+    }
+}
+tasks.named('preBuild').configure { dependsOn(copySources) }
+dependencies {
+    implementation 'androidx.core:core:1.15.0'
+    testImplementation 'junit:junit:4.13.2'
+}

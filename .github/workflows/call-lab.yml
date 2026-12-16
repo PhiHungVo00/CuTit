@@ -1,0 +1,72 @@
+name: Thử chuông Android
+on:
+  pull_request:
+    branches: ['fix/android-incoming-chibi-v4']
+    types: [opened, synchronize, reopened]
+    paths:
+      - 'tools/android-call-lab/**'
+      - '.github/workflows/call-lab.yml'
+permissions:
+  contents: read
+
+jobs:
+  lab:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qa/android-call-lab-172'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Dựng bản thử độc lập và chạy unit thật của ứng dụng
+        run: |
+          apps/host-shell/android/gradlew -p tools/android-call-lab -PcallLab=true testDebugUnitTest assembleDebug --no-daemon
+          cd tools/android-call-lab
+          grep -E 'tests="[1-9][0-9]*".*failures="0".*errors="0"' build/test-results/testDebugUnitTest/TEST-*IncomingCallRulesTest.xml
+          cp build/outputs/apk/debug/*.apk CuTit-ThuChuong.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging CuTit-ThuChuong.apk > info.txt
+          grep -F "package: name='vn.edu.uit.becutit.calllab'" info.txt
+          grep -F 'application-debuggable' info.txt
+          if grep -Eq 'android.permission.(INTERNET|RECORD_AUDIO|CAMERA|REQUEST_INSTALL_PACKAGES)' info.txt; then exit 1; fi
+          sha256sum CuTit-ThuChuong.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CuTit-ThuChuong
+          path: |
+            tools/android-call-lab/CuTit-ThuChuong.apk
+            tools/android-call-lab/SHA256SUMS
+            tools/android-call-lab/README.md
+          retention-days: 7
+          if-no-files-found: error
+      - name: Thử trực tiếp trên máy ảo Android 15 dùng một lần
+        working-directory: tools/android-call-lab
+        timeout-minutes: 12
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -w /dev/kvm ]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --name callLab --package 'system-images;android-35;google_apis;x86_64'
+          emulator -avd callLab -port 5582 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          EMU=$!
+          trap 'kill "$EMU" 2>/dev/null || true' EXIT
+          timeout 180 adb -s emulator-5582 wait-for-device
+          for i in $(seq 1 90); do
+            [ "$(adb -s emulator-5582 shell getprop sys.boot_completed | tr -d '\r')" = '1' ] && break
+            kill -0 "$EMU" || { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }
+            sleep 2
+          done
+          python3 smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CuTit-ThuChuong-Android15
+          path: tools/android-call-lab/evidence
+          retention-days: 7
+          if-no-files-found: ignore
