@@ -25,9 +25,9 @@ public class IncomingCallMessagingService extends MessagingService {
     public void onMessageReceived(@NonNull RemoteMessage message) {
         String ended = IncomingCallRules.endedCallId(message.getData());
         if (ended != null) {
-            // người gọi gác máy / cuộc gọi hết trước khi thông báo tự hết hạn
+            // Đánh dấu đóng trước: lời mời đồng thời hoặc đến muộn không thể dựng lại sau thao tác hủy.
+            CallNonces.close(this, ended);
             IncomingCallNotification.cancel(this, ended);
-            CallNonces.forget(this, ended);
             return;
         }
         synchronized (PushConsent.class) {
