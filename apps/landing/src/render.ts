@@ -104,7 +104,7 @@ function home(lang: Lang, ctx: RenderContext): string {
     .map((st, i) => `<li class="shot"><figure aria-hidden="true">${icons[i]}<b>0${i + 1}</b></figure><h3>${esc(st.title)}</h3><p>${esc(st.body)}</p></li>`)
     .join('\n');
   const play = REGIONS.map(
-    (r) => `<button class="play" type="button" data-play="${r}" data-error="${esc(m.ba.error)}"><span aria-hidden="true">▶</span> ${esc(m.ba[r])}</button>`
+    (r) => `<button class="play" type="button" data-play="${r}" data-region="${esc(m.ba[r])}" aria-pressed="false" data-error="${esc(m.ba.error)}"><span class="play__icon" aria-hidden="true"></span>${esc(m.ba[r])}</button>`
   ).join('\n');
   const faq = m.faq.items.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n');
   const first = m.scenes.items[0]!;
@@ -147,7 +147,7 @@ ${steps}
   <div>
     <p class="ba__q" lang="vi">“${esc(m.ba.sentence)}”</p>
     <div class="ba__play" role="group" aria-label="${esc(m.ba.hint)}">${play}</div>
-    <p class="ba__status" role="status" data-play-status></p>
+    <p class="ba__status" role="status" data-play-status data-loading="${esc(m.ba.loading)}" data-playing="${esc(m.ba.playing)}"></p>
     <p class="ba__xh">${esc(m.ba.honorific)} <span lang="vi">${esc(m.ba.toGrandpa)}</span> · <span lang="vi">${esc(m.ba.toSister)}</span> · <span lang="vi">${esc(m.ba.toYounger)}</span></p>
   </div>
 </section>
