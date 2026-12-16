@@ -38,7 +38,8 @@ function createHostSocialClient() {
     realtime.close();
     outbox = undefined;
 
-    if (next) {
+    // Mở mã mời/tìm bạn khi tắt chat không được gửi lại tin nhắn còn xếp hàng.
+    if (next && SOCIAL_ENTRY_ENABLED) {
       const outboxRest = createSocialRest((rejectedToken) => session.getAccountToken(next, rejectedToken));
       outbox = createOutbox({
         store: createDefaultStore(next),
