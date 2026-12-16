@@ -56,7 +56,7 @@ const answers = solve(lesson);
 const zero = { xp: 0, days: 0 };
 let db, a, b, c, id, app, ctx;
 before(async () => {
-  app = await makeApp(env, opts);
+  app = await makeApp({ ...env, BLOB_DIR: blob }, opts);
   db = await dbp.get();
   await seedAndPublish(db, new FsBlobStore(blob), { now: clock.now });
   ctx = { app, db: () => dbp.get(), clock, call };
@@ -184,4 +184,41 @@ test('hẹn xóa tài khoản xóa ngay sự đồng ý và mọi chứng nhận
   await scheduleDeletion(db, c.userId, clock.now);
   assert.equal((await db.select().from(schema.diligenceChoices)).length, 0);
   assert.equal((await db.select().from(schema.diligenceRuns)).length, 0);
+});
+
+
+test('avatar của cặp: chỉ qua đúng quan hệ và cả hai quyền, không cache hay lộ lý do', async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(48, 7)]);
+  const route = '/v1/friends/' + id + '/avatar';
+  const peer = '/v1/diligence/' + id + '/avatar/peer';
+  const own = '/v1/diligence/' + id + '/avatar/self';
+  const image = async (u, url, server) => call(u, 'GET', url, undefined, server);
+  const missing = async (u, url, server) => {
+    const r = await image(u, url, server);
+    assert.equal(r.statusCode, 404);
+    assert.deepEqual(r.json(), { error: 'not_found' });
+    assert.match(r.headers['cache-control'], /no-store/);
+  };
+  assert.equal((await call(b, 'PUT', '/v1/me/avatar', { image: jpeg.toString('base64') })).statusCode, 204);
+  assert.deepEqual((await image(b, '/v1/me/avatar')).rawPayload, jpeg);
+  assert.deepEqual((await image(a, route)).rawPayload, jpeg, 'avatar Bạn bè không phụ thuộc cờ Chăm chỉ');
+  await missing(c, route);
+  await missing(a, peer);
+  await missing(b, own);
+  ok(await choose(a, true, (await get(a)).revision));
+  await missing(a, peer, app);
+  const joined = ok(await choose(b, true, (await get(b)).revision));
+  assert.deepEqual((await image(a, peer)).rawPayload, jpeg);
+  assert.deepEqual((await image(b, own)).rawPayload, jpeg);
+  assert.match((await image(a, peer)).headers['cache-control'], /no-store/);
+  await missing(a, own, app); // Lan không có ảnh.
+  await missing(c, peer);
+  const off = await makeApp({ ...env, BLOB_DIR: blob, DILIGENCE_ENABLED: 'false' }, opts);
+  try { await missing(a, peer, off); } finally { await off.close(); }
+  ok(await choose(b, false, joined.revision));
+  await missing(a, peer);
+  await missing(b, own);
+  assert.deepEqual((await image(a, route)).rawPayload, jpeg);
+  await call(b, 'DELETE', '/v1/me/avatar');
+  await missing(a, route);
 });

@@ -14,12 +14,20 @@ import {
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
 import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
+
 const ChallengePanel = (import.meta as ImportMeta & { env: { VITE_FRIEND_CHALLENGES_ENABLED?: string } })
   .env.VITE_FRIEND_CHALLENGES_ENABLED === 'true' ? lazy(() => import('./ChallengePanel')) : null;
+
+const Portrait = lazy(() => import('./FriendAvatar'));
+function Photo({ name, id }: { name: string; id?: string }) {
+  return <Suspense fallback={<span aria-hidden="true" className="avatar">{name.slice(0, 1).toUpperCase()}</span>}>
+    <Portrait name={name} kind={id ? 'friend' : 'own'} id={id} size={id ? undefined : 'profile'} />
+  </Suspense>;
+}
 
 /** Gọi Gateway /v1/friends (test tiêm bản giả). `today` = ngày địa phương để tính tuần của nhiệm vụ chung */
 export interface FriendsApi {
@@ -41,7 +49,6 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 /** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
 const cta = 'cta block';
@@ -72,9 +79,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       <div className="rows">
         <article className="row">
           <div className="profile-meta">
-            <span className="avatar" aria-hidden="true">
-              {initials(f.displayName)}
-            </span>
+            <Photo name={f.displayName} id={f.id} />
             <div>
               <h3>{t('questTitle', { name: f.displayName })}</h3>
               <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
@@ -282,9 +287,7 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         nameForm(() => (setRenaming(false), setMsg(null)))
       ) : (
         <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
-          <div className="friend-sticker">
-            <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
-          </div>
+          <Photo name={data.displayName ?? ''} />
           <div>
             <p className="eyebrow">{t('profileEyebrow')}</p>
             <h2>{t('youAre', { name: data.displayName })}</h2>

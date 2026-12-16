@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect, type Page } from '@playwright/test';
-import { connectLearners, socialLearner } from './ban-be-helpers';
+import { connectLearners, socialLearner, socialRequest } from './ban-be-helpers';
 import { solveLesson, VI } from './lesson-helpers';
 
 const on = process.env.VITE_CHAT_ENABLED === 'true' && process.env.VITE_DILIGENCE_ENABLED === 'true' &&
@@ -21,7 +21,40 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await a.setViewportSize({ width: 390, height: 844 });
       await b.setViewportSize({ width: 320, height: 640 });
       await a.goto('/ban-be');
-      await expect(a.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
+      const quest = a.getByRole('region', { name: 'Bạn và Mai' });
+      await expect(quest.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
+      const peerPhoto = quest.locator('.avatar img');
+      await expect(peerPhoto).toHaveCount(0);
+      await quest.screenshot({ path: info.outputPath('avatar-before.png') });
+      const putSample = async (page: Page, token: string, color: string, letter: string) => {
+        const image = await page.evaluate(({ color, letter }) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = canvas.height = 160;
+          const ctx = canvas.getContext('2d')!;
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 160, 160);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 90px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(letter, 80, 84);
+          return canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+        }, { color, letter });
+        await socialRequest('/v1/me/avatar', 'PUT', token, { image });
+      };
+      await putSample(a, lan.accessToken, '#496759', 'L');
+      await putSample(b, mai.accessToken, '#985639', 'M');
+      await a.reload();
+      await expect(peerPhoto).toBeVisible();
+      await expect(peerPhoto).toHaveJSProperty('complete', true);
+      const old = (await peerPhoto.getAttribute('src'))!;
+      await lan.context.setOffline(true);
+      await expect(peerPhoto).toHaveCount(0);
+      await lan.context.setOffline(false);
+      await expect(peerPhoto).toBeVisible();
+      await expect(peerPhoto).not.toHaveAttribute('src', old);
+      expect(await a.evaluate(async url => await fetch(url).then(() => false, () => true), old)).toBe(true);
+      await quest.screenshot({ path: info.outputPath('avatar-friend-after.png') });
       await a.getByRole('button', { name: 'Hủy kết bạn', exact: true }).first().scrollIntoViewIfNeeded();
       if (!on) {
         await expect(region(a)).toHaveCount(0);
@@ -35,6 +68,9 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await b.goto('/ban-be');
       await button(b, join).click();
       await expect(region(b).getByText('0 XP', { exact: true })).toHaveCount(2);
+      const rankedPhotos = region(b).locator('.avatar-rank img');
+      await expect(rankedPhotos).toHaveCount(2);
+      await expect(rankedPhotos.nth(1)).toHaveJSProperty('complete', true);
       const finish = a.waitForResponse(r => r.url().endsWith('/v1/diligence/finish') && r.request().method() === 'POST');
       await a.goto('/bai-hoc/u1l1');
       await solveLesson(a, VI);
@@ -47,6 +83,7 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await expect(region(b).getByText(xp + ' XP', { exact: true })).toBeVisible();
       await expect(region(b).getByRole('listitem').first()).toContainText('Lan');
       expect(await region(b).evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await expect(rankedPhotos).toHaveCount(2);
       await region(b).screenshot({ path: info.outputPath('verified-xp-320.png') });
       await button(b, 'Chuỗi đã xác minh').click();
       await expect(region(b).getByText('1 ngày', { exact: true })).toBeVisible();
@@ -89,6 +126,12 @@ test('Chăm chỉ: bạn bè đồng ý, học thật, đối chiếu XP và rú
       await expect(button(a, join)).toBeVisible();
       await expect(region(b).getByText(/Chưa có kết quả chung/)).toBeVisible({ timeout: 22_000 });
       await expect(region(b).getByRole('listitem')).toHaveCount(0);
+      await expect(rankedPhotos).toHaveCount(0);
+      const stillFriend = b.getByRole('region', { name: 'Bạn và Lan' });
+      await expect(stillFriend.locator('.avatar img')).toBeVisible();
+      await stillFriend.getByRole('button', { name: 'Hủy kết bạn', exact: true }).click();
+      await stillFriend.getByRole('button', { name: 'Có, hủy kết bạn', exact: true }).click();
+      await expect(stillFriend).toHaveCount(0);
     } finally { await mai.context.close(); }
   } finally { await lan.context.close(); }
 });

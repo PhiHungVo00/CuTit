@@ -6,7 +6,7 @@ import {
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { streakFrom } from '../learner/repo.js';
-import { isBlockedEitherWay, lockUsers } from './blocks.js';
+import { isBlockedEitherWay, lockUsers, type Tx } from './blocks.js';
 import { gradingPlan, score } from './diligenceScore.js';
 import { freshChatEligibility } from './eligibility.js';
 import { weekStartOf } from './friends.js';
@@ -116,8 +116,9 @@ async function totals(db: Db, grant: string, since: Date, now: Date) {
   return { xp, days: streakFrom(dates, today) };
 }
 
-/** Không lộ trạng thái của bạn. Chỉ tính từ thời điểm kết bạn và cả hai đều đã đồng ý. */
-export function comparePair(db: Db, user: string, friendshipId: string, clock: () => Date) {
+/** Dùng cùng một phép kiểm cho hai số liệu và ảnh trên bảng; không trả lý do hoặc ID người dùng cho client. */
+function withSharedPair<T>(db: Db, user: string, friendshipId: string, clock: () => Date,
+  run: (tx: Tx, pair: { other: string; me: { grant: string }; them: { grant: string }; since: Date; now: Date }) => T) {
   return db.transaction(async tx => {
     const filter = and(eq(friendships.id, friendshipId), or(eq(friendships.userA, user), eq(friendships.userB, user)));
     const [pair] = await tx.select().from(friendships).where(filter);
@@ -131,6 +132,15 @@ export function comparePair(db: Db, user: string, friendshipId: string, clock: (
     const them = await active(tx, other, now);
     if (!me || !them || await isBlockedEitherWay(tx, user, other)) return null;
     const since = new Date(Math.max(+me.since, +them.since, +pair.createdAt));
-    return { self: await totals(tx, me.grant, since, now), peer: await totals(tx, them.grant, since, now) };
+    return run(tx, { other, me, them, since, now });
   });
+}
+
+export function comparePair(db: Db, user: string, friendshipId: string, clock: () => Date) {
+  return withSharedPair(db, user, friendshipId, clock, async (tx, { me, them, since, now }) =>
+    ({ self: await totals(tx, me.grant, since, now), peer: await totals(tx, them.grant, since, now) }));
+}
+
+export function diligenceAvatarOwner(db: Db, user: string, friendshipId: string, side: 'self' | 'peer', clock: () => Date) {
+  return withSharedPair(db, user, friendshipId, clock, (_tx, { other }) => side === 'self' ? user : other);
 }
