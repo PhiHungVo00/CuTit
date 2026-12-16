@@ -9,6 +9,13 @@ import { freshChatEligibility } from './eligibility.js';
 
 const { friendships: friends, diligencePairs: pair, diligenceDays: days, diligenceRuns: runs, users } = schema;
 type Friend = typeof friends.$inferSelect;
+type Grant = typeof pair.$inferSelect;
+const sentBy = (f: Friend, grant: Grant, user: string) => (f.userA === user) === grant.invitedByA;
+const canWithdraw = (f: Friend, grant: Grant, user: string) => Boolean(grant.acceptedAt) || sentBy(f, grant, user);
+const withdrawalScope = (user: string) => or(isNotNull(pair.acceptedAt),
+  and(eq(friends.userA, user), eq(pair.invitedByA, true)),
+  and(eq(friends.userB, user), eq(pair.invitedByA, false))
+);
 const unavailable = () => new GatewayError(404, 'diligence_unavailable');
 const stale = () => new GatewayError(409, 'diligence_changed');
 const DAY = 86_400_000;
@@ -32,7 +39,9 @@ export async function purgeDiligence(db: Db, now: Date) {
   });
 }
 export async function hasDiligencePair(db: Db, user: string) {
-  return (await participation(db, user).limit(1)).length > 0;
+  // Hints can mount the withdrawal UI even in a build which has the feature off.
+  return (await db.select({ id: pair.friendshipId }).from(pair).innerJoin(friends, eq(pair.friendshipId, friends.id))
+    .where(and(mine(user), withdrawalScope(user))).limit(1)).length > 0;
 }
 /** Chờ xóa là rút quyền, không phục hồi tự động khi tài khoản được khôi phục. */
 export async function removeDiligenceFor(tx: Tx, user: string) {
@@ -58,10 +67,11 @@ async function withFriend<T>(db: Db, user: string, id: string, work: (tx: Tx, f:
 }
 async function pairState(tx: Tx, user: string, f: Friend, now: Date, enabled: boolean): Promise<PairState> {
   const [row] = await tx.select().from(pair).where(eq(pair.friendshipId, f.id));
-  if (!enabled || !await eligible(tx, f, now)) return row ? { mode: 'closed', revision: row.revision } : null;
+  if (!enabled || !await eligible(tx, f, now))
+    return row && canWithdraw(f, row, user) ? { mode: 'closed', revision: row.revision } : null;
   if (!row) return { mode: 'empty' };
   const isA = f.userA === user;
-  if (!row.acceptedAt) return { mode: isA === row.invitedByA ? 'outgoing' : 'incoming', revision: row.revision };
+  if (!row.acceptedAt) return { mode: sentBy(f, row, user) ? 'outgoing' : 'incoming', revision: row.revision };
   const today = date(now);
   const [rowToday] = await tx.select().from(days).where(and(eq(days.revision, row.revision), eq(days.date, today)));
   const yesterday = date(new Date(+now - DAY));
@@ -79,18 +89,22 @@ export async function chooseSharing(db: Db, user: string, body: ShareChoice, clo
   const result = await withFriend(db, user, body.friendshipId, async (tx, f) => {
     const now = clock();
     const [row] = await tx.select().from(pair).where(eq(pair.friendshipId, f.id));
+    const open = enabled && await eligible(tx, f, now);
+    // A closed incoming invitation looks exactly like no grant, even on repeated End.
+    // Never validate a revision the caller cannot see in this mode.
+    if (body.action === 'end' && (!row || (!open && !canWithdraw(f, row, user))))
+      return { state: open ? { mode: 'empty' as const } : null };
+    if (body.action !== 'end' && !open) throw unavailable();
     if ((row?.revision ?? null) !== body.revision) throw stale();
     const isA = user === f.userA;
     if (body.action === 'end') {
-      if (!row) throw stale();
       await tx.delete(pair).where(eq(pair.friendshipId, f.id)); // cascade xóa ngày và trạng thái cả hai bên
     } else {
-      if (!enabled || !await eligible(tx, f, now)) throw unavailable();
       if (body.action === 'invite') {
         if (row) throw stale();
         // Giới hạn lời mời đang chờ do mình gửi cùng các chuỗi đang hoạt động.
         const countMine = await tx.select({ n: count() }).from(pair).innerJoin(friends, eq(pair.friendshipId, friends.id)).where(and(
-          mine(user), or(isNotNull(pair.acceptedAt), and(eq(friends.userA, user), eq(pair.invitedByA, true)), and(eq(friends.userB, user), eq(pair.invitedByA, false)))
+          mine(user), withdrawalScope(user)
         ));
         if (countMine[0]!.n >= MAX_STREAK_PAIRS) throw new GatewayError(409, 'diligence_pair_limit');
         await tx.insert(pair).values({ friendshipId: f.id, invitedByA: isA, revision: randomUUID(), createdAt: now });
@@ -116,10 +130,10 @@ export async function readyFor(db: Db, user: string, now: Date, enabled: boolean
     .innerJoin(friends, eq(pair.friendshipId, friends.id)).where(mine(user));
   let active = false;
   for (const { f, p } of rows) {
-    const sentByMe = (f.userA === user) === p.invitedByA;
+    const sentByMe = sentBy(f, p, user);
     // Đang tắt/thiếu điều kiện: chỉ liệt kê cặp mình từng đồng ý hoặc mời, để còn rút được.
     // Không gửi tên, trạng thái/ngày học hoặc lời mời tới chưa đồng ý trong chế độ này.
-    if (list && (p.acceptedAt || sentByMe) && !await isBlockedEitherWay(db, f.userA, f.userB)) pairIds.push(f.id);
+    if (list && canWithdraw(f, p, user) && !await isBlockedEitherWay(db, f.userA, f.userB)) pairIds.push(f.id);
     if (canShare && (p.acceptedAt ? p.acceptedAt <= now : !sentByMe) && await eligible(db, f, now)) {
       if (p.acceptedAt) active = true;
       else incomingIds.push(f.id);

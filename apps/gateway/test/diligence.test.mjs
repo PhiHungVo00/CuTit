@@ -149,6 +149,79 @@ test('danh sách chỉ liệt kê cặp của phiên hiện tại; tắt cờ v�
   assert.deepEqual(await list(c), { active: false, incomingIds: [], pairIds: [] });
 });
 
+test('lời mời chỉ hiện lúc đủ điều kiện; quyền rút không tiết lộ lời mời đến đã đóng', async () => {
+  const hint = async (u, server) => {
+    const r = await call(u, 'GET', '/v1/friends', undefined, server);
+    assert.equal(r.statusCode, 200);
+    return r.json().diligenceShared;
+  };
+  const off = await makeApp({ ...env, DILIGENCE_ENABLED: 'false' }, opts);
+  const chatOff = await makeApp({ ...env, CHAT_ENABLED: 'false' }, opts);
+  const checkHidden = async (sender, receiver, rev, server) => {
+    assert.equal(await pair(receiver, id, server), null);
+    assert.equal(await hint(receiver, server), undefined);
+    assert.deepEqual(await list(receiver, server), { active: false, incomingIds: [], pairIds: [] });
+    assert.deepEqual(await pair(sender, id, server), { mode: 'closed', revision: rev });
+    assert.equal(await hint(sender, server), true);
+    assert.equal(ok(await choose(receiver, 'end', null, id, server)), null);
+    assert.equal(ok(await choose(receiver, 'end', rev, id, server)), null);
+    assert.equal((await choose(receiver, 'accept', null, id, server)).statusCode, 404);
+    assert.equal((await choose(receiver, 'accept', rev, id, server)).statusCode, 404);
+    assert.equal(await pair(c, id, server), null);
+    assert.equal(await hint(c, server), undefined);
+    assert.equal((await choose(c, 'end', rev, id, server)).statusCode, 404);
+  };
+  try {
+    for (const [sender, receiver] of [[a, b], [b, a]]) {
+      assert.equal(await hint(sender, app), undefined);
+      assert.equal(await hint(receiver, app), undefined);
+      const invited = ok(await choose(sender, 'invite'));
+      assert.equal(await hint(sender, app), true);
+      assert.equal(await hint(receiver, app), undefined);
+      assert.deepEqual(await pair(receiver), { mode: 'incoming', revision: invited.revision });
+      assert.deepEqual(await get(receiver), { active: false, incomingIds: [id] });
+      for (const server of [off, chatOff]) await checkHidden(sender, receiver, invited.revision, server);
+      for (const user of [sender, receiver]) {
+        await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, user.userId));
+        try { await checkHidden(sender, receiver, invited.revision, app); }
+        finally { await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, user.userId)); }
+      }
+      assert.equal((await pair(sender)).revision, invited.revision); // hidden End never modified the pending invite
+      const accepted = ok(await choose(receiver, 'accept', invited.revision));
+      assert.notEqual(accepted.revision, invited.revision);
+      for (const user of [sender, receiver]) {
+        assert.equal(await hint(user, off), true);
+        assert.deepEqual(await pair(user, id, off), { mode: 'closed', revision: accepted.revision });
+        assert.deepEqual(await list(user, off), { active: false, incomingIds: [], pairIds: [id] });
+        assert.equal((await choose(user, 'end', invited.revision, id, off)).statusCode, 409);
+      }
+      assert.equal(ok(await choose(receiver, 'end', accepted.revision, id, off)), null);
+      assert.equal(ok(await choose(receiver, 'end', accepted.revision, id, off)), null);
+      assert.deepEqual(ok(await choose(sender, 'end', accepted.revision)), { mode: 'empty' });
+      assert.equal(await hint(receiver, off), undefined);
+      assert.equal(await hint(sender, off), undefined);
+    }
+    const ownPending = ok(await choose(a, 'invite'));
+    assert.equal(ok(await choose(a, 'end', ownPending.revision, id, off)), null);
+    assert.equal(ok(await choose(a, 'end', ownPending.revision, id, off)), null);
+    assert.deepEqual(await pair(b), { mode: 'empty' });
+    assert.equal(await hint(a, off), undefined);
+    assert.equal(await hint(b, off), undefined);
+    const blocker = await member(ctx, 'Vu');
+    const friend = await member(ctx, 'Diem');
+    const friendship = await befriend(ctx, blocker, friend);
+    const { revision } = ok(await choose(blocker, 'invite', null, friendship));
+    assert.deepEqual(await pair(friend, friendship), { mode: 'incoming', revision });
+    assert.equal((await call(friend, 'PUT', '/v1/chat/blocks/' + blocker.userId)).statusCode, 200);
+    for (const user of [blocker, friend, c]) {
+      assert.equal(await pair(user, friendship), null);
+      assert.equal(await pair(user, friendship, off), null);
+      assert.equal(await hint(user, off), undefined);
+      assert.deepEqual(await list(user, off), { active: false, incomingIds: [], pairIds: [] });
+    }
+  } finally { await off.close(); await chatOff.close(); }
+});
+
 test('qua 17h UTC, khác ngày không gộp; bỏ ngày thực sự thì đứt, không đóng băng', async () => {
   await startTogether();
   await study(a);
