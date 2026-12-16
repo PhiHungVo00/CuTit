@@ -16,9 +16,11 @@ const MB = 1024 * 1024;
 const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
 
 /** Các route nội dung (ảnh, cao độ mẫu, văn hóa). Dữ liệu người học nằm ở routes/me.ts (DB). */
-export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, llm, vision }) => {
+export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, llm, vision, aiMode }) => {
   // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Có AI => nhận diện thật; không => nhãn mẫu, mock: true
-  server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (req, reply) => {
+  server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB, onRequest: async (_req, reply) => {
+    if (aiMode === 'local-v1') return reply.status(503).send({ error: 'external_ai_disabled' });
+  } }, async (req, reply) => {
     const body = parseOr400(VisionLabelRequestSchema, req.body, reply);
     if (!body) return reply;
     // Chỉ nhận ảnh thật (kiểm tra chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
@@ -56,7 +58,7 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pip
   });
 
   // POST /v1/culture/ask
-  server.post('/culture/ask', async (req, reply) => {
+  for (const route of aiMode === 'local-v1' ? ['/culture/ask', '/ai-local/culture/ask'] : ['/culture/ask']) server.post(route, async (req, reply) => {
     const body = parseOr400(CultureAskRequestSchema, req.body, reply);
     if (!body) return reply;
     const tokensEstimate = Math.ceil(body.question.length / 3) + 300;
@@ -68,9 +70,9 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pip
       if (provider) reply.header('x-ai-provider', provider);
       return respond(CultureAskResponseSchema, { answer, sources, mock: false, remaining: await pipeline.remaining(req) });
     }
-    await pipeline.consume(req, 'llm', tokensEstimate, { providerCall: false });
+    if (aiMode === 'lab-v1') await pipeline.consume(req, 'llm', tokensEstimate, { providerCall: false });
     return respond(CultureAskResponseSchema, {
-      remaining: await pipeline.remaining(req),
+      remaining: aiMode === 'lab-v1' ? await pipeline.remaining(req) : undefined,
       mock: cards.length > 0,
       answer: cards.length
         ? cards.map((c) => (body.language === 'en' ? `${c.titleEn}: ${c.contentEn}` : `${c.title}: ${c.content}`)).join('\n\n')

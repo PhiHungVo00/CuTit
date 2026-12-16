@@ -23,12 +23,12 @@ import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { parseOr400, respond } from '../lib/validate.js';
 
 /** Các route luyện tập. Hiện vẫn trả dữ liệu MOCK nhưng đã xác thực đầu vào/đầu ra. */
-export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm }) => {
+export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, db, llm, aiMode }) => {
   const placement = new AdaptivePlacement();
   const explainCache = new ExplainCache();
 
   // POST /v1/practice/explain (GĐ2): giải thích câu trả lời bằng LLM, cache theo câu; không có AI => mẫu, mock: true
-  server.post('/practice/explain', async (req, reply) => {
+  for (const route of aiMode === 'local-v1' ? ['/practice/explain', '/ai-local/practice/explain'] : ['/practice/explain']) server.post(route, async (req, reply) => {
     const body = parseOr400(ExplainRequestSchema, req.body, reply);
     if (!body) return reply;
     if (!llm) return respond(ExplainResponseSchema, { ...mockExplain(body), mock: true, cached: false });
@@ -45,7 +45,7 @@ export const practiceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pi
   server.post('/practice/generate', async (req, reply) => {
     const body = parseOr400(DrillGenerateRequestSchema, req.body, reply);
     if (!body) return reply;
-    await pipeline.consume(req, 'llm', body.count * 200, { providerCall: false });
+    if (aiMode === 'lab-v1') await pipeline.consume(req, 'llm', body.count * 200, { providerCall: false });
 
     return respond(DrillListResponseSchema, [
       {

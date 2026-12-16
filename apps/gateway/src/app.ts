@@ -15,6 +15,7 @@ import { audioRoutes } from './routes/audio.js';
 import { mediaRoutes } from './routes/media.js';
 import type { LlmProvider } from './providers/llm.js';
 import { createAiProviders } from './providers/registry.js';
+import { aiBoundary, externalAiAllowed, type AiBoundary } from './providers/boundary.js';
 import { createSttProvider, type SttProvider } from './providers/stt.js';
 import { createTutor, type Tutor } from './services/chat/tutor.js';
 import { chatRoutes } from './routes/chat.js';
@@ -122,6 +123,7 @@ export interface RouteDeps {
   pipeline: RequestPipeline;
   ttsCache: TTSCacheProxy;
   config: GatewayConfig;
+  aiMode: AiBoundary;
   /** null = chưa cấu hình nhà cung cấp AI => các route dùng bộ giả lập, gắn mock: true */
   llm: LlmProvider | null;
   /** Chuỗi dự phòng cho ảnh (VISION_CHAIN). null = chưa cấu hình => nhãn mẫu, mock: true */
@@ -314,14 +316,16 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock), opts.clock);
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
+  const aiMode = aiBoundary(config);
+  const allowProviders = externalAiAllowed(config);
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
-  const chains = needChains ? createAiProviders(config, { log: app.log }) : null;
-  const llm = opts.llm !== undefined ? opts.llm : (chains?.llm ?? null);
-  const vision = opts.vision !== undefined ? opts.vision : opts.llm !== undefined ? opts.llm : (chains?.vision ?? null);
-  const stt = opts.stt !== undefined ? opts.stt : opts.llm !== undefined ? createSttProvider(opts.llm) : (chains?.stt ?? null);
-  const tts = opts.tts !== undefined ? opts.tts : createTtsProvider(config);
+  const chains = allowProviders && needChains ? createAiProviders(config, { log: app.log }) : null;
+  const llm = allowProviders ? (opts.llm !== undefined ? opts.llm : chains?.llm ?? null) : null;
+  const vision = allowProviders ? (opts.vision !== undefined ? opts.vision : opts.llm !== undefined ? opts.llm : chains?.vision ?? null) : null;
+  const stt = allowProviders ? (opts.stt !== undefined ? opts.stt : opts.llm !== undefined ? createSttProvider(opts.llm) : chains?.stt ?? null) : null;
+  const tts = allowProviders ? (opts.tts !== undefined ? opts.tts : createTtsProvider(config)) : null;
   const audioStore = new FileAudioStore(config.TTS_AUDIO_DIR);
-  const ttsCache = opts.ttsCache ?? new TTSCacheProxy(fileSynthesizer(audioStore, tts), Boolean(tts));
+  const ttsCache = (allowProviders ? opts.ttsCache : undefined) ?? new TTSCacheProxy(fileSynthesizer(audioStore, tts), Boolean(tts));
   // Dự án 4: hub WebSocket (một instance Gateway). Dựng luôn (rẻ, chỉ Map + 1 bộ hẹn giờ unref) để `deps.bus` có sẵn cho mọi service.
   const hub = new RealtimeHub({
     verify: createWsVerifier({ jwtVerify: (token) => app.jwt.verify(token), db, now: opts.realtime?.now ?? Date.now, log: app.log }),
@@ -331,9 +335,9 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ...opts.realtime
   });
   app.decorate('realtime', hub);
-  const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
-  const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentLlm = allowProviders ? (opts.llm !== undefined ? opts.llm : chains?.contentImport ?? null) : null;
+  const contentTts = allowProviders ? (opts.tts !== undefined ? opts.tts : createContentTtsProvider(config)) : null;
+  const deps: RouteDeps = { pipeline, ttsCache, config, aiMode, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({
@@ -432,6 +436,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         keyGenerator: (req) => req.ip,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
+      appScope.get('/ai-boundary', async (_request, reply) => reply.header('cache-control', 'no-store').send({ mode: aiMode }));
       await appScope.register(appVersionRoutes, { store: appVersions });
     },
     { prefix: '/v1/app' }

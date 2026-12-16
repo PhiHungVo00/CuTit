@@ -93,6 +93,8 @@ const EnvSchema = z
     GLOBAL_MAX_STT_SECONDS_PER_DAY: z.coerce.number().int().min(0).default(28_800),
     GLOBAL_MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(500),
     AUDIO_BODY_LIMIT_MB: z.coerce.number().positive().default(8),
+    // Chỉ máy dev loopback mới có thể bật thử nhà cung cấp ngoài. Production luôn tắt.
+    AI_DEV_EXTERNAL_ENABLED: boolFromEnv.default('false'),
     // LLM + Vision (Nguyên tắc 1, 2, 4): khóa chỉ nằm ở server. Không đặt => Gateway dùng bộ giả lập (mock: true)
     // Giá trị giữ chỗ trong .env cũ (vd. "AIzaSy...") hoặc quá ngắn => coi như CHƯA cấu hình (chạy bộ giả lập),
     // không làm Gateway từ chối khởi động

@@ -16,12 +16,14 @@ import { ttsVoiceId } from '../providers/tts.js';
 
 const MB = 1024 * 1024;
 
-export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, tts }) => {
+export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, tts, aiMode }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
 
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
   // không có AI => câu mẫu, mock: true
-  server.post('/speech/transcribe', audioLimit, async (request, reply) => {
+  server.post('/speech/transcribe', { ...audioLimit, onRequest: async (_request, reply) => {
+    if (aiMode === 'local-v1') return reply.status(503).send({ error: 'external_ai_disabled' });
+  } }, async (request, reply) => {
     const upload = await readAudioUpload(request);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
@@ -45,11 +47,11 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
   });
 
   // POST /v1/speech/synthesize
-  server.post('/speech/synthesize', async (request, reply) => {
+  for (const route of aiMode === 'local-v1' ? ['/speech/synthesize', '/ai-local/speech/synthesize'] : ['/speech/synthesize']) server.post(route, async (request, reply) => {
     const body = parseOr400(SynthesizeRequestSchema, request.body, reply);
     if (!body) return reply;
 
-    await pipeline.consume(request, 'tts', body.text.length);
+    if (aiMode === 'lab-v1') await pipeline.consume(request, 'tts', body.text.length);
     // Chưa có Provider => TTSCacheProxy ném 503 tts_provider_not_configured, client tự xử lý,
     // thay vì trả về một URL âm thanh giả không tồn tại như trước.
     // Có nhà cung cấp TTS (GĐ2): giọng do nhà cung cấp quyết định => khóa cache theo model/giọng/prompt, để trùng
@@ -77,7 +79,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
 
   // POST /v1/speech/assess (A3 + A2) — multipart: file "audio" + expectedText (bắt buộc).
   // STT chép lời KHÔNG được biết câu mẫu (tránh "nghe theo đáp án"); so khớp âm tiết + A2 làm ở Gateway.
-  server.post('/speech/assess', audioLimit, async (request) => {
+  for (const route of aiMode === 'local-v1' ? ['/speech/assess', '/ai-local/speech/assess'] : ['/speech/assess']) server.post(route, audioLimit, async (request) => {
     const upload = await readAudioUpload(request);
     const expectedText = upload.fields.expectedText;
     if (!expectedText) throw new GatewayError(400, 'missing_expected_text', 'Thiếu trường expectedText (câu cần đọc)');
@@ -85,10 +87,10 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     const wav = upload.mimetype.includes('wav') || upload.mimetype === 'audio/wave' ? decodeWavPcm(new Uint8Array(upload.bytes.buffer, upload.bytes.byteOffset, upload.bytes.byteLength)) : null;
     let transcript: string | null = null;
     if (stt) transcript = (await pipeline.run(request, [['stt', seconds]], () => stt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
-    else await pipeline.consume(request, 'stt', seconds);
+    else if (aiMode === 'lab-v1') await pipeline.consume(request, 'stt', seconds);
     return respond(AssessResponseSchema, {
       ...assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 }),
-      remaining: await pipeline.remaining(request)
+      remaining: aiMode === 'lab-v1' ? await pipeline.remaining(request) : undefined
     });
   });
 };

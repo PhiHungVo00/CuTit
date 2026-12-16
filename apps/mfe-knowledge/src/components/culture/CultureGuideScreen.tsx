@@ -29,7 +29,7 @@ async function ask(question: string, lang: UiLanguage): Promise<AskState> {
     const r = await request('/v1/culture/ask', { body: { question, language: lang }, schema: CultureAskResponseSchema });
     return { status: 'done', answer: r.answer, sources: r.sources, offline: false, mock: r.mock };
   } catch (err) {
-    if (err instanceof GatewayRequestError && (err.kind === 'offline' || err.kind === 'timeout')) {
+    if (err instanceof GatewayRequestError && (err.kind === 'offline' || err.kind === 'timeout' || err.code === 'external_ai_disabled')) {
       const cards = searchCulture(question, 2);
       return {
         status: 'done',

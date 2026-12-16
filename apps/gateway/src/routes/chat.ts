@@ -27,10 +27,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * - Khác => JSON một lần (giữ tương thích bản cũ)
  * Kiểm tra request và trừ quota TRƯỚC khi mở luồng, để lỗi 400/429 vẫn là JSON bình thường.
  */
-export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm }) => {
-  server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
+export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm, aiMode }) => {
+  for (const route of aiMode === 'local-v1' ? ['/chat/turn', '/ai-local/chat/turn'] : ['/chat/turn']) server.post(route, { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
     if (!body) return reply;
+    if (aiMode === 'local-v1' && (body.mode === 'call' || body.imageBase64 !== undefined || body.userAudioBase64 !== undefined)) {
+      return reply.status(503).send({ error: 'external_ai_disabled' });
+    }
     const scenario = body.scenarioId ? ROLEPLAY_SCENARIOS.find((s) => s.id === body.scenarioId) : undefined;
     if (body.scenarioId && !scenario) return reply.status(404).send({ error: 'unknown_scenario' });
 
@@ -49,11 +52,11 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
     const historyChars = body.history.reduce((a, h) => a + h.text.length, 0);
     const estimatedTokens = Math.ceil(((body.userText?.length ?? 200) + historyChars + (body.summary?.length ?? 0)) / 3) + 300 + (image ? 300 : 0);
     // Ảnh trong chat / lượt gọi video = 1 turns + 1 visionImages; AI lỗi => hoàn cả hai (hold.refund)
-    const hold = await pipeline.reserve(request, [
+    const hold = aiMode === 'lab-v1' ? await pipeline.reserve(request, [
       ['turn', 1],
       ...(image ? [['vision', 1] as ['vision', number]] : []),
       ['llm', estimatedTokens]
-    ]);
+    ]) : undefined;
 
     const userText = body.userText ?? 'Xin chào Cu Tít';
     const turnId = randomUUID();
@@ -76,12 +79,12 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
           image
         });
       } catch (err) {
-        await hold.refund(err);
+        await hold?.refund(err);
         throw err;
       }
-      if (turn.tokens > estimatedTokens) await pipeline.addUsage(request, 'llm', turn.tokens - estimatedTokens).catch(() => undefined);
+      if (hold && turn.tokens > estimatedTokens) await pipeline.addUsage(request, 'llm', turn.tokens - estimatedTokens).catch(() => undefined);
       // Đọc SAU khi bù token thật để llmTokens còn lại không bị ước cao
-      const remaining = await pipeline.remaining(request).catch(() => undefined);
+      const remaining = hold ? await pipeline.remaining(request).catch(() => undefined) : undefined;
       // GĐ3: KHÔNG tổng hợp giọng ở đây — chờ TTS làm chậm cả lượt (dưới watchdog 15 s của client) và đốt hạn mức
       // TTS cho cả chat gõ. Màn gọi thoại tự gọi /v1/speech/synthesize sau `done`, lỗi thì dùng TTS của máy.
       const audioUrl: string | undefined = undefined;
@@ -142,6 +145,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
   server.post('/chat/summarize', async (request, reply) => {
     const body = parseOr400(ChatSummarizeRequestSchema, request.body, reply);
     if (!body) return reply;
+    if (aiMode === 'local-v1') return reply.status(503).send({ error: 'external_ai_disabled' });
     if (!llm) throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
     const chars = body.history.reduce((a, h) => a + h.text.length, 0) + (body.previousSummary?.length ?? 0);
     const estimatedTokens = Math.ceil(chars / 3) + 500;

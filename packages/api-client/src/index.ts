@@ -108,6 +108,45 @@ export function kindForStatus(status: number): GatewayErrorKind {
   return 'server';
 }
 
+// Chỉ thăm dò không kèm token hoặc nội dung. Không tin máy chủ cũ, lỗi, chuyển hướng hay kết quả lưu.
+const AI_PATHS = new Set([
+  '/v1/chat/turn', '/v1/chat/summarize', '/v1/vision/label', '/v1/speech/transcribe',
+  '/v1/speech/assess', '/v1/speech/synthesize', '/v1/practice/explain', '/v1/culture/ask'
+]);
+
+async function confirmAiBoundary(path: string, body: unknown, signal: AbortSignal | undefined, by: Readonly<ReturnType<typeof gatewayConfig>>): Promise<string> {
+  const isMediaTurn = path === '/v1/chat/turn' && (!body || typeof body !== 'object' || body instanceof FormData ||
+    'imageBase64' in body && body.imageBase64 !== undefined ||
+    'userAudioBase64' in body && body.userAudioBase64 !== undefined ||
+    'mode' in body && body.mode === 'call');
+  const localOk = !isMediaTurn && !['/v1/chat/summarize', '/v1/vision/label', '/v1/speech/transcribe'].includes(path);
+  const timeout = new AbortController();
+  const cancel = () => timeout.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(cancel, by.timeoutMs);
+  let mode: unknown;
+  try {
+    const url = new URL(by.baseUrl);
+    const loopback = ['localhost', '127.0.0.1', '[::1]', '10.0.2.2'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) throw new Error('Insecure Gateway');
+    const probe = await fetch(by.baseUrl + '/v1/app/ai-boundary', { cache: 'no-store', credentials: 'omit', redirect: 'error', signal: timeout.signal });
+    if (probe.ok) {
+      const data: unknown = await probe.json();
+      if (data && typeof data === 'object' && 'mode' in data) mode = data.mode;
+    }
+    signal?.throwIfAborted();
+    if (mode === 'lab-v1' && loopback) return path;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+  // Dùng đường riêng: nếu request rơi vào Gateway cũ trong lúc cập nhật, nó trả 404 thay vì gọi nguồn ngoài.
+  if (mode === 'local-v1' && localOk) return '/v1/ai-local' + path.slice(3);
+  throw new GatewayRequestError('unavailable', 'Chưa bật gửi nội dung cho AI', 503, 'external_ai_disabled');
+}
+
 /** Dùng nội bộ cho các module cùng gói (feedback.ts): gửi một request có Bearer, 401 => gửi lại một lần, lỗi chuẩn hóa. */
 export async function send(
   path: string,
@@ -120,7 +159,11 @@ export async function send(
 ): Promise<Response> {
   signal?.throwIfAborted();
   const headers: Record<string, string> = { Accept: accept };
-  const { appBuild, appChannel } = gatewayConfig();
+  const by = gatewayConfig();
+  const pathname = path.split('?')[0].replace(/\/+$/, '');
+  const protectedAi = by.verifyAiBoundary === true && AI_PATHS.has(pathname);
+  const target = protectedAi ? await confirmAiBoundary(pathname, body, signal, by) : path;
+  const { appBuild, appChannel } = by;
   if (appBuild !== undefined) headers[APP_BUILD_HEADER] = String(appBuild);
   if (appChannel) headers[APP_CHANNEL_HEADER] = appChannel;
   const token = await (auth ? auth.getToken(auth.rejectedToken) : gatewayConfig().getToken?.());
@@ -138,7 +181,7 @@ export async function send(
   const abort = () => timeout.abort();
   signal?.addEventListener('abort', abort, { once: true });
   try {
-    const res = await fetch(`${gatewayConfig().baseUrl}${path}`, { method, headers, body: payload, signal: timeout.signal, cache: auth?.cache });
+    const res = await fetch(`${by.baseUrl}${target}`, { method, headers, body: payload, signal: timeout.signal, cache: auth?.cache, ...(protectedAi ? { redirect: 'error' } : {}) });
     signal?.throwIfAborted();
     const onUnauthorized = gatewayConfig().onUnauthorized;
     if (res.status === 401 && !retried && (auth || onUnauthorized)) {

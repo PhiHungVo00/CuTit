@@ -23,6 +23,7 @@ const account = () => import('./account/bootstrap');
 // Token: tài khoản khách tạo lười ở lần gọi Gateway đầu tiên; 401 => làm mới phiên rồi gửi lại một lần.
 configureGateway({
   baseUrl: import.meta.env.VITE_GATEWAY_URL ?? 'http://localhost:4000',
+  verifyAiBoundary: true,
   timeoutMs: 10_000,
   getToken: async () => (await account()).session().getToken(),
   onUnauthorized: async () => (await account()).session().handleUnauthorized(),
