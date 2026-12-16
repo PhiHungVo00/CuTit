@@ -21,6 +21,11 @@ def replace(path, old, new):
     p.write_text(txt.replace(old, new))
 
 
+# Inbox visual candidate: preserve the empty state and the untouched #213 consent and actions.
+replace("apps/mfe-social/src/chat/ConversationList.tsx",
+        "      <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop=\"letter-note-prop\" />",
+        "      {items.length === 0 && <MaiHero eyebrow={t('hero.list')} title={t('hero.listTitle')} prop=\"letter-note-prop\" />}")
+
 # Exact #172 Android visuals and #224 peer handoff on the same base. The service retains #213's permission checks.
 call = "java/vn/edu/uit/becutit/call/"
 for rel in ["main/" + call + x + ".java" for x in ["CallPlugin", "CallNonces", "IncomingCallRules", "IncomingCallNotification"]] + [

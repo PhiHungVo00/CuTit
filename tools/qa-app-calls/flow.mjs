@@ -89,6 +89,12 @@ let browser, device, a, b;
 let stage = 'seed';
 const step = s => { console.log('Step:', s); stage = s; };
 try {
+  const { entries } = JSON.parse(readFileSync('apps/gateway/drizzle/meta/_journal.json', 'utf8'));
+  assert.deepEqual(entries.slice(-2).map(x => x.tag), ['0018_private_event_previews', '0019_push_opt_in']);
+  const probes = await db.select({ event: schema.privateEventPreviews.eventId }).from(schema.privateEventPreviews).limit(1);
+  const enrolled = await db.select({ consent: schema.pushTokens.consentId }).from(schema.pushTokens).limit(1);
+  assert.deepEqual([probes, enrolled], [[], []]);
+  console.log('PASS: isolated Database after 0018 and 0019, no existing tokens or preview data');
   await app.listen({ host: '127.0.0.1', port: 4000 });
   const lan = await learner('nhom.lan1234', 'Lan');
   const mai = await learner('nhom.mai5678', 'Mai');
@@ -136,7 +142,18 @@ try {
   await b.goto(origin + '/tin-nhan');
   await visible(b.getByRole('button', { name: /^(Bật thông báo|Turn on)$/, exact: true }));
   console.log('Viewport', await b.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, getComputedStyle(document.body).fontSize]));
-  await shot('01-off');
+  const inboxScreen = async name => {
+    const first = b.locator('.conv-list .row-link').first();
+    await visible(first);
+    await shot(name);
+    const bounds = await first.evaluate(el => {
+      const { top, bottom, left, width } = el.getBoundingClientRect();
+      const at = y => el.contains(document.elementFromPoint(left + width / 2, y));
+      return { top, bottom, topExposed: at(top + 2), centerExposed: at((top + bottom) / 2), bottomExposed: at(bottom - 2) };
+    });
+    console.log('Inbox geometry:', name, bounds);
+  };
+  await inboxScreen('01-off');
   step('Confirm both header controls in Android WebView');
   for (const target of ['/tin-nhan/moi','/ban-be/tim']) {
     const control = b.locator('.messages-actions a[href="'+target+'"]');
@@ -156,7 +173,7 @@ try {
   await visible(b.getByText(/^(Đang bật trên máy này|On for this device)\.$/, { exact: true }));
   const rows = await tokens();
   assert.ok(rows.length === 1 && rows[0].userId === mai.userId && rows[0].consentId);
-  await shot('02-on');
+  await inboxScreen('02-on');
   await expect.poll(() => app.realtime.isForeground(mai.userId), { timeout: 10000 }).toBe(true);
   step('Mai sends the app to background');
   adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');

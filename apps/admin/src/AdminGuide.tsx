@@ -5,7 +5,7 @@ import { useI18n } from './i18n.js';
 import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
 import './admin-guide.css';
 
-type Topic = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import';
+type Topic = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
 type Entry = { id: Topic; label: string };
 
 const copy = {
@@ -25,6 +25,7 @@ const copy = {
       content: 'Tìm từ, câu, chủ đề, hình và âm thanh. Soạn bản nháp, kiểm tra rồi gửi duyệt.',
       units: 'Xếp thứ tự chủ đề, bài học và bài tập. Dùng Xem trước để thử bài như người học.',
       import: 'Dùng tệp mẫu hoặc chọn tệp của bạn. Xem trước từng dòng và chọn mục lưu vào bản nháp.',
+      events: 'Đặt lịch thi từ vựng cho nhóm. Một người khác phải duyệt đề trước khi phát hành.',
       release: 'Xem mục đã duyệt và kiểm tra lỗi trước khi phát hành cho người học.',
       audit: 'Xem nhật ký thao tác quản trị và thời điểm thực hiện. Dùng Tải thêm để xem các mục cũ.',
     },
@@ -47,6 +48,7 @@ const copy = {
       content: 'Find words, sentences, units, images and audio. Write a draft, check it and submit it for review.',
       units: 'Reorder units, lessons and exercises. Use Preview to try a lesson as a learner.',
       import: 'Use a template or choose your own file. Preview each row and select which items to save as drafts.',
+      events: 'Schedule a vocabulary quiz for the group. Another person must review it before publication.',
       release: 'Review approved material and check for errors before publishing it to learners.',
       audit: 'See which admin actions were recorded and when. Use Load more to view older entries.',
     },
@@ -72,6 +74,9 @@ const contextual: Record<Topic, { selector: string; vi: string; en: string; text
   import: { selector: 'input[type="file"]', vi: 'Chọn tệp để nhập', en: 'Choose a file to import',
     textVi: 'Chọn tệp ở đây, sau đó xem trước từng dòng. Nội dung chỉ được lưu khi bạn chọn và xác nhận trong trang nhập.',
     textEn: 'Choose a file here, then preview each row. Entries are saved only when you select and confirm them on the import page.' },
+  events: { selector: 'select[name="version"]', vi: 'Chọn bộ câu hỏi', en: 'Choose a question set',
+    textVi: 'Chọn bộ từ đã phát hành, đặt giờ rồi lưu bản nháp để xem trước 5 câu hỏi.',
+    textEn: 'Choose a published set, set the start and end times, then save a draft to preview all five questions.' },
   release: { selector: '.ops-panel-title h2', vi: 'Kiểm tra trước khi phát hành', en: 'Check before publishing',
     textVi: 'Xem nội dung đã thay đổi và lỗi cần sửa ở đây, trước khi quyết định phát hành.',
     textEn: 'Check what changed and look for issues here before deciding whether to publish.' },
