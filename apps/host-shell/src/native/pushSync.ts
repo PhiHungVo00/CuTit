@@ -4,7 +4,7 @@ import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/
  * Nối cầu nối push (packages/native) với Gateway (Dự án 4, Task 11). Tách khỏi plugin để test được:
  * mọi phụ thuộc (REST, ngôn ngữ, điều hướng) được truyền vào.
  *
- * - `enable()`: xin quyền + đăng ký; mỗi token (mới hoặc đổi) ⇒ POST `/v1/chat/push-tokens`. Token đã gửi thành công
+ * - `enable(consentId)`: chỉ sau khi có quyền và quyết định riêng của chủ phiên; mỗi token (mới hoặc đổi) ⇒ POST `/v1/chat/push-tokens`. Token đã gửi thành công
  *   thì không gửi lại. Gateway lỗi ⇒ im lặng (thử lại ở token kế tiếp / lần mở app sau), không chặn người dùng.
  * - `disable()`: đăng xuất / xóa tài khoản ⇒ DELETE token ở server TRƯỚC (cần phiên còn hiệu lực), rồi hủy ở FCM.
  *   Lỗi mạng ⇒ vẫn hủy ở FCM và xóa nhớ tạm; token mồ côi ở server tự bị dọn khi FCM trả UNREGISTERED.
@@ -12,8 +12,8 @@ import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/
  */
 
 export interface PushRest {
-  registerPushToken(input: { token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en'; callActions: boolean }): Promise<unknown>;
-  unregisterPushToken(token: string): Promise<unknown>;
+  registerPushToken(input: { optIn: true; consentId: string; token: string; platform: 'android'; appBuild: number; locale: 'vi' | 'en'; callActions: boolean }): Promise<unknown>;
+  revokePushConsent(consentId: string): Promise<unknown>;
 }
 
 export interface PushSyncDeps {
@@ -22,6 +22,8 @@ export interface PushSyncDeps {
   appBuild: () => number;
   locale: () => 'vi' | 'en';
   navigate: (path: string) => void;
+  onRegistered?: (consentId: string) => void;
+  canSend: (consentId: string) => Promise<boolean>;
 }
 
 /** Đích điều hướng của một thông báo / deep link; không rõ ⇒ null (giữ nguyên màn hiện tại). */
@@ -118,6 +120,7 @@ export function createCallActionHandler(deps: CallActionDeps) {
 }
 
 export function createPushSync(deps: PushSyncDeps) {
+  let active: string | undefined;
   let sent: string | undefined;
   let offToken: (() => void) | undefined;
   let offOpen: (() => void) | undefined;
@@ -134,13 +137,21 @@ export function createPushSync(deps: PushSyncDeps) {
     retryTimer = undefined;
   };
   const sendToken = async (token: string, attempt = 0): Promise<void> => {
-    if (token === sent) return;
+    const consentId = active;
+    if (!consentId || token === sent) return;
     cancelRetry();
     const mine = gen;
     try {
       const rest = await deps.rest();
-      await rest.registerPushToken({ token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale(), callActions: true });
-      if (mine === gen) sent = token;
+      if (mine !== gen || !(await deps.canSend(consentId)) || mine !== gen) return;
+      await rest.registerPushToken({ consentId, optIn: true, token, platform: 'android', appBuild: deps.appBuild(), locale: deps.locale(), callActions: true });
+      if (mine === gen) {
+        sent = token;
+        deps.onRegistered?.(consentId);
+      } else if (active !== consentId) {
+        // POST có thể về sau lúc Tắt. Chỉ thu đúng mã cũ, không xóa token đã đổi chủ.
+        await rest.revokePushConsent(consentId);
+      }
     } catch {
       if (mine === gen && attempt < RETRY_MS.length) retryTimer = setTimeout(() => void sendToken(token, attempt + 1), RETRY_MS[attempt]);
     }
@@ -148,7 +159,14 @@ export function createPushSync(deps: PushSyncDeps) {
 
   return {
     /** Gọi khi người dùng đủ điều kiện chat và đã thấy lời giải thích. Gọi nhiều lần an toàn. */
-    enable(): Promise<PushPermission> {
+    enable(consentId: string): Promise<PushPermission> {
+      if (!consentId) return Promise.resolve('denied');
+      if (active !== consentId) {
+        gen++;
+        cancelRetry();
+        active = consentId;
+        sent = undefined;
+      }
       return (enabling ??= (async () => {
         offToken ??= deps.push.onPushToken((t) => void sendToken(t));
         const r = await deps.push.registerPush();
@@ -168,37 +186,29 @@ export function createPushSync(deps: PushSyncDeps) {
         if (p) deps.navigate(p);
       });
     },
-    /**
-     * Phản ứng với đổi người dùng của phiên (api-client `onUserChange`):
-     * - đăng nhập / gộp / khôi phục ⇒ nếu quyền ĐÃ cấp, đăng ký lại token cho người mới (không tự xin quyền);
-     * - phiên bị kết thúc từ xa ⇒ hủy token ở FCM (DELETE ở server không làm được vì không còn phiên; Gateway tự
-     *   dọn khi FCM trả UNREGISTERED). Lặp lại sau đăng xuất bình thường là vô hại (đã hủy rồi).
-     */
+    /** Chỉ cùng tài khoản đã đồng ý mới được khôi phục sau đổi mật khẩu. */
     async onUserChange(reason: string): Promise<void> {
-      if (reason === 'signed-in' || reason === 'merged' || reason === 'recovered' || reason === 'password-changed') {
-        // Người dùng khác trên cùng thiết bị: token FCM giữ nguyên nên phải POST lại để Gateway chuyển chủ sở hữu
-        sent = undefined;
-        gen++; // vô hiệu hóa mọi việc dở dang của phiên trước (gửi token, hủy đăng ký chậm)
-        cancelRetry();
-        if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
-      } else if (reason === 'merged-elsewhere' || reason === 'remote-deleted' || reason === 'signed-out') {
-        await this.disable().catch(() => undefined);
-      }
+      if (reason !== 'password-changed') return this.disable();
+      sent = undefined;
+      gen++;
+      cancelRetry();
+      await this.onEligible();
     },
-    /** Gate báo "vừa đủ điều kiện chat": nếu quyền ĐÃ cấp thì đăng ký token ngay (không chờ lịch thử lại). Không tự xin quyền. */
     async onEligible(): Promise<void> {
-      if ((await deps.push.pushPermission()) === 'granted') await this.enable().catch(() => undefined);
+      const id = active;
+      if (id && (await deps.push.pushPermission()) === 'granted' && active === id) await this.enable(id).catch(() => undefined);
     },
     async disable(): Promise<void> {
-      const token = deps.push.getPushToken() ?? sent;
+      const consentId = active;
+      active = undefined;
       const mine = ++gen;
       cancelRetry();
       offToken?.();
       offToken = undefined;
       sent = undefined;
-      if (token) {
+      if (consentId) {
         try {
-          await (await deps.rest()).unregisterPushToken(token);
+          await (await deps.rest()).revokePushConsent(consentId);
         } catch {
           /* vẫn hủy ở FCM bên dưới */
         }
