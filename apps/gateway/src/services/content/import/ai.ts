@@ -1,5 +1,5 @@
 import {
-  ImportProposalSchema, type ContentImportAiFormat, type ImportProposal,
+  ContentImportModelOutputSchema, type ContentImportAiFormat, type ImportProposal,
 } from '@vietlearning/contracts/api/content-import';
 import type { ContentKind } from '@vietlearning/contracts/course';
 import { CONTENT_IMPORT_PROMPT } from '@vietlearning/prompts';
@@ -14,38 +14,46 @@ import { ImportReadError, type RawRow } from './types.js';
 
 /**
  * Nhập tài liệu qua AI (Task 15): trích chữ → gọi `llm.generateJson` (năng lực trừu tượng của Gateway,
- * không gọi tên hãng) → kiểm bằng `ImportProposalSchema` → đổi thành các dòng như bộ đọc JSON,
+ * không gọi tên hãng) → kiểm bằng Zod → đổi thành các dòng như bộ đọc JSON,
  * rồi pipeline chung của Task 13 kiểm từng mục bằng Zod, so khác biệt và chờ người bấm nhận.
  * AI không bao giờ ghi thẳng vào kho: mọi mục đi qua bước xem trước và luôn là bản nháp.
  */
 
 /** Schema đầu ra gửi nhà cung cấp (tập con OpenAPI 3). Zod ở Gateway vẫn kiểm lại (Nguyên tắc 6). */
 const TOKEN = { type: 'OBJECT', properties: { text: { type: 'STRING' }, tag: { type: 'STRING' } }, required: ['text', 'tag'] };
+const STRING = { type: 'STRING' };
+function proposalList(description: string, fields: Record<string, unknown>, required: string[]) {
+  return {
+    type: 'ARRAY', description,
+    items: {
+      type: 'OBJECT',
+      properties: {
+        ref: { type: 'STRING', description: 'Mã tạm duy nhất trong đề xuất, để bài tập trỏ tới mục này.' },
+        doc: { type: 'OBJECT', description, properties: fields, required },
+      },
+      required: ['ref', 'doc'],
+    },
+  };
+}
 const PROPOSAL_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    items: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          kind: { type: 'STRING', enum: ['word', 'sentence'] },
-          ref: { type: 'STRING' },
-          doc: {
-            type: 'OBJECT',
-            properties: {
-              vi: { type: 'STRING' }, en: { type: 'STRING' }, note: { type: 'STRING' }, noteEn: { type: 'STRING' },
-              level: { type: 'INTEGER' }, topic: { type: 'STRING' }, translation: { type: 'STRING' },
-              tokens: { type: 'ARRAY', items: TOKEN },
-              accepted: { type: 'ARRAY', items: { type: 'ARRAY', items: { type: 'INTEGER' } } },
-            },
-          },
-        },
-        required: ['kind', 'doc'],
+    words: proposalList('Từ vựng và nghĩa tiếng Anh ghi trong tài liệu.', {
+      vi: STRING, en: { type: 'STRING', description: 'Chép nghĩa tiếng Anh trong tài liệu. Để rỗng nếu không có.' },
+      note: STRING, noteEn: STRING,
+    }, ['vi', 'en']),
+    sentences: proposalList('Câu tiếng Việt trong tài liệu và bản dịch tiếng Anh.', {
+      level: { type: 'INTEGER' }, topic: STRING,
+      tokens: { type: 'ARRAY', items: TOKEN },
+      accepted: {
+        type: 'ARRAY', description: 'Thứ tự đúng của toàn bộ token, dùng chỉ số bắt đầu từ 0.',
+        items: { type: 'ARRAY', items: { type: 'INTEGER' } },
       },
-    },
+      translation: STRING,
+    }, ['level', 'topic', 'tokens', 'accepted', 'translation']),
     lessons: {
       type: 'ARRAY',
+      description: 'Chỉ thêm bài khi tài liệu ghi rõ mã unit.',
       items: {
         type: 'OBJECT',
         properties: {
@@ -62,11 +70,11 @@ const PROPOSAL_SCHEMA = {
             },
           },
         },
-        required: ['title', 'exercises'],
+        required: ['unitId', 'title', 'exercises'],
       },
     },
   },
-  required: ['items'],
+  required: ['words', 'sentences'],
 };
 
 /** Chữ của tài liệu (đã chuẩn hóa). Không còn chữ nào thì báo `empty_text` thay vì gọi AI vô ích. */
@@ -93,7 +101,7 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
         schema: PROPOSAL_SCHEMA,
         maxOutputTokens: 8192,
         temperature: 0.2,
-        accept: (value) => ImportProposalSchema.safeParse(value).success,
+        accept: (value) => ContentImportModelOutputSchema.safeParse(value).success,
       }));
     } catch (err) {
       // Nguồn trả sai định dạng => `ai_invalid_output`; AI bận/hết thời gian/bị chặn => `ai_unavailable`.
@@ -101,10 +109,17 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
       const e = err as { code?: unknown; badOutputOnly?: unknown };
       throw new ImportReadError(e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable');
     }
-    const parsed = ImportProposalSchema.safeParse(json);
+    const parsed = ContentImportModelOutputSchema.safeParse(json);
     if (!parsed.success) throw new ImportReadError('ai_invalid_output');
+    const proposal: ImportProposal = {
+      items: [
+        ...parsed.data.words.map((item) => ({ ...item, kind: 'word' as const })),
+        ...parsed.data.sentences.map((item) => ({ ...item, kind: 'sentence' as const })),
+      ],
+      lessons: parsed.data.lessons,
+    };
     // Mỗi phần được AI đọc riêng nên `ref` có thể trùng giữa các phần: gắn số phần vào trước để không nối nhầm.
-    const { items, lessons } = scopeRefs(parsed.data, chunks.length > 1 ? `p${chunkIndex + 1}:` : '');
+    const { items, lessons } = scopeRefs(proposal, chunks.length > 1 ? `p${chunkIndex + 1}:` : '');
     merged.items.push(...items);
     merged.lessons.push(...lessons);
     if (merged.items.length + merged.lessons.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
