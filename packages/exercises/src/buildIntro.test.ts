@@ -62,3 +62,20 @@ it('nghe chọn ưu tiên cùng vần trước và không lặp đáp án', () =
   if (item.kind !== 'choice') throw new Error('Cần bài nghe chọn');
   expect(item.options.filter((option) => option !== item.answer)).toEqual(['ò']);
 });
+
+it('nghe chữ i/y không bắt phân biệt hai chữ đồng âm; không ảnh hưởng thẻ nhìn', () => {
+  for (const [id, answer, twin] of [['l8', 'i', 'y'], ['l9', 'y', 'i']]) {
+    const target = { kind: 'letter', id } as const;
+    expect(buildItem({ type: 'teach', target }, 1)).toMatchObject({ text: answer });
+    for (const size of [2, 3, 4]) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const question = buildItem({ type: 'listenPick', target }, seed, size);
+        if (question.kind !== 'choice') throw new Error('Cần câu nghe chọn');
+        expect(question.answer).toBe(answer);
+        expect(question.options).not.toContain(twin);
+        expect(question.options).toContain(answer);
+        expect(new Set(question.options).size).toBe(size);
+      }
+    }
+  }
+});
