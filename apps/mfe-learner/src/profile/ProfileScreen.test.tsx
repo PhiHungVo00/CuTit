@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -28,6 +28,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   learnerStore.getState().reset();
   progressStore.getState().resetProgress();
 });
@@ -39,6 +40,20 @@ describe('ProfileScreen (phương án B)', () => {
     show();
     expect(screen.getByRole('link', { name: '1 day' }).getAttribute('href')).toBe('/tien-do');
     expect(within(screen.getByRole('list', { name: 'Your numbers' })).getByText('1 day')).toBeTruthy();
+  });
+
+  it('cả huy hiệu và ô chuỗi tính ngày chỉ có XP, ngày đã đóng băng, không cộng phút ảo', () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 12));
+    learnerStore.setState({ activity: { '2026-12-17': 600 } });
+    progressStore.setState({ xpByDay: { '2026-12-15': 20 }, frozenDays: ['2026-12-16'] });
+    show();
+    const stats = within(screen.getByRole('list', { name: 'Số liệu của bạn' }));
+    expect(screen.getByRole('link', { name: '3 ngày' })).toBeTruthy();
+    expect(stats.getByText('3 ngày')).toBeTruthy();
+    expect(stats.getByText('10 phút')).toBeTruthy();
+    act(() => progressStore.setState({ frozenDays: [] }));
+    expect(screen.getByRole('link', { name: '1 ngày' })).toBeTruthy();
+    expect(stats.getByText('1 ngày')).toBeTruthy();
   });
 
   it('hiện 4 số liệu: chuỗi ngày, phút học, từ đã thuộc, huy hiệu', () => {
