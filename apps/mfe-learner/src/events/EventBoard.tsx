@@ -4,13 +4,10 @@ import { EventProfileBoard as BoardSchema, type EventProfileBoardData as EventBo
 import { LearnerEventsSchema } from '@vietlearning/contracts/api/private-event';
 import { defineMessages } from '@vietlearning/state';
 import { EventChibi } from './EventChibi';
+import { EventStandings } from './EventStandings';
 import { useEventSession, type EventSession } from './useEventSession';
 
-const { useT } = defineMessages({
-  heading: 'Bảng điểm', me: 'Bạn', player: 'Bạn chơi', rank: 'Hạng {n}', score: '{n} trên 5', wait: 'Đang cập nhật…'
-}, {
-  heading: 'Standings', me: 'You', player: 'Player', rank: 'Rank {n}', score: '{n} out of 5', wait: 'Updating…'
-});
+const { useT } = defineMessages({ wait: 'Đang cập nhật…' }, { wait: 'Updating…' });
 
 const root = '/v1/private-events';
 type Rows = EventBoardData['standings'];
@@ -75,19 +72,7 @@ export default function EventBoard({ id }: { id: string }) {
     };
   }, [id, session]);
   return <div ref={area}>
-    <h4 style={{ font: '800 19px/1.3 var(--display)', marginBottom: 6 }}>{t('heading')}</h4>
-    {!session || !rows ? <p className="note">{t('wait')}</p> :
-      <ol aria-label={t('heading')} style={{ margin: 0, padding: 0 }}>
-        {rows.map(({ alias, rank, score, mine, identity }, i) => <li key={alias + ':' + i}
-          aria-current={mine ? 'true' : undefined} style={{ display: 'grid', alignItems: 'center', gap: 6,
-            gridTemplateColumns: 'auto 36px minmax(0,1fr) auto', borderBottom: '1px solid var(--line)',
-            background: mine ? 'var(--moss)' : undefined, padding: '10px 6px', fontWeight: 700 }}>
-          <span><span className="sr-only">{t('rank', { n: rank })}</span><span aria-hidden="true">{rank}</span></span>
-          <EventChibi avatar={identity?.avatar} />
-          <bdi style={{ overflowWrap: 'anywhere' }}>{identity ? identity.name + (mine ? ' · ' + t('me') : '')
-            : mine ? t('me') : t('player') + ' ' + alias}</bdi>
-          <strong><span className="sr-only">{t('score', { n: score })}</span><span aria-hidden="true">{score}/5</span></strong>
-        </li>)}
-      </ol>}
+    <EventStandings rows={session ? rows : null} renderChibi={avatar => <EventChibi avatar={avatar} size={48} />} />
+    {(!session || !rows) && <p className="note">{t('wait')}</p>}
   </div>;
 }
