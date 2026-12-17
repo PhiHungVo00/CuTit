@@ -209,23 +209,30 @@ async function googleFixture(page, tokenFor) {
   return () => nativeTokenCalls;
 }
 
-async function guestWithAvatar(page, f) {
+async function guestWithAvatar(page, f, strategy) {
+  step('open guest Profile and choose avatar preview: ' + strategy);
   await openRoute(page, '/ho-so');
+  await expect(page).toHaveURL(/\/ho-so$/);
   await page.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
-  await page.getByRole('radio', { name: 'Nữ', exact: true }).click();
-  const saved = observeResponse(page, 'PUT', '/v1/me/avatar');
-  await page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
-  const response = await saved;
-  assert(response.status() === 204, 'guest could not save a chibi');
-  const token = (await response.request().headerValue('authorization'))?.replace(/^Bearer /i, '');
-  assert(token, 'guest must be authenticated');
-  const shot = await hashOnScreen(avatarImage(page));
-  assert(shot === await shaAvatar(f.app, token), 'guest UI and server disagree on saved image');
+  await expect(page).toHaveURL(/\/ho-so\/nhan-vat$/);
+  await expect(page.getByRole('img', { name: 'Xem trước nhân vật' })).toBeVisible();
+  // The radio input is intentionally clipped to 1 px. Use the actual tappable label.
+  await page.locator('.chibi-avatar-option').filter({ hasText: /^Nữ$/ }).click();
+  await expect(page.getByRole('radio', { name: 'Nữ', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Lưu làm ảnh đại diện' })).toBeDisabled();
+  console.log('PASS guest can preview but cannot save an avatar on Android: ' + strategy);
+
+  step('native guest recovery indicator and actual sync: ' + strategy);
   await openRoute(page, '/cai-dat/tai-khoan');
   await expect(page.getByTestId('recovery-code')).toBeVisible(); // Don't read or print its contents.
   const syncResponse = observeResponse(page, 'POST', '/v1/sync');
   await page.getByRole('button', { name: 'Đồng bộ ngay', exact: true }).click();
-  assert((await syncResponse).status() === 200, 'native guest sync did not finish');
+  const synced = await syncResponse;
+  assert(synced.status() === 200, 'native guest sync did not finish');
+  const token = (await synced.request().headerValue('authorization'))?.replace(/^Bearer /i, '');
+  assert(token, 'guest must be authenticated for sync');
+
+  step('seed and verify legacy guest-owned avatar on isolated Gateway: ' + strategy);
   const when = new Date();
   const day = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -234,9 +241,16 @@ async function guestWithAvatar(page, f) {
     at: when.toISOString(), clientEventId: randomUUID() }]);
   const [guest] = await f.db.select().from(schema.users).where(f.eq(schema.users.id, before.userId));
   assert(guest?.isGuest === true && before.xp.total === 5, 'fresh guest progress and session are required');
+  // Only the isolated server fixture creates legacy guest-owned pixels. The app
+  // stays in the documented preview-only mode and does not grant this permission.
+  const guestDesign = '70422010';
+  const picture = await makeJpeg(page, '#915130');
+  await api(f.app, 'PUT', '/v1/me/avatar', 204, token, { image: picture, chibi: guestDesign });
+  const hash = await shaAvatar(f.app, token);
+  assert(hash === sha256(Buffer.from(picture, 'base64')), 'legacy guest image fixture did not round trip');
   const [recipe] = await f.db.select().from(schema.profileChibis).where(f.eq(schema.profileChibis.userId, guest.id));
-  assert(recipe?.design && recipe.design !== START, 'test recipes must be distinct');
-  return { token, id: guest.id, hash: shot, design: recipe.design };
+  assert(recipe?.design === guestDesign && guestDesign !== START, 'test designs must be distinct');
+  return { token, id: guest.id, hash };
 }
 
 async function mergeThroughApp(page, f, strategy, guest, owner) {
@@ -352,9 +366,9 @@ async function run(strategy) {
   step('build fixture: ' + strategy);
   const f = await fixture();
   try {
-    step('native launch and guest avatar: ' + strategy);
+    step('launch installed app on Android: ' + strategy);
     const page = await launch();
-    const guest = await guestWithAvatar(page, f);
+    const guest = await guestWithAvatar(page, f, strategy);
     step('prepare separate destination: ' + strategy);
     const { nonce } = (await api(f.app, 'GET', '/v1/auth/nonce', 200)).json();
     const owner = (await api(f.app, 'POST', '/v1/auth/google', 200, undefined, {
