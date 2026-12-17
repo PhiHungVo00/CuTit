@@ -148,6 +148,13 @@
       "when": 1797391695989,
       "tag": "0020_friend_streak",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797485087065,
+      "tag": "0021_private_event_sharing",
+      "breakpoints": true
     }
   ]
 }

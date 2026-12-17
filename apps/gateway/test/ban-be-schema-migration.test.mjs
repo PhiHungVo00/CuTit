@@ -551,3 +551,59 @@ test('Migration 0017–0018: thêm sự kiện trên 0016, giữ nhóm và lịc
     rmSync(old, { recursive: true, force: true });
   }
 });
+
+test('0020 → 0021 → 0020 → 0021: không tiết lộ từ điểm cũ, khóa hạ sai đuôi, giữ điểm và xóa quyền', async () => {
+  const old = releasedFolder(20);
+  const next = releasedFolder(21);
+  const db = await openDb();
+  const rollback = readFileSync(new URL('../scripts/rollback-private-event-sharing.sql', import.meta.url), 'utf8');
+  try {
+    await db.migrate(old);
+    const owner = await newUser(db);
+    const group = await newGroup(db, owner);
+    const id = (await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'Từ vựng','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
+      [group])).rows[0].id;
+    await db.query('insert into private_event_entries (event_id,user_id,score) values ($1,$2,4)', [id, owner]);
+    const snapshot = async () => JSON.stringify((await db.query('select * from private_event_entries')).rows);
+    const before = await snapshot();
+    const grants = 'private_event_sharing';
+    assert.equal(await exists(db, grants), false);
+    await db.migrate(next);
+    await db.migrate(next);
+    assert.equal(await count(db, grants), 0);
+    assert.equal(await snapshot(), before);
+    const insert = 'insert into private_event_sharing (event_id,user_id,chibi,"grant") values ($1,$2,$3,$4)';
+    const stamp = 'a'.repeat(64);
+    await fails(db, insert, [id, owner, 'photo', stamp], /check/i);
+    await fails(db, insert, [id, owner, 'hat', null], /check/i);
+    await fails(db, insert, [id, await newUser(db), 'hat', stamp], /foreign key/i);
+    await db.query(insert, [id, owner, 'hat', stamp]);
+    const journal = 'drizzle.__drizzle_migrations';
+    await db.query(`insert into ${journal} (hash,created_at) values ('newer', 1797485087066)`);
+    await fails(db, rollback, [], /expected exact/i);
+    assert.equal(await count(db, grants), 1);
+    await db.query(`delete from ${journal} where hash='newer'`);
+    await db.query(`update ${journal} set hash='mismatch' where created_at=1797485087065`);
+    await fails(db, rollback, [], /expected exact/i);
+    const sql = readFileSync(join(next, '0021_private_event_sharing.sql'));
+    const { createHash } = await import('node:crypto');
+    await db.query(`update ${journal} set hash=$1 where hash='mismatch'`, [createHash('sha256').update(sql).digest('hex')]);
+    await db.query(rollback);
+    assert.equal(await snapshot(), before);
+    assert.equal(await exists(db, grants), false);
+    assert.equal(await count(db, journal), 21);
+    await fails(db, rollback, [], /expected exact/i);
+    await db.migrate(next);
+    assert.equal(await snapshot(), before);
+    assert.equal(await count(db, grants), 0);
+    await db.query(insert, [id, owner, 'hat', stamp]);
+    await db.query('delete from conversations where id=$1', [group]);
+    assert.equal(await count(db, grants), 0);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+    rmSync(next, { recursive: true, force: true });
+  }
+});
