@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
+import * as coursePlayer from '../audio/coursePlayer';
 import { ChoiceExercise } from './ChoiceExercise';
 import type { ExerciseItem } from '../types';
 
@@ -61,6 +62,68 @@ describe('ChoiceExercise', () => {
 
 describe('bài nhìn tranh hoặc nghe chọn', () => {
   const picture = { ...item, key: 'pickImage:s1', variant: 'pickImage', image: 'm1', voice: 'north' } as const;
+
+  it.each([
+    ['vi', 'Nghe thay cho tranh', '🔇 Không nghe được lúc này'],
+    ['en', 'Listen instead', '🔇 Can’t listen now'],
+  ] as const)('tranh có âm thay thế theo yêu cầu, không lộ đáp án hay mở đường bỏ qua (%s)', async (uiLanguage, label, skip) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    const request = new AbortController();
+    const play = vi.spyOn(coursePlayer, 'requestIntroPicture').mockReturnValue(request);
+    try {
+      const onDone = vi.fn();
+      const onSkip = vi.fn();
+      const { container } = render(<ChoiceExercise item={picture} onDone={onDone} onSkip={onSkip} />);
+      const button = await screen.findByRole('button', { name: label });
+      expect(play).not.toHaveBeenCalled();
+      await waitFor(() => expect(container.querySelector('img')?.alt).toBe(''));
+      expect(container.querySelector('[aria-label*="xin chào"], [title*="xin chào"]')).toBeNull();
+      button.focus();
+      fireEvent.click(button);
+      expect(play).toHaveBeenCalledExactlyOnceWith(picture.speak, expect.any(Function));
+      expect(document.activeElement).toBe(button);
+      expect(container.querySelector('img')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: skip })).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(onDone).not.toHaveBeenCalled();
+      expect(onSkip).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'cảm ơn' }));
+      expect(screen.getByRole('button', { name: 'cảm ơn' }).getAttribute('data-result')).toBe('wrong');
+      expect(request.signal.aborted).toBe(true);
+    } finally {
+      play.mockRestore();
+    }
+  });
+
+  it.each([
+    ['vi', 'Nghe thay cho tranh', 'Âm thanh chưa sẵn sàng. Thử lại.'],
+    ['en', 'Listen instead', 'Audio unavailable. Try again.'],
+  ] as const)('thiếu âm tranh thì báo ngay, vẫn chọn được, không mất tiêu điểm (%s)', async (uiLanguage, label, message) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    const play = vi.spyOn(coursePlayer, 'requestIntroPicture')
+      .mockImplementationOnce((_, report) => { report(true); return new AbortController(); })
+      .mockImplementationOnce((_, report) => { report(false); return new AbortController(); });
+    try {
+      const onDone = vi.fn();
+      const onSkip = vi.fn();
+      render(<ChoiceExercise item={picture} onDone={onDone} onSkip={onSkip} />);
+      const button = screen.getByRole('button', { name: label });
+      button.focus();
+      fireEvent.click(button);
+      expect((await screen.findByRole('status')).textContent).toBe(message);
+      expect(document.activeElement).toBe(button);
+      expect(screen.getByRole('button', { name: 'cảm ơn' })).toHaveProperty('disabled', false);
+      expect(onDone).not.toHaveBeenCalled();
+      expect(onSkip).not.toHaveBeenCalled();
+      fireEvent.click(button);
+      await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+      expect(play).toHaveBeenCalledTimes(2);
+    } finally {
+      play.mockRestore();
+    }
+  });
 
   it('thiếu URL tranh thì chuyển ngay sang nghe chọn', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });

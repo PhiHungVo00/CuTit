@@ -103,11 +103,19 @@ function endHold(): void {
   release = null;
 }
 
-async function playFile(key: string, rate: number): Promise<boolean> {
+// Chỉ nút nghe thay tranh truyền tín hiệu: không dùng URL chưa kiểm tra hoặc giọng máy.
+async function playFile(key: string, rate: number, picture?: AbortSignal): Promise<boolean> {
   try {
     const url = `${await baseUrl()}/audio/${key}.wav`;
     const cached = await (await openCache())?.match(url);
-    const src = cached ? URL.createObjectURL(await cached.blob()) : url;
+    if (picture) {
+      if (!cached?.ok || picture.aborted) return false;
+      const digest = await crypto.subtle.digest('SHA-256', await cached.clone().arrayBuffer());
+      if (Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') !== key) return false;
+    }
+    const blob = await cached?.blob();
+    if (picture?.aborted) return false;
+    const src = blob ? URL.createObjectURL(blob) : url;
     current?.pause();
     endHold();
     const audio = new Audio(src);
@@ -119,19 +127,37 @@ async function playFile(key: string, rate: number): Promise<boolean> {
     release = mine;
     try {
       await new Promise<void>((resolve, reject) => {
+        if (picture) picture.onabort = () => { audio.pause(); reject(); };
         audio.onended = () => resolve();
         audio.onerror = () => reject(new Error('audio'));
         audio.play().catch(reject);
       });
     } finally {
+      if (picture) picture.onabort = null;
       mine();
       if (release === mine) release = null;
+      if (cached) URL.revokeObjectURL(src);
     }
-    if (cached) URL.revokeObjectURL(src);
     return true;
   } catch {
     return false;
   }
+}
+
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của chính gói u0a miền Bắc. */
+export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
+  const key = packs.get('u0a-north')?.items[text.normalize('NFC').trim()];
+  return !!key && playFile(key, 1, signal);
+}
+
+/** Mỗi lần nhấn là một yêu cầu riêng, không để phản hồi cũ ghi đè lần thử mới. */
+export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void) {
+  const request = new AbortController();
+  setUnavailable(false);
+  void playIntroPicture(text, request.signal).then(played => {
+    if (!request.signal.aborted) setUnavailable(!played);
+  });
+  return request;
 }
 
 /** Đọc một từ/câu của khóa học theo miền đang chọn (tệp dựng sẵn) hoặc bằng TTS của máy. */
