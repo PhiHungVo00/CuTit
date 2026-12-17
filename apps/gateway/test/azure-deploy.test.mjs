@@ -89,3 +89,14 @@ test('/opt/becutit (chứa update.sh) chỉ root ghi được', () => {
   // Gateway vẫn chỉ ghi ở /var/lib/becutit.
   assert.doesNotMatch(service, /ReadWritePaths=[^\n]*\/opt/);
 });
+
+test('bản phát hành chứa chỉ mục, ảnh Fluent và giấy phép, không gom toàn bộ data/', () => {
+  const { files } = JSON.parse(read('apps/gateway/package.json'));
+  assert.ok(files.includes('data/fluent-index.json'));
+  assert.ok(files.includes('data/fluent'));
+  assert.ok(!files.includes('data'));
+  assert.match(read('apps/gateway/data/fluent/LICENSE'), /MIT License/);
+  const catalog = JSON.parse(read('apps/gateway/data/fluent-index.json'));
+  assert.ok(catalog.length > 0);
+  for (const { file } of catalog) assert.ok(read('apps/gateway/data/fluent/' + file).includes('<svg'), file);
+});

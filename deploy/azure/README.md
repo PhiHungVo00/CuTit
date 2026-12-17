@@ -21,12 +21,18 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Bí mật chỉ
 6. **Release:** ở GitHub → Actions → "Gateway release" → Run workflow, nhập tag (ví dụ `thu-ha-tang-1`); hoặc đẩy tag `trien-khai-AAAAMMDD`. Dự phòng hết phút Actions: `node apps/gateway/scripts/pack-release.mjs <tag>` rồi tải 2 tệp trong `out/` lên Release thủ công.
 7. **Chạy:** `sudo /opt/becutit/update.sh <tag>` (lần đầu sẽ start service). Kiểm: `curl https://api-thu.<tên miền>/healthz` ra `healthy`.
 
+## Kiểm gói trước khi đưa lên máy ảo
+
+- Trên Linux, chạy `node --test apps/gateway/test/azure-*.test.mjs`. Các ca nâng cấp, quay lui dùng thư mục tạm và tệp cục bộ, không gọi systemd hay dịch vụ thật.
+- Script đóng gói kiểm chỉ mục, ảnh và giấy phép Fluent ngay trong thư mục chờ nén. Khi thử gói giải nén, mở cả `/healthz` **và** `/media/fluent/Airplane`: lần lượt phải trả JSON có `status: healthy` và SVG với mã 200. Health không đọc ảnh nên không thể dùng riêng để nghiệm thu.
+- Dùng tag mới cho gói mới. Nếu chạy lại đúng tag đang hoạt động, `update.sh` chỉ chấp nhận bản có cùng tệp kiểm SHA-256 đã lưu; nếu bản cũ thiếu dấu kiểm, hãy dùng tag mới. Cài lần đầu không đạt health thì không có `current`; nâng cấp không đạt thì `current` quay về bản cũ. Đó là quay lui mã chạy, không khôi phục DB hay tệp người dùng.
+
 ## Kiểm sau khi lên (bắt buộc, theo Review Focus của kế hoạch)
 - **IP thật sau tunnel:** tạo tài khoản khách, `journalctl -u becutit-gateway -n 50`: IP không được là `127.0.0.1` (nếu là 127.0.0.1 thì mọi người chung hạn mức IP: báo lại để sửa đọc `CF-Connecting-IP`).
 - **Cổng 4000 kín:** từ máy bạn, `Test-NetConnection <ip VM> -Port 4000` phải `False`.
 - **Mail:** trên VM `timeout 10 openssl s_client -connect smtp.gmail.com:465 -brief </dev/null` có `CONNECTION ESTABLISHED`; rồi gửi thử OTP thật.
 - **Đĩa bền / TTS ghi được:** gửi ảnh chat, `sudo systemctl restart becutit-gateway`, ảnh còn tải được; không có `EROFS`/`EACCES` trong log.
-- **Neon CU-giờ:** sau 48 giờ xem Neon Console → Usage (xem "Chưa làm" bên dưới).
+- **Neon CU-giờ:** sau 48 giờ xem Neon Console → Usage (xem lưu ý bên dưới).
 
 ## Vận hành
 - `/opt/becutit` (mã, `update.sh`, `gen-secrets.sh`) chỉ root ghi được; user `becutit` chỉ đọc. `update.sh` từ chối chạy nếu thư mục này bị đổi chủ hay mở quyền ghi: chạy lại `bootstrap.sh` để sửa.
@@ -37,5 +43,5 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Bí mật chỉ
 - Hoàn tác bản thử: `sudo systemctl disable --now becutit-gateway cloudflared`, xóa tunnel, nhánh Neon, và VM (kèm đĩa + IP công khai để khỏi tính tiền).
 - Đường lui: `render.yaml` (Render) vẫn còn.
 
-## Chưa làm (cố ý, ngoài phạm vi "tối thiểu")
-Task 1 của kế hoạch (cho Neon ngủ được: quét cuộc gọi 5 giây một lần giữ Neon thức, ước tính vượt 100 CU-giờ/tháng). Cần làm trước khi chạy thật nhiều ngày; việc code đụng DB, cần `kien-truc` rà.
+## Kiểm mức dùng Neon
+Mã từ #147 dùng `sweepIfNeeded` để bỏ qua truy vấn khi chắc chắn không còn cuộc gọi mở. Bản mẫu giữ `ADMIN_API_ENABLED=false`: nếu bật quản trị với đủ khóa, hàng chờ nhập liệu có thể tiếp tục truy vấn DB mỗi 2 giây. Cần đo trên nhánh Neon thử sau 48 giờ, không suy ra mức dùng thật từ test cục bộ.
