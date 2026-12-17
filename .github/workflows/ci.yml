@@ -296,7 +296,7 @@ jobs:
 
       - run: pnpm exec turbo run build --filter=@vietlearning/gateway...
 
-      - name: Thử thật Tạo âm thanh và Nhập AI
+      - name: Thử thật Tạo âm thanh, Nhập AI từ và câu, bài học có mã unit
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OUT_DIR: ${{ runner.temp }}/am-thanh-that

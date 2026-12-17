@@ -71,10 +71,12 @@ async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
 }
 
 const proposal = {
-  items: [
-    { kind: 'word', ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } },
+  words: [
+    { ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } },
+  ],
+  sentences: [
     {
-      kind: 'sentence', ref: 'an-bo',
+      ref: 'an-bo',
       doc: {
         level: 1, topic: 'food', translation: 'I eat an avocado.',
         tokens: [{ text: 'Tôi', tag: 'word' }, { text: 'ăn', tag: 'word' }, { text: 'quả', tag: 'word' }, { text: 'bơ', tag: 'word' }],
@@ -195,18 +197,22 @@ test('AI trả chữ thường hoặc JSON sai: thất bại ai_invalid_output, 
   assert.equal(await count(), before);
 });
 
-test('AI: mục lạ bị báo lỗi theo dòng; bài thiếu unit có sẵn bị báo, không tạo unit mới', async (t) => {
+test('AI: trường lạ bị báo lỗi theo dòng; unit không có trong kho bị báo, thiếu unitId sai khuôn', async (t) => {
   const { run } = await aiContext(t);
   const job = await run(Buffer.from('tài liệu'), 'x.txt', fakeLlm({
-    items: [
-      { kind: 'word', doc: { vi: 'xoài', en: 'mango', script: '<b>x</b>' } },
-      { kind: 'unit', doc: { title: 'Unit mới' } },
+    words: [
+      { ref: 'xoai', doc: { vi: 'xoài', en: 'mango', script: '<b>x</b>' } },
     ],
-    lessons: [{ unitId: 'u999', title: 'Không có unit', exercises: [] }, { title: 'Thiếu unit', exercises: [] }],
+    sentences: [],
+    lessons: [{ unitId: 'u999', title: 'Không có unit', exercises: [{ type: 'listen', word: 'xoai' }] }],
   }));
   assert.equal(job.status, 'ready');
   assert.deepEqual(job.result.added, []);
-  assert.deepEqual(job.result.errors.map(({ row, code }) => [row, code]), [[1, 'field'], [2, 'kind'], [3, 'unknown_id'], [4, 'unknown_id']]);
+  assert.deepEqual(job.result.errors.map(({ row, code }) => [row, code]), [[1, 'field'], [2, 'unknown_id']]);
+  const missing = await run(Buffer.from('tài liệu'), 'x.txt', fakeLlm({
+    ...proposal, lessons: [{ title: 'Thiếu unit', exercises: [{ type: 'listen', word: 'bo' }] }],
+  }));
+  assert.equal(missing.error, 'ai_invalid_output');
 });
 
 test('tệp hỏng, tệp rỗng và tài liệu quá dài thất bại trước khi gọi AI', async (t) => {

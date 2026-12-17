@@ -16,7 +16,7 @@ export interface LlmTurn {
 export interface JsonRequest {
   system: string;
   turns: LlmTurn[];
-  /** Schema đầu ra (tập con OpenAPI 3: type, properties, required, items, enum, nullable) */
+  /** Schema đầu ra (tập con OpenAPI 3: type, properties, required, items, enum, nullable, description) */
   schema: Record<string, unknown>;
   maxOutputTokens?: number;
   temperature?: number;
@@ -127,7 +127,11 @@ export class GeminiProvider implements LlmProvider {
 
     const data = (await res.json()) as GeminiResponse;
     if (data.promptFeedback?.blockReason) throw new GatewayError(422, 'llm_blocked', 'Nội dung bị bộ lọc an toàn từ chối');
-    const text = data.candidates?.[0]?.content?.parts?.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('') ?? '';
+    const candidate = data.candidates?.[0];
+    if (candidate?.finishReason === 'MAX_TOKENS') {
+      throw new LlmProviderError(502, 'llm_bad_output', 'Dịch vụ AI dừng khi chạm giới hạn token');
+    }
+    const text = candidate?.content?.parts?.filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('') ?? '';
     let json: unknown;
     try {
       json = JSON.parse(text);

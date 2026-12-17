@@ -178,7 +178,11 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
     if (!res.ok) throw httpError(res);
 
     const data = (await res.json().catch(() => ({}))) as ChatCompletion;
-    const raw = data.choices?.[0]?.message?.content;
+    const choice = data.choices?.[0];
+    if (choice?.finish_reason === 'length') {
+      throw new LlmProviderError(502, 'llm_bad_output', 'Dịch vụ AI dừng khi chạm giới hạn token');
+    }
+    const raw = choice?.message?.content;
     const text = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((p) => (p && typeof p === 'object' && 'text' in p ? String((p as { text: unknown }).text) : '')).join('') : '';
     const json = extractJsonObject(text);
     if (json === null) throw new LlmProviderError(502, 'llm_bad_output', 'Dịch vụ AI trả về dữ liệu không đúng định dạng');
