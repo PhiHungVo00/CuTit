@@ -409,12 +409,13 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
 });
 
 function wavBytes(): Buffer {
-  const samples = 24_000;
+  const samples = 11_520; // 0,48 s, như mẫu Nhập môn.
   const buf = Buffer.alloc(44 + samples * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(buf.length - 8, 4); buf.write('WAVEfmt ', 8);
   buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
   buf.writeUInt32LE(24_000, 24); buf.writeUInt32LE(48_000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
   buf.write('data', 36); buf.writeUInt32LE(samples * 2, 40);
+  buf.writeInt16LE(-12_345, 44); buf.writeInt16LE(23_456, buf.length - 2);
   return buf;
 }
 
@@ -453,7 +454,16 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await expect(page.getByText('Đã lưu.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(2);
 
-  await page.getByLabel('Tải tệp âm thanh lên').setInputFiles({ name: 'ca-tim.wav', mimeType: 'audio/wav', buffer: wavBytes() });
+  const source = wavBytes();
+  const upload = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/content/audio'));
+  await page.getByLabel('Tải tệp âm thanh lên').setInputFiles({ name: 'ca-tim.wav', mimeType: 'audio/wav', buffer: source });
+  const request = await upload;
+  const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+    headers: { 'content-type': request.headers()['content-type']! },
+  }).formData();
+  const wav = form.get('file');
+  expect(wav).toBeInstanceOf(Blob);
+  expect(Buffer.from(await (wav as Blob).arrayBuffer()).equals(source)).toBe(true);
   await expect(page.getByText('Đã gửi bản ghi mới. Hãy nhờ người khác nghe và duyệt.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(3);
 

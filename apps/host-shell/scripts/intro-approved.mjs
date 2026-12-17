@@ -5,13 +5,16 @@ import { preview } from 'vite';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { withCandidate } from '../../../tools/intro-qa/rehearse.mjs';
-import approved from '../../../tools/intro-qa/approved.json' with {type:'json'};
+import { approved, chapter, gatewayPort, webPort, withCandidate } from '../../../tools/intro-qa/rehearse.mjs';
 
 const out = await mkdtemp(join(tmpdir(), 'cutit-intro-screens-'));
-const base = 'http://localhost:43872';
+const base = 'http://localhost:' + webPort;
+const gateway = 'http://localhost:' + gatewayPort;
+const pairs = [['ă','â'], ['e','ê'], ['i','y'], ['ô','ơ'], ['u','ư']];
 console.log('Screens:',out);
-async function run(browser, name, device, offline, mistake) {
+async function run(browser, name, device, offline, mistake, exam=false) {
+  if (exam) name += '-exam';
+  const played = new Set();
   const ctx = await browser.newContext({...device,locale:'vi-VN', reducedMotion:'reduce'});
   let page = await ctx.newPage();
   const errors = [];
@@ -22,7 +25,7 @@ async function run(browser, name, device, offline, mistake) {
   page.on('pageerror',e=>errors.push(e.message));
   const unexpected = [];
   ctx.on('request',r=>{
-    if (/^https?:/.test(r.url()) && ![base,'http://localhost:43871'].includes(new URL(r.url()).origin)) unexpected.push(new URL(r.url()).origin);
+    if (/^https?:/.test(r.url()) && ![base,gateway].includes(new URL(r.url()).origin)) unexpected.push(new URL(r.url()).origin);
   });
   await ctx.addInitScript(() => {
     window.completedClips = [];
@@ -41,13 +44,22 @@ async function run(browser, name, device, offline, mistake) {
     const before = await page.evaluate(()=>window.completedClips.length);
     await next(label).click();
     await page.waitForFunction(([n,hash])=>window.completedClips.slice(n).includes(hash),[before,approved.audio[text]]);
+    played.add(text);
   }
   async function choose(answer,expected,chosen=answer) {
     const group=page.getByRole('group',{name:'Lựa chọn'});
     await expect(group).toBeVisible();
     const buttons=group.getByRole('button');
-    await expect(buttons).toHaveCount(expected.length);
-    for(const label of expected) await expect(group.getByRole('button',{name:label,exact:true})).toBeVisible();
+    if (expected) {
+      await expect(buttons).toHaveCount(expected.length);
+      for (const label of expected) await expect(group.getByRole('button',{name:label,exact:true})).toBeVisible();
+    } else {
+      await expect(buttons).toHaveCount(4);
+      const labels = await buttons.evaluateAll(bs => bs.map(b => b.lastChild.textContent.trim()));
+      assert.equal(new Set(labels).size, 4);
+      if (answer==='i' || answer==='y') assert(!labels.includes(answer==='i'?'y':'i'));
+      if (chosen === null) chosen = labels.find(l => l !== answer);
+    }
     await group.getByRole('button',{name:chosen,exact:true}).click();
     await expect(group.getByRole('button',{name:answer,exact:true})).toHaveAttribute('data-result','right');
     if (chosen!==answer) await expect(group.getByRole('button',{name:chosen,exact:true})).toHaveAttribute('data-result','wrong');
@@ -76,25 +88,28 @@ async function run(browser, name, device, offline, mistake) {
     await expect(heading('Lộ trình A1')).toBeVisible();
     let path = page.getByRole('region',{name:'Lộ trình A1'});
     await expect(path.locator('a[href="/bai-hoc/u0al1"][aria-current]')).toHaveAttribute('aria-current','step');
-    assert.deepEqual([...new Set(await path.locator('a[href^="/bai-hoc/u0al"]').evaluateAll(links=>links.map(a=>a.getAttribute('href'))))], ['/bai-hoc/u0al1']);
+    const stops = await path.locator('a[href^="/bai-hoc/u0al"]').evaluateAll(links=>links.map(a=>a.getAttribute('href')));
+    assert.deepEqual([...new Set(stops)], Array.from({length:chapter?6:1}, (_,i)=>'/bai-hoc/u0al'+(i+1)));
     assert.equal(await page.evaluate(()=>localStorage.getItem('becutit.draftDialogues')),null);
     await screen('path');
     if(name==='pixel-online') {
-      const chapter=page.locator('.ct-all').first();
-      await chapter.screenshot({path:join(out,'after-menu.png')});
+      const chapterMenu=page.locator('.ct-all').first();
+      await chapterMenu.screenshot({path:join(out,'after-menu.png')});
     }
     const testOut = path.locator('a[href="/kiem-tra/u0a"]');
-    await expect(testOut).toHaveCount(0);
+    await expect(testOut).toHaveCount(chapter ? 1 : 0);
     await expect(path.locator('a[href="/kiem-tra/u1"]')).toHaveCount(1);
-    await page.getByRole('link',{name:/Bắt đầu bài đầu tiên|Học tiếp/}).click();
-    await expect(heading('a')).toBeVisible();
+    if (exam) await testOut.click();
+    else await page.getByRole('link',{name:/Bắt đầu bài đầu tiên|Học tiếp/}).click();
+    const entry = () => exam ? next('Bắt đầu kiểm tra') : heading('a');
+    await expect(entry()).toBeVisible();
     const resources = [...Object.values(approved.audio).map(h=>'audio/'+h+'.wav'), ...Object.values(approved.images).map(h=>'media/'+h+'.webp')];
-    const localReady = () => page.evaluate(async files=>Promise.all(files.map(async f=>{
-      const hit=await caches.match('http://localhost:43871/'+f);
+    const localReady = () => page.evaluate(async ({files,gateway})=>Promise.all(files.map(async f=>{
+      const hit=await caches.match(gateway+'/'+f);
       if(!hit) return null;
       const sum=await crypto.subtle.digest('SHA-256',await hit.arrayBuffer());
       return Array.from(new Uint8Array(sum),n=>n.toString(16).padStart(2,'0')).join('');
-    })),resources);
+    })),{files:resources,gateway});
     const digests=[...Object.values(approved.audio),...Object.values(approved.images)];
     await expect.poll(localReady,{timeout:15000}).toEqual(digests);
     await expect.poll(()=>page.evaluate(async()=>(await navigator.serviceWorker.getRegistration())?.active?.state),{timeout:20000}).toBe('activated');
@@ -102,7 +117,7 @@ async function run(browser, name, device, offline, mistake) {
       await ctx.setOffline(true);
       assert.equal(await page.evaluate(()=>navigator.onLine),false);
       console.log('offline state', await page.evaluate(async()=>({control:!!navigator.serviceWorker.controller, state:(await navigator.serviceWorker.ready).active.state, cached:!!(await caches.match('/index.html',{ignoreSearch:true}))})));
-      if (name==='pixel-offline') {
+      if (name.startsWith('pixel-offline')) {
         const url=page.url(), previous=page;
         page=await ctx.newPage();
         page.on('pageerror',e=>errors.push(e.message));
@@ -114,7 +129,33 @@ async function run(browser, name, device, offline, mistake) {
       }
       await expect.poll(localReady).toEqual(digests);
       assert.equal(await page.evaluate(()=>navigator.onLine),false);
-      await expect(heading('a')).toBeVisible();
+      await expect(entry()).toBeVisible();
+    }
+    if (exam) {
+      // Use a fresh learner: once all lessons are completed, the path hides test-out.
+      await next('Bắt đầu kiểm tra').click();
+      const prompts = ['ă','â','ê','y','ơ','ư','cá','bò'];
+      for (const fail of (mistake ? [true,false] : [false])) {
+        for (const [i, answer] of prompts.entries()) {
+          const picture = answer==='cá' || answer==='bò';
+          const id = answer==='cá' ? 'm2' : 'm1';
+          await expect(heading(picture ? 'Hình này là gì?' : 'Nghe và chọn')).toBeVisible();
+          if (picture) await checkImage(page.locator('img.teach-pic'),approved.images[id]);
+          await heard(answer, picture ? 'Nghe thay cho tranh' : 'Nghe');
+          await choose(answer, answer==='bò' ? ['bò','ò','bo'] : undefined, fail && i < 2 ? null : answer);
+        }
+        if (fail) {
+          await expect(page.getByText(/75%/)).toBeVisible();
+          await next('Thử lại').click();
+        }
+      }
+      await expect(page.getByText(/Đạt 100%/)).toBeVisible();
+      assert.equal(played.size, prompts.length);
+      await screen('result');
+      assert.deepEqual(errors, []);
+      assert.deepEqual(unexpected, []);
+      console.log(name, 'PASS', JSON.stringify({offline, testOut:8, scores:mistake?[75,100]:[100]}));
+      return;
     }
     for (const [vowel,word,alt,id,letters,syllables] of [
       ['a','cá','Con cá','m2',['a','o','ă'],['cá','bò','ò','bo']],
@@ -124,6 +165,7 @@ async function run(browser, name, device, offline, mistake) {
       await heard(vowel);
       await next('Tiếp tục').click();
       await expect(heading('Nghe và chọn')).toBeVisible();
+      await heard(vowel);
       await choose(vowel,letters,mistake&&vowel==='a'?'o':vowel);
       await checkImage(page.getByRole('img',{name:alt,exact:true}),approved.images[id]);
       await heard(word);
@@ -142,8 +184,7 @@ async function run(browser, name, device, offline, mistake) {
     }
     if(mistake) await choose('a',['a','o','ă']);
     await expect(page.getByRole('heading',{name:/^Xong bài/})).toBeVisible();
-    const played=await page.evaluate(()=>window.completedClips);
-    for(const h of Object.values(approved.audio)) assert(played.includes(h));
+    assert.deepEqual([...played], ['a','cá','o','bò']);
     await screen('result');
     await page.getByRole('link',{name:'Về lộ trình'}).click();
     path=page.getByRole('region',{name:'Lộ trình A1'});
@@ -154,7 +195,29 @@ async function run(browser, name, device, offline, mistake) {
     await expect(path.locator('a[aria-current="step"]')).not.toHaveAttribute('href','/bai-hoc/u0al1');
     assert.equal(await page.evaluate(()=>localStorage.getItem('becutit.draftDialogues')),null);
     await screen('progress');
-    if(name==='pixel-offline') {
+    if (chapter) {
+      for (const [i,pair] of pairs.entries()) {
+        const url='/bai-hoc/u0al'+(i+2);
+        const stop=path.locator('a[aria-current="step"]');
+        await expect(stop).toHaveAttribute('href',url);
+        await stop.click();
+        for (const vowel of pair) {
+          await expect(heading(vowel)).toBeVisible();
+          await heard(vowel);
+          await next('Tiếp tục').click();
+          await expect(heading('Nghe và chọn')).toBeVisible();
+          await heard(vowel);
+          await choose(vowel);
+        }
+        await expect(page.getByRole('heading',{name:/^Xong bài/})).toBeVisible();
+        await page.getByRole('link',{name:'Về lộ trình'}).click();
+        await expect(path.locator('a[href="'+url+'"][data-state="done"]')).toBeVisible();
+      }
+      await page.reload({waitUntil:'domcontentloaded'});
+      await expect(path.locator('a[href^="/bai-hoc/u0al"][data-state="done"]')).toHaveCount(6);
+      await expect(path.locator('a[href="/kiem-tra/u0a"]')).toHaveCount(0);
+      await screen('completed-chapter');
+    } else if(name==='pixel-offline') {
       await page.goto(base+'/kiem-tra/u0a',{waitUntil:'domcontentloaded'});
       await expect(page.getByRole('alert').filter({hasText:'Không tìm thấy bài học này.'})).toBeVisible();
       await expect(next('Bắt đầu kiểm tra')).toHaveCount(0);
@@ -164,17 +227,19 @@ async function run(browser, name, device, offline, mistake) {
       await page.goto(base+'/bai-hoc/u0al2',{waitUntil:'domcontentloaded'});
       await expect(page.getByRole('alert').filter({hasText:'Không tìm thấy bài học này.'})).toBeVisible();
     }
+    assert.deepEqual([...played].sort(),Object.keys(approved.audio).sort());
     assert.deepEqual(errors, []);
     assert.deepEqual(unexpected, []);
-    console.log(name,'PASS', JSON.stringify({offline,mistake,audio:4,images:2,reload:true,mic:'skipped'}));
+    console.log(name,'PASS', JSON.stringify({offline,mistake,audio:played.size,images:2,reload:true,mic:'skipped'}));
   } catch(e) {
-    console.error(name,page.url(),await page.locator('body').innerText().then(t=>t.slice(0,700)),JSON.stringify({errors,unexpected}));
-    await screen('failure');
+    const body = await page.locator('body').innerText().catch(()=>'');
+    console.error(name, page.url(), body.slice(0,700), JSON.stringify({errors,unexpected}));
+    await screen('failure').catch(()=>{});
     throw e;
   } finally { await ctx.close(); }
 }
 await withCandidate(async()=>{
-  const server = await preview({preview:{host:'localhost',port:43872,strictPort:true,open:false}});
+  const server = await preview({preview:{host:'localhost',port:webPort,strictPort:true,open:false}});
   let browser;
   try {
     const executablePath = process.env.QA_CHROMIUM_PATH;
@@ -192,7 +257,10 @@ await withCandidate(async()=>{
     ];
     const selected = profiles.filter(([name])=>!process.env.QA_ONLY || name===process.env.QA_ONLY);
     assert(selected.length > 0, 'Unrecognized QA_ONLY profile');
-    for (const profile of selected) await run(browser, ...profile);
+    for (const profile of selected) {
+      await run(browser, ...profile);
+      if (chapter) await run(browser, ...profile, true);
+    }
   } finally {
     await browser?.close();
     await new Promise(resolve=>server.httpServer.close(resolve));
