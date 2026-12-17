@@ -34,7 +34,7 @@ describe('Hướng dẫn cho người học', () => {
     expect(screen.getByRole('link', { name: 'Luyện phát âm' }).getAttribute('href')).toBe('/phat-am');
     expect(screen.getByRole('link', { name: 'Xem tiến độ' }).getAttribute('href')).toBe('/tien-do');
     expect(screen.getByRole('link', { name: 'Mở Bạn bè' }).getAttribute('href')).toBe('/ban-be');
-    expect(screen.queryByText(/Nếu thấy mục Tin nhắn/)).toBeNull();
+    expect(screen.queryByText(/Bạn bè › Tin nhắn/)).toBeNull();
     expect(screen.queryByRole('link', { name: /tin nhắn|quản trị|xếp hạng/i })).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -43,7 +43,7 @@ describe('Hướng dẫn cho người học', () => {
     social.enabled = true;
     show();
     const region = screen.getByRole('region', { name: 'Bạn bè' });
-    expect(within(region).getByText(/Nếu thấy mục Tin nhắn/)).toBeTruthy();
+    expect(within(region).getByText(/Bạn bè › Tin nhắn/)).toBeTruthy();
     expect(within(region).getAllByRole('link').map(x => x.getAttribute('href'))).toEqual(['/ban-be']);
     expect(screen.getByRole('link', { name: 'Về Cài đặt' }).getAttribute('href')).toBe('/cai-dat');
   });

@@ -8,12 +8,16 @@ export interface CuFrameProps {
   /** Dòng nhãn nhỏ phía trên tiêu đề */
   eyebrow: string;
   title: string;
+  /** Hiển thị lời dẫn và tranh cùng tiêu đề thay vì lặp tiêu đề ở thẻ bên dưới. */
+  intro?: { copy: string; art: ReactNode };
   /** Tem nhỏ bên phải đầu trang: vật phẩm + nhãn (ẩn trên màn hẹp) */
   folio?: { prop: string; label: string };
   /** Nút quay lại hiển thị ngay dưới đầu trang */
   back?: ReactNode;
   /** Chiếm đúng chiều cao khung (màn chat: nội dung tự cuộn, ô soạn dính đáy) thay vì cuộn cả trang */
   fill?: boolean;
+  /** Không làm mờ nội dung cần đọc ngay từ khung hình đầu. */
+  steadyPanel?: boolean;
   children: ReactNode;
 }
 
@@ -21,7 +25,7 @@ export interface CuFrameProps {
  * Khung dùng chung của nhóm màn Tra cứu / Luyện nói trong giao diện mới: sprite + đầu trang theo vùng + khung nội dung.
  * Nhớ nạp `@vietlearning/ui/cu-know.css` ở màn dùng khung này (CSS tải lười, chỉ đi cùng chunk màn).
  */
-export function CuFrame({ zone, eyebrow, title, folio, back, fill, children }: CuFrameProps) {
+export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steadyPanel, children }: CuFrameProps) {
   return (
     <div className={fill ? 'cu cu-screen fill' : 'cu cu-screen'} style={{ minHeight: '100dvh' }}>
       <CuSprite />
@@ -30,7 +34,9 @@ export function CuFrame({ zone, eyebrow, title, folio, back, fill, children }: C
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h1 id="view-title">{title}</h1>
+            {intro && <p className="caption">{intro.copy}</p>}
           </div>
+          {intro?.art}
           {folio && (
             <div id="section-folio">
               <CuProp id={folio.prop} />
@@ -39,7 +45,7 @@ export function CuFrame({ zone, eyebrow, title, folio, back, fill, children }: C
           )}
         </header>
         {back}
-        <div className="panel">{children}</div>
+        <div className="panel" style={steadyPanel ? { animation: 'none' } : undefined}>{children}</div>
       </div>
     </div>
   );

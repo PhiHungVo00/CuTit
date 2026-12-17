@@ -35,3 +35,15 @@ test('onAudioBusyChange chỉ báo khi trạng thái đổi, hủy đăng ký đ
   acquireAudio('call')();
   assert.deepEqual(seen, [true, false]);
 });
+
+test('ghi âm ngắt chuông đang giữ loa mà không báo nhầm rảnh giữa hai nguồn', () => {
+  const seen = [];
+  const off = onAudioBusyChange((v) => seen.push(v));
+  const stop = acquireAudio('call', () => stop());
+  const release = acquireAudio('record');
+  assert.deepEqual(seen, [true]);
+  release();
+  assert.equal(isAudioBusy(), false);
+  assert.deepEqual(seen, [true, false]);
+  off();
+});

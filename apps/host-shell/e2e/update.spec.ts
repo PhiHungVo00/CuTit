@@ -163,12 +163,19 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
 
   test('(c) đang ở bài luyện tập: không có màn chặn; về trang chủ thì có', async ({ page }) => {
     writeVersions({ minBuild: build + 1, latestBuild: build + 1, latestVersion: '99.0.0' });
-    const checked = page.waitForResponse((r) => r.url().includes('/v1/app/version'));
+    const checked = page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/app/version' && r.request().method() === 'GET');
     await page.goto('/luyen-tap');
-    await checked;
-    await page.waitForTimeout(500);
+    const response = await checked;
+    const requirement = { status: 'update_required', minBuild: build + 1 };
+    expect(response.status(), 'Gateway phải trả trạng thái phiên bản, không phải lỗi mạng hay giới hạn e2e').toBe(200);
+    expect(await response.json()).toMatchObject(requirement);
+    // Phải nhận và lưu yêu cầu thật trước khi khẳng định màn luyện tập không bị chặn.
+    await expect
+      .poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').lastResponse ?? null, STATE_KEY))
+      .toMatchObject(requirement);
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await page.getByRole('link', { name: 'Học', exact: true }).click();
+    await expect(page).toHaveURL(new URL('/', page.url()).href);
     await expect(forced(page)).toBeVisible({ timeout: 10_000 });
   });
 

@@ -13,9 +13,21 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/private-event-sharing": {
+      "types": "./dist/api/privateEventSharing.d.ts",
+      "default": "./dist/api/privateEventSharing.js"
+    },
+    "./api/private-event": {
+      "types": "./dist/api/privateEvent.d.ts",
+      "default": "./dist/api/privateEvent.js"
+    },
     "./api/friend-challenge": {
       "types": "./dist/api/friendChallenge.d.ts",
       "default": "./dist/api/friendChallenge.js"
+    },
+    "./api/diligence": {
+      "types": "./dist/api/diligence.d.ts",
+      "default": "./dist/api/diligence.js"
     },
     "./api/avatar": {
       "types": "./dist/api/avatar.d.ts",

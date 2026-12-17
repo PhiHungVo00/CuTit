@@ -351,6 +351,30 @@ test('social_profiles: A chưa có => lấy của khách', async () => {
   assert.equal(sp.displayName, 'Khách');
 });
 
+for (const strategy of ['merge', 'discard_device']) {
+  test('sự kiện nhóm: không chuyển tư cách tác giả, đồng ý, điểm hay dấu xem từ khách (' + strategy + ')', async () => {
+    const { A, B, t } = await pair();
+    const d = await db();
+    const { privateEvents, privateEventEntries, privateEventPreviews } = schema;
+    const groupId = randomUUID(), id = randomUUID();
+    await d.insert(schema.conversations).values({ id: groupId, kind: 'group', title: 'Nhóm thử', lastSeq: 1 });
+    // Cổng chặn khách; tạo trực tiếp để kiểm FK thực sự làm gì nếu còn dữ liệu thử cũ.
+    await d.insert(privateEvents).values({ id, groupId, createdBy: B.userId, title: 'Thử', state: 'draft',
+      version: 1, questions: [], startsAt: clock, endsAt: new Date(+clock + 60_000), expiresAt: new Date(+clock + 86_460_000) });
+    await d.insert(privateEventEntries).values([{ eventId: id, userId: A.userId, score: 1 },
+      { eventId: id, userId: B.userId, score: 5 }]);
+    await d.insert(privateEventPreviews).values({ eventId: id, userId: B.userId });
+    const merged = await merge(B.headers, t, strategy);
+    assert.equal(merged.statusCode, 200, merged.body);
+    const [row] = await d.select().from(privateEvents).where(eq(privateEvents.id, id));
+    assert.equal(row.createdBy, null);
+    assert.deepEqual(await d.select().from(privateEventPreviews).where(eq(privateEventPreviews.eventId, id)), []);
+    const kept = await d.select({ user: privateEventEntries.userId, score: privateEventEntries.score })
+      .from(privateEventEntries).where(eq(privateEventEntries.eventId, id));
+    assert.deepEqual(kept, [{ user: A.userId, score: 1 }]);
+  });
+}
+
 test('Mọi bảng có khóa ngoại tới users đều được merge.ts xử lý (thêm bảng mới mà quên => test đỏ)', async () => {
   const { HANDLED_USER_TABLES } = await import('../dist/services/auth/merge.js');
   const d = await db();

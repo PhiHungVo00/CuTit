@@ -223,12 +223,13 @@ describe('hàng chờ và chi tiết', () => {
     { roles: ['support', 'editor'], release: false },
   ])('mở thẳng Nội dung cho $roles, không gọi hàng chờ của chủ app', async ({ roles, release }) => {
     const g = setup({ roles });
-    await screen.findByRole('heading', { level: 1, name: 'Nội dung' });
+    await screen.findByRole('heading', { level: 1, name: 'Kho nội dung' });
     await waitFor(() => expect(g.calls.some((c) => c.path.startsWith('/admin/v1/content/items'))).toBe(true));
     expect(g.calls.some((c) => c.path.startsWith('/admin/v1/queue'))).toBe(false);
     const nav = within(screen.getByRole('navigation'));
     expect(nav.queryByRole('button', { name: /Góp ý bài học|Báo cáo chat|Nhật ký/ })).toBeNull();
-    expect(nav.queryAllByRole('button', { name: 'Phát hành' })).toHaveLength(release ? 1 : 0);
+    expect(nav.queryAllByRole('button', { name: 'Phát hành nội dung' })).toHaveLength(release ? 1 : 0);
+    expect(nav.queryAllByRole('button', { name: 'Chờ duyệt' })).toHaveLength(release ? 1 : 0);
   });
 
   it('chỉ có quyền hỗ trợ: nêu lý do, đổi ngôn ngữ và đăng xuất, không tải dữ liệu', async () => {
@@ -254,7 +255,9 @@ describe('hàng chờ và chi tiết', () => {
     setup();
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
-    expect(buttons).toHaveLength(7);
+    const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
+    expect(buttons).toHaveLength(eventsEnabled ? 9 : 8);
+    expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
@@ -266,8 +269,8 @@ describe('hàng chờ và chi tiết', () => {
 
   it('owner thấy nhật ký quản trị', async () => {
     setup();
-    fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký' }));
-    await screen.findByRole('heading', { name: 'Nhật ký quản trị' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký quản trị' }));
+    await screen.findByRole('heading', { name: 'Nhật ký quản trị', level: 2 });
     expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
   });
 

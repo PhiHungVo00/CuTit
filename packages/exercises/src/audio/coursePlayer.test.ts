@@ -5,7 +5,7 @@ vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak, stop: 
 vi.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
 
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
-import { _resetPacks, findAudioKey, playText, prefetchPack, SLOW_RATE, stopPlayback } from './coursePlayer';
+import { _resetPacks, findAudioKey, playIntroPicture, playText, prefetchPack, SLOW_RATE, stopPlayback } from './coursePlayer';
 
 const KEY = 'a'.repeat(64);
 
@@ -119,6 +119,40 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     vi.stubGlobal('Audio', A);
     return seenBusy;
   };
+
+  it('nghe thay tranh: không mượn tệp cùng từ ở gói khác, không lùi về TTS', async () => {
+    await ready();
+    const seen = fakeAudio('ended');
+    expect(await playIntroPicture('Xin chào', new AbortController().signal)).toBe(false);
+    expect(seen).toEqual([]);
+    expect(speak).not.toHaveBeenCalled();
+  });
+
+  it.each(['missing', 'corrupt', 'error', 'ended', 'cancelled', 'interrupted'] as const)(
+    'nghe thay tranh: bắt buộc có đúng tệp u0a và kiểm SHA trước khi phát (%s)', async (mode) => {
+      const { store } = fakeCaches();
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'cá': KEY } }))));
+      await prefetchPack('u0a', 'north');
+      const url = `http://gw.test/audio/${KEY}.wav`;
+      if (mode === 'missing') store.delete(url);
+      else store.set(url, new Response('test bytes'));
+      const digest = vi.fn(async () => new Uint8Array(32).fill(mode === 'corrupt' ? 0xbb : 0xaa).buffer);
+      vi.stubGlobal('crypto', { subtle: { digest } });
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cue', revokeObjectURL: () => undefined }));
+      const seen = fakeAudio(mode === 'interrupted' ? 'never' : mode === 'error' ? 'error' : 'ended');
+      const controller = new AbortController();
+      if (mode === 'cancelled') controller.abort();
+      const result = playIntroPicture('cá', controller.signal);
+      if (mode === 'interrupted') {
+        await vi.waitFor(() => expect(isAudioBusy()).toBe(true));
+        controller.abort();
+      }
+      expect(await result).toBe(mode === 'ended');
+      if (mode === 'corrupt') expect(digest).toHaveBeenCalledWith('SHA-256', expect.anything());
+      expect(seen).toEqual(['ended', 'error', 'interrupted'].includes(mode) ? [true] : []);
+      expect(speak).not.toHaveBeenCalled();
+      expect(isAudioBusy()).toBe(false);
+    });
 
   it('tệp dựng sẵn: bận khi đang phát, hết bận khi phát xong', async () => {
     await ready();

@@ -37,6 +37,8 @@ test('hai người chơi bất đồng bộ, ghim cùng đề và chỉ thấy �
     try {
       await connectLearners(lan, mai);
       const a = lan.page, b = mai.page;
+      const eventCalls: string[] = [];
+      a.on('request', (req) => { if (req.url().includes('/v1/private-events')) eventCalls.push(req.url()); });
       await a.setViewportSize({ width: 390, height: 844 });
       await b.setViewportSize({ width: 320, height: 640 });
       await a.goto('/ban-be');
@@ -69,6 +71,10 @@ test('hai người chơi bất đồng bộ, ghim cùng đề và chỉ thấy �
       await expect(region(b).getByText('Bạn: ' + theirs + ' · Lan: ' + mine)).toBeVisible();
       await noOverflow(b);
       await region(b).screenshot({ path: info.outputPath('result-320.png') });
+      if (process.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true') {
+        await expect(a.getByRole('region', { name: 'Sự kiện nhóm' })).toHaveCount(0);
+        expect(eventCalls).toEqual([]);
+      }
     } finally {
       await mai.context.close();
     }
@@ -86,10 +92,16 @@ test('bản thường không lộ thử thách và không gọi API dù có bạ
     try {
       await connectLearners(lan, mai);
       const calls: string[] = [];
-      lan.page.on('request', (req) => { if (req.url().includes('/v1/friend-challenges')) calls.push(req.url()); });
+      lan.page.on('request', (req) => {
+        if (req.url().includes('/v1/friend-challenges') ||
+          (process.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true' && req.url().includes('/v1/private-events'))) calls.push(req.url());
+      });
       await lan.page.goto('/ban-be');
       await expect(lan.page.getByRole('heading', { name: 'Bạn và Mai' })).toBeVisible();
       await expect(region(lan.page)).toHaveCount(0);
+      if (process.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true') {
+        await expect(lan.page.getByRole('region', { name: 'Sự kiện nhóm' })).toHaveCount(0);
+      }
       expect(calls).toEqual([]);
     } finally {
       await mai.context.close();
