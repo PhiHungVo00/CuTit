@@ -15,6 +15,7 @@ interface Invite {
   from: string;
   kind: 'voice' | 'video';
   name: string;
+  expiresAt: number;
 }
 
 /**
@@ -53,7 +54,7 @@ export function IncomingCall({ client, onAnswer, subscribe = client.realtime.on 
           return;
         }
         clear();
-        setInvite({ callId: f.callId, cid: f.cid, from: f.from.id, kind: f.kind, name: f.from.displayName });
+        setInvite({ callId: f.callId, cid: f.cid, from: f.from.id, kind: f.kind, name: f.from.displayName, expiresAt: Date.now() + remaining });
         timer.current = setTimeout(() => setInvite(null), remaining);
       } else if (f.t === 'call.end') {
         setInvite((cur) => (cur && cur.callId === f.callId ? null : cur));
@@ -64,6 +65,17 @@ export function IncomingCall({ client, onAnswer, subscribe = client.realtime.on 
       clear();
     };
   }, [client, subscribe]);
+
+  useEffect(() => {
+    if (!invite || navigator.userActivation?.hasBeenActive === false) return;
+    // Nạp âm thanh theo lời mời; nếu đã hủy khi chờ chunk thì không mở loa.
+    let active = true;
+    let stop: (() => void) | undefined;
+    void import('./ringtone').then(({ startRingtone }) => {
+      if (active) stop = startRingtone(client.realtime, invite.expiresAt);
+    }).catch(() => undefined);
+    return () => { active = false; stop?.(); };
+  }, [client, invite]);
 
   if (!invite) return null;
   const done = () => {
