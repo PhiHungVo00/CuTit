@@ -113,6 +113,10 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
   const image = ref.type === 'pickImage' && card.image && findMedia(card.image) ? card.image : undefined;
   const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
   const pool = pools.pop() ?? [];
+  // Không bắt phân biệt i/y đồng âm khi nghe chữ riêng lẻ. Không đổi thẻ dạy hay đề nhìn tranh.
+  const choicesByEar = !image && kind === 'letter' && /^[iy]$/i.test(card.text)
+    ? pool.filter((glyph) => !/^[iy]$/i.test(glyph))
+    : pool;
   return {
     kind: 'choice',
     key,
@@ -121,7 +125,7 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     speak: card.sound,
     voice: card.voice,
     image,
-    options: options(card.text, pool, choices, r, pools),
+    options: options(card.text, choicesByEar, choices, r, pools),
     answer: card.text,
     explanation: card.meaning ?? card.note ?? '',
   };
