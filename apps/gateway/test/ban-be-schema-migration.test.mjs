@@ -607,3 +607,57 @@ test('0020 → 0021 → 0020 → 0021: không tiết lộ từ điểm cũ, khó
     rmSync(next, { recursive: true, force: true });
   }
 });
+
+test('0021 → 0022 → 0021 → 0022: không nhận dạng ảnh cũ, giữ bí danh, điểm và lựa chọn V2', async () => {
+  const old = releasedFolder(21);
+  const next = releasedFolder(22);
+  const db = await openDb();
+  const rollback = readFileSync(new URL('../scripts/rollback-profile-chibi.sql', import.meta.url), 'utf8');
+  try {
+    await db.migrate(old);
+    const a = await newUser(db), b = await newUser(db), c = await newUser(db);
+    const group = await newGroup(db, a);
+    const id = (await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'Từ vựng','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
+      [group])).rows[0].id;
+    await db.query('insert into private_event_entries (event_id,user_id,score) values ($1,$2,4),($1,$3,1)', [id, a, b]);
+    const insert = 'insert into private_event_sharing (event_id,user_id,chibi,"grant") values ($1,$2,$3,$4)';
+    const stamp = 'a'.repeat(64);
+    await db.query(insert, [id, a, 'hat', stamp]);
+    const snapshot = async () => JSON.stringify((await db.query('select * from private_event_entries order by score')).rows);
+    const read = async who => (await db.query('select chibi from private_event_sharing where user_id=$1', [who])).rows[0].chibi;
+    const before = await snapshot();
+    await db.migrate(next);
+    await db.migrate(next);
+    assert.equal(await count(db, 'profile_chibis'), 0);
+    assert.equal(await read(a), 'hat');
+    await db.query(insert, [id, b, 'profile', stamp]);
+    const save = 'insert into profile_chibis (user_id,design) values ($1,$2)';
+    for (const bad of ['photo', '80000110', '77423021', '000001101']) await fails(db, save, [b, bad], /check/i);
+    await db.query(save, [b, '73423111']);
+    await db.query(save, [c, '00000110']);
+    await db.query('delete from users where id=$1', [c]);
+    assert.equal(await count(db, 'profile_chibis'), 1);
+    const journal = 'drizzle.__drizzle_migrations';
+    await db.query(`insert into ${journal} (hash,created_at) values ('newer', 1797502247530)`);
+    await fails(db, rollback, [], /expected exact/i);
+    assert.equal(await read(b), 'profile');
+    await db.query(`delete from ${journal} where hash='newer'`);
+    await db.query(rollback);
+    assert.equal(await exists(db, 'profile_chibis'), false);
+    assert.equal(await read(a), 'hat');
+    assert.equal(await read(b), null);
+    assert.equal(await snapshot(), before);
+    assert.equal(await count(db, journal), 22);
+    await fails(db, rollback, [], /expected exact/i);
+    await db.migrate(next);
+    assert.equal(await count(db, 'profile_chibis'), 0);
+    assert.equal(await snapshot(), before);
+    assert.equal(await read(b), null);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+    rmSync(next, { recursive: true, force: true });
+  }
+});

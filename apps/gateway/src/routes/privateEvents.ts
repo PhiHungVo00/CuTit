@@ -1,4 +1,4 @@
-import { EventBoard, EventSharingAction, EventSharingList, EventSharingPreference } from '@vietlearning/contracts/api/private-event-sharing';
+import { EventBoard, EventSharingAction, EventSharingList, EventSharingPreference, EventProfileAction, EventProfileBoard, EventProfileList, EventProfilePreference } from '@vietlearning/contracts/api/private-event-sharing';
 import { eventSharing } from '../services/social/privateEventSharing.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { EventActionSchema, EventId, LearnerEventSchema, LearnerEventsSchema } from '@vietlearning/contracts/api/private-event';
@@ -46,5 +46,25 @@ export const learnerEventRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const action = p && parseOr400(EventSharingAction, req.body, reply);
     if (!p || !action) return reply;
     return respond(EventSharingPreference, await sharing.set(await db.get(), p.id, user, action));
+  });
+  server.get('/private-events/sharing-v3', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const user = requireUserId(req);
+    return respond(EventProfileList, await sharing.profileSettings(await db.get(), user));
+  });
+  server.get('/private-events/:id/board-v3', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const user = requireUserId(req);
+    const p = parseOr400(EventId, req.params, reply);
+    if (!p) return reply;
+    return respond(EventProfileBoard, await sharing.profileBoard(await db.get(), p.id, user));
+  });
+  server.post('/private-events/:id/sharing-v3', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const user = requireUserId(req);
+    const p = parseOr400(EventId, req.params, reply);
+    const action = p && parseOr400(EventProfileAction, req.body, reply);
+    if (!p || !action) return reply;
+    return respond(EventProfilePreference, await sharing.setProfile(await db.get(), p.id, user, action));
   });
 };
