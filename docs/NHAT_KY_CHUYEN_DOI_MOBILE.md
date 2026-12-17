@@ -15,6 +15,8 @@ Bảng ở mục 3 là bảng cũ: dù lời dẫn bên dưới nhắc "mục 3"
 
 ---
 
+[Bàn giao Cu Tít ngày 17/12/2026](ban-giao/CUTIT-2026-12-17.md): mốc mã, kiểm thử cô lập và các việc cần chốt.
+
 ## 0. Nhật ký theo việc (mới nhất ở trên)
 
 | Mã | Ngày / nhánh | Việc đã làm | Kiểm chứng |
