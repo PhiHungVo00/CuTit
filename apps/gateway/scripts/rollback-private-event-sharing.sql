@@ -8,7 +8,7 @@ BEGIN
      OR NOT EXISTS (SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = 1797391695989
        AND hash = 'bebf4960cc1a3705f73df7f686a0c48491fb6a4ce4399b269f81b1c12aa8ec85')
      OR NOT EXISTS (SELECT 1 FROM drizzle.__drizzle_migrations WHERE created_at = 1797485087065
-       AND hash = '5ad45f7dfe2130958b8db7e62fed1341bdaabf96324c1eefc0202716fe98efb2') THEN
+       AND hash = '13600b040203abd98df12e3fe4eb83d512daad5e94d3f0f85d0200ac061ea6fe') THEN
     RAISE EXCEPTION 'expected exact 0020 + 0021 tail';
   END IF;
   DROP TRIGGER event_share_withdraw ON public.private_event_entries;
@@ -23,6 +23,6 @@ BEGIN
   DROP FUNCTION public.revoke_private_event_sharing() RESTRICT;
   DROP TABLE public.private_event_sharing RESTRICT;
   DELETE FROM drizzle.__drizzle_migrations WHERE created_at = 1797485087065
-    AND hash = '5ad45f7dfe2130958b8db7e62fed1341bdaabf96324c1eefc0202716fe98efb2';
+    AND hash = '13600b040203abd98df12e3fe4eb83d512daad5e94d3f0f85d0200ac061ea6fe';
 END;
 $rollback$;

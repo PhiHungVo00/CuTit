@@ -1,7 +1,8 @@
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { setTimeout as delay } from 'node:timers/promises';
+import { eq, sql } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { testDbProvider } from './helpers.mjs';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
@@ -16,12 +17,12 @@ const ok = (r) => { assert.equal(r.statusCode, 200, r.body); return r.json(); };
 const post = (who, url, payload, app = ctx.app) => app.inject({ method: 'POST', url, payload, headers: who.headers });
 const get = (who, url = learner, app = ctx.app) => app.inject({ method: 'GET', url, headers: who.headers });
 let ctx, db, editor, reviewer, owner, alice, bob, carol, outsider;
-const draft = () => ({ title: 'Từ vựng', version: 1,
-  startsAt: new Date(ctx.state.now + 60_000).toISOString(), endsAt: new Date(ctx.state.now + 120_000).toISOString() });
-const play = (who, id, body) => post(who, learner + '/' + id, body);
+const draft = (now) => ({ title: 'Từ vựng', version: 1,
+  startsAt: new Date(now + 60_000).toISOString(), endsAt: new Date(now + 120_000).toISOString() });
+const play = (who, id, body, app) => post(who, learner + '/' + id, body, app);
 const join = { action: 'join', consent: true };
 const submit = (answers) => ({ action: 'submit', answers });
-const move = (who, id, action) => post(who, admin + '/' + id, { action });
+const move = (who, id, action, app) => post(who, admin + '/' + id, { action }, app);
 
 before(async () => {
   ctx = await makeAdminApp(env, { dbp: testDbProvider() });
@@ -54,19 +55,20 @@ after(async () => ctx?.close());
 const prefs = learner + '/sharing';
 const board = (id) => learner + '/' + id + '/board-v2';
 const change = (id) => learner + '/' + id + '/sharing';
-async function finished() {
-  const { id } = ok(await post(editor, admin, draft()));
-  ok(await move(editor, id, 'submit'));
-  ok(await move(reviewer, id, 'approve'));
-  ok(await move(reviewer, id, 'publish'));
-  for (const p of [alice, bob, carol]) ok(await play(p, id, join));
-  ctx.advance(60_000);
-  for (const p of [alice, bob]) ok(await play(p, id, submit([1, 1, 1, 1, 1])));
-  assert.equal((await get(alice, board(id))).statusCode, 404);
-  ctx.advance(60_000);
+async function finished(session = ctx) {
+  const { app } = session;
+  const { id } = ok(await post(editor, admin, draft(session.state.now), app));
+  ok(await move(editor, id, 'submit', app));
+  ok(await move(reviewer, id, 'approve', app));
+  ok(await move(reviewer, id, 'publish', app));
+  for (const p of [alice, bob, carol]) ok(await play(p, id, join, app));
+  session.advance(60_000);
+  for (const p of [alice, bob]) ok(await play(p, id, submit([1, 1, 1, 1, 1]), app));
+  assert.equal((await get(alice, board(id), app)).statusCode, 404);
+  session.advance(60_000);
   return id;
 }
-const own = async (p = alice) => ok(await get(p, prefs)).events[0];
+const own = async (p = alice, app) => ok(await get(p, prefs, app)).events[0];
 const show = async (id) => {
   const { revision } = await own();
   return ok(await post(alice, change(id), { revision, chibi: 'braids' }));
@@ -186,3 +188,52 @@ test('hai máy cùng ghi: chỉ một bật thành công; tắt thắng, mở l�
     } finally { await next.close(); }
   }
 });
+
+test('PostgreSQL: bật lần đầu và thu quyền đều dùng khóa ổn định của cùng tài khoản',
+  { skip: !process.env.TEST_DATABASE_URL }, async t => {
+    // Gateway riêng cho ca kiểm khóa; không thay hạn mức hay gộp lượt của ba ca trên.
+    const session = await makeAdminApp(env, { dbp: { get: () => ctx.db(), close: async () => {} }, startAt: ctx.state.now });
+    t.after(() => session.close());
+    const { app } = session;
+    const id = await finished(session);
+    const actor = alice.userId;
+
+    // Kiểm riêng từng đường ghi trên DB thử: khóa giữ bởi một kết nối độc lập thực sự chặn đường đó.
+    // Không phụ thuộc thời điểm gửi hai request hay số mili giây trước khi thực thi.
+    async function guarded(action) {
+      let pending;
+      try {
+        await db.transaction(async tx => {
+          const [{ pid }] = await tx.select({ pid: sql`pg_backend_pid()` }).from(schema.users)
+            .where(eq(schema.users.id, actor)).for('no key update');
+          let settled = false;
+          pending = Promise.resolve().then(action).finally(() => { settled = true; });
+          pending.catch(() => {});
+          const end = Date.now() + 5000;
+          do {
+            const [{ waiting }] = await db.execute(sql`SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND ${pid} = ANY(pg_blocking_pids(pid))
+            ) AS waiting`);
+            if (waiting) return;
+            await delay(20);
+          } while (!settled && Date.now() < end);
+          assert.fail('đường ghi phải đợi khóa tài khoản');
+        });
+      } finally {
+        // Trả khóa ngay cả khi assert thất bại; không để kết nối chạy lạc khỏi ca thử.
+        await pending;
+      }
+      return pending;
+    }
+
+    assert.equal((await db.select().from(schema.privateEventSharing)).length, 0);
+    await guarded(() => db.insert(schema.chatRestrictions).values({ userId: actor, reason: 'Kiểm thử' }).execute());
+    await db.update(schema.chatRestrictions).set({ liftedAt: session.clock() }).where(eq(schema.chatRestrictions.userId, actor));
+    assert.deepEqual(ok(await get(bob, board(id), app)).standings.map(r => r.identity), [null, null]);
+
+    const { revision } = await own(alice, app);
+    const choice = ok(await guarded(() => post(alice, change(id), { revision, chibi: 'hat' }, app)));
+    assert.equal(choice.chibi, 'hat');
+    assert.deepEqual(ok(await get(bob, board(id), app)).standings.find(row => !row.mine).identity, { name: 'Alice', chibi: 'hat' });
+  });

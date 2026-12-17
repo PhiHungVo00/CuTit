@@ -79,12 +79,13 @@ export function eventSharing(group: string, clock: () => Date) {
     },
     async set(db: Db, id: string, actor: string, action: SharingAction) {
       return db.transaction(async tx => {
-        // Khóa lượt nộp để hai thiết bị không cùng ghi lần đầu; khóa cả bản đồng ý nếu đã có.
+        // Cùng khóa hàng users với trigger thu quyền ở 0021, kể cả khi chưa có dòng chia sẻ.
+        // Lấy khóa trước khi đọc điều kiện; sau đó khóa lượt nộp như V1 để tuần tự với rút bài.
+        const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, actor)).for('no key update');
+        if (!user) throw unavailable();
         const where = and(eq(entries.eventId, id), eq(entries.userId, actor));
         const [entry] = await tx.select({ id: entries.eventId }).from(entries).where(where).for('update');
         if (!entry) throw unavailable();
-        await tx.select({ revision: sharing.revision }).from(sharing)
-          .where(and(eq(sharing.eventId, id), eq(sharing.userId, actor))).for('update');
         const [row] = await visible(tx, group, actor, clock(), id, true);
         if (!row) throw unavailable();
         const current = preview(row);

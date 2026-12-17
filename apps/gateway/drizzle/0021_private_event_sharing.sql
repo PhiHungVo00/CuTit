@@ -40,6 +40,9 @@ BEGIN
     WHEN 'social_profiles' THEN actor := OLD.user_id;
     ELSE actor := NEW.user_id;
   END CASE;
+  -- Cùng khóa với cổng V2 trước khi đọc điều kiện/ghi đồng ý. Không khóa dòng chia sẻ
+  -- thay cho hàng users: lần bật đầu tiên chưa có dòng để khóa. Khóa theo id như chặn bạn.
+  PERFORM id FROM users WHERE id = actor OR id = other_user ORDER BY id FOR NO KEY UPDATE;
   UPDATE private_event_sharing AS p
     SET chibi = NULL, "grant" = NULL, revision = gen_random_uuid()
     WHERE (p.user_id = actor OR p.user_id = other_user)
