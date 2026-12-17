@@ -1,0 +1,122 @@
+name: Android 35 profile and merge smoke (QA only)
+
+on:
+  pull_request:
+    branches: [qa/android35-profile251-base]
+    types: [opened, synchronize, reopened]
+    paths:
+      - '.github/workflows/android35-profile251.yml'
+      - 'tools/qa-profile251/smoke.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android35-profile251-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-profile-smoke:
+    if: >-
+      github.repository == 'PhiHungVo00/CuTit' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft &&
+      github.event.pull_request.changed_files == 2 &&
+      github.event.pull_request.base.ref == 'qa/android35-profile251-base' &&
+      github.event.pull_request.base.sha == 'cf3093e99cd71f0695a5135da2f5323ffaed09a3' &&
+      github.event.pull_request.head.ref == 'qa/android35-profile251'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    env:
+      QA_APP_SHA: cf3093e99cd71f0695a5135da2f5323ffaed09a3
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: qa
+          persist-credentials: false
+          sparse-checkout: tools/qa-profile251
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: cf3093e99cd71f0695a5135da2f5323ffaed09a3
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - name: Build only the exact app and the loopback Gateway
+        working-directory: app
+        env:
+          VITE_GATEWAY_URL: http://127.0.0.1:4020
+          VITE_CHAT_ENABLED: 'true'
+          VITE_PRIVATE_EVENTS_ENABLED: 'true'
+          VITE_PRIVATE_EVENT_SHARING_ENABLED: 'true'
+          VITE_GOOGLE_WEB_CLIENT_ID: cutit-251-local.invalid
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$QA_APP_SHA"
+          test -z "$(git status --porcelain)"
+          test "$(node -p 'require("./package.json").packageManager')" = 'pnpm@12.9.1'
+          npm install --global pnpm@12.9.1
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --env-mode=loose
+          NODE_ENV=development pnpm --filter @vietlearning/host-shell exec cap sync android
+          (cd apps/host-shell/android && ./gradlew assemblePlayDebug --no-daemon)
+          APK=android/app/build/outputs/apk/play/debug/app-play-debug.apk
+          (cd apps/host-shell && node scripts/check-apk.mjs "$APK" --flavor play)
+          printf 'App SHA: %s\n' "$QA_APP_SHA"
+          sha256sum "apps/host-shell/$APK"
+      - name: Run actual Android WebView smoke (no providers, no artifacts)
+        timeout-minutes: 14
+        working-directory: app
+        env:
+          QA_PROFILE251: '1'
+        run: |
+          set -euo pipefail
+          SDK=${ANDROID_HOME:?}
+          export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
+          export ANDROID_AVD_HOME
+          ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/avd-profile251.XXXXXX")
+          EMU=''
+          SERIAL=emulator-5554
+          cleanup() {
+            if [ -n "$EMU" ]; then
+              adb -s "$SERIAL" reverse --remove tcp:4020 >/dev/null 2>&1 || true
+              adb -s "$SERIAL" emu kill >/dev/null 2>&1 || true
+              kill "$EMU" 2>/dev/null || true
+              wait "$EMU" 2>/dev/null || true
+            fi
+            rm -rf -- "$ANDROID_AVD_HOME" "$RUNNER_TEMP/profile251-emulator.log"
+          }
+          trap cleanup EXIT
+          test -c /dev/kvm
+          if [ ! -w /dev/kvm ]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          test -w /dev/kvm
+          IMAGE='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' "$IMAGE" >/dev/null
+          printf 'no\n' | avdmanager create avd --name profile251 --package "$IMAGE" >/dev/null
+          adb start-server
+          test -z "$(adb devices | awk 'NR>1 && NF {print $1}')"
+          emulator -avd profile251 -port 5554 -no-window -no-snapshot -no-boot-anim             -no-audio -gpu software -camera-back none -camera-front none -memory 2048 -cores 2             -no-metrics >"$RUNNER_TEMP/profile251-emulator.log" 2>&1 &
+          EMU=$!
+          for i in $(seq 1 100); do
+            kill -0 "$EMU"
+            [ "$(adb -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = '1' ] && break
+            sleep 2
+          done
+          test "$(adb devices | awk 'NR>1 && NF {print $1}')" = "$SERIAL"
+          test "$(adb -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" = '1'
+          test "$(adb -s "$SERIAL" shell getprop ro.kernel.qemu | tr -d '\r')" = '1'
+          test "$(adb -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')" = '35'
+          adb -s "$SERIAL" shell dumpsys webviewupdate | grep -m1 'Current WebView package'
+          adb -s "$SERIAL" reverse tcp:4020 tcp:4020
+          adb -s "$SERIAL" shell wm size 640x1260
+          adb -s "$SERIAL" shell wm density 320
+          adb -s "$SERIAL" install apps/host-shell/android/app/build/outputs/apk/play/debug/app-play-debug.apk
+          cp ../qa/tools/qa-profile251/smoke.mjs apps/host-shell/.qa-profile251.mjs
+          node apps/host-shell/.qa-profile251.mjs
