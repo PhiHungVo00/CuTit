@@ -1,6 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { accuracyBySkill, cefrLabel, computeStreak, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
+import { accuracyBySkill, cefrLabel, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
+import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
@@ -25,6 +26,8 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
+  const xpByDay = useProgress((s) => s.xpByDay);
+  const frozenDays = useProgress((s) => s.frozenDays);
   const attempts = useLearner((s) => s.attempts);
   const srs = useLearner((s) => s.srs);
   const [reviewing, setReviewing] = useState<SrsCard[] | null>(null);
@@ -32,7 +35,7 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const week = useMemo(() => lastSevenDays(activity, new Date(), lang), [activity, lang]);
   const weekMinutes = week.reduce((a, d) => a + d.minutes, 0);
   const max = Math.max(10, ...week.map((d) => d.minutes));
-  const streak = computeStreak(activity);
+  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = useMemo(() => dueCards(srs), [srs]);
   const upcoming = due.length === 0 ? nextDue(srs) : null;
   const acc = Object.entries(accuracyBySkill(attempts)) as [Skill, { total: number; correct: number; rate: number }][];
