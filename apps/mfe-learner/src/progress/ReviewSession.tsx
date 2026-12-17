@@ -18,7 +18,7 @@ const BASE = 0.85;
 const say = (text: string) => sayAt(text, BASE);
 
 /** Phiên ôn thẻ đến hạn: xem mặt trước → lật → tự chấm. Danh sách cố định lúc bắt đầu phiên. */
-export function ReviewSession({ cards, onClose }: { cards: SrsCard[]; onClose: () => void }) {
+export function ReviewSession({ cards, onClose, onReviewed }: { cards: SrsCard[]; onClose: () => void; onReviewed?: () => void }) {
   const t = useT();
   const [queue] = useState(cards);
   const [index, setIndex] = useState(0);
@@ -38,6 +38,7 @@ export function ReviewSession({ cards, onClose }: { cards: SrsCard[]; onClose: (
     if (ok) setRemembered((r) => r + 1);
     // Cuối lượt: một âm hoàn thành thay cho âm đúng/sai (tránh hai âm chồng nhau)
     if (index + 1 >= queue.length) {
+      onReviewed?.();
       playSfx('hoan-thanh');
       setMood('an-mung');
     } else {
