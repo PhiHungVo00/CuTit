@@ -13,7 +13,7 @@ import { avatarKeys } from '../gateway/dist/services/blob/avatar.js';
 
 const expect = defaultExpect.configure({ timeout: 15000 });
 
-const SHA = 'cf3093e99cd71f0695a5135da2f5323ffaed09a3';
+const SHA = 'ee818c56cc7ec19e70aede8790e28938ba51e93a';
 const PKG = 'vn.edu.uit.becutit';
 const SERIAL = 'emulator-5554';
 const HOST = '127.0.0.1';
@@ -34,6 +34,7 @@ const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 let phase = 'preflight';
 let temp;
 let device;
+let activePage;
 const step = (name) => { phase = name; };
 
 async function api(app, method, url, status, token, payload) {
@@ -172,6 +173,7 @@ async function launch() {
   adb('shell', 'am', 'start', '-W', '-n', PKG + '/vn.edu.uit.becutit.MainActivity');
   const view = await device.webView({ pkg: PKG, timeout: 25000 });
   const page = await view.page();
+  activePage = page;
   page.setDefaultTimeout(18000);
   // This proves a real Capacitor WebView on Android, not a browser viewport preset.
   await page.waitForFunction(() => window.Capacitor?.getPlatform() === 'android');
@@ -210,12 +212,22 @@ async function googleFixture(page, tokenFor) {
 }
 
 async function guestWithAvatar(page, f, strategy) {
-  step('open guest Profile and choose avatar preview: ' + strategy);
-  await openRoute(page, '/ho-so');
+  step('load Profile URL in Android WebView: ' + strategy);
+  const origin = new URL(page.url()).origin;
+  assert(ACCEPTED_WEBVIEW_ORIGINS.includes(origin), 'unexpected app origin');
+  // #216 used document navigation on the same Capacitor origin, rather than
+  // synthetic popstate during the cold-start React/router mount.
+  await page.goto(origin + '/ho-so', { waitUntil: 'domcontentloaded', timeout: 18000 });
   await expect(page).toHaveURL(/\/ho-so$/);
-  await page.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  step('wait for guest Profile avatar edit link: ' + strategy);
+  const edit = page.getByRole('link', { name: 'Chỉnh ảnh đại diện' });
+  await expect(edit).toBeVisible();
+  step('tap profile edit link and wait for chooser route: ' + strategy);
+  await edit.click();
   await expect(page).toHaveURL(/\/ho-so\/nhan-vat$/);
+  step('wait for avatar artwork to mount: ' + strategy);
   await expect(page.getByRole('img', { name: 'Xem trước nhân vật' })).toBeVisible();
+  step('tap visible avatar option and check guest cannot save: ' + strategy);
   // The radio input is intentionally clipped to 1 px. Use the actual tappable label.
   await page.locator('.chibi-avatar-option').filter({ hasText: /^Nữ$/ }).click();
   await expect(page.getByRole('radio', { name: 'Nữ', exact: true })).toBeChecked();
@@ -422,7 +434,29 @@ try {
   console.log('PASS API 35 exact head: ' + SHA);
 } catch (error) {
   // No raw Playwright/server errors, trace, recovery codes, tokens or user data.
-  console.error('FAIL: ' + phase + (error instanceof SmokeFailure ? ' (' + error.message + ')' : ' (driver/runtime error)'));
+  console.error('FAIL: ' + phase + (error instanceof SmokeFailure ? ' (' + error.message + ')' :
+    error?.name === 'TimeoutError' ? ' (TimeoutError)' : ' (driver/runtime error)'));
+  if (activePage && !activePage.isClosed()) {
+    const safeProbe = activePage.evaluate(() => {
+      const paths = ['/', '/ho-so', '/ho-so/nhan-vat', '/cai-dat/tai-khoan', '/dang-nhap',
+        '/cai-dat/quyen-rieng-tu', '/ban-be'];
+      const visible = (node) => node.getClientRects().length > 0 &&
+        getComputedStyle(node).visibility === 'visible';
+      const counts = (selector) => {
+        const nodes = [...document.querySelectorAll(selector)];
+        return [nodes.length, nodes.filter(visible).length];
+      };
+      return { route: paths.includes(location.pathname) ? location.pathname : 'other',
+        viewport: [innerWidth, innerHeight], ready: document.readyState,
+        rootMounted: Boolean(document.querySelector('#root')?.childElementCount),
+        dialogs: counts('dialog[open]'), editLinks: counts('a[href="/ho-so/nhan-vat"]'),
+        chooser: counts('.chibi-avatar'), options: counts('.chibi-avatar-option') };
+    }).catch(() => null);
+    const diagnostic = await Promise.race([safeProbe, new Promise(resolve => {
+      setTimeout(() => resolve(null), 2000).unref();
+    })]);
+    console.error('Safe UI probe: ' + JSON.stringify(diagnostic));
+  }
   process.exitCode = 1;
 } finally {
   try { await device?.close(); }

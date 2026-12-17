@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     env:
-      QA_APP_SHA: cf3093e99cd71f0695a5135da2f5323ffaed09a3
+      QA_APP_SHA: ee818c56cc7ec19e70aede8790e28938ba51e93a
       TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -39,7 +39,7 @@ jobs:
           sparse-checkout: tools/qa-profile251
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          ref: cf3093e99cd71f0695a5135da2f5323ffaed09a3
+          ref: ee818c56cc7ec19e70aede8790e28938ba51e93a
           path: app
           persist-credentials: false
       - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
