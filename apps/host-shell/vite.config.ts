@@ -85,8 +85,11 @@ export default defineConfig({
     // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
     modulePreload: {
       resolveDependencies(filename, deps, { hostType }) {
-        return hostType === 'js' && filename.startsWith('assets/startDiligence-')
-          ? deps.filter(p => p === filename || p.endsWith('.css') || /^assets\/(diligence|session)-/.test(p)) : deps;
+        if (hostType !== 'js') return deps;
+        const friendProof = filename.startsWith('assets/startDiligence-');
+        if (!friendProof && !filename.startsWith('assets/DailyQuestReviewRoute-')) return deps;
+        return deps.filter(p => p === filename || p.endsWith('.css') ||
+          (friendProof && /^assets\/(diligence|session)-/.test(p)));
       }
     },
     // Nén kỹ hơn ở lúc build để giảm gói khởi động, giữ thời điểm nạp các chunk.
