@@ -63,3 +63,33 @@ test('bỏ kết bạn thì không còn xem được ảnh', async () => {
   assert.equal((await ctx.call(a, 'DELETE', `/v1/friends/${fid}`)).statusCode, 200);
   assert.equal((await get(b, a.userId)).statusCode, 404);
 });
+
+for (const by of ['quan hệ', 'tài khoản']) {
+  test(`ảnh theo mã ${by}: ẩn khi chủ chờ xóa và hiện lại sau khi khôi phục`, async () => {
+    const owner = await member(ctx, 'Mai');
+    const friend = await member(ctx, 'Mận', { handle: by === 'quan hệ' ? 'qaavatarmai' : 'qaavatarmoc' });
+    const id = await befriend(ctx, owner, friend);
+    const read = () => by === 'quan hệ'
+      ? ctx.call(friend, 'GET', `/v1/friends/${id}/avatar`)
+      : get(friend, owner.userId);
+
+    const missing = await read();
+    assert.equal(missing.statusCode, 404);
+    assert.equal((await put(owner, JPEG)).statusCode, 204);
+    const active = await read();
+    assert.deepEqual(active.rawPayload, JPEG);
+
+    const scheduled = await ctx.call(owner, 'DELETE', '/v1/me', { mode: 'grace' });
+    assert.equal(scheduled.statusCode, 200, scheduled.body);
+    const hidden = await read();
+    assert.equal(hidden.statusCode, missing.statusCode);
+    assert.equal(hidden.body, missing.body);
+    assert.equal(hidden.headers['cache-control'], missing.headers['cache-control']);
+
+    const recovery = ctx.app.jwt.sign({ sub: owner.userId, typ: 'access' }, { expiresIn: 900 });
+    const restored = await ctx.call({ headers: { authorization: `Bearer ${recovery}` } }, 'POST', '/v1/me/restore');
+    assert.equal(restored.statusCode, 200, restored.body);
+    assert.deepEqual((await get(owner, owner.userId)).rawPayload, JPEG);
+    assert.deepEqual((await read()).rawPayload, JPEG);
+  });
+}

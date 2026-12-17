@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ProfileChibiCode } from './avatar.js';
 import { eventRank } from './privateEvent.js';
 
 // Bảng v1 luôn chỉ là bí danh. Không chấp nhận URL, ID tài khoản, handle hay dữ liệu ảnh.
@@ -19,3 +20,20 @@ export const EventBoard = z.object({
 export type SharingAction = z.infer<typeof EventSharingAction>;
 export type SharingPreference = z.infer<typeof EventSharingPreference>;
 export type EventBoardData = z.infer<typeof EventBoard>;
+
+// V3: quyền theo dõi nhân vật Hồ sơ phải được đồng ý riêng. Không nâng quyền từ lựa chọn V2.
+// null trong identity đã chia sẻ = Cu Tít mặc định (không có công thức), khác với identity null = bí danh.
+export const EventProfileAction = z.object({ revision, showProfile: z.boolean() }).strict();
+export const EventProfilePreference = EventSharingPreference.omit({ chibi: true }).extend({
+  mode: z.enum(['alias', 'legacy', 'profile']),
+  avatar: ProfileChibiCode.nullable()
+}).strict();
+export const EventProfileList = z.object({ events: z.array(EventProfilePreference) }).strict();
+export const EventProfileBoard = EventBoard.extend({
+  standings: z.array(eventRank.extend({
+    identity: z.object({ name: eventName, avatar: ProfileChibiCode.nullable() }).strict().nullable()
+  }).strict()).max(20)
+}).strict();
+export type ProfileAction = z.infer<typeof EventProfileAction>;
+export type ProfilePreference = z.infer<typeof EventProfilePreference>;
+export type EventProfileBoardData = z.infer<typeof EventProfileBoard>;

@@ -1385,6 +1385,14 @@ export const privateEventPreviews = pgTable('private_event_previews', {
   index('private_event_previews_user_idx').on(t.userId)
 ]);
 
+/** Chỉ lưu công thức của nhân vật dựng trong ứng dụng. Không có dòng cho ảnh tệp hay ảnh cũ. */
+export const profileChibis = pgTable('profile_chibis', {
+  userId: userRef().primaryKey(),
+  design: text('design').notNull()
+}, (t) => [
+  check('profile_chibis_design_ck', sql`${t.design} ~ '^[0-7][0-3][0-4][0-2][0-3][01]{3}$'`)
+]);
+
 /** Đồng ý riêng từng sự kiện. Không sao chép tên, ảnh thật hoặc danh tính đăng nhập. */
 export const privateEventSharing = pgTable('private_event_sharing', {
   eventId: uuid('event_id').notNull(),
@@ -1397,9 +1405,9 @@ export const privateEventSharing = pgTable('private_event_sharing', {
   foreignKey({ name: 'private_event_sharing_entry_fk', columns: [t.eventId, t.userId],
     foreignColumns: [privateEventEntries.eventId, privateEventEntries.userId] }).onDelete('cascade'),
   index('private_event_sharing_user_idx').on(t.userId),
-  check('private_event_sharing_choice_ck', sql`(
+  check('private_event_sharing_choice_v3_ck', sql`(
     (${t.chibi} IS NULL AND ${t.grant} IS NULL) OR
-    (${t.chibi} IS NOT NULL AND ${t.chibi} IN ('bob','braids','pony','hat')
+    (${t.chibi} IS NOT NULL AND ${t.chibi} IN ('bob','braids','pony','hat','profile')
       AND ${t.grant} IS NOT NULL AND ${t.grant} ~ '^[0-9a-f]{64}$')
   )`)
 ]);

@@ -93,18 +93,20 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** Tải ảnh của chính mình (WebP/JPEG đã nén, ≤ 40 KB; Gateway kiểm lại theo nội dung) */
-export async function uploadAvatar(image: Blob): Promise<void> {
-  const body = AvatarPutBodySchema.safeParse({ image: toBase64(new Uint8Array(await image.arrayBuffer())) });
+export async function uploadAvatar(image: Blob, owner?: { userId: string; chibi?: string }): Promise<void> {
+  const body = AvatarPutBodySchema.safeParse({ chibi: owner?.chibi, image: toBase64(new Uint8Array(await image.arrayBuffer())) });
   if (!body.success) throw new GatewayRequestError('invalid-request', 'Kích thước ảnh đại diện không hợp lệ');
-  await updateAvatar('PUT', body.data);
+  await updateAvatar('PUT', owner?.userId, body.data);
 }
 
-export function removeAvatar(): Promise<void> {
-  return updateAvatar('DELETE');
+export function removeAvatar(userId?: string): Promise<void> {
+  return updateAvatar('DELETE', userId);
 }
 
-async function updateAvatar(method: 'PUT' | 'DELETE', body?: { image: string }): Promise<void> {
-  const response = await send('/v1' + ME_AVATAR_PATH, method, body);
+async function updateAvatar(method: 'PUT' | 'DELETE', owner?: string, body?: { image: string; chibi?: string }): Promise<void> {
+  // Cả lần gửi lại sau 401 cũng chỉ dùng tài khoản đã bắt đầu thao tác.
+  const getToken: RequestTokenProvider | undefined = owner ? rejected => getAuthSession().getAccountToken(owner, rejected) : undefined;
+  const response = await send('/v1' + ME_AVATAR_PATH, method, body, undefined, undefined, false, getToken ? { getToken } : undefined);
   if (response.status !== AVATAR_NO_CONTENT) throw new GatewayRequestError('contract', 'Gateway trả phản hồi cập nhật ảnh không hợp lệ');
   forgetAvatars();
 }
