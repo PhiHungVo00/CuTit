@@ -24,6 +24,20 @@ function sniff(b: Buffer): keyof typeof avatarFormats | null {
 export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, blob, config, clock }) => {
   const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
+  // Dùng cùng khóa với đồng ý chia sẻ và xóa tài khoản, kể cả lần lưu đầu chưa có công thức.
+  const changeAvatar = async (userId: string, write: () => Promise<void>, chibi?: string) => {
+    await (await db.get()).transaction(async tx => {
+      const [user] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).for('update');
+      if (!user) throw new GatewayError(401, 'account_deleted', 'Tài khoản đã bị xóa');
+      const recipes = schema.profileChibis;
+      if (chibi) {
+        await tx.insert(recipes).values({ userId, design: chibi })
+          .onConflictDoUpdate({ target: recipes.userId, set: { design: chibi } });
+      } else await tx.delete(recipes).where(eq(recipes.userId, userId));
+      await write();
+    });
+  };
+
   server.put(ME_AVATAR_PATH, limit, async (req, reply) => {
     const userId = requireUserId(req);
     const body = parseOr400(AvatarPutBodySchema, req.body, reply);
@@ -33,18 +47,16 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     if (buf.length > AVATAR_MAX_BYTES) throw new GatewayError(413, 'file_too_large', 'Ảnh đại diện quá lớn (tối đa 40 KB)');
     const ext = sniff(buf);
     if (!ext) throw new GatewayError(400, 'avatar_invalid', 'Chỉ nhận ảnh JPEG hoặc WebP');
-    // Giữ khóa dùng chung với eraseAccount cho tới khi ghi xong ảnh.
-    await (await db.get()).transaction(async (tx) => {
-      const [user] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).for('update');
-      if (!user) throw new GatewayError(401, 'account_deleted', 'Tài khoản đã bị xóa');
+    await changeAvatar(userId, async () => {
       await deleteAvatar(blob, userId);
       await blob.put(avatarKey(userId, ext), Readable.from([buf]), { contentType: avatarFormats[ext], maxBytes: AVATAR_MAX_BYTES });
-    });
+    }, body.chibi);
     return reply.status(AVATAR_NO_CONTENT).send();
   });
 
   server.delete(ME_AVATAR_PATH, limit, async (req, reply) => {
-    await deleteAvatar(blob, requireUserId(req));
+    const userId = requireUserId(req);
+    await changeAvatar(userId, () => deleteAvatar(blob, userId));
     return reply.status(AVATAR_NO_CONTENT).send();
   });
 
