@@ -45,7 +45,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt', // SW mới đợi người dùng đồng ý (dự án 8, spec 5.6); nhắc ở src/update/web.ts
       injectRegister: false, // đăng ký lười từ src/update/web.ts sau khi trang đã hiển thị
-      includeAssets: ['icons/apple-touch-icon.png'],
+      // Lưu sẵn hai âm báo đáp án để mở lại bài ngoại tuyến (OGG + MP3 dự phòng, ~9 kB).
+      includeAssets: ['icons/apple-touch-icon.png', 'audio/sfx/{dung,sai}.{ogg,mp3}'],
       manifest: {
         name: 'Học Tiếng Việt Cùng Bé Cu Tít',
         short_name: 'Bé Cu Tít',
