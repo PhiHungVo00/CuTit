@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { defineMessages } from '@vietlearning/state';
 import { primaryBtn, secondaryBtn } from '../common/ui';
-import { avatarLayers, avatarChoices, avatarImage, avatarPresets, avatarToggles, backdropColors, changeChoice, exportChibi, initialAvatarImage, initialChibi, sameChoices, type AvatarLayer, type ChibiChoices } from './chibiArt';
+import { avatarLayers, avatarChoices, avatarImage, avatarPresets, avatarToggles, backdropColors, changeChoice, encodeChibi, exportChibi, initialAvatarImage, initialChibi, sameChoices, type AvatarLayer, type ChibiChoices } from './chibiArt';
 import './chibi-avatar.css';
 
 const { useT } = defineMessages(
@@ -47,7 +47,7 @@ type Props = {
   canSave: boolean;
   online: boolean;
   busy: boolean;
-  onSave: (photo: () => Promise<Blob>) => Promise<boolean>;
+  onSave: (photo: () => Promise<Blob>, chibi: string) => Promise<boolean>;
   onCancel: () => void;
 };
 
@@ -111,7 +111,7 @@ export default function ChibiAvatarBuilder({ canSave, online, busy, onSave, onCa
   async function save() {
     if (!canSave || !online || busy) return;
     setFailed(false);
-    if (!(await onSave(() => exportChibi(pick)))) setFailed(true);
+    if (!(await onSave(() => exportChibi(pick), encodeChibi(pick)))) setFailed(true);
   }
   const choices = layer === 'preset' ? presetIds.map((idx) => ({
     key: idx, label: t(`preset${idx}`), next: avatarPresets[idx]

@@ -1,5 +1,8 @@
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join as joinPath } from 'node:path';
+import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { eq, sql } from 'drizzle-orm';
@@ -25,6 +28,7 @@ const submit = (answers) => ({ action: 'submit', answers });
 const move = (who, id, action, app) => post(who, admin + '/' + id, { action }, app);
 
 before(async () => {
+  env.BLOB_DIR = await mkdtemp(joinPath(tmpdir(), 'event-chibi-'));
   ctx = await makeAdminApp(env, { dbp: testDbProvider() });
   db = await ctx.db();
   const staff = async (name, role) => {
@@ -50,7 +54,10 @@ beforeEach(async () => {
   await db.delete(schema.contentReleases);
   await db.insert(schema.contentReleases).values(release(1));
 });
-after(async () => ctx?.close());
+after(async () => {
+  await ctx?.close();
+  if (env.BLOB_DIR) await rm(env.BLOB_DIR, { recursive: true, force: true });
+});
 
 const prefs = learner + '/sharing';
 const board = (id) => learner + '/' + id + '/board-v2';
@@ -69,9 +76,9 @@ async function finished(session = ctx) {
   return id;
 }
 const own = async (p = alice, app) => ok(await get(p, prefs, app)).events[0];
-const show = async (id) => {
-  const { revision } = await own();
-  return ok(await post(alice, change(id), { revision, chibi: 'braids' }));
+const show = async (id, app) => {
+  const { revision } = await own(alice, app);
+  return ok(await post(alice, change(id), { revision, chibi: 'braids' }, app));
 };
 
 test('V1 giữ bí danh; V2 chỉ chia sẻ sau xác nhận riêng, không đoán theo bí danh trùng', async () => {
@@ -178,6 +185,9 @@ test('hai máy cùng ghi: chỉ một bật thành công; tắt thắng, mở l�
       if (!enabled) {
         assert.equal(response.statusCode, 404);
         assert.equal((await get(alice, prefs, next.app)).statusCode, 404);
+        assert.equal((await get(alice, profilePrefs, next.app)).statusCode, 404);
+        assert.equal((await get(bob, profileBoard(id), next.app)).statusCode, 404);
+        assert.equal((await post(alice, profileChange(id), { revision: prior.revision, showProfile: true }, next.app)).statusCode, 404);
         assert.equal((await post(alice, change(id), { revision: prior.revision, chibi: 'hat' }, next.app)).statusCode, 404);
         assert.equal(ok(await get(alice, learner, next.app)).events[0].state, 'finalized');
       } else {
@@ -237,3 +247,107 @@ test('PostgreSQL: bật lần đầu và thu quyền đều dùng khóa ổn đ�
     assert.equal(choice.chibi, 'hat');
     assert.deepEqual(ok(await get(bob, board(id), app)).standings.find(row => !row.mine).identity, { name: 'Alice', chibi: 'hat' });
   });
+
+const profilePrefs = learner + '/sharing-v3';
+const profileBoard = (id) => learner + '/' + id + '/board-v3';
+const profileChange = (id) => learner + '/' + id + '/sharing-v3';
+const picture = Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.alloc(70, 5)]).toString('base64');
+async function profileEvent(t) {
+  // Mỗi tình huống có Gateway riêng để không dùng chung hạn mức với các ca V1/V2.
+  const session = await makeAdminApp(env, { dbp: { get: () => ctx.db(), close: async () => {} }, startAt: ctx.state.now });
+  t.after(() => session.close());
+  const { app } = session;
+  const id = await finished(session);
+  return {
+    id, app, session,
+    read: async () => ok(await get(bob, profileBoard(id), app)).standings.find(r => !r.mine),
+    profile: async () => ok(await get(alice, profilePrefs, app)).events[0],
+    setProfile: (revision, showProfile) => post(alice, profileChange(id), { revision, showProfile }, app),
+    save: chibi => app.inject({ method: 'PUT', url: '/v1/me/avatar', headers: alice.headers,
+      payload: { image: picture, ...(chibi === undefined ? {} : { chibi }) } }),
+    erase: () => app.inject({ method: 'DELETE', url: '/v1/me/avatar', headers: alice.headers })
+  };
+}
+
+test('V3: dùng chibi đã lưu, không chọn lại, không dùng ảnh tải lên, không gán đồng ý V2 cho Hồ sơ', async t => {
+  const { id, app, read, profile, setProfile, save, erase } = await profileEvent(t);
+  const points = (await read()).score;
+  const legacy = await show(id, app);
+  assert.equal((await profile()).mode, 'legacy');
+  assert.equal((await read()).identity, null);
+  assert.equal((await setProfile(legacy.revision, true)).statusCode, 409);
+  assert.equal((await save()).statusCode, 204);
+  const old = await profile();
+  assert.equal(old.avatar, null);
+  assert.equal((await save('63423101')).statusCode, 204);
+  assert.equal((await setProfile(old.revision, true)).statusCode, 409);
+  const first = await profile();
+  assert.equal(first.avatar, '63423101');
+  assert.equal((await read()).identity, null);
+  assert.equal((await post(alice, profileChange(id), { revision: first.revision, showProfile: true, avatar: '63423101' }, app)).statusCode, 400);
+  assert.equal((await post(bob, profileChange(id), { revision: first.revision, showProfile: true }, app)).statusCode, 409);
+  const shared = ok(await setProfile(first.revision, true));
+  assert.equal(shared.mode, 'profile');
+  assert.deepEqual((await read()).identity, { name: 'Alice', avatar: '63423101' });
+  assert.equal(ok(await get(bob, board(id), app)).standings.find(r => !r.mine).identity, null);
+  assert.equal((await get(alice, prefs, app)).statusCode, 409, 'không báo sai là đã ẩn trên bản cũ');
+  assert.equal((await get(bob, profileBoard(id), app)).headers['cache-control'], 'private, no-store');
+  assert.equal((await get(outsider, profileBoard(id), app)).statusCode, 404);
+  assert.equal((await get(carol, profileBoard(id), app)).statusCode, 404);
+  assert.equal((await get(bob, '/v1/users/' + alice.userId + '/avatar', app)).statusCode, 404);
+  assert.equal((await save('72401110')).statusCode, 204);
+  assert.deepEqual((await read()).identity, { name: 'Alice', avatar: '72401110' });
+  assert.equal((await save('https://example.org')).statusCode, 400);
+  assert.equal((await save('78123108')).statusCode, 400);
+  assert.deepEqual((await read()).identity, { name: 'Alice', avatar: '72401110' });
+  assert.equal((await save()).statusCode, 204);
+  assert.deepEqual((await read()).identity, { name: 'Alice', avatar: null });
+  assert.equal((await save('31210100')).statusCode, 204);
+  assert.equal((await erase()).statusCode, 204);
+  assert.deepEqual((await read()).identity, { name: 'Alice', avatar: null });
+  assert.equal(ok(await setProfile(shared.revision, false)).mode, 'alias');
+  assert.equal((await read()).identity, null);
+  assert.equal((await read()).score, points);
+  assert.equal((await setProfile(shared.revision, true)).statusCode, 409);
+});
+
+test('V3: ẩn sau chặn/gỡ, đổi tên hay rút bài; ứng dụng cũ vẫn thu quyền được', async t => {
+  const { id, app, read, profile, setProfile } = await profileEvent(t);
+  const grant = async () => ok(await setProfile((await profile()).revision, true));
+  const actor = alice.userId;
+  const legacy = await own(alice, app);
+  await grant();
+  assert.equal((await read()).identity.name, 'Alice');
+  assert.equal(ok(await post(alice, change(id), { revision: legacy.revision, chibi: null }, app)).chibi, null);
+  assert.equal((await read()).identity, null);
+  const shared = await grant();
+  await db.insert(schema.userBlocks).values({ blockerId: actor, blockedId: bob.userId });
+  assert.equal(await read(), undefined);
+  await db.delete(schema.userBlocks).where(eq(schema.userBlocks.blockerId, actor));
+  assert.equal((await read()).identity, null);
+  assert.equal((await setProfile(shared.revision, true)).statusCode, 409);
+  const named = await grant();
+  for (const name of ['Tên mới', 'Alice']) {
+    await db.update(schema.socialProfiles).set({ displayName: name }).where(eq(schema.socialProfiles.userId, actor));
+    assert.equal((await read()).identity, null);
+  }
+  assert.equal((await setProfile(named.revision, true)).statusCode, 409);
+  await grant();
+  ok(await play(alice, id, { action: 'withdraw' }, app));
+  assert.equal(await read(), undefined);
+  assert.equal((await get(alice, profileBoard(id), app)).statusCode, 404);
+});
+
+test('V2 vẫn quản lý được các sự kiện khác khi một bảng đang theo Hồ sơ V3', async t => {
+  const { id, app, session, profile, setProfile } = await profileEvent(t);
+  const state = await profile();
+  assert.equal(ok(await setProfile(state.revision, true)).mode, 'profile');
+  const other = await finished(session);
+  const old = ok(await get(alice, prefs, app)).events;
+  assert.deepEqual(old.map(e => e.id), [other]);
+  assert.equal((await show(other, app)).chibi, 'braids');
+  const both = ok(await get(alice, profilePrefs, app)).events;
+  assert.equal(both.find(e => e.id === id).mode, 'profile');
+  assert.equal(both.find(e => e.id === other).mode, 'legacy');
+  assert.equal((await get(bob, profileBoard(id), app)).statusCode, 200);
+});
