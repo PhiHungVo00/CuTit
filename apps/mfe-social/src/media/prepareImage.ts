@@ -10,6 +10,7 @@ const QUALITIES = [0.85, 0.7, 0.55, 0.4, 0.3];
 export interface Decoded {
   width: number;
   height: number;
+  image?: HTMLImageElement;
   close?: () => void;
 }
 export interface ImageDeps {
@@ -31,16 +32,52 @@ export function scaleToFit(w: number, h: number, maxEdge: number): { width: numb
   return { width: Math.max(1, Math.round(w * k)), height: Math.max(1, Math.round(h * k)) };
 }
 
+/** Chỉ WebView thiếu ImageBitmap đi qua phần tử ảnh với URL cục bộ, không đọc qua mạng. */
+function decodeWithImage(file: Blob): Promise<Decoded> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+    const clearListeners = () => {
+      image.onload = null;
+      image.onerror = null;
+    };
+    const close = () => {
+      clearListeners();
+      URL.revokeObjectURL(url);
+      image.removeAttribute('src');
+    };
+    const fail = () => {
+      close();
+      reject(new ImageError('image_decode'));
+    };
+    image.onload = () => {
+      const { naturalWidth: width, naturalHeight: height } = image;
+      if (!width || !height) return fail();
+      clearListeners();
+      // Giữ nguồn tới khi canvas đã vẽ/mã hóa xong; prepareImageDetailed luôn gọi close.
+      resolve({ width, height, image, close });
+    };
+    image.onerror = fail;
+    try {
+      image.src = url;
+    } catch {
+      fail();
+    }
+  });
+}
+
 /** Bộ giải mã/mã hóa thật (trình duyệt). `imageOrientation: from-image` để ảnh chụp dọc không bị xoay sau khi mất EXIF. */
 export const browserImageDeps: ImageDeps = {
-  decode: (file) => createImageBitmap(file, { imageOrientation: 'from-image' }),
+  decode: (file) => typeof createImageBitmap === 'function'
+    ? createImageBitmap(file, { imageOrientation: 'from-image' })
+    : decodeWithImage(file),
   async encode(src, w, h, type, quality) {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
-    ctx.drawImage(src as unknown as CanvasImageSource, 0, 0, w, h);
+    ctx.drawImage(src.image ?? (src as unknown as CanvasImageSource), 0, 0, w, h);
     return new Promise((resolve) => canvas.toBlob((b) => resolve(b), type, quality));
   }
 };
