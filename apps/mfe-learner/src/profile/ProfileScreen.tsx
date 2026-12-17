@@ -1,7 +1,7 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { computeStreak, useLearner } from '@vietlearning/state';
-import { useProgress } from '@vietlearning/state/progress';
+import { useLearner } from '@vietlearning/state';
+import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-profile.css';
@@ -31,11 +31,13 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
   const navigate = useNavigate();
   const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
+  const xpByDay = useProgress((s) => s.xpByDay);
+  const frozenDays = useProgress((s) => s.frozenDays);
   const srs = useLearner((s) => s.srs);
   const { count: unread } = useFeedbackUnread();
   const badgeCount = useProgress((s) => Object.keys(s.badges).length);
 
-  const streak = computeStreak(activity);
+  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const streakText = t(streak === 1 ? 'daysOne' : 'daysN', { n: streak });
   const minutes = useMemo(() => Math.round(Object.values(activity).reduce((a, b) => a + b, 0) / 60), [activity]);
   const words = useMemo(() => Object.values(srs).filter((c) => c.repetitions >= MASTERED_REPS).length, [srs]);
