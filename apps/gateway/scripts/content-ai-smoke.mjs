@@ -1,8 +1,8 @@
 /**
  * Thử THẬT hai tính năng soạn bài (Task 14 làm lại + Task 15) bằng khóa đã cấu hình. KHÔNG in khóa.
  * - Tạo âm thanh: gọi CONTENT_TTS_PROVIDER (mặc định Gemini khi có GEMINI_API_KEY) cho 3 câu Bắc/Nam/Trung.
- * - Nhập AI: gửi một đoạn giáo trình mẫu qua chuỗi LLM riêng của nhập AI, in đề xuất.
- * Dùng:  pnpm --filter @vietlearning/gateway build && node apps/gateway/scripts/content-ai-smoke.mjs
+ * - Nhập AI: kiểm từ và câu trong một tài liệu mẫu, rồi kiểm bài học trong tài liệu có mã unit.
+ * Dùng:  corepack pnpm --filter @vietlearning/gateway build && node apps/gateway/scripts/content-ai-smoke.mjs
  *   OUT_DIR=<thư mục>  ghi các tệp .wav ra đó;  PRINT_AUDIO=1  in WAV dạng base64 giữa dấu mốc (cho CI).
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -13,6 +13,7 @@ import { createContentTtsProvider } from '../dist/providers/tts.js';
 import { validateAudioWav } from '../dist/services/content/audio.js';
 import { proposeContent } from '../dist/services/content/import/ai.js';
 import { cleanText } from '../dist/services/content/import/text.js';
+import { evaluateImportSmoke, importSmokeCases } from './content-ai-smoke-check.mjs';
 
 const config = loadConfig({ ...process.env, NODE_ENV: 'development' });
 let failed = false;
@@ -37,7 +38,7 @@ if (tts) {
       if (process.env.PRINT_AUDIO === '1') console.log(`AM-THANH-BAT-DAU ${s.file}\n${data.toString('base64')}\nAM-THANH-KET-THUC ${s.file}`);
     } catch (err) {
       failed = true;
-      console.log(`  LỖI ${s.dialect}: ${err?.code ?? err?.name} ${err?.message ?? ''}`.slice(0, 300));
+      console.log(`  LỖI ${s.dialect}: ${err?.code ?? err?.name ?? 'unknown'}`);
     }
   }
 } else failed = true;
@@ -46,20 +47,20 @@ const log = { info: () => {}, warn: (o, m) => console.log('[warn]', m, JSON.stri
 const ai = createAiProviders(config, { log });
 console.log('Nhập AI:', config.CONTENT_AI_IMPORT_ENABLED && ai.contentImport ? ai.contentImport.name : 'TẮT');
 if (config.CONTENT_AI_IMPORT_ENABLED && ai.contentImport) {
-  const doc = `Bài 3: Chào hỏi
-Từ mới: xin chào (hello), cảm ơn (thank you), tạm biệt (goodbye), tên (name).
-Mẫu câu: Tôi tên là Lan. Bạn tên là gì? Rất vui được gặp bạn.
-Hội thoại: A: Xin chào! Tôi tên là Lan. B: Chào Lan, tôi là Nam. Rất vui được gặp bạn.`;
-  const t0 = Date.now();
-  try {
-    const proposal = await proposeContent(ai.contentImport, cleanText(doc));
-    console.log(`  ok: ${proposal.items.length} mục, ${proposal.lessons.length} bài, ${Date.now() - t0} ms`);
-    for (const item of proposal.items) console.log(`   - ${item.kind}: ${JSON.stringify(item.doc).slice(0, 160)}`);
-    for (const lesson of proposal.lessons) console.log(`   - bài "${lesson.title}" (${lesson.exercises.length} bài tập, unit ${lesson.unitId ?? '?'})`);
-  } catch (err) {
-    failed = true;
-    console.log(`  LỖI: ${err?.code ?? err?.name} ${err?.message ?? ''}`.slice(0, 300));
+  for (const [fixture, doc] of Object.entries(importSmokeCases)) {
+    const label = fixture === 'vocabulary' ? 'Từ vựng và câu mẫu' : 'Bài học unit u1';
+    const t0 = Date.now();
+    try {
+      const proposal = await proposeContent(ai.contentImport, cleanText(doc));
+      const failures = evaluateImportSmoke(proposal, fixture);
+      if (failures.length) failed = true;
+      console.log(`  ${failures.length ? 'LỖI' : 'ok'} ${label}: ${proposal.items.length} mục, ${proposal.lessons.length} bài, ${Date.now() - t0} ms`);
+      for (const issue of failures) console.log(`   - ${issue}`);
+    } catch (err) {
+      failed = true;
+      console.log(`  LỖI ${label}: ${err?.code ?? err?.name ?? 'unknown'}`);
+    }
   }
 } else failed = true;
 
-process.exit(failed ? 1 : 0);
+process.exitCode = failed ? 1 : 0;

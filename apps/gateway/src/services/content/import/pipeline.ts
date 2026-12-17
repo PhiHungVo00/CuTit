@@ -70,6 +70,15 @@ export async function runImport(
 
 async function previewRows(db: Db, rows: RawRow[], archive?: ReturnType<typeof zipRows>): Promise<ImportPreview> {
   const existing = new Map((await listCurrent(db)).map((row) => [row.id, row]));
+  return previewContentRows(rows, existing, archive);
+}
+
+/** Kiểm các dòng nhập trên một ảnh chụp kho nội dung, không đọc hay ghi DB. */
+export function previewContentRows(
+  rows: RawRow[],
+  existing: ReadonlyMap<string, Awaited<ReturnType<typeof listCurrent>>[number]>,
+  archive?: ReturnType<typeof zipRows>,
+): ImportPreview {
   const result: ContentImportResult = { added: [], changed: [], unchanged: [], errors: [] };
   const baseline: ImportPreview['baseline'] = {};
   const input = rows.map(({ kind, doc, issue }) => ({ kind: ContentKindSchema.safeParse(normalize(kind)), doc: normalize(doc), issue }));
