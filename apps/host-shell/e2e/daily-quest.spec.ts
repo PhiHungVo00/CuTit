@@ -14,6 +14,36 @@ test('daily quests: disabled stays absent', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Bắt đầu ôn kỹ năng' })).toHaveCount(0);
 });
 
+for (const width of [390, 1280]) {
+  test(`daily quests: row icons stay centered at ${width}px`, async ({ browser, baseURL }, info) => {
+    test.skip(!enabled || info.project.name !== 'pixel-7');
+    const page = await browser.newPage({
+      baseURL, locale: 'vi-VN', viewport: { width, height: 844 }, storageState: WELCOME_SEEN_STATE
+    });
+    try {
+      await page.goto('/tien-do');
+      const quests = page.getByRole('region', { name: 'Nhiệm vụ hôm nay' });
+      const icons = quests.getByRole('listitem').locator(':scope > span > svg');
+      await expect(icons).toHaveCount(3);
+      for (const icon of await icons.all()) await expect(icon).toBeVisible();
+      const offsets = await icons.evaluateAll(nodes => nodes.map(icon => {
+        const { x, y, width, height } = icon.getBoundingClientRect();
+        const tile = icon.parentElement!.getBoundingClientRect();
+        return {
+          x: x + width / 2 - (tile.x + tile.width / 2),
+          y: y + height / 2 - (tile.y + tile.height / 2)
+        };
+      }));
+      for (const [index, { x, y }] of offsets.entries()) {
+        expect(Math.abs(x), `Icon ${index + 1} horizontal offset`).toBeLessThan(0.5);
+        expect(Math.abs(y), `Icon ${index + 1} vertical offset`).toBeLessThan(0.5);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+}
+
 test('daily quests: actual lesson and skill review, replay, next local day, narrow and desktop', async ({ browser, baseURL }, info) => {
   test.skip(!enabled || info.project.name !== 'pixel-7');
   test.setTimeout(180_000);
