@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { avatarChoices, avatarLayers, avatarPlan, avatarPresets, changeChoice, initialAvatarImage, initialChibi, sameChoices, type ChibiChoices } from './chibiArt';
+import { decodeChibi, encodeChibi, avatarChoices, avatarLayers, avatarPlan, avatarPresets, changeChoice, initialAvatarImage, initialChibi, sameChoices, type ChibiChoices } from './chibiArt';
 
 it('giữ nguyên WebP mặc định và hai mẫu V3 đã duyệt', () => {
   expect(initialAvatarImage(avatarPresets[0])).toContain('cutit-chan-dung.webp');
@@ -28,4 +28,20 @@ it('các nhóm thật sự đổi lớp và không đè lựa chọn khác', () 
   expect(changeChoice(many, 'outfit', 3)).toEqual({ ...many, outfit: 3 });
   expect(avatarPlan(many)).toMatchObject({ art: 'long', face: 'laugh', outfit: 'green', accessory: 'flower' });
   expect(sameChoices(many, { ...many })).toBe(true);
+});
+
+it('mã dùng trên bảng điểm giữ đủ 15.360 cách phối và không cho phép tham chiếu ảnh', () => {
+  const codes = new Set<string>();
+  for (const hair of avatarChoices.hair) for (const face of avatarChoices.face) for (const outfit of avatarChoices.outfit)
+    for (const accessory of avatarChoices.accessory) for (const backdrop of avatarChoices.backdrop)
+      for (const hat of [true, false]) for (const scarf of [true, false]) for (const glasses of [true, false]) {
+        const pick = { hair, face, outfit, accessory, backdrop, hat, scarf, glasses } as ChibiChoices;
+        const code = encodeChibi(pick);
+        if (!sameChoices(pick, decodeChibi(code))) throw new Error(code);
+        codes.add(code);
+      }
+  expect(codes.size).toBe(15_360);
+  for (const code of ['https://example.org', '71423112', '84434101', '7122311', '71223111\n']) {
+    expect(() => decodeChibi(code)).toThrow();
+  }
 });

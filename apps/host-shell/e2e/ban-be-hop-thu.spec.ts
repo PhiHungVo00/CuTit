@@ -36,7 +36,8 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
     const f2 = await connectLearners(an, linh);
     const dm1 = await socialRequest<{ id: string; peer: {id: string} }>('/v1/chat/conversations', 'POST', an.accessToken, { peerFriendshipId: f1.id });
     const dm2 = await socialRequest<{ id: string }>('/v1/chat/conversations', 'POST', an.accessToken, { peerFriendshipId: f2.id });
-    const group = await socialRequest<{ id: string }>('/v1/chat/conversations', 'POST', an.accessToken, { title: 'Nhóm học sáu thanh', memberIds: [dm1.peer.id] });
+    const groupName = 'Nhóm học sáu thanh cùng các bạn mỗi ngày sau giờ học';
+    const group = await socialRequest<{ id: string }>('/v1/chat/conversations', 'POST', an.accessToken, { title: groupName, memberIds: [dm1.peer.id] });
     const send = (id: string, token: string, body: string) => socialRequest('/v1/chat/conversations/' + id + '/messages', 'POST', token, { clientMsgId: randomUUID(), kind: 'text', body });
     const avatar = readFileSync(new URL('../../../packages/ui/assets/cast/mai.webp', import.meta.url), 'base64');
     await socialRequest('/v1/me/avatar', 'PUT', mai.accessToken, { image: avatar });
@@ -51,8 +52,8 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await send(dm1.id, mai.accessToken, 'Mình đã sẵn sàng học tiếp.');
       }
       const [title, create, add, privacy, requests, scope, noMatch, clear, back] = lang === 'vi'
-        ? ['Tin nhắn', 'Tạo nhóm', 'Thêm bạn', 'Quyền riêng tư', 'Lời mời kết bạn', 'Chỉ tìm trong danh sách đã tải.', 'Không thấy tên này.', 'Xóa tìm kiếm', 'Quay lại']
-        : ['Messages', 'Create group', 'Add a friend', 'Privacy', 'Friend requests', 'Only searches loaded chats.', 'No names match.', 'Clear search', 'Back'];
+        ? ['Tin nhắn', 'Tạo nhóm', 'Thêm bạn', 'Quyền riêng tư', 'Lời mời kết bạn', 'Chỉ tìm trong danh sách đã tải.', 'Không thấy hội thoại.', 'Xóa tìm kiếm', 'Quay lại']
+        : ['Messages', 'Create group', 'Add a friend', 'Privacy', 'Friend requests', 'Only searches loaded chats.', 'No matching chats.', 'Clear search', 'Back'];
       const entries = page.getByRole('list', { name: title, exact: true });
       for (const [width,height] of [[320,592], [390,844], [1280,800]] as const) {
         await page.setViewportSize({ width, height });
@@ -60,19 +61,29 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         const first = entries.getByRole('link', { name: /Đỗ Mai/ });
         await expect(first).toBeVisible();
         await expect(entries.getByRole('link')).toHaveCount(3);
-        await expect(entries.getByRole('link', {name: /Nhóm học sáu thanh/})).toBeVisible();
+        await expect(entries.getByRole('link', { name: new RegExp(groupName) })).toBeVisible();
         await expect(first).toContainText(lang === 'vi' ? 'Chiều nay mình luyện thanh hỏi nha.' : 'Mình đã sẵn sàng học tiếp.');
         await expect(first.locator('time')).toHaveAttribute('datetime', /T/);
         await expect(first.locator('.sr-only').filter({ hasText: lang === 'vi' ? '1 tin chưa đọc' : '1 unread' })).toHaveCount(1);
         await expect(first.locator('img')).toBeVisible();
-        await page.locator('symbol').first().waitFor({ state: 'attached' });
+        await page.locator('symbol#cu-add-friend').waitFor({ state: 'attached' });
         await page.evaluate(() => document.fonts.ready);
 
         const search = page.getByRole('searchbox');
         const heading = page.getByRole('heading', { name: title, exact: true, level: 1 });
-        const actions = page.locator('.inbox-tools');
+        const actions = page.locator('.inbox-actions');
         const createLink = actions.getByRole('link', { name: create, exact: true });
         const addLink = actions.getByRole('link', { name: add, exact: true });
+        const privacyLink = actions.getByRole('link', { name: privacy, exact: true });
+        const backLink = actions.getByRole('link', { name: back, exact: true });
+        await expect(createLink.locator('use')).toHaveAttribute('href', '#cu-people');
+        await expect(addLink.locator('use')).toHaveAttribute('href', '#cu-add-friend');
+        for (const [item, label] of [[createLink, create], [addLink, add], [privacyLink, privacy], [backLink, back]] as const) {
+          await expect(item).toHaveAttribute('aria-label', label);
+          await expect(item).toHaveAttribute('title', label);
+        }
+        await expect(search).toHaveCount(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
         const initial = await first.boundingBox();
         const navTop = await page.locator('nav[aria-label]').last().evaluate((e) => e.getBoundingClientRect().top);
         if (!initial) throw Error('Dòng đầu chưa thấy');
@@ -81,9 +92,11 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await expect(page.getByRole('link', { name: create, exact: true })).toHaveAttribute('href', '/tin-nhan/moi');
         await expect(page.getByRole('link', { name: add, exact: true })).toHaveAttribute('href', '/ban-be/tim');
         await expect(page.getByRole('link', { name: privacy, exact: true })).toHaveAttribute('href', '/cai-dat/quyen-rieng-tu');
-        await expect(page.getByRole('link', { name: requests, exact: true })).toHaveAttribute('href', '/ban-be/tim');
+        const requestsLink = page.getByRole('link', { name: requests, exact: true });
+        await expect(requestsLink).toHaveAttribute('href', '/ban-be/tim');
+        await expect(requestsLink).toHaveText(requests);
         await expect(page.locator('[data-chat-push="ask"]')).toHaveCount(1);
-        const boxes = await Promise.all([heading, createLink, addLink, page.getByRole('link', { name: privacy, exact: true }), page.getByRole('link', { name: back, exact: true })].map(async (item, i) => {
+        const boxes = await Promise.all([heading, createLink, addLink, privacyLink, backLink].map(async (item, i) => {
           const b = await item.boundingBox();
           if (!b) throw Error('Không thấy tiêu đề hoặc nút');
           if (i > 0) {
@@ -111,7 +124,12 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await search.fill('  DO   mai ');
         await expect(entries.getByRole('link')).toHaveCount(1);
         await expect(first).toBeVisible();
-        await expect(page.getByRole('status').filter({ hasText: scope })).toBeVisible();
+        const results = page.getByRole('status').filter({ hasText: scope });
+        await expect(results).toBeVisible();
+        await expect(results).toContainText(lang === 'vi' ? 'Tìm thấy 1 cuộc trò chuyện.' : 'Found 1 conversation.');
+        await search.fill('a');
+        await expect(entries.getByRole('link')).toHaveCount(3);
+        await expect(results).toContainText(lang === 'vi' ? 'Tìm thấy 3 cuộc trò chuyện.' : 'Found 3 conversations.');
         await search.fill('sau thanh');
         await expect(entries.getByRole('link', { name: /Nhóm học sáu thanh/ })).toBeVisible();
         await search.fill('987654321');
@@ -164,7 +182,7 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
       await page.goto('/tin-nhan');
       await expect(page.getByRole('searchbox')).toHaveValue('');
       await page.getByRole('link', { name: back, exact: true }).click();
-      await expect(page).toHaveURL(/\/ho-so$/);
+      await expect(page).toHaveURL(/\/ban-be$/);
     }
   } finally {
     await Promise.all(users.map(({context}) => context.close()));

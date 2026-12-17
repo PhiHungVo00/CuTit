@@ -17,6 +17,7 @@ export function createPushConsent(d: Deps) {
   let state: View = 'off';
   let current: { owner: string; id: string } | undefined;
   let generation = 0;
+  let actions: AbortController | undefined;
   let acknowledged: string | undefined;
   let ongoing: Promise<void> | undefined;
   const subscribers = new Set<() => void>();
@@ -38,6 +39,8 @@ export function createPushConsent(d: Deps) {
   async function disable(to: View = 'off') {
     const mine = ++generation;
     current = undefined;
+    actions?.abort();
+    actions = undefined;
     acknowledged = undefined;
     ongoing = undefined;
     update(to);
@@ -129,6 +132,20 @@ export function createPushConsent(d: Deps) {
     disable: () => disable(),
     refresh: () => refresh(),
     registered(id: string) { if (current?.id === id) { acknowledged = id; update('on'); } },
+    // Sự kiện Android có thể đến sau khi Activity và phiên đăng nhập đã đổi.
+    // Không lấy chủ mới cho nút cũ; hủy cả lần từ chối đang chờ gửi.
+    callGrant(id: string) {
+      if (!id || current?.id !== id) return;
+      const owner = current.owner;
+      const { signal } = actions ??= new AbortController();
+      const valid = async () => {
+        if (signal.aborted || current?.id !== id || owner !== await d.owner()) return false;
+        const local = await d.native.read(owner);
+        return local.consentId === id && owner === await d.owner() && !signal.aborted
+          && current?.id === id && current.owner === owner;
+      };
+      return { owner, signal, valid };
+    },
     async canSend(id: string) {
       const grant = current;
       if (!grant || grant.id !== id || grant.owner !== await d.owner()) return false;

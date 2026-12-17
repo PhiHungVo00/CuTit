@@ -25,6 +25,29 @@ public class IncomingCallRulesTest {
     }
 
     @Test
+    public void conversationIdMustBeValidAndIndependentOfVisibleText() {
+        Map<String, String> d = data();
+        assertNull(IncomingCallRules.parse(d).conversationId);
+        d.put("cid", "../x?name=test");
+        assertNull(IncomingCallRules.parse(d).conversationId);
+        String cid = "56a05cf3-fe57-4444-8096-ff497444cd79";
+        d.put("cid", cid);
+        assertEquals(cid, IncomingCallRules.parse(d).conversationId);
+    }
+
+    @Test
+    public void consentMustComeFromTheOriginalEnvelope() {
+        Map<String, String> d = data();
+        d.put("cid", ID);
+        assertNull(IncomingCallRules.parse(d).consentId);
+        d.put("consentId", "not-a-grant");
+        assertNull(IncomingCallRules.parse(d).consentId);
+        String id = "499cd291-6a54-4ba7-98bf-530ec559c6b3";
+        d.put("consentId", id);
+        assertEquals(id, IncomingCallRules.parse(d).consentId);
+    }
+
+    @Test
     public void parsesCallData() {
         IncomingCallRules.Invite i = IncomingCallRules.parse(data());
         assertEquals(ID, i.callId);

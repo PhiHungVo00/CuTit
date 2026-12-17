@@ -46,6 +46,7 @@ export const SCREENS: ScreenRoute[] = [
   screen('/ghep-cau', () => import('./screens/luyen-tap/SentenceRoute')),
   screen('/camera', () => import('./screens/cu-tit/CameraRoute')),
   screen('/ho-so', () => import('./screens/ho-so/ProfileRoute')),
+  screen('/ho-so/ten-hien-thi', () => import('./screens/ho-so/DisplayNameRoute')),
   screen('/ho-so/nhan-vat', () => import('./screens/ho-so/AvatarStudioRoute')),
   screen('/huong-dan', () => import('./screens/ho-so/LearnerGuideRoute')),
   screen('/bat-dau', () => import('./screens/ho-so/OnboardingRoute')),
@@ -53,6 +54,8 @@ export const SCREENS: ScreenRoute[] = [
   screen('/kiem-tra/:unitId', () => import('./screens/hoc/TestOutRoute')),
   screen('/goi-thoai', () => import('./screens/cu-tit/CallRoute')),
   screen('/on-tap', () => import('./screens/luyen-tap/ReviewRoute')),
+  ...(import.meta.env.VITE_DAILY_QUEST_PREVIEW === 'true'
+    ? [screen('/on-tap/nhiem-vu', () => import('./screens/luyen-tap/DailyQuestReviewRoute'))] : []),
   screen('/luyen-tap-chung', () => import('./screens/luyen-tap/PracticeHub')),
   // Tiến độ chi tiết (M9: thống kê, ôn thẻ SM-2, 7 ngày, độ chính xác) — mở từ một dòng của tab Hồ sơ
   screen('/tien-do', () => import('./screens/ho-so/ProgressRoute')),

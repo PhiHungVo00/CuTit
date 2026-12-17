@@ -272,7 +272,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
     // huy hiệu: hợp (không bao giờ mất); về từ server => coi như đã báo (không thông báo lại trên máy này)
     const badges: ProgressData['badges'] = replace ? {} : { ...p.badges };
     for (const a of snap.achievements ?? []) badges[a.key] ??= { at: a.earnedAt, seen: true };
-    const next: Partial<ProgressData> = {
+    const next: Partial<ProgressData> & { questEpoch?: number } = {
       // hàng đợi đã rỗng khi áp => mọi XP của máy này đã có trên server; XP máy khác về theo
       xpByDay: snap.xp ? { ...snap.xp.byDay } : p.xpByDay,
       lessons,
@@ -284,7 +284,8 @@ export function startSync(opts: SyncOptions): SyncEngine {
         : replace
           ? { lessonsDone: Object.keys(lessons).length, freezes: 0, dailyGoal: initialProgress().dailyGoal }
           : {}),
-      ...(replace ? { mistakes: [], toneStats: {}, lessonsByDay: {}, knownAt: {}, toneWeek: null } : {})
+      ...(replace ? { mistakes: [], toneStats: {}, lessonsByDay: {}, knownAt: {}, toneWeek: null,
+        dailyQuest: undefined, questEpoch: p.questEpoch + 1 } : {})
     };
     progressStore.setState(next);
     const goalDays = [...new Set([...(replace ? [] : pshadow().goalDays), ...flags.goalMet])];

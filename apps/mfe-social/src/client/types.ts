@@ -42,6 +42,7 @@ export interface SocialRest {
   setHandle(handle: string): Promise<{ handle: string }>;
   /** Gửi năm sinh MỘT lần; Gateway chỉ giữ cờ đủ/chưa đủ, không giữ năm sinh. */
   declareAge(birthYear: number): Promise<AgeDeclareResponse>;
+  getConversation(cid: string, signal?: AbortSignal): Promise<Conversation>;
   listConversations(): Promise<{ conversations: Conversation[]; nextCursor: string | null }>;
   listMessages(cid: string, q?: { beforeSeq?: number; afterSeq?: number; limit?: number }): Promise<MessagePage>;
   sendMessage(cid: string, req: SendMessageRequest): Promise<{ id: string; seq: number; createdAt: string; duplicate?: boolean }>;

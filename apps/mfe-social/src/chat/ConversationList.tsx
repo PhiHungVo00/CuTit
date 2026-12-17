@@ -14,7 +14,15 @@ import { ConnectionBar } from './ConnectionBar';
 export const convName = (c: Conversation, fallback: string) => c.peer?.displayName ?? c.title ?? fallback;
 
 // Ghép dấu tiếng Việt khi tìm, bao gồm đ/Đ (không đổi chuỗi đã lưu/hiện).
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
+
+function InboxAction({ to, label, icon }: { to: string; label: string; icon: string }) {
+  return (
+    <Link to={to} className="quiet icon-btn" aria-label={label} title={label}>
+      <CuIcon id={icon} className="size-5" />
+    </Link>
+  );
+}
 
 function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
   const t = useT();
@@ -57,71 +65,58 @@ function List({ client }: { client: SocialClient }) {
   const conn = useConnState(client);
   const { state, reload } = useConversationList(client);
   const [query, setQuery] = useState('');
-  const input = useRef<HTMLInputElement>(null);
-  const clear = () => { setQuery(''); input.current?.focus(); };
-  if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ho-so" />;
+  const field = useRef<HTMLInputElement>(null);
+  const clear = () => { setQuery(''); field.current?.focus(); };
+  if (state.status !== 'ready') return <StatusScreen title={t('list.title')} state={state} onRetry={reload} back="/ban-be" />;
   const items = state.data;
-  const words = fold(query).trim().split(/\s+/).filter(Boolean);
-  const search = items.length > 0 && words.length > 0;
-  const matches = search ? items.filter((c) => {
-    const name = fold(convName(c, t('list.group')));
-    return words.every((word) => name.includes(word));
-  }) : items;
-  const shortcut = (to: string, label: string, icon: string) => (
-    <Link to={to} className="quiet size-11 shrink-0 inbox-key" aria-label={label} title={label}>
-      <CuIcon id={icon} className="size-5" />
-    </Link>
-  );
+  const word = fold(query.trim());
+  const matches = word ? items.filter((c) => fold(convName(c, t('list.group'))).includes(word)) : items;
   return (
-    <ScreenFrame title={t('list.title')} compactTitle action={
-      <div className="flex items-center gap-2">
-        <Link to="/ho-so" className="quiet size-11 shrink-0 inbox-key" aria-label={t('back')}>←</Link>
-        {shortcut('/cai-dat/quyen-rieng-tu', t('list.privacy'), 'lock')}
-      </div>
-    }>
-      <div className="flex items-center gap-2 inbox-tools">
-        {items.length > 0 && <div className="flex flex-1 min-w-0 gap-2 inbox-search" role="search" aria-label={t('list.search')}>
-          <input
-            className="field min-w-0" ref={input} type="text" role="searchbox" enterKeyHint="search" maxLength={100} autoComplete="off"
-            value={query} aria-label={t('list.search')} placeholder={t('list.search')}
-            aria-describedby={search ? 'inbox-search-state' : undefined}
-            onChange={(e) => setQuery(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && query && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                e.stopPropagation();
-                clear();
-              }
-            }}
-          />
-          {query && <button type="button" className="quiet size-11 shrink-0 inbox-clear" aria-label={t('list.clearSearch')} onClick={clear}>×</button>}
-        </div>}
-        {shortcut('/tin-nhan/moi', t('group.create'), 'people')}
-        {shortcut('/ban-be/tim', t('list.addFriend'), 'user')}
+    <ScreenFrame title={t('list.title')}>
+      <div className="flex flex-wrap items-center gap-2 inbox-actions">
+        <InboxAction to="/ban-be" label={t('back')} icon="back" />
+        <InboxAction to="/cai-dat/quyen-rieng-tu" label={t('list.privacy')} icon="lock" />
+        <InboxAction to="/tin-nhan/moi" label={t('group.create')} icon="people" />
+        <InboxAction to="/ban-be/tim" label={t('list.addFriend')} icon="add-friend" />
       </div>
       <ConnectionBar state={conn} />
       <div data-chat-push="ask" hidden />
-      {search && (
-        <p id="inbox-search-state" role="status" className="note">{matches.length ? t('list.found', { n: matches.length }) : t('list.notFound')} {t('list.searchScope')}</p>
-      )}
       {items.length === 0 ? (
         <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} />
-      ) : matches.length > 0 ? (
-        <ul aria-label={t('list.title')} className="rows conv-list">
-          {matches.map((c) => <Row key={c.id} c={c} lang={lang} />)}
-        </ul>
-      ) : null}
-      <Link to="/ban-be/tim" className="quiet">{t('list.requests')}</Link>
+      ) : (
+        <div className="stack inbox-search">
+          <div className="flex items-center gap-2" role="search" aria-label={t('list.search')}>
+            <input ref={field} role="searchbox" type="text" className="field min-w-0"
+              value={query} aria-label={t('list.search')} placeholder={t('list.search')}
+              autoComplete="off" enterKeyHint="search" maxLength={100}
+              onChange={(e) => setQuery(e.currentTarget.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  clear();
+                }
+              }} />
+            {!!query && <button type="button" className="quiet size-11 shrink-0" aria-label={t('list.clearSearch')} onClick={clear}>×</button>}
+          </div>
+          <p className={word ? 'note' : 'sr-only'} role="status">
+            {word && <>{matches.length
+              ? t(matches.length === 1 ? 'list.foundOne' : 'list.found', { n: matches.length })
+              : t('list.notFound')} {t('list.searchScope')}</>}
+          </p>
+          {matches.length > 0 && <ul className="rows conv-list" aria-label={t('list.title')}>
+            {matches.map((c) => <Row key={c.id} c={c} lang={lang} />)}
+          </ul>}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Link to="/ban-be/tim" className="quiet">{t('list.requests')}</Link>
+      </div>
     </ScreenFrame>
   );
 }
 
-/** Danh sách cuộc trò chuyện (`/tin-nhan`) — đi qua cổng tuổi/handle trước. */
+/** Giữ URL cũ cho hộp thư và cổng điều kiện; lối quay lại thuộc Bạn bè. */
 export function ChatListScreen({ client }: { client: SocialClient }) {
   const t = useT();
-  return (
-    <Gate client={client} title={t('list.title')}>
-      <List client={client} />
-    </Gate>
-  );
+  return <Gate client={client} title={t('list.title')} back="/ban-be"><List client={client} /></Gate>;
 }

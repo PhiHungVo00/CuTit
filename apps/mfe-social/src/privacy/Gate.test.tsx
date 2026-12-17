@@ -152,8 +152,8 @@ describe('Cổng điều kiện chat', () => {
     const setHandle = vi.fn().mockRejectedValue({ status: 409, code: 'display_name_required' });
     show(fakeClient({ me: async () => me('no_handle', { suggestedHandle: 'minh' }), setHandle }).client);
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu tên' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị ở màn Bạn bè trước.');
-    expect(screen.getByRole('link', { name: 'Đến màn Bạn bè' }).getAttribute('href')).toBe('/ban-be');
+    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị trong Hồ sơ trước.');
+    expect(screen.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
   });
 
   it('lỗi mạng ⇒ có nút Thử lại (không màn trắng); 404 (chưa bật) ⇒ nói chưa mở, vẫn học được', async () => {

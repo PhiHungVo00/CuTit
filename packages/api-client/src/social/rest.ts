@@ -11,6 +11,7 @@ import {
   AttachmentUploadResponseSchema,
   AttachmentUrlResponseSchema,
   CHAT_LIMITS,
+  ConversationIdParamsSchema,
   ConversationListSchema,
   ConversationSchema,
   FriendRequestCreateSchema,
@@ -113,6 +114,11 @@ function createSocialRestRaw(getOutboxToken?: RequestTokenProvider) {
     acceptInvite: (code: string, signal?: AbortSignal) => json('/v1/friends/accept', 'POST', FriendQuestSchema, { code }, signal),
 
     // ----- cuộc trò chuyện + tin (Task 4) -----
+    /** Đã có sẵn trên Gateway: chỉ thành viên hiện tại của đúng cuộc trò chuyện. */
+    getConversation(cid: string, signal?: AbortSignal): Promise<Conversation> {
+      const { id } = check(ConversationIdParamsSchema, { id: cid }, 'Cuộc trò chuyện');
+      return json('/v1/chat/conversations/' + enc(id), 'GET', ConversationSchema, undefined, signal);
+    },
     listConversations(q: { cursor?: string; limit?: number } = {}, signal?: AbortSignal) {
       return json(`/v1/chat/conversations${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', ConversationListSchema, undefined, signal);
     },

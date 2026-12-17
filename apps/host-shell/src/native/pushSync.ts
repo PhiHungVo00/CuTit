@@ -1,3 +1,4 @@
+import { captureCallHint } from './callHint';
 import type { PushBridge, PushOpen, PushPermission } from '@vietlearning/native/push';
 
 /**
@@ -74,8 +75,9 @@ export function deepLinkPath(url: string): string | null {
 }
 
 export interface CallActionDeps {
+  grant: (id: string) => { owner: string; signal: AbortSignal; valid: () => Promise<boolean> } | undefined;
   navigate: (path: string) => void;
-  declineCall: (callId: string) => Promise<unknown>;
+  declineCall: (callId: string, signal: AbortSignal, owner: string) => Promise<unknown>;
   /** đưa app xuống nền sau khi từ chối: người dùng không định mở app */
   minimize: () => Promise<unknown>;
   wait?: (ms: number) => Promise<unknown>;
@@ -85,9 +87,10 @@ export interface CallActionDeps {
  * Chỉ tài khoản thật mới được mời vào cuộc gọi. Đã đăng xuất mà vẫn gọi API thì phiên tự TẠO tài khoản khách
  * (api-client `getToken`) ⇒ kiểm phiên đã lưu trước; không phải tài khoản ⇒ không gọi mạng.
  */
-export function createDeclineCall(auth: { info(): Promise<{ kind: 'guest' | 'account' } | null> }, send: (callId: string) => Promise<unknown>) {
-  return async (callId: string): Promise<void> => {
-    if ((await auth.info())?.kind === 'account') await send(callId);
+export function createDeclineCall(auth: { info(): Promise<{ kind: 'guest' | 'account'; userId?: string } | null> }, send: (callId: string, signal: AbortSignal) => Promise<unknown>) {
+  return async (callId: string, signal: AbortSignal, owner: string): Promise<void> => {
+    const info = await auth.info();
+    if (info?.kind === 'account' && info.userId === owner && !signal.aborted) await send(callId, signal);
   };
 }
 
@@ -100,22 +103,29 @@ const DECLINE_RETRY_MS = [1_000, 3_000];
  */
 export function createCallActionHandler(deps: CallActionDeps) {
   const wait = deps.wait ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  return async (a: { action: 'answer' | 'decline'; callId: string; video: boolean; inApp?: boolean }): Promise<void> => {
+  return async (a: { action: 'answer' | 'decline'; callId: string; consentId: string; conversationId?: string; video: boolean; inApp?: boolean }): Promise<void> => {
+    const grant = deps.grant(a.consentId);
+    if (!grant) return;
+    const valid = () => grant.valid().catch(() => false);
     if (a.action === 'answer') {
+      const owner = async () => await valid() && !grant.signal.aborted ? grant.owner : null;
+      const ok = a.conversationId ? await captureCallHint(a.callId, a.conversationId, owner) : await valid();
+      if (!ok || grant.signal.aborted) return;
       const p = pushOpenPath({ type: 'call', callId: a.callId, callKind: a.video ? 'video' : 'voice' });
       if (p) deps.navigate(p);
       return;
     }
     for (let attempt = 0; ; attempt++) {
+      if (!await valid() || grant.signal.aborted) return;
       try {
-        await deps.declineCall(a.callId);
+        await deps.declineCall(a.callId, grant.signal, grant.owner);
         break;
       } catch {
         if (attempt >= DECLINE_RETRY_MS.length) break;
         await wait(DECLINE_RETRY_MS[attempt]);
       }
     }
-    if (!a.inApp) await deps.minimize().catch(() => undefined);
+    if (!a.inApp && await valid() && !grant.signal.aborted) await deps.minimize().catch(() => undefined);
   };
 }
 

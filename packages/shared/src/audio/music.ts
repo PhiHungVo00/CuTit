@@ -37,7 +37,10 @@ let offFocus: (() => void) | null = null;
 
 const volume = (): number => volumeOverride ?? clamp01(getAudioSettings().musicVolume);
 const track = (): MusicChoice => trackOverride ?? getAudioSettings().musicTrack;
-const hidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+// Android có thể trả về Home trước khi WebView đổi visibilityState.
+// Nhả loa sau khi tắt chuông không được làm nhạc bật lại dưới nền.
+const hidden = (): boolean => typeof document !== 'undefined' &&
+  (document.visibilityState === 'hidden' || !!document.documentElement?.hasAttribute('data-app-background'));
 
 function clearTimers(): void {
   if (fadeTimer) clearInterval(fadeTimer);
@@ -164,12 +167,14 @@ onAudioBusyChange((busy) => {
 });
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
+  const onVisibility = () => {
     if (hidden()) {
       clearTimers();
       pauseNow();
     } else if (!isAudioBusy()) tryPlay();
-  });
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  document.addEventListener('becutit:app-visibility', onVisibility);
 }
 
 // Mỗi lần cấu hình lại = phiên mới: bỏ trạng thái cũ, đăng ký lại onFocusLost của môi trường mới.
