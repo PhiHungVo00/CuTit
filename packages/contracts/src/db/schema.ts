@@ -9,6 +9,7 @@ import {
   boolean,
   real,
   primaryKey,
+  foreignKey,
   uniqueIndex,
   index,
   check,
@@ -1382,4 +1383,23 @@ export const privateEventPreviews = pgTable('private_event_previews', {
 }, (t) => [
   primaryKey({ columns: [t.eventId, t.userId] }),
   index('private_event_previews_user_idx').on(t.userId)
+]);
+
+/** Đồng ý riêng từng sự kiện. Không sao chép tên, ảnh thật hoặc danh tính đăng nhập. */
+export const privateEventSharing = pgTable('private_event_sharing', {
+  eventId: uuid('event_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  revision: uuid('revision').notNull().defaultRandom(),
+  chibi: text('chibi'),
+  grant: text('grant')
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  foreignKey({ name: 'private_event_sharing_entry_fk', columns: [t.eventId, t.userId],
+    foreignColumns: [privateEventEntries.eventId, privateEventEntries.userId] }).onDelete('cascade'),
+  index('private_event_sharing_user_idx').on(t.userId),
+  check('private_event_sharing_choice_ck', sql`(
+    (${t.chibi} IS NULL AND ${t.grant} IS NULL) OR
+    (${t.chibi} IS NOT NULL AND ${t.chibi} IN ('bob','braids','pony','hat')
+      AND ${t.grant} IS NOT NULL AND ${t.grant} ~ '^[0-9a-f]{64}$')
+  )`)
 ]);
