@@ -73,7 +73,7 @@ export default function DailyQuest({ finished }: { finished: boolean }) {
         const active = bit === next?.[0];
         const colors = ['bg-surface-2', 'bg-chip1-bg', 'bg-chip3-bg'];
         return <li key={bit} className={`flex items-center gap-1 rounded-lg px-1 py-1 ${active ? 'border border-line bg-surface-2' : ''}`}>
-          <span className={`grid shrink-0 place-items-center rounded-lg border border-line ${colors[index]}`} style={{ width: 32, height: 32 }}><CuIcon id={icon} viewBox="0 0 24 24" /></span>
+          <span className={`flex shrink-0 items-center justify-center rounded-lg border border-line ${colors[index]}`} style={{ width: 32, height: 32 }}><CuIcon id={icon} viewBox="0 0 24 24" /></span>
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1">
             <strong className="min-w-0 break-words text-sm leading-tight">{t(label)}</strong>
             <span className={done ? 'pill' : active ? 'pill amber' : 'whitespace-nowrap px-1 font-extrabold text-ink-muted'}>
