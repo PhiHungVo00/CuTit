@@ -25,7 +25,7 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Giữ cấu hì
 
 ## Migration và sao lưu
 
-Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **22 migration (`0000`–`0021`)**. DB trống chạy đủ 22. DB đã có đến `0012` cần các bước sau, kể cả khi các tính năng tương ứng đang tắt.
+Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **23 migration (`0000`–`0022`)**. DB trống chạy đủ 23. DB đã có đến `0012` cần các bước sau, kể cả khi các tính năng tương ứng đang tắt.
 
 | Migration | Nội dung |
 |---|---|
@@ -38,12 +38,14 @@ Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **22 migrat
 | `0019_push_opt_in` | Thêm `push_tokens.consent_id` để theo dõi lượt đồng ý nhận thông báo |
 | `0020_friend_streak` | Chuỗi học cùng bạn |
 | `0021_private_event_sharing` | Chia sẻ sự kiện nhóm riêng |
+| `0022_profile_chibi` | Lưu mã phối chibi Hồ sơ và cho phép chọn chibi Hồ sơ khi chia sẻ sự kiện nhóm riêng |
 
-PR #251 thêm `0022` và việc gỡ trạm TTS sẽ thêm một migration nữa. Cả hai chưa có trên `main` tại mốc này. Sau khi chúng được gộp, đọc lại journal để chốt số thứ tự và tổng số migration của gói mới.
+PR #251 đã được gộp vào `main` và bổ sung `0022`. Việc gỡ trạm TTS sẽ thêm một migration nữa. Khi thay đổi đó được gộp, đối chiếu journal để cập nhật bảng và tổng số migration.
 
 - **Trước khi áp:** trên đúng nhánh đích, ghi lại mốc khôi phục Neon. Dùng `db:backup` với `pg_dump` tương thích, chuỗi trực tiếp qua `BACKUP_DATABASE_URL` và thư mục riêng qua `BACKUP_DIR`. Chép `.dump` và `.sha256` sang nơi lưu riêng, kiểm SHA-256 và thử khôi phục vào DB tạm. Sao lưu kho tệp cùng mốc với DB. Dùng checkout phù hợp với schema lúc sao lưu nếu cần đối chiếu chính xác số migration của bản khôi phục. Xem [hướng dẫn backup và khôi phục](../../docs/van-hanh/BACKUP.md).
-- **Áp trước khi đổi bản chạy:** từ checkout đúng mã phát hành, đặt `NEON_DATABASE_URL` trong `~/.becutit/deploy.env` hoặc dùng biến môi trường có sẵn. Chạy `corepack pnpm --filter @vietlearning/gateway db:migrate:neon`, rồi `corepack pnpm --filter @vietlearning/gateway db:migrate:neon -- --check`. Kiểm đúng host/tên DB và `Migration đã áp: 22/22` ở mốc này. Lặp lại trên DB chính sau khi nhánh thử đạt.
+- **Áp trước khi đổi bản chạy:** từ checkout đúng mã phát hành, đặt `NEON_DATABASE_URL` trong `~/.becutit/deploy.env` hoặc dùng biến môi trường có sẵn. Chạy `corepack pnpm --filter @vietlearning/gateway db:migrate:neon`, rồi `corepack pnpm --filter @vietlearning/gateway db:migrate:neon -- --check`. Kiểm đúng host/tên DB và `Migration đã áp: 23/23` ở mốc này. Lặp lại trên DB chính sau khi nhánh thử đạt.
 - **Khi Gateway chạy:** `createDbProvider().get()` gọi migrator của Drizzle ở lần mở DB đầu tiên, chẳng hạn khi có yêu cầu dùng DB hoặc tác vụ nền chạy. `update.sh` kiểm `/healthz`, một endpoint có thể xanh trước khi DB mở. Kiểm bằng `--check` và một thao tác ghi/đọc thật. Đổi lại tag cũ chỉ khôi phục mã chạy. Việc phục hồi DB và tệp dùng quy trình backup riêng. [Mã mở DB](../../apps/gateway/src/db/client.ts) · [script migrate](../../apps/gateway/scripts/migrate-neon.ts)
+- **Khi cần quay lui chibi Hồ sơ**, ưu tiên tắt `PRIVATE_EVENT_SHARING_ENABLED`. Nếu buộc hạ schema, chỉ dùng script khi journal trên DB kết thúc đúng tại `0021` và `0022`, sau khi tắt chia sẻ, dừng ghi, sao lưu và kiểm bản sao. Hạ schema xóa mã phối và quyền chia sẻ chibi Hồ sơ V3, đồng thời giữ điểm, ảnh và quyền V2. [Script hạ 0022](../../apps/gateway/scripts/rollback-profile-chibi.sql)
 
 ## Cấu hình production
 

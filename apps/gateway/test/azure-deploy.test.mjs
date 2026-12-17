@@ -115,8 +115,15 @@ test('gói Azure chứa journal và các migration mà runbook yêu cầu áp tr
   const { files } = JSON.parse(read('apps/gateway/package.json'));
   const { entries } = JSON.parse(read('apps/gateway/drizzle/meta/_journal.json'));
   assert.ok(files.includes('drizzle'));
-  for (const { tag } of entries.slice(13, 22)) {
+  const documentedTags = new Set(Array.from(readme.matchAll(/^\| `([^`]+)` \|/gm), ([, tag]) => tag));
+  for (const { tag } of entries.filter(({ idx }) => idx >= 13)) {
     assert.ok(read(`apps/gateway/drizzle/${tag}.sql`).trim(), tag);
-    assert.ok(readme.includes(tag), tag);
+    assert.ok(documentedTags.has(tag), `Bảng migration trong README thiếu ${tag}`);
   }
+  const total = entries.length;
+  const first = entries[0].tag.split('_')[0];
+  const last = entries.at(-1).tag.split('_')[0];
+  assert.ok(readme.includes(`${total} migration (\`${first}\`–\`${last}\`)`), 'Tổng số và khoảng migration trong README phải khớp journal');
+  assert.match(readme, new RegExp(`DB trống chạy đủ ${total}\\.`));
+  assert.ok(readme.includes(`\`Migration đã áp: ${total}/${total}\``), 'Số migration trong ví dụ --check phải khớp journal');
 });
