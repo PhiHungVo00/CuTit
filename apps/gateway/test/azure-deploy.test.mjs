@@ -30,7 +30,7 @@ test('gateway.env.example chỉ khai tên biến Gateway biết', () => {
 });
 
 test('gateway.env.example không có giá trị bí mật', () => {
-  const secret = /^(JWT_SECRET|AUDIT_IP_SALT|AUTH_OTP_PEPPER|CHAT_BLOB_URL_SECRET|DATABASE_URL|HF_TOKEN|MAIL_SMTP_PASS|TURN_STATIC_CREDENTIAL)$|_API_KEY$/;
+  const secret = /^(JWT_SECRET|AUDIT_IP_SALT|AUTH_OTP_PEPPER|CHAT_BLOB_URL_SECRET|DATABASE_URL|HF_TOKEN|MAIL_SMTP_PASS|TURN_STATIC_CREDENTIAL|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY|ADMIN_MFA_KEY|ADMIN_JWT_SECRET|ADMIN_BLOB_URL_SECRET|CF_TURN_API_TOKEN)$|_API_KEY$/;
   const keys = Object.keys(env).filter((k) => secret.test(k));
   assert.ok(keys.length >= 10);
   for (const k of keys) assert.equal(env[k], '', `${k} phải để trống`);
@@ -99,4 +99,24 @@ test('bản phát hành chứa chỉ mục, ảnh Fluent và giấy phép, khôn
   const catalog = JSON.parse(read('apps/gateway/data/fluent-index.json'));
   assert.ok(catalog.length > 0);
   for (const { file } of catalog) assert.ok(read('apps/gateway/data/fluent/' + file).includes('<svg'), file);
+});
+
+test('mẫu Azure tắt cờ thử nghiệm và để Gateway chọn mặc định cho nhà cung cấp tùy chọn', () => {
+  for (const flag of ['DILIGENCE_ENABLED', 'FRIEND_CHALLENGES_ENABLED', 'PRIVATE_EVENTS_ENABLED', 'PRIVATE_EVENT_SHARING_ENABLED', 'ADMIN_API_ENABLED']) {
+    assert.equal(env[flag], 'false', flag);
+  }
+  for (const key of ['PRIVATE_EVENTS_GROUP_ID', 'CONTENT_TTS_PROVIDER', 'CONTENT_AI_IMPORT_ENABLED', 'PUSH_PROVIDER', 'R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET']) {
+    assert.equal(env[key], '', key);
+  }
+  assert.equal(env.BLOB_PROVIDER, 'fs');
+});
+
+test('gói Azure chứa journal và các migration mà runbook yêu cầu áp trên Neon', () => {
+  const { files } = JSON.parse(read('apps/gateway/package.json'));
+  const { entries } = JSON.parse(read('apps/gateway/drizzle/meta/_journal.json'));
+  assert.ok(files.includes('drizzle'));
+  for (const { tag } of entries.slice(13, 22)) {
+    assert.ok(read(`apps/gateway/drizzle/${tag}.sql`).trim(), tag);
+    assert.ok(readme.includes(tag), tag);
+  }
 });
