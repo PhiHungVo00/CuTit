@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { request } from '@vietlearning/api-client';
 import {
   FriendInviteResponseSchema,
-  FriendProfileResponseSchema,
   FriendQuestSchema,
   FriendRemoveResponseSchema,
   FriendsResponseSchema,
@@ -13,10 +12,15 @@ import {
   type FriendsResponse
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
-import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { AvatarCircle, EmptyState } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
+
+const DiligencePanel = lazy(() => import('./DiligencePanel'));
+const Portrait = lazy(() => import('./FriendAvatar'));
+const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
+  && (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED === 'true';
 
 const FriendActivities =
   (import.meta as ImportMeta & { env: { VITE_PRIVATE_EVENTS_ENABLED?: string } }).env.VITE_PRIVATE_EVENTS_ENABLED === 'true' ||
@@ -26,7 +30,6 @@ const FriendActivities =
 /** Gọi Gateway /v1/friends (test tiêm bản giả). `today` = ngày địa phương để tính tuần của nhiệm vụ chung */
 export interface FriendsApi {
   list(today: string): Promise<FriendsResponse>;
-  setName(displayName: string): Promise<string>;
   invite(): Promise<FriendInvite>;
   accept(code: string, today: string): Promise<FriendQuest>;
   setGoal(id: string, goalMinutes: number, today: string): Promise<FriendQuest>;
@@ -35,7 +38,6 @@ export interface FriendsApi {
 
 const gatewayApi: FriendsApi = {
   list: (today) => request(`/v1/friends?today=${today}`, { schema: FriendsResponseSchema }),
-  setName: async (displayName) => (await request('/v1/friends/profile', { method: 'PUT', body: { displayName }, schema: FriendProfileResponseSchema })).displayName,
   invite: () => request('/v1/friends/invite', { method: 'POST', schema: FriendInviteResponseSchema }),
   accept: (code, today) => request(`/v1/friends/accept?today=${today}`, { body: { code }, schema: FriendQuestSchema }),
   setGoal: (id, goalMinutes, today) => request(`/v1/friends/${id}/goal?today=${today}`, { method: 'PUT', body: { goalMinutes }, schema: FriendQuestSchema }),
@@ -43,7 +45,6 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 /** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
 const cta = 'cta block';
@@ -74,10 +75,10 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       <div className="rows">
         <article className="row">
           <div className="profile-meta">
-            <span className="avatar" aria-hidden="true">
-              {initials(f.displayName)}
-            </span>
-            <div>
+            <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
+              <Portrait kind="friend" id={f.id} name={f.displayName} />
+            </Suspense>
+            <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <h3>{t('questTitle', { name: f.displayName })}</h3>
               <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
             </div>
@@ -143,21 +144,19 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
  * GĐ4c — Bạn học hợp tác (chunk lười, mở từ màn Tiến độ). Không có bảng xếp hạng (D7): mỗi cặp bạn một
  * nhiệm vụ tuần chung “chúng ta”, thành viên luôn theo thứ tự cố định (mình trước).
  */
-export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = false }: { api?: FriendsApi; onData?: (d: FriendsResponse) => void; messagingEnabled?: boolean }) {
+export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { api?: FriendsApi; messagingEnabled?: boolean }) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
   const [loadErr, setLoadErr] = useState('');
   const [loadOffline, setLoadOffline] = useState(false);
-  const [name, setName] = useState('');
   const [code, setCode] = useState('');
   /** Thao tác đang chờ server (null = rảnh). Ref chặn đồng bộ: hai lần chạm trước khi kịp vẽ lại vẫn chỉ gửi một yêu cầu */
   const [busy, setBusyState] = useState<string | null>(null);
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<Msg>(null);
   const [copied, setCopied] = useState(false);
-  const [renaming, setRenaming] = useState(false);
   const alive = useRef(true);
   const today = () => dayKey(new Date());
 
@@ -166,7 +165,6 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
       const d = await api.list(today());
       if (!alive.current) return;
       setData(d);
-      onData?.(d);
       setLoad('ok');
     } catch (e) {
       if (!alive.current) return;
@@ -219,20 +217,6 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
       />
     );
 
-  const saveName = (e: FormEvent) => {
-    e.preventDefault();
-    void run('name', async () => {
-      try {
-        await api.setName(name);
-        if (alive.current) setRenaming(false);
-      } catch (err) {
-        if ((err as { status?: number }).status === 400) return { kind: 'error', text: t('nameBad') };
-        throw err;
-      }
-      return null;
-    });
-  };
-
   const acceptCode = (e: FormEvent) => {
     e.preventDefault();
     void run('accept', async () => {
@@ -249,50 +233,25 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
     </p>
   );
 
-  /** Form tên hiển thị: lần đầu (bắt buộc) hoặc đổi tên sau này (có nút Thôi) */
-  const nameForm = (onCancel?: () => void) => (
-    <form className="card stack" onSubmit={saveName}>
-      <p className="note">{t('privacy')}</p>
-      <label htmlFor="friend-name" className="lbl">
-        {t('nameLabel')}
-      </label>
-      <input id="friend-name" className={input} value={name} maxLength={40} autoComplete="nickname" onChange={(e) => setName(e.target.value)} aria-describedby="friend-name-hint" />
-      <span id="friend-name-hint" className="note">
-        {t('nameHint')}
-      </span>
-      <button type="submit" className={cta} disabled={busy !== null || name.trim().length < 2}>
-        <BusyLabel busy={busy === 'name'} label={t('nameSave')} busyLabel={t('working')} />
-      </button>
-      {onCancel && (
-        <button type="button" className={quiet} disabled={busy !== null} onClick={onCancel}>
-          {t('cancel')}
-        </button>
-      )}
-      {status}
-    </form>
+  if (!data.displayName) return (
+    <section className="card stack">
+      <p className="note">{t('nameSetup')}</p>
+      <Link className="cta" to="/ho-so/ten-hien-thi" state={{ returnTo: '/ban-be' }}>{t('nameSetupLink')}</Link>
+    </section>
   );
-
-  if (!data.displayName) return nameForm();
 
   return (
     <div className="stack friends-stack">
-      {renaming ? (
-        nameForm(() => (setRenaming(false), setMsg(null)))
-      ) : (
-        <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
-          <span aria-hidden="true" className="paper-pin" />
-          <div className="friend-sticker">
-            <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
-          </div>
-          <div>
-            <p className="eyebrow">{t('profileEyebrow')}</p>
-            <h2>{t('youAre', { name: data.displayName })}</h2>
-            <button type="button" className="quiet" disabled={busy !== null} onClick={() => (setName(data.displayName ?? ''), setMsg(null), setRenaming(true))}>
-              {t('rename')}
-            </button>
-          </div>
-        </section>
-      )}
+      <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
+        <span aria-hidden="true" className="paper-pin" />
+        <Suspense fallback={<AvatarCircle cls="avatar" name={data.displayName} />}>
+          <Portrait kind="own" name={data.displayName} />
+        </Suspense>
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          <p className="eyebrow">{t('profileEyebrow')}</p>
+          <h2>{t('youAre', { name: data.displayName })}</h2>
+        </div>
+      </section>
 
       {messagingEnabled && FriendActivities && (
         <Suspense fallback={null}>
@@ -300,7 +259,7 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
         </Suspense>
       )}
       {data.friends.length === 0 ? (
-        <p className="card note">{t('empty')}</p>
+        <EmptyState mood="chao" size={112} title={t('empty')} />
       ) : (
         data.friends.map((f) => (
           <Quest
@@ -315,7 +274,12 @@ export function FriendsPanel({ api = gatewayApi, onData, messagingEnabled = fals
           />
         ))
       )}
-      {!renaming && status}
+      {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (
+        <Suspense fallback={null}>
+          <DiligencePanel friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+        </Suspense>
+      )}
+      {status}
 
       {full ? (
         <p className="card note">{t('full', { n: data.maxFriends })}</p>

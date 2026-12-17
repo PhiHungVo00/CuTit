@@ -33,6 +33,10 @@
       "types": "./dist/social/index.d.ts",
       "default": "./dist/social/index.js"
     },
+    "./diligence": {
+      "types": "./dist/diligence.d.ts",
+      "default": "./dist/diligence.js"
+    },
     "./avatar": {
       "types": "./dist/avatar.d.ts",
       "default": "./dist/avatar.js"

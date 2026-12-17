@@ -70,6 +70,7 @@ export const { useT, t } = defineMessages(
     'wd.0': 'CN',
 
     // Mục tiêu & nhắc học
+    pathExtras: 'Huy hiệu, tổng kết và nhắc học',
     goalSettings: 'Mục tiêu & nhắc học',
     goalPick: 'Mục tiêu mỗi ngày',
     goalMinutes: '{n} phút',
@@ -222,6 +223,7 @@ export const { useT, t } = defineMessages(
     'wd.6': 'Sa',
     'wd.0': 'Su',
 
+    pathExtras: 'Badges, weekly summary and reminders',
     goalSettings: 'Goal & reminders',
     goalPick: 'Daily goal',
     goalMinutes: '{n} min',

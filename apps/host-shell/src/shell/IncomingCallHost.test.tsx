@@ -5,7 +5,9 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { SocialClient } from '@vietlearning/mfe-social';
 import IncomingCallHost from './IncomingCallHost';
 
-afterEach(cleanup);
+import { clearCallHint, takeCallHint } from '../native/callHint';
+
+afterEach(() => { cleanup(); clearCallHint(); });
 
 const CALL = '99999999-9999-4999-8999-999999999999';
 const invite = (kind: 'voice' | 'video' = 'voice') => ({ t: 'call.invite', callId: CALL, cid: CALL, kind, from: { id: CALL, displayName: 'Lan' } });
@@ -26,7 +28,7 @@ function setup(o: { kind?: 'guest' | 'account' | null; ineligible?: string | nul
   };
   const client = { rest: { me, declineCall: vi.fn(async () => undefined) }, realtime } as unknown as SocialClient;
   const auth = {
-    info: async () => (kind ? { kind } : null),
+    info: async () => (kind ? { kind, userId: 'mai' } : null),
     onUserChange: (cb: () => void) => (userCbs.add(cb), () => void userCbs.delete(cb))
   };
   let path = '';
@@ -66,8 +68,21 @@ describe('cuộc gọi đến khi đang mở app', () => {
     s.push(invite('video'));
     expect(dialog()?.textContent).toMatch(/video/i);
     fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
-    expect(s.path()).toBe(`/goi/${CALL}?video=1&name=Lan&uid=${CALL}`);
+    expect(s.path()).toBe(`/goi/${CALL}?video=1`);
+    expect(takeCallHint(CALL, 'mai')).toBe(CALL);
+    expect(takeCallHint(CALL, 'mai')).toBeUndefined();
     expect(dialog()).toBeNull();
+  });
+
+  it('trả lời rồi đổi chủ phiên trước lúc điều hướng xong: không còn dữ liệu lời mời', async () => {
+    const s = setup();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+    s.push(invite());
+    fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
+    expect(s.path()).toBe(`/goi/${CALL}?video=0`);
+    s.switchUser(null);
+    expect(takeCallHint(CALL, 'mai')).toBeUndefined();
+    await settle();
   });
 
   it('người gọi hủy: màn đóng', async () => {
