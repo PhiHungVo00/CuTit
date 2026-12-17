@@ -367,7 +367,9 @@ async function assertSharing(page, f, owner, actor) {
   const { refreshToken } = logoutResponse.request().postDataJSON();
   await api(f.app, 'POST', '/v1/auth/refresh', 401, undefined, { refreshToken });
   await expect(page).toHaveURL(/\/$/);
+  await useVietnamese(page, 'signed out before observer password login');
   await openRoute(page, '/dang-nhap');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
   await page.getByLabel('Tên đăng nhập').fill(username);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
   await page.locator('form').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
