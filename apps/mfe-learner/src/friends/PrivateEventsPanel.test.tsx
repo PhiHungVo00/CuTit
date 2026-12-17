@@ -4,6 +4,9 @@ import { request } from '@vietlearning/api-client';
 import { learnerStore } from '@vietlearning/state';
 import PrivateEventsPanel from './PrivateEventsPanel';
 
+// Những tình huống này kiểm tra bảng V1 trong phản hồi danh sách.
+// Nhánh bật chia sẻ và đọc danh tính riêng được kiểm tra ở EventBoard.test.tsx.
+vi.mock('../events/gate', () => ({ sharingEnabled: false }));
 vi.mock('@vietlearning/api-client', () => ({ request: vi.fn() }));
 const api = vi.mocked(request);
 const event = { id: 'one', title: 'Ôn từ', startsAt: '2099-01-01T00:00:00Z', endsAt: '2099-01-01T01:00:00Z', version: 1 };
