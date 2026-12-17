@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CU_CAST } from '@vietlearning/ui/cu';
 
-const alias = <svg viewBox="0 0 24 24"><path d="M5 16C2 5 11 4 20 4c0 9-2 16-12 15M4 20l11-11" /></svg>;
+const alias = <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+  <path d="M5 16C2 5 11 4 20 4c0 9-2 16-12 15M4 20l11-11" />
+</svg>;
 
 // Không tra cứu ảnh theo người dùng. Chỉ dựng bằng đúng bộ phận và nền đã lưu từ xưởng.
 function Crafted({ code, size }: { code: string; size: number }) {
