@@ -211,6 +211,27 @@ async function googleFixture(page, tokenFor) {
   return () => nativeTokenCalls;
 }
 
+async function useVietnamese(page, stage) {
+  step('set and verify app language in Settings: ' + stage);
+  const origin = new URL(page.url()).origin;
+  assert(ACCEPTED_WEBVIEW_ORIGINS.includes(origin), 'unexpected app origin');
+  await page.goto(origin + '/cai-dat/ngon-ngu', { waitUntil: 'domcontentloaded', timeout: 18000 });
+  await expect(page).toHaveURL(/\/cai-dat\/ngon-ngu$/);
+  const vietnamese = page.getByRole('radio', { name: 'Tiếng Việt', exact: true });
+  await expect(vietnamese).toBeVisible();
+  if (!await vietnamese.isChecked()) {
+    await page.locator('.pref-choice label').filter({ hasText: /^Tiếng Việt$/ }).click();
+    await expect(page.getByRole('status').filter({ hasText: /^(✓ Đã lưu và đồng bộ|✓ Đã lưu trên máy · chưa đồng bộ được với máy chủ)$/ })).toBeVisible();
+  }
+  await expect(vietnamese).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  // Browser locale doesn't select app labels; the app's own radio does.
+  await openRoute(page, '/ho-so');
+  await expect(page).toHaveURL(/\/ho-so$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await expect(page.getByRole('link', { name: 'Chỉnh ảnh đại diện', exact: true })).toBeVisible();
+}
+
 async function guestWithAvatar(page, f, strategy) {
   step('load Profile URL in Android WebView: ' + strategy);
   const origin = new URL(page.url()).origin;
@@ -352,6 +373,7 @@ async function assertSharing(page, f, owner, actor) {
   await page.locator('form').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(/\/ho-so$/);
   await expect(page.getByRole('region', { name: 'Ảnh đại diện' })).toBeVisible();
+  await useVietnamese(page, 'observer after password login');
   await expect(avatarImage(page)).toHaveCount(0);
   await openRoute(page, prefs);
   await expect(page.getByText(observerName, { exact: true })).toBeVisible();
@@ -380,6 +402,7 @@ async function run(strategy) {
   try {
     step('launch installed app on Android: ' + strategy);
     const page = await launch();
+    await useVietnamese(page, 'fresh guest ' + strategy);
     const guest = await guestWithAvatar(page, f, strategy);
     step('prepare separate destination: ' + strategy);
     const { nonce } = (await api(f.app, 'GET', '/v1/auth/nonce', 200)).json();
@@ -397,6 +420,7 @@ async function run(strategy) {
     }
     step('real account merge and old-session revocation: ' + strategy);
     const actor = await mergeThroughApp(page, f, strategy, guest, owner);
+    await useVietnamese(page, 'merged destination ' + strategy);
     if (strategy === 'merge') {
       step('destination avatar retained');
       assert(await shaAvatar(f.app, actor) === expected, 'merge overwrote the destination avatar');
@@ -439,7 +463,7 @@ try {
   if (activePage && !activePage.isClosed()) {
     const safeProbe = activePage.evaluate(() => {
       const paths = ['/', '/ho-so', '/ho-so/nhan-vat', '/cai-dat/tai-khoan', '/dang-nhap',
-        '/cai-dat/quyen-rieng-tu', '/ban-be'];
+        '/cai-dat/quyen-rieng-tu', '/cai-dat/ngon-ngu', '/ban-be'];
       const visible = (node) => node.getClientRects().length > 0 &&
         getComputedStyle(node).visibility === 'visible';
       const counts = (selector) => {
@@ -450,7 +474,9 @@ try {
         viewport: [innerWidth, innerHeight], ready: document.readyState,
         rootMounted: Boolean(document.querySelector('#root')?.childElementCount),
         dialogs: counts('dialog[open]'), editLinks: counts('a[href="/ho-so/nhan-vat"]'),
-        chooser: counts('.chibi-avatar'), options: counts('.chibi-avatar-option') };
+        chooser: counts('.chibi-avatar'), options: counts('.chibi-avatar-option'),
+        language: ['vi','en'].includes(document.documentElement.lang) ? document.documentElement.lang : 'other',
+        selectedLanguage: ['vi','en'].find(l => document.querySelector('input[name="uilang"][value="' + l + '"]:checked')) ?? 'unknown' };
     }).catch(() => null);
     const diagnostic = await Promise.race([safeProbe, new Promise(resolve => {
       setTimeout(() => resolve(null), 2000).unref();
