@@ -1,14 +1,13 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { computeStreak, useLearner } from '@vietlearning/state';
-import { useProgress } from '@vietlearning/state/progress';
+import { useLearner } from '@vietlearning/state';
+import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-profile.css';
 import { useT } from '../settings/i18n';
 import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
-import { useChatUnread } from './useChatUnread';
 import { AvatarEditor } from './AvatarEditor';
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
@@ -27,18 +26,18 @@ function Stat({ icon, label, value }: { icon: string; label: string; value: stri
 }
 
 /** Hồ sơ theo bản thiết kế "hộ chiếu": đầu trang + thẻ hộ chiếu (4 số liệu, lối vào). Dữ liệu offline trên máy. */
-/** `messagesEnabled`: Host bật dòng Tin nhắn (Dự án 4); mfe-learner không biết gì về mfe-social, chỉ đi tới /tin-nhan. */
-export function ProfileScreen({ messagesEnabled = false, avatarSaved = false }: { messagesEnabled?: boolean; avatarSaved?: boolean } = {}) {
+export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avatarSaved?: boolean; nameSaved?: boolean } = {}) {
   const t = useT();
   const navigate = useNavigate();
   const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
+  const xpByDay = useProgress((s) => s.xpByDay);
+  const frozenDays = useProgress((s) => s.frozenDays);
   const srs = useLearner((s) => s.srs);
   const { count: unread } = useFeedbackUnread();
-  const chatUnread = useChatUnread();
   const badgeCount = useProgress((s) => Object.keys(s.badges).length);
 
-  const streak = computeStreak(activity);
+  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const streakText = t(streak === 1 ? 'daysOne' : 'daysN', { n: streak });
   const minutes = useMemo(() => Math.round(Object.values(activity).reduce((a, b) => a + b, 0) / 60), [activity]);
   const words = useMemo(() => Object.values(srs).filter((c) => c.repetitions >= MASTERED_REPS).length, [srs]);
@@ -80,6 +79,10 @@ export function ProfileScreen({ messagesEnabled = false, avatarSaved = false }: 
         </header>
         <SignInInvite always />
         <AvatarEditor saved={avatarSaved} />
+        <Link className="quiet inline-flex min-h-11 min-w-11 items-center justify-center" to="/ho-so/ten-hien-thi" onClick={go('/ho-so/ten-hien-thi')}>
+          {t('rowDisplayName')}
+        </Link>
+        {nameSaved && <p role="status">{t('displayNameSaved')}</p>}
         <section className="card profile-passport" aria-label={t('statsLabel')}>
           <header className="passport-head">
             <div className="profile-meta">
@@ -103,7 +106,6 @@ export function ProfileScreen({ messagesEnabled = false, avatarSaved = false }: 
             {row(t('rowProgress'), '/tien-do')}
             {row(t('rowFriends'), '/ban-be')}
             {row(profile.onboarded ? t('rowPlacementRedo') : t('rowPlacementDo'), '/bat-dau')}
-            {messagesEnabled && row(t('rowMessages'), '/tin-nhan', dotOf(chatUnread > 0, t('rowMessagesDot')))}
             {row(t('rowFeedback'), '/gop-y', dotOf(unread > 0, t('rowFeedbackDot')))}
             {row(t('rowSettings'), '/cai-dat')}
           </div>
