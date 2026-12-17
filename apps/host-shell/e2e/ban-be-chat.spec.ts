@@ -73,10 +73,24 @@ test('hai bạn trưởng thành mở chat từ màn Bạn bè và nhận tin ng
       await expect(mai.page.getByText(/^Câu ôn tập số [123]$/)).toHaveText(queued);
 
       const upload = fileURLToPath(new URL('../public/icons/icon-192.png', import.meta.url));
-      await lan.page.getByLabel('Chọn ảnh', { exact: true }).setInputFiles(upload);
-      const picture = mai.page.getByRole('img', { name: 'Ảnh đã gửi' });
-      await expect(picture).toBeVisible();
-      await expect.poll(() => picture.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)).toBe(true);
+      const input = lan.page.getByLabel('Chọn ảnh', { exact: true });
+      const pictures = mai.page.getByRole('img', { name: 'Ảnh đã gửi' });
+      const decoded = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0;
+      await input.setInputFiles(upload);
+      await expect(pictures).toHaveCount(1);
+      await expect.poll(() => pictures.first().evaluate(decoded)).toBe(true);
+
+      // WebView cũ không có API bitmap: vẫn gửi ảnh đã vẽ/nén, người nhận mở được.
+      await lan.page.evaluate(() => Object.defineProperty(window, 'createImageBitmap', { value: undefined, configurable: true }));
+      const messages = mai.page.getByRole('list', { name: 'Danh sách tin nhắn' }).getByRole('listitem');
+      const before = await messages.count();
+      expect(before).toBeGreaterThan(0);
+      await input.setInputFiles(upload);
+      await expect(messages).toHaveCount(before + 1);
+      // Người đọc cuộn tới tin mới thì ảnh mới yêu cầu URL có chữ ký.
+      await messages.last().scrollIntoViewIfNeeded();
+      await expect(pictures).toHaveCount(2);
+      await expect.poll(() => pictures.nth(1).evaluate(decoded)).toBe(true);
 
       const textToRecall = queued[2];
       const outgoing = lan.page.getByRole('listitem').filter({ hasText: textToRecall });
