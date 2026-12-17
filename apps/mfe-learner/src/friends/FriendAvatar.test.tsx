@@ -4,8 +4,16 @@ import { friendAvatarUrl } from '@vietlearning/api-client/avatar';
 import { FriendAvatar } from './FriendAvatar';
 
 vi.mock('@vietlearning/api-client/avatar', () => ({ friendAvatarUrl: vi.fn() }));
-vi.mock('@vietlearning/api-client/session', () => ({ getAuthSession: () => ({ onUserChange: () => () => undefined }) }));
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+let changeUser: (() => void) | undefined;
+vi.mock('@vietlearning/api-client/session', () => ({
+  getAuthSession: () => ({
+    onUserChange: (listener: () => void) => {
+      changeUser = listener;
+      return () => { changeUser = undefined; };
+    }
+  })
+}));
+afterEach(() => { cleanup(); vi.resetAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('thẻ chuỗi không cần đóng để biết ảnh bạn đã xóa; thu hồi URL cũ', async () => {
   const revoke = vi.fn();
@@ -27,4 +35,30 @@ it('thẻ chuỗi không cần đóng để biết ảnh bạn đã xóa; thu h�
   expect(next.container.querySelector('img')).toBeNull();
   expect(next.container.textContent).toBe('M');
   expect(revoke).toHaveBeenCalledWith('blob:demo-open-board');
+});
+
+it('đổi tài khoản trong lúc làm mới: thu hồi cả ảnh đang hiện lẫn ảnh về muộn, không tải lại vào thẻ cũ', async () => {
+  vi.useFakeTimers();
+  const revoke = vi.fn();
+  vi.stubGlobal('URL', class extends URL { static revokeObjectURL = revoke; });
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+  let finish!: (value: string) => void;
+  const get = vi.mocked(friendAvatarUrl)
+    .mockResolvedValueOnce('blob:own')
+    .mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+  const { container } = render(<FriendAvatar kind="own" name="An Tít" />);
+  await act(async () => vi.advanceTimersByTimeAsync(0));
+  expect(get).toHaveBeenCalledWith({ kind: 'own' }, expect.any(AbortSignal));
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('blob:own');
+  await act(async () => vi.advanceTimersByTimeAsync(15_000));
+  expect(get).toHaveBeenCalledTimes(2);
+  act(() => changeUser!());
+  expect(get.mock.calls[1][1].aborted).toBe(true);
+  expect(container.querySelector('img')).toBeNull();
+  await act(async () => { finish('blob:late'); });
+  await act(async () => vi.advanceTimersByTimeAsync(15_000));
+  expect(revoke.mock.calls).toEqual([['blob:own'], ['blob:late']]);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(container.textContent).toBe('A');
 });
