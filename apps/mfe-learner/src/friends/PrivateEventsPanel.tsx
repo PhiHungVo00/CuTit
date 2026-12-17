@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { request } from '@vietlearning/api-client';
 import {
   LearnerEventSchema, LearnerEventsSchema, type EventAction, type LearnerEvent
 } from '@vietlearning/contracts/api/private-event';
 import { defineMessages, useLearner } from '@vietlearning/state';
 import { VocabularyQuiz } from './VocabularyQuiz';
+
+import { sharingEnabled } from '../events/gate';
+const Board = sharingEnabled ? lazy(() => import('../events/EventBoard')) : null;
 
 const { useT } = defineMessages({
   group: 'Sự kiện nhóm', begin: 'Bắt đầu', end: 'Kết thúc',
@@ -136,10 +139,10 @@ export default function PrivateEventsPanel() {
       </>}
       {e.state === 'play' && <VocabularyQuiz round={e} busy={busy} submit={(answers) => void load(e.id, { action: 'submit', answers })} />}
       {(e.state === 'waiting' || e.state === 'submitted' || e.state === 'withdrawn') && <p role="status">{t(e.state)}</p>}
-      {e.state === 'finalized' && <>
+      {e.state === 'finalized' && (Board ? <Suspense fallback={null}><Board id={e.id} /></Suspense> : <>
         <h4>{t('standings')}</h4>
-        {e.standings.map((r) => <p key={r.alias}>{t('rank', { n: r.rank })} · {r.mine ? t('me') : t('player') + ' ' + r.alias} · <strong>{r.score}/5</strong></p>)}
-      </>}
+        {e.standings.map((r, i) => <p key={r.alias + '-' + i}>{t('rank', { n: r.rank })} · {r.mine ? t('me') : t('player') + ' ' + r.alias} · <strong>{r.score}/5</strong></p>)}
+      </>)}
       {!['invited', 'withdrawn'].includes(e.state) && (confirm === e.id ? <>
         <button type="button" className="quiet block" disabled={busy} onClick={() => void load(e.id, { action: 'withdraw' })}>{t('confirm')}</button>
         <button type="button" className="quiet block" onClick={() => setConfirm('')}>{t('cancel')}</button>
