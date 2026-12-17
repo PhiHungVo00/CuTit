@@ -37,9 +37,9 @@ async function run(browser, name, device, offline, mistake) {
       return play.call(this);
     };
   });
-  async function heard(text) {
+  async function heard(text,label='Nghe') {
     const before = await page.evaluate(()=>window.completedClips.length);
-    await next('Nghe').click();
+    await next(label).click();
     await page.waitForFunction(([n,hash])=>window.completedClips.slice(n).includes(hash),[before,approved.audio[text]]);
   }
   async function choose(answer,expected,chosen=answer) {
@@ -131,7 +131,12 @@ async function run(browser, name, device, offline, mistake) {
       await next('Tiếp tục').click();
       await expect(heading('Hình này là gì?')).toBeVisible();
       await checkImage(page.locator('img.teach-pic'),approved.images[id]);
+      await expect(page.locator('img.teach-pic')).toHaveAttribute('alt','');
       await screen(id+'-pick');
+      await heard(word,'Nghe thay cho tranh');
+      await expect(heading('Hình này là gì?')).toBeVisible();
+      await expect(page.getByRole('button',{name:/Không nghe được lúc này/})).toHaveCount(0);
+      await expect(page.locator('img.teach-pic')).toBeVisible();
       await choose(word,syllables);
       await page.getByRole('button',{name:/Không nói được lúc này/}).click();
     }
