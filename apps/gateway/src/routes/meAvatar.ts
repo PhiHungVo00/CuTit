@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { FastifyPluginAsync, FastifyReply } from 'fastify';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { AVATAR_MAX_BYTES, AVATAR_NO_CONTENT, AvatarBase64Schema, AvatarParamsSchema, AvatarPutBodySchema, DiligenceAvatarParamsSchema, DILIGENCE_AVATAR_PATH, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
 import { schema } from '../db/client.js';
 import type { RouteDeps } from '../app.js';
@@ -60,6 +60,9 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     return reply.status(AVATAR_NO_CONTENT).send();
   });
 
+  // Tạm ẩn ảnh như danh sách Bạn bè, không xóa quan hệ hoặc ảnh dùng khi khôi phục.
+  const { users, friendships } = schema;
+  const visiblePeer = and(isNull(users.deleteAt), isNull(users.deletedAt));
   const readLimit = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
   const notFound = (reply: FastifyReply) => reply.status(404).send({ error: 'not_found' });
   const serve = async (reply: FastifyReply, owner: string) => {
@@ -87,13 +90,12 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     const p = parseOr400(AvatarParamsSchema, req.params, reply);
     if (!p) return reply;
     const d = await db.get();
-    const { friendships: f } = schema;
-    const [pair] = await d.select({ a: f.userA, b: f.userB }).from(f)
-      .where(and(eq(f.id, p.id), or(eq(f.userA, me), eq(f.userB, me))));
-    if (!pair) return notFound(reply);
-    const other = pair.a === me ? pair.b : pair.a;
-    if (await isBlockedEitherWay(d, me, other)) return notFound(reply);
-    return serve(reply, other);
+    const f = friendships;
+    const [peer] = await d.select({ id: users.id }).from(f)
+      .innerJoin(users, or(and(eq(f.userA, me), eq(users.id, f.userB)), and(eq(f.userB, me), eq(users.id, f.userA))))
+      .where(and(eq(f.id, p.id), visiblePeer));
+    if (!peer || await isBlockedEitherWay(d, me, peer.id)) return notFound(reply);
+    return serve(reply, peer.id);
   });
 
   server.get(DILIGENCE_AVATAR_PATH, readLimit, async (req, reply) => {
@@ -113,9 +115,13 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     reply.header('cache-control', 'private, no-store');
     if (p.id !== me) {
       const [f] = await (await db.get())
-        .select({ id: schema.friendships.id })
-        .from(schema.friendships)
-        .where(or(and(eq(schema.friendships.userA, me), eq(schema.friendships.userB, p.id)), and(eq(schema.friendships.userA, p.id), eq(schema.friendships.userB, me))))
+        .select({ id: friendships.id })
+        .from(friendships)
+        .innerJoin(users, eq(users.id, p.id))
+        .where(and(visiblePeer, or(
+          and(eq(friendships.userA, me), eq(friendships.userB, p.id)),
+          and(eq(friendships.userA, p.id), eq(friendships.userB, me))
+        )))
         .limit(1);
       if (!f) return notFound(reply);
     }
