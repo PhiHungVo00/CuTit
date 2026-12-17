@@ -183,3 +183,39 @@ test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên c�
   await expect(hat).toBeChecked();
   await expect(scarf).toBeChecked();
 });
+
+test('Bạn bè dùng đúng ảnh đã lưu ở Hồ sơ, không yêu cầu phối lại và không giữ ảnh khi mất mạng', async ({ page, context }) => {
+  const username = 'chibi.' + randomBytes(5).toString('hex');
+  const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, { username, password: 'mat-khau-e2e-9x' });
+  await socialRequest('/v1/friends/profile', 'PUT', accessToken, { displayName: 'An Tít' });
+  await signInSocialLearner(page, username);
+  await page.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  await pickCategory(page, 'Phụ kiện');
+  await page.getByRole('checkbox', { name: 'Kính tròn' }).check();
+  await page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
+  const profilePhoto = page.locator('img[data-profile-photo="true"]');
+  await expect(profilePhoto).toBeVisible();
+  const hash = async (photo: typeof profilePhoto) => photo.evaluate(async img => {
+    const bytes = await (await fetch((img as HTMLImageElement).src)).arrayBuffer();
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))];
+  });
+  const saved = await hash(profilePhoto);
+  const writes: string[] = [];
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname;
+    if (/^\/v1\/(me\/avatar|chat\/conversations|friends)(\/|$)/.test(path) && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(r.method())) writes.push(path);
+  });
+  await page.locator('.tabbar a[href="/ban-be"]').click();
+  const card = page.getByRole('region', { name: 'Hồ sơ bạn bè' });
+  await expect(card.getByRole('heading', { name: 'Bạn là: An Tít' })).toBeVisible();
+  const portrait = card.locator('img');
+  await expect(portrait).toBeVisible();
+  expect(await hash(portrait)).toEqual(saved);
+  await context.setOffline(true);
+  await expect(portrait).toHaveCount(0);
+  await expect(card.locator('.avatar')).toHaveText('A');
+  await context.setOffline(false);
+  await expect(portrait).toBeVisible();
+  expect(await hash(portrait)).toEqual(saved);
+  expect(writes).toEqual([]);
+});

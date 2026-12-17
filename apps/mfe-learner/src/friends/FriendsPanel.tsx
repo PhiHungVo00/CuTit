@@ -12,8 +12,8 @@ import {
   type FriendsResponse
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
-import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { AvatarCircle, EmptyState } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
@@ -45,7 +45,6 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 /** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
 const cta = 'cta block';
@@ -76,7 +75,7 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       <div className="rows">
         <article className="row">
           <div className="profile-meta">
-            <Suspense fallback={<span className="avatar" aria-hidden="true">{initials(f.displayName)}</span>}>
+            <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
               <Portrait kind="friend" id={f.id} name={f.displayName} />
             </Suspense>
             <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
@@ -245,10 +244,10 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
     <div className="stack friends-stack">
       <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
         <span aria-hidden="true" className="paper-pin" />
-        <div className="friend-sticker">
-          <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
-        </div>
-        <div>
+        <Suspense fallback={<AvatarCircle cls="avatar" name={data.displayName} />}>
+          <Portrait kind="own" name={data.displayName} />
+        </Suspense>
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <p className="eyebrow">{t('profileEyebrow')}</p>
           <h2>{t('youAre', { name: data.displayName })}</h2>
         </div>
