@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { request } from '@vietlearning/api-client';
-import { EventBoard as BoardSchema, type EventBoardData } from '@vietlearning/contracts/api/private-event-sharing';
+import { EventProfileBoard as BoardSchema, type EventProfileBoardData as EventBoardData } from '@vietlearning/contracts/api/private-event-sharing';
 import { LearnerEventsSchema } from '@vietlearning/contracts/api/private-event';
 import { defineMessages } from '@vietlearning/state';
 import { EventChibi } from './EventChibi';
@@ -15,10 +15,10 @@ const { useT } = defineMessages({
 const root = '/v1/private-events';
 type Rows = EventBoardData['standings'];
 
-// Chỉ dùng V1 khi Gateway chưa có V2. Không gắn danh tính vào phản hồi cũ hoặc ghép danh sách theo bí danh.
+// Chỉ dùng V1 khi Gateway chưa có V3. Không gắn danh tính vào phản hồi cũ hoặc ghép danh sách theo bí danh.
 async function fetchBoard(id: string, { getToken }: EventSession, signal: AbortSignal): Promise<EventBoardData | null> {
   try {
-    return await request(root + '/' + id + '/board-v2', { getToken, signal, schema: BoardSchema });
+    return await request(root + '/' + id + '/board-v3', { getToken, signal, schema: BoardSchema });
   } catch (error) {
     if (signal.aborted || (error as { status?: number })?.status !== 404) throw error;
     const v1 = await request(root, { getToken, signal, schema: LearnerEventsSchema });
@@ -83,7 +83,7 @@ export default function EventBoard({ id }: { id: string }) {
             gridTemplateColumns: 'auto 36px minmax(0,1fr) auto', borderBottom: '1px solid var(--line)',
             background: mine ? 'var(--moss)' : undefined, padding: '10px 6px', fontWeight: 700 }}>
           <span><span className="sr-only">{t('rank', { n: rank })}</span><span aria-hidden="true">{rank}</span></span>
-          <EventChibi choice={identity?.chibi ?? null} />
+          <EventChibi avatar={identity?.avatar} />
           <bdi style={{ overflowWrap: 'anywhere' }}>{identity ? identity.name + (mine ? ' · ' + t('me') : '')
             : mine ? t('me') : t('player') + ' ' + alias}</bdi>
           <strong><span className="sr-only">{t('score', { n: score })}</span><span aria-hidden="true">{score}/5</span></strong>
