@@ -1,9 +1,15 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { sha256 } from '../dist/services/auth/tokens.js';
+import { avatarKeys } from '../dist/services/blob/avatar.js';
+import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
+import { drainBlobDeletions } from '../dist/services/feedback/purge.js';
 import { makeApp, guest } from './helpers.mjs';
 
 /**
@@ -15,14 +21,17 @@ const PG = process.env.TEST_DATABASE_URL;
 const dbp = createDbProvider(PG ? { DATABASE_URL: PG, PGLITE_DIR: 'memory://' } : { PGLITE_DIR: 'memory://' });
 const LIMITS = { AUTH_RATE_LIMIT_PER_MINUTE: '10000', RATE_LIMIT_PER_MINUTE: '10000' };
 
-let a;
+let a, blob, blobRoot;
 let clock = new Date();
 before(async () => {
-  a = await makeApp(LIMITS, { db: dbp, clock: () => clock });
+  blobRoot = await mkdtemp(join(tmpdir(), 'cutit-auth-merge-'));
+  blob = new FsBlobStore(blobRoot);
+  a = await makeApp(LIMITS, { db: dbp, blob, clock: () => clock });
 });
 after(async () => {
-  await a.close();
+  await a?.close();
   await dbp.close();
+  if (blobRoot) await rm(blobRoot, { recursive: true, force: true });
 });
 
 const db = () => dbp.get();
@@ -71,6 +80,24 @@ async function pair() {
 }
 
 const snap = async (headers) => (await sync(headers, [])).snapshot;
+const jpeg = (fill) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(80, fill)]);
+const chibiA = '13213010';
+const chibiB = '70422010';
+async function saveAvatar(who, image, chibi) {
+  const r = await a.inject({ method: 'PUT', url: '/v1/me/avatar', headers: who.headers,
+    payload: { image: image.toString('base64'), ...(chibi ? { chibi } : {}) } });
+  assert.equal(r.statusCode, 204, r.body);
+}
+const myAvatar = (headers) => a.inject({ method: 'GET', url: '/v1/me/avatar', headers });
+async function avatarRecipes(...userIds) {
+  const p = schema.profileChibis;
+  return (await db()).select().from(p).where(inArray(p.userId, userIds));
+}
+async function queuedAvatars(...userIds) {
+  const q = schema.blobDeletions;
+  return (await db()).select({ key: q.blobKey, reason: q.reason, attempts: q.attempts }).from(q)
+    .where(inArray(q.blobKey, userIds.flatMap(avatarKeys))).orderBy(q.blobKey);
+}
 
 // ---------- Luồng chính ----------
 
@@ -352,28 +379,98 @@ test('social_profiles: A chưa có => lấy của khách', async () => {
 });
 
 for (const strategy of ['merge', 'discard_device']) {
+  for (const target of ['chibi', 'photo', 'empty']) {
+    test('ảnh Hồ sơ ở đúng chủ khi ' + strategy + ' (đích: ' + target + ')', async () => {
+      const { A, B, t } = await pair();
+      await saveAvatar(B, jpeg(11), chibiB);
+      if (target !== 'empty') await saveAvatar(A, jpeg(22), target === 'chibi' ? chibiA : undefined);
+      assert.equal((await myAvatar(B.headers)).statusCode, 200);
+      assert.ok((await avatarRecipes(B.userId)).some((p) => p.design === chibiB));
+      assert.deepEqual(await queuedAvatars(B.userId, A.userId), []);
+      const merged = await merge(B.headers, t, strategy);
+      assert.equal(merged.statusCode, 200, merged.body);
+      assert.equal(merged.json().userId, A.userId);
+      assert.deepEqual(await avatarRecipes(B.userId, A.userId),
+        target === 'chibi' ? [{ userId: A.userId, design: chibiA }] : []);
+      assert.equal((await myAvatar(B.headers)).statusCode, 401);
+      for (const key of avatarKeys(B.userId)) assert.equal(await blob.exists(key), false, key);
+      assert.deepEqual(await queuedAvatars(B.userId, A.userId), []);
+      const own = await myAvatar(bearer(merged.json().accessToken));
+      assert.equal(own.statusCode, target === 'empty' ? 404 : 200, own.body);
+      if (target !== 'empty') assert.deepEqual(own.rawPayload, jpeg(22));
+    });
+  }
+
   test('sự kiện nhóm: không chuyển tư cách tác giả, đồng ý, điểm hay dấu xem từ khách (' + strategy + ')', async () => {
     const { A, B, t } = await pair();
     const d = await db();
-    const { privateEvents, privateEventEntries, privateEventPreviews } = schema;
+    const { privateEvents, privateEventEntries, privateEventPreviews, privateEventSharing } = schema;
     const groupId = randomUUID(), id = randomUUID();
     await d.insert(schema.conversations).values({ id: groupId, kind: 'group', title: 'Nhóm thử', lastSeq: 1 });
     // Cổng chặn khách; tạo trực tiếp để kiểm FK thực sự làm gì nếu còn dữ liệu thử cũ.
     await d.insert(privateEvents).values({ id, groupId, createdBy: B.userId, title: 'Thử', state: 'draft',
       version: 1, questions: [], startsAt: clock, endsAt: new Date(+clock + 60_000), expiresAt: new Date(+clock + 86_460_000) });
-    await d.insert(privateEventEntries).values([{ eventId: id, userId: A.userId, score: 1 },
-      { eventId: id, userId: B.userId, score: 5 }]);
+    await d.insert(privateEventEntries).values([{ eventId: id, userId: A.userId,
+      ...(strategy === 'merge' ? { score: 1 } : { withdrawn: true }) }, { eventId: id, userId: B.userId, score: 5 }]);
+    await d.insert(privateEventSharing).values({ eventId: id, userId: B.userId, chibi: 'profile', grant: 'b'.repeat(64) });
+    if (strategy === 'merge') await d.insert(privateEventSharing).values({
+      eventId: id, userId: A.userId, chibi: 'pony', grant: 'a'.repeat(64)
+    });
     await d.insert(privateEventPreviews).values({ eventId: id, userId: B.userId });
     const merged = await merge(B.headers, t, strategy);
     assert.equal(merged.statusCode, 200, merged.body);
     const [row] = await d.select().from(privateEvents).where(eq(privateEvents.id, id));
     assert.equal(row.createdBy, null);
     assert.deepEqual(await d.select().from(privateEventPreviews).where(eq(privateEventPreviews.eventId, id)), []);
-    const kept = await d.select({ user: privateEventEntries.userId, score: privateEventEntries.score })
-      .from(privateEventEntries).where(eq(privateEventEntries.eventId, id));
-    assert.deepEqual(kept, [{ user: A.userId, score: 1 }]);
+    const kept = await d.select({ user: privateEventEntries.userId, score: privateEventEntries.score,
+      withdrawn: privateEventEntries.withdrawn }).from(privateEventEntries).where(eq(privateEventEntries.eventId, id));
+    assert.deepEqual(kept, [{ user: A.userId, score: strategy === 'merge' ? 1 : null, withdrawn: strategy !== 'merge' }]);
+    const sharing = await d.select({ user: privateEventSharing.userId, chibi: privateEventSharing.chibi,
+      grant: privateEventSharing.grant }).from(privateEventSharing).where(eq(privateEventSharing.eventId, id));
+    assert.deepEqual(sharing, strategy === 'merge' ? [{ user: A.userId, chibi: 'pony', grant: 'a'.repeat(64) }] : []);
   });
 }
+
+test('vé sai không động vào ảnh; kho lỗi giữ hàng xóa ảnh khách, vẫn trả token đích', async (t) => {
+  const { A, B, t: valid } = await pair();
+  const another = await account();
+  await saveAvatar(B, jpeg(11), chibiB);
+  await saveAvatar(A, jpeg(22), chibiA);
+  await saveAvatar(another, jpeg(33));
+  const d = await db();
+  const otherKey = avatarKeys(another.userId)[1];
+  await d.insert(schema.blobDeletions).values({ blobKey: otherKey, reason: 'account_deleted' });
+  const invalid = await merge(B.headers, randomBytes(32).toString('base64url'));
+  assert.equal(invalid.statusCode, 409, invalid.body);
+  assert.deepEqual(await queuedAvatars(B.userId, A.userId), []);
+  assert.equal((await myAvatar(B.headers)).statusCode, 200);
+
+  const remove = blob.delete.bind(blob);
+  const keys = avatarKeys(B.userId);
+  const spy = t.mock.method(blob, 'delete', async (key) => {
+    if (keys.includes(key)) throw new Error('kho tệp thử đang lỗi');
+    await remove(key);
+  });
+  const merged = await merge(B.headers, valid);
+  assert.equal(merged.statusCode, 200, merged.body);
+  assert.equal(merged.json().userId, A.userId);
+  assert.equal((await myAvatar(B.headers)).statusCode, 401);
+  assert.deepEqual(await avatarRecipes(B.userId, A.userId), [{ userId: A.userId, design: chibiA }]);
+  assert.deepEqual(await queuedAvatars(B.userId, A.userId), [...keys].sort().map((key) => ({
+    key, reason: 'account_deleted', attempts: 1
+  })));
+  assert.deepEqual(spy.mock.calls.map((c) => c.arguments[0]).sort(), [...keys].sort());
+  assert.equal(await blob.exists(keys[1]), true, 'giữ hàng để job thử lại');
+  spy.mock.restore();
+
+  assert.equal(await drainBlobDeletions(d, blob, keys), 2);
+  assert.equal(await drainBlobDeletions(d, blob, keys), 0);
+  assert.equal(await blob.exists(keys[1]), false);
+  assert.deepEqual(await queuedAvatars(B.userId, A.userId), []);
+  assert.deepEqual(await queuedAvatars(another.userId), [{ key: otherKey, reason: 'account_deleted', attempts: 0 }]);
+  assert.equal(await blob.exists(otherKey), true, 'không dọn hàng toàn cục');
+  assert.deepEqual((await myAvatar(A.headers)).rawPayload, jpeg(22));
+});
 
 test('Mọi bảng có khóa ngoại tới users đều được merge.ts xử lý (thêm bảng mới mà quên => test đỏ)', async () => {
   const { HANDLED_USER_TABLES } = await import('../dist/services/auth/merge.js');

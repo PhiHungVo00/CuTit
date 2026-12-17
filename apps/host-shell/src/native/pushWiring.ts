@@ -1,3 +1,4 @@
+import { clearCallHint } from './callHint';
 import { onCallAction } from '@vietlearning/native/call';
 import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
 import { createPushConsent } from './pushConsent';
@@ -82,12 +83,22 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   const ready = controller.refresh();
   if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
-  const callAction = createCallActionHandler({
-    navigate,
-    declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
-    minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
+  auth.onBeforeEnd(async () => clearCallHint());
+  auth.onUserChange(clearCallHint);
+  if (SOCIAL_ENTRY_ENABLED) onCallAction((a) => {
+    // Cả lúc mở nguội và sau khi nạp mô-đun: phải còn đúng lần đồng ý khi tạo nút.
+    void ready.then(async () => {
+      const original = controller.callGrant(a.consentId);
+      if (!original || !await original.valid() || original.signal.aborted) return;
+      const [{ App }, api] = await Promise.all([import('@capacitor/app'), rest()]);
+      await createCallActionHandler({
+        grant: id => id === a.consentId && !original.signal.aborted ? original : undefined,
+        navigate,
+        declineCall: createDeclineCall(auth, api.declineCall),
+        minimize: () => App.minimizeApp()
+      })(a);
+    }).catch(() => undefined);
   });
-  if (SOCIAL_ENTRY_ENABLED) onCallAction((a) => void ready.then(() => { if (controller.active()) void callAction(a); }));
   // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
   onPushReceived((n) => {
     if (!SOCIAL_ENTRY_ENABLED || !controller.active()) return;

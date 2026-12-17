@@ -349,3 +349,24 @@ test('lần phát lỗi đến muộn không thể đánh dấu lần phát sau 
   assert.equal(a.playCalls, 3, 'lần phát mới chưa bị lỗi cũ khóa sau khi trở lại');
   music.stop();
 });
+
+test('Android Home khi WebView vẫn visible: nhả loa sau chuông không làm nhạc bật dưới nền', async (t) => {
+  setup(t);
+  music.start();
+  await flush();
+  const a = audios[0];
+  const release = acquireAudio('call');
+  try {
+    document.documentElement = { hasAttribute: (name) => name === 'data-app-background' };
+    docListeners.get('becutit:app-visibility')();
+    release();
+    t.mock.timers.tick(2000);
+    assert.equal(a.paused, true);
+    assert.equal(a.playCalls, 1);
+  } finally {
+    release();
+    delete document.documentElement;
+  }
+  docListeners.get('becutit:app-visibility')();
+  assert.equal(a.playCalls, 2);
+});

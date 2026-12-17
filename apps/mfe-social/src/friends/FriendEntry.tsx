@@ -9,7 +9,7 @@ const Invite = lazy(() => import('./Invite').then(({ InviteScreen }) => ({ defau
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
-    <Suspense fallback={<StatusScreen title={t('find.title')} state={{ status: 'loading' }} onRetry={() => undefined} back="/tin-nhan" />}>
+    <Suspense fallback={<StatusScreen title={t('find.title')} state={{ status: 'loading' }} onRetry={() => undefined} back="/ban-be" />}>
       <FindFriend client={client} />
     </Suspense>
   );
