@@ -18,6 +18,8 @@ import { issueTokens } from '../services/auth/tokens.js';
 import { mergeGuestInto } from '../services/auth/merge.js';
 import { isPastDeletion, restorableOf } from '../services/auth/lifecycle.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { avatarKeys } from '../services/blob/avatar.js';
+import { drainBlobDeletions } from '../services/feedback/purge.js';
 
 /**
  * Dự án 3 Task 3 — đăng nhập Google + liên kết/gỡ danh tính.
@@ -148,6 +150,10 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
     if (res.kind === 'invalid_ticket') return reply.status(409).send({ error: AuthErrorCode.mergeTicketInvalid });
     if (res.kind === 'target_pending_deletion') return reply.status(409).send({ error: AuthErrorCode.accountPendingDeletion });
     pipeline.forgetUser(userId); // access token của khách đã xóa bị từ chối ngay
+    // DB đã commit. Chỉ dọn ảnh của khách; kho tệp lỗi thì job thử lại, vẫn trả phiên của đích.
+    await drainBlobDeletions(d, deps.blob, avatarKeys(userId)).catch((err) => {
+      req.log.warn({ err }, 'guest avatar cleanup deferred');
+    });
     deps.audit.record('auth.account_merged', { outcome: 'success', userId: res.targetId, ctx: AuditLog.context(req), metadata: { strategy: body.strategy } });
     return signedIn(server, d, res.targetId, now);
   });
