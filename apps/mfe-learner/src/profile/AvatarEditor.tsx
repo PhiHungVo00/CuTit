@@ -4,7 +4,6 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import { card, primaryBtn, secondaryBtn } from '../common/ui';
 import { defaultDeps, type AuthDeps } from '../account/deps';
 import { useT } from '../settings/i18n';
-import { compressAvatar } from './compressAvatar';
 
 const ChibiAvatarBuilder = lazy(() => import('./ChibiAvatarBuilder'));
 
@@ -19,6 +18,8 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { de
   const [online, setOnline] = useState(() => navigator.onLine);
   const file = useRef<HTMLInputElement>(null);
   const running = useRef(false);
+  const owner = useRef<string>();
+  const [expired, expire] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -27,14 +28,43 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { de
     window.addEventListener('offline', sync);
     setUid(null);
     setSrc(null);
-    void deps.session().then((s) => s.info()).then(async (i) => {
+    expire(false);
+    let off: (() => void) | undefined;
+    const clear = () => {
+      if (!live) return;
+      live = false;
+      owner.current = undefined;
+      setUid(null);
+      setSrc(null);
+      expire(true);
+      setShowSaved(false);
+      setFailed(false);
+    };
+    let authKey: string | undefined;
+    const storage = (e: StorageEvent) => {
+      if (!live || (e.key !== authKey && e.key !== null)) return;
+      // Không xóa bản phối khi tab khác chỉ làm mới token của cùng người dùng.
+      void deps.session().then(s => s.info()).then(i => {
+        if (i?.kind !== 'account' || i.userId !== owner.current) clear();
+      }).catch(clear);
+    };
+    void Promise.all([deps.session(), import('@vietlearning/api-client/session')]).then(async ([s, auth]) => {
+      if (!live) return;
+      authKey = auth.AUTH_STORAGE_KEY;
+      window.addEventListener('storage', storage);
+      off = s.onUserChange(clear);
+      const i = await s.info();
       if (!live || i?.kind !== 'account') return;
+      owner.current = i.userId;
       setUid(i.userId);
       const photo = await import('@vietlearning/api-client/avatar').then((m) => m.avatarUrl(i.userId));
       if (live) setSrc(photo);
     }).catch(() => undefined);
     return () => {
       live = false;
+      owner.current = undefined;
+      off?.();
+      window.removeEventListener('storage', storage);
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);
     };
@@ -48,14 +78,17 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { de
     setShowSaved(false);
     try {
       await update(uid);
+      if (owner.current !== uid) return false;
       if (kind === 'remove') setSrc(null);
       else {
         // Ghi thành công nhưng ảnh có thể chưa tải lại được ngay. Không xóa ảnh đang hiển thị khi GET lỗi.
-        await import('@vietlearning/api-client/avatar').then((m) => m.avatarUrl(uid)).then(setSrc).catch(() => undefined);
+        await import('@vietlearning/api-client/avatar').then((m) => m.avatarUrl(uid)).then(photo => {
+          if (owner.current === uid) setSrc(photo);
+        }).catch(() => undefined);
       }
-      return true;
+      return owner.current === uid;
     } catch {
-      if (kind !== 'chibi') setFailed(true);
+      if (owner.current === uid && kind !== 'chibi') setFailed(true);
       return false;
     } finally {
       running.current = false;
@@ -63,24 +96,25 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { de
     }
   };
 
-  const put = async (photo: () => Promise<Blob>, id: string) => {
+  const put = async (photo: () => Promise<Blob>, id: string, chibi?: string) => {
     const blob = await photo();
     const m = await import('@vietlearning/api-client/avatar');
     const active = await deps.session().then((s) => s.info());
     if (active?.userId !== id || active.kind !== 'account') throw new Error('avatar_session_changed');
-    await m.uploadAvatar(blob);
+    await m.uploadAvatar(blob, { userId: id, chibi });
   };
   if (finish) {
     return (
       <Suspense fallback={<p role="status">{t('avatarLoading')}</p>}>
         <ChibiAvatarBuilder
+          key={expired ? 'revoked' : 'active'}
           canSave={!!uid}
           online={online}
           busy={busy}
           onCancel={() => finish(false)}
-          onSave={async (photo) => {
+          onSave={async (photo, chibi) => {
             if (!navigator.onLine) return false;
-            const ok = await run((id) => put(photo, id), 'chibi');
+            const ok = await run((id) => put(photo, id, chibi), 'chibi');
             if (ok) finish(true);
             return ok;
           }}
@@ -113,14 +147,14 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false }: { de
             onChange={(e) => {
               const f = e.target.files?.[0];
               e.target.value = '';
-              if (f) void run((id) => put(() => compressAvatar(f), id), 'photo');
+              if (f) void run(id => put(() => import('./compressAvatar').then(m => m.compressAvatar(f)), id), 'photo');
             }}
           />
           <button type="button" className={primaryBtn} disabled={busy} onClick={() => file.current?.click()}>
             {busy ? t('avatarBusy') : t('avatarPick')}
           </button>
           {src && (
-            <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void run(() => import('@vietlearning/api-client/avatar').then((m) => m.removeAvatar()), 'remove')}>
+            <button type="button" className={secondaryBtn} disabled={busy} onClick={() => void run((id) => import('@vietlearning/api-client/avatar').then((m) => m.removeAvatar(id)), 'remove')}>
               {t('avatarRemove')}
             </button>
           )}
