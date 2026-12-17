@@ -27,14 +27,14 @@ export const EventActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('submit'), answers: z.array(index).length(CHALLENGE_LENGTH) }).strict(),
   z.object({ action: z.literal('withdraw') }).strict()
 ]);
-const rank = z.object({ alias: z.string().regex(/^[0-9a-f]{8}$/), score, rank: z.number().int().positive(), mine: z.boolean() }).strict();
+export const eventRank = z.object({ alias: z.string().regex(/^[0-9a-f]{8}$/), score, rank: z.number().int().positive(), mine: z.boolean() }).strict();
 export const LearnerEventSchema = z.discriminatedUnion('state', [
   z.object({ ...base, id, state: z.literal('invited') }).strict(),
   z.object({ ...base, id, state: z.literal('waiting') }).strict(),
   z.object({ ...base, id, state: z.literal('play'), questions: z.array(question).length(CHALLENGE_LENGTH) }).strict(),
   z.object({ ...base, id, state: z.literal('submitted') }).strict(),
   z.object({ ...base, id, state: z.literal('withdrawn') }).strict(),
-  z.object({ ...base, id, state: z.literal('finalized'), standings: z.array(rank).max(20) }).strict()
+  z.object({ ...base, id, state: z.literal('finalized'), standings: z.array(eventRank).max(20) }).strict()
 ]);
 export const LearnerEventsSchema = z.object({ events: z.array(LearnerEventSchema) }).strict();
 export type EventDraft = z.infer<typeof EventDraftSchema>;
