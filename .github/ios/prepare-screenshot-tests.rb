@@ -10,6 +10,7 @@ tests.build_configurations.each do |configuration|
   configuration.build_settings.merge!(
     'GENERATE_INFOPLIST_FILE' => 'YES',
     'PRODUCT_BUNDLE_IDENTIFIER' => 'vn.edu.uit.becutit.screenshots',
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
     'SWIFT_VERSION' => '5.0',
     'TARGETED_DEVICE_FAMILY' => '1,2',
     'TEST_TARGET_NAME' => app.name
