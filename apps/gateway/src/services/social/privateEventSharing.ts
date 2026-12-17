@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, gt, isNotNull, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm';
-import { eventChibi, eventName, type SharingAction, type SharingPreference } from '@vietlearning/contracts/api/private-event-sharing';
+import { eventChibi, eventName, type SharingAction, type SharingPreference, type ProfileAction, type ProfilePreference } from '@vietlearning/contracts/api/private-event-sharing';
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { chatEligibilityFields, classifyChatUser } from './eligibility.js';
@@ -17,6 +17,7 @@ async function visible(db: Db, group: string, actor: string, now: Date, id?: str
     id: events.id, title: events.title, expiresAt: events.expiresAt, user: users.id,
     alias: entries.anonymousId, score: entries.score, revision: sharing.revision, grant: sharing.grant, chibi: sharing.chibi,
     ...chatEligibilityFields(db, now),
+    avatar: schema.profileChibis.design,
     name: sql<string | null>`CASE WHEN lower(${profiles.displayName}) <> lower(${profiles.handle})
       AND NOT EXISTS (SELECT 1 FROM ${identities} WHERE ${identities.userId} = ${users.id}
         AND ${identities.provider} = 'password' AND ${identities.subject} = lower(${profiles.displayName}))
@@ -29,6 +30,7 @@ async function visible(db: Db, group: string, actor: string, now: Date, id?: str
     .innerJoin(members, and(eq(members.conversationId, events.groupId), eq(members.userId, users.id)))
     .leftJoin(sharing, and(eq(sharing.eventId, events.id), eq(sharing.userId, users.id)))
     .leftJoin(previews, and(eq(previews.eventId, events.id), eq(previews.userId, users.id)))
+    .leftJoin(schema.profileChibis, eq(schema.profileChibis.userId, users.id))
     .leftJoin(staffRoles, eq(staffRoles.userId, users.id))
     .where(and(
       eq(events.groupId, group), eq(conversations.kind, 'group'), eq(events.state, 'published'),
@@ -60,46 +62,80 @@ export function eventSharing(group: string, clock: () => Date) {
     return { id: row.id, title: row.title, name, revision, chibi: optedIn ? chibi : null } satisfies SharingPreference;
   }
 
+  function profilePreview(row: Entry) {
+    const base = preview(row);
+    const avatar = row.avatar;
+    const shared = base.name && row.chibi === 'profile' && row.grant === mac('show', base.revision, 'profile');
+    // Lúc BẬT phải khớp nhân vật đang xem. Sau đó chỉ quyền V3 được theo các lần lưu mới của Hồ sơ.
+    const revision = base.revision.slice(0, 32) + mac('view-profile', base.revision, avatar).slice(0, 32);
+    return { id: row.id, title: row.title, name: base.name, revision, avatar,
+      mode: shared ? 'profile' : base.chibi ? 'legacy' : 'alias' } satisfies ProfilePreference;
+  }
+
+  const readBoard = <T>(identity: (row: Entry) => T) => async (db: Db, id: string, actor: string) => {
+    const rows = await visible(db, group, actor, clock(), id);
+    const viewer = rows.find(r => r.user === actor);
+    if (!viewer) throw unavailable();
+    const validForMs = Math.min(15_000, +viewer.expiresAt - +clock());
+    if (validForMs <= 0) throw unavailable();
+    const standings = rows.map(row => ({
+      alias: row.alias.slice(0, 8), score: row.score!, mine: row.user === actor,
+      rank: 1 + rows.filter(r => r.score! > row.score!).length, identity: identity(row)
+    })).sort((a, b) => b.score - a.score || a.alias.localeCompare(b.alias));
+    return { validForMs, standings };
+  };
+
+  async function write(db: Db, id: string, actor: string, action: SharingAction | ProfileAction) {
+    return db.transaction(async tx => {
+      // Cùng khóa hàng users với trigger thu quyền ở 0021, kể cả khi chưa có dòng chia sẻ.
+      // Lấy khóa trước khi đọc điều kiện; sau đó khóa lượt nộp như V1 để tuần tự với rút bài.
+      const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, actor)).for('no key update');
+      if (!user) throw unavailable();
+      const where = and(eq(entries.eventId, id), eq(entries.userId, actor));
+      const [entry] = await tx.select({ id: entries.eventId }).from(entries).where(where).for('update');
+      if (!entry) throw unavailable();
+      const [row] = await visible(tx, group, actor, clock(), id, true);
+      if (!row) throw unavailable();
+      const follow = 'showProfile' in action;
+      const current = follow ? profilePreview(row) : preview(row);
+      const chibi = follow ? (action.showProfile ? 'profile' : null) : action.chibi;
+      // Tắt luôn thắng yêu cầu cũ cùng người/cùng sự kiện. Bật phải khớp bản xem trước mới nhất.
+      if (action.revision.slice(0, 32) !== current.revision.slice(0, 32) ||
+        (chibi && (!current.name || action.revision !== current.revision))) throw changed();
+      const revision = randomUUID();
+      const next = { ...row, revision, chibi };
+      const grant = chibi ? mac('show', preview(next).revision, chibi) : null;
+      await tx.insert(sharing).values({ eventId: id, userId: actor, revision, chibi, grant })
+        .onConflictDoUpdate({ target: [sharing.eventId, sharing.userId], set: { revision, chibi, grant } });
+      return { ...next, grant };
+    });
+  }
+
   return {
     async settings(db: Db, actor: string) {
-      return { events: (await visible(db, group, actor, clock(), undefined, true)).map(preview) };
+      const rows = await visible(db, group, actor, clock(), undefined, true);
+      // Bản cũ không thể biểu diễn “đang theo Hồ sơ”. Không báo sai rằng đã ẩn.
+      // Không khóa việc quản lý các sự kiện V2 khác nếu người học đang dùng cả hai phiên bản.
+      const compatible = rows.filter(row => profilePreview(row).mode !== 'profile');
+      if (rows.length && !compatible.length) throw changed();
+      return { events: compatible.map(preview) };
     },
-    async board(db: Db, id: string, actor: string) {
-      const rows = await visible(db, group, actor, clock(), id);
-      const viewer = rows.find(r => r.user === actor);
-      if (!viewer) throw unavailable();
-      const validForMs = Math.min(15_000, +viewer.expiresAt - +clock());
-      if (validForMs <= 0) throw unavailable();
-      const standings = rows.map(row => {
-        const { name, chibi } = preview(row);
-        return { alias: row.alias.slice(0, 8), score: row.score!, mine: row.user === actor,
-          rank: 1 + rows.filter(r => r.score! > row.score!).length, identity: name && chibi ? { name, chibi } : null };
-      }).sort((a, b) => b.score - a.score || a.alias.localeCompare(b.alias));
-      return { validForMs, standings };
+    async profileSettings(db: Db, actor: string) {
+      return { events: (await visible(db, group, actor, clock(), undefined, true)).map(profilePreview) };
     },
+    board: readBoard(row => {
+      const { name, chibi } = preview(row);
+      return name && chibi ? { name, chibi } : null;
+    }),
+    profileBoard: readBoard(row => {
+      const { name, avatar, mode } = profilePreview(row);
+      return name && mode === 'profile' ? { name, avatar } : null;
+    }),
     async set(db: Db, id: string, actor: string, action: SharingAction) {
-      return db.transaction(async tx => {
-        // Cùng khóa hàng users với trigger thu quyền ở 0021, kể cả khi chưa có dòng chia sẻ.
-        // Lấy khóa trước khi đọc điều kiện; sau đó khóa lượt nộp như V1 để tuần tự với rút bài.
-        const [user] = await tx.select({ id: users.id }).from(users).where(eq(users.id, actor)).for('no key update');
-        if (!user) throw unavailable();
-        const where = and(eq(entries.eventId, id), eq(entries.userId, actor));
-        const [entry] = await tx.select({ id: entries.eventId }).from(entries).where(where).for('update');
-        if (!entry) throw unavailable();
-        const [row] = await visible(tx, group, actor, clock(), id, true);
-        if (!row) throw unavailable();
-        const current = preview(row);
-        const { chibi } = action;
-        // Tắt luôn thắng yêu cầu cũ cùng người/cùng sự kiện. Bật phải khớp bản xem trước mới nhất.
-        if (action.revision.slice(0, 32) !== current.revision.slice(0, 32) ||
-          (chibi && (!current.name || action.revision !== current.revision))) throw changed();
-        const revision = randomUUID();
-        const next = { ...row, revision, chibi };
-        const grant = chibi ? mac('show', preview(next).revision, chibi) : null;
-        await tx.insert(sharing).values({ eventId: id, userId: actor, revision, chibi, grant })
-          .onConflictDoUpdate({ target: [sharing.eventId, sharing.userId], set: { revision, chibi, grant } });
-        return preview({ ...next, grant });
-      });
+      return preview(await write(db, id, actor, action));
+    },
+    async setProfile(db: Db, id: string, actor: string, action: ProfileAction) {
+      return profilePreview(await write(db, id, actor, action));
     }
   };
 }
