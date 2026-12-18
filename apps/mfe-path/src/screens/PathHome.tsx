@@ -70,20 +70,21 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const stopsOf = (u: (typeof visibleCourse.units)[number]) => u.lessons.filter(defaultVisible);
   const props = ['village', 'market', 'river'] as const;
 
-  /** Danh sách chặng của một chương: đường nét đứt, chặng hiện tại nổi bật (link thật tới từng bài) */
-  const trail = (u: (typeof visibleCourse.units)[number]) => (
-    <ol className="ct-trail">
+  const trail = (u: (typeof visibleCourse.units)[number], labelId: string) => (
+    <ol className="ct-trail" role="list" aria-labelledby={labelId}>
       {stopsOf(u).map((l, i) => {
+        // Bài đang gợi ý đã có liên kết trên bản đồ. Giữ số thứ tự gốc của các bài còn lại.
+        if (l.id === next.id) return null;
         const st = statuses[l.id];
         return (
-          <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
-            <Link to={lessonHref(l)} data-state={st} className="ct-stop" aria-current={st === 'next' && u !== nextUnit ? 'step' : undefined}>
+          <li key={l.id}>
+            <Link to={lessonHref(l)} data-state={st} className="ct-stop">
               <span aria-hidden="true" className="ct-pin">
                 {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
               </span>
-              <span className="flex-1">
+              <span>
                 <strong>{en ? l.titleEn : l.title}</strong>
-                <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
+                <small>{t(st === 'done' ? 'lessonDone' : 'lessonOpen')}</small>
               </span>
             </Link>
           </li>
@@ -91,6 +92,24 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
       })}
     </ol>
   );
+
+  const chapterFoot = (u: (typeof visibleCourse.units)[number], done: boolean) => {
+    const passed = testedOut[u.id];
+    const showTestOut = !passed && !done && canTestOut(u);
+    const notes = u.dialectNotes;
+    if (!passed && !showTestOut && !notes?.length) return null;
+    return (
+      <div className="ct-world-foot">
+        {passed && <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>}
+        {showTestOut && (
+          <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
+            {t('testOut')}
+          </Link>
+        )}
+        {!!notes?.length && <DialectDetails ids={notes} />}
+      </div>
+    );
+  };
 
   const hud = (u: (typeof visibleCourse.units)[number], n: number, p: { done: number; total: number }, Title: 'h2') => (
     <header className="world-hud">
@@ -131,6 +150,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const afterNext = activeStops[activeIdx + 1];
   const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
   const chapterDone = activeP.done >= activeP.total;
+  const activeFoot = chapterFoot(nextUnit, chapterDone);
   const castKind = chapterNo % 2 ? 'elder' : 'mai';
   const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
   const ActiveTitle = 'h2' as const;
@@ -253,22 +273,17 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <b aria-hidden="true">→</b>
             </Link>
           </div>
-          <div className="ct-all">
-            <p className="eyebrow">{t('allStops')}</p>
-            {trail(nextUnit)}
-            <div className="ct-world-foot">
-              {testedOut[nextUnit.id] ? (
-                <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
-              ) : (
-                !chapterDone && canTestOut(nextUnit) && (
-                  <Link to={`/kiem-tra/${nextUnit.id}`} className="quiet ct-testout">
-                    {t('testOut')}
-                  </Link>
-                )
+          {(activeStops.length > 1 || activeFoot) && (
+            <div className="ct-all">
+              {activeStops.length > 1 && (
+                <>
+                  <p id="ct-other-stops" className="eyebrow">{t('otherStops')}</p>
+                  {trail(nextUnit, 'ct-other-stops')}
+                </>
               )}
-              {nextUnit.dialectNotes && nextUnit.dialectNotes.length > 0 && <DialectDetails ids={nextUnit.dialectNotes} />}
+              {activeFoot}
             </div>
-          </div>
+          )}
         </section>
 
         {/* Các chương còn lại */}
@@ -282,19 +297,8 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
                 {u === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
                 <section role="region" aria-labelledby={`ct-${u.id}`} className="world">
                   {hud(u, visibleCourse.units.indexOf(u) + 1, p, UnitTitle)}
-                  {trail(u)}
-                  <div className="ct-world-foot">
-                    {testedOut[u.id] ? (
-                      <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
-                    ) : (
-                      p.done < p.total && canTestOut(u) && (
-                        <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
-                          {t('testOut')}
-                        </Link>
-                      )
-                    )}
-                    {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
-                  </div>
+                  {trail(u, `ct-${u.id}`)}
+                  {chapterFoot(u, p.done >= p.total)}
                 </section>
               </Fragment>
             );
