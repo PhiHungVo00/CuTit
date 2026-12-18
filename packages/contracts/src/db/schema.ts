@@ -1149,7 +1149,7 @@ export const callParticipants = pgTable(
   ]
 );
 
-/* ===== Quản trị soạn bài (kho nội dung, phát hành, âm thanh, việc nền, trạm dựng giọng) ===== */
+/* ===== Quản trị soạn bài (kho nội dung, phát hành, âm thanh, việc nền) ===== */
 
 const CONTENT_STATUS_SQL = sql`('draft', 'in_review', 'approved', 'rejected', 'superseded')`;
 
@@ -1257,7 +1257,7 @@ export const contentReleases = pgTable(
   (t) => [check('content_releases_version_ck', sql`${t.version} >= 1`)]
 );
 
-/** 50. Âm thanh khóa học có nhiều bản (seed / tải lên / thu âm / trạm dựng). */
+/** 50. Âm thanh khóa học có nhiều bản (seed / tải lên / thu âm / tạo tự động). */
 export const contentAudio = pgTable(
   'content_audio',
   {
@@ -1285,7 +1285,7 @@ export const contentAudio = pgTable(
   ]
 );
 
-/** 51. Việc nền (nhập tệp, dựng giọng). */
+/** 51. Việc nền nhập tệp và lịch sử việc TTS. */
 export const contentJobs = pgTable(
   'content_jobs',
   {
@@ -1304,21 +1304,10 @@ export const contentJobs = pgTable(
   (t) => [
     check('content_jobs_kind_ck', sql`${t.kind} in ('import', 'tts')`),
     check('content_jobs_status_ck', sql`${t.status} in ('queued', 'running', 'ready', 'failed', 'accepted')`),
+    check('content_jobs_tts_inactive_ck', sql`${t.kind} <> 'tts' or ${t.status} not in ('queued', 'running')`),
     index('content_jobs_status_idx').on(t.status, t.createdAt)
   ]
 );
-
-/** 52. Trạm dựng giọng: chỉ lưu băm mã. */
-export const ttsStations = pgTable('tts_stations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  tokenHash: text('token_hash').notNull().unique(),
-  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-  createdAt: ts('created_at').notNull().defaultNow(),
-  /** lần cuối trạm nhận việc hoặc gửi kết quả (trang Trạm hiển thị để chủ app biết trạm còn chạy không) */
-  lastUsedAt: ts('last_used_at'),
-  revokedAt: ts('revoked_at')
-});
 
 /** Mỗi cặp chỉ lưu vòng gần nhất, xóa theo quan hệ bạn bè. */
 export const friendChallenges = pgTable(
