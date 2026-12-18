@@ -10,7 +10,7 @@ const CuChrome = lazy(() => import('./CuStreak.js').then((m) => ({ default: m.Cu
  * Khung màn của giao diện mới (markup trích từ prototype): `.cu` → `.workspace[data-zone]` → `header.app-head`.
  * `action` thay huy hiệu chuỗi ngày ở góc phải khi màn có nút riêng. Cần nạp `cu-social.css` cùng màn (tải lười).
  */
-export function CuSocialScreen({ zone, eyebrow, title, action, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; children: ReactNode }) {
+export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; headerArt?: ReactNode; children: ReactNode }) {
   return (
     <div className="cu cu-screen">
       <div className="workspace" data-zone={zone}>
@@ -19,6 +19,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, children }: { zon
             <p className="eyebrow">{eyebrow}</p>
             <h1 id="view-title">{title}</h1>
           </div>
+          {headerArt}
           {action && <div className="head-end">{action}</div>}
           <Suspense fallback={null}>
             <CuChrome streak={!action} />
