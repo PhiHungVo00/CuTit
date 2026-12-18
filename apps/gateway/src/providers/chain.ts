@@ -1,6 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import type { JsonRequest, JsonResult, LlmProvider } from './llm.js';
-import { LlmProviderError } from './llm.js';
+import { LlmOutputError, LlmProviderError } from './llm.js';
 import type { SttProvider, SttResult } from './stt.js';
 
 /**
@@ -65,7 +66,7 @@ export class CircuitBreaker {
     // 4xx do chính YÊU CẦU (ảnh/âm thanh hỏng, quá lớn, tham số sai): nguồn vẫn khỏe. Không đếm, kẻo một người gửi vài
     // ảnh hỏng là nguồn bị nghỉ cho MỌI người (chuỗi vẫn thử nguồn kế cho yêu cầu này)
     if (e?.upstreamStatus !== undefined && REQUEST_FAULT.has(e.upstreamStatus)) return;
-    const rate = e?.code === 'llm_busy';
+    const rate = e?.code === 'llm_busy' || e?.code === 'llm_quota_exhausted';
     const fatal = e?.upstreamStatus === 401 || e?.upstreamStatus === 402 || e?.upstreamStatus === 403 || e?.upstreamStatus === 404;
     if (rate || fatal) {
       // Retry-After của nhà cung cấp chỉ được kéo dài/rút ngắn trong [30 s, openMs × 4]
@@ -97,6 +98,8 @@ export interface ChainOptions {
   reserveMs?: number;
   now?: () => number;
   log?: ChainLog;
+  /** Chỉ bật cho chuỗi nhập nội dung. */
+  retryContentImport?: boolean;
 }
 
 interface Source<T> {
@@ -111,7 +114,7 @@ async function runChain<T, R>(
   label: string,
   sources: Source<T>[],
   opts: ChainOptions,
-  call: (item: T, timeoutMs: number) => Promise<{ result: R; ok: boolean }>,
+  call: (item: T, timeoutMs: number, correctingOutput: boolean) => Promise<{ result: R; ok: boolean }>,
   usable: (item: T) => boolean
 ): Promise<{ result: R; source: string }> {
   const now = opts.now ?? Date.now;
@@ -120,11 +123,16 @@ async function runChain<T, R>(
   const failed: string[] = [];
   let retryAfterMs: number | undefined;
   let providerCalls = 0;
+  let transientRetries = 0;
+  let correctingOutput = false;
+  let lastCode: string | undefined;
+  let lastUpstreamStatus: number | undefined;
   /** mọi nguồn ĐÃ GỌI đều từ chối vì chính yêu cầu (400/413/415/422) */
   let allRequestFault = true;
 
   const reserve = opts.reserveMs ?? 3000;
-  for (const [idx, s] of sources.entries()) {
+  for (let idx = 0; idx < sources.length; idx++) {
+    const s = sources[idx];
     if (!usable(s.item)) continue; // thiếu năng lực (vd. không nhận ảnh): bỏ qua, không phải lỗi
     if (opts.breaker.isOpen(s.id)) {
       failed.push(`${s.id}:open`);
@@ -144,7 +152,7 @@ async function runChain<T, R>(
     const t0 = now();
     providerCalls++;
     try {
-      const { result, ok } = await call(s.item, attemptMs);
+      const { result, ok } = await call(s.item, attemptMs, correctingOutput);
       if (!ok) {
         allRequestFault = false;
         failed.push(`${s.id}:llm_bad_output`);
@@ -155,13 +163,37 @@ async function runChain<T, R>(
       opts.log?.info({ chain: label, source: s.id, ms: now() - t0, skipped: failed }, 'AI source answered');
       return { result, source: s.id };
     } catch (err) {
-      const code = (err as { code?: string }).code ?? 'unknown';
+      const code = (err as { code?: string })?.code ?? 'unknown';
       if (code === 'llm_blocked' || (err instanceof GatewayError && !RETRYABLE.has(code) && !(err instanceof LlmProviderError))) throw err;
-      opts.breaker.recordFailure(s.id, err);
-      const up = (err as Partial<LlmProviderError>).upstreamStatus;
+      const up = (err as Partial<LlmProviderError>)?.upstreamStatus;
       if (up === undefined || !REQUEST_FAULT.has(up)) allRequestFault = false;
       failed.push(`${s.id}:${code}`);
-      opts.log?.warn({ chain: label, source: s.id, code, status: (err as LlmProviderError).upstreamStatus, ms: now() - t0 }, 'AI source failed, trying next');
+      lastCode = code;
+      lastUpstreamStatus = up;
+      const diagnostics = opts.retryContentImport && err instanceof LlmOutputError
+        ? { reason: err.reason, ...err.output, issues: err.issues } : undefined;
+      opts.log?.warn({ chain: label, source: s.id, code, status: up, ms: now() - t0, ...diagnostics },
+        opts.retryContentImport ? 'AI source failed' : 'AI source failed, trying next');
+      if (opts.retryContentImport && code === 'llm_quota_exhausted') {
+        opts.breaker.recordFailure(s.id, err);
+        throw err;
+      }
+      if (opts.retryContentImport && !correctingOutput && (up === 503 || up === 429) && transientRetries < 2) {
+        const backoff = Math.max(250 * 2 ** transientRetries, (err as LlmProviderError).retryAfterMs ?? 0);
+        const left = opts.budgetMs - (now() - started) - (hasLater ? reserve : 0);
+        if (left >= backoff + minAttempt) {
+          transientRetries++;
+          await delay(backoff);
+          idx--; // Thử cùng nguồn trước khi ghi thất bại vào ngắt mạch.
+          continue;
+        }
+      }
+      opts.breaker.recordFailure(s.id, err);
+      if (correctingOutput) break;
+      if (opts.retryContentImport && code === 'llm_bad_output') {
+        correctingOutput = true;
+        if (!hasLater) idx--; // Một nguồn duy nhất vẫn có một lần sửa đầu ra.
+      }
     }
   }
 
@@ -170,8 +202,10 @@ async function runChain<T, R>(
   // (nếu hoàn, gửi lặp lại dữ liệu hỏng sẽ đốt trần chung miễn phí vì ngắt mạch cố ý không đếm các lỗi này)
   if (providerCalls > 0 && allRequestFault) throw new RequestRejectedError(providerCalls);
   const retryAfterSec = retryAfterMs && retryAfterMs > 0 ? Math.min(Math.ceil(retryAfterMs / 1000), 300) : undefined;
-  const badOutputOnly = providerCalls > 0 && failed.every((f) => f.endsWith(':llm_bad_output'));
-  throw new ChainExhaustedError(providerCalls, retryAfterSec, badOutputOnly);
+  const badOutputOnly = opts.retryContentImport ? lastCode === 'llm_bad_output'
+    : providerCalls > 0 && failed.every((f) => f.endsWith(':llm_bad_output'));
+  throw new ChainExhaustedError(providerCalls, retryAfterSec, badOutputOnly,
+    opts.retryContentImport ? lastUpstreamStatus : undefined);
 }
 
 /**
@@ -182,8 +216,9 @@ export class ChainExhaustedError extends GatewayError {
   constructor(
     public readonly providerCalls: number,
     retryAfterSec?: number,
-    /** mọi nguồn đã gọi đều trả JSON sai khuôn (không phải nguồn hỏng/bận) */
-    public readonly badOutputOnly = false
+    /** Chuỗi nhập báo lỗi định dạng nếu lần gọi cuối sai. Chuỗi khác yêu cầu mọi nguồn đều trả sai. */
+    public readonly badOutputOnly = false,
+    public readonly upstreamStatus?: number,
   ) {
     super(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây', retryAfterSec ? { retryAfterSec } : undefined);
   }
@@ -224,9 +259,19 @@ export class FallbackLlmProvider implements LlmProvider {
       this.label,
       this.sources.map((s) => ({ id: s.id, item: s.provider })),
       this.opts,
-      async (provider, timeoutMs) => {
-        const r = await provider.generateJson({ ...req, timeoutMs: Math.min(timeoutMs, req.timeoutMs ?? timeoutMs) });
-        return { result: r, ok: !req.accept || req.accept(r.json) };
+      async (provider, timeoutMs, correctingOutput) => {
+        const system = correctingOutput
+          ? `${req.system}\nLần trước đầu ra sai định dạng. Hãy tạo lại từ tài liệu và kiểm đủ các trường bắt buộc trước khi trả đúng một đối tượng JSON.`
+          : req.system;
+        const r = await provider.generateJson({
+          ...req, system, timeoutMs: Math.min(timeoutMs, req.timeoutMs ?? timeoutMs),
+          ...(correctingOutput && { skipFormatFallback: true }),
+        });
+        const issues = req.outputIssues?.(r.json);
+        if (issues?.length) throw new LlmOutputError('schema', r.output, issues);
+        const ok = !req.accept || req.accept(r.json);
+        if (!ok && this.opts.retryContentImport) throw new LlmOutputError('accept', r.output);
+        return { result: r, ok };
       },
       (p) => (!hasImage || p.supportsImage !== false) && (!hasAudio || p.supportsAudio !== false)
     );
