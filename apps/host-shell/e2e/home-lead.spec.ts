@@ -3,15 +3,15 @@ import { expect, test, type Page } from '@playwright/test';
 const viReminder = 'Mỗi ngày một chặng ngắn. Chọn chặng nổi bật trên bản đồ nhé!';
 const enReminder = 'One short stop a day. Pick the highlighted stop on the map!';
 
-async function seed(page: Page, uiLanguage: 'vi' | 'en', seenBubbleIntro = true) {
-  await page.addInitScript(({ uiLanguage, seenBubbleIntro }) => {
+async function seed(page: Page, uiLanguage: 'vi' | 'en', seenBubbleIntro = true, skipIntro = false) {
+  await page.addInitScript(({ uiLanguage, seenBubbleIntro, skipIntro }) => {
     if (!localStorage.getItem('becutit.learner')) {
       localStorage.setItem('becutit.learner', JSON.stringify({
-        version: 1, state: { seenLead: 1, profile: { onboarded: true, level: 1 }, preferences: { uiLanguage } }
+        version: 1, state: { seenLead: 1, profile: { onboarded: true, level: 1, skipIntro }, preferences: { uiLanguage } }
       }));
       localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { reducedMotion: true, seenBubbleIntro } }));
     }
-  }, { uiLanguage, seenBubbleIntro });
+  }, { uiLanguage, seenBubbleIntro, skipIntro });
 }
 
 test('đóng khi đổi màn, chỉ hiện một lần mỗi ngày và hiện lại hôm sau khi ngoại tuyến', async ({ page }) => {
@@ -80,7 +80,7 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
   test(`bong bóng không che nút vào bài ở ${width}px${lang === 'en' ? ' (EN)' : ''}`, async ({ page }, testInfo) => {
     test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
     await page.setViewportSize({ width, height });
-    await seed(page, lang);
+    await seed(page, lang, true, true);
     let loadPath!: () => void;
     const pathGate = new Promise<void>((resolve) => { loadPath = resolve; });
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
@@ -110,33 +110,69 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
     const cta = await start.boundingBox();
     expect(bubble && cta && bubble.x < cta.x + cta.width && cta.x < bubble.x + bubble.width &&
       bubble.y < cta.y + cta.height && cta.y < bubble.y + bubble.height).toBe(false);
+
+    const shortcuts = page.locator('.ct-shortcuts > *');
+    await expect(shortcuts).toHaveCount(5);
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    const sizes = await shortcuts.evaluateAll((items) => items.map((item) => {
+      const bounds = item.getBoundingClientRect();
+      const circle = item.firstElementChild!.getBoundingClientRect();
+      const label = item.lastElementChild!;
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const line = text.getBoundingClientRect();
+      return {
+        x: bounds.left, right: bounds.right, y: bounds.top, width: bounds.width, height: bounds.height,
+        circle: [circle.width, circle.height], text: [line.left, line.right], lines: text.getClientRects().length,
+        font: getComputedStyle(label).fontSize, chapterRight: item.closest('.world')!.getBoundingClientRect().right
+      };
+    }));
+    for (const [i, box] of sizes.entries()) {
+      expect(box.x).toBeGreaterThanOrEqual(i ? sizes[i - 1]!.right : 0);
+      expect(box.right).toBeLessThanOrEqual(Math.min(box.chapterRight, width));
+      expect(box.y).toBe(sizes[0]!.y);
+      expect(box.width).toBeCloseTo(sizes[0]!.width, 0);
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.circle).toEqual([48, 48]);
+      expect(box.lines).toBe(1);
+      expect(box.font).toBe('12px');
+      expect(box.text[0]).toBeGreaterThanOrEqual(box.x);
+      expect(box.text[1]).toBeLessThanOrEqual(box.right);
+    }
   });
 }
 
 for (const [width, height] of viewports) {
-  test(`mở tổng kết ở cuối trang khi bong bóng còn mở ở ${width}px`, async ({ page }, testInfo) => {
+  test(`mở tổng kết khi bong bóng còn mở ở ${width}px`, async ({ page }, testInfo) => {
     test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
     await page.setViewportSize({ width, height });
-    await seed(page, 'vi', false);
+    await seed(page, 'vi', false, true);
     await page.goto('/');
     const bubble = page.locator('.bubble-intro');
     const main = page.locator('.shell-main');
-    const summary = page.locator('summary').filter({ hasText: 'Huy hiệu, tổng kết và nhắc học' });
-    const tiles = page.locator('.map-links > a');
+    const summary = page.getByRole('button', { name: 'Huy hiệu', exact: true });
+    const tiles = page.locator('.ct-shortcuts > *');
 
     for (const message of [/Cu Tít ở đây!/, viReminder]) {
       await expect(bubble).toContainText(message);
       await expect(summary).toBeVisible();
-      await expect(tiles).toHaveCount(2);
+      await expect(tiles).toHaveCount(5);
       for (const tile of await tiles.all()) {
-        await tile.scrollIntoViewIfNeeded();
+        await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await expect(tile).toBeInViewport({ ratio: 1 });
         await tile.click({ trial: true });
         const [link, callout] = await Promise.all([tile.boundingBox(), bubble.boundingBox()]);
         expect(link && callout && link.x < callout.x + callout.width && callout.x < link.x + link.width &&
           link.y < callout.y + callout.height && callout.y < link.y + link.height).toBe(false);
       }
-      await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      for (const stop of await page.locator('.ct-map :is(.pin-copy strong, .mission h3)').all()) {
+        await stop.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await expect(stop).toBeInViewport({ ratio: 1 });
+        const [label, callout] = await Promise.all([stop.boundingBox(), bubble.boundingBox()]);
+        expect(label && callout && label.x < callout.x + callout.width && callout.x < label.x + label.width &&
+          label.y < callout.y + callout.height && callout.y < label.y + label.height).toBe(false);
+      }
+      await summary.scrollIntoViewIfNeeded();
       await expect(summary).toBeInViewport({ ratio: 1 });
       const row = (await summary.boundingBox())!;
       expect(row.y + row.height).toBeLessThan((await bubble.boundingBox())!.y);
@@ -144,7 +180,8 @@ for (const [width, height] of viewports) {
       await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
       await expect(bubble).toBeVisible();
 
-      await summary.click();
+      await page.keyboard.press('Escape');
+      await expect(summary).toBeFocused();
       const openHeight = await main.evaluate((el) => el.clientHeight);
       await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
       await expect(bubble).toHaveCount(0);
