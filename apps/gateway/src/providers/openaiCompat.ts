@@ -1,5 +1,6 @@
 import type { JsonRequest, JsonResult, LlmProvider } from './llm.js';
-import { LlmProviderError, parseRetryAfter } from './llm.js';
+import { importHttpError, LlmOutputError, LlmProviderError, outputMetadata, parseRetryAfter, readImportEnvelope } from './llm.js';
+import { GatewayError } from '../pipeline/RequestPipeline.js';
 import type { SttProvider, SttResult } from './stt.js';
 
 /**
@@ -110,11 +111,11 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
     this.supportsImage = cfg.vision === true;
   }
 
-  private buildMessages(req: JsonRequest): { role: string; content: string | ContentPart[] }[] {
+  private buildMessages(req: JsonRequest, schema: unknown): { role: string; content: string | ContentPart[] }[] {
     const messages: { role: string; content: string | ContentPart[] }[] = [
       {
         role: 'system',
-        content: `${req.system}\n\nChỉ trả về DUY NHẤT một đối tượng JSON hợp lệ (không giải thích, không rào markdown) đúng JSON Schema sau:\n${JSON.stringify(toJsonSchema(req.schema))}`
+        content: `${req.system}\n\nChỉ trả về DUY NHẤT một đối tượng JSON hợp lệ (không giải thích, không rào markdown) đúng JSON Schema sau:\n${JSON.stringify(schema)}`
       }
     ];
     for (const t of req.turns) {
@@ -149,9 +150,10 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
   }
 
   async generateJson(req: JsonRequest): Promise<JsonResult> {
+    const schema = toJsonSchema(req.schema);
     const base: Record<string, unknown> = {
       model: this.cfg.model,
-      messages: this.buildMessages(req),
+      messages: this.buildMessages(req, schema),
       max_tokens: req.maxOutputTokens ?? 1024,
       temperature: req.temperature ?? 0.6
     };
@@ -159,14 +161,14 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
     const mode = this.jsonModeRejected ? 'none' : (this.cfg.jsonMode ?? 'json_object');
     const withFormat = (m: JsonMode) =>
       m === 'json_schema'
-        ? { ...base, response_format: { type: 'json_schema', json_schema: { name: 'output', strict: false, schema: toJsonSchema(req.schema) } } }
+        ? { ...base, response_format: { type: 'json_schema', json_schema: { name: 'output', strict: false, schema } } }
         : m === 'json_object'
           ? { ...base, response_format: { type: 'json_object' } }
           : base;
 
     const t0 = Date.now();
     let res = await this.post(withFormat(mode), timeoutMs);
-    if (!res.ok && (res.status === 400 || res.status === 422) && mode !== 'none') {
+    if (!req.skipFormatFallback && !res.ok && (res.status === 400 || res.status === 422) && mode !== 'none') {
       // Có thể do response_format không được hỗ trợ: thử lại MỘT lần chỉ với lời dặn trong prompt, trong phần thời gian còn lại
       // của lượt này. Chỉ NHỚ "không hỗ trợ" khi lần thử lại thành công (400 vì lý do khác — model sai, ảnh quá lớn… — không tắt JSON mode).
       const left = timeoutMs - (Date.now() - t0);
@@ -175,14 +177,29 @@ export class OpenAiCompatLlmProvider implements LlmProvider {
       if (retry.ok) this.jsonModeRejected = true;
       res = retry;
     }
-    if (!res.ok) throw httpError(res);
+    if (!res.ok) {
+      if (req.outputIssues) throw await importHttpError(res);
+      throw httpError(res);
+    }
 
-    const data = (await res.json().catch(() => ({}))) as ChatCompletion;
-    const raw = data.choices?.[0]?.message?.content;
+    const data = req.outputIssues
+      ? await readImportEnvelope<ChatCompletion>(res).catch((error: unknown) => {
+        throw error instanceof LlmOutputError ? error : networkError(error);
+      })
+      : (await res.json().catch(() => ({}))) as ChatCompletion;
+    const choice = data?.choices?.[0];
+    const raw = choice?.message?.content;
     const text = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.map((p) => (p && typeof p === 'object' && 'text' in p ? String((p as { text: unknown }).text) : '')).join('') : '';
+    const output = outputMetadata(text, choice?.finish_reason);
+    if (choice?.finish_reason === 'length') {
+      throw new LlmOutputError('truncated', output);
+    }
+    if (req.outputIssues && choice?.finish_reason === 'content_filter') {
+      throw new GatewayError(422, 'llm_blocked', 'Nội dung bị bộ lọc an toàn từ chối');
+    }
     const json = extractJsonObject(text);
-    if (json === null) throw new LlmProviderError(502, 'llm_bad_output', 'Dịch vụ AI trả về dữ liệu không đúng định dạng');
-    return { json, tokens: data.usage?.total_tokens ?? 0, provider: this.name };
+    if (json === null) throw new LlmOutputError(text.trim() ? 'invalid_json' : 'empty_output', output);
+    return { json, tokens: data.usage?.total_tokens ?? 0, provider: this.name, ...(req.outputIssues && { output }) };
   }
 }
 
