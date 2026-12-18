@@ -52,3 +52,7 @@ Không khai “Advertising or marketing”, “Personalization” cho bên thứ
 - OpenRouter chuyển tiếp tới nhà vận hành mô hình khác (bên thứ ba thứ hai) — nếu giữ trong chuỗi khi phát hành, ghi nhận trong hồ sơ `DANH-GIA-TAC-DONG.md` mục B và cân nhắc đặt cờ ZDR/không huấn luyện (xem `THAM-KHAO-MAU.md`).
 - Khai “Collected” cho **Photos** có thể tăng vì khung hình gọi video; khai “Optional” (có công tắc camera trong hộp đồng ý).
 - Hộp đồng ý và chính sách khớp nhau: hộp “Quyền khi nói chuyện với Cu Tít” (Task 5) liệt kê Google (Gemini), Groq, OpenRouter; `consents.aiProvidersVersion` = `AI_PROVIDERS_VERSION` (hiện 2) buộc hỏi lại khi danh sách đổi.
+
+### Thử nghiệm Chăm chỉ #212 (mặc định tắt)
+
+Luyện thanh trong bài học có thể gửi WAV ≤ 3 giây cho Gateway Bé Cu Tít nếu người học đã đồng ý giọng nói và đang dùng vé XP. Chấm bằng DSP trên Gateway; dữ liệu âm thanh chỉ dùng trong RAM trong lượt chấm, không giữ và không chia sẻ với AI. Chỉ dấu đúng/sai của câu được giữ tạm trên vé đến khi nộp hoặc dọn vé; điểm xác minh cuối là dữ liệu hoạt động học. Không thêm bất kỳ dịch vụ nhận dữ liệu nào cho bản ghi luyện thanh. Luồng bài nói đã có không gửi thêm dữ liệu để tính XP.

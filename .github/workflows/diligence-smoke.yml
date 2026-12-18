@@ -1,9 +1,9 @@
-name: Chăm chỉ · bật thử
+name: Chuỗi cùng bạn · bật thử
 on:
   pull_request:
     paths:
       - .github/workflows/diligence-smoke.yml
-      - apps/host-shell/e2e/diligence.spec.ts
+      - apps/host-shell/e2e/diligence*.spec.ts
       - apps/mfe-learner/src/friends/DiligencePanel*
       - apps/mfe-learner/src/friends/FriendsPanel.tsx
       - apps/mfe-path/src/session/SessionRunner.tsx
@@ -23,9 +23,9 @@ concurrency:
 
 jobs:
   compare:
-    name: Chăm chỉ ON · hai tài khoản thử
+    name: Chuỗi cùng bạn ON · hai tài khoản thử
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,22 +48,29 @@ jobs:
           DILIGENCE_ENABLED: 'true'
           VITE_CHAT_ENABLED: 'true'
           VITE_DILIGENCE_ENABLED: 'true'
+          FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: '120'
           E2E_PORT: '44261'
           E2E_GATEWAY_PORT: '44260'
           VITE_GATEWAY_URL: http://localhost:44260
         run: |
           pnpm exec vite build
           test -s dist/sw.js
-          pnpm exec playwright test e2e/diligence.spec.ts --project=pixel-7 --retries=0 --trace off
+          pnpm size
+          pnpm exec playwright test e2e/diligence.spec.ts e2e/diligence-list.spec.ts --project=pixel-7 --retries=0 --trace off
           # Không chấp nhận ca bị bỏ qua hoặc nhầm luồng OFF.
           test -s test-results/*/verified-test-390.png
           test -s test-results/*/verified-days-320.png
-      - name: Chỉ lưu ảnh thẻ của hai hồ sơ giả
+          test -s test-results/*/compact-after-390.png
+      - name: Chỉ lưu ảnh và ngữ cảnh của hai hồ sơ giả
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cham-chi-320-390
+          name: chuoi-cung-ban-320-390
           path: |
+            apps/host-shell/test-results/*/avatar-*.png
+            apps/host-shell/test-results/*/error-context.md
             apps/host-shell/test-results/*/consent-390.png
             apps/host-shell/test-results/*/verified-*.png
+            apps/host-shell/test-results/*/compact-*.png
           retention-days: 5
           if-no-files-found: error

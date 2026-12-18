@@ -1,25 +1,26 @@
 import { z } from 'zod';
 
-/** Luôn cho phép rút đồng ý kể cả khi tạm ngưng tính điểm. */
-export const DILIGENCE_POLICY = 'objective-v1' as const;
+export const DILIGENCE_POLICY = 'friends-together-v1' as const;
+export const MAX_STREAK_PAIRS = 5;
 const id = z.string().uuid();
-export const DiligenceState = z.object({
-  mode: z.enum(['off', 'on', 'withdraw']),
-  revision: id.nullable()
-}).strict().nullable();
-export const DiligenceChoice = z.object({
-  share: z.boolean(),
-  policy: z.literal(DILIGENCE_POLICY),
-  revision: id.nullable()
+export const DiligenceReady = z.object({
+  active: z.boolean(), incomingIds: z.array(id),
+  // Chỉ trả khi yêu cầu danh sách: tối đa 5 cặp đang hoạt động + 5 lời mời mình đã gửi.
+  pairIds: z.array(id).max(2 * MAX_STREAK_PAIRS).optional()
 }).strict();
 export const DiligencePair = z.object({ friendshipId: id }).strict();
-const totals = z.object({
-  xp: z.number().int().nonnegative(), days: z.number().int().nonnegative()
+export const DiligenceChoice = DiligencePair.extend({
+  action: z.enum(['invite', 'accept', 'end']), revision: id.nullable(), policy: z.literal(DILIGENCE_POLICY)
 }).strict();
-export const DiligenceTotals = z.object({ self: totals, peer: totals }).strict().nullable();
+export const DiligencePairState = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('empty') }).strict(),
+  z.object({ mode: z.enum(['outgoing', 'incoming', 'closed']), revision: id }).strict(),
+  z.object({
+    mode: z.literal('active'), revision: id, days: z.number().int().nonnegative(),
+    selfToday: z.boolean(), peerToday: z.boolean()
+  }).strict()
+]).nullable();
 export const DiligenceBegin = z.object({
-  revision: id,
-  kind: z.enum(['lesson', 'test']),
   contentHash: z.string().regex(/^[0-9a-f]{64}$/),
   target: z.string().min(1).max(80),
   dialect: z.enum(['north', 'central', 'south'])
@@ -29,11 +30,10 @@ export const DiligenceFinish = z.object({
   run: id,
   answers: z.array(z.union([
     z.string().min(1).max(256), z.array(z.number().int().min(0).max(31)).min(1).max(32)
-  ])).min(1).max(96)
+  ])).min(1).max(32)
 }).strict();
-export const DiligenceResult = z.object({ xp: z.number().int().min(0).max(30) }).strict();
+export const DiligenceResult = z.object({ recorded: z.boolean() }).strict();
 export type ShareChoice = z.infer<typeof DiligenceChoice>;
 export type BeginRun = z.infer<typeof DiligenceBegin>;
 export type FinishRun = z.infer<typeof DiligenceFinish>;
-export type ShareState = z.infer<typeof DiligenceState>;
-export type PairTotals = z.infer<typeof DiligenceTotals>;
+export type PairState = z.infer<typeof DiligencePairState>;

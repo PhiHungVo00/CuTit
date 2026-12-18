@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CuFrame } from '@vietlearning/ui/cu';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-settings.css';
 
 /**
@@ -10,6 +10,7 @@ import '@vietlearning/ui/cu-settings.css';
 export function PassportFrame({
   eyebrow,
   title,
+  letterIntro,
   folio,
   backTo,
   backLabel,
@@ -17,6 +18,7 @@ export function PassportFrame({
 }: {
   eyebrow: string;
   title: string;
+  letterIntro?: string;
   folio?: { prop: string; label: string };
   backTo?: string;
   backLabel?: string;
@@ -28,8 +30,17 @@ export function PassportFrame({
         {backLabel}
       </Link>
     ) : undefined;
+  const intro = letterIntro ? {
+    copy: letterIntro,
+    art: (
+      <div className="mock-art" aria-hidden="true">
+        <img className="cast" src={CU_CAST.wave} alt="" width={96} height={96} />
+        <CuProp id="letter-note" />
+      </div>
+    )
+  } : undefined;
   return (
-    <CuFrame zone="passport" eyebrow={eyebrow} title={title} folio={folio} back={back}>
+    <CuFrame zone="passport" eyebrow={eyebrow} title={title} intro={intro} folio={folio} back={back}>
       {children}
     </CuFrame>
   );

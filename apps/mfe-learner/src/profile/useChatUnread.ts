@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react';
  */
 const CHAT_UNREAD_EVENT = 'becutit:chat-unread';
 
-export function useChatUnread(): number {
-  const [n, setN] = useState(0);
+export function useChatUnread(): boolean {
+  const [unread, setUnread] = useState(false);
   useEffect(() => {
-    const on = (e: Event) => setN(Math.max(0, Math.floor(Number((e as CustomEvent<number>).detail) || 0)));
+    const on = (e: Event) => setUnread((e as CustomEvent<number>).detail > 0);
     window.addEventListener(CHAT_UNREAD_EVENT, on);
     return () => window.removeEventListener(CHAT_UNREAD_EVENT, on);
   }, []);
-  return n;
+  return unread;
 }

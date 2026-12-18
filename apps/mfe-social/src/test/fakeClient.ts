@@ -30,7 +30,7 @@ export function fakeClient(over: Partial<SocialRest> = {}, opts: { state?: ConnS
   const rest: SocialRest = {
     me: never('me'),
     setHandle: never('setHandle'),
-    declareAge: never('declareAge'),
+    getConversation: never('getConversation'),
     listConversations: never('listConversations'),
     listMessages: never('listMessages'),
     sendMessage: never('sendMessage'),

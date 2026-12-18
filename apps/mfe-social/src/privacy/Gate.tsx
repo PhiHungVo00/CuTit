@@ -1,10 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { EmptyState } from '@vietlearning/ui';
 import type { SocialClient } from '../client/types';
 import { useT } from '../i18n';
 import { useMe } from '../state/useSocial';
-import { ScreenFrame, ctaLink, linkBtn, secondaryBtn, primaryBtn } from '../ui';
-import { AgeGate, MinorNotice } from './AgeGate';
+import { ScreenFrame, ctaLink, secondaryBtn, primaryBtn } from '../ui';
 import { HandleSetup } from './HandleSetup';
 
 type Bad = { status: 'loading' } | { status: 'error'; offline: boolean; unavailable: boolean };
@@ -41,26 +40,27 @@ export function StatusScreen({ title, state, onRetry, back }: { title: string; s
   );
 }
 
-/**
- * Cổng điều kiện dùng chat: một `switch` trên `ineligible` của Gateway (khách: mời tạo tài khoản; chưa khai tuổi: cổng tuổi;
- * dưới 18: màn giải thích; chưa có handle: đặt tên; bị khóa/chờ xóa: giải thích). Đủ điều kiện mới vẽ `children`.
- */
-export function Gate({ client, title, children }: { client: SocialClient; title: string; children: ReactNode }) {
+/** Cổng điều kiện chat và tìm bạn do Gateway trả về. */
+export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: { friendsOnly?: boolean; client: SocialClient; title: string; children: ReactNode; back?: string }) {
   const t = useT();
   const me = useMe(client);
-  const [minor, setMinor] = useState(false);
-  // Báo Host "đủ điều kiện chat" (Host chỉ hiện lời xin quyền thông báo cho người này). Tên sự kiện trùng pushWiring.ts.
-  const ok = me.state.status === 'ready' && !minor && !me.state.data.ineligible;
+  const data = me.state.status === 'ready' ? me.state.data : null;
+  const reason = data?.ineligible === 'minor' || data?.ineligible === 'age_unknown'
+    ? (data.handle ? null : 'no_handle')
+    : data?.ineligible;
+  // Báo Host khi vừa đặt tên bạn bè và chat đã bật.
+  const ok = me.state.status === 'ready' && me.state.data.chatAvailable !== false && !reason;
   useEffect(() => {
     if (ok) window.dispatchEvent(new Event('becutit:chat-eligible'));
   }, [ok]);
-  if (me.state.status !== 'ready') return <StatusScreen title={title} state={me.state} onRetry={me.reload} back="/ho-so" />;
+  if (me.state.status !== 'ready') return <StatusScreen title={title} state={me.state} onRetry={me.reload} back={back} />;
   const d = me.state.data;
-  if (minor || d.ineligible === 'minor') return <MinorNotice />;
-  switch (d.ineligible) {
+  if (!friendsOnly && d.chatAvailable === false)
+    return <StatusScreen title={title} state={{ status: 'error', offline: false, unavailable: true }} onRetry={me.reload} back="/ban-be" />;
+  switch (reason) {
     case 'guest':
       return (
-        <ScreenFrame title={title} back="/ho-so">
+        <ScreenFrame title={title} back={back}>
           <EmptyState
             mood="ngu"
             title={t('gate.guestTitle')}
@@ -73,19 +73,17 @@ export function Gate({ client, title, children }: { client: SocialClient; title:
           />
         </ScreenFrame>
       );
-    case 'age_unknown':
-      return <AgeGate client={client} onDone={(adult) => (adult ? me.reload() : setMinor(true))} />;
     case 'no_handle':
-      return <HandleSetup client={client} suggested={d.suggestedHandle} onDone={me.reload} />;
+      return <HandleSetup client={client} back={back} suggested={d.suggestedHandle} onDone={me.reload} />;
     case 'restricted':
       return (
-        <ScreenFrame title={title} back="/ho-so">
+        <ScreenFrame title={title} back={back}>
           <EmptyState mood="buon" cast="think" title={t('gate.restrictedTitle')} body={t('gate.restrictedBody')} />
         </ScreenFrame>
       );
     case 'pending_deletion':
       return (
-        <ScreenFrame title={title} back="/ho-so">
+        <ScreenFrame title={title} back={back}>
           <EmptyState mood="buon" cast="think" title={t('gate.pendingTitle')} body={t('gate.pendingBody')} />
         </ScreenFrame>
       );

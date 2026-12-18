@@ -14,6 +14,7 @@ export interface DeviceSettings extends AudioSettings {
   theme: ThemeChoice;
   reducedMotion: boolean;
   seenBubbleIntro: boolean;
+  lastHomeReminderDay: string | null;
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -24,7 +25,8 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   musicTrack: 'rotate',
   musicVolume: 0.35,
   reducedMotion: false,
-  seenBubbleIntro: false
+  seenBubbleIntro: false,
+  lastHomeReminderDay: null
 };
 
 /** Khóa cũ của ThemeContext: người dùng cũ đang để tối thì giữ nguyên khi mở bản mới */

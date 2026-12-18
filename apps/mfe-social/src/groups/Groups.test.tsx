@@ -84,14 +84,14 @@ describe('Tạo nhóm', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('tạo khá nhiều nhóm');
   });
 
-  it('dưới 18 tuổi: bị đóng hẳn, không thấy màn tạo nhóm', async () => {
-    const f = fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'minor' }) as never });
+  it('bị khóa chat thì không thấy màn tạo nhóm', async () => {
+    const f = fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'restricted' }) as never });
     render(
       <MemoryRouter>
         <CreateGroupScreen client={f.client} />
       </MemoryRouter>
     );
-    await screen.findByText('Tính năng này dành cho người từ 18 tuổi');
+    await screen.findByText('Tin nhắn đang tạm khóa');
     expect(screen.queryByLabelText('Tên nhóm')).toBeNull();
   });
 });

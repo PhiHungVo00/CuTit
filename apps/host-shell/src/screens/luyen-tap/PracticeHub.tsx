@@ -8,12 +8,12 @@ import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 import { useT } from './exploreI18n';
 
 type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho';
-type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild';
+type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild' | 'tabDrill';
 /** Thẻ phụ (dưới thẻ chính "Ôn tập hôm nay"): biểu tượng + nhãn góc theo mẫu thiết kế */
 const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
   { path: '/phat-am', key: 'phat-am', icon: 'mic', tab: 'tabTone' },
   { path: '/phong-thanh', key: 'phong-thanh', icon: 'mic', tab: 'tabTone' },
-  { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabLookup' },
+  { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabDrill' },
   { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' },
   { path: '/phuong-ngu', key: 'phuong-ngu', icon: 'flag', tab: 'tabLookup' },
   { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' }
@@ -37,7 +37,7 @@ export default function PracticeHub() {
           <h2 id="ct-hub-hero">{label('on-tap')}</h2>
           <p>{desc('on-tap')}</p>
           <Link to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
-            {t('start')} <span aria-hidden="true">→</span>
+            {t('start')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-180" />
           </Link>
         </div>
         <img className="cast" src={CU_CAST.think} alt="" width={134} height={134} />
@@ -52,7 +52,7 @@ export default function PracticeHub() {
             <h2>{label(key)}</h2>
             <p>{desc(key)}</p>
             <Link to={path} className="text-btn" onClick={nav(path)} aria-label={`${t('open')}: ${label(key)}`}>
-              {t('open')} <span aria-hidden="true">&nbsp;↗</span>
+              {t('open')} <CuIcon id="back" viewBox="0 0 24 24" className="ml-1 size-[1em]! rotate-135" />
             </Link>
           </article>
         ))}

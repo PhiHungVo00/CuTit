@@ -1,5 +1,8 @@
+import { clearCallHint } from './callHint';
 import { onCallAction } from '@vietlearning/native/call';
-import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
+import { getPushToken, onPushOpen, onPushReceived, onPushToken, pushConsent, pushPermission, registerPush, unregisterPush } from '@vietlearning/native/push';
+import { createPushConsent } from './pushConsent';
+import { SOCIAL_ENTRY_ENABLED } from '../social/flag';
 import { learnerStore } from '@vietlearning/state';
 import { mountPushPrompt, showPushBanner } from '../screens/chung/PushPrompt';
 import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath } from './pushSync';
@@ -10,99 +13,121 @@ import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSyn
  */
 let navigateFn: (path: string) => void = (p) => window.dispatchEvent(new CustomEvent('becutit:navigate', { detail: p }));
 
+let getOwner: () => Promise<string | null> = async () => null;
+const rest = async () => (await import('@vietlearning/api-client/social')).createSocialRest();
 const sync = createPushSync({
   push: { registerPush, onPushToken, onPushOpen, unregisterPush, getPushToken, pushPermission },
-  rest: async () => (await import('@vietlearning/api-client/social')).createSocialRest(),
+  rest: async () => {
+    const api = await rest();
+    return {
+      registerPushToken: api.registerPushToken,
+      revokePushConsent: async (id) => {
+        const owner = await getOwner();
+        if (!owner) return;
+        await api.revokePushConsent(id);
+        if (owner === await getOwner() && !sync.registering(id)) await pushConsent.confirm(owner, id);
+      }
+    };
+  },
+  canSend: (id): Promise<boolean> => controller.canSend(id),
+  onRegistered: (id): void => controller.registered(id),
   appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
   locale: () => learnerStore.getState().preferences.uiLanguage,
-  navigate: (p) => navigateFn(p)
+  navigate: (p): void => { if (SOCIAL_ENTRY_ENABLED && controller.active()) navigateFn(p); }
 });
 
 /** Bộ đồng bộ push dùng chung (màn Tin nhắn gọi `enable()` đúng lúc, sau lời giải thích). */
-export const getPushSync = () => sync;
+const controller = createPushConsent({
+  enabled: SOCIAL_ENTRY_ENABLED,
+  owner: () => getOwner(),
+  native: pushConsent,
+  permission: pushPermission,
+  capability: async () => (await rest()).checkPushCapability(),
+  revoke: async (id) => (await rest()).revokePushConsent(id),
+  transport: sync
+});
 
-/**
- * Lời xin quyền thông báo hiện dưới dạng thẻ nổi trên danh sách Tin nhắn, gắn từ ĐÂY (chunk native) chứ không từ
- * SocialRoute: chunk chat đã sát trần size-limit và bản web không được tốn thêm byte nào. Dò đường dẫn bằng
- * popstate + pushState/replaceState (BrowserRouter dùng đúng các hàm này).
- */
-let onEligibleReset: () => void = () => undefined;
-
+// Vị trí trong luồng cuộn, không đè lên tin nhắn. Slot chỉ tồn tại sau cổng điều kiện chat.
+// Trang riêng tư chỉ hiện nút Tắt nếu có bật trước đó, kể cả khi server không truy cập được.
 function mountPromptOnChatList(): void {
+  let host: HTMLElement | null = null;
   let unmount: (() => void) | undefined;
-  // Chỉ người ĐỦ điều kiện chat (Gate của mfe-social phát `becutit:chat-eligible`) mới thấy lời xin quyền: người dưới 18,
-  // khách, chưa khai tuổi/handle không thấy. Quên khi đổi/kết thúc phiên (tài khoản khác phải qua cổng lại).
-  let eligible = false;
-  const onList = () => window.location.pathname.replace(/\/+$/, '') === '/tin-nhan';
   const show = () => {
-    if (onList() && eligible && !unmount) unmount = mountPushPrompt();
-    else if (!(onList() && eligible) && unmount) {
-      unmount();
-      unmount = undefined;
+    const next = document.querySelector<HTMLElement>('[data-chat-push]');
+    if (next === host) {
+      if (host) host.hidden = !host.firstElementChild;
+      return;
     }
+    unmount?.();
+    host = next;
+    unmount = host ? mountPushPrompt(host, controller) : undefined;
   };
-  if ((window.history as unknown as { __becutitPatched?: boolean }).__becutitPatched) return; // idempotent
-  (window.history as unknown as { __becutitPatched?: boolean }).__becutitPatched = true;
-  for (const k of ['pushState', 'replaceState'] as const) {
-    const orig = window.history[k].bind(window.history);
-    window.history[k] = (...a: Parameters<History['pushState']>) => {
-      orig(...a);
-      show();
-    };
-  }
-  window.addEventListener('popstate', () => show());
-  window.addEventListener('becutit:chat-eligible', () => {
-    eligible = true;
-    show();
-    void sync.onEligible();
-  });
-  onEligibleReset = () => {
-    eligible = false;
-    show();
-  };
+  new MutationObserver(show).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('becutit:chat-eligible', () => void controller.refresh());
   show();
 }
 
 let started = false;
 
 /** Gọi MỘT lần khi mở app native: nghe chạm thông báo + deep link (kể cả mở app nguội) và gắn đăng xuất/xóa tài khoản. */
-export async function startPushWiring(navigate: (path: string) => void, auth: { info(): Promise<{ kind: 'guest' | 'account' } | null>; onBeforeEnd(cb: () => Promise<void>): unknown; onUserChange(cb: (e: { reason: string }) => void): unknown }): Promise<void> {
+export async function startPushWiring(navigate: (path: string) => void, auth: { info(): Promise<{ kind: 'guest' | 'account'; userId: string } | null>; onBeforeEnd(cb: () => Promise<void>): unknown; onUserChange(cb: (e: { reason: string }) => void): unknown }): Promise<void> {
   if (started) return;
   started = true;
   navigateFn = navigate;
-  sync.listenOpen();
+  getOwner = async () => {
+    const info = await auth.info();
+    return info?.kind === 'account' ? info.userId : null;
+  };
+  auth.onBeforeEnd(() => controller.disable());
+  auth.onUserChange((e) => void controller.onUserChange(e.reason));
+  const ready = controller.refresh();
+  if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
-  const callAction = createCallActionHandler({
-    navigate,
-    declineCall: createDeclineCall(auth, async (id) => (await import('@vietlearning/api-client/social')).createSocialRest().declineCall(id)),
-    minimize: async () => (await import('@capacitor/app')).App.minimizeApp()
+  auth.onBeforeEnd(async () => clearCallHint());
+  auth.onUserChange(clearCallHint);
+  if (SOCIAL_ENTRY_ENABLED) onCallAction((a) => {
+    // Cả lúc mở nguội và sau khi nạp mô-đun: phải còn đúng lần đồng ý khi tạo nút.
+    void ready.then(async () => {
+      const original = controller.callGrant(a.consentId);
+      if (!original || !await original.valid() || original.signal.aborted) return;
+      const [{ App }, api] = await Promise.all([import('@capacitor/app'), rest()]);
+      await createCallActionHandler({
+        grant: id => id === a.consentId && !original.signal.aborted ? original : undefined,
+        navigate,
+        declineCall: createDeclineCall(auth, api.declineCall),
+        minimize: () => App.minimizeApp()
+      })(a);
+    }).catch(() => undefined);
   });
-  onCallAction((a) => void callAction(a));
   // Thông báo đến lúc app ở nền trước: Android không tự hiện ⇒ biểu ngữ trong app (spec 9), bấm để mở đích
   onPushReceived((n) => {
+    if (!SOCIAL_ENTRY_ENABLED || !controller.active()) return;
     const to = bannerTarget(n, window.location.pathname);
     if (to && (n.title || n.body)) showPushBanner(n.title ?? '', n.body ?? '', () => navigate(to));
   });
-  mountPromptOnChatList();
+  if (SOCIAL_ENTRY_ENABLED) mountPromptOnChatList();
 
   const { App } = await import('@capacitor/app');
   const go = (url: string | undefined) => {
     const p = url ? deepLinkPath(url) : null;
-    if (p) navigate(p);
+    if (p && (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/'))) navigate(p);
   };
   void App.addListener('appUrlOpen', (e) => go(e.url));
   // Mở app nguội bằng deep link: sự kiện appUrlOpen có thể đã qua trước khi nghe
   void App.getLaunchUrl().then((r) => go(r?.url), () => undefined);
 
-  // Đăng xuất / xóa tài khoản: xóa token thiết bị ở server trước khi phiên bị thu hồi
-  auth.onBeforeEnd(() => sync.disable());
-  // Đổi người dùng trong CÙNG phiên app: người mới nhận push; phiên bị kết thúc từ xa thì hủy token ở FCM
-  auth.onUserChange((e) => {
-    if (e.reason !== 'password-changed') onEligibleReset(); // cùng người: điều kiện chat không đổi
-    void sync.onUserChange(e.reason);
+  const activity = (active: boolean) => {
+    document.documentElement.toggleAttribute('data-app-background', !active);
+    document.dispatchEvent(new Event('becutit:app-visibility'));
+  };
+  let observed = false;
+  await App.addListener('appStateChange', ({ isActive }) => {
+    observed = true;
+    activity(isActive);
+    if (isActive) void controller.refresh();
   });
-
-  // Quyền đã cấp từ trước (không hiện hộp thoại): nối plugin ngay để KHÔNG lỡ thông báo mở app nguội và làm mới token.
-  // Chưa cấp ⇒ chờ màn Tin nhắn xin đúng lúc.
-  if ((await pushPermission()) === 'granted') void sync.enable();
+  // Kết quả đọc ban đầu có thể về sau sự kiện Home/Quay lại; không ghi đè trạng thái mới.
+  void App.getState().then(({ isActive }) => { if (!observed) activity(isActive); }, () => undefined);
+  window.addEventListener('online', () => void controller.refresh());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void controller.refresh(); });
 }

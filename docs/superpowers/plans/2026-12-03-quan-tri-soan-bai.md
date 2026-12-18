@@ -91,8 +91,7 @@
   - `content_audio`:
     - cột: `id uuid`, `text text`, `dialect text` (`north|central|south`), `blobKey text`, `sha256 text`, `status` (cùng enum trạng thái), `origin` (`seed|upload|record|worker`), `editedBy`, `reviewedBy`, `needsHuman boolean`, `createdAt`;
     - unique một phần `(text, dialect)` khi `approved`.
-  - `content_jobs`: `id uuid`, `kind text` (`import|tts`), `status` (`queued|running|ready|failed|accepted`), `payload jsonb`, `result jsonb null`, `error text null`, `createdBy uuid null`, `lockedBy text null`, `lockedUntil null`, `createdAt`, `updatedAt`.
-  - `tts_stations`: `id uuid`, `name text`, `tokenHash text unique`, `createdBy`, `createdAt`, `revokedAt null`.
+  - `content_jobs`: `id uuid`, `kind text` (`import|tts`), `status` (`queued|running|ready|failed|accepted`), `payload jsonb`, `result jsonb null`, `error text null`, `createdBy uuid null`, `lockedBy text null`, `lockedUntil null`, `createdAt`, `updatedAt`. Bảng `tts_stations` đã gỡ ở migration 0023 (18/12/2026); `kind: 'tts'` giữ cho lịch sử và bị chặn ở `queued`/`running`.
 - `packages/contracts/src/api/content.ts`: schema request/response cho các route ở Task 3, 4, 7, 9, 11, 12, 13, 14. Mỗi task thêm phần của mình vào tệp này, trước khi viết route.
 
 - [ ] **Bước 1: test đỏ** `course-bundle.test.mjs`:
@@ -502,13 +501,13 @@
   - `text` chuẩn hóa NFC;
   - lưu `content/audio/<sha256 của tệp>.wav`, dòng `content_audio` `in_review`.
 - `POST /admin/v1/content/audio/:id/approve|reject` (reviewer): quy tắc không tự duyệt như Task 7. Duyệt thì bản `approved` cũ cùng `(text, dialect)` → `superseded`.
-- `POST /admin/v1/content/audio/queue` `{ texts: string[], dialect }` (editor): tạo việc `content_jobs` `kind: 'tts'` cho trạm (Task 14).
+- Tạo âm thanh qua Gateway theo Task 14.
 - `publish` sinh gói âm thanh:
   - với mỗi unit và miền, tính `speakableTexts(unitId, dialect)` trên bundle mới;
   - văn bản nào có `content_audio` `approved` thì ghi vào `content/audio/packs/<unit>-<dialect>.json`, cùng khuôn `{ text → key }` như gói hiện có (đọc `apps/gateway/src/services/tts/prebuild.ts` để lấy đúng khuôn);
   - unit Nhập môn chỉ có `north` (dự án 3, `packDialect`);
   - ghi toàn bộ ánh xạ vừa sinh vào `content_releases.audioMap` của bản đó. `rollback` (Task 4) ghi lại các gói âm thanh từ `audioMap` đã lưu. Tệp `.wav` cũ vẫn còn trong `content/audio/` vì khóa theo băm, không bao giờ bị xóa.
-- `AudioPanel`: theo từng mục và từng miền: nghe, thu (MediaRecorder), tải tệp, "Đưa vào hàng chờ trạm"; người duyệt nghe rồi duyệt.
+- `AudioPanel`: theo từng mục và từng miền: nghe, thu (MediaRecorder), tải tệp hoặc bấm **Tạo âm thanh**. Người duyệt nghe rồi duyệt.
 
 - [x] **Bước 1: test đỏ:**
   - `encodeWav` (Vitest, dựng `AudioBuffer` giả 1 s 48 kHz stereo) → header có `sampleRate` 24000, 1 kênh, dài ≈ 48 044 byte;
@@ -594,44 +593,11 @@
 
 ---
 
-## Đợt 5: trạm dựng âm thanh
+## Đợt 5: tạo âm thanh trong trang soạn
 
-### Task 14: Mã trạm, API trạm, tiến trình `tools/tts-worker`
+### Task 14: Tạo âm thanh trong trang soạn
 
-**Tệp:**
-- Tạo: `apps/gateway/src/routes/stationTts.ts` (tiền tố `/v1/station`), `apps/gateway/src/services/content/stations.ts`, `apps/admin/src/content/StationsPage.tsx` + test, `tools/tts-worker/worker.py`, `tools/tts-worker/README.md`
-- Sửa: `apps/gateway/src/routes/admin/content.ts`, `packages/contracts/src/api/content.ts`
-- Test: `apps/gateway/test/tts-station.test.mjs`
-
-**Giao diện:**
-- Quản trị (**owner**):
-  - `POST /admin/v1/content/stations` `{ name }`: trả mã trạm **một lần**, dạng `bct_st_` + 32 byte ngẫu nhiên base64url. Lưu sha256 của mã.
-  - `GET /admin/v1/content/stations`.
-  - `POST /admin/v1/content/stations/:id/revoke`.
-  - Ghi audit `content.station_create|revoke`.
-- Trạm (`Authorization: Bearer <mã trạm>`; không dùng token người dùng, không qua `requireAdmin`):
-  - `POST /v1/station/jobs/claim` → `{ job: { id, text, dialect } } | { job: null }`. Nhận việc theo cách khóa của Task 13, khóa 10 phút.
-  - `POST /v1/station/jobs/:id/result` (multipart: WAV + `wer: number`, `needsHuman: boolean`): kiểm WAV như Task 12, ghi `content_audio` `in_review`, `origin: 'worker'`; job → `ready`.
-  - Mã thu hồi hay sai → 401. Rate limit theo trạm 120/phút.
-- `worker.py`:
-  - đọc `BECUTIT_GATEWAY_URL`, `BECUTIT_STATION_TOKEN` từ môi trường;
-  - vòng lặp claim → dựng bằng VieNeu-TTS → kiểm bằng faster-whisper, dùng lại mã của `tools/tts-local/server.py` và skill `.claude/skills/dung-am-thanh` → gửi kết quả;
-  - không có việc thì ngủ 30 s;
-  - tiếng đơn (một âm tiết) và miền `central` luôn gửi `needsHuman: true`;
-  - không ghi mã trạm vào log.
-- Âm thanh Nhập môn: `queue` (Task 12) từ chối `dialect !== 'north'` cho văn bản chỉ thuộc unit `group: 'intro'`.
-
-- [x] **Bước 1: test đỏ:** (thêm: giới hạn 120/phút theo trạm, trạm khác nộp kết quả bị 403, WAV hỏng 415, tiếng đơn/miền Trung luôn `needsHuman` ở máy chủ, Nhập môn chỉ nhận giọng Bắc khi đưa vào hàng chờ)
-  - mã đã thu hồi → claim 401;
-  - hai lần claim song song → hai việc khác nhau hoặc một `null`, không trùng;
-  - kết quả gửi lên → `content_audio.status === 'in_review'`;
-  - mã trạm gọi `/admin/v1/content/items` → 401;
-  - DB chỉ có băm, không có mã gốc.
-- [x] **Bước 2:** FAIL (404: chưa có route trạm).
-- [ ] **Bước 3:** cài đặt xong (kèm trang Trạm của quản trị, chỉ owner). Chạy thử `worker.py` thật trên máy nhóm với Gateway dev **chưa chạy được trên máy làm task này** (chưa tải VieNeu-TTS/faster-whisper) — đã kiểm logic thuần của worker (WER, `needsHuman`, thân multipart) bằng Python với engine giả; phần chạy thật ghi ở `docs/cuoi-du-an-checklist.md` mục Task 14.
-- [x] **Bước 4:** PASS. (13/12/2026, worktree `codex-t14`: build 22/22, Gateway 809 đạt/0 hỏng + 10 bỏ qua cần Postgres thật, admin 36/36, contracts 88/88, api-client 161/161, `lint:boundaries` sạch, e2e admin 11/11 + axe 0, ảnh tại `docs/anh-soan-bai/t14/`; size-limit đạt nhờ tách schema trạm ra subpath `content-station` — “Mở Tin nhắn lần đầu” 58,02/58,2 kB.)
-- [ ] **Bước 5:** commit `feat(content): trạm dựng âm thanh với mã trạm thu hồi được`.
-- [x] **Làm lại theo yêu cầu người dùng (13/12/2026, nhánh `claude/cutit-task-14-16-btaph4`):** bỏ cơ chế máy ngoài và mã trạm khỏi giao diện. Trong trang soạn có nút **Tạo âm thanh**: `POST /admin/v1/content/audio/synthesize` `{ text, dialect }` (editor/reviewer, 20 lượt/phút theo IP) gọi `TtsProvider` của Gateway (`TTS_PROVIDER`, tạm chọn `gemini`, đổi được bằng cấu hình), ra bản `in_review` nguồn `worker`, tiếng đơn và miền Trung luôn `needsHuman`; chưa bật TTS thì 503 `tts_unavailable`. Ai muốn âm thanh riêng thì thu âm hoặc tải tệp như Task 12. Trang Trạm và nút “Đưa vào hàng chờ trạm” đã gỡ khỏi quản trị; API trạm, bảng `tts_stations`, migration 0015 và `tools/tts-worker` **để nguyên, không còn đường dùng** (gỡ hẳn khi người dùng đồng ý).
+Trạm dựng âm thanh đã được gỡ ở migration 0023. Nút **Tạo âm thanh** gọi `POST /admin/v1/content/audio/synthesize` để Gateway tạo bản chờ duyệt. Xem [Task 14 trong checklist](../../cuoi-du-an-checklist.md#task-14--nút-tạo-âm-thanh-trong-trang-soạn).
 
 ---
 

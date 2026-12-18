@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserImageDeps, prepareImageDetailed, scaleToFit, type ImageDeps } from './prepareImage';
 
 /** Ảnh JPEG giả có khối EXIF + GPS ở đầu tệp */
@@ -15,6 +15,81 @@ const deps = (w: number, h: number, sizeFor: (q: number) => number = () => 1000)
   const d: ImageDeps = { decode: async () => ({ width: w, height: h }), encode };
   return { d, encode };
 };
+
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+function legacyBrowser({ width = 1600, height = 2400, status = 'load' } = {}) {
+  const url = 'blob:cutit-qa-image';
+  const create = vi.fn(() => url);
+  const revoke = vi.fn();
+  const image = {
+    naturalWidth: width,
+    naturalHeight: height,
+    onload: null as (() => void) | null,
+    onerror: null as (() => void) | null,
+    set src(_url: string) {
+      if (status === 'throw') throw new Error('cannot set source');
+      queueMicrotask(() => status === 'load' ? this.onload?.() : this.onerror?.());
+    },
+    removeAttribute: vi.fn()
+  };
+  vi.stubGlobal('createImageBitmap', undefined);
+  vi.stubGlobal('Image', function () { return image; });
+  vi.stubGlobal('URL', { createObjectURL: create, revokeObjectURL: revoke });
+  return { image, url, create, revoke };
+}
+
+describe('trình duyệt không có createImageBitmap', () => {
+  it('vẽ phần tử ảnh ở kích thước tự nhiên sau khi thu, chỉ trả bản đã vẽ và thu hồi URL', async () => {
+    const { image, url, create, revoke } = legacyBrowser();
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback, type) => {
+      expect(revoke).not.toHaveBeenCalled();
+      callback(new Blob(['pixels'], { type }));
+    });
+    const input = jpegWithExif();
+    const output = await prepareImageDetailed(input);
+    expect(output).toMatchObject({ width: 853, height: 1280, blob: { type: 'image/webp' } });
+    expect(await bytes(output.blob)).toBe('pixels');
+    expect(create).toHaveBeenCalledExactlyOnceWith(input);
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(image, 0, 0, 853, 1280);
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(url);
+    expect(image.removeAttribute).toHaveBeenCalledExactlyOnceWith('src');
+    expect(image.onload).toBeNull();
+    expect(image.onerror).toBeNull();
+  });
+
+  it.each([{ status: 'error' }, { status: 'throw' }, { width: 0 }])('ảnh không đọc được (%o): dọn URL, không gửi ảnh gốc', async (opts) => {
+    const { url, revoke, image } = legacyBrowser(opts);
+    const encode = vi.fn();
+    await expect(prepareImageDetailed(jpegWithExif(), { ...browserImageDeps, encode })).rejects.toMatchObject({ code: 'image_decode' });
+    expect(encode).not.toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(url);
+    expect(image.onload).toBeNull();
+    expect(image.onerror).toBeNull();
+  });
+
+  it('giữ giới hạn 2 MB và vẫn thu hồi URL khi không nén vừa', async () => {
+    const { url, revoke } = legacyBrowser();
+    const oversized = new Uint8Array(2 * 1024 * 1024 + 1);
+    const encode = vi.fn(async (_src, _w, _h, type) => new Blob([oversized], { type }));
+    await expect(prepareImageDetailed(jpegWithExif(), { ...browserImageDeps, encode })).rejects.toMatchObject({ code: 'image_too_big' });
+    expect(encode).toHaveBeenCalledTimes(10);
+    expect(revoke).toHaveBeenCalledExactlyOnceWith(url);
+  });
+
+  it('không dùng lối dự phòng khi bitmap có sẵn nhưng từ chối ảnh', async () => {
+    const { create } = legacyBrowser();
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('bad file')));
+    await expect(prepareImageDetailed(jpegWithExif())).rejects.toMatchObject({ code: 'image_decode' });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
 
 describe('scaleToFit', () => {
   it('không phóng to, giữ tỉ lệ, cạnh dài ≤ 1280', () => {

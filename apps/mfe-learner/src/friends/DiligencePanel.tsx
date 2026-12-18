@@ -1,193 +1,275 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { diligenceAccount } from '@vietlearning/api-client/diligence';
+import type { PairState, ShareChoice } from '@vietlearning/contracts/api/diligence';
 import type { FriendQuest } from '@vietlearning/contracts/api';
 import { defineMessages } from '@vietlearning/state';
+import { FriendAvatar } from './FriendAvatar';
 
-const { useT } = defineMessages(
-  {
-    title: 'Chăm chỉ', friends: 'Cùng bạn học', xp: 'XP đã xác minh', streak: 'Chuỗi đã xác minh',
-    pair: 'So với', refresh: 'Cập nhật', withdrawn: 'Tạm dừng xếp hạng. Bạn vẫn có thể ngừng chia sẻ.',
-    day: 'ngày', days: 'ngày', me: 'Bạn',
-    scope: 'Từ khi là bạn và cùng bật, hai bạn thấy XP tuần và chuỗi đã xác minh của nhau. Máy chủ chấm lựa chọn, chỉ lưu phiên và điểm tối đa 90 ngày. Tắt để xóa.',
-    grading: 'Tuần từ thứ Hai (giờ Việt Nam). Chỉ tính bài Xin chào! và kiểm tra vượt chủ đề do máy chủ chấm trực tuyến, không phải tổng XP.',
-    practice: 'Tối đa 90 ngày liên tiếp có XP đã xác minh, không tính ngày đóng băng.',
-    on: 'Tham gia cùng bạn bè', off: 'Ngừng chia sẻ', retry: 'Thử lại',
-    error: 'Chưa xác nhận được trạng thái chia sẻ. Hãy thử lại.',
-    offline: 'Cần có mạng để xem hoặc đổi trạng thái chia sẻ.',
-    alone: 'Chưa có kết quả chung để so sánh.', busy: 'Đang cập nhật…'
-  },
-  {
-    title: 'Study habits', friends: 'Study buddies', xp: 'Verified XP', streak: 'Verified streak',
-    pair: 'Compare with', refresh: 'Refresh', withdrawn: 'Rankings paused. You can still stop sharing.',
-    day: 'day', days: 'days', me: 'You',
-    scope: 'Once both friends opt in, you see each other’s verified weekly XP and streak. The server grades choices and keeps only sessions and scores for up to 90 days. Stop sharing to erase them.',
-    grading: 'Week starts Monday, Vietnam time. Online server-graded Hello! lessons and unit tests only. Not your total XP.',
-    practice: 'Up to 90 consecutive days earning verified XP. Streak freezes do not count.',
-    on: 'Join friends', off: 'Stop sharing', retry: 'Try again',
-    error: 'Could not confirm sharing status. Please try again.',
-    offline: 'Reconnect to see or change your sharing status.',
-    alone: 'No shared results available.', busy: 'Updating…'
-  }
-);
-
-type Member = { name: string; verifiedLessonXp: number; verifiedLessonDays: number };
-
-// Chỉ hiện một cặp trên màn hình. null: không được xem.
-export type DiligenceView =
-  | null
-  | { state: 'off' }
-  | { state: 'alone' | 'withdraw' | 'retry' }
-  | { state: 'pair'; self: Member; peer: Member };
-
-interface PanelSource {
-  read(signal: AbortSignal): Promise<DiligenceView>;
-  choose(optIn: boolean, signal: AbortSignal): Promise<void>;
-}
+const { useT } = defineMessages({
+  title: 'Chuỗi cùng bạn', select: 'Bạn học', incoming: '{n} lời mời mới', oneInvite: '1 lời mời mới',
+  invite: 'Mời cùng giữ chuỗi', accept: 'Đồng ý', cancel: 'Bỏ qua', cancelInvite: 'Hủy lời mời',
+  outgoing: 'Đã mời. Chờ bạn đồng ý.', request: 'Mời bạn giữ chuỗi', empty: 'Chưa có chuỗi chung.',
+  rules: 'Cả hai hoàn tất một bài thường trực tuyến cùng ngày để thêm một ngày chuỗi (giờ Việt Nam).',
+  details: 'Cách tính và quyền riêng tư',
+  scope: 'Chỉ hai bạn thấy trạng thái hôm nay sau khi cùng đồng ý. Tối đa 5 chuỗi cùng lúc. Bài ngoại tuyến vẫn tính XP cá nhân, không cộng chuỗi chung.',
+  pause: 'Tạm dừng hiển thị', loading: 'Đang kiểm tra…', retry: 'Thử lại', offline: 'Mất mạng. Kết nối lại để xem hoặc dừng chuỗi.',
+  error: 'Không đọc được trạng thái mới.', limit: 'Một trong hai đã đủ 5 chuỗi hoặc có lời mời đang chờ.',
+  count: '{n} ngày cùng học', oneDay: '1 ngày cùng học',
+  both: 'Cả hai đã học', mine: 'Bạn đã học', peer: 'Bạn ấy đã học', neither: 'Chưa ai xác nhận', today: 'Hôm nay: {status}',
+  options: 'Tùy chọn chuỗi với {name}', endAsk: 'Dừng sẽ xóa lịch sử chuỗi của cả hai.', endConfirm: 'Dừng và xóa chuỗi', keep: 'Giữ chuỗi',
+  more: 'Xem thêm lời mời', firstInvites: 'Về lời mời đầu'
+}, {
+  title: 'Friend Streak', select: 'Study buddy', incoming: '{n} new invites', oneInvite: '1 new invite',
+  invite: 'Invite to a streak', accept: 'Accept', cancel: 'Decline', cancelInvite: 'Cancel invite',
+  outgoing: 'Invite sent. Waiting for your friend.', request: 'Invited you to a streak', empty: 'No shared streaks yet.',
+  rules: 'Both finish a regular online lesson on the same day to add one streak day (Vietnam time).',
+  details: 'How it works and privacy',
+  scope: 'Only the two friends see today’s status once both agree. Up to five streaks. Offline lessons still earn personal XP, not shared days.',
+  pause: 'Sharing paused', loading: 'Checking…', retry: 'Try again', offline: 'You’re offline. Reconnect to view or end a streak.',
+  error: 'Could not read the current status.', limit: 'One of you has five active streaks or pending invites.',
+  count: '{n} shared days', oneDay: '1 shared day', both: 'Both studied', mine: 'You studied', peer: 'Friend studied', neither: 'Neither verified',
+  today: 'Today: {status}', options: 'Streak options with {name}',
+  endAsk: 'Ending the streak erases its history for both friends.', endConfirm: 'End and erase streak', keep: 'Keep streak',
+  more: 'More invites', firstInvites: 'Back to first invites'
+});
 
 type Friend = Pick<FriendQuest, 'id' | 'displayName'>;
-
-function sourceFor(friend: Friend | undefined, name: string, enabled: boolean): PanelSource {
-  let account: ReturnType<typeof diligenceAccount> | undefined;
-  const owner = () => account ??= diligenceAccount();
-  let revision: string | null = null;
+type Action = ShareChoice['action'];
+type View = NonNullable<PairState>;
+interface Source {
+  read(signal: AbortSignal): Promise<PairState>;
+  change(action: Action, revision: string | null, signal: AbortSignal): Promise<PairState>;
+}
+function pairSource(friend: Friend, enabled: boolean): Source {
+  let auth: ReturnType<typeof diligenceAccount> | undefined;
+  const account = () => auth ??= diligenceAccount();
+  const visible = (state: PairState): PairState => {
+    if (enabled || !state) return state;
+    return state.mode === 'empty' ? null : { mode: 'closed', revision: state.revision };
+  };
   return {
     async read(signal) {
-      const client = await owner();
-      if (!client || signal.aborted) return null;
-      const state = await client.state(signal);
-      if (!state || signal.aborted) return null;
-      revision = state.revision;
-      if (state.mode === 'off') return enabled ? { state: 'off' } : null;
-      if (!enabled || state.mode === 'withdraw') return { state: 'withdraw' };
-      // Lỗi tải bảng không được che nút rút quyền hoặc giữ bảng điểm cũ.
-      const pair = friend && await client.compare(friend.id, signal).catch(() => undefined);
-      if (signal.aborted) return null;
-      if (friend && pair === undefined) return { state: 'retry' };
-      if (!friend || !pair) return { state: 'alone' };
-      return {
-        state: 'pair',
-        self: { name, verifiedLessonXp: pair.self.xp, verifiedLessonDays: pair.self.days },
-        peer: { name: friend.displayName, verifiedLessonXp: pair.peer.xp, verifiedLessonDays: pair.peer.days }
-      };
+      const api = await account();
+      return api && !signal.aborted ? visible(await api.pair(friend.id, signal)) : null;
     },
-    async choose(share, signal) {
-      const client = await owner();
-      if (client && !signal.aborted) await client.choose(share, revision, signal);
+    async change(action, revision, signal) {
+      const api = await account();
+      if (!api || signal.aborted || (!enabled && action !== 'end')) return null;
+      return visible(await api.choose({ friendshipId: friend.id, action, revision }, signal));
     }
   };
 }
 
-export default function ConnectedDiligence({ friends, enabled, name }: { friends: Friend[]; enabled: boolean; name: string }) {
-  const t = useT();
-  const [selected, setSelected] = useState('');
-  const friend = friends.find(f => f.id === selected) ?? friends[0];
-  const source = useMemo(() => sourceFor(friend, name, enabled), [friend, name, enabled]);
-  const selector = friends.length > 1 && (
-    <label>{t('pair')}
-      <select className="quiet block" style={{ maxWidth: '100%' }} value={friend.id} onChange={e => setSelected(e.target.value)}>
-        {friends.map(f => <option value={f.id} key={f.id}>{f.displayName}</option>)}
-      </select>
-    </label>
-  );
-  return <Panel key={friend?.id ?? 'none'} source={source} selector={selector} />;
-}
+type Roster = Awaited<ReturnType<NonNullable<Awaited<ReturnType<typeof diligenceAccount>>>['ready']>>;
+const PAGE = 5;
 
-export function DiligencePanel({ source, session }: { source?: PanelSource; session?: string }) {
-  return source && session ? <Panel key={session} source={source} /> : null;
-}
-
-function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode }) {
+export default function ConnectedDiligence({ friends, enabled }: { friends: Friend[]; enabled: boolean }) {
   const t = useT();
-  const [streak, setStreak] = useState(false);
-  const [board, setBoard] = useState<NonNullable<DiligenceView> | 'busy' | 'error' | 'offline' | 'hidden'>('busy');
-  const request = useRef<AbortController | null>(null);
-  const update = async (choice?: boolean) => {
-    request.current?.abort();
-    if (document.hidden) return setBoard('hidden');
-    if (!navigator.onLine) return setBoard('offline');
-    const controller = new AbortController();
-    request.current = controller;
-    const { signal } = controller;
-    setBoard('busy');
-    try {
-      if (choice !== undefined) await source.choose(choice, signal);
-      if (signal.aborted) return;
-      const state = await source.read(signal);
-      if (!signal.aborted) setBoard(state ?? 'hidden');
-    } catch {
-      if (!signal.aborted) setBoard('error');
-    }
-  };
+  const [choice, choose] = useState('');
+  const [offset, page] = useState(0);
+  const [roster, put] = useState<Roster | 'loading' | 'offline' | 'hidden' | 'error'>('loading');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const retry = useRef<() => void>(() => undefined);
   useEffect(() => {
-    const close = () => {
-      request.current?.abort();
-      setBoard(navigator.onLine ? 'hidden' : 'offline');
+    let controller: AbortController | undefined;
+    let stopped = false, changed = false;
+    let unsubscribe: (() => void) | undefined;
+    const refresh = async () => {
+      controller?.abort();
+      if (stopped || changed || document.hidden) { put('hidden'); return; }
+      if (!navigator.onLine) { put('offline'); return; }
+      const signal = (controller = new AbortController()).signal;
+      try {
+        const api = await diligenceAccount();
+        const next = !signal.aborted && api ? await api.ready(signal, true) : 'hidden';
+        if (!signal.aborted) put(next);
+      } catch { if (!signal.aborted) put('error'); }
     };
-    const refresh = () => { if (document.hidden) close(); else void update(); };
-    refresh();
-    window.addEventListener('offline', close);
-    window.addEventListener('online', refresh);
+    retry.current = () => { void refresh(); };
+    void import('@vietlearning/api-client/session').then(m => {
+      if (!stopped) unsubscribe = m.getAuthSession().onUserChange(() => {
+        changed = true;
+        controller?.abort();
+        choose('');
+        page(0);
+        put('hidden');
+      });
+    }, () => undefined);
+    void refresh();
+    const timer = window.setInterval(refresh, 15_000);
+    for (const event of ['online', 'offline']) window.addEventListener(event, refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      request.current?.abort();
-      window.removeEventListener('offline', close);
-      window.removeEventListener('online', refresh);
+      stopped = true;
+      controller?.abort();
+      unsubscribe?.();
+      window.clearInterval(timer);
+      for (const event of ['online', 'offline']) window.removeEventListener(event, refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [source]);
+  }, [enabled]);
+  if (!friends.length || roster === 'hidden') return null;
+  const pending = typeof roster === 'string';
+  const byId = new Map(friends.map(f => [f.id, f]));
+  const incoming = !pending && enabled ? roster.incomingIds.filter(id => byId.has(id)) : [];
+  const start = offset < incoming.length ? offset : 0;
+  const pairs = pending ? [] : roster.pairIds ?? [];
+  const tracked = new Set([...pairs, ...incoming]);
+  const selected = !pending ? byId.get(choice) ?? (friends.length === 1 || !roster.pairIds ? friends[0] : undefined) : undefined;
+  const wanted = new Set([...pairs, ...incoming.slice(start, start + PAGE)]);
+  if (selected) wanted.add(selected.id);
+  const shown = [...wanted].flatMap(id => byId.get(id) ?? []);
+  const available = friends.filter(f => !tracked.has(f.id));
+  const updated = (id: string, state: PairState) => {
+    heading.current?.focus();
+    retry.current(); // hủy lượt GET bắt đầu trước khi đổi quyền
+    const keep = state && state.mode !== 'empty';
+    put(prev => typeof prev === 'string' ? prev : {
+      ...prev, incomingIds: prev.incomingIds.filter(i => i !== id),
+      pairIds: prev.pairIds && [...prev.pairIds.filter(i => i !== id), ...(keep ? [id] : [])]
+    });
+    if (choice === id && keep) choose('');
+  };
+  return <section className="card stack" aria-label={t('title')}>
+    <h2 className="m-0" tabIndex={-1} ref={heading}>{t('title')}</h2>
+    {enabled && <p className="caption">{t('rules')}</p>}
+    {pending ? <p role="status">{t(roster)}</p> : <>
+      {incoming.length > 0 && <p className="caption">{incoming.length === 1 ? t('oneInvite') : t('incoming', { n: incoming.length })}</p>}
+      {!tracked.size && enabled && <p className="caption">{t('empty')}</p>}
+      {shown.length > 0 && <ul className="m-0 list-none p-0" role="list">{shown.map(friend => (
+        <ConnectedRow key={friend.id} friend={friend} enabled={enabled} offer={selected?.id === friend.id}
+          onChoice={state => updated(friend.id, state)} />
+      ))}</ul>}
+      {incoming.length > PAGE && <button type="button" className="quiet"
+        onClick={() => page(start + PAGE < incoming.length ? start + PAGE : 0)}>
+        {t(start + PAGE < incoming.length ? 'more' : 'firstInvites')}</button>}
+      {(enabled ? available.length > 0 : !roster.pairIds) && friends.length > 1 && (
+        <label className="caption">{t('select')}
+          <select className="quiet mt-1 block min-h-11 w-full" value={selected?.id ?? ''} onChange={e => choose(e.target.value)}>
+            <option value="">{t('select')}</option>
+            {(enabled ? available : friends).map(f => <option key={f.id} value={f.id}>{f.displayName}</option>)}
+          </select>
+        </label>
+      )}
+    </>}
+    {roster === 'error' && <button className="quiet" type="button" onClick={() => retry.current()}>{t('retry')}</button>}
+    {enabled && <details className="caption"><summary className="min-h-11 cursor-pointer py-2">{t('details')}</summary><p>{t('scope')}</p></details>}
+  </section>;
+}
+
+function ConnectedRow({ friend, enabled, offer, onChoice }: { friend: Friend; enabled: boolean; offer: boolean; onChoice: (next: PairState) => void }) {
+  const source = useMemo(() => pairSource(friend, enabled), [friend.id, enabled]);
+  return <DiligenceRow friend={friend} source={source} offer={offer} onChoice={onChoice} />;
+}
+
+export function DiligenceRow({ source, friend, offer = true, onChoice }: {
+  source: Source; friend: Friend; offer?: boolean; onChoice?: (next: PairState) => void;
+}) {
+  const t = useT();
+  const [view, setView] = useState<View | 'loading' | 'hidden' | 'error' | 'offline'>('loading');
+  const [end, setEnd] = useState(false);
+  const menu = useRef<HTMLButtonElement>(null), keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (end) keep.current?.focus(); }, [end]);
+  const changing = useRef(false);
+  const [limit, setLimit] = useState(false);
+  const activeRequest = useRef<AbortController | null>(null);
+  const sealed = useRef(false);
+  const latest = useRef<View | null>(null);
+  const refresh = async (action?: Action, quiet?: boolean) => {
+    if (sealed.current) return;
+    if (changing.current) return;
+    if (action) changing.current = true;
+    activeRequest.current?.abort();
+    if (document.hidden || !navigator.onLine) {
+      if (action) changing.current = false;
+      setView(navigator.onLine ? 'hidden' : 'offline');
+      return;
+    }
+    const { signal } = (activeRequest.current = new AbortController());
+    if (!quiet) setView('loading');
+    try {
+      const old = latest.current;
+      const state = action ? await source.change(action, old && 'revision' in old ? old.revision : null, signal) : await source.read(signal);
+      if (signal.aborted || sealed.current) return;
+      latest.current = state;
+      setView(state ?? 'hidden');
+      if (action) { setEnd(false); setLimit(false); onChoice?.(state); }
+    } catch (err) {
+      if (signal.aborted) return;
+      if ((err as { code?: string })?.code === 'diligence_pair_limit') {
+        setLimit(true);
+        changing.current = false;
+        void refresh();
+      } else setView('error');
+    } finally { if (action) changing.current = false; }
+  };
   useEffect(() => {
-    if (typeof board === 'string' || board.state === 'off' || board.state === 'withdraw') return;
-    const timer = window.setTimeout(() => void update(), 15_000);
-    return () => window.clearTimeout(timer);
-  }, [board]);
-  if (board === 'hidden') return null;
-  const shell = (body: ReactNode) => (
-    <section className="card stack friend-list" aria-label={t('title')}>
-      <header><p className="eyebrow">{t('friends')}</p><h2>{t('title')}</h2></header>
-      {body}
-    </section>
-  );
-  if (typeof board === 'string') return shell(<>
-    <p role="status">{t(board)}</p>
-    {board === 'error' && <button className="quiet block" type="button" onClick={() => void update()}>{t('retry')}</button>}
-  </>);
-  if (board.state === 'off') return shell(<>
-    <p>{t('scope')}</p>
-    <p className="note">{t('grading')}</p>
-    <p className="note">{t('practice')}</p>
-    <button className="cta block" type="button" onClick={() => void update(true)}>{t('on')}</button>
-  </>);
-
-  const leave = <button className="quiet block" type="button" onClick={() => void update(false)}>{t('off')}</button>;
-  if (board.state === 'withdraw') return shell(<><p>{t('withdrawn')}</p>{leave}</>);
-  const controls = <><button className="quiet block" type="button" onClick={() => void update()}>{t('refresh')}</button>{leave}</>;
-  if (board.state === 'retry') return shell(<>{selector}<p role="status">{t('withdrawn')}</p>{controls}</>);
-  if (board.state === 'alone') return shell(<>{selector}<p className="note">{t('alone')}</p>{controls}</>);
-  if (board.state !== 'pair') return null;
-
-  const metric = streak ? 'verifiedLessonDays' : 'verifiedLessonXp';
-  const rows = [board.self, board.peer].sort((a, b) => b[metric] - a[metric]);
-  return shell(<>
-    {selector}
-    <div className="row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-      <button type="button" style={{ fontSize: 14, padding: 6 }} className={streak ? 'quiet' : 'cta'} aria-pressed={!streak} onClick={() => setStreak(false)}>{t('xp')}</button>
-      <button type="button" style={{ fontSize: 14, padding: 6 }} className={streak ? 'cta' : 'quiet'} aria-pressed={streak} onClick={() => setStreak(true)}>{t('streak')}</button>
+    sealed.current = false;
+    latest.current = null;
+    let cleanup: (() => void) | undefined;
+    let disposed = false;
+    const refreshScreen = () => {
+      setLimit(false); setEnd(false);
+      if (document.hidden || !navigator.onLine) {
+        activeRequest.current?.abort();
+        setView(navigator.onLine ? 'hidden' : 'offline');
+      } else void refresh();
+    };
+    void import('@vietlearning/api-client/session').then(m => {
+      if (!disposed) cleanup = m.getAuthSession().onUserChange(() => {
+        sealed.current = true;
+        activeRequest.current?.abort();
+        latest.current = null;
+        setView('hidden');
+      });
+    }, () => undefined);
+    refreshScreen();
+    window.addEventListener('online', refreshScreen);
+    window.addEventListener('offline', refreshScreen);
+    document.addEventListener('visibilitychange', refreshScreen);
+    const timer = window.setInterval(() => { if (latest.current?.mode !== 'incoming' && !document.hidden && navigator.onLine) void refresh(undefined, true); }, 15_000);
+    return () => {
+      disposed = true; sealed.current = true;
+      activeRequest.current?.abort();
+      cleanup?.();
+      window.clearInterval(timer);
+      window.removeEventListener('online', refreshScreen);
+      window.removeEventListener('offline', refreshScreen);
+      document.removeEventListener('visibilitychange', refreshScreen);
+    };
+  }, [source]);
+  if (view === 'hidden' || view === 'offline' || (!offer && typeof view !== 'string' && view.mode === 'empty')) return null;
+  const action = (label: Parameters<typeof t>[0], command: Action, primary = false) =>
+    <button className={primary ? 'cta min-h-12' : 'quiet min-h-11'} type="button" onClick={() => void refresh(command)}>{t(label)}</button>;
+  const back = () => { setEnd(false); menu.current?.focus(); };
+  const mayEnd = view === 'error' ? latest.current && 'revision' in latest.current
+    : typeof view !== 'string' && (view.mode === 'active' || view.mode === 'closed');
+  const active = typeof view !== 'string' && view.mode === 'active' ? view : null;
+  const name = friend.displayName;
+  return <li className="py-2" style={{ borderBlockStart: '1px solid var(--line)' }}
+    onKeyDown={e => { if (end && e.key === 'Escape') { e.stopPropagation(); back(); } }}>
+    {limit && <p role="alert">{t('limit')}</p>}
+    <div className="flex min-w-0 items-center gap-2">
+      {active && <span className="shrink-0"><FriendAvatar kind="diligence" side="peer" id={friend.id} name={name} size="rank" /></span>}
+      <strong className="min-w-0 break-words" style={{ fontSize: 15 }}>{name}</strong>
+      {active && <div style={{ marginInlineStart: 'auto', textAlign: 'end', flex: '0 1 auto', minWidth: 76, maxWidth: '44%', lineHeight: 1.3 }}>
+        <b className="block" style={{ fontSize: 13 }} data-testid="paired-streak-days">{active.days === 1 ? t('oneDay') : t('count', { n: active.days })}</b>
+        <span className="caption block">{t('today', { status: t(active.selfToday ? active.peerToday ? 'both' : 'mine' : active.peerToday ? 'peer' : 'neither') })}</span>
+      </div>}
+      {mayEnd && <button className="quiet min-h-11 min-w-11" style={{ width: 44, padding: 0 }} type="button" ref={menu} aria-expanded={end}
+        aria-label={t('options', { name })} onClick={() => end ? back() : setEnd(true)}>⋯</button>}
     </div>
-    <p className="note">{t(streak ? 'practice' : 'grading')}</p>
-    <div className="rows" role="list">
-      {rows.map(row => {
-        const me = row === board.self;
-        const value = row[metric];
-        const unit = streak ? t(value === 1 ? 'day' : 'days') : 'XP';
-        return (
-          <div key={me ? 'self' : 'peer'} className="row" role="listitem">
-            <strong>#{value === rows[0][metric] ? 1 : 2}</strong>
-            <span style={{ flex: 1, overflowWrap: 'anywhere' }}>{row.name}{me ? ' (' + t('me') + ')' : ''}</span>
-            <strong>{value} {unit}</strong>
-          </div>
-        );
-      })}
-    </div>
-    {controls}
-  </>);
+    {end && mayEnd && <div className="flex flex-wrap items-center gap-2 pt-2">
+      <p className="m-0 w-full">{t('endAsk')}</p>
+      <button className="quiet min-h-11" type="button" ref={keep} onClick={back}>{t('keep')}</button>{action('endConfirm', 'end')}
+    </div>}
+    {typeof view === 'string' ? <>
+      <p role="status" className="caption">{t(view)}</p>
+      {view === 'error' && <button type="button" className="quiet" onClick={() => void refresh()}>{t('retry')}</button>}
+    </> : view.mode === 'closed' ? <p className="caption">{t('pause')}</p>
+      : view.mode === 'outgoing' ? <div className="flex flex-wrap items-center gap-2 pt-2"><p className="caption m-0 w-full">{t('outgoing')}</p>{action('cancelInvite', 'end')}</div>
+      : view.mode === 'incoming' ? <div className="flex flex-wrap items-center gap-2 pt-2"><p className="caption m-0 w-full">{t('request')}</p>
+        {action('accept', 'accept', true)}{action('cancel', 'end')}</div>
+      : view.mode === 'empty' ? action('invite', 'invite', true) : null}
+  </li>;
 }
