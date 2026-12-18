@@ -64,7 +64,7 @@
   border: 2px solid var(--btn);
 }
 
-.cu .ct-shortcuts { display: flex; padding: 8px 0; }
+.cu .ct-shortcuts { display: flex; padding: 12px 4px; }
 .cu .ct-shortcuts > :is(a, button) {
   flex: 1 1 0;
   min-width: 0;
