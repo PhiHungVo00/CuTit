@@ -22,7 +22,7 @@ Cách soạn tham khảo các nền tảng (đã tìm 03/12):
 - G1. **Soạn kiểu Duolingo** (người dùng chọn "kiểu A"): người soạn nhập **nội dung** (từ, câu, chữ cái, vần, tiếng, kèm nghĩa, tranh, âm thanh), rồi **xếp bài** bằng cách chọn dạng bài có sẵn và chọn nội dung cho bài. App tự dựng câu hỏi và đáp án nhiễu như hiện nay.
 - G2. **Nhập từ tệp**: bảng tính `.xlsx`/`.csv` theo mẫu (không qua AI); `.docx`, `.pdf`, văn bản dán (AI soạn bản nháp); JSON đúng khuôn (nhập và xuất cả unit, cũng để sao lưu). `.zip` gồm bảng tính + ảnh/âm thanh tham chiếu theo tên tệp.
 - G3. **Tranh**: chọn trong thư viện Fluent Emoji (tìm theo tên), hoặc tải ảnh lên (PNG/JPG/WebP).
-- G4. **Âm thanh**: thu âm ngay trên trang quản trị, tải tệp lên (MP3/WAV/M4A/OGG/WebM), hoặc để **trạm dựng âm thanh** chạy VieNeu tự dựng (người dùng chọn: trạm chạy trên **máy nhóm**).
+- G4. **Âm thanh**: thu âm ngay trên trang quản trị, tải tệp lên (MP3/WAV/M4A/OGG/WebM) hoặc bấm **Tạo âm thanh** để Gateway dựng.
 - G5. **Quy trình duyệt** bằng các vai trò có sẵn: biên tập viên soạn (nháp) → người duyệt duyệt → phát hành.
 - G6. **Phát hành = gói nội dung có số phiên bản; app tải phần thay đổi ở nền** (người dùng chọn cách A). App mang sẵn một bản trong máy để học offline ngay lần đầu.
 - G7. App cũ gặp bài dùng dạng bài nó chưa biết thì **ẩn bài đó** (không ẩn cả unit) kèm lời nhắc cập nhật, không vỡ.
@@ -48,7 +48,7 @@ Cách soạn tham khảo các nền tảng (đã tìm 03/12):
 - 7 nguyên tắc trong `AGENTS.md`. Đặc biệt: contract trước (`packages/contracts`); đầu ra LLM là JSON có Zod ở Gateway; AI chỉ gọi qua Gateway với năng lực trừu tượng, nhà cung cấp chọn bằng biến môi trường (**để mở**).
 - DB qua Drizzle, migration mới đánh số trong `apps/gateway/drizzle/` sinh bằng `db:generate`; không sửa migration đã phát hành. Đụng DB và auth ⇒ `kien-truc` xem lại.
 - Kho tệp qua `BlobStore` có sẵn (`apps/gateway/src/services/blob/`, `BLOB_PROVIDER=fs|r2`). Ruột `r2` chưa viết; viết trong dự án này (Cloudflare R2 dùng API tương thích S3). Đĩa của host free có thể bị xóa khi khởi động lại, nên chạy thật phải dùng `r2`.
-- Thiết kế **không phụ thuộc nơi chạy** Gateway (host đang được chọn lại ở phiên riêng). Trạm dựng âm thanh là một tiến trình riêng gọi API, chạy trên máy nhóm hoặc sau này trên server, không đổi code.
+- Thiết kế **không phụ thuộc nơi chạy** Gateway (host đang được chọn lại ở phiên riêng).
 - Trang quản trị: `apps/admin` có sẵn đăng nhập mật khẩu + TOTP, phiên, nhật ký thao tác (`admin_audit_log`), vai trò `owner | editor | reviewer | support` (`staff_roles`).
 - Song ngữ vi + en cho mọi chữ giao diện (cả trang quản trị, theo `apps/admin/src/i18n.tsx`).
 - Ngân sách gói đầu (`size-limit`) của app người học không được tăng đáng kể; phần đồng bộ nội dung nạp lười.
@@ -112,7 +112,6 @@ Kho câu cũ `s*` (`sentences.json`) **chuyển cả vào DB**, không tách, v�
 | Duyệt / trả về | | ✔ (không duyệt mục do chính mình sửa lần cuối) | ✔ |
 | Phát hành | | ✔ | ✔ |
 | Quay lại bản phát hành cũ | | | ✔ |
-| Cấp mã cho trạm dựng âm thanh | | | ✔ |
 
 `support` không có quyền nội dung. Mọi thao tác ghi `admin_audit_log`.
 
@@ -122,7 +121,7 @@ Kho câu cũ `s*` (`sentences.json`) **chuyển cả vào DB**, không tách, v�
 2. **Unit và bài**: sắp xếp unit/bài; trong bài là danh sách bài tập: chọn dạng bài (đúng các loại `ExerciseRef`) rồi chọn nội dung bằng ô tìm. **Xem trước** bài bằng chính các thành phần của `packages/exercises`.
 3. **Nhập tệp**: tải tệp → việc chạy nền → xem **bảng khác biệt** (mục mới, mục sửa, lỗi từng dòng) → chọn nhận vào nháp. Tải được **tệp mẫu** `.xlsx`/`.csv`.
 4. **Tranh**: tìm trong thư viện Fluent (danh sách tên lấy từ repo fluentui-emoji, nạp sẵn ở máy chủ), hoặc tải ảnh lên (bắt buộc ghi nguồn và giấy phép).
-5. **Âm thanh**: theo từng mục và từng miền: nghe, thu âm, tải tệp, hoặc đưa vào hàng chờ trạm dựng; người duyệt nghe rồi duyệt.
+5. **Âm thanh**: theo từng mục và từng miền: nghe, thu âm, tải tệp hoặc bấm **Tạo âm thanh**. Người duyệt nghe rồi duyệt.
 6. **Phát hành**: tóm tắt khác biệt so với bản trước (unit nào đổi, mục nào thêm/ngừng), danh sách lỗi chặn (tham chiếu hỏng, mục chưa duyệt bị bài đã duyệt dùng…), nút Phát hành; lịch sử các bản và nút quay lại (owner).
 
 Bố cục trang quản trị dành cho máy tính; không cần bản điện thoại.
@@ -144,13 +143,11 @@ Bố cục trang quản trị dành cho máy tính; không cần bản điện t
 - **Nối lại các đường phục vụ**: hiện `/audio/*` đọc `FileAudioStore` (`apps/gateway/src/services/tts/audioStore.ts`), còn `/media/*` của kế hoạch dự án 3 đọc thư mục `MEDIA_DIR`. Dự án này cho cả hai đọc qua `BlobStore`, đường dẫn URL giữ nguyên.
 - **Tách vùng trong `BlobStore`**: tệp nội dung dùng tiền tố khóa riêng (ví dụ `content/`), khóa theo băm nội dung. Tính dung lượng riêng, không cộng vào trần `BLOB_TOTAL_CAP_MB` của tệp góp ý. Các việc dọn tệp tự động hiện có (góp ý, đính kèm chat) **không được chạm** vùng này; phải có test chứng minh. Người làm thêm các thao tác `BlobStore` cần thiết (ví dụ `exists`) vào interface và cả hai ruột `fs`/`r2`.
 
-### 5.7 Trạm dựng âm thanh
+### 5.7 Tạo âm thanh trong trang soạn
 
-- Một tiến trình riêng (`tools/tts-worker`) chạy trên máy nhóm, dùng VieNeu-TTS và faster-whisper như skill `dung-am-thanh` hiện có.
-- Xác thực bằng **mã trạm** do owner cấp trên trang quản trị (lưu băm ở DB, thu hồi được, chỉ có quyền nhận việc và gửi tệp âm thanh).
-- Vòng lặp: hỏi Gateway việc đang chờ (văn bản + miền) → nhận việc (khóa tạm để hai trạm không làm trùng) → dựng → tự kiểm WER như hiện nay (tiếng đơn và giọng miền Trung luôn đánh dấu "cần người nghe") → gửi tệp → mục âm thanh thành `in_review`.
-- Máy nhóm tắt thì việc nằm chờ; app đọc bằng giọng máy cho tới khi có tệp đã duyệt.
-- Âm thanh Nhập môn chỉ dựng giọng Bắc (quy tắc của dự án 3).
+- Nút **Tạo âm thanh** gọi Gateway. Kết quả được lưu thành bản chờ duyệt, tiếng đơn và giọng miền Trung cần người nghe trước khi phát hành.
+- Văn bản chỉ thuộc Nhập môn dùng giọng Bắc.
+- Migration 0023 gỡ bảng trạm. Xem [Task 14 trong checklist](../../cuoi-du-an-checklist.md#task-14--nút-tạo-âm-thanh-trong-trang-soạn).
 
 ### 5.8 Phát hành và đồng bộ
 
@@ -171,12 +168,12 @@ Bố cục trang quản trị dành cho máy tính; không cần bản điện t
 - Mọi API soạn bài nằm dưới tiền tố quản trị có sẵn, đòi phiên quản trị + vai trò đúng (mục 5.3). API công khai chỉ trả bản phát hành.
 - Nội dung chữ từ AI hay tệp nhập hiển thị dạng chữ thuần, không render HTML (Nguyên tắc 6).
 - Tệp tải lên: kiểm loại bằng nội dung (magic bytes), không tin đuôi tệp; giải nén zip chặn đường dẫn `..`, chặn "zip bomb" (giới hạn tổng dung lượng giải nén và số tệp).
-- Mã trạm và khóa R2/AI chỉ ở biến môi trường server hoặc DB (dạng băm).
+- Khóa R2/AI chỉ ở biến môi trường máy chủ.
 
 ### 5.10 Kiểm thử (tối thiểu)
 
 - Contract: schema manifest, schema "đề xuất nhập" của AI, bảng `minAppBuild`.
-- Gateway: phân quyền từng API (editor không phát hành được, reviewer không duyệt mục của chính mình…); nhập `.xlsx`/`.csv`/JSON/zip với dòng lỗi; AI trả JSON sai thì báo lỗi, không ghi gì; phát hành chặn khi có tham chiếu hỏng hoặc mục chưa duyệt; quay lại tạo bản mới; mã trạm thu hồi thì bị từ chối; zip có `../` bị từ chối.
+- Gateway: phân quyền từng API (editor không phát hành được, reviewer không duyệt mục của chính mình…); nhập `.xlsx`/`.csv`/JSON/zip với dòng lỗi; AI trả JSON sai thì báo lỗi, không ghi gì; phát hành chặn khi có tham chiếu hỏng hoặc mục chưa duyệt; quay lại tạo bản mới; zip có `../` bị từ chối.
 - Client: chỉ tải unit đổi băm; không đổi nội dung giữa bài; unit có `minAppBuild` cao bị ẩn kèm lời nhắc; mạng lỗi thì giữ bản cũ; mở app offline lần đầu dùng bản mang sẵn.
 - Migration chạy được trên PGlite và Postgres; lệnh nạp ban đầu cho đúng số mục của JSON.
 - e2e: soạn một từ → duyệt → phát hành → app (đang mở) thấy từ mới ở lần mở bài kế tiếp.
@@ -187,7 +184,7 @@ Bố cục trang quản trị dành cho máy tính; không cần bản điện t
 - Chọn thư viện đọc tệp và xử lý ảnh trong danh sách ứng viên (kiểm lại giấy phép, số tải, lỗ hổng, ngân sách).
 - Cách chia việc nền (bảng việc + vòng lặp trong tiến trình Gateway, hoặc tiến trình riêng), miễn chạy được trên host đơn tiến trình.
 - Giao diện chi tiết các trang quản trị (theo `docs/thiet-ke/NGUYEN-TAC-UI-UX.md`).
-- Thứ tự đợt trong kế hoạch, gợi ý: (1) DB + nạp ban đầu + phát hành + đồng bộ client (chưa có trình sửa: chứng minh được đường ống); (2) trình sửa mẫu + duyệt; (3) tranh/âm thanh + R2; (4) nhập bảng tính/zip/JSON; (5) trạm dựng âm thanh; (6) nhập bằng AI (chờ người dùng chọn nhà cung cấp, như tranh AI của dự án 3).
+- Thứ tự đợt trong kế hoạch, gợi ý: (1) DB + nạp ban đầu + phát hành + đồng bộ client (chưa có trình sửa: chứng minh được đường ống); (2) trình sửa mẫu + duyệt; (3) tranh/âm thanh + R2; (4) nhập bảng tính/zip/JSON; (5) nút **Tạo âm thanh**; (6) nhập bằng AI (chờ người dùng chọn nhà cung cấp, như tranh AI của dự án 3).
 
 ## 7. Nguồn đã tham khảo
 
