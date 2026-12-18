@@ -1,14 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { BUNDLED, setContentSource } from '@vietlearning/content';
+import { BUNDLED, getCourse, setContentSource } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
+import { progressStore, totalXp } from '@vietlearning/state/progress';
+import type { SessionOutcome } from '../session/SessionRunner';
+import { questionCount } from '../path/visibility';
 import { TestOutScreen } from './TestOutScreen';
 
 vi.mock('../session/useSessionPacks', () => ({ useSessionPacks: vi.fn() }));
+const fake = vi.hoisted(() => ({ outcome: null as SessionOutcome | null }));
 vi.mock('../session/SessionRunner', () => ({
-  SessionRunner: ({ refs, maxRetries }: { refs: unknown[]; maxRetries: number }) => (
-    <output>{refs.length}/{maxRetries}</output>
+  SessionRunner: ({ refs, maxRetries, onFinish }: { refs: unknown[]; maxRetries: number; onFinish(o: SessionOutcome): void }) => (
+    <><output>{refs.length}/{maxRetries}</output>
+      <button type="button" onClick={() => { if (fake.outcome) onFinish(fake.outcome); }}>Kết thúc thử</button>
+    </>
   )
 }));
 
@@ -16,6 +22,8 @@ afterEach(() => {
   cleanup();
   setContentSource(BUNDLED);
   learnerStore.getState().reset();
+  progressStore.getState().resetProgress();
+  fake.outcome = null;
 });
 
 it.each([
@@ -39,4 +47,36 @@ it.each([
   expect(screen.getAllByRole('button')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: start }));
   expect(screen.getByRole('status').textContent).toBe('4/0');
+});
+
+it('bỏ sót một câu không được vượt, thử lại đủ đề thì chỉ ghi XP bài kiểm tra', async () => {
+  learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+  const count = questionCount(getCourse().units.find((unit) => unit.id === 'u1')!.testOut);
+  fake.outcome = { total: count - 1, firstTryCorrect: count - 1, accuracy: 1, mistakes: [], skipped: 1, weakTones: [] };
+  const openTest = () => render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
+    <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
+  </MemoryRouter>);
+  const { unmount } = openTest();
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
+  expect(screen.getByRole('status').textContent).toContain('Chưa trả lời đủ câu');
+  expect(progressStore.getState().testedOut).toEqual({});
+  expect(totalXp(progressStore.getState().xpByDay)).toBe(0);
+  fake.outcome = { total: 10, firstTryCorrect: 8, accuracy: 0.8, mistakes: [], skipped: 0, weakTones: [] };
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
+  expect(await screen.findByText(/Đạt 80%.*\+30 XP/)).toBeTruthy();
+  expect(Object.keys(progressStore.getState().testedOut)).toEqual(['u1']);
+  expect(progressStore.getState().lessons).toEqual({});
+  expect(totalXp(progressStore.getState().xpByDay)).toBe(30);
+
+  const firstPass = progressStore.getState().testedOut.u1;
+  unmount();
+  openTest();
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
+  expect(await screen.findByText(/Đạt 80%.*đã nhận XP.*lần vượt trước/)).toBeTruthy();
+  expect(screen.queryByText(/\+30 XP/)).toBeNull();
+  expect(progressStore.getState().testedOut.u1).toBe(firstPass);
+  expect(totalXp(progressStore.getState().xpByDay)).toBe(30);
 });

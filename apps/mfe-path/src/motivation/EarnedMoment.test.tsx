@@ -101,3 +101,14 @@ it('bài trước bị ghi đè bởi trạng thái mới: không dùng lại k�
   act(() => { lesson(); });
   expect(screen.queryByText('1 ngày liên tiếp')).toBeNull();
 });
+
+it('chỉ thưởng một lần khi vượt cùng chủ đề; bài thực học, dấu cũ và XP không bị ghi đè', () => {
+  expect(finishTestOut('u1').xp).toBe(30);
+  const passed = progressStore.getState().testedOut.u1;
+  vi.setSystemTime(new Date(now.getTime() + 86_400_000));
+  expect(finishTestOut('u1')).toEqual({ xp: 0, moment: null });
+  expect(progressStore.getState().testedOut.u1).toBe(passed);
+  expect(progressStore.getState().lessons).toEqual({});
+  expect(progressStore.getState().xpByDay).toEqual({ [ago(0)]: 30 });
+  expect(finishTestOut('u2').xp).toBe(30);
+});
