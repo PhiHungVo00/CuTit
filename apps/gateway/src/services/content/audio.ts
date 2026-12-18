@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
-import { getCourse, speakableTexts } from '@vietlearning/content';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { getCourse, speakableTexts } from '@vietlearning/content';
 import type {
-  ContentAudioEntry, ContentAudioQuery, ContentAudioQueue, ContentAudioSynthesize, ContentAudioUpload
+  ContentAudioEntry, ContentAudioQuery, ContentAudioSynthesize, ContentAudioUpload
 } from '@vietlearning/contracts/api';
 import type { TtsProvider } from '../../providers/tts.js';
 import { syllables } from '../assessment/text.js';
@@ -13,7 +13,7 @@ import { BlobError, type BlobStore } from '../blob/BlobStore.js';
 import { CONTENT_LIMITS } from './limits.js';
 import { WorkflowError } from './workflow.js';
 
-const { contentAudio, contentJobs, adminAuditLog } = schema;
+const { contentAudio, adminAuditLog } = schema;
 type AudioRow = typeof contentAudio.$inferSelect;
 type Staff = Pick<AdminAuditEntry, 'actorKind' | 'ipHash' | 'userAgent'> & { actorUserId: string };
 
@@ -92,6 +92,18 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
   return { sha256, blobKey };
 }
 
+/** Các bài Nhập môn chỉ phát giọng Bắc. Văn bản cũng có ở bài thường vẫn dùng được giọng khác. */
+function assertIntroDialect(text: string, dialect: ContentAudioSynthesize['dialect']): void {
+  if (dialect === 'north') return;
+  const key = text.normalize('NFC').trim();
+  const units = getCourse().units;
+  const usesText = (unit: (typeof units)[number]) => speakableTexts(unit.id, 'north').includes(key);
+  if (units.some((unit) => unit.group === 'intro' && usesText(unit))
+    && !units.some((unit) => unit.group !== 'intro' && usesText(unit))) {
+    throw new WorkflowError(422, 'intro_dialect');
+  }
+}
+
 /**
  * Nút "Tạo âm thanh" (Task 14 làm lại, 2026-12-13): Gateway gọi `tts.synthesize` (năng lực trừu tượng,
  * nguồn chọn bằng `TTS_PROVIDER`) rồi lưu bản chờ duyệt nguồn `worker`
@@ -100,7 +112,7 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
 export async function synthesizeAudio(
   db: Db, blob: BlobStore, tts: TtsProvider, input: ContentAudioSynthesize, capBytes: number, now: Date, staff: Staff
 ) {
-  assertIntroDialect([input.text], input.dialect);
+  assertIntroDialect(input.text, input.dialect);
   // Kho đã đầy thì báo ngay, khỏi tốn một lượt gọi dịch vụ đọc (storeAudio vẫn kiểm lại trong khóa).
   if (await blob.totalBytes('content/') >= capBytes) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
   const { wav } = await tts.synthesize({ text: input.text, dialect: input.dialect });
@@ -153,34 +165,4 @@ export async function reviewAudio(db: Db, id: string, decision: 'approve' | 'rej
     return updated;
   });
   return toEntry(row, staff.actorUserId, reason);
-}
-
-/**
- * Âm thanh Nhập môn chỉ dùng giọng Bắc (quy tắc `packDialect`): văn bản CHỈ thuộc các unit
- * `group: 'intro'` mà đưa vào hàng chờ miền khác Bắc thì từ chối, để trạm không dựng sai miền.
- * Văn bản chưa thuộc unit nào (đang soạn nháp) hoặc thuộc cả unit thường thì vẫn cho qua.
- */
-function assertIntroDialect(texts: string[], dialect: ContentAudioQueue['dialect']): void {
-  if (dialect === 'north') return;
-  const units = getCourse().units;
-  const intro = new Set(units.filter((unit) => unit.group === 'intro')
-    .flatMap((unit) => speakableTexts(unit.id, 'north')));
-  if (!intro.size) return;
-  const other = new Set(units.filter((unit) => unit.group !== 'intro')
-    .flatMap((unit) => speakableTexts(unit.id, 'north')));
-  for (const text of texts) {
-    const key = text.normalize('NFC').trim();
-    if (intro.has(key) && !other.has(key)) throw new WorkflowError(422, 'intro_dialect');
-  }
-}
-
-export async function queueAudio(db: Db, payload: ContentAudioQueue, now: Date, staff: Staff) {
-  assertIntroDialect(payload.texts, payload.dialect);
-  const id = randomUUID();
-  await withAdminAudit(db, { ...staff, action: 'content.audio_queue', targetType: 'content_job', targetId: id }, async (tx) => {
-    await tx.insert(contentJobs).values({
-      id, kind: 'tts', status: 'queued', payload, createdBy: staff.actorUserId, createdAt: now, updatedAt: now
-    });
-  });
-  return { id };
 }
