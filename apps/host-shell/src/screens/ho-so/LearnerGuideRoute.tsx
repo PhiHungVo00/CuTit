@@ -94,7 +94,7 @@ export default function LearnerGuideRoute() {
         <div className="mb-4 grid justify-items-start gap-2">
           <p className="text-ink-soft">{t('lead')}</p>
           <div className="flex flex-wrap gap-2">
-            <Link className="cta" to="/" replace={firstVisit}>{t('start')} <span aria-hidden="true">→</span></Link>
+            <Link className="cta" to="/" replace={firstVisit}>{t('start')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-180" /></Link>
             <Link className="quiet inline-flex items-center" to="/" state={{ learnerTour: true }}>{t('tour')}</Link>
           </div>
         </div>
