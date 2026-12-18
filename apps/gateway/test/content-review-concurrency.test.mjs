@@ -57,7 +57,8 @@ async function race(id, ...requests) {
     await tx.select().from(schema.contentEntries).where(eq(schema.contentEntries.id, id)).for('update');
     pending = requests.map((run) => run());
     for (const deadline = Date.now() + 15_000; ; ) {
-      const [{ n }] = await tx.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
+      // Hỏi bằng kết nối khác: trong một giao dịch, Postgres giữ nguyên ảnh chụp pg_stat_activity của lần hỏi đầu.
+      const [{ n }] = await db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`);
       if (n >= requests.length) break;
       assert.ok(Date.now() < deadline, 'hai yêu cầu phải cùng chờ khóa của mục');
       await new Promise((r) => setTimeout(r, 20));
