@@ -210,7 +210,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           <p className="sr-only" aria-live="polite">
             {announce}
           </p>
-          <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
+          <Composer busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
         </section>
         <aside className="chat-aside" aria-label={t('asideToday')}>
           <div>
