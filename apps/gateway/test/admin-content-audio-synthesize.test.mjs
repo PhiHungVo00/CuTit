@@ -56,8 +56,29 @@ async function context(t, tts) {
   const support = await staff('ho.tro.am', 'support');
   const reviewer = await staff('duyet.am.thanh', 'reviewer');
   const call = (headers, path, payload) => ctx.app.inject({ method: 'POST', url: '/admin/v1/content' + path, headers, payload });
-  return { db, editor, support, reviewer, call };
+  return { db, editor, support, reviewer, call, staff };
 }
+
+test('Tạo âm thanh: 20 lượt mỗi tài khoản dù dùng chung IP', async (t) => {
+  const { editor, call, staff } = await context(t, null);
+  const other = await staff('soan.am.thanh.hai', 'editor');
+  const synthesize = (headers) => call(headers, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'north' });
+  for (let i = 0; i < 20; i++) assert.equal((await synthesize(editor)).statusCode, 503);
+  assert.equal((await synthesize(editor)).statusCode, 429);
+  assert.equal((await synthesize(other)).statusCode, 503);
+  assert.equal((await synthesize({})).statusCode, 401);
+});
+
+test('Tạo âm thanh: yêu cầu chưa xác thực chịu trần IP chung của cụm', async (t) => {
+  const ctx = await makeAdminApp({ ADMIN_API_RATE_LIMIT_PER_MINUTE: '2' });
+  t.after(() => ctx.close());
+  const synthesize = () => ctx.app.inject({ method: 'POST', url: '/admin/v1/content/audio/synthesize' });
+  assert.equal((await synthesize()).statusCode, 401);
+  assert.equal((await synthesize()).statusCode, 401);
+  const other = await ctx.app.inject({ method: 'GET', url: '/admin/v1/content/audio' });
+  assert.equal(other.statusCode, 429);
+  assert.equal((await synthesize()).statusCode, 429);
+});
 
 test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn worker, có nhật ký', async (t) => {
   const tts = fakeTts();

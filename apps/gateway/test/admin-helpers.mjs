@@ -42,12 +42,12 @@ export function fakeMail(available = true) {
  * App quản trị + DB dùng chung + đồng hồ giả tăng được (`advance(ms)`).
  * `ctx.close()` đóng cả app lẫn DB.
  */
-export async function makeAdminApp(env = {}, { mail = fakeMail(false), startAt = Date.now(), dbp: given, tts, llm } = {}) {
+export async function makeAdminApp(env = {}, { mail = fakeMail(false), startAt = Date.now(), dbp: given, tts, llm, blob } = {}) {
   const dbp = given ?? createDbProvider({ PGLITE_DIR: 'memory://' });
   const state = { now: startAt };
   const clock = () => new Date(state.now);
   const app = await makeApp({ ...ADMIN_ENV, ...env }, {
-    db: dbp, clock, mail, ...(tts !== undefined ? { tts } : {}), ...(llm !== undefined ? { llm } : {}),
+    db: dbp, clock, mail, blob, ...(tts !== undefined ? { tts } : {}), ...(llm !== undefined ? { llm } : {}),
   });
   const ctx = {
     app,

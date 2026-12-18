@@ -80,11 +80,11 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
           <li key={l.id}>
             <Link to={lessonHref(l)} data-state={st} className="ct-stop">
               <span aria-hidden="true" className="ct-pin">
-                {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
+                {st === 'done' ? '✓' : st === 'skipped' ? <CuIcon id="train-flag" className="size-5" /> : l.roleplay ? '🎭' : i + 1}
               </span>
               <span>
                 <strong>{en ? l.titleEn : l.title}</strong>
-                <small>{t(st === 'done' ? 'lessonDone' : 'lessonOpen')}</small>
+                <small>{t(st === 'done' ? 'lessonDone' : st === 'skipped' ? 'lessonSkipped' : 'lessonOpen')}</small>
               </span>
             </Link>
           </li>
@@ -94,13 +94,11 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   );
 
   const chapterFoot = (u: (typeof visibleCourse.units)[number], done: boolean) => {
-    const passed = testedOut[u.id];
-    const showTestOut = !passed && !done && canTestOut(u);
+    const showTestOut = !testedOut[u.id] && !done && canTestOut(u);
     const notes = u.dialectNotes;
-    if (!passed && !showTestOut && !notes?.length) return null;
+    if (!showTestOut && !notes?.length) return null;
     return (
       <div className="ct-world-foot">
-        {passed && <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>}
         {showTestOut && (
           <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
             {t('testOut')}
@@ -123,21 +121,18 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
           <Title id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</Title>
         </div>
       </div>
-      <div className="hud-progress" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
-        <span>
-          <b>
-            {p.done} / {p.total}
-          </b>{' '}
-          {t('stepsWord')}
-        </span>
-        <div aria-hidden="true" className="hud-dots">
-          {stopsOf(u)
-            .slice(0, 6)
-            .map((l) => (
+      {testedOut[u.id] ? <strong className="hud-progress">{t('unitPassed')}</strong> : (
+        <div className="hud-progress" role="group" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
+          <span>
+            <b>{p.done} / {p.total}</b> {t('stepsWord')}
+          </span>
+          <div aria-hidden="true" className="hud-dots">
+            {stopsOf(u).slice(0, 6).map((l) => (
               <i key={l.id} className={statuses[l.id] === 'done' ? 'lit' : ''} />
             ))}
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 
@@ -148,8 +143,10 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
   const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
   const afterNext = activeStops[activeIdx + 1];
-  const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
-  const chapterDone = activeP.done >= activeP.total;
+  const afterStatus = afterNext && statuses[afterNext.id];
+  const activeP = unitProgress(nextUnit, lessons, defaultVisible);
+  const chapterDone = Boolean(testedOut[nextUnit.id]) || activeP.done >= activeP.total;
+  const activeStatus = statuses[next.id];
   const activeFoot = chapterFoot(nextUnit, chapterDone);
   const castKind = chapterNo % 2 ? 'elder' : 'mai';
   const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
@@ -222,15 +219,15 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
             </div>
             <div className="map-active" id="current-mission">
               <div className="active-pin" aria-hidden="true">
-                <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
+                <CuIcon id={activeStatus === 'skipped' ? 'train-flag' : activeStatus === 'done' ? 'checkmark' : 'play'} />
               </div>
               <div className="mission">
                 <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
                 <h3>{en ? next.titleEn : next.title}</h3>
-                <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
-                <Link to={lessonHref(next)} aria-current="step" className="cta play">
+                <p>{activeStatus === 'skipped' ? t('lessonSkipped') : en ? nextUnit.titleEn : nextUnit.title}</p>
+                <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-state={activeStatus} className="cta play">
                   <CuIcon id="play" />
-                  {isNew ? t('startFirst') : t('continue')}
+                  {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
                   {!isNew && <span className="sr-only">: {en ? next.titleEn : next.title}</span>} <span aria-hidden="true">→</span>
                 </Link>
               </div>
@@ -245,13 +242,13 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               </div>
             </div>
             {afterNext && (
-              <div className="map-stop at-last" data-state="locked">
+              <div className="map-stop at-last" data-state={afterStatus}>
                 <span className="pin" aria-hidden="true">
-                  <CuIcon id="lock" />
+                  <CuIcon id={afterStatus === 'done' ? 'checkmark' : afterStatus === 'skipped' ? 'train-flag' : 'book'} />
                 </span>
                 <div className="pin-copy">
                   <strong>{en ? afterNext.titleEn : afterNext.title}</strong>
-                  <small>{t('stopLockedAfter')}</small>
+                  <small>{t(afterStatus === 'done' ? 'lessonDone' : afterStatus === 'skipped' ? 'lessonSkipped' : 'lessonOpen')}</small>
                 </div>
               </div>
             )}
@@ -290,7 +287,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
         {visibleCourse.units
           .filter((u) => u !== nextUnit)
           .map((u) => {
-            const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
+            const p = unitProgress(u, lessons, defaultVisible);
             const UnitTitle = 'h2' as const;
             return (
               <Fragment key={u.id}>

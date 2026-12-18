@@ -37,7 +37,7 @@ export default function PracticeHub() {
           <h2 id="ct-hub-hero">{label('on-tap')}</h2>
           <p>{desc('on-tap')}</p>
           <Link to="/on-tap" className="cta" onClick={nav('/on-tap')} aria-label={`${t('start')}: ${label('on-tap')}`}>
-            {t('start')} <span aria-hidden="true">→</span>
+            {t('start')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-180" />
           </Link>
         </div>
         <img className="cast" src={CU_CAST.think} alt="" width={134} height={134} />
@@ -52,7 +52,7 @@ export default function PracticeHub() {
             <h2>{label(key)}</h2>
             <p>{desc(key)}</p>
             <Link to={path} className="text-btn" onClick={nav(path)} aria-label={`${t('open')}: ${label(key)}`}>
-              {t('open')} <span aria-hidden="true">&nbsp;↗</span>
+              {t('open')} <CuIcon id="back" viewBox="0 0 24 24" className="ml-1 size-[1em]! rotate-135" />
             </Link>
           </article>
         ))}
