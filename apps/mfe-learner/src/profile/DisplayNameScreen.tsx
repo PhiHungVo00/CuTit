@@ -7,6 +7,7 @@ import { defineMessages } from '@vietlearning/state';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
 import { BusyLabel } from '../common/ui';
 import { readDisplayName } from './profileIdentity';
+import '@vietlearning/ui/cu-social.css';
 import '@vietlearning/ui/cu-profile.css';
 
 const { useT } = defineMessages({
@@ -125,6 +126,7 @@ export function DisplayNameScreen({ returnTo = '/ho-so' }: { returnTo?: '/ho-so'
 
   return (
     <CuSocialScreen zone="passport" eyebrow={t('profile')} title={t('title')}>
+      <Link className="quiet detail-back" style={{ marginBlockEnd: 8 }} to={returnTo}>{t('back')}</Link>
       {phase === 'load' && <p role="status">{t('loading')}</p>}
       {phase === 'error' && <div className="card stack">
         <p role="alert">{t('failed')}</p>
@@ -133,7 +135,7 @@ export function DisplayNameScreen({ returnTo = '/ho-so' }: { returnTo?: '/ho-so'
       {phase === 'ready' && <form className="card stack" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <p className="note">{t('explain')}</p>
         <label className="lbl" htmlFor="profile-display-name">{t('label')}</label>
-        <input id="profile-display-name" className="field" value={name} maxLength={40} autoComplete="nickname"
+        <input id="profile-display-name" className="field" style={{ borderColor: error === 'bad' ? 'var(--rust)' : 'var(--muted)' }} value={name} maxLength={40} autoComplete="nickname"
           aria-describedby="profile-display-name-hint" aria-invalid={error === 'bad' || undefined} disabled={saving}
           onChange={(e) => { setName(e.currentTarget.value); setError(undefined); }} />
         <p className="note" id="profile-display-name-hint">{t('hint')}</p>
@@ -142,7 +144,6 @@ export function DisplayNameScreen({ returnTo = '/ho-so' }: { returnTo?: '/ho-so'
           <BusyLabel busy={saving} label={t('save')} busyLabel={t('busy')} />
         </button>
       </form>}
-      <Link className="quiet" to={returnTo}>{t('back')}</Link>
     </CuSocialScreen>
   );
 }
