@@ -41,8 +41,8 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     await page.setViewportSize({ width: 1280, height: 850 });
     await page.locator('.tabbar a[href="/ho-so"]').click();
     const rename = main.getByRole('link', { name: 'Tên hiển thị', exact: true });
-    await expect(rename).toHaveAttribute('href', path);
     await main.getByText('Sửa hồ sơ', { exact: true }).click();
+    await expect(rename).toHaveAttribute('href', path);
     await rename.click();
     await expect(input).toHaveValue('Tít An');
     await input.fill('Không lưu');
