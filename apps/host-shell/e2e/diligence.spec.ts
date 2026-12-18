@@ -45,6 +45,7 @@ test('hai bạn giữ một chuỗi chung từ bài thật, không đổi XP cá
         await page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
         expect((await saved).status()).toBe(204);
         await expect(page).toHaveURL(/\/ho-so$/);
+        await expect(page.locator('.profile-identity').getByRole('status')).toHaveText('Đã lưu thay đổi ảnh đại diện.');
       };
       await saveAvatar(a, true);
       await saveAvatar(b, false);
