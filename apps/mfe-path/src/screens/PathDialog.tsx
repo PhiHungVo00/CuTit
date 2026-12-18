@@ -11,8 +11,9 @@ export function PathDialog({ title, description, dismissLabel, onClose, children
       if (typeof el.showModal === 'function') el.showModal();
       else el.setAttribute('open', '');
     }
+    el.scrollTop = 0;
     el.querySelector('button')?.focus();
-  }, []);
+  }, [title]);
 
   const close = () => {
     const el = dialog.current!;
