@@ -10,6 +10,7 @@ import { lessonStatuses } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, questionCount, unitVisible } from '../path/visibility';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
+import { MissingLesson } from './Page';
 import './path-game-preview.css';
 
 const DialectCard = lazy(() => import('./DialectCard'));
@@ -79,7 +80,8 @@ export default function PathGamePreview({ checkpoint }: { checkpoint?: ReactNode
   const statuses = lessonStatuses({ ...course, units: chapters.map(({ unit }) => unit) }, lessons, testedOut);
   const activeChapter = Math.max(0, chapters.findIndex(({ stops }) => stops.some((lesson) => statuses[lesson.id] === 'next')));
   const activeUnit = chapters[activeChapter]?.unit;
-  const title = activeUnit ? (en ? activeUnit.titleEn : activeUnit.title) : t('pathTitle');
+  if (!activeUnit) return <><MissingLesson />{checkpoint}</>;
+  const title = en ? activeUnit.titleEn : activeUnit.title;
   const gp = goalProgress(activity[dayKey(new Date())] ?? 0, dailyGoal);
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = dueCards(srs).length;

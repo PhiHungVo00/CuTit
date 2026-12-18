@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { getCourse, isIntroUnit } from '@vietlearning/content';
+import * as content from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { defaultVisible } from '../path/visibility';
 import { PathHome } from './PathHome';
 import PathGamePreview from './PathGamePreview';
+
+const { getCourse, isIntroUnit } = content;
 
 vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 
@@ -31,6 +33,17 @@ describe('Bản mẫu bản đồ Học', () => {
     expect(container.querySelectorAll('.game-chapter')[0]?.querySelectorAll('[data-lesson]').length).toBeGreaterThan(3);
     expect(screen.queryByText('Các chặng khác')).toBeNull();
     expect(screen.queryByText('Huy hiệu, tổng kết và nhắc học')).toBeNull();
+  });
+
+  it('dùng trạng thái không tìm thấy khi chưa có chương hợp lệ', () => {
+    const stub = vi.spyOn(content, 'getCourse').mockReturnValue({ ...getCourse(), units: [] });
+    try {
+      show();
+      expect(screen.getByRole('alert').textContent).toBe('Không tìm thấy bài học này.');
+      expect(screen.queryByRole('button', { name: 'Sổ tay' })).toBeNull();
+    } finally {
+      stub.mockRestore();
+    }
   });
 
   it('giữ lộ trình thường khi không mở bản thử', () => {
