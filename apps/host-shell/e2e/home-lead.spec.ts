@@ -74,11 +74,13 @@ test('màn chào và spotlight hiện trước bong bóng', async ({ page }) => 
   await expect(page.getByRole('status').filter({ hasText: viReminder })).toHaveCount(0);
 });
 
-for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
-  test(`bong bóng không che nút vào bài ở ${width}px`, async ({ page }, testInfo) => {
+const viewports = [[320, 640], [390, 844], [1280, 800]];
+
+for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'], [w, h, 'en']] as const)) {
+  test(`bong bóng không che nút vào bài ở ${width}px${lang === 'en' ? ' (EN)' : ''}`, async ({ page }, testInfo) => {
     test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
     await page.setViewportSize({ width, height });
-    await seed(page, 'vi');
+    await seed(page, lang);
     let loadPath!: () => void;
     const pathGate = new Promise<void>((resolve) => { loadPath = resolve; });
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
@@ -86,11 +88,11 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
       await route.continue();
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
-    const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
+    const start = page.getByRole('link', { name: lang === 'vi' ? 'Bắt đầu bài đầu tiên' : 'Start your first lesson' });
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toBeVisible();
     await expect(start).toHaveCount(0);
-    // Ô tiêu đề hẹp lại khi huy hiệu chuỗi ngày hiện ra; chữ không được dời chỗ hay xuống dòng.
+    // So sánh trước và sau khi portal thật sự gắn huy hiệu vào đầu trang.
     const place = async () => {
       const box = (await heading.boundingBox())!;
       return { x: box.x, y: box.y, height: box.height };
@@ -98,7 +100,8 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
     const before = await place();
     loadPath();
     await expect(start).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: viReminder })).toBeVisible();
+    await expect(page.locator('#path-head-slot .streak-button')).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: lang === 'vi' ? viReminder : enReminder })).toBeVisible();
     expect(await place()).toEqual(before);
     await start.scrollIntoViewIfNeeded();
     await expect(start).toBeInViewport({ ratio: 1 });
@@ -107,5 +110,36 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
     const cta = await start.boundingBox();
     expect(bubble && cta && bubble.x < cta.x + cta.width && cta.x < bubble.x + bubble.width &&
       bubble.y < cta.y + cta.height && cta.y < bubble.y + bubble.height).toBe(false);
+  });
+}
+
+for (const [width, height] of viewports) {
+  test(`mở tổng kết ở cuối trang khi bong bóng còn mở ở ${width}px`, async ({ page }, testInfo) => {
+    test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
+    await page.setViewportSize({ width, height });
+    await seed(page, 'vi', false);
+    await page.goto('/');
+    const bubble = page.locator('.bubble-intro');
+    const main = page.locator('.shell-main');
+    const summary = page.locator('summary').filter({ hasText: 'Huy hiệu, tổng kết và nhắc học' });
+
+    for (const message of [/Cu Tít ở đây!/, viReminder]) {
+      await expect(bubble).toContainText(message);
+      await expect(summary).toBeVisible();
+      await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+      await expect(summary).toBeInViewport({ ratio: 1 });
+      const row = (await summary.boundingBox())!;
+      expect(row.y + row.height).toBeLessThan((await bubble.boundingBox())!.y);
+      await summary.click();
+      await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
+      await expect(bubble).toBeVisible();
+
+      await summary.click();
+      const openHeight = await main.evaluate((el) => el.scrollHeight);
+      await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
+      await expect(bubble).toHaveCount(0);
+      expect(await main.evaluate((el) => el.scrollHeight)).toBeLessThan(openHeight);
+      if (message !== viReminder) await page.reload();
+    }
   });
 }
