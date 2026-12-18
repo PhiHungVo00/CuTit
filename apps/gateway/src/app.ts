@@ -491,7 +491,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(contentRoutes, deps);
       await v1.register(meRoutes, deps);
       await v1.register(diligenceRoutes, deps);
-      if (config.CHAT_ENABLED && config.DILIGENCE_ENABLED) await v1.register(verifiedXpRoutes, deps);
+      await v1.register(verifiedXpRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
       if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);
