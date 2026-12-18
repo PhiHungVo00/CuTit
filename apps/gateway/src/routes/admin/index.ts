@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { AdminErrorCode, AdminSessionInfoSchema } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
@@ -81,13 +81,16 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
 
   const signer = config.ADMIN_BLOB_URL_SECRET ? createBlobUrlSigner(config.ADMIN_BLOB_URL_SECRET, clock) : null;
   const feedbackDeps = { ...deps, guard: guard.requireAdmin, signer };
+  const noteRateLimited = (req: FastifyRequest) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0]);
+  // Bộ đếm gọi từ preHandler dùng instance riêng để chạy độc lập với giới hạn IP của cụm.
+  await server.register(rateLimit, { global: false, onExceeded: noteRateLimited });
   // Mỗi cụm một bộ đếm riêng theo IP: /blob bị dò chữ ký không kéo theo các route đã đăng nhập
   const limited = (max: number) => async (scope: Parameters<FastifyPluginAsync>[0]) => {
     await scope.register(rateLimit, {
       max,
       timeWindow: '1 minute',
       keyGenerator: (req) => req.ip,
-      onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
+      onExceeded: noteRateLimited
     });
   };
   await server.register(async (scope) => {

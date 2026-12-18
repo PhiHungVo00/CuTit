@@ -152,7 +152,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByText(due > 1 ? /^Thẻ 2\// : /Xong! Nhớ được 1\//)).toBeVisible();
   });
 
-  test('kiểm tra vượt unit: đạt ≥ 80% => mọi bài của unit tính là xong; không có tim/năng lượng', async ({ page }) => {
+  test('kiểm tra vượt unit: đạt ≥ 80% đi tiếp nhưng không ghi bài bỏ qua là đã học', async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto('/kiem-tra/u1');
     await expect(page.getByRole('heading', { level: 1, name: /Kiểm tra vượt/ })).toBeVisible();
@@ -170,8 +170,12 @@ test.describe('GĐ1 Lộ trình', () => {
     }
     await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
-    await expect(page.getByText('Đã vượt unit ✓')).toBeVisible();
-    await expect(page.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('4 / 4 chặng')).toBeVisible();
+    const unit = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
+    await expect(unit.getByText('Đã vượt', { exact: true })).toBeVisible();
+    await expect(unit.getByText('0 / 4 chặng')).toHaveCount(0);
+    await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(4);
+    await expect(unit.locator('a[data-state="done"]')).toHaveCount(0);
+    await expect(page.locator('a[aria-current="step"][href="/bai-hoc/u2l1"]')).toBeVisible();
     expect(await page.locator('text=/tim|năng lượng|hearts|energy/i').count()).toBe(0);
   });
 
