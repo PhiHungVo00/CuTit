@@ -31,6 +31,10 @@ describe('Bản mẫu bản đồ Học', () => {
     expect([...container.querySelectorAll('[data-lesson]')].map((node) => node.getAttribute('data-lesson')))
       .toEqual(expected.flatMap(({ lessons }) => lessons.filter(defaultVisible).map(({ id }) => id)));
     expect(container.querySelectorAll('.game-chapter')[0]?.querySelectorAll('[data-lesson]').length).toBeGreaterThan(3);
+    const names = expected.flatMap(({ lessons }) => lessons.filter(defaultVisible).map(({ title }) => title));
+    expect([...container.querySelectorAll('[data-lesson] .game-plaque')].map((node) => node.textContent)).toEqual(names);
+    expect(container.querySelector('[data-lesson] use[href="#cu-lock"]')).toBeNull();
+    expect(screen.getAllByRole('link', { name: /^Học tiếp:/ })).toHaveLength(1);
     expect(screen.queryByText('Các chặng khác')).toBeNull();
     expect(screen.queryByText('Huy hiệu, tổng kết và nhắc học')).toBeNull();
   });
@@ -77,7 +81,7 @@ describe('Bản mẫu bản đồ Học', () => {
     expect(Object.keys(progressStore.getState().lessons)).toEqual(['u1l1']);
   });
 
-  it('dịch Sổ tay, mục tiêu, liên kết Ôn và giữ cửa kiểm tra vượt', async () => {
+  it('dịch Sổ tay, mục tiêu và giữ biển vào kiểm tra vượt chương', async () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     show();
     const book = await screen.findByRole('button', { name: 'Notebook' });
@@ -89,7 +93,17 @@ describe('Bản mẫu bản đồ Học', () => {
     fireEvent(notes, new Event('toggle'));
     expect((await within(notebook).findByRole('link', { name: /Explore all dialects/ })).getAttribute('href')).toBe('/phuong-ngu');
     expect(screen.getByRole('progressbar', { name: /goal/i })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /^Review/ }).getAttribute('href')).toBe('/on-tap');
-    expect(screen.getAllByRole('link', { name: 'Jump here' })[0]?.getAttribute('href')).toBe('/kiem-tra/u1');
+    expect(screen.queryByRole('link', { name: /^Review/ })).toBeNull();
+    const jump = screen.getByRole('link', { name: 'Jump here' });
+    expect(jump.getAttribute('href')).toBe('/kiem-tra/u1');
+    expect(jump.closest('section')?.getAttribute('aria-labelledby')).toBe('game-chapter-u2');
+  });
+
+  it('chỉ hiện huy hiệu Ôn khi có thẻ đến hạn và không thưởng XP khi mở bản đồ', () => {
+    const xp = progressStore.getState().xpByDay;
+    learnerStore.getState().addCard({ itemRef: 'word:hello', front: 'xin chào', back: 'hello', source: 'drill' });
+    show();
+    expect(screen.getByRole('link', { name: 'Ôn: 1 thẻ đến hạn' }).getAttribute('href')).toBe('/on-tap');
+    expect(progressStore.getState().xpByDay).toBe(xp);
   });
 });

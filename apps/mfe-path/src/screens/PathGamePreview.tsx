@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useReducer, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { getCourse, isIntroUnit } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
@@ -11,6 +11,7 @@ import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, questionCount, unitVisible } from '../path/visibility';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { MissingLesson } from './Page';
+import { PathVillageArt } from './PathVillageArt';
 import './path-game-preview.css';
 
 const DialectCard = lazy(() => import('./DialectCard'));
@@ -22,18 +23,28 @@ function RegionalNotes({ ids }: { ids: readonly string[] }) {
   return <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
     <summary className="game-small">{t('dialectCard')}</summary>
     {expanded && <>
-      {ids.length > 0 && <Suspense fallback={<p aria-busy="true">…</p>}><DialectCard ids={ids} /></Suspense>}
+      {ids.length > 0 && <Suspense fallback={<p aria-busy="true">…</p>}><DialectCard ids={ids} playIcon={<CuIcon id="play" className="game-sound" />} /></Suspense>}
       <Link to="/phuong-ngu">{en ? 'Explore all dialects' : 'Xem thêm phương ngữ'} <span aria-hidden="true">›</span></Link>
     </>}
   </details>;
 }
 
-const POS = [37, 59, 65, 41];
+const POS = [39, 64, 34, 61];
+const FIRST = 142;
+const STEP = 136;
 const DOOR = 'game-notebook';
 const number = (n: number) => String(n).padStart(2, '0');
+const pointStyle = (x: number, y: number) => ({ '--point-x': x + '%', top: y } as CSSProperties);
 
-function KeyIcon() {
-  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 11a5 5 0 1 0-3-3l-7 7v5h5v-3h3v-3z" /></svg>;
+type Point = readonly [x: number, y: number];
+
+function trailPath(points: Point[]) {
+  const [[x, y]] = points;
+  return `M${x * 4.4} ${y}` + points.slice(1).map(([right, bottom], i) => {
+    const [left, top] = points[i];
+    const bend = (top + bottom) / 2;
+    return `C${left * 4.4} ${bend} ${right * 4.4} ${bend} ${right * 4.4} ${bottom}`;
+  }).join('');
 }
 
 export default function PathGamePreview({ checkpoint }: { checkpoint?: ReactNode }) {
@@ -78,15 +89,18 @@ export default function PathGamePreview({ checkpoint }: { checkpoint?: ReactNode
     .map((unit) => ({ unit, stops: unit.lessons.filter(defaultVisible) }))
     .filter(({ stops }) => stops.length > 0).slice(0, 2);
   const statuses = lessonStatuses({ ...course, units: chapters.map(({ unit }) => unit) }, lessons, testedOut);
-  const activeChapter = Math.max(0, chapters.findIndex(({ stops }) => stops.some((lesson) => statuses[lesson.id] === 'next')));
-  const activeUnit = chapters[activeChapter]?.unit;
-  if (!activeUnit) return <><MissingLesson />{checkpoint}</>;
-  const title = en ? activeUnit.titleEn : activeUnit.title;
+  const stops = chapters.flatMap((chapter) => chapter.stops);
+  const next = stops.find((lesson) => statuses[lesson.id] === 'next');
+  const target = next ?? stops[stops.length - 1];
+  if (!target) return <><MissingLesson />{checkpoint}</>;
+  const activeChapter = chapters.find(({ stops }) => stops.includes(target));
   const gp = goalProgress(activity[dayKey(new Date())] ?? 0, dailyGoal);
+  const goalPercent = Math.round(gp.ratio * 100);
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = dueCards(srs).length;
-  const classLabel = en ? 'Chapter' : 'Chương';
+  const chapterLabel = en ? 'Chapter' : 'Chương';
   const after = en ? 'Not now' : 'Để sau';
+  const title = en ? target.titleEn : target.title;
   const pop = (id: string, name: string, children: ReactNode) =>
     open === id && <div ref={popover} id={id} className="game-pop" role="group" aria-label={name}>{children}</div>;
 
@@ -98,60 +112,79 @@ export default function PathGamePreview({ checkpoint }: { checkpoint?: ReactNode
       }
     }}>
       <CuSprite />
+      <h1 className="sr-only">{t('pathTitle')}</h1>
       <header className="game-hud">
-        <div className="game-hud-top">
-          <div className="game-hud-copy">
-            <span>{classLabel} {number(activeChapter + 1)}</span>
-            <h1>{title}</h1>
-          </div>
-          <div className="game-notebook">
-            <button type="button" className="game-small" {...control(DOOR)} onClick={(e) => toggle(DOOR, e.currentTarget)}>
-              <CuIcon id="book" />{en ? 'Notebook' : 'Sổ tay'}
-            </button>
-            {pop(DOOR, en ? 'Notebook' : 'Sổ tay', <>
-              <Link to="/xung-ho">{t('glossaryTitle')} <span aria-hidden="true">›</span></Link>
-              <RegionalNotes ids={activeUnit?.dialectNotes ?? []} />
-            </>)}
-          </div>
-        </div>
         <div className="game-stats">
           <span><span className="sr-only">{t('streakLabel')}: </span><CuIcon id="flag" />{streak} {t(streak === 1 ? 'streakWordOne' : 'streakWord')}</span>
           <span><span className="sr-only">{t('xpLabel')}: </span><CuIcon id="sparkle" />{t('xp', { n: totalXp(xpByDay) })}</span>
-          <span className="game-goal" role="progressbar" aria-label={t('goalLabel')} aria-valuetext={t('goalToday', { m: gp.minutes, goal: dailyGoal })} aria-valuenow={Math.round(gp.ratio * 100)}>
-            <span>{en ? 'Daily goal' : 'Mục tiêu ngày'}</span> {gp.minutes}/{dailyGoal} {en ? 'min' : 'phút'}
+          <span className="game-goal" style={{ '--goal': goalPercent + '%' } as CSSProperties}
+            role="progressbar" aria-label={t('goalLabel')} aria-valuetext={t('goalToday', { m: gp.minutes, goal: dailyGoal })} aria-valuenow={goalPercent}>
+            <span aria-hidden="true">{gp.minutes}/{dailyGoal}</span>
           </span>
+        </div>
+        <div className="game-notebook">
+          <button type="button" className="game-small" {...control(DOOR)} onClick={(e) => toggle(DOOR, e.currentTarget)}>
+            <CuIcon id="book" />{en ? 'Notebook' : 'Sổ tay'}
+          </button>
+          {pop(DOOR, en ? 'Notebook' : 'Sổ tay', <>
+            <Link to="/xung-ho">{t('glossaryTitle')} <span aria-hidden="true">›</span></Link>
+            <RegionalNotes ids={activeChapter?.unit.dialectNotes ?? []} />
+          </>)}
         </div>
       </header>
       {freezeUsed > 0 && <p role="status" className="ct-note">{t('freezeUsed', { n: freezeUsed })}</p>}
+
       {chapters.map(({ unit, stops }, chapter) => {
-        const done = stops.every((lesson) => statuses[lesson.id] === 'done');
+        const firstOpen = stops.findIndex((lesson) => statuses[lesson.id] !== 'done');
+        const done = firstOpen < 0;
+        const progress = stops.filter((lesson) => statuses[lesson.id] === 'done').length / stops.length;
         const chest = 'postcard-' + unit.id;
+        const chestY = FIRST + STEP * stops.length;
+        const height = chestY + 96;
+        const points: Point[] = stops.map((_, i) => [POS[i % POS.length], FIRST + STEP * i]);
+        const allPoints: Point[] = [[50, 0], ...points, [50, chestY], [50, height]];
+        const traveled = done ? allPoints : allPoints.slice(0, firstOpen === 0 ? 1 : firstOpen + 2);
         const chapterTitle = en ? unit.titleEn : unit.title;
-        return <section key={unit.id} className="game-chapter" aria-labelledby={'game-chapter-' + unit.id}>
-          <h2 className={chapter ? 'game-divider' : 'sr-only'} id={'game-chapter-' + unit.id}>
-            {classLabel} {number(chapter + 1)}{chapter ? ' · ' + chapterTitle : ''}
+        const previous = chapters[chapter - 1];
+        const canJump = previous && previous.stops.some((lesson) => statuses[lesson.id] !== 'done') && canTestOut(previous.unit);
+        return <section key={unit.id} className="game-chapter" style={{ minHeight: height }} aria-labelledby={'game-chapter-' + unit.id}>
+          <PathVillageArt market={chapter > 0} height={height} />
+          <svg className="game-road" viewBox={`0 0 440 ${height}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            <path className="game-road-edge" d={trailPath(allPoints)} vectorEffect="non-scaling-stroke" />
+            <path d={trailPath(allPoints)} vectorEffect="non-scaling-stroke" />
+            {traveled.length > 1 && <path className="game-road-walked" d={trailPath(traveled)} vectorEffect="non-scaling-stroke" />}
+          </svg>
+          <h2 className="game-sign" id={'game-chapter-' + unit.id}>
+            <small>{chapterLabel} {number(chapter + 1)}</small>{chapterTitle}
           </h2>
+          {canJump && <Link to={'/kiem-tra/' + previous.unit.id} className="game-jump">
+            <CuIcon id="train-flag" />{en ? 'Jump here' : 'Nhảy tới đây'}
+          </Link>}
+          {chapter === 0 && <span className="game-cast game-elder" aria-hidden="true"><img src={CU_CAST.elder} alt="" width={72} height={100} /></span>}
           <ol className="game-trail" role="list">
             {stops.map((lesson, i) => {
               const state = statuses[lesson.id];
               const ahead = state === 'open';
               const active = state === 'next';
-              const x = POS[i % POS.length];
-              const y = POS[(i + 1) % POS.length];
+              const [x, y] = points[i];
               const id = 'game-stop-' + lesson.id;
               const label = en ? lesson.titleEn : lesson.title;
               const count = questionCount(lesson.exercises);
               const status = active ? (en ? 'Start' : 'Bắt đầu') : state === 'done' ? t('lessonDone') : t('lessonOpen');
-              return <li key={lesson.id} className="game-stop" data-state={state} data-lesson={lesson.id}>
-                {i + 1 < stops.length && <svg viewBox="0 0 100 80" preserveAspectRatio="none" className="game-segment" aria-hidden="true"><path d={`M${x} 0 C${x} 48 ${y} 29 ${y} 80`} vectorEffect="non-scaling-stroke" /></svg>}
-                {chapter === 0 && i === 1 && <img className="game-cast cast-left" src={CU_CAST.wave} alt="" width={108} height={132} decoding="async" />}
-                {chapter === 0 && i === 2 && <img className="game-cast cast-right" src={CU_CAST.elder} alt="" width={108} height={132} decoding="async" />}
-                <button className="game-node" type="button" style={{ left: x + '%' }} aria-label={state === 'done' ? label + ' · ' + status : `${i + 1}. ${label} · ${status}`}
+              return <li key={lesson.id} className="game-stop" style={pointStyle(x, y)} data-state={state} data-lesson={lesson.id}>
+                {active && <span className={'game-cast game-pal ' + (x < 50 ? 'game-cast-right' : 'game-cast-left')} aria-hidden="true">
+                  <img src={CU_CAST.wave} alt="" width={88} height={114} />
+                </span>}
+                <button className="game-node" type="button"
                   aria-current={active ? 'step' : undefined} {...control(id)} onClick={(e) => toggle(id, e.currentTarget)}>
-                  {state === 'done' ? <CuIcon id="checkmark" /> : <b>{i + 1}</b>}
-                  {ahead && <CuIcon id="lock" className="game-lock" />}
+                  {state === 'done' ? <CuIcon id="checkmark" /> : active ? <CuIcon id="play" /> : <b>{i + 1}</b>}
+                  {active && <>
+                    <span className="game-ring" aria-hidden="true" style={{ '--goal': Math.round(progress * 100) + '%' } as CSSProperties} />
+                    <span className="game-start">{status}</span>
+                  </>}
+                  <span className="game-plaque">{label}</span>
+                  {!active && <span className="sr-only">{status}</span>}
                 </button>
-                {active && <span className="game-start" style={{ left: x + '%' }} aria-hidden="true">{status}</span>}
                 {pop(id, label, <>
                   <strong>{label}</strong>
                   <p>{en ? `${count} ${count === 1 ? 'question' : 'questions'}` : `${count} câu`}</p>
@@ -166,23 +199,29 @@ export default function PathGamePreview({ checkpoint }: { checkpoint?: ReactNode
                 </>)}
               </li>;
             })}
-          </ol>
-          <div className="game-controls">
-            <div className="game-chest">
-              <button className="game-small" type="button" {...control(chest)} onClick={(e) => toggle(chest, e.currentTarget)}>
-                <CuIcon id="stamp" />{en ? 'Postcard chest' : 'Rương bưu thiếp'}
+            <li className="game-stop game-chest" style={pointStyle(50, chestY)} data-ready={done || undefined}>
+              <button className="game-node" type="button" {...control(chest)} onClick={(e) => toggle(chest, e.currentTarget)}>
+                <CuIcon id="stamp" /><span className="game-plaque">{en ? 'Postcard chest' : 'Rương bưu thiếp'}</span>
               </button>
               {pop(chest, t('rewardTitle', { n: number(chapter + 1) }), <>
                 <strong>{t('rewardTitle', { n: number(chapter + 1) })}</strong>
                 <p>{t(done ? 'rewardReady' : 'rewardLocked')}</p>
                 <button className="game-small" type="button" onClick={close}>{t('done')}</button>
               </>)}
-            </div>
-            {chapter === 0 && <Link to="/on-tap" className="game-small"><CuIcon id="repeat" />{en ? 'Review' : 'Ôn'} <b aria-hidden="true">{due}</b><span className="sr-only">{t('reviewCount', { n: due })}</span></Link>}
-            {!done && canTestOut(unit) && <Link to={'/kiem-tra/' + unit.id} className="game-small"><KeyIcon />{en ? 'Jump here' : 'Nhảy tới đây'}</Link>}
-          </div>
+            </li>
+          </ol>
         </section>;
       })}
+
+      <div className="game-dock">
+        <Link to={lessonHref(target)} className="game-cta">
+          <CuIcon id="play" />
+          <span>{next ? (en ? 'Continue: ' : 'Học tiếp: ') : (en ? 'Replay: ' : 'Học lại: ')}{title}</span>
+        </Link>
+        {due > 0 && <Link to="/on-tap" className="game-review" aria-label={(en ? 'Review: ' : 'Ôn: ') + t('reviewCount', { n: due })}>
+          <CuIcon id="repeat" /><span>{due}</span>
+        </Link>}
+      </div>
       {checkpoint}
     </div>
   );

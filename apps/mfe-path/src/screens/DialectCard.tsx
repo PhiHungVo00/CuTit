@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Icon } from '@vietlearning/ui';
 import { DIALECT_DICTIONARY, type Dialect } from '@vietlearning/content';
 import { playText } from '@vietlearning/exercises';
@@ -10,7 +11,7 @@ const REGIONS: Dialect[] = ['north', 'central', 'south'];
  * Thẻ “miền khác nói thế nào” của một unit (GĐ2, A7): mỗi mục Bắc / Trung / Nam, bấm để nghe theo giọng miền đó
  * (tệp dựng sẵn nếu có, không thì TTS của máy). Miền người học đã chọn được tô đậm.
  */
-export default function DialectCard({ ids }: { ids: readonly string[] }) {
+export default function DialectCard({ ids, playIcon }: { ids: readonly string[]; playIcon?: ReactNode }) {
   const t = useT();
   const mine = useLearner((s) => s.preferences.dialect);
   const entries = ids.map((id) => DIALECT_DICTIONARY.find((e) => e.id === id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
@@ -38,7 +39,7 @@ export default function DialectCard({ ids }: { ids: readonly string[] }) {
                   className={['min-h-11 w-full rounded-lg px-1 text-left', r === mine ? 'font-extrabold text-heading' : 'text-ink'].join(' ')}
                 >
                   <span className="inline-flex items-center gap-1">
-                    <Icon name="loa" size={16} />
+                    {playIcon ?? <Icon name="loa" size={16} />}
                     {e[r]}
                   </span>
                 </button>
