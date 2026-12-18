@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { EN, VI, solveLesson, type Strings } from './lesson-helpers';
+import { openBadges, openChapters, openMore } from './path-sheets';
 
 /** GĐ1 — Lộ trình học. Chạy cả trên Pixel 7 và màn 320 px (project android-nho-320). */
 
@@ -17,6 +18,23 @@ async function assertMobileLayout(page: Page) {
   }));
   expect(info.scrollW, 'không được tràn ngang').toBeLessThanOrEqual(info.clientW);
   expect(info.small, 'vùng chạm < 44px').toEqual([]);
+}
+
+for (const hash of ['#ct-week-sum', '#ct-goal', '#ct-reminder']) {
+  test(`liên kết ${hash} mở thẳng bảng và Esc trả focus về Thêm`, async ({ page }) => {
+    await page.goto('/' + hash);
+    const dialog = page.getByRole('dialog', { name: 'Huy hiệu & nhắc học' });
+    if (hash === '#ct-week-sum') {
+      await expect(dialog.locator(hash)).toBeVisible();
+    } else {
+      // Chrome không có nhắc học cục bộ. Cả hai liên kết mở sẵn phần mục tiêu trên web.
+      await expect(dialog.locator('#ct-goal fieldset')).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('button', { name: 'Thêm', exact: true })).toBeFocused();
+  });
 }
 
 async function assertTouchBoxes(page: Page, selector: string, count: number) {
@@ -82,14 +100,25 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(next).toHaveAttribute('href', '/bai-hoc/u1l1');
     await expect(page.getByTestId('xp')).toHaveText('0');
 
-    await other.locator('.ct-unit-toggle').focus();
+    const picker = current.getByRole('button', { name: /^Chương \d/ });
+    await picker.focus();
     await page.keyboard.press('Enter');
+    const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
+    await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
+    await expect(chapters.getByRole('listitem')).toHaveCount(3);
+    await chapters.getByRole('button', { name: /^Số đếm/ }).click();
+    await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
     await expect(other.locator('[data-lesson]')).toHaveCount(4);
+    await expect(page.locator('.ct-chapters .world')).toHaveCount(1);
+    await expect(other.locator('#current-mission')).toHaveCount(0);
     await expect(other.getByRole('link', { name: 'Vượt cấp' })).toHaveAttribute('href', '/kiem-tra/u2');
-    await other.getByText('Miền khác nói thế nào?', { exact: true }).click();
-    await expect(other.getByRole('table', { name: 'Miền khác nói thế nào?' })).toBeVisible();
-    await other.locator('.ct-unit-toggle').click();
+    await (await openMore(page)).getByRole('button', { name: 'Miền khác nói thế nào?' }).click();
+    await expect(page.getByRole('dialog').getByRole('table', { name: 'Miền khác nói thế nào?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(other.getByRole('button', { name: 'Thêm' })).toBeFocused();
+    await other.getByRole('button', { name: 'Về bài đang học' }).click();
     await expect(other.locator('[data-lesson]')).toHaveCount(0);
+    await expect(next).toHaveAttribute('href', '/bai-hoc/u1l1');
     await locked.click();
     await prompt.getByRole('link', { name: 'Vẫn học' }).click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l3$/);
@@ -128,17 +157,25 @@ test.describe('GĐ1 Lộ trình', () => {
       expect(await chapter.locator('.hud-dots i').evaluateAll((dots) =>
         new Set(dots.map((dot) => dot.getBoundingClientRect().top)).size)).toBe(1);
       const shortcuts = chapter.locator('.ct-shortcuts');
-      await expect(shortcuts.locator(':scope > *')).toHaveCount(5);
+      await expect(shortcuts.locator(':scope > *')).toHaveCount(2);
       await expect(shortcuts.getByRole('link', { name: 'Ôn tập', exact: true })).toHaveAttribute('href', '/on-tap');
-      await expect(shortcuts.getByRole('link', { name: 'Sổ xưng hô' })).toHaveAttribute('href', '/xung-ho');
-      await expect(shortcuts.getByRole('link', { name: 'Sổ xưng hô' })).toHaveText('Xưng hô');
-      await expect(shortcuts.getByRole('link', { name: 'Tiến độ' })).toHaveAttribute('href', '/tien-do');
-      for (const [button, title] of [['Miền khác', 'Miền khác nói thế nào?'], ['Huy hiệu', 'Huy hiệu']]) {
-        const trigger = shortcuts.getByRole('button', { name: button, exact: true });
-        await trigger.click();
+      const trigger = shortcuts.getByRole('button', { name: 'Thêm', exact: true });
+      const more = await openMore(page);
+      await expect(more.getByRole('listitem')).toHaveCount(4);
+      await expect(more.getByRole('link', { name: 'Sổ xưng hô' })).toHaveAttribute('href', '/xung-ho');
+      await expect(more.getByRole('link', { name: 'Sổ xưng hô' })).toHaveText('Sổ xưng hô');
+      await expect(more.getByRole('link', { name: 'Tiến độ' })).toHaveAttribute('href', '/tien-do');
+      await assertTouchBoxes(page, '.ct-sheet-row', 4);
+      expect(await more.locator('.ct-sheet-row').evaluateAll((rows) => rows.every((row) => row.getBoundingClientRect().height >= 48))).toBe(true);
+      const note = more.getByText('Có thể học trước · Nội dung đang chờ duyệt');
+      await note.scrollIntoViewIfNeeded();
+      await expect(note).toBeInViewport({ ratio: 1 });
+      for (const title of ['Miền khác nói thế nào?', 'Huy hiệu & nhắc học']) {
+        await more.getByRole('button', { name: title, exact: true }).click();
         const dialog = page.getByRole('dialog', { name: title });
         await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
-        if (button === 'Miền khác') await expect(dialog.getByRole('columnheader')).toHaveCount(3);
+        await expect(page.getByRole('dialog')).toHaveCount(1);
+        if (title.startsWith('Miền')) await expect(dialog.getByRole('columnheader')).toHaveCount(3);
         else {
           await expect(dialog.getByRole('list', { name: 'Tuần này' }).getByRole('listitem')).toHaveCount(7);
           await expect(dialog.getByLabel(/Số lần đóng băng chuỗi đang có/)).toBeVisible();
@@ -147,19 +184,19 @@ test.describe('GĐ1 Lộ trình', () => {
           await expect(dialog.getByRole('list', { name: 'Huy hiệu' })).toBeVisible();
           await dialog.getByText('Mục tiêu & nhắc học').click();
           await expect(dialog.getByRole('group', { name: 'Mục tiêu mỗi ngày' })).toBeVisible();
-          const note = dialog.getByText('Có thể học trước · Nội dung đang chờ duyệt');
-          await note.scrollIntoViewIfNeeded();
-          await expect(note).toBeInViewport({ ratio: 1 });
         }
-        await page.keyboard.press('Escape');
+        await dialog.getByRole('button', { name: 'Quay lại' }).click();
         await expect(dialog).toHaveCount(0);
-        await expect(trigger).toBeFocused();
-        await trigger.click();
-        await expect(dialog).toBeVisible();
-        await page.mouse.click(2, 2);
-        await expect(dialog).toHaveCount(0);
-        await expect(trigger).toBeFocused();
+        await expect(more).toBeVisible();
       }
+      await page.keyboard.press('Escape');
+      await expect(more).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await expect(more).toBeVisible();
+      await page.mouse.click(2, 2);
+      await expect(more).toHaveCount(0);
+      await expect(trigger).toBeFocused();
       await expect(chapter.locator('.world-hud a[href="/kiem-tra/u1"]')).toBeVisible();
       await stops.nth(3).click();
       await expect(page).toHaveURL(/\/bai-hoc\/u1l4$/);
@@ -245,7 +282,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
           const shortcuts = page.locator('.ct-shortcuts');
           const labels = shortcuts.locator(':scope > :is(a, button) > span:last-child');
-          await expect(labels).toHaveCount(5);
+          await expect(labels).toHaveCount(2);
           const gaps = await labels.evaluateAll((nodes) => {
             const rects = nodes.map((label) => {
               const range = document.createRange();
@@ -257,8 +294,7 @@ test.describe('GĐ1 Lộ trình', () => {
           expect(Math.min(...gaps), `Khoảng cách nhãn: ${gaps.join(', ')}`).toBeGreaterThanOrEqual(6);
 
           if (width === 320 && language === 'en') {
-            await shortcuts.getByRole('button', { name: 'Badges', exact: true }).click();
-            const dialog = page.getByRole('dialog', { name: 'Badges' });
+            const dialog = await openBadges(page, true);
             const badges = dialog.locator('summary').filter({ hasText: /Badges \(\d+\/\d+\)/ });
             const goal = dialog.getByText('Goal & reminders', { exact: true });
             await expect(goal).toBeVisible();
@@ -351,19 +387,22 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByRole('link', { name: /^Học tiếp: Số từ 1 đến 5/ })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
 
-    const unit1 = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
-    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
+    const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
+    await expect(unit1).toContainText('4 / 4 chặng');
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: /Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
     const xp = await readStat(page, 'xp');
     expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
     await expect(page.getByTestId('streak')).toHaveText("1");
-    await page.getByRole('button', { name: 'Huy hiệu', exact: true }).click();
+    await openBadges(page);
     await expect(page.getByRole('dialog').locator('li[aria-label$="đã học"]')).toHaveCount(1);
 
     await page.reload();
     await expect(page.getByTestId('xp')).toHaveText(String(xp));
     await expect(page.getByTestId('streak')).toHaveText("1");
-    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
+    await openChapters(page);
+    await expect(unit1).toContainText('4 / 4 chặng');
+    await page.keyboard.press('Escape');
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
@@ -410,12 +449,17 @@ test.describe('GĐ1 Lộ trình', () => {
     }
     await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
+    const chapters = await openChapters(page);
+    const passed = chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ });
+    await expect(passed).toContainText('Đã vượt');
+    await expect(passed.getByText('0 / 4 chặng')).toHaveCount(0);
+    await passed.click();
     const unit = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
     await expect(unit.getByText('Đã vượt', { exact: true })).toBeVisible();
     await expect(unit.getByText('0 / 4 chặng')).toHaveCount(0);
-    await unit.locator('summary').first().click();
     await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(4);
     await expect(unit.locator('a[data-state="done"]')).toHaveCount(0);
+    await unit.getByRole('button', { name: 'Về bài đang học' }).click();
     await expect(page.locator('a[aria-current="step"][href="/bai-hoc/u2l1"]')).toBeVisible();
     expect(await page.locator('text=/tim|năng lượng|hearts|energy/i').count()).toBe(0);
   });

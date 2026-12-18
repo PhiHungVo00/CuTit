@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { readAppVersion } from '../scripts/version.mjs';
 import { writeVersions } from './versions';
+import { openChapters, openMore } from './path-sheets';
 
 /**
  * Dự án 1 Task 13: quét trợ năng (axe-core, WCAG 2.0/2.1/2.2 A+AA) các màn mới, sáng + tối, ở pixel-7 và 320px.
@@ -38,6 +39,18 @@ async function scan(page: Page) {
   const bad = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   const report = bad.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ') + ' :: ' + (n.any[0]?.message ?? n.failureSummary ?? '')).join(' | ')}`);
   expect(report, report.join('\n')).toEqual([]);
+}
+
+for (const [name, open] of [['Thêm', openMore], ['Chương', openChapters]] as const) {
+  test(`bảng ${name} trên màn Học không có vi phạm serious/critical`, async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, skipIntro: true } } }));
+    });
+    await page.goto('/');
+    await expect(await open(page)).toBeVisible();
+    await scan(page);
+  });
 }
 
 for (const theme of ['light', 'dark'] as const) {

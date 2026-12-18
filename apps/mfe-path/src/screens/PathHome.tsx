@@ -14,8 +14,6 @@ import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
 
-// Thẻ miền (GĐ2) chỉ tải khi người học mở
-const DialectCard = lazy(() => import('./DialectCard'));
 // GĐ4: huy hiệu + tổng kết tuần (một chunk lười, cùng module)
 const Motivation = lazy(() => import('../motivation/Motivation'));
 const EarlyLessonDialog = lazy(() => import('./EarlyLessonDialog'));
@@ -40,9 +38,10 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
-  const [info, setInfo] = useState<{ kind: 'dialect' | 'badges'; trigger: HTMLButtonElement } | null>(null);
-  const badgesButton = useRef<HTMLButtonElement>(null);
-  const [openUnits, setOpenUnits] = useState<Record<string, boolean>>({});
+  const [sheet, setSheet] = useState<'more' | 'chapters' | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const chapterButton = useRef<HTMLButtonElement>(null);
+  const [viewedId, setViewedId] = useState<string>();
   const [early, setEarly] = useState<{ lesson: Lesson; trigger: HTMLButtonElement } | null>(null);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
@@ -64,6 +63,10 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
   const due = dueCards(srs).length;
   const course = getCourse();
   const visibleCourse = { ...course, units: course.units.filter((unit) => unitVisible(unit)) };
+  const viewedUnit = visibleCourse.units.find((unit) => unit.id === viewedId);
+  useEffect(() => {
+    if (viewedId && !viewedUnit) setViewedId(undefined);
+  }, [viewedId, viewedUnit]);
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   if (!next) return <>
@@ -82,7 +85,6 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
   const testOut = (u: Unit, done: boolean) => !testedOut[u.id] && !done && canTestOut(u) && (
     <Link to={`/kiem-tra/${u.id}`} className="quiet inline-flex min-h-11 items-center whitespace-nowrap px-2 text-xs">{t('testOut')}</Link>
   );
-  const dialectNote = (u: Unit) => !!u.dialectNotes?.length && <DialectDetails ids={u.dialectNotes} />;
 
   const unitName = (u: Unit) => en ? u.titleEn : u.title;
   const lessonName = (l: Lesson) => en ? l.titleEn : l.title;
@@ -95,8 +97,12 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
       </span>
     </span>
   );
-  const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
-  const chapterDone = Boolean(testedOut[nextUnit.id]) || progressOf(nextUnit).done >= stopsOf(nextUnit).length;
+  const chapter = viewedUnit ?? nextUnit;
+  const isCurrent = chapter === nextUnit;
+  const chapterNo = visibleCourse.units.indexOf(chapter) + 1;
+  const chapterDone = progressOf(chapter).done >= stopsOf(chapter).length;
+  const clearHash = () => navigate({ search, hash: '' }, { replace: true, state });
+  const chaptersOpen = sheet === 'chapters' && !infoHash;
   const activeStatus = statuses[next.id];
   const activeIdx = stopsOf(nextUnit).findIndex((l) => l.id === next.id);
   // Như SessionRunner: thẻ dạy không được tính là câu hỏi.
@@ -212,12 +218,15 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
       {headSlot && createPortal(stats, headSlot)}
       {early && <Suspense fallback={null}><EarlyLessonDialog title={lessonName(early.lesson)} href={lessonHref(early.lesson)}
         onClose={() => { setEarly(null); early.trigger.focus({ preventScroll: true }); }} /></Suspense>}
-      {(info || infoHash) && <Suspense fallback={null}>
-        <PathInfo dialect={info?.kind === 'dialect' ? nextUnit.dialectNotes : undefined} hash={infoHash} showPlacement={showPlacement}
+      {(sheet || infoHash) && <Suspense fallback={null}>
+        <PathInfo chapter={chapter} chapters={chaptersOpen ? visibleCourse.units : undefined} currentId={nextUnit.id}
+          hash={infoHash} showPlacement={showPlacement}
+          onBackFromHash={() => { setSheet('more'); clearHash(); }}
+          onSelect={(id) => setViewedId(id === nextUnit.id ? undefined : id)}
           onClose={() => {
-            setInfo(null);
-            if (infoHash) navigate({ search, hash: '' }, { replace: true, state });
-            (info?.trigger ?? badgesButton.current)?.focus({ preventScroll: true });
+            setSheet(null);
+            if (infoHash) clearHash();
+            (chaptersOpen ? chapterButton : moreButton).current?.focus({ preventScroll: true });
           }} />
       </Suspense>}
       {freezeUsed > 0 && (
@@ -234,64 +243,42 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
         <h2 id="ct-path" className="sr-only">
           {t('pathTitle')}
         </h2>
-        {nextUnit === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
-        {/* Chương đang học: bản đồ có cảnh, đường đi, nhân vật và nhiệm vụ nổi bật (một điểm nhấn) */}
-        <section role="region" aria-labelledby={`ct-${nextUnit.id}`} className="world">
+        {chapter === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
+        <section role="region" aria-labelledby={`ct-${chapter.id}`} className="world">
           <header className="world-hud">
             <div className="world-heading">
               <span className="chapter-sticker" aria-hidden="true"><CuIcon id="book" /><i>{pad(chapterNo)}</i></span>
-              <div><p className="eyebrow">{t('chapterEyebrow', { n: pad(chapterNo) })}</p><h2 id={`ct-${nextUnit.id}`}>{unitName(nextUnit)}</h2></div>
+              <h2 aria-labelledby={`ct-${chapter.id}`}>
+                <button type="button" className="ct-chapter-button" ref={chapterButton} aria-haspopup="dialog" onClick={() => setSheet('chapters')}>
+                  <span className="eyebrow pill">
+                    {t('chapterPicker', { n: chapterNo, total: visibleCourse.units.length })}
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  </span>
+                  <span id={`ct-${chapter.id}`}>{unitName(chapter)}</span>
+                </button>
+              </h2>
             </div>
             <div className="ct-world-meta">
-              {testedOut[nextUnit.id] ? <strong className="ct-unit-pass">{t('unitPassed')}</strong> : progressDots(nextUnit)}
-              {testOut(nextUnit, chapterDone)}
+              {testedOut[chapter.id] ? <strong className="text-xs">{t('unitPassed')}</strong> : progressDots(chapter)}
+              {testOut(chapter, chapterDone)}
             </div>
           </header>
-          {map(nextUnit, chapterNo, true)}
+          {map(chapter, chapterNo, isCurrent)}
           <div className="ct-shortcuts">
             <Link to="/on-tap" aria-label={due > 0 ? `${t('reviewTitle')}, ${t('reviewCount', { n: due })}` : undefined}>
               <span className="quiet"><CuIcon id="repeat" />{due > 0 && <small aria-hidden="true">{due}</small>}</span>
               <span>{t('reviewTitle')}</span>
             </Link>
-            <Link to="/xung-ho" aria-label={t('glossaryTitle')}>
-              <span className="quiet"><CuIcon id="book" /></span><span>{t('glossaryShortcut')}</span>
-            </Link>
-            {!!nextUnit.dialectNotes?.length && <button type="button" aria-haspopup="dialog"
-              onClick={(e) => setInfo({ kind: 'dialect', trigger: e.currentTarget })}>
-              <span className="quiet"><CuIcon id="chat" /></span><span>{t('dialectShortcut')}</span>
-            </button>}
-            <Link to="/tien-do">
-              <span className="quiet"><CuIcon id="train-flag" /></span><span>{t('progressShortcut')}</span>
-            </Link>
-            <button type="button" ref={badgesButton} aria-haspopup="dialog"
-              onClick={(e) => setInfo({ kind: 'badges', trigger: e.currentTarget })}>
-              <span className="quiet"><CuIcon id="stamp" /></span><span>{t('badgesShortcut')}</span>
+            <button type="button" ref={moreButton} aria-haspopup="dialog" onClick={() => setSheet('more')}>
+              <span className="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01m7 0h.01m7 0h.01" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg></span>
+              <span>{t('more')}</span>
             </button>
+            {!isCurrent && <button type="button" className="quiet" onClick={() => { setViewedId(undefined); chapterButton.current?.focus(); }}>
+              {t('backToLesson')}
+            </button>}
           </div>
         </section>
 
-        {/* Chương đang học luôn ở trên và mở; các chương khác mở theo ý người học. */}
-        {visibleCourse.units.filter((u) => u !== nextUnit).map((u) => {
-          const p = progressOf(u);
-          const n = visibleCourse.units.indexOf(u) + 1;
-          const open = openUnits[u.id] ?? false;
-          return (
-            <section key={u.id} role="region" aria-labelledby={`ct-${u.id}`}>
-              <details className="world ct-unit"
-              onToggle={(event) => {
-                const isOpen = event.currentTarget.open;
-                setOpenUnits((previous) => previous[u.id] === isOpen ? previous : { ...previous, [u.id]: isOpen });
-              }}>
-              <summary className="ct-unit-toggle">
-                <span id={`ct-${u.id}`} className="ct-unit-name">{unitName(u)}</span>
-                {testedOut[u.id] ? <span className="ct-unit-pass">{t('unitPassed')}</span> : progressDots(u, p)}
-                <span className="ct-unit-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
-              </summary>
-              {open && <>{map(u, n)}{testOut(u, p.done >= p.total)}{dialectNote(u)}</>}
-              </details>
-            </section>
-          );
-        })}
         {hasUnsupportedLessons(course.units) && <p role="status" className="ct-fine">{t('updateForLessons')}</p>}
       </section>
     </div>
@@ -317,19 +304,4 @@ function Trail({ from, x, to = x, end, done }: { from: number; x: number; to?: n
   return <svg ref={ref} className="ct-map-segment" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-walked={done}>
     <path d={d} vectorEffect="non-scaling-stroke" /><path d={d} vectorEffect="non-scaling-stroke" />
   </svg>;
-}
-
-function DialectDetails({ ids }: { ids: readonly string[] }) {
-  const t = useT();
-  const [open, setOpen] = useState(false);
-  return (
-    <details onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="ct-dialect px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center text-xs font-extrabold text-ink">{t('dialectCard')}</summary>
-      {open && (
-        <Suspense fallback={<div aria-busy="true" className="h-24" />}>
-          <DialectCard ids={ids} />
-        </Suspense>
-      )}
-    </details>
-  );
 }

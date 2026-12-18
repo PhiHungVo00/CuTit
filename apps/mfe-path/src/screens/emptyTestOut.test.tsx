@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { BUNDLED, setContentSource, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
 import { prefetchMediaPack, prefetchPack } from '@vietlearning/exercises';
@@ -35,17 +35,23 @@ function setup(teachingOnly = false) {
   progressStore.getState().resetProgress();
 }
 
-it.each([false, true])('ẩn bộ không có câu hỏi ở chương chính và chương khác (chỉ có thẻ học: %s)', (teachingOnly) => {
+it.each([false, true])('ẩn bộ không có câu hỏi ở chương chính và chương khác (chỉ có thẻ học: %s)', async (teachingOnly) => {
   setup(teachingOnly);
   const { container } = render(<MemoryRouter><PathHome /></MemoryRouter>);
-  for (const details of container.querySelectorAll<HTMLDetailsElement>('details.ct-unit')) {
-    details.open = true;
-    fireEvent(details, new Event('toggle'));
-  }
   expect(container.querySelector('a[href="/kiem-tra/u0a"]')).toBeNull();
-  expect(container.querySelector('a[href="/kiem-tra/u2"]')).toBeNull();
-  expect(container.querySelector('a[href="/kiem-tra/u1"]')).not.toBeNull();
   expect(container.querySelector('a[href="/bai-hoc/u0al1"]')).not.toBeNull();
+  const trigger = screen.getByRole('button', { name: /^Chương \d/ });
+  await act(async () => {
+    fireEvent.click(trigger);
+    await import('./PathInfo');
+  });
+  const units = BUNDLED.course.units;
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp('^' + units.find((u) => u.id === 'u2')!.title) }));
+  expect(container.querySelector('[data-lesson="u2l1"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/kiem-tra/u2"]')).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(await screen.findByRole('button', { name: new RegExp('^' + units.find((u) => u.id === 'u1')!.title) }));
+  expect(container.querySelector('a[href="/kiem-tra/u1"]')).not.toBeNull();
 });
 
 it.each([false, true])('không mở phiên 0 câu và không tải tài nguyên khi vào thẳng (chỉ có thẻ học: %s)', (teachingOnly) => {
