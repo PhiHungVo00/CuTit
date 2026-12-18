@@ -92,8 +92,8 @@ export function ToneLabScreen({ back }: { /** Nút quay lại do Host cấp (MFE
                 onClick={() => setTarget(tn.id)}
                 className="choice"
               >
-                <span lang="vi">{tn.syllable}</span>
-                <small>{en ? tn.nameEn.replace(' tone', '') : tn.name.replace('Thanh ', '')}</small>
+                <span lang="vi">{tn.syllable.normalize('NFC')}</span>
+                <small style={{ fontFamily: '"Be Vietnam Pro", sans-serif' }}>{en ? tn.nameEn.replace(' tone', '') : tn.name.replace('Thanh ', '').normalize('NFC')}</small>
               </button>
             );
           })}
