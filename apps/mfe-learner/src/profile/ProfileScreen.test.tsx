@@ -1,9 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { ProfileScreen } from './ProfileScreen';
+
+const auth = vi.hoisted(() => ({
+  info: vi.fn(),
+  onUserChange: vi.fn(),
+  readIdentity: vi.fn()
+}));
+vi.mock('@vietlearning/api-client/session', () => ({
+  AUTH_STORAGE_KEY: 'becutit.auth',
+  getAuthSession: () => auth
+}));
+vi.mock('./profileIdentity', () => ({ readIdentity: auth.readIdentity }));
+vi.mock('@vietlearning/api-client/avatar', () => ({ avatarUrl: vi.fn(async () => null) }));
 
 const unreadFeedbackCount = vi.fn(async () => 0);
 vi.mock('@vietlearning/api-client/feedback', () => ({
@@ -23,6 +35,10 @@ const show = () =>
 
 beforeEach(() => {
   lang('vi');
+  auth.info.mockReset().mockResolvedValue(null);
+  auth.onUserChange.mockReset().mockReturnValue(() => undefined);
+  auth.readIdentity.mockReset();
+  localStorage.clear();
   unreadFeedbackCount.mockReset();
   unreadFeedbackCount.mockResolvedValue(0);
 });
@@ -33,26 +49,72 @@ afterEach(() => {
   progressStore.getState().resetProgress();
 });
 
-describe('ProfileScreen (phương án B)', () => {
-  it('dùng “1 day” cho cả huy hiệu và ô số liệu trong tiếng Anh', () => {
+describe('ProfileScreen', () => {
+  it('khách thấy một h1, tên mặc định và các mục sửa hồ sơ', async () => {
+    show();
+    expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Hồ sơ']);
+    expect(await screen.findByText('Đang dùng thử, chưa có tài khoản')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Bạn học tiếng Việt' })).toBeTruthy();
+    expect(auth.readIdentity).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Sửa hồ sơ'));
+    expect(screen.getByRole('link', { name: 'Tên hiển thị' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
+    expect(screen.queryByRole('button', { name: 'Chọn ảnh' })).toBeNull();
+  });
+
+  it('hiện tên và handle của tài khoản', async () => {
+    auth.info.mockResolvedValue({ kind: 'account', userId: 'a' });
+    auth.readIdentity.mockResolvedValue({ name: 'Lan', handle: 'lan.hoc' });
+    show();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Lan' })).toBeTruthy();
+    expect(screen.getByText('@lan.hoc')).toBeTruthy();
+    expect(screen.queryByText('Đang dùng thử, chưa có tài khoản')).toBeNull();
+  });
+
+  it('lỗi mạng dùng tên mặc định và vẫn cho xem tiến độ', async () => {
+    auth.info.mockResolvedValue({ kind: 'account', userId: 'a' });
+    auth.readIdentity.mockRejectedValue(new Error('offline'));
+    show();
+    await waitFor(() => expect(auth.readIdentity).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('heading', { level: 2, name: 'Bạn học tiếng Việt' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Tiến độ học' })).toBeTruthy();
+  });
+
+  it('ẩn danh tính cũ khi đổi tài khoản, kể cả khi tài khoản mới chưa tải xong', async () => {
+    auth.info.mockResolvedValue({ kind: 'account', userId: 'a' });
+    let complete: (value: { name: string }) => void = () => undefined;
+    auth.readIdentity.mockResolvedValueOnce({ name: 'Lan', handle: 'lan.hoc' })
+      .mockImplementationOnce(() => new Promise(resolve => { complete = resolve; }));
+    show();
+    await screen.findByRole('heading', { name: 'Lan' });
+    auth.info.mockResolvedValue({ kind: 'account', userId: 'b' });
+    await act(async () => {
+      for (const [listener] of auth.onUserChange.mock.calls) listener();
+    });
+    expect(screen.queryByRole('heading', { name: 'Lan' })).toBeNull();
+    expect(screen.queryByText('@lan.hoc')).toBeNull();
+    await waitFor(() => expect(auth.readIdentity).toHaveBeenCalledTimes(2));
+    await act(async () => { complete({ name: 'Minh' }); });
+    expect(await screen.findByRole('heading', { name: 'Minh' })).toBeTruthy();
+  });
+
+  it('dùng “1 day” trong ô số liệu trong tiếng Anh', () => {
     lang('en');
     learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
     show();
-    expect(screen.getByRole('link', { name: '1 day' }).getAttribute('href')).toBe('/tien-do');
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Learning progress' }).getAttribute('href')).toBe('/tien-do');
     expect(within(screen.getByRole('list', { name: 'Your numbers' })).getByText('1 day')).toBeTruthy();
   });
 
-  it('cả huy hiệu và ô chuỗi tính ngày chỉ có XP, ngày đã đóng băng, không cộng phút ảo', () => {
+  it('ô chuỗi tính ngày chỉ có XP, ngày đã đóng băng, không cộng phút ảo', () => {
     vi.setSystemTime(new Date(2026, 11, 17, 12));
     learnerStore.setState({ activity: { '2026-12-17': 600 } });
     progressStore.setState({ xpByDay: { '2026-12-15': 20 }, frozenDays: ['2026-12-16'] });
     show();
     const stats = within(screen.getByRole('list', { name: 'Số liệu của bạn' }));
-    expect(screen.getByRole('link', { name: '3 ngày' })).toBeTruthy();
     expect(stats.getByText('3 ngày')).toBeTruthy();
     expect(stats.getByText('10 phút')).toBeTruthy();
     act(() => progressStore.setState({ frozenDays: [] }));
-    expect(screen.getByRole('link', { name: '1 ngày' })).toBeTruthy();
     expect(stats.getByText('1 ngày')).toBeTruthy();
   });
 
@@ -92,7 +154,8 @@ describe('ProfileScreen (phương án B)', () => {
     show();
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/ban-be');
-    expect(hrefs).toContain('/tien-do');
+    expect(hrefs.filter(href => href === '/tien-do')).toHaveLength(1);
+    expect(hrefs).toContain('/cai-dat/quyen-rieng-tu');
   });
 
   it('có dòng "Góp ý / Báo lỗi" trỏ tới /gop-y (vi và en)', () => {
