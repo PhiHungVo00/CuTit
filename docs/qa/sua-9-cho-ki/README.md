@@ -14,3 +14,12 @@
 Các thay đổi không đổi logic chấm điểm, lưu tên, lời mời, quyền đồng ý, ngân sách hay quy trình phát hành.
 
 Riêng mục 6: [cận cảnh 390 px](390-6-chi-tiet.webp) · [cận cảnh 1.280 px](1280-6-chi-tiet.webp); cả hai thẻ cùng xuất hiện để thấy nhãn và mã nội bộ trước/sau.
+
+### Kiểm lại sau khi nhập `origin/main`
+
+Đối chiếu cập nhật cho các màn giao hồ sơ và cài đặt sau khi nhập `b662d6ae` (PR Hồ sơ #263). Bên trái là `b662d6ae`, bên phải là nhánh đã nhập main. Cả chín mục được đo lại ở đủ 78 trường hợp, không đổi ngân sách.
+
+| Mục | 390 px | 1.280 px |
+|---|---|---|
+| 1–2. Tên hiển thị và căn giữa nút | [Mở ảnh](390-1-main-b662.webp) | [Mở ảnh](1280-1-main-b662.webp) |
+| 3. Khoảng cách Quay lại | [Mở ảnh](390-2-main-b662.webp) | [Mở ảnh](1280-2-main-b662.webp) |
