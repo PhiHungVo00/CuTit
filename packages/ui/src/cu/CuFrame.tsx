@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CuProp } from './CuIcon.js';
 import { CuSprite } from './CuSprite.js';
 
@@ -29,7 +29,7 @@ export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steady
   return (
     <div className={fill ? 'cu cu-screen fill' : 'cu cu-screen'} style={{ minHeight: '100dvh' }}>
       <CuSprite />
-      <div className="workspace" data-zone={zone} style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))' }}>
+      <div className="workspace" data-zone={zone} style={{ '--workspace-top': '14px' } as CSSProperties}>
         <header className="app-head">
           <div>
             <p className="eyebrow">{eyebrow}</p>
