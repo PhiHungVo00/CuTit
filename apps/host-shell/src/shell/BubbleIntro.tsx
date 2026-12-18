@@ -26,9 +26,16 @@ export default function BubbleIntro({ reminder, onClose }: { reminder: boolean; 
     const main = document.querySelector<HTMLElement>('.shell-main');
     if (!bubble || !main) return;
 
+    let reserved = 0;
     const reserveSpace = () => {
-      const overlap = main.getBoundingClientRect().bottom - bubble.getBoundingClientRect().top;
-      main.style.setProperty('--bubble-space', `${Math.max(0, Math.ceil(overlap) + 8)}px`);
+      const viewport = main.getBoundingClientRect();
+      const callout = bubble.getBoundingClientRect();
+      const sharesColumn = callout.left < viewport.right && callout.right > viewport.left;
+      const next = sharesColumn ? Math.max(0, Math.ceil(viewport.bottom + reserved - callout.top) + 8) : 0;
+      if (next !== reserved) {
+        reserved = next;
+        main.style.setProperty('--bubble-space', `${reserved}px`);
+      }
     };
     reserveSpace();
     const observer = new ResizeObserver(reserveSpace);
