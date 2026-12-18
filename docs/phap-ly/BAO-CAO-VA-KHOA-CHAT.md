@@ -14,7 +14,7 @@
 Mỗi lần mở chi tiết, xin URL tệp, xử lý, khóa, gỡ khóa đều ghi `admin_audit_log` **trong cùng transaction** (thao tác lỗi thì không có dòng).
 
 ## 2. Ai được báo cáo
-- Người báo cáo phải **đủ điều kiện chat** (không khách, đủ 18, có handle, không bị khóa, không chờ xóa) và **đang là thành viên** cuộc trò chuyện. Người dưới 18 hoặc người ngoài cuộc → bị từ chối, không ghi gì.
+- Người báo cáo phải **đủ điều kiện chat** (không khách, có handle, không bị khóa, không chờ xóa) và **đang là thành viên** cuộc trò chuyện. Khách hoặc người ngoài cuộc → bị từ chối, không ghi gì.
 - Người bị báo cáo phải từng ở trong cuộc trò chuyện đó; không tự báo cáo mình.
 - Snapshot chỉ gồm tin sau mốc "xóa cho riêng mình"/ngày vào nhóm của người báo cáo; chỉ tin của người bị báo cáo và của người báo cáo; nếu người báo cáo đã chặn người bị báo cáo thì chỉ lấy tin họ gửi **trước lúc chặn** (chặn trước, báo cáo sau vẫn có bằng chứng); **không** chụp nội dung tin đã thu hồi trước đó.
 - Tối đa 10 báo cáo/người/24 giờ (`report_limit`).

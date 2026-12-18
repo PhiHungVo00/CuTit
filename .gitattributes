@@ -3,6 +3,9 @@ apps/host-shell/android/gradlew text eol=lf
 *.png binary
 *.jar binary
 
+# Migration được nhận ra bằng mã băm của tệp: CRLF trên Windows làm mã băm khác với bản đã áp dụng
+apps/gateway/drizzle/** text eol=lf
+
 # Nhật ký: nhiều PR cùng thêm dòng ở đầu bảng => giữ cả hai dòng thay vì báo xung đột (chỉ dòng/append; số thứ tự vẫn đánh lại bằng tay)
 docs/NHAT_KY_CHUYEN_DOI_MOBILE.md merge=union
 
