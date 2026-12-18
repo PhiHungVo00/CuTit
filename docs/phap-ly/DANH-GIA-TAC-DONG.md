@@ -173,3 +173,7 @@ Mọi người dùng cũ phải xác nhận lại một lần (đổi bên nhậ
 5. Đối chiếu nguyên văn các văn bản ở mục 0 trên Công báo; nhờ người có chuyên môn pháp lý xem lại câu hỏi mở 1–2.
 6. Lập lịch cập nhật hồ sơ 6 tháng/lần.
 7. (Dự án 2) Nối “Xóa tài khoản” với `deleteAll()` của `@vietlearning/state/chat-history` để xóa luôn lịch sử chat trên máy; chốt gói + điều khoản Groq và OpenRouter (ZDR/không huấn luyện); bỏ OpenRouter khỏi chuỗi nếu không chốt được.
+
+### Bản thử #212: bản ghi luyện thanh cho XP xác minh
+
+Đường luyện thanh được bật riêng qua tính năng Chăm chỉ (mặc định tắt), với bản thu WAV PCM tối đa 3 giây. Chỉ khi có vé XP trực tuyến và công tắc đồng ý giọng nói đang bật, app mới gửi lên máy chủ Cu Tít. Máy chủ chấm tại chỗ bằng A1/A2, giữ tạm trong bộ nhớ xử lý, không ghi đĩa, cache, log hoặc gửi cho nhà cung cấp AI. Vé chỉ giữ đúng/sai theo vị trí và xóa khi nộp hoặc vé hết hạn. Có thể học bình thường khi không đồng ý. Bài nói vẫn dùng luồng chấm phát âm hiện hành đã được đồng ý, không gửi thêm bản ghi hoặc gọi thêm STT để lấy XP. Không phải công bố phát hành hay thay đổi bên nhận dữ liệu tại bản thật.

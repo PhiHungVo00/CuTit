@@ -149,7 +149,9 @@ export const AudioUploadFieldsSchema = z.object({
   /** id mục luyện tập (vd. âm tiết "má") */
   itemId: z.string().regex(/^[\w-]{1,64}$/).optional(),
   targetTone: z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']).optional(),
-  expectedText: z.string().min(1).max(200).optional()
+  expectedText: z.string().min(1).max(200).optional(),
+  run: z.string().optional(),
+  slot: z.string().optional()
 });
 export type AudioUploadFields = z.infer<typeof AudioUploadFieldsSchema>;
 

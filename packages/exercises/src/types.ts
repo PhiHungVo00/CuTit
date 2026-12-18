@@ -59,6 +59,8 @@ export interface StoryItemQuestion {
 export interface ExerciseResult {
   /** Cho phiên bài đang học; không lưu đáp án đã chọn vào lịch sử. */
   selected?: string | number[];
+  /** Chỉ giữ lựa chọn lần đầu của truyện trong phiên xác minh, không lưu lịch sử. */
+  selectedStory?: string[];
   key: string;
   correct: boolean;
   /** người học bấm “không nghe/nói được lúc này”: không tính đúng/sai */

@@ -25,6 +25,10 @@
       "types": "./dist/api/friendChallenge.d.ts",
       "default": "./dist/api/friendChallenge.js"
     },
+    "./api/verifiedXp": {
+      "types": "./dist/api/verifiedXp.d.ts",
+      "default": "./dist/api/verifiedXp.js"
+    },
     "./api/diligence": {
       "types": "./dist/api/diligence.d.ts",
       "default": "./dist/api/diligence.js"

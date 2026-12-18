@@ -3,7 +3,7 @@ import { diligenceDigest, isDiligenceQuestion, getCourseWords, getAllSentences, 
 
 export async function beginDiligence(
   target: string, dialect: Dialect,
-  refs: readonly ExerciseRef[], answers: readonly (string | number[] | undefined)[], complete: Promise<boolean>
+  refs: readonly ExerciseRef[], answerAt: (slot: number) => string | number[] | undefined, complete: Promise<boolean>
 ) {
   const slots = refs.flatMap((ref, slot) => isDiligenceQuestion(ref) ? [slot] : []);
   if (!slots.length) return null;
@@ -14,6 +14,6 @@ export async function beginDiligence(
   const contentHash = await diligenceDigest(refs, dialect, { words, sentences });
   const ticket = await account.start({ target, dialect, contentHash });
   // Chỉ ghi chung khi hoàn tất cả phiên còn mạng; không lưu hoặc gửi bù.
-  if (!ticket || !(await complete) || !navigator.onLine || slots.some(i => answers[i] === undefined)) return null;
-  return account.finish({ ...ticket, answers: slots.map(i => answers[i]!) });
+  if (!ticket || !(await complete) || !navigator.onLine || slots.some(i => answerAt(i) === undefined)) return null;
+  return account.finish({ ...ticket, answers: slots.map(i => answerAt(i)!) });
 }
