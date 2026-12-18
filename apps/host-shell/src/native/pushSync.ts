@@ -138,7 +138,7 @@ export function createPushSync(deps: PushSyncDeps) {
   let offOpen: (() => void) | undefined;
   let enabling: Promise<PushPermission> | undefined;
 
-  // Gateway từ chối khi chưa đủ điều kiện chat (chưa khai tuổi/đặt handle) hoặc lỗi mạng: thử lại lùi dần vài lần để người
+  // Gateway từ chối khi chưa đủ điều kiện chat (chưa đặt handle) hoặc lỗi mạng: thử lại lùi dần vài lần để người
   // vừa hoàn tất cổng điều kiện vẫn nhận push mà không phải mở lại app. Hủy khi đăng xuất / có token mới.
   const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000];
   let retryTimer: ReturnType<typeof setTimeout> | undefined;

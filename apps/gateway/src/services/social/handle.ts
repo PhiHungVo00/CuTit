@@ -51,13 +51,12 @@ async function handleUnavailable(db: Db, userId: string, handle: string, now: Da
 /** Đặt/đổi handle. Cùng handle đang dùng => không làm gì (không tính vào hạn 30 ngày). */
 export async function setHandle(db: Db, userId: string, handle: string, now: Date = new Date()): Promise<string> {
   const [row] = await db
-    .select({ isGuest: users.isGuest, isAdult: users.isAdult, hasProfile: socialProfiles.userId, current: socialProfiles.handle, changedAt: socialProfiles.handleChangedAt })
+    .select({ isGuest: users.isGuest, hasProfile: socialProfiles.userId, current: socialProfiles.handle, changedAt: socialProfiles.handleChangedAt })
     .from(users)
     .leftJoin(socialProfiles, eq(socialProfiles.userId, users.id))
     .where(eq(users.id, userId));
   if (!row) throw new GatewayError(404, 'not_found', 'Không tìm thấy tài khoản');
   if (row.isGuest) throw new GatewayError(403, ChatErrorCode.forbidden, 'Tài khoản khách không dùng được tên bạn bè');
-  if (row.isAdult === false) throw new GatewayError(403, ChatErrorCode.adultRequired, 'Chưa dùng được tên bạn bè');
   if (!row.hasProfile) throw nameRequired();
   if (row.current === handle) return handle;
   if (row.current && row.changedAt && now.getTime() - row.changedAt.getTime() < HANDLE_COOLDOWN_DAYS * DAY_MS) {
@@ -110,7 +109,7 @@ export async function getSocialMe(db: Db, userId: string, now: Date = new Date()
   const e = await chatEligibility(db, userId, now);
   return {
     handle: cur?.handle ?? null,
-    suggestedHandle: cur?.handle || (!e.ok && (e.reason === 'guest' || e.reason === 'minor')) ? null : await suggestHandle(db, userId, now),
+    suggestedHandle: cur?.handle || (!e.ok && e.reason === 'guest') ? null : await suggestHandle(db, userId, now),
     ineligible: e.ok ? null : e.reason,
     settings: cur?.settings ?? DEFAULT_SETTINGS
   };

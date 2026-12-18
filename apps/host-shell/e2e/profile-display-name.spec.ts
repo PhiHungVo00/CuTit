@@ -70,7 +70,6 @@ test('người mới ở Tin nhắn được chỉ đến đúng Hồ sơ để 
   const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, {
     username: handle, password: 'mat-khau-e2e-9x'
   });
-  await socialRequest('/v1/me/age', 'PUT', accessToken, { birthYear: 1990 });
   const context = await browser.newContext({ baseURL, storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
   try {
     const page = await context.newPage();

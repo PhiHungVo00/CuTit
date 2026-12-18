@@ -225,11 +225,11 @@ test('hard account deletion removes the challenge and blocks further replay', as
 test('eligibility loss hides active round; block or unfriend removes its data', async () => {
   await db.insert(schema.contentReleases).values(published(1, words('c')));
   const inv = ok(await post(ctx, b, id, { action: 'invite' }));
-  await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, a.userId));
+  await db.insert(schema.chatRestrictions).values({ userId: a.userId, reason: 'test' });
   assert.deepEqual(ok(await get(ctx, b)), { rounds: [] });
   assert.equal((await post(ctx, b, id, { action: 'decline', roundId: inv.roundId })).statusCode, 404);
   assert.equal((await get(ctx, a)).statusCode, 403);
-  await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, a.userId));
+  await db.delete(schema.chatRestrictions).where(eq(schema.chatRestrictions.userId, a.userId));
   ok(await ctx.call(a, 'PUT', '/v1/chat/blocks/' + b.userId));
   assert.deepEqual(await db.select().from(schema.friendChallenges), []);
   assert.equal((await post(ctx, a, id, { action: 'invite' })).statusCode, 404);
