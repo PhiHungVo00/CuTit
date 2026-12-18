@@ -1,4 +1,6 @@
-import type { ComponentType } from 'react';
+import { useLocation } from 'react-router-dom';
+import { sharingEnabled } from '../events/gate';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { PassportFrame } from '../common/PassportFrame';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
@@ -14,6 +16,8 @@ import { GROUP_CU_ICON, SETTINGS_GROUPS, type SettingsGroupId } from './groups';
 import { useT } from './i18n';
 
 export type { SettingsGroupId };
+
+const Privacy = sharingEnabled ? lazy(() => import('../events/EventPrivacy')) : null;
 
 /** Mục lục Cài đặt (phương án B): 7 nhóm, chạm vào mở trang con /cai-dat/:nhom */
 export function SettingsIndex() {
@@ -45,6 +49,10 @@ const BODY: Record<SettingsGroupId, ComponentType> = {
 /** Trang con của một nhóm (route /cai-dat/:nhom). Id lạ ⇒ báo không có nhóm, không trắng màn. */
 export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   const t = useT();
+  const { search } = useLocation();
+  if (Privacy && id === 'quyen-rieng-tu' && new URLSearchParams(search).get('muc') === 'bang-diem') {
+    return <Suspense fallback={null}><Privacy /></Suspense>;
+  }
   const Body = BODY[id];
   if (!Body) {
     return (

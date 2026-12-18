@@ -108,7 +108,7 @@ test('đua: hai lần làm mới cùng một token => đúng một lần thắng
   assert.equal(await liveTokens(s.db, s.userId), 1);
 });
 
-const pushToken = () => ({ token: `fcm-${randomUUID()}`, platform: 'android', appBuild: 1, locale: 'vi' });
+const pushToken = () => ({ token: `fcm-${randomUUID()}`, platform: 'android', consentId: randomUUID(), optIn: true, appBuild: 1, locale: 'vi' });
 
 test('đua: đăng ký push token trong lúc đang xoay token => phiên còn sống nên vẫn đăng ký được', opts, async () => {
   const s = await session();

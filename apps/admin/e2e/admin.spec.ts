@@ -319,8 +319,8 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await closeCase(page);
 
   // nhật ký (owner)
-  await page.getByRole('button', { name: 'Nhật ký' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
   await expect(page.getByText('Đổi trạng thái góp ý').first()).toBeVisible();
   await expect(page.getByText('Xem tệp đính kèm').first()).toBeVisible();
   await shot(page, '5-nhat-ky');
@@ -348,7 +348,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
 
   // Task 8: soạn và gửi duyệt qua API thật, rồi kiểm quy tắc không tự duyệt của Gateway.
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
   await page.getByLabel('Tiếng Việt', { exact: true }).fill('cải thìa thử nghiệm');
   await page.getByLabel('Tiếng Anh', { exact: true }).fill('bok choy');
@@ -483,8 +483,8 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await page.getByRole('button', { name: /Đã xử lý Quấy rối/ }).click();
   await expect(detail.getByText('Báo cáo đã đóng: Khóa chat.')).toBeVisible();
   await closeCase(page);
-  await page.getByRole('button', { name: 'Nhật ký' }).click();
-  await expect(page.getByRole('heading', { name: 'Nhật ký quản trị' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
+  await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
   await expect(page.getByText('Xử lý báo cáo chat', { exact: true })).toBeVisible();
   await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
 });
@@ -524,9 +524,9 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, EDITOR);
-  await expect(page.getByRole('heading', { name: 'Nội dung', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kho nội dung', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: /Góp ý bài học|Báo cáo chat|Phát hành|Nhật ký/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhập/xuất học liệu', exact: true }).click();
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
   await capture('01-chon-tep.png');
@@ -554,7 +554,7 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   for (const name of ['Từ: cà tím', 'Từ: quả mận', 'Câu: Em ăn cà tím.']) {
     await expect(result.getByRole('listitem').filter({ hasText: name }).getByText('Bản nháp')).toBeVisible();
   }
-  await expect(result.getByText('Các mục này chưa hiện trong app. Vào Nội dung để xem và gửi duyệt.')).toBeVisible();
+  await expect(result.getByText('Các mục này chưa hiện trong app. Vào Kho nội dung để xem và gửi duyệt.')).toBeVisible();
   await capture('03-da-luu-nhap.png');
 
   await page.setViewportSize({ width: 360, height: 800 });
@@ -566,11 +566,11 @@ test('nhập JSON xem trước từng dòng, lưu nháp đã chọn và xuất u
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole('button', { name: 'Tiếng Việt', exact: true }).click();
   await page.getByRole('button', { name: 'Đi tới Kho nội dung', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.getByLabel('Tìm nội dung').fill('cà tím');
   await expect(page.getByRole('button', { name: /cà tím.*Nháp/i }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+  await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
   // Trước khi có nhãn, hai nút sắp xếp cũng đọc tên “u1”; chỉ thẻ chủ đề hiển thị mã này.
   await page.getByRole('button').filter({ has: page.getByText('u1', { exact: true }) }).click();
   await checkExportAlignment('Phiên bản nội dung', 'Xuất JSON');
@@ -593,7 +593,7 @@ test('nhập bảng tính và ZIP, tải mẫu và xem trạng thái tranh, WAV'
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, IMPORT_EDITOR);
-  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhập/xuất học liệu', exact: true }).click();
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await capture('01-chon-tep.png');
   await page.getByLabel('Loại nội dung của tệp mẫu').selectOption('sentence');

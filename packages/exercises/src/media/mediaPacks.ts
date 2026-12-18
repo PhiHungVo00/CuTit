@@ -1,4 +1,6 @@
-export const MEDIA_CACHE = 'becutit-media-v1';
+import { readPack, openPackCache, packCacheName } from '../packStorage';
+
+export const MEDIA_CACHE = packCacheName('media');
 
 /** Nguồn ảnh tạm cho xem trước. URL do caller lấy từ tài liệu đã kiểm schema. */
 export function registerPreviewMedia(id: string, items: ReadonlyMap<string, string>): () => void {
@@ -19,43 +21,21 @@ export function subscribeMediaPacks(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-export async function openMediaCache(): Promise<Cache | undefined> {
-  try {
-    return await globalThis.caches?.open(MEDIA_CACHE);
-  } catch {
-    return undefined;
-  }
-}
-
-async function loadManifest(url: string, cache: Cache | undefined): Promise<Response | undefined> {
-  let response: Response | undefined;
-  try {
-    response = await fetch(url);
-  } catch {
-    return cache?.match(url);
-  }
-  return response.ok ? response : undefined;
-}
+export const openMediaCache = () => openPackCache('media');
 
 /** Nạp gói tranh trước khi vào bài, lưu bản có thể dùng lại khi mất mạng. */
 export async function prefetchMediaPack(unitId: string): Promise<number> {
   try {
-    const { gatewayBaseUrl } = await import('@vietlearning/api-client');
-    const base = `${gatewayBaseUrl()}/media`;
-    const url = `${base}/packs/${encodeURIComponent(unitId)}.json`;
-    const cache = await openMediaCache();
-    const response = await loadManifest(url, cache);
-    if (!response) return 0;
-    const copy = response.clone();
-    const { items } = (await response.json()) as { items?: unknown };
-    if (!items || typeof items !== 'object' || Array.isArray(items)) return 0;
+    const manifest = await readPack('media', encodeURIComponent(unitId));
+    if (!manifest) return 0;
+    const { copy, cache, base, url, files } = manifest;
     const pack = new Map<string, string>();
-    for (const [id, file] of Object.entries(items)) {
+    for (const [id, file] of files) {
       if (typeof file === 'string' && FILE_NAME.test(file)) pack.set(id, `${base}/${file}`);
     }
     packs.set(unitId, pack);
     for (const listener of listeners) listener();
-    if (!cache) return 0;
+    if (!cache || !copy) return 0;
     await cache.put(url, copy).catch(() => undefined);
 
     let ready = 0;

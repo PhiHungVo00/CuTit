@@ -68,6 +68,7 @@ test('Hồ sơ → Góp ý → gửi kèm ảnh: ảnh là WebP đã vẽ lại,
     await expect(page.locator('.tabbar a[href="/ho-so"]').getByText('Có tin mới')).toBeAttached({ timeout: 300 });
   }).toPass({ timeout: 15_000 });
 
+  await expect(row).toHaveAccessibleName(/Góp ý \/ Báo lỗi.*Có tin mới/);
   await row.click();
   await expect(page).toHaveURL(/\/gop-y$/);
   await page.getByRole('textbox').fill('Bấm nút nghe giọng Nam ở bài 3 thì không có tiếng');

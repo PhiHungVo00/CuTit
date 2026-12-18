@@ -13,7 +13,7 @@ import type { PushMessage } from './payload.js';
  */
 export interface PushProvider {
   readonly name: string;
-  send(tokens: string[], msg: PushMessage): Promise<{ invalid: string[]; retry?: string[]; config?: number }>;
+  send(tokens: string[], msg: PushMessage, consents?: ReadonlyMap<string, string>): Promise<{ invalid: string[]; retry?: string[]; config?: number }>;
 }
 
 export type PushLog = { warn: (obj: object, msg?: string) => void; info: (obj: object, msg?: string) => void };
