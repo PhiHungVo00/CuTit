@@ -80,14 +80,12 @@ export const SCREENS: ScreenRoute[] = [
 ];
 
 /**
- * Hai chunk lười của màn Học ("/"). loaderOf('/') phải gọi `load` của chính lazyScreen: chỉ khi đó module mới
+ * Chunk lười của màn Học ("/"). loaderOf('/') phải gọi `load` của chính lazyScreen: chỉ khi đó module mới
  * được nhớ và lần vẽ đầu không qua khung chờ.
  */
 export const HOME = {
-  path: lazyScreen(() => import('./screens/hoc/PathHomeRoute')),
-  checkpoint: lazyScreen(() => import('./screens/hoc/HomeCheckpoint'))
+  path: lazyScreen(() => import('./screens/hoc/PathHomeRoute'))
 };
-const loadHome = () => Promise.all([HOME.path.load(), HOME.checkpoint.load()]);
 
 const prefetched = new Set<string>();
 
@@ -101,7 +99,6 @@ export function prefetchPath(path: string): void {
 
 /** Tải (và nhớ) chunk của một đường dẫn; đường không có chunk riêng ⇒ undefined (chuyển cảnh không phải chờ). */
 export function loaderOf(path: string): (() => Promise<unknown>) | undefined {
-  // "/" (màn Học) nằm trong App: chờ hai chunk lười của nó (PathHome + HomeCheckpoint) như các màn khác
-  if (path === '/') return loadHome;
+  if (path === '/') return HOME.path.load;
   return SCREENS.find((x) => x.path === path)?.load;
 }
