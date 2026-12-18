@@ -90,6 +90,17 @@ export async function documentText(format: ContentImportAiFormat, bytes: Buffer)
   return text;
 }
 
+/** Chữ/số Unicode kèm dấu: `\b` của JS chỉ hiểu ASCII nên không dùng được với chữ Việt. */
+const WORD_CHARS = '\\p{L}\\p{N}\\p{M}_';
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** `word` có trong `text` như một từ riêng không (NFC, không phân biệt hoa thường). */
+function hasWord(text: string, word: string): boolean {
+  const needle = word.normalize('NFC').trim();
+  if (!needle) return false;
+  return new RegExp(`(?<![${WORD_CHARS}])${escapeRegExp(needle)}(?![${WORD_CHARS}])`, 'iu').test(text.normalize('NFC'));
+}
+
 /** Gọi AI cho từng phần ≤ 50 000 ký tự rồi gộp đề xuất. Lỗi ở bất kỳ phần nào => cả lần nhập thất bại, không ghi gì. */
 export async function proposeContent(llm: LlmProvider, text: string, beforeChunk?: () => Promise<void>): Promise<ImportProposal> {
   const merged: Required<ImportProposal> = { items: [], lessons: [] };
@@ -135,7 +146,14 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
     merged.lessons.push(...lessons);
     if (merged.items.length + merged.lessons.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
   }
-  return merged;
+  // AI đôi khi tự đặt unitId dù tài liệu không ghi mã. Lọc sau khi gộp để mã ở phần đầu vẫn giữ bài ở phần sau;
+  // chỉ giữ bài khi mã (hoặc chữ "unit") có trong toàn bộ văn bản gốc như một từ riêng.
+  const hasUnitWord = hasWord(text, 'unit');
+  const lessons = merged.lessons.filter((lesson) => {
+    const unitId = lesson.unitId?.normalize('NFC').trim();
+    return unitId ? hasUnitWord || hasWord(text, unitId) : false;
+  });
+  return { items: merged.items, lessons };
 }
 
 type UnitDoc = { lessons?: unknown };
