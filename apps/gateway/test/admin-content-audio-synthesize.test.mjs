@@ -64,6 +64,9 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   const { db, editor, support, reviewer, call } = await context(t, tts);
   assert.equal((await call(support, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'south' })).statusCode, 403);
   assert.equal((await call(editor, '/audio/synthesize', { text: '', dialect: 'south' })).statusCode, 400);
+  const intro = await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'south' });
+  assert.equal(intro.statusCode, 422);
+  assert.equal(intro.json().error, 'intro_dialect');
 
   const res = await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm'.normalize('NFD'), dialect: 'south' });
   assert.equal(res.statusCode, 201, res.body);
@@ -86,6 +89,7 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   const own = (await call(reviewer, '/audio/synthesize', { text: 'Bạn ăn cơm', dialect: 'south' })).json();
   const self = await call(reviewer, `/audio/${own.id}/approve`);
   assert.equal(self.statusCode, 403, self.body);
+  assert.deepEqual(await db.select().from(schema.contentJobs), []);
 });
 
 test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài => 422', async (t) => {
