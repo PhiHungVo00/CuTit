@@ -1,47 +1,106 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('hướng dẫn lần đầu, nhãn trình độ khi quay lại và khi ngoại tuyến', async ({ page }) => {
-  if (page.viewportSize()?.width !== 320) await page.setViewportSize({ width: 390, height: 844 });
-  await page.addInitScript(() => {
+const viReminder = 'Mỗi ngày một chặng ngắn. Chọn chặng nổi bật trên bản đồ nhé!';
+const enReminder = 'One short stop a day. Pick the highlighted stop on the map!';
+
+async function seed(page: Page, uiLanguage: 'vi' | 'en', seenBubbleIntro = true) {
+  await page.addInitScript(({ uiLanguage, seenBubbleIntro }) => {
     if (!localStorage.getItem('becutit.learner')) {
-      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, level: 1 } } }));
-      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { reducedMotion: true, seenBubbleIntro: true } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({
+        version: 1, state: { seenLead: 1, profile: { onboarded: true, level: 1 }, preferences: { uiLanguage } }
+      }));
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { reducedMotion: true, seenBubbleIntro } }));
     }
-  });
+  }, { uiLanguage, seenBubbleIntro });
+}
+
+test('đóng khi đổi màn, chỉ hiện một lần mỗi ngày và hiện lại hôm sau khi ngoại tuyến', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 18, 12));
+  await seed(page, 'vi');
   await page.goto('/');
-  const lead = page.locator('.cu-lead');
-  const summary = lead.locator('summary');
-  const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
-  await expect(lead).toContainText('Trình độ A1 · Mỗi ngày một chặng ngắn');
-  await expect(start).toBeVisible();
-  await page.evaluate(async () => { await document.fonts.ready; });
-  const first = await lead.evaluate((el) => el.clientHeight);
-  await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập', exact: true }).click();
-  await expect(page.locator('.practice-hero a')).toBeVisible();
-  await page.getByRole('navigation').getByRole('link', { name: 'Học', exact: true }).click();
-  await expect(summary).toHaveText('Trình độ A1');
-  await expect(lead).toHaveJSProperty('open', false);
-  await expect(start).toBeVisible();
-  const compact = await lead.evaluate((el) => el.clientHeight);
-  expect(compact).toBeLessThan(first);
-  expect(compact).toBeGreaterThanOrEqual(44);
-  await summary.focus();
-  await page.keyboard.press('Enter');
-  await expect(lead).toHaveJSProperty('open', true);
-  await expect(lead).toContainText('Mỗi ngày một chặng ngắn');
-  await summary.click();
-  await expect(lead).toHaveJSProperty('open', false);
+  const reminder = page.getByRole('status').filter({ hasText: viReminder });
+  await expect(page.locator('.app-head .eyebrow')).toHaveText('HÀNH TRÌNH CỦA BẠN · TRÌNH ĐỘ A1');
+  await expect(reminder).toBeVisible();
+  await page.getByRole('link', { name: 'Luyện tập', exact: true }).click();
+  await expect(page).toHaveURL(/\/luyen-tap-chung$/);
+  await expect(reminder).toHaveCount(0);
+  await page.getByRole('link', { name: 'Học', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(reminder).toHaveCount(0);
+
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.getByRole('status').filter({ hasText: 'ngoại tuyến' })).toBeVisible();
-  await expect(summary).toHaveText('Trình độ A1');
-  await expect(lead).toHaveJSProperty('open', false);
-  await lead.evaluate((el) => { el.style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * 1.3}px`; });
-  expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await summary.click();
-  await expect(lead).toHaveJSProperty('open', true);
-  await summary.click();
-  await start.scrollIntoViewIfNeeded();
-  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('status').filter({ hasText: 'Đang ngoại tuyến' })).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+  await page.clock.setFixedTime(new Date(2026, 11, 19, 12));
+  await page.reload();
+  await expect(reminder).toBeVisible();
+  await page.getByRole('button', { name: 'Đã hiểu', exact: true }).click();
+  await expect(reminder).toHaveCount(0);
 });
+
+test('ưu tiên giới thiệu Cu Tít, lời nhắc tiếng Anh chờ lần mở app sau', async ({ page }) => {
+  await seed(page, 'en', false);
+  await page.goto('/');
+  const reminder = page.getByRole('status').filter({ hasText: enReminder });
+  const intro = page.getByRole('dialog', { name: /Cu Tít is here/ });
+  await expect(intro).toBeVisible();
+  await expect(reminder).toHaveCount(0);
+  await intro.getByRole('button', { name: 'Got it' }).click();
+  await expect(intro).toHaveCount(0);
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await expect(page).toHaveURL(/\/luyen-tap-chung$/);
+  await page.getByRole('link', { name: 'Learn', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(reminder).toHaveCount(0);
+  await page.reload();
+  await expect(reminder).toBeVisible();
+});
+
+
+test('màn chào và spotlight hiện trước bong bóng', async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem('becutit.welcome'));
+  await page.goto('/');
+  const welcome = page.getByRole('dialog', { name: 'Chào bạn mới!' });
+  await expect(welcome).toBeVisible();
+  await expect(page.locator('.bubble-intro')).toHaveCount(0);
+  await welcome.getByRole('button', { name: /Xem hướng dẫn/ }).click();
+  const spotlight = page.locator('.learner-spotlight');
+  await expect(spotlight).toBeVisible();
+  await expect(page.locator('.bubble-intro')).toHaveCount(0);
+  await spotlight.getByRole('button', { name: 'Bỏ qua' }).click();
+  await expect(page.getByRole('dialog', { name: /Cu Tít ở đây/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: viReminder })).toHaveCount(0);
+});
+
+for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
+  test(`bong bóng không che nút vào bài ở ${width}px`, async ({ page }, testInfo) => {
+    test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
+    await page.setViewportSize({ width, height });
+    await seed(page, 'vi');
+    let loadPath!: () => void;
+    const pathGate = new Promise<void>((resolve) => { loadPath = resolve; });
+    await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
+      await pathGate;
+      await route.continue();
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toBeVisible();
+    await expect(start).toHaveCount(0);
+    const before = await heading.boundingBox();
+    loadPath();
+    await expect(start).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: viReminder })).toBeVisible();
+    expect(await heading.boundingBox()).toEqual(before);
+    await start.scrollIntoViewIfNeeded();
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await start.click({ trial: true });
+    const bubble = await page.locator('.bubble-intro').boundingBox();
+    const cta = await start.boundingBox();
+    expect(bubble && cta && bubble.x < cta.x + cta.width && cta.x < bubble.x + bubble.width &&
+      bubble.y < cta.y + cta.height && cta.y < bubble.y + bubble.height).toBe(false);
+  });
+}
