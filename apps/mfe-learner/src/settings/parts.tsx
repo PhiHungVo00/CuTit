@@ -6,7 +6,7 @@ import { useT as useLearnerT } from '../i18n';
 import type { Sync } from './usePrefs';
 
 /** Biểu tượng hàng cài đặt: chỉ dùng bộ icon nhiều màu của prototype (cu-*) */
-export type PrefIcon = 'sun' | 'chat' | 'book' | 'repeat' | 'lock' | 'user' | 'mic' | 'camera' | 'sparkle';
+export type PrefIcon = 'sun' | 'chat' | 'book' | 'repeat' | 'lock' | 'user' | 'mic' | 'camera' | 'sparkle' | 'flag' | 'gear';
 
 /** Chỉ mục lục có tiêu đề phụ. Trang nhóm dùng lại tên từ h1 của PassportFrame. */
 export function SettingPaper({ eyebrow, title, flat, children }: { eyebrow?: string; title?: string; flat?: boolean; children: ReactNode }) {
@@ -52,12 +52,12 @@ export function SwitchRow({ icon, label, hint, checked, disabled, onChange }: { 
 }
 
 /** Hàng dẫn tới trang con (mục lục Cài đặt) */
-export function LinkRow({ icon, label, hint, to }: { icon: PrefIcon; label: string; hint?: string; to: string }) {
+export function LinkRow({ icon, label, hint, to, children }: { icon: PrefIcon; label: string; hint?: string; to: string; children?: ReactNode }) {
   return (
     <Link to={to} className="checkpref link-row">
       <CuIcon id={icon} />
       <span>
-        <b>{label}</b>
+        <b>{label}{children}</b>
         {hint && <small>{hint}</small>}
       </span>
       <i className="chev" aria-hidden="true">
