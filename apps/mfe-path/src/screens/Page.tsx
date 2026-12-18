@@ -1,5 +1,4 @@
-import type { ReactNode } from 'react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 import { CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
@@ -11,7 +10,7 @@ export function Page({ children }: { children: ReactNode }) {
   return (
     <div className="cu cu-screen" style={{ minHeight: '100dvh' }}>
       <CuSprite />
-      <div className="workspace" style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))', display: 'flex', flexDirection: 'column', gap: 16, minHeight: '100dvh' }}>
+      <div className="workspace" style={{ '--workspace-top': '14px', display: 'flex', flexDirection: 'column', gap: 16, minHeight: '100dvh' } as CSSProperties}>
         {children}
       </div>
     </div>
