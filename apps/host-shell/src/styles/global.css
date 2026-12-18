@@ -154,7 +154,7 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
   scrollbar-width: thin;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scroll-padding-bottom: var(--bubble-space, 0px);
+  margin-bottom: var(--bubble-space, 0px);
   --chat-safe-bottom: 0px;
 }
 .has-tabs > .tabs-host {
@@ -401,11 +401,6 @@ html[data-reduced-motion] .tab-icon::before {
   align-items: start !important;
 }
 .home-head > :first-child { grid-column: 1 / -1; }
-.workspace:has(> .home-head)::after {
-  content: '';
-  display: block;
-  height: var(--bubble-space, 0px);
-}
 
 /* ---------- Bong bóng Cu Tít (phía trên thanh tab, góc phải) ---------- */
 .bubble-intro {

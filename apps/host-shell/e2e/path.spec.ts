@@ -120,13 +120,85 @@ test.describe('GĐ1 Lộ trình', () => {
       expect(Math.min(...missionSizes)).toBeGreaterThanOrEqual(12);
       expect(await chapter.locator('.hud-dots i').evaluateAll((dots) =>
         new Set(dots.map((dot) => dot.getBoundingClientRect().top)).size)).toBe(1);
-      expect(await chapter.locator('.ct-world-foot').evaluate((foot) => {
-        const links = foot.previousElementSibling!;
-        return foot.getBoundingClientRect().top - links.getBoundingClientRect().bottom;
-      })).toBeGreaterThanOrEqual(12);
+      const tiles = chapter.locator('.map-links > a');
+      await expect(tiles).toHaveCount(2);
+      await expect(tiles.nth(0)).toHaveAttribute('href', '/on-tap');
+      await expect(tiles.nth(1)).toHaveAttribute('href', '/xung-ho');
+      expect(await tiles.evaluateAll(([review, guide]) =>
+        Math.abs(review.getBoundingClientRect().width - guide.getBoundingClientRect().width))).toBeLessThan(1);
+      expect(await chapter.locator('.ct-dialect').evaluate((note) =>
+        note.getBoundingClientRect().top - note.previousElementSibling!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(12);
+      await expect(chapter.locator('.world-hud a[href="/kiem-tra/u1"]')).toBeVisible();
       await stops.nth(3).click();
       await expect(page).toHaveURL(/\/bai-hoc\/u1l4$/);
     });
+  }
+
+  for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
+    for (const language of ['vi', 'en'] as const) {
+      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai']] as const) {
+        test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}`, async ({ page }, testInfo) => {
+          test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
+          await page.setViewportSize({ width, height });
+          await page.addInitScript(() => {
+            const fixture = new URL(location.href).searchParams;
+            if (!fixture.has('layoutLesson')) return;
+            const unit = fixture.get('layoutUnit')!;
+            const lesson = Number(fixture.get('layoutLesson'));
+            const language = fixture.get('layoutLang');
+            const now = new Date();
+            const at = now.toISOString();
+            const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+            const completed = Array.from({ length: lesson - 1 }, (_, n) => [unit + 'l' + (n + 1), { at, best: 1, times: 1 }]);
+            localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true, lastHomeReminderDay: day } }));
+            localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+              preferences: { uiLanguage: language }, profile: { onboarded: true, level: 1, skipIntro: true }, activity: { [day]: 420 }
+            } }));
+            localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
+              lessons: Object.fromEntries(completed), testedOut: unit === 'u2' ? { u1: at } : {}, dailyGoal: 10
+            } }));
+          });
+          for (const lesson of [1, 2, 3, 4]) {
+            await page.goto('/?layoutUnit=' + unit + '&layoutLesson=' + lesson + '&layoutLang=' + language);
+            const map = page.locator('.ct-map').first();
+            await expect(map.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/' + unit + 'l' + lesson);
+            await expect(map.locator('.map-cast > span')).toHaveText(cast);
+            await expect(map.locator('.active-pin')).toHaveCount(0);
+            await expect(map.locator('.pin-copy small.sr-only').filter({ hasText: language === 'vi' ? /^Đã xong$/ : /^Done$/ })).toHaveCount(lesson - 1);
+            await page.evaluate(() => document.fonts.ready.then(() => true));
+            const collisions = await map.evaluate((scene, desktop) => {
+              const issues: string[] = [];
+              const rect = (selector: string) => scene.querySelector(selector)!.getBoundingClientRect();
+              const overlap = (a: DOMRect, b: DOMRect) =>
+                a.left < b.right + 2 && b.left < a.right + 2 && a.top < b.bottom + 2 && b.top < a.bottom + 2;
+              if (overlap(rect('.mission'), rect('.map-cast > span'))) issues.push('thẻ Học tiếp · bảng tên');
+              if (desktop) {
+                const house = rect('.map-diorama');
+                for (const stop of scene.querySelectorAll('.ct-map-stop, .mission')) {
+                  if (overlap(stop.getBoundingClientRect(), house)) issues.push('chặng · nhà: ' + stop.textContent);
+                }
+              }
+              // Đo tọa độ thật của nét chấm bên cạnh từng dòng chữ, không dùng cả hình chữ nhật SVG.
+              const trails = [...scene.querySelectorAll<SVGPathElement>('.ct-map-segment path:last-child')].flatMap((path) => {
+                const screen = path.getScreenCTM()!;
+                const length = path.getTotalLength();
+                return Array.from({ length: 241 }, (_, i) => path.getPointAtLength(length * i / 240).matrixTransform(screen));
+              });
+              for (const label of scene.querySelectorAll('.pin-copy strong, .pin-copy small:not(.sr-only)')) {
+                const range = document.createRange();
+                range.selectNodeContents(label);
+                if ([...range.getClientRects()].some((r) => trails.some(({ x, y }) =>
+                  x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2))) {
+                  issues.push('đường chấm · ' + label.textContent);
+                }
+              }
+              return issues;
+            }, width === 1280);
+            expect(collisions, `${cast} / bài ${lesson} / ${language}`).toEqual([]);
+          }
+        });
+      }
+    }
   }
 
   test('ngoại tuyến: giải thích ngay, làm lại cuối bài rồi mới mở Ôn tập riêng', async ({ page, context }) => {
@@ -265,7 +337,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     await expect(page.locator('[aria-busy="true"]')).toBeVisible();
     await expect(page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây và thẻ ôn/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ })).toBeVisible();
     await assertMobileLayout(page);
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();

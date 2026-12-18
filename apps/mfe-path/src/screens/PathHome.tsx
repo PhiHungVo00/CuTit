@@ -73,22 +73,10 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const stopsOf = (u: (typeof visibleCourse.units)[number]) => u.lessons.filter(defaultVisible);
   const props = ['village', 'market', 'river'] as const;
 
-  const chapterFoot = (u: Unit, done: boolean) => {
-    const passed = testedOut[u.id];
-    const showTestOut = !passed && !done && canTestOut(u);
-    const notes = u.dialectNotes;
-    if (!showTestOut && !notes?.length) return null;
-    return (
-      <div className="ct-world-foot">
-        {showTestOut && (
-          <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
-            {t('testOut')}
-          </Link>
-        )}
-        {!!notes?.length && <DialectDetails ids={notes} />}
-      </div>
-    );
-  };
+  const testOut = (u: Unit, done: boolean) => !testedOut[u.id] && !done && canTestOut(u) && (
+    <Link to={`/kiem-tra/${u.id}`} className="quiet inline-flex min-h-11 items-center whitespace-nowrap px-2 text-xs">{t('testOut')}</Link>
+  );
+  const dialectNote = (u: Unit) => !!u.dialectNotes?.length && <DialectDetails ids={u.dialectNotes} />;
 
   const unitName = (u: Unit) => en ? u.titleEn : u.title;
   const lessonName = (l: Lesson) => en ? l.titleEn : l.title;
@@ -109,13 +97,11 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const count = questionCount(next.exercises);
   const mission = (
     <div className="map-active" id="current-mission">
-      <div className="active-pin" aria-hidden="true">
-        <CuIcon id={activeStatus === 'skipped' ? 'train-flag' : activeStatus === 'done' ? 'checkmark' : 'play'} />
-      </div>
       <div className="mission">
         <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
         <h3>{lessonName(next)}</h3>
-        <p>{activeStatus === 'skipped' ? t('lessonSkipped') : activeStatus === 'done' ? t('lessonDone') : unitName(nextUnit)}</p>
+        <p>{activeStatus === 'skipped' ? t('lessonSkipped') : unitName(nextUnit)}</p>
+        {activeStatus === 'done' && <span className="sr-only">{t('lessonDone')}</span>}
         <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
           <CuIcon id="play" />
           {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
@@ -169,7 +155,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <span className="pin" aria-hidden="true">{state === 'done' ? <CuIcon id="checkmark" /> : state === 'skipped' ? <CuIcon id="train-flag" /> : i + 1}</span>
               <span className="pin-copy">
                 <strong>{lessonName(lesson)}</strong>
-                {state === 'done' && <small>{t('lessonDone')}</small>}
+                {state === 'done' && <small className="sr-only">{t('lessonDone')}</small>}
                 {state === 'skipped' && <small>{t('lessonSkipped')}</small>}
                 {state === 'open' && <small className="sr-only">{t('lessonOpen')}</small>}
               </span>
@@ -242,7 +228,10 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <span className="chapter-sticker" aria-hidden="true"><CuIcon id="book" /><i>{pad(chapterNo)}</i></span>
               <div><p className="eyebrow">{t('chapterEyebrow', { n: pad(chapterNo) })}</p><h2 id={`ct-${nextUnit.id}`}>{unitName(nextUnit)}</h2></div>
             </div>
-            {testedOut[nextUnit.id] ? <strong className="ct-unit-pass">{t('unitPassed')}</strong> : progressDots(nextUnit)}
+            <div className="ct-world-meta">
+              {testedOut[nextUnit.id] ? <strong className="ct-unit-pass">{t('unitPassed')}</strong> : progressDots(nextUnit)}
+              {testOut(nextUnit, chapterDone)}
+            </div>
           </header>
           {map(nextUnit, chapterNo, true)}
           <div className="map-links">
@@ -262,7 +251,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <span className="ct-side-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
             </Link>
           </div>
-          {chapterFoot(nextUnit, chapterDone)}
+          {dialectNote(nextUnit)}
         </section>
 
         {/* Chương đang học luôn ở trên và mở; các chương khác mở theo ý người học. */}
@@ -282,14 +271,13 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
                 {testedOut[u.id] ? <span className="ct-unit-pass">{t('unitPassed')}</span> : progressDots(u, p)}
                 <span className="ct-unit-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
               </summary>
-              {open && <>{map(u, n)}{chapterFoot(u, p.done >= p.total)}</>}
+              {open && <>{map(u, n)}{testOut(u, p.done >= p.total)}{dialectNote(u)}</>}
               </details>
             </section>
           );
         })}
         {hasUnsupportedLessons(course.units) && <p role="status" className="ct-fine">{t('updateForLessons')}</p>}
         <p className="ct-fine">{t('pathNote')}</p>
-        <p className="ct-fine ct-draft">{t('draftContent')}</p>
       </section>
 
       {checkpoint}
@@ -325,7 +313,8 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
 
 /** Giữ một đường nét đứt liên tục: các hàng dùng cùng toạ độ nối, không lệ thuộc chiều cao nội dung. */
 function Trail({ from, x, to = x, end, done }: { from: number; x: number; to?: number; end?: boolean; done?: boolean }) {
-  const d = `M${from} 0 C${from} 28 ${x} 20 ${x} 50${end ? '' : ` S${to} 81 ${to} 100`}`;
+  // Nét rẽ phía trên/dưới hàng, không hướng vào tên chặng nằm cạnh pin.
+  const d = `M${from} 0 C${from} 9 ${x} 9 ${x} 18${end ? 'V50' : `V82 C${x} 91 ${to} 91 ${to} 100`}`;
   return <svg className="ct-map-segment" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-walked={done}>
     <path d={d} vectorEffect="non-scaling-stroke" /><path d={d} vectorEffect="non-scaling-stroke" />
   </svg>;
@@ -335,8 +324,8 @@ function DialectDetails({ ids }: { ids: readonly string[] }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   return (
-    <details onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="rounded-xl border border-line px-3">
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-ink">{t('dialectCard')}</summary>
+    <details onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)} className="ct-dialect px-3">
+      <summary className="flex min-h-11 cursor-pointer items-center text-xs font-extrabold text-ink">{t('dialectCard')}</summary>
       {open && (
         <Suspense fallback={<div aria-busy="true" className="h-24" />}>
           <DialectCard ids={ids} />

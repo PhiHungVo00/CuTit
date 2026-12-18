@@ -122,10 +122,20 @@ for (const [width, height] of viewports) {
     const bubble = page.locator('.bubble-intro');
     const main = page.locator('.shell-main');
     const summary = page.locator('summary').filter({ hasText: 'Huy hiệu, tổng kết và nhắc học' });
+    const tiles = page.locator('.map-links > a');
 
     for (const message of [/Cu Tít ở đây!/, viReminder]) {
       await expect(bubble).toContainText(message);
       await expect(summary).toBeVisible();
+      await expect(tiles).toHaveCount(2);
+      for (const tile of await tiles.all()) {
+        await tile.scrollIntoViewIfNeeded();
+        await expect(tile).toBeInViewport({ ratio: 1 });
+        await tile.click({ trial: true });
+        const [link, callout] = await Promise.all([tile.boundingBox(), bubble.boundingBox()]);
+        expect(link && callout && link.x < callout.x + callout.width && callout.x < link.x + link.width &&
+          link.y < callout.y + callout.height && callout.y < link.y + link.height).toBe(false);
+      }
       await main.evaluate((el) => { el.scrollTop = el.scrollHeight; });
       await expect(summary).toBeInViewport({ ratio: 1 });
       const row = (await summary.boundingBox())!;
@@ -135,10 +145,10 @@ for (const [width, height] of viewports) {
       await expect(bubble).toBeVisible();
 
       await summary.click();
-      const openHeight = await main.evaluate((el) => el.scrollHeight);
+      const openHeight = await main.evaluate((el) => el.clientHeight);
       await bubble.getByRole('button', { name: 'Đã hiểu' }).click();
       await expect(bubble).toHaveCount(0);
-      expect(await main.evaluate((el) => el.scrollHeight)).toBeLessThan(openHeight);
+      expect(await main.evaluate((el) => el.clientHeight)).toBeGreaterThan(openHeight);
       if (message !== viReminder) await page.reload();
     }
   });
