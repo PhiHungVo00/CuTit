@@ -1,19 +1,17 @@
 // @vitest-environment jsdom
-import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 
-// `pathPending`: chunk lộ trình chưa về (treo Suspense mãi) — để kiểm chunk Trạm về trước thì không hiện lẻ
+// Giữ chunk lộ trình ở trạng thái chờ để kiểm lần vẽ khung xương.
 const ctl = vi.hoisted(() => ({ pathPending: false }));
 vi.mock('./PathHomeRoute', () => ({
-  default: ({ checkpoint }: { checkpoint?: ReactNode }) => {
+  default: () => {
     if (ctl.pathPending) throw new Promise(() => undefined);
-    return <><p>lộ trình</p>{checkpoint}</>;
+    return <><p>lộ trình</p><a href="/tien-do">Tiến độ</a></>;
   }
 }));
-vi.mock('./HomeCheckpoint', () => ({ default: () => <a href="/tien-do">Xem tiến độ</a> }));
 
 import { Home } from './Home';
 
@@ -48,21 +46,17 @@ describe('Trang Học: tiêu đề (P1-1)', () => {
 });
 
 describe('Trang Học: không xô bố cục khi chunk lười về lệch nhau (CLS 0,221 trên Lighthouse CI)', () => {
-  it('chunk Trạm về trước chunk lộ trình => Trạm KHÔNG hiện dưới khung xương (sau đó lộ trình đẩy nó xuống)', async () => {
+  it('khung xương chờ cùng lộ trình và lối Tiến độ', () => {
     ctl.pathPending = true;
     show();
     expect(screen.getByRole('status', { name: 'Đang tải lộ trình…' })).toBeTruthy();
-    // Cho chunk Trạm (lazy, đã giải quyết ngay) đủ thời gian để hiện nếu nó nằm ngoài khối Suspense của lộ trình
-    await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByRole('link', { name: 'Xem tiến độ' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Tiến độ' })).toBeNull();
   });
 
-  it('lộ trình về => Trạm hiện bên dưới lộ trình', async () => {
+  it('lộ trình về cùng lối Tiến độ', async () => {
     show();
-    expect(await screen.findByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
-    const path = screen.getByText('lộ trình');
-    const checkpoint = screen.getByRole('link', { name: 'Xem tiến độ' });
-    expect(path.compareDocumentPosition(checkpoint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((await screen.findByRole('link', { name: 'Tiến độ' })).getAttribute('href')).toBe('/tien-do');
+    expect(screen.getByText('lộ trình')).toBeTruthy();
   });
 
   it('main.tsx chờ loaderOf("/") xong => ngay lần vẽ ĐẦU đã có lộ trình, không qua khung xương', async () => {
@@ -72,17 +66,17 @@ describe('Trang Học: không xô bố cục khi chunk lười về lệch nhau 
     await loaderOf('/')!();
     render(<MemoryRouter><FreshHome /></MemoryRouter>);
     expect(screen.getByText('lộ trình')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Tiến độ' })).toBeTruthy();
   });
 
   it('chunk lộ trình đã tải => mở lại vẽ thẳng, không qua khung xương', async () => {
     const first = show();
     expect(await screen.findByText('lộ trình')).toBeTruthy();
-    expect(await screen.findByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Tiến độ' })).toBeTruthy();
     first.unmount();
     show();
     expect(screen.getByText('lộ trình')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Tiến độ' })).toBeTruthy();
     expect(screen.queryByRole('status', { name: 'Đang tải lộ trình…' })).toBeNull();
   });
 });

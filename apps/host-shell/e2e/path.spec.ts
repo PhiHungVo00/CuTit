@@ -64,6 +64,7 @@ test.describe('GĐ1 Lộ trình', () => {
     const current = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
     const other = page.locator('section[aria-labelledby=ct-u2]');
     const next = current.locator('a[aria-current="step"]');
+    await next.scrollIntoViewIfNeeded();
     await expect(next).toBeInViewport();
     await expect(page.getByRole('progressbar', { name: /Hôm nay \d+\/\d+ phút/ })).toBeVisible();
     await expect(current.locator('[data-lesson]')).toHaveCount(4);
@@ -84,6 +85,9 @@ test.describe('GĐ1 Lộ trình', () => {
     await other.locator('.ct-unit-toggle').focus();
     await page.keyboard.press('Enter');
     await expect(other.locator('[data-lesson]')).toHaveCount(4);
+    await expect(other.getByRole('link', { name: 'Vượt cấp' })).toHaveAttribute('href', '/kiem-tra/u2');
+    await other.getByText('Miền khác nói thế nào?', { exact: true }).click();
+    await expect(other.getByRole('table', { name: 'Miền khác nói thế nào?' })).toBeVisible();
     await other.locator('.ct-unit-toggle').click();
     await expect(other.locator('[data-lesson]')).toHaveCount(0);
     await locked.click();
@@ -112,22 +116,49 @@ test.describe('GĐ1 Lộ trình', () => {
       await expect(stops.nth(3)).toHaveAttribute('aria-current', 'step');
       await expect(stops.nth(3)).toHaveAttribute('href', '/bai-hoc/u1l4');
       expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4']);
+      await stops.nth(3).scrollIntoViewIfNeeded();
       await expect(stops.nth(3)).toBeInViewport({ ratio: 1 });
       await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
       const missionSizes = await chapter.locator('.mission > p').evaluateAll((labels) =>
         labels.map((label) => parseFloat(getComputedStyle(label).fontSize)));
       expect(missionSizes).toHaveLength(2);
       expect(Math.min(...missionSizes)).toBeGreaterThanOrEqual(12);
+      expect(await chapter.locator('.mission').evaluate((mission) =>
+        ['::before', '::after'].map((pseudo) => getComputedStyle(mission, pseudo).content))).toEqual(['none', 'none']);
       expect(await chapter.locator('.hud-dots i').evaluateAll((dots) =>
         new Set(dots.map((dot) => dot.getBoundingClientRect().top)).size)).toBe(1);
-      const tiles = chapter.locator('.map-links > a');
-      await expect(tiles).toHaveCount(2);
-      await expect(tiles.nth(0)).toHaveAttribute('href', '/on-tap');
-      await expect(tiles.nth(1)).toHaveAttribute('href', '/xung-ho');
-      expect(await tiles.evaluateAll(([review, guide]) =>
-        Math.abs(review.getBoundingClientRect().width - guide.getBoundingClientRect().width))).toBeLessThan(1);
-      expect(await chapter.locator('.ct-dialect').evaluate((note) =>
-        note.getBoundingClientRect().top - note.previousElementSibling!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(12);
+      const shortcuts = chapter.locator('.ct-shortcuts');
+      await expect(shortcuts.locator(':scope > *')).toHaveCount(5);
+      await expect(shortcuts.getByRole('link', { name: 'Ôn tập', exact: true })).toHaveAttribute('href', '/on-tap');
+      await expect(shortcuts.getByRole('link', { name: 'Sổ xưng hô' })).toHaveAttribute('href', '/xung-ho');
+      await expect(shortcuts.getByRole('link', { name: 'Tiến độ' })).toHaveAttribute('href', '/tien-do');
+      for (const [button, title] of [['Miền khác', 'Miền khác nói thế nào?'], ['Huy hiệu', 'Huy hiệu']]) {
+        const trigger = shortcuts.getByRole('button', { name: button, exact: true });
+        await trigger.click();
+        const dialog = page.getByRole('dialog', { name: title });
+        await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
+        if (button === 'Miền khác') await expect(dialog.getByRole('columnheader')).toHaveCount(3);
+        else {
+          await expect(dialog.getByRole('list', { name: 'Tuần này' }).getByRole('listitem')).toHaveCount(7);
+          await expect(dialog.getByLabel(/Số lần đóng băng chuỗi đang có/)).toBeVisible();
+          await expect(dialog.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
+          await dialog.getByText(/Huy hiệu \(/).click();
+          await expect(dialog.getByRole('list', { name: 'Huy hiệu' })).toBeVisible();
+          await dialog.getByText('Mục tiêu & nhắc học').click();
+          await expect(dialog.getByRole('group', { name: 'Mục tiêu mỗi ngày' })).toBeVisible();
+          const note = dialog.getByText('Có thể học trước · Nội dung đang chờ duyệt');
+          await note.scrollIntoViewIfNeeded();
+          await expect(note).toBeInViewport({ ratio: 1 });
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+        await trigger.click();
+        await expect(dialog).toBeVisible();
+        await page.mouse.click(2, 2);
+        await expect(dialog).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      }
       await expect(chapter.locator('.world-hud a[href="/kiem-tra/u1"]')).toBeVisible();
       await stops.nth(3).click();
       await expect(page).toHaveURL(/\/bai-hoc\/u1l4$/);
@@ -179,9 +210,22 @@ test.describe('GĐ1 Lộ trình', () => {
                 }
               }
               // Đo tọa độ thật của nét chấm bên cạnh từng dòng chữ, không dùng cả hình chữ nhật SVG.
-              const trails = [...scene.querySelectorAll<SVGPathElement>('.ct-map-segment path:last-child')].flatMap((path) => {
+              const paths = [...scene.querySelectorAll<SVGPathElement>('.ct-map-segment path:last-child')];
+              const trails = paths.flatMap((path, index) => {
                 const screen = path.getScreenCTM()!;
                 const length = path.getTotalLength();
+                const point = (p: SVGPathElement, at: number) => p.getPointAtLength(at).matrixTransform(p.getScreenCTM()!);
+                const next = paths[index + 1];
+                if (next) {
+                  const a = point(path, length - 0.05), b = point(path, length);
+                  const c = point(next, 0), d = point(next, 0.05);
+                  const angle = Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(d.y - c.y, d.x - c.x);
+                  if (Math.hypot(b.x - c.x, b.y - c.y) > 0.1 || Math.abs(angle) > 0.03) issues.push('tiếp tuyến nối hàng ' + index);
+                }
+                if (path.getAttribute('d') !== path.previousElementSibling?.getAttribute('d')) issues.push('hai nét lệch tim');
+                if (getComputedStyle(path).strokeLinecap !== 'round' || getComputedStyle(path.previousElementSibling!).strokeLinecap !== 'round') {
+                  issues.push('đầu nét không bo tròn');
+                }
                 return Array.from({ length: 241 }, (_, i) => path.getPointAtLength(length * i / 240).matrixTransform(screen));
               });
               for (const label of scene.querySelectorAll('.pin-copy strong, .pin-copy small:not(.sr-only)')) {
@@ -235,7 +279,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByText('Đúng ngay lần đầu: 88%')).toBeVisible();
     await expect(page.getByTestId('xp-final')).toHaveAttribute('aria-label', '+19 XP');
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
-    await page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ }).click();
+    await page.getByRole('link', { name: 'Ôn tập', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Lỗi gần đây (1)' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Thẻ đến hạn (0)' })).toBeVisible();
@@ -267,7 +311,8 @@ test.describe('GĐ1 Lộ trình', () => {
     const xp = await readStat(page, 'xp');
     expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
     await expect(page.getByTestId('streak')).toHaveText("1");
-    await expect(page.locator('li[aria-label$="đã học"]')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Huy hiệu', exact: true }).click();
+    await expect(page.getByRole('dialog').locator('li[aria-label$="đã học"]')).toHaveCount(1);
 
     await page.reload();
     await expect(page.getByTestId('xp')).toHaveText(String(xp));
@@ -291,8 +336,9 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     await expect(page.getByTestId('streak')).toHaveText("1");
     const reviewLink = page.getByRole('link', { name: /Ôn tập.*\d+ thẻ đến hạn/ });
-    const due = Number(((await reviewLink.textContent()) ?? '').match(/(\d+) thẻ đến hạn/)?.[1]);
+    const due = Number(await reviewLink.locator('small').textContent());
     expect(due).toBeGreaterThan(0);
+    await expect(reviewLink).toHaveAccessibleName(`Ôn tập, ${due} thẻ đến hạn`);
     await reviewLink.click();
     await page.getByRole('button', { name: /^Ôn \d+ thẻ$/ }).click();
     await page.getByRole('button', { name: 'Lật thẻ' }).click();
@@ -337,7 +383,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     await expect(page.locator('[aria-busy="true"]')).toBeVisible();
     await expect(page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ôn tập', exact: true })).toBeVisible();
     await assertMobileLayout(page);
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();

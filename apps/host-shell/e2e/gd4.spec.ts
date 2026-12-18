@@ -30,8 +30,7 @@ async function passTestOut(page: Page, unit: string) {
 }
 
 async function openExtra(page: Page, en = false) {
-  const summary = page.locator('summary').filter({ hasText: en ? 'Badges, weekly summary and reminders' : 'Huy hiệu, tổng kết và nhắc học' });
-  await summary.click();
+  await page.getByRole('button', { name: en ? 'Badges' : 'Huy hiệu', exact: true }).click();
 }
 
 test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {

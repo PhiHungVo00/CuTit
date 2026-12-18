@@ -20,10 +20,10 @@ vi.mock('@vietlearning/native', async (original) => ({
   getLocalReminders: () => ({ supported: () => true, requestPermission, schedule, cancelAll: vi.fn(async () => undefined) })
 }));
 
-const show = () =>
+const show = (path = '/') =>
   render(
-    <MemoryRouter>
-      <div id="path-head-slot" /><PathHome />
+    <MemoryRouter initialEntries={[path]}>
+      <div id="path-head-slot" /><PathHome showPlacement />
     </MemoryRouter>
   );
 
@@ -57,25 +57,31 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
-  it('đặt chuỗi, XP và vòng mục tiêu ở đầu trang, không lặp lại Nhịp hôm nay', () => {
+  it('đặt chuỗi, XP và vòng mục tiêu ở đầu trang, không lặp lại Nhịp hôm nay', async () => {
     show();
     const header = document.getElementById('path-head-slot')!;
     expect(within(header).getByTestId('streak').textContent).toBe('0');
     expect(within(header).getByTestId('xp').textContent).toBe('0');
     expect(within(header).getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
     expect(within(header).getByRole('progressbar', { name: 'Hôm nay 0/10 phút' }).getAttribute('aria-valuenow')).toBe('0');
-    fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
-    expect(screen.getByLabelText(/Số lần đóng băng chuỗi đang có/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Huy hiệu' }));
+      await import('./PathInfo');
+    });
+    expect(await screen.findByLabelText(/Số lần đóng băng chuỗi đang có/)).toBeTruthy();
     expect(screen.queryByText('NHỊP HỌC HÔM NAY')).toBeNull();
   });
 
-  it('nút chính vẫn là “Bắt đầu bài đầu tiên” và nằm trước các thẻ phụ', () => {
+  it('nút chính vẫn là “Bắt đầu bài đầu tiên”, hàng nút phụ nằm trước bản đồ', () => {
     show();
     const cta = screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
-    const review = screen.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ });
+    const review = screen.getByRole('link', { name: 'Ôn tập' });
     expect(review.getAttribute('href')).toBe('/on-tap');
     expect(review.textContent).not.toContain('(0)');
-    expect(cta.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(review.querySelector('small')).toBeNull();
+    expect(review.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(review.parentElement!.querySelector('.cta')).toBeNull();
+    expect(within(review.parentElement!).queryByRole('button', { name: 'Miền khác' })).toBeNull();
   });
 
   it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', async () => {
@@ -141,7 +147,7 @@ describe('Trang Học (P1-1)', () => {
     expect(stops.slice(2).every((stop) => stop.textContent?.includes(open))).toBe(true);
     expect(within(chapter).queryByText(label)).toBeNull();
     expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
-    expect(chapter.querySelector('details > summary')).toBeTruthy();
+    expect(within(chapter).getByRole('button', { name: uiLanguage === 'vi' ? 'Miền khác' : 'Dialects' })).toBeTruthy();
 
     const trigger = stops[2]!;
     fireEvent.click(trigger);
@@ -215,10 +221,10 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
-    ['vi', /Ôn tập.*2 thẻ đến hạn/, /Sổ xưng hô/, /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Huy hiệu, tổng kết và nhắc học', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
-    ['en', /Review.*Cards due: 2/, /Address guide/, /Chapter .* postcard/, 'How do other regions say it?', 'Badges, weekly summary and reminders', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
+    ['vi', /Ôn tập.*2 thẻ đến hạn/, 'Sổ xưng hô', 'Miền khác', 'Tiến độ', 'Huy hiệu', /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
+    ['en', /Review.*Cards due: 2/, 'Guide', 'Dialects', 'Progress', 'Badges', /Chapter .* postcard/, 'How do other regions say it?', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
   ] as const)('giữ các lối ôn, tra cứu, bưu thiếp, miền, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
-    async (uiLanguage, review, address, postcard, dialect, extras, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
+    async (uiLanguage, review, address, dialectButton, progress, extras, postcard, dialect, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
       learnerStore.getState().setPreferences({ uiLanguage });
       progressStore.setState({ freezes: 1 });
       learnerStore.getState().addStudyTime(7 * 60);
@@ -226,28 +232,35 @@ describe('Trang Học (P1-1)', () => {
       complete(lessonIds.slice(0, 1));
       show();
 
-      expect(screen.getByRole('link', { name: review }).getAttribute('href')).toBe('/on-tap');
+      const reviewLink = screen.getByRole('link', { name: review });
+      expect(reviewLink.getAttribute('href')).toBe('/on-tap');
+      expect(reviewLink.querySelector('small')?.textContent).toBe('2');
       expect(screen.getByRole('link', { name: address }).getAttribute('href')).toBe('/xung-ho');
+      expect(screen.getByRole('link', { name: progress }).getAttribute('href')).toBe('/tien-do');
+      expect(reviewLink.parentElement?.children).toHaveLength(5);
+      expect(document.querySelector('.ct-fine')).toBeNull();
       expect(screen.getByText(postcard)).toBeTruthy();
       expect(document.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
       expect(screen.getByRole('progressbar', { name: goalLabel }).getAttribute('aria-valuenow')).toBe('70');
-      const dialectDetails = screen.getByText(dialect).closest('details')!;
-      await act(async () => {
-        dialectDetails.open = true;
-        fireEvent(dialectDetails, new Event('toggle'));
-        await import('./DialectCard');
-      });
-      const dialectTable = await within(dialectDetails).findByRole('table', { name: dialect });
+      const dialectTrigger = screen.getByRole('button', { name: dialectButton });
+      fireEvent.click(dialectTrigger);
+      const dialectDialog = await screen.findByRole('dialog', { name: dialect });
+      const dialectTable = within(dialectDialog).getByRole('table', { name: dialect });
       expect(within(dialectTable).getAllByRole('columnheader')).toHaveLength(3);
       expect(within(dialectTable).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
 
-      const extra = screen.getByText(extras).closest('details')!;
-      await act(async () => {
-        extra.open = true;
-        fireEvent(extra, new Event('toggle'));
-        await import('../motivation/Motivation');
-        await import('./GoalPanel');
-      });
+      expect(dialectDialog.contains(document.activeElement)).toBe(true);
+      fireEvent(dialectDialog, new Event('cancel', { bubbles: true, cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(dialectTrigger);
+
+      const extrasTrigger = screen.getByRole('button', { name: extras });
+      fireEvent.click(extrasTrigger);
+      const infoDialog = await screen.findByRole('dialog', { name: extras });
+      expect(infoDialog.contains(document.activeElement)).toBe(true);
+      expect(infoDialog.querySelectorAll('.ct-week li')).toHaveLength(7);
+      expect(infoDialog.querySelector('.ct-fine')).toBeTruthy();
+      expect(infoDialog.querySelector('a[href="/bat-dau"]')).toBeTruthy();
       expect(screen.getByLabelText(freezeLabel)).toBeTruthy();
       expect(await screen.findByRole('heading', { name: week })).toBeTruthy();
       const badgesDetails = screen.getByText(badges).closest('details')!;
@@ -264,6 +277,16 @@ describe('Trang Học (P1-1)', () => {
       expect(requestPermission).toHaveBeenCalledOnce();
       expect(schedule).toHaveBeenCalledOnce();
       expect(progressStore.getState().reminder.enabled).toBe(true);
+      fireEvent(infoDialog, new Event('cancel', { bubbles: true, cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(extrasTrigger);
     }
   );
+
+  it.each(['#ct-week-sum', '#ct-goal', '#ct-reminder'])('mở đúng phần thông tin từ %s', async (hash) => {
+    show('/' + hash);
+    const dialog = await screen.findByRole('dialog', { name: 'Huy hiệu' });
+    expect(dialog.querySelector(hash)).toBeTruthy();
+    if (hash !== '#ct-week-sum') expect(dialog.querySelector<HTMLDetailsElement>('#ct-goal')?.open).toBe(true);
+  });
 });

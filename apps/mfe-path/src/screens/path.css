@@ -64,12 +64,21 @@
   border: 2px solid var(--btn);
 }
 
-/* Không ẩn số thẻ đến hạn và lối vào lỗi gần đây trên màn hẹp. */
-.cu .ct-path .map-link small {
-  display: block;
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
+.cu .ct-shortcuts { display: flex; padding: 8px 0; }
+.cu .ct-shortcuts > :is(a, button) {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  white-space: nowrap;
+  font: 800 12px/1.2 var(--display);
 }
+.cu .ct-shortcuts .quiet { position: relative; display: grid; place-items: center; width: 48px; padding: 0; border-radius: 50%; }
+.cu .ct-shortcuts :is(a,button):hover .quiet { background: var(--moss); }
+.cu .ct-shortcuts > :focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cu .ct-shortcuts small { position: absolute; top: -4px; right: -4px; padding: 2px 4px; border-radius: 16px; background: var(--btn); color: var(--btnt); font-size: 12px; }
 
 .cu .workspace > .q-card {
   width: 100%;
@@ -92,6 +101,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
+  overflow: visible;
   pointer-events: none;
   fill: none;
   stroke: var(--map-path);
@@ -141,6 +151,7 @@
   z-index: 1;
 }
 .cu .ct-map .mission { min-width: 0; }
+.cu .ct-map .mission::before, .cu .ct-map .mission::after { content: none; }
 .cu .ct-map .mission .cta { scroll-margin-block: 8px; padding-inline: 10px; gap: 6px; }
 .cu .ct-path svg.ct-path-arrow {
   width: 16px;
@@ -148,10 +159,8 @@
   transform: rotate(180deg);
   flex: none;
 }
-.cu .ct-path .map-links { margin-bottom: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
-.cu .ct-side-arrow { display: flex; color: var(--green); }
 .cu .ct-map .map-cast { top: 9px; }
-.cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small, .map-link small) {
+.cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small) {
   font-size: 12px;
 }
 .cu .world .hud-progress { min-width: 0; font-size: 12px; }
@@ -182,14 +191,15 @@
 .cu .ct-goal-ring svg:last-child { width: 15px; height: 15px; }
 .cu .ct-week-card h3 { margin: 0 0 6px; font-size: 16px; }
 .cu .ct-week-card .pill { font-size: 12px; }
-.cu .ct-early { padding: 16px; margin: auto; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--ink); width: min(360px, calc(100% - 24px)); }
+.cu .ct-early { padding: 16px; margin: auto; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--ink); width: min(360px, calc(100% - 24px)); max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom)); overflow: auto; overscroll-behavior: contain; }
 .cu .ct-early::backdrop { background: #263e32a8; }
 .cu .ct-early h2 { margin: 0 0 8px; font-size: 23px; }
-.cu .ct-early p { margin: 0 0 16px; font-size: 15px; }
-.cu .ct-early > div { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
-.cu .ct-early :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+.cu .ct-info-sheet > header { margin-bottom: 8px; }
+.cu .ct-early > p { margin: 0 0 16px; }
+.cu .ct-early .quiet { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 
 @media (max-width: 590px) {
+  .cu .ct-info-sheet { margin-bottom: calc(8px + var(--safe-bottom)); }
   /* Khi thẻ lớn là chặng đầu, không che cảnh nhà và Bà Năm trên màn hẹp. */
   .cu .ct-map-rows:has(> .ct-map-mission:first-child) { padding-top: clamp(94px, 40vw - 46px, 108px); }
   .cu .ct-map-rows:has(> .ct-map-mission:nth-child(2)) > :first-child { min-height: clamp(94px, 40vw - 46px, 108px); }
@@ -205,18 +215,14 @@
 }
 @media (max-width: 350px) {
   .cu .ct-path .ct-chapters { gap: 8px; }
+  .cu .ct-shortcuts > :nth-child(2):lang(vi) > :last-child { transform: scaleX(.88); }
   .cu .ct-path .world-hud { gap: 6px; padding-inline: 8px; }
   .cu .ct-path .world-hud .hud-progress { padding-inline: 5px; flex: none; }
   .cu .ct-path .hud-dots { gap: 2px; }
   .cu .ct-path .hud-dots i { width: 7px; }
 }
-/* Ở chặng bên phải, đảo vị trí pin và mũi chỉ của thẻ, nhưng giữ cùng đường nét đứt. */
+/* Ở chặng bên phải, giữ thẻ thẳng hàng với đường đi. */
 .cu .ct-path .ct-map .ct-map-mission.is-right .map-active {
   justify-content: flex-end;
   margin-inline: 6% max(10px, calc(100% - var(--stop-x) - 18px));
-}
-.cu .ct-map .ct-map-mission.is-right .mission::before {
-  left: auto;
-  right: -6.4px;
-  transform: rotate(225deg);
 }
