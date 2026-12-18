@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import { FindFriendScreen } from './FindFriend';
 import { InviteScreen } from './Invite';
 import { eligibleMe, fakeClient, ids } from '../test/fakeClient';
@@ -28,6 +29,18 @@ describe('Tìm bạn bằng handle', () => {
     const name = new RegExp(`^${title}$`);
     expect(await screen.findByRole('heading', { name })).toBeTruthy();
     expect(screen.getAllByRole('heading', { name }).map((h) => h.tagName)).toEqual(['H1']);
+  });
+
+  it('chỉ trang trí Mai trên thanh Thêm bạn, không thêm nhãn cho trình đọc màn hình', async () => {
+    find();
+    await screen.findByLabelText('Tên bạn (handle)');
+    const header = screen.getByRole('heading', { name: 'Thêm bạn' }).closest('header');
+    const art = header?.querySelector('img');
+    expect(art?.getAttribute('src')).toBe(CU_CAST.mai);
+    expect(art?.getAttribute('alt')).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Lời mời đến' }));
+    await screen.findByText('Chưa có lời mời nào.');
+    expect(document.querySelector('.app-head img')).toBeNull();
   });
 
   it('nhập handle (chuẩn hóa chữ thường, bỏ @) ⇒ gửi lời mời', async () => {
