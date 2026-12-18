@@ -13,7 +13,7 @@ import { createContentTtsProvider } from '../dist/providers/tts.js';
 import { validateAudioWav } from '../dist/services/content/audio.js';
 import { proposeContent } from '../dist/services/content/import/ai.js';
 import { cleanText } from '../dist/services/content/import/text.js';
-import { evaluateImportSmoke, importSmokeCases } from './content-ai-smoke-check.mjs';
+import { evaluateImportSmoke, importSmokeCases, importSmokeErrorLabel } from './content-ai-smoke-check.mjs';
 
 const config = loadConfig({ ...process.env, NODE_ENV: 'development' });
 let failed = false;
@@ -38,7 +38,7 @@ if (tts) {
       if (process.env.PRINT_AUDIO === '1') console.log(`AM-THANH-BAT-DAU ${s.file}\n${data.toString('base64')}\nAM-THANH-KET-THUC ${s.file}`);
     } catch (err) {
       failed = true;
-      console.log(`  LỖI ${s.dialect}: ${err?.code ?? err?.name ?? 'unknown'}`);
+      console.log(`  ${importSmokeErrorLabel(err)} – ${s.dialect}`);
     }
   }
 } else failed = true;
@@ -54,11 +54,11 @@ if (config.CONTENT_AI_IMPORT_ENABLED && ai.contentImport) {
       const proposal = await proposeContent(ai.contentImport, cleanText(doc));
       const failures = evaluateImportSmoke(proposal, fixture);
       if (failures.length) failed = true;
-      console.log(`  ${failures.length ? 'LỖI' : 'ok'} ${label}: ${proposal.items.length} mục, ${proposal.lessons.length} bài, ${Date.now() - t0} ms`);
+      console.log(`  ${failures.length ? 'KẾT QUẢ SAI' : 'ok'} ${label}: ${proposal.items.length} mục, ${proposal.lessons.length} bài, ${Date.now() - t0} ms`);
       for (const issue of failures) console.log(`   - ${issue}`);
     } catch (err) {
       failed = true;
-      console.log(`  LỖI ${label}: ${err?.code ?? err?.name ?? 'unknown'}`);
+      console.log(`  ${importSmokeErrorLabel(err)} – ${label}`);
     }
   }
 } else failed = true;

@@ -167,8 +167,8 @@ test('AI đúng JSON: có mục mới trong xem trước, chưa ghi gì trước
   assert.equal(llm.calls.length, 1);
   assert.match(llm.calls[0].turns[0].parts[0].text, /quả bơ nghĩa là avocado/);
   assert.match(llm.calls[0].system, /DỮ LIỆU/);
-  assert.equal(llm.calls[0].accept(proposal), true);
-  assert.equal(llm.calls[0].accept({ items: 'x' }), false);
+  assert.deepEqual(llm.calls[0].outputIssues(proposal), []);
+  assert.ok(llm.calls[0].outputIssues({ items: 'x' }).length);
   assert.equal(await count(), before, 'chưa nhận thì kho không đổi');
 
   const accepted = await call('POST', `/import/${job.jobId}/accept`, { rows: [1, 2, 3] });

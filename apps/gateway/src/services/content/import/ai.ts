@@ -22,6 +22,11 @@ import { ImportReadError, type RawRow } from './types.js';
 /** Schema đầu ra gửi nhà cung cấp (tập con OpenAPI 3). Zod ở Gateway vẫn kiểm lại (Nguyên tắc 6). */
 const TOKEN = { type: 'OBJECT', properties: { text: { type: 'STRING' }, tag: { type: 'STRING' } }, required: ['text', 'tag'] };
 const STRING = { type: 'STRING' };
+const exerciseVariant = (type: string, fields: Record<string, unknown>) => ({
+  type: 'OBJECT',
+  properties: { type: { type: 'STRING', enum: [type] }, ...fields },
+  required: ['type', ...Object.keys(fields)],
+});
 function proposalList(description: string, fields: Record<string, unknown>, required: string[]) {
   return {
     type: 'ARRAY', description,
@@ -60,13 +65,13 @@ const PROPOSAL_SCHEMA = {
           unitId: { type: 'STRING' }, title: { type: 'STRING' }, titleEn: { type: 'STRING' },
           exercises: {
             type: 'ARRAY',
+            minItems: 1,
             items: {
-              type: 'OBJECT',
-              properties: {
-                type: { type: 'STRING', enum: ['meaning', 'listen', 'build'] },
-                word: { type: 'STRING' }, sentence: { type: 'STRING' }, dir: { type: 'STRING', enum: ['vi-en', 'en-vi'] },
-              },
-              required: ['type'],
+              anyOf: [
+                exerciseVariant('meaning', { word: STRING, dir: { type: 'STRING', enum: ['vi-en', 'en-vi'] } }),
+                exerciseVariant('listen', { word: STRING }),
+                exerciseVariant('build', { sentence: STRING }),
+              ],
             },
           },
         },
@@ -101,13 +106,19 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
         schema: PROPOSAL_SCHEMA,
         maxOutputTokens: 8192,
         temperature: 0.2,
-        accept: (value) => ContentImportModelOutputSchema.safeParse(value).success,
+        outputIssues: (value) => {
+          const parsed = ContentImportModelOutputSchema.safeParse(value);
+          return parsed.success ? [] : parsed.error.issues.slice(0, 10).map(({ path, code }) => ({ path, code }));
+        },
       }));
     } catch (err) {
       // Nguồn trả sai định dạng => `ai_invalid_output`; AI bận/hết thời gian/bị chặn => `ai_unavailable`.
-      // Chuỗi nhiều nguồn gói lỗi cuối thành `llm_busy`; cờ `badOutputOnly` cho biết thật ra mọi nguồn đều trả sai khuôn.
+      // Chuỗi nhập gói lỗi cuối thành `llm_busy`; cờ `badOutputOnly` giữ nguyên kết quả của lần kiểm đầu ra cuối.
       const e = err as { code?: unknown; badOutputOnly?: unknown };
-      throw new ImportReadError(e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable');
+      throw new ImportReadError(
+        e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable',
+        undefined, { cause: err },
+      );
     }
     const parsed = ContentImportModelOutputSchema.safeParse(json);
     if (!parsed.success) throw new ImportReadError('ai_invalid_output');
