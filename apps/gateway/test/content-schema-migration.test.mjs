@@ -98,7 +98,7 @@ test('nâng từ 0022: giữ dữ liệu, đánh dấu việc TTS còn dang dở
   await db.migrate(MIGRATIONS);
   await db.migrate(MIGRATIONS);
   assert.equal(await exists(db, 'tts_stations'), false);
-  assert.deepEqual((await db.query('select id from users')).rows, [user]);
+  assert.deepEqual([...(await db.query('select id from users')).rows], [user]);
   assert.deepEqual((await db.query('select * from content_audio')).rows, audio);
   const rows = (await db.query('select * from content_jobs')).rows;
   assert.equal(rows.length, 5);
