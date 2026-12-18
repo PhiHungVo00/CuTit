@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useReducer, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { getCourse, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
@@ -94,7 +94,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const lessonName = (l: Lesson) => en ? l.titleEn : l.title;
   const progressOf = (u: Unit) => unitProgress(u, lessons, defaultVisible);
   const progressDots = (u: Unit, p = progressOf(u)) => (
-    <span className="hud-progress" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
+    <span className="hud-progress" role="group" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
       <span><b>{p.done} / {p.total}</b> {t('stepsWord')}</span>
       <span aria-hidden="true" className="hud-dots">
         {stopsOf(u).map((l) => <i key={l.id} className={statuses[l.id] === 'done' ? 'lit' : ''} />)}
@@ -116,10 +116,10 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
         <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
         <h3>{lessonName(next)}</h3>
         <p>{activeStatus === 'skipped' ? t('lessonSkipped') : activeStatus === 'done' ? t('lessonDone') : unitName(nextUnit)}</p>
-        <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-state={activeStatus} className="cta play">
+        <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
           <CuIcon id="play" />
           {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
-          {!isNew && <span className="sr-only">: {lessonName(next)}</span>} <span aria-hidden="true">→</span>
+          {!isNew && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
         </Link>
       </div>
     </div>
@@ -130,7 +130,12 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
     const completed = Boolean(testedOut[u.id]) || progressOf(u).done >= stops.length;
     const castKind = n % 2 ? 'elder' : 'mai';
     const positions = [18, 65, 24, 67];
-    const positionsAt = (i: number) => positions[i % positions.length]!;
+    const isMission = (i: number) => showMission && i === activeIdx;
+    const positionsAt = (i: number) => {
+      const x = positions[i % positions.length]!;
+      // Chừa chiều ngang cho thẻ lớn; cùng tọa độ được dùng ở cả hai đầu của đường nối.
+      return isMission(i) ? (x > 50 ? 84 : 16) : x;
+    };
     return (
       <div className="map ct-map">
         <svg className="map-diorama" viewBox="0 0 260 168" aria-hidden="true"><use href="#cu-home-scene" /></svg>
@@ -149,6 +154,15 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
             const from = i === 0 ? x : (positionsAt(i - 1) + x) / 2;
             const to = (x + positionsAt(i + 1)) / 2;
             const state = statuses[lesson.id];
+            const style = { '--stop-x': `${x}%` } as CSSProperties;
+            if (isMission(i)) {
+              return (
+                <div key={lesson.id} className={`ct-map-row ct-map-mission${x > 50 ? ' is-right' : ''}`} style={style}>
+                  <Trail from={from} x={x} to={to} done={state === 'done'} />
+                  {mission}
+                </div>
+              );
+            }
             const placement = x > 50 ? ' map-right' : '';
             const stopClass = `map-stop ct-map-stop${placement}`;
             const label = <>
@@ -161,18 +175,15 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               </span>
             </>;
             return (
-              <Fragment key={lesson.id}>
-                <div className="ct-map-row" style={{ '--stop-x': `${x}%` } as CSSProperties}>
-                  <Trail from={from} x={x} to={to} done={state === 'done'} />
-                  {state === 'open' ? (
-                    <button type="button" className={stopClass} data-lesson={lesson.id} data-state={state}
-                      aria-haspopup="dialog" onClick={(e) => setEarly({ lesson, trigger: e.currentTarget })}>{label}</button>
-                  ) : (
-                    <Link to={lessonHref(lesson)} className={stopClass} data-lesson={lesson.id} data-state={state}>{label}</Link>
-                  )}
-                </div>
-                {i === 0 && showMission && <div className="ct-map-mission"><Trail from={to} x={to} to={to} />{mission}</div>}
-              </Fragment>
+              <div key={lesson.id} className="ct-map-row" style={style}>
+                <Trail from={from} x={x} to={to} done={state === 'done'} />
+                {state === 'open' ? (
+                  <button type="button" className={stopClass} data-lesson={lesson.id} data-state={state}
+                    aria-haspopup="dialog" onClick={(e) => setEarly({ lesson, trigger: e.currentTarget })}>{label}</button>
+                ) : (
+                  <Link to={lessonHref(lesson)} className={stopClass} data-lesson={lesson.id} data-state={state}>{label}</Link>
+                )}
+              </div>
             );
           })}
           <div className="ct-map-row" style={{ '--stop-x': `${positionsAt(stops.length)}%` } as CSSProperties}>
@@ -188,15 +199,15 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   };
 
   const goalRatio = Math.round(gp.ratio * 100);
+  const goalLabel = t('goalToday', { m: gp.minutes, goal });
   const stats = (
     <div className="ct-head-stats">
       <span className="pill amber streak-button" aria-label={t('streak', { n: streak })}>
         <CuIcon id="flag" /><span data-testid="streak">{streak}</span>{' '}{t(streak === 1 ? 'streakWordOne' : 'streakWord')}
       </span>
       <span className="pill ct-head-xp" aria-label={t('xpLabel')}><span data-testid="xp">{totalXp(xpByDay)}</span> XP</span>
-      <span className="ct-goal-ring" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={goalRatio} aria-valuetext={t('goalToday', { m: gp.minutes, goal })}
-        title={t('goalToday', { m: gp.minutes, goal })}>
+      <span className="ct-goal-ring" role="progressbar" aria-label={goalLabel} aria-valuemin={0} aria-valuemax={100}
+        aria-valuenow={goalRatio} title={goalLabel}>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="13" pathLength="100" strokeDasharray={`${goalRatio} 100`} /></svg>
         <CuIcon id={gp.met ? 'checkmark' : 'sun'} />
       </span>
@@ -240,7 +251,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <span>
                 {t('reviewTitle')}<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
               </span>
-              <b aria-hidden="true">→</b>
+              <span className="ct-side-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
             </Link>
             <Link to="/xung-ho" className="quiet map-link">
               <CuIcon id="book" />
@@ -248,7 +259,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
                 {t('glossaryTitle')}
                 <small>{t('glossarySub')}</small>
               </span>
-              <b aria-hidden="true">→</b>
+              <span className="ct-side-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
             </Link>
           </div>
           {chapterFoot(nextUnit, chapterDone)}
@@ -269,7 +280,7 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               <summary className="ct-unit-toggle">
                 <span id={`ct-${u.id}`} className="ct-unit-name">{unitName(u)}</span>
                 {testedOut[u.id] ? <span className="ct-unit-pass">{t('unitPassed')}</span> : progressDots(u, p)}
-                <span className="ct-unit-arrow" aria-hidden="true">›</span>
+                <span className="ct-unit-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
               </summary>
               {open && <>{map(u, n)}{chapterFoot(u, p.done >= p.total)}</>}
               </details>
