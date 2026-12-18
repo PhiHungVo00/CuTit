@@ -9,11 +9,12 @@ import { useT } from '../settings/i18n';
 import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
 import { AvatarEditor } from './AvatarEditor';
+import { ProfileInsights } from './ProfileInsights';
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
 const MASTERED_REPS = 3;
 
-function Stat({ icon, label, value }: { icon: string; label: string; value: string }) {
+function Stat({ icon, label, value }: { icon: 'flag' | 'clock' | 'book' | 'stamp'; label: string; value: string }) {
   return (
     <li>
       <CuIcon id={icon} />
@@ -33,7 +34,7 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
   const frozenDays = useProgress((s) => s.frozenDays);
   const srs = useLearner((s) => s.srs);
   const { count: unread } = useFeedbackUnread();
-  const badgeCount = useProgress((s) => Object.keys(s.badges).length);
+  const badges = useProgress((s) => s.badges);
 
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const streakText = t(streak === 1 ? 'daysOne' : 'daysN', { n: streak });
@@ -53,11 +54,12 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
         <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} />
         <ul aria-label={t('statsLabel')} className="passport-metrics">
           <Stat icon="flag" label={t('statStreak')} value={streakText} />
-          <Stat icon="sun" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
-          <Stat icon="checkmark" label={t('statWords')} value={String(words)} />
-          <Stat icon="sparkle" label={t('statBadges')} value={String(badgeCount)} />
+          <Stat icon="clock" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
+          <Stat icon="book" label={t('statWords')} value={String(words)} />
+          <Stat icon="stamp" label={t('statBadges')} value={String(Object.keys(badges).length)} />
         </ul>
         <SignInInvite always />
+        <ProfileInsights badges={badges} xpByDay={xpByDay} />
         <div className="card">
           <Rows label={t('profileTitle')}>
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />

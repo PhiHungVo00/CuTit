@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { CU_CAST, CuProp } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
 import { defaultDeps, type AuthDeps } from '../account/deps';
 import { useT } from '../settings/i18n';
@@ -166,6 +166,7 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSa
           <h2 id="profile-name">{(online && !checkingOwner && identity?.name) || t('passportName')}</h2>
           <p>{guest ? t('profileGuest') : online && !checkingOwner && identity?.handle ? '@' + identity.handle : null}</p>
         </div>
+        <CuProp id="village" className="profile-meadow" />
       </div>
       <details key={revision}>
         <summary className="quiet">{t('profileEdit')}</summary>
