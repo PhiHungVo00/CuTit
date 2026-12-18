@@ -8,12 +8,12 @@ import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 import { useT } from './exploreI18n';
 
 type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho';
-type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild';
+type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild' | 'tabDrill';
 /** Thẻ phụ (dưới thẻ chính "Ôn tập hôm nay"): biểu tượng + nhãn góc theo mẫu thiết kế */
 const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
   { path: '/phat-am', key: 'phat-am', icon: 'mic', tab: 'tabTone' },
   { path: '/phong-thanh', key: 'phong-thanh', icon: 'mic', tab: 'tabTone' },
-  { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabLookup' },
+  { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabDrill' },
   { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' },
   { path: '/phuong-ngu', key: 'phuong-ngu', icon: 'flag', tab: 'tabLookup' },
   { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' }
