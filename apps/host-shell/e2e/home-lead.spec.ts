@@ -112,7 +112,7 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
       bubble.y < cta.y + cta.height && cta.y < bubble.y + bubble.height).toBe(false);
 
     const shortcuts = page.locator('.ct-shortcuts > *');
-    await expect(shortcuts).toHaveCount(5);
+    await expect(shortcuts).toHaveCount(2);
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const sizes = await shortcuts.evaluateAll((items) => items.map((item) => {
       const bounds = item.getBoundingClientRect();
@@ -150,18 +150,20 @@ for (const [width, height] of viewports) {
     await page.goto('/');
     const bubble = page.locator('.bubble-intro');
     const main = page.locator('.shell-main');
-    const summary = page.getByRole('button', { name: 'Huy hiệu', exact: true });
+    const summary = page.getByRole('button', { name: 'Thêm', exact: true });
     const shortcuts = page.locator('.world > .ct-map + .ct-shortcuts');
     const tiles = shortcuts.locator(':scope > *');
 
     for (const message of [/Cu Tít ở đây!/, viReminder]) {
       await expect(bubble).toContainText(message);
       await expect(summary).toBeVisible();
-      await expect(tiles).toHaveCount(5);
+      await expect(tiles).toHaveCount(2);
       expect(await shortcuts.evaluate((row) =>
         row.getBoundingClientRect().top >= row.previousElementSibling!.getBoundingClientRect().bottom)).toBe(true);
       await shortcuts.evaluate((row) => row.scrollIntoView({ block: 'center' }));
       await expect(shortcuts).toBeInViewport({ ratio: 1 });
+      const actions = (await shortcuts.boundingBox())!;
+      expect(actions.y + actions.height).toBeLessThan((await bubble.boundingBox())!.y);
       for (const tile of await tiles.all()) {
         await expect(tile).toBeInViewport({ ratio: 1 });
         await tile.click({ trial: true });
@@ -181,6 +183,7 @@ for (const [width, height] of viewports) {
       const row = (await summary.boundingBox())!;
       expect(row.y + row.height).toBeLessThan((await bubble.boundingBox())!.y);
       await summary.click();
+      await page.getByRole('dialog', { name: 'Thêm' }).getByRole('button', { name: 'Huy hiệu & nhắc học' }).click();
       await expect(page.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
       await expect(bubble).toBeVisible();
 

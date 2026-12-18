@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
 import { VI, continueTeaching, solveLesson, type Strings } from './lesson-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
+import { openBadges as openExtra } from './path-sheets';
 
 /**
  * GĐ4a — Huy hiệu theo thành thạo + tổng kết tuần (so với chính mình). Chạy cả Pixel 7 và màn 320 px.
@@ -27,10 +28,6 @@ async function passTestOut(page: Page, unit: string) {
     await solveLesson(page, S, memory);
   }
   await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
-}
-
-async function openExtra(page: Page, en = false) {
-  await page.getByRole('button', { name: en ? 'Badges' : 'Huy hiệu', exact: true }).click();
 }
 
 test.describe('GĐ4a Huy hiệu + tổng kết tuần', () => {
