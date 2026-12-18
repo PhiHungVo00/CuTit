@@ -141,6 +141,34 @@
       "when": 1797384981544,
       "tag": "0019_push_opt_in",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797391695989,
+      "tag": "0020_friend_streak",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797485087065,
+      "tag": "0021_private_event_sharing",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797502247529,
+      "tag": "0022_profile_chibi",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797549896981,
+      "tag": "0023_remove_tts_stations",
+      "breakpoints": true
     }
   ]
 }

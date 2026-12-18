@@ -271,3 +271,19 @@ test('GĐ4: huy hiệu trao NGAY trong lúc áp ảnh chụp (subscriber của t
   await engine.flush();
   assert.deepEqual(ofType(tr, 'achievement.earn').map((e) => e.key), ['unit:u1']);
 });
+
+test('nhiệm vụ riêng tư giữ qua học ngoại tuyến và đồng bộ lại cùng tài khoản', async () => {
+  const tr = fakeServer();
+  const { engine } = start(tr);
+  const epoch = p().questEpoch;
+  tr.fail = true;
+  p().completeLesson('u1l1', { total: 4, firstTryCorrect: 0 }, NOW, { epoch, unit: 'u1' });
+  p().recordQuest(2, epoch, NOW);
+  assert.equal(await engine.flush(), false);
+  assert.deepEqual(p().dailyQuest, { day: TODAY, bits: 7 });
+  tr.fail = false;
+  assert.equal(await engine.flush({ pull: true }), true);
+  assert.deepEqual(p().dailyQuest, { day: TODAY, bits: 7 });
+  assert.ok(events(tr).every(e => !JSON.stringify(e).includes('dailyQuest')));
+  assert.equal(ofType(tr, 'xp.add').length, 1);
+});

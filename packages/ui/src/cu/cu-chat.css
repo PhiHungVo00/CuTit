@@ -2,7 +2,7 @@
  * Nạp lười cùng chunk màn chat. Khung cao đúng màn hình (min-height:0 dọc chuỗi flex) nên nhật ký tự cuộn, ô soạn luôn ở đáy:
  * đúng ở mọi độ rộng 320-1800px và mọi mức thu phóng 80-200%. */
 .cu-screen.fill{height:100%}
-.cu-screen.fill>.workspace{height:100%;max-width:760px;display:flex;flex-direction:column;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+.cu-screen.fill>.workspace{height:100%;max-width:760px;display:flex;flex-direction:column;padding-bottom:max(12px,var(--chat-safe-bottom,var(--safe-bottom)))}
 .cu-screen.fill .app-head{flex:none;margin-bottom:12px}
 .cu-screen.fill>.workspace>.panel{flex:1;min-height:0;display:flex;flex-direction:column}
 .cu .chat-card{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:19px}
@@ -34,7 +34,7 @@
 .chat-bar p.warn{color:var(--rust);font-weight:800}
 .chat-note{padding:9px 12px;border-radius:11px;background:var(--error);color:var(--rust);font-size:14px}
 @media(max-width:380px){.chat-strip .cast{display:none}.chat-tools{gap:4px}.chat-btn{width:40px}}
-@media(max-height:560px){.cu-screen.fill .app-head{margin-bottom:6px}.cu-screen.fill .app-head .eyebrow,.cu-screen.fill #section-folio{display:none}.cu-screen.fill .app-head h1{font-size:20px;margin:0}.cu-screen.fill>.workspace{padding-top:8px!important}.cu .chat-card{padding:8px;gap:6px}.chat-strip{padding:4px 8px}.chat-strip .cast{width:32px;height:32px}}
+@media(max-height:560px){.cu-screen.fill .app-head{margin-bottom:6px}.cu-screen.fill .app-head .eyebrow,.cu-screen.fill #section-folio{display:none}.cu-screen.fill .app-head h1{font-size:20px;margin:0}.cu-screen.fill>.workspace{padding-top:calc(8px + var(--workspace-inset))}.cu .chat-card{padding:8px;gap:6px}.chat-strip{padding:4px 8px}.chat-strip .cast{width:32px;height:32px}}
 @media(prefers-reduced-motion:no-preference){.chat-row,.chat-me{animation:chat-in var(--base) ease-out}}
 @keyframes chat-in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:none}}
 .chat-sub .quiet{display:inline-flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap}

@@ -4,6 +4,9 @@ import { request } from '@vietlearning/api-client';
 import { learnerStore } from '@vietlearning/state';
 import PrivateEventsPanel from './PrivateEventsPanel';
 
+// Những tình huống này kiểm tra bảng V1 trong phản hồi danh sách.
+// Nhánh bật chia sẻ và đọc danh tính riêng được kiểm tra ở EventBoard.test.tsx.
+vi.mock('../events/gate', () => ({ sharingEnabled: false }));
 vi.mock('@vietlearning/api-client', () => ({ request: vi.fn() }));
 const api = vi.mocked(request);
 const event = { id: 'one', title: 'Ôn từ', startsAt: '2099-01-01T00:00:00Z', endsAt: '2099-01-01T01:00:00Z', version: 1 };
@@ -40,6 +43,42 @@ it('đổi sang tiếng Anh; khi tải lại bị từ chối không được gi
   await screen.findByText(/1b222222/);
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await waitFor(() => expect(screen.queryByText(/1b222222/)).toBeNull());
+});
+
+it.each([
+  ['vi', 17, 21, '17/12 · 20:00 → 21:00', 'Bắt đầu', 'Kết thúc'],
+  ['en', 18, 0, '12/17 · 20:00 → 12/18 · 00:00', 'Starts', 'Ends']
+] as const)('lịch %s hiển thị đến phút và đọc được hai mốc', async (lang, endDay, hour, label, begin, end) => {
+  learnerStore.getState().setPreferences({ uiLanguage: lang });
+  const startsAt = new Date(2099, 11, 17, 20, 0, 29).toISOString();
+  const endsAt = new Date(2099, 11, endDay, hour, 0, 39).toISOString();
+  api.mockResolvedValueOnce({ events: [{ ...event, startsAt, endsAt, state: 'waiting' }] });
+  const view = render(<PrivateEventsPanel />);
+  await screen.findByRole('status');
+  const times = [...view.container.querySelectorAll('time')];
+  expect(times.map(time => time.dateTime)).toEqual([startsAt, endsAt]);
+  expect(times.map(time => time.querySelector('.sr-only')?.textContent?.trim())).toEqual([begin, end]);
+  const schedule = times[0].parentElement!.cloneNode(true) as HTMLElement;
+  schedule.querySelectorAll('.sr-only').forEach(node => node.remove());
+  expect(schedule.textContent).toBe(label);
+});
+
+it('tắt chia sẻ vẫn có danh sách theo thứ tự máy chủ và đánh dấu dòng của mình', async () => {
+  api.mockResolvedValueOnce({ events: [{ ...event, state: 'finalized', standings: [
+    { alias: 'a', rank: 1, score: 5, mine: false },
+    { alias: 'b', rank: 2, score: 4, mine: false },
+    { alias: 'c', rank: 2, score: 4, mine: true },
+    { alias: 'd', rank: 4, score: 3, mine: false }
+  ] }] });
+  render(<PrivateEventsPanel />);
+  const list = await screen.findByRole('list', { name: 'Bảng điểm nhóm' });
+  expect(list.tagName).toBe('OL');
+  const rows = screen.getAllByRole('listitem');
+  expect(rows.map(row => row.getAttribute('value'))).toEqual(['1', '2', '2', '4']);
+  expect(rows.map(row => row.querySelector('bdi')?.textContent)).toEqual(['Bạn chơi a', 'Bạn chơi b', 'Bạn', 'Bạn chơi d']);
+  expect(rows[2].getAttribute('aria-current')).toBe('true');
+  expect(list.querySelector('img')).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
 });
 
 const waiting = { ...event, state: 'waiting' };

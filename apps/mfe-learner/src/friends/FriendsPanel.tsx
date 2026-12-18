@@ -12,10 +12,15 @@ import {
   type FriendsResponse
 } from '@vietlearning/contracts/api';
 import { dayKey, useLearner } from '@vietlearning/state';
-import { EmptyState } from '@vietlearning/ui';
-import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
+import { AvatarCircle, EmptyState } from '@vietlearning/ui';
+import { CuIcon } from '@vietlearning/ui/cu';
 import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
+
+const DiligencePanel = lazy(() => import('./DiligencePanel'));
+const Portrait = lazy(() => import('./FriendAvatar'));
+const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
+  && (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED === 'true';
 
 const FriendActivities =
   (import.meta as ImportMeta & { env: { VITE_PRIVATE_EVENTS_ENABLED?: string } }).env.VITE_PRIVATE_EVENTS_ENABLED === 'true' ||
@@ -40,7 +45,6 @@ const gatewayApi: FriendsApi = {
 };
 
 type T = ReturnType<typeof useT>;
-const initials = (name: string) => name.trim().split(/\s+/).map((w) => w.slice(0, 1)).slice(0, 2).join('').toUpperCase();
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 /** Lớp của giao diện mới (cu-social.css): nút chính/phụ, ô nhập */
 const cta = 'cta block';
@@ -71,10 +75,10 @@ function Quest({ f, t, busy, pending, messagingEnabled, onGoal, onRemove }: { f:
       <div className="rows">
         <article className="row">
           <div className="profile-meta">
-            <span className="avatar" aria-hidden="true">
-              {initials(f.displayName)}
-            </span>
-            <div>
+            <Suspense fallback={<AvatarCircle cls="avatar" name={f.displayName} />}>
+              <Portrait kind="friend" id={f.id} name={f.displayName} />
+            </Suspense>
+            <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <h3>{t('questTitle', { name: f.displayName })}</h3>
               <p>{t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}</p>
             </div>
@@ -240,10 +244,10 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
     <div className="stack friends-stack">
       <section className="card friend-event notice-board" aria-label={t('profileEyebrow')}>
         <span aria-hidden="true" className="paper-pin" />
-        <div className="friend-sticker">
-          <img className="cast" src={CU_CAST.mai} alt="" width={65} height={65} />
-        </div>
-        <div>
+        <Suspense fallback={<AvatarCircle cls="avatar" name={data.displayName} />}>
+          <Portrait kind="own" name={data.displayName} />
+        </Suspense>
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <p className="eyebrow">{t('profileEyebrow')}</p>
           <h2>{t('youAre', { name: data.displayName })}</h2>
         </div>
@@ -269,6 +273,11 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
             onRemove={() => void run(`remove:${f.id}`, async () => (await api.remove(f.id), null))}
           />
         ))
+      )}
+      {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (
+        <Suspense fallback={null}>
+          <DiligencePanel friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+        </Suspense>
       )}
       {status}
 

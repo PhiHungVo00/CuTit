@@ -1,30 +1,75 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { request } from '@vietlearning/api-client';
 import {
   LearnerEventSchema, LearnerEventsSchema, type EventAction, type LearnerEvent
 } from '@vietlearning/contracts/api/private-event';
 import { defineMessages, useLearner } from '@vietlearning/state';
+import { CuProp } from '@vietlearning/ui/cu';
+import { EventStandings } from '../events/EventStandings';
 import { VocabularyQuiz } from './VocabularyQuiz';
 
+import { sharingEnabled } from '../events/gate';
+const Board = sharingEnabled ? lazy(() => import('../events/EventBoard')) : null;
+
 const { useT } = defineMessages({
-  group: 'Sự kiện nhóm', begin: 'Bắt đầu', end: 'Kết thúc',
+  group: 'Sự kiện nhóm', vocabulary: 'Thử thách từ vựng', begin: 'Bắt đầu', end: 'Kết thúc',
   consent: 'Tôi đồng ý chia sẻ điểm bằng bí danh với thành viên cùng thi.',
   rules: '5 câu, 1 lượt, không cộng XP. Chỉ người đã nộp xem được bảng điểm sau khi kết thúc, trong 24 giờ.',
   join: 'Tham gia', update: 'Cập nhật', waiting: 'Đã tham gia. Chờ giờ mở đề.',
   submitted: 'Đã nộp. Đợi kết thúc để xem điểm.', withdrawn: 'Bạn đã rút khỏi sự kiện.',
-  standings: 'Bảng điểm nhóm', me: 'Bạn', leave: 'Rút khỏi sự kiện', confirm: 'Xóa điểm và rút, không thể tham gia lại',
-  cancel: 'Hủy', error: 'Chưa thể cập nhật sự kiện. Thử lại nhé.', rank: 'Hạng {n}', player: 'Bạn chơi'
+  leave: 'Rút khỏi sự kiện', confirm: 'Xóa điểm và rút, không thể tham gia lại',
+  cancel: 'Hủy', error: 'Chưa thể cập nhật sự kiện. Thử lại nhé.'
 }, {
-  group: 'Group events', begin: 'Starts', end: 'Ends',
+  group: 'Group events', vocabulary: 'Vocabulary challenge', begin: 'Starts', end: 'Ends',
   consent: 'I agree to share my score under an alias with other participants.',
   rules: '5 questions, one attempt, no XP. Only those who submit can see standings for 24 hours after the event ends.',
   join: 'Join event', update: 'Refresh', waiting: 'You joined. Waiting for the start.',
   submitted: 'Submitted. Scores will be available when the event ends.', withdrawn: 'You withdrew from the event.',
-  standings: 'Group standings', me: 'You', leave: 'Withdraw from event', confirm: 'Delete score and withdraw permanently',
-  cancel: 'Cancel', error: 'Could not update events. Please try again.', rank: 'Rank {n}', player: 'Player'
+  leave: 'Withdraw from event', confirm: 'Delete score and withdraw permanently',
+  cancel: 'Cancel', error: 'Could not update events. Please try again.'
 });
 
 const path = '/v1/private-events';
+const dashedRule = '1px dashed var(--book-rim)';
+const grid = { display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 12 };
+const buttonSize = { minWidth: 44, minHeight: 44 };
+const styles = {
+  notebook: { minWidth: 0, overflowWrap: 'anywhere', background: 'var(--map-paper)', borderColor: 'var(--book-rim)' },
+  header: { minHeight: 0, padding: '12px 16px', background: 'var(--zone-passport)' },
+  eyebrow: { fontSize: 12, color: 'var(--ink)' },
+  heading: { font: '800 26px/1.25 var(--display)', margin: 0 },
+  sticker: { flex: '0 0 48px', padding: 4, border: '2px solid var(--card)', borderRadius: 12,
+    background: 'var(--violet)', boxShadow: '0 2px var(--book-rim)', transform: 'rotate(7deg)' },
+  content: { ...grid, padding: '12px 16px 8px' },
+  page: { ...grid, borderTop: dashedRule, paddingTop: 12 },
+  title: { font: '800 18px/1.25 var(--display)' },
+  rules: { color: 'var(--muted)', fontSize: 13 },
+  schedule: { marginTop: 4, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: 'var(--muted)', fontSize: 13 },
+  time: { display: 'inline-block' },
+  status: { background: 'var(--moss)', borderRadius: 'var(--r-ctl)', padding: '8px 12px' },
+  leave: { ...buttonSize, justifySelf: 'start', background: 'transparent', borderColor: 'transparent' },
+  confirm: { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  footer: { display: 'flex', justifyContent: 'flex-end', borderTop: dashedRule, paddingTop: 8 },
+} satisfies Record<string, CSSProperties>;
+
+function EventSchedule({ startsAt, endsAt }: Pick<LearnerEvent, 'startsAt' | 'endsAt'>) {
+  const t = useT();
+  const locale = useLearner(s => s.preferences.uiLanguage) === 'vi' ? 'vi-VN' : 'en-US';
+  const start = new Date(startsAt), end = new Date(endsAt);
+  const day = new Intl.DateTimeFormat(locale, {
+    day: '2-digit', month: '2-digit', year: start.getFullYear() !== end.getFullYear() ? 'numeric' : undefined,
+  });
+  const clock = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const firstDay = day.format(start).replace(/-/g, '/');
+  const lastDay = day.format(end).replace(/-/g, '/');
+  return <p style={styles.schedule}>
+    <time dateTime={startsAt} style={styles.time}><span className="sr-only">{t('begin')} </span>{firstDay} · {clock.format(start)}</time>
+    <span aria-hidden="true">{' → '}</span>
+    <time dateTime={endsAt} style={styles.time}><span className="sr-only">{t('end')} </span>
+      {lastDay !== firstDay && `${lastDay} · `}{clock.format(end)}
+    </time>
+  </p>;
+}
 
 function nextBoundary(events: LearnerEvent[], after: number) {
   return Math.min(...events.flatMap((e) => [Date.parse(e.startsAt), Date.parse(e.endsAt), Date.parse(e.endsAt) + 86_400_000])
@@ -33,8 +78,6 @@ function nextBoundary(events: LearnerEvent[], after: number) {
 
 export default function PrivateEventsPanel() {
   const t = useT();
-  const lang = useLearner((s) => s.preferences.uiLanguage);
-  const date = (iso: string) => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en');
   const [events, setEvents] = useState<LearnerEvent[]>([]);
   const [consent, setConsent] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -121,30 +164,39 @@ export default function PrivateEventsPanel() {
     return () => clearInterval(timer);
   }, [events]);
   if (!failed && !events.length) return null;
-  return <section className="card stack" aria-label={t('group')} aria-busy={busy} style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-    <h2>{t('group')}</h2>
-    <p className="note">{t('rules')}</p>
-    {failed && <p role="alert">{t('error')}</p>}
-    {events.map((e) => <article key={e.id} className="stack" style={{ minWidth: 0 }}>
-      <h3>{e.title}</h3>
-      <p className="note">{t('begin')}: {date(e.startsAt)}<br />{t('end')}: {date(e.endsAt)}</p>
-      {e.state === 'invited' && <>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', minHeight: 44 }}><input style={{ flexShrink: 0, width: 20, height: 20 }} type="checkbox" checked={consent === e.id} disabled={busy}
-          onChange={(ev) => setConsent(ev.target.checked ? e.id : '')} /> {t('consent')}</label>
-        <button className="cta block" type="button" disabled={busy || consent !== e.id}
-          onClick={() => void load(e.id, { action: 'join', consent: true })}>{t('join')}</button>
-      </>}
-      {e.state === 'play' && <VocabularyQuiz round={e} busy={busy} submit={(answers) => void load(e.id, { action: 'submit', answers })} />}
-      {(e.state === 'waiting' || e.state === 'submitted' || e.state === 'withdrawn') && <p role="status">{t(e.state)}</p>}
-      {e.state === 'finalized' && <>
-        <h4>{t('standings')}</h4>
-        {e.standings.map((r) => <p key={r.alias}>{t('rank', { n: r.rank })} · {r.mine ? t('me') : t('player') + ' ' + r.alias} · <strong>{r.score}/5</strong></p>)}
-      </>}
-      {!['invited', 'withdrawn'].includes(e.state) && (confirm === e.id ? <>
-        <button type="button" className="quiet block" disabled={busy} onClick={() => void load(e.id, { action: 'withdraw' })}>{t('confirm')}</button>
-        <button type="button" className="quiet block" onClick={() => setConfirm('')}>{t('cancel')}</button>
-      </> : <button type="button" className="quiet block" disabled={busy} onClick={() => setConfirm(e.id)}>{t('leave')}</button>)}
-    </article>)}
-    <button type="button" className="quiet block" disabled={busy} onClick={() => void load()}>{t('update')}</button>
+  return <section className="card route-mock" aria-label={t('group')} aria-busy={busy} style={styles.notebook}>
+    <header className="mock-hero" style={styles.header}>
+      <div>
+        <p className="eyebrow" style={styles.eyebrow}>{t('vocabulary')}</p>
+        <h2 style={styles.heading}>{t('group')}</h2>
+      </div>
+      <span style={styles.sticker} aria-hidden="true"><CuProp id="card-book" /></span>
+    </header>
+    <div style={styles.content}>
+      <p style={styles.rules}>{t('rules')}</p>
+      {failed && <p role="alert" style={{ ...styles.status, background: 'var(--error)', color: 'var(--rust)' }}>{t('error')}</p>}
+      {events.map((e) => <article key={e.id} style={styles.page}>
+        <div>
+          <h3 style={styles.title}>{e.title}</h3>
+          <EventSchedule startsAt={e.startsAt} endsAt={e.endsAt} />
+        </div>
+        {e.state === 'invited' && <>
+          <label className="checkpref"><input style={{ flexShrink: 0 }} type="checkbox" checked={consent === e.id} disabled={busy}
+            onChange={(ev) => setConsent(ev.target.checked ? e.id : '')} /> {t('consent')}</label>
+          <button className="cta block" style={{ minHeight: 48 }} type="button" disabled={busy || consent !== e.id}
+            onClick={() => void load(e.id, { action: 'join', consent: true })}>{t('join')}</button>
+        </>}
+        {e.state === 'play' && <VocabularyQuiz round={e} busy={busy} submit={(answers) => void load(e.id, { action: 'submit', answers })} />}
+        {(e.state === 'waiting' || e.state === 'submitted' || e.state === 'withdrawn') && <p role="status" style={styles.status}>{t(e.state)}</p>}
+        {e.state === 'finalized' && (Board ? <Suspense fallback={null}><Board id={e.id} /></Suspense> : <div><EventStandings rows={e.standings} /></div>)}
+        {!['invited', 'withdrawn'].includes(e.state) && (confirm === e.id ? <div style={styles.confirm}>
+          <button type="button" className="quiet" style={buttonSize} disabled={busy} onClick={() => void load(e.id, { action: 'withdraw' })}>{t('confirm')}</button>
+          <button type="button" className="quiet" style={buttonSize} onClick={() => setConfirm('')}>{t('cancel')}</button>
+        </div> : <button type="button" className="quiet" style={styles.leave} disabled={busy} onClick={() => setConfirm(e.id)}>{t('leave')}</button>)}
+      </article>)}
+      <footer style={styles.footer}>
+        <button type="button" className="quiet" style={buttonSize} disabled={busy} onClick={() => void load()}>{t('update')}</button>
+      </footer>
+    </div>
   </section>;
 }

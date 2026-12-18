@@ -24,6 +24,7 @@ const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((mod
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
 type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
+type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
 
 /**
  * Khung trang quản trị. Khởi động: thử khôi phục phiên từ cookie refresh (tải lại trang không hỏi lại mã).
@@ -37,6 +38,7 @@ export function App({ handle }: { handle: SessionHandle }) {
   const [phase, setPhase] = useState<Phase>({ t: 'boot' });
   const [view, setView] = useState<View>('queue');
   const [releaseTarget, setReleaseTarget] = useState<string>();
+  const [reviewRequest, setReviewRequest] = useState(0);
   const boot = useCallback(async () => {
     setPhase({ t: 'boot' });
     try {
@@ -53,7 +55,10 @@ export function App({ handle }: { handle: SessionHandle }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => handle.onExpired(() => setPhase({ t: 'login', notice: 'expired' })), [handle]);
+  useEffect(() => handle.onExpired(() => {
+    setReviewRequest(0);
+    setPhase({ t: 'login', notice: 'expired' });
+  }), [handle]);
 
   const finishLogin = useCallback(async () => {
     try {
@@ -71,6 +76,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     }
     setView('queue');
     setReleaseTarget(undefined);
+    setReviewRequest(0);
     setPhase({ t: 'login', notice: 'loggedOut' });
   };
 
@@ -90,20 +96,30 @@ export function App({ handle }: { handle: SessionHandle }) {
     );
   else {
     const { roles } = phase.info;
-    const contentNav: Array<{ id: View; icon: OpsIcon; label: string; desc: string }> = [
+    const mayEdit = canEditContent(roles);
+    const mayReview = canReviewContent(roles);
+    const imports = importCopy(lang);
+    const learning: NavEntry[] = mayEdit ? [
       { id: 'content', icon: 'book', label: t('navContent'), desc: t('heroContentDesc') },
       { id: 'units', icon: 'units', label: t('navUnits'), desc: t('heroUnitsDesc') },
-      { id: 'import', icon: 'import', label: importCopy(lang).nav, desc: importCopy(lang).intro },
-    ];
-    if (PrivateEventsPage) contentNav.push({ id: 'events', icon: 'calendar', label: t('navEvents'), desc: t('heroEventsDesc') });
-    if (canReviewContent(roles)) contentNav.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
-    const nav: typeof contentNav = [];
-    if (can.viewQueue(roles)) nav.push(
+      { id: 'import', icon: 'import', label: imports.nav, desc: imports.intro },
+    ] : [];
+    if (mayEdit && mayReview) learning.push({ id: 'release', icon: 'stamp', label: t('navRelease'), desc: t('heroReleaseDesc') });
+    const events: NavEntry[] = PrivateEventsPage && mayEdit
+      ? [{ id: 'events', icon: 'calendar', label: t('navEvents'), desc: t('heroEventsDesc') }]
+      : [];
+    const operations: NavEntry[] = [];
+    if (can.viewQueue(roles)) operations.push(
       { id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') },
       { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
     );
-    if (canEditContent(roles)) nav.push(...contentNav);
-    if (can.viewAudit(roles)) nav.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
+    if (can.viewAudit(roles)) operations.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
+    const groups = [
+      { id: 'learning', label: t('navGroupLearning'), entries: learning },
+      { id: 'events', label: t('navGroupEvents'), entries: events },
+      { id: 'operations', label: t('navGroupOperations'), entries: operations },
+    ].filter((group) => group.entries.length > 0);
+    const nav = groups.flatMap((group) => group.entries);
 
     const sessionControls = (
       <div className="ops-rail-note">
@@ -117,7 +133,7 @@ export function App({ handle }: { handle: SessionHandle }) {
       </div>
     );
     // Không gửi yêu cầu vào hàng chờ khi đăng nhập hoặc khôi phục một phiên không có quyền.
-    const cur = nav.find((n) => n.id === view) ?? nav[0];
+    const cur = nav.find((n) => n.id === view) ?? learning[0] ?? operations[0];
     if (!cur) return (
       <main className="shell">
         <div className="card narrow">
@@ -127,9 +143,18 @@ export function App({ handle }: { handle: SessionHandle }) {
         </div>
       </main>
     );
-    const authoring = contentNav.some((item) => item.id === cur.id);
+    const section = groups.find((group) => group.entries.includes(cur));
+    const illustrated = section?.id !== 'operations';
+    const navigate = (id: View) => {
+      if (id !== cur.id) {
+        setReleaseTarget(undefined);
+        setReviewRequest(0);
+      }
+      setView(id);
+    };
     const openReleaseItem = (id: string) => {
       setReleaseTarget(id);
+      setReviewRequest(0);
       setView(id === 'vi-a1' || /^u\d/.test(id) ? 'units' : 'content');
     };
     return (
@@ -140,37 +165,51 @@ export function App({ handle }: { handle: SessionHandle }) {
             <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
           </div>
           <p className="ops-rail-caption">{t('railCaption')}</p>
-          <nav id="ops-nav" data-private-events={PrivateEventsPage && canEditContent(roles) ? true : undefined} aria-label={t('appName')}>
-            {nav.map((n) => (
-              <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => {
-                if (n.id !== cur.id) setReleaseTarget(undefined);
-                setView(n.id);
-              }}>
-                <OpsGlyph name={n.icon} />
-                <span>{n.label}</span>
-              </button>
+          <nav id="ops-nav" className="ops-nav-grouped" aria-label={t('appName')}>
+            {groups.map((group) => (
+              <div key={group.id} className="ops-nav-group" role="group" aria-labelledby={`ops-nav-${group.id}`}>
+                <p className="ops-nav-group-label" id={`ops-nav-${group.id}`}>{group.label}</p>
+                <div className="ops-nav-group-items">
+                  {group.entries.map((n) => (
+                    <button key={n.id} type="button" data-admin-guide={`nav-${n.id}`} aria-current={cur.id === n.id ? 'page' : undefined} onClick={() => navigate(n.id)}>
+                      <OpsGlyph name={n.icon} />
+                      <span>{n.label}</span>
+                    </button>
+                  ))}
+                  {group.id === 'learning' && mayReview && (
+                    <button type="button" className="ops-nav-review" onClick={() => {
+                      setReleaseTarget(undefined);
+                      setReviewRequest((request) => request + 1);
+                      setView('content');
+                    }}>
+                      <OpsGlyph name="check" />
+                      <span>{t('navReview')}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
             ))}
           </nav>
           {sessionControls}
         </aside>
         <main className="ops-main">
-          <div className={`ops-hero${authoring ? ' content-hero' : ''}`}>
+          <div className={`ops-hero${illustrated ? ' content-hero' : ''}`}>
             <div className="ops-hero-copy">
-              <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{t(authoring ? 'contentWorkspace' : 'heroEyebrow')}</p>
+              <p className="eyebrow"><span className="ops-lamp" aria-hidden="true" />{section?.label}</p>
               <h1 data-admin-guide="view">{cur.label}</h1>
               <p className="ops-description">{cur.desc}</p>
             </div>
             <div className="ops-hero-illustration" aria-hidden="true">
-              {authoring ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
+              {illustrated ? <ContentArtwork scene={cur.id === 'release' ? 'release' : cur.id === 'units' ? 'lessons' : 'library'} /> : <CardBookProp />}
             </div>
           </div>
           <AdminGuide key={guideScope(phase.info)} info={phase.info} entries={nav} current={cur.id} />
           <div key={cur.id} className="ops-swap">
             <Suspense fallback={<p role="status">{t('loading')}</p>}>
-              {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} /> :
+              {cur.id === 'content' ? <ContentListPage api={content} roles={roles} initialItemId={releaseTarget} reviewRequest={reviewRequest} /> :
                 cur.id === 'units' ? <UnitLessonPage api={content} roles={roles} exportJson={client.contentExport} initialUnitId={releaseTarget === 'vi-a1' ? undefined : releaseTarget} /> :
-                cur.id === 'import' ? <ImportPage api={client} openContent={() => { setReleaseTarget(undefined); setView('content'); }} /> :
-                cur.id === 'events' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={canReviewContent(roles)} /> :
+                cur.id === 'import' ? <ImportPage api={client} openContent={() => navigate('content')} /> :
+                cur.id === 'events' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}

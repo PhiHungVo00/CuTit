@@ -25,6 +25,8 @@ import { authLogoutRoutes, authRoutes } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
+import { diligenceRoutes } from './routes/diligence.js';
+import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
@@ -38,7 +40,6 @@ import { createIdentityProviderFromEnv, type IdentityProvider } from './provider
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
 import { contentReleaseRoutes } from './routes/contentRelease.js';
-import { stationTtsRoutes } from './routes/stationTts.js';
 import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
@@ -287,6 +288,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
   const hourlyPurge = () => {
+    void db.get().then(d => purgeDiligence(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'diligence purge failed'));
     void purgeAccounts();
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
@@ -468,14 +470,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     });
   app.decorate('contentReady', contentReady);
 
-  // Trạm dựng âm thanh (Task 14): xác thực bằng mã trạm, NGOÀI scope /v1 (scope đó đòi token người học).
-  await app.register(
-    async (stationScope) => {
-      await stationScope.register(stationTtsRoutes, deps);
-    },
-    { prefix: '/v1/station' }
-  );
-
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(
     async (v1) => {
@@ -493,6 +487,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(practiceRoutes, deps);
       await v1.register(contentRoutes, deps);
       await v1.register(meRoutes, deps);
+      await v1.register(diligenceRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
       if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);

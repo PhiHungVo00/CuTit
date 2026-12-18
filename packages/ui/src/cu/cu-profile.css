@@ -1,20 +1,25 @@
-/* Hồ sơ (hộ chiếu): trích từ prototype CuTit-Sang-Toi-Dong-Bo.html (chỉ phần sáng, dark dùng biến token). Nạp lười cùng chunk ProfileRoute. */
-.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport);--view-shift:7px}
-.cu .profile-meta{display:flex;align-items:center;gap:14px}
-.cu .avatar{display:grid;place-items:center;background:var(--moss);border-radius:50%;width:48px;height:48px;font-weight:800;flex:0 0 48px}
-.cu .profile-passport{padding-top:0;overflow:hidden}
-.cu .passport-head{display:flex;align-items:center;justify-content:space-between;gap:7px;background:var(--zone-passport);margin:0 -19px 6px;padding:18px 19px 9px;border-bottom:1px dashed var(--ticket-perf)}
-.cu .seal{border:2px dashed #a28350;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;transform:rotate(-11deg);flex:none;outline:1px dashed var(--ticket-perf);outline-offset:3px}
-.cu .seal svg{width:22px;height:22px}
-.cu .passport-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0;padding:0;list-style:none}
-.cu .passport-metrics>li{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:12px;padding:7px 8px;background:var(--paper)}
-.cu .passport-metrics svg{width:23px;height:23px}
+/* Hồ sơ và bảng sửa trong trang. Nạp lười cùng chunk ProfileRoute. */
+.cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
+.cu [data-screen=profile]{max-width:40rem;overflow-wrap:anywhere;font-size:.9375rem}
+.cu .profile-settings{display:grid;place-items:center;min-width:44px;color:inherit}
+.cu .profile-identity,.cu .invite{display:grid;gap:8px}
+.cu .profile-meta{display:flex;align-items:center;gap:12px}
+.cu .profile-meta img{width:88px;height:88px;flex:none;border-radius:50%;object-fit:cover;background:var(--zone-passport)}
+.cu .profile-meta h2,.cu .invite h2{margin:0;font:800 1.375rem/1.25 var(--display)}
+.cu .profile-meta p{min-height:1.55em;color:var(--muted)}
+.cu .profile-identity summary{width:fit-content;padding:12px;cursor:pointer;align-content:center}
+.cu .profile-photo-action{display:block;width:100%;margin-top:8px;text-align:start}
+.cu .passport-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0;padding:0;list-style:none}
+.cu .passport-metrics>li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
 .cu .passport-metrics small,.cu .passport-metrics b{display:block}
-.cu .passport-metrics small{font-size:10px;color:var(--muted)}
-.cu .passport-metrics b{font:800 22px/1.1 var(--display)}
-.cu .replies{display:flex;gap:7px;flex-wrap:wrap}
-.cu .profile-links .quiet{background:var(--card);display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
-.cu .quiet .dot{width:10px;height:10px;border-radius:50%;background:var(--rust)}
-.cu .invite{display:grid;gap:10px;margin-bottom:12px}
-.cu .invite h2{font-size:20px}
-@container (width<=590px){.cu .passport-head{margin:0 -13px 6px;padding:14px 13px 9px}.cu .passport-metrics b{font-size:20px}}
+.cu .passport-metrics small{font-size:.8125rem;color:var(--muted)}
+.cu .passport-metrics b{font:800 1.375rem/1.15 var(--display)}
+.cu [data-screen=profile] .setting-list>a{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.cu [data-screen=profile] .setting-list>a:last-child{border-bottom:0}
+.cu [data-screen=profile] .setting-list>a>span{flex:1;min-width:0}
+.cu [data-screen=profile] .chev{font-style:normal}
+.cu [data-screen=profile] .dot{display:inline-block;width:8px;height:8px;margin-inline-start:8px;border-radius:50%;background:var(--rust)}
+.cu .invite{margin-bottom:16px}
+.cu .invite-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cu .invite-actions .cta{min-height:48px}
+.cu .invite-actions .quiet{border:0;padding-inline:12px}
