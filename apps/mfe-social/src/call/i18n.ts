@@ -57,7 +57,6 @@ export const { useT: useCT, t: cMsg } = defineMessages(
     // lỗi từ máy chủ
     'call.err.call_full': 'Cuộc gọi đã đủ người (6).',
     'call.err.call_busy': 'Bạn đang trong một cuộc gọi khác.',
-    'call.err.adult_required': 'Cuộc gọi chỉ dành cho người từ 18 tuổi trở lên.',
     'call.err.call_rate': 'Bạn gọi hơi nhiều. Hãy thử lại sau một lúc.',
     'call.err.call_not_found': 'Cuộc gọi này đã kết thúc.',
     'call.err.not_a_member': 'Bạn không ở trong cuộc trò chuyện này.',
@@ -124,7 +123,6 @@ export const { useT: useCT, t: cMsg } = defineMessages(
     'call.endedError': 'The call was interrupted.',
     'call.err.call_full': 'This call is full (6 people).',
     'call.err.call_busy': 'You are already in another call.',
-    'call.err.adult_required': 'Calls are only for people aged 18 and over.',
     'call.err.call_rate': 'You are calling a lot. Please try again in a while.',
     'call.err.call_not_found': 'This call has already ended.',
     'call.err.not_a_member': 'You are not in this conversation.',

@@ -141,4 +141,31 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.getByTestId('xp').textContent).toBe(xpBefore);
     expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
   });
+
+  it.each([
+    ['vi', 'Đã vượt', 'Đã xong', 'Bỏ qua'],
+    ['en', 'Passed', 'Done', 'Skipped']
+  ] as const)('đọc tiến độ đã lưu và giữ dấu từng bài trong chương đã vượt (%s)', async (uiLanguage, passed, done, skipped) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    const at = '2026-11-17T10:00:00.000Z';
+    localStorage.setItem(progressStore.persist.getOptions().name!, JSON.stringify({
+      version: 1,
+      state: { testedOut: { u1: at }, lessons: { u1l1: { best: 1, times: 1, at } } }
+    }));
+    await progressStore.persist.rehydrate();
+    show();
+
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u2l1');
+    const chapter = screen.getByText(passed, { exact: true }).closest('section')!;
+    expect(within(chapter).queryByRole('group', { name: /chặng đã xong|stops done/ })).toBeNull();
+    const details = chapter.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    const completed = await within(chapter).findByRole('link', { name: new RegExp(`${done}$`) });
+    expect(completed.getAttribute('href')).toBe('/bai-hoc/u1l1');
+    expect(completed.getAttribute('data-state')).toBe('done');
+    const skippedLesson = within(chapter).getAllByRole('link', { name: new RegExp(`${skipped}$`) })[0];
+    expect(skippedLesson.getAttribute('data-state')).toBe('skipped');
+    expect(skippedLesson.querySelector('use')?.getAttribute('href')).toBe('#cu-train-flag');
+  });
 });

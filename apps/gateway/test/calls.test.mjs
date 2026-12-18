@@ -151,20 +151,20 @@ test('Nhóm lớn: chỉ người được chọn nhận call.invite; ai trong n
   assert.equal(bad.json().error, 'peer_unavailable');
 });
 
-test('Không đủ điều kiện: dưới 18 / khách / khóa chat / bạn bị chặn → từ chối, không tạo cuộc gọi', async () => {
+test('Không đủ điều kiện: chờ xóa / khách / khóa chat / bạn bị chặn → từ chối, không tạo cuộc gọi', async () => {
   const db = await t.dbp.get();
   const before = (await db.select().from(schema.calls)).length;
   const a = await person(t, 'a8');
   const b = await person(t, 'b8');
   const cid = await dm(t, a, b);
-  t.gate.set(a.userId, 'minor');
-  assert.equal((await startCall(t, a, cid)).json().error, 'adult_required');
+  t.gate.set(a.userId, 'pending_deletion');
+  assert.equal((await startCall(t, a, cid)).json().error, 'account_pending_deletion');
   t.gate.set(a.userId, 'guest');
   assert.equal((await startCall(t, a, cid)).statusCode, 403);
   t.gate.set(a.userId, 'restricted');
   assert.equal((await startCall(t, a, cid)).json().error, 'chat_restricted');
   t.gate.set(a.userId, undefined);
-  t.gate.set(b.userId, 'minor');
+  t.gate.set(b.userId, 'guest');
   const rb = await startCall(t, a, cid);
   assert.equal(rb.statusCode, 404);
   assert.equal(rb.json().error, 'peer_unavailable');
@@ -177,7 +177,7 @@ test('Không đủ điều kiện: dưới 18 / khách / khóa chat / bạn bị
   assert.equal((await db.select().from(schema.calls)).length, before);
   await db.delete(schema.userBlocks);
   const { callId } = (await startCall(t, a, cid)).json();
-  t.gate.set(b.userId, 'minor');
+  t.gate.set(b.userId, 'guest');
   assert.equal((await act(t, b, callId, 'join')).statusCode, 403);
   t.gate.set(b.userId, undefined);
   await act(t, a, callId, 'leave');

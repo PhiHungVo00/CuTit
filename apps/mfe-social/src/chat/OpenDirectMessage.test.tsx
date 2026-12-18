@@ -36,10 +36,10 @@ it('mở cuộc trò chuyện theo id quan hệ bạn bè, rồi có thể mở 
   expect(await screen.findByText('MÀN GỌI')).toBeTruthy();
 });
 
-it('giữ cổng tuổi trước khi gọi API tạo cuộc trò chuyện', async () => {
+it('giữ điều kiện có tên bạn bè trước khi gọi API tạo cuộc trò chuyện', async () => {
   const createDm = vi.fn();
-  show(fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'minor' }), createDm }));
-  expect(await screen.findByText('Tính năng này dành cho người từ 18 tuổi')).toBeTruthy();
+  show(fakeClient({ me: async () => ({ ...eligibleMe, ineligible: 'no_handle', handle: null }), createDm }));
+  expect(await screen.findByLabelText('Tên bạn (handle)')).toBeTruthy();
   expect(createDm).not.toHaveBeenCalled();
 });
 

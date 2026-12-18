@@ -214,10 +214,10 @@ test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạn
   await db.insert(schema.userBlocks).values({ blockerId: alice.userId, blockedId: bob.userId });
   for (const p of [alice,bob]) assert.ok(!(await active(p))?.standings?.some((r) => !r.mine));
   await db.delete(schema.userBlocks).where(eq(schema.userBlocks.blockerId, alice.userId));
-  await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, bob.userId));
+  await db.insert(schema.chatRestrictions).values({ userId: bob.userId, reason: 'test' });
   assert.deepEqual(ok(await get(bob)).events, []);
   assert.equal((await active(alice)).standings.length, 1);
-  await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, bob.userId));
+  await db.delete(schema.chatRestrictions).where(eq(schema.chatRestrictions.userId, bob.userId));
   const where = and(eq(schema.conversationMembers.conversationId, group), eq(schema.conversationMembers.userId, bob.userId));
   await db.update(schema.conversationMembers).set({ leftAt: ctx.clock() }).where(where);
   assert.deepEqual(ok(await get(bob)).events, []);
