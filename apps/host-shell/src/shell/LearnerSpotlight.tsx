@@ -122,6 +122,13 @@ export default function LearnerSpotlight({ onClose }: { onClose: () => void }) {
         width: viewport?.width ?? document.documentElement.clientWidth,
         height: viewport?.height ?? document.documentElement.clientHeight
       };
+      const root = document.documentElement;
+      const css = getComputedStyle(root);
+      const top = Math.max(view.y, parseFloat(css.getPropertyValue('--safe-top')) || 0);
+      const bottomInset = parseFloat(css.getPropertyValue('--safe-bottom')) || 0;
+      const bottom = bottomInset ? Math.min(view.y + view.height, root.clientHeight - bottomInset) : view.y + view.height;
+      view.y = top;
+      view.height = Math.max(0, bottom - top);
       let rect = target?.getBoundingClientRect();
       if (last && target && rect && !scrolled &&
           (rect.top < view.y + 8 || rect.bottom > view.y + view.height - 84)) {
