@@ -275,9 +275,9 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
           />
         ))
       )}
-      {diligenceEnabled && messagingEnabled && (
+      {((diligenceEnabled && messagingEnabled) || data.verifiedXpShared) && (
         <Suspense fallback={null}>
-          <VerifiedXpPanel name={data.displayName ?? ''} friends={data.friends} enabled />
+          <VerifiedXpPanel name={data.displayName ?? ''} friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
         </Suspense>
       )}
       {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (

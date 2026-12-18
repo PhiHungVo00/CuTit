@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { and, eq, gt, gte, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, eq, gt, gte, inArray, isNotNull, lte, or, sql } from 'drizzle-orm';
 import {
   DEFAULT_QUEST_GOAL,
   FriendErrorCode,
@@ -22,7 +22,7 @@ import { hasDiligencePair } from './diligence.js';
  * số phút học trong tuần (từ daily_activity), không bao giờ userId, lỗi, điểm hay XP của nhau.
  * Tiến độ/streak KHÔNG lưu: tính lúc đọc => xóa tài khoản (cascade) là đóng góp biến mất theo.
  */
-const { users, socialProfiles, friendInvites, friendships, dailyActivity } = schema;
+const { users, socialProfiles, friendInvites, friendships, dailyActivity, verifiedXpChoices } = schema;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Giới hạn số tuần nhìn lại khi tính streak chung (2 năm) */
@@ -205,15 +205,18 @@ async function withoutPendingDeletion(db: Db, userId: string, rows: FriendshipRo
 }
 
 export async function listFriends(db: Db, userId: string, today: string, now = new Date()): Promise<FriendsResponse> {
-  const [displayName, inv, rows, hasPair] = await Promise.all([
+  const [displayName, inv, rows, hasPair, sharedXp] = await Promise.all([
     displayNameOf(db, userId),
     db.select().from(friendInvites).where(and(eq(friendInvites.userId, userId), gt(friendInvites.expiresAt, now))),
     db.select().from(friendships).where(mine(userId)).orderBy(friendships.createdAt),
-    hasDiligencePair(db, userId)
+    hasDiligencePair(db, userId),
+    db.select({ own: verifiedXpChoices.userId }).from(verifiedXpChoices)
+      .where(and(eq(verifiedXpChoices.userId, userId), isNotNull(verifiedXpChoices.grantedAt))).limit(1)
   ]);
   const visible = await withoutPendingDeletion(db, userId, rows);
   return {
     ...(hasPair ? { diligenceShared: true as const } : {}),
+    ...(sharedXp.length ? { verifiedXpShared: true as const } : {}),
     displayName,
     invite: inv[0] ? { code: formatInviteCode(inv[0].code), expiresAt: inv[0].expiresAt.toISOString() } : null,
     maxFriends: MAX_FRIENDS,

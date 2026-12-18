@@ -75,13 +75,30 @@ beforeEach(async () => {
   await db.delete(schema.verifiedXpChoices);
 });
 
-test('Cờ XP OFF: không thêm route, không tự bật lại hay tiết lộ bảng điểm', async () => {
+test('XP OFF chỉ cho xem lựa chọn của mình và rút quyền cũ, không mở lại hay tính điểm', async () => {
   for (const config of [{ CHAT_ENABLED: 'true' }, { DILIGENCE_ENABLED: 'true', CHAT_ENABLED: 'false' }]) {
+    const { revision } = ok(await choose(a, true, (await get(a)).revision));
+    ok(await begin(a, revision));
     const off = await makeApp({ JWT_SECRET, ...config }, opts);
+    const friends = async (user) => {
+      const reply = await call(user, 'GET', '/v1/friends?today=2026-12-13', undefined, off);
+      assert.equal(reply.statusCode, 200, reply.body);
+      return reply.json();
+    };
     try {
-      assert.equal((await call(a, 'GET', '/v1/diligence/xp', undefined, off)).statusCode, 404);
-      assert.equal((await choose(a, true, null, off)).statusCode, 404);
+      assert.equal(await get(b, off), null);
+      assert.equal((await friends(b)).verifiedXpShared, undefined);
+      assert.deepEqual(await get(a, off), { mode: 'withdraw', revision });
+      assert.equal((await friends(a)).verifiedXpShared, true);
+      assert.equal((await choose(b, true, null, off)).statusCode, 404);
+      assert.equal((await choose(a, true, revision, off)).statusCode, 404);
+      assert.equal((await choose(b, false, revision, off)).statusCode, 409);
       for (const route of ['compare', 'start', 'finish']) assert.equal((await post(a, route, {}, off)).statusCode, 404);
+      assert.equal((await call(a, 'POST', '/v1/diligence/tone', {}, off)).statusCode, 404);
+      assert.equal(ok(await choose(a, false, revision, off)), null);
+      assert.equal(await get(a, off), null);
+      assert.equal((await friends(a)).verifiedXpShared, undefined);
+      assert.equal((await db.select().from(schema.verifiedXpRuns)).length, 0);
       assert.equal((await get(a)).mode, 'off');
     } finally { await off.close(); }
   }

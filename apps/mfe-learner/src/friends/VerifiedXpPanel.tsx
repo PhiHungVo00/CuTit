@@ -99,7 +99,7 @@ export function VerifiedXpPanel({ source, session }: { source?: PanelSource; ses
 function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode }) {
   const t = useT();
   const [streak, setStreak] = useState(false);
-  const [board, setBoard] = useState<NonNullable<DiligenceView> | 'busy' | 'error' | 'offline' | 'hidden'>('busy');
+  const [board, setBoard] = useState<NonNullable<DiligenceView> | 'busy' | 'error' | 'offline' | 'hidden'>('hidden');
   const request = useRef<AbortController | null>(null);
   const update = async (choice?: boolean) => {
     request.current?.abort();
@@ -108,7 +108,7 @@ function Panel({ source, selector }: { source: PanelSource; selector?: ReactNode
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
-    setBoard('busy');
+    setBoard(previous => previous === 'hidden' ? 'hidden' : 'busy');
     try {
       if (choice !== undefined) await source.choose(choice, signal);
       if (signal.aborted) return;
