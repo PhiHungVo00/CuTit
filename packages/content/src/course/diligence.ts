@@ -3,6 +3,11 @@ import { HONORIFIC_PAIRS_20 } from '../honorifics/HonorificInterpreter.js';
 import type { ContentBundle } from '../source.js';
 import type { ExerciseRef } from './course.js';
 
+/** Chỉ ghi nhận những dạng câu hỏi có đáp án khách quan, không cần mic/AI. */
+export function isDiligenceQuestion(ref: ExerciseRef): boolean {
+  return ref.type === 'meaning' || ref.type === 'fill' || ref.type === 'build' || ref.type === 'pronoun' || ref.type === 'dialect';
+}
+
 /**
  * Ràng buộc đúng đề đang làm, kể cả khi máy đang dùng gói cài sẵn hoặc chờ áp dụng gói mới.
  * Mảng cố định để không phụ thuộc thứ tự khóa JSON. Không có câu trả lời của người học.
@@ -11,7 +16,7 @@ import type { ExerciseRef } from './course.js';
 export async function diligenceDigest(
   refs: readonly ExerciseRef[], dialect: Dialect, data: { words: Readonly<ContentBundle['words']>; sentences: Readonly<ContentBundle['sentences']> }
 ): Promise<string> {
-  const questions = refs.filter(r => r.type !== 'teach').map(r => {
+  const questions = refs.filter(isDiligenceQuestion).map(r => {
     if (r.type === 'meaning') {
       const w = data.words.find(row => row.id === r.word);
       return [r.type, r.dir, r.word, w?.vi, w?.en, w && localizeText(w.vi, dialect), w?.reviewed];

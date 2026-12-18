@@ -1,31 +1,30 @@
 import type { FastifyPluginAsync } from 'fastify';
 import {
-  DiligenceState, DiligenceChoice, DiligencePair, DiligenceTotals, DiligenceBegin,
+  DiligenceReady, DiligenceChoice, DiligencePair, DiligencePairState, DiligenceBegin,
   DiligenceRun, DiligenceFinish, DiligenceResult
 } from '@vietlearning/contracts/api/diligence';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
-import { beginRun, chooseSharing, comparePair, finishRun, shareState } from '../services/social/diligence.js';
+import { beginRun, chooseSharing, readPair, readyFor, finishRun } from '../services/social/diligence.js';
 
 export const diligenceRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock }) => {
-  const enabled = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
+  const live = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
   const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'private, no-store'); });
-  // Khi đóng cổng, chỉ chủ tài khoản còn được xem và rút lựa chọn đã bật.
-  server.get('/diligence', async req =>
-    respond(DiligenceState, await shareState(await db.get(), requireUserId(req), clock(), enabled)));
+  server.get<{ Querystring: { list?: string } }>('/diligence', async req =>
+    respond(DiligenceReady, await readyFor(await db.get(), requireUserId(req), clock(), live, req.query.list === '1')));
+  server.post('/diligence/pair', async (req, reply) => {
+    const body = parseOr400(DiligencePair, req.body, reply);
+    if (!body) return reply;
+    return respond(DiligencePairState, await readPair(await db.get(), requireUserId(req), body.friendshipId, clock, live));
+  });
   server.post('/diligence/choice', { config: limits }, async (req, reply) => {
     const body = parseOr400(DiligenceChoice, req.body, reply);
     if (!body) return reply;
-    return respond(DiligenceState, await chooseSharing(await db.get(), requireUserId(req), body, clock, enabled));
+    return respond(DiligencePairState, await chooseSharing(await db.get(), requireUserId(req), body, clock, live));
   });
-  if (!enabled) return;
-  server.post('/diligence/compare', async (req, reply) => {
-    const body = parseOr400(DiligencePair, req.body, reply);
-    if (!body) return reply;
-    return respond(DiligenceTotals, await comparePair(await db.get(), requireUserId(req), body.friendshipId, clock));
-  });
+  if (!live) return;
   server.post('/diligence/start', { config: limits }, async (req, reply) => {
     const body = parseOr400(DiligenceBegin, req.body, reply);
     if (!body) return reply;

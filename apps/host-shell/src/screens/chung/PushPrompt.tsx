@@ -1,35 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import { defineMessages } from '@vietlearning/state';
 import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
-import { pushPermission } from '@vietlearning/native/push';
-import { isNativeApp } from '../../native/bootstrap';
+import type { createPushConsent } from '../../native/pushConsent';
 
-/**
- * Lời giải thích TRƯỚC hộp thoại quyền thông báo (Android 13+), hiện ở danh sách Tin nhắn — lúc người dùng đã
- * muốn nhắn tin, không phải lúc mở app lần đầu. Chỉ app Android. "Để sau" được nhớ để không làm phiền;
- * đã từ chối trong hộp thoại hệ thống ⇒ chỉ nhắc nhẹ kèm lối mở Cài đặt.
- */
 const { useT } = defineMessages(
   {
-    title: 'Bật thông báo để không lỡ tin nhắn và cuộc gọi của bạn bè',
-    body: 'Bé Cu Tít chỉ báo khi có tin nhắn, lời mời kết bạn hoặc cuộc gọi. Mặc định thông báo không hiện nội dung tin ở màn hình khóa.',
-    enable: 'Bật thông báo',
+    title: 'Tin nhắn và cuộc gọi',
+    off: 'Nhận thông báo khi đóng app? Máy sẽ gửi mã nhận thông báo cho Bé Cu Tít và dùng Firebase để chuyển tin. Không ảnh hưởng nhắc học.',
+    on: 'Đang bật trên máy này.',
+    connecting: 'Đang kết nối dịch vụ thông báo…',
+    denied: 'Máy đang chặn thông báo. Mở Cài đặt, cho phép rồi quay lại đây và chọn Bật.',
+    unavailable: 'Chưa kết nối được thông báo. Bạn vẫn nhắn tin và gọi khi mở app.',
+    pending: 'Đã tắt trên máy. Sẽ xóa đăng ký khi có mạng.',
+    settings: 'Mở Cài đặt',
     later: 'Để sau',
-    deniedTitle: 'Thông báo đang tắt',
-    deniedBody: 'Bạn sẽ không nhận được tin mới khi đóng app. Bật lại trong Cài đặt của máy.',
-    openSettings: 'Mở Cài đặt',
-    dismiss: 'Ẩn'
+    retry: 'Thử lại',
+    edit: 'Tùy chọn',
+    enable: 'Bật thông báo',
+    disable: 'Tắt thông báo',
+    cancel: 'Hủy'
   },
   {
-    title: 'Turn on notifications so you never miss a friend’s message or call',
-    body: 'Bé Cu Tít only notifies you about messages, friend requests and calls. By default message text is hidden on the lock screen.',
-    enable: 'Turn on notifications',
+    title: 'Messages and calls',
+    off: 'Get alerts while the app is closed? Your device will share a notification token with Bé Cu Tít and use Firebase for delivery. Study reminders are separate.',
+    on: 'On for this device.',
+    connecting: 'Connecting to notifications…',
+    denied: 'Device notifications are blocked. Allow notifications in Settings, then come back and tap Turn on.',
+    unavailable: 'Notifications are unavailable. Messages and calls still work while the app is open.',
+    pending: 'Off on this device. We’ll remove the registration when online.',
+    settings: 'Open Settings',
     later: 'Not now',
-    deniedTitle: 'Notifications are off',
-    deniedBody: 'You won’t get new messages while the app is closed. Turn them back on in your device Settings.',
-    openSettings: 'Open Settings',
-    dismiss: 'Hide'
+    retry: 'Try again',
+    edit: 'Options',
+    enable: 'Turn on',
+    disable: 'Turn off',
+    cancel: 'Cancel'
   }
 );
 
@@ -54,81 +60,59 @@ const write = (): void => {
   }
 };
 
-export default function PushPrompt() {
+type Controller = ReturnType<typeof createPushConsent>;
+
+/** Tách hẳn khỏi nhắc học: chỉ thao tác trên thẻ này mới có thể xin quyền / đăng ký token. */
+export function PushPrompt({ control, revokeOnly = false }: { control: Controller; revokeOnly?: boolean }) {
   const t = useT();
-  const [state, setState] = useState<'hidden' | 'ask' | 'denied'>('hidden');
-
-  useEffect(() => {
-    if (!isNativeApp) return;
-    let alive = true;
-    void (async () => {
-      const p = await pushPermission();
-      if (!alive) return;
-      if (p === 'prompt' && !read()) setState('ask');
-      else if (p === 'denied' && !read()) setState('denied');
-    })();
-    // Quay lại từ Cài đặt của máy (người dùng vừa bật thông báo): kiểm lại quyền, đã cấp ⇒ đăng ký token và ẩn thẻ
-    const onResume = () => {
-      if (document.visibilityState !== 'visible') return;
-      void pushPermission().then(async (p) => {
-        if (!alive || p !== 'granted') return;
-        await (await import('../../native/pushWiring')).getPushSync().enable();
-        if (alive) setState('hidden');
-      });
-    };
-    document.addEventListener('visibilitychange', onResume);
-    return () => {
-      alive = false;
-      document.removeEventListener('visibilitychange', onResume);
-    };
-  }, []);
-
-  if (state === 'hidden') return null;
-  const hide = () => {
-    write();
-    setState('hidden');
-  };
-  const enable = async () => {
-    const { getPushSync } = await import('../../native/pushWiring');
-    const r = await getPushSync().enable();
-    setState(r === 'denied' ? 'denied' : 'hidden');
-  };
-
+  const state = useSyncExternalStore(control.subscribe, control.state);
+  const [expanded, setExpanded] = useState(!read());
+  const on = control.active();
+  if (revokeOnly && !on && state !== 'pending') return null;
+  const compact = !expanded && !on && state !== 'connecting' && state !== 'pending';
+  const close = () => { write(); setExpanded(false); };
+  const start = () => { setExpanded(true); void control.enable(); };
   return (
-    <section style={box_} role="region" aria-label={t(state === 'ask' ? 'title' : 'deniedTitle')}>
-      <strong>{t(state === 'ask' ? 'title' : 'deniedTitle')}</strong>
-      <p style={{ margin: '6px 0 12px', fontSize: 15 }}>{t(state === 'ask' ? 'body' : 'deniedBody')}</p>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        {state === 'ask' ? (
-          <button type="button" style={btnPrimary} onClick={() => void enable()}>
-            {t('enable')}
-          </button>
-        ) : (
-          canOpenAppSettings() && (
-            <button type="button" style={btnPrimary} onClick={() => void openAppSettings()}>
-              {t('openSettings')}
-            </button>
-          )
-        )}
-        <button type="button" style={btn} onClick={hide}>
-          {t(state === 'ask' ? 'later' : 'dismiss')}
-        </button>
+    <section aria-label={t('title')} style={{ ...box_, margin: '4px 0 12px', boxShadow: '0 2px 0 var(--shell-border)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <strong>{t('title')}</strong>
+        {compact && <button type="button" style={btn} onClick={() => setExpanded(true)}>{t('edit')}</button>}
       </div>
+      {!compact && (
+        <>
+          <p role="status" style={{ margin: '6px 0 12px', fontSize: 15, lineHeight: 1.4 }}>{t(state)}</p>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {on || state === 'connecting' ? (
+              <button type="button" style={btn} onClick={() => { close(); void control.disable(); }}>
+                {t(state === 'connecting' ? 'cancel' : 'disable')}
+              </button>
+            ) : state === 'pending' ? (
+              <button type="button" style={btn} onClick={() => void control.refresh()}>{t('retry')}</button>
+            ) : (
+              <>
+                {state === 'denied' && canOpenAppSettings() && (
+                  <button type="button" style={btnPrimary} onClick={() => void openAppSettings()}>{t('settings')}</button>
+                )}
+                {state === 'off' ? (
+                  <button type="button" style={btnPrimary} onClick={start}>{t('enable')}</button>
+                ) : (
+                  <button type="button" style={btn} onClick={start}>{t(state === 'denied' ? 'enable' : 'retry')}</button>
+                )}
+                <button type="button" style={btn} onClick={close}>{t('later')}</button>
+              </>
+            )}
+          </div>
+        </>
+      )}
     </section>
   );
 }
 
-/** Gắn thẻ vào một vùng nổi trên danh sách Tin nhắn (pushWiring gọi). Trả hàm gỡ. */
-export function mountPushPrompt(): () => void {
-  const box = document.createElement('div');
-  box.style.cssText = 'position:fixed;left:0;right:0;z-index:30;bottom:calc(var(--tabbar-h,64px) + var(--safe-bottom,0px) + 4px)';
-  document.body.appendChild(box);
-  const root = createRoot(box);
-  root.render(<PushPrompt />);
-  return () => {
-    root.unmount();
-    box.remove();
-  };
+/** Đặt trong luồng cuộn để không che hội thoại hoặc các nút. */
+export function mountPushPrompt(host: HTMLElement, control: Controller): () => void {
+  const root = createRoot(host);
+  root.render(<PushPrompt control={control} revokeOnly={host.dataset.chatPush === 'revoke'} />);
+  return () => root.unmount();
 }
 
 /**

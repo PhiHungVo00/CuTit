@@ -123,9 +123,10 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db,
   // Các route dưới đây gọi `requireChatEligible` (cửa duy nhất, services/social/eligibility.ts); đọc/sửa cài đặt của
   // chính mình thì không cần đủ điều kiện (để client biết cổng nào còn đóng).
 
-  server.get('/chat/settings', async (req) => {
+  server.get('/chat/settings', async (req, reply) => {
     const { userId, d } = await guard(req);
-    return respond(SocialMeSchema, await getSocialMe(d, userId, clock()));
+    reply.header('cache-control', 'private, no-store');
+    return respond(SocialMeSchema, { ...(await getSocialMe(d, userId, clock())), chatAvailable: config.CHAT_ENABLED });
   });
 
   server.put('/chat/settings', async (req, reply) => {

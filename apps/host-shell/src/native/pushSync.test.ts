@@ -21,12 +21,12 @@ function setup(opts: { perm?: 'granted' | 'denied' | 'unsupported'; restFails?: 
     registerPushToken: vi.fn(async () => {
       if (opts.restFails) throw new Error('net');
     }),
-    unregisterPushToken: vi.fn(async () => {
+    revokePushConsent: vi.fn(async () => {
       if (opts.restFails) throw new Error('net');
     })
   };
   const navigate = vi.fn();
-  const sync = createPushSync({ push: push as never, rest: async () => rest, appBuild: () => 1004002, locale: () => 'vi', navigate });
+  const sync = createPushSync({ push: push as never, rest: async () => rest, canSend: async () => true, appBuild: () => 1004002, locale: () => 'vi', navigate });
   return {
     sync, push, rest, navigate,
     fireToken: (t: string) => ((token = t), tokenCb?.(t)),
@@ -48,23 +48,23 @@ describe('pushOpenPath', () => {
 describe('createPushSync', () => {
   it('quyền bị từ chối ⇒ "denied", không gửi token nào lên server, gỡ người nghe token', async () => {
     const s = setup({ perm: 'denied' });
-    expect(await s.sync.enable()).toBe('denied');
+    expect(await s.sync.enable(CID)).toBe('denied');
     expect(s.rest.registerPushToken).not.toHaveBeenCalled();
     expect(s.hasTokenCb()).toBe(false);
   });
 
   it('web ⇒ "unsupported", không gọi API', async () => {
     const s = setup({ perm: 'unsupported' });
-    expect(await s.sync.enable()).toBe('unsupported');
+    expect(await s.sync.enable(CID)).toBe('unsupported');
     expect(s.rest.registerPushToken).not.toHaveBeenCalled();
   });
 
   it('token đến ⇒ POST đúng thân (platform, appBuild, locale); cùng token không gửi lại; token đổi ⇒ gửi lại', async () => {
     const s = setup();
-    expect(await s.sync.enable()).toBe('granted');
+    expect(await s.sync.enable(CID)).toBe('granted');
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
-    expect(s.rest.registerPushToken).toHaveBeenCalledWith({ token: TOKEN, platform: 'android', appBuild: 1004002, locale: 'vi', callActions: true });
+    expect(s.rest.registerPushToken).toHaveBeenCalledWith({ optIn: true, consentId: CID, token: TOKEN, platform: 'android', appBuild: 1004002, locale: 'vi', callActions: true });
     s.fireToken(TOKEN);
     s.fireToken('U'.repeat(30));
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
@@ -73,7 +73,7 @@ describe('createPushSync', () => {
 
   it('Gateway lỗi khi đăng ký token ⇒ không ném; token kế tiếp (hoặc lần sau) thử lại', async () => {
     const s = setup({ restFails: true });
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     s.fireToken(TOKEN); // chưa gửi thành công ⇒ thử lại
@@ -82,35 +82,35 @@ describe('createPushSync', () => {
 
   it('enable() gọi đồng thời không đăng ký hai lần', async () => {
     const s = setup();
-    await Promise.all([s.sync.enable(), s.sync.enable()]);
+    await Promise.all([s.sync.enable(CID), s.sync.enable(CID)]);
     expect(s.push.registerPush).toHaveBeenCalledTimes(1);
     expect(s.push.onPushToken).toHaveBeenCalledTimes(1);
   });
 
   it('đăng xuất ⇒ DELETE token ở server rồi mới hủy ở FCM', async () => {
     const s = setup();
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalled());
     await s.sync.disable();
-    expect(s.rest.unregisterPushToken).toHaveBeenCalledWith(TOKEN);
+    expect(s.rest.revokePushConsent).toHaveBeenCalledWith(CID);
     expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
-    expect(s.rest.unregisterPushToken.mock.invocationCallOrder[0]).toBeLessThan(s.push.unregisterPush.mock.invocationCallOrder[0]);
+    expect(s.rest.revokePushConsent.mock.invocationCallOrder[0]).toBeLessThan(s.push.unregisterPush.mock.invocationCallOrder[0]);
     expect(s.hasTokenCb()).toBe(false);
   });
 
   it('đăng xuất khi mất mạng ⇒ không ném, vẫn hủy ở FCM', async () => {
     const s = setup({ restFails: true });
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await expect(s.sync.disable()).resolves.toBeUndefined();
     expect(s.push.unregisterPush).toHaveBeenCalled();
   });
 
-  it('đăng xuất khi chưa từng có token ⇒ không gọi DELETE', async () => {
+  it('đăng xuất trước khi có quyết định ⇒ không gọi DELETE', async () => {
     const s = setup();
     await s.sync.disable();
-    expect(s.rest.unregisterPushToken).not.toHaveBeenCalled();
+    expect(s.rest.revokePushConsent).not.toHaveBeenCalled();
   });
 
   it('chạm thông báo ⇒ điều hướng đúng; dữ liệu thiếu id ⇒ không điều hướng', () => {
@@ -160,9 +160,9 @@ describe('deepLinkPath (becutit://…)', () => {
 });
 
 describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', () => {
-  it('A đăng xuất rồi B đăng nhập cùng phiên app ⇒ đăng ký lại token cho B (quyền đã cấp)', async () => {
+  it('A đăng xuất rồi B đăng nhập: dù quyền Android đã cấp, B vẫn phải chủ động bật', async () => {
     const s = setup();
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     await s.sync.disable();
@@ -171,7 +171,7 @@ describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', 
       await s.sync.onUserChange(reason);
       await s.sync.disable();
     }
-    expect(s.push.registerPush).toHaveBeenCalledTimes(3);
+    expect(s.push.registerPush).not.toHaveBeenCalled();
   });
 
   it('đăng nhập khi chưa cấp quyền ⇒ KHÔNG tự xin quyền; khách mới ("guest") không kích hoạt', async () => {
@@ -185,7 +185,7 @@ describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', 
 
   it('đổi mật khẩu (Gateway xóa mọi push token) ⇒ gửi lại token của máy này dù đã gửi trước đó', async () => {
     const s = setup();
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     await s.sync.onUserChange('password-changed');
@@ -197,7 +197,7 @@ describe('đổi tài khoản / phiên kết thúc từ xa (review kien-truc)', 
   it('phiên bị kết thúc từ xa (merged-elsewhere / remote-deleted / signed-out) ⇒ hủy token ở FCM, không ném dù không còn phiên', async () => {
     for (const reason of ['merged-elsewhere', 'remote-deleted', 'signed-out'] as const) {
       const s = setup({ restFails: true });
-      await s.sync.enable();
+      await s.sync.enable(CID);
       s.fireToken(TOKEN);
       await expect(s.sync.onUserChange(reason)).resolves.toBeUndefined();
       expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
@@ -214,7 +214,7 @@ describe('đăng ký lại token khi lần đầu bị từ chối (chưa khai t
       s.rest.registerPushToken.mockImplementation(async () => {
         if (fail-- > 0) throw new Error('403');
       });
-      await s.sync.enable();
+      await s.sync.enable(CID);
       s.fireToken(TOKEN);
       await vi.advanceTimersByTimeAsync(0);
       expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
@@ -233,14 +233,14 @@ describe('đăng ký lại token khi lần đầu bị từ chối (chưa khai t
     vi.useFakeTimers();
     try {
       const s = setup({ restFails: true });
-      await s.sync.enable();
+      await s.sync.enable(CID);
       s.fireToken(TOKEN);
       await vi.advanceTimersByTimeAsync(60 * 60_000);
       const n = s.rest.registerPushToken.mock.calls.length;
       expect(n).toBeGreaterThan(1);
       expect(n).toBeLessThanOrEqual(5);
       const s2 = setup({ restFails: true });
-      await s2.sync.enable();
+      await s2.sync.enable(CID);
       s2.fireToken(TOKEN);
       await vi.advanceTimersByTimeAsync(0);
       await s2.sync.disable();
@@ -253,10 +253,10 @@ describe('đăng ký lại token khi lần đầu bị từ chối (chưa khai t
 });
 
 describe('đủ điều kiện chat (sự kiện từ Gate)', () => {
-  it('vừa đủ điều kiện + quyền đã cấp ⇒ đăng ký token NGAY (không chờ lịch thử lại)', async () => {
+  it('đủ điều kiện + quyền nhắc học KHÔNG tự đăng ký', async () => {
     const s = setup();
     await s.sync.onEligible();
-    expect(s.push.registerPush).toHaveBeenCalledTimes(1);
+    expect(s.push.registerPush).not.toHaveBeenCalled();
   });
   it('vừa đủ điều kiện nhưng chưa cấp quyền ⇒ không tự xin quyền', async () => {
     const s = setup({ stored: 'prompt' });
@@ -272,7 +272,7 @@ describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
       const s = setup();
       let reject!: (e: Error) => void;
       s.rest.registerPushToken.mockImplementationOnce(() => new Promise((_, r) => (reject = r)));
-      await s.sync.enable();
+      await s.sync.enable(CID);
       s.fireToken(TOKEN);
       await vi.advanceTimersByTimeAsync(0);
       expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
@@ -288,14 +288,17 @@ describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
     const s = setup();
     let ok!: () => void;
     s.rest.registerPushToken.mockImplementationOnce(() => new Promise<void>((r) => (ok = r)));
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     await s.sync.disable();
+    expect(s.sync.registering(CID)).toBe(true);
+    expect(s.rest.revokePushConsent).toHaveBeenCalledTimes(1);
     ok();
-    await new Promise((r) => setTimeout(r, 5));
+    await vi.waitFor(() => expect(s.rest.revokePushConsent).toHaveBeenCalledTimes(2));
+    expect(s.sync.registering(CID)).toBe(false);
     // đăng ký lại cùng token (đăng nhập người khác) phải gửi lại, không bị chặn bởi "sent" cũ
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
   });
@@ -304,7 +307,7 @@ describe('POST đang chờ lúc đăng xuất (Codex #80)', () => {
 describe('đổi tài khoản trực tiếp (không đăng xuất) — Codex #80', () => {
   it('A đã gửi token, B đăng nhập thẳng: FCM trả CÙNG token ⇒ vẫn POST lại để Gateway chuyển chủ', async () => {
     const s = setup();
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     s.push.registerPush.mockImplementation(async () => {
@@ -312,6 +315,8 @@ describe('đổi tài khoản trực tiếp (không đăng xuất) — Codex #80
       return 'granted';
     });
     await s.sync.onUserChange('signed-in');
+    expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1);
+    await s.sync.enable(CALL); // B đã chủ động bật
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(2));
   });
 });
@@ -329,18 +334,23 @@ describe('biểu ngữ khi app ở nền trước', () => {
 describe('disable() chậm bị phiên mới thay thế (Codex #80)', () => {
   it('DELETE còn treo, người dùng đăng nhập lại ⇒ khi DELETE xong, KHÔNG hủy đăng ký push của phiên mới', async () => {
     const s = setup();
-    await s.sync.enable();
+    await s.sync.enable(CID);
     s.fireToken(TOKEN);
     await vi.waitFor(() => expect(s.rest.registerPushToken).toHaveBeenCalledTimes(1));
     let done!: () => void;
-    s.rest.unregisterPushToken.mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
+    s.rest.revokePushConsent.mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
     const slow = s.sync.disable(); // DELETE treo
-    await s.sync.onUserChange('signed-in'); // phiên mới đăng ký lại
+    await vi.waitFor(() => expect(done).toBeTypeOf('function'));
+    await s.sync.enable(CALL); // phiên mới đã đồng ý riêng
     done();
     await slow;
     expect(s.push.unregisterPush).not.toHaveBeenCalled();
   });
 });
+
+const consentId = 'a17ced69-fc02-4423-a1bc-8b97784caac1';
+const actionSignal = new AbortController().signal;
+const grant = (id: string) => id === consentId ? { owner: 'A', signal: actionSignal, valid: async () => true } : undefined;
 
 describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4)', () => {
   function make(fail = 0) {
@@ -351,14 +361,14 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
     const navigate = vi.fn();
     const minimize = vi.fn(async () => undefined);
     const wait = vi.fn(async (_ms: number) => undefined);
-    const handle = createCallActionHandler({ navigate, declineCall, minimize, wait });
+    const handle = createCallActionHandler({ grant, navigate, declineCall, minimize, wait });
     return { handle, navigate, declineCall, minimize, wait };
   }
 
   it('Trả lời ⇒ mở màn gọi (video theo loại cuộc gọi), không từ chối, không thu app', async () => {
     const m = make();
-    await m.handle({ action: 'answer', callId: CALL, video: false });
-    await m.handle({ action: 'answer', callId: CALL, video: true });
+    await m.handle({ consentId, action: 'answer', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'answer', callId: CALL, video: true });
     expect(m.navigate.mock.calls).toEqual([[`/goi/${CALL}`], [`/goi/${CALL}?video=1`]]);
     expect(m.declineCall).not.toHaveBeenCalled();
     expect(m.minimize).not.toHaveBeenCalled();
@@ -366,29 +376,29 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
 
   it('Từ chối ⇒ gọi decline rồi thu app xuống, không vào màn gọi', async () => {
     const m = make();
-    await m.handle({ action: 'decline', callId: CALL, video: false });
-    expect(m.declineCall).toHaveBeenCalledExactlyOnceWith(CALL);
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
+    expect(m.declineCall).toHaveBeenCalledExactlyOnceWith(CALL, actionSignal, 'A');
     expect(m.navigate).not.toHaveBeenCalled();
     expect(m.minimize).toHaveBeenCalledOnce();
   });
 
   it('đang ở trong app lúc bấm Từ chối ⇒ từ chối nhưng KHÔNG thu app', async () => {
     const m = make();
-    await m.handle({ action: 'decline', callId: CALL, video: false, inApp: true });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false, inApp: true });
     expect(m.declineCall).toHaveBeenCalledOnce();
     expect(m.minimize).not.toHaveBeenCalled();
   });
 
   it('mạng chưa sẵn lúc mở nguội ⇒ thử lại', async () => {
     const m = make(2);
-    await m.handle({ action: 'decline', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(m.declineCall).toHaveBeenCalledTimes(3);
     expect(m.wait).toHaveBeenCalledTimes(2);
   });
 
   it('hỏng hẳn ⇒ thử tối đa 3 lần rồi vẫn thu app (người gọi nhận "không trả lời" sau 45 giây)', async () => {
     const m = make(99);
-    await m.handle({ action: 'decline', callId: CALL, video: false });
+    await m.handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(m.declineCall).toHaveBeenCalledTimes(3);
     expect(m.minimize).toHaveBeenCalledOnce();
   });
@@ -397,19 +407,20 @@ describe('createCallActionHandler (nút trên thông báo cuộc gọi, spec 8.4
 describe('createDeclineCall (không tự tạo tài khoản khách)', () => {
   it.each([
     ['đã đăng xuất', null],
-    ['khách', { kind: 'guest' as const }]
+    ['khách', { kind: 'guest' as const }],
+    ['chuyển tài khoản lúc xác minh', { kind: 'account' as const, userId: 'B' }]
   ])('%s ⇒ không gọi mạng, vẫn thu app', async (_name, info) => {
     const send = vi.fn(async () => undefined);
     const minimize = vi.fn(async () => undefined);
-    const handle = createCallActionHandler({ navigate: vi.fn(), declineCall: createDeclineCall({ info: async () => info }, send), minimize });
-    await handle({ action: 'decline', callId: CALL, video: false });
+    const handle = createCallActionHandler({ grant, navigate: vi.fn(), declineCall: createDeclineCall({ info: async () => info }, send), minimize });
+    await handle({ consentId, action: 'decline', callId: CALL, video: false });
     expect(send).not.toHaveBeenCalled();
     expect(minimize).toHaveBeenCalledOnce();
   });
 
   it('tài khoản thật ⇒ gửi từ chối', async () => {
     const send = vi.fn(async () => undefined);
-    await createDeclineCall({ info: async () => ({ kind: 'account' as const }) }, send)(CALL);
-    expect(send).toHaveBeenCalledExactlyOnceWith(CALL);
+    await createDeclineCall({ info: async () => ({ kind: 'account' as const, userId: 'A' }) }, send)(CALL, actionSignal, 'A');
+    expect(send).toHaveBeenCalledExactlyOnceWith(CALL, actionSignal);
   });
 });

@@ -1,44 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
-import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import { CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-start.css';
-import { BusyLabel, card, primaryBtn, secondaryBtn } from '../common/ui';
+import { PassportFrame } from '../common/PassportFrame';
+import { BusyLabel, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
 import { defaultDeps, type AuthDeps } from './deps';
 import { ForgotPassword } from './ForgotPassword';
 import { continueWithGoogle, loginWithPassword, registerAccount, resolveMerge, type LocalChoice, type SignInOutcome } from './flows';
-import { MIN_AGE, useT } from './i18n';
+import { useT } from './i18n';
 import { MergeDialog, RestoreDialog } from './MergeDialog';
 import { Alert, PasswordField, TextField, authError } from './parts';
 
 type Tab = 'login' | 'register';
 
-/**
- * Cổng tuổi: Gateway không cho biết lần Google này tạo tài khoản MỚI hay vào tài khoản cũ, nên hỏi MỘT lần trên mỗi máy
- * trước khi mở Google và nhớ lại (người đã xác nhận, kể cả lúc đăng ký mật khẩu, không bị hỏi nữa).
- */
-export const AGE_KEY = 'becutit.age-confirmed';
-const ageConfirmed = (): boolean => {
-  try {
-    return localStorage.getItem(AGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
-const rememberAge = () => {
-  try {
-    localStorage.setItem(AGE_KEY, '1');
-  } catch {
-    /* chế độ riêng tư: hỏi lại lần sau */
-  }
-};
 type View =
   | { name: 'form' }
   | { name: 'backup'; code: string }
   | { name: 'forgot' }
-  | { name: 'age' }
   /** Đăng nhập mật khẩu trên máy có tiến độ: hỏi gộp hay thay TRƯỚC khi đổi tài khoản */
   | { name: 'local'; username: string; password: string }
   /** Google trả needs_merge: server cấp vé gộp */
@@ -70,10 +51,9 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [view, setView] = useState<View>({ name: 'form' });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [ageOk, setAgeOk] = useState(false);
   const [busy, setBusy] = useState<null | 'form' | 'google' | 'merge' | 'discard' | 'yes' | 'no'>(null);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<{ username?: string; password?: string; age?: string }>({});
+  const [fieldErr, setFieldErr] = useState<{ username?: string; password?: string }>({});
   const [notice, setNotice] = useState<'noticeMergedElsewhere' | 'noticeSignedOut' | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const busyRef = useRef(false);
@@ -134,15 +114,13 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     if (!u.success) errs.username = t('errUsernameBad');
     if (tab === 'register' && password.length < PASSWORD_MIN) errs.password = t('errPasswordShort');
     if (tab === 'login' && !password) errs.password = t('errCredentials');
-    if (tab === 'register' && !ageOk) errs.age = t('errAge');
     setFieldErr(errs);
     setError(null);
-    if (!u.success || errs.password || errs.age) return;
+    if (!u.success || errs.password) return;
     const name = u.data;
     if (tab === 'register') {
       await run('form', async () => {
         const r = await registerAccount(deps, name, password);
-        rememberAge();
         setPassword('');
         setView({ name: 'backup', code: r.backupCode });
       });
@@ -161,7 +139,6 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     run('google', async () => {
       handle(await continueWithGoogle(deps));
     });
-  const google = () => (ageConfirmed() ? startGoogle() : setView({ name: 'age' }));
 
   const frame = (children: React.ReactNode) => (
     <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>
@@ -169,34 +146,6 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     </CuFrame>
   );
 
-  if (view.name === 'age') {
-    return frame(
-      <section className={card} aria-labelledby="ct-age-h">
-        <h2 id="ct-age-h">{t('ageTitle')}</h2>
-        <p className="caption lead">{t('ageBody', { age: MIN_AGE })}</p>
-        <label className="choice age-check" data-on={ageOk}>
-          <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
-          <span aria-hidden="true" className="dot-mark" />
-          <span>{t('ageConfirm', { age: MIN_AGE })}</span>
-        </label>
-        <button
-          type="button"
-          className={primaryBtn}
-          disabled={!ageOk || busy !== null}
-          onClick={() => {
-            rememberAge();
-            setView({ name: 'form' });
-            void startGoogle();
-          }}
-        >
-          {t('google')}
-        </button>
-        <button type="button" className={secondaryBtn} onClick={() => setView({ name: 'form' })}>
-          {t('authBack')}
-        </button>
-      </section>
-    );
-  }
   if (view.name === 'backup') return frame(<BackupCodeScreen code={view.code} onContinue={finish} />);
   if (view.name === 'forgot') {
     return frame(
@@ -262,103 +211,84 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   }
 
   const isRegister = tab === 'register';
-  return frame(
-    <section className="card auth-hero">
-      <header className="mock-hero">
-        <div>
-          <p className="eyebrow">{t('authEyebrow')}</p>
-          <h2>{t('authHeroTitle')}</h2>
-          <p>{isGuest && !notice ? t('authGuestHint') : t('authIntro')}</p>
-        </div>
-        <div className="mock-art" aria-hidden="true">
-          <img className="cast" src={CU_CAST.wave} alt="" width={96} height={110} />
-          <CuProp id="letter-note" />
-        </div>
-      </header>
-      <div className="auth-body" aria-label={t('tabsLabel')}>
-        {notice && <Alert kind="info">{t(notice)}</Alert>}
-        {deps.googleAvailable() && (
-          <>
-            <button type="button" onClick={() => void google()} disabled={busy !== null} className="google-btn">
-              <GoogleG />
-              {busy === 'google' ? t('googleBusy') : t('google')}
-            </button>
-            <p aria-hidden="true" className="or-line">
-              {t('or')}
-            </p>
-          </>
-        )}
-
-        <div role="group" aria-label={t('tabsLabel')} className="auth-tabs">
-          {(['login', 'register'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={tab === k}
-              onClick={() => {
-                setTab(k);
-                setError(null);
-                setFieldErr({});
-              }}
-              className="quiet"
-            >
-              {k === 'login' ? t('tabLogin') : t('tabRegister')}
-            </button>
-          ))}
-        </div>
-
-        <form
-          noValidate
-          className="stack"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <TextField
-            label={t('username')}
-            value={username}
-            onChange={setUsername}
-            autoComplete="username"
-            maxLength={64}
-            hint={isRegister ? t('usernameHint') : undefined}
-            error={fieldErr.username}
-          />
-          <PasswordField
-            label={t('password')}
-            value={password}
-            onChange={setPassword}
-            autoComplete={isRegister ? 'new-password' : 'current-password'}
-            hint={isRegister ? t('passwordHint') : undefined}
-            error={fieldErr.password}
-            strength={isRegister}
-          />
-          {isRegister && (
-            <div className="stack">
-              <label className="choice age-check" data-on={ageOk}>
-                <input type="checkbox" checked={ageOk} onChange={(e) => setAgeOk(e.target.checked)} />
-                <span aria-hidden="true" className="dot-mark" />
-                <span>{t('ageConfirm', { age: MIN_AGE })}</span>
-              </label>
-              {fieldErr.age && (
-                <p role="alert" className="msg error">
-                  {fieldErr.age}
-                </p>
-              )}
-            </div>
+  return (
+    <PassportFrame
+      eyebrow={t('authEyebrow')}
+      title={isRegister ? t('tabRegister') : t('authTitle')}
+      letterIntro={isGuest && !notice ? t('authGuestHint') : t('authIntro')}
+    >
+      <section className="card auth-hero">
+        <div className="auth-body" aria-label={t('tabsLabel')}>
+          {notice && <Alert kind="info">{t(notice)}</Alert>}
+          {deps.googleAvailable() && (
+            <>
+              <button type="button" onClick={() => void startGoogle()} disabled={busy !== null} className="google-btn">
+                <GoogleG />
+                {busy === 'google' ? t('googleBusy') : t('google')}
+              </button>
+              <p aria-hidden="true" className="or-line">
+                {t('or')}
+              </p>
+            </>
           )}
-          {error && <Alert>{error}</Alert>}
-          <button type="submit" className={primaryBtn} disabled={busy !== null}>
-            <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
-          </button>
-        </form>
 
-        {!isRegister && (
-          <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={() => setView({ name: 'forgot' })}>
-            {t('forgotLink')}
-          </button>
-        )}
-      </div>
-    </section>
+          <div role="group" aria-label={t('tabsLabel')} className="auth-tabs">
+            {(['login', 'register'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={tab === k}
+                onClick={() => {
+                  setTab(k);
+                  setError(null);
+                  setFieldErr({});
+                }}
+                className="quiet"
+              >
+                {k === 'login' ? t('tabLogin') : t('tabRegister')}
+              </button>
+            ))}
+          </div>
+
+          <form
+            noValidate
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <TextField
+              label={t('username')}
+              value={username}
+              onChange={setUsername}
+              autoComplete="username"
+              maxLength={64}
+              hint={isRegister ? t('usernameHint') : undefined}
+              error={fieldErr.username}
+            />
+            <PasswordField
+              label={t('password')}
+              value={password}
+              onChange={setPassword}
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
+              hint={isRegister ? t('passwordHint') : undefined}
+              error={fieldErr.password}
+              strength={isRegister}
+            />
+            {error && <Alert>{error}</Alert>}
+            <button type="submit" className={primaryBtn} disabled={busy !== null}>
+              <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
+            </button>
+          </form>
+
+          {!isRegister && (
+            <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={() => setView({ name: 'forgot' })}>
+              {t('forgotLink')}
+            </button>
+          )}
+        </div>
+      </section>
+    </PassportFrame>
   );
 }

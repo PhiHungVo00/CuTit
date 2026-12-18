@@ -33,11 +33,13 @@ function finish<T extends { xp: number }>(id: string, grant: (now: Date) => T, w
   return { ...result, moment };
 }
 
-export function finishLesson(id: string, score: { total: number; firstTryCorrect: number }, withSfx = true) {
-  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now), withSfx);
+export function finishLesson(id: string, score: { total: number; firstTryCorrect: number }, withSfx = true, quest?: { unit: string; epoch: number }) {
+  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now, quest), withSfx);
 }
 
 export function finishTestOut(id: string) {
+  // Không thưởng lại trên cùng tiến độ, kể cả kết quả vượt đã được đồng bộ từ thiết bị khác.
+  if (progressStore.getState().testedOut[id]) return { xp: 0, moment: null };
   return finish(id, (now) => ({ xp: progressStore.getState().passTestOut(id, now) }));
 }
 

@@ -8,7 +8,6 @@ import {
   FriendErrorCode,
   AgeDeclareRequestSchema,
   AgeDeclareResponseSchema,
-  isAdultFromBirthYear,
   HandleSchema,
   SendMessageRequestSchema,
   MessagesQuerySchema,
@@ -44,18 +43,6 @@ test('hằng số khớp kế hoạch', () => {
   assert.equal(CALL_LIMITS.signalMaxBytes, 8 * 1024);
   assert.equal(ChatErrorCode.handleNotFound, FriendErrorCode.handleNotFound);
   assert.equal(ChatErrorCode.handleTaken, FriendErrorCode.handleTaken);
-});
-
-test('isAdultFromBirthYear: đủ 18 năm kể từ năm sinh (người dùng chốt 26/11)', () => {
-  const now = new Date(Date.UTC(2026, 10, 26));
-  assert.equal(isAdultFromBirthYear(2026 - 19, now), true);
-  assert.equal(isAdultFromBirthYear(2026 - 18, now), true); // đúng 18 năm trước: tính là đủ
-  assert.equal(isAdultFromBirthYear(2026 - 17, now), false);
-  assert.equal(isAdultFromBirthYear(1900, now), true);
-  assert.equal(isAdultFromBirthYear(2026, now), false);
-  // biên năm theo UTC
-  assert.equal(isAdultFromBirthYear(2008, new Date(Date.UTC(2026, 0, 1))), true);
-  assert.equal(isAdultFromBirthYear(2008, new Date(Date.UTC(2025, 11, 31))), false);
 });
 
 test('AgeDeclareRequestSchema: 1900..năm hiện tại, số nguyên, strict, KHÔNG phản chiếu giá trị trong lỗi', () => {
@@ -205,12 +192,14 @@ test('Báo cáo, nhóm, push token, cài đặt', () => {
   bad(GroupCreateSchema, { title: 'ok', memberIds: [U, U] });
   // báo hiệu tính theo BYTE (ký tự nhiều byte)
   bad(WsClientFrameSchema, { t: 'call.signal', callId: U, to: U2, data: { s: 'é'.repeat(5000) } });
-  ok(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi' });
-  ok(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: true });
-  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: 'yes' });
-  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'ios', appBuild: 12, locale: 'vi' });
-  bad(PushTokenSchema, { token: 'ngắn', platform: 'android', appBuild: 12, locale: 'vi' });
-  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'fr' });
+  ok(PushTokenSchema, { optIn: true, consentId: U, token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi' });
+  ok(PushTokenSchema, { optIn: true, consentId: U, token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: true });
+  bad(PushTokenSchema, { optIn: true, consentId: U, token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', callActions: 'yes' });
+  bad(PushTokenSchema, { optIn: true, consentId: U, token: 't'.repeat(40), platform: 'ios', appBuild: 12, locale: 'vi' });
+  bad(PushTokenSchema, { optIn: true, consentId: U, token: 'ngắn', platform: 'android', appBuild: 12, locale: 'vi' });
+  bad(PushTokenSchema, { optIn: true, consentId: U, token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'fr' });
+  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi' });
+  bad(PushTokenSchema, { token: 't'.repeat(40), platform: 'android', appBuild: 12, locale: 'vi', consentId: U, optIn: false });
   ok(SocialSettingsUpdateSchema, { showOnline: false });
   bad(SocialSettingsUpdateSchema, { showOnline: 'no' });
   bad(SocialSettingsUpdateSchema, { isAdult: true });

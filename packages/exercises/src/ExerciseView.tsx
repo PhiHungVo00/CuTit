@@ -17,7 +17,7 @@ const AssembleExercise = lazy(() => import('./assemble/AssembleExercise').then((
  * retryAtEnd: true khi câu sai sẽ quay lại cuối bài, false khi hết lượt.
  * Không truyền cho bài vượt hoặc bài tập độc lập: giữ cách chấm và thao tác riêng.
  */
-export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip, label }: { item: ExerciseItem; seed?: number; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; label?: string }) {
+export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip, label, xp }: { item: ExerciseItem; seed?: number; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; label?: string; xp?: { speak(): { run: string; slot: number } | undefined; tone(wav: ArrayBuffer): void } }) {
   const t = useT();
   const kind = item.kind === 'choice' ? item.variant : item.kind;
   const introChoice = kind === 'pickImage' || kind === 'listenPick';
@@ -42,7 +42,7 @@ export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip, label
       {item.kind === 'build' && <SentenceExercise retryAtEnd={retryAtEnd} item={item} seed={seed} onDone={onDone} />}
       {item.kind === 'speak' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <SpeakExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} />
+          <SpeakExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} xpSpeak={xp?.speak} />
         </Suspense>
       )}
       {item.kind === 'story' && (
@@ -52,7 +52,7 @@ export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip, label
       )}
       {item.kind === 'tone' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <ToneExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} />
+          <ToneExercise retryAtEnd={retryAtEnd} item={item} onDone={onDone} onSkip={onSkip} xpTone={xp?.tone} />
         </Suspense>
       )}
       </div>

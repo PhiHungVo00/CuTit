@@ -2,6 +2,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { SocialMeSchema } from '@vietlearning/contracts/api';
 import { schema } from '../dist/db/client.js';
 import { chatEligibility, clearChatEligibilityCache, invalidateChatEligibility } from '../dist/services/social/eligibility.js';
 import { mergeGuestInto } from '../dist/services/auth/merge.js';
@@ -22,12 +23,6 @@ const { users, chatRestrictions } = schema;
 test('Mỗi lý do chưa đủ điều kiện, theo đúng thứ tự', async () => {
   const guest = await member(ctx, 'Khach', { guest: true, age: false });
   assert.deepEqual(await elig(guest), { ok: false, reason: 'guest' });
-
-  const unknown = await member(ctx, 'Chua', { age: false, handle: null });
-  assert.deepEqual(await elig(unknown), { ok: false, reason: 'age_unknown' });
-
-  const minor = await member(ctx, 'Nho', { birthYear: ctx.clock.now.getUTCFullYear() - 10, handle: null });
-  assert.deepEqual(await elig(minor), { ok: false, reason: 'minor' });
 
   const noHandle = await member(ctx, 'Khong', { handle: null });
   assert.deepEqual(await elig(noHandle), { ok: false, reason: 'no_handle' });
@@ -82,10 +77,8 @@ test('Cache 60 giây: đổi DB không thấy ngay; invalidate hoặc hết 60 g
   ctx.clock.now = new Date('2026-11-26T08:00:00Z');
 });
 
-test('Khai tuổi / đặt handle có hiệu lực NGAY (tự invalidate), không chờ hết cache', async () => {
+test('Đặt handle có hiệu lực NGAY (tự invalidate), không chờ hết cache', async () => {
   const u = await member(ctx, 'Moi', { age: false, handle: null });
-  assert.equal((await elig(u)).reason, 'age_unknown');
-  await ctx.call(u, 'PUT', '/v1/me/age', { birthYear: 1990 });
   assert.equal((await elig(u)).reason, 'no_handle');
   await ctx.call(u, 'PUT', '/v1/chat/handle', { handle: 'moi.nguoi' + RUN });
   assert.equal((await elig(u)).ok, true);
@@ -95,7 +88,11 @@ test('GET /v1/chat/settings báo vì sao chưa chat được; chỉ thấy của
   const u = await member(ctx, 'Gioi', { age: false, handle: null });
   const r = await ctx.call(u, 'GET', '/v1/chat/settings');
   assert.equal(r.statusCode, 200);
-  assert.equal(r.json().ineligible, 'age_unknown');
+  assert.equal(r.json().ineligible, 'no_handle');
+  assert.equal(r.json().chatAvailable, true);
+  const legacy = SocialMeSchema.omit({ chatAvailable: true }).parse(r.json());
+  assert.equal('chatAvailable' in legacy, false);
+  assert.deepEqual(SocialMeSchema.parse(legacy), legacy);
   assert.equal(r.json().handle, null);
   assert.equal(r.json().settings.showPushPreview, false);
   assert.equal((await ctx.app.inject({ method: 'GET', url: '/v1/chat/settings' })).statusCode, 401);
@@ -103,8 +100,8 @@ test('GET /v1/chat/settings báo vì sao chưa chat được; chỉ thấy của
 
 test('Gộp khách is_adult=false vào tài khoản đích true: đích GIỮ true', async () => {
   const d = await ctx.db();
-  const target = await member(ctx, 'Dich');
-  const g = await member(ctx, 'KhachNho', { guest: true, birthYear: ctx.clock.now.getUTCFullYear() - 10 });
+  const target = await member(ctx, 'Dich', { isAdult: true });
+  const g = await member(ctx, 'KhachNho', { guest: true, isAdult: false });
   const [gu] = await d.select().from(users).where(eq(users.id, g.userId));
   assert.equal(gu.isAdult, false);
   const t = randomBytes(32).toString('base64url');
@@ -125,4 +122,20 @@ test('Xin xóa / khôi phục tài khoản có hiệu lực NGAY với cổng (k
   assert.deepEqual(await elig(u), { ok: false, reason: 'pending_deletion' });
   assert.equal(await restoreAccount(d, u.userId, new Date(ctx.clock.now)), true);
   assert.deepEqual(await elig(u), { ok: true });
+});
+
+test('tắt chat vẫn đọc được điều kiện kết bạn; client không thể tự bật lại', async () => {
+  const stopped = await boot({ CHAT_ENABLED: 'false' });
+  try {
+    const u = await member(stopped, 'An');
+    const r = await stopped.call(u, 'GET', '/v1/chat/settings');
+    assert.equal(r.headers['cache-control'], 'private, no-store');
+    assert.equal(r.json().chatAvailable, false);
+    assert.equal(r.json().ineligible, null);
+    assert.equal((await stopped.call(u, 'PUT', '/v1/chat/settings', { chatAvailable: true })).statusCode, 400);
+    assert.equal((await stopped.call(u, 'GET', '/v1/chat/conversations')).statusCode, 404);
+    assert.equal((await stopped.app.inject({ method: 'GET', url: '/v1/chat/settings' })).statusCode, 401);
+  } finally {
+    await stopped.close();
+  }
 });
