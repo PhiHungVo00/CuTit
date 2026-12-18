@@ -10,3 +10,5 @@ export * from './pitch/analyze.js';
 export * from './audio/resample.js';
 export * from './audio/AudioCaptureBridge.js';
 export * from './audio/wav.js';
+
+export { SPEAK_PASS, toneVerdict } from './pitch/passing.js';

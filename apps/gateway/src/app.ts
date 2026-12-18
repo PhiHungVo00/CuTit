@@ -26,6 +26,8 @@ import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
 import { diligenceRoutes } from './routes/diligence.js';
+import { verifiedXpRoutes } from './routes/verifiedXp.js';
+import { purgeVerifiedXp } from './services/social/verifiedXp.js';
 import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
@@ -289,6 +291,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
   const hourlyPurge = () => {
     void db.get().then(d => purgeDiligence(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'diligence purge failed'));
+    void db.get().then(d => purgeVerifiedXp(d, clock())).catch(() => app.log.warn('verified XP purge failed'));
     void purgeAccounts();
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
@@ -488,6 +491,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(contentRoutes, deps);
       await v1.register(meRoutes, deps);
       await v1.register(diligenceRoutes, deps);
+      await v1.register(verifiedXpRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
       if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);

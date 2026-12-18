@@ -9,7 +9,7 @@ import { say } from '../choice/ChoiceExercise';
 import { SlowButton } from '../audio/SlowButton';
 import type { ExerciseItem, ExerciseResult } from '../types';
 import { gradeAssess } from './grade';
-import { MAX_SENTENCE_MS, useSentenceRecorder, type AssessFn } from './useSentenceRecorder';
+import { MAX_SENTENCE_MS, assessOnGateway, useSentenceRecorder, type AssessFn } from './useSentenceRecorder';
 
 type SpeakItem = Extract<ExerciseItem, { kind: 'speak' }>;
 
@@ -85,9 +85,9 @@ export function SpeakResult({ result }: { result: AssessResponse }) {
  * Nói lại câu (A3 + A2): nghe mẫu → ghi âm cả câu → Gateway chấm từng âm tiết → tô màu.
  * Lần đầu: xin đồng ý gửi giọng nói (cùng khóa `consents.voice` với M1). Luôn có “Không nói được lúc này”.
  */
-export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn }) {
+export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
   const t = useT();
-  const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess);
+  const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal) => assessOnGateway(wav, text, signal, xpSpeak(), true) : undefined));
   const consent = useLearner((s) => s.consents.voice === true);
   const [askConsent, setAskConsent] = useState(false);
   const recording = status === 'recording' || status === 'starting';
