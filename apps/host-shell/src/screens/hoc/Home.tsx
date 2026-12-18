@@ -46,13 +46,13 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
     <div className="cu cu-screen">
       <div className="workspace">
         {/* Đầu trang vẽ ngay trong khi chờ chunk lộ trình. */}
-        <header className="app-head">
+        <header className="app-head home-head">
           <div>
             <p className="eyebrow">
               {t('homeEyebrow')}{profile.onboarded && ` · ${t('homeLevel', { level: cefrLabel(profile.level) })}`}
             </p>
-            <h1 id="view-title">{t('homeTitle')}</h1>
           </div>
+          <h1 id="view-title">{t('homeTitle')}</h1>
           {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
           <div id="path-head-slot" />
         </header>
