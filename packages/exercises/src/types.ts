@@ -57,6 +57,8 @@ export interface StoryItemQuestion {
 
 /** Kết quả một bài, mọi dạng bài trả cùng hình dạng */
 export interface ExerciseResult {
+  /** Cho phiên bài đang học; không lưu đáp án đã chọn vào lịch sử. */
+  selected?: string | number[];
   key: string;
   correct: boolean;
   /** người học bấm “không nghe/nói được lúc này”: không tính đúng/sai */

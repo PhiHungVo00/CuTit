@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { AvatarCircle } from '@vietlearning/ui';
 
 type AvatarLoader = (userId: string) => Promise<string | null>;
 let loader: AvatarLoader | null = null;
@@ -29,8 +30,6 @@ export function useAvatarUrl(userId: string | undefined): string | null {
 export function Avatar({ userId, name, cls, fallback }: { userId?: string; name: string; cls: string; fallback?: ReactNode }) {
   const src = useAvatarUrl(userId);
   return (
-    <span aria-hidden="true" className={cls}>
-      {src ? <img src={src} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} /> : fallback ?? (name.trim().slice(0, 1).toUpperCase() || '?')}
-    </span>
+    <AvatarCircle src={src} name={name} cls={cls} fallback={fallback} />
   );
 }
