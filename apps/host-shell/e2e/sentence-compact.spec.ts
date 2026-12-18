@@ -17,6 +17,14 @@ for (const locale of ['vi-VN', 'en-US']) {
       const bank = page.getByRole('group', { name: vi ? 'Các từ để ghép' : 'Words to use' });
       await expect(bank.getByRole('button')).toHaveCount(3);
       await page.evaluate(() => document.fonts.ready);
+      const cta = page.locator('.sb-screen .thumb-bar .cta');
+      await expect(cta).toBeDisabled();
+      await expect(cta).toBeInViewport({ ratio: 0.999 });
+      const buttonBox = await cta.boundingBox();
+      const mainBox = await page.locator('main').boundingBox();
+      expect(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(mainBox!.y + mainBox!.height);
+      expect(buttonBox!.height).toBeGreaterThanOrEqual(44);
+      expect(await page.locator('main').evaluate((e) => e.scrollTop)).toBe(0);
       for (const word of await bank.getByRole('button').all()) {
         await expect(word).toBeInViewport({ ratio: 0.98 });
         const box = await word.boundingBox();

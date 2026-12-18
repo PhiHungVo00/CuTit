@@ -55,6 +55,14 @@ describe('Luyện thanh điệu bằng giọng: phản hồi theo điểm', () =
   const withResult = (score: number, bestMatch: string) => {
     rec.value = { ...rec.value, status: 'done', result: { contour: [], targetScore: { score }, bestMatch, medianHz: 200, processingMs: 5 } };
   };
+  it('hiện các thanh tiếng Việt ở dạng Unicode NFC', () => {
+    rec.value = { status: 'idle', error: null, result: null, level: 0, start: vi.fn(), stop: vi.fn() };
+    render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
+    const labels = screen.getAllByRole('radio').map((r) => r.querySelector('small')?.textContent);
+    expect(labels).toEqual(['ngang', 'huyền', 'sắc', 'hỏi', 'ngã', 'nặng']);
+    expect(labels.every((s) => s === s?.normalize('NFC'))).toBe(true);
+  });
+
   it('moves focus and selection through the tone radio group with arrow keys', () => {
     rec.value = { status: 'idle', error: null, result: null, level: 0, start: vi.fn(), stop: vi.fn() };
     render(<MemoryRouter><ToneLabScreen /></MemoryRouter>);
