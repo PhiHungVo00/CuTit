@@ -247,6 +247,7 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
               {testOut(nextUnit, chapterDone)}
             </div>
           </header>
+          {map(nextUnit, chapterNo, true)}
           <div className="ct-shortcuts">
             <Link to="/on-tap" aria-label={due > 0 ? `${t('reviewTitle')}, ${t('reviewCount', { n: due })}` : undefined}>
               <span className="quiet"><CuIcon id="repeat" />{due > 0 && <small aria-hidden="true">{due}</small>}</span>
@@ -267,7 +268,6 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
               <span className="quiet"><CuIcon id="stamp" /></span><span>{t('badgesShortcut')}</span>
             </button>
           </div>
-          {map(nextUnit, chapterNo, true)}
         </section>
 
         {/* Chương đang học luôn ở trên và mở; các chương khác mở theo ý người học. */}

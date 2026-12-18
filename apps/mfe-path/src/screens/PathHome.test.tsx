@@ -72,14 +72,14 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.queryByText('NHỊP HỌC HÔM NAY')).toBeNull();
   });
 
-  it('nút chính vẫn là “Bắt đầu bài đầu tiên”, hàng nút phụ nằm trước bản đồ', () => {
+  it('nút chính vẫn là “Bắt đầu bài đầu tiên”, hàng nút phụ nằm ngay dưới bản đồ', () => {
     show();
     const cta = screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
     const review = screen.getByRole('link', { name: 'Ôn tập' });
     expect(review.getAttribute('href')).toBe('/on-tap');
     expect(review.textContent).not.toContain('(0)');
     expect(review.querySelector('small')).toBeNull();
-    expect(review.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(cta.closest('.ct-map')?.nextElementSibling).toBe(review.parentElement);
     expect(review.parentElement!.querySelector('.cta')).toBeNull();
     expect(within(review.parentElement!).queryByRole('button', { name: 'Miền khác' })).toBeNull();
   });
