@@ -87,7 +87,7 @@ export function SpeakResult({ result }: { result: AssessResponse }) {
  */
 export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
   const t = useT();
-  const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal) => assessOnGateway(wav, text, signal, xpSpeak()) : undefined));
+  const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal) => assessOnGateway(wav, text, signal, xpSpeak(), true) : undefined));
   const consent = useLearner((s) => s.consents.voice === true);
   const [askConsent, setAskConsent] = useState(false);
   const recording = status === 'recording' || status === 'starting';
