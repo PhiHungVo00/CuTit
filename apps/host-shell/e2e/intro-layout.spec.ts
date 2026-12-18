@@ -27,7 +27,7 @@ test('nút vào bài trên màn nhỏ: đủ chỗ, cả khi ngoại tuyến và
   await cta.scrollIntoViewIfNeeded();
   await expect(cta).toBeInViewport({ ratio: 1 });
 
-  await page.locator('.cu-lead, .world-heading h2, .mission h3, .mission .cta').evaluateAll((nodes) => {
+  await page.locator('.app-head .eyebrow, .world-heading h2, .mission h3, .mission .cta').evaluateAll((nodes) => {
     for (const el of nodes) (el as HTMLElement).style.fontSize = `${parseFloat(getComputedStyle(el).fontSize) * 1.3}px`;
   });
   await cta.scrollIntoViewIfNeeded();

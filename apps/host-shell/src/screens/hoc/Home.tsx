@@ -1,28 +1,23 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { cefrLabel, learnerStore, useLearner } from '@vietlearning/state';
+import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
+import { HOME } from '../../routes';
 import { welcomeSeen } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
- * giữ trong ngân sách. Bắt đầu tải NGAY khi module này được đánh giá (song song lúc React khởi tạo),
- * không đợi tới lúc render; trong lúc chờ hiện khung xương (skeleton).
+ * giữ trong ngân sách. lazyScreen nhớ module đã tải: mở thẳng "/" thì main.tsx chờ hai chunk (tối đa 1 s)
+ * rồi vẽ thẳng, không qua Suspense (React 18 giữ nội dung thêm ~300–500 ms sau khi khung chờ đã hiện).
+ * Chưa về hoặc chunk lỗi => vẫn hiện khung xương/khung báo lỗi như cũ.
  */
-const loadPath = () => import('./PathHomeRoute');
-const loadCheckpoint = () => import('./HomeCheckpoint');
-// Mở thẳng một màn khác (deep link) thì không tải trước chunk lộ trình
-if (typeof location !== 'undefined' && location.pathname === '/') {
-  void loadPath().catch(() => undefined);
-  void loadCheckpoint().catch(() => undefined);
-}
-const PathHome = lazy(loadPath);
+const PathHome = HOME.path.Component;
+const HomeCheckpoint = HOME.checkpoint.Component;
 
-const HomeCheckpoint = lazy(loadCheckpoint);
-
-/** Màn chào lần đầu (chunk lười, tải sau lần vẽ đầu => không đổi LCP của chữ dẫn) */
+/** Màn chào và bong bóng tải ngoài gói đầu. */
 const loadWelcome = () => import('../../shell/WelcomeSheet');
+const loadBubble = () => import('../../shell/CuTitBubble');
 
 function PathSkeleton() {
   const t = useT();
@@ -36,51 +31,37 @@ function PathSkeleton() {
   );
 }
 
-export function Home() {
+export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boolean; online?: boolean }) {
   const t = useT();
   const profile = useLearner((s) => s.profile);
   // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
-  const openSpotlight = useLocation().state?.learnerTour === true;
+  const { pathname, state } = useLocation();
+  const openSpotlight = state?.learnerTour === true;
   const [welcome, setWelcome] = useState(() => openSpotlight || (!profile.onboarded && !welcomeSeen()));
-  // Giữ nguyên hướng dẫn trong lượt đang xem, kể cả khi đồng bộ hoặc đổi ngôn ngữ.
-  const [seenLead] = useState(() => learnerStore.getState().seenLead);
-  const level = profile.onboarded ? profile.level : 0;
-  useEffect(() => {
-    if (!welcome && seenLead !== level) learnerStore.setState({ seenLead: level });
-  }, [welcome, level, seenLead]);
-  const label = level ? t('homeLevel', { level: cefrLabel(level) }) : '';
+  const showBubble = bubbleReady && pathname === '/' && !welcome && !openSpotlight;
   const closeWelcome = useCallback(() => setWelcome(false), []);
   const { Component: Welcome } = useDeferredWidget(loadWelcome, welcome, true);
+  const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
     <div className="cu cu-screen">
       <div className="workspace">
-        {/* Đầu trang là chữ thường trực (không nằm trong chunk lười) => LCP là chữ */}
-        <header className="app-head">
+        {/* Đầu trang vẽ ngay trong khi chờ chunk lộ trình. */}
+        <header className="app-head home-head">
           <div>
-            <p className="eyebrow">{t('homeEyebrow')}</p>
-            <h1 id="view-title">{t('homeTitle')}</h1>
+            <p className="eyebrow">
+              {t('homeEyebrow')}{profile.onboarded && ` · ${t('homeLevel', { level: cefrLabel(profile.level) })}`}
+            </p>
           </div>
+          <h1 id="view-title">{t('homeTitle')}</h1>
           {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
           <div id="path-head-slot" />
         </header>
-        {/* Dòng dẫn rộng hết lề: khối chữ lớn nhất của màn đầu và là chữ thường trực (không nằm trong chunk lười), nên LCP là chữ
-            này (Lighthouse mobile, 4x CPU) chứ không phải tiêu đề chương/nút trong chunk lộ trình về muộn (đo CI: LCP 3,6 s) */}
-        {seenLead === level ? (
-          <details className="cu-lead">
-            <summary>{label || t('homeHelp')}</summary>
-            {t('homeLead')}
-          </details>
-        ) : (
-          <p className="cu-lead">
-            {label && label + ' · '}
-            {t('homeLead')}
-          </p>
-        )}
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
           <PathHome checkpoint={<HomeCheckpoint showPlacement={!profile.onboarded} />} />
         </Suspense>
         {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
+        {showBubble && CuTitBubble && <CuTitBubble />}
       </div>
     </div>
   );
