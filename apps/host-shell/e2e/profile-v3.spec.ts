@@ -7,7 +7,7 @@ for (const member of [false, true]) {
   test(`Hồ sơ V3: ${member ? 'tài khoản' : 'khách'} đọc đủ danh tính, huy hiệu và XP ở 320/390 px (VI/EN)`, async ({ browser, page: guestPage, baseURL }, info) => {
     test.skip(info.project.name !== 'android-nho-320', 'ca bố cục tự đo 320 và 390 px');
     test.setTimeout(60_000);
-    const learner = member ? await socialLearner(browser, baseURL, 'Bạn học thử', { declareAge: false }) : null;
+    const learner = member ? await socialLearner(browser, baseURL, 'Bạn học thử', { setHandle: false }) : null;
     const page = learner?.page ?? guestPage;
     try {
       await page.setViewportSize({ width: 320, height: 760 });

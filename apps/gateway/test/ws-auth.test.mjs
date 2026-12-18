@@ -6,7 +6,7 @@ import { startWs } from './ws-helpers.mjs';
 
 /**
  * Dự án 4 Task 5 — xác thực `/ws`: khung ĐẦU TIÊN phải là `hello` (JWT access) trong 5 giây, token KHÔNG nằm trên URL,
- * kiểm đủ như `authenticate` + điều kiện chat (không khách, đủ 18, có handle, không chờ xóa, không bị khóa chat).
+ * kiểm đủ như `authenticate` + điều kiện chat (không khách, có handle, không chờ xóa, không bị khóa chat).
  */
 let s;
 before(async () => {
@@ -114,11 +114,9 @@ test('người dùng đã xóa / không tồn tại → 4401; chờ xóa → 440
   assert.equal(await closeOf(s.connect(pending.id)), 4403, 'đang chờ xóa');
 });
 
-test('khách / chưa khai tuổi / dưới 18 / chưa có handle / bị khóa chat → 4403', async () => {
+test('khách / chưa có handle / bị khóa chat → 4403', async () => {
   const cases = {
     khách: await s.user({ user: { isGuest: true } }),
-    'chưa khai tuổi': await s.user({ user: { isAdult: null, ageDeclaredAt: null } }),
-    'dưới 18': await s.user({ user: { isAdult: false } }),
     'chưa có handle': await s.user({ handle: null }),
     'không có hồ sơ': await s.user({ profile: false })
   };
@@ -128,6 +126,13 @@ test('khách / chưa khai tuổi / dưới 18 / chưa có handle / bị khóa ch
   for (const [name, u] of Object.entries(cases)) {
     assert.equal(await closeOf(s.connect(u.id)), 4403, name);
     assert.equal(s.app.realtime.isOnline(u.id), false, name);
+  }
+});
+
+test('WebSocket chấp nhận cả ba giá trị cờ tuổi cũ', async () => {
+  for (const isAdult of [null, false, true]) {
+    const u = await s.user({ user: { isAdult, ageDeclaredAt: isAdult === null ? null : new Date() } });
+    assert.equal((await s.ready(u.id)).helloOk.t, 'hello_ok');
   }
 });
 

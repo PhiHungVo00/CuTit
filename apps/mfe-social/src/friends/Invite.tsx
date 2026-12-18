@@ -10,8 +10,7 @@ const CODE_RE = /^[A-Z0-9]{8}$/;
 const clean = (s: string) => s.replace(/[\s-]/g, '').toUpperCase();
 
 /**
- * Nhập mã mời (`/moi/:code`): điền sẵn mã từ link `becutit://moi/<MÃ>`. Luồng mã mời có sẵn (kết bạn ngay) mở cho cả khách
- * và người dưới 18 nên KHÔNG qua cổng tuổi; chỉ chat mới cần.
+ * Nhập mã mời (`/moi/:code`): điền sẵn mã từ link `becutit://moi/<MÃ>`. Luồng mã mời có sẵn (kết bạn ngay) mở cả cho khách.
  */
 export function InviteScreen({ client, code }: { client: SocialClient; code?: string }) {
   const t = useT();
