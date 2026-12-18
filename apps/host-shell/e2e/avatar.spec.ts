@@ -17,7 +17,8 @@ test('khách chạm ảnh → màn riêng, thử bằng bàn phím, quay lại m
   const writes: string[] = [];
   page.on('request', (r) => { if (new URL(r.url()).pathname === '/v1/me/avatar') writes.push(r.method()); });
   await page.goto('/ho-so');
-  const edit = page.getByRole('link', { name: 'Chỉnh ảnh đại diện' });
+  await page.getByText('Sửa hồ sơ', { exact: true }).click();
+  const edit = page.getByRole('link', { name: 'Tạo nhân vật' });
   await edit.click();
   await expect(page).toHaveURL(/\/ho-so\/nhan-vat$/);
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
@@ -42,7 +43,10 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   const username = 'chibi.' + randomBytes(5).toString('hex');
   await socialRequest('/v1/auth/register', 'POST', undefined, { username, password: 'mat-khau-e2e-9x' });
   await signInSocialLearner(page, username);
-  const avatar = page.getByRole('region', { name: 'Ảnh đại diện' });
+  const avatar = page.getByRole('region', { name: 'Bạn học tiếng Việt' });
+  const editProfile = avatar.getByText('Sửa hồ sơ', { exact: true });
+  await editProfile.click();
+  await expect(avatar.getByRole('button', { name: 'Chọn ảnh' })).toBeEnabled();
   const response = (method: string) => page.waitForResponse((r) => new URL(r.url()).pathname === '/v1/me/avatar' && r.request().method() === method);
   const beforePut = response('PUT');
   await avatar.locator('input[type=file]').setInputFiles({ name: 'qa.png', mimeType: 'image/png', buffer: Buffer.from(await solidPng(page), 'base64') });
@@ -54,7 +58,11 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
     return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].join(':');
   });
   const oldHash = await photoBytes();
-  const open = () => avatar.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  const open = async () => {
+    const create = avatar.getByRole('link', { name: 'Tạo nhân vật' });
+    if (!(await create.isVisible())) await editProfile.click();
+    await create.click();
+  };
   await open();
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
   const save = page.getByRole('button', { name: 'Lưu làm ảnh đại diện' });
@@ -93,7 +101,7 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   const jpeg = Buffer.from(res.request().postDataJSON().image, 'base64');
   expect(jpeg.subarray(0, 3).toString('hex')).toBe('ffd8ff');
   expect(jpeg.length).toBeLessThanOrEqual(36 * 1024);
-  await expect(avatar.getByRole('status')).toHaveText('Đã lưu nhân vật làm ảnh đại diện.');
+  await expect(avatar.getByRole('status')).toHaveText('Đã lưu thay đổi ảnh đại diện.');
   await expect(savedImage).toBeVisible();
   expect(await photoBytes()).not.toBe(oldHash);
   await page.reload();
@@ -121,6 +129,7 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   await expect(savedImage).toBeVisible();
   expect(await savedImage.evaluate(async (el: HTMLImageElement) => { await el.decode(); return [el.naturalWidth, el.naturalHeight]; })).toEqual([256, 256]);
   const deleted = response('DELETE');
+  await editProfile.click();
   await avatar.getByRole('button', { name: 'Xóa ảnh' }).click();
   expect((await deleted).status()).toBe(204);
   await expect(savedImage).toHaveCount(0);
@@ -128,7 +137,8 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
 
 test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên cùng kiểu tóc', async ({ page }) => {
   await page.goto('/ho-so');
-  await page.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  await page.getByText('Sửa hồ sơ', { exact: true }).click();
+  await page.getByRole('link', { name: 'Tạo nhân vật' }).click();
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
   await expect(preview).toHaveAttribute('src', /cutit-chan-dung/);
   await pickOption(page, 'Nữ');
@@ -189,7 +199,8 @@ test('Bạn bè dùng đúng ảnh đã lưu ở Hồ sơ, không yêu cầu ph�
   const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, { username, password: 'mat-khau-e2e-9x' });
   await socialRequest('/v1/friends/profile', 'PUT', accessToken, { displayName: 'An Tít' });
   await signInSocialLearner(page, username);
-  await page.getByRole('link', { name: 'Chỉnh ảnh đại diện' }).click();
+  await page.getByText('Sửa hồ sơ', { exact: true }).click();
+  await page.getByRole('link', { name: 'Tạo nhân vật' }).click();
   await pickCategory(page, 'Phụ kiện');
   await page.getByRole('checkbox', { name: 'Kính tròn' }).check();
   await page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
