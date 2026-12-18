@@ -4,8 +4,8 @@ import { CONTENT_LIMITS } from '../limits.js';
 
 export type ImportFailure = Extract<ContentImportJob, { status: 'failed' }>['error'];
 export class ImportReadError extends Error {
-  constructor(readonly code: ImportFailure, readonly detail?: string) {
-    super(code);
+  constructor(readonly code: ImportFailure, readonly detail?: string, options?: ErrorOptions) {
+    super(code, options);
   }
 }
 

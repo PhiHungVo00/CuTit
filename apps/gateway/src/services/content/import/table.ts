@@ -64,6 +64,13 @@ function cellValue(kind: TableKind, key: string, value: string): unknown {
 
 export const tableText = (value: string) => value.normalize('NFC').trim();
 
+export function hasValidSentenceOrder(tokens: { text: string }[], accepted: number[][]): boolean {
+  return tokens.length > 0 && tokens.every(({ text }) => Boolean(text.trim())) &&
+    accepted.length > 0 && accepted.every((order) =>
+      order.length === tokens.length && new Set(order).size === order.length &&
+      order.every((index) => Number.isInteger(index) && index >= 0 && index < tokens.length));
+}
+
 export class TableRows {
   readonly rows: RawRow[] = [];
   private header?: { keys: string[]; kind: TableKind };
@@ -104,9 +111,7 @@ export class TableRows {
     }
     const doc = Object.fromEntries(entries);
     const invalidOrder = kind === 'sentence' && Array.isArray(doc.tokens) && Array.isArray(doc.accepted) &&
-      (doc.tokens.some(({ text }) => !text) || doc.accepted.some((order: number[]) =>
-        order.length !== (doc.tokens as unknown[]).length || new Set(order).size !== order.length ||
-        order.some((index) => index >= (doc.tokens as unknown[]).length)));
+      !hasValidSentenceOrder(doc.tokens, doc.accepted);
     const issue: RawRow['issue'] = invalidCell || invalidOrder ? {
       code: 'invalid_value', column: invalidOrder ? 'accepted' : undefined,
       message: invalidOrder ? 'Đáp án phải chứa đủ chỉ số từ, tính từ 0.' : 'Dòng có ô lỗi hoặc có dữ liệu ở cột thiếu tiêu đề.',
