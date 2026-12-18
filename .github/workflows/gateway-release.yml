@@ -1,0 +1,40 @@
+# Đóng gói Gateway theo tag và đăng lên GitHub Release cho máy ảo Azure kéo về (deploy/azure/update.sh <tag>).
+# Kế hoạch: docs/superpowers/plans/2026-12-04-gateway-azure.md (Task 3). Không dùng secret nào ngoài GITHUB_TOKEN.
+# Không tự triển khai: GitHub không có khóa SSH vào máy ảo.
+name: Gateway release
+
+on:
+  push:
+    tags: ['trien-khai-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tên tag/Release (ví dụ thu-ha-tang-1). Chỉ chữ, số, . _ -'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Kiểm tên tag
+        run: |
+          [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "Tên tag không hợp lệ"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack pnpm install --frozen-lockfile
+      - run: node apps/gateway/scripts/pack-release.mjs "$TAG"
+      - name: Đăng lên Release
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Gateway $TAG" --notes "Gói Gateway cho máy ảo Azure. Cài bằng: sudo /opt/becutit/update.sh $TAG"
+          fi
+          gh release upload "$TAG" "out/gateway-$TAG.tar.gz" "out/gateway-$TAG.tar.gz.sha256" --clobber
