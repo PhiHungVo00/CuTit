@@ -1,10 +1,10 @@
-import { lazy, Suspense, useEffect, useMemo, useReducer, useState, type CSSProperties, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getCourse, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
-import { goalProgress, learnedDays, progressStore, streakWithFreezes, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
+import { goalProgress, progressStore, streakWithFreezes, totalXp, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
@@ -19,14 +19,17 @@ const DialectCard = lazy(() => import('./DialectCard'));
 // GĐ4: huy hiệu + tổng kết tuần (một chunk lười, cùng module)
 const Motivation = lazy(() => import('../motivation/Motivation'));
 const EarlyLessonDialog = lazy(() => import('./EarlyLessonDialog'));
-const GoalPanel = lazy(() => import('./GoalPanel').then((module) => ({ default: module.GoalPanel })));
+const PathInfo = lazy(() => import('./PathInfo'));
 
 /**
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
  * một nút chính “Học tiếp”, lối riêng vào Ôn tập, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
  */
-export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
+export function PathHome({ showPlacement = false }: { showPlacement?: boolean } = {}) {
   const t = useT();
+  const { hash, search, state } = useLocation();
+  const navigate = useNavigate();
+  const infoHash = /^#ct-(week-sum|goal|reminder)$/.test(hash) ? hash : '';
   const en = useUiLanguage() === 'en';
   const activity = useLearner((s) => s.activity);
   const srs = useLearner((s) => s.srs);
@@ -34,11 +37,11 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const testedOut = useProgress((s) => s.testedOut);
   const xpByDay = useProgress((s) => s.xpByDay);
   const frozenDays = useProgress((s) => s.frozenDays);
-  const freezes = useProgress((s) => s.freezes);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
-  const [extrasOpen, setExtrasOpen] = useState(false);
+  const [info, setInfo] = useState<{ kind: 'dialect' | 'badges'; trigger: HTMLButtonElement } | null>(null);
+  const badgesButton = useRef<HTMLButtonElement>(null);
   const [openUnits, setOpenUnits] = useState<Record<string, boolean>>({});
   const [early, setEarly] = useState<{ lesson: Lesson; trigger: HTMLButtonElement } | null>(null);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
@@ -58,13 +61,16 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const today = dayKey(new Date());
   const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const gp = goalProgress(activity[today] ?? 0, goal);
-  const week = useMemo(() => weekCalendar(learnedDays(activity, xpByDay, []), frozenDays), [activity, xpByDay, frozenDays]);
   const due = dueCards(srs).length;
   const course = getCourse();
   const visibleCourse = { ...course, units: course.units.filter((unit) => unitVisible(unit)) };
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
-  if (!next) return <><p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>{checkpoint}</>;
+  if (!next) return <>
+    <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>
+    <Link to="/tien-do" className="quiet">{t('progressShortcut')}</Link>
+    {showPlacement && <Link to="/bat-dau" className="quiet">{t('placement')}</Link>}
+  </>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
@@ -206,6 +212,14 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
       {headSlot && createPortal(stats, headSlot)}
       {early && <Suspense fallback={null}><EarlyLessonDialog title={lessonName(early.lesson)} href={lessonHref(early.lesson)}
         onClose={() => { setEarly(null); early.trigger.focus({ preventScroll: true }); }} /></Suspense>}
+      {(info || infoHash) && <Suspense fallback={null}>
+        <PathInfo dialect={info?.kind === 'dialect' ? nextUnit.dialectNotes : undefined} hash={infoHash} showPlacement={showPlacement}
+          onClose={() => {
+            setInfo(null);
+            if (infoHash) navigate({ search, hash: '' }, { replace: true, state });
+            (info?.trigger ?? badgesButton.current)?.focus({ preventScroll: true });
+          }} />
+      </Suspense>}
       {freezeUsed > 0 && (
         <p role="status" className="ct-note">
           {t('freezeUsed', { n: freezeUsed })}
@@ -233,25 +247,27 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
               {testOut(nextUnit, chapterDone)}
             </div>
           </header>
-          {map(nextUnit, chapterNo, true)}
-          <div className="map-links">
-            <Link to="/on-tap" className="quiet map-link">
-              <CuIcon id="train-flag" />
-              <span>
-                {t('reviewTitle')}<small>{due > 0 ? t('reviewCount', { n: due }) : t('reviewNone')}</small>
-              </span>
-              <span className="ct-side-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
+          <div className="ct-shortcuts">
+            <Link to="/on-tap" aria-label={due > 0 ? `${t('reviewTitle')}, ${t('reviewCount', { n: due })}` : undefined}>
+              <span className="quiet"><CuIcon id="repeat" />{due > 0 && <small aria-hidden="true">{due}</small>}</span>
+              <span>{t('reviewTitle')}</span>
             </Link>
-            <Link to="/xung-ho" className="quiet map-link">
-              <CuIcon id="book" />
-              <span>
-                {t('glossaryTitle')}
-                <small>{t('glossarySub')}</small>
-              </span>
-              <span className="ct-side-arrow"><CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" /></span>
+            <Link to="/xung-ho">
+              <span className="quiet"><CuIcon id="book" /></span><span>{t('glossaryTitle')}</span>
             </Link>
+            {!!nextUnit.dialectNotes?.length && <button type="button" aria-haspopup="dialog"
+              onClick={(e) => setInfo({ kind: 'dialect', trigger: e.currentTarget })}>
+              <span className="quiet"><CuIcon id="chat" /></span><span>{t('dialectShortcut')}</span>
+            </button>}
+            <Link to="/tien-do">
+              <span className="quiet"><CuIcon id="train-flag" /></span><span>{t('progressShortcut')}</span>
+            </Link>
+            <button type="button" ref={badgesButton} aria-haspopup="dialog"
+              onClick={(e) => setInfo({ kind: 'badges', trigger: e.currentTarget })}>
+              <span className="quiet"><CuIcon id="stamp" /></span><span>{t('badgesShortcut')}</span>
+            </button>
           </div>
-          {dialectNote(nextUnit)}
+          {map(nextUnit, chapterNo, true)}
         </section>
 
         {/* Chương đang học luôn ở trên và mở; các chương khác mở theo ý người học. */}
@@ -277,45 +293,28 @@ export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
           );
         })}
         {hasUnsupportedLessons(course.units) && <p role="status" className="ct-fine">{t('updateForLessons')}</p>}
-        <p className="ct-fine">{t('pathNote')}</p>
       </section>
-
-      {checkpoint}
-      <details onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
-        <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-ink-soft">{t('pathExtras')}</summary>
-        <div className="grid gap-4">
-          <section className="card ct-week-card" aria-label={t('weekTitle')}>
-            <h3>{t('weekTitle')}</h3>
-            <span className="pill" aria-label={t('freezesLabel', { n: freezes })}>{t('freezes', { n: freezes })}</span>
-            <ol className="ct-week" aria-label={t('weekTitle')}>
-              {week.map((d) => (
-                <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
-                  <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
-                  <span aria-hidden="true" className="ct-day" data-status={d.status}>
-                    {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
-          <Suspense fallback={null}>
-            <Motivation part="panel" />
-          </Suspense>
-
-          {extrasOpen && <Suspense fallback={null}><GoalPanel /></Suspense>}
-        </div>
-      </details>
     </div>
   );
 }
 
-/** Giữ một đường nét đứt liên tục: các hàng dùng cùng toạ độ nối, không lệ thuộc chiều cao nội dung. */
 function Trail({ from, x, to = x, end, done }: { from: number; x: number; to?: number; end?: boolean; done?: boolean }) {
-  // Nét rẽ phía trên/dưới hàng, không hướng vào tên chặng nằm cạnh pin.
-  const d = `M${from} 0 C${from} 9 ${x} 9 ${x} 18${end ? 'V50' : `V82 C${x} 91 ${to} 91 ${to} 100`}`;
-  return <svg className="ct-map-segment" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-walked={done}>
+  const ref = useRef<SVGSVGElement>(null);
+  const [height, setHeight] = useState(52);
+  useLayoutEffect(() => {
+    const row = ref.current!.parentElement!;
+    const measure = () => setHeight(row.getBoundingClientRect().height || 52);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
+  // Hai nửa dùng cùng khoảng điều khiển dọc 4px và cùng nửa độ lệch ngang tại mép hàng.
+  const edge = 400 / height;
+  const start = from === x ? `M${x} 20` : `M${from} 0 C${(from + x) / 2} ${edge} ${x} 9 ${x} 18`;
+  const d = `${start}${end ? 'V50' : `V82 C${x} 91 ${(x + to) / 2} ${100 - edge} ${to} 100`}`;
+  return <svg ref={ref} className="ct-map-segment" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" data-walked={done}>
     <path d={d} vectorEffect="non-scaling-stroke" /><path d={d} vectorEffect="non-scaling-stroke" />
   </svg>;
 }

@@ -8,12 +8,11 @@ import { welcomeSeen } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
- * giữ trong ngân sách. lazyScreen nhớ module đã tải: mở thẳng "/" thì main.tsx chờ hai chunk (tối đa 1 s)
+ * giữ trong ngân sách. lazyScreen nhớ module đã tải: mở thẳng "/" thì main.tsx chờ chunk (tối đa 1 s)
  * rồi vẽ thẳng, không qua Suspense (React 18 giữ nội dung thêm ~300–500 ms sau khi khung chờ đã hiện).
  * Chưa về hoặc chunk lỗi => vẫn hiện khung xương/khung báo lỗi như cũ.
  */
 const PathHome = HOME.path.Component;
-const HomeCheckpoint = HOME.checkpoint.Component;
 
 /** Màn chào và bong bóng tải ngoài gói đầu. */
 const loadWelcome = () => import('../../shell/WelcomeSheet');
@@ -56,9 +55,8 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
           {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
           <div id="path-head-slot" />
         </header>
-        {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
-          <PathHome checkpoint={<HomeCheckpoint showPlacement={!profile.onboarded} />} />
+          <PathHome showPlacement={!profile.onboarded} />
         </Suspense>
         {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
         {showBubble && CuTitBubble && <CuTitBubble />}
