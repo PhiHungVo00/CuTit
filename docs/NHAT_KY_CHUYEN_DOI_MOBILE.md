@@ -1,7 +1,8 @@
 # Nhật ký chuyển đổi sang app mobile
 
 <!--
-THÊM DÒNG NHẬT KÝ MỚI Ở ĐÂY: mục 0, ngay dưới dòng |---|---|---|---| (mới nhất ở trên), mỗi việc đúng một dòng.
+THÊM DÒNG NHẬT KÝ MỚI Ở ĐÂY: mục 0, ngay dưới dòng |---|---|---|---|
+| 18/12/2026 | Hướng dẫn Azure: ghép main mới, thêm migration `0023_remove_tts_stations` (tổng 24), nguồn CORS cho app iOS `capacitor://localhost`, tên miền `becutit.me` | `deploy/azure/README.md`, `deploy/azure/gateway.env.example` | Đối chiếu danh sách migration và `config.ts`; chưa triển khai, chưa chạy trên máy ảo thật | (mới nhất ở trên), mỗi việc đúng một dòng.
 Không chèn gì phía trên hay vào giữa tiêu đề; không sửa tiêu đề. Tệp dùng merge=union (.gitattributes):
 sửa dòng đã có hoặc chèn sai chỗ có thể làm git giữ cả hai bên và nhân đôi cả tệp. Sau khi gộp main, kiểm: chỉ có một "## 1.".
 Bảng ở mục 3 là bảng cũ: dù lời dẫn bên dưới nhắc "mục 3", dòng mới vẫn ghi ở mục 0.

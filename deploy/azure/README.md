@@ -1,7 +1,7 @@
 # Gateway trên máy ảo Azure (Ubuntu 24.04 + Cloudflare Tunnel)
 
 Kế hoạch: `docs/superpowers/plans/2026-12-04-gateway-azure.md`. Thiết kế: `docs/superpowers/specs/2026-12-04-gateway-azure-design.md`.
-Repo công khai: **không** ghi bí mật vào đâu trong repo. Giữ cấu hình thật trong `/etc/becutit/gateway.env` và tệp khóa FCM trong `/etc/becutit/` trên máy ảo. Tệp kết nối dùng cho migration và backup cũng phải nằm ngoài repo.
+Repo công khai: **không** ghi bí mật vào đâu trong repo. Tên miền của dự án là `becutit.me`: bản thử dùng `api-thu.becutit.me`, bản thật dùng `api.becutit.me`; chỗ nào ghi `<tên miền>` thì thay bằng tên này. Giữ cấu hình thật trong `/etc/becutit/gateway.env` và tệp khóa FCM trong `/etc/becutit/` trên máy ảo. Tệp kết nối dùng cho migration và backup cũng phải nằm ngoài repo.
 
 ## Tệp
 | Tệp | Việc |
@@ -25,7 +25,7 @@ Repo công khai: **không** ghi bí mật vào đâu trong repo. Giữ cấu hì
 
 ## Migration và sao lưu
 
-Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **23 migration (`0000`–`0022`)**. DB trống chạy đủ 23. DB đã có đến `0012` cần các bước sau, kể cả khi các tính năng tương ứng đang tắt.
+Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **24 migration (`0000`–`0023`)**. DB trống chạy đủ 24. DB đã có đến `0012` cần các bước sau, kể cả khi các tính năng tương ứng đang tắt.
 
 | Migration | Nội dung |
 |---|---|
@@ -39,13 +39,14 @@ Tại mốc `origin/main` của lần đồng bộ này, Drizzle có **23 migrat
 | `0020_friend_streak` | Chuỗi học cùng bạn |
 | `0021_private_event_sharing` | Chia sẻ sự kiện nhóm riêng |
 | `0022_profile_chibi` | Lưu mã phối chibi Hồ sơ và cho phép chọn chibi Hồ sơ khi chia sẻ sự kiện nhóm riêng |
+| `0023_remove_tts_stations` | Xóa bảng trạm TTS `tts_stations`, đánh dấu việc TTS đang chờ hoặc đang chạy là thất bại, chặn tạo lại. Không hoàn tác được nếu không có bản sao lưu |
 
-PR #251 đã được gộp vào `main` và bổ sung `0022`. Việc gỡ trạm TTS sẽ thêm một migration nữa. Khi thay đổi đó được gộp, đối chiếu journal để cập nhật bảng và tổng số migration.
+Khi `main` có thêm migration, đối chiếu `apps/gateway/drizzle/meta/_journal.json` để cập nhật bảng và tổng số.
 
 - **Trước khi áp:** trên đúng nhánh đích, ghi lại mốc khôi phục Neon. Dùng `db:backup` với `pg_dump` tương thích, chuỗi trực tiếp qua `BACKUP_DATABASE_URL` và thư mục riêng qua `BACKUP_DIR`. Chép `.dump` và `.sha256` sang nơi lưu riêng, kiểm SHA-256 và thử khôi phục vào DB tạm. Sao lưu kho tệp cùng mốc với DB. Dùng checkout phù hợp với schema lúc sao lưu nếu cần đối chiếu chính xác số migration của bản khôi phục. Xem [hướng dẫn backup và khôi phục](../../docs/van-hanh/BACKUP.md).
-- **Áp trước khi đổi bản chạy:** từ checkout đúng mã phát hành, đặt `NEON_DATABASE_URL` trong `~/.becutit/deploy.env` hoặc dùng biến môi trường có sẵn. Chạy `corepack pnpm --filter @vietlearning/gateway db:migrate:neon`, rồi `corepack pnpm --filter @vietlearning/gateway db:migrate:neon -- --check`. Kiểm đúng host/tên DB và `Migration đã áp: 23/23` ở mốc này. Lặp lại trên DB chính sau khi nhánh thử đạt.
+- **Áp trước khi đổi bản chạy:** từ checkout đúng mã phát hành, đặt `NEON_DATABASE_URL` trong `~/.becutit/deploy.env` hoặc dùng biến môi trường có sẵn. Chạy `corepack pnpm --filter @vietlearning/gateway db:migrate:neon`, rồi `corepack pnpm --filter @vietlearning/gateway db:migrate:neon -- --check`. Kiểm đúng host/tên DB và `Migration đã áp: 24/24` ở mốc này. Lặp lại trên DB chính sau khi nhánh thử đạt.
 - **Khi Gateway chạy:** `createDbProvider().get()` gọi migrator của Drizzle ở lần mở DB đầu tiên, chẳng hạn khi có yêu cầu dùng DB hoặc tác vụ nền chạy. `update.sh` kiểm `/healthz`, một endpoint có thể xanh trước khi DB mở. Kiểm bằng `--check` và một thao tác ghi/đọc thật. Đổi lại tag cũ chỉ khôi phục mã chạy. Việc phục hồi DB và tệp dùng quy trình backup riêng. [Mã mở DB](../../apps/gateway/src/db/client.ts) · [script migrate](../../apps/gateway/scripts/migrate-neon.ts)
-- **Khi cần quay lui chibi Hồ sơ**, ưu tiên tắt `PRIVATE_EVENT_SHARING_ENABLED`. Nếu buộc hạ schema, chỉ dùng script khi journal trên DB kết thúc đúng tại `0021` và `0022`, sau khi tắt chia sẻ, dừng ghi, sao lưu và kiểm bản sao. Hạ schema xóa mã phối và quyền chia sẻ chibi Hồ sơ V3, đồng thời giữ điểm, ảnh và quyền V2. [Script hạ 0022](../../apps/gateway/scripts/rollback-profile-chibi.sql)
+- **Khi cần quay lui chibi Hồ sơ**, ưu tiên tắt `PRIVATE_EVENT_SHARING_ENABLED`. Nếu buộc hạ schema, chỉ dùng script khi journal trên DB kết thúc đúng tại `0021` và `0022` (DB đã lên `0023` thì script này không dùng được, phải khôi phục từ bản sao lưu), sau khi tắt chia sẻ, dừng ghi, sao lưu và kiểm bản sao. Hạ schema xóa mã phối và quyền chia sẻ chibi Hồ sơ V3, đồng thời giữ điểm, ảnh và quyền V2. [Script hạ 0022](../../apps/gateway/scripts/rollback-profile-chibi.sql)
 
 ## Cấu hình production
 
@@ -55,7 +56,7 @@ Dòng `TÊN_BIẾN=` trống lấy mặc định của Gateway. Các giá trị 
 |---|---|
 | `NODE_ENV`, `HOST`, `PORT`, `AUTH_REQUIRED` | Mẫu đặt `production`, `127.0.0.1`, `4000`, `true` để chỉ Tunnel truy cập cổng Gateway và giữ xác thực. |
 | `JWT_SECRET`, `AUDIT_IP_SALT`, `AUTH_OTP_PEPPER`, `CHAT_BLOB_URL_SECRET` | Production cần ba khóa đầu. Khóa thứ tư bắt buộc khi bật chat như mẫu Azure. Mỗi khóa ít nhất 32 ký tự, dùng riêng. Thiếu khóa bắt buộc làm tiến trình dừng. |
-| `DATABASE_URL`, `PUBLIC_BASE_URL`, `CORS_ORIGIN` | Azure cần `DATABASE_URL` trỏ Neon, vì bỏ trống thì mã rơi về PGlite trong thư mục gói; thư mục đó chỉ đọc trên VM. Đặt `PUBLIC_BASE_URL` theo hostname HTTPS để Gateway trả liên kết công khai đúng; khi thiếu, Gateway lấy gốc từ yêu cầu. Điền `CORS_ORIGIN` bằng danh sách nguồn của app cách nhau bằng dấu phẩy; mặc định chỉ có localhost và cấm `*`. |
+| `DATABASE_URL`, `PUBLIC_BASE_URL`, `CORS_ORIGIN` | Azure cần `DATABASE_URL` trỏ Neon, vì bỏ trống thì mã rơi về PGlite trong thư mục gói; thư mục đó chỉ đọc trên VM. Đặt `PUBLIC_BASE_URL` theo hostname HTTPS để Gateway trả liên kết công khai đúng; khi thiếu, Gateway lấy gốc từ yêu cầu. Điền `CORS_ORIGIN` bằng danh sách nguồn của app cách nhau bằng dấu phẩy: web `https://<tên miền>`, app Android `https://localhost`, app iOS `capacitor://localhost`; mặc định chỉ có localhost và cấm `*`. |
 | `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASS`, `GOOGLE_WEB_CLIENT_ID` | Mã mặc định mail `none`, mẫu Azure chọn `gmail-smtp`, nên cần user và mật khẩu ứng dụng Gmail để khởi động. `MAIL_FROM` mặc định lấy user. Nếu chưa thử OTP, đặt `MAIL_PROVIDER=none`; luồng cần gửi mail sẽ không gửi được. Không đặt `GOOGLE_WEB_CLIENT_ID` thì đăng nhập Google chưa hoạt động. |
 | `GEMINI_API_KEY`, `LLM_CHAIN`, `STT_CHAIN`, `VISION_CHAIN` | Tùy chọn. Bỏ trống chuỗi thì dùng Gemini khi có khóa dùng được, nếu thiếu thì dùng bộ giả lập. Nếu tự đặt chuỗi, điền khóa của từng nguồn cần chạy. Tham khảo [chuỗi AI dự phòng](../../docs/van-hanh/AI-CHUOI-DU-PHONG.md). |
 | `CONTENT_TTS_PROVIDER` | Tùy chọn. Bỏ trống thì dùng `gemini` cho nút tạo âm thanh khi có `GEMINI_API_KEY`, nếu thiếu thì `none`. `same` dùng `TTS_PROVIDER` của người học, mặc định `none`. Cấu hình `none` tắt tạo âm thanh soạn bài. |
