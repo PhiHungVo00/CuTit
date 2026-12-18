@@ -252,8 +252,8 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
               <span className="quiet"><CuIcon id="repeat" />{due > 0 && <small aria-hidden="true">{due}</small>}</span>
               <span>{t('reviewTitle')}</span>
             </Link>
-            <Link to="/xung-ho">
-              <span className="quiet"><CuIcon id="book" /></span><span>{t('glossaryTitle')}</span>
+            <Link to="/xung-ho" aria-label={t('glossaryTitle')}>
+              <span className="quiet"><CuIcon id="book" /></span><span>{t('glossaryShortcut')}</span>
             </Link>
             {!!nextUnit.dialectNotes?.length && <button type="button" aria-haspopup="dialog"
               onClick={(e) => setInfo({ kind: 'dialect', trigger: e.currentTarget })}>
