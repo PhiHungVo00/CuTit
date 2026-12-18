@@ -112,8 +112,8 @@ test('Thông báo quyền riêng tư đúng VI/EN; không tràn và chỉ hiện
       }, uiLanguage);
       await page.goto('/cai-dat/quyen-rieng-tu');
       await expect(page.getByRole('main')).toContainText(uiLanguage === 'vi' ? 'Bạn đã đồng ý gửi gì' : 'What you agreed to send');
-      const text = page.getByText(uiLanguage === 'vi' ? 'Khi dùng Chuỗi cùng bạn và đã đồng ý gửi giọng nói,' :
-        'When you use Friend Streak and have agreed to send your voice,', { exact: false });
+      const text = page.getByText(uiLanguage === 'vi' ? 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.' :
+        'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.', { exact: true });
       if (on) await expect(text).toBeVisible();
       else await expect(text).toHaveCount(0);
       for (const width of [320, 390, 1280]) {
@@ -125,4 +125,48 @@ test('Thông báo quyền riêng tư đúng VI/EN; không tràn và chỉ hiện
       }
     } finally { await context.close(); }
   }
+});
+
+
+test('Máy chủ tắt Chăm chỉ: tài khoản đã tham gia vẫn rút được, người khác không có thẻ', async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== 'pixel-7');
+  const former = await socialLearner(browser, baseURL, 'Lan');
+  try {
+    const newcomer = await socialLearner(browser, baseURL, 'Mai');
+    try {
+      const page = former.page;
+      const revision = '12345678-1234-4234-8234-123456789abc';
+      let sharing = true;
+      await page.route(/\/v1\/friends\?today=/, async route => {
+        const original = await route.fetch();
+        const data = await original.json();
+        await route.fulfill({ response: original, json: sharing ? { ...data, verifiedXpShared: true } : data });
+      });
+      await page.route('**/v1/diligence/xp', route => route.fulfill({ json: sharing ? { mode: 'withdraw', revision } : null }));
+      await page.route('**/v1/diligence/xp/choice', async route => {
+        expect(route.request().postDataJSON()).toMatchObject({ share: false, revision });
+        sharing = false;
+        await route.fulfill({ json: null });
+      });
+      await newcomer.page.route('**/v1/diligence/xp', route => route.fulfill({ json: null }));
+      const noCompare = (url: string) => expect(new URL(url).pathname).not.toBe('/v1/diligence/xp/compare');
+      page.on('request', req => noCompare(req.url()));
+      await page.goto('/ban-be');
+      await expect(button(page, 'Ngừng chia sẻ')).toBeVisible();
+      await expect(button(page, join)).toHaveCount(0);
+      await expect(region(page).getByRole('listitem')).toHaveCount(0);
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await button(page, 'Ngừng chia sẻ').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+      await region(page).screenshot({ path: info.outputPath('withdraw-off-390.png'), animations: 'disabled' });
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await region(page).screenshot({ path: info.outputPath('withdraw-off-1280.png'), animations: 'disabled' });
+      await button(page, 'Ngừng chia sẻ').click();
+      await expect(region(page)).toHaveCount(0);
+      expect(sharing).toBe(false);
+      await page.reload();
+      await expect(region(page)).toHaveCount(0);
+      await newcomer.page.goto('/ban-be');
+      await expect(region(newcomer.page)).toHaveCount(0);
+    } finally { await newcomer.context.close(); }
+  } finally { await former.context.close(); }
 });
