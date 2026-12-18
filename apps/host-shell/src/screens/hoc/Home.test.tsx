@@ -33,8 +33,10 @@ const show = () =>
 
 describe('Trang Học: tiêu đề (P1-1)', () => {
   it('h1 “Chào bạn!” có ngay (chữ thường trực, không đợi chunk lộ trình) và không có nút đổi ngôn ngữ', () => {
+    ctl.pathPending = true;
     show();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Chào bạn!');
+    expect(screen.getByText('HÀNH TRÌNH CỦA BẠN')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
@@ -64,29 +66,16 @@ describe('Trang Học: không xô bố cục khi chunk lười về lệch nhau 
   });
 });
 
-describe('Hướng dẫn trang Học', () => {
+describe('Nhãn trình độ trên màn Học', () => {
   it.each([
-    ['vi', 1, 'Trình độ A1', 'Mỗi ngày một chặng ngắn'],
-    ['vi', 3, 'Trình độ B1', 'Mỗi ngày một chặng ngắn'],
-    ['en', 6, 'Level C2', 'One short stop a day']
-  ] as const)('chỉ mở lần đầu, đúng bậc %s %i và không gập khi đang đọc', async (uiLanguage, level, label, guide) => {
+    ['vi', 1, 'HÀNH TRÌNH CỦA BẠN · TRÌNH ĐỘ A1'],
+    ['vi', 3, 'HÀNH TRÌNH CỦA BẠN · TRÌNH ĐỘ B1'],
+    ['en', 6, 'YOUR JOURNEY · LEVEL C2']
+  ] as const)('hiện đúng nhãn cho %s bậc %i', (uiLanguage, level, label) => {
     learnerStore.getState().setPreferences({ uiLanguage });
     learnerStore.getState().completeOnboarding({ level, goal: 'daily', nativeLang: 'en', dialect: 'north' });
-    const first = show();
-    await screen.findByText('lộ trình');
-    expect(screen.getByText(new RegExp(guide)).textContent).toContain(label + ' · ');
-    first.unmount();
-    const next = show();
-    const summary = screen.getByText(label);
-    expect(summary.closest('details')?.open).toBe(false);
-    summary.click();
-    expect(summary.closest('details')?.open).toBe(true);
-    expect(summary.parentElement?.textContent).toContain(guide);
-    next.unmount();
-    learnerStore.getState().reset();
-    learnerStore.getState().completeOnboarding({ level, goal: 'daily', nativeLang: 'en', dialect: 'north' });
-    learnerStore.getState().setPreferences({ uiLanguage });
-    show();
-    expect(screen.getByText(new RegExp(guide)).textContent).toContain(label + ' · ');
+    const { container } = show();
+    expect(screen.getByText(label).className).toBe('eyebrow');
+    expect(container.querySelector('.cu-lead')).toBeNull();
   });
 });

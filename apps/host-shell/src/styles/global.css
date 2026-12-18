@@ -227,26 +227,6 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
   min-height: 0 !important;
   background: transparent !important;
 }
-.cu-lead {
-  margin: 0 0 14px;
-  font-size: 20px;
-  line-height: 1.5;
-  color: var(--muted, var(--ct-ink-soft));
-}
-details.cu-lead {
-  margin: 0;
-  font-size: 15px;
-}
-details.cu-lead[open] {
-  padding-bottom: 8px;
-}
-.cu-lead summary {
-  outline-offset: -3px;
-  line-height: 44px;
-  cursor: pointer;
-  color: var(--green);
-  font-weight: 700;
-}
 .tab-icon {
   position: relative;
   display: grid;
@@ -413,35 +393,18 @@ html[data-reduced-motion] .tab-icon::before {
 }
 
 /* ---------- Bong bóng Cu Tít (phía trên thanh tab, góc phải) ---------- */
-.cutit-bubble {
-  position: fixed;
-  z-index: 40;
-  right: calc(12px + var(--safe-right));
-  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px);
-  width: 60px;
-  height: 60px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: var(--ct-accent);
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
-  cursor: pointer;
-  transition: width var(--ct-motion-base), height var(--ct-motion-base), opacity var(--ct-motion-base);
-}
-.cutit-bubble.mini {
-  width: 40px;
-  height: 40px;
-  opacity: 0.85;
-}
 .bubble-intro {
   position: fixed;
   z-index: 41;
   right: calc(12px + var(--safe-right));
-  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 84px);
-  max-width: min(260px, calc(100vw - 24px));
-  padding: 12px 14px;
+  bottom: calc(var(--tabbar-h) + var(--safe-bottom) + 12px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  width: min(296px, calc(100vw - 24px - var(--safe-right) - var(--safe-left)));
+  padding: 8px 12px;
   border: 1px solid var(--shell-border);
   border-radius: 16px;
   background: var(--shell-surface);
@@ -450,10 +413,14 @@ html[data-reduced-motion] .tab-icon::before {
   font-size: 14px;
 }
 .bubble-intro p {
-  margin: 0 0 8px;
+  width: 100%;
+  margin: 0;
+}
+.cutit-bubble {
+  border-radius: 50%;
 }
 .bubble-intro button {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 0;
   border-radius: 12px;

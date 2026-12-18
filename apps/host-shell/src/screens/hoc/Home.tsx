@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { cefrLabel, learnerStore, useLearner } from '@vietlearning/state';
+import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
 import { welcomeSeen } from '../../shell/welcomeFlag';
@@ -21,8 +21,9 @@ const PathHome = lazy(loadPath);
 
 const HomeCheckpoint = lazy(loadCheckpoint);
 
-/** Màn chào lần đầu (chunk lười, tải sau lần vẽ đầu => không đổi LCP của chữ dẫn) */
+/** Màn chào và bong bóng tải ngoài gói đầu. */
 const loadWelcome = () => import('../../shell/WelcomeSheet');
+const loadBubble = () => import('../../shell/CuTitBubble');
 
 function PathSkeleton() {
   const t = useT();
@@ -36,51 +37,37 @@ function PathSkeleton() {
   );
 }
 
-export function Home() {
+export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boolean; online?: boolean }) {
   const t = useT();
   const profile = useLearner((s) => s.profile);
   // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
-  const openSpotlight = useLocation().state?.learnerTour === true;
+  const { pathname, state } = useLocation();
+  const openSpotlight = state?.learnerTour === true;
   const [welcome, setWelcome] = useState(() => openSpotlight || (!profile.onboarded && !welcomeSeen()));
-  // Giữ nguyên hướng dẫn trong lượt đang xem, kể cả khi đồng bộ hoặc đổi ngôn ngữ.
-  const [seenLead] = useState(() => learnerStore.getState().seenLead);
-  const level = profile.onboarded ? profile.level : 0;
-  useEffect(() => {
-    if (!welcome && seenLead !== level) learnerStore.setState({ seenLead: level });
-  }, [welcome, level, seenLead]);
-  const label = level ? t('homeLevel', { level: cefrLabel(level) }) : '';
+  const showBubble = bubbleReady && pathname === '/' && !welcome && !openSpotlight;
   const closeWelcome = useCallback(() => setWelcome(false), []);
   const { Component: Welcome } = useDeferredWidget(loadWelcome, welcome, true);
+  const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
     <div className="cu cu-screen">
       <div className="workspace">
-        {/* Đầu trang là chữ thường trực (không nằm trong chunk lười) => LCP là chữ */}
+        {/* Đầu trang vẽ ngay trong khi chờ chunk lộ trình. */}
         <header className="app-head">
           <div>
-            <p className="eyebrow">{t('homeEyebrow')}</p>
+            <p className="eyebrow">
+              {t('homeEyebrow')}{profile.onboarded && ` · ${t('homeLevel', { level: cefrLabel(profile.level) })}`}
+            </p>
             <h1 id="view-title">{t('homeTitle')}</h1>
           </div>
           {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
           <div id="path-head-slot" />
         </header>
-        {/* Dòng dẫn rộng hết lề: khối chữ lớn nhất của màn đầu và là chữ thường trực (không nằm trong chunk lười), nên LCP là chữ
-            này (Lighthouse mobile, 4x CPU) chứ không phải tiêu đề chương/nút trong chunk lộ trình về muộn (đo CI: LCP 3,6 s) */}
-        {seenLead === level ? (
-          <details className="cu-lead">
-            <summary>{label || t('homeHelp')}</summary>
-            {t('homeLead')}
-          </details>
-        ) : (
-          <p className="cu-lead">
-            {label && label + ' · '}
-            {t('homeLead')}
-          </p>
-        )}
         {/* Banner nằm CÙNG khối Suspense với lộ trình: hiện cùng lúc, không bị lộ trình đẩy xuống => không xê dịch bố cục */}
         <Suspense fallback={<PathSkeleton />}>
           <PathHome checkpoint={<HomeCheckpoint showPlacement={!profile.onboarded} />} />
         </Suspense>
         {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
+        {showBubble && CuTitBubble && <CuTitBubble />}
       </div>
     </div>
   );

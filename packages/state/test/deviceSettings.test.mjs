@@ -22,20 +22,27 @@ test('trackForHour chia sáng/chiều/tối theo giờ', () => {
 
 test('mặc định đúng, trừ theme được di trú từ khóa cũ becutit.theme=dark', () => {
   assert.deepEqual(DEFAULT_DEVICE_SETTINGS, {
-    theme: 'light', sfx: true, haptics: true, music: true, musicTrack: 'rotate', musicVolume: 0.35, reducedMotion: false, seenBubbleIntro: false
+    theme: 'light', sfx: true, haptics: true, music: true, musicTrack: 'rotate', musicVolume: 0.35, reducedMotion: false, seenBubbleIntro: false, lastHomeReminderDay: null
   });
   const s = deviceSettingsStore.getState();
   assert.equal(s.theme, 'dark'); // người dùng cũ giữ giao diện tối
   assert.equal(s.sfx, true);
 });
 
+test('bản lưu cũ vẫn giữ cài đặt và nhận ngày nhắc mặc định', async () => {
+  data.set('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true } }));
+  await deviceSettingsStore.persist.rehydrate();
+  assert.equal(deviceSettingsStore.getState().seenBubbleIntro, true);
+  assert.equal(deviceSettingsStore.getState().lastHomeReminderDay, null);
+});
+
 test('setDeviceSettings gộp một phần và lưu vào becutit.device', () => {
-  setDeviceSettings({ musicVolume: 0.6, reducedMotion: true });
+  setDeviceSettings({ musicVolume: 0.6, reducedMotion: true, lastHomeReminderDay: '2026-12-18' });
   const s = deviceSettingsStore.getState();
   assert.equal(s.musicVolume, 0.6);
   assert.equal(s.reducedMotion, true);
   assert.equal(s.theme, 'dark');
-  assert.ok(data.get('becutit.device'));
+  assert.equal(JSON.parse(data.get('becutit.device')).state.lastHomeReminderDay, '2026-12-18');
 });
 
 test('preferredDialect: preferences.dialect nếu có, ngược lại profile.dialect', () => {
