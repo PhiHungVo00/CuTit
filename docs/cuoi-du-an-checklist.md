@@ -166,3 +166,22 @@ Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admi
 3. **Triển khai Gateway kèm migration `0013_content_authoring` và `0014_push_call_actions` trước khi phát APK có #151.** Kiểm `/healthz` sau khi Gateway lên.
 4. Phát APK có #151 sau khi Gateway đã lên và chạy xong cả hai migration.
 5. iOS/TestFlight sau cùng, chỉ khi có Mac và tài khoản Apple.
+
+## 6. Bật Chăm chỉ và Chuỗi cùng bạn (PR #212, #229)
+
+Chủ dự án chốt ngày 18/12/2026: **giữ tắt** tới khi Gateway đã lên Azure và thử được giọng thật trên máy thật; đạt thì bật. Hai tính năng dùng chung một công tắc nên bật hoặc tắt cùng lúc.
+
+Cách bật trong bản thử, sau khi xong mục 3:
+- [ ] Chạy đủ migration tới `0024` trên nhánh Neon thử, có sao lưu trước.
+- [ ] Gateway: đặt `CHAT_ENABLED=true` và `DILIGENCE_ENABLED=true`, khởi động lại, kiểm `/healthz`.
+- [ ] App: đặt `VITE_CHAT_ENABLED=true`, `VITE_DILIGENCE_ENABLED=true` và `VITE_GATEWAY_URL` trỏ tới Gateway thử, rồi **build lại** (cờ của app được nhúng lúc build).
+
+Thử bằng 2 điện thoại thật, 2 tài khoản đã kết bạn, giọng người thật:
+- [ ] Chưa bật chia sẻ, hoặc chưa đồng ý gửi giọng nói: app không gửi bản ghi luyện thanh.
+- [ ] Bật chia sẻ và đồng ý: làm bài có luyện thanh và bài nói, so điểm máy chấm với tai người nghe ở giọng Bắc, Trung, Nam. Ghi lại câu chấm sai.
+- [ ] Bảng Chăm chỉ của hai máy khớp nhau; nộp lại cùng một bài không cộng điểm hai lần.
+- [ ] Mời, nhận, giữ và dừng Chuỗi cùng bạn; thử qua nửa đêm.
+- [ ] Mất mạng giữa bài: vẫn học tiếp được.
+- [ ] Rút đồng ý gửi giọng nói rồi "Ngừng chia sẻ": không gửi thêm bản ghi, tên biến khỏi bảng của bạn kia.
+- [ ] Không thấy tệp âm thanh luyện thanh nào trên đĩa hay trong log của Gateway.
+- [ ] Đạt hết thì bật ở Gateway và bản app phát hành. Không đạt thì tắt `DILIGENCE_ENABLED`: người đã chia sẻ vẫn rút được.
