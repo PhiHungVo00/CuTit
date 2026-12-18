@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -102,5 +102,27 @@ describe('Trang Học (P1-1)', () => {
     expect(next).not.toBeNull();
     expect(next?.getAttribute('href')).not.toBe(firstHref);
     expect(path.querySelector('a[href="/bai-hoc/u0al1"]')?.textContent).toContain('Đã xong');
+  });
+
+  it.each([
+    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học'],
+    ['en', 'Other stops', 'Done', 'Not started']
+  ] as const)('chỉ có một lối vào cho mỗi chặng trong chương hiện tại (%s)', (uiLanguage, label, done, open) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    progressStore.getState().completeLesson('u1l1', { total: 1, firstTryCorrect: 1 });
+    show();
+
+    const current = screen.getByRole('link', { current: 'step' });
+    expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
+    const chapter = current.closest('section')!;
+    const lessonLinks = within(chapter).getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/bai-hoc/'));
+    expect(lessonLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '/bai-hoc/u1l2', '/bai-hoc/u1l1', '/bai-hoc/u1l3', '/bai-hoc/u1l4', '/bai-hoc/u1l5'
+    ]);
+    const stops = within(chapter).getByRole('list', { name: label });
+    expect(within(stops).getByText(done)).toBeTruthy();
+    expect(within(stops).getAllByText(open)).toHaveLength(3);
+    expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
+    expect(chapter.querySelector('details > summary')).toBeTruthy();
   });
 });
