@@ -28,9 +28,9 @@ describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)
 
   it('ẩn: unit 1 xong 4/4 dù 5 bài (không bao giờ 5/4), kể cả người dùng cũ đã có u1l5 trong kho', () => {
     const done4 = { u1l1: rec, u1l2: rec, u1l3: rec, u1l4: rec };
-    expect(unitProgress(unitOne, done4, {}, hideRoleplay)).toEqual({ done: 4, total: 4 });
-    expect(unitProgress(unitOne, { ...done4, u1l5: rec }, {}, hideRoleplay)).toEqual({ done: 4, total: 4 });
-    expect(unitProgress(unitOne, done4, {}, showAll)).toEqual({ done: 4, total: 5 });
+    expect(unitProgress(unitOne, done4, hideRoleplay)).toEqual({ done: 4, total: 4 });
+    expect(unitProgress(unitOne, { ...done4, u1l5: rec }, hideRoleplay)).toEqual({ done: 4, total: 4 });
+    expect(unitProgress(unitOne, done4, showAll)).toEqual({ done: 4, total: 5 });
   });
 
   it('ẩn: “Học tiếp” nhảy qua bài tình huống; học hết thì trỏ bài cuối còn hiện, không phải bài ẩn', () => {
@@ -80,7 +80,7 @@ describe('bài cần bản app mới hơn (minAppBuild > build) bị ẩn, khôn
     need();
     const done1 = { u1l1: rec };
     expect(nextLesson(getCourse(), done1, {}, showAll).id).toBe('u1l3');
-    expect(unitProgress(unitOne, done1, {}, showAll)).toEqual({ done: 1, total: 4 });
+    expect(unitProgress(unitOne, done1, showAll)).toEqual({ done: 1, total: 4 });
     expect(lessonStatuses(released, {}, {}, showAll).u1l2).toBeUndefined();
   });
 

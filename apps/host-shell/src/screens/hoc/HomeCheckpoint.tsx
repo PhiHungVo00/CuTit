@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@vietlearning/ui';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { CU_CAST, CuIcon } from '@vietlearning/ui/cu';
 import { defineMessages } from '@vietlearning/state';
 
 const { useT } = defineMessages(
@@ -66,7 +66,7 @@ export default function HomeCheckpoint({ showPlacement }: { showPlacement: boole
             paddingLeft: wide ? 12 : 6, borderLeft: wide ? '1px dashed #a48b63' : undefined, color: '#405641', fontSize: 11 }}>
             <span>{t('newcomer')}</span>
             <Link to="/bat-dau" className="inline-flex min-h-11 items-center font-bold underline" style={{ color: '#286344' }}>
-              {t('placement')} <span aria-hidden="true">&nbsp;→</span>
+              {t('placement')} <CuIcon id="back" viewBox="0 0 24 24" className="ml-1 size-[1em]! rotate-180" />
             </Link>
           </div>
         )}
