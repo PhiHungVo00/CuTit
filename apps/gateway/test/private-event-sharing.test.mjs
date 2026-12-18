@@ -124,15 +124,13 @@ test('V1 giữ bí danh; V2 chỉ chia sẻ sau xác nhận riêng, không đoá
   assert.deepEqual(ok(await get(bob)), old);
 });
 
-test('rút V1 xóa quyền; thay đổi vai trò, tuổi, chặn, tên không phục hồi đồng ý cũ', async () => {
+test('rút V1 xóa quyền; thay đổi vai trò, chặn, tên không phục hồi đồng ý cũ', async () => {
   const id = await finished();
   const actor = alice.userId;
   const visible = async () => ok(await get(bob, board(id))).standings.find(r => !r.mine);
   const named = async (name) => db.update(schema.socialProfiles).set({ displayName: name })
     .where(eq(schema.socialProfiles.userId, actor));
-  const age = async (value) => db.update(schema.users).set({ isAdult: value }).where(eq(schema.users.id, actor));
   for (const [deny, restore] of [
-    [() => age(false), () => age(true)],
     [() => db.insert(schema.staffRoles).values({ userId: actor, role: 'support' }),
       () => db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, actor))],
     [() => db.insert(schema.userBlocks).values({ blockerId: actor, blockedId: bob.userId }),

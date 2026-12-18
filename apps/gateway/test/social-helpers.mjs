@@ -36,8 +36,8 @@ export async function boot(env = {}, opts = {}) {
 
 /**
  * Tạo một người dùng:
- *  - mặc định: tài khoản THẬT (không khách), có tên hiển thị, đã khai đủ 18 (qua API thật), đã đặt handle;
- *  - `guest: true` giữ nguyên tài khoản khách; `birthYear` đổi năm khai; `age: false` bỏ qua khai tuổi; `handle: null` bỏ qua handle.
+ *  - mặc định: tài khoản THẬT (không khách), có tên hiển thị, đã đặt handle;
+ *  - `guest: true` giữ nguyên tài khoản khách; isAdult đặt cờ tuổi cũ; handle: null bỏ qua handle.
  */
 export async function member(ctx, name, o = {}) {
   const g = await guest(ctx.app);
@@ -48,10 +48,8 @@ export async function member(ctx, name, o = {}) {
     const r = await ctx.call(u, 'PUT', '/v1/friends/profile', { displayName: name });
     if (r.statusCode !== 200) throw new Error(`profile ${r.statusCode}: ${r.body}`);
   }
-  if (o.age !== false) {
-    const year = o.birthYear ?? new Date(ctx.clock.now).getUTCFullYear() - 30;
-    const r = await ctx.call(u, 'PUT', '/v1/me/age', { birthYear: year });
-    if (r.statusCode !== 200) throw new Error(`age ${r.statusCode}: ${r.body}`);
+  if (typeof o.isAdult === 'boolean') {
+    await d.update(schema.users).set({ isAdult: o.isAdult, ageDeclaredAt: ctx.clock.now }).where(eq(schema.users.id, u.userId));
   }
   if (o.handle !== null && !o.guest && o.display !== false) {
     u.handle = (o.handle ?? `${name.toLowerCase().replace(/[^a-z0-9]/g, '')}${RUN}${randomUUID().slice(0, 4)}`).toLowerCase();

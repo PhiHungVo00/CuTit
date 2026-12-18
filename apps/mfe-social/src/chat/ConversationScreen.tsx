@@ -211,7 +211,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   );
 }
 
-/** Một cuộc trò chuyện (`/tin-nhan/:id`) — đi qua cổng tuổi/handle trước. */
+/** Một cuộc trò chuyện (`/tin-nhan/:id`) — đi qua cổng điều kiện chat trước. */
 export function ChatScreen({ client, conversationId }: { client: SocialClient; conversationId: string }) {
   const t = useT();
   return (

@@ -23,7 +23,7 @@ function createHostSocialClient() {
   const rest = createSocialRest();
   const read = rest.getSocialMe;
   const gate = chatAvailability(read, () => realtime.close());
-  // Tìm bạn vẫn đọc được handle/tuổi; không bật chat nếu riêng bản dựng đã tắt.
+  // Tìm bạn vẫn đọc được điều kiện kết bạn; không bật chat nếu riêng bản dựng đã tắt.
   rest.getSocialMe = SOCIAL_ENTRY_ENABLED ? gate.read : async (signal) => ({ ...(await read(signal)), chatAvailable: false });
   const realtime = createRealtime({
     async canOpen() {

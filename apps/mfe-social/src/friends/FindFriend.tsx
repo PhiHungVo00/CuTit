@@ -152,7 +152,7 @@ function Find({ client }: { client: SocialClient }) {
   );
 }
 
-/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng tuổi/handle trước. */
+/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng điều kiện chat trước. */
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (

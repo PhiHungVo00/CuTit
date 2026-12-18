@@ -6,7 +6,7 @@ import { makeApp, guest, testDbProvider } from './helpers.mjs';
 
 /**
  * Ứng dụng thử chat: DB PGlite riêng, bus trong bộ nhớ, cổng điều kiện GIẢ (Task 3 làm cổng thật song song —
- * test chat chỉ kiểm cách chat DÙNG cổng, không kiểm luật tuổi). `gate.set(userId, 'minor')` để làm người đó không đủ điều kiện.
+ * test chat chỉ kiểm cách chat DÙNG cổng, không kiểm luật tuổi). `gate.set(userId, 'guest')` để làm người đó không đủ điều kiện.
  */
 export async function chatApp(env = {}, opts = {}) {
   // TEST_DATABASE_URL => chạy trên Postgres thật (nhiều kết nối song song: kiểm tranh chấp seq thật). Mỗi chatApp một database

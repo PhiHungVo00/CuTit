@@ -23,11 +23,12 @@ test('báo cáo tin: có chat_reports với snapshot đủ nội dung + tệp gh
     await t.say(a, cid, 'xin chào');
     const bad = await t.say(b, cid, 'nội dung xấu');
     const img = await t.sendImage(b, cid);
-    const r = await t.report(a, { conversationId: cid, messageId: bad.id, reportedUserId: b.userId, reason: 'harassment', note: 'làm phiền' });
+    const r = await t.report(a, { conversationId: cid, messageId: bad.id, reportedUserId: b.userId, reason: 'minor_safety', note: 'an toàn trẻ em' });
     assert.equal(r.statusCode, 200, r.body);
     assert.deepEqual(Object.keys(r.json()), ['id']);
     const [row] = await t.rows(schema.chatReports);
     assert.equal(row.status, 'open');
+    assert.equal(row.reason, 'minor_safety');
     assert.equal(row.reporterId, a.userId);
     assert.equal(row.reportedUserId, b.userId);
     assert.equal(row.snapshot.length, 3);
@@ -65,7 +66,7 @@ test('thu hồi tin SAU khi bị báo cáo: snapshot còn nguyên, tệp ghim kh
   }
 });
 
-test('người ngoài cuộc trò chuyện, người dưới 18 không báo cáo được; người bị báo cáo phải ở cùng cuộc; không tự báo cáo mình', async () => {
+test('người ngoài cuộc trò chuyện, khách không báo cáo được; người bị báo cáo phải ở cùng cuộc; không tự báo cáo mình', async () => {
   const { t, a, b, cid } = await world();
   try {
     const m = await t.say(b, cid, 'x');
@@ -73,10 +74,10 @@ test('người ngoài cuộc trò chuyện, người dưới 18 không báo cáo
     const body = { conversationId: cid, messageId: m.id, reportedUserId: b.userId, reason: 'spam' };
     const r1 = await t.report(out, body);
     assert.ok([403, 404].includes(r1.statusCode), r1.body);
-    const minor = await t.user('Be', { isAdult: false });
-    const r2 = await t.report(minor, body);
+    const guest = await t.user('Khach', { isGuest: true });
+    const r2 = await t.report(guest, body);
     assert.equal(r2.statusCode, 403);
-    assert.equal(r2.json().error, 'adult_required');
+    assert.equal(r2.json().error, 'forbidden');
     const stranger = await t.user('La');
     assert.equal((await t.report(a, { ...body, reportedUserId: stranger.userId })).statusCode, 404);
     assert.equal((await t.report(a, { ...body, reportedUserId: a.userId })).statusCode, 400);

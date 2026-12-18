@@ -10,7 +10,7 @@ import { getSocialClient } from '../social/client';
 /**
  * Cuộc gọi đến khi app ĐANG MỞ (Dự án 4, spec mục 9). Chunk LƯỜI (App nạp riêng, chỉ khi lối vào chat bật).
  * Chỉ người đủ điều kiện chat mới nối WebSocket: chưa đăng nhập / khách thì không hỏi gì (không tự tạo tài khoản khách);
- * tuổi, handle, khóa chat, chờ xóa do Gateway trả ở `me().ineligible`. Chặn do Gateway lọc: người bị chặn không phát được
+ * handle, khóa chat, chờ xóa do Gateway trả ở `me().ineligible`. Chặn do Gateway lọc: người bị chặn không phát được
  * `call.invite`. Lúc app ở nền, WebSocket tự đóng và thông báo đẩy lo phần đổ chuông.
  */
 export interface IncomingAuth {
@@ -50,6 +50,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
           if (!alive || mine !== run) return;
           const me = await client.rest.me();
           why = me.ineligible;
+          if (why === 'minor' || why === 'age_unknown') why = me.handle ? null : 'no_handle';
           ok = me.chatAvailable !== false && !why;
         }
       } catch {
@@ -61,7 +62,7 @@ export default function IncomingCallHost(props: { client?: SocialClient; auth?: 
       if (!alive || mine !== run) return;
       if (!ok && eligible) client.realtime.close();
       eligible = ok;
-      refused = why === 'minor' || why === 'age_unknown' || why === 'no_handle';
+      refused = why === 'no_handle';
       if (!ok) {
         calls.clear();
         clearCallHint();
