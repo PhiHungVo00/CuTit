@@ -16,3 +16,10 @@ Trái: PR #266 trước lượt sửa này (`afb52a9`). Phải: bản sửa mớ
 | Điện thoại 320 px | [Ảnh trước/sau](ho-so-v3-doc-nho-320-vi.webp) | [Ảnh trước/sau](ho-so-v3-doc-nho-320-en.webp) |
 | Điện thoại 390 px | [Ảnh trước/sau](ho-so-v3-doc-nho-390-vi.webp) | Kiểm bố cục qua Playwright |
 | Desktop 1280 px | [Ảnh trước/sau](ho-so-v3-doc-nho-1280-vi.webp) | Không chụp lại |
+
+## Lượt đồng bộ biểu tượng số liệu
+
+Trái: `93c9bc0` trước đổi biểu tượng. Phải: ngọn lửa và đồng hồ dùng bộ Cu Tít, chụp đúng kích thước 390/1280 px trong Chromium. Mỗi ảnh có cả khách và tài khoản mẫu; ảnh desktop có phần phóng khối số liệu để dễ thấy nét và màu.
+
+- [Điện thoại 390 px, trước/sau](ho-so-v3-icon-390.webp)
+- [Desktop 1280 px, trước/sau](ho-so-v3-icon-1280.webp)
