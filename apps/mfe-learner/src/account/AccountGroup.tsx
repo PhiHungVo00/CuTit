@@ -28,10 +28,7 @@ export function AccountGroup({ deps, authDeps = defaultDeps }: { deps?: AccountD
   if (kind === 'account') return <AccountPanel deps={authDeps} />;
   return (
     <>
-      <section className={card} aria-labelledby="ct-guest-acct">
-        <h2 id="ct-guest-acct" className="m-0 text-lg font-extrabold text-ink">
-          {t('guestAcctTitle')}
-        </h2>
+      <section className={card} aria-label={t('profileSignIn')}>
         <p className="m-0 text-[15px] text-ink-soft">{t('guestAcctBody')}</p>
         <button type="button" className={primaryBtn} onClick={() => navigate('/dang-nhap')}>
           {t('profileSignIn')}

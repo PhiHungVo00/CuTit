@@ -72,6 +72,15 @@ function nearWords(id: string, count = 8) {
     .slice(0, count);
 }
 
+/** Chỉ đối chiếu khi đáp án chọn nhầm có đúng một nghĩa trong nhóm từ đã dùng. */
+function glosses(near: ReturnType<typeof nearWords>, english: boolean): Record<string, string> {
+  const words = near.map(({ vi, en }) => ({ vi: loc(vi), en }));
+  const key = english ? 'en' : 'vi';
+  return Object.fromEntries(words
+    .filter((w) => words.filter((other) => other[key] === w[key]).length === 1)
+    .map((w) => [w[key], `“${w.vi}” = ${w.en}.`]));
+}
+
 export const toneName = (id: ToneId, language = lang()) => {
   const tone = PitchReferenceFlyweight.get(id);
   return (language === 'en' ? tone.nameEn : tone.name).toLowerCase();
@@ -104,6 +113,10 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
   const image = ref.type === 'pickImage' && card.image && findMedia(card.image) ? card.image : undefined;
   const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
   const pool = pools.pop() ?? [];
+  // Không bắt phân biệt i/y đồng âm khi nghe chữ riêng lẻ. Không đổi thẻ dạy hay đề nhìn tranh.
+  const choicesByEar = !image && kind === 'letter' && /^[iy]$/i.test(card.text)
+    ? pool.filter((glyph) => !/^[iy]$/i.test(glyph))
+    : pool;
   return {
     kind: 'choice',
     key,
@@ -112,7 +125,7 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     speak: card.sound,
     voice: card.voice,
     image,
-    options: options(card.text, pool, choices, r, pools),
+    options: options(card.text, choicesByEar, choices, r, pools),
     answer: card.text,
     explanation: card.meaning ?? card.note ?? '',
   };
@@ -274,20 +287,22 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const vi = loc(w.vi);
       const explanation = `“${vi}” = ${w.en}.${note ? ` ${note}` : ''}`;
       if (ref.dir === 'vi-en') {
-        return { kind: 'choice', key, variant: 'meaning', prompt: t('qMeaningViEn', { word: vi }), speak: vi, options: options(w.en, near.map((x) => x.en), choices, r), answer: w.en, explanation };
+        return { kind: 'choice', key, variant: 'meaning', prompt: t('qMeaningViEn', { word: vi }), speak: vi, options: options(w.en, near.map((x) => x.en), choices, r), answer: w.en, explanation, glosses: glosses(near, true) };
       }
-      return { kind: 'choice', key, variant: 'meaning', prompt: t('qMeaningEnVi', { meaning: w.en }), options: options(vi, near.map((x) => loc(x.vi)), choices, r), answer: vi, explanation };
+      return { kind: 'choice', key, variant: 'meaning', prompt: t('qMeaningEnVi', { meaning: w.en }), options: options(vi, near.map((x) => loc(x.vi)), choices, r), answer: vi, explanation, glosses: glosses(near, false) };
     }
     case 'listen': {
       const w = findWord(ref.word);
       if (!w) throw new Error(`Không có từ ${ref.word}`);
+      const near = nearWords(w.id);
       return {
         kind: 'choice',
         key,
         variant: 'listen',
         prompt: t('qListen'),
+        glosses: glosses(near, false),
         speak: loc(w.vi),
-        options: options(loc(w.vi), nearWords(w.id).map((x) => loc(x.vi)), choices, r),
+        options: options(loc(w.vi), near.map((x) => loc(x.vi)), choices, r),
         answer: loc(w.vi),
         explanation: `“${loc(w.vi)}” = ${w.en}.`
       };

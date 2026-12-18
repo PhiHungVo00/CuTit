@@ -20,6 +20,8 @@ export type ExerciseItem =
       options: string[];
       answer: string;
       explanation: string;
+      /** Cặp từ đối chiếu lấy từ chính các phương án nhiễu của bài. */
+      glosses?: Record<string, string>;
     }
   | { kind: 'build'; key: string; prompt: string; sentence: SentenceBank }
   | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string; voice?: 'north' }
@@ -55,6 +57,8 @@ export interface StoryItemQuestion {
 
 /** Kết quả một bài, mọi dạng bài trả cùng hình dạng */
 export interface ExerciseResult {
+  /** Cho phiên bài đang học; không lưu đáp án đã chọn vào lịch sử. */
+  selected?: string | number[];
   key: string;
   correct: boolean;
   /** người học bấm “không nghe/nói được lúc này”: không tính đúng/sai */

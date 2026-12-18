@@ -152,8 +152,8 @@ describe('Cổng điều kiện chat', () => {
     const setHandle = vi.fn().mockRejectedValue({ status: 409, code: 'display_name_required' });
     show(fakeClient({ me: async () => me('no_handle', { suggestedHandle: 'minh' }), setHandle }).client);
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu tên' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị ở màn Bạn bè trước.');
-    expect(screen.getByRole('link', { name: 'Đến màn Bạn bè' }).getAttribute('href')).toBe('/ban-be');
+    expect((await screen.findByRole('alert')).textContent).toContain('Hãy đặt tên hiển thị trong Hồ sơ trước.');
+    expect(screen.getByRole('link', { name: 'Mở Hồ sơ để đặt tên' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
   });
 
   it('lỗi mạng ⇒ có nút Thử lại (không màn trắng); 404 (chưa bật) ⇒ nói chưa mở, vẫn học được', async () => {
@@ -167,4 +167,41 @@ describe('Cổng điều kiện chat', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('chưa mở');
     expect(screen.getByRole('link', { name: 'Về trang học' })).toBeTruthy();
   });
+});
+
+it('Gateway tắt chat: không mở màn hay xin thông báo, vẫn cho tìm bạn', async () => {
+  const got = vi.fn();
+  window.addEventListener('becutit:chat-eligible', got);
+  try {
+    const { client } = fakeClient({ me: async () => me(null, { chatAvailable: false }) });
+    show(client);
+    await screen.findByText(/Tin nhắn chưa mở/);
+    expect(screen.queryByText('NỘI DUNG CHAT')).toBeNull();
+    cleanup();
+    render(<MemoryRouter><Gate friendsOnly client={client} title="Tìm"><p>TÌM BẠN</p></Gate></MemoryRouter>);
+    await screen.findByText('TÌM BẠN');
+    expect(got).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener('becutit:chat-eligible', got);
+  }
+});
+
+it.each([true, undefined])('đặt handle ở màn Tìm bạn báo đủ điều kiện khi máy chủ cho phép (chatAvailable=%s)', async (chatAvailable) => {
+  const eligible = vi.fn();
+  window.addEventListener('becutit:chat-eligible', eligible);
+  let named = false;
+  const { client } = fakeClient({
+    me: async () => me(named ? null : 'no_handle', { chatAvailable, handle: named ? 'mainguyen' : null, suggestedHandle: 'mainguyen' }),
+    setHandle: async (handle) => { named = true; return { handle }; }
+  });
+  try {
+    render(<MemoryRouter><Gate friendsOnly client={client} title="Tìm bạn"><p>NỘI DUNG TÌM BẠN</p></Gate></MemoryRouter>);
+    await screen.findByLabelText('Tên bạn (handle)');
+    expect(eligible).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
+    await screen.findByText('NỘI DUNG TÌM BẠN');
+    await waitFor(() => expect(eligible).toHaveBeenCalledOnce());
+  } finally {
+    window.removeEventListener('becutit:chat-eligible', eligible);
+  }
 });

@@ -6,7 +6,6 @@ export const { useT, t } = defineMessages(
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
     authEyebrow: 'CỔNG VÀO XÓM',
-    authHeroTitle: 'Đăng nhập / Đăng ký',
     authBack: '← Quay lại',
     authIntro: 'Giữ tiến độ học của bạn và học tiếp trên máy khác.',
     authGuestHint: 'Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ.',
@@ -94,6 +93,8 @@ export const { useT, t } = defineMessages(
     restoreNo: 'Không, đăng xuất',
 
     // Thẻ mời
+    profileInviteTitle: 'Giữ tiến độ học',
+    profileInviteBody: 'Lưu bài đã học để học tiếp trên máy khác.',
     inviteTitle: 'Giữ tiến độ học của bạn',
     inviteBody: 'Tạo tài khoản để không mất bài đã học và học tiếp trên máy khác.',
     inviteGo: 'Đăng nhập / Tạo tài khoản',
@@ -149,7 +150,6 @@ export const { useT, t } = defineMessages(
   {
     authTitle: 'Sign in',
     authEyebrow: 'VILLAGE GATE',
-    authHeroTitle: 'Sign in / Sign up',
     authBack: '← Back',
     authIntro: 'Keep your learning progress and continue on another device.',
     authGuestHint: 'You are trying the app as a guest. Create an account so you do not lose your progress.',
@@ -233,6 +233,8 @@ export const { useT, t } = defineMessages(
     restoreYes: 'Restore account',
     restoreNo: 'No, sign out',
 
+    profileInviteTitle: 'Keep your progress',
+    profileInviteBody: 'Save your progress and continue on another device.',
     inviteTitle: 'Keep your learning progress',
     inviteBody: 'Create an account so you do not lose your lessons and can continue on another device.',
     inviteGo: 'Sign in / Create account',

@@ -1,4 +1,4 @@
-import { createElement, lazy, type ComponentType } from 'react';
+import { createElement, lazy, type ComponentType, type FunctionComponent } from 'react';
 
 /**
  * Registry màn hình của Host Shell (ghép lúc build).
@@ -8,7 +8,7 @@ import { createElement, lazy, type ComponentType } from 'react';
  * mở màn hình đó. Không có remoteEntry.js tải lúc chạy => không waterfall, chạy được offline
  * và đóng gói Capacitor bình thường.
  */
-type Loader = () => Promise<{ default: ComponentType }>;
+type Loader<P extends {} = {}> = () => Promise<{ default: ComponentType<P> }>;
 
 /**
  * lazy() nhưng NHỚ module đã tải: lần render sau khi chunk đã về thì vẽ thẳng component, KHÔNG suspend.
@@ -17,11 +17,12 @@ type Loader = () => Promise<{ default: ComponentType }>;
  * “element render delay”), đẩy LCP /xung-ho, /phat-am quá 2,5 s. main.tsx chờ chunk màn đầu rồi mới render
  * => không vẽ khung chờ => không bị throttle. Chuyển màn trong app vẫn như cũ (chưa tải thì suspend).
  */
-export function lazyScreen(load: Loader): { load: Loader; Component: ComponentType } {
-  let mod: { default: ComponentType } | undefined;
-  const loadAndKeep: Loader = () => load().then((m) => (mod = m));
+export function lazyScreen<P extends {} = {}>(load: Loader<P>): { load: Loader<P>; Component: ComponentType<P> } {
+  let mod: { default: ComponentType<P> } | undefined;
+  const loadAndKeep: Loader<P> = () => load().then((m) => (mod = m));
   const Lazy = lazy(loadAndKeep);
-  const Component: ComponentType = () => (mod ? createElement(mod.default) : createElement(Lazy));
+  const Component: ComponentType<P> = (props) =>
+    createElement((mod ? mod.default : Lazy) as FunctionComponent<P>, props);
   return { load: loadAndKeep, Component };
 }
 
@@ -46,11 +47,16 @@ export const SCREENS: ScreenRoute[] = [
   screen('/ghep-cau', () => import('./screens/luyen-tap/SentenceRoute')),
   screen('/camera', () => import('./screens/cu-tit/CameraRoute')),
   screen('/ho-so', () => import('./screens/ho-so/ProfileRoute')),
+  screen('/ho-so/ten-hien-thi', () => import('./screens/ho-so/DisplayNameRoute')),
+  screen('/ho-so/nhan-vat', () => import('./screens/ho-so/AvatarStudioRoute')),
+  screen('/huong-dan', () => import('./screens/ho-so/LearnerGuideRoute')),
   screen('/bat-dau', () => import('./screens/ho-so/OnboardingRoute')),
   screen('/bai-hoc/:lessonId', () => import('./screens/hoc/LessonRoute')),
   screen('/kiem-tra/:unitId', () => import('./screens/hoc/TestOutRoute')),
   screen('/goi-thoai', () => import('./screens/cu-tit/CallRoute')),
   screen('/on-tap', () => import('./screens/luyen-tap/ReviewRoute')),
+  ...(import.meta.env.VITE_DAILY_QUEST_PREVIEW === 'true'
+    ? [screen('/on-tap/nhiem-vu', () => import('./screens/luyen-tap/DailyQuestReviewRoute'))] : []),
   screen('/luyen-tap-chung', () => import('./screens/luyen-tap/PracticeHub')),
   // Tiến độ chi tiết (M9: thống kê, ôn thẻ SM-2, 7 ngày, độ chính xác) — mở từ một dòng của tab Hồ sơ
   screen('/tien-do', () => import('./screens/ho-so/ProgressRoute')),
@@ -73,22 +79,29 @@ export const SCREENS: ScreenRoute[] = [
   screen('/phong-thanh', () => import('./screens/luyen-tap/ToneGymRoute'))
 ];
 
+/**
+ * Hai chunk lười của màn Học ("/"). loaderOf('/') phải gọi `load` của chính lazyScreen: chỉ khi đó module mới
+ * được nhớ và lần vẽ đầu không qua khung chờ.
+ */
+export const HOME = {
+  path: lazyScreen(() => import('./screens/hoc/PathHomeRoute')),
+  checkpoint: lazyScreen(() => import('./screens/hoc/HomeCheckpoint'))
+};
+const loadHome = () => Promise.all([HOME.path.load(), HOME.checkpoint.load()]);
+
 const prefetched = new Set<string>();
 
-/** Tải trước chunk của một đường dẫn (thanh tab, lối vào chính); đường không có chunk riêng (vd. "/") bỏ qua. */
+/** Tải trước chunk của một đường dẫn (thanh tab, lối vào chính); đường không có chunk riêng bỏ qua. */
 export function prefetchPath(path: string): void {
-  const r = SCREENS.find((x) => x.path === path);
-  if (r) prefetchScreen(r);
+  const load = loaderOf(path);
+  if (!load || prefetched.has(path)) return;
+  prefetched.add(path);
+  load().catch(() => prefetched.delete(path));
 }
 
 /** Tải (và nhớ) chunk của một đường dẫn; đường không có chunk riêng ⇒ undefined (chuyển cảnh không phải chờ). */
 export function loaderOf(path: string): (() => Promise<unknown>) | undefined {
+  // "/" (màn Học) nằm trong App: chờ hai chunk lười của nó (PathHome + HomeCheckpoint) như các màn khác
+  if (path === '/') return loadHome;
   return SCREENS.find((x) => x.path === path)?.load;
-}
-
-/** Tải trước chunk khi người dùng vừa chạm vào link (trước khi nhả tay ~100ms). */
-export function prefetchScreen(route: Pick<ScreenRoute, 'path' | 'load'>): void {
-  if (prefetched.has(route.path)) return;
-  prefetched.add(route.path);
-  route.load().catch(() => prefetched.delete(route.path));
 }

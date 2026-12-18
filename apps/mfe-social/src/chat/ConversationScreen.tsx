@@ -24,6 +24,9 @@ const TYPING_MAX_GROUP = 50;
 
 const NEAR_BOTTOM = 80;
 
+// Bản nháp chỉ ở RAM của đúng client đăng nhập; mất kết nối/đóng chat không được tự gửi hoặc xóa chữ.
+const drafts = new WeakMap<SocialClient, Map<string, string>>();
+
 function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   const t = useT();
   const navigate = useNavigate();
@@ -193,7 +196,17 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
           <Typing client={client} cid={cid} names={names} />
         </Suspense>
       )}
-      <Composer onSend={c.send} onSendMedia={c.sendMedia} />
+      <Composer
+        onSend={c.send}
+        onSendMedia={c.sendMedia}
+        initialText={drafts.get(client)?.get(cid)}
+        onDraft={(text) => {
+          const mine = drafts.get(client) ?? new Map<string, string>();
+          if (text) mine.set(cid, text);
+          else mine.delete(cid);
+          drafts.set(client, mine);
+        }}
+      />
     </div>
   );
 }

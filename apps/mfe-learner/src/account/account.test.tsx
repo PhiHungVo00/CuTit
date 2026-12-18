@@ -108,11 +108,13 @@ describe('SignInInvite', () => {
   it('tài khoản thật: không hiện thẻ mời; nút mời đi tới /dang-nhap', async () => {
     const acct = makeDeps({ kind: 'account' });
     progressStore.setState({ lessonsDone: 3 });
-    renderAt(<SignInInvite deps={acct.deps} />, '/ho-so');
+    renderAt(<SignInInvite deps={acct.deps} always />, '/ho-so');
     await act(async () => undefined);
     expect(screen.queryByText('Giữ tiến độ học của bạn')).toBeNull();
+    expect(screen.queryByText('Giữ tiến độ học')).toBeNull();
     cleanup();
     renderAt(<SignInInvite deps={makeDeps().deps} always />, '/ho-so');
+    expect(await screen.findByRole('heading', { name: 'Giữ tiến độ học' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Đăng nhập / Tạo tài khoản' }));
     expect(screen.getByTestId('where').textContent).toBe('/dang-nhap');
   });

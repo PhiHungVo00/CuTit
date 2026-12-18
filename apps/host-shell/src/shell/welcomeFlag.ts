@@ -1,5 +1,5 @@
 /**
- * Màn chào lần đầu (chọn Đăng nhập / Tạo tài khoản / Học thử bằng khách): cờ "đã chọn" theo máy.
+ * Màn chào lần đầu (học thử, xem hướng dẫn hoặc tài khoản): cờ "đã chọn" theo máy.
  * Khóa riêng, KHÔNG nằm trong deviceSettings: e2e ghi đè `becutit.device` ở nhiều ca, khóa riêng để
  * cấu hình Playwright đặt sẵn một lần cho mọi ca (xem playwright.config.ts).
  */

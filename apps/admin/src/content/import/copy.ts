@@ -8,7 +8,7 @@ const pluralKinds: Record<ContentKind, string> = {
 };
 
 const vi = {
-  nav: 'Nhập hàng loạt',
+  nav: 'Nhập/xuất học liệu',
   intro: 'Đưa nội dung từ tệp vào kho soạn bài. Xem từng dòng trước khi lưu vào nháp.',
   upload: 'Chọn tệp nội dung',
   file: 'Tệp nội dung',
@@ -50,7 +50,7 @@ const vi = {
   accept: 'Nhận vào nháp',
   saving: 'Đang lưu bản nháp…',
   accepted: (n: number) => `Đã lưu ${n} mục vào bản nháp`,
-  acceptedHint: 'Các mục này chưa hiện trong app. Vào Nội dung để xem và gửi duyệt.',
+  acceptedHint: 'Các mục này chưa hiện trong app. Vào Kho nội dung để xem và gửi duyệt.',
   acceptedAssets: 'Đã nhận nội dung',
   imageApproval: 'Tranh sẽ được duyệt khi nhận.',
   audio: 'Âm thanh',
@@ -102,7 +102,7 @@ const vi = {
 };
 
 const en: typeof vi = {
-  nav: 'Bulk import',
+  nav: 'Import & export',
   intro: 'Bring content into your authoring workspace. Preview each row before saving drafts.',
   upload: 'Choose a content file',
   file: 'Content file',

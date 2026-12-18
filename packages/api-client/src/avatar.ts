@@ -1,4 +1,4 @@
-import { AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema, AvatarPutBodySchema, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
+import { AVATAR_NO_CONTENT, AvatarContentTypeSchema, AvatarParamsSchema, AvatarPutBodySchema, DILIGENCE_AVATAR_PATH, DiligenceAvatarParamsSchema, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
 import { GatewayRequestError, send, type RequestTokenProvider } from './index.js';
 import { getAuthSession } from './session.js';
 
@@ -9,14 +9,15 @@ import { getAuthSession } from './session.js';
 const TTL_MS = 5 * 60_000;
 const cache = new Map<string, { at: number; url: Promise<string | null> }>();
 
-async function load(id: string, getToken: RequestTokenProvider, signal?: AbortSignal): Promise<string | null> {
+async function load(path: string, getToken: RequestTokenProvider, signal?: AbortSignal): Promise<string | null> {
   try {
-    const path = '/v1' + USER_AVATAR_PATH.replace(':id', id);
-    const res = await send(path, 'GET', undefined, signal, 'image/*', false, { getToken, cache: 'no-store' });
+    const res = await send('/v1' + path, 'GET', undefined, signal, 'image/*', false, { getToken, cache: 'no-store' });
     if (!AvatarContentTypeSchema.safeParse(res.headers.get('content-type')).success) {
       throw new GatewayRequestError('contract', 'Gateway trả định dạng ảnh đại diện không hợp lệ');
     }
-    return URL.createObjectURL(await res.blob());
+    const image = await res.blob();
+    signal?.throwIfAborted();
+    return URL.createObjectURL(image);
   } catch (e) {
     if ((e as { status?: number }).status === 404) return null;
     throw e;
@@ -35,7 +36,7 @@ export async function avatarUrl(userId: string, signal?: AbortSignal): Promise<s
   let hit = cache.get(key);
   if (!hit || Date.now() - hit.at >= TTL_MS) {
     if (hit) release(hit.url);
-    const url = load(params.data.id, (rejected) => session.getUserToken(viewer, rejected), signal);
+    const url = load(USER_AVATAR_PATH.replace(':id', params.data.id), (rejected) => session.getUserToken(viewer, rejected), signal);
     const entry = { at: Date.now(), url };
     cache.set(key, entry);
     void url.catch(() => {
@@ -47,6 +48,32 @@ export async function avatarUrl(userId: string, signal?: AbortSignal): Promise<s
   const active = await session.info();
   signal?.throwIfAborted();
   return active?.userId === viewer.userId && active.kind === viewer.kind && !session.blockedReason() ? url : null;
+}
+
+export type FriendAvatarTarget =
+  | { kind: 'own' }
+  | { kind: 'friend'; id: string }
+  | { kind: 'diligence'; id: string; side: 'self' | 'peer' };
+
+/** Luồng Bạn bè: tải qua quyền của cặp, không giữ cache avatar chung, phía gọi chịu trách nhiệm thu hồi blob URL. */
+export async function friendAvatarUrl(target: FriendAvatarTarget, signal: AbortSignal): Promise<string | null> {
+  let path = ME_AVATAR_PATH;
+  if (target.kind === 'friend') {
+    const p = AvatarParamsSchema.parse(target);
+    path = FRIEND_AVATAR_PATH.replace(':id', p.id);
+  } else if (target.kind === 'diligence') {
+    const p = DiligenceAvatarParamsSchema.parse(target);
+    path = DILIGENCE_AVATAR_PATH.replace(':id', p.id).replace(':side', p.side);
+  }
+  const session = getAuthSession();
+  const viewer = await session.info();
+  signal.throwIfAborted();
+  if (!viewer || session.blockedReason()) return null;
+  const src = await load(path, rejected => session.getUserToken(viewer, rejected), signal);
+  const after = await session.info();
+  if (!signal.aborted && !session.blockedReason() && after?.userId === viewer.userId && after.kind === viewer.kind) return src;
+  if (src) URL.revokeObjectURL(src);
+  return null;
 }
 
 function release(url: Promise<string | null>): void {
@@ -66,18 +93,20 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /** Tải ảnh của chính mình (WebP/JPEG đã nén, ≤ 40 KB; Gateway kiểm lại theo nội dung) */
-export async function uploadAvatar(image: Blob): Promise<void> {
-  const body = AvatarPutBodySchema.safeParse({ image: toBase64(new Uint8Array(await image.arrayBuffer())) });
+export async function uploadAvatar(image: Blob, owner?: { userId: string; chibi?: string }): Promise<void> {
+  const body = AvatarPutBodySchema.safeParse({ chibi: owner?.chibi, image: toBase64(new Uint8Array(await image.arrayBuffer())) });
   if (!body.success) throw new GatewayRequestError('invalid-request', 'Kích thước ảnh đại diện không hợp lệ');
-  await updateAvatar('PUT', body.data);
+  await updateAvatar('PUT', owner?.userId, body.data);
 }
 
-export function removeAvatar(): Promise<void> {
-  return updateAvatar('DELETE');
+export function removeAvatar(userId?: string): Promise<void> {
+  return updateAvatar('DELETE', userId);
 }
 
-async function updateAvatar(method: 'PUT' | 'DELETE', body?: { image: string }): Promise<void> {
-  const response = await send('/v1' + ME_AVATAR_PATH, method, body);
+async function updateAvatar(method: 'PUT' | 'DELETE', owner?: string, body?: { image: string; chibi?: string }): Promise<void> {
+  // Cả lần gửi lại sau 401 cũng chỉ dùng tài khoản đã bắt đầu thao tác.
+  const getToken: RequestTokenProvider | undefined = owner ? rejected => getAuthSession().getAccountToken(owner, rejected) : undefined;
+  const response = await send('/v1' + ME_AVATAR_PATH, method, body, undefined, undefined, false, getToken ? { getToken } : undefined);
   if (response.status !== AVATAR_NO_CONTENT) throw new GatewayRequestError('contract', 'Gateway trả phản hồi cập nhật ảnh không hợp lệ');
   forgetAvatars();
 }

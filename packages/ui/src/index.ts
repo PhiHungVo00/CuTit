@@ -8,3 +8,5 @@ export * from './components/EmptyState.js';
 export * from './icons/Icon.js';
 export * from './icons/paths.js';
 export * from './mascot/CuTit.js';
+export { scrollExerciseFeedback, scrollWithMotionPreference } from './scrollExerciseFeedback.js';
+export { AvatarCircle } from './components/AvatarCircle.js';

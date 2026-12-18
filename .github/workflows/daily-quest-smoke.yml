@@ -1,0 +1,57 @@
+name: Nhiệm vụ học · bật thử
+on:
+  pull_request:
+    paths:
+      - .github/workflows/daily-quest-smoke.yml
+      - apps/host-shell/e2e/daily-quest.spec.ts
+      - apps/host-shell/src/screens/ho-so/DailyQuestPanel.tsx
+      - apps/host-shell/src/screens/luyen-tap/DailyQuestReviewRoute.tsx
+      - apps/mfe-learner/src/progress/DailyQuest.tsx
+      - apps/mfe-path/src/screens/DailySkillPractice.tsx
+      - packages/state/test/daily-quest.test.mjs
+
+permissions:
+  contents: read
+concurrency:
+  group: daily-quest-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.9.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --concurrency=2
+      - run: node --test packages/state/test/{daily-quest,sync-progress}.test.mjs
+      - name: Dựng bản bật và kiểm nhiệm vụ bằng Gateway tạm
+        working-directory: apps/host-shell
+        env:
+          VITE_DAILY_QUEST_PREVIEW: 'true'
+          E2E_PORT: '44273'
+          E2E_GATEWAY_PORT: '44272'
+          VITE_GATEWAY_URL: http://localhost:44272
+        run: |
+          pnpm exec vite build
+          test -s dist/sw.js
+          pnpm size
+          pnpm exec playwright test e2e/daily-quest.spec.ts --project=pixel-7 --retries=0 --trace off
+          test -s test-results/*/nhiem-vu-moi-3-390.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ba-nhiem-vu-thu-390
+          path: |
+            apps/host-shell/test-results/*/nhiem-vu-*.png
+            apps/host-shell/test-results/*/error-context.md
+          retention-days: 5

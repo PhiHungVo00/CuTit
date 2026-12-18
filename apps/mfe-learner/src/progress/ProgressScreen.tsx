@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { accuracyBySkill, cefrLabel, computeStreak, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
+import { accuracyBySkill, cefrLabel, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
+import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
-import { ReviewSession } from './ReviewSession';
+const ReviewSession = lazy(() => import('./ReviewSession').then(m => ({ default: m.ReviewSession })));
 import { formatDue, lastSevenDays, nextDue } from './stats';
 
 function Tile({ value, label }: { value: string; label: string }) {
@@ -20,11 +21,13 @@ function Tile({ value, label }: { value: string; label: string }) {
 }
 
 /** Màn hình M9: chuỗi ngày, thời gian học, độ chính xác theo kỹ năng, ôn thẻ SM-2 đến hạn. Dữ liệu offline trên máy. */
-export function ProgressScreen() {
+export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
   const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
+  const xpByDay = useProgress((s) => s.xpByDay);
+  const frozenDays = useProgress((s) => s.frozenDays);
   const attempts = useLearner((s) => s.attempts);
   const srs = useLearner((s) => s.srs);
   const [reviewing, setReviewing] = useState<SrsCard[] | null>(null);
@@ -32,18 +35,19 @@ export function ProgressScreen() {
   const week = useMemo(() => lastSevenDays(activity, new Date(), lang), [activity, lang]);
   const weekMinutes = week.reduce((a, d) => a + d.minutes, 0);
   const max = Math.max(10, ...week.map((d) => d.minutes));
-  const streak = computeStreak(activity);
+  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = useMemo(() => dueCards(srs), [srs]);
   const upcoming = due.length === 0 ? nextDue(srs) : null;
   const acc = Object.entries(accuracyBySkill(attempts)) as [Skill, { total: number; correct: number; rate: number }][];
   const totalCards = Object.keys(srs).length;
 
   return (
-    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} folio={{ prop: 'letter-note', label: t('progressFolio') }}>
+    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} steadyPanel={Boolean(questPanel && !reviewing)}>
       {reviewing ? (
-        <ReviewSession cards={reviewing} onClose={() => setReviewing(null)} />
+        <Suspense fallback={null}><ReviewSession cards={reviewing} onClose={() => setReviewing(null)} /></Suspense>
       ) : (
         <div className="stack">
+          {questPanel}
           <section className="card route-mock" aria-labelledby="ct-progress-hero">
             <header className="mock-hero">
               <div>

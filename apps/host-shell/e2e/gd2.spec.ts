@@ -118,6 +118,8 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await page.waitForTimeout(1200);
     await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
     await expect(result).toContainText('33/100');
+    await expect(result).toContainText('Bạn sẽ làm lại câu này ở cuối bài.');
+    await expect(result.getByRole('button', { name: 'Thử lại' })).toHaveCount(0);
     const words = result.getByRole('list', { name: 'Kết quả từng từ' }).locator('li');
     await expect(words).toHaveCount(4);
     expect(await words.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.status))).toEqual(['correct', 'missing', 'tone', 'wrong']);

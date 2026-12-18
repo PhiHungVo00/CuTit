@@ -16,6 +16,9 @@ export interface CallPermissions {
 export interface CallAction {
   action: 'answer' | 'decline';
   callId: string;
+  /** Chỉ dùng tại cầu nối để đối chiếu lần đồng ý cục bộ, không chuyển lên URL hay API cuộc gọi. */
+  consentId: string;
+  conversationId?: string;
   video: boolean;
   /** app đang hiển thị lúc bấm nút */
   inApp: boolean;
@@ -115,9 +118,11 @@ export function createCallBridge(deps: CallDeps): CallBridge {
       return listen('hangup', (() => cb()) as (payload: never) => void);
     },
     onCallAction(cb) {
-      return listen('callAction', ((e: { action?: unknown; callId?: unknown; video?: unknown; inApp?: unknown }) => {
-        if ((e?.action === 'answer' || e?.action === 'decline') && typeof e.callId === 'string' && UUID.test(e.callId)) {
-          cb({ action: e.action, callId: e.callId, video: e.video === true, inApp: e.inApp === true });
+      return listen('callAction', ((e: { action?: unknown; callId?: unknown; consentId?: unknown; conversationId?: unknown; video?: unknown; inApp?: unknown }) => {
+        if ((e?.action === 'answer' || e?.action === 'decline') && typeof e.callId === 'string' && UUID.test(e.callId)
+            && typeof e.consentId === 'string' && UUID.test(e.consentId)) {
+          const cid = e.action === 'answer' && typeof e.conversationId === 'string' && UUID.test(e.conversationId) ? e.conversationId : undefined;
+          cb({ action: e.action, callId: e.callId, consentId: e.consentId, video: e.video === true, inApp: e.inApp === true, ...(cid ? { conversationId: cid } : {}) });
         }
       }) as (payload: never) => void);
     },
