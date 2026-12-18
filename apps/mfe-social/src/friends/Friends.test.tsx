@@ -25,8 +25,9 @@ describe('Tìm bạn bằng handle', () => {
   it.each([['vi', 'Thêm bạn'], ['en', 'Add a friend']] as const)('chỉ hiện một tiêu đề chính (%s)', async (uiLanguage, title) => {
     learnerStore.getState().setPreferences({ uiLanguage });
     find();
-    expect(await screen.findByRole('heading', { name: title, exact: true })).toBeTruthy();
-    expect(screen.getAllByRole('heading', { name: title, exact: true }).map((h) => h.tagName)).toEqual(['H1']);
+    const name = new RegExp(`^${title}$`);
+    expect(await screen.findByRole('heading', { name })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { name }).map((h) => h.tagName)).toEqual(['H1']);
   });
 
   it('nhập handle (chuẩn hóa chữ thường, bỏ @) ⇒ gửi lời mời', async () => {

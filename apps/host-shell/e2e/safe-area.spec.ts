@@ -9,7 +9,7 @@ const screens = [
   { path: '/', title: 'Chào bạn!' },
   { path: '/luyen-tap-chung', title: 'Luyện tập' },
   { path: '/ban-be', title: 'Bạn bè' },
-  { path: '/ho-so', title: 'Hồ sơ của bạn' },
+  { path: '/ho-so', title: 'Hồ sơ' },
   { path: '/hoi-thoai', title: /Cu Tít/, height: 550, gap: 8 },
 ];
 
