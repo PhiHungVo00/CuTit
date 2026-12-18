@@ -70,12 +70,11 @@
 .cu .chat-composer>p,.cu .ht>:not(button){flex-basis:100%;order:9;margin:0}
 .cu .ht{display:contents}
 .cu .chat-input{flex:1;min-width:0;min-height:44px;resize:none;border-radius:22px;padding:10px 14px}
-.cu .workspace[data-zone]{padding-top:calc(14px + env(safe-area-inset-top))}
-.cu .conv-list{list-style:none;margin:0;padding:6px 16px}
+.cu .workspace[data-zone]{--workspace-top:14px}
+.cu .conv-list{list-style:none;margin:0;gap:0;padding:0}
 .cu .conv-list .row{padding:0}
-.cu .row-link{flex:1;min-width:0;gap:12px;padding:11px 0;color:inherit;text-decoration:none}
+.cu .row-link{flex:1;min-width:0;gap:10px;padding:9px 4px;color:inherit;text-decoration:none}
 .cu .row-link .who{display:grid;flex:1;min-width:0}
-.cu .row-link .who-line{display:flex;align-items:baseline;gap:8px;min-width:0}
 .cu .row-link b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 17px/1.2 var(--display)}
 .cu .row-link b.unread{color:var(--green)}
 .cu .row-link .who-prev{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
@@ -84,3 +83,7 @@
 .cu .bg-accent{color:var(--btnt)}
 .cu .eyebrow svg{width:16px;height:16px}
 .cu .goal-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.cu .goal-row .field{width:auto}
+.cu :is(.row-link,.inbox-actions a):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.cu .inbox-search input::placeholder{color:var(--muted);opacity:1}
+.cu .friends-inbox .dot{border-radius:50%;width:9px;height:9px;background:var(--gold)}
+.cu .avatar-rank{width:36px;height:36px}

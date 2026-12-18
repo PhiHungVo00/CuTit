@@ -28,15 +28,35 @@ export function SignInInvite({ deps = defaultDeps, always }: { deps?: AuthDeps; 
 
   useEffect(() => {
     let live = true;
+    let off: (() => void) | undefined;
+    let storage: ((event: StorageEvent) => void) | undefined;
+    let revision = 0;
     void deps
       .session()
-      .then((s) => s.info())
-      .then((i) => live && setIsGuest(!i || i.kind !== 'account'))
+      .then(async (session) => {
+        const read = async () => {
+          const current = ++revision;
+          const info = await session.info().catch(() => null);
+          if (live && current === revision) setIsGuest(info?.kind !== 'account');
+        };
+        if (always) {
+          const { AUTH_STORAGE_KEY } = await import('@vietlearning/api-client/session');
+          if (!live) return;
+          off = session.onUserChange(() => { void read(); });
+          storage = (event) => {
+            if (event.key === AUTH_STORAGE_KEY || event.key === null) void read();
+          };
+          window.addEventListener('storage', storage);
+        }
+        await read();
+      })
       .catch(() => live && setIsGuest(true));
     return () => {
       live = false;
+      off?.();
+      if (storage) window.removeEventListener('storage', storage);
     };
-  }, [deps]);
+  }, [always, deps]);
 
   if (!isGuest || dismissed || (!always && lessonsDone < 1)) return null;
 
@@ -53,14 +73,16 @@ export function SignInInvite({ deps = defaultDeps, always }: { deps?: AuthDeps; 
     // Hồ sơ (giao diện mới): thẻ + nút theo hệ cu-base/cu-profile
     return (
       <section className="card invite" aria-labelledby="ct-invite-h">
-        <h2 id="ct-invite-h">{t('inviteTitle')}</h2>
-        <p>{t('inviteBody')}</p>
-        <button type="button" className="cta" onClick={() => navigate('/dang-nhap')}>
-          {t('inviteGo')}
-        </button>
-        <button type="button" className="quiet" onClick={later}>
-          {t('inviteLater')}
-        </button>
+        <h2 id="ct-invite-h">{t('profileInviteTitle')}</h2>
+        <p>{t('profileInviteBody')}</p>
+        <div className="invite-actions">
+          <button type="button" className="cta" onClick={() => navigate('/dang-nhap')}>
+            {t('inviteGo')}
+          </button>
+          <button type="button" className="quiet" onClick={later}>
+            {t('inviteLater')}
+          </button>
+        </div>
       </section>
     );
   }

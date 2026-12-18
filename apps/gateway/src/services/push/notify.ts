@@ -1,5 +1,5 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import type { Message } from '@vietlearning/contracts/api';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { CALL_LIMITS, type Message } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 import type { ChatEligibilityFn } from '../chat/eligibility.js';
 import type { RealtimeBus } from '../realtime/RealtimeBus.js';
@@ -7,7 +7,7 @@ import { buildCallEndPayload, buildCallPayload, buildPayload, type PushLocale } 
 import type { PushLog, PushProvider } from './PushProvider.js';
 import { activeTokensOf, disableTokens, purgeStalePushTokens } from './tokens.js';
 
-const { callParticipants, calls, chatMessages, conversationMembers, conversations, socialProfiles, userBlocks } = schema;
+const { callParticipants, calls, chatMessages, conversationMembers, conversations, friendships, socialProfiles, userBlocks } = schema;
 
 /** Hằng số quy tắc gửi (spec 5.6/8.3). */
 export const PUSH_RULES = {
@@ -34,6 +34,8 @@ export interface PushNotifierDeps {
   log: PushLog;
   now?: () => Date;
   delayMs?: number;
+  /** test: rút ngắn thời gian kiểm chứng foreground khi gọi */
+  callProbeMs?: number;
   retryDelaysMs?: readonly number[];
   /** chỉ test: ngưỡng "nhóm lớn" */
   largeGroupMembers?: number;
@@ -63,6 +65,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
   const { bus, provider, db, eligibility, log } = deps;
   const now = deps.now ?? (() => new Date());
   const delayMs = deps.delayMs ?? PUSH_RULES.delayMs;
+  const callProbeMs = Math.max(0, Math.min(2000, deps.callProbeMs ?? 2000));
   const retryDelays = deps.retryDelaysMs ?? PUSH_RULES.retryDelaysMs;
   const largeGroup = deps.largeGroupMembers ?? PUSH_RULES.largeGroupMembers;
   const pending = new Map<string, Pending>();
@@ -85,13 +88,27 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
   };
 
   /** gửi một mẻ ≤ 500 token, thử lại có giới hạn token gặp lỗi tạm; lỗi nhà cung cấp chỉ ghi log gọn */
-  async function sendBatch(tokens: string[], msg: ReturnType<typeof buildPayload>, stillWanted?: () => Promise<boolean>): Promise<void> {
+  async function sendBatch(userId: string, tokens: string[], msg: ReturnType<typeof buildPayload>, call?: { foreground: () => boolean; stillRinging: () => Promise<boolean>; onSend: () => void }): Promise<void> {
     if (!provider) return;
     let todo = tokens;
+    const original = new Map<string, string>();
     for (let attempt = 0; ; attempt++) {
+      const d = await db.get();
+      if (msg.data.type !== 'call_end' && ((call ? call.foreground() : bus.isForeground(userId)) || !(await eligibility(d, userId)).ok)) return;
+      const current = new Map<string, string>();
+      for (const row of await activeTokensOf(d, userId)) {
+        if (row.consentId && (!attempt || original.get(row.token) === row.consentId)) {
+          current.set(row.token, row.consentId);
+          if (!attempt) original.set(row.token, row.consentId);
+        }
+      }
+      todo = todo.filter((t) => current.has(t));
+      if (!todo.length || stopped) return;
+      if (call && (!(await call.stillRinging()) || call.foreground() || stopped)) return;
+      call?.onSend();
       let retry: string[] = [];
       try {
-        const r = await provider.send(todo, msg);
+        const r = await provider.send(todo, msg, current);
         if (r.invalid.length) await disableTokens(await db.get(), r.invalid, now());
         retry = r.retry ?? [];
         if (r.config) log.warn({ rejected: r.config }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
@@ -106,8 +123,6 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
         return;
       }
       if (!(await sleep(retryDelays[attempt]))) return;
-      // thông báo có hạn dùng (cuộc gọi): kiểm lại trước mỗi lần thử lại
-      if (stillWanted && !(await stillWanted().catch(() => false))) return;
       todo = retry;
     }
   }
@@ -154,37 +169,51 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       const list = tokens.filter((t) => t.locale === locale).map((t) => t.token);
       if (!list.length) continue;
       const payload = buildPayload({ cid: m.cid, kind, body: m.body, fromName: m.sender.displayName }, { showPreview: mem.preview, locale });
-      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload);
+      for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(userId, list.slice(i, i + PUSH_RULES.batchSize), payload);
     }
   }
 
   /**
-   * Cuộc gọi đến (Task 13): KHÔNG trì hoãn, ưu tiên cao, sống 30 giây. Bỏ qua người đang có WS ở nền trước (khung `call.invite` đã tới).
+   * Cuộc gọi đến (Task 13): ưu tiên cao. Chỉ chờ khi socket báo nền trước nhưng chưa rõ có còn sống.
    * Không áp tắt tiếng/nhóm lớn (người gọi đã chủ động chọn mời); vẫn kiểm điều kiện chat và token. Không lộ gì ngoài tên người gọi.
    */
-  async function deliverCall(userId: string, f: { callId: string; cid: string; kind: 'voice' | 'video'; fromName: string }, onSend: () => void): Promise<void> {
-    if (!provider || stopped || bus.isForeground(userId)) return;
+  async function deliverCall(userId: string, f: { callId: string; cid: string; kind: 'voice' | 'video'; fromName: string; senderId: string }, foreground: () => boolean, onSend: () => void): Promise<void> {
+    if (!provider || stopped || foreground()) return;
     const d = await db.get();
     if (!(await eligibility(d, userId)).ok) return;
     // chỉ đẩy khi cuộc gọi còn mở và người này còn đang được chuông (chưa nhấc, chưa từ chối)
     const stillRinging = async (): Promise<boolean> => {
-      const [r] = await (await db.get())
+      if (!rung.get(f.callId)?.has(userId)) return false;
+      const [a, b] = [userId, f.senderId].sort();
+      const [r] = await d
         .select({ id: callParticipants.callId })
         .from(callParticipants)
         .innerJoin(calls, eq(calls.id, callParticipants.callId))
-        .where(and(eq(callParticipants.callId, f.callId), eq(callParticipants.userId, userId), isNull(callParticipants.joinedAt), isNull(callParticipants.leftAt), isNull(calls.endedAt)));
-      return Boolean(r);
+        .innerJoin(conversations, eq(conversations.id, calls.conversationId))
+        .innerJoin(conversationMembers, and(eq(conversationMembers.conversationId, f.cid), eq(conversationMembers.userId, userId)))
+        .leftJoin(friendships, and(eq(friendships.userA, a), eq(friendships.userB, b)))
+        .leftJoin(userBlocks, or(
+          and(eq(userBlocks.blockerId, a), eq(userBlocks.blockedId, b)),
+          and(eq(userBlocks.blockerId, b), eq(userBlocks.blockedId, a))
+        ))
+        .where(and(
+          eq(callParticipants.callId, f.callId), eq(callParticipants.userId, userId),
+          isNull(callParticipants.joinedAt), isNull(callParticipants.leftAt), isNull(calls.endedAt),
+          eq(calls.conversationId, f.cid), eq(calls.initiatorId, f.senderId), isNull(conversationMembers.leftAt),
+          isNull(userBlocks.blockerId), or(eq(conversations.kind, 'group'), sql`${friendships.id} is not null`),
+          sql`${calls.startedAt} > ${new Date(now().getTime() - CALL_LIMITS.ringMs).toISOString()}::timestamptz`
+        ));
+      return Boolean(r && rung.get(f.callId)?.has(userId));
     };
     if (!(await stillRinging())) return;
     const tokens = await activeTokensOf(d, userId);
-    if (tokens.length) onSend();
     // APK cũ không tự vẽ được thông báo từ tin chỉ-dữ-liệu ⇒ máy chưa báo `callActions` nhận tin có khối notification
     for (const legacy of [false, true]) {
       for (const locale of ['vi', 'en'] as PushLocale[]) {
         const list = tokens.filter((t) => t.locale === locale && t.callActions === !legacy).map((t) => t.token);
         if (!list.length) continue;
         const payload = buildCallPayload({ callId: f.callId, cid: f.cid, kind: f.kind, fromName: f.fromName }, { locale, legacy });
-        for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(list.slice(i, i + PUSH_RULES.batchSize), payload, stillRinging);
+        for (let i = 0; i < list.length; i += PUSH_RULES.batchSize) await sendBatch(userId, list.slice(i, i + PUSH_RULES.batchSize), payload, { foreground, stillRinging, onSend });
       }
     }
   }
@@ -198,14 +227,15 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     // APK cũ không hiểu tin `call_end` (thông báo của hệ thống tự hết sau khi người dùng gạt/chạm): chỉ máy mới cần
     const tokens = (await activeTokensOf(await db.get(), userId)).filter((t) => t.callActions).map((t) => t.token);
     const payload = buildCallEndPayload(callId);
-    for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(tokens.slice(i, i + PUSH_RULES.batchSize), payload);
+    for (let i = 0; i < tokens.length; i += PUSH_RULES.batchSize) await sendBatch(userId, tokens.slice(i, i + PUSH_RULES.batchSize), payload);
   }
 
-  function endRinging(callId: string): void {
+  function endRinging(callId: string, answered?: Set<string>): void {
     const users = rung.get(callId);
     if (!users) return;
-    rung.delete(callId);
     for (const [userId, invite] of users) {
+      if (answered && !answered.has(userId)) continue;
+      users.delete(userId);
       // đợi lời mời gửi xong (ngoài trần song song, tránh tự khóa) để tin hủy không đến trước lời mời
       track(
         invite
@@ -213,6 +243,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
           .catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call end failed'))
       );
     }
+    if (!users.size) rung.delete(callId);
   }
 
   // trần song song: việc dư xếp hàng (bộ nhớ chỉ là closure nhỏ; số mục chờ đã bị chặn bởi maxPending)
@@ -248,19 +279,34 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
     ? bus.subscribe((userIds, frame) => {
         if (stopped) return;
         if (frame.t === 'call.invite') {
-          const f = { callId: frame.callId, cid: frame.cid, kind: frame.kind, fromName: frame.from.displayName };
+          if (rung.has(frame.callId) || rung.size >= PUSH_RULES.maxPending) return;
+          const f = { callId: frame.callId, cid: frame.cid, kind: frame.kind, fromName: frame.from.displayName, senderId: frame.from.id };
           const users = new Map<string, Promise<boolean>>();
           for (const userId of userIds) {
-            if (userId === frame.from.id || bus.isForeground(userId)) continue;
+            if (userId === frame.from.id || users.has(userId)) continue;
+            // App đã tắt đột ngột có thể để sót cờ foreground tới 60 s, lâu hơn cửa sổ chuông 45 s.
+            // Không chiếm slot DB trong lúc chờ và không thay đổi đường thông báo tin nhắn.
+            const visible = bus.isForeground(userId);
+            if (visible && (!bus.probeCallForeground || sleepers.size >= PUSH_RULES.maxPending)) continue;
+            const probe = visible ? bus.probeCallForeground?.(userId) : undefined;
+            const foreground = probe ?? (() => bus.isForeground(userId));
             let sent = false;
-            const done = limited(() => deliverCall(userId, f, () => void (sent = true)))
+            const done = (probe ? sleep(callProbeMs) : Promise.resolve(true))
+              .then((ok) => ok && !stopped && rung.get(f.callId) === users && users.has(userId) && !foreground()
+                ? limited(() => deliverCall(userId, f, foreground, () => void (sent = true)))
+                : undefined)
               .catch((err: unknown) => log.warn({ reason: sanitize(err) }, 'push call deliver failed'))
               .then(() => sent);
             users.set(userId, done);
             track(done.then(() => undefined));
           }
           // trần bộ nhớ: mọi cuộc gọi đều kết thúc (sweep 45 giây) nên mục tự được xóa
-          if (users.size && rung.size < PUSH_RULES.maxPending) rung.set(frame.callId, users);
+          if (users.size) rung.set(frame.callId, users);
+          return;
+        }
+        if (frame.t === 'call.state') {
+          // Một thành viên nhấc máy hoặc từ chối: chỉ thu chuông trên các máy của họ, không ngắt người khác trong nhóm.
+          endRinging(frame.callId, new Set(frame.participants.filter((p) => p.state !== 'invited').map((p) => p.userId)));
           return;
         }
         if (frame.t === 'call.end') {

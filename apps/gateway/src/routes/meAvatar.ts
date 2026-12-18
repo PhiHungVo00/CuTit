@@ -1,12 +1,14 @@
 import { Readable } from 'node:stream';
-import type { FastifyPluginAsync } from 'fastify';
-import { and, eq, or } from 'drizzle-orm';
-import { AVATAR_MAX_BYTES, AVATAR_NO_CONTENT, AvatarBase64Schema, AvatarParamsSchema, AvatarPutBodySchema, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
+import type { FastifyPluginAsync, FastifyReply } from 'fastify';
+import { and, eq, isNull, or } from 'drizzle-orm';
+import { AVATAR_MAX_BYTES, AVATAR_NO_CONTENT, AvatarBase64Schema, AvatarParamsSchema, AvatarPutBodySchema, DiligenceAvatarParamsSchema, DILIGENCE_AVATAR_PATH, FRIEND_AVATAR_PATH, ME_AVATAR_PATH, USER_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
 import { schema } from '../db/client.js';
 import type { RouteDeps } from '../app.js';
 import { parseOr400 } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { avatarFormats, avatarKey, deleteAvatar } from '../services/blob/avatar.js';
+import { isBlockedEitherWay } from '../services/social/blocks.js';
+import { diligenceAvatarOwner } from '../services/social/diligence.js';
 
 /** Nhận dạng theo NỘI DUNG (không tin tên/Content-Type do client gửi): chỉ JPEG và WebP */
 function sniff(b: Buffer): keyof typeof avatarFormats | null {
@@ -19,8 +21,22 @@ function sniff(b: Buffer): keyof typeof avatarFormats | null {
  * Ảnh đại diện (một ảnh/người). PUT/DELETE chỉ tác động tới CHÍNH mình (userId từ token). GET chỉ trả cho chính chủ hoặc
  * người đã là bạn (quan hệ bạn bè hai chiều); người lạ và người chưa có ảnh cùng nhận 404 (không dò được ai có ảnh).
  */
-export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, blob }) => {
+export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, blob, config, clock }) => {
   const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
+
+  // Dùng cùng khóa với đồng ý chia sẻ và xóa tài khoản, kể cả lần lưu đầu chưa có công thức.
+  const changeAvatar = async (userId: string, write: () => Promise<void>, chibi?: string) => {
+    await (await db.get()).transaction(async tx => {
+      const [user] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).for('update');
+      if (!user) throw new GatewayError(401, 'account_deleted', 'Tài khoản đã bị xóa');
+      const recipes = schema.profileChibis;
+      if (chibi) {
+        await tx.insert(recipes).values({ userId, design: chibi })
+          .onConflictDoUpdate({ target: recipes.userId, set: { design: chibi } });
+      } else await tx.delete(recipes).where(eq(recipes.userId, userId));
+      await write();
+    });
+  };
 
   server.put(ME_AVATAR_PATH, limit, async (req, reply) => {
     const userId = requireUserId(req);
@@ -31,37 +47,27 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     if (buf.length > AVATAR_MAX_BYTES) throw new GatewayError(413, 'file_too_large', 'Ảnh đại diện quá lớn (tối đa 40 KB)');
     const ext = sniff(buf);
     if (!ext) throw new GatewayError(400, 'avatar_invalid', 'Chỉ nhận ảnh JPEG hoặc WebP');
-    // Giữ khóa dùng chung với eraseAccount cho tới khi ghi xong ảnh.
-    await (await db.get()).transaction(async (tx) => {
-      const [user] = await tx.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.id, userId)).for('update');
-      if (!user) throw new GatewayError(401, 'account_deleted', 'Tài khoản đã bị xóa');
+    await changeAvatar(userId, async () => {
       await deleteAvatar(blob, userId);
       await blob.put(avatarKey(userId, ext), Readable.from([buf]), { contentType: avatarFormats[ext], maxBytes: AVATAR_MAX_BYTES });
-    });
+    }, body.chibi);
     return reply.status(AVATAR_NO_CONTENT).send();
   });
 
   server.delete(ME_AVATAR_PATH, limit, async (req, reply) => {
-    await deleteAvatar(blob, requireUserId(req));
+    const userId = requireUserId(req);
+    await changeAvatar(userId, () => deleteAvatar(blob, userId));
     return reply.status(AVATAR_NO_CONTENT).send();
   });
 
-  server.get(USER_AVATAR_PATH, { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const me = requireUserId(req);
-    const p = parseOr400(AvatarParamsSchema, req.params, reply);
-    if (!p) return reply;
-    reply.header('cache-control', 'private, no-store');
-    const notFound = () => reply.status(404).send({ error: 'not_found' });
-    if (p.id !== me) {
-      const [f] = await (await db.get())
-        .select({ id: schema.friendships.id })
-        .from(schema.friendships)
-        .where(or(and(eq(schema.friendships.userA, me), eq(schema.friendships.userB, p.id)), and(eq(schema.friendships.userA, p.id), eq(schema.friendships.userB, me))))
-        .limit(1);
-      if (!f) return notFound();
-    }
+  // Tạm ẩn ảnh như danh sách Bạn bè, không xóa quan hệ hoặc ảnh dùng khi khôi phục.
+  const { users, friendships } = schema;
+  const visiblePeer = and(isNull(users.deleteAt), isNull(users.deletedAt));
+  const readLimit = { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } };
+  const notFound = (reply: FastifyReply) => reply.status(404).send({ error: 'not_found' });
+  const serve = async (reply: FastifyReply, owner: string) => {
     for (const ext of ['webp', 'jpg'] as const) {
-      const got = await blob.get(avatarKey(p.id, ext));
+      const got = await blob.get(avatarKey(owner, ext));
       if (!got) continue;
       return reply
         .header('content-type', avatarFormats[ext])
@@ -70,6 +76,55 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         .header('content-security-policy', "default-src 'none'; sandbox")
         .send(got.stream);
     }
-    return notFound();
+    return notFound(reply);
+  };
+  server.get(ME_AVATAR_PATH, readLimit, (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return serve(reply, requireUserId(req));
+  });
+
+  // id quan hệ, KHÔNG trả userId của bạn bè hay tải theo URL mà khách đưa.
+  server.get(FRIEND_AVATAR_PATH, readLimit, async (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    const me = requireUserId(req);
+    const p = parseOr400(AvatarParamsSchema, req.params, reply);
+    if (!p) return reply;
+    const d = await db.get();
+    const f = friendships;
+    const [peer] = await d.select({ id: users.id }).from(f)
+      .innerJoin(users, or(and(eq(f.userA, me), eq(users.id, f.userB)), and(eq(f.userB, me), eq(users.id, f.userA))))
+      .where(and(eq(f.id, p.id), visiblePeer));
+    if (!peer || await isBlockedEitherWay(d, me, peer.id)) return notFound(reply);
+    return serve(reply, peer.id);
+  });
+
+  server.get(DILIGENCE_AVATAR_PATH, readLimit, async (req, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    const me = requireUserId(req);
+    const p = parseOr400(DiligenceAvatarParamsSchema, req.params, reply);
+    if (!p) return reply;
+    if (!config.CHAT_ENABLED || !config.DILIGENCE_ENABLED) return notFound(reply);
+    const owner = await diligenceAvatarOwner(await db.get(), me, p.id, p.side, clock);
+    return owner ? serve(reply, owner) : notFound(reply);
+  });
+
+  server.get(USER_AVATAR_PATH, readLimit, async (req, reply) => {
+    const me = requireUserId(req);
+    const p = parseOr400(AvatarParamsSchema, req.params, reply);
+    if (!p) return reply;
+    reply.header('cache-control', 'private, no-store');
+    if (p.id !== me) {
+      const [f] = await (await db.get())
+        .select({ id: friendships.id })
+        .from(friendships)
+        .innerJoin(users, eq(users.id, p.id))
+        .where(and(visiblePeer, or(
+          and(eq(friendships.userA, me), eq(friendships.userB, p.id)),
+          and(eq(friendships.userA, p.id), eq(friendships.userB, me))
+        )))
+        .limit(1);
+      if (!f) return notFound(reply);
+    }
+    return serve(reply, p.id);
   });
 };
