@@ -31,7 +31,7 @@
 }
 .cu .ct-week {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 4px 0 0;
   padding: 0;
@@ -215,7 +215,6 @@
 }
 @media (max-width: 350px) {
   .cu .ct-path .ct-chapters { gap: 8px; }
-  .cu .ct-shortcuts > :nth-child(2):lang(vi) > :last-child { transform: scaleX(.88); }
   .cu .ct-path .world-hud { gap: 6px; padding-inline: 8px; }
   .cu .ct-path .world-hud .hud-progress { padding-inline: 5px; flex: none; }
   .cu .ct-path .hud-dots { gap: 2px; }

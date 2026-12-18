@@ -131,6 +131,7 @@ test.describe('GĐ1 Lộ trình', () => {
       await expect(shortcuts.locator(':scope > *')).toHaveCount(5);
       await expect(shortcuts.getByRole('link', { name: 'Ôn tập', exact: true })).toHaveAttribute('href', '/on-tap');
       await expect(shortcuts.getByRole('link', { name: 'Sổ xưng hô' })).toHaveAttribute('href', '/xung-ho');
+      await expect(shortcuts.getByRole('link', { name: 'Sổ xưng hô' })).toHaveText('Xưng hô');
       await expect(shortcuts.getByRole('link', { name: 'Tiến độ' })).toHaveAttribute('href', '/tien-do');
       for (const [button, title] of [['Miền khác', 'Miền khác nói thế nào?'], ['Huy hiệu', 'Huy hiệu']]) {
         const trigger = shortcuts.getByRole('button', { name: button, exact: true });
@@ -239,6 +240,51 @@ test.describe('GĐ1 Lộ trình', () => {
               return issues;
             }, width === 1280);
             expect(collisions, `${cast} / bài ${lesson} / ${language}`).toEqual([]);
+          }
+          if (unit !== 'u1') return;
+
+          const shortcuts = page.locator('.ct-shortcuts');
+          const labels = shortcuts.locator(':scope > :is(a, button) > span:last-child');
+          await expect(labels).toHaveCount(5);
+          const gaps = await labels.evaluateAll((nodes) => {
+            const rects = nodes.map((label) => {
+              const range = document.createRange();
+              range.selectNodeContents(label);
+              return range.getBoundingClientRect();
+            });
+            return rects.slice(1).map((rect, i) => rect.left - rects[i].right);
+          });
+          expect(Math.min(...gaps), `Khoảng cách nhãn: ${gaps.join(', ')}`).toBeGreaterThanOrEqual(6);
+
+          if (width === 320 && language === 'en') {
+            await shortcuts.getByRole('button', { name: 'Badges', exact: true }).click();
+            const dialog = page.getByRole('dialog', { name: 'Badges' });
+            const badges = dialog.locator('summary').filter({ hasText: /Badges \(\d+\/\d+\)/ });
+            const goal = dialog.getByText('Goal & reminders', { exact: true });
+            await expect(goal).toBeVisible();
+            await expect(badges).toBeVisible();
+            const heightOf = (summary: Element) => summary.closest('details')!.getBoundingClientRect().height;
+            expect(await goal.evaluate(heightOf)).toBe(await badges.evaluate(heightOf));
+            await badges.click();
+            await expect(dialog.getByRole('list', { name: 'Badges' })).toBeVisible();
+            const cells = dialog.getByRole('region', { name: 'Weekly summary' }).getByRole('listitem');
+            await expect(cells).toHaveCount(3);
+            expect(await cells.evaluateAll((nodes) => nodes.map((cell) => cell.scrollWidth - cell.clientWidth)))
+              .toEqual([0, 0, 0]);
+            const sizes = await dialog.evaluate((sheet) => {
+              const { left, right } = sheet.getBoundingClientRect();
+              return {
+                scroll: sheet.scrollWidth,
+                client: sheet.clientWidth,
+                margins: [...sheet.querySelectorAll(':scope > div > :is(section, [role=region], details)')].map((card) => {
+                  const rect = card.getBoundingClientRect();
+                  return [rect.left - left, right - rect.right];
+                })
+              };
+            });
+            expect(sizes.scroll).toBeLessThanOrEqual(sizes.client);
+            expect(sizes.margins).toHaveLength(4);
+            for (const [left, right] of sizes.margins) expect(left).toBeCloseTo(right, 1);
           }
         });
       }

@@ -34,8 +34,8 @@ export function GoalPanel({ reminders = getLocalReminders(), expanded }: { remin
   };
 
   return (
-    <details id="ct-goal" open={expanded} className="rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
-      <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-bold text-ink">
+    <details id="ct-goal" open={expanded} className="rounded-2xl border border-line-strong bg-surface px-4 shadow-card open:pb-4">
+      <summary className="flex min-h-12 cursor-pointer items-center gap-2 font-bold text-ink">
         <Icon name="cai-dat" size={20} />
         {t('goalSettings')}
       </summary>

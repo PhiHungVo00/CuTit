@@ -19,7 +19,7 @@ export default function PathInfo({ dialect, hash, showPlacement, onClose }: {
   }, [hash]);
   return (
     <PathDialog title={t(dialect ? 'dialectCard' : 'badgesShortcut')} dismissLabel={t('closeInfo')} onClose={onClose}>
-      {() => <div className="grid gap-4">
+      {() => <div className="grid grid-cols-1 gap-4">
         {dialect ? <DialectCard ids={dialect} /> : <>
           <WeekCard />
           <MotivationPanel />
