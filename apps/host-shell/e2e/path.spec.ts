@@ -114,6 +114,10 @@ test.describe('GĐ1 Lộ trình', () => {
       expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4']);
       await expect(stops.nth(3)).toBeInViewport({ ratio: 1 });
       await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+      const missionSizes = await chapter.locator('.mission > p').evaluateAll((labels) =>
+        labels.map((label) => parseFloat(getComputedStyle(label).fontSize)));
+      expect(missionSizes).toHaveLength(2);
+      expect(Math.min(...missionSizes)).toBeGreaterThanOrEqual(12);
       expect(await chapter.locator('.hud-dots i').evaluateAll((dots) =>
         new Set(dots.map((dot) => dot.getBoundingClientRect().top)).size)).toBe(1);
       expect(await chapter.locator('.ct-world-foot').evaluate((foot) => {
