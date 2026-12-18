@@ -94,7 +94,7 @@ async function run(browser, name, device, offline, mistake, exam=false) {
     await screen('path');
     if(name==='pixel-online') {
       const chapterMenu=page.locator('.ct-all').first();
-      await chapterMenu.screenshot({path:join(out,'after-menu.png')});
+      if (await chapterMenu.isVisible()) await chapterMenu.screenshot({path:join(out,'after-menu.png')});
     }
     const testOut = path.locator('a[href="/kiem-tra/u0a"]');
     await expect(testOut).toHaveCount(chapter ? 1 : 0);
