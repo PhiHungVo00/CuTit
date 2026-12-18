@@ -20,6 +20,7 @@ test.describe('5 tab và điều hướng', () => {
 
     await nav(page).getByRole('link', { name: 'Hồ sơ' }).click();
     await expect(page).toHaveURL(/\/ho-so$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Hồ sơ', exact: true })).toBeVisible();
     await expect(nav(page).getByRole('link', { name: 'Hồ sơ' })).toHaveAttribute('aria-current', 'page');
 
     await nav(page).getByRole('link', { name: 'Học', exact: true }).click();
