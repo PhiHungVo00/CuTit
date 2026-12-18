@@ -37,10 +37,6 @@
       "types": "./dist/api/content-import.d.ts",
       "default": "./dist/api/content-import.js"
     },
-    "./api/content-station": {
-      "types": "./dist/api/contentStation.d.ts",
-      "default": "./dist/api/contentStation.js"
-    },
     "./course": {
       "types": "./dist/course/index.d.ts",
       "default": "./dist/course/index.js"
