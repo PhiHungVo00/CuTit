@@ -25,16 +25,21 @@ import { authLogoutRoutes, authRoutes } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
+import { diligenceRoutes } from './routes/diligence.js';
+import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
+import { learnerEventRoutes } from './routes/privateEvents.js';
+import { pilotGroup, sweepPrivateEvents } from './services/social/privateEvents.js';
+import { friendChallengeRoutes } from './routes/friendChallenges.js';
+import { challengeExpirySweep } from './services/social/friendChallenges.js';
 import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
 import { createIdentityProviderFromEnv, type IdentityProvider } from './providers/identity.js';
 import { authMeRoutes } from './routes/authMe.js';
 import { appVersionRoutes } from './routes/appVersion.js';
 import { contentReleaseRoutes } from './routes/contentRelease.js';
-import { stationTtsRoutes } from './routes/stationTts.js';
 import { startupContent } from './services/content/bootstrap.js';
 import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
@@ -270,6 +275,9 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   // Dự án 3: xóa cứng tài khoản quá hạn 30 ngày + dọn bia mộ/tên giữ chỗ hết hạn. Chạy mỗi giờ (idempotent, an toàn nhiều instance).
+  const challengesEnabled = config.CHAT_ENABLED && config.FRIEND_CHALLENGES_ENABLED;
+  const sweepEvents = sweepPrivateEvents(db, Boolean(pilotGroup(config)));
+  const sweepChallenges = challengeExpirySweep(db, challengesEnabled);
   const purgeAccounts = () =>
     db
       .get()
@@ -279,9 +287,15 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       }))
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
-  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+  const hourlyPurge = () => {
+    void db.get().then(d => purgeDiligence(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'diligence purge failed'));
     void purgeAccounts();
-    accountTimer = setInterval(() => void purgeAccounts(), ACCOUNT_PURGE_EVERY_MS).unref();
+    void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
+    void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
+  };
+  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
+    hourlyPurge();
+    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
   }, AUDIT_PURGE_FIRST_MS).unref();
 
   let pushNotifier: PushNotifier | undefined;
@@ -327,11 +341,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
   const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
+  const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
+  // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
+  const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({
       db,
       bus: deps.bus,
-      provider: opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log),
+      provider: pushProvider,
       eligibility: opts.chatEligibility ?? chatEligibility,
       log: app.log,
       now: clock,
@@ -453,14 +470,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     });
   app.decorate('contentReady', contentReady);
 
-  // Trạm dựng âm thanh (Task 14): xác thực bằng mã trạm, NGOÀI scope /v1 (scope đó đòi token người học).
-  await app.register(
-    async (stationScope) => {
-      await stationScope.register(stationTtsRoutes, deps);
-    },
-    { prefix: '/v1/station' }
-  );
-
   // Mọi route nghiệp vụ khác nằm trong scope /v1 có hook xác thực + rate limit theo người dùng
   await app.register(
     async (v1) => {
@@ -478,8 +487,11 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(practiceRoutes, deps);
       await v1.register(contentRoutes, deps);
       await v1.register(meRoutes, deps);
+      await v1.register(diligenceRoutes, deps);
       await v1.register(quotaRoutes, deps);
       await v1.register(friendsRoutes, deps);
+      if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);
+      if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
       await v1.register(identityRoutes, deps);
       await v1.register(authMeRoutes, deps);
       await v1.register(feedbackRoutes, deps);
@@ -490,7 +502,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meAgeRoutes, deps);
       await v1.register(meAvatarRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
-      await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(pushTokenRoutes, { ...deps, available: Boolean(pushProvider), eligibility: opts.chatEligibility ?? chatEligibility });
     },
     { prefix: '/v1' }
   );

@@ -1,5 +1,7 @@
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
+import { avatarKeys } from '../blob/avatar.js';
+import { stageBlobDeletions } from '../feedback/purge.js';
 import { REFRESH_TTL_MS, sha256 } from './tokens.js';
 
 /**
@@ -24,6 +26,8 @@ import { REFRESH_TTL_MS, sha256 } from './tokens.js';
  *  - lesson_progress: completed thắng, best_score max, completed_at sớm nhất · achievements: hợp, earned_at sớm nhất
  *  - learner_progress: LWW, riêng lessons_done = max
  *  - consents: KHÔNG gộp (giữ đồng ý của đích — Luật 91/2025 Điều 9: im lặng không phải đồng ý)
+ *  - profile_chibis: không gộp. Ảnh nằm theo userId nên giữ nguyên ảnh + công thức riêng của đích (kể cả khi chưa có).
+ *    Hai chiến lược đều xóa công thức khách theo FK; chỉ xếp hàng xóa ảnh khách trong transaction, dọn kho sau commit.
  *  - ai_usage: cộng units theo (ngày, năng lực) — gộp không làm mới hạn mức AI
  *  - sync_events: chép sổ chống trùng (bỏ trùng) => sự kiện còn trong hàng đợi máy khác của khách gửi lại vào đích không cộng hai lần
  *  - social_profiles: đích có thì giữ, chưa có thì lấy của khách · friend_invites: bỏ (cascade)
@@ -62,6 +66,8 @@ export const USER_TABLE_RULES = {
   learner_progress: 'move',
   ai_usage: 'move',
   social_profiles: 'move',
+  profile_chibis: 'cascade',
+  diligence_runs: 'cascade',
   friendships: 'move',
   consents: 'cascade',
   refresh_tokens: 'cascade',
@@ -89,12 +95,16 @@ export const USER_TABLE_RULES = {
   chat_attachments: 'set_null',
   chat_reports: 'set_null',
   calls: 'set_null',
+  // Khách không thể dự thi hay xem đáp án. Không chuyển đồng ý, điểm, dấu xem
+  // hoặc tư cách người soạn sang tài khoản đích dù còn dữ liệu thử cũ.
+  private_events: 'set_null',
+  private_event_entries: 'cascade',
+  private_event_previews: 'cascade',
   // Quản trị soạn bài: chỉ nhân sự ghi; khách không có dòng nào. FK tự ẩn danh khi xóa tài khoản.
   content_entries: 'set_null',
   content_releases: 'set_null',
   content_audio: 'set_null',
-  content_jobs: 'set_null',
-  tts_stations: 'set_null'
+  content_jobs: 'set_null'
 } as const;
 export const HANDLED_USER_TABLES = Object.keys(USER_TABLE_RULES);
 
@@ -151,6 +161,7 @@ export async function mergeGuestInto(db: Db, guestId: string, mergeTicket: strin
       ...(guest.code ? [{ credentialHash: guest.code, reason: 'merged' as const, deletedAt: now, expiresAt: null }] : [])
     ];
     if (tombs.length) await tx.insert(deletedAccounts).values(tombs).onConflictDoNothing();
+    await stageBlobDeletions(tx, avatarKeys(guestId), 'account_deleted');
     await tx.delete(users).where(eq(users.id, guestId));
     return { kind: 'ok', targetId } as const;
   });

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
+import { makeApp } from './helpers.mjs';
 import { chatApp, person, befriend, openDm, sendHttp, call } from './chat-helpers.mjs';
 import { createPushProvider } from '../dist/services/push/PushProvider.js';
 import { FcmProvider } from '../dist/services/push/fcmProvider.js';
@@ -29,10 +30,10 @@ function fakeProvider(behavior) {
 }
 
 const tok = () => `tok-${randomUUID()}-${randomUUID()}`.slice(0, 80);
-const reg = (t, u, token = tok(), extra = {}) => call(t, u, 'POST', '/v1/chat/push-tokens', { token, platform: 'android', appBuild: 1, locale: 'vi', ...extra });
+const reg = (t, u, token = tok(), extra = {}) => call(t, u, 'POST', '/v1/chat/push-tokens', { token, platform: 'android', appBuild: 1, locale: 'vi', optIn: true, consentId: randomUUID(), ...extra });
 
-async function setup(provider = fakeProvider(), pushOpts = {}) {
-  const t = await chatApp({}, { push: { provider, delayMs: 600_000, retryDelaysMs: [0, 0], ...pushOpts } });
+async function setup(provider = fakeProvider(), pushOpts = {}, env = {}) {
+  const t = await chatApp(env, { push: { provider, delayMs: 600_000, retryDelaysMs: [0, 0], ...pushOpts } });
   const a = await person(t, 'An');
   const b = await person(t, 'Bình');
   const cid = await openDm(t, a, b);
@@ -321,7 +322,7 @@ test('mẻ gửi ≤ 500 token/lần', async () => {
   const { t, a, b, cid } = await setup(provider);
   try {
     const db = await t.dbp.get();
-    await db.insert(schema.pushTokens).values(Array.from({ length: 1100 }, () => ({ userId: b.userId, token: tok(), platform: 'android', locale: 'vi' })));
+    await db.insert(schema.pushTokens).values(Array.from({ length: 1100 }, () => ({ userId: b.userId, token: tok(), platform: 'android', locale: 'vi', consentId: randomUUID() })));
     await sendHttp(t, a, cid, 'đông');
     await t.app.push.flush();
     assert.deepEqual(provider.sent.map((s) => s.tokens.length), [500, 500, 100]);
@@ -610,6 +611,18 @@ test('FCM: cuộc gọi là tin CHỈ-DỮ-LIỆU (app tự vẽ nút); tin nh�
   assert.equal(call.data.type, 'call');
   assert.ok(msg.notification.body);
   assert.equal(msg.android.notification.channel_id, 'messages');
+
+  // Bản có đồng ý: KHÔNG để Android tự vẽ rồi mới hỏi app (ngoại tuyến vừa thu hồi).
+  const permits = new Map([['a', randomUUID()], ['b', randomUUID()]]);
+  await p.send(['a', 'b', 'missing'], msgOf(), permits);
+  assert.equal(bodies.length, 4);
+  for (const delivered of bodies.slice(2)) {
+    assert.equal(delivered.notification, undefined);
+    assert.equal(delivered.android.notification, undefined);
+    assert.equal(delivered.data.consentId, permits.get(delivered.token));
+    assert.ok(delivered.data.body);
+    assert.deepEqual(PushPayloadSchema.parse(delivered.data), delivered.data);
+  }
 });
 
 test('FCM: tin hủy cuộc gọi là chỉ-dữ-liệu, ưu tiên cao, cùng collapse key với lời mời', async () => {
@@ -630,4 +643,106 @@ test('FCM: tin hủy cuộc gọi là chỉ-dữ-liệu, ưu tiên cao, cùng co
   assert.equal(b.android.priority, 'HIGH');
   assert.equal(b.android.collapse_key, `call:${callId}`);
   assert.deepEqual(b.data, { type: 'call_end', callId });
+});
+
+test('quyền hệ thống không thay cho đồng ý: không gửi cho token cũ, chỉ bật lại đúng thiết bị sau khi đồng ý', async () => {
+  const { t, a, b, cid, provider } = await setup();
+  try {
+    const db = await t.dbp.get();
+    const old = { token: tok(), platform: 'android', appBuild: 1, locale: 'vi' };
+    await db.insert(schema.pushTokens).values({ userId: b.userId, ...old });
+    assert.equal((await call(t, b, 'POST', '/v1/chat/push-capability')).statusCode, 204);
+    assert.equal((await call(t, b, 'POST', '/v1/chat/push-tokens', old)).statusCode, 400);
+    await sendHttp(t, a, cid, 'trước khi hỏi');
+    await t.app.push.flush();
+    assert.equal(provider.sent.length, 0);
+    const consentId = randomUUID();
+    assert.equal((await reg(t, b, old.token, { consentId })).statusCode, 204);
+    await sendHttp(t, a, cid, 'sau khi bật');
+    await t.app.push.flush();
+    assert.equal(provider.sent.length, 1);
+    const path = '/v1/chat/push-consents/' + consentId;
+    assert.equal((await call(t, a, 'DELETE', path)).statusCode, 204);
+    assert.equal((await tokensOf(t, b.userId)).length, 1);
+    assert.equal((await call(t, b, 'DELETE', path)).statusCode, 204);
+    assert.equal((await tokensOf(t, b.userId)).length, 0);
+  } finally { await t.close(); }
+});
+
+test('tắt chat/provider, log và thiếu khóa: không nhận đăng ký; chủ vẫn thu hồi sau khởi động lại, bật lại không tự đăng ký', async () => {
+  const JWT_SECRET = randomUUID();
+  const { t, a, b, cid, provider } = await setup(fakeProvider(), {}, { JWT_SECRET });
+  try {
+    for (const env of [{ CHAT_ENABLED: 'false' }, { PUSH_PROVIDER: 'none' }, { PUSH_PROVIDER: 'log' }, { PUSH_PROVIDER: 'fcm' }]) {
+      const consentId = randomUUID();
+      const original = tok();
+      await reg(t, b, original, { consentId });
+      const off = await makeApp({ ...env, JWT_SECRET }, { db: t.dbp, chatEligibility: t.gate.fn });
+      try {
+        const x = { app: off };
+        const status = env.CHAT_ENABLED ? 404 : 503;
+        assert.equal((await call(x, b, 'POST', '/v1/chat/push-capability')).statusCode, status);
+        assert.equal((await reg(x, b)).statusCode, status);
+        assert.equal((await tokensOf(t, b.userId)).length, 1);
+        assert.equal((await call(x, b, 'DELETE', '/v1/chat/push-consents/' + consentId)).statusCode, 204);
+        assert.equal((await tokensOf(t, b.userId)).length, 0);
+        await reg(t, b, original);
+        assert.equal((await call(x, b, 'DELETE', '/v1/chat/push-tokens/' + original)).statusCode, 204);
+        assert.equal((await tokensOf(t, b.userId)).length, 0);
+      } finally { await off.close(); }
+      await sendHttp(t, a, cid, 'kiểm sau khi bật lại');
+      await t.app.push.flush();
+      assert.equal(provider.sent.length, 0);
+    }
+  } finally { await t.close(); }
+});
+
+test('đã hủy hoặc đổi chủ trong khi phát lại: không gửi lại thông báo cũ', async () => {
+  let revoke;
+  const provider = fakeProvider(async tokens => {
+    await revoke();
+    return { invalid: [], retry: tokens };
+  });
+  const { t, a, b, cid } = await setup(provider);
+  try {
+    const token = tok();
+    for (const action of ['revoke', 'other', 'renew']) {
+      const consentId = randomUUID();
+      await reg(t, b, token, { consentId });
+      revoke = () => action === 'revoke'
+        ? call(t, b, 'DELETE', '/v1/chat/push-consents/' + consentId)
+        : reg(t, action === 'other' ? a : b, token);
+      const before = provider.sent.length;
+      await sendHttp(t, a, cid, action);
+      await t.app.push.flush();
+      assert.equal(provider.sent.length - before, 1, action);
+    }
+  } finally { await t.close(); }
+});
+
+test('migration từ dữ liệu cũ: giữ token nhưng consent_id NULL và không chọn gửi', async () => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const { drizzle } = await import('drizzle-orm/pglite');
+  const { readMigrationFiles } = await import('drizzle-orm/migrator');
+  const { fileURLToPath } = await import('node:url');
+  const { activeTokensOf } = await import('../dist/services/push/tokens.js');
+  const mem = new PGlite('memory://');
+  try {
+    const files = readMigrationFiles({ migrationsFolder: fileURLToPath(new URL('../drizzle/', import.meta.url)) });
+    const userId = randomUUID();
+    let old = false;
+    for (const file of files) {
+      for (const stmt of file.sql) {
+        if (stmt.includes('ALTER TABLE "push_tokens" ADD COLUMN "consent_id"')) {
+          await mem.query('insert into users (id) values ($1)', [userId]);
+          await mem.query('insert into push_tokens (user_id, token, platform) values ($1, $2, $3)', [userId, tok(), 'android']);
+          old = true;
+        }
+        if (stmt.trim()) await mem.exec(stmt);
+      }
+    }
+    assert.equal(old, true);
+    assert.deepEqual((await mem.query('select consent_id from push_tokens')).rows, [{ consent_id: null }]);
+    assert.deepEqual(await activeTokensOf(drizzle(mem), userId), []);
+  } finally { await mem.close(); }
 });

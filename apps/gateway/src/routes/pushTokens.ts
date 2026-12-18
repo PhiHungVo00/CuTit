@@ -1,13 +1,14 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { PushTokenParamsSchema, PushTokenSchema } from '@vietlearning/contracts/api';
+import { PushConsentParamsSchema, PushTokenParamsSchema, PushTokenSchema } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
 import { parseOr400 } from '../lib/validate.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assertEligible, closedChatEligibility, type ChatEligibilityFn } from '../services/chat/eligibility.js';
-import { registerPushToken, removePushToken } from '../services/push/tokens.js';
+import { registerPushToken, removePushToken, revokePushConsent } from '../services/push/tokens.js';
 
 export interface PushTokenDeps extends RouteDeps {
   eligibility?: ChatEligibilityFn;
+  available: boolean;
 }
 
 /**
@@ -16,12 +17,29 @@ export interface PushTokenDeps extends RouteDeps {
  * - DELETE: mọi người đã đăng nhập (đăng xuất/mất quyền vẫn phải hủy được); chỉ xóa token CỦA MÌNH, luôn 204
  *   (token lạ hoặc của người khác cũng 204: không lộ token nào thuộc ai).
  */
-export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server, { db, config, eligibility: gate, clock }) => {
+export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server, { db, config, eligibility: gate, clock, available }) => {
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
   const enabled = (): void => {
     if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!available) throw new GatewayError(503, 'provider_unavailable', 'Thông báo đẩy chưa khả dụng');
   };
+
+  // Không xin quyền Android hoặc liên hệ Firebase khi máy chủ chưa thể phục vụ.
+  server.post('/chat/push-capability', perRoute, async (req, reply) => {
+    enabled();
+    await assertEligible(await db.get(), eligibility, requireUserId(req));
+    return reply.header('Cache-Control', 'no-store').status(204).send();
+  });
+
+  // Có thể dọn sau khi ngoại tuyến/kết thúc tiến trình, không cần lưu token FCM trên WebView.
+  server.delete('/chat/push-consents/:consentId', perRoute, async (req, reply) => {
+    const userId = requireUserId(req);
+    const p = parseOr400(PushConsentParamsSchema, req.params, reply);
+    if (!p) return reply;
+    await revokePushConsent(await db.get(), userId, p.consentId);
+    return reply.status(204).send();
+  });
 
   server.post('/chat/push-tokens', perRoute, async (req: FastifyRequest, reply) => {
     enabled();
@@ -38,7 +56,6 @@ export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server,
   });
 
   server.delete('/chat/push-tokens/:token', perRoute, async (req: FastifyRequest, reply) => {
-    enabled();
     const userId = requireUserId(req);
     const p = parseOr400(PushTokenParamsSchema, req.params, reply);
     if (!p) return reply;

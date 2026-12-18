@@ -20,6 +20,8 @@ export type Messages = {
     trung: string;
     nam: string;
     error: string;
+    loading: string;
+    playing: string;
     honorific: string;
     toGrandpa: string;
     toSister: string;
@@ -40,7 +42,7 @@ export type Messages = {
     soon: string;
     soonNote: string;
     notAndroid: string;
-    notAndroidCta: string;
+    openWeb: string;
     stepsTitle: string;
     steps: string[];
     back: string;
@@ -72,6 +74,8 @@ const vi: Messages = {
     title: 'Một câu, ba miền',
     sentence: 'Chào bạn, bạn ăn cơm chưa?',
     hint: 'Bấm để nghe người Bắc, Trung, Nam nói cùng một câu.',
+    loading: 'Đang tải:',
+    playing: 'Đang phát:',
     bac: 'Bắc',
     trung: 'Trung',
     nam: 'Nam',
@@ -120,9 +124,9 @@ const vi: Messages = {
     minAndroid: 'Yêu cầu Android',
     download: 'Tải APK',
     soon: 'Sắp có',
-    soonNote: 'Bản APK chính thức chưa sẵn sàng. Trong lúc chờ, bạn học trên web nhé.',
+    soonNote: 'Học ngay trên trình duyệt, không cần cài ứng dụng.',
     notAndroid: 'Bạn đang dùng iPhone hoặc máy tính. APK chỉ cài được trên Android, nên hãy dùng bản web.',
-    notAndroidCta: 'Mở bản web',
+    openWeb: 'Mở bản web',
     stepsTitle: 'Cài đặt trong ba bước',
     steps: [
       'Tải tệp APK về điện thoại, rồi mở tệp vừa tải.',
@@ -158,6 +162,8 @@ const en: Messages = {
     title: 'One sentence, three accents',
     sentence: 'Chào bạn, bạn ăn cơm chưa?',
     hint: 'Tap to hear the same sentence in Northern, Central and Southern Vietnamese.',
+    loading: 'Loading:',
+    playing: 'Playing:',
     bac: 'North',
     trung: 'Central',
     nam: 'South',
@@ -206,9 +212,9 @@ const en: Messages = {
     minAndroid: 'Requires Android',
     download: 'Download APK',
     soon: 'Coming soon',
-    soonNote: 'The official APK is not ready yet. In the meantime, learn on the web.',
+    soonNote: 'Start learning in your browser. No installation needed.',
     notAndroid: 'You are on an iPhone or a computer. An APK only installs on Android, so please use the web version.',
-    notAndroidCta: 'Open the web version',
+    openWeb: 'Open the web version',
     stepsTitle: 'Install in three steps',
     steps: [
       'Download the APK file to your phone, then open the file.',

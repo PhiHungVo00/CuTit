@@ -40,7 +40,7 @@ test.describe('ngôn ngữ và tiêu đề', () => {
 test.describe('ba nút và link', () => {
   const lienKetApp = [
     { ten: 'Học trên web', selector: '[data-cta=web]', path: '/', heading: 'Lộ trình A1' },
-    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ của bạn' },
+    { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ' },
     { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
     { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
   ];
@@ -102,6 +102,67 @@ test('Android: không hiện gợi ý "dùng bản web"', async ({ page }) => {
   await expect(page.locator('[data-apk=not-android]')).toBeHidden();
 });
 
+test.describe('Hướng dẫn APK', () => {
+  for (const path of ['/tai-apk', '/en/tai-apk']) {
+    test(`${path}: nhãn hiệu không tách dòng và nút đăng nhập không bị đẩy khỏi khung`, async ({ page }) => {
+      await page.goto(CO_APK + path);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 360, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const brand = page.locator('.brand__name');
+        const lines = await brand.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        });
+        expect(lines, `khung ${width}px`).toBe(1);
+        const login = page.locator('[data-nav=login]');
+        await page.locator('[data-lang-switch=en]').focus();
+        await page.keyboard.press('Tab');
+        await expect(login).toBeFocused();
+        const box = await login.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return {
+            sameRow: rect.top < document.querySelector('.brand')!.getBoundingClientRect().bottom,
+            focusRight: rect.right + parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+          };
+        });
+        expect(box.sameRow).toBe(true);
+        expect(box.focusRight).toBeLessThanOrEqual(width);
+      }
+    });
+
+    test(`${path}: Android chưa có APK thì học ngay trên web`, async ({ page }) => {
+      await page.goto(KHONG_APK + path);
+      const web = page.locator('main [data-cta=web]');
+      await expect(web).toBeVisible();
+      await expect(web).toHaveAttribute('href', APP_ORIGIN + '/');
+      await expect(page.locator('main a[data-apk=download]')).toHaveCount(0);
+      const guide = page.locator('main summary');
+      await expect(guide).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps li')).toHaveCount(3);
+      await expect(page.locator('main .steps')).toBeVisible();
+      await guide.press('Enter');
+      await expect(page.locator('main .steps')).toBeHidden();
+      await web.click();
+      await expect(page).toHaveURL(APP_ORIGIN + '/');
+      await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
+    });
+  }
+});
+
+test.describe('Hướng dẫn APK trên máy tính', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' });
+  test('chưa có APK chỉ gợi ý mở bản web một lần', async ({ page }) => {
+    await page.goto(KHONG_APK + '/tai-apk');
+    await expect(page.locator('main a[href="' + APP_ORIGIN + '/"]')).toHaveCount(1);
+    await expect(page.locator('[data-apk=not-android]')).toHaveCount(0);
+    await expect(page.locator('[data-apk=download]')).toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 test.describe('âm thanh', () => {
   test('tải trang không phát và không tải âm thanh nào', async ({ page }) => {
     const yeuCauAmThanh: string[] = [];
@@ -118,6 +179,65 @@ test.describe('âm thanh', () => {
     const yc = page.waitForRequest((r) => /\/audio\/ba-mien-bac\.(ogg|mp3)/.test(r.url()));
     await page.locator('[data-play=bac]').click();
     await yc;
+  });
+
+  for (const { path, motion, loading, playing } of [
+    { path: '/', motion: 'no-preference', loading: 'Đang tải: Bắc…', playing: 'Đang phát: Bắc' },
+    { path: '/en/', motion: 'reduce', loading: 'Loading: North…', playing: 'Playing: North' },
+  ] as const) {
+    test(`giọng đọc ${path}: chờ tải, xác nhận phát thật, dừng (${motion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: motion });
+      let release!: () => void;
+      const gate = new Promise<void>((done) => { release = done; });
+      await page.route('**/audio/ba-mien-bac.*', async (route) => { await gate; await route.continue(); });
+      await page.goto(`${KHONG_APK}${path}`);
+      const button = page.locator('[data-play=bac]');
+      const status = page.locator('[data-play-status]');
+      const requested = page.waitForRequest('**/audio/ba-mien-bac.*');
+      await button.tap();
+      await requested;
+      try {
+        await expect(button).toHaveAttribute('data-state', 'loading');
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await expect(status).toHaveText(loading);
+        const animation = await button.locator('.play__icon').evaluate((icon) => getComputedStyle(icon, '::before').animationName);
+        expect(animation).toBe(motion === 'reduce' ? 'none' : 'audio-wait');
+      } finally { release(); }
+      await expect(button).toHaveAttribute('data-state', 'playing');
+      await expect(status).toHaveText(playing);
+      await button.tap();
+      await expect(button).toHaveAttribute('data-state', 'idle');
+      await expect(button).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toBeEmpty();
+    });
+  }
+
+  test('giọng đọc: tắt lúc chờ hoặc đổi miền không khôi phục trạng thái của âm đã bỏ', async ({ page }) => {
+    const errors = loiJs(page);
+    let release!: () => void;
+    const gate = new Promise<void>((done) => { release = done; });
+    await page.route('**/audio/ba-mien-bac.*', async (route) => { await gate; await route.continue(); });
+    await page.goto(`${KHONG_APK}/`);
+    const north = page.locator('[data-play=bac]');
+    const south = page.locator('[data-play=nam]');
+    const status = page.locator('[data-play-status]');
+    try {
+      const requested = page.waitForRequest('**/audio/ba-mien-bac.*');
+      await north.tap();
+      await requested;
+      await expect(north).toHaveAttribute('data-state', 'loading');
+      await north.tap();
+      await expect(north).toHaveAttribute('aria-pressed', 'false');
+      await expect(status).toBeEmpty();
+      await north.tap();
+      await expect(north).toHaveAttribute('data-state', 'loading');
+      await south.tap();
+      await expect(south).toHaveAttribute('data-state', 'playing');
+      await expect(north).toHaveAttribute('data-state', 'idle');
+    } finally { release(); }
+    await expect(status).toHaveText('Đang phát: Nam');
+    await expect(north).toHaveAttribute('aria-pressed', 'false');
+    expect(errors).toEqual([]);
   });
 
   test('tệp âm thanh 404 => nút báo lỗi nhẹ, không lỗi JS', async ({ page }) => {
