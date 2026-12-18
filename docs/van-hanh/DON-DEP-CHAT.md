@@ -7,7 +7,7 @@
   - tệp họ tải lên bị xóa khỏi kho (lỗi thì nằm ở `blob_deletions`, job thử lại), trừ tệp đang là bằng chứng báo cáo;
   - nhóm họ làm chủ chuyển cho thành viên vào sớm nhất; không còn ai thì xóa nhóm;
   - tên bạn bè, chặn, lời mời, token đẩy bị xóa theo.
-- **Gộp khách vào tài khoản:** khách không có dữ liệu chat nên không chuyển gì; cờ đủ 18 của tài khoản đích giữ nguyên.
+- **Gộp khách vào tài khoản:** khách không có dữ liệu chat nên không chuyển gì. Cột `is_adult` và `age_declared_at` còn trong DB nhưng không còn được dùng (bỏ giới hạn tuổi ngày 18/12/2026).
 
 ## Dọn định kỳ (`jobs/chatCleanup.ts`: sau khởi động 2 phút, rồi 24 giờ một lần)
 | Dữ liệu | Hạn | Việc làm |

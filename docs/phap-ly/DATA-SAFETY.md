@@ -1,5 +1,7 @@
 # Khai báo Google Play — mục An toàn dữ liệu (Data safety) — BẢN NHÁP
 
+> **18/12/2026:** chủ dự án không đưa app lên Google Play hay App Store, và đã bỏ giới hạn tuổi trong app (PR #272). Biểu mẫu giữ lại để tham khảo.
+
 > **Cập nhật 21/11/2026 (dự án 2, Cu Tít AI):** nhà cung cấp AI nay là Google (Gemini), **Groq**, **OpenRouter** (chuỗi dự phòng); thêm **ảnh/khung hình gọi video**, **lịch sử chat chỉ trên máy**. Xem mục 4 cuối tệp.
 
 > Dùng khi đưa app lên Google Play (việc phát hành đang hoãn). Đối chiếu mã nguồn ngày 19/11/2026 — **khai lại nếu mã đổi** (thêm SDK, thêm bảng, đổi nhà cung cấp AI).

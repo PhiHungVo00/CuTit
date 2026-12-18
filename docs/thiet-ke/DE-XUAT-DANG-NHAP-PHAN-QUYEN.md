@@ -1,5 +1,7 @@
 # Đề xuất thiết kế: Đăng nhập (Google + email) và Phân quyền + Trang quản trị
 
+> **Ghi chú 18/12/2026:** các phần về tuổi trong đề xuất này không còn áp dụng, app đã bỏ giới hạn tuổi (PR #272).
+>
 > Ngày: 20/11/2026 · Trạng thái: **ĐỀ XUẤT, chưa sửa code, chưa có migration**.
 > Phạm vi: dự án (3) “đăng nhập” và dự án (5) “quản trị” trong thứ tự ở `docs/nhat-ky/GOP-Y-20-11.md:39`, làm **sau** dự án giao diện.
 > Đầu vào: góp ý 1 và 11 (`GOP-Y-20-11.md:7`, `:17`), đề xuất đã nói (`:35`, `:37`), quyết định D2/D3/D4/D7 (`docs/KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md:216`, `:233`, `:238–243`), 7 nguyên tắc (`AGENTS.md:43–49`).
