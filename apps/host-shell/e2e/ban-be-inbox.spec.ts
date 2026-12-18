@@ -34,7 +34,7 @@ test('Bạn bè sở hữu hộp thư; giữ link cũ, tìm cục bộ và Hồ 
       await search.press('Escape');
       await expect(search).toHaveValue('');
       await expect(search).toBeFocused();
-      await main.locator('.inbox-actions a[href="/ban-be"]').click();
+      await main.getByRole('link', { name: 'Quay lại', exact: true }).click();
       await expect(page).toHaveURL(/\/ban-be$/);
       await page.locator('.tabbar a[href="/ho-so"]').click();
       await expect(main.locator('a[href="/tin-nhan"]')).toHaveCount(0);
