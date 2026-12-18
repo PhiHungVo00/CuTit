@@ -1,5 +1,4 @@
 import type {
-  AgeDeclareResponse,
   CallJoinInfo,
   CallParticipant,
   CallStart,
@@ -40,8 +39,6 @@ export interface AttachmentMeta {
 export interface SocialRest {
   me(): Promise<SocialMe>;
   setHandle(handle: string): Promise<{ handle: string }>;
-  /** Gửi năm sinh MỘT lần; Gateway chỉ giữ cờ đủ/chưa đủ, không giữ năm sinh. */
-  declareAge(birthYear: number): Promise<AgeDeclareResponse>;
   getConversation(cid: string, signal?: AbortSignal): Promise<Conversation>;
   listConversations(): Promise<{ conversations: Conversation[]; nextCursor: string | null }>;
   listMessages(cid: string, q?: { beforeSeq?: number; afterSeq?: number; limit?: number }): Promise<MessagePage>;

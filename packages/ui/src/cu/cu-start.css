@@ -48,7 +48,6 @@
 .cu .caption.lead{color:var(--muted)}
 .cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
 .cu .workspace[data-zone=friends]{--zone:var(--zone-friends);--view-wash:var(--zone-friends)}
-.cu .age-check{min-height:48px;font-size:14px;font-weight:700}
 /* Phòng tập thanh điệu */
 .cu .gym-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:4px;border-radius:14px;background:var(--moss)}
 .cu .gym-tabs .quiet{justify-content:center;min-height:44px;padding:6px 4px;border-color:transparent;font-size:14px;line-height:1.15;text-align:center}

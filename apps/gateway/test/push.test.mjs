@@ -90,7 +90,7 @@ test('token: dữ liệu sai ⇒ 400; chưa đăng nhập ⇒ 401; khách/không
     assert.equal((await call(t, a, 'POST', '/v1/chat/push-tokens', { token: 'ngan', platform: 'android', appBuild: 1, locale: 'vi' })).statusCode, 400);
     assert.equal((await call(t, a, 'POST', '/v1/chat/push-tokens', { token: tok(), platform: 'ios', appBuild: 1, locale: 'vi' })).statusCode, 400);
     assert.equal((await t.app.inject({ method: 'POST', url: '/v1/chat/push-tokens', payload: { token: tok(), platform: 'android', appBuild: 1, locale: 'vi' } })).statusCode, 401);
-    t.gate.set(a.userId, 'minor');
+    t.gate.set(a.userId, 'guest');
     const r = await reg(t, a);
     assert.equal(r.statusCode, 403);
     assert.equal((await tokensOf(t, a.userId)).length, 0);
@@ -98,7 +98,7 @@ test('token: dữ liệu sai ⇒ 400; chưa đăng nhập ⇒ 401; khách/không
     t.gate.set(a.userId, null);
     const token = tok();
     await reg(t, a, token);
-    t.gate.set(a.userId, 'minor');
+    t.gate.set(a.userId, 'guest');
     assert.equal((await call(t, a, 'DELETE', `/v1/chat/push-tokens/${token}`)).statusCode, 204);
     assert.equal((await tokensOf(t, a.userId)).length, 0);
   } finally {
@@ -216,7 +216,7 @@ test('gửi: tắt tiếng, đã chặn người gửi, người nhận hết đ
     assert.equal(provider.sent.length, 0);
     await call(t, b, 'PUT', `/v1/chat/conversations/${cid}/mute`, { mutedUntil: null });
     // hết đủ điều kiện (vd. dưới 18 / đang chờ xóa)
-    t.gate.set(b.userId, 'minor');
+    t.gate.set(b.userId, 'guest');
     await sendHttp(t, a, cid, 'x3');
     await t.app.push.flush();
     assert.equal(provider.sent.length, 0);

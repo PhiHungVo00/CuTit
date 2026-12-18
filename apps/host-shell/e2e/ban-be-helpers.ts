@@ -26,12 +26,11 @@ export async function socialRequest<T>(path: string, method: string, token?: str
   return response.status === 204 ? (undefined as T) : (await response.json()) as T;
 }
 
-export async function socialLearner(browser: Browser, baseURL: string | undefined, displayName: string, options: { declareAge?: boolean } = {}) {
+export async function socialLearner(browser: Browser, baseURL: string | undefined, displayName: string, options: { setHandle?: boolean } = {}) {
   const handle = `nhom.${randomBytes(5).toString('hex')}`;
   const { accessToken } = await socialRequest<{ accessToken: string }>('/v1/auth/register', 'POST', undefined, { username: handle, password });
   await socialRequest('/v1/friends/profile', 'PUT', accessToken, { displayName });
-  if (options.declareAge !== false) {
-    await socialRequest('/v1/me/age', 'PUT', accessToken, { birthYear: 1990 });
+  if (options.setHandle !== false) {
     await socialRequest('/v1/chat/handle', 'PUT', accessToken, { handle });
   }
   const context = await browser.newContext({ storageState: WELCOME_SEEN_STATE, baseURL, locale: 'vi-VN' });
