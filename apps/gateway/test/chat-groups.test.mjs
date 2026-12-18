@@ -58,16 +58,16 @@ test('Tạo nhóm: người tạo là chủ, bạn vào làm thành viên, có t
 test('Tạo nhóm: người không phải bạn / chặn hai chiều / dưới 18 / bị khóa → cùng một lỗi peer_unavailable và KHÔNG tạo gì', async () => {
   const db = await t.dbp.get();
   const owner = await person(t, 'x-chu');
-  const [friend, stranger, blocked, blockedMe, minor, restricted] = await people('x-', 6);
-  for (const f of [friend, blocked, blockedMe, minor, restricted]) await befriend(t, owner, f);
+  const [friend, stranger, blocked, blockedMe, guestPeer, restricted] = await people('x-', 6);
+  for (const f of [friend, blocked, blockedMe, guestPeer, restricted]) await befriend(t, owner, f);
   await db.insert(schema.userBlocks).values([
     { blockerId: owner.userId, blockedId: blocked.userId },
     { blockerId: blockedMe.userId, blockedId: owner.userId }
   ]);
-  t.gate.set(minor.userId, 'minor');
+  t.gate.set(guestPeer.userId, 'guest');
   t.gate.set(restricted.userId, 'restricted');
   const before = (await db.select().from(schema.conversations)).length;
-  for (const bad of [stranger, blocked, blockedMe, minor, restricted]) {
+  for (const bad of [stranger, blocked, blockedMe, guestPeer, restricted]) {
     const r = await create(owner, 'Lạ', [friend, bad]);
     assert.equal(r.statusCode, 404, bad.name);
     assert.equal(r.json().error, 'peer_unavailable', bad.name);
@@ -77,14 +77,14 @@ test('Tạo nhóm: người không phải bạn / chặn hai chiều / dưới 1
   assert.equal((await create(owner, 'Tự', [owner])).statusCode, 400);
   assert.equal((await create(owner, '   ', [friend])).statusCode, 400);
   assert.equal((await call(t, owner, 'POST', '/v1/chat/conversations', { title: 'A', memberIds: [friend.userId, friend.userId] })).statusCode, 400);
-  t.gate.set(minor.userId, null);
+  t.gate.set(guestPeer.userId, null);
   t.gate.set(restricted.userId, null);
 });
 
 test('Người dưới 18 / khách / bị khóa KHÔNG gọi được route nhóm; người tạo bị chặn bởi cổng trước khi chạm DB', async () => {
   const { cid } = await group('gate', 1);
-  const u = await person(t, 'gate-minor');
-  t.gate.set(u.userId, 'minor');
+  const u = await person(t, 'gate-guest');
+  t.gate.set(u.userId, 'guest');
   assert.equal((await create(u, 'Nhóm', [])).statusCode, 403, 'cổng chạy TRƯỚC khi đọc body');
   for (const [method, url, body] of [
     ['POST', '/v1/chat/conversations', { title: 'A', memberIds: [randomUUID()] }],
@@ -95,7 +95,7 @@ test('Người dưới 18 / khách / bị khóa KHÔNG gọi được route nhó
   ]) {
     const r = await call(t, u, method, url, body);
     assert.equal(r.statusCode, 403, `${method} ${url}`);
-    assert.equal(r.json().error, 'adult_required');
+    assert.equal(r.json().error, 'forbidden');
   }
   t.gate.set(u.userId, 'restricted');
   assert.equal((await call(t, u, 'GET', `${GP}/${cid}/members`)).json().error, 'chat_restricted');
@@ -179,15 +179,15 @@ test('Quyền: chỉ chủ/quản trị thêm-xóa-đổi tên; chỉ chủ đ�
 
 test('Thêm thành viên: chỉ BẠN của người thêm, dưới 18/chặn bị từ chối cả đợt, người đã ở trong nhóm thì bỏ qua', async () => {
   const { owner, ms, cid } = await group('a1', 1);
-  const [good, notFriend, minor, blocked] = await people('a1-', 4);
+  const [good, notFriend, guestPeer, blocked] = await people('a1-', 4);
   await befriend(t, owner, good);
-  await befriend(t, owner, minor);
+  await befriend(t, owner, guestPeer);
   await befriend(t, owner, blocked);
   const db = await t.dbp.get();
   await db.insert(schema.userBlocks).values({ blockerId: blocked.userId, blockedId: owner.userId });
-  t.gate.set(minor.userId, 'minor');
+  t.gate.set(guestPeer.userId, 'guest');
   const before = await activeCount(cid);
-  for (const bad of [notFriend, minor, blocked]) {
+  for (const bad of [notFriend, guestPeer, blocked]) {
     const r = await add(owner, cid, [good, bad]);
     assert.equal(r.statusCode, 404);
     assert.equal(r.json().error, 'peer_unavailable');
@@ -201,7 +201,7 @@ test('Thêm thành viên: chỉ BẠN của người thêm, dưới 18/chặn b�
   assert.equal((await add(owner, cid, [owner])).statusCode, 400);
   const sysAdds = (await msgs(owner, cid)).messages.filter((m) => m.system?.type === 'member_added');
   assert.equal(sysAdds.length, 1, 'chỉ một tin "được thêm" (không nhân đôi khi gọi lặp)');
-  t.gate.set(minor.userId, null);
+  t.gate.set(guestPeer.userId, null);
 });
 
 test('Rời nhóm: chủ rời → người kế vị (chỉ định, hoặc quản trị rồi thành viên cũ nhất); người cuối rời → xóa nhóm', async () => {

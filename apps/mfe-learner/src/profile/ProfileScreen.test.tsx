@@ -138,6 +138,47 @@ describe('ProfileScreen', () => {
     expect(value('Huy hiệu')).toContain('1');
   });
 
+
+  it('dùng bốn biểu tượng thật của bộ Cu Tít cho các ô số liệu', () => {
+    const { container } = show();
+    const statIcons = screen.getByRole('list', { name: 'Số liệu của bạn' }).querySelectorAll('svg use');
+    expect(Array.from(statIcons, icon => icon.getAttribute('href'))).toEqual(['#cu-flag', '#cu-clock', '#cu-book', '#cu-stamp']);
+    const face = container.querySelector('symbol[id="cu-clock"] circle');
+    expect(face?.getAttribute('stroke')).toBe('#67565e');
+    expect(face?.getAttribute('fill')).toBe('#badbcc');
+  });
+
+  it('đọc huy hiệu đã lưu, giữ huy hiệu chưa mở và có vùng cuộn dùng bàn phím', () => {
+    progressStore.setState({ badges: { 'unit:u1': { at: '2026-12-11T00:00:00.000Z', seen: false }, tones80: { at: '2026-12-12T00:00:00.000Z', seen: true } } });
+    const persisted = progressStore.getState().badges;
+    show();
+    const rail = within(screen.getByRole('list', { name: 'Sổ huy hiệu' }));
+    expect(rail.getAllByText('Đã mở')).toHaveLength(2);
+    expect(rail.getAllByRole('listitem')[0].getAttribute('data-earned')).toBe('true');
+    expect(rail.getByText('Hoàn thành chương 1').parentElement?.getAttribute('data-earned')).toBe('true');
+    expect(rail.getByText('Trí nhớ bền').parentElement?.getAttribute('data-earned')).toBe('false');
+    expect(screen.getByRole('list', { name: 'Sổ huy hiệu' }).tabIndex).toBe(0);
+    expect(progressStore.getState().badges).toBe(persisted);
+  });
+
+  it('biểu đồ XP lấy đúng 7 ngày địa phương, ngày trống bằng 0; có tên đọc được (EN)', () => {
+    lang('en');
+    vi.setSystemTime(new Date(2026, 11, 17, 12));
+    progressStore.setState({ xpByDay: { '2026-12-10': 900, '2026-12-11': 12, '2026-12-17': 24, '2026-12-18': 800 } });
+    show();
+    const chart = screen.getByRole('list', { name: 'XP over the last 7 days' });
+    const days = within(chart).getAllByRole('listitem');
+    expect(days).toHaveLength(7);
+    expect(days[0].querySelector('time')?.dateTime).toBe('2026-12-11');
+    expect(days[0].querySelector('.sr-only')?.textContent).toContain('12 XP');
+    expect(days[0].querySelector<HTMLElement>('.profile-xp-track > span')?.style.height).toBe('50%');
+    expect(days[1].querySelector('.sr-only')?.textContent).toContain('0 XP');
+    expect(days[6].querySelector('time')?.dateTime).toBe('2026-12-17');
+    expect(days[6].querySelector('.sr-only')?.textContent).toContain('24 XP');
+    expect(chart.textContent).not.toMatch(/900|800/);
+    expect(screen.getByRole('list', { name: 'Badge collection' })).toBeTruthy();
+  });
+
   it('mục cuối của danh sách là Cài đặt, trỏ tới /cai-dat (vi và en)', () => {
     show();
     let links = screen.getAllByRole('link');

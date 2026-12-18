@@ -24,12 +24,6 @@ test('Mỗi lý do chưa đủ điều kiện, theo đúng thứ tự', async ()
   const guest = await member(ctx, 'Khach', { guest: true, age: false });
   assert.deepEqual(await elig(guest), { ok: false, reason: 'guest' });
 
-  const unknown = await member(ctx, 'Chua', { age: false, handle: null });
-  assert.deepEqual(await elig(unknown), { ok: false, reason: 'age_unknown' });
-
-  const minor = await member(ctx, 'Nho', { birthYear: ctx.clock.now.getUTCFullYear() - 10, handle: null });
-  assert.deepEqual(await elig(minor), { ok: false, reason: 'minor' });
-
   const noHandle = await member(ctx, 'Khong', { handle: null });
   assert.deepEqual(await elig(noHandle), { ok: false, reason: 'no_handle' });
 
@@ -83,10 +77,8 @@ test('Cache 60 giây: đổi DB không thấy ngay; invalidate hoặc hết 60 g
   ctx.clock.now = new Date('2026-11-26T08:00:00Z');
 });
 
-test('Khai tuổi / đặt handle có hiệu lực NGAY (tự invalidate), không chờ hết cache', async () => {
+test('Đặt handle có hiệu lực NGAY (tự invalidate), không chờ hết cache', async () => {
   const u = await member(ctx, 'Moi', { age: false, handle: null });
-  assert.equal((await elig(u)).reason, 'age_unknown');
-  await ctx.call(u, 'PUT', '/v1/me/age', { birthYear: 1990 });
   assert.equal((await elig(u)).reason, 'no_handle');
   await ctx.call(u, 'PUT', '/v1/chat/handle', { handle: 'moi.nguoi' + RUN });
   assert.equal((await elig(u)).ok, true);
@@ -96,7 +88,7 @@ test('GET /v1/chat/settings báo vì sao chưa chat được; chỉ thấy của
   const u = await member(ctx, 'Gioi', { age: false, handle: null });
   const r = await ctx.call(u, 'GET', '/v1/chat/settings');
   assert.equal(r.statusCode, 200);
-  assert.equal(r.json().ineligible, 'age_unknown');
+  assert.equal(r.json().ineligible, 'no_handle');
   assert.equal(r.json().chatAvailable, true);
   const legacy = SocialMeSchema.omit({ chatAvailable: true }).parse(r.json());
   assert.equal('chatAvailable' in legacy, false);
@@ -108,8 +100,8 @@ test('GET /v1/chat/settings báo vì sao chưa chat được; chỉ thấy của
 
 test('Gộp khách is_adult=false vào tài khoản đích true: đích GIỮ true', async () => {
   const d = await ctx.db();
-  const target = await member(ctx, 'Dich');
-  const g = await member(ctx, 'KhachNho', { guest: true, birthYear: ctx.clock.now.getUTCFullYear() - 10 });
+  const target = await member(ctx, 'Dich', { isAdult: true });
+  const g = await member(ctx, 'KhachNho', { guest: true, isAdult: false });
   const [gu] = await d.select().from(users).where(eq(users.id, g.userId));
   assert.equal(gu.isAdult, false);
   const t = randomBytes(32).toString('base64url');
