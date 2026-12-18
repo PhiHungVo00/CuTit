@@ -151,14 +151,18 @@ for (const [width, height] of viewports) {
     const bubble = page.locator('.bubble-intro');
     const main = page.locator('.shell-main');
     const summary = page.getByRole('button', { name: 'Huy hiệu', exact: true });
-    const tiles = page.locator('.ct-shortcuts > *');
+    const shortcuts = page.locator('.world > .ct-map + .ct-shortcuts');
+    const tiles = shortcuts.locator(':scope > *');
 
     for (const message of [/Cu Tít ở đây!/, viReminder]) {
       await expect(bubble).toContainText(message);
       await expect(summary).toBeVisible();
       await expect(tiles).toHaveCount(5);
+      expect(await shortcuts.evaluate((row) =>
+        row.getBoundingClientRect().top >= row.previousElementSibling!.getBoundingClientRect().bottom)).toBe(true);
+      await shortcuts.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+      await expect(shortcuts).toBeInViewport({ ratio: 1 });
       for (const tile of await tiles.all()) {
-        await tile.evaluate((el) => el.scrollIntoView({ block: 'center' }));
         await expect(tile).toBeInViewport({ ratio: 1 });
         await tile.click({ trial: true });
         const [link, callout] = await Promise.all([tile.boundingBox(), bubble.boundingBox()]);
