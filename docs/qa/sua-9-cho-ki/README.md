@@ -23,3 +23,11 @@ Riêng mục 6: [cận cảnh 390 px](390-6-chi-tiet.webp) · [cận cảnh 1.28
 |---|---|---|
 | 1–2. Tên hiển thị và căn giữa nút | [Mở ảnh](390-1-main-b662.webp) | [Mở ảnh](1280-1-main-b662.webp) |
 | 3. Khoảng cách Quay lại | [Mở ảnh](390-2-main-b662.webp) | [Mở ảnh](1280-2-main-b662.webp) |
+
+### Hai chỉnh sửa sau khi duyệt ảnh
+
+Camera Quyền riêng tư dùng cùng bộ pastel với micro. Mai trang trí trong tiêu đề **Thêm bạn**, giữa chữ và chuỗi ngày; ảnh có alt rỗng. Bên trái là bản trước chỉnh `4288865c`, bên phải là bản sửa. Số chuỗi ngày là dữ liệu tài khoản thử, không đổi cách tính.
+
+[320 px](cam-mai-320.webp) · [390 px](cam-mai-390.webp) · [1.280 px](cam-mai-1280.webp)
+
+Chromium + Gateway PGlite đạt 6/6 (VI/EN × 3 kích thước). Thanh cao lần lượt 72,5 / 74,94 / 114,47 px trước và sau. Mai cao 56–64 px, không đè chữ; viền nâu và hai màu pastel đúng mẫu ở từng cỡ. Build/typecheck UI + Host đạt, 277 Vitest (UI, Learner, ca Thêm bạn) + 41 kiểm thử script, 55/55 giới hạn kích thước; không nới trần và không đổi quyền hay luồng lời mời. Không phát hành.

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Icon } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
 import { useT as useLearnerT } from '../i18n';
 import type { Sync } from './usePrefs';
@@ -41,7 +40,7 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
 export function SwitchRow({ icon, label, hint, checked, disabled, onChange }: { icon: PrefIcon; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="checkpref">
-      {icon === 'camera' ? <Icon name="camera" /> : <CuIcon id={icon} />}
+      <CuIcon id={icon} />
       <span>
         <b>{label}</b>
         {hint && <small>{hint}</small>}

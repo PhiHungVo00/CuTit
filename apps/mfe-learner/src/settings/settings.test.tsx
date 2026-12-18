@@ -101,7 +101,7 @@ describe('SettingsGroup', () => {
         return label.querySelector('svg')!;
       });
       expect(icons[0].querySelector('use')?.getAttribute('href')).toBe('#cu-mic');
-      expect(icons[1].querySelector('use')).toBeNull();
+      expect(icons[1].querySelector('use')?.getAttribute('href')).toBe('#cu-camera');
     }
   );
 
