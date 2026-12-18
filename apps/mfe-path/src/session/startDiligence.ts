@@ -1,18 +1,19 @@
 import { diligenceAccount } from '@vietlearning/api-client/diligence';
-import { diligenceDigest, getCourseWords, getAllSentences, type Dialect, type ExerciseRef } from '@vietlearning/content';
+import { diligenceDigest, isDiligenceQuestion, getCourseWords, getAllSentences, type Dialect, type ExerciseRef } from '@vietlearning/content';
 
 export async function beginDiligence(
-  lesson: { kind: 'lesson' | 'test'; target: string; dialect: Dialect },
-  refs: readonly ExerciseRef[]
+  target: string, dialect: Dialect,
+  refs: readonly ExerciseRef[], answerAt: (slot: number) => string | number[] | undefined, complete: Promise<boolean>
 ) {
-  if (refs.some(r => !['teach', 'meaning', 'build', 'pronoun', 'dialect', 'fill'].includes(r.type))) return null;
+  const slots = refs.flatMap((ref, slot) => isDiligenceQuestion(ref) ? [slot] : []);
+  if (!slots.length) return null;
   const words = getCourseWords(), sentences = getAllSentences();
   const account = await diligenceAccount();
-  if (!account) return null;
-  const state = await account.state();
-  if (state?.mode !== 'on' || !state.revision || getCourseWords() !== words || getAllSentences() !== sentences) return null;
-  const contentHash = await diligenceDigest(refs, lesson.dialect, { words, sentences });
-  const ticket = await account.start({ ...lesson, contentHash, revision: state.revision });
-  if (!ticket) return null;
-  return (answers: (string | number[])[]) => account.finish({ ...ticket, answers });
+  if (!account || !(await account.ready()).active ||
+      getCourseWords() !== words || getAllSentences() !== sentences) return null;
+  const contentHash = await diligenceDigest(refs, dialect, { words, sentences });
+  const ticket = await account.start({ target, dialect, contentHash });
+  // Chỉ ghi chung khi hoàn tất cả phiên còn mạng; không lưu hoặc gửi bù.
+  if (!ticket || !(await complete) || !navigator.onLine || slots.some(i => answerAt(i) === undefined)) return null;
+  return account.finish({ ...ticket, answers: slots.map(i => answerAt(i)!) });
 }

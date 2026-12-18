@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { prefetchPack } from '@vietlearning/exercises';
+import { getCourse } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { LessonScreen } from './LessonScreen';
 import { TestOutScreen } from './TestOutScreen';
+import { questionCount } from '../path/visibility';
 
 const sfx = vi.hoisted(() => ({ playSfx: vi.fn(), haptic: vi.fn() }));
 const outcome = vi.hoisted(() => ({ value: { total: 4, firstTryCorrect: 4, accuracy: 1, mistakes: [] as string[], skipped: 0, weakTones: [] as string[] } }));
@@ -75,7 +77,9 @@ describe('ăn mừng cuối bài', () => {
     expect(sfx.playSfx).not.toHaveBeenCalledWith('chuoi-ngay');
   });
 
-  it('kiểm tra vượt unit: đạt => hoàn thành + ăn mừng; chưa đạt => động viên', () => {
+  it('kiểm tra đủ đề và đạt => âm hoàn thành + Cu Tít ăn mừng', () => {
+    const total = questionCount(getCourse().units.find((unit) => unit.id === 'u1')!.testOut);
+    outcome.value = { ...outcome.value, total, firstTryCorrect: total };
     render(
       <MemoryRouter initialEntries={['/kiem-tra/u1']}>
         <Routes>
@@ -91,6 +95,15 @@ describe('ăn mừng cuối bài', () => {
 });
 
 describe('màn xong bài (P1-2)', () => {
+  it('về lộ trình khi mọi chương đã vượt, không gợi ý bài bỏ qua là bài tiếp theo', () => {
+    const at = '2026-11-17T10:00:00.000Z';
+    progressStore.setState({ testedOut: { u1: at, u2: at, u3: at } });
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(screen.queryByRole('link', { name: /^Học tiếp/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Về lộ trình' }).getAttribute('href')).toBe('/');
+  });
+
   it('tiêu đề không có hai dấu “!” liền nhau', () => {
     renderLesson();
     fireEvent.click(screen.getByRole('button', { name: 'xong' }));

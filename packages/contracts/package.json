@@ -13,9 +13,21 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/private-event-sharing": {
+      "types": "./dist/api/privateEventSharing.d.ts",
+      "default": "./dist/api/privateEventSharing.js"
+    },
+    "./api/private-event": {
+      "types": "./dist/api/privateEvent.d.ts",
+      "default": "./dist/api/privateEvent.js"
+    },
     "./api/friend-challenge": {
       "types": "./dist/api/friendChallenge.d.ts",
       "default": "./dist/api/friendChallenge.js"
+    },
+    "./api/verifiedXp": {
+      "types": "./dist/api/verifiedXp.d.ts",
+      "default": "./dist/api/verifiedXp.js"
     },
     "./api/diligence": {
       "types": "./dist/api/diligence.d.ts",
@@ -28,10 +40,6 @@
     "./api/content-import": {
       "types": "./dist/api/content-import.d.ts",
       "default": "./dist/api/content-import.js"
-    },
-    "./api/content-station": {
-      "types": "./dist/api/contentStation.d.ts",
-      "default": "./dist/api/contentStation.js"
     },
     "./course": {
       "types": "./dist/course/index.d.ts",

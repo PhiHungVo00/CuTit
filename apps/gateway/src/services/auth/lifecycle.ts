@@ -1,3 +1,4 @@
+import { removeDiligenceFor } from '../social/diligence.js';
 import { invalidateChatEligibility } from '../social/eligibility.js';
 import { and, eq, gt, isNotNull, isNull, lte } from 'drizzle-orm';
 import { ACCOUNT_DELETE_GRACE_DAYS } from '@vietlearning/contracts/api';
@@ -43,7 +44,8 @@ export async function scheduleDeletion(db: Db, userId: string, now: Date): Promi
     await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
     // Hẹn xóa tài khoản => đóng luôn phiên quản trị (rà kien-truc PR #50, TB1)
     await tx.update(schema.adminSessions).set({ revokedAt: now }).where(and(eq(schema.adminSessions.userId, userId), isNull(schema.adminSessions.revokedAt)));
-    await tx.delete(schema.diligenceChoices).where(eq(schema.diligenceChoices.userId, userId));
+    await removeDiligenceFor(tx, userId);
+    await tx.delete(schema.verifiedXpChoices).where(eq(schema.verifiedXpChoices.userId, userId));
     await tx.delete(friendInvites).where(eq(friendInvites.userId, userId));
     return deleteAt;
   });

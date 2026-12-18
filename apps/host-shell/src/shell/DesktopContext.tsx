@@ -31,6 +31,13 @@ const { useT } = defineMessages(
   }
 );
 
+// Vẽ thẳng: cột này nằm ngoài trang, gắn thêm <CuSprite /> sẽ trùng id với bộ biểu tượng của trang.
+const Arrow = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[1em]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 17 17 7M8 7h9v9" />
+  </svg>
+);
+
 /** Cột phải của màn rộng (≥811px) theo `.context` của bản bàn giao: nhịp học hôm nay + một mẩu tiếng Việt. Chunk lười, chỉ tải khi màn đủ rộng. */
 export default function DesktopContext() {
   const t = useT();
@@ -63,7 +70,7 @@ export default function DesktopContext() {
             ))}
           </ol>
           <Link className="ctx-link" to="/tien-do">
-            {t('ctxProgress')} <span aria-hidden="true">↗</span>
+            {t('ctxProgress')} <Arrow />
           </Link>
         </section>
         <section className="note">
@@ -71,7 +78,7 @@ export default function DesktopContext() {
           <h3>{t('ctxNoteTitle')}</h3>
           <p>{t('ctxNoteBody')}</p>
           <Link className="ctx-link" to="/xung-ho">
-            {t('ctxNoteLink')} <span aria-hidden="true">↗</span>
+            {t('ctxNoteLink')} <Arrow />
           </Link>
         </section>
       </aside>

@@ -3,11 +3,13 @@ import {
   uuid,
   text,
   timestamp,
+  date,
   integer,
   jsonb,
   boolean,
   real,
   primaryKey,
+  foreignKey,
   uniqueIndex,
   index,
   check,
@@ -68,10 +70,7 @@ export const users = pgTable(
      * (`deleted_at` cũ vẫn không dùng.)
      */
     deleteAt: ts('delete_at'),
-    /**
-     * Dự án 4 — cổng tuổi: NULL = chưa khai; true = đủ 18 (không đổi ngược); false = chưa đủ (khóa khai lại 12 tháng
-     * tính từ `age_declared_at`). KHÔNG có cột năm/ngày sinh: server tính cờ rồi bỏ giá trị.
-     */
+    // Cột tuổi từ phiên bản cũ, giữ nguyên schema và dữ liệu; ứng dụng không còn dùng.
     isAdult: boolean('is_adult'),
     ageDeclaredAt: ts('age_declared_at')
   },
@@ -1075,6 +1074,8 @@ export const pushTokens = pgTable(
     locale: text('locale').$type<'vi' | 'en'>().notNull().default('vi'),
     /** app tự vẽ thông báo cuộc gọi (nút Trả lời/Từ chối); false = APK cũ, cần tin có khối notification */
     callActions: boolean('call_actions').notNull().default(false),
+    // Mỗi lần chủ động Bật được một mã mới. NULL = máy cũ/chưa hỏi: không được gửi, kể cả sau khi bật lại máy chủ.
+    consentId: uuid('consent_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
@@ -1145,7 +1146,7 @@ export const callParticipants = pgTable(
   ]
 );
 
-/* ===== Quản trị soạn bài (kho nội dung, phát hành, âm thanh, việc nền, trạm dựng giọng) ===== */
+/* ===== Quản trị soạn bài (kho nội dung, phát hành, âm thanh, việc nền) ===== */
 
 const CONTENT_STATUS_SQL = sql`('draft', 'in_review', 'approved', 'rejected', 'superseded')`;
 
@@ -1200,31 +1201,70 @@ export const contentIdSeq = pgTable('content_id_seq', {
 });
 
 /** So sánh theo cặp: không đọc XP đồng bộ, không lưu đáp án hay âm thanh. */
-export const diligenceChoices = pgTable('diligence_choices', {
+export const verifiedXpChoices = pgTable('verified_xp_choices', {
   userId: userRef().primaryKey(),
   revision: uuid('revision').notNull().unique(),
   grantedAt: ts('granted_at'),
   policy: text('policy').notNull()
 });
 
-export const diligenceRuns = pgTable('diligence_runs', {
+export const verifiedXpRuns = pgTable('verified_xp_runs', {
   id: uuid('id').primaryKey().defaultRandom(),
-  grant: uuid('grant').notNull().references(() => diligenceChoices.revision, { onDelete: 'cascade' }),
+  grant: uuid('grant').notNull().references(() => verifiedXpChoices.revision, { onDelete: 'cascade' }),
   kind: text('kind').notNull(),
   target: text('target').notNull(),
   dialect: text('dialect').notNull(),
   version: integer('version').notNull(),
   openedAt: ts('opened_at').notNull(),
   completedAt: ts('completed_at'),
+  speech: jsonb('speech').$type<Record<string, boolean>>().notNull().default(sql`'{}'::jsonb`),
   xp: integer('xp')
 }, (t) => [
-  index('diligence_runs_grant_opened').on(t.grant, t.openedAt),
-  index('diligence_runs_opened').on(t.openedAt),
-  check('diligence_runs_result', sql`(${t.completedAt} is null and ${t.xp} is null)
+  index('verified_xp_runs_grant_opened').on(t.grant, t.openedAt),
+  index('verified_xp_runs_opened').on(t.openedAt),
+  check('verified_xp_runs_result', sql`(${t.completedAt} is null and ${t.xp} is null)
     or (${t.completedAt} >= ${t.openedAt} and ${t.completedAt} is not null and ${t.xp} is not null and ${t.xp} between 0 and 30)`)
 ]);
 
 /** 49. Bản phát hành: manifest + ảnh chụp bundle (để quay lại) + bản đồ âm thanh của bản đó. */
+export const diligencePairs = pgTable('diligence_pairs', {
+  friendshipId: uuid('friendship_id').primaryKey().references(() => friendships.id, { onDelete: 'cascade' }),
+  revision: uuid('revision').notNull().unique(),
+  invitedByA: boolean('invited_by_a').notNull(),
+  createdAt: ts('created_at').notNull(),
+  acceptedAt: ts('accepted_at'),
+  lastSharedDay: date('last_shared_day', { mode: 'string' }),
+  sharedDays: integer('shared_days').notNull().default(0)
+});
+
+export const diligenceDays = pgTable('diligence_days', {
+  revision: uuid('revision').notNull().references(() => diligencePairs.revision, { onDelete: 'cascade' }),
+  date: date('date', { mode: 'string' }).notNull(),
+  aDone: boolean('a_done').notNull().default(false),
+  bDone: boolean('b_done').notNull().default(false)
+}, (t) => [
+  primaryKey({ columns: [t.revision, t.date] }),
+  index('diligence_days_date').on(t.date)
+]);
+
+/** Vé ngắn hạn: chỉ gói/câu hỏi/quan hệ, không lưu đáp án, XP hay âm thanh. */
+export const diligenceRuns = pgTable('diligence_runs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userRef(),
+  revisions: uuid('revisions').array().notNull(),
+  target: text('target').notNull(),
+  dialect: text('dialect').notNull(),
+  version: integer('version').notNull(),
+  openedAt: ts('opened_at').notNull(),
+  completedAt: ts('completed_at'),
+  recorded: boolean('recorded')
+}, (t) => [
+  index('diligence_runs_user_opened').on(t.userId, t.openedAt),
+  index('diligence_runs_opened').on(t.openedAt),
+  check('diligence_runs_result', sql`(${t.completedAt} is null and ${t.recorded} is null)
+    or (${t.completedAt} >= ${t.openedAt} and ${t.completedAt} is not null and ${t.recorded} is not null)`)
+]);
+
 export const contentReleases = pgTable(
   'content_releases',
   {
@@ -1240,7 +1280,7 @@ export const contentReleases = pgTable(
   (t) => [check('content_releases_version_ck', sql`${t.version} >= 1`)]
 );
 
-/** 50. Âm thanh khóa học có nhiều bản (seed / tải lên / thu âm / trạm dựng). */
+/** 50. Âm thanh khóa học có nhiều bản (seed / tải lên / thu âm / tạo tự động). */
 export const contentAudio = pgTable(
   'content_audio',
   {
@@ -1268,7 +1308,7 @@ export const contentAudio = pgTable(
   ]
 );
 
-/** 51. Việc nền (nhập tệp, dựng giọng). */
+/** 51. Việc nền nhập tệp và lịch sử việc TTS. */
 export const contentJobs = pgTable(
   'content_jobs',
   {
@@ -1287,21 +1327,10 @@ export const contentJobs = pgTable(
   (t) => [
     check('content_jobs_kind_ck', sql`${t.kind} in ('import', 'tts')`),
     check('content_jobs_status_ck', sql`${t.status} in ('queued', 'running', 'ready', 'failed', 'accepted')`),
+    check('content_jobs_tts_inactive_ck', sql`${t.kind} <> 'tts' or ${t.status} not in ('queued', 'running')`),
     index('content_jobs_status_idx').on(t.status, t.createdAt)
   ]
 );
-
-/** 52. Trạm dựng giọng: chỉ lưu băm mã. */
-export const ttsStations = pgTable('tts_stations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  tokenHash: text('token_hash').notNull().unique(),
-  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-  createdAt: ts('created_at').notNull().defaultNow(),
-  /** lần cuối trạm nhận việc hoặc gửi kết quả (trang Trạm hiển thị để chủ app biết trạm còn chạy không) */
-  lastUsedAt: ts('last_used_at'),
-  revokedAt: ts('revoked_at')
-});
 
 /** Mỗi cặp chỉ lưu vòng gần nhất, xóa theo quan hệ bạn bè. */
 export const friendChallenges = pgTable(
@@ -1324,3 +1353,73 @@ export const friendChallenges = pgTable(
     check('friend_challenge_privacy_ck', sql`${t.status} = 'accepted' or (${t.scoreA} is null and ${t.scoreB} is null)`)
   ]
 );
+
+/** Sự kiện riêng – chỉ giữ người đã đồng ý, không giữ lựa chọn của bài nộp. */
+export const privateEvents = pgTable('private_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  groupId: uuid('group_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  version: integer('version').notNull(),
+  questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
+  startsAt: ts('starts_at').notNull(),
+  endsAt: ts('ends_at').notNull(),
+  publishedAt: ts('published_at'),
+  publishedSeq: bigint('published_seq', { mode: 'number' }),
+  expiresAt: ts('expires_at').notNull()
+}, (t) => [
+  index('private_events_group_idx').on(t.groupId, t.startsAt),
+  index('private_events_expiry_idx').on(t.expiresAt),
+  check('private_events_schedule_ck', sql`${t.startsAt} < ${t.endsAt} AND ${t.endsAt} < ${t.expiresAt}`),
+  check('private_events_step_ck', sql`${t.state} in ('draft', 'pending', 'approved', 'published')`),
+  check('private_events_publish_ck', sql`(${t.state} = 'published') = (${t.publishedAt} IS NOT NULL AND ${t.publishedSeq} IS NOT NULL)`)
+]);
+
+export const privateEventEntries = pgTable('private_event_entries', {
+  eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
+  userId: userRef(),
+  anonymousId: uuid('anonymous_id').notNull().defaultRandom(),
+  score: integer('score'),
+  withdrawn: boolean('withdrawn').notNull().default(false)
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  index('private_event_entries_user_idx').on(t.userId),
+  check('private_event_score_ck', sql`${t.score} between 0 and 5 AND (not ${t.withdrawn} OR ${t.score} is null)`)
+]);
+
+/** Chỉ nhân viên đã được cấp đáp án. Không lưu danh sách người học được mời. */
+export const privateEventPreviews = pgTable('private_event_previews', {
+  eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
+  userId: userRef()
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  index('private_event_previews_user_idx').on(t.userId)
+]);
+
+/** Chỉ lưu công thức của nhân vật dựng trong ứng dụng. Không có dòng cho ảnh tệp hay ảnh cũ. */
+export const profileChibis = pgTable('profile_chibis', {
+  userId: userRef().primaryKey(),
+  design: text('design').notNull()
+}, (t) => [
+  check('profile_chibis_design_ck', sql`${t.design} ~ '^[0-7][0-3][0-4][0-2][0-3][01]{3}$'`)
+]);
+
+/** Đồng ý riêng từng sự kiện. Không sao chép tên, ảnh thật hoặc danh tính đăng nhập. */
+export const privateEventSharing = pgTable('private_event_sharing', {
+  eventId: uuid('event_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  revision: uuid('revision').notNull().defaultRandom(),
+  chibi: text('chibi'),
+  grant: text('grant')
+}, (t) => [
+  primaryKey({ columns: [t.eventId, t.userId] }),
+  foreignKey({ name: 'private_event_sharing_entry_fk', columns: [t.eventId, t.userId],
+    foreignColumns: [privateEventEntries.eventId, privateEventEntries.userId] }).onDelete('cascade'),
+  index('private_event_sharing_user_idx').on(t.userId),
+  check('private_event_sharing_choice_v3_ck', sql`(
+    (${t.chibi} IS NULL AND ${t.grant} IS NULL) OR
+    (${t.chibi} IS NOT NULL AND ${t.chibi} IN ('bob','braids','pony','hat','profile')
+      AND ${t.grant} IS NOT NULL AND ${t.grant} ~ '^[0-9a-f]{64}$')
+  )`)
+]);

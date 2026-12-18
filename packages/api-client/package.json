@@ -33,6 +33,10 @@
       "types": "./dist/social/index.d.ts",
       "default": "./dist/social/index.js"
     },
+    "./verifiedXp": {
+      "types": "./dist/verifiedXp.d.ts",
+      "default": "./dist/verifiedXp.js"
+    },
     "./diligence": {
       "types": "./dist/diligence.d.ts",
       "default": "./dist/diligence.js"

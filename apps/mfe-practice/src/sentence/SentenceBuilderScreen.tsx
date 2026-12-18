@@ -68,9 +68,9 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         {item.translation}
       </h2>
       {!item.reviewed && <p className="caption">{t('unreviewed')}</p>}
-      <div className="encounter">
+      <div className="encounter" style={{ padding: '4px 8px', gap: 8, marginBlock: 4 }}>
         <div className="person">
-          <img className="cast elder" src={CU_CAST.elder} alt="" width="60" height="70" decoding="async" />
+          <img className="cast elder" src={CU_CAST.elder} alt="" width="43" height="46" style={{ width: 43, height: 46 }} decoding="async" />
         </div>
         <div>
           <p className="eyebrow">{t('elderName')}</p>
@@ -79,11 +79,11 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
       </div>
 
       {/* Hàng câu đang ghép: chạm một từ để gỡ ra */}
-      <h3 className="tray-label">
+      <h3 className="tray-label" style={{ marginTop: 8 }}>
         {t('yourSentence')}
         <span>{t('wordCount', { n: b.placed.length, total })}</span>
       </h3>
-      <div aria-label={t('yourSentence')} role="group" className="phrase">
+      <div aria-label={t('yourSentence')} role="group" className="phrase" style={{ minHeight: 56, gap: 7, marginBottom: 6 }}>
         {b.placed.length === 0 && <p className="caption">{t('tapWords')}</p>}
         {b.placed.map((tokIdx, pos) => (
           <button key={tokIdx} type="button" onClick={() => b.remove(pos)} aria-label={t('remove', { word: item.tokens[tokIdx].text })} className="quiet word" data-result={wrongText && b.result?.misplaced.includes(pos) ? 'wrong' : undefined}>
@@ -93,7 +93,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
       </div>
 
       {/* Kho từ còn lại */}
-      <p className="tray-label">{t('wordBank')}</p>
+      <p className="tray-label" style={{ marginTop: 8 }}>{t('wordBank')}</p>
       <div role="group" aria-label={t('wordBank')} className="replies phrase-bank">
         {b.pool.map((tokIdx) => (
           <button key={tokIdx} type="button" disabled={b.placed.includes(tokIdx)} onClick={() => b.place(tokIdx)} className="quiet word">
@@ -102,7 +102,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         ))}
       </div>
 
-      <div className="sb-dock">
+      <div className="sb-dock" style={{ paddingTop: 4 }}>
         <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
           {b.result?.valid && (
             <div role="status" className="sb-result ok">
@@ -134,7 +134,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
           )}
         </div>
 
-        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch', paddingTop: 0 }}>
           {b.result?.valid ? (
             <button type="button" className="cta urgent" onClick={onNext}>
               {t('nextSentence')}
@@ -166,15 +166,17 @@ export function SentenceBuilderScreen() {
     <CuScreen
       eyebrow={t('sentenceEyebrow')}
       title={t('sentenceTitle')}
-      back={
-        <Link to="/luyen-tap" className="quiet detail-back">
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: 12, alignItems: 'center', marginBottom: 8 }}>
+        <Link to="/luyen-tap" className="quiet detail-back" style={{ margin: 0 }}>
           {t('practiceLink')}
         </Link>
-      }
-    >
-      <p className="caption">{t('sentenceIntro', { i: pos, n: queue.length })}</p>
-      <div className="meter" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
-        <i style={{ width: `${(pos / queue.length) * 100}%` }} />
+        <div>
+          <p className="caption" style={{ margin: '0 0 5px' }}>{t('sentenceIntro', { i: pos, n: queue.length })}</p>
+          <div className="meter" role="progressbar" aria-label={t('sessionProgress')} aria-valuemin={0} aria-valuemax={queue.length} aria-valuenow={pos}>
+            <i style={{ width: `${(pos / queue.length) * 100}%` }} />
+          </div>
+        </div>
       </div>
       {/* key: đổi câu thì dựng lại bài, xóa trạng thái câu trước */}
       <Exercise key={`${item.id}-${index}`} item={item} seed={index + 7} onNext={() => setIndex((i) => i + 1)} />

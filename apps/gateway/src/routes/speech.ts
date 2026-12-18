@@ -9,14 +9,16 @@ import {
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { readAudioUpload } from '../lib/audioUpload.js';
-import { decodeWavPcm } from '@vietlearning/audio-dsp';
-import { GatewayError } from '../pipeline/RequestPipeline.js';
+import { decodeWavPcm, SPEAK_PASS } from '@vietlearning/audio-dsp';
+import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assessPronunciation } from '../services/assessment/assess.js';
 import { ttsVoiceId } from '../providers/tts.js';
+import { XpSpeechSlot } from '@vietlearning/contracts/api/verifiedXp';
+import { recordXpVoice } from '../services/social/verifiedXp.js';
 
 const MB = 1024 * 1024;
 
-export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, tts }) => {
+export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, tts, db, clock }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
 
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
@@ -86,9 +88,17 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     let transcript: string | null = null;
     if (stt) transcript = (await pipeline.run(request, [['stt', seconds]], () => stt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
     else await pipeline.consume(request, 'stt', seconds);
-    return respond(AssessResponseSchema, {
-      ...assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 }),
-      remaining: await pipeline.remaining(request)
-    });
+    const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
+    if (config.CHAT_ENABLED && config.DILIGENCE_ENABLED && !assessment.mock) {
+      const slot = XpSpeechSlot.safeParse({ run: upload.fields.run, slot: upload.fields.slot });
+      if (slot.success) {
+        try {
+          await recordXpVoice(await db.get(), requireUserId(request), slot.data, 'speak',
+            q => q.kind === 'speak' && q.text.normalize('NFC') === expectedText.normalize('NFC')
+              ? Math.round(assessment.score) >= SPEAK_PASS : undefined, clock);
+        } catch { /* XP không được đổi phản hồi bài nói hoặc ghi log âm thanh. */ }
+      }
+    }
+    return respond(AssessResponseSchema, { ...assessment, remaining: await pipeline.remaining(request) });
   });
 };

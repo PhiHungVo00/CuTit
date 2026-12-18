@@ -139,7 +139,7 @@ async function mockContent(page: Page, releases?: { preview: ReleasePreview; his
 test('kho nội dung: từ thẻ đến chi tiết và về đúng thẻ trên màn hẹp; không đổi tiêu điểm desktop', async ({ page }) => {
   const writes = await mockContent(page);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   const item = page.getByRole('button', { name: /cà tím.*w801/ });
   const detail = page.getByRole('region', { name: 'Chi tiết nội dung' });
   const back = page.getByRole('button', { name: 'Về danh sách nội dung' });
@@ -181,7 +181,7 @@ test('kho nội dung: giữ tìm kiếm và bộ lọc khi trở về, có đíc
   await mockContent(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   const kind = page.getByRole('combobox', { name: 'Loại nội dung', exact: true });
   const search = page.getByLabel('Tìm nội dung');
   const item = page.getByRole('button', { name: /cà tím.*w801/ });
@@ -228,7 +228,7 @@ test('chuyển mục và xem trước: các nút không trượt khi xuất hi�
   for (const reduce of [false, true]) {
     await page.emulateMedia({ reducedMotion: reduce ? 'reduce' : 'no-preference' });
     await page.goto(`http://localhost:${ADMIN_PORT}/`);
-    await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+    await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
     const unit = page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ });
     await expect(unit).toBeVisible();
     await checkFrame(unit, reduce);
@@ -256,8 +256,8 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await page.setViewportSize({ width: 1120, height: 780 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Phát hành', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Phát hành nội dung', exact: true })).toHaveCount(0);
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
   await page.getByLabel('Tìm nội dung').fill('ca tim');
   await page.getByRole('button', { name: /cà tím.*w801/ }).click();
@@ -269,7 +269,7 @@ test('soạn từ, xếp unit và bài, xem trước nội dung nháp', async ({
   await expect(page.getByRole('status').filter({ hasText: 'Đã lưu bản chỉnh sửa.' })).toBeVisible();
   expect(calls[0]).toMatchObject({ id: 'w801', body: { baseRev: 2, doc: { vi: 'cà tím Nhật' } } });
 
-  await page.getByRole('button', { name: 'Chủ đề và bài học', exact: true }).click();
+  await page.getByRole('button', { name: 'Chủ đề & bài học', exact: true }).click();
   await page.getByRole('button', { name: /Đi chợ cùng Cu Tít.*u801/ }).click();
   await expect(page.getByRole('button', { name: 'Xem trước', exact: true })).toBeEnabled();
   await screenshot('02-unit-va-bai.png');
@@ -311,7 +311,7 @@ test('thêm tranh: chọn từ thư viện Fluent và tải ảnh lên', async (
   await page.setViewportSize({ width: 1120, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByLabel('Soạn mục mới').selectOption('media');
   await expect(page.getByRole('heading', { name: 'Thêm tranh mới' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Tìm tranh Fluent' }).fill('cow');
@@ -373,7 +373,7 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockContent(page, releases);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  const openRelease = () => page.getByRole('button', { name: 'Phát hành', exact: true }).click();
+  const openRelease = () => page.getByRole('button', { name: 'Phát hành nội dung', exact: true }).click();
   await openRelease();
   await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeEnabled();
   await expect(page.getByText('Đang dùng', { exact: true })).toBeVisible();
@@ -398,7 +398,7 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
 
   const preview: ReleasePreview = releases.preview;
   preview.errors.push({ from: 'w801', to: 'm99', reason: 'broken_ref', itemId: 'w801', label: 'cà tím' });
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await openRelease();
   await expect(page.getByRole('heading', { name: 'Cần sửa trước khi phát hành' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Phát hành ngay' })).toBeDisabled();
@@ -409,12 +409,13 @@ test('trang phát hành: kiểm trợ năng, quay lại và mở mục có lỗi
 });
 
 function wavBytes(): Buffer {
-  const samples = 24_000;
+  const samples = 11_520; // 0,48 s, như mẫu Nhập môn.
   const buf = Buffer.alloc(44 + samples * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(buf.length - 8, 4); buf.write('WAVEfmt ', 8);
   buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
   buf.writeUInt32LE(24_000, 24); buf.writeUInt32LE(48_000, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
   buf.write('data', 36); buf.writeUInt32LE(samples * 2, 40);
+  buf.writeInt16LE(-12_345, 44); buf.writeInt16LE(23_456, buf.length - 2);
   return buf;
 }
 
@@ -433,7 +434,7 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockContent(page, releases);
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nội dung', exact: true }).click();
+  await page.getByRole('button', { name: 'Kho nội dung', exact: true }).click();
   await page.getByRole('combobox', { name: 'Loại nội dung', exact: true }).selectOption('word');
   await page.getByLabel('Tìm nội dung').fill('bi do');
   await page.getByRole('button', { name: /bí đỏ.*w803/ }).click();
@@ -453,7 +454,16 @@ test('âm thanh: trạng thái rỗng, nghe bản chờ duyệt rồi duyệt v�
   await expect(page.getByText('Đã lưu.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(2);
 
-  await page.getByLabel('Tải tệp âm thanh lên').setInputFiles({ name: 'ca-tim.wav', mimeType: 'audio/wav', buffer: wavBytes() });
+  const source = wavBytes();
+  const upload = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/content/audio'));
+  await page.getByLabel('Tải tệp âm thanh lên').setInputFiles({ name: 'ca-tim.wav', mimeType: 'audio/wav', buffer: source });
+  const request = await upload;
+  const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+    headers: { 'content-type': request.headers()['content-type']! },
+  }).formData();
+  const wav = form.get('file');
+  expect(wav).toBeInstanceOf(Blob);
+  expect(Buffer.from(await (wav as Blob).arrayBuffer()).equals(source)).toBe(true);
   await expect(page.getByText('Đã gửi bản ghi mới. Hãy nhờ người khác nghe và duyệt.')).toBeVisible();
   await expect(page.locator('audio')).toHaveCount(3);
 
@@ -510,7 +520,7 @@ test('nhập bằng AI: dán văn bản, xem đề xuất và báo khi máy ch�
     return route.fallback();
   });
   await page.goto(`http://localhost:${ADMIN_PORT}/`);
-  await page.getByRole('button', { name: 'Nhập hàng loạt', exact: true }).click();
+  await page.getByRole('button', { name: 'Nhập/xuất học liệu', exact: true }).click();
   await expect(page.getByText('Chưa có nội dung xem trước')).toBeVisible();
   await page.getByLabel('Hoặc dán văn bản').fill('Bài 3: Chào hỏi. Xin chào! Tôi tên là Lan.');
   await capture('01-dan-van-ban.png');
@@ -537,10 +547,15 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
   const buttons = page.locator('#ops-nav button');
   await expect(buttons.first()).toBeVisible();
   const count = await buttons.count();
-  expect(count).toBeGreaterThanOrEqual(7);
+  const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
+  expect(count).toBe(eventsOn ? 9 : 8);
+  const groupLabels = page.locator('#ops-nav .ops-nav-group-label');
   for (const lang of ['vi', 'en']) {
     if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
-    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Góp ý bài học' : 'Lesson feedback');
+    await expect(buttons.first()).toHaveAccessibleName(lang === 'vi' ? 'Kho nội dung' : 'Content library');
+    await expect(groupLabels).toHaveText(lang === 'vi'
+      ? ['Nội dung học', ...(eventsOn ? ['Sự kiện'] : []), 'Vận hành']
+      : ['Learning content', ...(eventsOn ? ['Events'] : []), 'Operations']);
     for (const width of [320, 390, 520, 521, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const bad = await buttons.evaluateAll(async (nodes) => {
@@ -560,7 +575,48 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
         await page.keyboard.press('Tab');
         await expect(buttons.nth(index)).toBeFocused();
       }
-      await expect(buttons.first()).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('[data-admin-guide="nav-queue"]')).toHaveAttribute('aria-current', 'page');
     }
   }
+});
+
+test('Chờ duyệt vào Kho nội dung với bộ lọc thật, không ghi, không làm mất bản đang soạn', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await mockContent(page, {
+    preview: { changedUnits: [], added: [], deprecated: [], excluded: [], errors: [], sharedChanged: false },
+    history: [],
+  });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (/\/admin\/v1\/content\//.test(request.url()) && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.goto(`http://localhost:${ADMIN_PORT}/`);
+  const nav = page.getByRole('navigation');
+  await expect(nav.getByRole('button', { name: 'Góp ý bài học' })).toHaveAttribute('aria-current', 'page');
+  const shortcut = nav.getByRole('button', { name: 'Chờ duyệt', exact: true });
+  const status = page.getByRole('combobox', { name: 'Trạng thái', exact: true });
+  const getsReview = () => page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return request.method() === 'GET' && url.pathname.endsWith('/content/items') &&
+      url.searchParams.get('status') === 'in_review' && !url.searchParams.get('q') && !url.searchParams.get('kind');
+  });
+  await shortcut.focus();
+  await Promise.all([getsReview(), page.keyboard.press('Enter')]);
+  await expect(nav.getByRole('button', { name: 'Kho nội dung', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue('in_review');
+  await expect(page.getByRole('button', { name: /bí đỏ.*w803/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /cà tím.*w801/ })).toHaveCount(0);
+
+  await status.selectOption('');
+  await page.getByRole('button', { name: /cà tím.*w801/ }).click();
+  const draft = page.getByLabel('Tiếng Việt', { exact: true });
+  await draft.fill('cà tím đang soạn');
+  await page.getByRole('searchbox', { name: 'Tìm nội dung' }).fill('không trùng');
+  await Promise.all([getsReview(), shortcut.click()]);
+  await expect(status).toBeFocused();
+  await expect(status).toHaveValue('in_review');
+  await expect(page.getByRole('searchbox', { name: 'Tìm nội dung' })).toHaveValue('');
+  await expect(draft).toHaveValue('cà tím đang soạn');
+  expect(writes).toEqual([]);
 });

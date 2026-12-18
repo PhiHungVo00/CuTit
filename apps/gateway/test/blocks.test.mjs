@@ -102,13 +102,13 @@ test('Quyền: chặn chỉ ghi dưới tên người chặn; người bị ch�
   assert.deepEqual(rows.map((r) => r.blockerId), [a.userId]);
 });
 
-test('Khách / dưới 18 / chưa khai tuổi không dùng được lệnh chặn', async () => {
+test('Khách bị từ chối; tài khoản có cờ tuổi false vẫn chặn và bỏ chặn được', async () => {
   const ok = await member(ctx, 'Nan');
-  const minor = await member(ctx, 'Nho', { birthYear: 2016, handle: null });
+  const minor = await member(ctx, 'Nho', { isAdult: false });
   const guestG = await member(ctx, 'Khach', { guest: true, age: false });
-  assert.equal((await block(minor, ok)).json().error, 'adult_required');
+  assert.equal((await block(minor, ok)).statusCode, 200);
   assert.equal((await block(guestG, ok)).statusCode, 403);
-  assert.equal((await unblock(minor, ok)).statusCode, 403);
+  assert.equal((await unblock(minor, ok)).statusCode, 200);
 });
 
 test('Đua "chặn" và "chấp nhận lời mời": kết quả cuối không bao giờ có cặp bạn bè đang bị chặn', async () => {

@@ -17,11 +17,11 @@ type ToneItem = Extract<ExerciseItem, { kind: 'tone' }>;
  * Luyện thanh trong phiên học: nghe mẫu → ghi âm → A1 (F0) + A2 (so contour) chấm điểm.
  * Luôn có nút “Không nói được lúc này” (micro bị từ chối, nơi công cộng, máy ảo không có micro): bỏ qua, không tính sai.
  */
-export default function ToneExercise({ item, retryAtEnd, onDone, onSkip }: { item: ToneItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void }) {
+export default function ToneExercise({ item, retryAtEnd, onDone, onSkip, xpTone }: { item: ToneItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; xpTone?: (wav: ArrayBuffer) => void }) {
   const t = useT();
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const tone = PitchReferenceFlyweight.get(item.tone);
-  const { status, error, result, level, start, stop } = useToneRecorder(item.tone);
+  const { status, error, result, level, start, stop } = useToneRecorder(item.tone, undefined, xpTone);
   const recording = status === 'recording' || status === 'starting';
   const feedbackRef = useRef<HTMLDivElement>(null);
   // Điểm đã chấm trong bài phải được giữ đến khi bấm Tiếp. Lỗi thu âm chưa có điểm thì vẫn cho thử lại.

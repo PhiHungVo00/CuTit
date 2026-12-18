@@ -2,7 +2,7 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { getCourse, dialogueForUnit, findLesson, findWord, isIntroUnit, lessonSupported, packDialect, PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
-import { useProgress } from '@vietlearning/state/progress';
+import { progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { nextLesson } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
@@ -44,6 +44,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const found = findLesson(lessonId);
   const [result, setResult] = useState<Finished | null>(null);
   const [summaryShown, setSummaryShown] = useState(false);
+  const [questEpoch] = useState(() => progressStore.getState().questEpoch);
   const done = useProgress((s) => s.lessons);
   const testedOut = useProgress((s) => s.testedOut);
   const dialect = useLearner((s) => s.preferences.dialect);
@@ -60,7 +61,9 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
-    setResult({ ...outcome, ...finishLesson(lessonId, outcome, playSound) });
+    const quest = import.meta.env.VITE_DAILY_QUEST_PREVIEW === 'true' && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
+      ? { unit: unit.id, epoch: questEpoch } : undefined;
+    setResult({ ...outcome, ...finishLesson(lessonId, outcome, playSound, quest) });
     void syncReminders().catch(() => undefined);
   };
 
@@ -102,7 +105,8 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const words = [...new Set(lesson.exercises.flatMap((r) => (r.type === 'meaning' || r.type === 'listen' ? [findWord(r.word)?.vi ?? ''] : [])).filter(Boolean))];
   const course = getCourse();
   const next = nextLesson({ ...course, units: course.units.filter((entry) => unitVisible(entry)) }, done, testedOut, defaultVisible, skipIntro);
-  const nextIsSame = next.id === lessonId;
+  const nextUnit = next && findLesson(next.id)?.unit;
+  const showNext = next && next.id !== lessonId && !done[next.id] && !(nextUnit && testedOut[nextUnit.id]);
   const pct = Math.round(result.accuracy * 100);
 
   return (
@@ -133,12 +137,12 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         )}
 
         <div className="thumb-bar finish-bar">
-          {!nextIsSame && (
+          {showNext && (
             <Link to={lessonHref(next)} className="cta urgent">
               {t('nextLesson', { lesson: en ? next.titleEn : next.title })}
             </Link>
           )}
-          <Link to="/" className={nextIsSame ? 'cta urgent' : 'quiet'}>
+          <Link to="/" className={showNext ? 'quiet' : 'cta urgent'}>
             {t('backToPath')}
           </Link>
         </div>

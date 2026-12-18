@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ContentBundleSchema, UnitPackSchema } from '../course/bundle.js';
+import { CourseWordSchema, ExerciseRefSchema, SentenceBankSchema } from '../course/schema.js';
 import { ContentKindSchema } from './content.js';
 
 // Subpath quản trị riêng để schema nhập/xuất không nằm trong gói ứng dụng học.
@@ -10,6 +11,7 @@ export const ContentImportFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', '
 /** Định dạng tài liệu đọc bằng AI (Task 15): chỉ bật khi `CONTENT_AI_IMPORT_ENABLED=true`. `txt` = văn bản dán. */
 export const ContentImportAiFormatSchema = z.enum(['docx', 'pdf', 'txt']);
 export type ContentImportAiFormat = z.infer<typeof ContentImportAiFormatSchema>;
+export const ContentImportAiQuotaError = 'ai_import_quota';
 export const ContentImportTemplateSchema = z.enum(['word', 'sentence']);
 export const ContentImportTableFormatSchema = z.enum(['xlsx', 'csv']);
 export type ContentImportFormat = z.infer<typeof ContentImportFormatSchema>;
@@ -83,3 +85,19 @@ export const ImportProposalSchema = z.object({
   })).max(100).optional(),
 });
 export type ImportProposal = z.infer<typeof ImportProposalSchema>;
+
+// Khuôn trao đổi với LLM v2. Đề xuất sau khi đổi về các dòng vẫn qua pipeline xem trước.
+const ModelRef = z.string().trim().min(1).max(100);
+const WordDoc = CourseWordSchema.pick({ vi: true, en: true, note: true, noteEn: true })
+  .extend({ vi: z.string().trim().min(1) }).passthrough();
+const SentenceDoc = SentenceBankSchema.pick({
+  level: true, topic: true, tokens: true, accepted: true, translation: true,
+}).extend({ translation: z.string().trim().min(1) }).passthrough();
+export const ContentImportModelOutputSchema = z.object({
+  words: z.array(z.object({ ref: ModelRef, doc: WordDoc })).max(1000),
+  sentences: z.array(z.object({ ref: ModelRef, doc: SentenceDoc })).max(1000),
+  lessons: ImportProposalSchema.shape.lessons.unwrap().element.extend({
+    unitId: ModelRef,
+    exercises: z.array(ExerciseRefSchema).min(1).max(200),
+  }).array().max(100).optional(),
+});

@@ -36,7 +36,7 @@ async function setup(opts = {}) {
   const friend = await person(t, 'bạn');
   const tokensOf = (u) => db.select().from(schema.pushTokens).where(eq(schema.pushTokens.userId, u.userId));
   for (const u of [me, friend]) {
-    const p = await call(t, u, 'POST', '/v1/chat/push-tokens', { token: `tok-${randomUUID()}`, platform: 'android', appBuild: 1, locale: 'vi' });
+    const p = await call(t, u, 'POST', '/v1/chat/push-tokens', { token: `tok-${randomUUID()}`, platform: 'android', consentId: randomUUID(), optIn: true, appBuild: 1, locale: 'vi' });
     assert.equal(p.statusCode, 204, p.body);
   }
   const { callId } = (await startCall(t, me, await dm(t, me, friend))).json();
@@ -133,7 +133,7 @@ test('closeUser trong lúc hello còn chờ DB: kết nối đó đóng bằng �
 });
 
 const registerPush = (t, session) =>
-  call(t, { headers: bearer(session) }, 'POST', '/v1/chat/push-tokens', { token: `tok-${randomUUID()}`, platform: 'android', appBuild: 1, locale: 'vi' });
+  call(t, { headers: bearer(session) }, 'POST', '/v1/chat/push-tokens', { token: `tok-${randomUUID()}`, platform: 'android', consentId: randomUUID(), optIn: true, appBuild: 1, locale: 'vi' });
 
 test('access token cũ của máy bị thu hồi không đăng ký lại được push token; token mới đăng ký được ngay', async () => {
   const s = await setup();

@@ -16,7 +16,7 @@ test('Mời 1-1: trả join mesh hợp lệ; người đang nối nhận call.in
   const b = await person(t, 'b1');
   const cid = await dm(t, a, b);
   const db = await t.dbp.get();
-  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
+  await db.insert(schema.pushTokens).values({ userId: b.userId, consentId: crypto.randomUUID(), token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
   const r = await startCall(t, a, cid, 'video');
   assert.equal(r.statusCode, 200, r.body);
   const body = CallStartResponseSchema.parse(r.json());
@@ -29,7 +29,7 @@ test('Mời 1-1: trả join mesh hợp lệ; người đang nối nhận call.in
   assert.equal(inv[0].cid, cid);
   assert.equal(inv[0].from.id, a.userId);
   assert.equal(framesOf(t, a, 'call.invite').length, 0, 'người gọi không tự nhận lời mời');
-  await new Promise((res) => setTimeout(res, 50));
+  await t.app.push.flush();
   const p = t.pushed.find((x) => x.tokens.includes(`tok-${b.userId}`));
   assert.ok(p, 'người không nối nhận push');
   assert.equal(p.msg.priority, 'high');
@@ -47,11 +47,11 @@ test('Người đang nối WS nền trước không bị push chuông', async ()
   const b = await person(t, 'b2');
   const cid = await dm(t, a, b);
   const db = await t.dbp.get();
-  await db.insert(schema.pushTokens).values({ userId: b.userId, token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'en' });
+  await db.insert(schema.pushTokens).values({ userId: b.userId, consentId: crypto.randomUUID(), token: `tok-${b.userId}`, platform: 'android', appBuild: 1, locale: 'en' });
   t.bus.setOnline(b.userId, true);
   t.pushed.length = 0;
   const r = await startCall(t, a, cid);
-  await new Promise((res) => setTimeout(res, 50));
+  await t.app.push.flush();
   assert.equal(t.pushed.filter((x) => x.tokens.includes(`tok-${b.userId}`)).length, 0);
   t.bus.setOnline(b.userId, false);
   await act(t, a, r.json().callId, 'leave');
@@ -151,20 +151,20 @@ test('Nhóm lớn: chỉ người được chọn nhận call.invite; ai trong n
   assert.equal(bad.json().error, 'peer_unavailable');
 });
 
-test('Không đủ điều kiện: dưới 18 / khách / khóa chat / bạn bị chặn → từ chối, không tạo cuộc gọi', async () => {
+test('Không đủ điều kiện: chờ xóa / khách / khóa chat / bạn bị chặn → từ chối, không tạo cuộc gọi', async () => {
   const db = await t.dbp.get();
   const before = (await db.select().from(schema.calls)).length;
   const a = await person(t, 'a8');
   const b = await person(t, 'b8');
   const cid = await dm(t, a, b);
-  t.gate.set(a.userId, 'minor');
-  assert.equal((await startCall(t, a, cid)).json().error, 'adult_required');
+  t.gate.set(a.userId, 'pending_deletion');
+  assert.equal((await startCall(t, a, cid)).json().error, 'account_pending_deletion');
   t.gate.set(a.userId, 'guest');
   assert.equal((await startCall(t, a, cid)).statusCode, 403);
   t.gate.set(a.userId, 'restricted');
   assert.equal((await startCall(t, a, cid)).json().error, 'chat_restricted');
   t.gate.set(a.userId, undefined);
-  t.gate.set(b.userId, 'minor');
+  t.gate.set(b.userId, 'guest');
   const rb = await startCall(t, a, cid);
   assert.equal(rb.statusCode, 404);
   assert.equal(rb.json().error, 'peer_unavailable');
@@ -177,7 +177,7 @@ test('Không đủ điều kiện: dưới 18 / khách / khóa chat / bạn bị
   assert.equal((await db.select().from(schema.calls)).length, before);
   await db.delete(schema.userBlocks);
   const { callId } = (await startCall(t, a, cid)).json();
-  t.gate.set(b.userId, 'minor');
+  t.gate.set(b.userId, 'guest');
   assert.equal((await act(t, b, callId, 'join')).statusCode, 403);
   t.gate.set(b.userId, undefined);
   await act(t, a, callId, 'leave');
@@ -342,7 +342,7 @@ const cancelsFor = (token, callId) => t.pushed.filter((x) => x.tokens.includes(t
 const ringer = async (name) => {
   const p = await person(t, name);
   const db = await t.dbp.get();
-  await db.insert(schema.pushTokens).values({ userId: p.userId, token: `tok-${p.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
+  await db.insert(schema.pushTokens).values({ userId: p.userId, consentId: crypto.randomUUID(), token: `tok-${p.userId}`, platform: 'android', appBuild: 1, locale: 'vi', callActions: true });
   return p;
 };
 
@@ -351,15 +351,47 @@ test('Người gọi gác sớm: người đã được đẩy chuông nhận ti
   const b = await ringer('cb1');
   const cid = await dm(t, a, b);
   const { callId } = (await startCall(t, a, cid)).json();
+  // 200 chỉ xác nhận cuộc gọi đã tạo. Chờ đúng tín hiệu gửi xong, không đoán theo tốc độ DB.
+  await t.app.push.flush();
+  const token = `tok-${b.userId}`;
+  const sent = () => t.pushed.filter((x) => x.tokens.includes(token) && x.msg.data.callId === callId).map((x) => x.msg.data.type);
+  assert.deepEqual(sent(), ['call'], 'nhà cung cấp đã nhận đúng lời mời');
   t.bus.setOnline(b.userId, true); // mở app sau khi thông báo đã hiện
   await act(t, a, callId, 'leave');
   await t.app.push.flush();
   const [c] = cancelsFor(`tok-${b.userId}`, callId);
+  assert.deepEqual(sent(), ['call', 'call_end'], 'đúng một lệnh hủy sau lời mời');
   assert.ok(c, 'có tin hủy');
   assert.deepEqual(c.msg.data, { type: 'call_end', callId });
   assert.equal(c.msg.channel, 'calls', "kênh calls ⇒ FCM chỉ-dữ-liệu");
   assert.equal(c.msg.collapseKey, `call:${callId}`);
   t.bus.setOnline(b.userId, false);
+});
+
+test('Gác trước khi kịp gửi chuông: không đẩy lời mời trễ, không đẩy cả lệnh hủy rỗng', async () => {
+  const a = await person(t, 'ca-before');
+  const b = await ringer('cb-before');
+  const cid = await dm(t, a, b);
+  let cancelled;
+  // Phát hủy cùng lượt với lời mời, trước khi Promise gửi chuông chạy. DB vẫn mở để kiểm đúng chốt hủy.
+  const off = t.bus.subscribe((users, frame) => {
+    if (frame.t === 'call.invite' && users.includes(b.userId)) {
+      cancelled = frame.callId;
+      t.bus.publish(users, { t: 'call.end', callId: frame.callId, reason: 'hangup' });
+    }
+  });
+  try {
+    const { callId } = (await startCall(t, a, cid)).json();
+    assert.ok(callId);
+    assert.equal(cancelled, callId);
+    await t.app.push.flush();
+    assert.equal(t.pushed.some((x) => x.msg.data.callId === callId), false);
+    await act(t, a, callId, 'leave');
+    await t.app.push.flush();
+    assert.equal(t.pushed.some((x) => x.msg.data.callId === callId), false);
+  } finally {
+    off();
+  }
 });
 
 test('Hết 45 giây không ai nhấc cũng gửi tin hủy; người không được đẩy chuông thì không', async () => {
@@ -383,7 +415,7 @@ test('Hết 45 giây không ai nhấc cũng gửi tin hủy; người không đ�
   t.bus.setOnline(c.userId, false);
 });
 
-test('APK cũ (token chưa báo callActions): nhận tin có khối notification để hệ thống tự vẽ; không nhận tin hủy', async () => {
+test('APK cũ không có bằng chứng đồng ý: không nhận chuông hoặc tin hủy', async () => {
   const a = await person(t, 'la1');
   const b = await person(t, 'lb1');
   const cid = await dm(t, a, b);
@@ -392,15 +424,13 @@ test('APK cũ (token chưa báo callActions): nhận tin có khối notification
   const { callId } = (await startCall(t, a, cid, 'voice')).json();
   await t.app.push.flush();
   const ring = t.pushed.find((x) => x.tokens.includes(`old-${b.userId}`) && x.msg.data.type === 'call');
-  assert.ok(ring, 'APK cũ vẫn được đẩy chuông');
-  assert.equal(ring.msg.displayed, true, 'kèm khối notification');
-  assert.equal(ring.msg.data.callId, callId);
+  assert.equal(ring, undefined, 'không tự động bật push trên máy cũ');
   await act(t, a, callId, 'leave');
   await t.app.push.flush();
   assert.equal(cancelsFor(`old-${b.userId}`, callId).length, 0, 'APK cũ không hiểu call_end');
 });
 
-test('Máy mới (callActions) vẫn nhận tin chỉ-dữ-liệu, máy cũ và mới của cùng một người nhận đúng loại tin', async () => {
+test('Chỉ gửi tin dữ liệu và tin hủy đến máy đã đồng ý, không lan sang máy khác cùng tài khoản', async () => {
   const a = await person(t, 'la2');
   const b = await ringer('lb2');
   const cid = await dm(t, a, b);
@@ -411,11 +441,27 @@ test('Máy mới (callActions) vẫn nhận tin chỉ-dữ-liệu, máy cũ và 
   const rings = t.pushed.filter((x) => x.msg.data.type === 'call' && x.msg.data.callId === callId);
   const newer = rings.find((x) => x.tokens.includes(`tok-${b.userId}`));
   const older = rings.find((x) => x.tokens.includes(`old-${b.userId}`));
-  assert.ok(newer && older);
+  assert.ok(newer);
+  assert.equal(older, undefined);
   assert.ok(!newer.msg.displayed, 'máy mới tự vẽ nút Trả lời/Từ chối');
   assert.ok(!newer.tokens.includes(`old-${b.userId}`), 'không trộn hai loại trong một mẻ');
   await act(t, a, callId, 'leave');
   await t.app.push.flush();
   assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
   assert.equal(cancelsFor(`old-${b.userId}`, callId).length, 0);
+});
+
+test('Khi bạn nhấc máy: thu chuông ngay ở các máy khác cùng tài khoản, không gửi lại khi gác', async () => {
+  const a = await person(t, 'ca-joined');
+  const b = await ringer('cb-joined');
+  const cid = await dm(t, a, b);
+  const { callId } = (await startCall(t, a, cid)).json();
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 0);
+  assert.equal((await act(t, b, callId, 'join')).statusCode, 200);
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
+  await act(t, a, callId, 'leave');
+  await t.app.push.flush();
+  assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
 });

@@ -30,7 +30,7 @@ function audioErrorText(t: T, error: unknown): string {
 
 /**
  * Bản ghi âm thanh cho một văn bản, theo từng miền: nghe, thu âm ngay trong trang (micro trình duyệt),
- * tải tệp lên (giải mã về WAV 24 kHz ở trình duyệt), đưa vào hàng chờ trạm dựng, người duyệt nghe rồi duyệt/trả về.
+ * tải tệp lên (giải mã về WAV 24 kHz ở trình duyệt), tạo âm thanh tự động, người duyệt nghe rồi duyệt/trả về.
  */
 export function AudioPanel({ api, roles, text }: {
   api: ContentAudioApi;

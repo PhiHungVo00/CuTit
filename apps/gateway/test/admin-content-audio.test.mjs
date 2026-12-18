@@ -64,9 +64,29 @@ test('thu/tải, quyền duyệt và phát hành âm thanh theo văn bản; quay
     const tooLong = await upload(wav(20));
     assert.equal(tooLong.statusCode, 422);
     assert.equal(tooLong.json().error, 'too_long');
-    assert.equal((await call(author, 'POST', '/audio/queue', { texts: ['cá'], dialect: 'north' })).statusCode, 201);
-    const [job] = await db.select().from(schema.contentJobs);
-    assert.deepEqual([job.kind, job.status, job.payload], ['tts', 'queued', { texts: ['cá'], dialect: 'north' }]);
+    const retiredId = '00000000-0000-4000-8000-000000000001';
+    for (const [method, url, payload] of [
+      ['POST', '/v1/station/jobs/claim'],
+      ['POST', `/v1/station/jobs/${retiredId}/result`],
+      ['GET', '/admin/v1/content/stations'],
+      ['POST', '/admin/v1/content/stations', { name: 'test' }],
+      ['POST', `/admin/v1/content/stations/${retiredId}/revoke`],
+      ['POST', '/admin/v1/content/audio/queue', { texts: ['cá'], dialect: 'north' }],
+    ]) {
+      const response = await ctx.app.inject({ method, url, headers: owner, payload });
+      assert.equal(response.statusCode, 404, `${method} ${url}: ${response.body}`);
+    }
+    assert.deepEqual(await db.select().from(schema.contentJobs), []);
+
+    const retiredActions = ['content.station_create', 'content.station_revoke', 'content.audio_queue'];
+    await db.insert(schema.adminAuditLog).values(retiredActions.map((action) => ({
+      actorKind: 'user', action, targetType: action === 'content.audio_queue' ? 'content_job' : 'tts_station', targetId: retiredId,
+    })));
+    const auditResponse = await ctx.app.inject({ url: '/admin/v1/audit', headers: owner });
+    assert.equal(auditResponse.statusCode, 200, auditResponse.body);
+    for (const action of retiredActions) {
+      assert.ok(auditResponse.json().items.some((row) => row.action === action), action);
+    }
 
     const path = '/audio/packs/u1-north.json';
     const approve = (actor, id) => call(actor, 'POST', '/audio/' + id + '/approve');
@@ -112,7 +132,7 @@ test('thu/tải, quyền duyệt và phát hành âm thanh theo văn bản; quay
       assert.equal((await ctx.app.inject({ url: '/audio/' + key + '.wav' })).statusCode, 200);
     }
     const audits = await db.select().from(schema.adminAuditLog);
-    for (const action of ['content.audio_upload', 'content.audio_approve', 'content.audio_reject', 'content.audio_queue']) {
+    for (const action of ['content.audio_upload', 'content.audio_approve', 'content.audio_reject']) {
       assert.ok(audits.some((row) => row.action === action), action);
     }
   } finally {

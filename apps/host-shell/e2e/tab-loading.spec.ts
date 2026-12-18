@@ -59,6 +59,7 @@ test('Tab tải chậm không kéo người học khỏi tab mới', async ({ pa
     await new Promise(requestAnimationFrame);
   }, response.url());
   await expect(page).toHaveURL(/\/ho-so$/);
+  await expect(page.getByRole('heading', { name: 'Hồ sơ', level: 1 })).toBeVisible();
   await expect(page.locator('.tabbar [aria-busy]')).toHaveCount(0);
 });
 

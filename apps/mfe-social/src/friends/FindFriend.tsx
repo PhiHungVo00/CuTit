@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import type { FriendRequest } from '@vietlearning/contracts/api';
 import type { SocialClient } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
 import { useT } from '../i18n';
 import { Gate } from '../privacy/Gate';
 import { isValidHandle, normalizeHandle } from '../privacy/HandleSetup';
-import { MaiHero, ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
+import { ScreenFrame, card, input, Notice, primaryBtn, secondaryBtn } from '../ui';
 
 function Requests({ client, onBack }: { client: SocialClient; onBack: () => void }) {
   const t = useT();
@@ -42,7 +43,7 @@ function Requests({ client, onBack }: { client: SocialClient; onBack: () => void
   };
 
   return (
-    <ScreenFrame title={t('req.title')} back="/tin-nhan">
+    <ScreenFrame title={t('req.title')} back="/ban-be">
       {failed && (
         <EmptyState mood="buon" tone="error" title={t('failed')} action={<button type="button" className={secondaryBtn} onClick={() => setN((x) => x + 1)}>{t('retry')}</button>} />
       )}
@@ -115,8 +116,13 @@ function Find({ client }: { client: SocialClient }) {
   };
 
   return (
-    <ScreenFrame title={t('find.title')} back="/tin-nhan">
-      <MaiHero eyebrow={t('hero.find')} title={t('find.title')} prop="letter-note-prop" />
+    <ScreenFrame title={t('find.title')} back="/ban-be" headerArt={
+      <span aria-hidden="true" style={{ position: 'relative', alignSelf: 'stretch', flex: '0 0 clamp(56px,12cqw,64px)' }}>
+        <img src={CU_CAST.mai} alt="" width={64} height={64} style={{
+          position: 'absolute', insetInline: 0, bottom: 'calc(-3px - clamp(8px,1.52cqw,18px))', width: '100%', height: 'auto'
+        }} />
+      </span>
+    }>
       <form
         className={card}
         onSubmit={(e) => {
@@ -146,11 +152,11 @@ function Find({ client }: { client: SocialClient }) {
   );
 }
 
-/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng tuổi/handle trước. */
+/** Thêm bạn bằng tên (handle) + lời mời đến (`/ban-be/tim`) — đi qua cổng điều kiện chat trước. */
 export function FindFriendScreen({ client }: { client: SocialClient }) {
   const t = useT();
   return (
-    <Gate client={client} title={t('find.title')}>
+    <Gate friendsOnly back="/ban-be" client={client} title={t('find.title')}>
       <Find client={client} />
     </Gate>
   );

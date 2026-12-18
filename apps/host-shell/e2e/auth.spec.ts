@@ -38,13 +38,14 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
 
     // Thẻ mời hiện ở Hồ sơ; chưa cấu hình Google => không có nút Google
     await page.goto('/ho-so');
+    await expect(page.getByRole('heading', { name: 'Giữ tiến độ học', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Đăng nhập / Tạo tài khoản' }).click();
     await expect(page).toHaveURL(/\/dang-nhap$/);
     await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
     await fillAuth(page, USER, PASS);
-    await page.getByLabel(/Tôi xác nhận mình đủ/).check();
+    await expect(page.getByLabel(/Tôi xác nhận mình đủ/)).toHaveCount(0);
     await page.locator('form').getByRole('button', { name: 'Tạo tài khoản' }).click();
 
     const code = page.getByTestId('backup-code');

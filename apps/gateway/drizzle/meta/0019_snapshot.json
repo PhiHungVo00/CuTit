@@ -1,6 +1,6 @@
 {
-  "id": "356e76c1-5d50-466c-bfbf-0b5295e0c24b",
-  "prevId": "240e70ad-94c8-4d8c-84dc-47ef89b3feff",
+  "id": "83bbc61b-2cbf-4efb-870e-4a3bfc1bb87b",
+  "prevId": "97765b7d-d529-4df6-8236-7f713fc84973",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3192,189 +3192,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.diligence_choices": {
-      "name": "diligence_choices",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "revision": {
-          "name": "revision",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "granted_at": {
-          "name": "granted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "policy": {
-          "name": "policy",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "diligence_choices_user_id_users_id_fk": {
-          "name": "diligence_choices_user_id_users_id_fk",
-          "tableFrom": "diligence_choices",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "diligence_choices_revision_unique": {
-          "name": "diligence_choices_revision_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "revision"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.diligence_runs": {
-      "name": "diligence_runs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "grant": {
-          "name": "grant",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "target": {
-          "name": "target",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dialect": {
-          "name": "dialect",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "opened_at": {
-          "name": "opened_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "completed_at": {
-          "name": "completed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "xp": {
-          "name": "xp",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "diligence_runs_grant_opened": {
-          "name": "diligence_runs_grant_opened",
-          "columns": [
-            {
-              "expression": "grant",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "opened_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "diligence_runs_opened": {
-          "name": "diligence_runs_opened",
-          "columns": [
-            {
-              "expression": "opened_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "diligence_runs_grant_diligence_choices_revision_fk": {
-          "name": "diligence_runs_grant_diligence_choices_revision_fk",
-          "tableFrom": "diligence_runs",
-          "tableTo": "diligence_choices",
-          "columnsFrom": [
-            "grant"
-          ],
-          "columnsTo": [
-            "revision"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "diligence_runs_result": {
-          "name": "diligence_runs_result",
-          "value": "(\"diligence_runs\".\"completed_at\" is null and \"diligence_runs\".\"xp\" is null)\n    or (\"diligence_runs\".\"completed_at\" >= \"diligence_runs\".\"opened_at\" and \"diligence_runs\".\"completed_at\" is not null and \"diligence_runs\".\"xp\" is not null and \"diligence_runs\".\"xp\" between 0 and 30)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.feedback_events": {
       "name": "feedback_events",
       "schema": "",
@@ -4786,6 +4603,346 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.private_event_entries": {
+      "name": "private_event_entries",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "anonymous_id": {
+          "name": "anonymous_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "score": {
+          "name": "score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "withdrawn": {
+          "name": "withdrawn",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "private_event_entries_user_idx": {
+          "name": "private_event_entries_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "private_event_entries_event_id_private_events_id_fk": {
+          "name": "private_event_entries_event_id_private_events_id_fk",
+          "tableFrom": "private_event_entries",
+          "tableTo": "private_events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "private_event_entries_user_id_users_id_fk": {
+          "name": "private_event_entries_user_id_users_id_fk",
+          "tableFrom": "private_event_entries",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "private_event_entries_event_id_user_id_pk": {
+          "name": "private_event_entries_event_id_user_id_pk",
+          "columns": [
+            "event_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "private_event_score_ck": {
+          "name": "private_event_score_ck",
+          "value": "\"private_event_entries\".\"score\" between 0 and 5 AND (not \"private_event_entries\".\"withdrawn\" OR \"private_event_entries\".\"score\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.private_event_previews": {
+      "name": "private_event_previews",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "private_event_previews_user_idx": {
+          "name": "private_event_previews_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "private_event_previews_event_id_private_events_id_fk": {
+          "name": "private_event_previews_event_id_private_events_id_fk",
+          "tableFrom": "private_event_previews",
+          "tableTo": "private_events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "private_event_previews_user_id_users_id_fk": {
+          "name": "private_event_previews_user_id_users_id_fk",
+          "tableFrom": "private_event_previews",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "private_event_previews_event_id_user_id_pk": {
+          "name": "private_event_previews_event_id_user_id_pk",
+          "columns": [
+            "event_id",
+            "user_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.private_events": {
+      "name": "private_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "questions": {
+          "name": "questions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "published_seq": {
+          "name": "published_seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "private_events_group_idx": {
+          "name": "private_events_group_idx",
+          "columns": [
+            {
+              "expression": "group_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "starts_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "private_events_expiry_idx": {
+          "name": "private_events_expiry_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "private_events_group_id_conversations_id_fk": {
+          "name": "private_events_group_id_conversations_id_fk",
+          "tableFrom": "private_events",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "private_events_created_by_users_id_fk": {
+          "name": "private_events_created_by_users_id_fk",
+          "tableFrom": "private_events",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "private_events_schedule_ck": {
+          "name": "private_events_schedule_ck",
+          "value": "\"private_events\".\"starts_at\" < \"private_events\".\"ends_at\" AND \"private_events\".\"ends_at\" < \"private_events\".\"expires_at\""
+        },
+        "private_events_step_ck": {
+          "name": "private_events_step_ck",
+          "value": "\"private_events\".\"state\" in ('draft', 'pending', 'approved', 'published')"
+        },
+        "private_events_publish_ck": {
+          "name": "private_events_publish_ck",
+          "value": "(\"private_events\".\"state\" = 'published') = (\"private_events\".\"published_at\" IS NOT NULL AND \"private_events\".\"published_seq\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.push_tokens": {
       "name": "push_tokens",
       "schema": "",
@@ -4835,6 +4992,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "consent_id": {
+          "name": "consent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",

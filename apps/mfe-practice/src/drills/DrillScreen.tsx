@@ -214,7 +214,7 @@ export function DrillScreen() {
   const shown = Math.min(index, session.length);
   return (
     <PracticeFrame eyebrow={t('drillEyebrow')} title={t('drillTitle')}>
-      <Link to="/luyen-tap-chung" className="quiet detail-back">
+      <Link to="/luyen-tap-chung" className="quiet detail-back" style={{ marginBlockEnd: 8 }}>
         {t('practiceLink')}
       </Link>
       {!finished && drill && (

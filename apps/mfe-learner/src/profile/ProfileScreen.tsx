@@ -1,20 +1,20 @@
-import { useMemo, type MouseEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { computeStreak, useLearner } from '@vietlearning/state';
-import { useProgress } from '@vietlearning/state/progress';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { useLearner } from '@vietlearning/state';
+import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
-import '@vietlearning/ui/cu-learn.css';
+import { LinkRow, Rows } from '../settings/parts';
 import '@vietlearning/ui/cu-profile.css';
 import { useT } from '../settings/i18n';
 import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
-import { useChatUnread } from './useChatUnread';
 import { AvatarEditor } from './AvatarEditor';
+import { ProfileInsights } from './ProfileInsights';
 
 /** Thẻ "đã thuộc": đã lặp đúng từ 3 lần (SM-2 repetitions >= 3) */
 const MASTERED_REPS = 3;
 
-function Stat({ icon, label, value }: { icon: string; label: string; value: string }) {
+function Stat({ icon, label, value }: { icon: 'flag' | 'clock' | 'book' | 'stamp'; label: string; value: string }) {
   return (
     <li>
       <CuIcon id={icon} />
@@ -26,88 +26,55 @@ function Stat({ icon, label, value }: { icon: string; label: string; value: stri
   );
 }
 
-/** Hồ sơ theo bản thiết kế "hộ chiếu": đầu trang + thẻ hộ chiếu (4 số liệu, lối vào). Dữ liệu offline trên máy. */
-/** `messagesEnabled`: Host bật dòng Tin nhắn (Dự án 4); mfe-learner không biết gì về mfe-social, chỉ đi tới /tin-nhan. */
-export function ProfileScreen({ messagesEnabled = false, avatarSaved = false }: { messagesEnabled?: boolean; avatarSaved?: boolean } = {}) {
+export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avatarSaved?: boolean; nameSaved?: boolean } = {}) {
   const t = useT();
-  const navigate = useNavigate();
   const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
+  const xpByDay = useProgress((s) => s.xpByDay);
+  const frozenDays = useProgress((s) => s.frozenDays);
   const srs = useLearner((s) => s.srs);
   const { count: unread } = useFeedbackUnread();
-  const chatUnread = useChatUnread();
-  const badgeCount = useProgress((s) => Object.keys(s.badges).length);
+  const badges = useProgress((s) => s.badges);
 
-  const streak = computeStreak(activity);
+  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const streakText = t(streak === 1 ? 'daysOne' : 'daysN', { n: streak });
   const minutes = useMemo(() => Math.round(Object.values(activity).reduce((a, b) => a + b, 0) / 60), [activity]);
   const words = useMemo(() => Object.values(srs).filter((c) => c.repetitions >= MASTERED_REPS).length, [srs]);
-
-  const go = (to: string) => (e: MouseEvent<HTMLElement>) => {
-    // Giữ href thật (mở tab mới/chuột giữa vẫn chạy); chạm thường thì điều hướng trong app
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    navigate(to);
-  };
-  const row = (label: string, to: string, dot?: ReactNode) => (
-    <Link className="quiet" to={to} onClick={go(to)}>
-      {label}
-      {dot}
-    </Link>
-  );
-  // Chấm: có tin chưa đọc. Có chữ ẩn cho trình đọc màn hình, không chỉ báo bằng màu
-  const dotOf = (on: boolean, label: string) =>
-    on ? (
-      <>
-        <span aria-hidden="true" className="dot" />
-        <span className="sr-only">{label}</span>
-      </>
-    ) : undefined;
 
   return (
     <div className="cu cu-screen">
       <CuSprite />
       <div className="workspace" data-zone="passport" data-screen="profile">
         <header className="app-head">
-          <div>
-            <p className="eyebrow">{t('profileEyebrow')}</p>
-            <h1 id="view-title">{t('profileTitle')}</h1>
-          </div>
-          <Link className="pill amber streak-button" style={{ minHeight: 44 }} to="/tien-do" onClick={go('/tien-do')}>
-            <CuIcon id="flag" />
-            <span>{streakText}</span>
+          <h1 id="view-title">{t('profileTitle')}</h1>
+          <Link className="quiet profile-settings" to="/cai-dat" aria-label={t('rowSettings')}>
+            <CuIcon id="gear" />
           </Link>
         </header>
+        <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} />
+        <ul aria-label={t('statsLabel')} className="passport-metrics">
+          <Stat icon="flag" label={t('statStreak')} value={streakText} />
+          <Stat icon="clock" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
+          <Stat icon="book" label={t('statWords')} value={String(words)} />
+          <Stat icon="stamp" label={t('statBadges')} value={String(Object.keys(badges).length)} />
+        </ul>
         <SignInInvite always />
-        <AvatarEditor saved={avatarSaved} />
-        <section className="card profile-passport" aria-label={t('statsLabel')}>
-          <header className="passport-head">
-            <div className="profile-meta">
-              <span className="avatar" aria-hidden="true">{t('passportInitials')}</span>
-              <div>
-                <p className="eyebrow">{t('passportEyebrow')}</p>
-                <h2>{t('passportName')}</h2>
-              </div>
-            </div>
-            <span className="seal" aria-hidden="true">
-              <CuIcon id="stamp" />
-            </span>
-          </header>
-          <ul aria-label={t('statsLabel')} className="passport-metrics">
-            <Stat icon="flag" label={t('statStreak')} value={streakText} />
-            <Stat icon="sun" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
-            <Stat icon="checkmark" label={t('statWords')} value={String(words)} />
-            <Stat icon="sparkle" label={t('statBadges')} value={String(badgeCount)} />
-          </ul>
-          <div className="replies profile-links">
-            {row(t('rowProgress'), '/tien-do')}
-            {row(t('rowFriends'), '/ban-be')}
-            {row(profile.onboarded ? t('rowPlacementRedo') : t('rowPlacementDo'), '/bat-dau')}
-            {messagesEnabled && row(t('rowMessages'), '/tin-nhan', dotOf(chatUnread > 0, t('rowMessagesDot')))}
-            {row(t('rowFeedback'), '/gop-y', dotOf(unread > 0, t('rowFeedbackDot')))}
-            {row(t('rowSettings'), '/cai-dat')}
-          </div>
-        </section>
+        <ProfileInsights badges={badges} xpByDay={xpByDay} />
+        <div className="card">
+          <Rows label={t('profileTitle')}>
+            <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
+            <LinkRow icon="user" label={t('rowFriends')} to="/ban-be" />
+            <LinkRow icon="book" label={t(profile.onboarded ? 'rowPlacementRedo' : 'rowPlacementDo')} to="/bat-dau" />
+            <LinkRow icon="lock" label={t('group.quyen-rieng-tu')} to="/cai-dat/quyen-rieng-tu" />
+            <LinkRow icon="chat" label={t('rowFeedback')} to="/gop-y">
+              {unread > 0 && <>
+                <span aria-hidden="true" className="dot" />
+                <span className="sr-only">{t('rowFeedbackDot')}</span>
+              </>}
+            </LinkRow>
+            <LinkRow icon="gear" label={t('rowSettings')} to="/cai-dat" />
+          </Rows>
+        </div>
       </div>
     </div>
   );

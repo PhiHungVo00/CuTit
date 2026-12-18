@@ -53,7 +53,6 @@ const noNative: CallNative = { startCallService: () => undefined, stopCallServic
 const ERR_KEYS = {
   call_full: 'call.err.call_full',
   call_busy: 'call.err.call_busy',
-  adult_required: 'call.err.adult_required',
   call_rate: 'call.err.call_rate',
   call_not_found: 'call.err.call_not_found',
   not_a_member: 'call.err.not_a_member',
@@ -79,6 +78,8 @@ export interface CallScreenProps {
   selfId: string;
   /** Vào cuộc gọi sẵn có (người được mời trả lời) */
   callId?: string;
+  /** Tin nhắn đến từ thông báo Android đã được kiểm; không lấy từ query. */
+  invitedConversationId?: string;
   /** Hoặc bắt đầu cuộc gọi mới trong một cuộc trò chuyện */
   start?: { conversationId: string; kind: 'voice' | 'video'; peerName?: string };
   /** Khi vào cuộc gọi sẵn có: có dùng camera không (từ lời mời) */
@@ -96,7 +97,7 @@ export interface CallScreenProps {
 
 type Phase = 'prepare' | 'acquiring' | 'denied' | 'joining' | 'active' | 'ended';
 
-/** Màn gọi. Chỉ dùng giao diện `CallTransport` (không biết mesh hay sfu). Chỉ người đủ 18 tuổi (Gate + Gateway kiểm). */
+/** Màn gọi. Chỉ dùng giao diện `CallTransport` (không biết mesh hay sfu). */
 export function CallScreen(props: CallScreenProps) {
   const t = useCT();
   return (
@@ -106,30 +107,13 @@ export function CallScreen(props: CallScreenProps) {
   );
 }
 
-function CallInner({ client, selfId, callId: callIdProp, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
+function CallInner({ client, selfId, callId: callIdProp, invitedConversationId, start, video, peerName, peerId: peerIdProp, native = noNative, session, media = defaultMedia, createTransport = defaultCreateTransport, backTo = '/tin-nhan' }: CallScreenProps) {
   const t = useCT();
   const navigate = useNavigate();
   const wantVideo = start ? start.kind === 'video' : !!video;
   const [peer, setPeer] = useState(peerName ?? start?.peerName ?? '');
   const [peerId, setPeerId] = useState(peerIdProp);
-  const startCid = start?.conversationId;
-  // gọi mới: lấy tên người kia từ danh sách trò chuyện (nguồn duy nhất của tên/peer)
-  useEffect(() => {
-    if (!startCid || peer) return;
-    let alive = true;
-    client.rest.listConversations().then(
-      (r) => {
-        const c = r.conversations.find((x) => x.id === startCid);
-        if (!alive || !c) return;
-        setPeer(c.peer?.displayName ?? c.title ?? '');
-        setPeerId(c.peer?.id);
-      },
-      () => undefined
-    );
-    return () => {
-      alive = false;
-    };
-  }, [client, startCid, peer]);
+  const startCid = start?.conversationId ?? invitedConversationId;
   const toVideo = start && !wantVideo ? () => (teardown(true), navigate(`/goi/moi?cid=${encodeURIComponent(start.conversationId)}&video=1`)) : undefined;
   const [phase, setPhase] = useState<Phase>('prepare');
   const [err, setErr] = useState<string | null>(null);
@@ -164,6 +148,28 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     run: 0
   });
 
+  // Không tìm trong 40 cuộc gần nhất. Hỏi đúng một cuộc, không chặn nút Vào cuộc gọi khi chậm hoặc không còn quyền.
+  const lookup = useRef<AbortController | undefined>(undefined);
+  const ended = phase === 'ended';
+  useEffect(() => {
+    if (!selfId || !startCid || peer || ended || r.current.sessionGone) return;
+    const controller = new AbortController();
+    lookup.current = controller;
+    const timer = setTimeout(() => controller.abort(), 3500);
+    void client.rest.getConversation(startCid, controller.signal).then((c) => {
+      if (controller.signal.aborted || c.id !== startCid || r.current.sessionGone) return;
+      if (c.kind === 'dm' && c.peer) {
+        setPeer(c.peer.displayName);
+        setPeerId(c.peer.id);
+      } else if (c.kind === 'group' && c.title) setPeer(c.title);
+    }).catch(() => undefined).finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+      if (lookup.current === controller) lookup.current = undefined;
+    };
+  }, [client, startCid, selfId, peer, ended]);
+
   const reportStats = useCallback(() => {
     const s = r.current;
     if (s.callId && s.relay > s.reported) {
@@ -176,6 +182,7 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
   const teardown = useCallback(
     (sendLeave: boolean) => {
       const s = r.current;
+      lookup.current?.abort();
       s.run++;
       if (s.done) return;
       s.done = true;
@@ -211,6 +218,8 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     const end = () => {
       const s = r.current;
       s.sessionGone = true;
+      setPeer('');
+      setPeerId(undefined);
       s.reported = s.relay; // không gửi gì thêm bằng phiên mới (có thể tự tạo tài khoản khách)
       teardown(false);
       setEndMsg(cMsg('call.endedSession'));
@@ -530,14 +539,10 @@ function CallInner({ client, selfId, callId: callIdProp, start, video, peerName,
     return (
       <CallStage
         title={peer || title}
-        status={
-          <>
-            <Ico n={wantVideo ? 'video' : 'phone'} />
-            {title}
-          </>
-        }
+        status={peer ? <><Ico n={wantVideo ? 'video' : 'phone'} />{title}</> : undefined}
         pill
-        avatar={peer || '?'}
+        preparing
+        avatar={peer}
         avatarId={peerId}
         blue={!start}
         onBack={() => navigate(backTo)}

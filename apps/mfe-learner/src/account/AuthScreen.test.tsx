@@ -16,21 +16,7 @@ afterEach(() => {
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('AuthScreen', () => {
-  it('Google lần đầu trên máy: hỏi xác nhận tuổi TRƯỚC khi mở Google; chưa tick thì không gọi', async () => {
-    const f = makeDeps();
-    renderAt(<AuthScreen deps={f.deps} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
-    expect(await screen.findByText('Xác nhận tuổi')).toBeTruthy();
-    const go = screen.getByRole('button', { name: 'Tiếp tục với Google' }) as HTMLButtonElement;
-    expect(go.disabled).toBe(true);
-    expect(f.session.signInWithGoogle).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText(/Tôi xác nhận mình đủ 16 tuổi/));
-    fireEvent.click(go);
-    await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(1));
-  });
-
-  it('đã xác nhận tuổi trên máy (đăng nhập Google lại): không hỏi nữa', async () => {
-    localStorage.setItem('becutit.age-confirmed', '1');
+  it('Google lần đầu mở ngay, không hỏi tuổi', async () => {
     const f = makeDeps();
     renderAt(<AuthScreen deps={f.deps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
@@ -94,17 +80,14 @@ describe('AuthScreen', () => {
     expect(f.calls).toContain('flush');
   });
 
-  it('tạo tài khoản: cần xác nhận tuổi; xong => màn mã dự phòng, nút tiếp tục chỉ bật sau khi tick "Tôi đã lưu mã"', async () => {
+  it('tạo tài khoản: gửi ngay với tên và mật khẩu; xong => màn mã dự phòng, nút tiếp tục chỉ bật sau khi tick "Tôi đã lưu mã"', async () => {
     const f = makeDeps();
     renderAt(<AuthScreen deps={f.deps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     type('Tên đăng nhập', 'mai.le');
     type('Mật khẩu', 'mat-khau-du-dai');
     const form = screen.getByLabelText('Tên đăng nhập').closest('form')!;
-    fireEvent.submit(form);
-    expect(await screen.findByText('Bạn cần xác nhận đủ tuổi để tạo tài khoản.')).toBeTruthy();
-    expect(f.session.register).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText(/Tôi xác nhận mình đủ 16 tuổi/));
+    expect(form.querySelector('input[type="checkbox"]')).toBeNull();
     fireEvent.submit(form);
     expect((await screen.findByTestId('backup-code')).textContent).toBe('ABCD-EFGH-JKMN-PQRS');
     const go = screen.getByRole('button', { name: 'Tiếp tục' }) as HTMLButtonElement;
@@ -134,13 +117,11 @@ describe('AuthScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     type('Tên đăng nhập', 'mai.le');
     type('Mật khẩu', 'mat-khau-du-dai');
-    fireEvent.click(screen.getByLabelText(/Tôi xác nhận mình đủ/));
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
     expect(await screen.findByText(/đã có người dùng/)).toBeTruthy();
   });
 
   it('Google trả needs_merge => hộp 2 nút; "Gộp" chạy mergeInto, "Chỉ dùng tài khoản" chạy pullAndReplace', async () => {
-    localStorage.setItem('becutit.age-confirmed', '1');
     const f = makeDeps({ progress: true });
     f.session.signInWithGoogle.mockResolvedValueOnce({ status: 'needs_merge', mergeTicket: 't'.repeat(20), target: { createdAt: '2026-11-01T00:00:00.000Z', hasProgress: true } } as never);
     renderAt(<AuthScreen deps={f.deps} />);
@@ -153,7 +134,6 @@ describe('AuthScreen', () => {
   });
 
   it('Google trả needs_merge => "Chỉ dùng tiến độ của tài khoản" bỏ tiến độ máy (discard_device + pullAndReplace)', async () => {
-    localStorage.setItem('becutit.age-confirmed', '1');
     const f = makeDeps({ progress: true });
     f.session.signInWithGoogle.mockResolvedValueOnce({ status: 'needs_merge', mergeTicket: 't'.repeat(20), target: { createdAt: '2026-11-01T00:00:00.000Z', hasProgress: true } } as never);
     renderAt(<AuthScreen deps={f.deps} />);

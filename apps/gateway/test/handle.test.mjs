@@ -76,7 +76,7 @@ test('Đổi handle: lần 2 trong 30 ngày → handle_cooldown; sau 30 ngày đ
   ctx.clock.now = new Date('2026-11-26T08:00:00Z');
 });
 
-test('Điều kiện đặt handle: cần tên hiển thị, không phải khách, không phải người dưới 18', async () => {
+test('Điều kiện đặt handle: cần tên hiển thị, không phải khách, chấp nhận cờ tuổi cũ false', async () => {
   const noName = await member(ctx, 'Khongten', { display: false, handle: null });
   const r1 = await setHandle(noName, H('khong.ten'));
   assert.equal(r1.statusCode, 409);
@@ -85,10 +85,9 @@ test('Điều kiện đặt handle: cần tên hiển thị, không phải khác
   const g = await member(ctx, 'Khach', { guest: true, age: false });
   assert.equal((await setHandle(g, H('khach.vang'))).statusCode, 403);
 
-  const minor = await member(ctx, 'Nho', { birthYear: ctx.clock.now.getUTCFullYear() - 12, handle: null });
+  const minor = await member(ctx, 'Nho', { isAdult: false, handle: null });
   const r2 = await setHandle(minor, H('be.nho'));
-  assert.equal(r2.statusCode, 403);
-  assert.equal(r2.json().error, 'adult_required');
+  assert.equal(r2.statusCode, 200, r2.body);
   assert.equal((await ctx.app.inject({ method: 'PUT', url: '/v1/chat/handle', payload: { handle: 'abc' } })).statusCode, 401);
 });
 

@@ -9,6 +9,7 @@ const PATHS = {
   chat: 'M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 3v2h14V7zm0 4v2h9v-2z',
   back: 'M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z',
   bars: 'M4 20h3v-6H4zm6 0h3V9h-3zm6 0h3V4h-3z',
+  person: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 20a8 8 0 0 1 16 0z',
   flip: 'M19 8l-4 4h3a6 6 0 0 1-8.8 5.3l-1.46 1.46A8 8 0 0 0 20 12h3zM6 12a6 6 0 0 1 8.8-5.3l1.46-1.46A8 8 0 0 0 4 12H1l4 4 4-4z'
 } as const;
 
@@ -28,9 +29,9 @@ export const CU_POSE = { chao: '/img/cu-tit-moi-chao.webp', nghi: '/img/cu-tit-m
  * Khung cuộc gọi toàn màn hình theo mẫu thiết kế: nền kem, nút quay lại tròn ở góc trên trái, tên lớn + chip/trạng thái,
  * avatar tròn lớn (ảnh thật của người gọi nếu có, không thì chữ cái đầu; `ring` = vòng sóng khi đổ chuông), thẻ gợi ý, nút ở đáy.
  */
-export function CallStage({ title, status, pill, avatar, avatarId, blue, ring, onBack, backLabel, role, label, children, bar }: { title: string; status?: ReactNode; pill?: boolean; avatar?: string; avatarId?: string; blue?: boolean; ring?: boolean; onBack?: () => void; backLabel?: string; role?: 'alertdialog'; label?: string; children?: ReactNode; bar?: ReactNode }) {
+export function CallStage({ title, status, pill, preparing, avatar, avatarId, blue, ring, onBack, backLabel, role, label, children, bar }: { title: string; status?: ReactNode; pill?: boolean; preparing?: boolean; avatar?: string; avatarId?: string; blue?: boolean; ring?: boolean; onBack?: () => void; backLabel?: string; role?: 'alertdialog'; label?: string; children?: ReactNode; bar?: ReactNode }) {
   return (
-    <div className="cu call-stage" role={role} aria-label={label}>
+    <div className={preparing ? 'cu call-stage call-prep' : 'cu call-stage'} role={role} aria-label={label}>
       {onBack && (
         <button type="button" className="stage-back" aria-label={backLabel} onClick={onBack}>
           <Ico n="back" />
@@ -42,7 +43,7 @@ export function CallStage({ title, status, pill, avatar, avatarId, blue, ring, o
       </header>
       {avatar !== undefined && (
         <div className={ring ? 'av-wrap pulse' : 'av-wrap'}>
-          <Avatar userId={avatarId} name={avatar} cls={blue ? 'av blue' : 'av'} />
+          <Avatar userId={avatarId} name={avatar} cls={blue ? 'av blue' : 'av'} fallback={preparing && !avatar ? <Ico n="person" /> : undefined} />
         </div>
       )}
       {children}

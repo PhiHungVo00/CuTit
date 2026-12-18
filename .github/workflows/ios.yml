@@ -12,7 +12,11 @@ on:
   pull_request:
     paths:
       - 'apps/host-shell/**'
+      - 'apps/mfe-path/**'
+      - 'apps/mfe-learner/**'
       - 'packages/native/**'
+      - 'packages/ui/**'
+      - '.github/ios/**'
       - '.github/workflows/ios.yml'
 
 concurrency:
@@ -75,31 +79,39 @@ jobs:
       - name: Đồng bộ web vào project iOS (cap sync + pod install)
         run: pnpm --filter @vietlearning/host-shell exec cap sync ios
 
-      - name: Build cho Simulator (không ký)
+      - name: Chuẩn bị XCUITest cho Simulator
         working-directory: apps/host-shell/ios/App
         run: |
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -n 60
-          test -d "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
+          if ruby -rxcodeproj -e '' 2>/dev/null; then
+            ruby "$GITHUB_WORKSPACE/.github/ios/prepare-screenshot-tests.rb" "$GITHUB_WORKSPACE/.github/ios/ScreenshotTests.swift"
+          else
+            GEM_HOME="$(brew --prefix cocoapods)/libexec" "$(brew --prefix ruby)/bin/ruby" \
+              "$GITHUB_WORKSPACE/.github/ios/prepare-screenshot-tests.rb" "$GITHUB_WORKSPACE/.github/ios/ScreenshotTests.swift"
+          fi
 
-      - name: Chạy trên iPhone ảo và chụp màn hình
+      - name: Chạy XCUITest trên iPhone 16 và chụp 5 màn tiếng Việt
+        id: screenshot-tests
         run: |
-          mkdir -p shots
-          UDID=$(xcrun simctl list devices available | grep -E "iPhone 16 \(" | head -1 | grep -oE '[0-9A-F-]{36}')
-          [ -n "$UDID" ] || { xcrun simctl list devices available; exit 1; }
-          xcrun simctl boot "$UDID"
+          UDID=$(xcrun simctl list devices available -j | node -e '
+            const list = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const phone = Object.values(list.devices).flat().find(device => device.name === "iPhone 16");
+            if (!phone) throw new Error("Không tìm thấy iPhone 16 Simulator");
+            console.log(phone.udid);
+          ')
           xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/App.app"
-          xcrun simctl privacy "$UDID" grant microphone vn.edu.uit.becutit || true
-          xcrun simctl launch "$UDID" vn.edu.uit.becutit
-          sleep 20
-          xcrun simctl io "$UDID" screenshot shots/01-khoi-dong.png
-          sleep 15
-          xcrun simctl io "$UDID" screenshot shots/02-sau-35-giay.png
-          # App còn sống thì launchd còn liệt kê tiến trình; sập thì không
-          xcrun simctl spawn "$UDID" launchctl list | grep -q UIKitApplication:vn.edu.uit.becutit || { echo "App đã sập"; exit 1; }
-          xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "App"' > shots/ios-app-log.txt || true
+          mkdir -p shots
+          trap 'xcrun simctl spawn "$UDID" log show --last 10m --predicate '\''process == "App"'\'' > shots/ios-app-log.txt || true' EXIT
+          xcodebuild -workspace apps/host-shell/ios/App/App.xcworkspace -scheme ScreenshotTests -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$RUNNER_TEMP/screens.xcresult" \
+            CODE_SIGNING_ALLOWED=NO test
+
+      - name: Kiểm đủ 5 ảnh PNG riêng biệt và XCUITest thành công
+        if: ${{ !cancelled() }}
+        run: |
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/screens.xcresult" --output-path "$RUNNER_TEMP/ios-attachments"
+          node .github/ios/check-screenshots.mjs "$RUNNER_TEMP/ios-attachments" shots
+          test "${{ steps.screenshot-tests.outcome }}" = success
 
       - name: Log Gateway
         if: always()

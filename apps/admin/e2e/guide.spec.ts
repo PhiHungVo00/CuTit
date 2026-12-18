@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
 
+const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
 const admin = `http://localhost:${ADMIN_PORT}`;
 type Account = { userIdShort: string; roles: StaffRoleValue[] };
 
@@ -65,7 +66,7 @@ test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở 
   await step(page, 'control-content');
   await expect(tour(page)).toContainText('Tìm nội dung');
   const editorSteps = (await tour(page).locator('.ops-tour-progress').textContent())?.split('/')[1];
-  expect(editorSteps).toBe('5'); // tiêu đề, ô tìm, 3 mục được cấp
+  expect(editorSteps).toBe(eventsOn ? '6' : '5'); // tiêu đề, ô tìm, các mục được cấp
   await page.keyboard.press('Escape');
   await expect(openGuide(page)).toBeFocused();
 
@@ -75,9 +76,13 @@ test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở 
   await openGuide(page).click();
   await step(page, 'workspace');
   await expect(tour(page)).toContainText('Có thể duyệt');
-  await expect(tour(page).locator('.ops-tour-progress')).toHaveText('Bước 1/6');
+  await expect(tour(page).locator('.ops-tour-progress')).toHaveText(eventsOn ? 'Bước 1/7' : 'Bước 1/6');
   for (let i = 0; i < 5; i++) await next(page).click();
   await step(page, 'nav-release');
+  if (eventsOn) {
+    await next(page).click();
+    await step(page, 'nav-events');
+  }
   await expect(tour(page)).not.toContainText('quay về bản phát hành trước');
   await tour(page).getByRole('button', { name: 'Xong', exact: true }).click();
   await expect(openGuide(page)).toBeFocused();
@@ -102,6 +107,7 @@ test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn p
   await page.goto(admin);
   const opener = openGuide(page);
   await expect(page.getByRole('heading', { name: 'Góp ý chờ xử lý' })).toBeVisible();
+  await expect(page.getByText('Không có góp ý nào khớp bộ lọc.')).toBeVisible();
   const before = calls.slice();
   await context.setOffline(true);
   await opener.focus();
@@ -117,23 +123,23 @@ test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn p
   await step(page, 'control-queue');
   await checkHole(page, '.ops-swap .filters select');
   await next(page).click();
-  await step(page, 'nav-queue');
-  await checkHole(page, '[data-admin-guide="nav-queue"]');
-
-  // Nút biến mất (vai trò khác/DOM đổi) thì không bị kẹt; đi tới đích kế tiếp còn tồn tại.
-  await page.evaluate(() => document.querySelector('[data-admin-guide="nav-chat"]')?.removeAttribute('data-admin-guide'));
-  await next(page).click();
   await step(page, 'nav-content');
   await checkHole(page, '[data-admin-guide="nav-content"]');
+
+  // Nút biến mất (vai trò khác/DOM đổi) thì không bị kẹt; đi tới đích kế tiếp còn tồn tại.
+  await page.evaluate(() => document.querySelector('[data-admin-guide="nav-units"]')?.removeAttribute('data-admin-guide'));
+  await next(page).click();
+  await step(page, 'nav-import');
+  await checkHole(page, '[data-admin-guide="nav-import"]');
   await page.setViewportSize({ width: 1280, height: 830 });
-  await checkHole(page, '[data-admin-guide="nav-content"]');
-  const box = (await page.locator('[data-admin-guide="nav-content"]').boundingBox())!;
+  await checkHole(page, '[data-admin-guide="nav-import"]');
+  const box = (await page.locator('[data-admin-guide="nav-import"]').boundingBox())!;
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await step(page, 'nav-content'); // điểm sáng chỉ để chỉ dẫn, click không mở trang nền
+  await step(page, 'nav-import'); // điểm sáng chỉ để chỉ dẫn, click không mở trang nền
   expect(await tour(page).evaluate((e) => e.getAnimations({ subtree: true }).length)).toBe(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await tour(page).getByRole('button', { name: 'Quay lại' }).click();
-  await step(page, 'nav-queue');
+  await step(page, 'nav-content');
   await page.keyboard.press('Escape');
   await expect(tour(page)).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -141,7 +147,7 @@ test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn p
 
   await context.setOffline(false);
   await page.getByRole('button', { name: 'English', exact: true }).click();
-  await page.getByRole('button', { name: 'Content', exact: true }).click();
+  await page.getByRole('button', { name: 'Content library', exact: true }).click();
   await page.getByRole('searchbox').waitFor();
   await openGuide(page, 'Admin guide').click();
   await step(page, 'workspace');

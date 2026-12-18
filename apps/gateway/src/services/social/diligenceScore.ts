@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { desc } from 'drizzle-orm';
-import { diligenceDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
+import { diligenceDigest, isDiligenceQuestion, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
-import type { BeginRun, FinishRun } from '@vietlearning/contracts/api/diligence';
+import type { FinishRun } from '@vietlearning/contracts/api/diligence';
 import { ContentBundleSchema, ContentManifestSchema } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
 import { splitPacks, stableStringify } from '../content/publish.js';
@@ -18,7 +18,7 @@ function choice(correct: string | undefined, allowed: string[]): Question | null
 }
 
 /** Chỉ chấm trọn bộ câu hỏi của bản phát hành đã duyệt. Không tin điểm, cờ đúng/sai hay đồng hồ thiết bị. */
-export async function gradingPlan(db: Db, kind: string, target: string, dialect: string, now: Date) {
+export async function gradingPlan(db: Db, target: string, dialect: string, now: Date) {
   if (dialect !== 'north' && dialect !== 'central' && dialect !== 'south') return null;
   const loc = (text: string) => localizeText(text, dialect);
   const r = schema.contentReleases;
@@ -29,7 +29,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   if (!bundle.success || !manifest.success || manifest.data.version !== row.version ||
       Date.parse(manifest.data.publishedAt) !== row.publishedAt.getTime()) return null;
   const data = bundle.data;
-  const units = data.course.units.filter(u => kind === 'test' ? u.id === target : u.lessons.some(l => l.id === target));
+  const units = data.course.units.filter(u => u.lessons.some(l => l.id === target));
   const unit = units[0];
   if (units.length !== 1 || !unit?.reviewed) return null;
   const pack = manifest.data.units[unit.id];
@@ -37,8 +37,8 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   const selected = packs.units.get(unit.id);
   if (!pack || !selected || hash(selected) !== pack.hash || hash(packs.shared) !== manifest.data.shared.hash) return null;
   const lesson = unit.lessons.find(l => l.id === target);
-  if (kind === 'lesson' && (!lesson || lesson.roleplay || !Object.hasOwn(pack.lessons, target))) return null;
-  const refs = (kind === 'test' ? unit.testOut : lesson?.exercises)?.filter(ref => ref.type !== 'teach');
+  if (!lesson || lesson.roleplay || !Object.hasOwn(pack.lessons, target)) return null;
+  const refs = lesson.exercises.filter(isDiligenceQuestion);
   if (!refs?.length || refs.length > 32) return null;
   const questions: Question[] = [];
   for (const ref of refs) {
@@ -73,18 +73,10 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   return { version: row.version, questions, contentHash: await diligenceDigest(refs, dialect, data) };
 }
 
-/** Như lessonSession và gamification: tối đa hai lượt sửa không cộng điểm; kiểm tra vượt không làm lại. */
-export function score(kind: BeginRun['kind'], questions: Question[], answers: Answer[]) {
-  const queue = questions.map(check => ({ check, attempt: 1 }));
-  let first = 0;
-  for (const [i, a] of answers.entries()) {
-    const step = queue[i];
-    const right = step?.check(a);
-    if (!step || right === undefined) return null;
-    if (right && step.attempt === 1) first++;
-    if (!right && kind === 'lesson' && step.attempt <= 2) queue.push({ ...step, attempt: step.attempt + 1 });
-  }
-  if (answers.length !== queue.length) return null;
-  const accuracy = first / questions.length;
-  return kind === 'test' ? (accuracy >= 0.8 ? 30 : 0) : 10 + Math.round(10 * accuracy) + (accuracy === 1 ? 5 : 0);
+/**
+ * Xác nhận mỗi câu trong đề có đúng một đáp án đầu, đúng hình thức trong bộ đề.
+ * Không dùng mức độ chính xác để quyết định có học đủ hay không.
+ */
+export function completeAnswers(questions: Question[], answers: Answer[]) {
+  return answers.length === questions.length && answers.every((a, i) => questions[i]?.(a) !== undefined);
 }

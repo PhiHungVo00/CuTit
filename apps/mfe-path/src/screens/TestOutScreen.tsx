@@ -4,7 +4,7 @@ import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { useT } from '../i18n';
-import { TEST_OUT_PASS } from '../path/pathModel';
+import { TEST_OUT_PASS, testOutResult } from '../path/pathModel';
 import { questionCount, unitVisible } from '../path/visibility';
 import { SessionRunner } from '../session/SessionRunner';
 import { useSessionPacks } from '../session/useSessionPacks';
@@ -21,7 +21,7 @@ const Motivation = lazy(() => import('../motivation/Motivation'));
 
 /**
  * Kiểm tra để vượt unit /kiem-tra/:unitId — bộ câu cố định của unit, không làm lại câu sai,
- * đạt ≥ 80% thì mọi bài trong unit tính là xong. Chưa đạt: không phạt, bài vẫn mở.
+ * cần trả lời đủ và đúng ≥ 80% để đi tiếp. Bài bỏ qua không tính đã học; chưa đạt không phạt.
  * (Không tái hiện A5 ở client: A5 thuộc Gateway; đây chỉ là ngưỡng đạt trên bộ câu cố định.)
  */
 export function TestOutScreen() {
@@ -37,7 +37,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const count = unit ? questionCount(unit.testOut) : 0;
   const visible = Boolean(unit && count > 0 && unitVisible(unit));
   const intro = Boolean(unit && isIntroUnit(unit));
-  const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; passed: boolean; xp: number; moment: Moment }>('intro');
+  const [phase, setPhase] = useState<'intro' | 'run' | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>('intro');
   const [attempt, setAttempt] = useState(0);
 
   const supported = testOutSupported(unitId);
@@ -62,13 +62,13 @@ function TestOutBody({ unitId }: { unitId: string }) {
           title={title}
           onClose={() => navigate('/')}
           onFinish={(o) => {
-            const passed = o.total > 0 && o.accuracy >= TEST_OUT_PASS;
-            const reward = passed ? finishTestOut(unit.id) : { xp: 0, moment: null };
-            if (!passed) {
+            const result = testOutResult(count, o);
+            const reward = result.passed ? finishTestOut(unit.id) : { xp: 0, moment: null };
+            if (!result.passed) {
               playSfx('sai');
               haptic('loi');
             }
-            setPhase({ pct: Math.round(o.accuracy * 100), passed, ...reward });
+            setPhase({ ...result, ...reward });
           }}
         />
       </Page>
@@ -120,7 +120,9 @@ function TestOutBody({ unitId }: { unitId: string }) {
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
         <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
         <p className="m-0 text-lg font-bold text-heading">
-          {phase.passed ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutFailed', { pct: phase.pct })}
+          {!phase.complete ? t('testOutIncomplete') : phase.passed
+            ? phase.xp > 0 ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutRepeatPassed', { pct: phase.pct })
+            : t('testOutFailed', { pct: phase.pct })}
         </p>
       </Card>
       <EarnedMoment moment={phase.moment} />
