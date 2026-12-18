@@ -25,6 +25,22 @@ const units = new Map([[unit.id, unit]]);
 const existing = new Map([[unit.id, { id: unit.id, kind: 'unit', doc: unit, rev: 1, status: 'draft', editedAt: new Date(0) }]]);
 const normalize = (value) => value.normalize('NFC').toLocaleLowerCase('vi').replace(/[\p{P}\s]+/gu, ' ').trim();
 
+export function importSmokeErrorLabel(error) {
+  switch (error?.code) {
+    case 'ai_invalid_output': return 'KẾT QUẢ SAI (đầu ra AI không hợp lệ)';
+    case 'ai_unavailable':
+      if (error.cause?.code === 'llm_quota_exhausted') return 'CHƯA KIỂM ĐƯỢC (hết quota AI)';
+      if (error.cause?.upstreamStatus === 503) return 'CHƯA KIỂM ĐƯỢC (nguồn AI trả HTTP 503)';
+      if (error.cause?.upstreamStatus === 429) return 'CHƯA KIỂM ĐƯỢC (nguồn AI giới hạn lượt gọi, HTTP 429)';
+      return 'CHƯA KIỂM ĐƯỢC (AI không khả dụng, xem mã lỗi nguồn trong log)';
+    case 'tts_quota_exhausted': return 'CHƯA KIỂM ĐƯỢC (hết quota TTS)';
+    case 'tts_unavailable': return 'CHƯA KIỂM ĐƯỢC (dịch vụ TTS không khả dụng)';
+    case 'tts_bad_output':
+    case 'invalid_wav': return 'KẾT QUẢ SAI (âm thanh TTS không hợp lệ)';
+    default: return 'LỖI KIỂM THỬ';
+  }
+}
+
 /** Kiểm nội dung bản xem trước bằng pipeline thật và trả danh sách thiếu/sai, không ghi dữ liệu. */
 export function evaluateImportSmoke(proposal, fixture) {
   const parsed = ImportProposalSchema.safeParse(proposal);

@@ -198,7 +198,7 @@ export function summarizePrompt(language: UiLanguage): string {
 }
 
 /** Task 15 (quản trị soạn bài): đọc tài liệu giáo viên đưa lên thành đề xuất nội dung. Đổi nội dung => tăng phiên bản. */
-export const CONTENT_IMPORT_PROMPT_VERSION = 'content-import-v2';
+export const CONTENT_IMPORT_PROMPT_VERSION = 'content-import-v3';
 
 export const CONTENT_IMPORT_PROMPT = [
   'Bạn giúp giáo viên tiếng Việt chuyển tài liệu dạy học (văn bản trích từ Word, PDF hoặc văn bản dán) thành nội dung cho app học tiếng Việt trình độ A1.',
@@ -209,7 +209,7 @@ export const CONTENT_IMPORT_PROMPT = [
   '- "words": mỗi doc có "vi" và "en". Chép đúng nghĩa tiếng Anh đã ghi, kể cả nghĩa trong ngoặc ngay sau từ. Chỉ dùng chuỗi rỗng cho "en" khi tài liệu không cho nghĩa. Chỉ thêm "note" hoặc "noteEn" nếu có ghi chú tương ứng.',
   '- "sentences": mỗi doc có "level": 1, "topic" ngắn không dấu, "tokens" gồm các từ hoặc cụm theo câu gốc (mỗi token có "text" và "tag": "word"), "accepted" chứa một dãy đủ chỉ số của tất cả token theo thứ tự câu gốc, đếm từ 0, và "translation" bằng tiếng Anh. Nếu có bản dịch thì chép đúng; nếu chưa có thì dịch sát câu gốc.',
   '- Chỉ khi tài liệu ghi rõ mã unit (vd. "u1") mới thêm "lessons": [{"unitId": mã unit, "title": tên bài tiếng Việt, "titleEn": tên bài tiếng Anh, "exercises": [...]}].',
-  '  Mỗi bài có ít nhất một bài tập. Chỉ dùng "ref" của mục đúng loại trong cùng câu trả lời: {"type": "meaning", "word": ref, "dir": "vi-en"}, {"type": "listen", "word": ref}, {"type": "build", "sentence": ref}.',
+  '  Mỗi bài có ít nhất một bài tập. Dùng đúng các trường bắt buộc cho từng loại: {"type": "meaning", "word": "w-ten", "dir": "vi-en"}, {"type": "listen", "word": "w-ten"}, {"type": "build", "sentence": "s-gioi-thieu"}. Thay các mã trong ví dụ bằng "ref" của mục đúng loại trong cùng câu trả lời. Bài tập "meaning" luôn có "dir": "vi-en" khi chọn nghĩa tiếng Anh, "en-vi" khi chọn từ tiếng Việt.',
   'Ví dụ định dạng với tài liệu “Từ mới: cơm (rice). Mẫu câu: Tôi ăn cơm.”. Không chép nội dung ví dụ vào kết quả nếu tài liệu cần đọc không có nội dung này.',
   '{"words":[{"ref":"w-com","doc":{"vi":"cơm","en":"rice"}}],"sentences":[{"ref":"s-an-com","doc":{"level":1,"topic":"an-uong","tokens":[{"text":"Tôi","tag":"word"},{"text":"ăn","tag":"word"},{"text":"cơm","tag":"word"}],"accepted":[[0,1,2]],"translation":"I eat rice."}}]}',
   'Không có "id" cho mục mới. Không dùng HTML hay Markdown.'
