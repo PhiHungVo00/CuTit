@@ -56,3 +56,27 @@ describe('navigateWithTransition', () => {
     expect(navigate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('đổi ý khi chờ tab', () => {
+  it('gói cũ lỗi sau khi đổi tab không chạy chuyển cảnh hay đổi URL', async () => {
+    const intent = new AbortController();
+    const navigate = vi.fn();
+    const env = makeEnv();
+    const done = navigateWithTransition(navigate, '/cu', () => Promise.reject(new Error('offline')), env, intent.signal);
+    intent.abort();
+    await done;
+    expect(env.log).toEqual([]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('đã gọi startViewTransition nhưng callback cũ chạy sau ý định mới', async () => {
+    let draw!: () => void;
+    const env = makeEnv({ startViewTransition(cb) { draw = cb; return { finished: Promise.resolve() }; } });
+    const intent = new AbortController();
+    const navigate = vi.fn();
+    await navigateWithTransition(navigate, '/cu', undefined, env, intent.signal);
+    intent.abort();
+    draw();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

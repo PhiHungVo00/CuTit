@@ -27,6 +27,18 @@ describe('FriendsScreen', () => {
     expect(screen.getByRole('heading', { name: 'Bạn bè' })).toBeTruthy();
   });
 
+  it('chuyển chấm chưa đọc sang lối vào Hộp thư ở Bạn bè', async () => {
+    show(api({}), true);
+    await screen.findByRole('heading', { name: 'Bạn bè' });
+    const link = screen.getByRole('link', { name: 'Tin nhắn' });
+    expect(link.getAttribute('href')).toBe('/tin-nhan');
+    expect(screen.getByRole('link', { name: 'Tìm bạn và lời mời' }).getAttribute('href')).toBe('/ban-be/tim');
+    window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 2 }));
+    expect(await screen.findByText('Có tin nhắn chưa đọc')).toBeTruthy();
+    window.dispatchEvent(new CustomEvent('becutit:chat-unread', { detail: 0 }));
+    await waitFor(() => expect(screen.queryByText('Có tin nhắn chưa đọc')).toBeNull());
+  });
+
   it.each([false, true])('đã có bạn: chỉ hiện lối nhắn tin khi bật (%s)', async (messagingEnabled) => {
     const friend = {
       id: '11111111-1111-4111-8111-111111111111',
@@ -37,6 +49,7 @@ describe('FriendsScreen', () => {
     show(api({ friends: [friend] }), messagingEnabled);
     await screen.findAllByText(/Tom/);
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Bé Cu Tít đang chào bạn' })).toBeNull());
+    expect(screen.queryByRole('link', { name: 'Tin nhắn' })?.getAttribute('href')).toBe(messagingEnabled ? '/tin-nhan' : undefined);
     const message = screen.queryByRole('link', { name: 'Nhắn tin với Tom' });
     expect(message?.getAttribute('href')).toBe(messagingEnabled ? `/tin-nhan/ban-be/${friend.id}` : undefined);
   });

@@ -104,7 +104,7 @@ function home(lang: Lang, ctx: RenderContext): string {
     .map((st, i) => `<li class="shot"><figure aria-hidden="true">${icons[i]}<b>0${i + 1}</b></figure><h3>${esc(st.title)}</h3><p>${esc(st.body)}</p></li>`)
     .join('\n');
   const play = REGIONS.map(
-    (r) => `<button class="play" type="button" data-play="${r}" data-error="${esc(m.ba.error)}"><span aria-hidden="true">▶</span> ${esc(m.ba[r])}</button>`
+    (r) => `<button class="play" type="button" data-play="${r}" data-region="${esc(m.ba[r])}" aria-pressed="false" data-error="${esc(m.ba.error)}"><span class="play__icon" aria-hidden="true"></span>${esc(m.ba[r])}</button>`
   ).join('\n');
   const faq = m.faq.items.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n');
   const first = m.scenes.items[0]!;
@@ -147,7 +147,7 @@ ${steps}
   <div>
     <p class="ba__q" lang="vi">“${esc(m.ba.sentence)}”</p>
     <div class="ba__play" role="group" aria-label="${esc(m.ba.hint)}">${play}</div>
-    <p class="ba__status" role="status" data-play-status></p>
+    <p class="ba__status" role="status" data-play-status data-loading="${esc(m.ba.loading)}" data-playing="${esc(m.ba.playing)}"></p>
     <p class="ba__xh">${esc(m.ba.honorific)} <span lang="vi">${esc(m.ba.toGrandpa)}</span> · <span lang="vi">${esc(m.ba.toSister)}</span> · <span lang="vi">${esc(m.ba.toYounger)}</span></p>
   </div>
 </section>
@@ -161,30 +161,35 @@ ${homeFooter(lang, ctx)}
 }
 
 function apkPage(lang: Lang, ctx: RenderContext): string {
-  const m = messages[lang];
+  const m = messages[lang].apk;
   const a = ctx.apk;
-  const dl = a
-    ? `<a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(m.apk.download)}</a>`
-    : `<button class="btn btn--main" type="button" data-apk="download" aria-disabled="true">${esc(m.apk.download)} (${esc(m.apk.soon)})</button>`;
-  const facts = a
-    ? `<dl class="facts">
-      <div><dt>${esc(m.apk.version)}</dt><dd>${esc(a.version)}</dd></div>
-      <div><dt>${esc(m.apk.size)}</dt><dd>${esc(formatMb(a.bytes))}</dd></div>
-      <div><dt>${esc(m.apk.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
-      <div><dt>${esc(m.apk.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
-    </dl>`
-    : `<p class="note">${esc(m.apk.soonNote)}</p>`;
-  const steps = m.apk.steps.map((s) => `<li>${esc(s)}</li>`).join('\n');
+  const web = `<a class="btn btn--main" data-cta="web" href="${esc(ctx.appOrigin)}/">${esc(m.openWeb)}</a>`;
+  const steps = `<ol class="steps">${m.steps.map((s) => `<li>${esc(s)}</li>`).join('\n')}</ol>`;
+  // Khi chưa có tệp, kể cả Android cũng cần đường học ngay. Không đợi JS đoán thiết bị.
+  const content = a
+    ? `<p>${esc(m.intro)}</p>
+    <div class="apk__not-android" data-apk="not-android" hidden><p>${esc(m.notAndroid)}</p>${web}</div>
+    <dl class="facts">
+      <div><dt>${esc(m.version)}</dt><dd>${esc(a.version)}</dd></div>
+      <div><dt>${esc(m.size)}</dt><dd>${esc(formatMb(a.bytes))}</dd></div>
+      <div><dt>${esc(m.minAndroid)}</dt><dd>${esc(a.minAndroid)}+</dd></div>
+      <div><dt>${esc(m.sha)}</dt><dd class="sha"><code>${esc(a.sha256)}</code></dd></div>
+    </dl>
+    <p><a class="btn btn--main" data-apk="download" href="${esc(a.url)}" download>${esc(m.download)}</a></p>
+    <h2>${esc(m.stepsTitle)}</h2>
+    ${steps}`
+    : `<div class="apk__web">
+      <button class="apk__status" type="button" data-apk="download" aria-disabled="true" disabled>APK · ${esc(m.soon)}</button>
+      <p>${esc(m.soonNote)}</p>
+      ${web}
+      <img src="/img/cutit-chao.webp" width="144" height="144" alt="">
+    </div>
+    <details><summary>${esc(messages[lang].footer.apkGuide)}</summary>${steps}</details>`;
   return `${header(lang, 'apk', ctx)}
 <main id="main" class="wrap section apk">
-  <h1>${esc(m.apk.title)}</h1>
-  <p>${esc(m.apk.intro)}</p>
-  <div class="apk__not-android" data-apk="not-android" hidden><p>${esc(m.apk.notAndroid)}</p><a class="btn btn--main" href="${ctx.appOrigin}/">${esc(m.apk.notAndroidCta)}</a></div>
-  ${facts}
-  <p>${dl}</p>
-  <h2>${esc(m.apk.stepsTitle)}</h2>
-  <ol class="steps">${steps}</ol>
-  <p><a href="${PATHS.home[lang]}">${esc(m.apk.back)}</a></p>
+  <h1>${esc(m.title)}</h1>
+  ${content}
+  <a class="apk__back" href="${PATHS.home[lang]}">${esc(m.back)}</a>
 </main>
 ${footer(lang, ctx)}`;
 }

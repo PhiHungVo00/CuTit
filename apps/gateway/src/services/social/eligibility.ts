@@ -1,4 +1,4 @@
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, exists, gt, isNull, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import { ChatErrorCode, type ChatIneligibleReasonSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -26,34 +26,42 @@ export function clearChatEligibilityCache(): void {
   cache.clear();
 }
 
-async function compute(db: Db, userId: string, now: Date): Promise<ChatEligibility> {
-  const { users, socialProfiles, chatRestrictions } = schema;
-  const [u] = await db
-    .select({ isGuest: users.isGuest, deleteAt: users.deleteAt, isAdult: users.isAdult, handle: socialProfiles.handle })
-    .from(users)
-    .leftJoin(socialProfiles, eq(socialProfiles.userId, users.id))
-    .where(eq(users.id, userId));
-  // Không còn tài khoản => coi như đang chờ xóa (không có đường nào dùng tiếp)
+/** Cùng một cửa cho một tài khoản và cả bảng điểm; EXISTS không nhân bản người có nhiều lệnh khóa. */
+export function chatEligibilityFields(db: Db, now: Date) {
+  const { users, socialProfiles, chatRestrictions: restrictions } = schema;
+  return {
+    isGuest: users.isGuest, deleteAt: users.deleteAt, isAdult: users.isAdult, handle: socialProfiles.handle,
+    restricted: exists(db.select({ id: restrictions.id }).from(restrictions).where(and(
+      eq(restrictions.userId, users.id), isNull(restrictions.liftedAt),
+      or(isNull(restrictions.until), gt(restrictions.until, now))
+    ))).mapWith(Boolean)
+  };
+}
+
+export function classifyChatUser(u?: {
+  isGuest: boolean; deleteAt: Date | null; isAdult: boolean | null; handle: string | null; restricted: boolean
+}): ChatEligibility {
   if (!u || u.deleteAt) return { ok: false, reason: 'pending_deletion' };
   if (u.isGuest) return { ok: false, reason: 'guest' };
   if (u.isAdult === null) return { ok: false, reason: 'age_unknown' };
   if (!u.isAdult) return { ok: false, reason: 'minor' };
   if (!u.handle) return { ok: false, reason: 'no_handle' };
-  const [r] = await db
-    .select({ id: chatRestrictions.id })
-    .from(chatRestrictions)
-    .where(
-      and(eq(chatRestrictions.userId, userId), isNull(chatRestrictions.liftedAt), or(isNull(chatRestrictions.until), gt(chatRestrictions.until, now)))
-    )
-    .limit(1);
-  if (r) return { ok: false, reason: 'restricted' };
+  if (u.restricted) return { ok: false, reason: 'restricted' };
   return { ok: true };
+}
+
+/** Không qua cache, kể cả khi đọc lại trong một giao dịch thay đổi quyền chia sẻ điểm. */
+export async function freshChatEligibility(db: Db, userId: string, now: Date): Promise<ChatEligibility> {
+  const { users, socialProfiles } = schema;
+  const [u] = await db.select(chatEligibilityFields(db, now)).from(users)
+    .leftJoin(socialProfiles, eq(socialProfiles.userId, users.id)).where(eq(users.id, userId));
+  return classifyChatUser(u);
 }
 
 export async function chatEligibility(db: Db, userId: string, now: Date = new Date()): Promise<ChatEligibility> {
   const hit = cache.get(userId);
   if (hit && hit.until > now.getTime()) return hit.value;
-  const value = await compute(db, userId, now);
+  const value = await freshChatEligibility(db, userId, now);
   if (cache.size >= CACHE_MAX) {
     for (const [k, v] of cache) if (v.until <= now.getTime()) cache.delete(k);
     if (cache.size >= CACHE_MAX) cache.clear();
