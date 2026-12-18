@@ -10,15 +10,28 @@ import { makeApp } from '../../apps/gateway/test/helpers.mjs';
 import { seedFromBundled } from '../../apps/gateway/dist/services/content/seed.js';
 import { FsBlobStore } from '../../apps/gateway/dist/services/blob/fsBlobStore.js';
 import { normalizeImage, storeImage } from '../../apps/gateway/dist/services/content/images.js';
-import approved from './approved.json' with {type:'json'};
+import lessonSample from './approved.json' with {type:'json'};
+import chapterAudio from './chapter-audio.json' with {type:'json'};
+
+const scope = process.env.E2E_INTRO_SCOPE ?? 'lesson';
+assert(['lesson','chapter'].includes(scope), 'E2E_INTRO_SCOPE must be lesson or chapter');
+export const chapter = scope === 'chapter';
+export const gatewayPort = chapter ? 43691 : 43871;
+export const webPort = gatewayPort + 1;
+export const approved = {
+  audio: chapter ? { ...lessonSample.audio, ...chapterAudio } : lessonSample.audio,
+  images: lessonSample.images,
+};
+assert.equal(new Set(Object.values(approved.audio)).size, chapter ? 14 : 4);
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 // Stop rather than ever using a database from a developer's active shell.
 assert(!process.env.DATABASE_URL && !process.env.TEST_DATABASE_URL, 'Run the in-memory check without DATABASE_URL or TEST_DATABASE_URL');
 const audioDir = process.env.E2E_APPROVED_AUDIO_DIR;
-assert(audioDir, 'Set E2E_APPROVED_AUDIO_DIR to the directory of the four reviewed SHA-256 WAVs');
+assert(audioDir, 'Set E2E_APPROVED_AUDIO_DIR to the directory of the required SHA-256 WAVs');
 const audio = new Map();
 for (const [text, key] of Object.entries(approved.audio)) {
+  assert.match(key, /^[a-f0-9]{64}$/);
   const data = await readFile(join(audioDir, key + '.wav'));
   assert.equal(hash(data), key, text);
   audio.set(text, data);
@@ -29,10 +42,10 @@ const [lesson] = unit.lessons;
 assert.equal(lesson.id, 'u0al1');
 assert.equal(lesson.exercises.length, 10);
 const media = JSON.parse(await readFile(new URL('media.json', dataDir), 'utf8'));
-const scratch = await mkdtemp(join(tmpdir(), 'cutit-u0al1-rehearsal-'));
+const scratch = await mkdtemp(join(tmpdir(), 'cutit-u0a-rehearsal-'));
 const env = {
   BLOB_DIR: join(scratch, 'blobs'), TTS_AUDIO_DIR: join(scratch, 'empty-audio'), MEDIA_DIR: join(scratch, 'empty-media'),
-  PGLITE_DIR: 'memory://', CORS_ORIGIN: 'http://localhost:43872', AUTH_RATE_LIMIT_PER_MINUTE: '1000',
+  PGLITE_DIR: 'memory://', CORS_ORIGIN: 'http://localhost:' + webPort, AUTH_RATE_LIMIT_PER_MINUTE: '1000',
 };
 let ctx;
 const blob = new FsBlobStore(env.BLOB_DIR);
@@ -74,7 +87,7 @@ async function rehearse() {
   assert.equal(unit.lessons.length, 6);
   assert.equal(unit.testOut.length, 8);
   assert.equal(unit.reviewed, false);
-  const doc = { ...unit, lessons: [lesson], testOut: [] };
+  const doc = chapter ? unit : { ...unit, lessons: [lesson], testOut: [] };
   bundle.course.units[index] = doc;
   await seedFromBundled(await ctx.db(), { now: ctx.clock(), bundle });
   const author = await staff('demo.author', 'reviewer');
@@ -113,24 +126,25 @@ async function rehearse() {
     assert.equal((await admin(author, 'POST', path, undefined, 403)).error, 'self_review');
     assert.equal((await admin(reviewer, 'POST', path)).status, 'approved');
   }
-  // Include the actual distractor pool, without any later lessons/test-out.
-  const selected = ['l1','l2','l3','l4','l14','y1','y2','y3','y4','u0a'];
+  // Keep the distractor pool; don't submit unrelated drafts or dialogues.
+  const letters = chapter ? Array.from({length:14}, (_,i) => 'l' + (i+1)) : ['l1','l2','l3','l4','l14'];
+  const selected = [...letters, 'y1','y2','y3','y4','u0a'];
   for (const id of selected) {
     const path = '/items/' + id;
     await admin(author, 'POST', path + '/submit');
     assert.equal((await admin(author, 'POST', path + '/approve', undefined, 403)).error, 'self_review');
     assert.equal((await admin(reviewer, 'POST', path + '/approve')).current.status, 'approved');
   }
-  // Keep the six-lesson draft intact alongside a single approved lesson.
-  const single = (await admin(author, 'GET', '/items/u0a')).approved;
-  assert.deepEqual(single.doc, { ...doc, reviewed: true });
-  await admin(author, 'PUT', '/items/u0a', { baseRev: single.rev, doc: unit });
+  // Keep the six-lesson draft intact alongside the candidate.
+  const candidate = (await admin(author, 'GET', '/items/u0a')).approved;
+  assert.deepEqual(candidate.doc, { ...doc, reviewed: true });
+  await admin(author, 'PUT', '/items/u0a', { baseRev: candidate.rev, doc: unit });
   async function assertSeparated() {
     const { current, approved } = await admin(author, 'GET', '/items/u0a');
     assert.equal(current.status, 'draft');
-    assert.equal(current.rev, single.rev + 1);
+    assert.equal(current.rev, candidate.rev + 1);
     assert.deepEqual(current.doc, unit);
-    assert.deepEqual(approved, single);
+    assert.deepEqual(approved, candidate);
     assert.deepEqual(BUNDLED.course.units[index], unit);
   }
   await assertSeparated();
@@ -144,10 +158,14 @@ async function rehearse() {
   await assertSeparated();
   assert.deepEqual(next.excluded, []);
   const manifest = (await readPublic('/v1/content/manifest')).json();
-  assert.equal(manifest.units.u0a.hash, '6bfa2f5ea03410bc0e3dcf528b4c70aa8e95f85939ab80539095bcf4bd557f8b', 'approved lesson differs');
-  assert.equal(manifest.shared.hash, 'f26668510ccddbbcc402358eb069beeb2f328930b9d675ecc63826a31ae7f91e', 'shared distractor pool differs');
+  assert.equal(manifest.units.u0a.hash, chapter
+    ? 'f179590ee4b3a38b2b93a59e3b42ddc77d6d7fe8c7a872f3bc33db1cfa0e13cc'
+    : '6bfa2f5ea03410bc0e3dcf528b4c70aa8e95f85939ab80539095bcf4bd557f8b', 'approved lesson differs');
+  assert.equal(manifest.shared.hash, chapter
+    ? '2f99202b5f212394dd4ad55c2ceb0bd5873f1173bc31888445eb8c575c0b24f6'
+    : 'f26668510ccddbbcc402358eb069beeb2f328930b9d675ecc63826a31ae7f91e', 'shared distractor pool differs');
   assert.equal(manifest.units.u0a.order, 0);
-  assert.deepEqual(Object.keys(manifest.units.u0a.lessons), ['u0al1']);
+  assert.deepEqual(Object.keys(manifest.units.u0a.lessons), doc.lessons.map(l => l.id));
   for (const [id,u] of Object.entries(first.units)) assert.equal(manifest.units[id].hash, u.hash, id);
   let intro,shared;
   for (const [id,u] of Object.entries({...manifest.units, shared:manifest.shared})) {
@@ -160,7 +178,7 @@ async function rehearse() {
   }
   assert.deepEqual(Object.keys(manifest.units).sort(), [...Object.keys(first.units), "u0a"].sort());
   assert.deepEqual(intro.unit, {...doc, reviewed:true});
-  for (const [kind,ids] of Object.entries({ letters:['l1','l2','l3','l4','l14'], syllables:['y1','y2','y3','y4'], media:['m1','m2'] })) {
+  for (const [kind,ids] of Object.entries({ letters, syllables:['y1','y2','y3','y4'], media:['m1','m2'] })) {
     const entries=[...(intro.items[kind]??[]), ...(shared[kind]??[])];
     assert.deepEqual(entries.map(e=>e.id).sort(), ids.sort());
     assert(entries.every(e=>e.reviewed));
@@ -171,7 +189,10 @@ async function rehearse() {
   const images = (await readPublic('/media/packs/u0a.json')).json().items;
   assert.deepEqual(Object.keys(images).sort(), ['m1','m2']);
   for (const [id,file] of Object.entries(images)) assert.equal(hash((await readPublic('/media/' + file)).rawPayload), approved.images[id]);
-  console.log('QA in-memory only, 14 self-reviews rejected, 1 lesson, 4 exact WAVs, 2 exact WebPs, no test-out or drafts:', manifest.units.u0a.hash);
+  console.log('QA in-memory only:', {
+    selfReviewsRejected: audio.size + selected.length, lessons: doc.lessons.length,
+    testOut: doc.testOut.length, exactWavs: audio.size, exactWebPs: 2, unit: manifest.units.u0a.hash,
+  });
 }
 export async function withCandidate(check) {
   try {
@@ -179,7 +200,7 @@ export async function withCandidate(check) {
     // Never bind the test admin surface. The learner app alone listens on loopback.
     learner = await makeApp(env, {db:ctx.dbp});
     await learner.contentReady;
-    await learner.listen({host:'localhost', port:43871});
+    await learner.listen({host:'localhost', port:gatewayPort});
     await check();
   } finally { await close(); }
 }

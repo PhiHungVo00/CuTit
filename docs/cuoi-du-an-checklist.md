@@ -123,18 +123,13 @@ PR #157 lưu tranh Fluent hoặc ảnh tải lên với hai mô tả tiếng Vi�
 - [x] **Kiểm lại trần “Mở Tin nhắn lần đầu” sau khi gộp Task 11 và Task 12.** Bản gộp đo **58 004 B gzip**, vượt trần 58 kB của Task 11 **4 B** và đạt với trần **58,2 kB** của Task 12. Trước khi gộp, Task 12 từng đo **57,86 kB gzip** với trần **57,8 kB**, vượt **62 B**. Bản trước Task 12 tại `e811d880` đo 57,66 kB.
 - [ ] Thu âm bằng micro thật trên trình duyệt/thiết bị: bấm Thu âm/Dừng thu, kiểm quyền micro bị từ chối, bản thu WebM/MP3/M4A dài/quá 5 MB, và tự dừng ở 15 giây.
 - [ ] Chạy với Gateway thật (PGlite đã seed) + kho R2 thật (mục Task 10): tải tệp nhiều định dạng, nghe bản chờ duyệt, duyệt/trả về, phát hành, mở app nghe gói mới.
-- [x] Trạm dựng âm thanh (Task 14) nhận việc từ hàng chờ `content_jobs` (`kind: 'tts'`) và gửi tệp về thành bản `in_review` — đã xong phần mã, API và cờ “cần người nghe” cho tiếng đơn/miền Trung; còn chạy tiến trình thật, xem mục Task 14 dưới đây.
+- [x] Nút **Tạo âm thanh** dựng bản chờ duyệt ngay trong trang soạn. Xem Task 14.
 
-### Task 14 — trạm dựng âm thanh
+### Task 14 — nút Tạo âm thanh trong trang soạn
 
-Đã xong phần mã: contract ở subpath `@vietlearning/contracts/api/content-station` (tách riêng để gói đầu khỏi kéo schema trạm vào), migration `0015_tts_station_last_used` thêm `tts_stations.last_used_at`, API quản trị cấp/thu hồi mã (chỉ owner, DB chỉ lưu băm sha256), API trạm `/v1/station/jobs/claim|result` (khóa 10 phút, 120 lượt/phút theo trạm, WAV kiểm như Task 12, bản ghi `in_review` nguồn `worker`, tiếng đơn và miền Trung luôn `needsHuman`), luật Nhập môn (chỉ Bắc) khi đưa vào hàng chờ, trang Trạm trong quản trị và `tools/tts-worker/worker.py`. Đã kiểm tự động: Gateway 809 đạt/0 hỏng (10 bỏ qua cần Postgres thật), admin 36/36, contracts 88/88, api-client 161/161, e2e admin 11/11 kèm axe 0; size-limit đạt (“Mở Tin nhắn lần đầu” 58,02/58,2 kB gzip sau khi tách subpath); ảnh tại `docs/anh-soan-bai/t14/`.
+Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admin/v1/content/audio/synthesize`. Gateway dựng bằng `TtsProvider` và lưu bản **chờ duyệt** với nguồn “Tạo tự động”. Người bấm được ghi là người soạn nên không tự duyệt được bản của mình. Kho đầy thì báo trước, không gọi TTS. Trang hiển thị riêng các lỗi `tts_disabled`, `tts_unavailable`, `tts_quota_exhausted` và `tts_bad_output`. Vẫn có thể thu âm hoặc tải tệp.
 
-- [ ] **Chạy worker thật trên máy nhóm** (máy này chưa chạy được vì chưa tải model VieNeu-TTS/faster-whisper): cài venv theo `tools/tts-worker/README.md`, tạo trạm ở trang Trạm, chạy Gateway dev đã seed, đưa một câu vào hàng chờ trạm rồi chạy `worker.py`. Kiểm: nhận việc, gửi WAV về thành bản chờ duyệt, nghe được ở trang quản trị, cờ “Cần người nghe” hiện với tiếng đơn và giọng miền Trung, và log không chứa mã trạm.
-- [ ] Kiểm migration `0015` trên Postgres thật (máy này chỉ chạy PGlite) cùng các migration 0013–0014 theo mục 5.
-
-### Task 14 (làm lại) — nút Tạo âm thanh trong trang soạn
-
-Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admin/v1/content/audio/synthesize`, Gateway dựng bằng `TtsProvider` có sẵn và lưu thành bản **chờ duyệt** (nguồn hiện “Tạo tự động”), ghi người bấm là người soạn nên người đó không tự duyệt được bản của mình. Kho đầy thì báo trước, không gọi TTS. Mã lỗi: chưa bật TTS là `tts_disabled`; dịch vụ đọc lỗi/hết lượt/trả âm hỏng là `tts_unavailable`/`tts_quota_exhausted`/`tts_bad_output`, trang báo riêng từng loại. Muốn âm thanh riêng thì thu âm hoặc tải tệp như cũ. Trang Trạm đã gỡ khỏi quản trị; API trạm, bảng `tts_stations` và `tools/tts-worker` để nguyên không dùng. Hai mục “chạy worker thật” và migration 0015 ở trên chỉ còn cần nếu sau này dùng lại trạm.
+- [x] Đã gỡ hẳn API trạm, API quản lý mã trạm, đường đưa âm thanh vào hàng chờ và `tools/tts-worker`. Migration `0023_remove_tts_stations` xóa bảng trạm, chuyển việc TTS đang chờ hoặc đang chạy thành `failed` với lỗi `tts_station_removed`, giữ kết quả đã có và hàng chờ nhập AI.
 
 - [x] Người dùng đồng ý (13/12) bật mặc định trên máy chủ: biến riêng `CONTENT_TTS_PROVIDER` (để trống = Gemini khi có `GEMINI_API_KEY`; `none` = tắt; `same` = dùng chung `TTS_PROVIDER`). TTS cho người học (`TTS_PROVIDER`) vẫn tắt mặc định. Vẫn giới hạn 20 lượt/phút.
 - [ ] Đặt `GEMINI_API_KEY` trong môi trường máy chủ thật (chưa có máy chủ). Gemini có thể tính tiền nếu dùng gói trả phí.
@@ -142,7 +137,6 @@ Người dùng không muốn cơ chế máy ngoài/mã trạm. Nút **Tạo âm 
 - [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
 - [x] Trang quản trị chờ riêng lệnh **Tạo âm thanh** tối đa 150 giây: Gateway cho nguồn tương thích OpenAI tối đa 120 giây (Gemini mặc định 60 giây), thêm 30 giây để lưu và trả kết quả. Nút bị khóa trong lúc chờ để tránh bấm lặp.
 - [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
-- [ ] Quyết định gỡ hẳn API trạm, bảng `tts_stations` và `tools/tts-worker` (cần migration xóa bảng) hay giữ để dùng sau.
 
 ### Task 15 — nhập Word, PDF, văn bản qua AI
 
