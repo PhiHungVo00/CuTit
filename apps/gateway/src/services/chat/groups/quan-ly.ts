@@ -102,6 +102,8 @@ export async function dissolveConversation(tx: Tx, cid: string, now: Date): Prom
     .from(chatAttachments)
     .where(and(eq(chatAttachments.conversationId, cid), isNull(chatAttachments.purgedAt)));
   if (files.some((f) => f.pinned)) {
+    // Chỉ giữ bằng chứng chat. Nhóm chưa bị xóa vật lý nên FK chưa dọn sự kiện.
+    await tx.delete(schema.privateEvents).where(eq(schema.privateEvents.groupId, cid));
     await tx
       .update(conversationMembers)
       .set({ leftAt: now, role: 'member' })

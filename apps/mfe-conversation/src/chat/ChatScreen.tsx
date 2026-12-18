@@ -11,6 +11,7 @@ import { Composer } from './Composer';
 import { HistorySheet, type ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
 import { useChatSession, type ChatMessage, type ChatPersistence } from './useChatSession';
+import { useFollowReply } from './useFollowReply';
 import { useT } from '../i18n';
 
 /** Kho lịch sử: import LƯỜI để gói đầu không tăng (subpath riêng của @vietlearning/state) */
@@ -133,12 +134,11 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
     onNewChat();
   };
 
-  // Cuộn xuống tin mới; thông báo câu trả lời MỘT lần khi xong
-  const endRef = useRef<HTMLDivElement>(null);
+  const { tail, followOnSend } = useFollowReply(messages, true);
+  // Thông báo câu trả lời MỘT lần khi xong, cả khi người học đang đọc tin trước.
   const lastDoneId = useRef<string | null>(null);
   const [announce, setAnnounce] = useState('');
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
     const last = messages[messages.length - 1];
     if (last?.role === 'tutor' && !last.pending && last.id !== lastDoneId.current) {
       lastDoneId.current = last.id;
@@ -162,7 +162,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
               {t('roleplayLink')}
             </Link>
           </div>
-          <div role="log" aria-label={t('log')} className="chat-log">
+          <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
             {messages.length === 0 && (
               <>
                 <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
@@ -187,7 +187,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
                     <p className="chat-pick">{t('samplePick')}</p>
                     <div className="chat-chips">
                       {([t('sampleQ1'), t('sampleQ2')] as const).map((q) => (
-                        <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => void send(q)}>
+                        <button key={q} type="button" className="chat-chip" lang="vi" onClick={() => { followOnSend(); void send(q); }}>
                           <CuIcon id="chat" />
                           {q}
                         </button>
@@ -203,14 +203,14 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
               </>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => void resend(id)} />
+              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
             ))}
-            <div ref={endRef} />
+            <div ref={tail} />
           </div>
           <p className="sr-only" aria-live="polite">
             {announce}
           </p>
-          <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => void send(text, o)} onCancel={cancel} />
+          <Composer busy={busy} remaining={remaining} placeholder={t('chatPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
         </section>
         <aside className="chat-aside" aria-label={t('asideToday')}>
           <div>
