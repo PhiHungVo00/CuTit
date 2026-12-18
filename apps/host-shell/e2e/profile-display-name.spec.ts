@@ -42,11 +42,13 @@ test('Hồ sơ đặt tên mới và đổi tên; Bạn bè chỉ đọc, vẫn 
     await page.locator('.tabbar a[href="/ho-so"]').click();
     const rename = main.getByRole('link', { name: 'Tên hiển thị', exact: true });
     await expect(rename).toHaveAttribute('href', path);
+    await main.getByText('Sửa hồ sơ', { exact: true }).click();
     await rename.click();
     await expect(input).toHaveValue('Tít An');
     await input.fill('Không lưu');
     await main.getByRole('link', { name: 'Quay lại', exact: true }).click();
     await expect(page).toHaveURL(/\/ho-so$/);
+    await main.getByText('Sửa hồ sơ', { exact: true }).click();
     await rename.click();
     await expect(input).toHaveValue('Tít An');
     await input.fill('An Tít');
@@ -108,6 +110,8 @@ test('lối Tên hiển thị có vùng chạm thật ≥44 px cả VI/EN và v�
         await page.getByRole('radio', { name: 'English', exact: true }).check();
       }
       await page.goto('/ho-so');
+      const edit = page.getByText(lang === 'vi' ? 'Sửa hồ sơ' : 'Edit profile', { exact: true });
+      await edit.click();
       const link = page.getByRole('link', { name, exact: true });
       await link.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
@@ -122,6 +126,8 @@ test('lối Tên hiển thị có vùng chạm thật ≥44 px cả VI/EN và v�
       await expect(page).toHaveURL(/\/ho-so\/ten-hien-thi$/);
       await page.getByRole('link', { name: back, exact: true }).click();
       await expect(page).toHaveURL(/\/ho-so$/);
+      await edit.focus();
+      await page.keyboard.press('Enter');
       await link.focus();
       await expect(link).toBeFocused();
       await page.keyboard.press('Enter');
