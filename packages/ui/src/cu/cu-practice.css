@@ -19,7 +19,8 @@
 .cu .panel .feature{border-top:3px solid var(--book-rim)}
 .cu .panel .feature:nth-child(2n){border-top-color:var(--green)}
 .cu .text-btn{display:inline-flex;align-items:center;min-height:48px;padding:6px 0;color:var(--green);font:800 13px var(--display);text-align:left;text-decoration:none;background:transparent;border:0;margin-top:auto}
-.cu .feature-leaf>.text-btn{min-inline-size:44px}
+.cu .feature.feature-leaf{min-height:0;padding:12px 14px}
+.cu .feature-leaf>.text-btn{min-inline-size:44px;min-height:44px}
 .cu .sample-deck,.cu .sample-record{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:8px 9px;font-size:13px}
 .cu .sample-deck{background:var(--moss);box-shadow:0 3px 0 var(--line);display:block;padding:11px 13px;border-style:dashed;border-color:var(--book-rim)}
 .cu .sample-deck b{display:block;font:800 20px/1.15 var(--display)}
@@ -60,7 +61,8 @@
 .cu .notebook:before{left:8px}
 }
 
-.cu .sb-screen{display:flex;flex-direction:column;min-height:calc(100dvh - 232px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}.cu .sb-screen .phrase{min-height:92px}.cu .sb-dock{margin-top:auto;padding-top:12px}.cu .sb-result{display:flex;gap:12px;border-radius:16px;padding:12px 14px;margin-bottom:10px}.cu .sb-result .cast{width:64px;height:64px;flex:none}.cu .sb-result strong{display:block;font:800 17px var(--display)}.cu .sb-result p{margin:4px 0 0}.cu .sb-result.bad{background:var(--error);color:var(--rust)}.cu .sb-result.ok{background:var(--moss);color:var(--green)}
+.cu .sb-screen{display:flex;flex-direction:column}.cu .sb-screen .phrase{min-height:92px}.cu .sb-dock{margin-top:auto;padding-top:12px}.cu .sb-result{display:flex;gap:12px;border-radius:16px;padding:12px 14px;margin-bottom:10px}.cu .sb-result .cast{width:64px;height:64px;flex:none}.cu .sb-result strong{display:block;font:800 17px var(--display)}.cu .sb-result p{margin:4px 0 0}.cu .sb-result.bad{background:var(--error);color:var(--rust)}.cu .sb-result.ok{background:var(--moss);color:var(--green)}
+.cu .sb-screen .encounter{min-height:0}.cu .sb-screen .encounter .person{flex:0 0 44px;width:44px;height:46px}
 .cu .sb-result .text-btn{color:inherit}
 /* Rule từ nhánh 22zcel chưa có ở cu-base/cu-know/cu-learn: nút quiet trong khu Luyện căn giữa icon + chữ */
-.cu [data-zone=practice] .quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.cu :is([data-zone=practice],.mock-actions,.sb-screen) .quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.2}
