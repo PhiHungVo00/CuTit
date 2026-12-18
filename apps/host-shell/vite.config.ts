@@ -27,22 +27,6 @@ function preloadFonts(): Plugin {
   };
 }
 
-// Chỉ bản thử mới loại CSS của bản đồ cũ đã bị thay. Giữ nguyên CSS học/ôn/tra cứu và cả build mặc định.
-function previewPathCss(): Plugin {
-  const classic = new Set('world world-hud world-heading hud-progress hud-dots chapter-sticker map map-cast map-stop map-diorama map-coordinate map-link map-links trail-art active-pin mission pin-copy at-first at-last pond-corner village-island'.split(' '));
-  return {
-    name: 'becutit-preview-path-css',
-    enforce: 'pre',
-    transform(source, id) {
-      if (!id.replaceAll('\\', '/').endsWith('/packages/ui/src/cu/cu-learn.css')) return;
-      return source.replace(/([^{}]+)\{[^{}]*\}/g, (rule, selector: string) =>
-        selector.split(',').every((part) => part.trim().startsWith('.cu ') &&
-          [...part.matchAll(/\.([\w-]+)/g)].some((match) => classic.has(match[1]!)))
-          ? '' : rule);
-    }
-  };
-}
-
 /**
  * Host Shell ghép các remote MFE lúc build (không dùng Module Federation runtime).
  * - Mỗi màn hình là một chunk lazy riêng (xem src/routes.tsx).
@@ -55,7 +39,6 @@ export default defineConfig({
     'import.meta.env.VITE_APP_BUILD': JSON.stringify(String(appVersion.build))
   },
   plugins: [
-    ...(process.env.VITE_PATH_GAME_PREVIEW === '1' ? [previewPathCss()] : []),
     react(),
     tailwindcss(),
     preloadFonts(),

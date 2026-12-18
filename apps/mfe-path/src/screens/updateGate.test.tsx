@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
@@ -67,6 +67,10 @@ describe('cổng bản app cho bài và bộ kiểm tra', () => {
     expect(runner).not.toHaveBeenCalled();
     cleanup();
     render(<MemoryRouter><PathHome /></MemoryRouter>);
+    for (const details of document.querySelectorAll<HTMLDetailsElement>('details.ct-unit')) {
+      details.open = true;
+      fireEvent(details, new Event('toggle'));
+    }
     expect(document.querySelector('a[href="/kiem-tra/u1"]')).toBeNull();
     expect(document.querySelector('a[href="/kiem-tra/u2"]')).not.toBeNull();
   });

@@ -21,7 +21,7 @@ export function QuyenRiengTu() {
           {(['voice', 'camera'] as const).map((key) => (
             <SwitchRow
               key={key}
-              icon={key === 'voice' ? 'mic' : 'lock'}
+              icon={key === 'voice' ? 'mic' : 'camera'}
               label={t(`consent.${key}`)}
               hint={consents[key] ? t('consentOn') : t('consentOff')}
               checked={Boolean(consents[key])}

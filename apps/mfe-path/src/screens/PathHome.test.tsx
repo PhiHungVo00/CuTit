@@ -11,7 +11,7 @@ vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => und
 const show = () =>
   render(
     <MemoryRouter>
-      <PathHome />
+      <div id="path-head-slot" /><PathHome />
     </MemoryRouter>
   );
 
@@ -44,15 +44,16 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
-  it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
+  it('đặt chuỗi, XP và vòng mục tiêu ở đầu trang, không lặp lại Nhịp hôm nay', () => {
     show();
+    const header = document.getElementById('path-head-slot')!;
+    expect(within(header).getByTestId('streak').textContent).toBe('0');
+    expect(within(header).getByTestId('xp').textContent).toBe('0');
+    expect(within(header).getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
+    expect(within(header).getByRole('progressbar', { name: 'Mục tiêu hôm nay' }).getAttribute('aria-valuenow')).toBe('0');
     fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
-    // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
-    expect(screen.queryByTestId('streak')).toBeNull();
-    expect(screen.getByTestId('xp').textContent).toBe("0");
-    const chips = screen.getByRole('list', { name: 'Chuỗi ngày, điểm và đóng băng' });
-    expect(chips.querySelectorAll('li').length).toBe(2);
-    expect(screen.getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
+    expect(screen.getByLabelText(/Số lần đóng băng chuỗi đang có/)).toBeTruthy();
+    expect(screen.queryByText('NHỊP HỌC HÔM NAY')).toBeNull();
   });
 
   it('nút chính vẫn là “Bắt đầu bài đầu tiên” và nằm trước các thẻ phụ', () => {
@@ -64,14 +65,20 @@ describe('Trang Học (P1-1)', () => {
     expect(cta.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', () => {
+  it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', async () => {
     show();
     expect(screen.getByRole('heading', { name: 'Nhập môn' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
 
     act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u1l1');
-    expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+    const intro = document.querySelector<HTMLElement>('section[aria-labelledby=ct-u0a]')!;
+    const details = intro.querySelector('details')!;
+    expect(details.open).toBe(false);
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    fireEvent.click(await within(intro).findByRole('button', { name: /a và o/ }));
+    expect((await screen.findByRole('link', { name: 'Vẫn học' })).getAttribute('href')).toBe('/bai-hoc/u0al1');
   });
 
   it.each([
@@ -105,9 +112,9 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
-    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học'],
-    ['en', 'Other stops', 'Done', 'Not started']
-  ] as const)('chỉ có một lối vào cho mỗi chặng trong chương hiện tại (%s)', (uiLanguage, label, done, open) => {
+    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học', 'Học trước bài này?', 'Vẫn học', 'Để sau'],
+    ['en', 'Other stops', 'Done', 'Not started', 'Study this lesson early?', 'Study anyway', 'Not now']
+  ] as const)('vẽ đủ chặng trong chương, không lặp danh sách và không khóa cứng (%s)', async (uiLanguage, label, done, open, earlyTitle, anyway, later) => {
     learnerStore.getState().setPreferences({ uiLanguage });
     progressStore.getState().completeLesson('u1l1', { total: 1, firstTryCorrect: 1 });
     show();
@@ -115,14 +122,23 @@ describe('Trang Học (P1-1)', () => {
     const current = screen.getByRole('link', { current: 'step' });
     expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
     const chapter = current.closest('section')!;
-    const lessonLinks = within(chapter).getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/bai-hoc/'));
-    expect(lessonLinks.map((link) => link.getAttribute('href'))).toEqual([
-      '/bai-hoc/u1l2', '/bai-hoc/u1l1', '/bai-hoc/u1l3', '/bai-hoc/u1l4', '/bai-hoc/u1l5'
-    ]);
-    const stops = within(chapter).getByRole('list', { name: label });
-    expect(within(stops).getByText(done)).toBeTruthy();
-    expect(within(stops).getAllByText(open)).toHaveLength(3);
+    const stops = [...chapter.querySelectorAll<HTMLElement>('[data-lesson]')];
+    expect(stops.map((stop) => stop.dataset.lesson)).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4', 'u1l5']);
+    expect(stops[0]?.textContent).toContain(done);
+    expect(stops.slice(2).every((stop) => stop.textContent?.includes(open))).toBe(true);
+    expect(within(chapter).queryByText(label)).toBeNull();
     expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
     expect(chapter.querySelector('details > summary')).toBeTruthy();
+
+    const trigger = stops[2]!;
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: earlyTitle });
+    expect(within(dialog).getByRole('link', { name: anyway }).getAttribute('href')).toBe('/bai-hoc/u1l3');
+    const xpBefore = screen.getByTestId('xp').textContent;
+    fireEvent.click(within(dialog).getByRole('button', { name: later }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.getByTestId('xp').textContent).toBe(xpBefore);
+    expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
   });
 });

@@ -6,24 +6,6 @@
   display: grid;
   gap: 16px;
 }
-.cu .ct-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cu .ct-chips .pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.cu .ct-chips svg {
-  width: 20px;
-  height: 20px;
-}
 .cu .ct-note {
   margin: 0;
   padding: 10px 14px;
@@ -35,86 +17,10 @@
   display: grid;
   gap: 16px;
 }
-.cu .ct-all {
-  padding: 12px 14px 14px;
-  border-top: 1px solid var(--line);
-}
-.cu .ct-all > .eyebrow {
-  margin: 0 6px;
-}
-.cu .ct-trail {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cu .world > .ct-trail {
-  margin: 8px 14px;
-}
-.cu .ct-trail li {
-  position: relative;
-}
-.cu .ct-trail li::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 23px;
-  border-left: 2px dashed var(--line);
-}
-.cu .ct-trail > li:first-child::before {
-  top: 50%;
-}
-.cu .ct-trail > li:last-child::before {
-  bottom: 50%;
-}
-.cu .ct-stop {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 6px;
-  border-radius: var(--r-ctl);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.cu .ct-stop:hover {
-  background: var(--moss);
-}
-.cu .ct-stop strong,
-.cu .ct-stop small {
-  display: block;
-}
-.cu .ct-stop strong,
-.cu .ct-pin {
-  font-family: var(--display);
-  font-weight: 800;
-}
-.cu .ct-stop small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.cu .ct-pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  aspect-ratio: 1;
-  border: 2px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--card);
-  color: var(--muted);
-}
-.cu .ct-stop[data-state='done'] .ct-pin {
-  border-color: var(--btn);
-  background: var(--btn);
-  color: var(--btnt);
-}
 .cu .ct-world-foot {
   display: grid;
   gap: 8px;
   padding: 0 14px 14px;
-}
-.cu .ct-all .ct-world-foot {
-  padding: 4px 0 0;
 }
 .cu .ct-testout {
   display: flex;
@@ -138,15 +44,6 @@
 .cu .ct-draft {
   font-style: italic;
 }
-.cu .ct-rhythm {
-  display: grid;
-  gap: 8px;
-}
-.cu .ct-rhythm p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .cu .ct-week {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -161,7 +58,7 @@
   gap: 4px;
 }
 .cu .ct-wd {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .cu .ct-day {
@@ -185,7 +82,7 @@
 /* Không ẩn số thẻ đến hạn và lối vào lỗi gần đây trên màn hẹp. */
 .cu .ct-path .map-link small {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   overflow-wrap: anywhere;
 }
 
@@ -193,24 +90,113 @@
   width: 100%;
 }
 
-/* Màn hẹp: giữ nguyên cỡ chữ và vùng chạm. Để thẻ mở bài lớn lên theo chữ
- * thay vì chồng lên phần quà được ghim ở dưới bản đồ. */
-@media (max-width: 420px) {
-  .cu .ct-path .map {
-    height: auto;
-    min-height: 390px;
-    padding-block: 98px 144px;
-  }
-  .cu .ct-path .map-active { position: static; margin-inline: 5% 6%; }
-  .cu .ct-path .reward { bottom: 90px; }
-  .cu .ct-path .mission .play { scroll-margin-block: 12px; }
+/* Cảnh/viền/đường nét đứt trong bản đồ thật; mỗi hàng nối chính xác tại đường biên. */
+.cu .ct-path .ct-map {
+  height: auto;
+  min-height: 0;
+  padding: 0;
 }
+.cu .ct-map-rows { position: relative; }
+.cu .ct-map-row { min-height: 56px; position: relative; }
+.cu .ct-map-row:first-child { min-height: 100px; }
+.cu .ct-map-mission { position: relative; display: flow-root; }
+.cu .ct-map-segment {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--map-path);
+  stroke-width: 20px;
+}
+.cu .ct-map-segment path+path {
+  stroke: var(--map-path-ink);
+  stroke-width: 2px;
+  stroke-dasharray: 2 6;
+}
+.cu .ct-map-segment[data-walked='true'] path+path { stroke: var(--green); stroke-width: 2.8px; }
+.cu .ct-path .ct-map-stop {
+  z-index: 1;
+  inset: 0 auto 0 calc(var(--stop-x) - 22px);
+  height: max-content;
+  margin-block: auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  white-space: normal;
+  gap: 6px;
+}
+.cu .ct-path .ct-map-stop.map-right {
+  right: calc(100% - var(--stop-x) - 22px);
+  left: auto;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.cu .ct-map-stop .pin { width: 40px; height: 40px; border-radius: 50%; font-weight: 800; }
+.cu .ct-map-stop .pin-copy,
+.cu .ct-map-stop[data-state='locked'] .pin-copy {
+  max-width: clamp(110px, 37vw, 200px);
+  padding: 3px 6px;
+  color: var(--ink);
+}
+.cu .ct-map-stop strong { font-size: clamp(12px, 3.2vw, 16px); line-height: 1.18; }
+.cu .ct-map-stop small { font-size: 12px; color: var(--ink-soft); }
+.cu .ct-map-stop[data-state='open'] .pin { background: var(--card); color: var(--ink-soft); }
+.cu .ct-map-stop[data-state='next'] .pin { background: var(--btn); color: var(--btnt); border-color: var(--btn); }
+.cu .ct-map-stop:focus-visible, .cu .ct-unit-toggle:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.cu .ct-path .ct-map .map-active { position: relative; inset: auto; margin: 4px 24% 8px 5%; z-index: 1; }
+.cu .ct-map .map-cast { top: 9px; }
+.cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small, .map-link small) {
+  font-size: 12px;
+}
+.cu .world .hud-progress { min-width: 0; font-size: 12px; }
+.cu .world .hud-dots { flex-wrap: wrap; justify-content: flex-end; }
+.cu .ct-unit-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  list-style: none;
+  font: 800 16px/1.2 var(--display);
+}
+.cu .ct-unit-toggle::-webkit-details-marker { display: none; }
+.cu .ct-unit-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cu .ct-unit-pass { font-size: 12px; }
+.cu .ct-unit-arrow { color: var(--green); font: 800 20px/1 var(--display); }
+.cu .ct-unit[open] .ct-unit-arrow { transform: rotate(90deg); }
 
+.cu .ct-head-stats { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.cu .ct-head-stats .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; min-height: 28px; padding: 3px 5px; color: var(--ink); }
+.cu .ct-head-stats .pill svg { width: 15px; height: 15px; }
+.cu .ct-goal-ring { position: relative; display: grid; place-items: center; width: 30px; height: 30px; color: var(--green); }
+.cu .ct-goal-ring svg:first-child { position: absolute; inset: 0; width: 30px; height: 30px; fill: none; stroke: var(--line); stroke-width: 3px; }
+.cu .ct-goal-ring circle+circle { stroke: var(--green); transform-origin: center; transform: rotate(-90deg); }
+.cu .ct-goal-ring svg:last-child { width: 15px; height: 15px; }
+.cu .ct-week-card h3 { margin: 0 0 6px; font-size: 16px; }
+.cu .ct-week-card .pill { font-size: 12px; }
+.cu .ct-early { padding: 16px; margin: auto; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--ink); width: min(360px, calc(100% - 24px)); }
+.cu .ct-early::backdrop { background: #263e32a8; }
+.cu .ct-early h2 { margin: 0 0 8px; font-size: 23px; }
+.cu .ct-early p { margin: 0 0 16px; font-size: 15px; }
+.cu .ct-early > div { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+.cu .ct-early :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+
+@media (max-width: 590px) {
+  .cu .ct-path .ct-map .map-active { margin-inline: 5% 6%; }
+}
+@media (min-width: 591px) {
+  .cu .ct-map .map-cast { top: 36%; right: 8%; width: 84px; }
+  .cu .ct-map .map-cast img { width: 84px; height: 88px; }
+  .cu .ct-map .village-island { width: 84px; height: 32px; left: 0; }
+}
 @media (max-width: 350px) {
   .cu .ct-path .ct-chapters { gap: 8px; }
   .cu .ct-path .world-hud { gap: 6px; padding-inline: 8px; }
-  .cu .ct-path .hud-progress { padding-inline: 5px; }
+  .cu .ct-path .world-hud .hud-progress { padding-inline: 5px; flex: none; }
   .cu .ct-path .hud-dots { gap: 2px; }
   .cu .ct-path .hud-dots i { width: 7px; }
-  .cu .ct-path .map-active { margin-inline: 3% 4%; }
+  .cu .ct-path .ct-map .map-active { margin-inline: 3% 4%; }
 }

@@ -53,6 +53,44 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
   });
 
+  test('bản đồ đủ chặng; học trước là lời hỏi, chương khác mở bằng bàn phím', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, music: false } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+        preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: true }
+      } }));
+    });
+    await page.goto('/');
+    const current = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
+    const other = page.locator('section[aria-labelledby=ct-u2]');
+    const next = current.locator('a[aria-current="step"]');
+    await expect(next).toBeInViewport();
+    await expect(page.getByRole('progressbar', { name: 'Mục tiêu hôm nay' })).toBeVisible();
+    await expect(current.locator('[data-lesson]')).toHaveCount(4);
+    await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+    await expect(current.getByText('Các chặng khác')).toHaveCount(0);
+    await expect(other.locator('[data-lesson]')).toHaveCount(0);
+
+    const locked = current.locator('[data-lesson=u1l3]');
+    await locked.click();
+    const prompt = page.getByRole('dialog', { name: 'Học trước bài này?' });
+    await expect(prompt).toBeVisible();
+    await expect(prompt.getByRole('button', { name: 'Để sau' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(locked).toBeFocused();
+    await expect(next).toHaveAttribute('href', '/bai-hoc/u1l1');
+    await expect(page.getByTestId('xp')).toHaveText('0');
+
+    await other.locator('.ct-unit-toggle').focus();
+    await page.keyboard.press('Enter');
+    await expect(other.locator('[data-lesson]')).toHaveCount(4);
+    await other.locator('.ct-unit-toggle').click();
+    await expect(other.locator('[data-lesson]')).toHaveCount(0);
+    await locked.click();
+    await prompt.getByRole('link', { name: 'Vẫn học' }).click();
+    await expect(page).toHaveURL(/\/bai-hoc\/u1l3$/);
+  });
+
   test('ngoại tuyến: giải thích ngay, làm lại cuối bài rồi mới mở Ôn tập riêng', async ({ page, context }) => {
     test.setTimeout(60_000);
     await page.goto('/');
@@ -176,9 +214,9 @@ test.describe('GĐ1 Lộ trình', () => {
   });
 
   test('tab Luyện tập có 5 lối vào; trang chủ có skeleton rồi lộ trình', async ({ page }) => {
-    // Làm chậm chunk lộ trình để thấy khung xương (skeleton) trong lúc tải
+    // Chậm hơn mức chờ 1 s của main.tsx: hết thời hạn phải hiện khung xương (skeleton), không trắng màn
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 2000));
       await route.continue();
     });
     await page.goto('/');

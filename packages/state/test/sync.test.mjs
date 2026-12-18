@@ -114,17 +114,13 @@ test('Hồ sơ đồng bộ giữ lựa chọn Nhập môn trên máy cho cùng 
   const serverProfile = { onboarded: true, level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north' };
   const tr = fakeTransport(() => emptySnap({ profile: serverProfile }));
   const { engine } = start(tr);
-  learnerStore.setState({ seenLead: 2 });
-  assert.equal(engine.status().pending, 0, 'đọc hướng dẫn là thay đổi cục bộ');
   s().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true });
 
   assert.equal(await engine.flush(), true);
-  assert.equal(s().seenLead, 2);
   assert.equal(s().profile.skipIntro, true);
   assert.deepEqual(tr.batches.flat().find((event) => event.type === 'profile.set')?.profile, serverProfile);
 
   await engine.pullAndReplace(async () => {});
-  assert.equal(s().seenLead, null);
   assert.equal(s().profile.skipIntro, false);
 });
 
