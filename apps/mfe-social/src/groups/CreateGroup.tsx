@@ -62,7 +62,7 @@ function Create({ client }: { client: SocialClient }) {
   );
 }
 
-/** Tạo nhóm (`/tin-nhan/moi`): đi qua cổng tuổi/handle trước (dưới 18 bị đóng hẳn). */
+/** Tạo nhóm (`/tin-nhan/moi`): đi qua cổng điều kiện chat trước. */
 export function CreateGroupScreen({ client }: { client: SocialClient }) {
   const t = useT();
   const g = useGT();

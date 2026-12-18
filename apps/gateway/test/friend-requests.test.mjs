@@ -61,18 +61,15 @@ test('Không dò người dùng: mọi lý do "không thấy" trả CÙNG một 
   await ctx.call(me, 'PUT', `/v1/chat/blocks/${iBlocked.userId}`);
   const pending = await member(ctx, 'ChoXoa');
   await d.update(users).set({ deleteAt: new Date('2026-12-20T00:00:00Z') }).where(eq(users.id, pending.userId));
-  const minor = await member(ctx, 'Nho', { birthYear: 2016, handle: null });
   const guestG = await member(ctx, 'Khach', { guest: true, age: false });
-  // khách/người dưới 18 có handle (dữ liệu cũ/đường tắt) vẫn không tìm thấy được
-  for (const [u, h] of [[minor, 'be.nho'], [guestG, 'khach.ghe']]) {
-    await d.update(socialProfiles).set({ handle: h + RUN }).where(eq(socialProfiles.userId, u.userId));
-    u.handle = h + RUN;
-  }
+  // khách có handle (dữ liệu cũ/đường tắt) vẫn không tìm thấy được
+  guestG.handle = 'khach.ghe' + RUN;
+  await d.update(socialProfiles).set({ handle: guestG.handle }).where(eq(socialProfiles.userId, guestG.userId));
   const banned = await member(ctx, 'BiKhoa');
   await d.insert(schema.chatRestrictions).values({ userId: banned.userId, reason: 'x' });
   clearChatEligibilityCache();
 
-  const targets = [missing, hidden.handle, blocker.handle, iBlocked.handle, pending.handle, minor.handle, guestG.handle, banned.handle, me.handle /* chính mình */];
+  const targets = [missing, hidden.handle, blocker.handle, iBlocked.handle, pending.handle, guestG.handle, banned.handle, me.handle /* chính mình */];
   const bodies = [];
   for (const h of targets) {
     const r = await send(me, h);
@@ -163,16 +160,14 @@ test('Từ chối: lời mời xong; gửi lại được (dòng mới); ngườ
   assert.equal((await reqRows(a, b)).length, 2);
 });
 
-test('Người dưới 18 / khách / chưa khai tuổi / chưa có handle: gửi, nhận, trả lời lời mời đều bị đóng', async () => {
+test('Khách / chưa có handle: gửi, nhận, trả lời lời mời đều bị đóng', async () => {
   const ok = await member(ctx, 'Lon');
-  const minor = await member(ctx, 'Nho', { birthYear: 2016, handle: null });
   const guestG = await member(ctx, 'Khach', { guest: true, age: false });
   const unknown = await member(ctx, 'Chua', { age: false, handle: null });
-  const noHandle = await member(ctx, 'KhongHandle', { handle: null });
+  const noHandle = await member(ctx, 'KhongHandle', { isAdult: false, handle: null });
   const cases = [
-    [minor, 'adult_required'],
     [guestG, 'forbidden'],
-    [unknown, 'age_required'],
+    [unknown, 'handle_required'],
     [noHandle, 'handle_required']
   ];
   for (const [u, code] of cases) {
@@ -181,8 +176,8 @@ test('Người dưới 18 / khách / chưa khai tuổi / chưa có handle: gửi
     assert.equal(s.statusCode >= 400, true);
     assert.equal((await ctx.call(u, 'GET', '/v1/friends/requests')).json().error, code);
     assert.equal((await ctx.call(u, 'POST', `/v1/friends/requests/${'00000000-0000-4000-8000-000000000000'}/accept`)).json().error, code);
+    assert.equal((await reqRows(u, ok)).length, 0);
   }
-  assert.equal((await reqRows(minor, ok)).length, 0);
   assert.equal((await ctx.app.inject({ method: 'POST', url: '/v1/friends/requests', payload: { handle: 'abc' } })).statusCode, 401);
   assert.equal((await send(ok, 'ab')).statusCode, 400);
 });
@@ -248,9 +243,9 @@ test('Người gửi bị xóa/khóa sau khi mời: không chấp nhận đượ
   assert.equal((await pairRows(a, b)).length, 0);
 });
 
-test('Luồng mã mời cũ vẫn mở cho khách và người dưới 18 (không bị cổng tuổi chặn)', async () => {
-  const minor = await member(ctx, 'Be', { birthYear: 2016, handle: null });
+test('Luồng mã mời cũ vẫn mở cho khách và tài khoản có cờ tuổi false', async () => {
   const guestG = await member(ctx, 'Khach2', { guest: true, age: false });
+  const minor = await member(ctx, 'Be', { isAdult: false, handle: null });
   const inv = await ctx.call(minor, 'POST', '/v1/friends/invite');
   assert.equal(inv.statusCode, 200, inv.body);
   const acc = await ctx.call(guestG, 'POST', '/v1/friends/accept', { code: inv.json().code });

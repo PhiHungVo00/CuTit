@@ -224,12 +224,12 @@ test('người ngoài cuộc trò chuyện tải lên → 403 not_a_member, kho 
   const r = await t.upload(c, [meta(t.cid), file(PNG())]);
   assert.equal(r.statusCode, 403);
   assert.equal(r.json().error, 'not_a_member');
-  t.gate.set(t.a.userId, 'minor');
+  t.gate.set(t.a.userId, 'guest');
   const r2 = await t.upload(t.a, [meta(t.cid), file(PNG())]);
   assert.ok([403, 404].includes(r2.statusCode), r2.body);
   t.gate.set(t.a.userId, null);
   // người kia không còn đủ điều kiện (1-1): không tải lên được
-  t.gate.set(t.b.userId, 'minor');
+  t.gate.set(t.b.userId, 'guest');
   assert.equal((await t.upload(t.a, [meta(t.cid), file(PNG())])).statusCode, 404);
   assert.deepEqual(walk(t.dir), []);
   assert.equal((await rows(t)).length, 0);
