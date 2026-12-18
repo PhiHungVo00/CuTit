@@ -21,6 +21,7 @@ Bảng ở mục 3 là bảng cũ: dù lời dẫn bên dưới nhắc "mục 3"
 
 | Mã | Ngày / nhánh | Việc đã làm | Kiểm chứng |
 |---|---|---|---|
+| BAT-CHAM-CHI-CUOI-DU-AN | 2026-12-18 | Ghi vào `docs/cuoi-du-an-checklist.md` mục 6 cách bật và các ca thử Chăm chỉ, Chuỗi cùng bạn. Chủ dự án chốt giữ tắt tới khi Gateway lên Azure và thử giọng thật trên máy thật. | Chỉ sửa tài liệu, không đổi cờ hay mã. Đối chiếu tên cờ với `apps/gateway/src/config.ts` và hai tệp `.env.example`. Chưa thử ca nào trong danh sách. |
 | CHAM-CHI-XP-0024 | 2026-12-18 / #212 | Phối main và giữ Chuỗi cùng bạn, sinh schema XP riêng 0024; bổ sung bằng chứng nói/thanh theo vé và quyền, không lưu âm thanh luyện thanh hay gọi STT thêm, mặc định OFF. | Kiểm 12 bài + 3 bài vượt × 3 miền với STT tiêm và WAV tổng hợp trên PGlite/PG16. Cho rút quyền ngay cả khi cờ OFF, sửa câu Quyền riêng tư và bỏ preload XP trùng. Chưa kiểm giọng thật; không gộp hoặc bật production. |
 | CHAM-CHI-THU-TU | 2026-12-16 / #212 (cập nhật 18/12) | Giữ bản xác minh XP tách khỏi Chuỗi cùng bạn. Giữ nguyên lịch sử migration 0000–0023 trên main; chỉ bản 0024 XP ở nhánh này được dùng. | Kiểm tạo mới và nâng cấp theo thứ tự; giữ cờ OFF, không sửa migration đã áp dụng. |
 | CHAM-CHI-CI-ON | 2026-12-16 / #212 | Kiểm riêng bản bật trên PR có liên quan: Vite trực tiếp, PGlite cô lập, hai hồ sơ thử và Chrome. Không sửa CI chính, không lấy bí mật, không bật cờ thật. | Bắt buộc có service worker, phép thử không thử lại, ảnh XP/chuỗi để tránh đạt nhầm nhánh tắt. Xem kết quả theo đúng SHA trong Actions. |
