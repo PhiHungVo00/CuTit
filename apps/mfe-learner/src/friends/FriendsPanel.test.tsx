@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
 import { FriendsPanel, type FriendsApi } from './FriendsPanel';
@@ -35,10 +36,6 @@ function fakeApi(state: Partial<FriendsResponse> = {}, over: Partial<FriendsApi>
   const data: FriendsResponse = { displayName: 'Lan', invite: null, maxFriends: 5, friends: [], ...state };
   const api: FriendsApi = {
     list: vi.fn(async () => structuredClone(data)),
-    setName: vi.fn(async (n: string) => {
-      data.displayName = n;
-      return n;
-    }),
     invite: vi.fn(async () => (data.invite = { code: 'ABCD-EFGH', expiresAt: '2026-11-20T10:00:00.000Z' })),
     accept: vi.fn(async () => {
       const q = quest();
@@ -56,14 +53,12 @@ function fakeApi(state: Partial<FriendsResponse> = {}, over: Partial<FriendsApi>
 }
 
 describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
-  it('chưa có tên hiển thị: phải đặt tên trước, tên sai báo lỗi', async () => {
-    const api = fakeApi({ displayName: null }, { setName: vi.fn(async () => Promise.reject(err(400, 'invalid_request'))) });
-    render(<FriendsPanel api={api} />);
-    const input = await screen.findByLabelText('Tên hiển thị cho bạn bè');
+  it('chưa có tên: dẫn tới Hồ sơ, không mở form đổi tên hoặc mã mời trong Bạn bè', async () => {
+    const api = fakeApi({ displayName: null });
+    render(<MemoryRouter><FriendsPanel api={api} /></MemoryRouter>);
+    expect((await screen.findByRole('link', { name: 'Mở Hồ sơ để đặt tên' })).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
+    expect(screen.queryByLabelText('Tên hiển thị cho bạn bè')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tạo mã mời' })).toBeNull();
-    fireEvent.change(input, { target: { value: 'bob@mail' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
-    expect(await screen.findByText(/Tên chưa hợp lệ/)).toBeTruthy();
   });
 
   it('tạo mã mời rồi nhập mã của bạn => thấy nhiệm vụ chung dạng “chúng ta”, mình đứng trước', async () => {
@@ -135,41 +130,19 @@ describe('FriendsPanel (GĐ4c bạn học hợp tác)', () => {
     expect(api.invite).toHaveBeenCalledTimes(1);
   });
 
-  it('đổi tên hiển thị: mở form điền sẵn tên cũ, lưu => thấy tên mới; Thôi => giữ tên cũ', async () => {
-    const api = fakeApi({ friends: [quest()] });
-    render(<FriendsPanel api={api} />);
-    expect(await screen.findByText(/Bạn là: Lan/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên' }));
-    const input = screen.getByLabelText('Tên hiển thị cho bạn bè') as HTMLInputElement;
-    expect(input.value).toBe('Lan');
-    fireEvent.click(screen.getByRole('button', { name: 'Thôi' }));
-    expect(screen.queryByLabelText('Tên hiển thị cho bạn bè')).toBeNull();
-    expect(api.setName).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Đổi tên' }));
-    fireEvent.change(screen.getByLabelText('Tên hiển thị cho bạn bè'), { target: { value: 'Lan Anh' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
-    expect(await screen.findByText(/Bạn là: Lan Anh/)).toBeTruthy();
-    expect(api.setName).toHaveBeenCalledWith('Lan Anh');
+  it('tên đã đặt: chỉ đọc, không có nút đổi tên, vẫn thấy hoạt động chung', async () => {
+    render(<FriendsPanel api={fakeApi({ friends: [quest()] })} />);
+    expect(await screen.findByText('Bạn là: Lan')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Đổi tên' })).toBeNull();
     expect(screen.queryByLabelText('Tên hiển thị cho bạn bè')).toBeNull();
     expect(screen.getByText('Chúng ta: 35/60 phút tuần này')).toBeTruthy();
-  });
-
-  it('đổi tên sai => báo lỗi, form vẫn mở', async () => {
-    const api = fakeApi({}, { setName: vi.fn(async () => Promise.reject(err(400, 'invalid_request'))) });
-    render(<FriendsPanel api={api} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Đổi tên' }));
-    fireEvent.change(screen.getByLabelText('Tên hiển thị cho bạn bè'), { target: { value: 'http://x.y' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }));
-    expect(await screen.findByText(/Tên chưa hợp lệ/)).toBeTruthy();
-    expect(screen.getByLabelText('Tên hiển thị cho bạn bè')).toBeTruthy();
   });
 
   it('tiếng Anh', async () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     render(<FriendsPanel api={fakeApi({ friends: [quest()] })} />);
     expect(await screen.findByText('Together: 35/60 minutes this week')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Change name' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull();
   });
 });
 

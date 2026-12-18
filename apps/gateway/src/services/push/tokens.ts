@@ -37,10 +37,10 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
     }
     await tx
       .insert(pushTokens)
-      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, createdAt: now, lastSeenAt: now })
+      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, createdAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: pushTokens.token,
-        set: { userId, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, lastSeenAt: now, disabledAt: null }
+        set: { userId, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, lastSeenAt: now, disabledAt: null }
       });
     const mine = await tx
       .select({ id: pushTokens.id })
@@ -61,11 +61,18 @@ export async function removePushToken(db: Db, userId: string, token: string): Pr
   await db.delete(pushTokens).where(and(eq(pushTokens.userId, userId), eq(pushTokens.token, token)));
 }
 
-export async function activeTokensOf(db: Db, userId: string): Promise<Array<{ token: string; locale: 'vi' | 'en'; callActions: boolean }>> {
+export async function revokePushConsent(db: Db, userId: string, consentId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockUserSessions(tx, userId);
+    await tx.delete(pushTokens).where(and(eq(pushTokens.userId, userId), eq(pushTokens.consentId, consentId)));
+  });
+}
+
+export async function activeTokensOf(db: Db, userId: string): Promise<Array<{ token: string; locale: 'vi' | 'en'; callActions: boolean; consentId: string | null }>> {
   return db
-    .select({ token: pushTokens.token, locale: pushTokens.locale, callActions: pushTokens.callActions })
+    .select({ token: pushTokens.token, locale: pushTokens.locale, callActions: pushTokens.callActions, consentId: pushTokens.consentId })
     .from(pushTokens)
-    .where(and(eq(pushTokens.userId, userId), isNull(pushTokens.disabledAt)));
+    .where(and(eq(pushTokens.userId, userId), isNotNull(pushTokens.consentId), isNull(pushTokens.disabledAt)));
 }
 
 export async function disableTokens(db: Db, tokens: readonly string[], now = new Date()): Promise<void> {

@@ -57,7 +57,7 @@ export interface PushBridge {
   /** Trạng thái quyền, KHÔNG hiện hộp thoại: 'prompt' = chưa hỏi lần nào (lúc nên giải thích trước khi xin). */
   pushPermission(): Promise<PushPermission | 'prompt'>;
   /** Xin quyền (nếu chưa hỏi) rồi đăng ký token. Không bao giờ ném. */
-  registerPush(): Promise<PushPermission>;
+  registerPush(prompt?: boolean): Promise<PushPermission>;
   /** Nghe token (kể cả khi đổi). Người nghe đến muộn nhận ngay token hiện có. Trả hàm hủy. */
   onPushToken(cb: (token: string) => void): () => void;
   /** Người dùng chạm thông báo (kể cả mở app nguội). Dữ liệu sai dạng bị bỏ. */
@@ -117,11 +117,14 @@ export function createPush(deps: PushDeps): PushBridge {
     }) as (payload: never) => void);
     await add('pushNotificationReceived', ((n: { title?: string; body?: string; data?: unknown }) => {
       const open = parsePushOpen(n?.data);
+      const data = n?.data as { body?: unknown; title?: unknown } | undefined;
+      const title = n?.title ?? data?.title;
+      const body = n?.body ?? data?.body;
       if (!open) return;
       fan(recvCbs, {
         ...open,
-        ...(typeof n.title === 'string' ? { title: n.title } : {}),
-        ...(typeof n.body === 'string' ? { body: n.body } : {})
+        ...(typeof title === 'string' ? { title } : {}),
+        ...(typeof body === 'string' ? { body } : {})
       });
     }) as (payload: never) => void);
   }
@@ -136,7 +139,7 @@ export function createPush(deps: PushDeps): PushBridge {
         return 'unsupported';
       }
     },
-    async registerPush() {
+    async registerPush(prompt = true) {
       if (!deps.supported()) return 'unsupported';
       let p: PushPluginLike;
       try {
@@ -146,7 +149,7 @@ export function createPush(deps: PushDeps): PushBridge {
       }
       try {
         let state = (await p.checkPermissions()).receive;
-        if (state === 'prompt' || state === 'prompt-with-rationale') state = (await p.requestPermissions()).receive;
+        if (prompt && (state === 'prompt' || state === 'prompt-with-rationale')) state = (await p.requestPermissions()).receive;
         if (state !== 'granted') return 'denied';
       } catch {
         return 'denied';
@@ -209,18 +212,36 @@ const supportedNow = (): boolean => Capacitor.getPlatform() === 'android';
 
 interface PushSupportPlugin {
   isConfigured(): Promise<{ configured: boolean }>;
+  readConsent(input: { owner: string }): Promise<{ consentId: string; pending: string[]; hasRecord: boolean }>;
+  grantConsent(input: { owner: string }): Promise<{ consentId: string }>;
+  revokeConsent(): Promise<void>;
+  confirmRevocation(input: { owner: string; consentId: string }): Promise<void>;
 }
+
+const support = () => registerPlugin<PushSupportPlugin>('PushSupport');
+export const pushConsent = {
+  configured: async () => supportedNow() && (await support().isConfigured()).configured,
+  read: (owner: string) => support().readConsent({ owner }),
+  grant: async (owner: string) => (await support().grantConsent({ owner })).consentId,
+  revoke: () => support().revokeConsent(),
+  confirm: (owner: string, consentId: string) => support().confirmRevocation({ owner, consentId }),
+  // Tách yêu cầu quyền khỏi register(): có thể kiểm lại chủ phiên và ghi quyết định trước khi lấy token.
+  request: async (): Promise<boolean> => {
+    if (!supportedNow()) return false;
+    return (await (await import('@capacitor/push-notifications')).PushNotifications.requestPermissions()).receive === 'granted';
+  }
+};
 
 // Plugin nạp LƯỜI: bản web không bao giờ tải mã này
 const defaultBridge = createPush({
   supported: supportedNow,
   // Plugin nội bộ PushSupportPlugin.java; trả boolean thuần (không trả proxy qua Promise)
-  configured: async () => (await registerPlugin<PushSupportPlugin>('PushSupport').isConfigured()).configured,
+  configured: pushConsent.configured,
   plugin: async () => ({ plugin: (await import('@capacitor/push-notifications')).PushNotifications as unknown as PushPluginLike })
 });
 
 export const pushPermission = (): Promise<PushPermission | 'prompt'> => defaultBridge.pushPermission();
-export const registerPush = (): Promise<PushPermission> => defaultBridge.registerPush();
+export const registerPush = (): Promise<PushPermission> => defaultBridge.registerPush(false);
 export const onPushToken = defaultBridge.onPushToken;
 export const onPushOpen = defaultBridge.onPushOpen;
 export const onPushReceived = defaultBridge.onPushReceived;

@@ -142,10 +142,16 @@ a{color:var(--green)}
 .ba{align-items:start}
 .ba__q{font:800 clamp(20px,3.4cqw,30px)/1.25 var(--display);color:var(--ink);margin:0 0 14px}
 .ba__play{display:flex;flex-wrap:wrap;gap:8px}
-.play{min-height:48px;padding:8px 18px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font:800 15px/1.1 var(--display);box-shadow:0 3px 0 var(--line)}
+.play{display:inline-flex;align-items:center;gap:7px;min-height:48px;padding:8px 18px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--card);color:var(--ink);font:800 15px/1.1 var(--display);box-shadow:0 3px 0 var(--line)}
 .play:hover{background:var(--moss)}
 .play[data-state=playing]{background:var(--btn);color:var(--btnt);border-color:var(--btn);box-shadow:0 3px 0 var(--shadow)}
 .play[data-state=error]{border-color:#b83a28}
+.play__icon{display:inline-grid;place-items:center;width:1em;height:1em;flex:none}
+.play__icon::before{content:"";border-block:.29em solid transparent;border-left:.44em solid currentColor}
+.play[data-state=loading] .play__icon::before{width:.75em;height:.75em;box-sizing:border-box;border:.12em solid currentColor;border-right-color:transparent;border-radius:50%;animation:audio-wait .85s linear infinite}
+.play[data-state=playing] .play__icon::before{width:.48em;height:.48em;border:0;border-radius:1px;background:currentColor}
+@keyframes audio-wait{to{transform:rotate(1turn)}}
+.ba__status[data-state=loading],.ba__status[data-state=playing]{color:var(--green)}
 .ba__status{min-height:1.5em;margin:8px 0 0;font-size:13px;color:#783d32}
 .ba__xh{font-size:13px;color:var(--muted);margin:10px 0 0;max-width:60ch}
 .landing .faq p{max-width:62ch}
@@ -174,3 +180,15 @@ a{color:var(--green)}
   .landing-nav__right{gap:0}
 }
 .ba__q{margin-top:0}
+
+/* Màn hẹp: giữ nhân vật trong tầm mắt sau lời mời học, không giấu nút APK hoặc âm thanh. */
+@container(max-width:440px){
+  .landing-hero{gap:10px;padding-top:16px}
+  .landing-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px}
+  .landing-copy>:not(.hero-footnote,.music){grid-column:1/-1}
+  .landing-copy .hero-actions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px}
+  .landing-copy .hero-actions .cta{padding:10px 12px;min-height:50px}
+  .landing-copy .hero-actions .text-btn{justify-self:start;text-wrap:balance}
+  .landing-copy .hero-footnote,.landing-copy .music{margin-top:10px}
+  .landing-copy .music{max-width:42cqw}
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Icon } from '@vietlearning/ui';
+import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
 import { CU_CAST } from '@vietlearning/ui/cu';
 import { answerFeedback, FeedbackMascot } from '../feedback';
 import { ExplainButton } from '../explain/ExplainButton';
@@ -21,10 +21,10 @@ export function SentenceExercise({ item, retryAtEnd, seed, onDone }: { item: Bui
   const correctSentence = s.accepted[0].map((i) => s.tokens[i].text).join(' ');
 
   useEffect(() => {
-    if (b.result) feedbackRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    if (b.result) scrollExerciseFeedback(feedbackRef.current);
   }, [b.result]);
 
-  const done = (correct: boolean) => onDone({ key: item.key, correct, skipped: false, quality: correct ? 4 : 1, answer: correctSentence });
+  const done = (correct: boolean) => onDone({ key: item.key, selected: [...b.placed], correct, skipped: false, quality: correct ? 4 : 1, answer: correctSentence });
 
   return (
     <div>

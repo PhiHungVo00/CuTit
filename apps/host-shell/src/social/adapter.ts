@@ -18,6 +18,7 @@ export function adaptSocialClient({ rest, realtime, outbox, baseUrl }: AdapterDe
     me: () => rest.getSocialMe(),
     setHandle: (handle) => rest.setHandle(handle),
     declareAge: (year) => rest.declareAge(year),
+    getConversation: (cid, signal) => rest.getConversation(cid, signal),
     listConversations: () => rest.listConversations(),
     listMessages: (cid, q) => rest.listMessages(cid, q),
     sendMessage: (cid, req) => rest.sendMessage(cid, req),

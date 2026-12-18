@@ -20,7 +20,16 @@ export function loadAudio(): Promise<typeof import('@vietlearning/shared/audio')
 
 /** Gọi ở cử chỉ đầu tiên: nạp điều phối, cấu hình, mở khóa loa (nhạc nền bắt đầu từ đó nếu bật). */
 export function startAudioOnFirstGesture(): void {
-  window.addEventListener('pointerdown', () => void loadAudio().then((a) => a.unlockAudio()).catch(() => undefined), { once: true });
+  // Với chạm, trình duyệt chỉ cấp quyền phát khi nhấc ngón tay; với bàn phím, dùng phím kích hoạt nút.
+  function onGesture(event: Event): void {
+    if (!event.isTrusted || navigator.userActivation?.hasBeenActive === false) return;
+    if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
+    window.removeEventListener('pointerup', onGesture);
+    window.removeEventListener('keydown', onGesture);
+    void loadAudio().then((a) => a.unlockAudio()).catch(() => undefined);
+  }
+  window.addEventListener('pointerup', onGesture);
+  window.addEventListener('keydown', onGesture);
 }
 
 export function playSfx(name: SfxName): void {

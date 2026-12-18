@@ -106,6 +106,7 @@ test.describe('GĐ1 Lộ trình', () => {
     for (const id of ['u1l1', 'u1l2', 'u1l3', 'u1l4']) {
       await expect(page).toHaveURL(new RegExp(`/bai-hoc/${id}$`));
       await solveLesson(page, VI, memory);
+      await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toHaveCount(id === 'u1l1' ? 1 : 0);
       if (id !== 'u1l4') await page.getByRole('link', { name: /^Học tiếp:/ }).click();
     }
     // bản phát hành: tình huống cuối unit còn là bản nháp (reviewed:false) nên ẩn, “Học tiếp” sang unit 2 (xem tinh-huong.spec.ts)
@@ -175,9 +176,9 @@ test.describe('GĐ1 Lộ trình', () => {
   });
 
   test('tab Luyện tập có 5 lối vào; trang chủ có skeleton rồi lộ trình', async ({ page }) => {
-    // Làm chậm chunk lộ trình để thấy khung xương (skeleton) trong lúc tải
+    // Chậm hơn mức chờ 1 s của main.tsx: hết thời hạn phải hiện khung xương (skeleton), không trắng màn
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 2000));
       await route.continue();
     });
     await page.goto('/');

@@ -120,7 +120,7 @@ export function App() {
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
-              <Route path="/" element={<Home />} />
+              <Route path="/" element={<Home bubbleReady={bubbleReady} online={online} />} />
               {SCREENS.map(({ path, Component }) => (
                 <Route key={path} path={path} element={<Component />} />
               ))}
@@ -131,7 +131,7 @@ export function App() {
         </ScreenErrorBoundary>
       </main>
 
-      {!hideTabs && <TabBar />}
+      {!hideTabs && <TabBar online={online} />}
       {showContext && DesktopContext && <DesktopContext />}
       {IncomingCallHost && <IncomingCallHost />}
       {FeedbackDot && <FeedbackDot />}

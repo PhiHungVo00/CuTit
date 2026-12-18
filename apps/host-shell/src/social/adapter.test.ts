@@ -73,6 +73,13 @@ describe('bộ chuyển client mạng xã hội', () => {
     expect((await s.client.rest.getAttachmentUrl('a1')).url).toBe('https://gw.example/v1/chat/blob?k=a&sig=b');
   });
 
+  it('tra đúng cuộc trò chuyện với tín hiệu hủy từ màn gọi, không đọc cả hộp thư', async () => {
+    const s = setup();
+    const { signal } = new AbortController();
+    await s.client.rest.getConversation('c1', signal);
+    expect(s.calls).toEqual([['getConversation', 'c1', signal]]);
+  });
+
   it('các hàm cùng tên chuyển thẳng', async () => {
     const s = setup();
     await s.client.rest.startCall({ conversationId: 'c', kind: 'voice' });

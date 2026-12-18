@@ -84,8 +84,12 @@ export default defineConfig({
         // Dự án 8: tệp phiên bản riêng + TTL 0 để e2e/update.spec.ts ghi tệp là Gateway thấy ngay (đường 426 thật)
         APP_VERSIONS_FILE: VERSIONS_FILE,
         APP_VERSIONS_TTL_MS: '0',
+        // Cả bộ e2e dùng chung một IP localhost; giữ limiter nhưng tránh chạm trần production 30/phút.
+        APP_VERSION_RATE_LIMIT_PER_MINUTE: '1000',
         AUTH_RATE_LIMIT_PER_MINUTE: '1000',
-        RATE_LIMIT_PER_MINUTE: '1000'
+        RATE_LIMIT_PER_MINUTE: '1000',
+        // Các ca chat tải lại trang nhiều lần từ một IP, vượt mức 30 lần bắt tay/phút của bản thật
+        WS_RATE_LIMIT_PER_MINUTE: '1000'
       }
     }
   ]

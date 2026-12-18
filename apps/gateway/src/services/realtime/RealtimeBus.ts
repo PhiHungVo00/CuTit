@@ -18,6 +18,8 @@ export interface RealtimeBus {
   isOnline(userId: string): boolean;
   /** có kết nối WS đang ở nền trước (client gửi `visibility{foreground:true}`) */
   isForeground(userId: string): boolean;
+  /** Sau call.invite: kiểm liveness riêng cho cuộc gọi, không đổi presence chung. */
+  probeCallForeground?(userId: string): () => boolean;
 }
 
 /** Bản trong bộ nhớ cho test (PGlite một kết nối, không cần socket thật). Ghi lại mọi khung đã phát. */

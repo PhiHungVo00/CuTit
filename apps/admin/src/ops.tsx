@@ -9,7 +9,7 @@ const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: strin
   </svg>
 );
 
-export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history';
+export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history' | 'calendar';
 
 export function OpsGlyph({ name }: { name: OpsIcon }) {
   switch (name) {
@@ -60,6 +60,14 @@ export function OpsGlyph({ name }: { name: OpsIcon }) {
           <circle cx="8.3" cy="11.2" r="1" fill="#705050" stroke="none" />
           <circle cx="15.7" cy="11.2" r="1" fill="#705050" stroke="none" />
           <path d="M10.4 13q1.6 2 3.2 0" />
+        </Svg>
+      );
+    case 'calendar':
+      return (
+        <Svg>
+          <rect x="3" y="5" width="18" height="16" rx="3" fill="#d1eaea" />
+          <path d="M3 10h18M8 3v4m8-4v4" />
+          <path d="m12 11.7 1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4Z" fill="#ffdb72" strokeWidth="1.1" />
         </Svg>
       );
     case 'stamp':
@@ -136,6 +144,12 @@ export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, cl
       else d.removeAttribute('open');
     }
   }, [open]);
+  // Như Esc: để trình duyệt trả focus trước khi onClose gỡ hộp thoại xem trước.
+  function dismiss() {
+    const dialog = ref.current;
+    if (typeof dialog?.close === 'function') dialog.close();
+    else onClose();
+  }
   return (
     <dialog
       ref={ref}
@@ -144,12 +158,12 @@ export function CaseDialog({ open, onClose, children, closeLabel, labelledBy, cl
       aria-labelledby={labelledBy}
       onClose={onClose}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismiss();
       }}
     >
       {open ? (
         <div className="ops-case-inner">
-          <button type="button" className="ops-close" aria-label={closeLabel ?? t('closeCase')} onClick={onClose}>
+          <button type="button" className="ops-close" aria-label={closeLabel ?? t('closeCase')} onClick={dismiss}>
             ×
           </button>
           {children}
@@ -164,7 +178,7 @@ export function AccessFrame({ step, children }: { step: 0 | 1 | 2; children: Rea
   const { t, toggle } = useI18n();
   const steps = [t('stepLogin'), t('stepTotp'), t('stepEnroll')];
   return (
-    <div className="ops-wrap">
+    <div className="ops-wrap ops-access" data-enroll={step === 2 || undefined}>
       <aside className="ops-rail">
         <div className="ops-brand">
           <span aria-hidden="true"><OpsGlyph name="bird" /></span>
