@@ -295,10 +295,7 @@ export const AUDIT_ACTIONS = [
   'content.audio_upload',
   'content.audio_approve',
   'content.audio_reject',
-  'content.audio_queue',
-  'content.audio_synthesize',
-  'content.station_create',
-  'content.station_revoke'
+  'content.audio_synthesize'
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -310,7 +307,8 @@ export const AuditEntrySchema = z.object({
   at: IsoDate,
   actorKind: z.enum(['user', 'cli']),
   actorUserIdShort: z.string().min(1).max(16).nullable(),
-  action: AuditActionSchema,
+  // Preserve entries recorded before the TTS station was removed.
+  action: z.enum([...AUDIT_ACTIONS, 'content.audio_queue', 'content.station_create', 'content.station_revoke']),
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
   meta: z.record(z.unknown())

@@ -70,6 +70,21 @@ it('không cộng thời gian chờ vào hạn do máy chủ cấp', async () =>
   expect(screen.queryByRole('list')).toBeNull();
 });
 
+it('giữ thứ tự ba người và hạng đồng điểm do máy chủ trả', async () => {
+  api.mockResolvedValueOnce({ ...visible, standings: [...visible.standings,
+    { alias: 'third', rank: 3, score: 1, mine: false, identity: null }
+  ] });
+  render(<EventBoard id="round" />);
+  await advance();
+  const rows = screen.getAllByRole('listitem');
+  expect(rows.map(row => row.getAttribute('value'))).toEqual(['1', '1', '3']);
+  expect(rows.map(row => row.querySelector('bdi')?.textContent)).toEqual(['Mai Linh', 'Bạn', 'Bạn chơi third']);
+  expect(rows[1].getAttribute('aria-current')).toBe('true');
+  expect(rows[2].querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+  expect(rows[2].querySelector('img')).toBeNull();
+  expect(rows[0].querySelector('img[alt=""]')).not.toBeNull();
+});
+
 it.each(['offline', 'pagehide', 'visibilitychange', 'account', 'unmount'])('bỏ tên, ngừng đọc và từ chối phản hồi cũ: %s', async reason => {
   let resolve!: (value: unknown) => void;
   api.mockResolvedValueOnce(visible).mockReturnValue(new Promise(r => { resolve = r; }));

@@ -29,7 +29,12 @@ function Profiles({ deps }: { deps: AuthDeps }) {
   return <AvatarEditor key={pathname} deps={deps} saved={state?.avatarSaved === true} finish={studio ? (saved) => navigate('/ho-so', { state: { avatarSaved: saved } }) : undefined} />;
 }
 const start = (deps: AuthDeps) => render(<MemoryRouter initialEntries={['/ho-so']}><Routes><Route path="/ho-so/*" element={<Profiles deps={deps} />} /></Routes></MemoryRouter>);
+const edit = () => {
+  const summary = screen.getByText(/Sửa hồ sơ|Edit profile/);
+  if (!summary.parentElement?.hasAttribute('open')) fireEvent.click(summary);
+};
 const open = async () => {
+  edit();
   fireEvent.click(screen.getByRole('link', { name: generate }));
   return screen.findByRole('img', { name: preview });
 };
@@ -80,6 +85,7 @@ describe('AvatarEditor', () => {
   it('hủy thử kiểu không thay ảnh cũ', async () => {
     vi.mocked(avatarUrl).mockResolvedValue('blob:old');
     const { container } = start(makeDeps('account'));
+    edit();
     await screen.findByRole('button', { name: remove });
     await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Trang phục$|^Outfit$/ }));
@@ -92,6 +98,7 @@ describe('AvatarEditor', () => {
     vi.mocked(avatarUrl).mockResolvedValue('blob:old');
     vi.mocked(uploadAvatar).mockImplementationOnce(async () => { vi.mocked(avatarUrl).mockResolvedValue('blob:new'); });
     const { container } = start(makeDeps('account'));
+    edit();
     await screen.findByRole('button', { name: remove });
     await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Khuôn mặt$|^Face$/ }));
@@ -108,6 +115,7 @@ describe('AvatarEditor', () => {
     vi.mocked(avatarUrl).mockResolvedValue('blob:old');
     vi.mocked(uploadAvatar).mockRejectedValue(new Error('server'));
     const { container } = start(makeDeps('account'));
+    edit();
     await screen.findByRole('button', { name: remove });
     const img = await open();
     fireEvent.click(screen.getByRole('radio', { name: /^Phụ kiện$|^Accessories$/ }));
@@ -127,6 +135,7 @@ describe('AvatarEditor', () => {
       return picture;
     });
     start(first);
+    edit();
     await screen.findByRole('button', { name: choose });
     await open();
     fireEvent.click(screen.getByRole('button', { name: save }));
@@ -136,9 +145,10 @@ describe('AvatarEditor', () => {
   it('vẫn tải ảnh từ tệp và xóa ảnh như trước', async () => {
     vi.mocked(avatarUrl).mockResolvedValueOnce(null).mockResolvedValue('blob:uploaded');
     start(makeDeps('account'));
+    edit();
     await screen.findByRole('button', { name: choose });
     const f = new File(['fixture'], 'qa.png', { type: 'image/png' });
-    const section = await screen.findByRole('region', { name: /Ảnh đại diện|Profile picture/ });
+    const section = await screen.findByRole('region', { name: /Bạn học tiếng Việt|Vietnamese learner/ });
     fireEvent.change(within(section).getByLabelText(choose), { target: { files: [f] } });
     const button = await screen.findByRole('button', { name: remove });
     expect(compressAvatar).toHaveBeenCalledExactlyOnceWith(f);
@@ -151,18 +161,21 @@ describe('AvatarEditor', () => {
     const deps = makeDeps('account');
     vi.mocked(avatarUrl).mockResolvedValue('blob:old');
     const { container } = start(deps);
+    edit();
     await screen.findByRole('button', { name: remove });
     const changed = () => act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: 'becutit.auth' })); });
     await changed();
     expect(container.querySelector('img[src="blob:old"]')).toBeTruthy();
+    vi.mocked(avatarUrl).mockResolvedValue(null);
     deps.session = makeDeps('account', 'u2').session;
     await changed();
-    expect(container.querySelector('img[src="blob:old"]')).toBeNull();
+    await waitFor(() => expect(container.querySelector('img[src="blob:old"]')).toBeNull());
     expect(screen.queryByRole('button', { name: remove })).toBeNull();
   });
   it('xóa phiên ở cửa sổ khác bỏ bản phối dở, không chuyển cho chủ mới', async () => {
     const deps = makeDeps('account');
     start(deps);
+    edit();
     await screen.findByRole('button', { name: choose });
     await open();
     const glasses = () => screen.getByRole('checkbox', { name: /Kính tròn|Round glasses/ }) as HTMLInputElement;

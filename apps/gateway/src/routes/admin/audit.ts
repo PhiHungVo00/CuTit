@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
-import { AuditListResponseSchema, type AuditAction } from '@vietlearning/contracts/api';
+import { AuditListResponseSchema, type AuditEntry } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { listAdminAudit } from '../../services/admin/audit.js';
@@ -27,7 +27,7 @@ export const adminAuditRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> 
         at: r.createdAt.toISOString(),
         actorKind: r.actorKind,
         actorUserIdShort: r.actorUserId ? r.actorUserId.slice(0, 8) : null,
-        action: r.action as AuditAction,
+        action: r.action as AuditEntry['action'],
         targetType: r.targetType,
         // targetId của người dùng cũng rút gọn như actor (cùng quy ước userIdShort)
         targetId: r.targetType === 'user' && r.targetId ? r.targetId.slice(0, 8) : r.targetId,

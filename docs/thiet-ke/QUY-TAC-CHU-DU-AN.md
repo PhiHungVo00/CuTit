@@ -13,6 +13,7 @@
 | 4 | Màn toàn màn hình (bài học, nhập vai, kiểm tra, tin nhắn…) **vẫn giữ tab trái**, nội dung **giãn hết khung**. |
 | 5 | Màn gọi theo **kiểu iMessage**, **avatar người gọi ở giữa**. |
 | 6 | **Không vượt ngân sách CSS.** Mỗi nhóm CSS lười giữ trần riêng của nhóm đó; 14.6 kB là trần của nhóm đầu tiên ("CSS lười theo nhóm màn"), không phải tổng của mọi CSS lười. Nâng bất kỳ trần nào cũng cần chủ dự án duyệt. |
+| 7 | Bố cục màn điện thoại theo [`QUY-TAC-MOBILE.md`](QUY-TAC-MOBILE.md) (18/12/2026). Câu nhắc chỉ hiện trong bong bóng Cu Tít khi vào app, không là dòng chữ tĩnh. |
 
 Ngoài hình nhân vật Cu Tít, prototype HTML là chuẩn về hình ảnh. Dữ liệu giả trong prototype không được đưa vào app (xem [SAN-PHAM-UI.md](SAN-PHAM-UI.md)).
 Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh: mẫu bên trái, app bên phải.
@@ -21,26 +22,30 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
 
+**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chờ, việc khác chuyển sang OpenCode.
+
 Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
 
 | Thứ tự | Công cụ | Model | Mức suy luận |
 |---|---|---|---|
 | Chính | Codex CLI | Sol 6.2 (`gpt-6.2-sol`) | `medium` |
-| Khi Codex hết quota | OpenCode CLI | Ember Muse 1.1 (`opencode/muse-ember-1.1-free`) | tối đa (`max`) |
+| Khi Codex hết quota | OpenCode CLI | DeepSeek V4.1 Flash bản miễn phí của chính OpenCode (`opencode/deepseek-v4.1-flash-free`), không qua OpenRouter (18/12/2026) | tối đa (`max`) |
 
 ```powershell
 codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace-write -C <thư-mục> "<việc>"
 ```
 
 ```powershell
-opencode run -m "opencode/muse-ember-1.1-free#max" "<việc>"
+opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#max" "<việc>"
 ```
 
 - Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
-- Lệnh OpenCode ở trên **chưa chạy thử**; kiểm mức `max` có được model nhận không trong lần dùng đầu.
-- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Hỏi chủ dự án trước lần dùng đầu.
+- Lệnh OpenCode ở trên đã chạy được với mức `max` ngày 18/12/2026.
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Chủ dự án đã cho dùng DeepSeek miễn phí nói trên (18/12/2026); model `-free` khác thì hỏi trước lần dùng đầu.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
 
 ## Gộp nhánh
 
-Hỏi chủ dự án trước khi gộp bất cứ gì vào `main`.
+- PR **không đổi giao diện**: được tự gộp vào `main` khi CI xanh (chủ dự án cho phép 18/12/2026). Test thật bị đỏ hoặc bị bỏ qua thì không tính là xanh.
+- PR **đổi giao diện**: chờ chủ dự án duyệt ảnh.
+- PR mà chủ dự án đã dặn không gộp thì lệnh dừng đó vẫn còn hiệu lực.
