@@ -18,6 +18,7 @@ import { BusyLabel, Spinner } from '../common/ui';
 import { useT } from './i18n';
 
 const DiligencePanel = lazy(() => import('./DiligencePanel'));
+const VerifiedXpPanel = lazy(() => import('./VerifiedXpPanel'));
 const Portrait = lazy(() => import('./FriendAvatar'));
 const diligenceEnabled = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env.VITE_CHAT_ENABLED === 'true'
   && (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED === 'true';
@@ -273,6 +274,11 @@ export function FriendsPanel({ api = gatewayApi, messagingEnabled = false }: { a
             onRemove={() => void run(`remove:${f.id}`, async () => (await api.remove(f.id), null))}
           />
         ))
+      )}
+      {((diligenceEnabled && messagingEnabled) || data.verifiedXpShared) && (
+        <Suspense fallback={null}>
+          <VerifiedXpPanel name={data.displayName ?? ''} friends={data.friends} enabled={diligenceEnabled && messagingEnabled} />
+        </Suspense>
       )}
       {((diligenceEnabled && messagingEnabled) || data.diligenceShared) && (
         <Suspense fallback={null}>
