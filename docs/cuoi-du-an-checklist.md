@@ -42,9 +42,9 @@ Kế hoạch: `docs/superpowers/plans/2026-12-04-gateway-azure.md`. Runbook: `de
 Đã có: `deploy/azure/*`, `pack-release.mjs`, workflow `gateway-release.yml`, test tĩnh; `update.sh` thử cục bộ 5 ca.
 
 Còn lại:
-- [ ] **Task 1 chưa làm: cho Neon ngủ được.** Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
-- [ ] **Sửa trước khi gộp (rà ngày 12/12):** lệnh `sudo sed` trong `deploy/azure` đưa khóa vừa sinh vào đối số dòng lệnh, có thể lọt vào log sudo. Ghi khóa qua stdin hoặc qua tệp tạm có quyền `600`.
-- [ ] **Sửa trước khi gộp (rà ngày 12/12):** tài khoản dịch vụ `becutit` có quyền ghi thư mục chứa `update.sh`, trong khi quy trình chạy script đó bằng sudo. Để thư mục thuộc `root` và bỏ quyền ghi của `becutit` ở đó.
+- [x] **Task 1: cho Neon ngủ được.** Đã có trên `main`: `calls.sweepIfNeeded()` (`apps/gateway/src/app.ts`) không đụng DB khi không có cuộc gọi mở. Chưa đo trên Neon thật. Ghi chú cũ: Quét cuộc gọi mỗi 5 giây giữ Neon thức, có thể vượt hạn mức 100 CU-giờ/tháng. Làm bằng `sua-nho`, `kien-truc` rà (đụng DB). Việc code này **không cần tài khoản**, nên nên làm sớm.
+- [ ] **Đã sửa trên nhánh #119, chưa thử trên máy ảo thật:** lệnh `sudo sed` trong `deploy/azure` đưa khóa vừa sinh vào đối số dòng lệnh, có thể lọt vào log sudo. Ghi khóa qua stdin hoặc qua tệp tạm có quyền `600`.
+- [ ] **Đã sửa trên nhánh #119, chưa thử trên máy ảo thật:** tài khoản dịch vụ `becutit` có quyền ghi thư mục chứa `update.sh`, trong khi quy trình chạy script đó bằng sudo. Để thư mục thuộc `root` và bỏ quyền ghi của `becutit` ở đó.
 - [ ] Cả hai bản sửa cần thử trên máy ảo Azure thật trước khi gộp #119, nên để làm vào đợt cuối.
 - [ ] Rà `kien-truc` (bảo mật máy chủ) và `kiem-truoc-khi-gop` trước khi gộp.
 - [ ] Chưa kiểm: `bootstrap.sh` + service trên Ubuntu 24.04 thật; workflow trên GitHub.
@@ -136,7 +136,7 @@ Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admi
 - [ ] Thử thật: script `apps/gateway/scripts/content-ai-smoke.mjs`, chạy trên CI bằng job `content-ai-real` khi PR gắn nhãn `thu-that` và repo có secret `GEMINI_API_KEY`. **Chưa chạy được vì repo chưa có secret này** (13/12). Người dùng chọn (14/12) **để thử thật sau**, gộp PR 165 trước; khi có secret thì gắn nhãn `thu-that` cho một PR bất kỳ để chạy.
 - [ ] Sau khi bật: bấm Tạo âm thanh với một từ, một câu, giọng Bắc/Nam/Trung; nghe chất lượng, kiểm cờ “Cần người nghe” với tiếng đơn và miền Trung, rồi duyệt bằng tài khoản khác và phát hành.
 - [x] Trang quản trị chờ riêng lệnh **Tạo âm thanh** tối đa 150 giây: Gateway cho nguồn tương thích OpenAI tối đa 120 giây (Gemini mặc định 60 giây), thêm 30 giây để lưu và trả kết quả. Nút bị khóa trong lúc chờ để tránh bấm lặp.
-- [ ] Giới hạn 20 lượt/phút đang tính theo IP, chưa theo người soạn.
+- [x] Giới hạn 20 lượt/phút tính theo người soạn (`routes/admin/contentAudio.ts`, có test).
 
 ### Task 15 — nhập Word, PDF, văn bản qua AI
 
@@ -145,7 +145,7 @@ Nút **Tạo âm thanh** trong ô Âm thanh của trang soạn gọi `POST /admi
 - [x] Người dùng đồng ý bật mặc định trên máy chủ (13/12). Thử thật dùng chung job `content-ai-real` ở Task 14, chưa chạy được vì repo chưa có secret `GEMINI_API_KEY`.
 - [x] Nhập AI dùng **chuỗi LLM riêng**: cùng nguồn `LLM_CHAIN` nhưng ngắt mạch riêng và thời gian chờ riêng `CONTENT_AI_IMPORT_TIMEOUT_MS` (mặc định 90 giây mỗi đoạn), nên tài liệu dài không làm người học thấy “Cu Tít đang bận”. Khi mọi nguồn trả JSON sai khuôn, trang báo “AI trả kết quả không đúng mẫu” chứ không báo “AI bận”. Mã tạm `ref` của các đoạn sau được gắn số đoạn (`p2:...`) để không nối nhầm giữa các đoạn.
 - [ ] Thử với tài liệu thật (giáo trình Word, PDF có chữ, đoạn dán dài) và xem 90 giây có đủ không.
-- [ ] Nhập AI không trừ quota người học (chỉ giới hạn 6 đoạn mỗi tài liệu); cân nhắc giới hạn theo người soạn nếu mở cho nhiều người.
+- [x] Nhập AI giới hạn theo người soạn trong 24 giờ (`CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY`, `routes/admin/contentImport.ts`).
 - [ ] PDF chụp ảnh (scan) chưa đọc được, trang báo “Không tìm thấy chữ trong tài liệu”.
 
 ### Task 16 — kiểm cuối (2026-12-13, PR #165)

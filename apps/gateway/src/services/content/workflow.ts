@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -72,6 +72,14 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
 }
 
 const revisions = (db: Db | Tx, id: string) => db.select().from(contentEntries).where(eq(contentEntries.id, id)).orderBy(desc(contentEntries.rev));
+/**
+ * Đọc để SỬA: khóa các bản của mục rồi mới đọc lại. Hai quản trị viên cùng xử lý một mục thì người sau chờ, đọc thấy kết quả của
+ * người trước và nhận 409. Phải là hai câu lệnh: READ COMMITTED chỉ thấy bản mới chèn ở câu lệnh sau khi có khóa.
+ */
+async function lockedRevisions(tx: Tx, id: string) {
+  await tx.select({ rev: contentEntries.rev }).from(contentEntries).where(eq(contentEntries.id, id)).orderBy(asc(contentEntries.rev)).for('update');
+  return revisions(tx, id);
+}
 const editingOf = (rows: EntryRow[]) => rows.find((r) => r.status === 'draft' || r.status === 'in_review');
 
 function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
@@ -99,7 +107,7 @@ export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'co
  * `baseRev` phải là rev mới nhất của mục, lệch ⇒ 409 stale.
  */
 export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; actorUserId: string; now: Date }): Promise<EntryRow> {
-  const rows = await revisions(tx, id);
+  const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const latest = rows[0];
   if (latest.rev !== input.baseRev) throw new WorkflowError(409, 'stale', { currentRev: latest.rev });
@@ -131,7 +139,7 @@ export async function updateItem(tx: Tx, id: string, input: { doc: unknown; base
 }
 
 async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review'): Promise<EntryRow> {
-  const rows = await revisions(tx, id);
+  const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const editing = editingOf(rows);
   if (rows[0].kind === 'media' || !editing || editing.status !== want) {
@@ -198,7 +206,7 @@ export type DeprecateResult = { removed: true } | { removed: false; row: EntryRo
  * Mục chưa từng phát hành: xóa hẳn mọi bản, trừ khi mục khác còn trỏ tới nó (409 in_use).
  */
 export async function deprecateItem(tx: Tx, id: string): Promise<DeprecateResult> {
-  const rows = await revisions(tx, id);
+  const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const kind = rows[0].kind as ContentKind;
   if (!(await everPublished(tx, kind, id))) {
