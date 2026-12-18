@@ -292,3 +292,81 @@ test('haptic: rung đúng mẫu; tắt cài đặt hoặc không hỗ trợ ⇒ 
   Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
   assert.doesNotThrow(() => haptic('nhe'));
 });
+
+for (const interruptedBy of ['công tắc', 'trang bị ẩn', 'đổi phiên']) {
+  test(`play đang chờ mà bị ngắt bởi ${interruptedBy}: AbortError cũ không khóa lần phát hợp lệ sau`, async (t) => {
+    setup(t);
+    let abort;
+    playImpl = () => new Promise((_ok, fail) => { abort = fail; });
+    music.start();
+    const a = audios[0];
+    assert.equal(a.playCalls, 1);
+    if (interruptedBy === 'công tắc') {
+      settings.music = false;
+      music.stop();
+      music.start();
+      assert.equal(a.playCalls, 1, 'đang tắt nhạc');
+    } else if (interruptedBy === 'trang bị ẩn') {
+      document.visibilityState = 'hidden';
+      docListeners.get('visibilitychange')();
+    } else {
+      configureAudio(() => settings);
+    }
+    abort(Object.assign(new Error('play bị hủy do pause'), { name: 'AbortError' }));
+    await flush();
+    assert.equal(a.paused, true, 'không phát đến khi khôi phục');
+    playImpl = () => Promise.resolve();
+    if (interruptedBy === 'trang bị ẩn') {
+      document.visibilityState = 'visible';
+      docListeners.get('visibilitychange')();
+    } else {
+      settings.music = true;
+      music.start();
+    }
+    await flush();
+    assert.equal(audios.at(-1).paused, false, 'phát lại sau khi khôi phục');
+    music.stop();
+  });
+}
+
+test('lần phát lỗi đến muộn không thể đánh dấu lần phát sau là bị chặn', async (t) => {
+  setup(t);
+  let abort;
+  playImpl = () => new Promise((_ok, fail) => { abort = fail; });
+  music.start();
+  music.stop();
+  playImpl = () => Promise.resolve();
+  music.start();
+  const a = audios[0];
+  abort(Object.assign(new Error('play bị hủy do pause'), { name: 'AbortError' }));
+  await flush();
+  assert.equal(a.paused, false);
+  document.visibilityState = 'hidden';
+  docListeners.get('visibilitychange')();
+  document.visibilityState = 'visible';
+  docListeners.get('visibilitychange')();
+  await flush();
+  assert.equal(a.playCalls, 3, 'lần phát mới chưa bị lỗi cũ khóa sau khi trở lại');
+  music.stop();
+});
+
+test('Android Home khi WebView vẫn visible: nhả loa sau chuông không làm nhạc bật dưới nền', async (t) => {
+  setup(t);
+  music.start();
+  await flush();
+  const a = audios[0];
+  const release = acquireAudio('call');
+  try {
+    document.documentElement = { hasAttribute: (name) => name === 'data-app-background' };
+    docListeners.get('becutit:app-visibility')();
+    release();
+    t.mock.timers.tick(2000);
+    assert.equal(a.paused, true);
+    assert.equal(a.playCalls, 1);
+  } finally {
+    release();
+    delete document.documentElement;
+  }
+  docListeners.get('becutit:app-visibility')();
+  assert.equal(a.playCalls, 2);
+});

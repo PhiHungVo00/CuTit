@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { CULTURE_CARDS, foldVietnamese, searchCulture, type CultureCard } from '@vietlearning/content';
+import { scrollWithMotionPreference } from '@vietlearning/ui';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import { learnerStore, useLearner, type UiLanguage } from '@vietlearning/state';
@@ -78,7 +79,7 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
     setQuery('');
     setCategory(ALL);
     setHighlight(id);
-    requestAnimationFrame(() => cardRefs.current.get(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+    requestAnimationFrame(() => scrollWithMotionPreference(cardRefs.current.get(id), 'center'));
   };
 
   const titleOf = (id: string) => {
@@ -91,7 +92,6 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
       zone="trail"
       eyebrow={t('cultureEyebrow')}
       title={t('cultureTitle')}
-      folio={{ prop: 'village', label: t('cultureFolio') }}
       back={back}
     >
       <section role="region" aria-labelledby="ct-ask" className="card route-mock">

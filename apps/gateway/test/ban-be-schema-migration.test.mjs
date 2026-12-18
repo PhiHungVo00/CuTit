@@ -51,11 +51,11 @@ async function openDb() {
 }
 
 /** Bản sao thư mục migration chỉ tới 0011 (giả lập DB production hiện tại) */
-function releasedFolder() {
+function releasedFolder(limit = LAST_RELEASED) {
   const dir = mkdtempSync(join(tmpdir(), 'mig-0011-'));
   mkdirSync(join(dir, 'meta'));
   const journal = JSON.parse(readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'));
-  journal.entries = journal.entries.filter((e) => e.idx <= LAST_RELEASED);
+  journal.entries = journal.entries.filter((e) => e.idx <= limit);
   for (const e of journal.entries) copyFileSync(join(MIGRATIONS, `${e.tag}.sql`), join(dir, `${e.tag}.sql`));
   writeFileSync(join(dir, 'meta', '_journal.json'), JSON.stringify(journal));
   return dir;
@@ -83,6 +83,35 @@ async function newGroup(db, owner, title = 'Nhóm học') {
 async function newMsg(db, cid, seq, sender, extra = '') {
   return (await db.query(`insert into chat_messages (conversation_id, seq, sender_id, client_msg_id, kind, body) values ($1, $2, $3, gen_random_uuid(), 'text', 'xin chào'${extra}) returning id`, [cid, seq, sender])).rows[0].id;
 }
+
+test('Migration 0016: nâng từ 0015 giữ nguyên bạn bè; chạy lại được, xóa theo quan hệ', async () => {
+  const old = releasedFolder(15);
+  const db = await openDb();
+  try {
+    await db.migrate(old);
+    assert.equal(await exists(db, 'friend_challenges'), false);
+    const [a, b] = [await newUser(db), await newUser(db)].sort();
+    const { id } = (await db.query('insert into friendships (user_a, user_b) values ($1,$2) returning id', [a, b])).rows[0];
+    await db.migrate(MIGRATIONS);
+    assert.equal(await exists(db, 'friend_challenges'), true);
+    assert.equal(await count(db, 'friendships'), 1);
+    assert.equal(await count(db, 'friend_challenges'), 0);
+    assert.equal((await db.query("select count(*)::int as n from pg_indexes where indexname='friend_challenges_expires_idx'")).rows[0].n, 1);
+    const insert = "insert into friend_challenges (friendship_id, invited_by_a, status, version, questions, expires_at, score_a) values ($1, true, $2, 1, '[]', now(), $3)";
+    await fails(db, insert, [id, 'invited', 1], /check/i);
+    await fails(db, insert, [id, 'accepted', 6], /check/i);
+    await db.query(insert, [id, 'accepted', 0]);
+    await fails(db, insert, [id, 'accepted', 1]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'friend_challenges'), 1);
+    await db.query('delete from friendships where id = $1', [id]);
+    assert.equal(await count(db, 'friend_challenges'), 0);
+    assert.equal(await count(db, 'users'), 2);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+  }
+});
 
 test('Migration 4: nâng từ 0011 có dữ liệu — không mất dữ liệu cũ, tạo đủ bảng mới, bảng AI chat cũ nguyên vẹn', async () => {
   const old = releasedFolder();
@@ -126,6 +155,7 @@ test('Migration 4: DB trống — tên bảng mới không đụng bảng cũ; K
   try {
     await db.migrate(MIGRATIONS);
     for (const t of NEW_TABLES) assert.equal(await exists(db, t), true, t);
+    assert.equal(await exists(db, 'friend_challenges'), true);
     const cols = (await db.query(`select table_name, column_name from information_schema.columns where table_schema = 'public'`)).rows;
     const bad = cols.filter((c) => /birth|dob|year_of|age_year|ngay_sinh|nam_sinh/i.test(c.column_name));
     assert.deepEqual(bad, [], 'không được có cột lưu năm/ngày sinh');
@@ -439,4 +469,195 @@ test('RealtimeBus (InMemoryBus): phát cho người nhận không trùng, subscr
   assert.equal(bus.isForeground('u1'), true);
   bus.setOnline('u1', false);
   assert.deepEqual([bus.isOnline('u1'), bus.isForeground('u1')], [false, false]);
+});
+
+test('Migration 0016 → 0017 → 0018: giữ điểm, dọn dấu xem đáp án theo tài khoản và nhóm', async () => {
+  const old = releasedFolder(16);
+  const pilot = releasedFolder(17);
+  const db = await openDb();
+  try {
+    await db.migrate(old);
+    assert.equal(await exists(db, 'private_events'), false);
+    const owner = await newUser(db);
+    const group = await newGroup(db, owner);
+    await db.migrate(pilot);
+    assert.equal(await exists(db, 'private_event_previews'), false);
+    assert.equal(await count(db, 'conversation_members'), 1);
+    const result = await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'test','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`, [group]);
+    const id = result.rows[0].id;
+    const add = 'insert into private_event_entries (event_id,user_id,score) values ($1,$2,$3)';
+    await fails(db, add, [id, owner, 6], /check/i);
+    await db.query(add, [id, owner, 0]);
+    await fails(db, add, [id, owner, 2]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'private_event_entries'), 1);
+    const preview = 'insert into private_event_previews (event_id,user_id) values ($1,$2)';
+    const staff = await newUser(db);
+    await db.query(preview, [id, staff]);
+    await fails(db, preview, [id, staff]);
+    await db.query('delete from users where id=$1', [staff]);
+    assert.equal(await count(db, 'private_event_previews'), 0);
+    await db.query(preview, [id, owner]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'private_event_previews'), 1);
+    assert.equal(await count(db, 'private_event_entries'), 1);
+    await db.query('delete from conversations where id=$1', [group]);
+    assert.equal(await count(db, 'private_events'), 0);
+    assert.equal(await count(db, 'private_event_entries'), 0);
+    assert.equal(await count(db, 'private_event_previews'), 0);
+    assert.equal(await count(db, 'users'), 1);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+    rmSync(pilot, { recursive: true, force: true });
+  }
+});
+
+test('Migration 0017–0018: thêm sự kiện trên 0016, giữ nhóm và lịch sử, không tạo người chơi, chạy lại an toàn', async () => {
+  const old = releasedFolder(16);
+  const db = await openDb();
+  try {
+    await db.migrate(old);
+    const owner = await newUser(db), player = await newUser(db);
+    const group = await newGroup(db, owner);
+    await newMsg(db, group, 1, owner);
+    assert.equal(await exists(db, 'private_events'), false);
+    await db.migrate(MIGRATIONS);
+    for (const table of ['private_events', 'private_event_entries', 'private_event_previews']) {
+      assert.equal(await count(db, table), 0);
+    }
+    assert.equal(await count(db, 'chat_messages where conversation_id = $1', [group]), 1);
+    assert.equal(await count(db, 'conversation_members where conversation_id = $1', [group]), 1);
+    const {id} = (await db.query(`insert into private_events
+      (group_id,title,state,created_by,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'Ôn từ','draft',$2,1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
+    [group, owner])).rows[0];
+    await db.query('insert into private_event_previews (event_id,user_id) values ($1,$2)', [id, owner]);
+    const insert = 'insert into private_event_entries (event_id,user_id,score,withdrawn) values ($1,$2,$3,$4)';
+    await fails(db, insert, [id, player, 6, false], /check/i);
+    await fails(db, insert, [id, player, 3, true], /check/i);
+    await db.query(insert, [id, player, 3, false]);
+    await db.migrate(MIGRATIONS);
+    assert.equal(await count(db, 'private_event_entries where score = 3'), 1);
+    assert.equal(await count(db, 'private_event_previews'), 1);
+    await db.query('delete from private_events where id = $1', [id]);
+    assert.equal(await count(db, 'private_event_entries'), 0);
+    assert.equal(await count(db, 'private_event_previews'), 0);
+    assert.equal(await count(db, 'chat_messages where conversation_id = $1', [group]), 1);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+  }
+});
+
+test('0020 → 0021 → 0020 → 0021: không tiết lộ từ điểm cũ, khóa hạ sai đuôi, giữ điểm và xóa quyền', async () => {
+  const old = releasedFolder(20);
+  const next = releasedFolder(21);
+  const db = await openDb();
+  const rollback = readFileSync(new URL('../scripts/rollback-private-event-sharing.sql', import.meta.url), 'utf8');
+  try {
+    await db.migrate(old);
+    const owner = await newUser(db);
+    const group = await newGroup(db, owner);
+    const id = (await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'Từ vựng','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
+      [group])).rows[0].id;
+    await db.query('insert into private_event_entries (event_id,user_id,score) values ($1,$2,4)', [id, owner]);
+    const snapshot = async () => JSON.stringify((await db.query('select * from private_event_entries')).rows);
+    const before = await snapshot();
+    const grants = 'private_event_sharing';
+    assert.equal(await exists(db, grants), false);
+    await db.migrate(next);
+    await db.migrate(next);
+    assert.equal(await count(db, grants), 0);
+    assert.equal(await snapshot(), before);
+    const insert = 'insert into private_event_sharing (event_id,user_id,chibi,"grant") values ($1,$2,$3,$4)';
+    const stamp = 'a'.repeat(64);
+    await fails(db, insert, [id, owner, 'photo', stamp], /check/i);
+    await fails(db, insert, [id, owner, 'hat', null], /check/i);
+    await fails(db, insert, [id, await newUser(db), 'hat', stamp], /foreign key/i);
+    await db.query(insert, [id, owner, 'hat', stamp]);
+    const journal = 'drizzle.__drizzle_migrations';
+    await db.query(`insert into ${journal} (hash,created_at) values ('newer', 1797485087066)`);
+    await fails(db, rollback, [], /expected exact/i);
+    assert.equal(await count(db, grants), 1);
+    await db.query(`delete from ${journal} where hash='newer'`);
+    await db.query(`update ${journal} set hash='mismatch' where created_at=1797485087065`);
+    await fails(db, rollback, [], /expected exact/i);
+    const sql = readFileSync(join(next, '0021_private_event_sharing.sql'));
+    const { createHash } = await import('node:crypto');
+    await db.query(`update ${journal} set hash=$1 where hash='mismatch'`, [createHash('sha256').update(sql).digest('hex')]);
+    await db.query(rollback);
+    assert.equal(await snapshot(), before);
+    assert.equal(await exists(db, grants), false);
+    assert.equal(await count(db, journal), 21);
+    await fails(db, rollback, [], /expected exact/i);
+    await db.migrate(next);
+    assert.equal(await snapshot(), before);
+    assert.equal(await count(db, grants), 0);
+    await db.query(insert, [id, owner, 'hat', stamp]);
+    await db.query('delete from conversations where id=$1', [group]);
+    assert.equal(await count(db, grants), 0);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+    rmSync(next, { recursive: true, force: true });
+  }
+});
+
+test('0021 → 0022 → 0021 → 0022: không nhận dạng ảnh cũ, giữ bí danh, điểm và lựa chọn V2', async () => {
+  const old = releasedFolder(21);
+  const next = releasedFolder(22);
+  const db = await openDb();
+  const rollback = readFileSync(new URL('../scripts/rollback-profile-chibi.sql', import.meta.url), 'utf8');
+  try {
+    await db.migrate(old);
+    const a = await newUser(db), b = await newUser(db), c = await newUser(db);
+    const group = await newGroup(db, a);
+    const id = (await db.query(`insert into private_events
+      (group_id,title,state,version,questions,starts_at,ends_at,expires_at)
+      values ($1,'Từ vựng','draft',1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
+      [group])).rows[0].id;
+    await db.query('insert into private_event_entries (event_id,user_id,score) values ($1,$2,4),($1,$3,1)', [id, a, b]);
+    const insert = 'insert into private_event_sharing (event_id,user_id,chibi,"grant") values ($1,$2,$3,$4)';
+    const stamp = 'a'.repeat(64);
+    await db.query(insert, [id, a, 'hat', stamp]);
+    const snapshot = async () => JSON.stringify((await db.query('select * from private_event_entries order by score')).rows);
+    const read = async who => (await db.query('select chibi from private_event_sharing where user_id=$1', [who])).rows[0].chibi;
+    const before = await snapshot();
+    await db.migrate(next);
+    await db.migrate(next);
+    assert.equal(await count(db, 'profile_chibis'), 0);
+    assert.equal(await read(a), 'hat');
+    await db.query(insert, [id, b, 'profile', stamp]);
+    const save = 'insert into profile_chibis (user_id,design) values ($1,$2)';
+    for (const bad of ['photo', '80000110', '77423021', '000001101']) await fails(db, save, [b, bad], /check/i);
+    await db.query(save, [b, '73423111']);
+    await db.query(save, [c, '00000110']);
+    await db.query('delete from users where id=$1', [c]);
+    assert.equal(await count(db, 'profile_chibis'), 1);
+    const journal = 'drizzle.__drizzle_migrations';
+    await db.query(`insert into ${journal} (hash,created_at) values ('newer', 1797502247530)`);
+    await fails(db, rollback, [], /expected exact/i);
+    assert.equal(await read(b), 'profile');
+    await db.query(`delete from ${journal} where hash='newer'`);
+    await db.query(rollback);
+    assert.equal(await exists(db, 'profile_chibis'), false);
+    assert.equal(await read(a), 'hat');
+    assert.equal(await read(b), null);
+    assert.equal(await snapshot(), before);
+    assert.equal(await count(db, journal), 22);
+    await fails(db, rollback, [], /expected exact/i);
+    await db.migrate(next);
+    assert.equal(await count(db, 'profile_chibis'), 0);
+    assert.equal(await snapshot(), before);
+    assert.equal(await read(b), null);
+  } finally {
+    await db.close();
+    rmSync(old, { recursive: true, force: true });
+    rmSync(next, { recursive: true, force: true });
+  }
 });

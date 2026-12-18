@@ -196,7 +196,8 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
       ? buildLlm('content-import', config.LLM_CHAIN ?? defaultSpec(config), config.CONTENT_AI_IMPORT_TIMEOUT_MS, {
         ...chainOpts,
         breaker: new CircuitBreaker({ openMs: config.AI_BREAKER_MS, failureThreshold: config.AI_BREAKER_FAILURES, transientOpenMs: config.AI_BREAKER_TRANSIENT_MS, now: deps.now }),
-        budgetMs: config.CONTENT_AI_IMPORT_TIMEOUT_MS
+        budgetMs: config.CONTENT_AI_IMPORT_TIMEOUT_MS,
+        retryContentImport: true
       })
       : null,
     skipped

@@ -249,6 +249,27 @@ test('handle_not_found: mọi lỗi cùng một dạng, client không phân bi�
   assert.equal(e.code, 'handle_not_found');
 });
 
+test('getConversation: một GET xác thực theo mã hội thoại; không đọc trang danh sách', async () => {
+  const item = { id: CID, kind: 'dm', title: null, lastSeq: 9, unread: 2, muted: false };
+  const { rest, seen } = boot(() => json(item));
+  assert.deepEqual(await rest.getConversation(CID), item);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url, 'http://gw.test/v1/chat/conversations/' + CID);
+  assert.equal(seen[0].init.method, 'GET');
+  assert.equal(seen[0].init.headers.Authorization, 'Bearer tok-abc');
+});
+
+test('getConversation: không gửi mã sai hoặc yêu cầu đã hủy; 403 không đọc thêm dữ liệu', async () => {
+  const { rest, seen } = boot(() => json({ error: 'not_a_member' }, 403));
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(rest.getConversation('..'), e => e.kind === 'invalid-request');
+  await assert.rejects(rest.getConversation(CID, controller.signal), { name: 'AbortError' });
+  assert.equal(seen.length, 0);
+  await assert.rejects(rest.getConversation(CID), e => e.status === 403);
+  assert.equal(seen.length, 1);
+});
+
 test('listConversations + markRead + recall/restore + mute + hide', async () => {
   const conv = { id: CID, kind: 'dm', title: null, lastSeq: 9, unread: 2, muted: false };
   const { seen, rest } = boot((i) => (i === 0 ? json({ conversations: [conv], nextCursor: null }) : noContent()));
@@ -290,9 +311,14 @@ test('createGroup / createDm / báo cáo / push-token / cài đặt kiểm thân
   await rest.createGroup({ title: 'Lớp', memberIds: [U1] });
   await rest.createDm(mid(2));
   assert.deepEqual(await rest.report({ conversationId: CID, reportedUserId: U1, reason: 'spam' }), { id: mid(9) });
-  await rest.registerPushToken({ token: 't'.repeat(30), platform: 'android', appBuild: 1, locale: 'vi' });
+  await rest.registerPushToken({ optIn: true, consentId: CID, token: 't'.repeat(30), platform: 'android', appBuild: 1, locale: 'vi' });
   await rest.unregisterPushToken('t'.repeat(30));
-  assert.equal(seen.length, 5);
+  await rest.checkPushCapability();
+  await rest.revokePushConsent(CID);
+  assert.equal(seen.length, 7);
+  assert.ok(seen[5].url.endsWith('/v1/chat/push-capability'));
+  assert.equal(seen[6].init.method, 'DELETE');
+  assert.ok(seen[6].url.endsWith('/v1/chat/push-consents/' + CID));
   assert.ok(seen[4].url.endsWith(`/v1/chat/push-tokens/${'t'.repeat(30)}`));
 });
 

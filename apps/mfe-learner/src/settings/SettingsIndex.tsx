@@ -1,4 +1,6 @@
-import type { ComponentType } from 'react';
+import { useLocation } from 'react-router-dom';
+import { sharingEnabled } from '../events/gate';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { PassportFrame } from '../common/PassportFrame';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
@@ -15,16 +17,19 @@ import { useT } from './i18n';
 
 export type { SettingsGroupId };
 
+const Privacy = sharingEnabled ? lazy(() => import('../events/EventPrivacy')) : null;
+
 /** Mục lục Cài đặt (phương án B): 7 nhóm, chạm vào mở trang con /cai-dat/:nhom */
 export function SettingsIndex() {
   const t = useT();
   return (
-    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/ho-so" backLabel={t('settingsToProfile')}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')}>
       <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t('settingsHeadline')}>
         <Rows>
           {SETTINGS_GROUPS.map((id) => (
             <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
+          <LinkRow icon="sparkle" label={t('learnerGuide')} hint={t('learnerGuideHint')} to="/huong-dan" />
         </Rows>
       </SettingPaper>
     </PassportFrame>
@@ -44,6 +49,10 @@ const BODY: Record<SettingsGroupId, ComponentType> = {
 /** Trang con của một nhóm (route /cai-dat/:nhom). Id lạ ⇒ báo không có nhóm, không trắng màn. */
 export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   const t = useT();
+  const { search } = useLocation();
+  if (Privacy && id === 'quyen-rieng-tu' && new URLSearchParams(search).get('muc') === 'bang-diem') {
+    return <Suspense fallback={null}><Privacy /></Suspense>;
+  }
   const Body = BODY[id];
   if (!Body) {
     return (
@@ -54,8 +63,8 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   }
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
-      <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t(`group.${id}`)} flat={id === 'tai-khoan'}>
-        <div className="setting-body">
+      <SettingPaper flat={id === 'tai-khoan'}>
+        <div className="setting-body pt-3">
           <Body />
         </div>
       </SettingPaper>
