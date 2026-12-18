@@ -11,6 +11,7 @@ export const ContentImportFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', '
 /** Định dạng tài liệu đọc bằng AI (Task 15): chỉ bật khi `CONTENT_AI_IMPORT_ENABLED=true`. `txt` = văn bản dán. */
 export const ContentImportAiFormatSchema = z.enum(['docx', 'pdf', 'txt']);
 export type ContentImportAiFormat = z.infer<typeof ContentImportAiFormatSchema>;
+export const ContentImportAiQuotaError = 'ai_import_quota';
 export const ContentImportTemplateSchema = z.enum(['word', 'sentence']);
 export const ContentImportTableFormatSchema = z.enum(['xlsx', 'csv']);
 export type ContentImportFormat = z.infer<typeof ContentImportFormatSchema>;
