@@ -8,7 +8,7 @@ import './styles/fonts.css';
 import './styles/app.css';
 
 import { App } from './App';
-import { SCREENS, prefetchScreen } from './routes';
+import { loaderOf } from './routes';
 import { isNativeApp } from './native/bootstrap';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
@@ -48,19 +48,17 @@ const nativeFontsReady = isNativeApp
       .catch((err) => console.warn('[Native] Không nạp được cấu hình font', err))
   : undefined;
 
-// Mở thẳng một màn hình (link, khôi phục tab, deep link): tải chunk của nó NGAY, song song với lúc React
-// khởi tạo, thay vì đợi Router render rồi lazy() mới bắt đầu tải (giảm LCP của các route lazy)
-const initialScreen = SCREENS.find((s) => s.path === window.location.pathname);
-if (initialScreen) prefetchScreen(initialScreen);
+/** Hai bước đều chạy ngay và không giữ khung ứng dụng nếu quá thời hạn chờ riêng. */
+const atMost = (work: Promise<unknown>, ms: number) =>
+  Promise.race([work.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, ms))]);
+const initialLoad = loaderOf(window.location.pathname);
 
 // Chờ chunk màn đầu (tối đa 1 s) rồi mới render: màn vẽ thẳng nội dung, không qua khung chờ Suspense — React 18
 // giữ nội dung thêm ~300–500 ms sau khi khung chờ đã hiện (xem lazyScreen trong routes.tsx). Mạng quá chậm/lỗi
 // => hết 1 s vẫn render như cũ (khung chờ + tải tiếp).
-const firstScreen = initialScreen
-  ? Promise.race([initialScreen.load().catch(() => undefined), new Promise((r) => setTimeout(r, 1000))])
-  : Promise.resolve();
+const firstScreen = initialLoad && atMost(initialLoad(), 1000);
 // Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
-const contentReady = Promise.race([import('./content/boot').then((m) => m.bootContent()).catch(() => false), new Promise((r) => setTimeout(r, 800))]);
+const contentReady = atMost(import('./content/boot').then((m) => m.bootContent()), 800);
 
 const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady]);
 void readyToRender.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(

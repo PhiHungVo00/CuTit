@@ -23,6 +23,8 @@ let audio: HTMLAudioElement | null = null;
 let wanted = false;
 /** Đã gọi play() mà chưa pause: nhạc đang (sắp) vang. */
 let active = false;
+/** Mã lượt phát, vô hiệu khi pause hoặc khi một lượt mới giành phần tử. */
+let playRequest = 0;
 /** play() bị trình duyệt từ chối: KHÔNG thử lại cho tới unlockAudio(). */
 let blocked = false;
 /** App khác giành audio focus: dừng tới unlockAudio(). */
@@ -35,7 +37,10 @@ let offFocus: (() => void) | null = null;
 
 const volume = (): number => volumeOverride ?? clamp01(getAudioSettings().musicVolume);
 const track = (): MusicChoice => trackOverride ?? getAudioSettings().musicTrack;
-const hidden = (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+// Android có thể trả về Home trước khi WebView đổi visibilityState.
+// Nhả loa sau khi tắt chuông không được làm nhạc bật lại dưới nền.
+const hidden = (): boolean => typeof document !== 'undefined' &&
+  (document.visibilityState === 'hidden' || !!document.documentElement?.hasAttribute('data-app-background'));
 
 function clearTimers(): void {
   if (fadeTimer) clearInterval(fadeTimer);
@@ -51,11 +56,13 @@ function tryPlay(): void {
   if (!a.src.endsWith(want)) a.src = want;
   a.volume = volume();
   active = true;
+  const request = ++playRequest;
   Promise.resolve(a.play())
     .then(() => {
-      if (!active) a.pause(); // bị dừng trong lúc play() đang chờ
+      if (!active || audio !== a) a.pause(); // bị dừng trong lúc play() đang chờ
     })
     .catch(() => {
+      if (request !== playRequest) return; // pause có thể làm play cũ báo AbortError
       // NotAllowedError (chưa có cử chỉ) hoặc nguồn lỗi: im lặng, đợi unlockAudio()
       active = false;
       blocked = true;
@@ -63,6 +70,7 @@ function tryPlay(): void {
 }
 
 function pauseNow(): void {
+  playRequest++;
   active = false;
   audio?.pause();
 }
@@ -159,18 +167,20 @@ onAudioBusyChange((busy) => {
 });
 
 if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
+  const onVisibility = () => {
     if (hidden()) {
       clearTimers();
       pauseNow();
     } else if (!isAudioBusy()) tryPlay();
-  });
+  };
+  document.addEventListener('visibilitychange', onVisibility);
+  document.addEventListener('becutit:app-visibility', onVisibility);
 }
 
 // Mỗi lần cấu hình lại = phiên mới: bỏ trạng thái cũ, đăng ký lại onFocusLost của môi trường mới.
 onAudioConfigured(() => {
   clearTimers();
-  audio?.pause();
+  pauseNow();
   audio = null;
   wanted = active = blocked = focusLost = false;
   trackOverride = volumeOverride = null;

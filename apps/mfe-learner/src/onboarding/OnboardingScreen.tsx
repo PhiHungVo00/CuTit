@@ -102,11 +102,10 @@ export function OnboardingScreen() {
       {text}
     </h2>
   );
-  /** Đầu thẻ câu hỏi (như "Vé khởi hành" của prototype): nhãn bước + câu hỏi + Cu Tít nhỏ bên phải */
+  /** Đầu vé: chỉ câu hỏi và một Cu Tít; thanh bên trên đã báo đang ở bước nào. */
   const head = (text: string, cast: string = CU_CAST.think, lang?: string) => (
     <header className="inset-head start-head">
       <div>
-        <p className="eyebrow">{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</p>
         {heading(text, lang)}
       </div>
       <img className="cast" src={cast} alt="" width={56} height={64} />
@@ -124,29 +123,26 @@ export function OnboardingScreen() {
         <span>{t('stepOf', { n: STEP_NO[step.kind], total: STEP_COUNT })}</span>
       </div>
 
-      {step.kind === 'goal' && (
-        <section className="card with-mascot">
-          <div>
-            <p className="eyebrow">{t('startHeroEyebrow')}</p>
-            <p className="hero-title">{t('startHeroTitle')}</p>
-            <p>{t('startHeroText')}</p>
-          </div>
-          <img className="cast" src={CU_CAST.wave} alt="" width={96} height={110} />
-        </section>
-      )}
-
-      <section className="card start-card stack" aria-live="polite">
+      <section className={step.kind === 'goal' ? 'card start-card stack start-first' : 'card start-card stack'} aria-live="polite">
         {step.kind === 'goal' && (
           <>
-            <ChoiceGroup name="uilang" legend={t('uiLangLegend')} value={uiLanguage} options={UI_LANGS} onChange={(v) => learnerStore.getState().setPreferences({ uiLanguage: v })} />
             {head(t('goalQ'), CU_CAST.wave)}
-            <ChoiceGroup
-              name="goal"
-              legend={t('goalLegend')}
-              value={goal}
-              options={GOALS.map((g) => ({ value: g, label: t(`goal.${g}`), hint: GOALS_WITH_HINT.has(g) ? t(`goal.${g}.hint` as 'goal.daily.hint') : undefined }))}
-              onChange={setGoal}
-            />
+            <p className="caption lead">
+              <span className="start-goal-intro">{t('startHeroText')}</span>
+              {goal && GOALS_WITH_HINT.has(goal) && <span className="start-goal-note" aria-hidden="true">{t(`goal.${goal}.hint` as 'goal.daily.hint')}</span>}
+            </p>
+            <div className="start-first-langs">
+              <ChoiceGroup name="uilang" legend={t('uiLangLegend')} value={uiLanguage} options={UI_LANGS} onChange={(v) => learnerStore.getState().setPreferences({ uiLanguage: v })} />
+            </div>
+            <div className="start-first-goals">
+              <ChoiceGroup
+                name="goal"
+                legend={t('goalLegend')}
+                value={goal}
+                options={GOALS.map((g) => ({ value: g, label: t(`goal.${g}`), hint: GOALS_WITH_HINT.has(g) ? t(`goal.${g}.hint` as 'goal.daily.hint') : undefined }))}
+                onChange={setGoal}
+              />
+            </div>
             <Btn disabled={!goal} onClick={() => setStep({ kind: 'lang' })}>
               {t('next')}
             </Btn>
