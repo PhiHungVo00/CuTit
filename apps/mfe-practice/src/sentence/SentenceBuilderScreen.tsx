@@ -68,7 +68,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         {item.translation}
       </h2>
       {!item.reviewed && <p className="caption">{t('unreviewed')}</p>}
-      <div className="encounter" style={{ padding: '7px 9px', gap: 8, marginBlock: 8 }}>
+      <div className="encounter" style={{ padding: '4px 8px', gap: 8, marginBlock: 4 }}>
         <div className="person">
           <img className="cast elder" src={CU_CAST.elder} alt="" width="43" height="46" style={{ width: 43, height: 46 }} decoding="async" />
         </div>
@@ -102,7 +102,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
         ))}
       </div>
 
-      <div className="sb-dock" style={{ paddingTop: 8 }}>
+      <div className="sb-dock" style={{ paddingTop: 4 }}>
         <div ref={feedbackRef} className="scroll-mb-[calc(80px+env(safe-area-inset-bottom))]">
           {b.result?.valid && (
             <div role="status" className="sb-result ok">
@@ -134,7 +134,7 @@ function Exercise({ item, seed, onNext }: { item: SentenceBank; seed: number; on
           )}
         </div>
 
-        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch' }}>
+        <div className="thumb-bar" style={{ display: 'flex', flexDirection: 'row-reverse', gap: 8, alignItems: 'stretch', paddingTop: 0 }}>
           {b.result?.valid ? (
             <button type="button" className="cta urgent" onClick={onNext}>
               {t('nextSentence')}
@@ -167,7 +167,7 @@ export function SentenceBuilderScreen() {
       eyebrow={t('sentenceEyebrow')}
       title={t('sentenceTitle')}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: 12, alignItems: 'center', marginBottom: 8 }}>
         <Link to="/luyen-tap" className="quiet detail-back" style={{ margin: 0 }}>
           {t('practiceLink')}
         </Link>
