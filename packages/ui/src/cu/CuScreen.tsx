@@ -6,9 +6,9 @@ import { CuSprite } from './CuSprite.js';
  * Dùng cho các màn Luyện (ghép câu, xưng hô, phương ngữ) để cùng kiểu với bản đồ và bài học.
  */
 export function CuScreen({ eyebrow, title, zone = 'practice', back, aside, children }: { eyebrow: string; title: string; zone?: 'practice' | 'story' | 'trail'; back?: ReactNode; /** chip bên phải đầu trang (chuỗi ngày) */ aside?: ReactNode; children: ReactNode }) {
-  const style = { '--workspace-top': '14px', display: 'flex', flexDirection: 'column', gap: 14, minHeight: 'calc(100dvh - 60px)', '--view-wash': `var(--zone-${zone})` } as CSSProperties;
+  const style = { '--workspace-top': '14px', display: 'flex', flexDirection: 'column', gap: 8, '--view-wash': `var(--zone-${zone})` } as CSSProperties;
   return (
-    <div className="cu cu-screen" style={{ minHeight: '100dvh' }}>
+    <div className="cu cu-screen">
       <CuSprite />
       <div className="workspace" style={style}>
         <header className="app-head">
