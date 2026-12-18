@@ -12,3 +12,5 @@
 Đã đo 78/78 điểm trên 13 màn/trạng thái × ba kích thước × hai ngôn ngữ. Nút **Kiểm tra câu** cao 48 px, nằm trọn trên thanh tab ngay lần đầu (chưa cuộn), cách thanh tab 9.6 px ở 320 × 640 và 34.0 px ở 390 × 844.
 
 Các thay đổi không đổi logic chấm điểm, lưu tên, lời mời, quyền đồng ý, ngân sách hay quy trình phát hành.
+
+Riêng mục 6: [cận cảnh 390 px](390-6-chi-tiet.webp) · [cận cảnh 1.280 px](1280-6-chi-tiet.webp); cả hai thẻ cùng xuất hiện để thấy nhãn và mã nội bộ trước/sau.
