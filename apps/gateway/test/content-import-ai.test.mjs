@@ -8,7 +8,7 @@ import { schema } from '../dist/db/client.js';
 import { runNextImport } from '../dist/jobs/contentJobs.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
-import { documentText, scopeRefs } from '../dist/services/content/import/ai.js';
+import { documentText, proposeContent, scopeRefs } from '../dist/services/content/import/ai.js';
 import { ChainExhaustedError } from '../dist/providers/chain.js';
 import { splitText } from '../dist/services/content/import/text.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
@@ -71,10 +71,12 @@ async function aiContext(t, env = { CONTENT_AI_IMPORT_ENABLED: 'true' }) {
 }
 
 const proposal = {
-  items: [
-    { kind: 'word', ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } },
+  words: [
+    { ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } },
+  ],
+  sentences: [
     {
-      kind: 'sentence', ref: 'an-bo',
+      ref: 'an-bo',
       doc: {
         level: 1, topic: 'food', translation: 'I eat an avocado.',
         tokens: [{ text: 'Tôi', tag: 'word' }, { text: 'ăn', tag: 'word' }, { text: 'quả', tag: 'word' }, { text: 'bơ', tag: 'word' }],
@@ -146,7 +148,7 @@ test('AI đúng JSON: có mục mới trong xem trước, chưa ghi gì trước
   const { run, call, count, db } = await aiContext(t);
   const llm = fakeLlm(proposal);
   const before = await count();
-  const job = await run(await fixture('tu-vung.docx'), 'tu-vung.docx', llm);
+  const job = await run(Buffer.from('Mã unit: u1\n\nquả bơ nghĩa là avocado.\n\nCâu: Tôi ăn quả bơ.'), 'tu-vung.txt', llm);
   assert.equal(job.status, 'ready', JSON.stringify(job));
   assert.deepEqual(job.result.errors, []);
   assert.deepEqual(job.result.added.map(({ kind }) => kind), ['word', 'sentence']);
@@ -165,8 +167,8 @@ test('AI đúng JSON: có mục mới trong xem trước, chưa ghi gì trước
   assert.equal(llm.calls.length, 1);
   assert.match(llm.calls[0].turns[0].parts[0].text, /quả bơ nghĩa là avocado/);
   assert.match(llm.calls[0].system, /DỮ LIỆU/);
-  assert.equal(llm.calls[0].accept(proposal), true);
-  assert.equal(llm.calls[0].accept({ items: 'x' }), false);
+  assert.deepEqual(llm.calls[0].outputIssues(proposal), []);
+  assert.ok(llm.calls[0].outputIssues({ items: 'x' }).length);
   assert.equal(await count(), before, 'chưa nhận thì kho không đổi');
 
   const accepted = await call('POST', `/import/${job.jobId}/accept`, { rows: [1, 2, 3] });
@@ -195,18 +197,64 @@ test('AI trả chữ thường hoặc JSON sai: thất bại ai_invalid_output, 
   assert.equal(await count(), before);
 });
 
-test('AI: mục lạ bị báo lỗi theo dòng; bài thiếu unit có sẵn bị báo, không tạo unit mới', async (t) => {
+test('AI: trường lạ bị báo lỗi theo dòng; unit không có trong kho bị báo, thiếu unitId sai khuôn', async (t) => {
   const { run } = await aiContext(t);
-  const job = await run(Buffer.from('tài liệu'), 'x.txt', fakeLlm({
-    items: [
-      { kind: 'word', doc: { vi: 'xoài', en: 'mango', script: '<b>x</b>' } },
-      { kind: 'unit', doc: { title: 'Unit mới' } },
+  const job = await run(Buffer.from('Mã unit: u999\ntài liệu'), 'x.txt', fakeLlm({
+    words: [
+      { ref: 'xoai', doc: { vi: 'xoài', en: 'mango', script: '<b>x</b>' } },
     ],
-    lessons: [{ unitId: 'u999', title: 'Không có unit', exercises: [] }, { title: 'Thiếu unit', exercises: [] }],
+    sentences: [],
+    lessons: [{ unitId: 'u999', title: 'Không có unit', exercises: [{ type: 'listen', word: 'xoai' }] }],
   }));
   assert.equal(job.status, 'ready');
   assert.deepEqual(job.result.added, []);
-  assert.deepEqual(job.result.errors.map(({ row, code }) => [row, code]), [[1, 'field'], [2, 'kind'], [3, 'unknown_id'], [4, 'unknown_id']]);
+  assert.deepEqual(job.result.errors.map(({ row, code }) => [row, code]), [[1, 'field'], [2, 'unknown_id']]);
+  const missing = await run(Buffer.from('tài liệu'), 'x.txt', fakeLlm({
+    ...proposal, lessons: [{ title: 'Thiếu unit', exercises: [{ type: 'listen', word: 'bo' }] }],
+  }));
+  assert.equal(missing.error, 'ai_invalid_output');
+});
+
+test('nhập AI: tài liệu không ghi mã unit thì bỏ bài học AI tự đặt, giữ mọi mục', async () => {
+  const output = {
+    words: [{ ref: 'bo', doc: { vi: 'quả bơ', en: 'avocado' } }],
+    sentences: [],
+    lessons: [{ unitId: 'u1', title: 'Tự đặt', exercises: [{ type: 'listen', word: 'bo' }] }],
+  };
+  const result = await proposeContent(fakeLlm(output), 'Tài liệu chỉ có quả bơ (avocado).');
+  assert.deepEqual(result.lessons, []);
+  assert.deepEqual(result.items.map(({ kind, doc }) => [kind, doc.vi]), [['word', 'quả bơ']]);
+});
+
+test('nhập AI: mã unit phải là từ riêng, không phân biệt hoa thường; u1 không khớp u10', async () => {
+  const output = {
+    words: [], sentences: [],
+    lessons: [{ unitId: 'u1', title: 'Bài', exercises: [{ type: 'listen', word: 'bo' }] }],
+  };
+  for (const text of ['Bài u1: Trái cây', 'BÀI U1: TRÁI CÂY']) {
+    assert.equal((await proposeContent(fakeLlm(output), text)).lessons.length, 1, text);
+  }
+  assert.equal((await proposeContent(fakeLlm(output), 'Bài u10: Trái cây')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'bàiu1')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'u1bài')).lessons.length, 0);
+  assert.equal((await proposeContent(fakeLlm(output), 'Unit 1: Giới thiệu')).lessons.length, 1);
+});
+
+test('nhập AI: mã unit ở phần đầu tài liệu dài, bài học ở phần sau vẫn giữ', async () => {
+  const text = 'Mã unit: u1\n\n' + 'nội dung học '.repeat(5000);
+  const chunks = splitText(text);
+  assert.ok(chunks.length > 1);
+  const lesson = { unitId: 'u1', title: 'Bài cuối', exercises: [{ type: 'listen', word: 'bo' }] };
+  let calls = 0;
+  const result = await proposeContent({
+    name: 'fake',
+    async generateJson() {
+      calls++;
+      return { json: { words: [], sentences: [], lessons: calls === chunks.length ? [lesson] : [] }, tokens: 1 };
+    },
+  }, text);
+  assert.equal(calls, chunks.length);
+  assert.deepEqual(result.lessons, [lesson]);
 });
 
 test('tệp hỏng, tệp rỗng và tài liệu quá dài thất bại trước khi gọi AI', async (t) => {
