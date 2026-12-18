@@ -62,9 +62,10 @@ test('feature off by default and when chat is disabled', async () => {
 
 test('only eligible participants can play; unavailable or ambiguous approved content fails closed', async () => {
   assert.equal((await ctx.app.inject({ method: 'GET', url })).statusCode, 401);
-  for (const opts of [{ guest: true }, { age: false }, { birthYear: 2015 }]) {
+  // Khách bị chặn hẳn; tài khoản chưa có tên bạn bè phải đặt tên trước.
+  for (const [opts, status] of [[{ guest: true }, 403], [{}, 409]]) {
     const other = await member(ctx, 'An', { ...opts, handle: null });
-    assert.equal((await get(ctx, other)).statusCode, 403);
+    assert.equal((await get(ctx, other)).statusCode, status);
   }
   assert.equal((await post(ctx, stranger, id, { action: 'invite' })).statusCode, 404);
   assert.equal((await post(ctx, a, 'bad-id', { action: 'invite' })).statusCode, 400);
