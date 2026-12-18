@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon } from './CuIcon.js';
@@ -27,7 +27,7 @@ export function PracticeFrame({ eyebrow, title, children }: { eyebrow: string; t
   return (
     <div className="cu cu-screen">
       <CuSprite />
-      <div className="workspace" data-zone="practice" style={{ paddingTop: 'calc(14px + env(safe-area-inset-top))' }}>
+      <div className="workspace" data-zone="practice" style={{ '--workspace-top': '14px' } as CSSProperties}>
         <header className="app-head">
           <div>
             <p className="eyebrow">{eyebrow}</p>
