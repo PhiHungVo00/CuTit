@@ -91,7 +91,8 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
-  await page.getByRole('link', { name: /Lần đầu học cùng Cu Tít/ }).click();
+  await page.locator('[data-tram-cu-tit]').getByRole('link', { name: 'Xếp lớp', exact: true }).click();
+  await expect(page).toHaveURL(/\/bat-dau$/);
   for (const option of ['Du lịch Việt Nam', 'English', 'Miền Nam']) {
     await page.getByText(option, { exact: true }).click();
     await page.getByRole('button', { name: 'Tiếp →', exact: true }).click();
