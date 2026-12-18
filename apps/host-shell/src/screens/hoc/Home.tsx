@@ -1,25 +1,19 @@
-import { lazy, Suspense, useCallback, useState } from 'react';
+import { Suspense, useCallback, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
+import { HOME } from '../../routes';
 import { welcomeSeen } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
- * giữ trong ngân sách. Bắt đầu tải NGAY khi module này được đánh giá (song song lúc React khởi tạo),
- * không đợi tới lúc render; trong lúc chờ hiện khung xương (skeleton).
+ * giữ trong ngân sách. lazyScreen nhớ module đã tải: mở thẳng "/" thì main.tsx chờ hai chunk (tối đa 1 s)
+ * rồi vẽ thẳng, không qua Suspense (React 18 giữ nội dung thêm ~300–500 ms sau khi khung chờ đã hiện).
+ * Chưa về hoặc chunk lỗi => vẫn hiện khung xương/khung báo lỗi như cũ.
  */
-const loadPath = () => import('./PathHomeRoute');
-const loadCheckpoint = () => import('./HomeCheckpoint');
-// Mở thẳng một màn khác (deep link) thì không tải trước chunk lộ trình
-if (typeof location !== 'undefined' && location.pathname === '/') {
-  void loadPath().catch(() => undefined);
-  void loadCheckpoint().catch(() => undefined);
-}
-const PathHome = lazy(loadPath);
-
-const HomeCheckpoint = lazy(loadCheckpoint);
+const PathHome = HOME.path.Component;
+const HomeCheckpoint = HOME.checkpoint.Component;
 
 /** Màn chào và bong bóng tải ngoài gói đầu. */
 const loadWelcome = () => import('../../shell/WelcomeSheet');
