@@ -135,10 +135,78 @@ describe('Danh sách cuộc trò chuyện', () => {
     expect(screen.queryByText('1 tin chưa đọc')).toBeNull();
   });
 
+  it('tìm trong các hội thoại đang tải, giữ thứ tự, xử lý dấu và không gọi mạng', async () => {
+    const list = vi.fn().mockResolvedValue({
+      nextCursor: 'older-page',
+      conversations: [
+        conv({ id: ids.c1, peer: { id: ids.u1, displayName: 'Đỗ Mai' }, lastMessage: recent, unread: 101 }),
+        conv({ id: ids.c2, kind: 'group', peer: undefined, title: 'Nhóm tập nói', lastMessage: old, memberCount: 3 })
+      ]
+    });
+    show(fakeClient({ me: async () => eligibleMe as never, listConversations: list }));
+    const input = await screen.findByRole('searchbox', { name: 'Tìm tên hội thoại' });
+    expect(screen.getAllByRole('searchbox')).toHaveLength(1);
+    fireEvent.change(input, { target: { value: '  DO   mai  ' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Đỗ Mai')).toBeTruthy();
+    expect(screen.getByText('99+')).toBeTruthy();
+    expect(screen.getByText('101 tin chưa đọc')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Tìm thấy 1 cuộc trò chuyện.');
+    fireEvent.change(input, { target: { value: 'nhom tap' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText('Nhóm tập nói')).toBeTruthy();
+    fireEvent.change(input, { target: { value: old.preview } }); // không dò lịch sử hay cả nội dung trong preview
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.getByRole('status').textContent).toMatch(/Không thấy hội thoại.*danh sách đã tải/);
+    const e = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+    fireEvent(input, e);
+    expect((input as HTMLInputElement).value).toBe(old.preview);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it('đếm số kết quả và chia số ít, số nhiều trong tiếng Anh', async () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    show(fakeClient({
+      me: async () => eligibleMe as never,
+      listConversations: async () => ({
+        conversations: [
+          conv({ id: ids.c1, peer: { id: ids.u1, displayName: 'Mai' } }),
+          conv({ id: ids.c2, peer: { id: ids.u2, displayName: 'Mai Anh' } })
+        ],
+        nextCursor: null
+      })
+    }));
+    const input = await screen.findByRole('searchbox', { name: 'Find chat by name' });
+    const status = screen.getByRole('status');
+    fireEvent.change(input, { target: { value: 'mai' } });
+    expect(status.textContent).toContain('Found 2 conversations.');
+    fireEvent.change(input, { target: { value: 'mai anh' } });
+    expect(status.textContent).toContain('Found 1 conversation.');
+    fireEvent.change(input, { target: { value: 'other' } });
+    expect(status.textContent).toContain('No matching chats.');
+  });
+
   it('rỗng ⇒ có Cu Tít và nút Thêm bạn', async () => {
     show(fakeClient({ me: async () => eligibleMe as never, listConversations: async () => ({ conversations: [], nextCursor: null }) }));
     expect(await screen.findByText('Chưa có cuộc trò chuyện nào')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Thêm bạn' }).getAttribute('href')).toBe('/ban-be/tim');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    for (const [label, href] of [
+      ['Quay lại', '/ban-be'],
+      ['Quyền riêng tư', '/cai-dat/quyen-rieng-tu'],
+      ['Tạo nhóm', '/tin-nhan/moi'],
+      ['Thêm bạn', '/ban-be/tim']
+    ]) {
+      const link = screen.getByRole('link', { name: label });
+      expect(link.getAttribute('href')).toBe(href);
+      expect(link.getAttribute('aria-label')).toBe(label);
+      expect(link.getAttribute('title')).toBe(label);
+      expect(link.textContent).toBe('');
+    }
+    expect(screen.getByRole('link', { name: 'Lời mời kết bạn' }).textContent).toBe('Lời mời kết bạn');
   });
 
   it('lỗi mạng ⇒ thông báo + Thử lại, tải lại được', async () => {

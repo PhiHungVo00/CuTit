@@ -33,8 +33,8 @@ function finish<T extends { xp: number }>(id: string, grant: (now: Date) => T, w
   return { ...result, moment };
 }
 
-export function finishLesson(id: string, score: { total: number; firstTryCorrect: number }, withSfx = true) {
-  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now), withSfx);
+export function finishLesson(id: string, score: { total: number; firstTryCorrect: number }, withSfx = true, quest?: { unit: string; epoch: number }) {
+  return finish(id, (now) => progressStore.getState().completeLesson(id, score, now, quest), withSfx);
 }
 
 export function finishTestOut(id: string) {

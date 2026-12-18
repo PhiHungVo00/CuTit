@@ -95,6 +95,18 @@ export function changeChoice(pick: ChibiChoices, layer: AvatarLayer, choice: num
   return avatarChoices[layer].includes(choice) ? { ...pick, [layer]: choice } : pick;
 }
 
+// Chỉ những lớp đã được duyệt trong xưởng. Dựng lại tại chỗ; không tải ảnh riêng của chủ Hồ sơ.
+export function encodeChibi(pick: ChibiChoices): string {
+  return [...avatarLayers, ...avatarToggles].map(key => Number(pick[key])).join('');
+}
+
+export function decodeChibi(code: string): ChibiChoices {
+  const layers = avatarLayers.reduce((p, key, i) => changeChoice(p, key, Number(code[i])), initialChibi);
+  const pick = { ...layers, hat: code[5] === '1', scarf: code[6] === '1', glasses: code[7] === '1' };
+  if (encodeChibi(pick) !== code) throw new Error('invalid_chibi');
+  return pick;
+}
+
 const decoded = new Map<Art, Promise<HTMLImageElement>>();
 function bitmap(key: Art) {
   let job = decoded.get(key);

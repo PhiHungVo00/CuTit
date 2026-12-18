@@ -45,7 +45,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt', // SW mới đợi người dùng đồng ý (dự án 8, spec 5.6); nhắc ở src/update/web.ts
       injectRegister: false, // đăng ký lười từ src/update/web.ts sau khi trang đã hiển thị
-      includeAssets: ['icons/apple-touch-icon.png'],
+      // Lưu sẵn hai âm báo đáp án để mở lại bài ngoại tuyến (OGG + MP3 dự phòng, ~9 kB).
+      includeAssets: ['icons/apple-touch-icon.png', 'audio/sfx/{dung,sai}.{ogg,mp3}'],
       manifest: {
         name: 'Học Tiếng Việt Cùng Bé Cu Tít',
         short_name: 'Bé Cu Tít',
@@ -81,6 +82,17 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
+    // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
+    modulePreload: {
+      resolveDependencies(filename, deps, { hostType }) {
+        if (hostType !== 'js') return deps;
+        const friendProof = filename.startsWith('assets/startDiligence-');
+        if (!friendProof && !filename.startsWith('assets/DailyQuestReviewRoute-')) return deps;
+        return deps.filter(p => p === filename || p.endsWith('.css') ||
+          (friendProof && /^assets\/(diligence|session)-/.test(p)));
+      }
+    },
     // Nén kỹ hơn ở lúc build để giảm gói khởi động, giữ thời điểm nạp các chunk.
     minify: 'terser',
     terserOptions: { compress: { passes: 2 } },

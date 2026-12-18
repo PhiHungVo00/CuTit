@@ -158,7 +158,18 @@ export interface LessonRecord {
   at: string;
 }
 
+export const QUEST_LESSON = 1, QUEST_REVIEW = 2, QUEST_PATH = 4;
+export type QuestDay = { day: string; bits: number };
+
+export function questDay(value: unknown): QuestDay | undefined {
+  if (!isObj(value) || typeof value.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.day)
+      || !Number.isInteger(value.bits) || Number(value.bits) < 1 || Number(value.bits) > 7) return;
+  return { day: value.day, bits: Number(value.bits) };
+}
+
 export interface ProgressData {
+  /** Nhiệm vụ cá nhân trên máy, không thay XP và không đồng bộ. */
+  dailyQuest?: QuestDay;
   xpByDay: Record<string, number>;
   lessons: Record<string, LessonRecord>;
   lessonsDone: number;
@@ -234,6 +245,7 @@ export function migrateProgress(persisted: unknown, _version: number): ProgressD
         )
       : {},
     lessonsByDay: numRecord(p.lessonsByDay),
+    dailyQuest: questDay(p.dailyQuest),
     knownAt: isObj(p.knownAt) ? (Object.fromEntries(Object.entries(p.knownAt).filter(([, d]) => typeof d === 'string')) as Record<string, string>) : {},
     toneWeek: isObj(p.toneWeek) && typeof p.toneWeek.week === 'string' && isObj(p.toneWeek.base) ? (p.toneWeek as unknown as ToneWeek) : null
   };

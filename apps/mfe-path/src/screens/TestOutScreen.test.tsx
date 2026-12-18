@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { BUNDLED, setContentSource } from '@vietlearning/content';
+import { BUNDLED, getCourse, setContentSource } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore, totalXp } from '@vietlearning/state/progress';
 import type { SessionOutcome } from '../session/SessionRunner';
+import { questionCount } from '../path/visibility';
 import { TestOutScreen } from './TestOutScreen';
 
 vi.mock('../session/useSessionPacks', () => ({ useSessionPacks: vi.fn() }));
@@ -49,12 +50,13 @@ it.each([
 });
 
 it('bỏ sót một câu không được vượt, thử lại đủ đề thì chỉ ghi XP bài kiểm tra', async () => {
-  progressStore.getState().resetProgress();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
-  fake.outcome = { total: 9, firstTryCorrect: 9, accuracy: 1, mistakes: [], skipped: 1, weakTones: [] };
-  render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
+  const count = questionCount(getCourse().units.find((unit) => unit.id === 'u1')!.testOut);
+  fake.outcome = { total: count - 1, firstTryCorrect: count - 1, accuracy: 1, mistakes: [], skipped: 1, weakTones: [] };
+  const openTest = () => render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
     <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
   </MemoryRouter>);
+  const { unmount } = openTest();
   fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
   fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
   expect(screen.getByRole('status').textContent).toContain('Chưa trả lời đủ câu');
@@ -66,5 +68,15 @@ it('bỏ sót một câu không được vượt, thử lại đủ đề thì c
   expect(await screen.findByText(/Đạt 80%.*\+30 XP/)).toBeTruthy();
   expect(Object.keys(progressStore.getState().testedOut)).toEqual(['u1']);
   expect(progressStore.getState().lessons).toEqual({});
+  expect(totalXp(progressStore.getState().xpByDay)).toBe(30);
+
+  const firstPass = progressStore.getState().testedOut.u1;
+  unmount();
+  openTest();
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
+  expect(await screen.findByText(/Đạt 80%.*đã nhận XP.*lần vượt trước/)).toBeTruthy();
+  expect(screen.queryByText(/\+30 XP/)).toBeNull();
+  expect(progressStore.getState().testedOut.u1).toBe(firstPass);
   expect(totalXp(progressStore.getState().xpByDay)).toBe(30);
 });

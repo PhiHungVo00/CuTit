@@ -170,9 +170,9 @@ test.describe('GĐ1 Lộ trình', () => {
     }
     await expect(page.getByRole('status').filter({ hasText: 'Bạn đã vượt unit này' })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
-    await expect(page.getByText('Đã vượt unit ✓')).toBeVisible();
     const unit = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
-    await expect(unit.getByText('0 / 4 chặng')).toBeVisible();
+    await expect(unit.getByText('Đã vượt', { exact: true })).toBeVisible();
+    await expect(unit.getByText('0 / 4 chặng')).toHaveCount(0);
     await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(4);
     await expect(unit.locator('a[data-state="done"]')).toHaveCount(0);
     await expect(page.locator('a[aria-current="step"][href="/bai-hoc/u2l1"]')).toBeVisible();
@@ -180,9 +180,9 @@ test.describe('GĐ1 Lộ trình', () => {
   });
 
   test('tab Luyện tập có 5 lối vào; trang chủ có skeleton rồi lộ trình', async ({ page }) => {
-    // Làm chậm chunk lộ trình để thấy khung xương (skeleton) trong lúc tải
+    // Chậm hơn mức chờ 1 s của main.tsx: hết thời hạn phải hiện khung xương (skeleton), không trắng màn
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
-      await new Promise((r) => setTimeout(r, 800));
+      await new Promise((r) => setTimeout(r, 2000));
       await route.continue();
     });
     await page.goto('/');
