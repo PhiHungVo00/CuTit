@@ -90,11 +90,16 @@ for (const [width, height] of [[320, 640], [390, 844], [1280, 800]]) {
     const heading = page.getByRole('heading', { level: 1 });
     await expect(heading).toBeVisible();
     await expect(start).toHaveCount(0);
-    const before = await heading.boundingBox();
+    // Ô tiêu đề hẹp lại khi huy hiệu chuỗi ngày hiện ra; chữ không được dời chỗ hay xuống dòng.
+    const place = async () => {
+      const box = (await heading.boundingBox())!;
+      return { x: box.x, y: box.y, height: box.height };
+    };
+    const before = await place();
     loadPath();
     await expect(start).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: viReminder })).toBeVisible();
-    expect(await heading.boundingBox()).toEqual(before);
+    expect(await place()).toEqual(before);
     await start.scrollIntoViewIfNeeded();
     await expect(start).toBeInViewport({ ratio: 1 });
     await start.click({ trial: true });

@@ -64,6 +64,27 @@ describe('Trang Học: không xô bố cục khi chunk lười về lệch nhau 
     const checkpoint = screen.getByRole('link', { name: 'Xem tiến độ' });
     expect(path.compareDocumentPosition(checkpoint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('main.tsx chờ loaderOf("/") xong => ngay lần vẽ ĐẦU đã có lộ trình, không qua khung xương', async () => {
+    vi.resetModules();
+    const { loaderOf } = await import('../../routes');
+    const { Home: FreshHome } = await import('./Home');
+    await loaderOf('/')!();
+    render(<MemoryRouter><FreshHome /></MemoryRouter>);
+    expect(screen.getByText('lộ trình')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+  });
+
+  it('chunk lộ trình đã tải => mở lại vẽ thẳng, không qua khung xương', async () => {
+    const first = show();
+    expect(await screen.findByText('lộ trình')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+    first.unmount();
+    show();
+    expect(screen.getByText('lộ trình')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Xem tiến độ' })).toBeTruthy();
+    expect(screen.queryByRole('status', { name: 'Đang tải lộ trình…' })).toBeNull();
+  });
 });
 
 describe('Nhãn trình độ trên màn Học', () => {

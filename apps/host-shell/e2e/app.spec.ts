@@ -240,7 +240,7 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     expect(bodies[0]).not.toHaveProperty('answer');
     expect(bodies[1]).toMatchObject({ answer: { questionId: 'p1', choice: 1 } });
     await page.getByRole('button', { name: 'Bắt đầu học' }).click();
-    await expect(page.getByText(/Trình độ B1 ·/)).toBeVisible();
+    await expect(page.getByText(/TRÌNH ĐỘ B1/)).toBeVisible();
     await expect(page.locator('[data-tram-cu-tit]').getByRole('link', { name: 'Xếp lớp' })).toHaveCount(0);
     const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner') || '{}').state?.profile);
     expect(profile).toMatchObject({ onboarded: true, level: 3, goal: 'travel', nativeLang: 'en', dialect: 'south', skipIntro: true });
