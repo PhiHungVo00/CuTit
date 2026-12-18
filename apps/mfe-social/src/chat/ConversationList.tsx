@@ -14,7 +14,15 @@ import { ConnectionBar } from './ConnectionBar';
 export const convName = (c: Conversation, fallback: string) => c.peer?.displayName ?? c.title ?? fallback;
 
 // Ghép dấu tiếng Việt khi tìm, bao gồm đ/Đ (không đổi chuỗi đã lưu/hiện).
-const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/\s+/g, ' ');
+
+function InboxAction({ to, label, icon }: { to: string; label: string; icon: string }) {
+  return (
+    <Link to={to} className="quiet icon-btn" aria-label={label} title={label}>
+      <CuIcon id={icon} className="size-5" />
+    </Link>
+  );
+}
 
 function Row({ c, lang }: { c: Conversation; lang: 'vi' | 'en' }) {
   const t = useT();
@@ -66,16 +74,17 @@ function List({ client }: { client: SocialClient }) {
   return (
     <ScreenFrame title={t('list.title')}>
       <div className="flex flex-wrap items-center gap-2 inbox-actions">
-        <Link to="/ban-be" className="quiet"><span aria-hidden="true">← </span>{t('list.friends')}</Link>
-        <Link to="/tin-nhan/moi" className="quiet">{t('group.create')}</Link>
-        <Link to="/ban-be/tim" className="cta">{t('list.addFriend')}</Link>
+        <InboxAction to="/ban-be" label={t('back')} icon="back" />
+        <InboxAction to="/cai-dat/quyen-rieng-tu" label={t('list.privacy')} icon="lock" />
+        <InboxAction to="/tin-nhan/moi" label={t('group.create')} icon="people" />
+        <InboxAction to="/ban-be/tim" label={t('list.addFriend')} icon="add-friend" />
       </div>
       <ConnectionBar state={conn} />
       <div data-chat-push="ask" hidden />
       {items.length === 0 ? (
         <EmptyState mood="ngu" cast="wave" title={t('list.empty')} body={t('list.emptyHint')} />
       ) : (
-        <section className="card stack inbox-paper">
+        <div className="stack inbox-search">
           <div className="flex items-center gap-2" role="search" aria-label={t('list.search')}>
             <input ref={field} role="searchbox" type="text" className="field min-w-0"
               value={query} aria-label={t('list.search')} placeholder={t('list.search')}
@@ -89,15 +98,18 @@ function List({ client }: { client: SocialClient }) {
               }} />
             {!!query && <button type="button" className="quiet size-11 shrink-0" aria-label={t('list.clearSearch')} onClick={clear}>×</button>}
           </div>
-          {word && <p className="note" role="status">{matches.length === 0 ? t('list.notFound') + ' ' : ''}{t('list.searchScope')}</p>}
+          <p className={word ? 'note' : 'sr-only'} role="status">
+            {word && <>{matches.length
+              ? t(matches.length === 1 ? 'list.foundOne' : 'list.found', { n: matches.length })
+              : t('list.notFound')} {t('list.searchScope')}</>}
+          </p>
           {matches.length > 0 && <ul className="rows conv-list" aria-label={t('list.title')}>
             {matches.map((c) => <Row key={c.id} c={c} lang={lang} />)}
           </ul>}
-        </section>
+        </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Link to="/ban-be/tim" className="quiet">{t('list.requests')}</Link>
-        <Link to="/cai-dat/quyen-rieng-tu" className="quiet">{t('list.privacy')}</Link>
       </div>
     </ScreenFrame>
   );
