@@ -1,5 +1,5 @@
 import {
-  ImportProposalSchema, type ContentImportAiFormat, type ImportProposal,
+  ContentImportModelOutputSchema, type ContentImportAiFormat, type ImportProposal,
 } from '@vietlearning/contracts/api/content-import';
 import type { ContentKind } from '@vietlearning/contracts/course';
 import { CONTENT_IMPORT_PROMPT } from '@vietlearning/prompts';
@@ -14,59 +14,72 @@ import { ImportReadError, type RawRow } from './types.js';
 
 /**
  * Nhập tài liệu qua AI (Task 15): trích chữ → gọi `llm.generateJson` (năng lực trừu tượng của Gateway,
- * không gọi tên hãng) → kiểm bằng `ImportProposalSchema` → đổi thành các dòng như bộ đọc JSON,
+ * không gọi tên hãng) → kiểm bằng Zod → đổi thành các dòng như bộ đọc JSON,
  * rồi pipeline chung của Task 13 kiểm từng mục bằng Zod, so khác biệt và chờ người bấm nhận.
  * AI không bao giờ ghi thẳng vào kho: mọi mục đi qua bước xem trước và luôn là bản nháp.
  */
 
 /** Schema đầu ra gửi nhà cung cấp (tập con OpenAPI 3). Zod ở Gateway vẫn kiểm lại (Nguyên tắc 6). */
 const TOKEN = { type: 'OBJECT', properties: { text: { type: 'STRING' }, tag: { type: 'STRING' } }, required: ['text', 'tag'] };
+const STRING = { type: 'STRING' };
+const exerciseVariant = (type: string, fields: Record<string, unknown>) => ({
+  type: 'OBJECT',
+  properties: { type: { type: 'STRING', enum: [type] }, ...fields },
+  required: ['type', ...Object.keys(fields)],
+});
+function proposalList(description: string, fields: Record<string, unknown>, required: string[]) {
+  return {
+    type: 'ARRAY', description,
+    items: {
+      type: 'OBJECT',
+      properties: {
+        ref: { type: 'STRING', description: 'Mã tạm duy nhất trong đề xuất, để bài tập trỏ tới mục này.' },
+        doc: { type: 'OBJECT', description, properties: fields, required },
+      },
+      required: ['ref', 'doc'],
+    },
+  };
+}
 const PROPOSAL_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    items: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          kind: { type: 'STRING', enum: ['word', 'sentence'] },
-          ref: { type: 'STRING' },
-          doc: {
-            type: 'OBJECT',
-            properties: {
-              vi: { type: 'STRING' }, en: { type: 'STRING' }, note: { type: 'STRING' }, noteEn: { type: 'STRING' },
-              level: { type: 'INTEGER' }, topic: { type: 'STRING' }, translation: { type: 'STRING' },
-              tokens: { type: 'ARRAY', items: TOKEN },
-              accepted: { type: 'ARRAY', items: { type: 'ARRAY', items: { type: 'INTEGER' } } },
-            },
-          },
-        },
-        required: ['kind', 'doc'],
+    words: proposalList('Từ vựng và nghĩa tiếng Anh ghi trong tài liệu.', {
+      vi: STRING, en: { type: 'STRING', description: 'Chép nghĩa tiếng Anh trong tài liệu. Để rỗng nếu không có.' },
+      note: STRING, noteEn: STRING,
+    }, ['vi', 'en']),
+    sentences: proposalList('Câu tiếng Việt trong tài liệu và bản dịch tiếng Anh.', {
+      level: { type: 'INTEGER' }, topic: STRING,
+      tokens: { type: 'ARRAY', items: TOKEN },
+      accepted: {
+        type: 'ARRAY', description: 'Thứ tự đúng của toàn bộ token, dùng chỉ số bắt đầu từ 0.',
+        items: { type: 'ARRAY', items: { type: 'INTEGER' } },
       },
-    },
+      translation: STRING,
+    }, ['level', 'topic', 'tokens', 'accepted', 'translation']),
     lessons: {
       type: 'ARRAY',
+      description: 'Chỉ thêm bài khi tài liệu ghi rõ mã unit.',
       items: {
         type: 'OBJECT',
         properties: {
           unitId: { type: 'STRING' }, title: { type: 'STRING' }, titleEn: { type: 'STRING' },
           exercises: {
             type: 'ARRAY',
+            minItems: 1,
             items: {
-              type: 'OBJECT',
-              properties: {
-                type: { type: 'STRING', enum: ['meaning', 'listen', 'build'] },
-                word: { type: 'STRING' }, sentence: { type: 'STRING' }, dir: { type: 'STRING', enum: ['vi-en', 'en-vi'] },
-              },
-              required: ['type'],
+              anyOf: [
+                exerciseVariant('meaning', { word: STRING, dir: { type: 'STRING', enum: ['vi-en', 'en-vi'] } }),
+                exerciseVariant('listen', { word: STRING }),
+                exerciseVariant('build', { sentence: STRING }),
+              ],
             },
           },
         },
-        required: ['title', 'exercises'],
+        required: ['unitId', 'title', 'exercises'],
       },
     },
   },
-  required: ['items'],
+  required: ['words', 'sentences'],
 };
 
 /** Chữ của tài liệu (đã chuẩn hóa). Không còn chữ nào thì báo `empty_text` thay vì gọi AI vô ích. */
@@ -75,6 +88,17 @@ export async function documentText(format: ContentImportAiFormat, bytes: Buffer)
   const text = cleanText(raw);
   if (!text) throw new ImportReadError('empty_text');
   return text;
+}
+
+/** Chữ/số Unicode kèm dấu: `\b` của JS chỉ hiểu ASCII nên không dùng được với chữ Việt. */
+const WORD_CHARS = '\\p{L}\\p{N}\\p{M}_';
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** `word` có trong `text` như một từ riêng không (NFC, không phân biệt hoa thường). */
+function hasWord(text: string, word: string): boolean {
+  const needle = word.normalize('NFC').trim();
+  if (!needle) return false;
+  return new RegExp(`(?<![${WORD_CHARS}])${escapeRegExp(needle)}(?![${WORD_CHARS}])`, 'iu').test(text.normalize('NFC'));
 }
 
 /** Gọi AI cho từng phần ≤ 50 000 ký tự rồi gộp đề xuất. Lỗi ở bất kỳ phần nào => cả lần nhập thất bại, không ghi gì. */
@@ -93,23 +117,43 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
         schema: PROPOSAL_SCHEMA,
         maxOutputTokens: 8192,
         temperature: 0.2,
-        accept: (value) => ImportProposalSchema.safeParse(value).success,
+        outputIssues: (value) => {
+          const parsed = ContentImportModelOutputSchema.safeParse(value);
+          return parsed.success ? [] : parsed.error.issues.slice(0, 10).map(({ path, code }) => ({ path, code }));
+        },
       }));
     } catch (err) {
       // Nguồn trả sai định dạng => `ai_invalid_output`; AI bận/hết thời gian/bị chặn => `ai_unavailable`.
-      // Chuỗi nhiều nguồn gói lỗi cuối thành `llm_busy`; cờ `badOutputOnly` cho biết thật ra mọi nguồn đều trả sai khuôn.
+      // Chuỗi nhập gói lỗi cuối thành `llm_busy`; cờ `badOutputOnly` giữ nguyên kết quả của lần kiểm đầu ra cuối.
       const e = err as { code?: unknown; badOutputOnly?: unknown };
-      throw new ImportReadError(e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable');
+      throw new ImportReadError(
+        e?.code === 'llm_bad_output' || e?.badOutputOnly === true ? 'ai_invalid_output' : 'ai_unavailable',
+        undefined, { cause: err },
+      );
     }
-    const parsed = ImportProposalSchema.safeParse(json);
+    const parsed = ContentImportModelOutputSchema.safeParse(json);
     if (!parsed.success) throw new ImportReadError('ai_invalid_output');
+    const proposal: ImportProposal = {
+      items: [
+        ...parsed.data.words.map((item) => ({ ...item, kind: 'word' as const })),
+        ...parsed.data.sentences.map((item) => ({ ...item, kind: 'sentence' as const })),
+      ],
+      lessons: parsed.data.lessons,
+    };
     // Mỗi phần được AI đọc riêng nên `ref` có thể trùng giữa các phần: gắn số phần vào trước để không nối nhầm.
-    const { items, lessons } = scopeRefs(parsed.data, chunks.length > 1 ? `p${chunkIndex + 1}:` : '');
+    const { items, lessons } = scopeRefs(proposal, chunks.length > 1 ? `p${chunkIndex + 1}:` : '');
     merged.items.push(...items);
     merged.lessons.push(...lessons);
     if (merged.items.length + merged.lessons.length > CONTENT_LIMITS.importItems) throw new ImportReadError('too_many_rows');
   }
-  return merged;
+  // AI đôi khi tự đặt unitId dù tài liệu không ghi mã. Lọc sau khi gộp để mã ở phần đầu vẫn giữ bài ở phần sau;
+  // chỉ giữ bài khi mã (hoặc chữ "unit") có trong toàn bộ văn bản gốc như một từ riêng.
+  const hasUnitWord = hasWord(text, 'unit');
+  const lessons = merged.lessons.filter((lesson) => {
+    const unitId = lesson.unitId?.normalize('NFC').trim();
+    return unitId ? hasUnitWord || hasWord(text, unitId) : false;
+  });
+  return { items: merged.items, lessons };
 }
 
 type UnitDoc = { lessons?: unknown };
