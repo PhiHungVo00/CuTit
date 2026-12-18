@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { getCourse } from '@vietlearning/content';
+import { defaultVisible } from '../path/visibility';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
-vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
+vi.mock('../motivation/reminders', async (original) => ({
+  ...await original<typeof import('../motivation/reminders')>(),
+  syncReminders: vi.fn(async () => undefined),
+  startGoalWatch: vi.fn()
+}));
+const requestPermission = vi.fn(async () => true);
+const schedule = vi.fn(async () => undefined);
+vi.mock('@vietlearning/native', async (original) => ({
+  ...await original<typeof import('@vietlearning/native')>(),
+  getLocalReminders: () => ({ supported: () => true, requestPermission, schedule, cancelAll: vi.fn(async () => undefined) })
+}));
 
 const show = () =>
   render(
@@ -16,6 +28,7 @@ const show = () =>
   );
 
 beforeEach(() => {
+  vi.clearAllMocks();
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   progressStore.getState().resetProgress();
@@ -50,7 +63,7 @@ describe('Trang Học (P1-1)', () => {
     expect(within(header).getByTestId('streak').textContent).toBe('0');
     expect(within(header).getByTestId('xp').textContent).toBe('0');
     expect(within(header).getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
-    expect(within(header).getByRole('progressbar', { name: 'Mục tiêu hôm nay' }).getAttribute('aria-valuenow')).toBe('0');
+    expect(within(header).getByRole('progressbar', { name: 'Hôm nay 0/10 phút' }).getAttribute('aria-valuenow')).toBe('0');
     fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
     expect(screen.getByLabelText(/Số lần đóng băng chuỗi đang có/)).toBeTruthy();
     expect(screen.queryByText('NHỊP HỌC HÔM NAY')).toBeNull();
@@ -168,4 +181,89 @@ describe('Trang Học (P1-1)', () => {
     expect(skippedLesson.getAttribute('data-state')).toBe('skipped');
     expect(skippedLesson.querySelector('use')?.getAttribute('href')).toBe('#cu-train-flag');
   });
+  const unit1 = getCourse().units.find((unit) => unit.id === 'u1')!;
+  const lessonIds = unit1.lessons.filter(defaultVisible).map((lesson) => lesson.id);
+  const complete = (ids: string[]) => ids.forEach((id) => {
+    progressStore.getState().completeLesson(id, { total: 1, firstTryCorrect: 1 });
+  });
+
+  it.each([0, 1, 3])('thẻ Học tiếp thay đúng chặng, không có nút lặp (%i bài đã xong)', (done) => {
+    learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true });
+    complete(lessonIds.slice(0, done));
+    show();
+    const link = screen.getByRole('link', { current: 'step' });
+    const chapter = link.closest('section')!;
+    const rows = [...chapter.querySelectorAll<HTMLElement>('[data-lesson]')];
+    expect(rows.map((row) => row.dataset.lesson)).toEqual(lessonIds);
+    expect(link).toBe(rows[done]);
+    expect(rows[done]?.closest('.ct-map-row')?.querySelectorAll('[data-lesson]')).toHaveLength(1);
+    expect(rows.slice(0, done).every((row) => row.textContent?.includes('Đã xong'))).toBe(true);
+  });
+
+  it('xong cả chương giữ bưu thiếp và chuyển thẻ Học tiếp lên bài đầu chương sau', async () => {
+    complete(lessonIds);
+    show();
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u2l1');
+    const chapter = screen.getByRole('region', { name: unit1.title });
+    const details = chapter.querySelector('details')!;
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+    expect(await within(chapter).findByText('Đã nhận bưu thiếp')).toBeTruthy();
+    expect(within(chapter).getAllByText('Đã xong')).toHaveLength(lessonIds.length);
+    expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeNull();
+    expect(chapter.querySelector('[id="current-mission"]')).toBeNull();
+  });
+
+  it.each([
+    ['vi', /Ôn tập.*2 thẻ đến hạn/, /Sổ xưng hô/, /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Huy hiệu, tổng kết và nhắc học', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
+    ['en', /Review.*Cards due: 2/, /Address guide/, /Chapter .* postcard/, 'How do other regions say it?', 'Badges, weekly summary and reminders', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
+  ] as const)('giữ các lối ôn, tra cứu, bưu thiếp, miền, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
+    async (uiLanguage, review, address, postcard, dialect, extras, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
+      learnerStore.getState().setPreferences({ uiLanguage });
+      progressStore.setState({ freezes: 1 });
+      learnerStore.getState().addStudyTime(7 * 60);
+      for (const id of ['due-a', 'due-b']) learnerStore.getState().addCard({ itemRef: id, front: id, back: id, source: 'drill' }, new Date(2020, 1, 1));
+      complete(lessonIds.slice(0, 1));
+      show();
+
+      expect(screen.getByRole('link', { name: review }).getAttribute('href')).toBe('/on-tap');
+      expect(screen.getByRole('link', { name: address }).getAttribute('href')).toBe('/xung-ho');
+      expect(screen.getByText(postcard)).toBeTruthy();
+      expect(document.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
+      expect(screen.getByRole('progressbar', { name: goalLabel }).getAttribute('aria-valuenow')).toBe('70');
+      const dialectDetails = screen.getByText(dialect).closest('details')!;
+      await act(async () => {
+        dialectDetails.open = true;
+        fireEvent(dialectDetails, new Event('toggle'));
+        await import('./DialectCard');
+      });
+      const dialectTable = await within(dialectDetails).findByRole('table', { name: dialect });
+      expect(within(dialectTable).getAllByRole('columnheader')).toHaveLength(3);
+      expect(within(dialectTable).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
+
+      const extra = screen.getByText(extras).closest('details')!;
+      await act(async () => {
+        extra.open = true;
+        fireEvent(extra, new Event('toggle'));
+        await import('../motivation/Motivation');
+        await import('./GoalPanel');
+      });
+      expect(screen.getByLabelText(freezeLabel)).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: week })).toBeTruthy();
+      const badgesDetails = screen.getByText(badges).closest('details')!;
+      badgesDetails.open = true;
+      expect(within(badgesDetails).getByRole('list')).toBeTruthy();
+
+      const setting = await screen.findByText(settings);
+      const detail = setting.closest('details')!;
+      detail.open = true;
+      expect(screen.getByRole('heading', { name: reminder })).toBeTruthy();
+      expect(requestPermission).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: enable }));
+      expect(await screen.findByText(enabled)).toBeTruthy();
+      expect(requestPermission).toHaveBeenCalledOnce();
+      expect(schedule).toHaveBeenCalledOnce();
+      expect(progressStore.getState().reminder.enabled).toBe(true);
+    }
+  );
 });
