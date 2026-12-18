@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { dayKey, defineMessages, useLearner } from '@vietlearning/state';
 import { goalProgress, learnedDays, totalXp, useProgress, weekCalendar } from '@vietlearning/state/progress';
-import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import './desktop-context.css';
 
 // Chỉ tải các chuỗi này cùng cột phải (≥811px).
@@ -32,6 +31,13 @@ const { useT } = defineMessages(
   }
 );
 
+// Vẽ thẳng: cột này nằm ngoài trang, gắn thêm <CuSprite /> sẽ trùng id với bộ biểu tượng của trang.
+const Arrow = () => (
+  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-[1em]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 17 17 7M8 7h9v9" />
+  </svg>
+);
+
 /** Cột phải của màn rộng (≥811px) theo `.context` của bản bàn giao: nhịp học hôm nay + một mẩu tiếng Việt. Chunk lười, chỉ tải khi màn đủ rộng. */
 export default function DesktopContext() {
   const t = useT();
@@ -44,7 +50,6 @@ export default function DesktopContext() {
   const xp = totalXp(xpByDay);
   return (
     <div className="cu ctx-host">
-      <CuSprite />
       <aside className="context" aria-label={t('ctxRhythm')}>
         <span className="eyebrow">{t('ctxRhythm')}</span>
         <section>
@@ -65,7 +70,7 @@ export default function DesktopContext() {
             ))}
           </ol>
           <Link className="ctx-link" to="/tien-do">
-            {t('ctxProgress')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-135" />
+            {t('ctxProgress')} <Arrow />
           </Link>
         </section>
         <section className="note">
@@ -73,7 +78,7 @@ export default function DesktopContext() {
           <h3>{t('ctxNoteTitle')}</h3>
           <p>{t('ctxNoteBody')}</p>
           <Link className="ctx-link" to="/xung-ho">
-            {t('ctxNoteLink')} <CuIcon id="back" viewBox="0 0 24 24" className="size-[1em]! rotate-135" />
+            {t('ctxNoteLink')} <Arrow />
           </Link>
         </section>
       </aside>
