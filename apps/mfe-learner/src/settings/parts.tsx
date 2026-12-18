@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Icon } from '@vietlearning/ui';
 import { CuIcon } from '@vietlearning/ui/cu';
 import { useT as useLearnerT } from '../i18n';
 import type { Sync } from './usePrefs';
 
 /** Biểu tượng hàng cài đặt: chỉ dùng bộ icon nhiều màu của prototype (cu-*) */
-export type PrefIcon = 'sun' | 'chat' | 'book' | 'repeat' | 'lock' | 'user' | 'mic' | 'sparkle';
+export type PrefIcon = 'sun' | 'chat' | 'book' | 'repeat' | 'lock' | 'user' | 'mic' | 'camera' | 'sparkle';
 
 /** Chỉ mục lục có tiêu đề phụ. Trang nhóm dùng lại tên từ h1 của PassportFrame. */
 export function SettingPaper({ eyebrow, title, flat, children }: { eyebrow?: string; title?: string; flat?: boolean; children: ReactNode }) {
@@ -40,7 +41,7 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
 export function SwitchRow({ icon, label, hint, checked, disabled, onChange }: { icon: PrefIcon; label: string; hint?: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className="checkpref">
-      <CuIcon id={icon} />
+      {icon === 'camera' ? <Icon name="camera" /> : <CuIcon id={icon} />}
       <span>
         <b>{label}</b>
         {hint && <small>{hint}</small>}
