@@ -73,7 +73,7 @@
 .cu .workspace[data-zone]{--workspace-top:14px}
 .cu .conv-list{list-style:none;margin:0;gap:0;padding:0}
 .cu .conv-list .row{padding:0}
-.cu .row-link{flex:1;min-width:0;gap:12px;padding:11px 0;color:inherit;text-decoration:none}
+.cu .row-link{flex:1;min-width:0;gap:10px;padding:9px 4px;color:inherit;text-decoration:none}
 .cu .row-link .who{display:grid;flex:1;min-width:0}
 .cu .row-link b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 17px/1.2 var(--display)}
 .cu .row-link b.unread{color:var(--green)}
@@ -84,6 +84,6 @@
 .cu .eyebrow svg{width:16px;height:16px}
 .cu .goal-row{display:flex;align-items:center;justify-content:space-between;gap:10px}.cu .goal-row .field{width:auto}
 .cu :is(.row-link,.inbox-actions a):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.cu .inbox-paper input::placeholder{color:var(--muted);opacity:1}
+.cu .inbox-search input::placeholder{color:var(--muted);opacity:1}
 .cu .friends-inbox .dot{border-radius:50%;width:9px;height:9px;background:var(--gold)}
 .cu .avatar-rank{width:36px;height:36px}
