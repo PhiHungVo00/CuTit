@@ -85,6 +85,7 @@ test.describe('GĐ4c Bạn học hợp tác', () => {
     // Đổi tên trong Hồ sơ; màn Bạn bè chỉ đọc và bạn học kiểm được tên mới.
     await expect(tom.getByRole('button', { name: 'Đổi tên' })).toHaveCount(0);
     await tom.locator('.tabbar a[href="/ho-so"]').click();
+    await tom.getByText('Sửa hồ sơ', { exact: true }).click();
     await tom.getByRole('link', { name: 'Tên hiển thị', exact: true }).click();
     await expect(tom.getByLabel('Tên hiển thị cho bạn bè')).toHaveValue('Tom');
     await tom.getByLabel('Tên hiển thị cho bạn bè').fill('Tommy');
