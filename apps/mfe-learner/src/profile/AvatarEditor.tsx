@@ -161,12 +161,12 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSa
   return (
     <section className="card profile-identity" aria-labelledby="profile-name">
       <div className="profile-meta">
-        <CuProp id="village" className="profile-meadow" />
         <img src={photo ?? CU_CAST.wave} alt="" width={88} height={88} data-profile-photo={!!photo} />
         <div>
           <h2 id="profile-name">{(online && !checkingOwner && identity?.name) || t('passportName')}</h2>
           <p>{guest ? t('profileGuest') : online && !checkingOwner && identity?.handle ? '@' + identity.handle : null}</p>
         </div>
+        <CuProp id="village" className="profile-meadow" />
       </div>
       <details key={revision}>
         <summary className="quiet">{t('profileEdit')}</summary>
