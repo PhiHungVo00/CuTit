@@ -1,7 +1,7 @@
 import type { AssessResponse } from '@vietlearning/contracts/api';
 
-/** Ngưỡng đạt của bài nói lại câu (điểm A3 0–100) */
-export const SPEAK_PASS = 70;
+import { SPEAK_PASS } from '@vietlearning/audio-dsp';
+export { SPEAK_PASS };
 
 /**
  * Đổi kết quả A3 thành kết quả bài: mock (chưa nối STT) => bỏ qua, không tính đúng/sai;

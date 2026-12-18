@@ -169,6 +169,13 @@
       "when": 1797549896981,
       "tag": "0023_remove_tts_stations",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797603970091,
+      "tag": "0024_verified_diligence_xp",
+      "breakpoints": true
     }
   ]
 }
