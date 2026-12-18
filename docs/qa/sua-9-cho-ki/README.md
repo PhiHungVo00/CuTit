@@ -1,0 +1,14 @@
+# Đối chiếu 9 chỗ giao diện · 18/12/2026
+
+Ảnh bên trái là `main` tại `8ebfa9fe`; bên phải là bản sửa. Cùng trình duyệt Chromium, thiết bị giả lập cùng kích thước, cùng ngôn ngữ tiếng Việt và cùng dữ liệu thử trên Gateway PGlite cô lập. Ảnh 1.280 px cắt bớt hai lề desktop để dễ đọc. Không dùng tài khoản, bản ghi hay dữ liệu người học thật.
+
+| Mục | 390 × 844 px | 1.280 × 850 px |
+|---|---|---|
+| 1–2. Ô Tên hiển thị, Quay lại và căn giữa nút ở Tiến độ/Ghép câu | [Mở ảnh](390-1.webp) | [Mở ảnh](1280-1.webp) |
+| 3. Khoảng cách nút quay lại trên cả bốn màn | [Mở ảnh](390-2.webp) | [Mở ảnh](1280-2.webp) |
+| 4–6. Tiêu đề Thêm bạn, biểu tượng Quyền riêng tư, nhãn và khoảng trống Luyện tập | [Mở ảnh](390-3.webp) | [Mở ảnh](1280-3.webp) |
+| 7–9. CTA Ghép câu khi mở, dấu Phát âm và gợi ý ô nhắn | [Mở ảnh](390-4.webp) | [Mở ảnh](1280-4.webp) |
+
+Đã đo 78/78 điểm trên 13 màn/trạng thái × ba kích thước × hai ngôn ngữ. Nút **Kiểm tra câu** cao 48 px, nằm trọn trên thanh tab ngay lần đầu (chưa cuộn), cách thanh tab 9.6 px ở 320 × 640 và 34.0 px ở 390 × 844.
+
+Các thay đổi không đổi logic chấm điểm, lưu tên, lời mời, quyền đồng ý, ngân sách hay quy trình phát hành.
