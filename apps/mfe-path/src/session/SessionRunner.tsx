@@ -4,6 +4,7 @@ import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from 
 import { learnerStore, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
+import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
 import { answer, current, startSession, summarize, type SessionState } from './lessonSession';
 
 export interface SessionOutcome extends ReturnType<typeof summarize> {
@@ -11,20 +12,16 @@ export interface SessionOutcome extends ReturnType<typeof summarize> {
   weakTones: string[];
 }
 
-const SKILL: Record<ExerciseRef['type'], Skill> = {
-  meaning: 'drill',
-  listen: 'drill',
-  fill: 'drill',
+type FlagEnv = ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } };
+const XP_ENABLED = (import.meta as FlagEnv).env.VITE_CHAT_ENABLED === 'true' && (import.meta as FlagEnv).env.VITE_DILIGENCE_ENABLED === 'true';
+
+const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
   build: 'sentence',
   tone: 'pronunciation',
   pronoun: 'honorific',
   dialect: 'dialect',
   speak: 'pronunciation',
   situation: 'honorific',
-  story: 'drill',
-  teach: 'drill',
-  pickImage: 'drill',
-  listenPick: 'drill',
   assemble: 'pronunciation'
 };
 
@@ -64,29 +61,29 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(() => startSession(refs, maxRetries));
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
-  // Không mở phiên trong khu ôn, bài có giọng nói, bản tắt tính năng hoặc khi mất mạng.
-  type Submit = (answers: (string | number[])[]) => Promise<unknown>;
-  const receipt = useRef<Promise<Submit | null>>();
-  const answers = useRef<(string | number[])[]>([]);
+  const finishProof = useRef<(online: boolean) => void>();
+  const proof = useRef<VerifiedProof>();
+  const answers = useRef<VerifiedAnswer[]>([]);
   useEffect(() => {
-    if ((import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string } }).env.VITE_CHAT_ENABLED !== 'true' ||
-        (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED !== 'true' ||
-        !ranked || review || receipt.current || !navigator.onLine) return;
-    const dialect = learnerStore.getState().preferences.dialect;
-    receipt.current = import('./startDiligence')
-      .then(client => client.beginDiligence({ ...ranked, dialect }, refs)).catch(() => null);
+    if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
+    const complete = new Promise<boolean>(resolve => { finishProof.current = resolve; });
+    void import('./startVerifiedXp').then(client => {
+      proof.current = client.openLessonProof(ranked, refs, answers.current, complete);
+    }).catch(() => {});
   }, [ranked, refs, review]);
   const entry = current(state);
   // Giữ seed của các câu hỏi cũ khi chèn thẻ dạy vào trước chúng.
-  const questionSlot = refs.slice(0, entry?.slot ?? 0).filter((ref) => ref.type !== 'teach').length;
+  let questionSlot = 0, firstCount = 0;
+  for (const [slot, ref] of refs.entries()) if (ref.type !== 'teach') {
+    firstCount++;
+    if (slot < (entry?.slot ?? 0)) questionSlot++;
+  }
   const seed = seedOf(seedKey) + questionSlot;
   const item: ExerciseItem | null = useMemo(() => {
     if (!entry) return null;
     const built = buildItem(entry.ref, seed);
     return built.kind === 'tone' && toneVoice ? { ...built, voice: toneVoice } : built;
   }, [entry, seed, toneVoice]);
-  const firstCount = refs.filter((ref) => ref.type !== 'teach').length;
-  const answered = Math.min(state.pos, state.queue.length);
   const number = Math.min(questionSlot + 1, firstCount);
   const retry = entry && entry.attempt > 1;
 
@@ -95,17 +92,14 @@ export function SessionRunner({
     setState(next);
     if (next.done && !finished.current) {
       finished.current = true;
-      // Không chờ mạng, không xếp hàng gửi lại. XP cá nhân vẫn tính như trước.
-      if (receipt.current && navigator.onLine) {
-        void receipt.current.then(send => send?.(answers.current)).catch(() => undefined);
-      }
+      finishProof.current?.(navigator.onLine);
       onFinish({ ...summarize(next), weakTones: [...weakTones.current] });
     }
   };
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key) return;
-    if (receipt.current && r.selected !== undefined) answers.current.push(r.selected);
+    if (XP_ENABLED && !retry) answers.current[entry.slot] ??= r.selectedStory ?? r.selected;
     // Làm lại cuối bài chỉ để luyện sau khi đã xem đáp án, không phải lượt ôn SM-2 mới.
     if (entry.ref.type === 'teach' || retry || r.skipped) {
       advance(r);
@@ -113,20 +107,22 @@ export function SessionRunner({
     }
     const learner = learnerStore.getState();
     const progress = progressStore.getState();
-    const itemRef = `path:${r.key}`;
-    learner.recordAttempt(SKILL[entry.ref.type], r.correct, r.score);
-    if (r.tone && typeof r.score === 'number') progress.recordTone(r.tone, r.score);
-    if (!r.correct) {
-      if (r.tone) weakTones.current.add(r.tone);
-      progress.recordMistake(r.key);
+    const { key, correct, tone, score } = r;
+    const skill = SKILL[entry.ref.type] ?? 'drill', itemRef = 'path:' + key;
+    learner.recordAttempt(skill, correct, score);
+    if (tone && typeof score === 'number') progress.recordTone(tone, score);
+    if (!correct) {
+      if (tone) weakTones.current.add(tone);
+      progress.recordMistake(key);
       // mặt trước thẻ: câu có chỗ trống (nếu có) thay vì đề chung chung “Điền vào chỗ trống”
       // truyện: câu hỏi bị sai (r.front) thay vì đề chung “Nghe truyện rồi trả lời”
-      const prompt = item.kind === 'teach' ? item.text : item.prompt;
-      const front = r.front ?? (item.kind === 'choice' && item.display ? item.display : prompt);
-      learner.addCard({ itemRef, front, back: r.answer, source: SKILL[entry.ref.type] });
+      // buildItem chỉ tạo thẻ dạy cho entry 'teach', đã thoát ở trên.
+      const prompt = (item as Exclude<ExerciseItem, { kind: 'teach' }>).prompt;
+      const front = r.front ?? ((item.kind === 'choice' && item.display) || prompt);
+      learner.addCard({ itemRef, front, back: r.answer, source: skill });
     } else {
       // Đúng ngay lần đầu ở bài sau hoặc khu Ôn tập mới xóa “lỗi gần đây”.
-      progress.clearMistake(r.key);
+      progress.clearMistake(key);
     }
     if (learnerStore.getState().srs[itemRef]) learner.reviewCard(itemRef, r.quality);
     advance(r);
@@ -138,19 +134,20 @@ export function SessionRunner({
         <button type="button" className="quiet" onClick={onClose} aria-label={t('close')}>
           <span aria-hidden="true">←</span>
         </button>
-        <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={answered}>
-          <i className="gain" style={{ width: `${(answered / Math.max(1, state.queue.length)) * 100}%` }} />
+        <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={state.pos}>
+          <i className="gain" style={{ width: `${(state.pos / Math.max(1, state.queue.length)) * 100}%` }} />
         </div>
         <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
       </div>
       {item && entry && (
         <ExerciseView
-          key={`${state.pos}`}
+          key={state.pos}
           item={item}
           seed={seed}
           retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
           label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
+          xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
           onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
         />
       )}

@@ -5,7 +5,9 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import type { SocialClient } from '@vietlearning/mfe-social';
 import IncomingCallHost from './IncomingCallHost';
 
-afterEach(cleanup);
+import { clearCallHint, takeCallHint } from '../native/callHint';
+
+afterEach(() => { cleanup(); clearCallHint(); });
 
 const CALL = '99999999-9999-4999-8999-999999999999';
 const invite = (kind: 'voice' | 'video' = 'voice') => ({ t: 'call.invite', callId: CALL, cid: CALL, kind, from: { id: CALL, displayName: 'Lan' } });
@@ -26,7 +28,7 @@ function setup(o: { kind?: 'guest' | 'account' | null; ineligible?: string | nul
   };
   const client = { rest: { me, declineCall: vi.fn(async () => undefined) }, realtime } as unknown as SocialClient;
   const auth = {
-    info: async () => (kind ? { kind } : null),
+    info: async () => (kind ? { kind, userId: 'mai' } : null),
     onUserChange: (cb: () => void) => (userCbs.add(cb), () => void userCbs.delete(cb))
   };
   let path = '';
@@ -66,8 +68,21 @@ describe('cuộc gọi đến khi đang mở app', () => {
     s.push(invite('video'));
     expect(dialog()?.textContent).toMatch(/video/i);
     fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
-    expect(s.path()).toBe(`/goi/${CALL}?video=1&name=Lan&uid=${CALL}`);
+    expect(s.path()).toBe(`/goi/${CALL}?video=1`);
+    expect(takeCallHint(CALL, 'mai')).toBe(CALL);
+    expect(takeCallHint(CALL, 'mai')).toBeUndefined();
     expect(dialog()).toBeNull();
+  });
+
+  it('trả lời rồi đổi chủ phiên trước lúc điều hướng xong: không còn dữ liệu lời mời', async () => {
+    const s = setup();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalled());
+    s.push(invite());
+    fireEvent.click(screen.getByRole('button', { name: /^(Trả lời|Answer|Accept)$/ }));
+    expect(s.path()).toBe(`/goi/${CALL}?video=0`);
+    s.switchUser(null);
+    expect(takeCallHint(CALL, 'mai')).toBeUndefined();
+    await settle();
   });
 
   it('người gọi hủy: màn đóng', async () => {
@@ -91,7 +106,7 @@ describe('cuộc gọi đến khi đang mở app', () => {
     expect(dialog()).toBeNull();
   });
 
-  it.each(['minor', 'age_unknown', 'no_handle', 'restricted', 'pending_deletion'])('không đủ điều kiện chat (%s) ⇒ không nối, không đổ chuông', async (why) => {
+  it.each(['no_handle', 'restricted', 'pending_deletion'])('không đủ điều kiện chat (%s) ⇒ không nối, không đổ chuông', async (why) => {
     const s = setup({ ineligible: why });
     await settle();
     expect(s.realtime.connect).not.toHaveBeenCalled();
@@ -196,4 +211,65 @@ describe('lời mời khi khởi động nguội', () => {
       clock.mockRestore();
     }
   });
+});
+
+it('kiểm tra cả khi đang đủ điều kiện: đóng cuộc gọi khi Gateway tắt, chỉ nối lại nếu bật', async () => {
+  let enabled = true;
+  const s = setup({ me: async () => ({ chatAvailable: enabled, ineligible: null }) });
+  await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledOnce());
+  s.push(invite());
+  expect(dialog()).toBeTruthy();
+  enabled = false;
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(dialog()).toBeNull());
+  expect(s.realtime.close).toHaveBeenCalled();
+  fireEvent(window, new Event('online'));
+  await settle();
+  expect(s.realtime.connect).toHaveBeenCalledOnce();
+  enabled = true;
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledTimes(2));
+});
+
+it('gặp lỗi tạm thời rồi thử lại đúng một lần, dừng hẳn sau khi unmount', async () => {
+  vi.useFakeTimers();
+  try {
+    const s = setup({ me: async () => { throw new Error('timeout'); } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(s.me).toHaveBeenCalledTimes(2);
+    fireEvent(window, new Event('online'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(s.me).toHaveBeenCalledTimes(3);
+    s.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(s.me).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('Android Home vẫn báo visible: chỉ kiểm OFF rồi ON khi Activity thực sự hiện', async () => {
+  let chatAvailable = true;
+  const s = setup({ me: async () => ({ chatAvailable, ineligible: null }) });
+  const background = () => document.documentElement.setAttribute('data-app-background', '');
+  const resume = () => document.documentElement.removeAttribute('data-app-background');
+  const notify = () => fireEvent(document, new Event('becutit:app-visibility'));
+  try {
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledOnce());
+    background();
+    chatAvailable = false;
+    notify();
+    fireEvent(window, new Event('online'));
+    await settle();
+    expect(s.me).toHaveBeenCalledOnce();
+    resume();
+    notify();
+    await waitFor(() => expect(s.realtime.close).toHaveBeenCalled());
+    expect(s.realtime.connect).toHaveBeenCalledOnce();
+    chatAvailable = true;
+    notify();
+    await waitFor(() => expect(s.realtime.connect).toHaveBeenCalledTimes(2));
+  } finally {
+    resume();
+  }
 });

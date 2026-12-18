@@ -1,8 +1,9 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { installAvatarLoader } from '../../social/avatarLoader';
 import { ChatListScreen, CreateGroupScreen, FindFriendScreen, InviteScreen, OpenDirectMessageScreen } from '@vietlearning/mfe-social';
 import { getSocialSnapshot, subscribeSocialClient } from '../../social/client';
+import { useChatEnabled } from '../../social/chatAvailability';
 import SocialSoonRoute from './SocialSoonRoute';
 // Màn gọi (WebRTC, CallTransport) nạp lười RIÊNG: chunk chat không chứa mã gọi, và gói đầu không thêm mục tải trước nào.
 const FriendCallRoute = lazy(() => import('./FriendCallRoute'));
@@ -17,10 +18,18 @@ const ChatScreen = lazy(() => import('./ConversationRoute'));
 installAvatarLoader();
 
 export default function SocialRoute() {
+  const chatEnabled = useChatEnabled();
   const { pathname } = useLocation();
+  const path = pathname.replace(/\/+$/, '');
+  // Chặn trước khi đăng ký client. Hai lối kết bạn vẫn hoạt động khi Gateway tắt chat.
+  if (!chatEnabled && path !== '/ban-be/tim' && path !== '/moi' && !path.startsWith('/moi/'))
+    return <Navigate to="/ban-be" replace />;
+  return <SocialScreen path={path} />;
+}
+
+function SocialScreen({ path }: { path: string }) {
   const params = useParams();
   const { client, revision } = useSyncExternalStore(subscribeSocialClient, getSocialSnapshot);
-  const path = pathname.replace(/\/+$/, '');
   if (path.startsWith('/goi/'))
     return (
       <Suspense fallback={null}>

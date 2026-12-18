@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { getCourse, isIntroUnit } from '@vietlearning/content';
@@ -9,7 +9,6 @@ import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
-import { GoalPanel } from './GoalPanel';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
@@ -19,12 +18,13 @@ import './path.css';
 const DialectCard = lazy(() => import('./DialectCard'));
 // GĐ4: huy hiệu + tổng kết tuần (một chunk lười, cùng module)
 const Motivation = lazy(() => import('../motivation/Motivation'));
+const GoalPanel = lazy(() => import('./GoalPanel').then((module) => ({ default: module.GoalPanel })));
 
 /**
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
  * một nút chính “Học tiếp”, lối riêng vào Ôn tập, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
  */
-export function PathHome() {
+export function PathHome({ checkpoint }: { checkpoint?: ReactNode } = {}) {
   const t = useT();
   const en = useUiLanguage() === 'en';
   const activity = useLearner((s) => s.activity);
@@ -37,6 +37,7 @@ export function PathHome() {
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  const [extrasOpen, setExtrasOpen] = useState(false);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
   // Gói nội dung mới được áp dụng (host-shell phát `content:updated`): vẽ lại lộ trình theo nguồn mới
@@ -60,7 +61,7 @@ export function PathHome() {
   const visibleCourse = { ...course, units: course.units.filter((unit) => unitVisible(unit)) };
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
-  if (!next) return <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>;
+  if (!next) return <><p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>{checkpoint}</>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   const isNew = Object.keys(lessons).length === 0 && Object.keys(testedOut).length === 0;
@@ -69,20 +70,21 @@ export function PathHome() {
   const stopsOf = (u: (typeof visibleCourse.units)[number]) => u.lessons.filter(defaultVisible);
   const props = ['village', 'market', 'river'] as const;
 
-  /** Danh sách chặng của một chương: đường nét đứt, chặng hiện tại nổi bật (link thật tới từng bài) */
-  const trail = (u: (typeof visibleCourse.units)[number]) => (
-    <ol className="ct-trail">
+  const trail = (u: (typeof visibleCourse.units)[number], labelId: string) => (
+    <ol className="ct-trail" role="list" aria-labelledby={labelId}>
       {stopsOf(u).map((l, i) => {
+        // Bài đang gợi ý đã có liên kết trên bản đồ. Giữ số thứ tự gốc của các bài còn lại.
+        if (l.id === next.id) return null;
         const st = statuses[l.id];
         return (
-          <li key={l.id} style={{ marginLeft: i % 2 ? 22 : 0 }}>
-            <Link to={lessonHref(l)} data-state={st} className="ct-stop" aria-current={st === 'next' && u !== nextUnit ? 'step' : undefined}>
+          <li key={l.id}>
+            <Link to={lessonHref(l)} data-state={st} className="ct-stop">
               <span aria-hidden="true" className="ct-pin">
-                {st === 'done' ? '✓' : l.roleplay ? '🎭' : i + 1}
+                {st === 'done' ? '✓' : st === 'skipped' ? <CuIcon id="train-flag" className="size-5" /> : l.roleplay ? '🎭' : i + 1}
               </span>
-              <span className="flex-1">
+              <span>
                 <strong>{en ? l.titleEn : l.title}</strong>
-                <small>{t(st === 'done' ? 'lessonDone' : st === 'next' ? 'lessonNext' : 'lessonOpen')}</small>
+                <small>{t(st === 'done' ? 'lessonDone' : st === 'skipped' ? 'lessonSkipped' : 'lessonOpen')}</small>
               </span>
             </Link>
           </li>
@@ -90,6 +92,22 @@ export function PathHome() {
       })}
     </ol>
   );
+
+  const chapterFoot = (u: (typeof visibleCourse.units)[number], done: boolean) => {
+    const showTestOut = !testedOut[u.id] && !done && canTestOut(u);
+    const notes = u.dialectNotes;
+    if (!showTestOut && !notes?.length) return null;
+    return (
+      <div className="ct-world-foot">
+        {showTestOut && (
+          <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
+            {t('testOut')}
+          </Link>
+        )}
+        {!!notes?.length && <DialectDetails ids={notes} />}
+      </div>
+    );
+  };
 
   const hud = (u: (typeof visibleCourse.units)[number], n: number, p: { done: number; total: number }, Title: 'h2') => (
     <header className="world-hud">
@@ -103,21 +121,18 @@ export function PathHome() {
           <Title id={`ct-${u.id}`}>{en ? u.titleEn : u.title}</Title>
         </div>
       </div>
-      <div className="hud-progress" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
-        <span>
-          <b>
-            {p.done} / {p.total}
-          </b>{' '}
-          {t('stepsWord')}
-        </span>
-        <div aria-hidden="true" className="hud-dots">
-          {stopsOf(u)
-            .slice(0, 6)
-            .map((l) => (
+      {testedOut[u.id] ? <strong className="hud-progress">{t('unitPassed')}</strong> : (
+        <div className="hud-progress" role="group" aria-label={t('stepsDone', { done: p.done, total: p.total })}>
+          <span>
+            <b>{p.done} / {p.total}</b> {t('stepsWord')}
+          </span>
+          <div aria-hidden="true" className="hud-dots">
+            {stopsOf(u).slice(0, 6).map((l) => (
               <i key={l.id} className={statuses[l.id] === 'done' ? 'lit' : ''} />
             ))}
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 
@@ -128,8 +143,11 @@ export function PathHome() {
   const chapterNo = visibleCourse.units.indexOf(nextUnit) + 1;
   const prevDone = [...activeStops.slice(0, Math.max(0, activeIdx))].reverse().find((l) => statuses[l.id] === 'done');
   const afterNext = activeStops[activeIdx + 1];
-  const activeP = unitProgress(nextUnit, lessons, testedOut, defaultVisible, skipIntro);
-  const chapterDone = activeP.done >= activeP.total;
+  const afterStatus = afterNext && statuses[afterNext.id];
+  const activeP = unitProgress(nextUnit, lessons, defaultVisible);
+  const chapterDone = Boolean(testedOut[nextUnit.id]) || activeP.done >= activeP.total;
+  const activeStatus = statuses[next.id];
+  const activeFoot = chapterFoot(nextUnit, chapterDone);
   const castKind = chapterNo % 2 ? 'elder' : 'mai';
   const castName = castKind === 'elder' ? 'Bà Năm' : 'Mai';
   const ActiveTitle = 'h2' as const;
@@ -201,15 +219,15 @@ export function PathHome() {
             </div>
             <div className="map-active" id="current-mission">
               <div className="active-pin" aria-hidden="true">
-                <CuIcon id={chapterDone ? 'checkmark' : 'play'} />
+                <CuIcon id={activeStatus === 'skipped' ? 'train-flag' : activeStatus === 'done' ? 'checkmark' : 'play'} />
               </div>
               <div className="mission">
                 <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
                 <h3>{en ? next.titleEn : next.title}</h3>
-                <p>{en ? nextUnit.titleEn : nextUnit.title}</p>
-                <Link to={lessonHref(next)} aria-current="step" className="cta play">
+                <p>{activeStatus === 'skipped' ? t('lessonSkipped') : en ? nextUnit.titleEn : nextUnit.title}</p>
+                <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-state={activeStatus} className="cta play">
                   <CuIcon id="play" />
-                  {isNew ? t('startFirst') : t('continue')}
+                  {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
                   {!isNew && <span className="sr-only">: {en ? next.titleEn : next.title}</span>} <span aria-hidden="true">→</span>
                 </Link>
               </div>
@@ -224,13 +242,13 @@ export function PathHome() {
               </div>
             </div>
             {afterNext && (
-              <div className="map-stop at-last" data-state="locked">
+              <div className="map-stop at-last" data-state={afterStatus}>
                 <span className="pin" aria-hidden="true">
-                  <CuIcon id="lock" />
+                  <CuIcon id={afterStatus === 'done' ? 'checkmark' : afterStatus === 'skipped' ? 'train-flag' : 'book'} />
                 </span>
                 <div className="pin-copy">
                   <strong>{en ? afterNext.titleEn : afterNext.title}</strong>
-                  <small>{t('stopLockedAfter')}</small>
+                  <small>{t(afterStatus === 'done' ? 'lessonDone' : afterStatus === 'skipped' ? 'lessonSkipped' : 'lessonOpen')}</small>
                 </div>
               </div>
             )}
@@ -252,48 +270,32 @@ export function PathHome() {
               <b aria-hidden="true">→</b>
             </Link>
           </div>
-          <div className="ct-all">
-            <p className="eyebrow">{t('allStops')}</p>
-            {trail(nextUnit)}
-            <div className="ct-world-foot">
-              {testedOut[nextUnit.id] ? (
-                <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
-              ) : (
-                !chapterDone && canTestOut(nextUnit) && (
-                  <Link to={`/kiem-tra/${nextUnit.id}`} className="quiet ct-testout">
-                    {t('testOut')}
-                  </Link>
-                )
+          {(activeStops.length > 1 || activeFoot) && (
+            <div className="ct-all">
+              {activeStops.length > 1 && (
+                <>
+                  <p id="ct-other-stops" className="eyebrow">{t('otherStops')}</p>
+                  {trail(nextUnit, 'ct-other-stops')}
+                </>
               )}
-              {nextUnit.dialectNotes && nextUnit.dialectNotes.length > 0 && <DialectDetails ids={nextUnit.dialectNotes} />}
+              {activeFoot}
             </div>
-          </div>
+          )}
         </section>
 
         {/* Các chương còn lại */}
         {visibleCourse.units
           .filter((u) => u !== nextUnit)
           .map((u) => {
-            const p = unitProgress(u, lessons, testedOut, defaultVisible, skipIntro);
+            const p = unitProgress(u, lessons, defaultVisible);
             const UnitTitle = 'h2' as const;
             return (
               <Fragment key={u.id}>
                 {u === firstIntro && <h3 className="ct-intro-title">{t('introTitle')}</h3>}
                 <section role="region" aria-labelledby={`ct-${u.id}`} className="world">
                   {hud(u, visibleCourse.units.indexOf(u) + 1, p, UnitTitle)}
-                  {trail(u)}
-                  <div className="ct-world-foot">
-                    {testedOut[u.id] ? (
-                      <p className="m-0 text-sm font-bold">{t('unitPassed')}</p>
-                    ) : (
-                      p.done < p.total && canTestOut(u) && (
-                        <Link to={`/kiem-tra/${u.id}`} className="quiet ct-testout">
-                          {t('testOut')}
-                        </Link>
-                      )
-                    )}
-                    {u.dialectNotes && u.dialectNotes.length > 0 && <DialectDetails ids={u.dialectNotes} />}
-                  </div>
+                  {trail(u, `ct-${u.id}`)}
+                  {chapterFoot(u, p.done >= p.total)}
                 </section>
               </Fragment>
             );
@@ -303,44 +305,50 @@ export function PathHome() {
         <p className="ct-fine ct-draft">{t('draftContent')}</p>
       </section>
 
-      <section aria-labelledby="ct-rhythm" className="card ct-rhythm">
-        <span className="eyebrow" id="ct-rhythm">
-          {t('todayRhythm')}
-        </span>
-        <div className="score">
-          <strong>{gp.minutes}</strong>
-          <span>/ {goal} min</span>
-        </div>
-        <div className="meter" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
-          <i style={{ width: `${gp.ratio * 100}%` }} />
-        </div>
-        <p>{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
-        <ul className="ct-chips" aria-label={t('statsLabel')}>
-          <li className="pill" aria-label={t('xpLabel')}>
-            <span data-testid="xp">{totalXp(xpByDay)}</span> XP
-          </li>
-          <li className="pill" aria-label={t('freezesLabel', { n: freezes })}>
-            {t('freezes', { n: freezes })}
-          </li>
-        </ul>
-        <ol className="ct-week" aria-label={t('weekTitle')}>
-          {week.map((d) => (
-            <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
-              <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
-              <span aria-hidden="true" className="ct-day" data-status={d.status}>
-                {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {checkpoint}
+      <details onToggle={(e) => setExtrasOpen(e.currentTarget.open)}>
+        <summary className="min-h-11 cursor-pointer py-3 text-sm font-bold text-ink-soft">{t('pathExtras')}</summary>
+        <div className="grid gap-4">
+          <section aria-labelledby="ct-rhythm" className="card ct-rhythm">
+            <span className="eyebrow" id="ct-rhythm">
+              {t('todayRhythm')}
+            </span>
+            <div className="score">
+              <strong>{gp.minutes}</strong>
+              <span>/ {goal} min</span>
+            </div>
+            <div className="meter" role="progressbar" aria-label={t('goalLabel')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gp.ratio * 100)}>
+              <i style={{ width: `${gp.ratio * 100}%` }} />
+            </div>
+            <p>{gp.met ? t('goalMet') : t('goalToday', { m: gp.minutes, goal })}</p>
+            <ul className="ct-chips" aria-label={t('statsLabel')}>
+              <li className="pill" aria-label={t('xpLabel')}>
+                <span data-testid="xp">{totalXp(xpByDay)}</span> XP
+              </li>
+              <li className="pill" aria-label={t('freezesLabel', { n: freezes })}>
+                {t('freezes', { n: freezes })}
+              </li>
+            </ul>
+            <ol className="ct-week" aria-label={t('weekTitle')}>
+              {week.map((d) => (
+                <li key={d.day} aria-label={`${t(`wd.${d.weekday}` as 'wd.0')} ${t(`day.${d.status}`)}`}>
+                  <span className="ct-wd">{t(`wd.${d.weekday}` as 'wd.0')}</span>
+                  <span aria-hidden="true" className="ct-day" data-status={d.status}>
+                    {d.status === 'done' ? '✓' : d.status === 'frozen' ? '❄' : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-      {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
-      <Suspense fallback={null}>
-        <Motivation part="panel" />
-      </Suspense>
+          {/* Panel lười (tổng kết tuần + huy hiệu) đặt dưới: nằm ngoài màn hình đầu nên không thành phần tử LCP muộn */}
+          <Suspense fallback={null}>
+            <Motivation part="panel" />
+          </Suspense>
 
-      <GoalPanel />
+          {extrasOpen && <Suspense fallback={null}><GoalPanel /></Suspense>}
+        </div>
+      </details>
     </div>
   );
 }

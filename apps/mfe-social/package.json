@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "private": true,
-  "description": "Dự án 4 Bạn bè: chat chữ, tìm bạn bằng tên/mã mời, lời mời, chặn/báo cáo, cổng tuổi (chat/gọi chỉ cho người đủ 18)",
+  "description": "Dự án 4 Bạn bè: chat chữ, tìm bạn bằng tên/mã mời, lời mời, gọi thoại/video, chặn/báo cáo",
   "main": "./src/index.ts",
   "sideEffects": false,
   "scripts": {

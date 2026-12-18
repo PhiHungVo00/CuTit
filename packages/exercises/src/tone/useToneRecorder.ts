@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioCaptureBridge, CaptureError, type CaptureErrorCode, type ToneAnalysisResult, type ToneId } from '@vietlearning/audio-dsp';
+import { AudioCaptureBridge, encodeWav, CaptureError, type CaptureErrorCode, type ToneAnalysisResult, type ToneId } from '@vietlearning/audio-dsp';
+import { learnerStore } from '@vietlearning/state';
 import { PitchReferenceFlyweight } from '@vietlearning/content';
 import { analyzeInWorker, disposeAnalyzer } from './toneAnalyzer';
 
@@ -11,7 +12,7 @@ export const MAX_RECORD_MS = 2500;
 const MIN_RECORD_MS = 300;
 
 /** State machine ghi âm → phân tích (GoF State, tương tự TurnStateMachine của M1). */
-export function useToneRecorder(target: ToneId, createBridge: () => AudioCaptureBridge = () => new AudioCaptureBridge()) {
+export function useToneRecorder(target: ToneId, createBridge: () => AudioCaptureBridge = () => new AudioCaptureBridge(), xpTone?: (wav: ArrayBuffer) => void) {
   const [status, setStatus] = useState<RecorderStatus>('idle');
   const [error, setError] = useState<RecorderError | null>(null);
   const [result, setResult] = useState<Extract<ToneAnalysisResult, { ok: true }> | null>(null);
@@ -21,6 +22,8 @@ export function useToneRecorder(target: ToneId, createBridge: () => AudioCapture
   const startedRef = useRef(0);
   const targetRef = useRef(target);
   targetRef.current = target;
+  const xpToneRef = useRef(xpTone);
+  xpToneRef.current = xpTone;
 
   const stop = useCallback(async () => {
     const bridge = bridgeRef.current;
@@ -37,6 +40,8 @@ export function useToneRecorder(target: ToneId, createBridge: () => AudioCapture
     setStatus('analyzing');
     try {
       const rec = await bridge.finish();
+      const offer = xpToneRef.current;
+      const proof = offer && learnerStore.getState().consents.voice === true ? encodeWav(rec.pcm, rec.sampleRate) : null;
       const analysis = await analyzeInWorker({
         pcm: rec.pcm,
         sampleRate: rec.sampleRate,
@@ -44,9 +49,12 @@ export function useToneRecorder(target: ToneId, createBridge: () => AudioCapture
         references: PitchReferenceFlyweight.contours()
       });
       if (analysis.ok) {
+        if (proof && offer && learnerStore.getState().consents.voice === true) offer(proof);
+        else if (proof) new Uint8Array(proof).fill(0);
         setResult(analysis);
         setStatus('done');
       } else {
+        if (proof) new Uint8Array(proof).fill(0);
         setError(analysis.reason);
         setStatus('error');
       }

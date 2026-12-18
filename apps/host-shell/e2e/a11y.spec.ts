@@ -51,6 +51,11 @@ for (const theme of ['light', 'dark'] as const) {
     for (const [name, path] of SCREENS) {
       test(`${name} không có vi phạm serious/critical`, async ({ page }) => {
         await page.goto(path);
+        if (path === '/ho-so') {
+          const main = page.getByRole('main');
+          await expect(main.getByRole('heading', { level: 1 })).toHaveText('Hồ sơ');
+          await main.getByText('Sửa hồ sơ', { exact: true }).click();
+        }
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(600); // chuyển cảnh/animation vào màn xong mới đo tương phản
         // wcag22aa thêm luật target-size (vùng chạm ≥ 24px, WCAG 2.5.8) — xem docs/thiet-ke/NGUYEN-TAC-UI-UX.md nhóm 4

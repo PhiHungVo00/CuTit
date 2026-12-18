@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -46,6 +46,7 @@ describe('Trang Học (P1-1)', () => {
 
   it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
     show();
+    fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
     // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
     expect(screen.queryByTestId('streak')).toBeNull();
     expect(screen.getByTestId('xp').textContent).toBe("0");
@@ -101,5 +102,51 @@ describe('Trang Học (P1-1)', () => {
     expect(next).not.toBeNull();
     expect(next?.getAttribute('href')).not.toBe(firstHref);
     expect(path.querySelector('a[href="/bai-hoc/u0al1"]')?.textContent).toContain('Đã xong');
+  });
+
+  it.each([
+    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học'],
+    ['en', 'Other stops', 'Done', 'Not started']
+  ] as const)('chỉ có một lối vào cho mỗi chặng trong chương hiện tại (%s)', (uiLanguage, label, done, open) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    progressStore.getState().completeLesson('u1l1', { total: 1, firstTryCorrect: 1 });
+    show();
+
+    const current = screen.getByRole('link', { current: 'step' });
+    expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
+    const chapter = current.closest('section')!;
+    const lessonLinks = within(chapter).getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/bai-hoc/'));
+    expect(lessonLinks.map((link) => link.getAttribute('href'))).toEqual([
+      '/bai-hoc/u1l2', '/bai-hoc/u1l1', '/bai-hoc/u1l3', '/bai-hoc/u1l4', '/bai-hoc/u1l5'
+    ]);
+    const stops = within(chapter).getByRole('list', { name: label });
+    expect(within(stops).getByText(done)).toBeTruthy();
+    expect(within(stops).getAllByText(open)).toHaveLength(3);
+    expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
+    expect(chapter.querySelector('details > summary')).toBeTruthy();
+  });
+
+  it.each([
+    ['vi', 'Đã vượt', 'Đã xong', 'Bỏ qua'],
+    ['en', 'Passed', 'Done', 'Skipped']
+  ] as const)('đọc tiến độ đã lưu và giữ dấu từng bài trong chương đã vượt (%s)', async (uiLanguage, passed, done, skipped) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    const at = '2026-11-17T10:00:00.000Z';
+    localStorage.setItem(progressStore.persist.getOptions().name!, JSON.stringify({
+      version: 1,
+      state: { testedOut: { u1: at }, lessons: { u1l1: { best: 1, times: 1, at } } }
+    }));
+    await progressStore.persist.rehydrate();
+    show();
+
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u2l1');
+    const chapter = screen.getByText(passed, { exact: true }).closest('section')!;
+    expect(within(chapter).queryByRole('group', { name: /chặng đã xong|stops done/ })).toBeNull();
+    const completed = within(chapter).getByRole('link', { name: new RegExp(`${done}$`) });
+    expect(completed.getAttribute('href')).toBe('/bai-hoc/u1l1');
+    expect(completed.getAttribute('data-state')).toBe('done');
+    const skippedLesson = within(chapter).getAllByRole('link', { name: new RegExp(`${skipped}$`) })[0];
+    expect(skippedLesson.getAttribute('data-state')).toBe('skipped');
+    expect(skippedLesson.querySelector('use')?.getAttribute('href')).toBe('#cu-train-flag');
   });
 });

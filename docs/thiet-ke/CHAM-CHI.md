@@ -1,59 +1,36 @@
-# Chăm chỉ giữa hai bạn học (bản kiểm, mặc định tắt)
+# Chuỗi cùng bạn (Friend Streak; mặc định tắt)
 
-Đây là bảng so sánh **theo từng cặp**, tách biệt mục tiêu phút chung và điểm sự kiện. Không phải bảng xếp hạng tổng XP, không phải chuỗi cá nhân trên thiết bị. Không có quyền quản trị sửa điểm. Hai người cùng điểm cùng đứng hạng 1.
+Tham khảo bản chính thức của Duolingo về [Friend Streak](https://blog.duolingo.com/friend-streak/) và [cách thiết kế](https://blog.duolingo.com/product-lessons-friend-streak/): mời một bạn, họ nhận lời, **cả hai** học trong ngày để giữ **một** chuỗi chung. Đây không phải hai chuỗi cá nhân cạnh nhau hay bảng XP tuần.
 
-## Cách thử
+- Mời, nhận hoặc từ chối ngay phần Bạn bè. Hỗ trợ tối đa 5 chuỗi đang hoạt động mỗi người, kiểm cả hai phía trong giao dịch. Không ai tự nhận lời mời của mình. Chỉ hai bạn đã đồng ý thấy ảnh hồ sơ và trạng thái hôm nay; người chưa nhận hoặc đã rút không thấy lịch sử, điểm, hoạt động hay lý do bị ẩn.
+- Mỗi ngày giờ Việt Nam (00:00 UTC+7), cả hai phải hoàn tất một bài thường được xác minh. Bảng chỉ tăng một lần mỗi ngày, dù học nhiều lượt. TTL vé 30 phút; ngày tính lúc máy chủ nhận bài, không tin giờ hoặc số điểm do máy khách khai. Không hồi tố trước lúc đồng ý. Bỏ trọn một ngày thì chuỗi ngắt, không có đóng băng trả phí hay nhắc đẩy.
+- 12 bài thường, cả ba phương ngữ, kiểm đúng bộ câu hỏi và toàn bộ lượt trả lời khách quan ban đầu; phải đi tới cuối bài, không tính mở bài hoặc bản làm dở. Không bắt đạt phần trăm đúng, không ghi nhận riêng lượt sửa. Bài vượt, nhập vai và các bài ngoài gói hỗ trợ chưa tính. Không bổ sung mic, âm thanh, AI hoặc dữ liệu bên ngoài. Trong bài, phần phát âm vẫn dùng luồng cá nhân hiện có.
+- Mất mạng vẫn học được và lưu tiến độ cùng XP cá nhân như trước. Không bù một ngày chung theo đồng hồ điện thoại. Nhãn “Chưa xác nhận hôm nay” không nói người dùng chưa học.
+- Chỉ lưu vòng đồng ý, hai dấu học trong ngày và vé ngắn; không lưu đáp án, lịch sử từng bài cho bạn, audio hoặc XP. Dấu từng ngày có cửa sổ dọn 90 ngày. Số tổng của chuỗi còn nối vẫn tăng qua ngày 90, giữ cùng ngày cuối cho tới khi rút. Rút ở một bên xóa dữ liệu cặp và thu hồi quyền xem ở Gateway; UI tự hỏi lại mỗi 15 giây khi mở, ẩn ngay khi mất mạng, đổi tài khoản hoặc rời màn.
+- Gateway CHAT_ENABLED + DILIGENCE_ENABLED và client VITE_CHAT_ENABLED + VITE_DILIGENCE_ENABLED. Mặc định OFF. Đóng cờ vẫn cho hủy lời mời/dừng chuỗi cũ. Không chạy trên dữ liệu thật khi thử PR.
+- Thứ tự dữ liệu: 0017 và 0018 nhóm, 0019_push_opt_in, 0020_friend_streak. Không nhập bảng thử từ #212, không sửa migration đã áp dụng. Cần kiểm cài mới và nâng tuần tự, xác nhận lịch sử dữ liệu trước release.
 
-1. Dùng bản kiểm và Gateway cô lập cùng bật các cờ bên dưới. Vào hai hồ sơ trình duyệt khác nhau với hai tài khoản thử đã có tên người dùng, đủ tuổi dùng tính năng xã hội, kết bạn với nhau. Không dùng tài khoản hay dữ liệu thật.
-2. Ở từng hồ sơ, vào **Bạn bè → Chăm chỉ → Tham gia cùng bạn bè**. Trước khi cả hai cùng bật, không hiện bảng đôi. Khi có nhiều bạn, chọn từng người ở “So với”.
-3. Ở hồ sơ A, làm bài **Xin chào!** từ đầu khi có mạng. Ở B chọn **Cập nhật** để đối chiếu XP. Chuyển sang **Chuỗi đã xác minh** để xem số ngày. Vượt kiểm tra chủ đề u1 cộng 30 XP; không đạt thì 0. Màn hình tự kiểm tra lại sau 15 giây khi đang mở; cập nhật ngay khi trở lại từ nền.
-4. Ở A bấm **Ngừng chia sẻ**. Kiểm tra B không còn xem được; bật lại không được thấy số cũ. Thử bỏ bạn, chặn một chiều, mất mạng, từ chối so sánh, tắt một trong các cờ. Không được giữ bảng cũ hay che quyền rút khi chỉ lỗi tải so sánh.
+## Đầu việc tách riêng: XP tuần
 
-## Đo cái gì
+[Duolingo League](https://blog.duolingo.com/duolingo-leagues-leaderboards/) có bảng XP theo chu kỳ, tách khỏi Friend Streak. Cu Tít chưa có nguồn XP máy chủ đủ mọi dạng học nên **không xuất bảng XP một phần**, không lấy điểm game nhóm, số phút hay XP đồng bộ làm thay thế. Nếu làm sau, dùng sổ cộng được xác minh, gắn bản đề và tài khoản, chống nhận trùng, bao phủ toàn bộ dạng bài được công bố, kiểm cả offline và chống gian lận; công bố khung tuần/múi giờ cố định, chọn tham gia riêng tư, rút thoải mái. Tổng XP cá nhân không thay đổi.
 
-- Tính từ lúc muộn nhất trong ba mốc: kết bạn, A bật và B bật. Hai người cùng đồng ý, đủ điều kiện xã hội tại thời điểm hỏi, còn kết bạn, không chặn nhau. Chỉ trả hai tổng XP và số ngày của cặp, không trả đáp án, lịch sử, hay lý do vì sao người kia không khả dụng.
-- Tuần bắt đầu thứ Hai, giờ Việt Nam. Chuỗi tính các ngày liên tiếp có XP dương do Gateway chấm, từ hôm nay hoặc hôm qua nếu hôm nay chưa học, giới hạn 90 ngày; không lấy ngày đóng băng. Không bù từ dữ liệu đồng bộ.
-- Với gói đang thử: **1/12 bài thường** (u1l1) và **3/3 kiểm tra vượt** (u1, u2, u3), hỗ trợ cả ba miền. Bài phải hoàn toàn chấm được bằng lựa chọn / thứ tự từ. Ứng dụng gửi dấu SHA-256 của đúng thứ tự câu hỏi, phương ngữ và dữ liệu đáp án của đề đang học. Thiếu dấu, đề cũ, sai thứ tự hoặc khác dữ liệu sẽ không cấp vé. Cần ngữ cảnh Web Crypto an toàn (localhost/HTTPS). Gateway kiểm tra phiên bản, ngày phát hành, dấu kiểm duyệt và mã băm gói; tự tính 10 + làm tròn(10 × tỷ lệ đúng lần đầu) + 5 nếu hoàn hảo. Tối đa hai lần sửa cuối bài, không cộng điểm sửa. Kiểm tra vượt đạt từ 80% được 30 XP, không làm lại từng câu.
-- Không nhận tổng XP do máy khách khai, sự kiện đồng bộ, phút, học ngoại tuyến, phiên ôn, lượt đóng vai hay bài lẫn nói/thanh điệu. Học cá nhân không phụ thuộc dịch vụ xếp hạng; đóng màn, đứt mạng, hết hạn hay đổi gói giữa phiên có thể làm kết quả không được ghi nhận trên bảng này. Không gửi bù.
-- Không gửi âm thanh, không gọi nhà cung cấp AI. Phần nói phải có bằng chứng chấm đáng tin cậy gắn tài khoản, phiên, câu hỏi và bản phát hành trước khi tính vào tổng. Chỉ dùng điểm thanh điệu cục bộ hoặc kết quả thử thay giọng nói sẽ làm sai bảng. Để mở rộng chuỗi mà không thu âm, có thể định nghĩa riêng ngày luyện câu hỏi khách quan ở mỗi bài; phải đổi thông báo và xin lại đồng ý trước khi đổi phạm vi.
-- Máy chủ chấm lựa chọn thật, **không** chứng minh người dùng thao tác thủ công hay ngăn mọi hình thức lặp lại để kiếm điểm. Một lần làm có một vé gắn tài khoản và lần đồng ý, hết hạn sau 30 phút; ghi kết quả lặp chỉ trả điểm cũ. Giới hạn 32 lượt mở còn lưu mỗi ngày và giới hạn tần suất API. Không dùng cho giải thưởng.
+## Kiểm thử
 
-## Cờ, dữ liệu và thu hồi
+ON cô lập: hai hồ sơ giả, cả hai học bài có phần âm thanh nhưng không gửi giọng; A học một mình → 0 ngày, B hoàn tất cùng ngày → 1, rút → ẩn cả ảnh và số ngày; so XP cá nhân khi không chia sẻ. Gateway: cả 12 × 3, đua chấp nhận 5/6, đúng 0 vẫn nhận, sai/thiếu đề và hết hạn không nhận, nửa đêm VN/ngày bỏ lỡ/chung một ngày, rút/chặn/xóa, avatar theo đúng cặp. GitHub giữ ảnh 320/390 và kiểm ngôn ngữ/kích thước đến desktop. Chỉ gộp sau khi kiểm đúng cây cuối và hai điều kiện dữ liệu.
 
-| Tầng | Mở trong bản kiểm | Khi tắt |
-|---|---|---|
-| Gateway | `CHAT_ENABLED=true` và `DILIGENCE_ENABLED=true` | Không đăng ký start, finish, compare; không cho tham gia mới. Vẫn đọc lựa chọn của chính mình và rút được. |
-| App khi build | `VITE_CHAT_ENABLED=true` và `VITE_DILIGENCE_ENABLED=true` | Không mời bật và không mở lượt mới. Người từng bật vẫn thấy đường ngừng chia sẻ qua trạng thái của chính họ. Cờ giao diện không thay thế cổng máy chủ. |
+## Danh sách gọn
 
-- Đáp án không ghi vào bảng. Lưu mã lượt, lần đồng ý, loại bài, mã bài, phương ngữ, phiên bản, thời điểm, XP. Cửa sổ đọc tối đa 90 ngày; tác vụ dọn định kỳ xóa phiên quá hạn. Ngừng chia sẻ xóa mọi lượt của lần đồng ý này và thay mã phiên bản lựa chọn, không cho lệnh cũ bật lại. Hẹn xóa tài khoản xóa luôn lựa chọn. Chỉ tắt cờ không đồng nghĩa đã xóa dữ liệu.
-- **Không gộp hoặc chạy migration của bản thử trên dữ liệu dùng chung.** Nhánh này kiểm độc lập từ 0016 với 0019_verified_diligence tạm thời. Thứ tự phối dự kiến: 0017–0018 (#178) → 0019_push_opt_in (#213) → chỉ khi duyệt Chăm chỉ, tạo lại 0020_verified_diligence trên nền cuối. Nối snapshot với bản liền trước, kiểm SQL, chỉ mục và thời điểm tăng nghiêm ngặt, thử cài mới và nâng cấp PostgreSQL từ các mốc. Nếu thứ tự đổi, chỉ đánh lại số migration chưa từng áp dụng; không ghi đè dữ liệu hay sửa migration đã chạy.
-- Bật phối trò chuyện/thử thách/xếp hạng phải có tối ưu khởi động #214 hoặc tương đương; kiểm lại ngân sách trên URL triển khai và phối cờ cuối. Workflow diligence-smoke trên PR chỉ bật chat + Chăm chỉ trong runner cô lập, không xác nhận cấu hình sản xuất.
-- **Không bật production** khi chưa chốt phạm vi xếp hạng, duyệt hiển thị và thông tin quyền riêng tư, kiểm thử trọn bộ trên đúng bản gộp (kể cả kích thước cấu hình bật nhiều tính năng, nhánh tối ưu khởi động riêng) và xác nhận cơ chế dọn dữ liệu. Cập nhật mô tả nếu gói học thay đổi. Phải áp dụng schema trước Gateway mới, kể cả khi cờ tắt vì màn Bạn bè đọc trạng thái rút.
-- Hoàn tác: tắt `DILIGENCE_ENABLED` trên mọi Gateway trước, xác nhận không còn so sánh / ghi mới, giữ đường rút trên bản hỗ trợ rồi dựng app với `VITE_DILIGENCE_ENABLED=false`. Không bỏ bảng khi còn thiết bị hoặc dịch vụ cần rút quyền.
+Một hàng mỗi bạn: ảnh/tên bên trái, ngày chuỗi và trạng thái hôm nay bên phải. Theo bố cục [Friend Streak](https://blog.duolingo.com/friend-streak/), dùng chữ, màu và tranh Cu Tít. Lời mời chưa có ngày/ảnh. Hành động dừng nằm trong tùy chọn có xác nhận và có thể đóng bằng Escape.
 
-## Tái hiện tự động
+`GET /v1/diligence?list=1` chỉ thêm trường tùy chọn `pairIds` gồm cặp của phiên hiện tại đã chấp nhận hoặc đã mời, tối đa 5 chuỗi + 5 lời mời đã gửi. Tắt cờ vẫn có ID cặp đã tham gia để dừng, không có ngày/ảnh. Mỗi trang chỉ hỏi chi tiết 5 lời mời đến; không quét danh sách bạn bè. Đáp ứng mặc định cho bản cũ và lúc mở bài giữ nguyên. Không chỉnh schema, điều kiện tính ngày, XP hoặc quyền.
 
-Dùng môi trường dev sạch đã cài phụ thuộc, build thư viện và Gateway theo CI, trình duyệt Chromium Playwright và PostgreSQL dùng một lần hoặc PGlite trong bộ nhớ. Không trỏ đến DB, khóa hay dịch vụ thật.
+## Bản kiểm riêng #212: Chăm chỉ (XP xác minh theo cặp)
 
-```sh
-# Từ thư mục gốc, shell sạch, không có DATABASE_URL thật
-(cd apps/gateway && node --test --test-concurrency=1 test/diligence.test.mjs)
-cd apps/host-shell
-export E2E_PORT=44261 E2E_GATEWAY_PORT=44260
-export VITE_GATEWAY_URL=http://localhost:44260
-export CHAT_ENABLED=true DILIGENCE_ENABLED=true VITE_CHAT_ENABLED=true VITE_DILIGENCE_ENABLED=true
-pnpm exec vite build
-pnpm exec playwright test e2e/diligence.spec.ts --project=pixel-7
-# Bản tắt: đổi cả hai cờ DILIGENCE thành false, build và chạy lại.
-```
+Phần này không đổi cách tính Chuỗi cùng bạn phía trên, không phải bảng xếp hạng toàn ứng dụng. Chỉ hai tài khoản còn là bạn, không chặn nhau và cùng đồng ý ở thẻ Chăm chỉ mới xem hai tổng XP tuần và số ngày có XP. Không hồi tố trước ngày đồng ý hoặc kết bạn. Tuần bắt đầu thứ Hai giờ Việt Nam. Vẫn có thể luyện và nhận XP cá nhân khi mất mạng hoặc không chia sẻ.
 
-Kiểm trên nhánh: 7 ca Gateway/PGlite; 51 ca PostgreSQL 16 gồm cấp quyền, lệch cờ, khóa, thay đổi quan hệ, gửi trùng, ngày/tuần, đổi tài khoản và migration; 342 ca UI/luồng học. Chromium hai hồ sơ 390/320, Gateway thật và PostgreSQL cô lập: một lượt thử có sửa cuối bài đạt 11 XP, vượt u1 thành 41 XP, vẫn là 1 ngày; so sánh trả 503 không giữ điểm cũ, cho cập nhật lại khi hồi phục, vẫn rút được và hồ sơ kia tự ẩn. Số điểm bài thường thay đổi theo lựa chọn. Có kiểm axe vùng Chăm chỉ, không phải chứng nhận toàn bộ ứng dụng.
+- Vé riêng cho mỗi lần học trực tuyến, hết hạn sau 30 phút, gắn tài khoản, lần đồng ý, bản phát hành và thứ tự câu hỏi đã bỏ thẻ dạy. Nộp lại cùng vé trả đúng XP đã ghi; không tính lượt sửa. Một lượt học lại mới là lượt học độc lập như bản kiểm cũ. Câu khách quan do Gateway chấm; không nhận điểm/đúng sai do thiết bị khai. Thiếu bằng chứng giọng nói thì câu đó 0 điểm, vẫn học được. Không tạo lại điểm quá khứ từ phút học hay trạng thái đồng bộ.
+- Chỉ bản bật cả hai cờ mới có đường XP. App chỉ gửi bản ghi luyện thanh WAV ngắn khi có vé, đang ở lần đầu, và công tắc giọng nói đang bật. Gateway kiểm chủ vé và đồng ý đồng bộ, dùng DSP để chấm trong bộ nhớ, bỏ mẫu ngay cả khi lỗi. Không ghi đĩa, ghi log, gửi AI hoặc lưu WAV. Vé chỉ lưu cờ đúng/sai theo vị trí, xóa khi nộp; phần bài nói chỉ dùng lại kết quả thật sẵn có của chấm phát âm, không gọi STT thêm. Khi không có STT thật, phần bài nói không được xác minh.
+- Mặc định tắt; không bật môi trường thật. #229 dùng `diligence_runs`; #212 dùng `verified_xp_runs` và `verified_xp_choices` (migration 0024, giữ nguyên 0000–0023). Hẹn xóa tài khoản/xóa lựa chọn sẽ xóa vé của lần đồng ý. Khi app bật, người dùng có thể ngừng chia sẻ trong thẻ. Dừng cờ Gateway trước khi rollback client; dữ liệu hết hạn tiếp tục được dọn.
+- Kiểm riêng với Gateway/PGlite mới và dữ liệu giả: 12 bài thường, 3 bài vượt, ba miền, dùng STT tiêm cục bộ và WAV lập trình. Không phải kiểm với giọng người thật hay AI thật.
 
-## Việc còn lại: chuỗi luyện câu hỏi, không thu âm (đề xuất, chưa triển khai)
-
-Không mở rộng âm thầm cờ trên. Cần quyết định sản phẩm riêng trước khi viết mã hoặc bật bản này.
-
-- Kiểm kê ba chủ đề u1–u3 ở bản kiểm: 12/12 bài thường đều có 7–9 câu thuộc năm dạng khách quan đang chấm được (98/135 câu). Ba bài nhập vai là luồng riêng. Bản hiện hành chỉ cấp vé cho bài toàn câu khách quan và kiểm tra vượt, không phải toàn bộ 12 bài.
-- Đề xuất tên **Chuỗi luyện câu hỏi**. Một ngày được ghi nhận khi hoàn thành phần câu hỏi khách quan của một bài và có ít nhất một câu đúng ở lần trả lời đầu tiên do Gateway xác nhận. Không yêu cầu thực hiện thêm bước nào, không chuyển giọng nói, không lấy tiền hay dùng dịch vụ AI. Không có nghĩa là hoàn tất mọi phần của bài, không phải XP hay chuỗi cá nhân toàn ứng dụng.
-- Nếu được chọn: thay phiên bản chính sách; chỉ hiển thị sau khi hai bên tự đồng ý mới, không hồi tố, rút được như trên. Xác nhận riêng có tính lượt vượt chủ đề và cách xử lý mất mạng. Thử cả 12 bài × 3 miền, bài thiếu/đổi đề, bỏ dở, chỉ đúng khi sửa, làm nhiều lượt cùng ngày, ngày giao tuần, khóa quyền, chặn và gỡ bạn.
-- Xếp hạng **tổng XP toàn ứng dụng** vẫn là việc khác, chưa đạt. Không thay tổng XP bằng điểm thành phần. Muốn tính bài hỗn hợp cần nguồn bằng chứng phù hợp cho từng dạng bài; không gửi thu âm hoặc tính phí dịch vụ khi chưa duyệt.
+Bản thiết kế XP 1/12 trước khi mở rộng và quy trình tái hiện cũ vẫn có trong lịch sử nhánh ([mốc trước thay đổi](https://github.com/PhiHungVo00/CuTit/blob/320ae4edf0d84fc0e8b44bba949c2d8f86539cd5/docs/thiet-ke/CHAM-CHI.md)).

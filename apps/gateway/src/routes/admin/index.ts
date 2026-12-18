@@ -1,4 +1,4 @@
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { AdminErrorCode, AdminSessionInfoSchema } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../../app.js';
@@ -14,9 +14,9 @@ import { adminFeedbackRoutes } from './feedback.js';
 import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
 import { adminChatReportRoutes } from './chatReports.js';
+import { adminEventRoutes } from './privateEvents.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
-import { adminContentStationRoutes } from './contentStations.js';
 import { startContentJobs } from '../../jobs/contentJobs.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
@@ -81,13 +81,16 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
 
   const signer = config.ADMIN_BLOB_URL_SECRET ? createBlobUrlSigner(config.ADMIN_BLOB_URL_SECRET, clock) : null;
   const feedbackDeps = { ...deps, guard: guard.requireAdmin, signer };
+  const noteRateLimited = (req: FastifyRequest) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0]);
+  // Bộ đếm gọi từ preHandler dùng instance riêng để chạy độc lập với giới hạn IP của cụm.
+  await server.register(rateLimit, { global: false, onExceeded: noteRateLimited });
   // Mỗi cụm một bộ đếm riêng theo IP: /blob bị dò chữ ký không kéo theo các route đã đăng nhập
   const limited = (max: number) => async (scope: Parameters<FastifyPluginAsync>[0]) => {
     await scope.register(rateLimit, {
       max,
       timeWindow: '1 minute',
       keyGenerator: (req) => req.ip,
-      onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
+      onExceeded: noteRateLimited
     });
   };
   await server.register(async (scope) => {
@@ -95,9 +98,9 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminFeedbackRoutes, feedbackDeps);
     await scope.register(adminAuditRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
+    await scope.register(adminEventRoutes, feedbackDeps);
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });
     await scope.register(adminContentImportRoutes, { ...feedbackDeps, prefix: '/content' });
-    await scope.register(adminContentStationRoutes, { ...feedbackDeps, prefix: '/content' });
   });
   await server.register(async (scope) => {
     await limited(config.ADMIN_BLOB_RATE_LIMIT_PER_MINUTE)(scope);

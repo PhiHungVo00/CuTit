@@ -6,7 +6,6 @@ export const { useT, t } = defineMessages(
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
     authEyebrow: 'CỔNG VÀO XÓM',
-    authHeroTitle: 'Đăng nhập / Đăng ký',
     authBack: '← Quay lại',
     authIntro: 'Giữ tiến độ học của bạn và học tiếp trên máy khác.',
     authGuestHint: 'Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ.',
@@ -28,7 +27,6 @@ export const { useT, t } = defineMessages(
     strengthShort: 'Còn ngắn',
     strengthOk: 'Tạm được',
     strengthGood: 'Tốt',
-    ageConfirm: 'Tôi xác nhận mình đủ {age} tuổi trở lên.',
     submitLogin: 'Đăng nhập',
     submitRegister: 'Tạo tài khoản',
     working: 'Đang xử lý…',
@@ -44,9 +42,6 @@ export const { useT, t } = defineMessages(
     errNetwork: 'Không có kết nối mạng. Hãy thử lại khi có mạng.',
     errGeneric: 'Chưa làm được. Bạn thử lại sau nhé.',
     errTicket: 'Phiên gộp đã hết hạn. Hãy đăng nhập lại.',
-    ageTitle: 'Xác nhận tuổi',
-    ageBody: 'Ứng dụng dành cho người đủ {age} tuổi trở lên. Hãy xác nhận trước khi tiếp tục với Google.',
-    errAge: 'Bạn cần xác nhận đủ tuổi để tạo tài khoản.',
     errInUse: 'Tài khoản Google này đã thuộc về một tài khoản khác.',
     errPendingDeletion: 'Tài khoản này đang chờ xóa. Hãy đăng nhập bằng tên đăng nhập hoặc khôi phục ở máy kia.',
 
@@ -94,6 +89,8 @@ export const { useT, t } = defineMessages(
     restoreNo: 'Không, đăng xuất',
 
     // Thẻ mời
+    profileInviteTitle: 'Giữ tiến độ học',
+    profileInviteBody: 'Lưu bài đã học để học tiếp trên máy khác.',
     inviteTitle: 'Giữ tiến độ học của bạn',
     inviteBody: 'Tạo tài khoản để không mất bài đã học và học tiếp trên máy khác.',
     inviteGo: 'Đăng nhập / Tạo tài khoản',
@@ -149,7 +146,6 @@ export const { useT, t } = defineMessages(
   {
     authTitle: 'Sign in',
     authEyebrow: 'VILLAGE GATE',
-    authHeroTitle: 'Sign in / Sign up',
     authBack: '← Back',
     authIntro: 'Keep your learning progress and continue on another device.',
     authGuestHint: 'You are trying the app as a guest. Create an account so you do not lose your progress.',
@@ -171,7 +167,6 @@ export const { useT, t } = defineMessages(
     strengthShort: 'Too short',
     strengthOk: 'Fair',
     strengthGood: 'Good',
-    ageConfirm: 'I confirm that I am at least {age} years old.',
     submitLogin: 'Sign in',
     submitRegister: 'Create account',
     working: 'Working…',
@@ -187,9 +182,6 @@ export const { useT, t } = defineMessages(
     errNetwork: 'No internet connection. Please try again when you are online.',
     errGeneric: 'That did not work. Please try again later.',
     errTicket: 'The merge session expired. Please sign in again.',
-    ageTitle: 'Confirm your age',
-    ageBody: 'The app is for people aged {age} or older. Please confirm before continuing with Google.',
-    errAge: 'Please confirm your age to create an account.',
     errInUse: 'This Google account already belongs to another account.',
     errPendingDeletion: 'This account is waiting to be deleted. Sign in with the username, or restore it on the other device.',
 
@@ -233,6 +225,8 @@ export const { useT, t } = defineMessages(
     restoreYes: 'Restore account',
     restoreNo: 'No, sign out',
 
+    profileInviteTitle: 'Keep your progress',
+    profileInviteBody: 'Save your progress and continue on another device.',
     inviteTitle: 'Keep your learning progress',
     inviteBody: 'Create an account so you do not lose your lessons and can continue on another device.',
     inviteGo: 'Sign in / Create account',
@@ -285,6 +279,3 @@ export const { useT, t } = defineMessages(
     guestAcctBody: 'You are trying the app as a guest. Sign in to keep your progress and use it on other devices.'
   }
 );
-
-/** Tuổi tối thiểu để tạo tài khoản. TẠM: spec chưa chốt con số; ngưỡng luật mới (Luật 91/2025) chưa xác nhận — xem PR. */
-export const MIN_AGE = 16;

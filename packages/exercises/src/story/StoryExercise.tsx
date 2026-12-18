@@ -32,6 +32,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
   const [chosen, setChosen] = useState<string | null>(null);
   const [results, setResults] = useState<boolean[]>([]);
   const run = useRef(0);
+  const firstAnswers = useRef<string[]>([]);
   const feedbackRef = useRef<HTMLDivElement>(null);
 
   // rời bài giữa chừng: dừng đọc
@@ -122,6 +123,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
       key: item.key,
       correct: g.correct,
       skipped: false,
+      selectedStory: [...firstAnswers.current],
       quality: g.quality,
       answer: missed ? missed.answer : item.title,
       front: missed ? `${item.title} — ${missed.question}` : undefined
@@ -129,6 +131,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
   };
 
   const choose = (o: string) => {
+    firstAnswers.current[qi] ??= o;
     setChosen(o);
     answerFeedback(o === q.answer);
     setResults((r) => [...r, o === q.answer]);

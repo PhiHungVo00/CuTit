@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
+import { learnerStore } from '@vietlearning/state';
 import type { AssessResponse } from '@vietlearning/contracts/api';
 
 export type SpeakStatus = 'idle' | 'starting' | 'recording' | 'sending' | 'done';
@@ -12,13 +13,23 @@ const MIN_SENTENCE_MS = 500;
 export type AssessFn = (wav: ArrayBuffer, expectedText: string, signal: AbortSignal) => Promise<AssessResponse>;
 
 /** Gửi WAV (PCM16 16 kHz) + câu mẫu lên /v1/speech/assess (A3); tải api-client/contracts lúc cần */
-export const assessOnGateway: AssessFn = async (wav, expectedText, signal) => {
+export async function assessOnGateway(wav: ArrayBuffer, expectedText: string, signal: AbortSignal, xp?: { run: string; slot: number }): Promise<AssessResponse> {
   const [{ request }, { AssessResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'sentence.wav');
   form.append('expectedText', expectedText);
-  return request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal });
-};
+  if (!xp) return request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal });
+  if (learnerStore.getState().consents.voice !== true) throw new DOMException('Voice consent revoked', 'AbortError');
+  form.append('run', xp.run);
+  form.append('slot', String(xp.slot));
+  const revoked = new AbortController();
+  const unsubscribe = learnerStore.subscribe(s => { if (s.consents.voice !== true) revoked.abort(); });
+  try {
+    return await request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal: AbortSignal.any([signal, revoked.signal]) });
+  } finally {
+    unsubscribe();
+  }
+}
 
 const defaultBridge = () =>
   import('@vietlearning/audio-dsp').then(({ AudioCaptureBridge, WebAudioDriver }) => new AudioCaptureBridge(new WebAudioDriver(16000, true)));
