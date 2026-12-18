@@ -17,19 +17,7 @@
   display: grid;
   gap: 16px;
 }
-.cu .ct-world-foot {
-  display: grid;
-  gap: 8px;
-  padding: 0 14px 14px;
-}
-.cu .ct-testout {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  text-decoration: none;
-  border-style: dashed;
-}
+.cu .ct-world-meta { display: grid; justify-items: end; gap: 4px; }
 .cu .ct-intro-title,
 .cu .ct-fine {
   margin: 0;
@@ -40,9 +28,6 @@
 .cu .ct-fine {
   font-size: 12px;
   color: var(--muted);
-}
-.cu .ct-draft {
-  font-style: italic;
 }
 .cu .ct-week {
   display: grid;
@@ -98,8 +83,10 @@
 }
 .cu .ct-map-rows { position: relative; }
 .cu .ct-map-row { min-height: 52px; position: relative; }
+.cu .ct-map-row:not(.ct-map-mission) { display: grid; align-items: center; padding-block: 4px; }
 .cu .ct-map-row:first-child:not(.ct-map-mission) { min-height: 84px; }
-.cu .ct-map-mission { --pin-half: 28px; display: flow-root; }
+.cu .ct-map-row:last-child { padding-top: 16px; }
+.cu .ct-map-mission { display: flow-root; }
 .cu .ct-map-segment {
   position: absolute;
   inset: 0;
@@ -118,9 +105,9 @@
 .cu .ct-map-segment[data-walked='true'] path+path { stroke: var(--green); stroke-width: 2.8px; }
 .cu .ct-path .ct-map-stop {
   z-index: 1;
-  inset: 0 auto 0 calc(var(--stop-x) - 22px);
-  height: max-content;
-  margin-block: auto;
+  position: relative;
+  justify-self: start;
+  inset: auto auto auto calc(var(--stop-x) - 22px);
   min-width: 44px;
   min-height: 44px;
   padding: 0 2px;
@@ -128,6 +115,7 @@
   gap: 6px;
 }
 .cu .ct-path .ct-map-stop.map-right {
+  justify-self: end;
   right: calc(100% - var(--stop-x) - 22px);
   left: auto;
   flex-direction: row-reverse;
@@ -149,7 +137,7 @@
 .cu .ct-path .ct-map .map-active {
   position: relative;
   inset: auto;
-  margin: 4px 6% 8px max(6px, calc(var(--stop-x) - var(--pin-half)));
+  margin: 4px 6% 8px max(10px, calc(var(--stop-x) - 18px));
   z-index: 1;
 }
 .cu .ct-map .mission { min-width: 0; }
@@ -160,7 +148,7 @@
   transform: rotate(180deg);
   flex: none;
 }
-.cu .ct-path .map-links { margin-bottom: 12px; }
+.cu .ct-path .map-links { margin-bottom: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .cu .ct-side-arrow { display: flex; color: var(--green); }
 .cu .ct-map .map-cast { top: 9px; }
 .cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small, .map-link small) {
@@ -202,14 +190,18 @@
 .cu .ct-early :is(button, a) { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 
 @media (max-width: 590px) {
-  .cu .ct-map-mission { --pin-half: 21.5px; }
   /* Khi thẻ lớn là chặng đầu, không che cảnh nhà và Bà Năm trên màn hẹp. */
-  .cu .ct-map-rows:has(> .ct-map-mission:first-child) { padding-top: 94px; }
+  .cu .ct-map-rows:has(> .ct-map-mission:first-child) { padding-top: clamp(94px, 40vw - 46px, 108px); }
+  .cu .ct-map-rows:has(> .ct-map-mission:nth-child(2)) > :first-child { min-height: clamp(94px, 40vw - 46px, 108px); }
 }
 @media (min-width: 591px) {
+  .cu .ct-world-meta { grid-auto-flow: column; align-items: center; }
   .cu .ct-map .map-cast { top: 36%; right: 8%; width: 84px; }
   .cu .ct-map .map-cast img { width: 84px; height: 88px; }
   .cu .ct-map .village-island { width: 84px; height: 32px; left: 0; }
+}
+@media (min-width: 1024px) {
+  .cu .ct-map-rows { width: 60%; }
 }
 @media (max-width: 350px) {
   .cu .ct-path .ct-chapters { gap: 8px; }
@@ -220,8 +212,8 @@
 }
 /* Ở chặng bên phải, đảo vị trí pin và mũi chỉ của thẻ, nhưng giữ cùng đường nét đứt. */
 .cu .ct-path .ct-map .ct-map-mission.is-right .map-active {
-  flex-direction: row-reverse;
-  margin-inline: 6% max(6px, calc(100% - var(--stop-x) - var(--pin-half)));
+  justify-content: flex-end;
+  margin-inline: 6% max(10px, calc(100% - var(--stop-x) - 18px));
 }
 .cu .ct-map .ct-map-mission.is-right .mission::before {
   left: auto;
