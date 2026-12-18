@@ -104,8 +104,7 @@ export const USER_TABLE_RULES = {
   content_entries: 'set_null',
   content_releases: 'set_null',
   content_audio: 'set_null',
-  content_jobs: 'set_null',
-  tts_stations: 'set_null'
+  content_jobs: 'set_null'
 } as const;
 export const HANDLED_USER_TABLES = Object.keys(USER_TABLE_RULES);
 
