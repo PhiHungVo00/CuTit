@@ -89,6 +89,22 @@ describe('SettingsGroup', () => {
     expect(learnerStore.getState().profile.dialect).toBe('south');
   });
 
+  it.each([['vi', 'Giọng nói', 'Ảnh ở Camera từ vựng'], ['en', 'Voice', 'Camera vocabulary photos']] as const)(
+    'Quyền riêng tư: nhãn công tắc không lặp biểu tượng (%s)', (uiLanguage, mic, camera) => {
+      learnerStore.getState().setPreferences({ uiLanguage });
+      group('quyen-rieng-tu');
+      const icons = [mic, camera].map((name) => {
+        const input = screen.getByRole('switch', { name: new RegExp('^' + name) });
+        const label = input.closest('label')!;
+        expect(label.querySelectorAll('svg')).toHaveLength(1);
+        expect(label.textContent).not.toMatch(/[🎤📷]/u);
+        return label.querySelector('svg')!;
+      });
+      expect(icons[0].querySelector('use')?.getAttribute('href')).toBe('#cu-mic');
+      expect(icons[1].querySelector('use')?.getAttribute('href')).toBe('#cu-camera');
+    }
+  );
+
   it('Quyền riêng tư: tắt công tắc giọng nói ⇒ rút đồng ý micro, camera giữ nguyên', () => {
     learnerStore.setState({ consents: { voice: true, camera: true } });
     group('quyen-rieng-tu');
