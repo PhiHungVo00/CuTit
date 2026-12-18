@@ -36,7 +36,7 @@ final class ScreenshotTests: XCTestCase {
         tap(web.links["Bạn bè"])
         capture("04-ban-be", showing: link(startingWith: "Tìm bạn và lời mời"))
         tap(web.links["Hồ sơ"])
-        capture("05-ho-so", showing: web.staticTexts["Hồ sơ của bạn"])
+        capture("05-ho-so", showing: web.staticTexts["Bạn học tiếng Việt"])
     }
 
     private func link(startingWith label: String) -> XCUIElement {
