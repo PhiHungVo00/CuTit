@@ -1,17 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { UnitPackSchema } from '@vietlearning/contracts/course';
 import { schema } from '../dist/db/client.js';
+import { createBlobStore } from '../dist/services/blob/index.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
-async function importContext(t) {
+async function importContext(t, env = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'cutit-import-'));
-  const ctx = await makeAdminApp({ BLOB_DIR: directory });
+  const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
+  const ctx = await makeAdminApp({ BLOB_DIR: directory, ...env }, { blob });
   t.after(async () => {
     await ctx.close();
     await rm(directory, { recursive: true, force: true });
@@ -49,8 +51,6 @@ async function importContext(t) {
       }).where(eq(schema.contentJobs.id, jobId));
     }
     const { runNextImport } = await import('../dist/jobs/contentJobs.js');
-    const { createBlobStore } = await import('../dist/services/blob/index.js');
-    const blob = createBlobStore({ BLOB_DIR: directory, BLOB_PROVIDER: 'fs' });
     await Promise.all([runNextImport(db, blob, ctx.clock), runNextImport(db, blob, ctx.clock)]);
     const ready = await call('GET', '/import/' + jobId);
     assert.equal(ready.statusCode, 200, ready.body);
@@ -59,8 +59,54 @@ async function importContext(t) {
     assert.equal(await blob.exists(key), filename.endsWith('.zip') && Boolean(images?.length || audio?.length));
     return { path: '/import/' + jobId, key, blob, ...ready.json() };
   }
-  return { call, upload, preview, db, reviewer, editor, support };
+  return { call, upload, preview, db, reviewer, editor, support, directory, blob, clock: ctx.clock };
 }
+
+test('Hạn mức nhập AI dùng chung giữa các định dạng AI, theo từng người và tính trong 24 giờ', async (t) => {
+  const { upload, db, reviewer, editor, directory, blob, clock } = await importContext(t, {
+    CONTENT_AI_IMPORT_ENABLED: 'true', CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: '1',
+  });
+  const first = await upload([], editor, 'first.docx');
+  assert.equal(first.statusCode, 202, first.body);
+  const denied = await upload([], editor, 'next.pdf');
+  assert.equal(denied.statusCode, 429, denied.body);
+  assert.deepEqual(denied.json(), { error: 'ai_import_quota' });
+  assert.deepEqual(await readdir(join(directory, 'content', 'import')), [`${first.json().jobId}.docx`]);
+  assert.equal((await upload([], reviewer, 'other.txt')).statusCode, 202);
+  for (const format of ['json', 'csv', 'xlsx', 'zip']) {
+    assert.equal((await upload([], editor, `ordinary.${format}`)).statusCode, 202);
+  }
+
+  const jobs = schema.contentJobs;
+  await db.update(jobs).set({ createdAt: new Date(clock().getTime() - 24 * 60 * 60_000) })
+    .where(eq(jobs.id, first.json().jobId));
+  // Cả hai yêu cầu qua kiểm tra ban đầu và lưu tệp trước khi tranh lượt cuối trong DB.
+  const bothStored = Promise.withResolvers();
+  let stored = 0;
+  const put = blob.put.bind(blob);
+  t.mock.method(blob, 'put', async (...args) => {
+    const result = await put(...args);
+    if (++stored === 2) bothStored.resolve();
+    await bothStored.promise;
+    return result;
+  });
+  const requests = await Promise.all([upload([], editor, 'next.pdf'), upload([], editor, 'concurrent.txt')]);
+  assert.deepEqual(requests.map((res) => res.statusCode).sort(), [202, 429], requests.map((res) => res.body).join('\n'));
+  assert.deepEqual(requests.find((res) => res.statusCode === 429).json(), { error: 'ai_import_quota' });
+  const rows = await db.select().from(jobs);
+  assert.equal(rows.length, 7);
+  assert.deepEqual((await readdir(join(directory, 'content', 'import'))).sort(),
+    rows.map(({ id, payload }) => `${id}.${payload.format}`).sort());
+});
+
+test('Hạn mức nhập AI mặc định là 20, chấp nhận 0 và chỉ nhận số nguyên không âm', async () => {
+  const { loadConfig } = await import('../dist/config.js');
+  assert.equal(loadConfig({ NODE_ENV: 'test' }).CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY, 20);
+  assert.equal(loadConfig({ NODE_ENV: 'test', CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: '0' }).CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY, 0);
+  for (const value of ['-1', '1.5']) {
+    assert.throws(() => loadConfig({ NODE_ENV: 'test', CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: value }));
+  }
+});
 
 test('import JSON: phân quyền, xem trước theo dòng, nhận vào nháp và xuất unit', async (t) => {
   const { call, upload, preview, db, reviewer, editor, support } = await importContext(t);

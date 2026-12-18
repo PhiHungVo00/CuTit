@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  ContentExportQuerySchema, ContentExportSchema, ContentImportAcceptedSchema, ContentImportAcceptSchema, ContentImportAiFormatSchema,
+  ContentExportQuerySchema, ContentExportSchema, ContentImportAcceptedSchema, ContentImportAcceptSchema, ContentImportAiFormatSchema, ContentImportAiQuotaError,
   ContentImportFormatSchema, ContentImportJobIdSchema, ContentImportJobSchema, ContentImportTemplateSchema, ContentImportTableFormatSchema,
   type ContentImportFormat,
 } from '@vietlearning/contracts/api/content-import';
 import type { RouteDeps } from '../../app.js';
-import { schema } from '../../db/client.js';
+import { schema, type Db } from '../../db/client.js';
 import { parseOr400, respond } from '../../lib/validate.js';
-import { withAdminAudit } from '../../services/admin/audit.js';
+import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { BlobError, BlobTooLargeError } from '../../services/blob/BlobStore.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
@@ -22,6 +22,7 @@ import { WorkflowError } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 
 const jobs = schema.contentJobs;
+const aiImportWindowMs = 24 * 60 * 60_000;
 const contentTypes: Record<ContentImportFormat, string> = {
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
@@ -34,6 +35,16 @@ const contentTypes: Record<ContentImportFormat, string> = {
 
 export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, audit, blob, guard, clock, config }) => {
   const edit = guard(['editor', 'reviewer']);
+  const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
+  async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
+    if (aiImportLimit === 0) return true;
+    const [result] = await query.select({ total: count() }).from(jobs).where(and(
+      eq(jobs.kind, 'import'), eq(jobs.createdBy, userId), gt(jobs.createdAt, new Date(now.getTime() - aiImportWindowMs)),
+      inArray(sql<string>`${jobs.payload}->>'format'`, ContentImportAiFormatSchema.options),
+    ));
+    return result.total >= aiImportLimit;
+  }
+
   function auditContext(req: FastifyRequest, id: string) {
     const context = AuditLog.context(req);
     return {
@@ -45,6 +56,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
   server.post('/import', { preHandler: edit }, async (req, reply) => {
     if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_media_type' });
     const id = randomUUID();
+    const userId = req.admin!.userId;
     let stored: { name: string; format: ContentImportFormat; key: string } | undefined;
     let queued = false;
     try {
@@ -62,10 +74,15 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           part.file.resume();
           return reply.status(415).send({ error: 'import_unsupported_format' });
         }
-        if (ContentImportAiFormatSchema.safeParse(format.data).success && !config.CONTENT_AI_IMPORT_ENABLED) {
-          // Nhập qua AI tắt mặc định (Task 15): không lưu tệp, không xếp hàng.
-          part.file.resume();
-          return reply.status(503).send({ error: 'ai_import_disabled' });
+        if (ContentImportAiFormatSchema.safeParse(format.data).success) {
+          if (!config.CONTENT_AI_IMPORT_ENABLED) {
+            part.file.resume();
+            return reply.status(503).send({ error: 'ai_import_disabled' });
+          }
+          if (await aiImportQuotaReached(await db.get(), userId, clock())) {
+            part.file.resume();
+            return reply.status(429).send({ error: ContentImportAiQuotaError });
+          }
         }
         const maxBytes = importByteLimit(format.data);
         const key = importBlobKey(id, format.data);
@@ -77,14 +94,23 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       if (!stored) return reply.status(400).send({ error: 'invalid_request' });
       const { name, format } = stored;
 
-      const now = clock();
-      await withAdminAudit(await db.get(), { ...auditContext(req, id), action: 'content.import.queue' }, async (tx) => {
+      queued = await (await db.get()).transaction(async (tx) => {
+        const ai = ContentImportAiFormatSchema.safeParse(format).success;
+        // Khóa theo người soạn. READ COMMITTED cho phép lần đếm sau khi lấy khóa thấy job vừa commit.
+        if (ai) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'content-ai-import:' + userId}, 0))`);
+        const now = clock();
+        if (ai && await aiImportQuotaReached(tx, userId, now)) return false;
         await tx.insert(jobs).values({
           id, kind: 'import', status: 'queued', payload: { format, name },
-          createdBy: req.admin!.userId, createdAt: now, updatedAt: now,
+          createdBy: userId, createdAt: now, updatedAt: now,
         });
-      });
-      queued = true;
+        await insertAdminAudit(tx, { ...auditContext(req, id), action: 'content.import.queue' });
+        return true;
+      }, { isolationLevel: 'read committed' });
+      if (!queued) {
+        reply.status(429);
+        return { error: ContentImportAiQuotaError };
+      }
       return reply.status(202).send(respond(ContentImportJobIdSchema, { jobId: id }));
     } catch (err) {
       const code = (err as { code?: string })?.code;

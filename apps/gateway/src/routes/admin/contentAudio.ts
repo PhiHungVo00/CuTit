@@ -67,10 +67,9 @@ export const adminContentAudioRoutes: FastifyPluginAsync<RouteDeps & { guard: Gu
     });
   }
 
-  // Tạo âm thanh trực tiếp từ trang soạn. Mỗi lần bấm là một lượt gọi TTS, nên có trần riêng (20 lượt/phút theo IP).
+  // Trần theo tài khoản chạy sau guard. Trần IP của cụm chạy ở onRequest.
   server.post('/audio/synthesize', {
-    preHandler: edit,
-    config: { rateLimit: { max: 20, timeWindow: 60_000 } },
+    preHandler: [edit, server.rateLimit({ max: 20, timeWindow: '1 minute', keyGenerator: (req) => req.admin!.userId })],
   }, async (req, reply) => {
     const body = parseOr400(ContentAudioSynthesizeSchema, req.body, reply);
     if (!body) return reply;
