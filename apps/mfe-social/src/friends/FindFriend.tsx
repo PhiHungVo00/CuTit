@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '@vietlearning/ui';
+import { CU_CAST } from '@vietlearning/ui/cu';
 import type { FriendRequest } from '@vietlearning/contracts/api';
 import type { SocialClient } from '../client/types';
 import { errCode, isOffline } from '../client/errors';
@@ -115,7 +116,13 @@ function Find({ client }: { client: SocialClient }) {
   };
 
   return (
-    <ScreenFrame title={t('find.title')} back="/ban-be">
+    <ScreenFrame title={t('find.title')} back="/ban-be" headerArt={
+      <span aria-hidden="true" style={{ position: 'relative', alignSelf: 'stretch', flex: '0 0 clamp(56px,12cqw,64px)' }}>
+        <img src={CU_CAST.mai} alt="" width={64} height={64} style={{
+          position: 'absolute', insetInline: 0, bottom: 'calc(-3px - clamp(8px,1.52cqw,18px))', width: '100%', height: 'auto'
+        }} />
+      </span>
+    }>
       <form
         className={card}
         onSubmit={(e) => {
