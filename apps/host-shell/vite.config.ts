@@ -88,7 +88,9 @@ export default defineConfig({
       resolveDependencies(filename, deps, { hostType }) {
         if (hostType !== 'js') return deps;
         const friendProof = filename.startsWith('assets/startDiligence-');
-        if (!friendProof && !filename.startsWith('assets/DailyQuestReviewRoute-')) return deps;
+        const xpProof = filename.startsWith('assets/startVerifiedXp-');
+        // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
+        if (!friendProof && !xpProof && !filename.startsWith('assets/DailyQuestReviewRoute-')) return deps;
         return deps.filter(p => p === filename || p.endsWith('.css') ||
           (friendProof && /^assets\/(diligence|session)-/.test(p)));
       }

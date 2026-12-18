@@ -9,6 +9,7 @@ export function QuyenRiengTu() {
   const t = useT();
   const vi = useLearner((s) => s.preferences.uiLanguage === 'vi');
   const consents = useLearner((s) => s.consents);
+  const env = (import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } }).env;
   return (
     <>
       {sharingEnabled && <Link className="quiet block" to="/cai-dat/quyen-rieng-tu?muc=bang-diem">
@@ -16,6 +17,9 @@ export function QuyenRiengTu() {
       </Link>}
       <p className="note">{t('privacyAi')}</p>
       <p className="note">{t('privacyLocal')}</p>
+      {env.VITE_CHAT_ENABLED === 'true' && env.VITE_DILIGENCE_ENABLED === 'true' && <p className="note">{vi
+        ? 'Khi bạn bật chia sẻ ở Chăm chỉ và đã đồng ý gửi giọng nói, bản ghi luyện thanh được gửi lên máy chủ Bé Cu Tít để chấm. Bản ghi bị xóa ngay sau khi chấm, không gửi cho AI; máy chủ chỉ lưu đúng hay sai.'
+        : 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'}</p>}
       <SettingBlock title={t('consentHeading')} id="ct-consent">
         <Rows>
           {(['voice', 'camera'] as const).map((key) => (

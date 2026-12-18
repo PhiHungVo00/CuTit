@@ -4,6 +4,7 @@ import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from 
 import { learnerStore, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
+import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
 import { answer, current, startSession, summarize, type SessionState } from './lessonSession';
 
 export interface SessionOutcome extends ReturnType<typeof summarize> {
@@ -11,19 +12,16 @@ export interface SessionOutcome extends ReturnType<typeof summarize> {
   weakTones: string[];
 }
 
-const SKILL: Record<Exclude<ExerciseRef['type'], 'teach'>, Skill> = {
-  meaning: 'drill',
-  listen: 'drill',
-  fill: 'drill',
+type FlagEnv = ImportMeta & { env: { VITE_CHAT_ENABLED?: string; VITE_DILIGENCE_ENABLED?: string } };
+const XP_ENABLED = (import.meta as FlagEnv).env.VITE_CHAT_ENABLED === 'true' && (import.meta as FlagEnv).env.VITE_DILIGENCE_ENABLED === 'true';
+
+const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
   build: 'sentence',
   tone: 'pronunciation',
   pronoun: 'honorific',
   dialect: 'dialect',
   speak: 'pronunciation',
   situation: 'honorific',
-  story: 'drill',
-  pickImage: 'drill',
-  listenPick: 'drill',
   assemble: 'pronunciation'
 };
 
@@ -44,7 +42,7 @@ export function SessionRunner({
   seedKey,
   maxRetries,
   review = false,
-  verifiedLessonId,
+  ranked,
   onFinish,
   title,
   onClose
@@ -54,7 +52,7 @@ export function SessionRunner({
   seedKey: string;
   maxRetries?: number;
   review?: boolean;
-  verifiedLessonId?: string;
+  ranked?: { kind: 'test' | 'lesson'; target: string };
   onFinish(o: SessionOutcome): void;
   title: string;
   onClose(): void;
@@ -63,17 +61,16 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(() => startSession(refs, maxRetries));
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
-  // Chỉ bài thường và phần câu hỏi khách quan; không đổi luồng XP cá nhân.
   const finishProof = useRef<(online: boolean) => void>();
-  const firstAnswers = useRef<(string | number[] | undefined)[]>([]);
+  const proof = useRef<VerifiedProof>();
+  const answers = useRef<VerifiedAnswer[]>([]);
   useEffect(() => {
-    if ((import.meta as ImportMeta & { env: { VITE_CHAT_ENABLED?: string } }).env.VITE_CHAT_ENABLED !== 'true' ||
-        (import.meta as ImportMeta & { env: { VITE_DILIGENCE_ENABLED?: string } }).env.VITE_DILIGENCE_ENABLED !== 'true' ||
-        !verifiedLessonId || review || finishProof.current || !navigator.onLine) return;
-    const dialect = learnerStore.getState().preferences.dialect;
+    if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
     const complete = new Promise<boolean>(resolve => { finishProof.current = resolve; });
-    void import('./startDiligence').then(client => client.beginDiligence(verifiedLessonId, dialect, refs, firstAnswers.current, complete)).catch(() => undefined);
-  }, [verifiedLessonId, refs, review]);
+    void import('./startVerifiedXp').then(client => {
+      proof.current = client.openLessonProof(ranked, refs, answers.current, complete);
+    }).catch(() => {});
+  }, [ranked, refs, review]);
   const entry = current(state);
   // Giữ seed của các câu hỏi cũ khi chèn thẻ dạy vào trước chúng.
   let questionSlot = 0, firstCount = 0;
@@ -102,7 +99,7 @@ export function SessionRunner({
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key) return;
-    if (finishProof.current && !retry) firstAnswers.current[entry.slot] ??= r.selected;
+    if (XP_ENABLED && !retry) answers.current[entry.slot] ??= r.selectedStory ?? r.selected;
     // Làm lại cuối bài chỉ để luyện sau khi đã xem đáp án, không phải lượt ôn SM-2 mới.
     if (entry.ref.type === 'teach' || retry || r.skipped) {
       advance(r);
@@ -111,7 +108,7 @@ export function SessionRunner({
     const learner = learnerStore.getState();
     const progress = progressStore.getState();
     const { key, correct, tone, score } = r;
-    const skill = SKILL[entry.ref.type], itemRef = 'path:' + key;
+    const skill = SKILL[entry.ref.type] ?? 'drill', itemRef = 'path:' + key;
     learner.recordAttempt(skill, correct, score);
     if (tone && typeof score === 'number') progress.recordTone(tone, score);
     if (!correct) {
@@ -150,6 +147,7 @@ export function SessionRunner({
           retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
           label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
+          xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
           onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
         />
       )}

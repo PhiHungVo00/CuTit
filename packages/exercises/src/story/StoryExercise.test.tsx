@@ -83,6 +83,7 @@ describe('StoryExercise', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp →' }));
     expect(onDone).toHaveBeenCalledWith({
       key: 'story:st9',
+      selectedStory: ['Lan', 'em', 'Nam'],
       correct: true,
       skipped: false,
       quality: 3,

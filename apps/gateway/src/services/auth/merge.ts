@@ -69,6 +69,7 @@ export const USER_TABLE_RULES = {
   profile_chibis: 'cascade',
   diligence_runs: 'cascade',
   friendships: 'move',
+  verified_xp_choices: 'cascade',
   consents: 'cascade',
   refresh_tokens: 'cascade',
   friend_invites: 'cascade',
