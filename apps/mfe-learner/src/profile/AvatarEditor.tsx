@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { CU_CAST } from '@vietlearning/ui/cu';
+import { CU_CAST, CuProp } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
 import { defaultDeps, type AuthDeps } from '../account/deps';
 import { useT } from '../settings/i18n';
@@ -161,6 +161,7 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSa
   return (
     <section className="card profile-identity" aria-labelledby="profile-name">
       <div className="profile-meta">
+        <CuProp id="village" className="profile-meadow" />
         <img src={photo ?? CU_CAST.wave} alt="" width={88} height={88} data-profile-photo={!!photo} />
         <div>
           <h2 id="profile-name">{(online && !checkingOwner && identity?.name) || t('passportName')}</h2>
