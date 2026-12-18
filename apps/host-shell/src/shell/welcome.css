@@ -1,7 +1,7 @@
 /* Chỉ giữ các số đo riêng của tấm chào; dùng lại tiện ích hiện có cho bố cục và màu. */
 .welcome-sheet {
   width: min(420px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px - var(--safe-bottom, 0px));
+  max-height: calc(100dvh - 24px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
   margin: auto auto calc(12px + var(--safe-bottom, 0px));
   padding: 14px 16px 8px;
   border-radius: 24px;
