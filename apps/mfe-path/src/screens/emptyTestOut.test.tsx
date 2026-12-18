@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { BUNDLED, setContentSource, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
 import { prefetchMediaPack, prefetchPack } from '@vietlearning/exercises';
@@ -38,6 +38,10 @@ function setup(teachingOnly = false) {
 it.each([false, true])('ẩn bộ không có câu hỏi ở chương chính và chương khác (chỉ có thẻ học: %s)', (teachingOnly) => {
   setup(teachingOnly);
   const { container } = render(<MemoryRouter><PathHome /></MemoryRouter>);
+  for (const details of container.querySelectorAll<HTMLDetailsElement>('details.ct-unit')) {
+    details.open = true;
+    fireEvent(details, new Event('toggle'));
+  }
   expect(container.querySelector('a[href="/kiem-tra/u0a"]')).toBeNull();
   expect(container.querySelector('a[href="/kiem-tra/u2"]')).toBeNull();
   expect(container.querySelector('a[href="/kiem-tra/u1"]')).not.toBeNull();
