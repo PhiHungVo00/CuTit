@@ -34,6 +34,7 @@ test('compact Friend Streak: five real pairs, two locales, keyboard and withdraw
         await peer.page.locator('.chibi-avatar-option').filter({ hasText: /^Nữ$/ }).click();
         await peer.page.getByRole('button', { name: 'Lưu làm ảnh đại diện' }).click();
         await expect(peer.page).toHaveURL(/\/ho-so$/);
+        await expect(peer.page.locator('img[data-profile-photo="true"]')).toBeVisible();
       }
       if (name === 'Ngọc') await decide(peer, friend.id, 'invite');
       else {

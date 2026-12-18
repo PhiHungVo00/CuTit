@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { request, type RequestTokenProvider } from '@vietlearning/api-client';
 import { AUTH_STORAGE_KEY, getAuthSession } from '@vietlearning/api-client/session';
-import { DisplayNameSchema, FriendProfileResponseSchema, FriendsResponseSchema } from '@vietlearning/contracts/api';
+import { DisplayNameSchema, FriendProfileResponseSchema } from '@vietlearning/contracts/api';
 import { defineMessages } from '@vietlearning/state';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
 import { BusyLabel } from '../common/ui';
+import { readDisplayName } from './profileIdentity';
 import '@vietlearning/ui/cu-social.css';
+import '@vietlearning/ui/cu-profile.css';
 
 const { useT } = defineMessages({
   profile: 'Hồ sơ',
@@ -71,7 +73,7 @@ export function DisplayNameScreen({ returnTo = '/ho-so' }: { returnTo?: '/ho-so'
         const owner = await session.info();
         if (!owner) throw new Error('no_session');
         const getToken: RequestTokenProvider = (rejected) => session.getUserToken(owner, rejected);
-        const result = await request('/v1/friends', { schema: FriendsResponseSchema, signal, getToken });
+        const result = await readDisplayName(getToken, signal);
         if (signal.aborted) return;
         binding.current = { attempt: run, getToken };
         setName(result.displayName ?? '');
