@@ -139,6 +139,15 @@ describe('ProfileScreen', () => {
   });
 
 
+  it('dùng bốn biểu tượng thật của bộ Cu Tít cho các ô số liệu', () => {
+    const { container } = show();
+    const statIcons = screen.getByRole('list', { name: 'Số liệu của bạn' }).querySelectorAll('svg use');
+    expect(Array.from(statIcons, icon => icon.getAttribute('href'))).toEqual(['#cu-flag', '#cu-clock', '#cu-book', '#cu-stamp']);
+    const face = container.querySelector('symbol[id="cu-clock"] circle');
+    expect(face?.getAttribute('stroke')).toBe('#67565e');
+    expect(face?.getAttribute('fill')).toBe('#badbcc');
+  });
+
   it('đọc huy hiệu đã lưu, giữ huy hiệu chưa mở và có vùng cuộn dùng bàn phím', () => {
     progressStore.setState({ badges: { 'unit:u1': { at: '2026-12-11T00:00:00.000Z', seen: false }, tones80: { at: '2026-12-12T00:00:00.000Z', seen: true } } });
     const persisted = progressStore.getState().badges;
