@@ -125,12 +125,12 @@ test('danh sách chỉ liệt kê cặp của phiên hiện tại; tắt cờ v�
   assert.equal(await pair(b, friendship), null);
   const active = ok(await choose(b, 'accept', sent.revision));
   assert.deepEqual(await list(b), { active: true, incomingIds: [], pairIds: [id] });
-  await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, a.userId));
+  await db.insert(schema.chatRestrictions).values({ userId: a.userId, reason: 'test' });
   try {
     assert.deepEqual(await list(a), { active: false, incomingIds: [], pairIds: [id] });
     assert.deepEqual(await list(b), { active: false, incomingIds: [], pairIds: [id] });
     assert.deepEqual(await pair(b), { mode: 'closed', revision: active.revision });
-  } finally { await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, a.userId)); }
+  } finally { await db.delete(schema.chatRestrictions).where(eq(schema.chatRestrictions.userId, a.userId)); }
   const off = await makeApp({ ...env, DILIGENCE_ENABLED: 'false' }, opts);
   try {
     assert.deepEqual(await list(a, off), { active: false, incomingIds: [], pairIds: [id] });
@@ -182,9 +182,9 @@ test('lời mời chỉ hiện lúc đủ điều kiện; quyền rút không ti
       assert.deepEqual(await get(receiver), { active: false, incomingIds: [id] });
       for (const server of [off, chatOff]) await checkHidden(sender, receiver, invited.revision, server);
       for (const user of [sender, receiver]) {
-        await db.update(schema.users).set({ isAdult: false }).where(eq(schema.users.id, user.userId));
+        await db.insert(schema.chatRestrictions).values({ userId: user.userId, reason: 'test' });
         try { await checkHidden(sender, receiver, invited.revision, app); }
-        finally { await db.update(schema.users).set({ isAdult: true }).where(eq(schema.users.id, user.userId)); }
+        finally { await db.delete(schema.chatRestrictions).where(eq(schema.chatRestrictions.userId, user.userId)); }
       }
       assert.equal((await pair(sender)).revision, invited.revision); // hidden End never modified the pending invite
       const accepted = ok(await choose(receiver, 'accept', invited.revision));
