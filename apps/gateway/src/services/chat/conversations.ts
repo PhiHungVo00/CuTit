@@ -170,7 +170,7 @@ export async function getConversation(db: Db, userId: string, cid: string, now =
 
 /**
  * Tạo/lấy cuộc 1-1 theo quan hệ bạn bè. Điều kiện: là bạn (của mình), không chặn nhau, người kia còn đủ điều kiện.
- * Mọi lý do "không được" từ phía người kia → `peer_unavailable` (không lộ lý do: tuổi, khách, chặn). Mỗi cặp ĐÚNG một cuộc
+ * Mọi lý do "không được" từ phía người kia → `peer_unavailable` (không lộ lý do: khách, chặn, khóa chat). Mỗi cặp ĐÚNG một cuộc
  * trò chuyện (`dm_key` duy nhất); gọi đồng thời vẫn ra cùng một cuộc.
  */
 export async function getOrCreateDm(db: Db, userId: string, friendshipId: string, opts: { gate?: ChatEligibilityFn; now?: Date } = {}): Promise<Conversation> {

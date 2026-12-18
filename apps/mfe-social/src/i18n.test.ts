@@ -25,7 +25,7 @@ describe('Chuỗi vi + en', () => {
   it('tiếng Anh khác tiếng Việt ở các chuỗi chính và có đủ biến {name}/{n}', () => {
     for (const lang of ['vi', 'en'] as const) {
       learnerStore.getState().setPreferences({ uiLanguage: lang });
-      for (const k of ['list.title', 'chat.send', 'age.save', 'safety.report', 'find.submit'] as const) expect(tMsg(k).length).toBeGreaterThan(1);
+      for (const k of ['list.title', 'chat.send', 'retry', 'safety.report', 'find.submit'] as const) expect(tMsg(k).length).toBeGreaterThan(1);
       expect(tMsg('safety.blockConfirm', { name: 'Minh' })).toContain('Minh');
       expect(tMsg('list.unread', { n: 3 })).toContain('3');
     }

@@ -106,7 +106,7 @@ describe('cuộc gọi đến khi đang mở app', () => {
     expect(dialog()).toBeNull();
   });
 
-  it.each(['minor', 'age_unknown', 'no_handle', 'restricted', 'pending_deletion'])('không đủ điều kiện chat (%s) ⇒ không nối, không đổ chuông', async (why) => {
+  it.each(['no_handle', 'restricted', 'pending_deletion'])('không đủ điều kiện chat (%s) ⇒ không nối, không đổ chuông', async (why) => {
     const s = setup({ ineligible: why });
     await settle();
     expect(s.realtime.connect).not.toHaveBeenCalled();

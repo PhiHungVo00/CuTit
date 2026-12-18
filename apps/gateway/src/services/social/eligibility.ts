@@ -7,10 +7,10 @@ import { GatewayError } from '../../pipeline/RequestPipeline.js';
 /**
  * Dự án 4 (spec 5.1) — CỬA DUY NHẤT: ai dùng được chat / gọi / nhóm / lời mời bằng handle.
  * Mọi route, WebSocket `hello`, gọi, nhóm đều gọi hàm này; không nơi nào tự kiểm lại điều kiện.
- * Cờ tuổi KHÔNG nằm trong JWT: đọc từ DB, nhớ 60 giây; ai đổi điều kiện (khai tuổi, đặt handle, khóa chat…) gọi
+ * HTTP nhớ kết quả 60 giây; khi đổi điều kiện (đặt handle, khóa chat…) gọi
  * `invalidateChatEligibility(userId)` để có hiệu lực ngay (chỉ đúng trong MỘT tiến trình Gateway — bản đầu một instance).
  */
-type ChatIneligibleReason = z.infer<typeof ChatIneligibleReasonSchema>;
+type ChatIneligibleReason = Exclude<z.infer<typeof ChatIneligibleReasonSchema>, 'minor' | 'age_unknown'>;
 export type ChatEligibility = { ok: true } | { ok: false; reason: ChatIneligibleReason };
 
 export const ELIGIBILITY_TTL_MS = 60_000;
@@ -30,7 +30,7 @@ export function clearChatEligibilityCache(): void {
 export function chatEligibilityFields(db: Db, now: Date) {
   const { users, socialProfiles, chatRestrictions: restrictions } = schema;
   return {
-    isGuest: users.isGuest, deleteAt: users.deleteAt, isAdult: users.isAdult, handle: socialProfiles.handle,
+    isGuest: users.isGuest, deleteAt: users.deleteAt, handle: socialProfiles.handle,
     restricted: exists(db.select({ id: restrictions.id }).from(restrictions).where(and(
       eq(restrictions.userId, users.id), isNull(restrictions.liftedAt),
       or(isNull(restrictions.until), gt(restrictions.until, now))
@@ -39,12 +39,10 @@ export function chatEligibilityFields(db: Db, now: Date) {
 }
 
 export function classifyChatUser(u?: {
-  isGuest: boolean; deleteAt: Date | null; isAdult: boolean | null; handle: string | null; restricted: boolean
+  isGuest: boolean; deleteAt: Date | null; handle: string | null; restricted: boolean
 }): ChatEligibility {
   if (!u || u.deleteAt) return { ok: false, reason: 'pending_deletion' };
   if (u.isGuest) return { ok: false, reason: 'guest' };
-  if (u.isAdult === null) return { ok: false, reason: 'age_unknown' };
-  if (!u.isAdult) return { ok: false, reason: 'minor' };
   if (!u.handle) return { ok: false, reason: 'no_handle' };
   if (u.restricted) return { ok: false, reason: 'restricted' };
   return { ok: true };
@@ -74,8 +72,6 @@ export async function chatEligibility(db: Db, userId: string, now: Date = new Da
 const REASON_HTTP: Record<ChatIneligibleReason, { status: number; code: string }> = {
   guest: { status: 403, code: ChatErrorCode.forbidden },
   pending_deletion: { status: 403, code: 'account_pending_deletion' },
-  minor: { status: 403, code: ChatErrorCode.adultRequired },
-  age_unknown: { status: 403, code: ChatErrorCode.ageRequired },
   no_handle: { status: 409, code: ChatErrorCode.handleRequired },
   restricted: { status: 403, code: ChatErrorCode.chatRestricted }
 };

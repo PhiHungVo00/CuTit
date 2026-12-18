@@ -215,7 +215,6 @@ describe('CallScreen: bắt đầu cuộc gọi, ICE, lỗi', () => {
   it.each([
     ['call_full', 'Cuộc gọi đã đủ người (6).'],
     ['call_busy', 'Bạn đang trong một cuộc gọi khác.'],
-    ['adult_required', 'Cuộc gọi chỉ dành cho người từ 18 tuổi trở lên.'],
     ['call_rate', 'Bạn gọi hơi nhiều. Hãy thử lại sau một lúc.']
   ])('lỗi %s: báo rõ bằng chữ, nhả micro, không treo', async (code, text) => {
     const s = setup({ rest: { joinCall: () => Promise.reject(Object.assign(new Error('x'), { status: 409, code })) } });
@@ -226,11 +225,10 @@ describe('CallScreen: bắt đầu cuộc gọi, ICE, lỗi', () => {
     expect(screen.getByRole('button', { name: 'Vào cuộc gọi' })).toBeTruthy(); // thử lại được
   });
 
-  it('người dưới 18 tuổi không vào được (cổng tuổi), không xin micro, không gọi API gọi', async () => {
+  it.each(['age_unknown', 'minor'] as const)('phản hồi tuổi cũ (%s) vẫn hiện nút vào cuộc gọi', async (ineligible) => {
     const joinCall = vi.fn();
-    const s = setup({ rest: { me: async () => ({ ...eligibleMe, ineligible: 'minor' as const }), joinCall } });
-    expect(await screen.findByText(/18/)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Vào cuộc gọi' })).toBeNull();
+    const s = setup({ rest: { me: async () => ({ ...eligibleMe, ineligible }), joinCall } });
+    expect(await screen.findByRole('button', { name: 'Vào cuộc gọi' })).toBeTruthy();
     expect(s.media.getUserMedia).not.toHaveBeenCalled();
     expect(joinCall).not.toHaveBeenCalled();
   });

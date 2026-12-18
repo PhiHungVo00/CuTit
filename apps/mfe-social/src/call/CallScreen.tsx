@@ -53,7 +53,6 @@ const noNative: CallNative = { startCallService: () => undefined, stopCallServic
 const ERR_KEYS = {
   call_full: 'call.err.call_full',
   call_busy: 'call.err.call_busy',
-  adult_required: 'call.err.adult_required',
   call_rate: 'call.err.call_rate',
   call_not_found: 'call.err.call_not_found',
   not_a_member: 'call.err.not_a_member',
@@ -98,7 +97,7 @@ export interface CallScreenProps {
 
 type Phase = 'prepare' | 'acquiring' | 'denied' | 'joining' | 'active' | 'ended';
 
-/** Màn gọi. Chỉ dùng giao diện `CallTransport` (không biết mesh hay sfu). Chỉ người đủ 18 tuổi (Gate + Gateway kiểm). */
+/** Màn gọi. Chỉ dùng giao diện `CallTransport` (không biết mesh hay sfu). */
 export function CallScreen(props: CallScreenProps) {
   const t = useCT();
   return (

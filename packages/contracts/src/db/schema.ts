@@ -70,10 +70,7 @@ export const users = pgTable(
      * (`deleted_at` cũ vẫn không dùng.)
      */
     deleteAt: ts('delete_at'),
-    /**
-     * Dự án 4 — cổng tuổi: NULL = chưa khai; true = đủ 18 (không đổi ngược); false = chưa đủ (khóa khai lại 12 tháng
-     * tính từ `age_declared_at`). KHÔNG có cột năm/ngày sinh: server tính cờ rồi bỏ giá trị.
-     */
+    // Cột tuổi từ phiên bản cũ, giữ nguyên schema và dữ liệu; ứng dụng không còn dùng.
     isAdult: boolean('is_adult'),
     ageDeclaredAt: ts('age_declared_at')
   },

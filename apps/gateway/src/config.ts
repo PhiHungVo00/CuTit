@@ -230,6 +230,7 @@ const EnvSchema = z
      * GEMINI_API_KEY), tắt khi chỉ có bộ giả lập. Tắt hẳn: CONTENT_AI_IMPORT_ENABLED=false (503 ai_import_disabled).
      */
     CONTENT_AI_IMPORT_ENABLED: boolFromEnv.optional(),
+    CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: z.coerce.number().int().nonnegative().default(20),
     /**
      * Thời gian tối đa cho MỘT đoạn tài liệu khi nhập qua AI (ms). Nhập AI dùng chuỗi LLM riêng (cùng LLM_CHAIN) với
      * ngân sách này và ngắt mạch riêng, để tài liệu dài không làm mở ngắt mạch của chat/gia sư cho người học.

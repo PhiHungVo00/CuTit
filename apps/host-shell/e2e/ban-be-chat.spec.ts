@@ -2,17 +2,16 @@ import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { sendChatText, socialLearner } from './ban-be-helpers';
 
-test('người học chưa đủ 18 tuổi vẫn vào lộ trình sau khi khai tuổi ở Tin nhắn', async ({ browser, baseURL }, info) => {
+test('mở Tin nhắn khi chưa khai tuổi rồi quay lại lộ trình', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'luồng chat chạy ở Pixel 7');
-  const { page, context } = await socialLearner(browser, baseURL, 'Người học mới', { declareAge: false });
+  test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'cần bản Host Shell build với VITE_CHAT_ENABLED=true');
+  const { page, context } = await socialLearner(browser, baseURL, 'Người học mới');
   try {
     await page.goto('/tin-nhan');
-    await page.getByLabel('Năm sinh').selectOption(String(new Date().getFullYear() - 15));
-    await page.getByRole('button', { name: 'Lưu', exact: true }).click();
-    await expect(page.getByText('Tính năng này dành cho người từ 18 tuổi')).toBeVisible();
-    await expect(page.getByText('Bạn vẫn học bài, luyện nói và làm nhiệm vụ như bình thường.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tin nhắn', exact: true })).toBeVisible();
+    await expect(page.getByLabel('Năm sinh')).toHaveCount(0);
     await page.reload();
-    await expect(page.getByText('Tính năng này dành cho người từ 18 tuổi')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tin nhắn', exact: true })).toBeVisible();
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
   } finally {
@@ -20,7 +19,7 @@ test('người học chưa đủ 18 tuổi vẫn vào lộ trình sau khi khai t
   }
 });
 
-test('hai bạn trưởng thành mở chat từ màn Bạn bè và nhận tin ngoại tuyến theo thứ tự', async ({ browser, baseURL }, info) => {
+test('hai người bạn mở chat từ màn Bạn bè và nhận tin ngoại tuyến theo thứ tự', async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== 'pixel-7', 'luồng chat chạy ở Pixel 7');
   test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'cần bản Host Shell build với VITE_CHAT_ENABLED=true');
   test.setTimeout(90_000);
@@ -111,24 +110,18 @@ test('tìm bạn bằng handle, chấp nhận lời mời, báo cáo và chặn 
   test.skip(info.project.name !== 'pixel-7', 'luồng chat chạy ở Pixel 7');
   test.skip(process.env.VITE_CHAT_ENABLED !== 'true', 'cần bản Host Shell build với VITE_CHAT_ENABLED=true');
   const contexts: Array<Awaited<ReturnType<typeof socialLearner>>['context']> = [];
-  const learner = async (name: string, declareAge = true) => {
-    const result = await socialLearner(browser, baseURL, name, { declareAge });
+  const learner = async (name: string) => {
+    const result = await socialLearner(browser, baseURL, name);
     contexts.push(result.context);
     return result;
   };
   try {
     const lan = await learner('Lan');
     const mai = await learner('Mai');
-    const an = await learner('An', false);
-    await an.page.goto('/tin-nhan');
-    await an.page.getByLabel('Năm sinh').selectOption(String(new Date().getFullYear() - 15));
-    await an.page.getByRole('button', { name: 'Lưu', exact: true }).click();
-    await expect(an.page.getByText('Tính năng này dành cho người từ 18 tuổi')).toBeVisible();
-
     await lan.page.goto('/ban-be/tim');
     const handle = lan.page.getByLabel('Tên bạn (handle)');
     const send = lan.page.getByRole('button', { name: 'Gửi lời mời', exact: true });
-    await handle.fill(an.handle);
+    await handle.fill('khong.ton.tai');
     await send.click();
     await expect(lan.page.getByText('Không tìm thấy người này. Kiểm tra lại tên bạn.')).toBeVisible();
     await handle.fill(mai.handle);

@@ -45,7 +45,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
 
     await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
     await fillAuth(page, USER, PASS);
-    await page.getByLabel(/Tôi xác nhận mình đủ/).check();
+    await expect(page.getByLabel(/Tôi xác nhận mình đủ/)).toHaveCount(0);
     await page.locator('form').getByRole('button', { name: 'Tạo tài khoản' }).click();
 
     const code = page.getByTestId('backup-code');

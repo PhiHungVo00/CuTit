@@ -368,16 +368,9 @@ export const SyncResponseSchema = z.object({
 });
 export type SyncResponse = z.infer<typeof SyncResponseSchema>;
 
-// ---------- Dự án 4: cổng tuổi (chỉ lưu cờ đủ/chưa đủ 18, KHÔNG lưu năm sinh) ----------
+// ---------- Hợp đồng khai tuổi dành cho các phiên bản app cũ ----------
 
-/** Đủ 18 ⇔ năm hiện tại − năm sinh ≥ 18 (người dùng chốt 26/11; không có ngày sinh nên người sinh đúng 18 năm trước có thể chưa đủ 18 tuổi thực). */
-export const ADULT_AGE = 18;
-export const AGE_LOCK_MONTHS = 12;
 export const BIRTH_YEAR_MIN = 1900;
-
-export function isAdultFromBirthYear(birthYear: number, now: Date = new Date()): boolean {
-  return now.getUTCFullYear() - birthYear >= ADULT_AGE;
-}
 
 /**
  * Năm sinh: số nguyên 1900..năm hiện tại (so lúc kiểm tra, không đóng băng lúc nạp mô-đun).
@@ -396,7 +389,7 @@ export type AgeDeclareRequest = z.infer<typeof AgeDeclareRequestSchema>;
 
 export const AgeDeclareResponseSchema = z.object({
   isAdult: z.boolean(),
-  /** chỉ khi isAdult=false: tới lúc này mới khai lại được */
+  /** Trường tương thích với phản hồi của các Gateway cũ */
   lockedUntil: z.string().datetime().nullable()
 });
 export type AgeDeclareResponse = z.infer<typeof AgeDeclareResponseSchema>;

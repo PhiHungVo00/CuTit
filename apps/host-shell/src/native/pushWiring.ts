@@ -47,7 +47,7 @@ const controller = createPushConsent({
   transport: sync
 });
 
-// Vị trí trong luồng cuộn, không đè lên tin nhắn. Slot chỉ tồn tại sau cổng tuổi/handle.
+// Vị trí trong luồng cuộn, không đè lên tin nhắn. Slot chỉ tồn tại sau cổng điều kiện chat.
 // Trang riêng tư chỉ hiện nút Tắt nếu có bật trước đó, kể cả khi server không truy cập được.
 function mountPromptOnChatList(): void {
   let host: HTMLElement | null = null;

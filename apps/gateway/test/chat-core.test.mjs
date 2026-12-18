@@ -54,10 +54,10 @@ test('Chặn nhau / người kia không đủ điều kiện → không tạo cu
   const r2 = await call(t, b, 'POST', '/v1/chat/conversations', { peerFriendshipId: fab });
   assert.equal(r2.statusCode, 404);
   assert.equal(r2.json().error, 'peer_unavailable');
-  t.gate.set(c.userId, 'minor');
+  t.gate.set(c.userId, 'guest');
   const r3 = await call(t, a, 'POST', '/v1/chat/conversations', { peerFriendshipId: fac });
   assert.equal(r3.statusCode, 404);
-  assert.equal(r3.json().error, 'peer_unavailable', 'không lộ lý do (dưới 18)');
+  assert.equal(r3.json().error, 'peer_unavailable', 'không lộ lý do (tài khoản khách)');
   t.gate.set(c.userId, null);
 });
 
@@ -69,8 +69,6 @@ test('Cổng điều kiện: mỗi lý do ra đúng mã, và KHÔNG ghi gì vào
   const snapshot = await dbCounts(t);
   const expected = {
     guest: 'forbidden',
-    minor: 'adult_required',
-    age_unknown: 'age_required',
     no_handle: 'handle_required',
     restricted: 'chat_restricted',
     pending_deletion: 'account_pending_deletion'
@@ -359,7 +357,7 @@ test('Cursor hỏng (id không phải uuid, ngày không hợp lệ/ngoài kho�
 
 test('Cổng ĐÓNG khi route chat được dựng mà không có cổng nào', async () => {
   const { closedChatEligibility } = await import('../dist/services/chat/eligibility.js');
-  assert.deepEqual(await closedChatEligibility(null, 'x'), { ok: false, reason: 'age_unknown' });
+  assert.deepEqual(await closedChatEligibility(null, 'x'), { ok: false, reason: 'restricted' });
 });
 
 test('last_message_at không bao giờ lùi (đồng hồ lệch không làm cuộc trò chuyện nhảy xuống cũ hơn)', async () => {
