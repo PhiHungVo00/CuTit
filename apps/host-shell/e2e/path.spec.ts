@@ -65,7 +65,7 @@ test.describe('GĐ1 Lộ trình', () => {
     const other = page.locator('section[aria-labelledby=ct-u2]');
     const next = current.locator('a[aria-current="step"]');
     await expect(next).toBeInViewport();
-    await expect(page.getByRole('progressbar', { name: 'Mục tiêu hôm nay' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: /Hôm nay \d+\/\d+ phút/ })).toBeVisible();
     await expect(current.locator('[data-lesson]')).toHaveCount(4);
     await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
     await expect(current.getByText('Các chặng khác')).toHaveCount(0);
@@ -90,6 +90,40 @@ test.describe('GĐ1 Lộ trình', () => {
     await prompt.getByRole('link', { name: 'Vẫn học' }).click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l3$/);
   });
+
+  for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
+    test(`thẻ Học tiếp thay đúng bài thứ tư; chấm và lối phụ có đủ chỗ ở ${width}px`, async ({ page }, testInfo) => {
+      test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
+      await page.setViewportSize({ width, height });
+      await page.addInitScript(() => {
+        const at = new Date().toISOString();
+        localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+        localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+          preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: true }
+        } }));
+        localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
+          lessons: Object.fromEntries(['u1l1', 'u1l2', 'u1l3'].map((id) => [id, { at, best: 1, times: 1 }]))
+        } }));
+      });
+      await page.goto('/');
+      const chapter = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
+      const stops = chapter.locator('[data-lesson]');
+      await expect(stops).toHaveCount(4);
+      await expect(stops.nth(3)).toHaveAttribute('aria-current', 'step');
+      await expect(stops.nth(3)).toHaveAttribute('href', '/bai-hoc/u1l4');
+      expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4']);
+      await expect(stops.nth(3)).toBeInViewport({ ratio: 1 });
+      await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+      expect(await chapter.locator('.hud-dots i').evaluateAll((dots) =>
+        new Set(dots.map((dot) => dot.getBoundingClientRect().top)).size)).toBe(1);
+      expect(await chapter.locator('.ct-world-foot').evaluate((foot) => {
+        const links = foot.previousElementSibling!;
+        return foot.getBoundingClientRect().top - links.getBoundingClientRect().bottom;
+      })).toBeGreaterThanOrEqual(12);
+      await stops.nth(3).click();
+      await expect(page).toHaveURL(/\/bai-hoc\/u1l4$/);
+    });
+  }
 
   test('ngoại tuyến: giải thích ngay, làm lại cuối bài rồi mới mở Ôn tập riêng', async ({ page, context }) => {
     test.setTimeout(60_000);
