@@ -70,7 +70,7 @@ interface Index {
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
-const isCourseSentence = (s: SentenceBank) => s.id.startsWith('cs');
+const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
 
 let source: ContentBundle = BUNDLED;
 let revision = 0;
@@ -80,7 +80,7 @@ let index: Index | null = null;
  * Đọc ở đây (chunk dùng chung) thay vì gọi `setRuntimeAppBuild` ở `main.tsx` để gói đầu của app không phải nạp gói nội dung.
  */
 const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean; VITE_APP_BUILD?: string } }).env;
-let runtimeBuild = viteEnv && !viteEnv.DEV ? Number(viteEnv.VITE_APP_BUILD) || 0 : 0;
+let runtimeBuild = viteEnv?.DEV ? 0 : Number(viteEnv?.VITE_APP_BUILD) || 0;
 /** Bảng build tối thiểu của bản mang sẵn lấy từ `release.json` (chỉ mục > 0; mục vắng = 0). */
 let lessonMinBuilds: Record<string, number> = release.lessonMinBuilds;
 let testOutMinBuilds: Record<string, number> = release.testOutMinBuilds;
