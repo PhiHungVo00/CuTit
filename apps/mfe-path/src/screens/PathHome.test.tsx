@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { getCourse } from '@vietlearning/content';
@@ -53,6 +53,11 @@ beforeEach(() => {
   progressStore.getState().resetProgress();
 });
 afterEach(cleanup);
+
+// Nạp sẵn các mảnh tải trễ: máy CI bận biên dịch chúng lâu hơn 1 giây chờ mặc định của findBy*
+beforeAll(async () => {
+  await Promise.all([import('./PathInfo'), import('./DialectCard'), import('./EarlyLessonDialog'), import('../motivation/Motivation')]);
+});
 
 describe('Trang Học (P1-1)', () => {
   it.each([
