@@ -60,18 +60,13 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
                 <CuProp id="letter-note" />
               </div>
             </header>
-            <div className="mock-evidence">
+            <div className="mock-evidence" style={{ paddingBottom: 14 }}>
               <div className="sample-metrics">
                 <Tile value={t(streak === 1 ? 'dayOne' : 'days', { n: streak })} label={t('streak')} />
                 <Tile value={t('minutes', { n: weekMinutes })} label={t('week')} />
                 <Tile value={profile.onboarded ? cefrLabel(profile.level) : '—'} label={t('level')} />
                 <Tile value={String(due.length)} label={t('dueTile')} />
               </div>
-            </div>
-            <div className="mock-actions">
-              <Link to="/cai-dat" className="quiet">
-                {t('settingsLink')}
-              </Link>
             </div>
           </section>
 
@@ -82,11 +77,8 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
                 <>
                   <p>{t('srsEmpty')}</p>
                   <div className="mock-actions">
-                    <Link to="/luyen-tap" className="quiet">
+                    <Link to="/luyen-tap-chung" className="quiet">
                       {t('practiceLink')}
-                    </Link>
-                    <Link to="/phuong-ngu" className="quiet">
-                      {t('dialectLink')}
                     </Link>
                   </div>
                 </>

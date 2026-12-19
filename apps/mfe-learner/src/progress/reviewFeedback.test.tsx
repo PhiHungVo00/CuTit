@@ -58,7 +58,7 @@ describe('Tiến độ: trạng thái rỗng có Cu Tít', () => {
   const show = () => render(<MemoryRouter><ProgressScreen /></MemoryRouter>);
   it('chưa có thẻ ⇒ lời mời luyện tập (nhân vật mẫu chỉ để trang trí)', () => {
     show();
-    expect(screen.getByRole('link', { name: /Luyện tập/ }).getAttribute('href')).toBe('/luyen-tap');
+    expect(screen.getByRole('link', { name: 'Đi luyện tập' }).getAttribute('href')).toBe('/luyen-tap-chung');
     expect(screen.queryByRole('img')).toBeNull();
   });
   it('có thẻ đến hạn ⇒ nút ôn thẻ', () => {
