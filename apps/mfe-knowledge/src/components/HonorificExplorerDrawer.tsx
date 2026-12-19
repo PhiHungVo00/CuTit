@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { HONORIFIC_PAIRS_20, type HonorificPairItem } from '@vietlearning/content';
 import { useLearner } from '@vietlearning/state';
@@ -13,6 +13,13 @@ export interface HonorificExplorerDrawerProps {
   theme?: 'dark' | 'light';
   /** Phần tử nhận lại focus khi đóng bảng (drawer mở bằng state, không qua Dialog.Trigger) */
   returnFocusRef?: RefObject<HTMLElement | null>;
+}
+
+function slideDrawer(el: HTMLDivElement, closing = false) {
+  if (document.documentElement.dataset.reducedMotion === 'true'
+    || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const frames = [{ transform: 'translateX(8px)' }, { transform: 'none' }];
+  return el.animate?.(closing ? frames.reverse() : frames, { duration: closing ? 120 : 170, easing: 'ease-out' });
 }
 
 const CATEGORIES = ['all', 'traditional', 'kin', 'social', 'teacher_student', 'civic'] as const;
@@ -43,17 +50,34 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
   const en = useLearner((s) => s.preferences.uiLanguage) === 'en';
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('all');
   const [playingId, setPlayingId] = useState<string | null>(null);
+  const drawer = useRef<HTMLDivElement | null>(null);
+  const closing = useRef(false);
+  const attachDrawer = useCallback((el: HTMLDivElement | null) => {
+    drawer.current = el;
+    closing.current = false;
+    if (el) slideDrawer(el);
+  }, []);
+  const close = useCallback(() => {
+    if (!drawer.current || closing.current) return;
+    const el = drawer.current;
+    closing.current = true;
+    const finish = () => { if (el.isConnected) onClose(); };
+    const animation = slideDrawer(el, true);
+    if (animation) void animation.finished.then(finish, finish);
+    else finish();
+  }, [onClose]);
+
 
   // Nút Back cứng của Android (Shell phát sự kiện 'app:back'): đóng bảng thay vì rời màn hình
   useEffect(() => {
     if (!isOpen) return;
     const onBack = (e: Event) => {
       e.preventDefault();
-      onClose();
+      close();
     };
     window.addEventListener('app:back', onBack);
     return () => window.removeEventListener('app:back', onBack);
-  }, [isOpen, onClose]);
+  }, [isOpen, close]);
 
   // Đóng bảng thì dừng đọc mẫu
   useEffect(() => {
@@ -85,11 +109,12 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
   };
 
   return (
-    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open={isOpen} onOpenChange={(open) => !open && close()}>
       <Dialog.Portal>
         <div data-theme={theme} className="font-sans">
           <Dialog.Overlay className="fixed inset-0 z-[1000] bg-black/70" />
           <Dialog.Content
+            ref={attachDrawer}
             aria-describedby="ct-drawer-desc"
             onCloseAutoFocus={(e) => {
               if (!returnFocusRef?.current) return;
@@ -179,7 +204,7 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
                         type="button"
                         onClick={() => {
                           onSelectPair(item);
-                          onClose();
+                          close();
                         }}
                         className="min-h-11 rounded-xl bg-accent px-3 text-sm font-extrabold text-accent-ink"
                       >
