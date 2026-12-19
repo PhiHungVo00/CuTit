@@ -18,6 +18,8 @@ export interface CuFrameProps {
   fill?: boolean;
   /** Không làm mờ nội dung cần đọc ngay từ khung hình đầu. */
   steadyPanel?: boolean;
+  /** Thuộc nhóm màn dùng `cu-social.css` (Bạn bè, Cài đặt): gắn lớp gốc để luật của tệp chỉ áp ở đây. */
+  social?: boolean;
   children: ReactNode;
 }
 
@@ -25,9 +27,9 @@ export interface CuFrameProps {
  * Khung dùng chung của nhóm màn Tra cứu / Luyện nói trong giao diện mới: sprite + đầu trang theo vùng + khung nội dung.
  * Nhớ nạp `@vietlearning/ui/cu-know.css` ở màn dùng khung này (CSS tải lười, chỉ đi cùng chunk màn).
  */
-export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steadyPanel, children }: CuFrameProps) {
+export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steadyPanel, social, children }: CuFrameProps) {
   return (
-    <div className={fill ? 'cu cu-screen fill' : 'cu cu-screen'} style={{ minHeight: '100dvh' }}>
+    <div className={fill ? 'cu cu-screen fill' : social ? 'cu cu-screen cu-social' : 'cu cu-screen'} style={{ minHeight: '100dvh' }}>
       <CuSprite />
       <div className="workspace" data-zone={zone} style={{ '--workspace-top': '14px' } as CSSProperties}>
         <header className="app-head">
