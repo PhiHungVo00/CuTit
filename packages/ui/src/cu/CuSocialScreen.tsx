@@ -2,12 +2,13 @@ import { lazy, Suspense, type ReactNode } from 'react';
 
 import type { CuZone } from './CuPage.js';
 
-/** Các icon SVG tải lười, không kéo kho tiến độ vào nhóm màn xã hội. */
-const CuChrome = lazy(() => import('./CuSprite.js').then((m) => ({ default: m.CuSprite })));
+/** Huy hiệu chuỗi ngày nạp LƯỜI (kho tiến độ + huy hiệu nặng hơn cả màn): hiện sau khi chunk về, nằm góc phải nên không xê dịch tiêu đề */
+/** Bộ symbol SVG (vài kB) + huy hiệu chuỗi ngày (kho tiến độ nặng) nạp LƯỜI trong MỘT chunk: icon chỉ là `<use>` nên tự hiện khi bộ symbol về; huy hiệu nằm góc phải nên không xê dịch tiêu đề */
+const CuChrome = lazy(() => import('./CuStreak.js').then((m) => ({ default: m.CuChrome })));
 
 /**
  * Khung màn của giao diện mới (markup trích từ prototype): `.cu` → `.workspace[data-zone]` → `header.app-head`.
- * `action` là nút riêng ở góc phải, nếu có. Cần nạp `cu-social.css` cùng màn (tải lười).
+ * `action` thay huy hiệu chuỗi ngày ở góc phải khi màn có nút riêng. Cần nạp `cu-social.css` cùng màn (tải lười).
  */
 export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; headerArt?: ReactNode; children: ReactNode }) {
   return (
@@ -21,7 +22,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, childr
           {headerArt}
           {action && <div className="head-end">{action}</div>}
           <Suspense fallback={null}>
-            <CuChrome />
+            <CuChrome streak={!action} />
           </Suspense>
         </header>
         <div className="panel cu-social-panel">{children}</div>
