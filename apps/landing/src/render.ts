@@ -65,7 +65,7 @@ function homeNav(lang: Lang, ctx: RenderContext): string {
   const sw = (l: Lang, label: string) =>
     `<a class="lang__opt" data-lang-switch="${l}" href="${PATHS.home[l]}" hreflang="${l}" lang="${l}"${l === lang ? ' aria-current="true"' : ''}>${label}</a>`;
   return `<header class="landing-nav">
-  <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><svg aria-hidden="true"><use href="#logo-bird"></use></svg></span>${esc(m.brand)}</a>
+  <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><img src="/icon-192.png" width="38" height="38" alt=""></span>${esc(m.brand)}</a>
   <div class="landing-nav__right">
     <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
     <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} ${outboundArrow}</a>
