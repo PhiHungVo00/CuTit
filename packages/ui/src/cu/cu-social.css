@@ -4,8 +4,8 @@
 .cu .workspace[data-zone=friends]{--zone:var(--zone-friends);--view-wash:var(--zone-friends);--view-shift:10px}
 .cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport);--view-shift:7px}
 .cu .head-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px}
-.cu .panel{display:grid;gap:13px;align-content:start}
-.cu .panel>*{margin:0}
+.cu .panel.cu-social-panel{display:grid;gap:13px;align-content:start}
+.cu .panel.cu-social-panel>*{margin:0}
 .cu .quiet,.cu .cta{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;cursor:pointer;color:var(--ink)}
 .cu .cta{color:var(--btnt)}
 .cu .quiet{background:var(--card)}

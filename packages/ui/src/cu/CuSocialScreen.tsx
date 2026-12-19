@@ -25,7 +25,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, childr
             <CuChrome streak={!action} />
           </Suspense>
         </header>
-        <div className="panel">{children}</div>
+        <div className="panel cu-social-panel">{children}</div>
       </div>
     </div>
   );
