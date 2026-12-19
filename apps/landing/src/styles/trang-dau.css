@@ -192,3 +192,5 @@ a{color:var(--green)}
   .landing-copy .hero-footnote,.landing-copy .music{margin-top:10px}
   .landing-copy .music{max-width:42cqw}
 }
+
+:where(.landing) .emblem img{width:100%;height:100%;border-radius:calc(var(--r-ctl) - 1px)}

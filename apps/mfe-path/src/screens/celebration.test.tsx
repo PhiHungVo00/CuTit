@@ -110,12 +110,12 @@ describe('màn xong bài (P1-2)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).not.toMatch(/!”?!/);
   });
 
-  it('XP đếm từ 0 lên đích (chữ cho trình đọc màn hình luôn là số cuối)', () => {
+  it('hiện ngay số XP đã ghi, đồng nhất với số cho trình đọc màn hình', () => {
     renderLesson();
     fireEvent.click(screen.getByRole('button', { name: 'xong' }));
     const live = screen.getByTestId('xp-final').getAttribute('aria-label');
     expect(live).toMatch(/^\+\d+ XP$/);
-    expect(screen.getByTestId('xp-count').textContent).toBe('0');
+    expect(`+${screen.getByTestId('xp-count').textContent} XP`).toBe(live);
     act(() => void vi.advanceTimersByTime(800));
     expect(`+${screen.getByTestId('xp-count').textContent} XP`).toBe(live);
   });
