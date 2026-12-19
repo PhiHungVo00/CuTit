@@ -133,7 +133,7 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
 
   test('micro bị từ chối => báo lỗi, vẫn bỏ qua được (không kẹt bài)', async ({ page }) => {
     await page.addInitScript(() => {
-      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 1 }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 2 }));
       navigator.mediaDevices.getUserMedia = async () => {
         throw new DOMException('denied', 'NotAllowedError');
       };

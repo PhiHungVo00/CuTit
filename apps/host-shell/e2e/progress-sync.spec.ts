@@ -132,7 +132,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true, camera: true } }, version: 1 }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true, camera: true } }, version: 2 }));
     });
     await page.goto('/cai-dat/quyen-rieng-tu');
     // Cài đặt mới: mỗi đồng ý là một công tắc (đang bật = "Đã đồng ý"); tắt = rút lại, chỉ rút, không cấp lại ở đây
