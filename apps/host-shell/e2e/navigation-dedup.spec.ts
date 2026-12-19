@@ -59,12 +59,12 @@ test('360 px: một lối vào chính, các màn đích và link cũ vẫn mở'
     for (const [route, title] of [['/ban-be', 'Bạn bè'], ['/luyen-tap', 'Luyện tập theo câu']]) {
       await page.goto(route);
       await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      await expect(main.locator('header .streak-button')).toHaveCount(0);
+      await expect(main.locator('header .streak-button')).toBeVisible();
     }
     if (process.env.VITE_CHAT_ENABLED === 'true') {
       await page.goto('/tin-nhan');
       await expect(main.getByRole('heading', { name: 'Tin nhắn', exact: true })).toBeVisible();
-      await expect(main.locator('header .streak-button')).toHaveCount(0);
+      await expect(main.locator('header .streak-button')).toBeVisible();
     }
   } finally {
     await context.close();

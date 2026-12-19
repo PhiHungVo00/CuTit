@@ -27,6 +27,7 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
     const { container } = show();
     expect(container.querySelector('.sample-metrics')).toBeNull();
     const table = screen.getByRole('region', { name: locale === 'vi' ? 'Phút học 7 ngày qua' : 'Minutes studied, last 7 days' });
+    expect(table.textContent).toContain(locale === 'vi' ? 'Tổng cộng 10 phút' : '10 min in total');
     expect(table.querySelectorAll('.bars > div')).toHaveLength(7);
     expect(table.querySelector('.sr-only')?.textContent).toContain(locale === 'vi' ? '10 phút' : '10 min');
   });
