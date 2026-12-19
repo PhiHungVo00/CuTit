@@ -12,3 +12,11 @@
 | Tin nhắn | [Trước/sau](06-tin-nhan.webp) |
 | Luyện tập theo câu | [Trước/sau](07-luyen-theo-cau.webp) |
 | Luyện tập → Phương ngữ → Miền khác nói thế nào? | [Bảng theo chương](08-bang-ba-mien.webp) |
+
+## Kiểm lại CI #283 · 360 px
+
+Ảnh mới từ Chromium với dữ liệu học mẫu; mỗi cột là khung 360 × 800 CSS px, tiếng Việt bên trái và tiếng Anh bên phải. Ở Tiến độ chỉ giữ một hình thư trên đầu màn. Nút về Luyện tập ở Phương ngữ đo được 48 px cao ở cả hai ngôn ngữ. Hồ sơ giữ trình độ A2 trong hàng Xếp lớp, không lặp ở Tiến độ.
+
+- [Tiến độ sau sửa](ci-tien-do-360.webp)
+- [Phương ngữ sau sửa](ci-phuong-ngu-360.webp)
+- [Hàng Xếp lớp trong Hồ sơ](ci-ho-so-360.webp)
