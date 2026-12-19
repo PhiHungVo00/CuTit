@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Unit } from '@vietlearning/content';
 import { CuIcon } from '@vietlearning/ui/cu';
@@ -10,16 +10,13 @@ import { unitProgress } from '../path/pathModel';
 import { GoalPanel } from './GoalPanel';
 import { PathDialog } from './PathDialog';
 
-const DialectCard = lazy(() => import('./DialectCard'));
-
-export default function PathInfo({ chapter, chapters, currentId, hash, showPlacement, onBackFromHash, onSelect, onClose }: {
-  chapter: Unit; chapters?: readonly Unit[]; currentId: string; hash: string; showPlacement: boolean;
+export default function PathInfo({ chapter, chapters, currentId, hash, onBackFromHash, onSelect, onClose }: {
+  chapter: Unit; chapters?: readonly Unit[]; currentId: string; hash: string;
   onBackFromHash: () => void; onSelect: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
-  const [section, setSection] = useState<'more' | 'dialectCard' | 'badgesShortcut'>('more');
-  const dialect = chapter.dialectNotes;
-  const view = chapters ? 'chapters' : hash ? 'badgesShortcut' : section === 'dialectCard' && !dialect?.length ? 'more' : section;
+  const [section, setSection] = useState<'more' | 'badgesShortcut'>('more');
+  const view = chapters ? 'chapters' : hash ? 'badgesShortcut' : section;
   const arrow = <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />;
   useEffect(() => {
     if (!hash) return;
@@ -31,29 +28,20 @@ export default function PathInfo({ chapter, chapters, currentId, hash, showPlace
       {(close) => chapters ? <ChapterList units={chapters} viewedId={chapter.id} currentId={currentId} onSelect={(id) => { onSelect(id); close(); }} />
         : view === 'more' ? <>
           <ul className="m-0 list-none p-0">
-            <li><Link to="/xung-ho" className="ct-sheet-row" onClick={close}><CuIcon id="book" /><span>{t('glossaryTitle')}</span>{arrow}</Link></li>
-            {!!dialect?.length && <li><button type="button" className="ct-sheet-row" onClick={() => setSection('dialectCard')}>
-              <CuIcon id="chat" /><span>{t('dialectCard')}</span>{arrow}
-            </button></li>}
             <li><Link to="/tien-do" className="ct-sheet-row" onClick={close}><CuIcon id="train-flag" /><span>{t('progressShortcut')}</span>{arrow}</Link></li>
             <li><button type="button" className="ct-sheet-row" onClick={() => setSection('badgesShortcut')}>
               <CuIcon id="sparkle" /><span>{t('badgesShortcut')}</span>{arrow}
             </button></li>
           </ul>
           <p className="ct-fine">{t('pathNote')}</p>
-          {showPlacement && <Link to="/bat-dau" className="quiet mt-2" onClick={close}>{t('placement')}</Link>}
         </> : <div className="grid grid-cols-1 gap-4">
           <button type="button" className="quiet justify-self-start" onClick={() => {
             setSection('more');
             if (hash) onBackFromHash();
           }}><CuIcon id="back" viewBox="0 0 24 24" />{t('back')}</button>
-          {view === 'dialectCard' && dialect ? <Suspense fallback={<div aria-busy="true" className="h-24" />}>
-            <DialectCard ids={dialect} />
-          </Suspense> : <>
-            <WeekCard />
-            <MotivationPanel />
-            <GoalPanel expanded={hash === '#ct-goal' || hash === '#ct-reminder'} />
-          </>}
+          <WeekCard />
+          <MotivationPanel />
+          <GoalPanel expanded={hash === '#ct-goal' || hash === '#ct-reminder'} />
         </div>}
     </PathDialog>
   );
