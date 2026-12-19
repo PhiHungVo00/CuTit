@@ -83,7 +83,7 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
   const props = ['village', 'market', 'river'] as const;
 
   const testOut = (u: Unit, done: boolean) => !testedOut[u.id] && !done && canTestOut(u) && (
-    <Link to={`/kiem-tra/${u.id}`} className="quiet inline-flex min-h-11 items-center whitespace-nowrap px-2 text-xs">{t('testOut')}</Link>
+    <Link to={`/kiem-tra/${u.id}`} className="hud-progress hud-action">{t('testOut')}</Link>
   );
 
   const unitName = (u: Unit) => en ? u.titleEn : u.title;
@@ -265,15 +265,16 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
           </header>
           {map(chapter, chapterNo, isCurrent)}
           <div className="ct-shortcuts">
-            <Link to="/on-tap" aria-label={due > 0 ? `${t('reviewTitle')}, ${t('reviewCount', { n: due })}` : undefined}>
-              <span className="quiet"><CuIcon id="repeat" />{due > 0 && <small aria-hidden="true">{due}</small>}</span>
+            <Link to="/on-tap" className="hud-progress hud-action" aria-label={due > 0 ? `${t('reviewTitle')}, ${t(due === 1 ? 'reviewCountOne' : 'reviewCount', { n: due })}` : undefined}>
+              <CuIcon id="repeat" />
               <span>{t('reviewTitle')}</span>
+              {due > 0 && <> <small aria-hidden="true">{due}</small></>}
             </Link>
-            <button type="button" ref={moreButton} aria-haspopup="dialog" onClick={() => setSheet('more')}>
-              <span className="quiet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01m7 0h.01m7 0h.01" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg></span>
+            <button type="button" className="hud-progress hud-action" ref={moreButton} aria-haspopup="dialog" onClick={() => setSheet('more')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01m7 0h.01m7 0h.01" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg>
               <span>{t('more')}</span>
             </button>
-            {!isCurrent && <button type="button" className="quiet" onClick={() => { setViewedId(undefined); chapterButton.current?.focus(); }}>
+            {!isCurrent && <button type="button" className="hud-progress hud-action" onClick={() => { setViewedId(undefined); chapterButton.current?.focus(); }}>
               {t('backToLesson')}
             </button>}
           </div>
