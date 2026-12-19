@@ -1,8 +1,9 @@
 /**
- * Sinh icon PWA + icon Android (legacy, round, adaptive foreground) + splash từ MỘT ảnh gốc.
+ * Mặc định sinh logo Đồng lúa cho Android, iOS, PWA, landing và admin (không đổi splash).
+ * Chỉ truyền đường dẫn ảnh để dùng bộ sinh icon/splash cũ.
  * Chạy lại khi có ảnh nét hơn:  pnpm --filter @vietlearning/host-shell make-icons [-- đường/dẫn/ảnh.webp]
  *
- * - Ảnh gốc mặc định: docs/thiet-ke/nhan-vat/cutit-icon-app.webp (bản nháp ~230px, đầu Cu Tít hình tròn).
+ * - Ảnh của bộ sinh cũ: docs/thiet-ke/nhan-vat/cutit-icon-app.webp (bản nháp ~230px, đầu Cu Tít hình tròn).
  * - Kích thước mipmap/splash lấy theo CHÍNH tệp đang có trong res/ (không cứng số) nên chạy lại vẫn khớp.
  * - Nền kem #FBF3E4. Adaptive: foreground trong suốt, đầu nằm trong vùng an toàn 66dp/108dp.
  * Dùng sharp (devDependency của host-shell; không có cách đọc/ghi WebP/PNG khác trong repo).
@@ -12,6 +13,11 @@ import { readdir, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+if (process.argv.length === 2) {
+  await import('./make-dong-lua-icons.mjs');
+  process.exit(0);
+}
 
 const CREAM = '#FBF3E4';
 const here = dirname(fileURLToPath(import.meta.url));
