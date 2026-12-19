@@ -6,6 +6,9 @@ import type { MusicChoice, MusicTrack } from './types.js';
 const FADE_MS = 300;
 const FADE_STEP_MS = 50;
 const RESUME_DELAY_MS = 1000;
+/** Trước khi bật nhạc: hỏi app khác có đang phát nhạc không (1 lần + 3 lần thử lại vì âm ngắn của chính app). */
+const MUSIC_ACTIVE_CHECKS = 4;
+const MUSIC_ACTIVE_RETRY_MS = 500;
 
 /** Sáng 5–11h, chiều 12–17h, tối/đêm còn lại (khớp trackForHour của packages/state; shared không được import state). */
 function trackForHour(hour: number): MusicTrack {
@@ -33,6 +36,11 @@ let trackOverride: MusicChoice | null = null;
 let volumeOverride: number | null = null;
 let fadeTimer: ReturnType<typeof setInterval> | null = null;
 let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+let checkTimer: ReturnType<typeof setTimeout> | null = null;
+/** Đang hỏi app khác có phát nhạc không trước khi bắt đầu. */
+let checking = false;
+/** Mã lượt hỏi trạng thái, vô hiệu khi stop/cấu hình lại/lượt mới. */
+let checkRequest = 0;
 let offFocus: (() => void) | null = null;
 
 const volume = (): number => volumeOverride ?? clamp01(getAudioSettings().musicVolume);
@@ -48,8 +56,15 @@ function clearTimers(): void {
   fadeTimer = resumeTimer = null;
 }
 
+function cancelCheck(): void {
+  checkRequest++;
+  checking = false;
+  if (checkTimer) clearTimeout(checkTimer);
+  checkTimer = null;
+}
+
 function tryPlay(): void {
-  if (!audio || !wanted || active || blocked || focusLost || hidden() || isAudioBusy()) return;
+  if (!audio || !wanted || active || blocked || focusLost || hidden() || isAudioBusy() || checking) return;
   const a = audio;
   // Chế độ xoay vòng: đổi bài nếu đã qua mốc giờ (12h, 18h, 5h) kể từ lần chọn trước, kể cả khi quay lại từ nền
   const want = urlFor(track());
@@ -118,19 +133,39 @@ function begin(): void {
   tryPlay();
 }
 
+function checkMusicActive(check: () => Promise<boolean>, request: number, attempt: number): void {
+  if (!wanted || request !== checkRequest) return;
+  void Promise.resolve().then(check).catch(() => false).then((playing) => {
+    if (!wanted || request !== checkRequest) return;
+    if (!playing) {
+      checking = false;
+      return begin();
+    }
+    if (attempt + 1 >= MUSIC_ACTIVE_CHECKS) {
+      checking = false;
+      wanted = false;
+      return;
+    }
+    checkTimer = setTimeout(() => {
+      checkTimer = null;
+      checkMusicActive(check, request, attempt + 1);
+    }, MUSIC_ACTIVE_RETRY_MS);
+  });
+}
+
 export const music = {
   start(): void {
     if (!getAudioSettings().music || wanted) return;
     wanted = true;
-    const silent = getAudioEnv().isSilent;
-    if (!silent) return begin();
-    // máy đang im lặng ⇒ không bắt đầu; lỗi hỏi trạng thái ⇒ coi như không im lặng
-    void silent()
-      .catch(() => false)
-      .then((s) => (s ? (wanted = false) : begin()));
+    const active = getAudioEnv().isMusicActive;
+    if (!active) return begin();
+    checking = true;
+    const request = ++checkRequest;
+    checkMusicActive(active, request, 0);
   },
   stop(): void {
     wanted = false;
+    cancelCheck();
     clearTimers();
     pauseNow();
   },
@@ -179,6 +214,7 @@ if (typeof document !== 'undefined') {
 
 // Mỗi lần cấu hình lại = phiên mới: bỏ trạng thái cũ, đăng ký lại onFocusLost của môi trường mới.
 onAudioConfigured(() => {
+  cancelCheck();
   clearTimers();
   pauseNow();
   audio = null;
