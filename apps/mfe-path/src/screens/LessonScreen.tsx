@@ -13,7 +13,6 @@ import { withTeachCards } from '../session/teachCards';
 import { useSessionPacks } from '../session/useSessionPacks';
 import { LessonScene } from './Cast';
 import { EarnedMoment, finishLesson, type Moment } from '../motivation/EarnedMoment';
-import { useCountUp } from '../motivation/useCountUp';
 import { MissingLesson, NeedsUpdate, Page } from './Page';
 import './lesson.css';
 
@@ -152,10 +151,9 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   );
 }
 
-/** Thẻ tổng kết: XP đếm 0→n (600ms); độ chính xác chỉ hiện khi có ≥ 1 câu đúng ngay lần đầu, không thì mời ôn lại */
+/** Thẻ tổng kết: hiện ngay XP đã nhận; nếu chưa có câu đúng ngay lần đầu thì mời ôn lại. */
 function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished; lessonTitle: string; pct: number; children?: ReactNode }) {
   const t = useT();
-  const xp = useCountUp(result.xp);
   const mistakes = result.mistakes.length;
   return (
     <section role="status" aria-labelledby="ct-sum" className="q-card card game-finish">
@@ -166,10 +164,10 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
         </h1>
         {result.firstTryCorrect >= 1 && <p>{t('summaryAccuracy', { pct })}</p>}
       </div>
-      <p className="game-xp reward-rise ticket">
+      <p className="game-xp ticket">
         <strong className="ct-reward-xp">
           <span role="img" data-testid="xp-final" aria-label={t('summaryXp', { n: result.xp })}>
-            +<span data-testid="xp-count">{xp}</span> XP
+            +<span data-testid="xp-count">{result.xp}</span> XP
           </span>
         </strong>
       </p>
