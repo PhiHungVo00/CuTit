@@ -198,6 +198,7 @@ export interface BuildOptions {
 }
 
 export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): Promise<FastifyInstance> {
+  const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(config.HOST);
   const app = Fastify({
     // Mặc định của Fastify, chỉ che `sig=` của URL tệp quản trị trong log truy cập
     logger:
@@ -218,7 +219,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
           },
     maxParamLength: 4200, // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
     bodyLimit: 1024 * 1024, // 1MB cho JSON thường; route âm thanh nâng riêng
-    trustProxy: config.NODE_ENV === 'production'
+    // Giới hạn cloudflared cùng máy ở loopback. Render có proxy ngoài loopback nên giữ cấu hình cũ.
+    trustProxy: config.NODE_ENV === 'production' && (isLoopbackHost ? 'loopback' : true)
   });
 
   await app.register(helmet, { contentSecurityPolicy: false }); // API JSON thuần, không phục vụ HTML
