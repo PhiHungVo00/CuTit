@@ -161,7 +161,7 @@ export function App({ handle }: { handle: SessionHandle }) {
       <div className="ops-wrap">
         <aside className="ops-rail">
           <div className="ops-brand">
-            <span aria-hidden="true"><OpsGlyph name="bird" /></span>
+            <span aria-hidden="true"><img src="/cutit-logo.png" width={44} height={44} alt="" /></span>
             <div><b>Cu Tít</b><small>{t('railBrandSub')}</small></div>
           </div>
           <p className="ops-rail-caption">{t('railCaption')}</p>
