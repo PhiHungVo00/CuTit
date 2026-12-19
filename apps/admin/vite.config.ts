@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 /**
- * Trang quản trị (dự án 5a, Task 6): chạy localhost, KHÔNG triển khai production, KHÔNG nằm trong app học.
+ * Trang quản trị (dự án 5a, Task 6): ứng dụng riêng, KHÔNG nằm trong app học. Chạy localhost hoặc Cloudflare Pages.
  * - Gốc Gateway cấu hình LÚC BUILD qua VITE_GATEWAY_URL (không phải bí mật). Không nhúng khóa nào.
  * - CSP chặt: script chỉ từ chính nó; kết nối/ảnh/video chỉ tới Gateway. Bản dev (HMR cần script nội tuyến) không áp CSP;
  *   bản build thêm <meta> CSP, `vite preview` thêm cả header (kể cả frame-ancestors, meta không đặt được).
@@ -41,7 +41,12 @@ export default defineConfig(({ mode }) => {
   const cspMeta = (): Plugin => ({
     name: 'admin-csp-meta',
     apply: 'build',
-    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp.replace(/; frame-ancestors 'none'/, '') }, injectTo: 'head-prepend' }]
+    transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: csp.replace(/; frame-ancestors 'none'/, '') }, injectTo: 'head-prepend' }],
+    // Cloudflare Pages đọc dist/_headers: cùng bộ header với `vite preview`, gồm frame-ancestors mà <meta> không đặt được
+    generateBundle() {
+      const lines = Object.entries({ ...headers, 'X-Robots-Tag': 'noindex' }).map(([k, v]) => `  ${k}: ${v}`);
+      this.emitFile({ type: 'asset', fileName: '_headers', source: ['/*', ...lines, ''].join('\n') });
+    }
   });
   return {
     plugins: [react(), tailwindcss(), cspMeta()],
