@@ -96,8 +96,12 @@ if (-not $SkipWeb) {
 
   Push-Location $hostShell
   try {
-    npx vite build
-    if ($LASTEXITCODE) { throw 'vite build lỗi' }
+    $previousNodeEnv = $env:NODE_ENV
+    try {
+      $env:NODE_ENV = 'production'
+      npx vite build
+      if ($LASTEXITCODE) { throw 'vite build lỗi' }
+    } finally { $env:NODE_ENV = $previousNodeEnv }
     npx cap sync android
     if ($LASTEXITCODE) { throw 'cap sync lỗi' }
   } finally { Pop-Location }
