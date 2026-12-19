@@ -75,6 +75,7 @@ function List({ client }: { client: SocialClient }) {
     <ScreenFrame title={t('list.title')}>
       <div className="flex flex-wrap items-center gap-2 inbox-actions">
         <InboxAction to="/ban-be" label={t('back')} icon="back" />
+        <InboxAction to="/cai-dat/quyen-rieng-tu" label={t('list.privacy')} icon="lock" />
         <InboxAction to="/tin-nhan/moi" label={t('group.create')} icon="people" />
         <InboxAction to="/ban-be/tim" label={t('list.addFriend')} icon="add-friend" />
       </div>
