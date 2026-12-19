@@ -1,0 +1,15 @@
+[Unit]
+Description=Dong bo phien ban app Be Cu Tit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=becutit
+Group=becutit
+ExecStart=/usr/bin/node /opt/becutit/van-hanh/dong-bo-phien-ban.mjs https://becutit.me/apk/app-versions.json /var/lib/becutit/app-versions.json
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/becutit
+ProtectHome=true
+PrivateTmp=true

@@ -1,0 +1,245 @@
+# Tự phát hành sau khi CI của main xanh: web app, trang giới thiệu, quản trị và APK có chữ ký.
+# Tắt cho tới khi chủ dự án đặt biến repo PHAT_HANH_BAT=true. Hướng dẫn: docs/van-hanh/TU-DONG-PHAT-HANH.md
+#   build     — dựng mã, KHÔNG có bí mật nào.
+#   sign      — chỉ ký và kiểm APK; không cài thư viện npm. Bí mật lấy từ Environment `phat-hanh` (chỉ nhánh main).
+#   deploy    — đăng lên Cloudflare Pages bằng token chỉ có quyền Pages.
+name: Phát hành
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: phat-hanh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: 12.9.1
+  NODE_VERSION: 24
+  VITE_GATEWAY_URL: https://api-thu.becutit.me
+  LANDING_SITE_ORIGIN: https://becutit.me
+  LANDING_APP_ORIGIN: https://app.becutit.me
+  APK_DOWNLOAD_HOSTS: becutit.me
+  # Vân tay công khai của chứng chỉ ký (docs/van-hanh/KY-APK.md), không phải bí mật
+  BECUTIT_RELEASE_CERT_SHA256: a4bb2dff036097982f9f7d83bae524c2ea457cd40c41aa45d16eb23dd4e9776d
+
+jobs:
+  plan:
+    if: >-
+      vars.PHAT_HANH_BAT == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+      version: ${{ steps.diff.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: diff
+        name: Có gì mới so với bản đang chạy không
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          # Có lượt mới hơn trên main thì nhường lượt đó
+          if [ "$(git rev-parse origin/main)" != "$SHA" ]; then echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/ban-dang-chay.txt" -o commit.txt
+          OLD=$(tr -d '\r\n' < commit.txt)
+          [[ "$OLD" =~ ^[0-9a-f]{40}$ ]]
+          if git diff --quiet "$OLD" "$SHA" -- apps packages pnpm-lock.yaml ':!apps/gateway' ':!**/*.md' ':!apps/*/e2e' ':!apps/*/test'; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(node apps/host-shell/scripts/release-plan.mjs plan --live live.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: pnpm install --frozen-lockfile
+      - name: Đặt phiên bản
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          test "$(node apps/host-shell/scripts/release-plan.mjs plan --live live.json)" = "$VERSION"
+      - name: Dựng web app và quản trị
+        run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/admin... --env-mode=loose
+        env:
+          NODE_ENV: production
+      - name: Dựng APK chưa ký
+        env:
+          NODE_ENV: production
+        run: |
+          pnpm --filter @vietlearning/host-shell exec cap sync android
+          cd apps/host-shell/android && ./gradlew assembleApkRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            apps/host-shell/dist
+            apps/admin/dist
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-chua-ky
+          path: apps/host-shell/android/app/build/outputs/apk/apk/release/app-apk-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  sign:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: phat-hanh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-chua-ky
+          path: vao
+      - name: Ký
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KS="$RUNNER_TEMP/ky.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          mkdir -p ra
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
+            --out "ra/becutit-$VERSION.apk" vao/app-apk-release-unsigned.apk
+      - name: Kiểm chữ ký, phiên bản, quyền
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          node apps/host-shell/scripts/release-plan.mjs plan --live live.json
+          node apps/host-shell/scripts/apk-manifest.mjs --apk "ra/becutit-$VERSION.apk" --url "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk" --out "$PWD/ra/apk-release.json"
+          node apps/host-shell/scripts/release-plan.mjs metadata --live live.json --manifest ra/apk-release.json --out ra/app-versions.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-da-ky
+          path: |
+            ra/*.apk
+            ra/*.json
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    needs: [plan, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: phat-hanh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: web
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-da-ky
+          path: ra
+      - run: pnpm install --frozen-lockfile
+      - name: Dựng trang giới thiệu kèm APK
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          LANDING_APK_FILE="$PWD/ra/apk-release.json" pnpm exec turbo run build --filter=@vietlearning/landing... --env-mode=loose
+          D=apps/landing/dist/apk
+          mkdir -p "$D"
+          cp ra/*.apk ra/app-versions.json "$D/"
+          echo "$SHA" > "$D/ban-dang-chay.txt"
+          # Giữ bản trước để lượt tải đang dở không hỏng
+          curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
+          OLD=$(node -p "require('./live.json').apk.apkFile.url")
+          case "$OLD" in "$LANDING_SITE_ORIGIN"/apk/*.apk) curl -fsS --retry 3 "$OLD" -o "$D/$(basename "$OLD")";; esac
+          grep -q "$(basename "$(ls ra/*.apk)")" apps/landing/dist/tai-apk/index.html
+      # App trước, trang tải sau: điện thoại chỉ được báo khi mọi thứ đã lên
+      - name: Đăng lên Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          dang() { npx --yes wrangler@4.176.0 pages deploy "$1" --project-name "$2" --branch main --commit-dirty=true --force; }
+          dang web/host-shell/dist becutit-app
+          dang web/admin/dist becutit-admin
+          dang apps/landing/dist becutit-landing
+      - name: Kiểm bản đã đăng
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4 5 6; do
+            curl -fsS "$LANDING_SITE_ORIGIN/apk/app-versions.json?t=$i" -o song.json && [ "$(node -p "require('./song.json').apk.latestVersion")" = "$VERSION" ] && break
+            sleep 10
+          done
+          curl -fsS "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk" -o song.apk
+          echo "$(node -p "require('./song.json').apk.apkFile.sha256")  song.apk" | sha256sum -c
+          curl -fsS -o /dev/null "$LANDING_APP_ORIGIN/"
+          echo "Đã phát hành $VERSION" >> "$GITHUB_STEP_SUMMARY"
