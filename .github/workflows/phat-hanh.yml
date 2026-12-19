@@ -91,6 +91,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            apps/host-shell/android/*.gradle*
+            apps/host-shell/android/app/*.gradle*
+            apps/host-shell/android/gradle/wrapper/gradle-wrapper.properties
       - run: pnpm install --frozen-lockfile
       - name: Đặt phiên bản
         env:
@@ -107,7 +112,13 @@ jobs:
           NODE_ENV: production
         run: |
           pnpm --filter @vietlearning/host-shell exec cap sync android
-          cd apps/host-shell/android && ./gradlew assembleApkRelease --no-daemon
+          cd apps/host-shell/android
+          # Maven Central có lúc trả 429 (quá nhiều yêu cầu): chờ rồi dựng lại, phần đã tải được giữ
+          for lan in 1 2 3 4; do
+            ./gradlew assembleApkRelease --no-daemon && exit 0
+            [ "$lan" = 4 ] || sleep $((lan * 60))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: web
