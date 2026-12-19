@@ -71,6 +71,7 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
                 </div>
               ) : (
                 <>
+                  <p>{t('weekTotal', { n: weekMinutes })}</p>
                   {/* Một chuỗi số liệu => không cần chú giải; danh sách ẩn bên dưới là bản bảng cho trình đọc màn hình */}
                   <div className="bars" aria-hidden="true">
                     {week.map((d) => (
