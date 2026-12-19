@@ -110,6 +110,74 @@ test('A2 phân loại: phát âm đúng từng thanh thì thanh đó có điểm
   }
 });
 
+test('A2: tiếng động ngắn 400/110 Hz cách 300 ms trước/sau không làm lệch contour thanh sắc', () => {
+  const refs = PitchReferenceFlyweight.contours();
+  const cleanPcm = voice(fromTone('sac', 150), 0.5, { seed: 3 });
+  const clean = analyzeTone({ pcm: cleanPcm, sampleRate: SR, target: 'sac', references: refs });
+  assert.ok(clean.ok);
+  assert.equal(clean.bestMatch, 'sac');
+  const silence = (s) => new Float32Array(Math.round(s * SR));
+  const join = (parts) => {
+    const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
+  };
+  const burst = (f) => voice(() => f, 0.06, { seed: f });
+  const cases = [
+    [400, join([silence(0.1), burst(400), silence(0.3), cleanPcm])],
+    [400, join([cleanPcm, silence(0.3), burst(400), silence(0.1)])],
+    [110, join([silence(0.1), burst(110), silence(0.3), cleanPcm])],
+    [110, join([cleanPcm, silence(0.3), burst(110), silence(0.1)])],
+    [400, join([silence(0.1), burst(400), silence(0.3), cleanPcm, silence(0.3), burst(110), silence(0.1)])]
+  ];
+  for (const [f, pcm] of cases) {
+    const r = analyzeTone({ pcm, sampleRate: SR, target: 'sac', references: refs });
+    assert.ok(r.ok);
+    assert.equal(r.bestMatch, 'sac', `tiếng ${f} Hz làm nhận nhầm ${r.bestMatch}`);
+    assert.ok(
+      Math.abs(r.targetScore.score - clean.targetScore.score) <= 3,
+      `${f} Hz: ${r.targetScore.score} lệch quá 3 so với bản sạch ${clean.targetScore.score}`
+    );
+  }
+});
+
+test('A2: thanh ngã có ngắt giữa 80 ms vẫn giữ cả hai nửa contour', () => {
+  const f = fromTone('nga', 150);
+  const half1 = voice((x) => f(x * 0.5), 0.25, { seed: 2 });
+  const half2 = voice((x) => f(0.5 + x * 0.5), 0.25, { seed: 2 });
+  const gap = new Float32Array(Math.round(0.08 * SR));
+  const pcm = new Float32Array(half1.length + gap.length + half2.length);
+  pcm.set(half1, 0);
+  pcm.set(gap, half1.length);
+  pcm.set(half2, half1.length + gap.length);
+  const r = analyzeTone({ pcm, sampleRate: SR, target: 'nga', references: PitchReferenceFlyweight.contours() });
+  assert.ok(r.ok);
+  assert.equal(r.bestMatch, 'nga');
+  assert.ok(r.timesMs[r.timesMs.length - 1] - r.timesMs[0] > 450, 'phải còn cả nửa đầu lẫn nửa sau');
+});
+
+test('A2: chỉ có tiếng động ngắn => no-voice', () => {
+  const refs = PitchReferenceFlyweight.contours();
+  const single = new Float32Array(SR * 0.5);
+  single.set(voice(() => 400, 0.05, { seed: 400 }), Math.round(0.2 * SR));
+  assert.equal(toRelativeSemitones(extractContourYIN(single, SR)), null);
+  const r = analyzeTone({ pcm: single, sampleRate: SR, target: 'sac', references: refs });
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, 'no-voice');
+  // Hai tiếng động ngắn cách 300 ms: tổng đủ khung nhưng đoạn chính vẫn dưới minVoicedFrames.
+  const two = new Float32Array(SR * 0.9);
+  two.set(voice(() => 400, 0.04, { seed: 400 }), Math.round(0.1 * SR));
+  two.set(voice(() => 110, 0.06, { seed: 110 }), Math.round(0.5 * SR));
+  assert.equal(toRelativeSemitones(extractContourYIN(two, SR)), null);
+  const r2 = analyzeTone({ pcm: two, sampleRate: SR, target: 'sac', references: refs });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.reason, 'no-voice');
+});
+
 test('A2: nói thanh huyền khi mục tiêu là sắc => điểm thấp (< 40)', () => {
   const r = analyzeTone({
     pcm: voice(fromTone('huyen', 150), 0.5),
