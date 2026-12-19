@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import { DialectScreen } from './DialectScreen';
@@ -8,6 +8,8 @@ vi.mock('@vietlearning/exercises', () => ({ playText }));
 
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
 
+// Nạp sẵn mảnh tải trễ: lần import đầu trên CI có thể lâu hơn hạn chờ của findBy
+beforeAll(() => import('./DialectCard').then(() => undefined));
 beforeEach(() => {
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
