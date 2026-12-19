@@ -135,7 +135,7 @@ export function SessionRunner({
           <span aria-hidden="true">←</span>
         </button>
         <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={state.pos}>
-          <i className="gain" style={{ width: `${(state.pos / Math.max(1, state.queue.length)) * 100}%` }} />
+          <i className="gain" style={{ transform: `scaleX(${state.pos / Math.max(1, state.queue.length)})` }} />
         </div>
         <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
       </div>
