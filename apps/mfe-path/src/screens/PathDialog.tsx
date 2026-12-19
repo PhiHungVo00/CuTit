@@ -1,15 +1,24 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { move } from './motion';
+
+// Giữ dialog trong top layer đến hết nhịp đóng, sau đó mới trả focus cho nút mở.
+function moveSheet(el: HTMLDialogElement, closing = false) {
+  const frames = [{ transform: 'translateY(7px)' }, { transform: 'none' }];
+  return move(el, closing ? frames.reverse() : frames, closing ? 120 : 170);
+}
 
 export function PathDialog({ title, description, dismissLabel, onClose, children }: {
   title: string; description?: string; dismissLabel?: string; onClose: () => void; children: (close: () => void) => ReactNode;
 }) {
   const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const closing = useRef(false);
   useEffect(() => {
     const el = dialog.current!;
     if (!el.open) {
       if (typeof el.showModal === 'function') el.showModal();
       else el.setAttribute('open', '');
+      moveSheet(el);
     }
     el.scrollTop = 0;
     el.querySelector('button')?.focus();
@@ -17,9 +26,17 @@ export function PathDialog({ title, description, dismissLabel, onClose, children
 
   const close = () => {
     const el = dialog.current!;
-    if (typeof el.close === 'function') el.close();
-    else el.removeAttribute('open');
-    onClose();
+    if (closing.current) return;
+    closing.current = true;
+    const finish = () => {
+      if (!el.isConnected) return;
+      if (typeof el.close === 'function') el.close();
+      else el.removeAttribute('open');
+      onClose();
+    };
+    const animation = moveSheet(el, true);
+    if (animation) void animation.finished.then(finish, finish);
+    else finish();
   };
 
   return (
