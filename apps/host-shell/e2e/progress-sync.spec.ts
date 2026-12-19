@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { GATEWAY_PORT } from '../playwright.config';
 import { VI, solveLesson } from './lesson-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
+import { openChapters } from './path-sheets';
 
 /**
  * Nối GĐ0 ↔ GĐ1: tiến độ lộ trình (XP, bài đã xong) đồng bộ qua Gateway THẬT; xóa tài khoản ở máy A
@@ -59,7 +60,8 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await p2.goto('/');
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
     await expect(p2.getByTestId('streak')).toHaveText("1");
-    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    const chapters = await openChapters(p2);
+    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
@@ -79,7 +81,8 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     const b = await other.newPage();
     await restore(b, code);
     await b.goto('/');
-    await expect(b.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    const chapters = await openChapters(b);
+    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     expect(await readXp(b)).toBeGreaterThan(0);
 
     // Máy A xóa tài khoản
