@@ -45,6 +45,9 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await page.addInitScript(() => {
     localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: { profile: { onboarded: true, level: 2, skipIntro: true } } }));
     localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: { lessonsDone: 1 } }));
+    const d = new Date();
+    const day = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+    localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, lastHomeReminderDay: day, reducedMotion: true } }));
   });
   await page.goto('/ho-so');
   await page.getByRole('list', { name: 'Số liệu của bạn' }).getByText('Phút học').click();
@@ -61,7 +64,7 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await page.getByRole('link', { name: 'Về Trợ giúp & góp ý' }).click();
   await page.getByRole('link', { name: 'Xem lại giới thiệu' }).click();
   await expect(page).toHaveURL(/\/$/);
-  const tour = page.getByRole('dialog');
+  const tour = page.locator('dialog.learner-spotlight');
   for (let i = 1; i <= 6; i++) {
     await expect(tour.getByText(`Bước ${i} / 6`)).toBeVisible();
     await tour.getByRole('button', { name: i < 6 ? 'Tiếp' : 'Xong', exact: true }).click();

@@ -23,8 +23,9 @@ export default function TabStudyBar() {
   const counting = arrival?.to === xp;
   const unit = t(streak === 1 ? 'one' : 'many');
   return (
-    <Link className="flex min-h-11 items-center justify-end gap-3 border-b border-line px-3 text-sm font-bold text-ink" to="/tien-do" aria-label={`${t('progress')}: ${streak} ${unit} ${xp} XP`}>
-      <span className="tab-study-streak inline-flex items-center gap-1"><CuIcon id="flag" className="size-5" /><span data-testid="streak">{streak}</span>{' '}{unit}</span>
+    <Link className="flex min-h-11 items-center justify-end gap-3 border-b border-line px-3 text-sm font-bold text-ink" to="/tien-do">
+      <span className="sr-only">{t('progress')}: </span>
+      <span className="tab-study-streak inline-flex items-center gap-1"><CuIcon id="flag" className="size-5" /><span data-testid="streak">{streak}</span>{' '}{unit}</span>{' '}
       <span className="ct-head-xp rounded-lg bg-surface-2 px-2 py-1 tabular-nums">
         <span className={counting ? 'ct-xp-count' : undefined}
           style={counting ? { '--xp-from': arrival.from, '--xp-to': xp } as CSSProperties : undefined}>
