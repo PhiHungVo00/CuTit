@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
+import { sha256 } from '../dist/services/auth/tokens.js';
 import { RealtimeHub } from '../dist/services/realtime/RealtimeHub.js';
 import { Client } from './ws-helpers.mjs';
 import { callApp, dm, person, rowsOf, startCall, act, call } from './call-helpers.mjs';
@@ -270,11 +271,20 @@ test('xoay vòng refresh: chèn token mới lỗi thì token cũ KHÔNG bị thu
   }
 });
 
-test('xoay vòng đồng thời cùng một token: chỉ một lần thắng', async () => {
+test('xoay vòng đồng thời cùng một token: giống gửi lại vì mất phản hồi => chỉ một token mới còn sống, dùng token kia thì cả họ bị thu hồi', async () => {
   const s = await setup();
   try {
+    const t = schema.refreshTokens;
+    const liveTokens = () => s.db.select().from(t).where(and(eq(t.userId, s.me.userId), isNull(t.revokedAt)));
+    const before = (await liveTokens()).length;
     const both = await Promise.all([1, 2].map(() => post(s.t, '/v1/auth/refresh', { refreshToken: s.a.refreshToken })));
-    assert.deepEqual(both.map((r) => r.statusCode).sort(), [200, 401]);
+    assert.deepEqual(both.map((r) => r.statusCode), [200, 200]);
+    const live = await liveTokens();
+    assert.equal(live.length, before, 'họ này vẫn chỉ có một token sống');
+    const replaced = both.map((r) => r.json().refreshToken).filter((t) => !live.some((l) => l.tokenHash === sha256(t)));
+    assert.equal(replaced.length, 1);
+    assert.equal((await post(s.t, '/v1/auth/refresh', { refreshToken: replaced[0] })).statusCode, 401);
+    assert.equal((await liveTokens()).length, before - 1, 'cả họ bị thu hồi, máy khác không đụng');
   } finally {
     await s.t.close();
   }
