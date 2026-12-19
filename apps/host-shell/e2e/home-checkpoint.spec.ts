@@ -18,13 +18,10 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
       await expect(path.locator('.ct-shortcuts a[href="/on-tap"]')).toBeVisible();
       const more = await openMore(page, en);
       const progress = more.getByRole('link', { name: en ? 'Progress' : 'Tiến độ', exact: true });
-      const place = more.getByRole('link', { name: en ? 'Find your level' : 'Xếp lớp' });
+      await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(0);
       await expect(progress).toHaveAttribute('href', '/tien-do');
       const progressBox = (await progress.boundingBox())!;
-      await expect(place).toHaveAttribute('href', '/bat-dau');
-      for (const box of [progressBox, (await place.boundingBox())!]) {
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-      }
+      expect(Math.min(progressBox.width, progressBox.height)).toBeGreaterThanOrEqual(44);
       await page.keyboard.press('Escape');
       const view = await page.evaluate(() => document.documentElement.clientWidth);
       expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth)).toBeLessThanOrEqual(view);
@@ -37,6 +34,12 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
       await page.goBack();
       await openMore(page, en);
       await expect(progress).toBeVisible();
+      await page.keyboard.press('Escape');
+      await page.locator('nav a[href="/ho-so"]').click();
+      const place = page.locator('main a[href="/bat-dau"]');
+      await expect(place).toHaveCount(1);
+      const box = (await place.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
       if (mobile) await place.tap();
       else await place.click();
       await expect(page).toHaveURL(/\/bat-dau$/);
@@ -46,19 +49,18 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
   });
 }
 
-test('Thêm: người học đã làm quen không thấy lời mời xếp lớp', async ({ page }) => {
-  await page.goto('/');
-  const more = await openMore(page);
-  await expect(more.locator('a[href="/bat-dau"]')).toBeVisible();
+test('Hồ sơ giữ lối xếp lớp cho cả người mới và người đã làm quen', async ({ page }) => {
+  await page.goto('/ho-so');
+  await expect(page.getByRole('link', { name: 'Làm quen & xếp lớp' })).toHaveAttribute('href', '/bat-dau');
   await page.addInitScript(() => {
-    const stored = localStorage.getItem('becutit.learner');
-    if (!stored) return;
-    const data = JSON.parse(stored);
-    data.state.profile.onboarded = true;
+    const data = JSON.parse(localStorage.getItem('becutit.learner') ?? '{"state":{},"version":1}');
+    data.state.profile = { ...data.state.profile, onboarded: true };
     localStorage.setItem('becutit.learner', JSON.stringify(data));
   });
   await page.reload();
-  await openMore(page);
+  await expect(page.getByRole('link', { name: 'Làm lại bài xếp lớp' })).toHaveAttribute('href', '/bat-dau');
+  await page.goto('/');
+  const more = await openMore(page);
   await expect(more.locator('a[href="/tien-do"]')).toBeVisible();
   await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(0);
 });

@@ -6,10 +6,10 @@ import { defineMessages } from '@vietlearning/state';
  */
 export const updateMessages = defineMessages(
   {
-    softTitle: 'Có bản mới {version}',
+    softTitle: 'Có bản mới',
+    softBody: 'Tiến độ được giữ nguyên.',
     softLater: 'Để sau',
     softUpdate: 'Cập nhật',
-    whatsNew: 'Có gì mới',
     restartTitle: 'Đã tải xong bản mới',
     restartAction: 'Khởi động lại để cập nhật',
     downloading: 'Đang tải bản mới… {percent}%',
@@ -23,7 +23,8 @@ export const updateMessages = defineMessages(
     apkMeteredYes: 'Tải ngay',
     apkWaitWifi: 'Đợi Wi-Fi',
     apkAllowTitle: 'Cho phép Bé Cu Tít cài bản cập nhật',
-    apkAllowBody: 'Android cần bạn bật "Cho phép từ nguồn này" một lần. Sau đó quay lại đây.',
+    apkAllowEnable: 'Bật “Cho phép từ nguồn này” trong Cài đặt.',
+    apkAllowReturn: 'Quay lại để tiếp tục cài đặt.',
     apkAllowAction: 'Mở Cài đặt',
     apkFailed: 'Không cập nhật được. Thử lại hoặc tải từ trang giới thiệu.',
     apkOpenPage: 'Mở trang tải',
@@ -33,10 +34,10 @@ export const updateMessages = defineMessages(
     webReloadAction: 'Tải lại'
   },
   {
-    softTitle: 'A new version {version} is available',
+    softTitle: 'A new version is available',
+    softBody: 'Your progress is saved.',
     softLater: 'Later',
     softUpdate: 'Update',
-    whatsNew: "What's new",
     restartTitle: 'The update is ready',
     restartAction: 'Restart to update',
     downloading: 'Downloading the update… {percent}%',
@@ -50,7 +51,8 @@ export const updateMessages = defineMessages(
     apkMeteredYes: 'Download now',
     apkWaitWifi: 'Wait for Wi-Fi',
     apkAllowTitle: 'Allow Bé Cu Tít to install updates',
-    apkAllowBody: 'Android needs you to turn on "Allow from this source" once. Then come back here.',
+    apkAllowEnable: 'Enable “Allow from this source” in Settings.',
+    apkAllowReturn: 'Return to continue installing.',
     apkAllowAction: 'Open Settings',
     apkFailed: 'The update failed. Try again or download it from the website.',
     apkOpenPage: 'Open download page',

@@ -29,10 +29,14 @@ describe('ForcedUpdate', () => {
 });
 
 describe('UpdatePrompt', () => {
-  it('nhắc mềm: role=status, tiêu đề có phiên bản, Để sau + Cập nhật', () => {
+  it('nhắc mềm: dialog modal có tiêu đề, mô tả, phiên bản, Để sau + Cập nhật', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="soft" version="1.5.2" notes={null} onPrimary={() => undefined} onLater={() => undefined} />);
-    expect(html).toContain('role="status"');
-    expect(html).toContain('Có bản mới 1.5.2');
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('aria-labelledby="update-prompt-title"');
+    expect(html).toContain('aria-describedby="update-prompt-body"');
+    expect(html).toContain('Có bản mới');
+    expect(html).toContain('1.5.2');
     expect(html).toContain('Để sau');
     expect(html).toContain('>Cập nhật<');
   });
@@ -40,7 +44,6 @@ describe('UpdatePrompt', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="soft" version="1.5.2" notes={{ vi: '<b>x</b>', en: '<b>x</b>' }} onPrimary={() => undefined} />);
     expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(html).not.toContain('<b>x</b>');
-    expect(html).toContain('Có gì mới');
   });
   it('vùng chạm nút ≥ 44px', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="soft" version="1" onPrimary={() => undefined} onLater={() => undefined} />);
@@ -76,6 +79,8 @@ describe('thẻ APK (Task 7)', () => {
     const allow = renderToStaticMarkup(<UpdatePrompt kind="apk" card={{ kind: 'allow', openSettings: noop }} />);
     expect(allow).toContain('Cho phép Bé Cu Tít cài bản cập nhật');
     expect(allow).toContain('Mở Cài đặt');
+    expect(allow).toContain('<ol');
+    expect((allow.match(/<li>/g) ?? [])).toHaveLength(2);
     const failed = renderToStaticMarkup(<UpdatePrompt kind="apk" card={{ kind: 'failed', retry: noop, openPage: () => undefined }} />);
     expect(failed).toContain('Không cập nhật được.');
     expect(failed).toContain('Mở trang tải');
@@ -89,14 +94,17 @@ describe('thẻ APK (Task 7)', () => {
     const allow = renderToStaticMarkup(<ForcedUpdate onUpdate={() => undefined} card={{ kind: 'allow', openSettings: async () => undefined }} />);
     expect(allow).toContain('Cho phép Bé Cu Tít cài bản cập nhật');
     expect(allow).toContain('Mở Cài đặt');
+    expect(allow).toContain('<ol');
+    expect((allow.match(/<li>/g) ?? [])).toHaveLength(2);
     expect((allow.match(/<button/g) ?? []).length).toBe(1);
   });
 });
 
 describe('updateI18n', () => {
-  it('tiếng Anh đúng bảng 5.8 (kiểm vài khóa) và có {version}', () => {
+  it('chuỗi tiêu đề, phiên bản tải xong và tải lại', () => {
     // t() đọc ngôn ngữ từ store; ở đây chỉ kiểm khóa tồn tại cho vi (en được TypeScript ép đủ khóa)
-    expect(updateMessages.t('softTitle', { version: '2.0.0' })).toBe('Có bản mới 2.0.0');
+    expect(updateMessages.t('softTitle')).toBe('Có bản mới');
+    expect(updateMessages.t('apkReadyTitle', { version: '2.0.0' })).toContain('2.0.0');
     expect(updateMessages.t('webReloadAction')).toBe('Tải lại');
   });
 });

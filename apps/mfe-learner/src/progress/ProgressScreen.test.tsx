@@ -50,10 +50,12 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
     expect(screen.queryByRole('button', { name: /Ôn 2 thẻ/ })).toBeNull();
   });
 
-  it('chưa có thẻ: nhắc luyện tập; link Cài đặt trỏ /cai-dat; không còn panel bạn bè (en)', () => {
+  it('chưa có thẻ: một lối sang Luyện tập, không lặp Cài đặt và Phương ngữ, giữ xếp lớp ở cuối (en)', () => {
     lang('en');
-    show();
-    expect(screen.getByRole('link', { name: /Settings/ }).getAttribute('href')).toBe('/cai-dat');
+    const { container } = show();
+    expect(container.querySelector('a[href="/cai-dat"], a[href="/phuong-ngu"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go practise' }).getAttribute('href')).toBe('/luyen-tap-chung');
+    expect([...container.querySelectorAll('a')].at(-1)?.getAttribute('href')).toBe('/bat-dau');
     expect(screen.getByRole('heading', { name: /Minutes studied/ })).toBeTruthy();
     expect(screen.queryByText(/Open study buddies/)).toBeNull();
   });

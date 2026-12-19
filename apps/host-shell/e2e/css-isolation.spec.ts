@@ -84,7 +84,7 @@ async function mainStyleSnapshot(page: Page) {
   });
 }
 
-const SNAPSHOT_ROUTES = ['/ho-so', '/hoi-thoai', '/luyen-tap-chung', '/xung-ho', '/van-hoa', '/phuong-ngu'];
+const SNAPSHOT_ROUTES = ['/ho-so', '/hoi-thoai', '/luyen-tap-chung', '/xung-ho', '/van-hoa', '/phuong-ngu', '/tien-do'];
 
 test('CSS Bạn bè không rò sang các màn khác sau khi ghé /ban-be', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'pixel-7', 'chỉ kiểm tra ở pixel-7');
