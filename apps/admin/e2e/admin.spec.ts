@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { ADMIN_PORT, GATEWAY_PORT } from '../playwright.config';
+import { ADMIN_PORT, GATEWAY_PORT, LEARNER_ORIGIN } from '../playwright.config';
 
 /**
  * e2e thật: trang quản trị (bản build, cổng ADMIN_PORT) + Gateway thật (PGlite + kho tệp tạm, cổng GATEWAY_PORT).
@@ -26,6 +26,8 @@ const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
 const EDITOR = 'bien.tap.thu';
 const IMPORT_EDITOR = 'nhap.bang.thu';
+const RELEASE_EDITOR = 'soan.bai.thu';
+const REVIEWER = 'duyet.bai.thu';
 const REPORTED = 'nguoi.bi.bao';
 const REPORTED_MESSAGE = 'Tin nhắn cần quản trị xem xét.';
 const LATER_MESSAGE = 'Tin nhắn gửi sau khi đã báo cáo.';
@@ -50,7 +52,7 @@ const env: Record<string, string | undefined> = {
   AUTH_RATE_LIMIT_PER_MINUTE: '1000',
   AUTH_LOGIN_SLOWDOWN_MS: '0',
   MAIL_PROVIDER: 'none',
-  CORS_ORIGIN: 'http://localhost:3000'
+  CORS_ORIGIN: LEARNER_ORIGIN
 };
 
 let tmp = '';
@@ -97,7 +99,7 @@ async function fixture<T>(path: string, method: string, body?: unknown, token?: 
   return response.json() as Promise<T>;
 }
 
-function grant(username: string, role: 'owner' | 'support' | 'editor'): void {
+function grant(username: string, role: 'owner' | 'support' | 'editor' | 'reviewer'): void {
   const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'grant', '--username', username, '--role', role], {
     cwd: tmp, env, encoding: 'utf8', timeout: 60_000
   });
@@ -241,7 +243,9 @@ test.beforeAll(async () => {
   const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
   const reporter = await register(SENDER);
   const reported = await register(REPORTED);
-  for (const username of [USER, MODERATOR, SUPPORT, EDITOR, IMPORT_EDITOR]) await register(username);
+  for (const username of [USER, MODERATOR, SUPPORT, EDITOR, IMPORT_EDITOR, RELEASE_EDITOR, REVIEWER]) await register(username);
+  // Gateway development dùng cùng quy trình với content:seed. Đợi bản đầu ghi xong trước khi đóng PGlite.
+  await waitFor(`${GW}/v1/content/manifest`);
   // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.
   await stopGateway();
   grant(USER, 'owner');
@@ -249,6 +253,8 @@ test.beforeAll(async () => {
   grant(SUPPORT, 'support');
   grant(EDITOR, 'editor');
   grant(IMPORT_EDITOR, 'editor');
+  grant(RELEASE_EDITOR, 'editor');
+  grant(REVIEWER, 'reviewer');
   await startGateway();
   await seedFeedback(reporter.accessToken, 'Màn luyện tập bị đứng khi bấm nghe mẫu hai lần. <script>window.__xss=1</script>', true);
   await seedFeedback(reporter.accessToken, 'Em muốn có thêm bài tập về thanh điệu', false);
@@ -258,6 +264,108 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await stopGateway();
   if (tmp) rmSync(tmp, { recursive: true, force: true });
+});
+
+test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới khi mở lại bài', async ({ page, context }) => {
+  const word = 'cây bàng';
+  const meaning = 'tropical almond tree';
+  const lessonTitle = 'Xin chào và cây bàng';
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const unit = page.locator('.content-detail .content-editor');
+  const wordEditor = page.locator('.content-editor');
+  const selectWord = async () => {
+    await page.getByLabel('Tìm nội dung').fill(word);
+    await page.getByRole('button', { name: /^cây bàng.*w\d+/ }).click();
+  };
+  const selectUnit = async () => {
+    await button('Chủ đề & bài học').click();
+    await page.getByRole('button', { name: 'Chào hỏi & xưng hô u1', exact: true }).click();
+  };
+
+  await page.goto(ADMIN_ORIGIN);
+  await enrollStaff(page, RELEASE_EDITOR);
+  await button('Bỏ qua').click();
+  await page.getByRole('combobox', { name: 'Soạn mục mới' }).selectOption('word');
+  await page.getByLabel('Tiếng Việt', { exact: true }).fill(word);
+  await page.getByLabel('Tiếng Anh', { exact: true }).fill(meaning);
+  await button('Tạo bản nháp').click();
+  await button('Gửi duyệt').click();
+  await expect(wordEditor.locator('.badge').filter({ hasText: /^Chờ duyệt$/ })).toBeVisible();
+  await expect(button('Duyệt')).toHaveCount(0);
+  await expect(button('Phát hành nội dung')).toHaveCount(0);
+
+  await selectUnit();
+  const lesson = unit.locator('.content-lesson');
+  await lesson.getByLabel('Tiêu đề tiếng Việt').fill(lessonTitle);
+  await lesson.getByRole('combobox', { name: 'Chọn dạng bài' }).selectOption('meaning');
+  await lesson.getByLabel('Tìm từ', { exact: true }).fill(word);
+  await lesson.getByRole('button', { name: /^cây bàng.*w\d+/ }).click();
+  await lesson.getByRole('button', { name: 'Thêm bài tập', exact: true }).click();
+  // Đưa câu mới lên đầu để có thể kiểm ngay khi mở lại bài.
+  for (let position = 9; position > 1; position--) {
+    await lesson.getByRole('button', { name: new RegExp(`^Đưa ${position}\\..* lên$`) }).click();
+  }
+  await unit.getByRole('button', { name: 'Lưu', exact: true }).click();
+  await unit.getByRole('button', { name: 'Gửi duyệt', exact: true }).click();
+  await expect(unit.locator('.content-editor-head .badge')).toHaveText('Chờ duyệt');
+  await expect(unit.getByRole('button', { name: 'Duyệt', exact: true })).toHaveCount(0);
+  await button('Đăng xuất').click();
+
+  await enrollStaff(page, REVIEWER);
+  await button('Bỏ qua').click();
+  await selectWord();
+  await button('Duyệt').click();
+  await expect(wordEditor.locator('.content-editor-head .badge')).toHaveText('Đã duyệt');
+  await selectUnit();
+  await unit.getByRole('button', { name: 'Duyệt', exact: true }).click();
+  await expect(unit.locator('.content-editor-head .badge')).toHaveText('Đã duyệt');
+
+  const learner = await context.newPage();
+  await learner.addInitScript(() => localStorage.setItem('becutit.welcome', '1'));
+  const cachedVersion = () => learner.evaluate(async () => {
+    const hit = await caches.match('https://content.becutit.invalid/manifest.json', { cacheName: 'becutit-content-v1' });
+    return hit ? (await hit.json()).version : null;
+  });
+  await learner.goto(LEARNER_ORIGIN);
+  await expect.poll(cachedVersion).toBe(1);
+  const path = learner.getByRole('region', { name: 'Lộ trình A1' });
+  const firstLesson = path.locator('a[data-lesson="u1l1"]');
+  await firstLesson.click();
+  const question = learner.locator('#ct-ex-q');
+  const progress = learner.getByRole('progressbar', { name: 'Tiến độ bài học' });
+  const continueTeaching = learner.getByRole('button', { name: 'Tiếp tục', exact: true });
+  await continueTeaching.click();
+  await expect(question).toHaveText('“xin chào” nghĩa là gì?');
+  await learner.getByRole('button', { name: 'hello', exact: true }).click();
+  await learner.getByRole('button', { name: 'Tiếp →', exact: true }).click();
+  await continueTeaching.click();
+  await expect(question).toHaveText('“cảm ơn” nghĩa là gì?');
+  await expect(progress).toHaveAttribute('aria-valuenow', '3');
+  const choices = learner.getByRole('group', { name: 'Lựa chọn' }).getByRole('button');
+  const before = await choices.allTextContents();
+  const total = await progress.getAttribute('aria-valuemax');
+
+  await button('Phát hành nội dung').click();
+  await button('Phát hành ngay').click();
+  await page.getByRole('dialog', { name: 'Phát hành bản mới?' }).getByRole('button', { name: 'Phát hành ngay' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Đã phát hành bản 2.' })).toBeVisible();
+
+  // Qua ngưỡng kiểm lại 30 phút và phát tín hiệu trở về app trong Chrome headless.
+  await learner.clock.setSystemTime(Date.now() + 31 * 60_000);
+  await learner.bringToFront();
+  await learner.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(cachedVersion).toBe(2);
+  await expect(question).toHaveText('“cảm ơn” nghĩa là gì?');
+  await expect(choices).toHaveText(before);
+  await expect(progress).toHaveAttribute('aria-valuenow', '3');
+  await expect(progress).toHaveAttribute('aria-valuemax', total!);
+
+  await learner.getByRole('button', { name: 'Đóng bài học' }).click();
+  await expect(path.getByRole('heading', { name: lessonTitle, exact: true })).toBeVisible();
+  await firstLesson.click();
+  await expect(question).toHaveText(`“${word}” nghĩa là gì?`);
+  await expect(learner.getByRole('group', { name: 'Lựa chọn' })
+    .getByRole('button', { name: meaning, exact: true })).toBeVisible();
 });
 
 test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ → ảnh hiện thật → đổi trạng thái → tải lại vẫn đăng nhập → đăng xuất → vào lại bằng mã dự phòng', async ({ page }) => {
