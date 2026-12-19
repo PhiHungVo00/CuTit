@@ -466,7 +466,7 @@ test.describe('GĐ1 Lộ trình', () => {
     expect(await page.locator('text=/tim|năng lượng|hearts|energy/i').count()).toBe(0);
   });
 
-  test('tab Luyện tập có 5 lối vào; trang chủ có skeleton rồi lộ trình', async ({ page }) => {
+  test('tab Luyện tập có 7 lối vào; trang chủ có skeleton rồi lộ trình', async ({ page }) => {
     // Chậm hơn mức chờ 1 s của main.tsx: hết thời hạn phải hiện khung xương (skeleton), không trắng màn
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
       await new Promise((r) => setTimeout(r, 2000));
@@ -480,7 +480,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/luyen-tap-chung');
     await expect(page.getByRole('heading', { level: 1, name: 'Luyện tập' })).toBeVisible();
     await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
-    await assertTouchBoxes(page, '.feature-leaf a', 6);
+    await assertTouchBoxes(page, '.feature-leaf a', 7);
   });
 });
 
@@ -509,7 +509,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
     await assertMobileLayout(page);
     await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Practice' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Practice' })).toBeVisible();
-    await assertTouchBoxes(page, '.feature-leaf a', 6);
+    await assertTouchBoxes(page, '.feature-leaf a', 7);
     await assertMobileLayout(page);
   });
 });
