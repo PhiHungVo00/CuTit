@@ -112,3 +112,14 @@ test('Cu Tít: ba chip ở đầu, xin đồng ý trước khi mở gọi hoặc
   expect(sends[0].imageBase64).toMatch(/^\/9j\//);
   await expect(page).toHaveURL(/\/hoi-thoai$/);
 });
+
+test('không tải được thanh số liệu thì màn Học và các tab vẫn dùng được', async ({ page }) => {
+  const unavailable = page.waitForEvent('requestfailed', (request) => /TabStudyBar-.*\.js/.test(request.url()));
+  await page.route('**/assets/TabStudyBar-*.js', (route) => route.abort());
+  await page.goto('/');
+  await unavailable;
+  await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
+  await expect(page.getByTestId('xp')).toHaveCount(0);
+  await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
+  await expect(page.getByRole('link', { name: 'Mở: Cẩm nang văn hóa' })).toBeVisible();
+});

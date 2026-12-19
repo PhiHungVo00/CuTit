@@ -19,22 +19,29 @@ for (const { path, title, height, gap = 14 } of screens) {
     await page.goto(path);
     await expect(page.locator('#view-title')).toHaveText(title);
     const header = page.locator('.shell-main .app-head').first();
+    const study = page.locator('.shell-main .tab-study > a');
     const tabs = page.getByRole('navigation', { name: 'Điều hướng chính' });
+    await expect(study).toBeVisible();
+    const studyBefore = (await study.boundingBox())!;
     const before = (await header.boundingBox())!;
     const tabsBefore = (await tabs.boundingBox())!;
-    expect(before.y).toBe(gap);
+    expect(studyBefore.y).toBe(0);
+    expect(studyBefore.height).toBeGreaterThanOrEqual(44);
+    expect(before.y).toBe(studyBefore.y + studyBefore.height + gap);
 
     await page.locator('html').evaluate((root, insets) => {
       root.style.setProperty('--safe-top', `${insets.top}px`);
       root.style.setProperty('--safe-bottom', `${insets.bottom}px`);
     }, { top: topInset, bottom: bottomInset });
-    await expect.poll(async () => (await header.boundingBox())?.y).toBe(gap + topInset);
+    await expect.poll(async () => (await study.boundingBox())?.y).toBe(studyBefore.y + topInset);
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(before.y + topInset);
     await expect.poll(async () => (await tabs.boundingBox())?.y).toBe(tabsBefore.y - bottomInset);
 
     await page.locator('html').evaluate((root) => {
       root.style.setProperty('--safe-top', '0px');
       root.style.setProperty('--safe-bottom', '0px');
     });
+    await expect.poll(() => study.boundingBox()).toEqual(studyBefore);
     await expect.poll(() => header.boundingBox()).toEqual(before);
     await expect.poll(() => tabs.boundingBox()).toEqual(tabsBefore);
   });
@@ -44,12 +51,18 @@ test('dải ngoại tuyến chỉ chừa vùng an toàn một lần trên khung 
   await page.setViewportSize({ width: 1000, height: 800 });
   await page.goto('/');
   const header = page.locator('.shell-main .app-head');
-  await expect.poll(async () => (await header.boundingBox())?.y).toBe(28);
+  const study = page.locator('.shell-main .tab-study > a');
+  await expect(study).toBeVisible();
+  const initialStudy = (await study.boundingBox())!;
+  expect(initialStudy.y).toBe(0);
+  await expect.poll(async () => (await header.boundingBox())?.y).toBe(initialStudy.height + 28);
   await context.setOffline(true);
-  const banner = page.locator('.offline-banner');
+  const banner = page.locator('.offline-banner').filter({ hasText: /^Đang ngoại tuyến/ });
   await expect(banner).toBeVisible();
+  const studyBefore = (await study.boundingBox())!;
   const headBefore = (await header.boundingBox())!;
   await page.locator('html').evaluate((root, top) => root.style.setProperty('--safe-top', `${top}px`), topInset);
+  await expect.poll(async () => (await study.boundingBox())?.y).toBe(studyBefore.y + topInset);
   await expect.poll(async () => (await header.boundingBox())?.y).toBe(headBefore.y + topInset);
 });
 
