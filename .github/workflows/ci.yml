@@ -148,6 +148,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build các phụ thuộc của suite
         run: pnpm exec turbo run build --filter=@vietlearning/${{ matrix.dependency }}... --filter=@vietlearning/${{ matrix.app }}...
+      - name: Build app học cho E2E quản trị
+        if: matrix.app == 'admin'
+        run: pnpm exec turbo run build --filter=@vietlearning/host-shell...
+        env:
+          VITE_GATEWAY_URL: http://localhost:4617
       - run: pnpm --filter @vietlearning/${{ matrix.app }} e2e
         env:
           # Ảnh giao diện để người duyệt xem trước khi gộp (chỉ trang quản trị dùng các biến này).

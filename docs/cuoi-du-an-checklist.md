@@ -98,7 +98,7 @@ Kế hoạch gốc: `docs/superpowers/plans/2026-12-03-quan-tri-soan-bai.md` (c�
 
 Tạm dừng ở bước kiểm dung lượng ngày 12/12/2026. Mở Tin nhắn lần đầu đo **57,66 kB gzip** với trần **57,6 kB**, vượt **55 B**. Giữ nguyên trần.
 
-- [ ] Sau khi qua size-limit, nối kiểm thử admin với app web và Gateway PGlite cục bộ. Dùng hai tài khoản riêng để soạn và duyệt một từ, đưa từ vào bài, phát hành và xác nhận app đang mở chỉ thấy từ mới ở lần mở bài kế tiếp.
+- [x] Sau khi qua size-limit, nối kiểm thử admin với app web và Gateway PGlite cục bộ. Dùng hai tài khoản riêng để soạn và duyệt một từ, đưa từ vào bài, phát hành và xác nhận app đang mở chỉ thấy từ mới ở lần mở bài kế tiếp.
 - [ ] Trên Gateway triển khai với dữ liệu mẫu, kiểm quyền editor/reviewer/owner, lịch sử và nhật ký phát hành. Thử quay lại một bản cũ, xác nhận bản được chọn xuất hiện dưới số mới và bản cũ vẫn còn trong lịch sử.
 - [ ] Trên thiết bị thật, thử phát hành và quay lại khi APK đang giữa bài. Xác nhận câu hỏi, đáp án và tiến độ của bài đang làm giữ nguyên, nội dung cập nhật ở lần mở bài kế tiếp và thẻ ôn đã có vẫn còn.
 
