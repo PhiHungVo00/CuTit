@@ -23,7 +23,7 @@ const Privacy = sharingEnabled ? lazy(() => import('../events/EventPrivacy')) : 
 export function SettingsIndex() {
   const t = useT();
   return (
-    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')} social>
       <SettingPaper eyebrow={t('settingsPaperEyebrow')} title={t('settingsHeadline')}>
         <Rows>
           {SETTINGS_GROUPS.map((id) => (
@@ -56,13 +56,13 @@ export function SettingsGroup({ id }: { id: SettingsGroupId }) {
   const Body = BODY[id];
   if (!Body) {
     return (
-      <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
+      <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')} social>
         <p className="m-0 text-[15px] text-ink-soft">{t('unknownGroup')}</p>
       </PassportFrame>
     );
   }
   return (
-    <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')}>
+    <PassportFrame eyebrow={t('settingsEyebrow')} title={t(`group.${id}`)} folio={{ prop: 'dial-control', label: t('settingsFolio') }} backTo="/cai-dat" backLabel={t('settingsBack')} social>
       <SettingPaper flat={id === 'tai-khoan'}>
         <div className="setting-body pt-3">
           <Body />

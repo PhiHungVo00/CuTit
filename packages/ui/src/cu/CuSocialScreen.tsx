@@ -12,7 +12,7 @@ const CuChrome = lazy(() => import('./CuStreak.js').then((m) => ({ default: m.Cu
  */
 export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; headerArt?: ReactNode; children: ReactNode }) {
   return (
-    <div className="cu cu-screen">
+    <div className="cu cu-screen cu-social">
       <div className="workspace" data-zone={zone}>
         <header className="app-head">
           <div>
