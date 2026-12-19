@@ -169,11 +169,63 @@ test('music tắt trong cài đặt ⇒ start() không tạo nguồn phát', asy
   assert.equal(audios.length, 0);
 });
 
-test('máy đang im lặng (env.isSilent) ⇒ nhạc không bắt đầu', async (t) => {
-  setup(t, {}, { isSilent: async () => true });
+test('máy đang im lặng (env.isSilent) ⇒ nhạc vẫn phát theo âm lượng media, không hỏi isSilent', async (t) => {
+  let silentCalls = 0;
+  setup(t, {}, {
+    isSilent: async () => { silentCalls++; return true; },
+    isMusicActive: async () => false
+  });
   music.start();
   await flush();
-  assert.equal(audios.every((a) => a.playCalls === 0), true);
+  assert.equal(audios[0]?.playCalls, 1);
+  assert.equal(audios[0]?.volume, 0.5);
+  assert.equal(silentCalls, 0);
+  music.stop();
+});
+
+test('app khác đang phát nhạc (env.isMusicActive) ⇒ nhạc không phát, chỉ thử lại có giới hạn', async (t) => {
+  let calls = 0;
+  setup(t, {}, { isMusicActive: async () => { calls++; return true; } });
+  music.start();
+  await flush();
+  for (let i = 0; i < 5; i++) {
+    t.mock.timers.tick(500);
+    await flush();
+  }
+  assert.equal(audios.length, 0);
+  assert.equal(calls, 4);
+  music.stop();
+});
+
+test('âm hiệu ứng ngắn của chính app làm isMusicActive=true ⇒ thử lại rồi vẫn phát nhạc', async (t) => {
+  let active = true;
+  setup(t, {}, { isMusicActive: async () => active });
+  music.start();
+  await flush();
+  assert.equal(audios.length, 0);
+  active = false;
+  t.mock.timers.tick(500);
+  await flush();
+  assert.equal(audios.length, 1);
+  assert.equal(audios[0].playCalls, 1);
+  music.stop();
+});
+
+test('mở app khi đang ở nền (data-app-background) ⇒ chưa phát; hiện lại mới phát', async (t) => {
+  setup(t);
+  try {
+    document.documentElement = { hasAttribute: (name) => name === 'data-app-background' };
+    music.start();
+    await flush();
+    assert.equal(audios.every((a) => a.playCalls === 0), true);
+    document.documentElement = { hasAttribute: () => false };
+    docListeners.get('becutit:app-visibility')();
+    await flush();
+    assert.equal(audios[0]?.playCalls, 1);
+    music.stop();
+  } finally {
+    delete document.documentElement;
+  }
 });
 
 test('onFocusLost ⇒ nhạc dừng và không tự phát lại tới unlockAudio()', async (t) => {
