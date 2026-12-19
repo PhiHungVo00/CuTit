@@ -12,7 +12,7 @@ import { loaderOf } from './routes';
 import { isNativeApp } from './native/bootstrap';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
-import { startAudioOnFirstGesture } from './audio/lazyAudio';
+import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
 
@@ -38,7 +38,8 @@ configureGateway({
 });
 
 // Âm thanh: cài đặt theo máy (deviceSettings) là nguồn duy nhất; Cài đặt chỉ ghi slice, host phản ứng.
-// Trình duyệt/WebView chỉ cho phát sau cử chỉ ⇒ nạp lười + mở khóa ở lần chạm đầu tiên (nhạc nền bắt đầu từ đó).
+// Trình duyệt chỉ cho phát sau cử chỉ ⇒ web nạp lười + mở khóa ở lần chạm đầu tiên (nhạc nền bắt đầu từ đó).
+// App native: WebView Capacitor cho tự phát ⇒ mở khóa sau khi màn đầu vẽ xong và luồng chính rảnh.
 startAudioOnFirstGesture();
 
 // Chỉ app Capacitor cần font-display: swap. Nạp song song với màn đầu rồi áp dụng trước khi render.
@@ -61,15 +62,18 @@ const firstScreen = initialLoad && atMost(initialLoad(), 1000);
 const contentReady = atMost(import('./content/boot').then((m) => m.bootContent()), 800);
 
 const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady]);
-void readyToRender.then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </ThemeProvider>
-  </React.StrictMode>
-));
+void readyToRender.then(() => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <ThemeProvider>
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>
+      </ThemeProvider>
+    </React.StrictMode>
+  );
+  startAudioWhenIdle();
+});
 
 // Hàng đợi đồng bộ local-first: bắt đầu sau khi trang tải xong (không tranh lần vẽ đầu)
 const afterLoad = (fn: () => void) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn));
