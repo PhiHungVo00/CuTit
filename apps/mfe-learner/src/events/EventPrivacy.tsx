@@ -33,7 +33,7 @@ export default function EventPrivacy() {
   const s = useSettings();
   const session = useEventSession();
   return <PassportFrame title={t('heading')} eyebrow={s('settingsEyebrow')}
-    backTo="/cai-dat/quyen-rieng-tu" backLabel={s('group.quyen-rieng-tu')}>
+    backTo="/cai-dat/quyen-rieng-tu" backLabel={s('group.quyen-rieng-tu')} social>
     <div className="stack" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
       <p>{t('intro')}</p>
       {session ? <Preferences session={session} /> : <p className="note">{t('account')}</p>}
