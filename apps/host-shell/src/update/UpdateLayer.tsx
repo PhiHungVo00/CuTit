@@ -3,6 +3,14 @@ import { engine } from './start';
 import { ForcedUpdate } from './ForcedUpdate';
 import { ForcedOfflineBanner, UpdatePrompt } from './UpdatePrompt';
 
+function deferAnd(close: () => void) {
+  return () => {
+    // Don't fall back to another prompt for this version when leaving an intermediate state.
+    engine.snooze();
+    close();
+  };
+}
+
 /**
  * Lớp giao diện cập nhật (chunk lười, chỉ bản production). Route được DeferredUpdateLayer báo cho engine
  * ngay cả khi chunk này chưa tải xong.
@@ -15,15 +23,15 @@ export default function UpdateLayer() {
     <>
       {view.forcedOffline && <ForcedOfflineBanner />}
       {view.card ? (
-        <UpdatePrompt kind="apk" card={view.card} onLater={view.card.kind === 'ready' ? engine.snooze : engine.dismissCard} />
+        <UpdatePrompt kind="apk" card={view.card} onLater={view.card.kind === 'ready' ? engine.snooze : deferAnd(engine.dismissCard)} />
       ) : view.ready ? (
         <UpdatePrompt kind="ready" onPrimary={() => void view.ready?.()} />
       ) : view.progress !== null ? (
         <UpdatePrompt kind="downloading" percent={view.progress} />
       ) : view.error ? (
-        <UpdatePrompt kind="error" errorKey={view.error} onLater={engine.dismissError} />
+        <UpdatePrompt kind="error" errorKey={view.error} onLater={deferAnd(engine.dismissError)} />
       ) : view.webReload ? (
-        <UpdatePrompt kind="webReload" onPrimary={() => void engine.runSoft()} onLater={engine.dismissWebRefresh} />
+        <UpdatePrompt kind="webReload" onPrimary={() => void engine.runSoft()} onLater={deferAnd(engine.dismissWebRefresh)} />
       ) : view.soft ? (
         <UpdatePrompt
           kind="soft"
