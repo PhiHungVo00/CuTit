@@ -5,6 +5,10 @@ export const { useT, t } = defineMessages(
   {
     chatTitle: 'Trò chuyện',
     roleplayLink: 'Nhập vai',
+    chatShortcuts: 'Lối tắt trò chuyện',
+    voiceShortcut: 'Gọi thoại',
+    photoShortcut: 'Gửi ảnh',
+    photoVocabulary: 'Học từ trong ảnh',
     chatEyebrow: 'GÓC TRÒ CHUYỆN',
     chatHero: 'Nói chuyện với {name}',
     chatFolio: 'Hội thoại',
@@ -185,6 +189,10 @@ export const { useT, t } = defineMessages(
   {
     chatTitle: 'Chat',
     roleplayLink: 'Role-play',
+    chatShortcuts: 'Chat shortcuts',
+    voiceShortcut: 'Voice call',
+    photoShortcut: 'Send a photo',
+    photoVocabulary: 'Learn words from a photo',
     chatEyebrow: 'CHAT CORNER',
     chatHero: 'Chat with {name}',
     chatFolio: 'Chat',

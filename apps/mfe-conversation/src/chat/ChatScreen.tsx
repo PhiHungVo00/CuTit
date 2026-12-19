@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dayKey, learnerStore, useLearner } from '@vietlearning/state';
 import { useProgress } from '@vietlearning/state/progress';
-import { Icon } from '@vietlearning/ui';
 import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
-import { ChatHeader } from './ChatHeader';
+import { ChatHeader, useTutorCall } from './ChatHeader';
 import { Composer } from './Composer';
 import { HistorySheet, type ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
@@ -34,7 +33,9 @@ interface Opened {
  * Màn hình M1 kiểu Messenger: chat chữ/giọng/ảnh với Cu Tít, lịch sử nhiều cuộc, gọi thường/gọi video.
  * URL: `?tinh-huong=<id>` mở cuộc mới gắn tình huống; `?cuoc=<id>` mở lại cuộc cũ.
  */
-export function ChatScreen() {
+type PhotoStudy = (close: () => void) => ReactNode;
+
+export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const cuoc = params.get('cuoc') ?? undefined;
@@ -82,10 +83,10 @@ export function ChatScreen() {
   }, [mod, cuoc, tinhHuong, nonce]);
 
   if (!opened) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
-  return <ChatSession key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
+  return <ChatSession photoStudy={photoStudy} key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
 }
 
-function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; mod: HistoryModule | null; onNavigate: (to: string) => void; onNewChat: () => void }) {
+function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photoStudy?: PhotoStudy; opened: Opened; mod: HistoryModule | null; onNavigate: (to: string) => void; onNewChat: () => void }) {
   const t = useT();
   const persona = useLearner((s) => s.preferences.persona);
   const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
@@ -120,6 +121,11 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
     },
     [version]
   );
+
+  const photoButton = useRef<HTMLButtonElement>(null);
+  const [studyOpen, setStudyOpen] = useState(false);
+  const closePhotoStudy = useCallback(() => setStudyOpen(false), []);
+  const call = useTutorCall(ensureConsent);
 
   // --- lịch sử ---
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -156,13 +162,12 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
             </p>
           )}
           <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
-          <div className="chat-sub">
-            <Link to="/nhap-vai" className="quiet detail-back" style={{ margin: 0, padding: '0 12px' }}>
-              <Icon name="nhap-vai" size={18} />
-              {t('roleplayLink')}
-            </Link>
-          </div>
           <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
+            <div className="chat-shortcuts" role="group" aria-label={t('chatShortcuts')}>
+              <Link to="/nhap-vai" className="chat-chip">{t('roleplayLink')}</Link>
+              <button type="button" className="chat-chip" onClick={() => void call(0)}>{t('voiceShortcut')}</button>
+              <button type="button" className="chat-chip" disabled={busy || remaining?.visionImages === 0} onClick={() => photoButton.current?.click()}>{t('photoShortcut')}</button>
+            </div>
             {messages.length === 0 && (
               <>
                 <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
@@ -210,7 +215,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           <p className="sr-only" aria-live="polite">
             {announce}
           </p>
-          <Composer busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
+          <Composer photoButton={photoButton} photoStudy={photoStudy ? () => setStudyOpen(true) : undefined} busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
         </section>
         <aside className="chat-aside" aria-label={t('asideToday')}>
           <div>
@@ -232,6 +237,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           </div>
         </aside>
       </CuFrame>
+      {studyOpen && photoStudy?.(closePhotoStudy)}
       {historyOpen && (
         <HistorySheet
           conversations={rows}

@@ -8,7 +8,7 @@ describe('gỡ CuTitModeBar', () => {
   it('không còn tệp CuTitModeBar', () => {
     expect(existsSync(new URL('./CuTitModeBar.tsx', import.meta.url))).toBe(false);
   });
-  it.each(['ChatRoute', 'CallRoute', 'RoleplayRoute', 'CameraRoute'])('%s không dùng thanh chế độ', (name) => {
+  it.each(['ChatRoute', 'CallRoute', 'RoleplayRoute', 'CameraStudyTool'])('%s không dùng thanh chế độ', (name) => {
     const src = read(`../screens/cu-tit/${name}.tsx`);
     expect(src).not.toContain('CuTitModeBar');
     expect(src).not.toContain('mode-tabs');
@@ -18,8 +18,9 @@ describe('gỡ CuTitModeBar', () => {
     expect(css).not.toContain('.mode-tabs');
     expect(css).not.toContain('.mode-bar');
   });
-  it('màn cũ /nhap-vai và /camera (link cũ) vẫn có nút quay lại, tránh ngõ cụt', () => {
+  it('/nhap-vai có nút quay lại, /camera dẫn về chat thay cho màn riêng', () => {
     expect(read('../screens/cu-tit/RoleplayRoute.tsx')).toContain('BackBar');
-    expect(read('../screens/cu-tit/CameraRoute.tsx')).toContain('BackBar');
+    expect(existsSync(new URL('../screens/cu-tit/CameraRoute.tsx', import.meta.url))).toBe(false);
+    expect(read('./navMap.ts')).toContain("'/camera': '/hoi-thoai'");
   });
 });
