@@ -1,21 +1,53 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { getCourse } from '@vietlearning/content';
+import { defaultVisible } from '../path/visibility';
 import { dayKey, learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
-vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
+vi.mock('../motivation/reminders', async (original) => ({
+  ...await original<typeof import('../motivation/reminders')>(),
+  syncReminders: vi.fn(async () => undefined),
+  startGoalWatch: vi.fn()
+}));
+const requestPermission = vi.fn(async () => true);
+const schedule = vi.fn(async () => undefined);
+vi.mock('@vietlearning/native', async (original) => ({
+  ...await original<typeof import('@vietlearning/native')>(),
+  getLocalReminders: () => ({ supported: () => true, requestPermission, schedule, cancelAll: vi.fn(async () => undefined) })
+}));
 
-const show = () =>
+const show = (path = '/') =>
   render(
-    <MemoryRouter>
-      <PathHome />
+    <MemoryRouter initialEntries={[path]}>
+      <div id="path-head-slot" /><PathHome showPlacement /><LocationHash />
     </MemoryRouter>
   );
 
+function LocationHash() {
+  const { hash, pathname } = useLocation();
+  return <output data-testid="location-hash" data-pathname={pathname}>{hash}</output>;
+}
+
+async function pickChapter(name: RegExp, en = false) {
+  const trigger = screen.getByRole('button', { name: en ? /^Chapter \d/ : /^Chương \d/ });
+  fireEvent.click(trigger);
+  const list = await screen.findByRole('dialog', { name: en ? 'Chapters' : 'Chương' });
+  fireEvent.click(within(list).getByRole('button', { name }));
+  expect(document.activeElement).toBe(trigger);
+}
+
+async function openMore(en = false) {
+  const name = en ? 'More' : 'Thêm';
+  fireEvent.click(screen.getByRole('button', { name }));
+  return screen.findByRole('dialog', { name });
+}
+
 beforeEach(() => {
+  vi.clearAllMocks();
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   progressStore.getState().resetProgress();
@@ -44,34 +76,56 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
-  it('chuỗi/XP/đóng băng gọn trong một hàng chip nhỏ, vẫn đọc được bằng nhãn', () => {
+  it('đặt chuỗi, XP và vòng mục tiêu ở đầu trang, không lặp lại Nhịp hôm nay', async () => {
     show();
-    fireEvent.click(screen.getByText('Huy hiệu, tổng kết và nhắc học'));
-    // Chuỗi ngày nằm ở đầu trang (portal vào khung của Home); trong bài kiểm này không có Home nên chỉ kiểm XP + đóng băng
-    expect(screen.queryByTestId('streak')).toBeNull();
-    expect(screen.getByTestId('xp').textContent).toBe("0");
-    const chips = screen.getByRole('list', { name: 'Chuỗi ngày, điểm và đóng băng' });
-    expect(chips.querySelectorAll('li').length).toBe(2);
-    expect(screen.getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
+    const header = document.getElementById('path-head-slot')!;
+    expect(within(header).getByTestId('streak').textContent).toBe('0');
+    expect(within(header).getByTestId('xp').textContent).toBe('0');
+    expect(within(header).getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
+    expect(within(header).getByRole('progressbar', { name: 'Hôm nay 0/10 phút' }).getAttribute('aria-valuenow')).toBe('0');
+    const more = await openMore();
+    fireEvent.click(within(more).getByRole('button', { name: 'Huy hiệu & nhắc học' }));
+    expect(await screen.findByLabelText(/Số lần đóng băng chuỗi đang có/)).toBeTruthy();
+    expect(screen.queryByText('NHỊP HỌC HÔM NAY')).toBeNull();
   });
 
-  it('nút chính vẫn là “Bắt đầu bài đầu tiên” và nằm trước các thẻ phụ', () => {
+  it('nút chính vẫn là “Bắt đầu bài đầu tiên”, hàng nút phụ nằm ngay dưới bản đồ', () => {
     show();
     const cta = screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
-    const review = screen.getByRole('link', { name: /Ôn tập.*Lỗi gần đây/ });
+    const review = screen.getByRole('link', { name: 'Ôn tập' });
     expect(review.getAttribute('href')).toBe('/on-tap');
     expect(review.textContent).not.toContain('(0)');
-    expect(cta.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(review.querySelector('small')).toBeNull();
+    expect(cta.closest('.ct-map')?.nextElementSibling).toBe(review.parentElement);
+    expect(review.parentElement!.querySelector('.cta')).toBeNull();
+    expect(review.parentElement!.children).toHaveLength(2);
+    expect(within(review.parentElement!).getByRole('button', { name: 'Thêm' })).toBeTruthy();
+    expect(document.querySelectorAll('.ct-chapters .world')).toHaveLength(1);
+    expect(document.querySelector('.ct-chapters details')).toBeNull();
   });
 
-  it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', () => {
+  it('đóng bảng Thêm ngay khi bấm lối điều hướng, dù màn Học vẫn đang hiển thị', async () => {
+    show();
+    for (const [name, pathname] of [['Sổ xưng hô', '/xung-ho'], ['Tiến độ', '/tien-do'], ['Xếp lớp', '/bat-dau']]) {
+      const more = await openMore();
+      fireEvent.click(within(more).getByRole('link', { name }));
+      expect(screen.queryByRole('dialog', { name: 'Thêm' })).toBeNull();
+      expect(screen.getByTestId('location-hash').getAttribute('data-pathname')).toBe(pathname);
+    }
+  });
+
+  it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', async () => {
     show();
     expect(screen.getByRole('heading', { name: 'Nhập môn' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
 
     act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u1l1');
-    expect(screen.getByRole('link', { name: /a và o/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+    expect(screen.queryByRole('region', { name: 'Nguyên âm' })).toBeNull();
+    await pickChapter(/^Nguyên âm/);
+    const intro = screen.getByRole('region', { name: 'Nguyên âm' });
+    fireEvent.click(await within(intro).findByRole('button', { name: /a và o/ }));
+    expect((await screen.findByRole('link', { name: 'Vẫn học' })).getAttribute('href')).toBe('/bai-hoc/u0al1');
   });
 
   it.each([
@@ -105,9 +159,9 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
-    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học'],
-    ['en', 'Other stops', 'Done', 'Not started']
-  ] as const)('chỉ có một lối vào cho mỗi chặng trong chương hiện tại (%s)', (uiLanguage, label, done, open) => {
+    ['vi', 'Các chặng khác', 'Đã xong', 'Chưa học', 'Học trước bài này?', 'Vẫn học', 'Để sau'],
+    ['en', 'Other stops', 'Done', 'Not started', 'Study this lesson early?', 'Study anyway', 'Not now']
+  ] as const)('vẽ đủ chặng trong chương, không lặp danh sách và không khóa cứng (%s)', async (uiLanguage, label, done, open, earlyTitle, anyway, later) => {
     learnerStore.getState().setPreferences({ uiLanguage });
     progressStore.getState().completeLesson('u1l1', { total: 1, firstTryCorrect: 1 });
     show();
@@ -115,15 +169,26 @@ describe('Trang Học (P1-1)', () => {
     const current = screen.getByRole('link', { current: 'step' });
     expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
     const chapter = current.closest('section')!;
-    const lessonLinks = within(chapter).getAllByRole('link').filter((link) => link.getAttribute('href')?.startsWith('/bai-hoc/'));
-    expect(lessonLinks.map((link) => link.getAttribute('href'))).toEqual([
-      '/bai-hoc/u1l2', '/bai-hoc/u1l1', '/bai-hoc/u1l3', '/bai-hoc/u1l4', '/bai-hoc/u1l5'
-    ]);
-    const stops = within(chapter).getByRole('list', { name: label });
-    expect(within(stops).getByText(done)).toBeTruthy();
-    expect(within(stops).getAllByText(open)).toHaveLength(3);
+    const stops = [...chapter.querySelectorAll<HTMLElement>('[data-lesson]')];
+    expect(stops.map((stop) => stop.dataset.lesson)).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4', 'u1l5']);
+    expect(stops[0]?.textContent).toContain(done);
+    expect(stops.slice(2).every((stop) => stop.textContent?.includes(open))).toBe(true);
+    expect(within(chapter).queryByText(label)).toBeNull();
     expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
-    expect(chapter.querySelector('details > summary')).toBeTruthy();
+    const more = await openMore(uiLanguage === 'en');
+    expect(within(more).getByRole('button', { name: uiLanguage === 'vi' ? 'Miền khác nói thế nào?' : 'How do other regions say it?' })).toBeTruthy();
+    fireEvent(more, new Event('cancel', { bubbles: true, cancelable: true }));
+
+    const trigger = stops[2]!;
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: earlyTitle });
+    expect(within(dialog).getByRole('link', { name: anyway }).getAttribute('href')).toBe('/bai-hoc/u1l3');
+    const xpBefore = screen.getByTestId('xp').textContent;
+    fireEvent.click(within(dialog).getByRole('button', { name: later }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(screen.getByTestId('xp').textContent).toBe(xpBefore);
+    expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
   });
 
   it.each([
@@ -140,13 +205,145 @@ describe('Trang Học (P1-1)', () => {
     show();
 
     expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u2l1');
+    await pickChapter(new RegExp(passed), uiLanguage === 'en');
     const chapter = screen.getByText(passed, { exact: true }).closest('section')!;
     expect(within(chapter).queryByRole('group', { name: /chặng đã xong|stops done/ })).toBeNull();
-    const completed = within(chapter).getByRole('link', { name: new RegExp(`${done}$`) });
+    const completed = await within(chapter).findByRole('link', { name: new RegExp(`${done}$`) });
     expect(completed.getAttribute('href')).toBe('/bai-hoc/u1l1');
     expect(completed.getAttribute('data-state')).toBe('done');
     const skippedLesson = within(chapter).getAllByRole('link', { name: new RegExp(`${skipped}$`) })[0];
     expect(skippedLesson.getAttribute('data-state')).toBe('skipped');
     expect(skippedLesson.querySelector('use')?.getAttribute('href')).toBe('#cu-train-flag');
+  });
+  const unit1 = getCourse().units.find((unit) => unit.id === 'u1')!;
+  const lessonIds = unit1.lessons.filter(defaultVisible).map((lesson) => lesson.id);
+  const complete = (ids: string[]) => ids.forEach((id) => {
+    progressStore.getState().completeLesson(id, { total: 1, firstTryCorrect: 1 });
+  });
+
+  it.each([0, 1, 3])('thẻ Học tiếp thay đúng chặng, không có nút lặp (%i bài đã xong)', (done) => {
+    learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true });
+    complete(lessonIds.slice(0, done));
+    show();
+    const link = screen.getByRole('link', { current: 'step' });
+    const chapter = link.closest('section')!;
+    const rows = [...chapter.querySelectorAll<HTMLElement>('[data-lesson]')];
+    expect(rows.map((row) => row.dataset.lesson)).toEqual(lessonIds);
+    expect(link).toBe(rows[done]);
+    expect(rows[done]?.closest('.ct-map-row')?.querySelectorAll('[data-lesson]')).toHaveLength(1);
+    expect(rows.slice(0, done).every((row) => row.textContent?.includes('Đã xong'))).toBe(true);
+  });
+
+  it('xong cả chương giữ bưu thiếp và chuyển thẻ Học tiếp lên bài đầu chương sau', async () => {
+    complete(lessonIds);
+    show();
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u2l1');
+    await pickChapter(new RegExp('^' + unit1.title));
+    const chapter = screen.getByRole('region', { name: unit1.title });
+    expect(await within(chapter).findByText('Đã nhận bưu thiếp')).toBeTruthy();
+    expect(within(chapter).getAllByText('Đã xong')).toHaveLength(lessonIds.length);
+    expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeNull();
+    expect(chapter.querySelector('[id="current-mission"]')).toBeNull();
+  });
+
+  it.each([
+    ['vi', /Ôn tập.*2 thẻ đến hạn/, 'Sổ xưng hô', 'Tiến độ', 'Huy hiệu & nhắc học', /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
+    ['en', /Review, 2 cards due/, 'Guide', 'Progress', 'Badges & reminders', /Chapter .* postcard/, 'How do other regions say it?', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
+  ] as const)('giữ các lối ôn, tra cứu, bưu thiếp, miền, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
+    async (uiLanguage, review, address, progress, extras, postcard, dialect, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
+      learnerStore.getState().setPreferences({ uiLanguage });
+      progressStore.setState({ freezes: 1 });
+      learnerStore.getState().addStudyTime(7 * 60);
+      for (const id of ['due-a', 'due-b']) learnerStore.getState().addCard({ itemRef: id, front: id, back: id, source: 'drill' }, new Date(2020, 1, 1));
+      complete(lessonIds.slice(0, 1));
+      show();
+
+      const reviewLink = screen.getByRole('link', { name: review });
+      expect(reviewLink.getAttribute('href')).toBe('/on-tap');
+      expect(reviewLink.querySelector('small')?.textContent).toBe('2');
+      expect(reviewLink.parentElement?.children).toHaveLength(2);
+      expect(document.querySelector('.ct-fine')).toBeNull();
+      expect(screen.getByText(postcard)).toBeTruthy();
+      expect(document.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
+      expect(screen.getByRole('progressbar', { name: goalLabel }).getAttribute('aria-valuenow')).toBe('70');
+      const en = uiLanguage === 'en';
+      const extrasTrigger = screen.getByRole('button', { name: en ? 'More' : 'Thêm' });
+      const more = await openMore(en);
+      expect(within(more).getAllByRole('listitem')).toHaveLength(4);
+      expect(within(more).getByRole('link', { name: address }).getAttribute('href')).toBe('/xung-ho');
+      expect(within(more).getByRole('link', { name: progress }).getAttribute('href')).toBe('/tien-do');
+      expect(more.querySelector('.ct-fine')).toBeTruthy();
+      expect(more.querySelector('a[href="/bat-dau"]')).toBeTruthy();
+      fireEvent.click(within(more).getByRole('button', { name: dialect }));
+      const dialectDialog = await screen.findByRole('dialog', { name: dialect });
+      expect(dialectDialog).toBe(more);
+      const dialectTable = await within(dialectDialog).findByRole('table', { name: dialect });
+      expect(within(dialectTable).getAllByRole('columnheader')).toHaveLength(3);
+      expect(within(dialectTable).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
+
+      expect(dialectDialog.contains(document.activeElement)).toBe(true);
+      fireEvent(dialectDialog, new Event('cancel', { bubbles: true, cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(extrasTrigger);
+
+      fireEvent.click(within(await openMore(en)).getByRole('button', { name: extras }));
+      const infoDialog = await screen.findByRole('dialog', { name: extras });
+      expect(infoDialog.contains(document.activeElement)).toBe(true);
+      expect(infoDialog.querySelectorAll('.ct-week li')).toHaveLength(7);
+      expect(screen.getByLabelText(freezeLabel)).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: week })).toBeTruthy();
+      const badgesDetails = screen.getByText(badges).closest('details')!;
+      badgesDetails.open = true;
+      expect(within(badgesDetails).getByRole('list')).toBeTruthy();
+
+      const setting = await screen.findByText(settings);
+      const detail = setting.closest('details')!;
+      detail.open = true;
+      expect(screen.getByRole('heading', { name: reminder })).toBeTruthy();
+      expect(requestPermission).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: enable }));
+      expect(await screen.findByText(enabled)).toBeTruthy();
+      expect(requestPermission).toHaveBeenCalledOnce();
+      expect(schedule).toHaveBeenCalledOnce();
+      expect(progressStore.getState().reminder.enabled).toBe(true);
+      fireEvent(infoDialog, new Event('cancel', { bubbles: true, cancelable: true }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(extrasTrigger);
+    }
+  );
+
+  it.each(['#ct-week-sum', '#ct-goal', '#ct-reminder'])('mở đúng phần thông tin từ %s', async (hash) => {
+    show('/' + hash);
+    const dialog = await screen.findByRole('dialog', { name: 'Huy hiệu & nhắc học' });
+    expect(dialog.querySelector(hash)).toBeTruthy();
+    if (hash !== '#ct-week-sum') expect(dialog.querySelector<HTMLDetailsElement>('#ct-goal')?.open).toBe(true);
+    fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
+    expect(screen.getByTestId('location-hash').textContent).toBe('');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Thêm' }));
+  });
+
+  it('mở đủ chương, đánh dấu chương xem và về lại bài đang học', async () => {
+    show();
+    const more = await openMore();
+    expect(within(more).queryByRole('button', { name: 'Miền khác nói thế nào?' })).toBeNull();
+    fireEvent.click(within(more).getByRole('button', { name: 'Đóng' }));
+    fireEvent.click(screen.getByText(`Chương 1/${getCourse().units.length}`));
+    const list = await screen.findByRole('dialog', { name: 'Chương' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(getCourse().units.length);
+    expect(within(list).getByRole('button', { current: true }).textContent).toContain('Nguyên âm');
+    expect(within(list).getByRole('button', { current: true }).textContent).toContain('Đang học');
+    fireEvent.click(within(list).getByRole('button', { name: /^Chào hỏi/ }));
+    expect(screen.queryByRole('link', { current: 'step' })).toBeNull();
+    expect(screen.getByRole('heading', { name: /^Chào hỏi/ })).toBeTruthy();
+    const picker = screen.getByRole('button', { name: /^Chương 2\// });
+    fireEvent.click(within(picker).getByText(/^Chào hỏi/));
+    const updatedList = await screen.findByRole('dialog', { name: 'Chương' });
+    expect(within(updatedList).getByRole('button', { current: true }).textContent).toContain('Chào hỏi');
+    expect(within(updatedList).getByRole('button', { name: /^Nguyên âm/ }).textContent).toContain('Đang học');
+    fireEvent(updatedList, new Event('cancel', { bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(picker);
+    fireEvent.click(screen.getByRole('button', { name: 'Về bài đang học' }));
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u0al1');
+    expect(screen.queryByRole('button', { name: 'Về bài đang học' })).toBeNull();
   });
 });
