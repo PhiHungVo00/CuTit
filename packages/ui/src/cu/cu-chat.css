@@ -16,7 +16,7 @@
 .chat-btn:disabled{opacity:.4}
 .chat-btn.go{background:var(--btn);border-color:var(--btn);color:var(--btnt)}
 .chat-btn[aria-pressed=true]{background:var(--error);border-color:var(--rust);color:var(--rust)}
-.chat-shortcuts{display:flex;gap:8px;flex:none;flex-wrap:wrap}.chat-shortcuts .chat-chip,.chat-photo-study{padding:0 8px;font-size:12px}.chat-photo-study{align-self:end;min-height:44px;text-decoration:underline}
+.chat-shortcuts{display:flex;gap:8px;flex:none;flex-wrap:wrap}.chat-shortcuts .chat-chip,.chat-photo-study{padding:0 8px;font-size:12px}.chat-shortcuts .chat-chip{font-weight:800}.chat-photo-study{align-self:end;min-height:44px;text-decoration:underline}
 .chat-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;padding:2px}
 .chat-row{display:flex;align-items:flex-start;gap:8px;max-width:92%;align-self:flex-start}
 .chat-row .cast{flex:none;width:40px;height:44px;margin-top:2px}
@@ -68,3 +68,6 @@
 .chat-aside a{font-weight:800;color:var(--green);text-decoration:none}
 }
 .chat-fail button{white-space:nowrap;flex:none}.chat-fail span{min-width:0}
+
+.cu.camera-study-tool{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));min-height:0}
+.camera-study-tool::backdrop{background:#18261a80}

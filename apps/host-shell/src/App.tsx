@@ -118,7 +118,7 @@ export function App() {
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
-        {hasTabStudyBar(pathname) && <div className="tab-study"><Suspense fallback={null}><TabStudyBar /></Suspense></div>}
+        {hasTabStudyBar(pathname) && <div className="tab-study bg-surface"><Suspense fallback={null}><TabStudyBar /></Suspense></div>}
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>

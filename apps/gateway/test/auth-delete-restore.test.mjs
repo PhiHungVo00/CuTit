@@ -339,9 +339,10 @@ test('Xoay vòng giữ family_id; dùng lại token đã xoay => thu hồi cả 
     const fam = (await db.select().from(schema.refreshTokens).where(eq(schema.refreshTokens.userId, A.body.userId))).map((t) => t.familyId);
     assert.equal(new Set(fam).size, 1, 'token xoay vòng cùng một họ');
 
+    const t3 = (await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t2 } })).json().refreshToken;
     const reuse = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t1 } });
     assert.equal(reuse.statusCode, 401);
-    const r2 = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t2 } });
+    const r2 = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t3 } });
     assert.equal(r2.statusCode, 401, 'token mới của họ bị thu hồi theo');
   } finally {
     await close();
@@ -354,8 +355,9 @@ test('Họ token khác của cùng người (máy khác) không bị thu hồi k
     const A = await guest(app);
     const B = (await app.inject({ method: 'POST', url: '/v1/auth/recover', payload: { recoveryCode: A.body.recoveryCode } })).json();
     const t2 = (await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: A.body.refreshToken } })).json().refreshToken;
+    const t3 = (await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t2 } })).json().refreshToken;
     await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: A.body.refreshToken } }); // dùng lại => cả họ A chết
-    assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t2 } })).statusCode, 401);
+    assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: t3 } })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: B.refreshToken } })).statusCode, 200);
   } finally {
     await close();

@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { defineMessages } from '@vietlearning/state';
-import { CameraScreen } from '@vietlearning/mfe-vision';
-import './camera-study-tool.css';
+import { CameraPanel } from '@vietlearning/mfe-vision';
 
 const { useT } = defineMessages(
   { title: 'Camera từ vựng', close: 'Đóng' },
@@ -25,13 +24,13 @@ export default function CameraStudyTool({ onClose }: { onClose: () => void }) {
     };
   }, [onClose]);
   return (
-    <dialog ref={ref} aria-labelledby="photo-study-title" className="cu camera-study-tool"
+    <dialog ref={ref} aria-labelledby="photo-study-title" className="cu camera-study-tool m-auto overflow-auto rounded-2xl border border-line bg-surface p-3"
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
-      <header>
-        <h2 id="photo-study-title">{t('title')}</h2>
+      <header className="mb-2 flex items-center justify-between gap-2">
+        <h2 id="photo-study-title" className="text-lg font-bold">{t('title')}</h2>
         <button type="button" className="quiet" onClick={onClose} aria-label={t('close')}>{t('close')}</button>
       </header>
-      <CameraScreen embedded />
+      <CameraPanel />
     </dialog>
   );
 }

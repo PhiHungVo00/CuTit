@@ -1,5 +1,6 @@
 import { dayKey } from '@vietlearning/state';
-import { progressStore, queueXpArrival, useProgress } from '@vietlearning/state/progress';
+import { progressStore, useProgress } from '@vietlearning/state/progress';
+import { queueXpArrival } from '@vietlearning/state/xp-arrival';
 import { useT } from '../i18n';
 import { celebrateFinish, currentStreak } from './celebration';
 import './earned-moment.css';

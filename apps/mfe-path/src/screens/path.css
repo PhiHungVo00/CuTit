@@ -247,3 +247,13 @@
 
 .cu .ct-path [aria-current=step]:not(:hover,:focus,:active) { animation: bob .65s .3s ease-in-out 2; }
 .cu .q-top .gain { width: 100%; transform-origin: left; transition: transform var(--motion-scene) var(--ease-out); }
+@property --ct-xp {
+  syntax: '<integer>';
+  inherits: true;
+  initial-value: 0;
+}
+.ct-xp-count { position: relative; --ct-xp: var(--xp-to); animation: ct-xp .6s ease-out; }
+.ct-xp-count > span { opacity: 0; }
+.ct-xp-count i { position: absolute; inset: 0; text-align: right; font: inherit; counter-reset: ct-xp var(--ct-xp); }
+.ct-xp-count i::before { content: counter(ct-xp); }
+@keyframes ct-xp { from { --ct-xp: var(--xp-from); } }

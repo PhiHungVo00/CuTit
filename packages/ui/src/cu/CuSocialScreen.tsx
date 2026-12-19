@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
-import { CuSprite } from './CuSprite.js';
+import { lazy, Suspense, type ReactNode } from 'react';
 import type { CuZone } from './CuPage.js';
+
+const Sprite = lazy(() => import('./CuSprite.js').then((m) => ({ default: m.CuSprite })));
 
 /** Khung Bạn bè/Cài đặt; thanh số liệu thuộc Host và chỉ hiện ở tab gốc. */
 export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, children }: { zone: CuZone; eyebrow: string; title: string; action?: ReactNode; headerArt?: ReactNode; children: ReactNode }) {
@@ -14,7 +15,7 @@ export function CuSocialScreen({ zone, eyebrow, title, action, headerArt, childr
           </div>
           {headerArt}
           {action && <div className="head-end">{action}</div>}
-          <CuSprite />
+          <Suspense fallback={null}><Sprite /></Suspense>
         </header>
         <div className="panel cu-social-panel">{children}</div>
       </div>

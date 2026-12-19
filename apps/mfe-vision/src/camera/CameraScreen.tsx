@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { canOpenAppSettings, fileToJpegBase64, openAppSettings, toJpegBase64 } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
@@ -37,7 +37,7 @@ async function describeError(err: unknown): Promise<string> {
 }
 
 /** Màn hình M4: chụp ảnh đồ vật (hoặc chọn ảnh) → Gateway dán nhãn tiếng Việt → nghe, lưu thẻ ôn. */
-export function CameraScreen({ embedded = false }: { embedded?: boolean } = {}) {
+export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => ReactNode; idleArt?: ReactNode } = {}) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -150,30 +150,21 @@ export function CameraScreen({ embedded = false }: { embedded?: boolean } = {}) 
   const save = (l: Label) => learnerStore.getState().addCard({ itemRef: `vision:${l.vi.toLowerCase()}`, front: l.vi, back: l.en, source: 'vision' });
   const preview = 'preview' in phase ? phase.preview : undefined;
 
-  const content = (
+  return (
       <section className="card route-mock">
-        <header className="mock-hero">
-          <div>
-            <p className="eyebrow">{t('eyebrow')}</p>
-            <h2>{t('heroTitle')}</h2>
-            <p>{t('intro')}</p>
-          </div>
-          <div style={{ flex: "0 0 78px" }}>
-            <CuTit mood={phase.kind === 'analyzing' ? 'suy-nghi' : 'chao'} size={72} />
-          </div>
-        </header>
+        {hero?.(phase.kind === 'analyzing')}
 
         <div className="mock-body">
-          <figure className="viewfinder">
+          {(phase.kind === 'live' || preview || idleArt || phase.kind === 'starting') && <figure className="viewfinder">
             {phase.kind === 'live' && <video ref={videoRef} playsInline muted aria-label={t('videoLabel')} />}
             {preview && phase.kind !== 'live' && <img src={preview} alt={t('photoAlt')} />}
             {!preview && phase.kind !== 'live' && (
               <>
-                <CuProp id="village" />
+                {idleArt}
                 <figcaption role={phase.kind === 'starting' ? 'status' : undefined}>{phase.kind === 'starting' ? t('opening') : t('frameHint')}</figcaption>
               </>
             )}
-          </figure>
+          </figure>}
 
           {phase.kind === 'live' ? (
             <div ref={liveActions} className="mock-actions">
@@ -296,5 +287,23 @@ export function CameraScreen({ embedded = false }: { embedded?: boolean } = {}) 
         </div>
       </section>
   );
-  return embedded ? content : <CuPage zone="practice" eyebrow={t('eyebrow')} title={t('title')}>{content}</CuPage>;
+}
+
+export function CameraScreen() {
+  const t = useT();
+  return <CuPage zone="practice" eyebrow={t('eyebrow')} title={t('title')}>
+    <CameraPanel idleArt={<CuProp id="village" />} hero={(analyzing) => (
+        <header className="mock-hero">
+          <div>
+            <p className="eyebrow">{t('eyebrow')}</p>
+            <h2>{t('heroTitle')}</h2>
+            <p>{t('intro')}</p>
+          </div>
+          <div style={{ flex: "0 0 78px" }}>
+            <CuTit mood={analyzing ? 'suy-nghi' : 'chao'} size={72} />
+          </div>
+        </header>
+
+    )} />
+  </CuPage>;
 }

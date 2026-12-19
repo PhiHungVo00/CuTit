@@ -16,7 +16,7 @@ const round = 'chat-btn';
  * Ô soạn kiểu Messenger: ô chữ, nút chụp ảnh (capturePhoto), nút giữ để nói, gửi.
  * Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi (STT có thể nghe nhầm).
  */
-export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, photoButton, photoStudy }: { busy: boolean; remaining?: Remaining; placeholder: string; ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>; onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void; onCancel: () => void; photoButton?: Ref<HTMLButtonElement>; photoStudy?: () => void }) {
+export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, photoButton, photoStudy }: { busy: boolean; remaining?: Remaining; placeholder: string; ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>; onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void; onCancel: () => void; photoButton?: Ref<HTMLButtonElement>; photoStudy?: { label: string; open: () => void } }) {
   const t = useT();
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
@@ -152,7 +152,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
           </button>
         )}
       </form>
-      {photoStudy && <button type="button" className="chat-photo-study" onClick={photoStudy}>{t('photoVocabulary')}</button>}
+      {photoStudy && <button type="button" className="chat-photo-study" onClick={photoStudy.open}>{photoStudy.label}</button>}
       {recording && (
         <p role="status" className="warn">
           {secondsLeft !== null ? t('recordingCountdown', { n: secondsLeft }) : t('listening')}

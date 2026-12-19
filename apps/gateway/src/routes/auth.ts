@@ -11,7 +11,7 @@ import {
 import type { RouteDeps } from '../app.js';
 import { schema } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
-import { classifyRefreshFailure, formatRecoveryCode, issueTokens, newRecoveryCode, rotateRefreshToken, sha256 } from '../services/auth/tokens.js';
+import { classifyRefreshFailure, formatRecoveryCode, issueTokens, newRecoveryCode, retryRotation, rotateRefreshToken, sha256 } from '../services/auth/tokens.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { logoutByRefreshToken } from '../services/auth/lifecycle.js';
 import { tombstoneReason } from '../services/auth/accounts.js';
@@ -41,7 +41,7 @@ export const authRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) =>
     const body = parseOr400(AuthRefreshRequestSchema, req.body, reply);
     if (!body) return reply;
     const d = await db.get();
-    const tokens = await rotateRefreshToken(server, d, body.refreshToken);
+    const tokens = (await rotateRefreshToken(server, d, body.refreshToken)) ?? (await retryRotation(server, d, body.refreshToken));
     if (!tokens) {
       const ctx = AuditLog.context(req);
       // Chủ token đang chờ xóa: báo riêng (client giữ dữ liệu, hỏi người dùng đăng nhập để khôi phục)
