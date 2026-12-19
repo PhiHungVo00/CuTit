@@ -58,3 +58,78 @@ test('CSS Bạn bè không rò sang Học (Chương/Thêm) và Văn hóa khi đ�
   expect(width, 'thẻ .route-mock không rộng hơn khung nhìn').toBeLessThanOrEqual(clientWidth);
   expect(await page.evaluate(() => Reflect.get(window, '__noReload')), 'điều hướng pushState phải không tải lại trang').toBe(true);
 });
+
+/** Kiểu tính được của mọi phần tử trong <main> (DOM order) để so hai lần ghé khác nhau. */
+async function mainStyleSnapshot(page: Page) {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+    const root = document.querySelector('main')!;
+    const props = [
+      'display', 'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+      'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+      'gap', 'row-gap', 'column-gap', 'text-align', 'font-size'
+    ];
+    const round = (n: number) => Math.round(n * 100) / 100;
+    const els = [root, ...root.querySelectorAll('*')];
+    return els.map((el) => {
+      const cs = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const out: Record<string, string | number> = { tag: el.tagName, cls: el.getAttribute('class') ?? '' };
+      for (const p of props) out[p] = cs.getPropertyValue(p);
+      out.width = round(rect.width);
+      out.height = round(rect.height);
+      return out;
+    });
+  });
+}
+
+const SNAPSHOT_ROUTES = ['/ho-so', '/hoi-thoai', '/luyen-tap-chung', '/xung-ho', '/phong-thanh'];
+
+test('CSS Bạn bè không rò sang các màn khác sau khi ghé /camera hay /ban-be', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'pixel-7', 'chỉ kiểm tra ở pixel-7');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+    localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+      preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: true }
+    } }));
+  });
+
+  const go = (to: string) => page.evaluate((path) => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, to);
+
+  for (const route of SNAPSHOT_ROUTES) {
+    const snapshots: Awaited<ReturnType<typeof mainStyleSnapshot>>[] = [];
+    for (const detour of ['/camera', '/ban-be']) {
+      await page.goto(route);
+      await expect(page.locator('main h1').first(), `${route} phải hiện tiêu đề`).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+
+      await go(detour);
+      await expect(page).toHaveURL(new RegExp(`${detour}$`));
+      const detourTitle = detour === '/camera' ? 'Camera từ vựng' : 'Bạn bè';
+      await expect(page.locator('main').getByRole('heading', { level: 1, name: detourTitle, exact: true })).toBeVisible();
+
+      await page.evaluate(() => window.history.back());
+      await expect(page).toHaveURL(new RegExp(`${route}$`));
+      await expect(page.locator('main h1').first(), `${route} phải hiện lại sau khi ghé ${detour}`).toBeVisible();
+      await page.waitForTimeout(250);
+      snapshots.push(await mainStyleSnapshot(page));
+    }
+
+    const [viaCamera, viaFriends] = snapshots;
+    expect(viaFriends.length, `${route}: số phần tử sau khi ghé /ban-be khác sau khi ghé /camera`).toBe(viaCamera.length);
+    const diffs: string[] = [];
+    for (let i = 0; i < viaCamera.length; i++) {
+      const a = viaCamera[i]!;
+      const b = viaFriends[i]!;
+      for (const key of Object.keys(a)) {
+        if (a[key] !== b[key]) diffs.push(`#${i} ${a.tag}.${a.cls} ${key}: camera=${a[key]} ban-be=${b[key]}`);
+      }
+    }
+    expect(diffs.slice(0, 20), `${route}: kiểu sau khi ghé /ban-be phải giống sau khi ghé /camera`).toEqual([]);
+  }
+});
