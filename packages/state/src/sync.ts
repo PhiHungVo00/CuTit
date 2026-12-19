@@ -29,9 +29,9 @@ const BATCH = 200;
 const OUTBOX_MAX = 5000;
 /**
  * Phiên bản NỘI DUNG hộp đồng ý theo khóa (đổi chữ trong hộp => tăng số). Bảng tra nội dung từng phiên bản:
- * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 2 = nêu rõ Google Gemini, có thể ở ngoài Việt Nam.
+ * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 3 = Groq trước, Google Gemini dự phòng.
  */
-export const CONSENT_VERSIONS: Record<string, string> = { voice: '2', camera: '1' };
+export const CONSENT_VERSIONS: Record<string, string> = { voice: '3', camera: '1' };
 /** = TESTOUT_PREFIX của contracts (không import giá trị từ contracts để chunk đồng bộ không kéo Zod) */
 const TESTOUT = 'testout:';
 const XP_EVENT_MAX = 1000;

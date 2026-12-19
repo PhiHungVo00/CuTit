@@ -86,6 +86,7 @@ Luồng: Điện thoại (localStorage/Preferences) ⇄ HTTPS ⇄ Gateway (Fasti
 |---|---|---|---|
 | `voice` | 1 | “Bản ghi âm được gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để chuyển thành chữ. Máy chủ Bé Cu Tít không lưu bản ghi; Google xử lý theo chính sách của họ.” (bài nói ở bài học: “…tới dịch vụ nhận dạng giọng nói…”, không nêu tên Google) | 2026-11-16 |
 | `voice` | 2 | v1 + nêu rõ Google Gemini ở mọi màn (cả bài nói), “máy chủ của Google có thể đặt ở ngoài Việt Nam”, “rút lại được trong Tùy chỉnh” | 2026-11-19 |
+| `voice` | 3 | v2 + bên nhận là Groq trước, Google Gemini khi Groq bận | 2026-12-19 |
 | `camera` | 1 | “Ảnh bạn chụp hoặc chọn được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để nhận diện đồ vật. Máy chủ Bé Cu Tít không lưu ảnh; máy chủ của Google có thể đặt ở ngoài Việt Nam. Tránh chụp mặt người hoặc giấy tờ cá nhân. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh.” | 2026-11-19 |
 
 Người đã đồng ý `voice` v1 trên máy trước 19/11/2026 không bị hỏi lại (bản ghi v1 giữ nguyên); `[CẦN QUYẾT ĐỊNH: có hỏi lại để nâng lên v2 trước khi phát hành công khai không]`.

@@ -212,8 +212,8 @@ test('Rút lại đồng ý => consent.revoke; đồng ý lại => consent.grant
   await engine.flush();
   const grant = tr.batches.flat().find((e) => e.type === 'consent.grant');
   assert.equal(grant.key, 'voice');
-  assert.equal(grant.version, '2');
-  server = [{ key: 'voice', version: '2', grantedAt: grant.at }];
+  assert.equal(grant.version, '3');
+  server = [{ key: 'voice', version: '3', grantedAt: grant.at }];
   await engine.flush({ pull: true });
   assert.equal(s().consents.voice, true);
 
@@ -262,7 +262,7 @@ test('Đồng ý có trên máy nhưng chưa lên server (bóng chưa có) => v�
   await engine.flush({ pull: true });
   assert.deepEqual(tr.batches.flat().filter((e) => e.type.startsWith('consent')).map((e) => [e.type, e.key]), [['consent.grant', 'voice']]);
   assert.equal(s().consents.voice, true, 'ảnh chụp sau lô có voice => máy vẫn giữ đồng ý');
-  assert.equal(server.get('voice').version, '2');
+  assert.equal(server.get('voice').version, '3');
 });
 
 test('pauseSync: không gọi transport (kể cả kéo định kỳ), sự kiện vẫn vào hàng đợi; resumeSync => đẩy', async () => {
