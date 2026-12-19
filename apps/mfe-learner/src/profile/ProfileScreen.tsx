@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useLearner } from '@vietlearning/state';
+import { cefrLabel, useLearner } from '@vietlearning/state';
 import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
@@ -64,7 +64,7 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
           <Rows label={t('profileTitle')}>
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
             <LinkRow icon="user" label={t('rowFriends')} to="/ban-be" />
-            <LinkRow icon="book" label={t(profile.onboarded ? 'rowPlacementRedo' : 'rowPlacementDo')} to="/bat-dau" />
+            <LinkRow icon="book" label={t(profile.onboarded ? 'rowPlacementRedo' : 'rowPlacementDo')} hint={profile.onboarded ? cefrLabel(profile.level) : undefined} to="/bat-dau" />
             <LinkRow icon="chat" label={t('rowFeedback')} to="/gop-y">
               {unread > 0 && <>
                 <span aria-hidden="true" className="dot" />

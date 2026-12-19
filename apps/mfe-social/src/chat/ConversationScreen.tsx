@@ -116,7 +116,7 @@ function Conversation_({ client, cid }: { client: SocialClient; cid: string }) {
   };
   const lastMine = [...c.messages].reverse().find((m) => m.mine && !m.deleted);
   return (
-    <div className="cu cu-screen chat-screen" data-zone="friends">
+    <div className="cu cu-screen chat-screen cu-social" data-zone="friends">
       <header className="inset-head chat-head">
         <button type="button" aria-label={t('back')} className={iconBtn} onClick={() => navigate('/tin-nhan')}>
           <span aria-hidden="true">←</span>

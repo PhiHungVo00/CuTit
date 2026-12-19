@@ -10,7 +10,7 @@ export default function DialectRoute() {
   return (
     <DialectScreen
       back={
-        <Link to="/luyen-tap-chung" className="quiet detail-back">
+        <Link to="/luyen-tap-chung" className="quiet detail-back inline-flex min-h-11 min-w-11 items-center">
           <span aria-hidden="true">←</span> {t('back')}
         </Link>
       }
