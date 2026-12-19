@@ -89,6 +89,8 @@ Luồng: Điện thoại (localStorage/Preferences) ⇄ HTTPS ⇄ Gateway (Fasti
 | `voice` | 3 | v2 + bên nhận là Groq trước, Google Gemini khi Groq bận | 2026-12-19 |
 | `camera` | 1 | “Ảnh bạn chụp hoặc chọn được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để nhận diện đồ vật. Máy chủ Bé Cu Tít không lưu ảnh; máy chủ của Google có thể đặt ở ngoài Việt Nam. Tránh chụp mặt người hoặc giấy tờ cá nhân. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh.” | 2026-11-19 |
 
+Từ bản 3 (19/12/2026, chủ dự án chọn): người đã đồng ý `voice` bản 1 hoặc 2 được hỏi lại một lần; bản cũ trên máy chủ bị rút trước khi ghi bản 3.
+
 Người đã đồng ý `voice` v1 trên máy trước 19/11/2026 không bị hỏi lại (bản ghi v1 giữ nguyên); `[CẦN QUYẾT ĐỊNH: có hỏi lại để nâng lên v2 trước khi phát hành công khai không]`.
 
 ### A.đ Biện pháp bảo đảm an toàn
