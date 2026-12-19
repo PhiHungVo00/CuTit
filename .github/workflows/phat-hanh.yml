@@ -25,6 +25,8 @@ env:
   LANDING_SITE_ORIGIN: https://becutit.me
   LANDING_APP_ORIGIN: https://app.becutit.me
   APK_DOWNLOAD_HOSTS: becutit.me
+  # Ký và kiểm bằng cùng một bản công cụ, đúng bản đã dùng cho 1.0.1
+  BECUTIT_BUILD_TOOLS: 35.0.0
   # Vân tay công khai của chứng chỉ ký (docs/van-hanh/KY-APK.md), không phải bí mật
   BECUTIT_RELEASE_CERT_SHA256: a4bb2dff036097982f9f7d83bae524c2ea457cd40c41aa45d16eb23dd4e9776d
 
@@ -142,6 +144,12 @@ jobs:
         with:
           name: apk-chua-ky
           path: vao
+      - name: Cài công cụ ký
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS"
+          [ -f "$BT/lib/apksigner.jar" ] || "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;$BECUTIT_BUILD_TOOLS" > /dev/null
+          test -f "$BT/lib/apksigner.jar" && test -x "$BT/aapt"
       - name: Ký
         env:
           VERSION: ${{ needs.plan.outputs.version }}
@@ -155,7 +163,7 @@ jobs:
           KS="$RUNNER_TEMP/ky.jks"
           trap 'rm -f "$KS"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$KS"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT="$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS"
           mkdir -p ra
           "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KS_PASS --key-pass env:KEY_PASS \
             --out "ra/becutit-$VERSION.apk" vao/app-apk-release-unsigned.apk
