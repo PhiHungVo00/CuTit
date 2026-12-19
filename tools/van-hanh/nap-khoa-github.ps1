@@ -4,10 +4,13 @@
   Việc làm: tạo Environment `phat-hanh` chỉ cho nhánh main, nạp keystore và hỏi token Cloudflare (gõ ẩn).
   Chưa bật phát hành: bước bật nằm ở cuối docs/van-hanh/TU-DONG-PHAT-HANH.md.
 #>
-param([string]$Repo = 'PhiHungVo00/CuTit')
+param([string]$Repo = 'PhiHungVo00/CuTit', [string]$AccountId)
 $ErrorActionPreference = 'Stop'
 $moi = 'phat-hanh'
 
+# Account ID không phải bí mật; bỏ trống thì hỏi
+if (-not $AccountId) { $AccountId = Read-Host 'Dán Account ID của Cloudflare' }
+if ($AccountId -notmatch '^[0-9a-f]{32}$') { throw 'Account ID phải gồm 32 ký tự 0-9, a-f' }
 $file = if ($env:BECUTIT_SIGNING_PROPERTIES) { $env:BECUTIT_SIGNING_PROPERTIES } else { Join-Path $HOME '.becutit/signing/android-signing.properties' }
 $p = @{}
 foreach ($l in Get-Content -LiteralPath $file) { if ($l -match '^\s*([^#=\s]+)\s*=\s*(.*)$') { $p[$Matches[1]] = $Matches[2].Trim() } }
@@ -41,6 +44,6 @@ Set-PhatHanhSecret 'ANDROID_KEYSTORE_BASE64' $jksBase64
 Set-PhatHanhSecret 'ANDROID_KEYSTORE_PASSWORD' $p.storePassword
 Set-PhatHanhSecret 'ANDROID_KEY_ALIAS' $p.keyAlias
 Set-PhatHanhSecret 'ANDROID_KEY_PASSWORD' $p.keyPassword
-Set-PhatHanhSecret 'CLOUDFLARE_ACCOUNT_ID' (Read-Host 'Dán Account ID của Cloudflare')
+Set-PhatHanhSecret 'CLOUDFLARE_ACCOUNT_ID' $AccountId
 Set-PhatHanhSecret 'CLOUDFLARE_API_TOKEN' (Read-Host 'Dán token Cloudflare (gõ ẩn)' -AsSecureString | ConvertFrom-SecureString -AsPlainText)
 Write-Host 'Xong. Khóa chỉ dùng được từ nhánh main. Phát hành tự động vẫn đang tắt.'
