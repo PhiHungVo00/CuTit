@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, gte, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { RECOVERY_ALPHABET, RECOVERY_CODE_LENGTH, formatRecoveryCode, type AuthTokens } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -14,6 +14,8 @@ import { schema, type Db } from '../../db/client.js';
  */
 export const ACCESS_TTL_S = 15 * 60;
 export const REFRESH_TTL_MS = 90 * 24 * 3600 * 1000;
+/** Thời gian cho gửi lại token vừa xoay vòng khi máy chưa nhận được phản hồi (tải lại trang, rớt mạng) */
+export const REFRESH_RETRY_MS = 60_000;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -124,5 +126,44 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
       .where(and(eq(schema.refreshTokens.tokenHash, hash), isNull(schema.refreshTokens.revokedAt)))
       .returning({ id: schema.refreshTokens.id });
     return won.length ? issueTokens(app, tx, live.userId, now, live.familyId) : null;
+  });
+}
+
+/**
+ * Máy gửi lại token vừa xoay vòng vì chưa nhận được phản hồi => cấp lại, thay token kế tiếp mà máy không có.
+ * Chỉ khi: token bị thu hồi DO XOAY VÒNG (có last_used_at; đăng xuất thì không) trong REFRESH_RETRY_MS, là lần xoay mới nhất
+ * của họ, và họ còn token sống. Token kế tiếp bị thu hồi mà không có last_used_at: ai dùng nó sau đó (tức có hai nơi cùng
+ * giữ token) vẫn bị coi là dùng lại => thu hồi cả họ như trước.
+ */
+export async function retryRotation(app: FastifyInstance, db: Db, refreshToken: string, now = new Date()): Promise<AuthTokens | null> {
+  const hash = sha256(refreshToken);
+  const t = schema.refreshTokens;
+  const [hint] = await db.select({ userId: t.userId }).from(t).where(eq(t.tokenHash, hash));
+  if (!hint) return null;
+  return db.transaction(async (tx) => {
+    await lockUserSessions(tx, hint.userId);
+    const [old] = await tx
+      .select({ id: t.id, familyId: t.familyId, lastUsedAt: t.lastUsedAt })
+      .from(t)
+      .innerJoin(schema.users, eq(schema.users.id, t.userId))
+      .where(
+        and(
+          eq(t.tokenHash, hash),
+          isNotNull(t.revokedAt),
+          gt(t.lastUsedAt, new Date(now.getTime() - REFRESH_RETRY_MS)),
+          gt(t.expiresAt, now),
+          isNull(schema.users.deletedAt),
+          isNull(schema.users.deleteAt)
+        )
+      );
+    if (!old?.lastUsedAt) return null;
+    const [newer] = await tx.select({ id: t.id }).from(t).where(and(eq(t.familyId, old.familyId), ne(t.id, old.id), gte(t.lastUsedAt, old.lastUsedAt))).limit(1);
+    if (newer) return null;
+    const lost = await tx
+      .update(t)
+      .set({ revokedAt: now })
+      .where(and(eq(t.familyId, old.familyId), isNull(t.revokedAt)))
+      .returning({ id: t.id });
+    return lost.length ? issueTokens(app, tx, hint.userId, now, old.familyId) : null;
   });
 }
