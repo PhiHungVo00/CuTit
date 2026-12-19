@@ -182,8 +182,13 @@ export const learnerStore = createStore<LearnerState>()(
     }),
     {
       name: 'becutit.learner',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(safeStorage),
+      // 2: giọng nói giờ đi qua Groq trước => bỏ lần đồng ý cũ để hỏi lại một lần; dữ liệu khác giữ nguyên
+      migrate: (old) => {
+        delete (old as Partial<LearnerState> | null)?.consents?.voice;
+        return old;
+      },
       // Gộp sâu với mặc định: bản lưu cũ thiếu trường mới (vd. uiLanguage) vẫn nhận giá trị mặc định
       merge: (persisted, current) => {
         const { seenLead: _legacy, ...p } = (persisted ?? {}) as Partial<LearnerState> & { seenLead?: number | null };
