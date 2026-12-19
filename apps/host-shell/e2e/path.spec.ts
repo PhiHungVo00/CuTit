@@ -5,6 +5,14 @@ import { openBadges, openChapters, openMore } from './path-sheets';
 /** GĐ1 — Lộ trình học. Chạy cả trên Pixel 7 và màn 320 px (project android-nho-320). */
 
 async function assertMobileLayout(page: Page) {
+  // Đọc vùng chạm thật sau hiệu ứng chuyển panel hữu hạn: lúc dịch theo
+  // trục dọc, Chrome có thể tạm đo đúng 44 px thành 43.99994 px.
+  await page.evaluate(async () => {
+    const panelMotion = [...document.querySelectorAll('.cu .panel')]
+      .flatMap((panel) => panel.getAnimations())
+      .filter((animation) => animation.playState === 'running' && Number.isFinite(animation.effect?.getComputedTiming().endTime));
+    await Promise.allSettled(panelMotion.map((animation) => animation.finished));
+  });
   const info = await page.evaluate(() => ({
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
