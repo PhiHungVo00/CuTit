@@ -265,6 +265,56 @@ test('Đồng ý có trên máy nhưng chưa lên server (bóng chưa có) => v�
   assert.equal(server.get('voice').version, '3');
 });
 
+/** Server giữ đồng ý như Gateway thật: cấp lại khóa đã có thì bỏ qua (onConflictDoNothing) */
+function consentServer(initial) {
+  const server = new Map(initial.map((c) => [c.key, c]));
+  return {
+    server,
+    batches: [],
+    async push(events) {
+      this.batches.push(events);
+      for (const e of events) {
+        if (e.type === 'consent.grant' && !server.has(e.key)) server.set(e.key, { key: e.key, version: e.version, grantedAt: e.at });
+        if (e.type === 'consent.revoke') server.delete(e.key);
+      }
+      return { accepted: events.map((e) => e.clientEventId), duplicates: [], snapshot: emptySnap({ consents: [...server.values()] }) };
+    }
+  };
+}
+const oldVoice = { key: 'voice', version: '2', grantedAt: '2026-12-01T00:00:00.000Z' };
+const camera = { key: 'camera', version: '1', grantedAt: '2026-12-01T00:00:00.000Z' };
+
+test('Đồng ý giọng nói bản cũ trên server => hỏi lại, giữ camera; đồng ý lại thì lên server bản 3 và không hỏi nữa', async () => {
+  const tr = consentServer([oldVoice, camera]);
+  const { engine } = start(tr, memStorage(), true);
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.voice, undefined);
+  assert.equal(s().consents.camera, true);
+  assert.equal(tr.server.has('voice'), false);
+  s().giveConsent('voice');
+  await engine.flush({ pull: true });
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.voice, true);
+  assert.equal(tr.server.get('voice').version, '3');
+});
+
+test('Đã đồng ý bản mới trên máy trước khi kéo bản cũ từ server => giữ đồng ý mới, server lên bản 3', async () => {
+  const tr = consentServer([oldVoice]);
+  s().giveConsent('voice');
+  const { engine } = start(tr, memStorage(), true);
+  await engine.flush({ pull: true });
+  assert.equal(s().consents.voice, true);
+  assert.equal(tr.server.get('voice').version, '3');
+});
+
+test('Server cứ trả đồng ý bản cũ => không gửi lặp vô hạn', async () => {
+  const tr = fakeTransport(() => emptySnap({ consents: [oldVoice] }));
+  const { engine } = start(tr, memStorage(), true);
+  await engine.flush({ pull: true });
+  assert.ok(tr.batches.length <= 2);
+  assert.equal(s().consents.voice, undefined);
+});
+
 test('pauseSync: không gọi transport (kể cả kéo định kỳ), sự kiện vẫn vào hàng đợi; resumeSync => đẩy', async () => {
   const { pauseSync, resumeSync } = await import('../dist/sync.js');
   const tr = fakeTransport();
