@@ -1,0 +1,9 @@
+[Unit]
+Description=Dong bo phien ban app Be Cu Tit moi 5 phut
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
