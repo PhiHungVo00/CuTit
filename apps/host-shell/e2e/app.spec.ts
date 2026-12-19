@@ -41,9 +41,10 @@ test.describe('Khung app', () => {
     await page.keyboard.press('Escape');
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
     await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
-    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
+    await expect(page.locator('.feature-leaf a')).toHaveCount(7);
     await expect(page.getByRole('link', { name: 'Mở: Cách xưng hô' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Mở: Phương ngữ' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mở: Cẩm nang văn hóa' })).toHaveAttribute('href', '/van-hoa');
     await assertMobileLayout(page);
   });
 
@@ -519,7 +520,8 @@ test.describe('M4 Camera từ vựng', () => {
     await page.goto('/camera');
     await expect(page).toHaveURL(/\/hoi-thoai$/);
     await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
-    await expect(page.getByRole('dialog', { name: 'Camera từ vựng', exact: true })).toBeVisible();
+    const camera = page.getByRole('dialog', { name: 'Camera từ vựng', exact: true });
+    await expect(camera).toBeVisible();
     await assertMobileLayout(page);
     // Lần đầu: hộp đồng ý hiện TRƯỚC khi mở camera; “Để sau” => không mở camera, không gửi gì
     await page.getByRole('button', { name: /Mở camera/ }).click();
@@ -532,7 +534,7 @@ test.describe('M4 Camera từ vựng', () => {
     await page.getByRole('button', { name: 'Đồng ý, tiếp tục' }).click();
     await expect(page.getByLabel('Hình ảnh từ camera')).toBeVisible();
     await expect.poll(() => page.getByLabel('Hình ảnh từ camera').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
-    await page.getByRole('button', { name: /Chụp/ }).first().click();
+    await camera.getByRole('button', { name: 'Chụp', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Đồ vật trong ảnh' })).toBeVisible();
     await expect(page.getByText('Nhãn mẫu: dịch vụ nhận diện ảnh chưa được nối')).toBeVisible();
     // ảnh đã thu nhỏ: JPEG, ≤ 640px nên nhỏ hơn nhiều so với khung 1280×720 gốc
@@ -723,7 +725,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     });
     await page.goto('/hoi-thoai');
     await page.getByLabel('Message').fill('xin chao');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const log = page.getByRole('log', { name: 'Conversation' });
     await expect(log.getByText('Chào bạn!')).toBeVisible();
     await expect(log.getByText('Vietnamese needs its tone marks.')).toBeVisible();
