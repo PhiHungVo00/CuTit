@@ -65,14 +65,12 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
             <LinkRow icon="user" label={t('rowFriends')} to="/ban-be" />
             <LinkRow icon="book" label={t(profile.onboarded ? 'rowPlacementRedo' : 'rowPlacementDo')} to="/bat-dau" />
-            <LinkRow icon="lock" label={t('group.quyen-rieng-tu')} to="/cai-dat/quyen-rieng-tu" />
             <LinkRow icon="chat" label={t('rowFeedback')} to="/gop-y">
               {unread > 0 && <>
                 <span aria-hidden="true" className="dot" />
                 <span className="sr-only">{t('rowFeedbackDot')}</span>
               </>}
             </LinkRow>
-            <LinkRow icon="gear" label={t('rowSettings')} to="/cai-dat" />
           </Rows>
         </div>
       </div>

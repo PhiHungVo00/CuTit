@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { useMemo, useState } from 'react';
-import { DIALECT_DICTIONARY, foldVietnamese, type Dialect, type DialectEntry } from '@vietlearning/content';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { DIALECT_DICTIONARY, foldVietnamese, getCourse, type Dialect, type DialectEntry } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { speechRate, useLearner } from '@vietlearning/state';
 import { CuPage, CuProp } from '@vietlearning/ui/cu';
@@ -9,6 +9,7 @@ import '@vietlearning/ui/cu-lookup.css';
 import { meaningFor, useT } from '../i18n';
 
 const REGIONS: Dialect[] = ['north', 'central', 'south'];
+const DialectCard = lazy(() => import('./DialectCard'));
 
 /**
  * Màn hình M6: đối chiếu từ vựng Bắc / Trung / Nam (A7), nghe từng từ, lưu vào thẻ ôn tập (A4).
@@ -25,6 +26,10 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
   const [onlyDifferent, setOnlyDifferent] = useState(false);
   const [speaking, setSpeaking] = useState<string | null>(null);
   const [region, setRegion] = useState<Dialect>(myDialect);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [chapterId, setChapterId] = useState('');
+  const chapters = getCourse().units.filter((unit) => unit.dialectNotes?.length);
+  const chapter = chapters.find((unit) => unit.id === chapterId) ?? chapters[0];
 
   const featured = DIALECT_DICTIONARY.find((e) => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
 
@@ -80,6 +85,21 @@ export function DialectScreen({ back }: { back?: ReactNode } = {}) {
             {t('exampleLine', { region: t(`region.${region}`) })}
           </div>
         )}
+
+        {chapter && <details className="my-4" onToggle={(e) => setCompareOpen(e.currentTarget.open)}>
+          <summary className="min-h-11 cursor-pointer content-center font-bold">{t('dialectCard')}</summary>
+          {compareOpen && <>
+            <div className="flex flex-wrap items-center gap-2 py-2">
+              <label htmlFor="ct-dialect-chapter">{t('dialectChapter')}</label>
+              <select id="ct-dialect-chapter" className="min-h-11 min-w-0 max-w-full" value={chapter.id} onChange={(e) => setChapterId(e.target.value)}>
+                {chapters.map((unit) => <option key={unit.id} value={unit.id}>{lang === 'en' ? unit.titleEn : unit.title}</option>)}
+              </select>
+            </div>
+            <Suspense fallback={<div aria-busy="true" className="h-24" />}>
+              <DialectCard ids={chapter.dialectNotes!} />
+            </Suspense>
+          </>}
+        </details>}
 
         <h3 className="more-words">{t('moreWords')}</h3>
         <div className="lookup-tools">

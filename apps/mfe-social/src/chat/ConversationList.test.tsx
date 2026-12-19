@@ -196,7 +196,6 @@ describe('Danh sách cuộc trò chuyện', () => {
     expect(screen.queryByRole('searchbox')).toBeNull();
     for (const [label, href] of [
       ['Quay lại', '/ban-be'],
-      ['Quyền riêng tư', '/cai-dat/quyen-rieng-tu'],
       ['Tạo nhóm', '/tin-nhan/moi'],
       ['Thêm bạn', '/ban-be/tim']
     ]) {
@@ -206,6 +205,7 @@ describe('Danh sách cuộc trò chuyện', () => {
       expect(link.getAttribute('title')).toBe(label);
       expect(link.textContent).toBe('');
     }
+    expect(screen.queryByRole('link', { name: 'Quyền riêng tư' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Lời mời kết bạn' }).textContent).toBe('Lời mời kết bạn');
   });
 
