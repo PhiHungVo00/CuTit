@@ -15,7 +15,7 @@ test('cùng thanh Chuỗi ngày + XP ở năm tab gốc, không ở màn tập t
   for (const [path, title] of [['/', 'Chào bạn!'], ['/luyen-tap-chung', 'Luyện tập'], ['/hoi-thoai', 'Nói chuyện với Bé Cu Tít'], ['/ban-be', 'Bạn bè'], ['/ho-so', 'Hồ sơ']]) {
     if (path !== '/') await rail.locator(`a[href="${path}"]`).click();
     await expect(page.getByRole('heading', { name: title, level: 1, exact: true })).toBeVisible();
-    await expect(top.getByRole('link', { name: 'Xem tiến độ: 1 ngày liên tiếp, 27 XP' })).toBeVisible();
+    await expect(top.getByRole('link', { name: 'Xem tiến độ: 1 ngày 27 XP' })).toBeVisible();
     await expect(top).toHaveCount(1);
     await expect(page.locator('header .streak-button')).toHaveCount(0);
     expect((await top.getByRole('link').boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -53,6 +53,9 @@ test('Hồ sơ → số liệu, Trợ giúp, phát lại đủ 6 bước trên m
   await page.getByRole('link', { name: /Trợ giúp & góp ý/ }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Trợ giúp & góp ý' })).toBeVisible();
   await expect(page.locator('main a[href="/gop-y"]')).toHaveText('Góp ý');
+  const heights = await page.locator('main .setting-list a').evaluateAll(links => links.map((link) => link.getBoundingClientRect().height));
+  expect(heights).toHaveLength(3);
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(48);
   await page.getByRole('link', { name: 'Hướng dẫn sử dụng' }).click();
   await expect(page).toHaveURL(/\/huong-dan$/);
   await page.getByRole('link', { name: 'Về Trợ giúp & góp ý' }).click();

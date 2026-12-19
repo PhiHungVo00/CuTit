@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
-import { classifyRefreshFailure, issueTokens, rotateRefreshToken, sha256 } from '../dist/services/auth/tokens.js';
+import { classifyRefreshFailure, retryRotation, issueTokens, rotateRefreshToken, sha256 } from '../dist/services/auth/tokens.js';
 import { logoutByRefreshToken, scheduleDeletion } from '../dist/services/auth/lifecycle.js';
 import { revokeAllRefreshTokens } from '../dist/services/auth/accounts.js';
 import { registerPushToken } from '../dist/services/push/tokens.js';
@@ -98,6 +98,14 @@ test('đua: phát hiện dùng lại token cũ trong lúc họ đang xoay => c�
   const second = await rotateRefreshToken(app, s.db, s.token);
   await interleave(s.db, rotate(second.refreshToken), (db) => classifyRefreshFailure(db, s.token));
   assert.equal(await liveTokens(s.db, s.userId), 0);
+});
+
+test('đua: gửi lại token trong lúc lần xoay đầu chưa commit => cấp lại, họ chỉ còn một token sống', opts, async () => {
+  const s = await session();
+  const [first, again] = await interleave(s.db, rotate(s.token), (db) => retryRotation(app, db, s.token));
+  assert.ok(first);
+  assert.ok(again && again.refreshToken !== first.refreshToken);
+  assert.equal(await liveTokens(s.db, s.userId), 1);
 });
 
 test('đua: hai lần làm mới cùng một token => đúng một lần thắng', opts, async () => {

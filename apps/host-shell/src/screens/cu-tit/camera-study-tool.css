@@ -1,6 +1,0 @@
-.cu.camera-study-tool{width:min(560px,calc(100% - 24px));max-height:calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));min-height:0;margin:auto;padding:12px;border:1px solid var(--line);border-radius:var(--r-panel);overflow:auto;overscroll-behavior:contain}
-.camera-study-tool::backdrop{background:#18261a80}
-.camera-study-tool>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px}
-.camera-study-tool>header h2{margin:0;font:800 26px/1.1 var(--display)}
-.camera-study-tool .mock-hero{display:none}
-.camera-study-tool .viewfinder:has(figcaption){display:none}
