@@ -56,10 +56,9 @@ describe('Ôn thẻ: phản hồi Cu Tít', () => {
 
 describe('Tiến độ: trạng thái rỗng có Cu Tít', () => {
   const show = () => render(<MemoryRouter><ProgressScreen /></MemoryRouter>);
-  it('chưa có thẻ ⇒ giải thích ôn tập, không lặp lối tra cứu (nhân vật chỉ để trang trí)', () => {
+  it('chưa có thẻ ⇒ lời mời luyện tập (nhân vật mẫu chỉ để trang trí)', () => {
     show();
-    expect(screen.getByText(/Chưa có thẻ nào/)).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /Luyện tập|Phương ngữ/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Đi luyện tập' }).getAttribute('href')).toBe('/luyen-tap-chung');
     expect(screen.queryByRole('img')).toBeNull();
   });
   it('có thẻ đến hạn ⇒ nút ôn thẻ', () => {
