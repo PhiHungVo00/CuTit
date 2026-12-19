@@ -84,9 +84,9 @@ async function mainStyleSnapshot(page: Page) {
   });
 }
 
-const SNAPSHOT_ROUTES = ['/ho-so', '/hoi-thoai', '/luyen-tap-chung', '/xung-ho', '/phong-thanh'];
+const SNAPSHOT_ROUTES = ['/ho-so', '/hoi-thoai', '/luyen-tap-chung', '/xung-ho', '/van-hoa', '/phuong-ngu'];
 
-test('CSS Bạn bè không rò sang các màn khác sau khi ghé /camera hay /ban-be', async ({ page }, testInfo) => {
+test('CSS Bạn bè không rò sang các màn khác sau khi ghé /ban-be', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'pixel-7', 'chỉ kiểm tra ở pixel-7');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript(() => {
@@ -102,34 +102,29 @@ test('CSS Bạn bè không rò sang các màn khác sau khi ghé /camera hay /ba
   }, to);
 
   for (const route of SNAPSHOT_ROUTES) {
-    const snapshots: Awaited<ReturnType<typeof mainStyleSnapshot>>[] = [];
-    for (const detour of ['/camera', '/ban-be']) {
-      await page.goto(route);
-      await expect(page.locator('main h1').first(), `${route} phải hiện tiêu đề`).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
+    // Mốc so là chính màn đó khi mở thẳng; chỉ ghé /ban-be nên khác biệt còn lại là do CSS Bạn bè.
+    await page.goto(route);
+    await expect(page.locator('main h1').first(), `${route} phải hiện tiêu đề`).toBeVisible();
+    await page.waitForTimeout(250);
+    const direct = await mainStyleSnapshot(page);
 
-      await go(detour);
-      await expect(page).toHaveURL(new RegExp(`${detour}$`));
-      const detourTitle = detour === '/camera' ? 'Camera từ vựng' : 'Bạn bè';
-      await expect(page.locator('main').getByRole('heading', { level: 1, name: detourTitle, exact: true })).toBeVisible();
-
-      await page.evaluate(() => window.history.back());
-      await expect(page).toHaveURL(new RegExp(`${route}$`));
-      await expect(page.locator('main h1').first(), `${route} phải hiện lại sau khi ghé ${detour}`).toBeVisible();
-      await page.waitForTimeout(250);
-      snapshots.push(await mainStyleSnapshot(page));
-    }
-
-    const [viaCamera, viaFriends] = snapshots;
-    expect(viaFriends.length, `${route}: số phần tử sau khi ghé /ban-be khác sau khi ghé /camera`).toBe(viaCamera.length);
+    await go('/ban-be');
+    await expect(page).toHaveURL(/\/ban-be$/);
+    await expect(page.locator('main').getByRole('heading', { level: 1, name: 'Bạn bè', exact: true })).toBeVisible();
+    await page.evaluate(() => window.history.back());
+    await expect(page).toHaveURL(new RegExp(`${route}$`));
+    await expect(page.locator('main h1').first(), `${route} phải hiện lại sau khi ghé /ban-be`).toBeVisible();
+    await page.waitForTimeout(250);
+    const viaFriends = await mainStyleSnapshot(page);
+    expect(viaFriends.length, `${route}: số phần tử đổi sau khi ghé /ban-be`).toBe(direct.length);
     const diffs: string[] = [];
-    for (let i = 0; i < viaCamera.length; i++) {
-      const a = viaCamera[i]!;
+    for (let i = 0; i < direct.length; i++) {
+      const a = direct[i]!;
       const b = viaFriends[i]!;
       for (const key of Object.keys(a)) {
-        if (a[key] !== b[key]) diffs.push(`#${i} ${a.tag}.${a.cls} ${key}: camera=${a[key]} ban-be=${b[key]}`);
+        if (a[key] !== b[key]) diffs.push(`#${i} ${a.tag}.${a.cls} ${key}: mở thẳng=${a[key]} ban-be=${b[key]}`);
       }
     }
-    expect(diffs.slice(0, 20), `${route}: kiểu sau khi ghé /ban-be phải giống sau khi ghé /camera`).toEqual([]);
+    expect(diffs.slice(0, 20), `${route}: kiểu sau khi ghé /ban-be phải giống khi mở thẳng`).toEqual([]);
   }
 });
