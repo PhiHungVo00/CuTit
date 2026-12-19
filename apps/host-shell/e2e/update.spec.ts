@@ -192,9 +192,9 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText('Thêm bài đi chợ <b>x</b>'); // chữ thuần
     await expect(card).toContainText('99.1.0');
-    const primary = card.getByRole('button', { name: 'Cài đặt', exact: true });
-    const box = await primary.boundingBox();
-    expect(box!.height).toBeGreaterThanOrEqual(44);
+    const primary = card.getByRole('button', { name: 'Cập nhật', exact: true });
+    // Chiều cao bố cục: boundingBox đo lúc hộp đang mở (scale) ra số nhỏ hơn thật
+    expect(await primary.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
     await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
     const later = card.getByRole('button', { name: 'Để sau' });
     await expect(card.getByRole('heading')).toBeFocused();
