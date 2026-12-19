@@ -1,9 +1,11 @@
 import type { AudioSettings } from './types.js';
 
-/** Môi trường thiết bị do host-shell cấp (cầu nối native, Task 14). Thiếu ⇒ coi như không im lặng, không mất focus. */
+/** Môi trường thiết bị do host-shell cấp (cầu nối native, Task 14). Thiếu ⇒ coi như không im lặng, không có nhạc khác, không mất focus. */
 export interface AudioEnv {
-  /** true khi máy đang ở chế độ im lặng/rung ⇒ không bắt đầu nhạc */
+  /** true khi máy im lặng/rung hoặc app khác đang phát nhạc ⇒ chuông cuộc gọi không phát */
   isSilent?: () => Promise<boolean>;
+  /** true khi app khác đang phát nhạc ⇒ không bắt đầu nhạc nền (thiếu/APK cũ ⇒ coi như false) */
+  isMusicActive?: () => Promise<boolean>;
   /** Báo khi app khác giành audio focus ⇒ nhạc dừng tới lần unlockAudio() kế tiếp. Trả hàm hủy đăng ký. */
   onFocusLost?: (cb: () => void) => () => void;
 }
