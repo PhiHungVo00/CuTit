@@ -39,10 +39,11 @@ test.describe('Quyền riêng tư và khung Cu Tít', () => {
     await expect(page.locator('.mode-bar, .mode-tabs')).toHaveCount(0);
   });
 
-  test('link cũ /nhap-vai và /camera vẫn có nút quay lại', async ({ page }) => {
-    for (const path of ['/nhap-vai', '/camera']) {
-      await page.goto(path);
-      await expect(page.getByRole('button', { name: 'Quay lại' }).first()).toBeVisible();
-    }
+  test('Nhập vai có nút quay lại; link cũ Camera mở chat và bộ chọn ảnh', async ({ page }) => {
+    await page.goto('/nhap-vai');
+    await expect(page.getByRole('button', { name: 'Quay lại' }).first()).toBeVisible();
+    await page.goto('/camera');
+    await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await expect(page.getByRole('button', { name: 'Gửi ảnh', exact: true })).toBeVisible();
   });
 });

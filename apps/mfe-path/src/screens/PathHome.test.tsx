@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { getCourse } from '@vietlearning/content';
 import { defaultVisible } from '../path/visibility';
-import { dayKey, learnerStore } from '@vietlearning/state';
+import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { PathHome } from './PathHome';
 
@@ -61,33 +61,16 @@ beforeAll(async () => {
 
 
 describe('Trang Học (P1-1)', () => {
-  it.each([
-    [0, '0 days'],
-    [1, '1 day'],
-    [2, '2 days']
-  ])('hiện đúng chuỗi %i ngày tại đầu trang tiếng Anh', (count, label) => {
-    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
-    const today = new Date();
-    const yesterday = new Date(today);
-    yesterday.setDate(today.getDate() - 1);
-    const activity = count === 0 ? {} : { [dayKey(today)]: 600 };
-    if (count === 2) activity[dayKey(yesterday)] = 600;
-    learnerStore.setState({ activity });
-    render(<MemoryRouter><div id="path-head-slot" /><PathHome /></MemoryRouter>);
-    expect(screen.getByLabelText(`${count}-day streak`).textContent).toBe(label);
-  });
-
   it('không còn nút đổi ngôn ngữ (đã có ở Cài đặt)', () => {
     show();
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
   });
 
-  it('đặt chuỗi, XP và vòng mục tiêu ở đầu trang, không lặp lại Nhịp hôm nay', async () => {
+  it('giữ vòng mục tiêu ở đầu trang; không vẽ lại số liệu của thanh chung', async () => {
     show();
     const header = document.getElementById('path-head-slot')!;
-    expect(within(header).getByTestId('streak').textContent).toBe('0');
-    expect(within(header).getByTestId('xp').textContent).toBe('0');
-    expect(within(header).getByLabelText('Tổng điểm kinh nghiệm')).toBeTruthy();
+    expect(within(header).queryByTestId('streak')).toBeNull();
+    expect(within(header).queryByTestId('xp')).toBeNull();
     expect(within(header).getByRole('progressbar', { name: 'Hôm nay 0/10 phút' }).getAttribute('aria-valuenow')).toBe('0');
     const more = await openMore();
     fireEvent.click(within(more).getByRole('button', { name: 'Huy hiệu & nhắc học' }));
@@ -110,10 +93,11 @@ describe('Trang Học (P1-1)', () => {
     expect(document.querySelector('.ct-chapters details')).toBeNull();
   });
 
-  it('Thêm chỉ giữ lối Tiến độ, đóng bảng ngay khi điều hướng', async () => {
+  it('Thêm giữ Tiến độ và Xếp lớp cho người mới, đóng bảng khi điều hướng', async () => {
     show();
     const more = await openMore();
-    expect(more.querySelector('a[href="/xung-ho"], a[href="/phuong-ngu"], a[href="/bat-dau"]')).toBeNull();
+    expect(more.querySelector('a[href="/xung-ho"], a[href="/phuong-ngu"]')).toBeNull();
+    expect(within(more).getByRole('link', { name: 'Làm quen & xếp lớp' }).getAttribute('href')).toBe('/bat-dau');
     expect(within(more).queryByRole('button', { name: 'Miền khác nói thế nào?' })).toBeNull();
     fireEvent.click(within(more).getByRole('link', { name: 'Tiến độ' }));
     expect(screen.queryByRole('dialog', { name: 'Thêm' })).toBeNull();
@@ -275,8 +259,9 @@ describe('Trang Học (P1-1)', () => {
       const en = uiLanguage === 'en';
       const extrasTrigger = screen.getByRole('button', { name: en ? 'More' : 'Thêm' });
       const more = await openMore(en);
-      expect(within(more).getAllByRole('listitem')).toHaveLength(2);
-      expect(more.querySelector('a[href="/xung-ho"], a[href="/bat-dau"]')).toBeNull();
+      expect(within(more).getAllByRole('listitem')).toHaveLength(3);
+      expect(more.querySelector('a[href="/xung-ho"]')).toBeNull();
+      expect(more.querySelector('a[href="/bat-dau"]')).toBeTruthy();
       expect(within(more).getByRole('link', { name: progress }).getAttribute('href')).toBe('/tien-do');
       expect(more.querySelector('.ct-fine')).toBeTruthy();
       fireEvent(more, new Event('cancel', { bubbles: true, cancelable: true }));
