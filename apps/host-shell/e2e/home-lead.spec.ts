@@ -1,17 +1,21 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 const viReminder = 'Mỗi ngày một chặng ngắn. Chọn chặng nổi bật trên bản đồ nhé!';
 const enReminder = 'One short stop a day. Pick the highlighted stop on the map!';
 
-async function seed(page: Page, uiLanguage: 'vi' | 'en', seenBubbleIntro = true, skipIntro = false) {
-  await page.addInitScript(({ uiLanguage, seenBubbleIntro, skipIntro }) => {
+async function seed(page: Page, uiLanguage: 'vi' | 'en', seenBubbleIntro = true, skipIntro = false, due = 0) {
+  await page.addInitScript(({ uiLanguage, seenBubbleIntro, skipIntro, due }) => {
     if (!localStorage.getItem('becutit.learner')) {
       localStorage.setItem('becutit.learner', JSON.stringify({
-        version: 1, state: { seenLead: 1, profile: { onboarded: true, level: 1, skipIntro }, preferences: { uiLanguage } }
+        version: 1, state: {
+          seenLead: 1, profile: { onboarded: true, level: 1, skipIntro }, preferences: { uiLanguage },
+          srs: Object.fromEntries(Array.from({ length: due }, (_, i) => [i, { dueAt: '2026-01-01T00:00:00Z' }]))
+        }
       }));
       localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { reducedMotion: true, seenBubbleIntro } }));
     }
-  }, { uiLanguage, seenBubbleIntro, skipIntro });
+  }, { uiLanguage, seenBubbleIntro, skipIntro, due });
 }
 
 test('đóng khi đổi màn, chỉ hiện một lần mỗi ngày và hiện lại hôm sau khi ngoại tuyến', async ({ page }) => {
@@ -80,7 +84,7 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
   test(`bong bóng không che nút vào bài ở ${width}px${lang === 'en' ? ' (EN)' : ''}`, async ({ page }, testInfo) => {
     test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
     await page.setViewportSize({ width, height });
-    await seed(page, lang, true, true);
+    await seed(page, lang, true, true, 123);
     let loadPath!: () => void;
     const pathGate = new Promise<void>((resolve) => { loadPath = resolve; });
     await page.route('**/assets/PathHomeRoute-*.js', async (route) => {
@@ -113,17 +117,22 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
 
     const shortcuts = page.locator('.ct-shortcuts > *');
     await expect(shortcuts).toHaveCount(2);
+    await expect(shortcuts.first().locator('small')).toHaveText('123');
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const sizes = await shortcuts.evaluateAll((items) => items.map((item) => {
       const bounds = item.getBoundingClientRect();
-      const circle = item.firstElementChild!.getBoundingClientRect();
-      const label = item.lastElementChild!;
+      const icon = item.querySelector('svg')!.getBoundingClientRect();
+      const label = item.querySelector('span')!;
+      const badge = item.querySelector('small')?.getBoundingClientRect();
       const text = document.createRange();
       text.selectNodeContents(label);
       const line = text.getBoundingClientRect();
       return {
         x: bounds.left, right: bounds.right, y: bounds.top, width: bounds.width, height: bounds.height,
-        circle: [circle.width, circle.height], text: [line.left, line.right], lines: text.getClientRects().length,
+        iconInside: icon.width > 0 && icon.height > 0 && icon.left >= bounds.left && icon.right <= line.left &&
+          icon.top >= bounds.top && icon.bottom <= bounds.bottom,
+        badgeInside: !badge || (badge.left >= line.right && badge.right <= bounds.right),
+        text: [line.left, line.right], lines: text.getClientRects().length,
         font: getComputedStyle(label).fontSize, chapterRight: item.closest('.world')!.getBoundingClientRect().right
       };
     }));
@@ -133,12 +142,20 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
       expect(box.y).toBe(sizes[0]!.y);
       expect(box.width).toBeCloseTo(sizes[0]!.width, 0);
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-      expect(box.circle).toEqual([48, 48]);
+      expect(box.height).toBeGreaterThanOrEqual(48);
+      expect(box.height).toBeLessThanOrEqual(60);
+      expect(box.iconInside).toBe(true);
+      expect(box.badgeInside).toBe(true);
       expect(box.lines).toBe(1);
       expect(box.font).toBe('12px');
       expect(box.text[0]).toBeGreaterThanOrEqual(box.x);
       expect(box.text[1]).toBeLessThanOrEqual(box.right);
     }
+    const gap = sizes[1]!.x - sizes[0]!.right;
+    expect(gap).toBeGreaterThanOrEqual(8);
+    expect(gap).toBeLessThanOrEqual(12);
+    const { violations } = await new AxeBuilder({ page }).include('.ct-shortcuts').withRules(['label-content-name-mismatch']).analyze();
+    expect(violations).toEqual([]);
   });
 }
 
