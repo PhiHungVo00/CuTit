@@ -19,7 +19,9 @@ function buildTools() {
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
   if (!sdk) throw new Error('Cần ANDROID_HOME hoặc ANDROID_SDK_ROOT để kiểm APK.');
   const dir = join(sdk, 'build-tools');
-  const versions = readdirSync(dir).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  // Ghim phiên bản khi phát hành tự động: bản mới hơn có thể in chứng chỉ theo dạng khác
+  const pinned = process.env.BECUTIT_BUILD_TOOLS?.trim();
+  const versions = pinned ? [pinned] : readdirSync(dir).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   for (const version of versions) {
     const aapt = join(dir, version, 'aapt' + exe);
     // SDK Android: lib/apksigner.jar. Gói Debian: ngay cạnh aapt.
@@ -43,7 +45,9 @@ function verifySigner(output, pin) {
   const certs = [...output.matchAll(/^Signer #(\d+) certificate SHA-256 digest: ([a-f0-9]{64})\r?$/gim)];
   if (!/^Verifies\r?$/m.test(output) || !/^Number of signers: 1\r?$/m.test(output) ||
       certs.length !== 1 || certs[0][1] !== '1' || certs[0][2].toLowerCase() !== pin) {
-    throw new Error('Không xác minh được đúng một chứng chỉ ký phát hành đã chỉ định.');
+    // Vân tay chứng chỉ là thông tin công khai; in ra để biết sai khóa hay sai dạng đầu ra
+    const seen = output.split(/\r?\n/).filter((l) => /^Verifies|^Number of signers|certificate SHA-256/i.test(l)).join(' | ');
+    throw new Error('Không xác minh được đúng một chứng chỉ ký phát hành đã chỉ định. Đọc được: ' + (seen || '(không có)'));
   }
   const dn = /^Signer #1 certificate DN: (.+)$/m.exec(output);
   if (!dn || /CN\s*=\s*Android Debug\b/i.test(dn[1])) throw new Error('Chứng chỉ debug hoặc thiếu thông tin chứng chỉ.');
