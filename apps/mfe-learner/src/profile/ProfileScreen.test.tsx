@@ -61,6 +61,17 @@ describe('ProfileScreen', () => {
     expect(screen.queryByRole('button', { name: 'Chọn ảnh' })).toBeNull();
   });
 
+  it.each(['vi', 'en'] as const)('Cài đặt chỉ từ bánh răng, Xếp lớp vẫn ở Hồ sơ (%s)', (locale) => {
+    lang(locale);
+    const { container } = show();
+    const settings = screen.getAllByRole('link', { name: locale === 'vi' ? 'Cài đặt' : 'Settings' });
+    expect(settings).toHaveLength(1);
+    expect(settings[0]?.closest('header')).toBeTruthy();
+    expect(settings[0]?.getAttribute('href')).toBe('/cai-dat');
+    expect(container.querySelector('a[href="/cai-dat/quyen-rieng-tu"]')).toBeNull();
+    expect(container.querySelectorAll('a[href="/bat-dau"]')).toHaveLength(1);
+  });
+
   it('hiện tên và handle của tài khoản', async () => {
     auth.info.mockResolvedValue({ kind: 'account', userId: 'a' });
     auth.readIdentity.mockResolvedValue({ name: 'Lan', handle: 'lan.hoc' });
@@ -179,24 +190,13 @@ describe('ProfileScreen', () => {
     expect(screen.getByRole('list', { name: 'Badge collection' })).toBeTruthy();
   });
 
-  it('mục cuối của danh sách là Cài đặt, trỏ tới /cai-dat (vi và en)', () => {
-    show();
-    let links = screen.getAllByRole('link');
-    expect(links[links.length - 1].textContent).toContain('Cài đặt');
-    expect(links[links.length - 1].getAttribute('href')).toBe('/cai-dat');
-    cleanup();
-    lang('en');
-    show();
-    links = screen.getAllByRole('link');
-    expect(links[links.length - 1].textContent).toContain('Settings');
-  });
-
   it('có lối vào Bạn bè và Tiến độ', () => {
     show();
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/ban-be');
     expect(hrefs.filter(href => href === '/tien-do')).toHaveLength(1);
-    expect(hrefs).toContain('/cai-dat/quyen-rieng-tu');
+    expect(hrefs.filter(href => href === '/bat-dau')).toHaveLength(1);
+    expect(hrefs).not.toContain('/cai-dat/quyen-rieng-tu');
   });
 
   it('có dòng "Góp ý / Báo lỗi" trỏ tới /gop-y (vi và en)', () => {

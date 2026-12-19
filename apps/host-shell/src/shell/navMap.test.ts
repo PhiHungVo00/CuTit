@@ -4,9 +4,9 @@ import { LEGACY_REDIRECTS, isFocusRoute, tabOf } from './navMap';
 describe('tabOf', () => {
   it.each([
     ['/', 'hoc'],
-    ['/xung-ho', 'hoc'],
+    ['/xung-ho', 'luyen-tap'],
     ['/van-hoa', 'hoc'],
-    ['/phuong-ngu', 'hoc'],
+    ['/phuong-ngu', 'luyen-tap'],
     ['/bai-hoc/u1l1', 'hoc'],
     ['/kiem-tra/u1', 'hoc'],
     ['/phat-am', 'luyen-tap'],
