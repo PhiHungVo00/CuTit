@@ -104,7 +104,7 @@ for (const [width, height, lang] of viewports.flatMap(([w, h]) => [[w, h, 'vi'],
     const before = await place();
     loadPath();
     await expect(start).toBeVisible();
-    await expect(page.locator('#path-head-slot .streak-button')).toBeVisible();
+    await expect(page.locator('.tab-study .tab-study-streak')).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: lang === 'vi' ? viReminder : enReminder })).toBeVisible();
     expect(await place()).toEqual(before);
     await start.scrollIntoViewIfNeeded();

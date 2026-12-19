@@ -1,4 +1,4 @@
-import { progressStore, totalXp } from '@vietlearning/state/progress';
+import { progressStore, totalXp } from './progress.js';
 
 type Arrival = { from: number; to: number; owner: number };
 let pending: Arrival | undefined;

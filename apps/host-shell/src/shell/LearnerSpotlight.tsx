@@ -22,7 +22,7 @@ const { useT } = defineMessages(
     friends: 'Bạn bè',
     friendsInfo: 'Tại đây bạn tìm bạn và xem mục tiêu học cùng nhau. Các chức năng khác tùy bản ứng dụng và tài khoản.',
     profile: 'Hồ sơ',
-    profileInfo: 'Xem tiến độ hoặc mở Cài đặt để đổi ngôn ngữ, âm thanh, quyền riêng tư và xem lại hướng dẫn.',
+    profileInfo: 'Xem tiến độ hoặc mở Cài đặt để đổi ngôn ngữ, âm thanh, quyền riêng tư. Mở Trợ giúp & góp ý để xem lại hướng dẫn.',
     lesson: 'Học tiếp',
     lessonInfo: 'Đây là chỗ bắt đầu hoặc tiếp tục bài đang mở. Bạn có thể học ngay mà chưa cần tạo tài khoản.',
     lessonFallback: 'Chọn bài đang mở trên lộ trình để bắt đầu hoặc học tiếp.'
@@ -44,7 +44,7 @@ const { useT } = defineMessages(
     friends: 'Friends',
     friendsInfo: 'Find friends and see shared learning goals. Other features depend on your app version and account.',
     profile: 'Profile',
-    profileInfo: 'See progress or open Settings for language, sound, privacy and this guide.',
+    profileInfo: 'See progress or open Settings for language, sound, privacy. Open Help & feedback to replay this guide.',
     lesson: 'Continue learning',
     lessonInfo: 'Use this button to start or resume the available lesson. You can learn without creating an account first.',
     lessonFallback: 'Choose the available lesson on the path to start or resume learning.'

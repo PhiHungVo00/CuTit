@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { dayKey, learnerStore, useLearner } from '@vietlearning/state';
-import { useProgress } from '@vietlearning/state/progress';
-import { Icon } from '@vietlearning/ui';
+import { defineMessages, learnerStore, useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
-import { ChatHeader } from './ChatHeader';
+import { ChatHeader, useTutorCall } from './ChatHeader';
 import { Composer } from './Composer';
-import { HistorySheet, type ConversationRow } from './HistorySheet';
+import type { ConversationRow } from './HistorySheet';
 import { MessageBubble } from './MessageBubble';
 import { useChatSession, type ChatMessage, type ChatPersistence } from './useChatSession';
 import { useFollowReply } from './useFollowReply';
@@ -20,6 +18,10 @@ const loadHistory = () => import('@vietlearning/state/chat-history');
 
 /** Số tin cuối đọc khi mở lại cuộc cũ (cuộc 100+ tin vẫn mở nhanh; chỉ 10 lượt + tóm tắt được gửi đi) */
 const OPEN_LIMIT = 50;
+const { useT: useShortcutT } = defineMessages(
+  { label: 'Lối tắt trò chuyện', call: 'Gọi thoại', photo: 'Gửi ảnh', vocabulary: 'Học từ trong ảnh' },
+  { label: 'Chat shortcuts', call: 'Voice call', photo: 'Send a photo', vocabulary: 'Learn words from a photo' }
+);
 
 interface Opened {
   key: string;
@@ -34,7 +36,9 @@ interface Opened {
  * Màn hình M1 kiểu Messenger: chat chữ/giọng/ảnh với Cu Tít, lịch sử nhiều cuộc, gọi thường/gọi video.
  * URL: `?tinh-huong=<id>` mở cuộc mới gắn tình huống; `?cuoc=<id>` mở lại cuộc cũ.
  */
-export function ChatScreen() {
+type PhotoStudy = (close: () => void) => ReactNode;
+
+export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const cuoc = params.get('cuoc') ?? undefined;
@@ -82,18 +86,31 @@ export function ChatScreen() {
   }, [mod, cuoc, tinhHuong, nonce]);
 
   if (!opened) return <div style={{ minHeight: '100%' }} aria-busy="true" />;
-  return <ChatSession key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
+  return <ChatSession photoStudy={photoStudy} key={opened.key} opened={opened} mod={mod === 'failed' ? null : mod} onNavigate={(to) => navigate(to)} onNewChat={() => { navigate('/hoi-thoai'); setNonce((n) => n + 1); }} />;
 }
 
-function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; mod: HistoryModule | null; onNavigate: (to: string) => void; onNewChat: () => void }) {
+const ChatAside = lazy(() => import('./ChatAside'));
+const HistorySheet = lazy(() => import('./HistorySheet').then((m) => ({ default: m.HistorySheet })));
+
+function ChatAsideIfWide() {
+  const [wide, setWide] = useState(() => window.matchMedia?.('(min-width:1180px)').matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.('(min-width:1180px)');
+    const sync = () => setWide(query?.matches ?? false);
+    query?.addEventListener('change', sync);
+    return () => query?.removeEventListener('change', sync);
+  }, []);
+  return wide && <Suspense fallback={null}><ChatAside /></Suspense>;
+}
+
+function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photoStudy?: PhotoStudy; opened: Opened; mod: HistoryModule | null; onNavigate: (to: string) => void; onNewChat: () => void }) {
   const t = useT();
+  const shortcut = useShortcutT();
   const persona = useLearner((s) => s.preferences.persona);
   const tutorName = persona === 'co_giao' ? t('teacherName') : 'Bé Cu Tít';
   const avatar = persona !== 'co_giao';
 
   const [samples, setSamples] = useState(true);
-  const minutes = useLearner((st) => Math.round((st.activity[dayKey(new Date())] ?? 0) / 60));
-  const goal = useProgress((st) => st.dailyGoal);
 
   // Cuộc được tạo ở tin đầu tiên (không để lại cuộc rỗng khi người học chỉ mở màn rồi thoát)
   const convId = useRef(opened.conversationId);
@@ -120,6 +137,11 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
     },
     [version]
   );
+
+  const photoButton = useRef<HTMLButtonElement>(null);
+  const [studyOpen, setStudyOpen] = useState(false);
+  const closePhotoStudy = useCallback(() => setStudyOpen(false), []);
+  const call = useTutorCall(ensureConsent);
 
   // --- lịch sử ---
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -156,13 +178,12 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
             </p>
           )}
           <ChatHeader remaining={remaining} tutorName={tutorName} avatar={avatar} onHistory={openHistory} ensureConsent={ensureConsent} />
-          <div className="chat-sub">
-            <Link to="/nhap-vai" className="quiet detail-back" style={{ margin: 0, padding: '0 12px' }}>
-              <Icon name="nhap-vai" size={18} />
-              {t('roleplayLink')}
-            </Link>
-          </div>
           <div role="log" aria-label={t('log')} tabIndex={0} className="chat-log">
+            <div className="chat-shortcuts" role="group" aria-label={shortcut('label')}>
+              <Link to="/nhap-vai" className="chat-chip">{t('roleplayLink')}</Link>
+              <button type="button" className="chat-chip" onClick={() => void call(0)}>{shortcut('call')}</button>
+              <button type="button" className="chat-chip" disabled={busy || remaining?.visionImages === 0} onClick={() => photoButton.current?.click()}>{shortcut('photo')}</button>
+            </div>
             {messages.length === 0 && (
               <>
                 <button type="button" className="chat-sample" aria-expanded={samples} onClick={() => setSamples((v) => !v)}>
@@ -210,29 +231,12 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
           <p className="sr-only" aria-live="polite">
             {announce}
           </p>
-          <Composer busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
+          <Composer photoButton={photoButton} photoStudy={photoStudy ? { label: shortcut('vocabulary'), open: () => setStudyOpen(true) } : undefined} busy={busy} remaining={remaining} placeholder={t('composerPlaceholder')} ensureConsent={ensureConsent} onSend={(text, o) => { followOnSend(); void send(text, o); }} onCancel={cancel} />
         </section>
-        <aside className="chat-aside" aria-label={t('asideToday')}>
-          <div>
-            <small>{t('asideToday')}</small>
-            <p className="big">
-              {minutes} <span>{t('asideMinutes', { goal })}</span>
-            </p>
-            <p className="bar" role="presentation">
-              <span style={{ width: `${Math.min(100, Math.round((minutes / Math.max(1, goal)) * 100))}%` }} />
-            </p>
-            <p>{t('asideHint')}</p>
-            <Link to="/">{t('asideTasks')}</Link>
-          </div>
-          <div className="tip">
-            <small>{t('asideTipEyebrow')}</small>
-            <h3>{t('asideTipTitle')}</h3>
-            <p>{t('asideTipText')}</p>
-            <Link to="/xung-ho">{t('asideTipLink')}</Link>
-          </div>
-        </aside>
+        <ChatAsideIfWide />
       </CuFrame>
-      {historyOpen && (
+      {studyOpen && photoStudy?.(closePhotoStudy)}
+      {historyOpen && <Suspense fallback={null}>
         <HistorySheet
           conversations={rows}
           onClose={() => setHistoryOpen(false)}
@@ -251,7 +255,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat }: { opened: Opened; m
             toNewChat();
           }}
         />
-      )}
+      </Suspense>}
       {consentAsk && (
         <AiConsentDialog
           version={version}

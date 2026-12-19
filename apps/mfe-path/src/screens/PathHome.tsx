@@ -4,13 +4,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getCourse, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
-import { goalProgress, progressStore, streakWithFreezes, totalXp, useProgress } from '@vietlearning/state/progress';
+import { goalProgress, progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
-import { clearXpArrival, getXpArrival } from '../motivation/xpArrival';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
@@ -34,11 +33,6 @@ export function PathHome() {
   const srs = useLearner((s) => s.srs);
   const lessons = useProgress((s) => s.lessons);
   const testedOut = useProgress((s) => s.testedOut);
-  const xpByDay = useProgress((s) => s.xpByDay);
-  const xp = totalXp(xpByDay);
-  const [arrival] = useState(() => getXpArrival(xp));
-  useEffect(() => { if (arrival) clearXpArrival(arrival); }, [arrival]);
-  const frozenDays = useProgress((s) => s.frozenDays);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const [freezeUsed, setFreezeUsed] = useState(0);
@@ -62,7 +56,6 @@ export function PathHome() {
   }, []);
 
   const today = dayKey(new Date());
-  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const gp = goalProgress(activity[today] ?? 0, goal);
   const due = dueCards(srs).length;
   const course = getCourse();
@@ -75,7 +68,6 @@ export function PathHome() {
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
   if (!next) return <>
     <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>
-    <Link to="/tien-do" className="quiet">{t('progressShortcut')}</Link>
   </>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
@@ -201,30 +193,18 @@ export function PathHome() {
 
   const goalRatio = Math.round(gp.ratio * 100);
   const goalLabel = t('goalToday', { m: gp.minutes, goal });
-  const stats = (
-    <div className="ct-head-stats">
-      <span className="pill amber streak-button" aria-label={t('streak', { n: streak })}>
-        <CuIcon id="flag" /><span data-testid="streak">{streak}</span>{' '}{t(streak === 1 ? 'streakWordOne' : 'streakWord')}
-      </span>
-      <span className="pill ct-head-xp" aria-label={t('xpLabel')}>
-        <span className={arrival?.to === xp ? 'ct-xp-count' : undefined}
-          style={arrival?.to === xp ? { '--xp-from': arrival.from, '--xp-to': xp } as CSSProperties : undefined}>
-          <span data-testid="xp">{xp}</span>
-          {arrival?.to === xp && <i aria-hidden="true" />}
-        </span> XP
-      </span>
-      <span className="ct-goal-ring" role="progressbar" aria-label={goalLabel} aria-valuemin={0} aria-valuemax={100}
-        aria-valuenow={goalRatio} title={goalLabel}>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="13" pathLength="100" strokeDasharray={`${goalRatio} 100`} /></svg>
-        <CuIcon id={gp.met ? 'checkmark' : 'sun'} />
-      </span>
-    </div>
+  const goalRing = (
+    <span className="ct-goal-ring" role="progressbar" aria-label={goalLabel} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={goalRatio} title={goalLabel}>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="13" pathLength="100" strokeDasharray={`${goalRatio} 100`} /></svg>
+      <CuIcon id={gp.met ? 'checkmark' : 'sun'} />
+    </span>
   );
 
   return (
     <div className="panel ct-path">
       <CuSprite />
-      {headSlot && createPortal(stats, headSlot)}
+      {headSlot && createPortal(goalRing, headSlot)}
       {early && <Suspense fallback={null}><EarlyLessonDialog title={lessonName(early.lesson)} href={lessonHref(early.lesson)}
         onClose={() => { setEarly(null); early.trigger.focus({ preventScroll: true }); }} /></Suspense>}
       {(sheet || infoHash) && <Suspense fallback={null}>

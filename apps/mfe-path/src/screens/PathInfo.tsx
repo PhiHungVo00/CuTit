@@ -15,6 +15,7 @@ export default function PathInfo({ chapter, chapters, currentId, hash, onBackFro
   onBackFromHash: () => void; onSelect: (id: string) => void; onClose: () => void;
 }) {
   const t = useT();
+  const onboarded = useLearner((s) => s.profile.onboarded);
   const [section, setSection] = useState<'more' | 'badgesShortcut'>('more');
   const view = chapters ? 'chapters' : hash ? 'badgesShortcut' : section;
   const arrow = <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />;
@@ -29,6 +30,7 @@ export default function PathInfo({ chapter, chapters, currentId, hash, onBackFro
         : view === 'more' ? <>
           <ul className="m-0 list-none p-0">
             <li><Link to="/tien-do" className="ct-sheet-row" onClick={close}><CuIcon id="train-flag" /><span>{t('progressShortcut')}</span>{arrow}</Link></li>
+            {!onboarded && <li><Link to="/bat-dau" className="ct-sheet-row" onClick={close}><CuIcon id="book" /><span>{t('pathPlacement')}</span>{arrow}</Link></li>}
             <li><button type="button" className="ct-sheet-row" onClick={() => setSection('badgesShortcut')}>
               <CuIcon id="sparkle" /><span>{t('badgesShortcut')}</span>{arrow}
             </button></li>

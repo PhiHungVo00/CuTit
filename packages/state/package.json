@@ -13,6 +13,10 @@
       "types": "./dist/progress.d.ts",
       "default": "./dist/progress.js"
     },
+    "./xp-arrival": {
+      "types": "./dist/xpArrival.d.ts",
+      "default": "./dist/xpArrival.js"
+    },
     "./sync": {
       "types": "./dist/sync.d.ts",
       "default": "./dist/sync.js"
