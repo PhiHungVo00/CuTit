@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
+import { getCourse, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
 import { PathHome } from './PathHome';
 import { LessonScreen } from './LessonScreen';
 import { TestOutScreen } from './TestOutScreen';
@@ -55,7 +55,7 @@ describe('cổng bản app cho bài và bộ kiểm tra', () => {
     expect(runner).toHaveBeenCalled();
   });
 
-  it('TestOutScreen: bộ kiểm tra cần build mới ⇒ dòng cập nhật, không dựng SessionRunner; PathHome ẩn nút kiểm tra', () => {
+  it('TestOutScreen: bộ kiểm tra cần build mới ⇒ dòng cập nhật, không dựng SessionRunner; PathHome ẩn nút kiểm tra', async () => {
     setRuntimeAppBuild(5);
     setTestOutMinBuilds({ u1: 9 });
     render(
@@ -67,7 +67,17 @@ describe('cổng bản app cho bài và bộ kiểm tra', () => {
     expect(runner).not.toHaveBeenCalled();
     cleanup();
     render(<MemoryRouter><PathHome /></MemoryRouter>);
+    const trigger = screen.getByRole('button', { name: /^Chapter \d/ });
+    const title = (id: string) => getCourse().units.find((unit) => unit.id === id)!.titleEn;
+    await act(async () => {
+      fireEvent.click(trigger);
+      await import('./PathInfo');
+    });
+    fireEvent.click(screen.getByText(title('u1')));
+    expect(document.querySelector('[data-lesson="u1l1"]')).not.toBeNull();
     expect(document.querySelector('a[href="/kiem-tra/u1"]')).toBeNull();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByText(title('u2')));
     expect(document.querySelector('a[href="/kiem-tra/u2"]')).not.toBeNull();
   });
 
@@ -79,5 +89,21 @@ describe('cổng bản app cho bài và bộ kiểm tra', () => {
     act(() => EventBus.getInstance().emit('content:updated', undefined));
     expect(screen.getByText(MSG)).toBeTruthy();
     expect(document.querySelector('a[href="/bai-hoc/u1l2"]')).toBeNull();
+  });
+
+  it('PathHome: về bài đang học khi chương đang xem bị ẩn sau cập nhật', async () => {
+    render(<MemoryRouter><PathHome /></MemoryRouter>);
+    const next = screen.getByRole('link', { current: 'step' }).getAttribute('href');
+    const chapter = getCourse().units.find((unit) => unit.id === 'u2')!;
+    fireEvent.click(screen.getByRole('button', { name: /^Chapter \d/ }));
+    fireEvent.click(await screen.findByText(chapter.titleEn));
+    expect(screen.getByRole('heading', { name: chapter.titleEn })).toBeTruthy();
+    setRuntimeAppBuild(5);
+    setLessonMinBuilds(Object.fromEntries(chapter.lessons.map(({ id }) => [id, 9])));
+    act(() => EventBus.getInstance().emit('content:updated', undefined));
+    expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe(next);
+    setLessonMinBuilds({});
+    act(() => EventBus.getInstance().emit('content:updated', undefined));
+    expect(screen.queryByRole('heading', { name: chapter.titleEn })).toBeNull();
   });
 });

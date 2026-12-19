@@ -64,11 +64,11 @@ export function BadgeNotice() {
   );
 }
 
-function Stat({ label, value, last }: { label: string; value: string; last: string | null }) {
+function Stat({ label, value, unit, last }: { label: string; value: number; unit: string; last: string | null }) {
   return (
-    <li className="flex flex-col rounded-xl bg-surface-2 px-2 py-2">
+    <li className="flex min-w-0 flex-col rounded-xl bg-surface-2 px-2 py-2">
       <span className="text-xs text-ink-soft">{label}</span>
-      <span className="text-lg font-black text-heading">{value}</span>
+      <span className="text-lg font-black text-heading">{value} <span className="text-xs">{unit}</span></span>
       {last && <span className="text-xs text-ink-muted">{last}</span>}
     </li>
   );
@@ -88,7 +88,7 @@ export function MotivationPanel() {
   );
   const statuses: BadgeStatus[] = useMemo(() => badgeStatuses({ toneStats: p.toneStats, srs, lessons: p.lessons, testedOut: p.testedOut }, FACTS), [p.toneStats, srs, p.lessons, p.testedOut]);
   const got = statuses.filter((s) => p.badges[s.key]).length;
-  const last = (key: 'minutes' | 'lessons' | 'words', n: number) => (w.hasLastWeek ? t('lastWeek', { n: t(key, { n }) }) : null);
+  const last = (key: 'minutes' | 'lessons' | 'words', n: number) => (w.hasLastWeek ? t('lastWeek', { n: `${n} ${t(key)}` }) : null);
   const tone = w.bestTone ? PitchReferenceFlyweight.get(w.bestTone.tone as ToneId) : null;
 
   return (
@@ -101,9 +101,9 @@ export function MotivationPanel() {
           <p className="m-0 text-xs text-ink-muted">{t('weekNote')}</p>
         </div>
         <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
-          <Stat label={t('statTime')} value={t('minutes', { n: w.thisWeek.minutes })} last={last('minutes', w.lastWeek.minutes)} />
-          <Stat label={t('statLessons')} value={t('lessons', { n: w.thisWeek.lessons })} last={last('lessons', w.lastWeek.lessons)} />
-          <Stat label={t('statWords')} value={t('words', { n: w.thisWeek.words })} last={last('words', w.lastWeek.words)} />
+          <Stat label={t('statTime')} value={w.thisWeek.minutes} unit={t('minutes')} last={last('minutes', w.lastWeek.minutes)} />
+          <Stat label={t('statLessons')} value={w.thisWeek.lessons} unit={t('lessons')} last={last('lessons', w.lastWeek.lessons)} />
+          <Stat label={t('statWords')} value={w.thisWeek.words} unit={t('words')} last={last('words', w.lastWeek.words)} />
         </ul>
         {tone && w.bestTone && <p className="m-0 text-sm text-ink">{t('bestTone', { tone: en ? tone.nameEn : tone.name, avg: w.bestTone.avg, delta: `+${w.bestTone.delta}` })}</p>}
         {!w.hasLastWeek && <p className="m-0 text-sm text-ink-soft">{t('noLastWeek')}</p>}

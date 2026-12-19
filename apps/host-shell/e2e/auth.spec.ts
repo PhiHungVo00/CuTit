@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { VI, solveLesson } from './lesson-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
+import { openChapters } from './path-sheets';
 
 /**
  * Dự án 3 Task 7: đăng ký/đăng nhập tên đăng nhập + mật khẩu với Gateway THẬT (PGlite trong RAM).
@@ -71,7 +72,8 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await expect(p2).toHaveURL(/\/ho-so$/, { timeout: 15_000 });
     await p2.goto('/');
     await expect(p2.getByTestId('xp')).toHaveText(String(xp), { timeout: 15_000 });
-    await expect(p2.getByRole('region', { name: /Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    const chapters = await openChapters(p2);
+    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
     await other.close();
   });
 

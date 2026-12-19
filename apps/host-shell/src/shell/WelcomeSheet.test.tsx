@@ -6,7 +6,6 @@ import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 
 vi.mock('../screens/hoc/PathHomeRoute', () => ({ default: () => <p>lộ trình</p> }));
-vi.mock('../screens/hoc/HomeCheckpoint', () => ({ default: () => <p>xem tiến độ</p> }));
 
 import { Home } from '../screens/hoc/Home';
 import { WELCOME_KEY } from './welcomeFlag';

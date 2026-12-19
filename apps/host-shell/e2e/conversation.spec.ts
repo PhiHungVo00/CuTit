@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMicStartHook } from './fake-mic';
+import { openChapters } from './path-sheets';
 
 /**
  * GĐ3 — Hội thoại AI, chạy với Gateway THẬT (PGlite RAM, không khóa AI => gia sư + STT giả lập, xem playwright.config.ts).
@@ -58,8 +59,9 @@ test.describe('GĐ3 Hội thoại AI', () => {
     });
     // Tình huống cuối unit giờ là kịch bản không AI (tinh-huong.spec.ts); màn nhập vai AI vẫn mở được bằng đường dẫn cũ
     await page.goto('/');
-    const unit1 = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
-    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
+    const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
+    await expect(unit1).toContainText('4 / 4 chặng');
+    await page.keyboard.press('Escape');
     const xpBefore = Number(((await page.getByTestId('xp').textContent()) ?? '').replace(/\D/g, ''));
 
     await page.goto('/nhap-vai?kb=sc5&bai=u1l5');
@@ -84,7 +86,9 @@ test.describe('GĐ3 Hội thoại AI', () => {
     await assertMobileLayout(page);
 
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
-    await expect(unit1.getByText('4 / 4 chặng')).toBeVisible();
+    await openChapters(page);
+    await expect(unit1).toContainText('4 / 4 chặng');
+    await page.keyboard.press('Escape');
     expect(Number(((await page.getByTestId('xp').textContent()) ?? '').replace(/\D/g, ''))).toBeGreaterThan(xpBefore);
     await expect(page.getByRole('link', { name: /^Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
   });
