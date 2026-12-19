@@ -29,7 +29,7 @@ describe('ForcedUpdate', () => {
 });
 
 describe('UpdatePrompt', () => {
-  it('nhắc mềm: dialog modal có tiêu đề, mô tả, phiên bản, Để sau + Cài đặt', () => {
+  it('nhắc mềm: dialog modal có tiêu đề, mô tả, phiên bản, Để sau + Cập nhật', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="soft" version="1.5.2" notes={null} onPrimary={() => undefined} onLater={() => undefined} />);
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
@@ -38,7 +38,7 @@ describe('UpdatePrompt', () => {
     expect(html).toContain('Có bản mới');
     expect(html).toContain('1.5.2');
     expect(html).toContain('Để sau');
-    expect(html).toContain('>Cài đặt<');
+    expect(html).toContain('>Cập nhật<');
   });
   it('ghi chú là chữ thuần: <b> hiện nguyên văn (đã escape), không thành thẻ', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="soft" version="1.5.2" notes={{ vi: '<b>x</b>', en: '<b>x</b>' }} onPrimary={() => undefined} />);

@@ -43,7 +43,7 @@ export function UpdatePrompt({ kind, version, notes, percent = 0, errorKey, card
     if (card.openPage) secondary = <UpdateAction secondary label={t('apkOpenPage')} run={card.openPage} />;
   } else if (kind === 'soft') {
     title = t('softTitle');
-    label = t('apkInstall');
+    label = t('softUpdate');
   } else if (kind === 'ready') {
     title = t('restartTitle');
     label = t('restartAction');
