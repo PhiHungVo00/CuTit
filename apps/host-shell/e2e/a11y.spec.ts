@@ -94,7 +94,7 @@ for (const theme of ['light', 'dark'] as const) {
       test('thẻ nhắc mềm không có vi phạm serious/critical', async ({ page }) => {
         writeVersions({ latestBuild: build + 1000, latestVersion: '99.1.0', notes: { vi: 'Thêm bài nhập vai đi chợ.', en: 'A new market role-play.' } });
         await page.goto('/');
-        await expect(page.getByRole('status').filter({ hasText: 'Có bản mới 99.1.0' })).toBeVisible({ timeout: 15_000 });
+        await expect(page.getByRole('dialog', { name: 'Có bản mới', exact: true }).filter({ hasText: '99.1.0' })).toBeVisible({ timeout: 15_000 });
         await scan(page);
       });
     });
