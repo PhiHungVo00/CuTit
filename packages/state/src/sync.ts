@@ -29,9 +29,9 @@ const BATCH = 200;
 const OUTBOX_MAX = 5000;
 /**
  * Phiên bản NỘI DUNG hộp đồng ý theo khóa (đổi chữ trong hộp => tăng số). Bảng tra nội dung từng phiên bản:
- * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 2 = nêu rõ Google Gemini, có thể ở ngoài Việt Nam.
+ * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 3 = Groq trước, Google Gemini dự phòng.
  */
-export const CONSENT_VERSIONS: Record<string, string> = { voice: '2', camera: '1' };
+export const CONSENT_VERSIONS: Record<string, string> = { voice: '3', camera: '1' };
 /** = TESTOUT_PREFIX của contracts (không import giá trị từ contracts để chunk đồng bộ không kéo Zod) */
 const TESTOUT = 'testout:';
 const XP_EVENT_MAX = 1000;
@@ -102,6 +102,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
   let syncing = false;
   let error: string | null = null;
   let applying = false;
+  let staleVoiceSent = false;
   /** đang đổi/xóa tài khoản: không gửi gì */
   let switching = false;
   let stopped = false;
@@ -313,7 +314,10 @@ export function startSync(opts: SyncOptions): SyncEngine {
       // Đồng ý: server là nguồn đúng (ảnh chụp chỉ được áp khi hàng đợi đã trống, nên mọi đồng ý/rút lại
       // của máy này đã lên server) => rút lại ở máy khác cũng có hiệu lực ở máy này.
       const consents: Record<string, boolean> = {};
-      for (const c of snap.consents) consents[c.key] = true;
+      // Đồng ý giọng nói theo nội dung cũ: không bật lại. Đồng ý trên máy (nếu có) luôn theo nội dung mới nên được giữ.
+      const stale = snap.consents.some((c) => c.key === 'voice' && Number(c.version) < Number(CONSENT_VERSIONS.voice));
+      for (const c of snap.consents) if (!stale || c.key !== 'voice') consents[c.key] = true;
+      if (stale && !replace && s.consents.voice) consents.voice = true;
       const attempts = replace || snap.attempts.length >= s.attempts.length ? snap.attempts.map((a) => ({ ...a })) : s.attempts;
       const initialProfile = learnerStore.getInitialState().profile;
       const localProfile = replace ? initialProfile : s.profile;
@@ -329,6 +333,13 @@ export function startSync(opts: SyncOptions): SyncEngine {
       applyProgress(snap, replace);
       rec.shadow = shadowOf(learnerStore.getState());
       rec.owner = snap.userId;
+      // Server giữ bản ghi cũ khi cấp lại khóa đã có => phải rút bản cũ trước rồi mới cấp bản mới (một lần mỗi phiên, tránh lặp)
+      if (stale && !staleVoiceSent) {
+        staleVoiceSent = true;
+        const at = now().toISOString();
+        push({ type: 'consent.revoke', key: 'voice', clientEventId: uuid(), at });
+        if (consents.voice) push({ type: 'consent.grant', key: 'voice', version: CONSENT_VERSIONS.voice, clientEventId: uuid(), at });
+      }
       save();
     } finally {
       applying = false;

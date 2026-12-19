@@ -42,7 +42,7 @@ describe('VoiceConsent (hộp đồng ý micro dùng chung cho chat, nhập vai,
   it('rút gọn: 2 dòng tóm tắt hiện sẵn, đoạn đầy đủ gập trong “Chi tiết”; nút chính dính đáy', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
     show();
-    expect(screen.getByText(/gửi qua máy chủ Bé Cu Tít tới Google Gemini/)).toBeTruthy();
+    expect(screen.getByText(/gửi qua máy chủ Bé Cu Tít tới Groq \(hoặc Google Gemini khi Groq bận\)/)).toBeTruthy();
     const details = screen.getByText('Chi tiết').closest('details')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('Âm thanh gửi qua Gateway.');
