@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { cefrLabel, useLearner } from '@vietlearning/state';
+import { useLearner } from '@vietlearning/state';
 import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
 import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
@@ -28,7 +28,6 @@ function Stat({ icon, label, value }: { icon: 'flag' | 'clock' | 'book' | 'stamp
 
 export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avatarSaved?: boolean; nameSaved?: boolean } = {}) {
   const t = useT();
-  const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
   const xpByDay = useProgress((s) => s.xpByDay);
   const frozenDays = useProgress((s) => s.frozenDays);
@@ -52,20 +51,21 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
           </Link>
         </header>
         <AvatarEditor saved={avatarSaved} nameSaved={nameSaved} />
-        <ul aria-label={t('statsLabel')} className="passport-metrics">
-          <Stat icon="flag" label={t('statStreak')} value={streakText} />
-          <Stat icon="clock" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
-          <Stat icon="book" label={t('statWords')} value={String(words)} />
-          <Stat icon="stamp" label={t('statBadges')} value={String(Object.keys(badges).length)} />
-        </ul>
+        <Link to="/tien-do" className="passport-metrics-link block rounded-xl">
+          <span className="sr-only">{t('statsProgress')}</span>
+          <ul aria-label={t('statsLabel')} className="passport-metrics">
+            <Stat icon="flag" label={t('statStreak')} value={streakText} />
+            <Stat icon="clock" label={t('statMinutes')} value={t('minutesN', { n: minutes })} />
+            <Stat icon="book" label={t('statWords')} value={String(words)} />
+            <Stat icon="stamp" label={t('statBadges')} value={String(Object.keys(badges).length)} />
+          </ul>
+        </Link>
         <SignInInvite always />
         <ProfileInsights badges={badges} xpByDay={xpByDay} />
         <div className="card">
           <Rows label={t('profileTitle')}>
             <LinkRow icon="flag" label={t('rowProgress')} to="/tien-do" />
-            <LinkRow icon="user" label={t('rowFriends')} to="/ban-be" />
-            <LinkRow icon="book" label={t(profile.onboarded ? 'rowPlacementRedo' : 'rowPlacementDo')} hint={profile.onboarded ? cefrLabel(profile.level) : undefined} to="/bat-dau" />
-            <LinkRow icon="chat" label={t('rowFeedback')} to="/gop-y">
+            <LinkRow icon="chat" label={t('rowHelp')} to="/tro-giup">
               {unread > 0 && <>
                 <span aria-hidden="true" className="dot" />
                 <span className="sr-only">{t('rowFeedbackDot')}</span>

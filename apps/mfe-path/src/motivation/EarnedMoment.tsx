@@ -1,8 +1,7 @@
 import { dayKey } from '@vietlearning/state';
-import { progressStore, useProgress } from '@vietlearning/state/progress';
+import { progressStore, queueXpArrival, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { celebrateFinish, currentStreak } from './celebration';
-import { queueXpArrival } from './xpArrival';
 import './earned-moment.css';
 
 export type Moment = { days: number; id: string; at: string } | null;

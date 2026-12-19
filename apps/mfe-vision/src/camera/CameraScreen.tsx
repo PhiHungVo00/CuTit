@@ -37,7 +37,7 @@ async function describeError(err: unknown): Promise<string> {
 }
 
 /** Màn hình M4: chụp ảnh đồ vật (hoặc chọn ảnh) → Gateway dán nhãn tiếng Việt → nghe, lưu thẻ ôn. */
-export function CameraScreen() {
+export function CameraScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -150,8 +150,7 @@ export function CameraScreen() {
   const save = (l: Label) => learnerStore.getState().addCard({ itemRef: `vision:${l.vi.toLowerCase()}`, front: l.vi, back: l.en, source: 'vision' });
   const preview = 'preview' in phase ? phase.preview : undefined;
 
-  return (
-    <CuPage zone="practice" eyebrow={t('eyebrow')} title={t('title')}>
+  const content = (
       <section className="card route-mock">
         <header className="mock-hero">
           <div>
@@ -296,6 +295,6 @@ export function CameraScreen() {
           )}
         </div>
       </section>
-    </CuPage>
   );
+  return embedded ? content : <CuPage zone="practice" eyebrow={t('eyebrow')} title={t('title')}>{content}</CuPage>;
 }

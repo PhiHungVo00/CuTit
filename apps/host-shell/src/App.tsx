@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { SCREENS } from './routes';
@@ -8,7 +8,7 @@ import { Home } from './screens/hoc/Home';
 import { legacyRoutes } from './screens/chung/LegacyRedirects';
 import { TabBar } from './shell/TabBar';
 import { useMinWidth } from './shell/useWideContext';
-import { isFocusRoute } from './shell/navMap';
+import { hasTabStudyBar, isFocusRoute } from './shell/navMap';
 import { ScreenErrorBoundary } from './components/ScreenErrorBoundary';
 import { useStudyTimer } from './study/useStudyTimer';
 import { onNotice, readNotice } from './notice/notice';
@@ -24,6 +24,7 @@ const loadFeedback = () => import('./shell/FeedbackDot');
 const loadIncoming = SOCIAL_ENTRY_ENABLED ? () => import('./shell/IncomingCallHost') : null;
 // Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
 const loadContext = () => import('./shell/DesktopContext');
+const TabStudyBar = lazy(() => import('./shell/TabStudyBar'));
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -117,6 +118,7 @@ export function App() {
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
+        {hasTabStudyBar(pathname) && <div className="tab-study"><Suspense fallback={null}><TabStudyBar /></Suspense></div>}
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>

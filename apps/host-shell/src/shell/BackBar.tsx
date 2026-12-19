@@ -5,7 +5,7 @@ import { defineMessages } from '@vietlearning/state';
 const { useT } = defineMessages({ back: 'Quay lại' }, { back: 'Back' });
 
 /**
- * Thanh đầu tối giản (chỉ nút quay lại) cho màn Cu Tít cũ còn chạy bằng link cũ (/nhap-vai, /camera).
+ * Thanh đầu tối giản (chỉ nút quay lại) cho màn Cu Tít cũ còn chạy bằng link cũ (/nhap-vai).
  * Màn tập trung ẩn thanh tab nên đây là lối ra duy nhất ngoài nút Back của máy.
  * Màn chat và màn gọi tự có đầu màn riêng, không dùng thanh này.
  */
