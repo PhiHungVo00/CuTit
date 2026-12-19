@@ -235,7 +235,7 @@
 .ops-rail { border-right: 1px solid var(--ct-line); background: var(--ops-rail); padding: 24px 15px; min-width: 0; }
 .ops-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 33px; }
 .ops-brand > span { display: grid; place-items: center; width: 45px; height: 45px; flex: 0 0 45px; border-radius: 15px; background: #fbecd1; border: 1px solid #e4cc99; }
-.ops-brand svg { width: 28px; height: 28px; }
+.ops-brand img { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .ops-brand b { display: block; font: 800 27px/1.05 var(--ct-font-display); color: var(--ct-heading); }
 .ops-brand small { font-size: 10px; font-weight: 800; color: var(--ct-ink-muted); letter-spacing: 0.135em; }
 .ops-rail-caption { font-size: 11px; color: var(--ct-ink-muted); letter-spacing: 0.09em; text-transform: uppercase; font-weight: 800; margin: 0 6px 8px; }
