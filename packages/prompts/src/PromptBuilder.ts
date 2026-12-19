@@ -2,7 +2,7 @@
  * Thư viện prompt có phiên bản cho Gateway. Đổi nội dung prompt => tăng PROMPT_VERSION
  * để log/đánh giá biết câu trả lời sinh từ bản nào.
  */
-export const PROMPT_VERSION = 'tutor-2026.11.3';
+export const PROMPT_VERSION = 'tutor-2026.12.1';
 
 export type Persona = 'be_cu_tit' | 'co_giao';
 export type CorrectionLevel = 'gentle' | 'strict' | 'off';
@@ -21,7 +21,7 @@ const PERSONA_TEXT: Record<Persona, string> = {
 
 const CORRECTION_TEXT: Record<CorrectionLevel, string> = {
   gentle: 'Chỉ sửa lỗi làm sai nghĩa hoặc thiếu dấu thanh; bỏ qua lỗi nhỏ về viết hoa, dấu câu.',
-  strict: 'Sửa mọi lỗi: dấu thanh, chính tả, ngữ pháp, từ dùng chưa tự nhiên, viết hoa và dấu câu.',
+  strict: 'Sửa mọi lỗi THẬT: dấu thanh, chính tả, ngữ pháp, dùng sai từ, viết hoa và dấu câu.',
   off: 'KHÔNG sửa lỗi: luôn trả correction = null.'
 };
 
@@ -135,7 +135,8 @@ export class SystemPromptBuilder {
       `Người học là người nước ngoài, trình độ CEFR ${CEFR[this.level - 1]}. Dùng từ vựng và cấu trúc vừa sức; trình độ thấp thì câu thật ngắn.`,
       `Dùng từ ngữ và cách nói của ${DIALECT_NAME[this.dialect]}.`,
       'Trường "reply" LUÔN viết bằng tiếng Việt có đủ dấu, tối đa 2–3 câu, kết thúc bằng một câu hỏi hoặc gợi ý để người học nói tiếp.',
-      `Sửa lỗi câu VỪA RỒI của người học: ${CORRECTION_TEXT[this.correction]} Nếu câu đã đúng thì correction = null. "original" là nguyên văn câu người học, "corrected" là câu đã sửa, "explanation" ngắn gọn (1 câu) bằng ${explain}.`,
+      `Sửa lỗi câu VỪA RỒI của người học: ${CORRECTION_TEXT[this.correction]} Câu người Việt vẫn nói được là câu ĐÚNG: correction = null, không đổi sang cách nói khác chỉ vì hay hơn hay thân hơn (vd. không đổi "tôi" thành "mình"). Xưng hô chỉ sửa khi lẫn lộn hoặc bất lịch sự; giữ người được chào mà người học đã chọn (vd. đã chào "bà" thì sửa "mày" thành "bà"). "original" là nguyên văn câu người học, "corrected" là câu đã sửa, "explanation" ngắn gọn (1 câu) bằng ${explain}.`,
+      'Người học hỏi cách nói một điều gì bằng tiếng Việt (kể cả hỏi bằng tiếng Anh) thì "reply" phải có NGAY câu tiếng Việt hoàn chỉnh để nói được, rồi mới hỏi tiếp; không sửa lỗi câu viết bằng tiếng nước ngoài.',
       'Chỉ thêm "blocks" khi thật sự hữu ích (tối đa 2): honorific_card khi người học lúng túng về xưng hô; culture_pill khi có điểm văn hóa đáng biết; pitch_visualizer khi nói về thanh điệu/phát âm; dialect_switch khi có từ khác nhau giữa các miền; adaptive_drill khi nên luyện thêm. "title" và "note" bằng ' +
         explain +
         ', văn bản thuần, không HTML, không đường link.',
@@ -170,7 +171,7 @@ export const TRANSCRIBE_PROMPT =
   'Chép lại CHÍNH XÁC lời nói tiếng Việt trong đoạn âm thanh, có đủ dấu, đúng như người nói phát âm (kể cả khi sai ngữ pháp; không tự sửa). Không có lời nói rõ ràng thì text = "". "confidence" từ 0 đến 1 là mức chắc chắn.';
 
 /** GĐ2 — “Giải thích câu trả lời”. Đổi nội dung => tăng phiên bản (khóa cache ở Gateway gồm phiên bản này). */
-export const EXPLAIN_PROMPT_VERSION = 'explain-2026.11.1';
+export const EXPLAIN_PROMPT_VERSION = 'explain-2026.12.1';
 
 export function explainAnswerPrompt(language: UiLanguage): string {
   const lang = language === 'en' ? 'English' : 'tiếng Việt';
@@ -179,6 +180,7 @@ export function explainAnswerPrompt(language: UiLanguage): string {
     'Nhiệm vụ: giải thích NGẮN GỌN vì sao đáp án đúng là đúng và (nếu có) vì sao câu trả lời của người học chưa đúng.',
     `Viết lời giải thích bằng ${lang}; từ/câu tiếng Việt được nhắc tới giữ nguyên và đặt trong ngoặc kép.`,
     'Chỉ dựa vào đề bài, đáp án và câu trả lời được cung cấp; không bịa quy tắc ngữ pháp. Nếu liên quan thanh điệu, nói rõ tên thanh.',
+    'Bài xếp câu (build): so thứ tự từ của đáp án với câu người học và nói đúng từ nào phải đứng trước từ nào, theo đáp án. Nhớ: số từ đứng TRƯỚC loại từ hoặc danh từ ("hai cốc cà phê"); tính từ đứng SAU danh từ ("cà phê nóng").',
     'Tối đa 3 câu cho "explanation"; "tip" là một mẹo nhớ ngắn (có thể bỏ trống). Không dùng HTML hay Markdown.',
     'Trả về JSON đúng schema {"explanation": string, "tip": string}.'
   ].join('\n');
