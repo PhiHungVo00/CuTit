@@ -1,19 +1,18 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { DialectScreen } from '@vietlearning/mfe-speech-lab';
 import { defineMessages } from '@vietlearning/state';
 
-const { useT } = defineMessages({ back: '← Học' }, { back: '← Learn' });
+const { useT } = defineMessages({ back: 'Luyện tập' }, { back: 'Practice' });
 
-/** Route M6 (bọc mỏng để chunk lazy có tên ổn định "DialectRoute"); host thêm nút quay lại về tab Học. */
+/** Route M6 (bọc mỏng để chunk lazy có tên ổn định "DialectRoute"); host thêm lối quay lại tab Luyện tập. */
 export default function DialectRoute() {
   const t = useT();
-  const navigate = useNavigate();
   return (
     <DialectScreen
       back={
-        <button type="button" className="quiet detail-back" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/'))}>
-          {t('back')}
-        </button>
+        <Link to="/luyen-tap-chung" className="quiet detail-back inline-flex min-h-11 min-w-11 items-center">
+          <span aria-hidden="true">←</span> {t('back')}
+        </Link>
       }
     />
   );
