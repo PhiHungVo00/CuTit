@@ -343,13 +343,21 @@ test.describe('M9 Tiến độ & M12 Tùy chỉnh', () => {
       );
     });
     await page.goto('/ho-so');
+    const main = page.locator('main');
+    await expect(main.getByText('3 ngày', { exact: true })).toBeVisible();
+    await expect(main.getByText('17 phút', { exact: true })).toBeVisible();
+    const placement = main.getByRole('link', { name: /Làm lại bài xếp lớp/ });
+    await expect(placement).toHaveAttribute('href', '/bat-dau');
+    await expect(placement.getByText('A2', { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Tiến độ học', exact: true }).click(); // tab Hồ sơ → dòng Tiến độ
     await expect(page).toHaveURL(/\/tien-do$/);
-    await expect(page.getByRole('heading', { name: 'Tiến độ học' })).toBeVisible();
-    await expect(page.getByText('3 ngày', { exact: true })).toBeVisible();
-    await expect(page.getByText('17 phút', { exact: true })).toBeVisible();
-    await expect(page.getByText('A2', { exact: true })).toBeVisible();
-    await expect(page.getByText('50% · 1/2 bài')).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Tiến độ học' })).toBeVisible();
+    await expect(main.getByRole('region', { name: 'Phút học 7 ngày qua' }).locator('.bars > div')).toHaveCount(7);
+    await expect(main.getByRole('region', { name: 'Độ chính xác theo kỹ năng' }).getByText('50% · 1/2 bài')).toBeVisible();
+    await expect(main.getByText('3 ngày', { exact: true })).toHaveCount(0);
+    await expect(main.getByText('17 phút', { exact: true })).toHaveCount(0);
+    await expect(main.getByText('A2', { exact: true })).toHaveCount(0);
+    await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(0);
     await assertMobileLayout(page);
     await page.getByRole('button', { name: 'Ôn 2 thẻ' }).click();
     await expect(page.getByRole('heading', { name: 'ngô' })).toBeVisible();

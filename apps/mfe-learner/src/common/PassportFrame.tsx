@@ -14,6 +14,7 @@ export function PassportFrame({
   folio,
   backTo,
   backLabel,
+  social,
   children
 }: {
   eyebrow: string;
@@ -22,6 +23,7 @@ export function PassportFrame({
   folio?: { prop: string; label: string };
   backTo?: string;
   backLabel?: string;
+  social?: boolean;
   children: ReactNode;
 }) {
   const back =
@@ -40,7 +42,7 @@ export function PassportFrame({
     )
   } : undefined;
   return (
-    <CuFrame zone="passport" eyebrow={eyebrow} title={title} intro={intro} folio={folio} back={back}>
+    <CuFrame zone="passport" eyebrow={eyebrow} title={title} intro={intro} folio={folio} back={back} social={social}>
       {children}
     </CuFrame>
   );
