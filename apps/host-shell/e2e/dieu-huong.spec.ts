@@ -28,8 +28,14 @@ test.describe('5 tab và điều hướng', () => {
     await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
   });
 
-  test('màn tra cứu giữ thanh tab và sáng tab Học; chat Cu Tít giữ thanh tab (như prototype), nhập vai thì không', async ({ page }) => {
-    await page.goto('/xung-ho');
+  test('Phương ngữ và Xưng hô sáng Luyện tập; Văn hóa sáng Học; chat Cu Tít giữ tab, nhập vai ẩn tab', async ({ page }) => {
+    for (const path of ['/xung-ho', '/phuong-ngu']) {
+      await page.goto(path);
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(nav(page).getByRole('link', { name: 'Luyện tập', exact: true })).toHaveAttribute('aria-current', 'page');
+    }
+    await page.goto('/van-hoa');
+    await expect(page).toHaveURL(/\/van-hoa$/);
     await expect(nav(page).getByRole('link', { name: 'Học', exact: true })).toHaveAttribute('aria-current', 'page');
     await page.goto('/hoi-thoai');
     await expect(nav(page).getByRole('link', { name: 'Cu Tít' })).toHaveAttribute('aria-current', 'page');

@@ -26,7 +26,7 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const totalCards = Object.keys(srs).length;
 
   return (
-    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} steadyPanel={Boolean(questPanel && !reviewing)}>
+    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} folio={{ prop: 'letter-note', label: '' }} steadyPanel={Boolean(questPanel && !reviewing)}>
       {reviewing ? (
         <Suspense fallback={null}><ReviewSession cards={reviewing} onClose={() => setReviewing(null)} /></Suspense>
       ) : (
