@@ -173,11 +173,11 @@ describe('Trang Học (P1-1)', () => {
     fireEvent.click(trigger);
     const dialog = await screen.findByRole('dialog', { name: earlyTitle });
     expect(within(dialog).getByRole('link', { name: anyway }).getAttribute('href')).toBe('/bai-hoc/u1l3');
-    const xpBefore = screen.getByTestId('xp').textContent;
+    const xpBefore = { ...progressStore.getState().xpByDay };
     fireEvent.click(within(dialog).getByRole('button', { name: later }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
-    expect(screen.getByTestId('xp').textContent).toBe(xpBefore);
+    expect(progressStore.getState().xpByDay).toEqual(xpBefore);
     expect(current.getAttribute('href')).toBe('/bai-hoc/u1l2');
   });
 

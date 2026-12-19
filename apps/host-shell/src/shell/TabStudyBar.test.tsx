@@ -26,7 +26,7 @@ describe('Thanh Chuỗi ngày và XP', () => {
     if (count === 2) activity[dayKey(yesterday)] = 600;
     learnerStore.setState({ activity });
     render(<MemoryRouter><TabStudyBar /></MemoryRouter>);
-    const link = screen.getByRole('link', { name: `See progress: ${count}-day streak, 0 XP` });
+    const link = screen.getByRole('link', { name: `See progress: ${label} 0 XP` });
     expect(link.getAttribute('href')).toBe('/tien-do');
     expect(within(link).getByTestId('streak').parentElement?.textContent).toBe(label);
   });

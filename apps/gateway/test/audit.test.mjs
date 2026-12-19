@@ -69,6 +69,7 @@ test('Dùng lại refresh token đã xoay vòng => auth.refresh_reuse (chủ tok
   const before = (await rows('auth.refresh_reuse')).length;
   await a.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: 'khong-phai-token-that-0123456789abcdef' } });
   assert.equal((await rows('auth.refresh_reuse')).length, before, 'token không tồn tại => không ghi reuse');
+  assert.equal((await a.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: r1.json().refreshToken } })).statusCode, 200);
   const reuse = await a.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: g.body.refreshToken } });
   assert.equal(reuse.statusCode, 401);
   const found = (await rows('auth.refresh_reuse')).filter((r) => r.userId === g.body.userId);
