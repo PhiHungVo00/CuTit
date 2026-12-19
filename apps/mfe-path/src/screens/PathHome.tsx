@@ -23,7 +23,7 @@ const PathInfo = lazy(() => import('./PathInfo'));
  * Phần lộ trình của trang chủ (Host đặt dưới tiêu đề app, tải lazy):
  * một nút chính “Học tiếp”, lối riêng vào Ôn tập, chuỗi ngày/XP/mục tiêu, lịch tuần, bản đồ unit.
  */
-export function PathHome({ showPlacement = false }: { showPlacement?: boolean } = {}) {
+export function PathHome() {
   const t = useT();
   const { hash, search, state } = useLocation();
   const navigate = useNavigate();
@@ -72,7 +72,6 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
   if (!next) return <>
     <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>
     <Link to="/tien-do" className="quiet">{t('progressShortcut')}</Link>
-    {showPlacement && <Link to="/bat-dau" className="quiet">{t('placement')}</Link>}
   </>;
   const nextUnit = visibleCourse.units.find((u) => u.lessons.some((l) => l.id === next.id))!;
   const statuses = lessonStatuses(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
@@ -220,7 +219,7 @@ export function PathHome({ showPlacement = false }: { showPlacement?: boolean } 
         onClose={() => { setEarly(null); early.trigger.focus({ preventScroll: true }); }} /></Suspense>}
       {(sheet || infoHash) && <Suspense fallback={null}>
         <PathInfo chapter={chapter} chapters={chaptersOpen ? visibleCourse.units : undefined} currentId={nextUnit.id}
-          hash={infoHash} showPlacement={showPlacement}
+          hash={infoHash}
           onBackFromHash={() => { setSheet('more'); clearHash(); }}
           onSelect={(id) => setViewedId(id === nextUnit.id ? undefined : id)}
           onClose={() => {

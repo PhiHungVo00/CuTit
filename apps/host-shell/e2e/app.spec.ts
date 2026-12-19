@@ -29,18 +29,21 @@ async function assertMobileLayout(page: Page) {
 }
 
 test.describe('Khung app', () => {
-  test('trang chủ: thanh tab và lối xưng hô trên bản đồ, bố cục mobile chuẩn', async ({ page }) => {
+  test('trang chủ: thanh tab và lối tra cứu ở Luyện tập, bố cục mobile chuẩn', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Chào bạn!' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Điều hướng chính' })).toBeVisible();
     await assertMobileLayout(page);
-    // Lối tra cứu trong bản đồ giữ nguyên; Luyện tập có lối đến các kỹ năng.
+    // Ôn tập có ở cả hai tab; tra cứu có một lối trong Luyện tập.
     const more = await openMore(page);
-    await expect(more.getByRole('link', { name: 'Sổ xưng hô' })).toBeVisible();
+    await expect(more.locator('a[href="/xung-ho"], a[href="/phuong-ngu"]')).toHaveCount(0);
+    await expect(page.locator('.ct-shortcuts a[href="/on-tap"]')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
     await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
     await expect(page.locator('.feature-leaf a')).toHaveCount(6);
+    await expect(page.getByRole('link', { name: 'Mở: Cách xưng hô' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mở: Phương ngữ' })).toBeVisible();
     await assertMobileLayout(page);
   });
 
@@ -49,7 +52,8 @@ test.describe('Khung app', () => {
     page.on('request', (r) => loaded.push(r.url()));
     await page.goto('/');
     expect(loaded.some((u) => /HonorificScreen|ToneLabRoute/.test(u))).toBe(false);
-    await (await openMore(page)).getByRole('link', { name: 'Sổ xưng hô' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
+    await page.getByRole('link', { name: 'Mở: Cách xưng hô' }).click();
     await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     expect(loaded.some((u) => /HonorificScreen/.test(u))).toBe(true);
     expect(loaded.some((u) => /ToneLabRoute/.test(u))).toBe(false);
@@ -216,7 +220,7 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     await page.getByRole('button', { name: 'Tôi đã biết một chút' }).click();
   };
 
-  test('trang chủ mời làm quen; làm bài xếp lớp (Gateway giả lập) => lưu trình độ, hết lời mời', async ({ page }) => {
+  test('Hồ sơ mời làm quen; làm bài xếp lớp (Gateway giả lập) => lưu trình độ, hết lời mời', async ({ page }) => {
     let calls = 0;
     const bodies: unknown[] = [];
     await page.route('**/v1/placement/next', async (route) => {
@@ -228,8 +232,8 @@ test.describe('M11 Làm quen & xếp lớp', () => {
           : { finished: true, assignedLevel: 3, lastCorrect: true };
       await route.fulfill({ json });
     });
-    await page.goto('/');
-    await (await openMore(page)).getByRole('link', { name: 'Xếp lớp' }).click();
+    await page.goto('/ho-so');
+    await page.getByRole('link', { name: 'Làm quen & xếp lớp' }).click();
     await expect(page.getByRole('heading', { name: 'Bắt đầu' })).toBeVisible();
     await assertMobileLayout(page);
     await pickIntro(page);
@@ -246,8 +250,10 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     await expect(page.getByText(/TRÌNH ĐỘ B1/)).toBeVisible();
     const more = await openMore(page);
     await expect(more).toBeVisible();
-    await expect(more.getByRole('link', { name: 'Xếp lớp' })).toHaveCount(0);
+    await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ' }).click();
+    await expect(page.getByRole('link', { name: 'Làm lại bài xếp lớp' })).toHaveAttribute('href', '/bat-dau');
     const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner') || '{}').state?.profile);
     expect(profile).toMatchObject({ onboarded: true, level: 3, goal: 'travel', nativeLang: 'en', dialect: 'south', skipIntro: true });
   });
@@ -600,14 +606,14 @@ test.describe('Offline (PWA)', () => {
 });
 
 test.describe('Hiệu năng trên máy yếu (CPU chậm 4×) @perf', () => {
-  test('mở M3 từ trang chủ: màn hình sẵn sàng < 1.5 s', async ({ page, browserName }, info) => {
+  test('mở M3 từ Luyện tập: màn hình sẵn sàng < 1.5 s', async ({ page, browserName }, info) => {
     test.skip(browserName !== 'chromium' || info.project.name !== 'perf', 'chỉ đo trên Chromium, một cấu hình');
     const cdp = await page.context().newCDPSession(page);
-    await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Thêm', exact: true })).toBeVisible();
+    await page.goto('/luyen-tap-chung');
+    await expect(page.getByRole('link', { name: 'Mở: Cách xưng hô' })).toBeVisible();
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const t0 = Date.now();
-    await (await openMore(page)).getByRole('link', { name: 'Sổ xưng hô' }).click();
+    await page.getByRole('link', { name: 'Mở: Cách xưng hô' }).click();
     await expect(page.getByRole('heading', { name: 'Cách xưng hô' })).toBeVisible();
     const ms = Date.now() - t0;
     console.log(`  Mở M3 với CPU chậm 4×: ${ms} ms`);

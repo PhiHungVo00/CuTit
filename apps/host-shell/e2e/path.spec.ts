@@ -112,8 +112,9 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.locator('.ct-chapters .world')).toHaveCount(1);
     await expect(other.locator('#current-mission')).toHaveCount(0);
     await expect(other.getByRole('link', { name: 'Vượt cấp' })).toHaveAttribute('href', '/kiem-tra/u2');
-    await (await openMore(page)).getByRole('button', { name: 'Miền khác nói thế nào?' }).click();
-    await expect(page.getByRole('dialog').getByRole('table', { name: 'Miền khác nói thế nào?' })).toBeVisible();
+    const more = await openMore(page);
+    await expect(more.getByRole('button', { name: 'Miền khác nói thế nào?' })).toHaveCount(0);
+    await expect(more.getByRole('link', { name: 'Tiến độ' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(other.getByRole('button', { name: 'Thêm' })).toBeFocused();
     await assertTouchBoxes(page, '.ct-shortcuts > *, .ct-world-meta a', 4);
@@ -162,34 +163,30 @@ test.describe('GĐ1 Lộ trình', () => {
       await expect(shortcuts.getByRole('link', { name: 'Ôn tập', exact: true })).toHaveAttribute('href', '/on-tap');
       const trigger = shortcuts.getByRole('button', { name: 'Thêm', exact: true });
       const more = await openMore(page);
-      await expect(more.getByRole('listitem')).toHaveCount(4);
-      await expect(more.getByRole('link', { name: 'Sổ xưng hô' })).toHaveAttribute('href', '/xung-ho');
-      await expect(more.getByRole('link', { name: 'Sổ xưng hô' })).toHaveText('Sổ xưng hô');
+      await expect(more.getByRole('listitem')).toHaveCount(2);
+      await expect(more.locator('a[href="/xung-ho"], a[href="/phuong-ngu"], a[href="/bat-dau"]')).toHaveCount(0);
+      await expect(more.getByRole('button', { name: 'Miền khác nói thế nào?' })).toHaveCount(0);
       await expect(more.getByRole('link', { name: 'Tiến độ' })).toHaveAttribute('href', '/tien-do');
-      await assertTouchBoxes(page, '.ct-sheet-row', 4);
+      await assertTouchBoxes(page, '.ct-sheet-row', 2);
       expect(await more.locator('.ct-sheet-row').evaluateAll((rows) => rows.every((row) => row.getBoundingClientRect().height >= 48))).toBe(true);
       const note = more.getByText('Có thể học trước · Nội dung đang chờ duyệt');
       await note.scrollIntoViewIfNeeded();
       await expect(note).toBeInViewport({ ratio: 1 });
-      for (const title of ['Miền khác nói thế nào?', 'Huy hiệu & nhắc học']) {
-        await more.getByRole('button', { name: title, exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: title });
-        await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
-        await expect(page.getByRole('dialog')).toHaveCount(1);
-        if (title.startsWith('Miền')) await expect(dialog.getByRole('columnheader')).toHaveCount(3);
-        else {
-          await expect(dialog.getByRole('list', { name: 'Tuần này' }).getByRole('listitem')).toHaveCount(7);
-          await expect(dialog.getByLabel(/Số lần đóng băng chuỗi đang có/)).toBeVisible();
-          await expect(dialog.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
-          await dialog.getByText(/Huy hiệu \(/).click();
-          await expect(dialog.getByRole('list', { name: 'Huy hiệu' })).toBeVisible();
-          await dialog.getByText('Mục tiêu & nhắc học').click();
-          await expect(dialog.getByRole('group', { name: 'Mục tiêu mỗi ngày' })).toBeVisible();
-        }
-        await dialog.getByRole('button', { name: 'Quay lại' }).click();
-        await expect(dialog).toHaveCount(0);
-        await expect(more).toBeVisible();
-      }
+      const title = 'Huy hiệu & nhắc học';
+      await more.getByRole('button', { name: title, exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: title });
+      await expect(dialog.getByRole('button', { name: 'Đóng', exact: true })).toBeFocused();
+      await expect(page.getByRole('dialog')).toHaveCount(1);
+      await expect(dialog.getByRole('list', { name: 'Tuần này' }).getByRole('listitem')).toHaveCount(7);
+      await expect(dialog.getByLabel(/Số lần đóng băng chuỗi đang có/)).toBeVisible();
+      await expect(dialog.getByRole('region', { name: 'Tổng kết tuần' })).toBeVisible();
+      await dialog.getByText(/Huy hiệu \(/).click();
+      await expect(dialog.getByRole('list', { name: 'Huy hiệu' })).toBeVisible();
+      await dialog.getByText('Mục tiêu & nhắc học').click();
+      await expect(dialog.getByRole('group', { name: 'Mục tiêu mỗi ngày' })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Quay lại' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(more).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(more).toHaveCount(0);
       await expect(trigger).toBeFocused();

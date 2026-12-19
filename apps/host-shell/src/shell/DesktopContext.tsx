@@ -14,8 +14,7 @@ const { useT } = defineMessages(
     ctxProgress: 'Xem tiến độ',
     ctxNoteEyebrow: 'MỘT CHÚT TIẾNG VIỆT',
     ctxNoteTitle: '“Dạ” và “ạ”',
-    ctxNoteBody: 'Một tiếng nhỏ ở đầu hay cuối câu làm lời chào lễ phép hơn.',
-    ctxNoteLink: 'Xem cách xưng hô'
+    ctxNoteBody: 'Một tiếng nhỏ ở đầu hay cuối câu làm lời chào lễ phép hơn.'
   },
   {
     ctxRhythm: 'TODAY’S RHYTHM',
@@ -26,8 +25,7 @@ const { useT } = defineMessages(
     ctxProgress: 'See progress',
     ctxNoteEyebrow: 'A LITTLE VIETNAMESE',
     ctxNoteTitle: '“Dạ” and “ạ”',
-    ctxNoteBody: 'A small word at the start or end of a sentence makes a greeting more polite.',
-    ctxNoteLink: 'See how to address people'
+    ctxNoteBody: 'A small word at the start or end of a sentence makes a greeting more polite.'
   }
 );
 
@@ -77,9 +75,6 @@ export default function DesktopContext() {
           <span className="eyebrow">{t('ctxNoteEyebrow')}</span>
           <h3>{t('ctxNoteTitle')}</h3>
           <p>{t('ctxNoteBody')}</p>
-          <Link className="ctx-link" to="/xung-ho">
-            {t('ctxNoteLink')} <Arrow />
-          </Link>
         </section>
       </aside>
     </div>

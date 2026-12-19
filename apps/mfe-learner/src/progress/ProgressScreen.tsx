@@ -1,33 +1,18 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { accuracyBySkill, cefrLabel, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
-import { streakWithFreezes, useProgress } from '@vietlearning/state/progress';
-import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
+import { accuracyBySkill, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
+import { CU_CAST, CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
 const ReviewSession = lazy(() => import('./ReviewSession').then(m => ({ default: m.ReviewSession })));
 import { formatDue, lastSevenDays, nextDue } from './stats';
 
-function Tile({ value, label }: { value: string; label: string }) {
-  return (
-    <div className="sample-record">
-      <div>
-        <b>{value}</b>
-        <small>{label}</small>
-      </div>
-    </div>
-  );
-}
-
-/** Màn hình M9: chuỗi ngày, thời gian học, độ chính xác theo kỹ năng, ôn thẻ SM-2 đến hạn. Dữ liệu offline trên máy. */
+/** Màn hình M9: chi tiết thời gian học, độ chính xác theo kỹ năng, ôn thẻ SM-2 đến hạn. Dữ liệu offline trên máy. */
 export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) {
   const t = useT();
   const lang = useLearner((s) => s.preferences.uiLanguage);
-  const profile = useLearner((s) => s.profile);
   const activity = useLearner((s) => s.activity);
-  const xpByDay = useProgress((s) => s.xpByDay);
-  const frozenDays = useProgress((s) => s.frozenDays);
   const attempts = useLearner((s) => s.attempts);
   const srs = useLearner((s) => s.srs);
   const [reviewing, setReviewing] = useState<SrsCard[] | null>(null);
@@ -35,7 +20,6 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const week = useMemo(() => lastSevenDays(activity, new Date(), lang), [activity, lang]);
   const weekMinutes = week.reduce((a, d) => a + d.minutes, 0);
   const max = Math.max(10, ...week.map((d) => d.minutes));
-  const streak = streakWithFreezes(activity, xpByDay, frozenDays);
   const due = useMemo(() => dueCards(srs), [srs]);
   const upcoming = due.length === 0 ? nextDue(srs) : null;
   const acc = Object.entries(accuracyBySkill(attempts)) as [Skill, { total: number; correct: number; rate: number }][];
@@ -48,48 +32,11 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
       ) : (
         <div className="stack">
           {questPanel}
-          <section className="card route-mock" aria-labelledby="ct-progress-hero">
-            <header className="mock-hero">
-              <div>
-                <p className="eyebrow">{t('progressEyebrow')}</p>
-                <h2 id="ct-progress-hero">{t('progressHeroTitle')}</h2>
-                <p>{t('progressHeroCopy')}</p>
-              </div>
-              <div className="mock-art" aria-hidden="true">
-                <img className="cast" src={CU_CAST.wave} alt="" width={105} height={105} />
-                <CuProp id="letter-note" />
-              </div>
-            </header>
-            <div className="mock-evidence">
-              <div className="sample-metrics">
-                <Tile value={t(streak === 1 ? 'dayOne' : 'days', { n: streak })} label={t('streak')} />
-                <Tile value={t('minutes', { n: weekMinutes })} label={t('week')} />
-                <Tile value={profile.onboarded ? cefrLabel(profile.level) : '—'} label={t('level')} />
-                <Tile value={String(due.length)} label={t('dueTile')} />
-              </div>
-            </div>
-            <div className="mock-actions">
-              <Link to="/cai-dat" className="quiet">
-                {t('settingsLink')}
-              </Link>
-            </div>
-          </section>
-
           <section role="region" aria-labelledby="ct-srs" className="card route-mock">
             <div className="mock-section">
               <h2 id="ct-srs">{t('srsTitle')}</h2>
               {totalCards === 0 ? (
-                <>
-                  <p>{t('srsEmpty')}</p>
-                  <div className="mock-actions">
-                    <Link to="/luyen-tap" className="quiet">
-                      {t('practiceLink')}
-                    </Link>
-                    <Link to="/phuong-ngu" className="quiet">
-                      {t('dialectLink')}
-                    </Link>
-                  </div>
-                </>
+                <p>{t('srsEmpty')}</p>
               ) : due.length > 0 ? (
                 <>
                   <p>{t('dueToday', { due: due.length, total: totalCards })}</p>
@@ -175,11 +122,6 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
             </div>
           </section>
 
-          <div className="replies">
-            <Link to="/bat-dau" className="quiet">
-              {profile.onboarded ? t('redoPlacement') : t('doPlacement')}
-            </Link>
-          </div>
         </div>
       )}
     </CuFrame>

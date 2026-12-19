@@ -74,11 +74,10 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         const actions = page.locator('.inbox-actions');
         const createLink = actions.getByRole('link', { name: create, exact: true });
         const addLink = actions.getByRole('link', { name: add, exact: true });
-        const privacyLink = actions.getByRole('link', { name: privacy, exact: true });
         const backLink = actions.getByRole('link', { name: back, exact: true });
         await expect(createLink.locator('use')).toHaveAttribute('href', '#cu-people');
         await expect(addLink.locator('use')).toHaveAttribute('href', '#cu-add-friend');
-        for (const [item, label] of [[createLink, create], [addLink, add], [privacyLink, privacy], [backLink, back]] as const) {
+        for (const [item, label] of [[createLink, create], [addLink, add], [backLink, back]] as const) {
           await expect(item).toHaveAttribute('aria-label', label);
           await expect(item).toHaveAttribute('title', label);
         }
@@ -91,12 +90,12 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
         await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
         await expect(page.getByRole('link', { name: create, exact: true })).toHaveAttribute('href', '/tin-nhan/moi');
         await expect(page.getByRole('link', { name: add, exact: true })).toHaveAttribute('href', '/ban-be/tim');
-        await expect(page.getByRole('link', { name: privacy, exact: true })).toHaveAttribute('href', '/cai-dat/quyen-rieng-tu');
+        await expect(actions.getByRole('link', { name: privacy, exact: true })).toHaveCount(0);
         const requestsLink = page.getByRole('link', { name: requests, exact: true });
         await expect(requestsLink).toHaveAttribute('href', '/ban-be/tim');
         await expect(requestsLink).toHaveText(requests);
         await expect(page.locator('[data-chat-push="ask"]')).toHaveCount(1);
-        const boxes = await Promise.all([heading, createLink, addLink, privacyLink, backLink].map(async (item, i) => {
+        const boxes = await Promise.all([heading, createLink, addLink, backLink].map(async (item, i) => {
           const b = await item.boundingBox();
           if (!b) throw Error('Không thấy tiêu đề hoặc nút');
           if (i > 0) {
@@ -152,8 +151,8 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
       await page.goto('/tin-nhan');
       await page.getByRole('link', { name: add, exact: true }).click();
       await expect(page).toHaveURL(/\/ban-be\/tim$/);
-      await page.goto('/tin-nhan');
-      await page.getByRole('link', { name: privacy, exact: true }).click();
+      await page.goto('/cai-dat');
+      await page.getByRole('link', { name: new RegExp(`^${privacy}`) }).click();
       await expect(page).toHaveURL(/\/cai-dat\/quyen-rieng-tu$/);
       await page.goto('/tin-nhan');
       await page.setViewportSize({ width: 320, height: 480 });

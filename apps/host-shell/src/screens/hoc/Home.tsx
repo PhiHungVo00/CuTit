@@ -56,7 +56,7 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
           <div id="path-head-slot" />
         </header>
         <Suspense fallback={<PathSkeleton />}>
-          <PathHome showPlacement={!profile.onboarded} />
+          <PathHome />
         </Suspense>
         {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
         {showBubble && CuTitBubble && <CuTitBubble />}

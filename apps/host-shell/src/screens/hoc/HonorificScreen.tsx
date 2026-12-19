@@ -5,7 +5,7 @@ import { EventBus } from '@vietlearning/shared';
 import { defineMessages } from '@vietlearning/state';
 import { useAppTheme } from '../../theme/ThemeContext';
 
-const { useT } = defineMessages({ back: 'Lộ trình' }, { back: 'Path' });
+const { useT } = defineMessages({ back: 'Luyện tập' }, { back: 'Practice' });
 
 /**
  * Bọc màn hình M3:
@@ -25,7 +25,7 @@ export default function HonorificScreen() {
       onThemeChange={setTheme}
       onPairChange={handlePairChange}
       back={
-        <Link to="/" className="quiet detail-back" style={{ marginBottom: 0 }}>
+        <Link to="/luyen-tap-chung" className="quiet detail-back" style={{ marginBottom: 0 }}>
           <span aria-hidden="true">←</span> {t('back')}
         </Link>
       }
