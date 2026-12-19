@@ -90,7 +90,13 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
     // không có cách đóng: Escape không làm mất màn; phần còn lại của trang bị khóa
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
-    await expect(page.locator('main')).toHaveAttribute('inert', '');
+    await expect(page.locator('dialog:modal')).toHaveCount(1);
+    await page.mouse.click(4, 4); // nền tối không thoát bản bắt buộc
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button')).toBeFocused();
   });
 
   test('(a2) đường 426 thật: lần kiểm đã "an toàn" trong 30 phút, request /v1 của app bị Gateway chặn ⇒ màn bắt buộc', async ({ page }) => {
@@ -179,20 +185,28 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
     await expect(forced(page)).toBeVisible({ timeout: 10_000 });
   });
 
-  test('(d) có bản mới: thẻ nhắc mềm một nút chính; "Để sau" ẩn thẻ và không hiện lại khi tải lại trang', async ({ page }) => {
+  test('(d) có bản mới: hộp thoại giữ focus, Esc lưu Để sau qua lần tải lại', async ({ page }) => {
     writeVersions({ latestBuild: build + 1000, latestVersion: '99.1.0', notes: { vi: 'Thêm bài đi chợ <b>x</b>', en: 'New market lesson' } });
     await page.goto('/');
-    const card = page.getByRole('status').filter({ hasText: 'Có bản mới 99.1.0' });
+    const card = page.getByRole('dialog', { name: 'Có bản mới', exact: true });
     await expect(card).toBeVisible({ timeout: 15_000 });
     await expect(card).toContainText('Thêm bài đi chợ <b>x</b>'); // chữ thuần
-    const primary = card.getByRole('button', { name: 'Cập nhật' });
+    await expect(card).toContainText('99.1.0');
+    const primary = card.getByRole('button', { name: 'Cài đặt', exact: true });
     const box = await primary.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
-    await card.getByRole('button', { name: 'Để sau' }).click();
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
+    const later = card.getByRole('button', { name: 'Để sau' });
+    await expect(card.getByRole('heading')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(primary).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(later).toBeFocused();
+    await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
     await page.reload();
     await page.waitForTimeout(1500);
-    await expect(page.getByRole('status').filter({ hasText: 'Có bản mới 99.1.0' })).toHaveCount(0);
+    await expect(card).toHaveCount(0);
   });
 
   test('(e) đang ở bài học: thẻ nhắc mềm không hiện', async ({ page }) => {
@@ -201,6 +215,6 @@ test.describe('Dự án 8 — cập nhật app (web)', () => {
     await page.goto('/ghep-cau');
     await checked;
     await page.waitForTimeout(500);
-    await expect(page.getByRole('status').filter({ hasText: 'Có bản mới' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Có bản mới', exact: true })).toHaveCount(0);
   });
 });
