@@ -64,19 +64,30 @@
   border: 2px solid var(--btn);
 }
 
-.cu .ct-shortcuts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 12px 4px; }
-.cu .ct-shortcuts > :not(.quiet) {
-  width: 64px;
+.cu .ct-shortcuts {
   display: grid;
-  justify-items: center;
-  gap: 4px;
-  padding: 0;
-  white-space: nowrap;
-  font: 800 12px/1.2 var(--display);
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--book-rim);
 }
-.cu .ct-shortcuts span.quiet { position: relative; display: grid; place-items: center; width: 48px; padding: 0; border-radius: 50%; }
-.cu .ct-shortcuts :hover > .quiet { background: var(--moss); }
-.cu .ct-shortcuts small { position: absolute; top: -4px; right: -4px; padding: 2px 4px; border-radius: 16px; background: var(--btn); color: var(--btnt); font-size: 12px; }
+.cu .world .hud-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.cu .ct-shortcuts > :nth-child(-n+2) { min-height: 48px; }
+.cu .ct-shortcuts > :nth-child(3) { grid-column: span 2; justify-self: center; }
+.cu .ct-shortcuts svg { color: var(--muted); }
+.cu .ct-shortcuts a svg { color: var(--green); }
+.cu .ct-shortcuts small { padding: 0 4px; border-radius: var(--r-chip); background: var(--btn); color: var(--btnt); font-size: inherit; }
+.cu .world .hud-action:hover { background: var(--moss); }
+.cu .hud-action:active { transform: translateY(1px); }
 
 .cu .workspace > .q-card {
   width: 100%;
@@ -140,7 +151,7 @@
 .cu .ct-map-stop small { font-size: 12px; color: var(--ink-soft); }
 .cu .ct-map-stop[data-state='open'] .pin { background: var(--card); color: var(--ink-soft); }
 .cu .ct-map-stop[data-state='skipped'] .pin { background: var(--violet); color: var(--ink); }
-.cu .ct-map-stop:focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+.cu :is(.ct-map-stop, .hud-action):focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
 /* Hàng thẻ lớn dùng đúng chặng trên đường; chừa khoảng cuộn khi tab / phóng chữ. */
 .cu .ct-path .ct-map .map-active {
   position: relative;
@@ -161,7 +172,6 @@
 .cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small) {
   font-size: 12px;
 }
-.cu .world .hud-progress { min-width: 0; font-size: 12px; }
 .cu .world .hud-dots { flex-wrap: nowrap; justify-content: flex-end; }
 .cu .world .hud-dots i { min-width: 3px; }
 .cu .ct-chapter-button { min-height: 44px; text-align: left; font: inherit; }

@@ -248,7 +248,7 @@ describe('Trang Học (P1-1)', () => {
 
   it.each([
     ['vi', /Ôn tập.*2 thẻ đến hạn/, 'Sổ xưng hô', 'Tiến độ', 'Huy hiệu & nhắc học', /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
-    ['en', /Review.*Cards due: 2/, 'Guide', 'Progress', 'Badges & reminders', /Chapter .* postcard/, 'How do other regions say it?', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
+    ['en', /Review, 2 cards due/, 'Guide', 'Progress', 'Badges & reminders', /Chapter .* postcard/, 'How do other regions say it?', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
   ] as const)('giữ các lối ôn, tra cứu, bưu thiếp, miền, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
     async (uiLanguage, review, address, progress, extras, postcard, dialect, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
       learnerStore.getState().setPreferences({ uiLanguage });

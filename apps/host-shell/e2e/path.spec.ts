@@ -116,6 +116,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByRole('dialog').getByRole('table', { name: 'Miền khác nói thế nào?' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(other.getByRole('button', { name: 'Thêm' })).toBeFocused();
+    await assertTouchBoxes(page, '.ct-shortcuts > *, .ct-world-meta a', 4);
     await other.getByRole('button', { name: 'Về bài đang học' }).click();
     await expect(other.locator('[data-lesson]')).toHaveCount(0);
     await expect(next).toHaveAttribute('href', '/bai-hoc/u1l1');
@@ -421,9 +422,13 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     await expect(page.getByTestId('streak')).toHaveText("1");
     const reviewLink = page.getByRole('link', { name: /Ôn tập.*\d+ thẻ đến hạn/ });
-    const due = Number(await reviewLink.locator('small').textContent());
+    const badge = reviewLink.locator('small');
+    const due = Number(await badge.textContent());
     expect(due).toBeGreaterThan(0);
     await expect(reviewLink).toHaveAccessibleName(`Ôn tập, ${due} thẻ đến hạn`);
+    const [countBox, labelBox, linkBox] = await Promise.all([badge.boundingBox(), reviewLink.locator('span').boundingBox(), reviewLink.boundingBox()]);
+    expect(countBox!.x).toBeGreaterThanOrEqual(labelBox!.x + labelBox!.width);
+    expect(countBox!.x + countBox!.width).toBeLessThanOrEqual(linkBox!.x + linkBox!.width);
     await reviewLink.click();
     await page.getByRole('button', { name: /^Ôn \d+ thẻ$/ }).click();
     await page.getByRole('button', { name: 'Lật thẻ' }).click();
