@@ -6,24 +6,6 @@
   display: grid;
   gap: 16px;
 }
-.cu .ct-chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cu .ct-chips .pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.cu .ct-chips svg {
-  width: 20px;
-  height: 20px;
-}
 .cu .ct-note {
   margin: 0;
   padding: 10px 14px;
@@ -35,95 +17,7 @@
   display: grid;
   gap: 16px;
 }
-.cu .ct-all {
-  padding: 12px 14px 14px;
-  border-top: 1px solid var(--line);
-}
-.cu .ct-all > .eyebrow {
-  margin: 0 6px;
-}
-.cu .ct-trail {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cu .world > .ct-trail {
-  margin: 8px 14px;
-}
-.cu .ct-trail li {
-  position: relative;
-}
-.cu .ct-trail li::before {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 23px;
-  border-left: 2px dashed var(--line);
-}
-.cu .ct-trail > li:first-child::before {
-  top: 50%;
-}
-.cu .ct-trail > li:last-child::before {
-  bottom: 50%;
-}
-.cu .ct-stop {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 6px;
-  border-radius: var(--r-ctl);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.cu .ct-stop:hover {
-  background: var(--moss);
-}
-.cu .ct-stop strong,
-.cu .ct-stop small {
-  display: block;
-}
-.cu .ct-stop strong,
-.cu .ct-pin {
-  font-family: var(--display);
-  font-weight: 800;
-}
-.cu .ct-stop small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.cu .ct-pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  aspect-ratio: 1;
-  border: 2px solid var(--line);
-  border-radius: var(--r-ctl);
-  background: var(--card);
-  color: var(--muted);
-}
-.cu .ct-stop[data-state='done'] .ct-pin {
-  border-color: var(--btn);
-  background: var(--btn);
-  color: var(--btnt);
-}
-.cu .ct-world-foot {
-  display: grid;
-  gap: 8px;
-  padding: 0 14px 14px;
-}
-.cu .ct-all .ct-world-foot {
-  padding: 4px 0 0;
-}
-.cu .ct-testout {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  text-decoration: none;
-  border-style: dashed;
-}
+.cu .ct-world-meta { display: grid; justify-items: end; gap: 4px; }
 .cu .ct-intro-title,
 .cu .ct-fine {
   margin: 0;
@@ -135,21 +29,9 @@
   font-size: 12px;
   color: var(--muted);
 }
-.cu .ct-draft {
-  font-style: italic;
-}
-.cu .ct-rhythm {
-  display: grid;
-  gap: 8px;
-}
-.cu .ct-rhythm p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .cu .ct-week {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
   margin: 4px 0 0;
   padding: 0;
@@ -161,7 +43,7 @@
   gap: 4px;
 }
 .cu .ct-wd {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .cu .ct-day {
@@ -182,35 +64,185 @@
   border: 2px solid var(--btn);
 }
 
-/* Không ẩn số thẻ đến hạn và lối vào lỗi gần đây trên màn hẹp. */
-.cu .ct-path .map-link small {
-  display: block;
-  font-size: 0.6875rem;
-  overflow-wrap: anywhere;
+.cu .ct-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 120px));
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--book-rim);
 }
+.cu .world .hud-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.cu .ct-shortcuts > :nth-child(-n+2) { min-height: 48px; }
+.cu .ct-shortcuts > :nth-child(3) { grid-column: span 2; justify-self: center; }
+.cu .ct-shortcuts svg { color: var(--muted); }
+.cu .ct-shortcuts a svg { color: var(--green); }
+.cu .ct-shortcuts small { padding: 0 4px; border-radius: var(--r-chip); background: var(--btn); color: var(--btnt); font-size: inherit; }
+.cu .world .hud-action:hover { background: var(--moss); }
+.cu .hud-action:active { transform: translateY(1px); }
 
 .cu .workspace > .q-card {
   width: 100%;
 }
 
-/* Màn hẹp: giữ nguyên cỡ chữ và vùng chạm. Để thẻ mở bài lớn lên theo chữ
- * thay vì chồng lên phần quà được ghim ở dưới bản đồ. */
-@media (max-width: 420px) {
-  .cu .ct-path .map {
-    height: auto;
-    min-height: 390px;
-    padding-block: 98px 144px;
-  }
-  .cu .ct-path .map-active { position: static; margin-inline: 5% 6%; }
-  .cu .ct-path .reward { bottom: 90px; }
-  .cu .ct-path .mission .play { scroll-margin-block: 12px; }
+/* Cảnh/viền/đường nét đứt trong bản đồ thật; mỗi hàng nối chính xác tại đường biên. */
+.cu .ct-path .ct-map {
+  height: auto;
+  min-height: 0;
+  padding: 0;
 }
+.cu .ct-map-rows { position: relative; }
+.cu .ct-map-row { min-height: 52px; position: relative; }
+.cu .ct-map-row:not(.ct-map-mission) { display: grid; align-items: center; padding-block: 4px; }
+.cu .ct-map-row:first-child:not(.ct-map-mission) { min-height: 84px; }
+.cu .ct-map-row:last-child { padding-top: 16px; }
+.cu .ct-map-mission { display: flow-root; }
+.cu .ct-map-segment {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--map-path);
+  stroke-width: 20px;
+}
+.cu .ct-map-segment path+path {
+  stroke: var(--map-path-ink);
+  stroke-width: 2px;
+  stroke-dasharray: 2 6;
+}
+.cu .ct-map-segment[data-walked='true'] path+path { stroke: var(--green); stroke-width: 2.8px; }
+.cu .ct-path .ct-map-stop {
+  z-index: 1;
+  position: relative;
+  justify-self: start;
+  inset: auto auto auto calc(var(--stop-x) - 22px);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 2px;
+  white-space: normal;
+  gap: 6px;
+}
+.cu .ct-path .ct-map-stop.map-right {
+  justify-self: end;
+  right: calc(100% - var(--stop-x) - 22px);
+  left: auto;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.cu .ct-map-stop .pin { width: 40px; height: 40px; border-radius: 50%; font-weight: 800; }
+.cu .ct-map-stop .pin-copy,
+.cu .ct-map-stop[data-state='locked'] .pin-copy {
+  max-width: clamp(110px, 37vw, 200px);
+  padding: 3px 6px;
+  color: var(--ink);
+}
+.cu .ct-map-stop strong { font-size: clamp(12px, 3.2vw, 16px); line-height: 1.18; }
+.cu .ct-map-stop small { font-size: 12px; color: var(--ink-soft); }
+.cu .ct-map-stop[data-state='open'] .pin { background: var(--card); color: var(--ink-soft); }
+.cu .ct-map-stop[data-state='skipped'] .pin { background: var(--violet); color: var(--ink); }
+.cu :is(.ct-map-stop, .hud-action):focus-visible { outline: 2px solid var(--green); outline-offset: 1px; }
+/* Hàng thẻ lớn dùng đúng chặng trên đường; chừa khoảng cuộn khi tab / phóng chữ. */
+.cu .ct-path .ct-map .map-active {
+  position: relative;
+  inset: auto;
+  margin: 4px 6% 8px max(10px, calc(var(--stop-x) - 18px));
+  z-index: 1;
+}
+.cu .ct-map .mission { min-width: 0; }
+.cu .ct-map .mission::before, .cu .ct-map .mission::after { content: none; }
+.cu .ct-map .mission .cta { scroll-margin-block: 8px; padding-inline: 10px; gap: 6px; }
+.cu .ct-path svg.ct-path-arrow {
+  width: 16px;
+  height: 16px;
+  transform: rotate(180deg);
+  flex: none;
+}
+.cu .ct-map .map-cast { top: 9px; }
+.cu .ct-path .world :is(.eyebrow, .map-coordinate, .chapter-sticker i, .map-cast span:not(.prop), .pin-copy small) {
+  font-size: 12px;
+}
+.cu .world .hud-dots { flex-wrap: nowrap; justify-content: flex-end; }
+.cu .world .hud-dots i { min-width: 3px; }
+.cu .ct-chapter-button { min-height: 44px; text-align: left; font: inherit; }
+.cu .ct-chapter-button .eyebrow {
+  display: flex;
+  width: fit-content;
+  min-height: 0;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  line-height: 16px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.cu .ct-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 48px;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.cu .ct-sheet-row span { flex: 1; }
+.cu .ct-sheet-row svg { width: 20px; height: 20px; flex: none; color: var(--green); }
+.cu .ct-sheet-row:hover, .cu .ct-sheet-row[aria-current] { background: var(--moss); }
 
+.cu .ct-head-stats { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
+.cu .ct-head-stats .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; min-height: 28px; padding: 3px 5px; color: var(--ink); }
+.cu .ct-head-stats .pill svg { width: 15px; height: 15px; }
+.cu .ct-goal-ring { position: relative; display: grid; place-items: center; width: 30px; height: 30px; color: var(--green); }
+.cu .ct-goal-ring svg:first-child { position: absolute; inset: 0; width: 30px; height: 30px; fill: none; stroke: var(--line); stroke-width: 3px; }
+.cu .ct-goal-ring circle+circle { stroke: var(--green); transform-origin: center; transform: rotate(-90deg); }
+.cu .ct-goal-ring svg:last-child { width: 15px; height: 15px; }
+.cu .ct-week-card h3 { margin: 0 0 6px; font-size: 16px; }
+.cu .ct-week-card .pill { font-size: 12px; }
+.cu .ct-early { padding: 16px; margin: auto; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--ink); width: min(360px, calc(100% - 24px)); max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom)); overflow: auto; overscroll-behavior: contain; }
+.cu .ct-early::backdrop { background: #263e32a8; }
+.cu .ct-early h2 { margin: 0 0 8px; font-size: 23px; }
+.cu .ct-info-sheet > header { margin-bottom: 8px; }
+.cu .ct-info-sheet .ct-fine { margin-top: 8px; }
+.cu .ct-early > p { margin: 0 0 16px; }
+.cu .ct-early .quiet { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+
+@media (max-width: 590px) {
+  .cu .ct-info-sheet { margin-bottom: calc(8px + var(--safe-bottom)); }
+  /* Khi thẻ lớn là chặng đầu, không che cảnh nhà và Bà Năm trên màn hẹp. */
+  .cu .ct-map-rows:has(> .ct-map-mission:first-child) { padding-top: clamp(94px, 40vw - 46px, 108px); }
+  .cu .ct-map-rows:has(> .ct-map-mission:nth-child(2)) > :first-child { min-height: clamp(94px, 40vw - 46px, 108px); }
+}
+@media (min-width: 591px) {
+  .cu .ct-world-meta { grid-auto-flow: column; align-items: center; }
+  .cu .ct-map .map-cast { top: 36%; right: 8%; width: 84px; }
+  .cu .ct-map .map-cast img { width: 84px; height: 88px; }
+  .cu .ct-map .village-island { width: 84px; height: 32px; left: 0; }
+}
+@media (min-width: 1024px) {
+  .cu .ct-map-rows { width: 60%; }
+}
 @media (max-width: 350px) {
   .cu .ct-path .ct-chapters { gap: 8px; }
   .cu .ct-path .world-hud { gap: 6px; padding-inline: 8px; }
-  .cu .ct-path .hud-progress { padding-inline: 5px; }
+  .cu .ct-path .world-hud .hud-progress { padding-inline: 5px; flex: none; }
   .cu .ct-path .hud-dots { gap: 2px; }
   .cu .ct-path .hud-dots i { width: 7px; }
-  .cu .ct-path .map-active { margin-inline: 3% 4%; }
+}
+/* Ở chặng bên phải, giữ thẻ thẳng hàng với đường đi. */
+.cu .ct-path .ct-map .ct-map-mission.is-right .map-active {
+  justify-content: flex-end;
+  margin-inline: 6% max(10px, calc(100% - var(--stop-x) - 18px));
 }
