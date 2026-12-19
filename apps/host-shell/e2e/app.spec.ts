@@ -354,10 +354,10 @@ test.describe('M9 Tiến độ & M12 Tùy chỉnh', () => {
     await expect(main.getByRole('heading', { name: 'Tiến độ học' })).toBeVisible();
     await expect(main.getByRole('region', { name: 'Phút học 7 ngày qua' }).locator('.bars > div')).toHaveCount(7);
     await expect(main.getByRole('region', { name: 'Độ chính xác theo kỹ năng' }).getByText('50% · 1/2 bài')).toBeVisible();
-    await expect(main.getByText('3 ngày', { exact: true })).toHaveCount(0);
-    await expect(main.getByText('17 phút', { exact: true })).toHaveCount(0);
-    await expect(main.getByText('A2', { exact: true })).toHaveCount(0);
-    await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(0);
+    await expect(main.getByText('3 ngày', { exact: true })).toBeVisible();
+    await expect(main.getByText('17 phút', { exact: true })).toBeVisible();
+    await expect(main.getByText('A2', { exact: true })).toBeVisible();
+    await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(1);
     await assertMobileLayout(page);
     await page.getByRole('button', { name: 'Ôn 2 thẻ' }).click();
     await expect(page.getByRole('heading', { name: 'ngô' })).toBeVisible();

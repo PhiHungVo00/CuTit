@@ -9,7 +9,7 @@ export interface CuFrameProps {
   eyebrow: string;
   title: string;
   /** Hiển thị lời dẫn và tranh cùng tiêu đề thay vì lặp tiêu đề ở thẻ bên dưới. */
-  intro?: { copy?: string; art: ReactNode };
+  intro?: { copy: string; art: ReactNode };
   /** Tem nhỏ bên phải đầu trang: vật phẩm + nhãn (ẩn trên màn hẹp) */
   folio?: { prop: string; label: string };
   /** Nút quay lại hiển thị ngay dưới đầu trang */
@@ -36,7 +36,7 @@ export function CuFrame({ zone, eyebrow, title, intro, folio, back, fill, steady
           <div>
             <p className="eyebrow">{eyebrow}</p>
             <h1 id="view-title">{title}</h1>
-            {intro?.copy && <p className="caption">{intro.copy}</p>}
+            {intro && <p className="caption">{intro.copy}</p>}
           </div>
           {intro?.art}
           {folio && (

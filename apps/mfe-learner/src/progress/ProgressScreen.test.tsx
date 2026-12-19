@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { dayKey, learnerStore } from '@vietlearning/state';
+import { progressStore } from '@vietlearning/state/progress';
 import { ProgressScreen } from './ProgressScreen';
 
 const lang = (uiLanguage: 'vi' | 'en') => learnerStore.getState().setPreferences({ uiLanguage });
@@ -18,18 +19,28 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   learnerStore.getState().reset();
+  progressStore.getState().resetProgress();
 });
 
 describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
-  it.each(['vi', 'en'] as const)('giữ số liệu theo từng ngày trong biểu đồ, không lặp ô tóm tắt (%s)', (locale) => {
-    lang(locale);
+  it('dùng “1 day” trong tiếng Anh khi chuỗi học có đúng một ngày', () => {
+    lang('en');
     learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
-    const { container } = show();
-    expect(container.querySelector('.sample-metrics')).toBeNull();
-    const table = screen.getByRole('region', { name: locale === 'vi' ? 'Phút học 7 ngày qua' : 'Minutes studied, last 7 days' });
-    expect(table.textContent).toContain(locale === 'vi' ? 'Tổng cộng 10 phút' : '10 min in total');
-    expect(table.querySelectorAll('.bars > div')).toHaveLength(7);
-    expect(table.querySelector('.sr-only')?.textContent).toContain(locale === 'vi' ? '10 phút' : '10 min');
+    show();
+    expect(screen.getByText('1 day')).toBeTruthy();
+  });
+
+  it('vào thẳng Tiến độ: tính tới hôm qua nếu hôm nay chưa học và cập nhật khi có XP', () => {
+    vi.setSystemTime(new Date(2026, 11, 17, 0, 1));
+    lang('en');
+    progressStore.setState({ xpByDay: { '2026-12-15': 5 }, frozenDays: ['2026-12-16'] });
+    show();
+    expect(screen.getByText('2 days')).toBeTruthy();
+    expect(screen.getByText('0 min')).toBeTruthy();
+    act(() => progressStore.getState().addXp(5));
+    expect(screen.getByText('3 days')).toBeTruthy();
+    expect(screen.getByText('0 min')).toBeTruthy();
+    expect(progressStore.getState().frozenDays).toEqual(['2026-12-16']);
   });
 
   it('có thẻ SM-2 đến hạn thì có nút ôn và bấm vào bắt đầu phiên ôn (vi)', () => {
@@ -39,11 +50,12 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
     expect(screen.queryByRole('button', { name: /Ôn 2 thẻ/ })).toBeNull();
   });
 
-  it('chưa có thẻ: giữ giải thích nhưng bỏ lối trùng với Hồ sơ và Luyện tập (en)', () => {
+  it('chưa có thẻ: một lối sang Luyện tập, không lặp Cài đặt và Phương ngữ, giữ xếp lớp ở cuối (en)', () => {
     lang('en');
     const { container } = show();
-    expect(container.querySelector('a[href="/cai-dat"], a[href="/bat-dau"], a[href="/phuong-ngu"], a[href="/luyen-tap"]')).toBeNull();
-    expect(screen.getByText(/No cards yet/)).toBeTruthy();
+    expect(container.querySelector('a[href="/cai-dat"], a[href="/phuong-ngu"]')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Go practise' }).getAttribute('href')).toBe('/luyen-tap-chung');
+    expect([...container.querySelectorAll('a')].at(-1)?.getAttribute('href')).toBe('/bat-dau');
     expect(screen.getByRole('heading', { name: /Minutes studied/ })).toBeTruthy();
     expect(screen.queryByText(/Open study buddies/)).toBeNull();
   });
