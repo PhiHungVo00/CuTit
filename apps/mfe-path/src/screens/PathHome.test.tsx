@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { getCourse } from '@vietlearning/content';
@@ -23,7 +23,7 @@ vi.mock('@vietlearning/native', async (original) => ({
 const show = (path = '/') =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <div id="path-head-slot" /><PathHome /><LocationHash />
+      <div id="path-head-slot" /><PathHome showPlacement /><LocationHash />
     </MemoryRouter>
   );
 
@@ -53,6 +53,11 @@ beforeEach(() => {
   progressStore.getState().resetProgress();
 });
 afterEach(cleanup);
+
+// Nạp sẵn các mảnh tải trễ: máy CI bận biên dịch chúng lâu hơn 1 giây chờ mặc định của findBy*
+beforeAll(async () => {
+  await Promise.all([import('./PathInfo'), import('./DialectCard'), import('./EarlyLessonDialog'), import('../motivation/Motivation')]);
+});
 
 describe('Trang Học (P1-1)', () => {
   it.each([
@@ -104,14 +109,14 @@ describe('Trang Học (P1-1)', () => {
     expect(document.querySelector('.ct-chapters details')).toBeNull();
   });
 
-  it('Thêm chỉ giữ lối Tiến độ, đóng bảng ngay khi điều hướng', async () => {
+  it('đóng bảng Thêm ngay khi bấm lối điều hướng, dù màn Học vẫn đang hiển thị', async () => {
     show();
-    const more = await openMore();
-    expect(more.querySelector('a[href="/xung-ho"], a[href="/phuong-ngu"], a[href="/bat-dau"]')).toBeNull();
-    expect(within(more).queryByRole('button', { name: 'Miền khác nói thế nào?' })).toBeNull();
-    fireEvent.click(within(more).getByRole('link', { name: 'Tiến độ' }));
-    expect(screen.queryByRole('dialog', { name: 'Thêm' })).toBeNull();
-    expect(screen.getByTestId('location-hash').getAttribute('data-pathname')).toBe('/tien-do');
+    for (const [name, pathname] of [['Sổ xưng hô', '/xung-ho'], ['Tiến độ', '/tien-do'], ['Xếp lớp', '/bat-dau']]) {
+      const more = await openMore();
+      fireEvent.click(within(more).getByRole('link', { name }));
+      expect(screen.queryByRole('dialog', { name: 'Thêm' })).toBeNull();
+      expect(screen.getByTestId('location-hash').getAttribute('data-pathname')).toBe(pathname);
+    }
   });
 
   it('người mới học Nhập môn trước; người chọn bỏ qua vẫn mở được từng bài Nhập môn', async () => {
@@ -176,7 +181,7 @@ describe('Trang Học (P1-1)', () => {
     expect(within(chapter).queryByText(label)).toBeNull();
     expect(chapter.querySelector('a[href="/kiem-tra/u1"]')).toBeTruthy();
     const more = await openMore(uiLanguage === 'en');
-    expect(within(more).queryByRole('button', { name: uiLanguage === 'vi' ? 'Miền khác nói thế nào?' : 'How do other regions say it?' })).toBeNull();
+    expect(within(more).getByRole('button', { name: uiLanguage === 'vi' ? 'Miền khác nói thế nào?' : 'How do other regions say it?' })).toBeTruthy();
     fireEvent(more, new Event('cancel', { bubbles: true, cancelable: true }));
 
     const trigger = stops[2]!;
@@ -247,10 +252,10 @@ describe('Trang Học (P1-1)', () => {
   });
 
   it.each([
-    ['vi', /Ôn tập.*2 thẻ đến hạn/, 'Tiến độ', 'Huy hiệu & nhắc học', /Bưu thiếp chương/, 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
-    ['en', /Review, 2 cards due/, 'Progress', 'Badges & reminders', /Chapter .* postcard/, 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
-  ] as const)('giữ các lối ôn, bưu thiếp, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
-    async (uiLanguage, review, progress, extras, postcard, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
+    ['vi', /Ôn tập.*2 thẻ đến hạn/, 'Sổ xưng hô', 'Tiến độ', 'Huy hiệu & nhắc học', /Bưu thiếp chương/, 'Miền khác nói thế nào?', 'Tổng kết tuần', /Huy hiệu \(/, 'Mục tiêu & nhắc học', 'Nhắc học mỗi ngày', 'Bật nhắc', /Đang bật/, 'Hôm nay 7/10 phút', /Số lần đóng băng chuỗi đang có: 1/],
+    ['en', /Review, 2 cards due/, 'Guide', 'Progress', 'Badges & reminders', /Chapter .* postcard/, 'How do other regions say it?', 'Weekly summary', /Badges \(/, 'Goal & reminders', 'Daily reminder', 'Turn on reminders', /On ·/, 'Today 7/10 min', /Streak freezes available: 1/]
+  ] as const)('giữ các lối ôn, tra cứu, bưu thiếp, miền, tổng kết, huy hiệu và mục tiêu/nhắc học (%s)',
+    async (uiLanguage, review, address, progress, extras, postcard, dialect, week, badges, settings, reminder, enable, enabled, goalLabel, freezeLabel) => {
       learnerStore.getState().setPreferences({ uiLanguage });
       progressStore.setState({ freezes: 1 });
       learnerStore.getState().addStudyTime(7 * 60);
@@ -269,11 +274,20 @@ describe('Trang Học (P1-1)', () => {
       const en = uiLanguage === 'en';
       const extrasTrigger = screen.getByRole('button', { name: en ? 'More' : 'Thêm' });
       const more = await openMore(en);
-      expect(within(more).getAllByRole('listitem')).toHaveLength(2);
-      expect(more.querySelector('a[href="/xung-ho"], a[href="/bat-dau"]')).toBeNull();
+      expect(within(more).getAllByRole('listitem')).toHaveLength(4);
+      expect(within(more).getByRole('link', { name: address }).getAttribute('href')).toBe('/xung-ho');
       expect(within(more).getByRole('link', { name: progress }).getAttribute('href')).toBe('/tien-do');
       expect(more.querySelector('.ct-fine')).toBeTruthy();
-      fireEvent(more, new Event('cancel', { bubbles: true, cancelable: true }));
+      expect(more.querySelector('a[href="/bat-dau"]')).toBeTruthy();
+      fireEvent.click(within(more).getByRole('button', { name: dialect }));
+      const dialectDialog = await screen.findByRole('dialog', { name: dialect });
+      expect(dialectDialog).toBe(more);
+      const dialectTable = await within(dialectDialog).findByRole('table', { name: dialect });
+      expect(within(dialectTable).getAllByRole('columnheader')).toHaveLength(3);
+      expect(within(dialectTable).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
+
+      expect(dialectDialog.contains(document.activeElement)).toBe(true);
+      fireEvent(dialectDialog, new Event('cancel', { bubbles: true, cancelable: true }));
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(document.activeElement).toBe(extrasTrigger);
 

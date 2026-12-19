@@ -25,6 +25,9 @@ test('360 px: một lối vào chính, các màn đích và link cũ vẫn mở'
 
     await page.goto('/tien-do');
     await expect(main.getByRole('heading', { name: 'Phút học 7 ngày qua' })).toBeVisible();
+    const progressArt = main.locator('header.app-head .prop:has(use[href="#cu-letter-note-prop"])');
+    await expect(progressArt).toHaveCount(1);
+    await expect(progressArt).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Độ chính xác theo kỹ năng' })).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Ôn tập ngắt quãng' })).toBeVisible();
     await expect(main.locator('a[href="/cai-dat"], a[href="/bat-dau"], a[href="/luyen-tap"], a[href="/phuong-ngu"]')).toHaveCount(0);

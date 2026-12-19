@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { accuracyBySkill, dueCards, useLearner, type SrsCard, type Skill } from '@vietlearning/state';
-import { CU_CAST, CuFrame } from '@vietlearning/ui/cu';
+import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { useT } from '../i18n';
@@ -26,7 +26,7 @@ export function ProgressScreen({ questPanel }: { questPanel?: ReactNode } = {}) 
   const totalCards = Object.keys(srs).length;
 
   return (
-    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} folio={{ prop: 'letter-note', label: '' }} steadyPanel={Boolean(questPanel && !reviewing)}>
+    <CuFrame zone="passport" eyebrow={t('progressEyebrow')} title={t('progressTitle')} intro={{ art: <CuProp id="letter-note" className="h-8 w-9 shrink-0" /> }} steadyPanel={Boolean(questPanel && !reviewing)}>
       {reviewing ? (
         <Suspense fallback={null}><ReviewSession cards={reviewing} onClose={() => setReviewing(null)} /></Suspense>
       ) : (
