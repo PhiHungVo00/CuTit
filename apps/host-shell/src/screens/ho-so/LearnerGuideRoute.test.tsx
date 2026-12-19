@@ -8,7 +8,7 @@ import LearnerGuideRoute from './LearnerGuideRoute';
 const social = vi.hoisted(() => ({ enabled: false }));
 vi.mock('../../social/flag', () => ({ get SOCIAL_ENTRY_ENABLED() { return social.enabled; } }));
 
-const show = (state?: { fromWelcome: boolean }) => render(
+const show = (state?: { fromWelcome?: boolean; fromHelp?: boolean }) => render(
   <MemoryRouter initialEntries={[{ pathname: '/huong-dan', state }]}>
     <LearnerGuideRoute />
   </MemoryRouter>
@@ -32,7 +32,7 @@ describe('Hướng dẫn cho người học', () => {
     expect(screen.getByRole('link', { name: 'Mở lộ trình' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: 'Thử hướng dẫn trên màn hình' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: 'Luyện phát âm' }).getAttribute('href')).toBe('/phat-am');
-    expect(screen.getByRole('link', { name: 'Xem tiến độ' }).getAttribute('href')).toBe('/tien-do');
+    expect(screen.getByRole('link', { name: 'Mở Hồ sơ' }).getAttribute('href')).toBe('/ho-so');
     expect(screen.getByRole('link', { name: 'Mở Bạn bè' }).getAttribute('href')).toBe('/ban-be');
     expect(screen.queryByText(/Bạn bè › Tin nhắn/)).toBeNull();
     expect(screen.queryByRole('link', { name: /tin nhắn|quản trị|xếp hạng/i })).toBeNull();

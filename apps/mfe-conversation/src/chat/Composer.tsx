@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
 import { canOpenAppSettings, openAppSettings, capturePhoto } from '@vietlearning/native';
 import type { Remaining } from '@vietlearning/contracts/api';
 import { Button, Icon } from '@vietlearning/ui';
@@ -16,7 +16,7 @@ const round = 'chat-btn';
  * Ô soạn kiểu Messenger: ô chữ, nút chụp ảnh (capturePhoto), nút giữ để nói, gửi.
  * Chữ nghe được đưa vào ô để người học xem/sửa rồi mới gửi (STT có thể nghe nhầm).
  */
-export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel }: { busy: boolean; remaining?: Remaining; placeholder: string; ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>; onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void; onCancel: () => void }) {
+export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, onCancel, photoButton, photoStudy }: { busy: boolean; remaining?: Remaining; placeholder: string; ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>; onSend: (text: string, opts?: { image?: ChatImage; kind?: 'text' | 'voice' | 'image' }) => void; onCancel: () => void; photoButton?: Ref<HTMLButtonElement>; photoStudy?: () => void }) {
   const t = useT();
   const [draft, setDraft] = useState('');
   const [note, setNote] = useState('');
@@ -106,7 +106,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
   return (
     <div className="chat-bar">
       <form onSubmit={submit}>
-        <button type="button" className={round} aria-label={t('takePhoto')} title={t('takePhoto')} disabled={busy || noPhoto} onClick={() => void takePhoto()}>
+        <button type="button" ref={photoButton} className={round} aria-label={t('takePhoto')} title={t('takePhoto')} disabled={busy || noPhoto} onClick={() => void takePhoto()}>
           <Icon name="camera" size={22} />
         </button>
         <label htmlFor="ct-chat-input" className="sr-only">
@@ -152,6 +152,7 @@ export function Composer({ busy, remaining, placeholder, ensureConsent, onSend, 
           </button>
         )}
       </form>
+      {photoStudy && <button type="button" className="chat-photo-study" onClick={photoStudy}>{t('photoVocabulary')}</button>}
       {recording && (
         <p role="status" className="warn">
           {secondsLeft !== null ? t('recordingCountdown', { n: secondsLeft }) : t('listening')}
