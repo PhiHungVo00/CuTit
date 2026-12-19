@@ -14,12 +14,18 @@ export function setTheme(theme: 'dark' | 'light'): Promise<void> {
 }
 
 export async function attachNative(navigateBack: () => void): Promise<void> {
-  // Nút Back cứng của Android: lùi trong lịch sử điều hướng; ở trang chủ thì thoát app.
+  // Nút Back cứng của Android: đóng bảng đang mở; không có bảng thì lùi trong lịch sử; ở trang chủ thì thoát app.
   // Một màn hình (vd. drawer đang mở) có thể chặn bằng cách gọi event.preventDefault()
   // trên sự kiện 'app:back' trước khi Shell xử lý.
   App.addListener('backButton', ({ canGoBack }) => {
     const evt = new Event('app:back', { cancelable: true });
     if (!window.dispatchEvent(evt)) return;
+    // Bảng mở sau cùng giữ focus; xử lý như phím Esc (bảng tự chặn 'cancel' thì vẫn mở)
+    const dialog = document.activeElement?.closest<HTMLDialogElement>('dialog[open]') ?? [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].pop();
+    if (dialog) {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+      return;
+    }
     if (canGoBack && window.location.pathname !== '/') navigateBack();
     else App.exitApp();
   });
