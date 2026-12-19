@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { bootstrapNative } from './native/bootstrap';
 import { SCREENS } from './routes';
@@ -24,7 +24,7 @@ const loadFeedback = () => import('./shell/FeedbackDot');
 const loadIncoming = SOCIAL_ENTRY_ENABLED ? () => import('./shell/IncomingCallHost') : null;
 // Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
 const loadContext = () => import('./shell/DesktopContext');
-const TabStudyBar = lazy(() => import('./shell/TabStudyBar'));
+const loadStudyBar = () => import('./shell/TabStudyBar');
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -102,6 +102,8 @@ export function App() {
   const { Component: IncomingCallHost } = useDeferredWidget(loadIncoming, true, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
   const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
+  const showStudyBar = hasTabStudyBar(pathname);
+  const { Component: TabStudyBar } = useDeferredWidget(loadStudyBar, showStudyBar, online);
 
   return (
     <div className={hideTabs ? 'shell' : `shell has-tabs${stretch ? ' no-context' : ''}`}>
@@ -118,7 +120,7 @@ export function App() {
       {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
-        {hasTabStudyBar(pathname) && <div className="tab-study bg-surface"><Suspense fallback={null}><TabStudyBar /></Suspense></div>}
+        {showStudyBar && <div className="tab-study bg-surface">{TabStudyBar && <TabStudyBar />}</div>}
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
