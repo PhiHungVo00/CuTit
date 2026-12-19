@@ -4,13 +4,18 @@ import { CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
 import { useT } from '../i18n';
+import { move } from './motion';
+
+function enter(el: HTMLDivElement | null) {
+  if (el) move(el, [{ opacity: .94 }, { opacity: 1 }], 160);
+}
 
 /** Khung trang toàn màn hình của các màn lộ trình (cùng kiểu với các MFE khác) */
 export function Page({ children }: { children: ReactNode }) {
   return (
     <div className="cu cu-screen" style={{ minHeight: '100dvh' }}>
       <CuSprite />
-      <div className="workspace" style={{ '--workspace-top': '14px', display: 'flex', flexDirection: 'column', gap: 16, minHeight: '100dvh' } as CSSProperties}>
+      <div ref={enter} className="workspace ct-path-page" style={{ '--workspace-top': '14px', display: 'flex', flexDirection: 'column', gap: 16, minHeight: '100dvh' } as CSSProperties}>
         {children}
       </div>
     </div>

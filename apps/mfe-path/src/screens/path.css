@@ -87,7 +87,8 @@
 .cu .ct-shortcuts a svg { color: var(--green); }
 .cu .ct-shortcuts small { padding: 0 4px; border-radius: var(--r-chip); background: var(--btn); color: var(--btnt); font-size: inherit; }
 .cu .world .hud-action:hover { background: var(--moss); }
-.cu .hud-action:active { transform: translateY(1px); }
+.cu .hud-action { transition: transform .11s; }
+.cu .hud-action:active { transform: scale(.97); }
 
 .cu .workspace > .q-card {
   width: 100%;
@@ -246,3 +247,16 @@
   justify-content: flex-end;
   margin-inline: 6% max(10px, calc(100% - var(--stop-x) - 18px));
 }
+
+@property --ct-xp {
+  syntax: '<integer>';
+  inherits: true;
+  initial-value: 0;
+}
+.ct-xp-count { position: relative; --ct-xp: var(--xp-to); animation: ct-xp .6s ease-out; }
+.ct-xp-count > span { opacity: 0; }
+.ct-xp-count i { position: absolute; inset: 0; text-align: right; font: inherit; counter-reset: ct-xp var(--ct-xp); }
+.ct-xp-count i::before { content: counter(ct-xp); }
+@keyframes ct-xp { from { --ct-xp: var(--xp-from); } }
+.cu .ct-path [aria-current=step]:not(:hover,:focus,:active) { animation: bob .65s .3s ease-in-out 2; }
+.cu .q-top .gain { width: 100%; transform-origin: left; transition: transform var(--motion-scene) var(--ease-out); }

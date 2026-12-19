@@ -10,6 +10,7 @@ import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
+import { clearXpArrival, getXpArrival } from '../motivation/xpArrival';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
@@ -34,6 +35,9 @@ export function PathHome() {
   const lessons = useProgress((s) => s.lessons);
   const testedOut = useProgress((s) => s.testedOut);
   const xpByDay = useProgress((s) => s.xpByDay);
+  const xp = totalXp(xpByDay);
+  const [arrival] = useState(() => getXpArrival(xp));
+  useEffect(() => { if (arrival) clearXpArrival(arrival); }, [arrival]);
   const frozenDays = useProgress((s) => s.frozenDays);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
@@ -202,7 +206,13 @@ export function PathHome() {
       <span className="pill amber streak-button" aria-label={t('streak', { n: streak })}>
         <CuIcon id="flag" /><span data-testid="streak">{streak}</span>{' '}{t(streak === 1 ? 'streakWordOne' : 'streakWord')}
       </span>
-      <span className="pill ct-head-xp" aria-label={t('xpLabel')}><span data-testid="xp">{totalXp(xpByDay)}</span> XP</span>
+      <span className="pill ct-head-xp" aria-label={t('xpLabel')}>
+        <span className={arrival?.to === xp ? 'ct-xp-count' : undefined}
+          style={arrival?.to === xp ? { '--xp-from': arrival.from, '--xp-to': xp } as CSSProperties : undefined}>
+          <span data-testid="xp">{xp}</span>
+          {arrival?.to === xp && <i aria-hidden="true" />}
+        </span> XP
+      </span>
       <span className="ct-goal-ring" role="progressbar" aria-label={goalLabel} aria-valuemin={0} aria-valuemax={100}
         aria-valuenow={goalRatio} title={goalLabel}>
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" /><circle cx="16" cy="16" r="13" pathLength="100" strokeDasharray={`${goalRatio} 100`} /></svg>

@@ -2,6 +2,7 @@ import { dayKey } from '@vietlearning/state';
 import { progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { celebrateFinish, currentStreak } from './celebration';
+import { queueXpArrival } from './xpArrival';
 import './earned-moment.css';
 
 export type Moment = { days: number; id: string; at: string } | null;
@@ -26,6 +27,7 @@ function finish<T extends { xp: number }>(id: string, grant: (now: Date) => T, w
   const before = currentStreak(now);
   const first = !progressStore.getState().xpByDay[day] && savedXp(day) === 0;
   const result = grant(now);
+  queueXpArrival(result.xp);
   celebrateFinish(before, withSfx);
   const moment: Moment = first && result.xp > 0 && savedXp(day) === result.xp
     ? { id, at: now.toISOString(), days: currentStreak(now) }
