@@ -36,10 +36,27 @@ export interface VoicedContour {
  */
 export function toRelativeSemitones(frames: PitchFrame[], minClarity = 0.5, minVoicedFrames = 8): VoicedContour | null {
   const voicedIdx = frames.flatMap((f, i) => (f.hz && f.clarity >= minClarity ? [i] : []));
-  if (voicedIdx.length < minVoicedFrames) return null;
 
-  const first = voicedIdx[0];
-  const last = voicedIdx[voicedIdx.length - 1];
+  // Tách khung hữu thanh thành đoạn bởi khoảng trống > 150 ms (timeMs): ngắt thanh hầu trong một
+  // âm tiết (thanh ngã/nặng) ngắn hơn nhiều (~30–100 ms), còn tiếng động rời âm tiết thường cách ~300 ms.
+  // Chỉ giữ đoạn chính (nhiều khung hữu thanh nhất) để tiếng động ngắn không bị nội suy nối vào contour.
+  const SPLIT_GAP_MS = 150;
+  let start = 0;
+  let bestStart = 0;
+  let bestCount = 0;
+  for (let k = 1; k <= voicedIdx.length; k++) {
+    if (k === voicedIdx.length || frames[voicedIdx[k]].timeMs - frames[voicedIdx[k - 1]].timeMs > SPLIT_GAP_MS) {
+      if (k - start > bestCount) {
+        bestCount = k - start;
+        bestStart = start;
+      }
+      start = k;
+    }
+  }
+  if (bestCount < minVoicedFrames) return null;
+
+  const first = voicedIdx[bestStart];
+  const last = voicedIdx[bestStart + bestCount - 1];
   const span = frames.slice(first, last + 1);
   const raw = span.map((f) => (f.hz && f.clarity >= minClarity ? hzToSemitone(f.hz) : NaN));
 
