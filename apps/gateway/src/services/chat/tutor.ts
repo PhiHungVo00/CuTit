@@ -95,6 +95,21 @@ export function dropTranscriptionNoise(turn: TutorTurn, input: Pick<LiveTutorInp
   return skeleton(turn.correction.corrected) === skeleton(input.userText) ? { ...turn, correction: undefined } : turn;
 }
 
+const letters = (s: string) => s.normalize('NFC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** "tôi" và "mình" đều đúng khi tự xưng: lời sửa CHỈ đổi qua lại hai từ này thì không phải lỗi => bỏ. */
+export function dropPronounSwap(turn: TutorTurn, input: Pick<LiveTutorInput, 'userText'>): TutorTurn {
+  if (!turn.correction) return turn;
+  const said = letters(input.userText);
+  const fixed = letters(turn.correction.corrected);
+  const self = (w: string) => w === 'tôi' || w === 'mình';
+  const onlySwap =
+    said.length === fixed.length &&
+    said.join(' ') !== fixed.join(' ') &&
+    said.every((w, i) => w === fixed[i] || (self(w) && self(fixed[i])));
+  return onlySwap ? { ...turn, correction: undefined } : turn;
+}
+
 export interface Tutor {
   readonly live: boolean;
   turn(input: LiveTutorInput): Promise<TutorTurn>;
@@ -138,7 +153,7 @@ export function createTutor(llm: LlmProvider | null, log?: { warn: (o: object, m
           input.correctionLevel !== 'off' && out.correction && out.correction.corrected !== input.userText.trim()
             ? { original: input.userText, corrected: out.correction.corrected, explanation: out.correction.explanation }
             : undefined;
-        return dropTranscriptionNoise({
+        return dropPronounSwap(dropTranscriptionNoise({
           reply: out.reply,
           correction,
           blocks: scenario
@@ -149,7 +164,7 @@ export function createTutor(llm: LlmProvider | null, log?: { warn: (o: object, m
           mock: false,
           tokens,
           provider
-        }, input);
+        }, input), input);
       } catch (err) {
         // Đã cấu hình AI thật mà hết chuỗi dự phòng: báo `llm_busy` (503) để giao diện hiện "Cu Tít đang bận, thử lại"
         // và nơi gọi hoàn lại lượt. KHÔNG trả lời mẫu trá hình làm AI (mock chỉ dùng khi chưa cấu hình AI).
