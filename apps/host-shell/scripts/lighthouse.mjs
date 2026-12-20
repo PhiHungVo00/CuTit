@@ -82,6 +82,9 @@ try {
     if (row.lcpMs > budget.lcpMs) {
       const node = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'node');
       if (node) console.log(`  [LCP ${route}] ${node.selector} ${node.boundingRect?.width}x${node.boundingRect?.height}@y${node.boundingRect?.top} «${String(node.nodeLabel).slice(0, 60)}»`);
+      // Thời gian chia theo phần (chờ máy chủ, chờ bắt đầu tải, tải, chờ vẽ) để biết chậm vì phát hiện muộn hay vì mã
+      const parts = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'table')?.items ?? [];
+      if (parts.length) console.log(`  [LCP ${route}] ${parts.map((p) => `${p.label ?? p.subpart} ${Math.round(p.duration)}ms`).join(' · ')}`);
     }
     rows.push({ ...row, 'vượt ngân sách': problems.join('; ') || '—' });
     // In các lỗi a11y cụ thể để sửa
