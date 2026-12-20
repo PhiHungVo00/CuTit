@@ -8,13 +8,16 @@ import { SyncResponseSchema } from '@vietlearning/contracts/api';
 import { configureGoogleIdentity, getGoogleIdToken, getLocalReminders } from '@vietlearning/native';
 import { getSyncEngine, startSync, type SyncEngine } from '@vietlearning/state/sync';
 import { isNativeApp } from '../native/bootstrap';
+import { registerWebSpeechFallback } from '../audio/webSpeechFallback';
 import { preferencesStore } from '../native/storage';
-import { showNotice } from '../notice/notice';
+import { showNotice } from '../notice/noticeActions';
 import { startPushWiring } from '../native/pushWiring';
 
 // App native: phiên lưu bằng Capacitor Preferences (đặt TRƯỚC lần dùng phiên đầu tiên — mọi lối vào
 // phiên của Host đều đi qua module này). Web: localStorage (mặc định của api-client).
 if (isNativeApp) configureGateway({ storage: preferencesStore });
+// Web: giọng dự phòng khi trình duyệt không có giọng Việt. Đặt ở chunk lười này vì gói tải đầu đã sát ngân sách.
+if (!isNativeApp) registerWebSpeechFallback();
 
 // Đăng nhập Google: Web client ID là khóa CÔNG KHAI (không phải secret). Thiếu => nút Google ẩn, app không sập.
 // Đặt ở mức module để mọi lối nạp bootstrap (khởi động đồng bộ, route /dang-nhap) đều cấu hình đủ.
