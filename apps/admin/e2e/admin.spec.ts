@@ -321,7 +321,10 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await expect(unit.locator('.content-editor-head .badge')).toHaveText('Đã duyệt');
 
   const learner = await context.newPage();
-  await learner.addInitScript(() => localStorage.setItem('becutit.welcome', '1'));
+  await learner.addInitScript(() => {
+    localStorage.setItem('becutit.welcome', '1');
+    localStorage.setItem('becutit.learner-tour', '1');
+  });
   const cachedVersion = () => learner.evaluate(async () => {
     const hit = await caches.match('https://content.becutit.invalid/manifest.json', { cacheName: 'becutit-content-v1' });
     return hit ? (await hit.json()).version : null;
