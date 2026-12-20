@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
@@ -16,6 +16,8 @@ vi.mock('@vietlearning/native', () => ({
 }));
 
 import { CameraScreen } from './CameraScreen';
+
+beforeAll(async () => { await import('@vietlearning/contracts/api'); });
 
 beforeEach(() => {
   mediaDevicesDescriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');

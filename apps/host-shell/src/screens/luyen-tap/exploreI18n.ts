@@ -26,6 +26,8 @@ export const { useT } = defineMessages(
     'luyen-tap.desc': 'Tám bài mỗi lượt, bài sai quay lại để ôn.',
     'phuong-ngu.label': 'Phương ngữ',
     'phuong-ngu.desc': 'Khám phá cách gọi khác nhau giữa các miền.',
+    'van-hoa.label': 'Cẩm nang văn hóa',
+    'van-hoa.desc': 'Khám phá lời chào, phép lịch sự và phong tục Việt Nam.',
     'xung-ho.label': 'Cách xưng hô',
     'xung-ho.desc': 'Chọn người đối diện để xem lời chào.'
   },
@@ -53,6 +55,8 @@ export const { useT } = defineMessages(
     'luyen-tap.desc': 'Eight items a round; mistakes come back for review.',
     'phuong-ngu.label': 'Dialects',
     'phuong-ngu.desc': 'See how the regions say things differently.',
+    'van-hoa.label': 'Culture guide',
+    'van-hoa.desc': 'Explore Vietnamese greetings, etiquette and customs.',
     'xung-ho.label': 'Forms of address',
     'xung-ho.desc': 'Pick who you are talking to and see the greeting.'
   }

@@ -12,7 +12,9 @@ test('360 px: một lối vào chính, các màn đích và link cũ vẫn mở'
     await expect(main.locator('header a[href="/cai-dat"]')).toBeVisible();
     await expect(main.locator('a[href="/cai-dat"]')).toHaveCount(1);
     await expect(main.locator('a[href="/cai-dat/quyen-rieng-tu"]')).toHaveCount(0);
-    await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(1);
+    await expect(main.locator('a[href="/bat-dau"], a[href="/ban-be"]')).toHaveCount(0);
+    await expect(main.locator('a[href="/tro-giup"]')).toHaveCount(1);
+    await expect(main.locator('a[href="/tien-do"]')).toHaveCount(3);
     await expect(main.getByText('Chuỗi ngày', { exact: true })).toBeVisible();
     await expect(main.getByText('Phút học', { exact: true })).toBeVisible();
     await main.getByRole('link', { name: 'Cài đặt', exact: true }).click();
@@ -34,10 +36,11 @@ test('360 px: một lối vào chính, các màn đích và link cũ vẫn mở'
     await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(1);
 
     await page.goto('/');
-    await expect(main.locator('header .streak-button')).toBeVisible();
+    await expect(main.locator('.tab-study a[href="/tien-do"]')).toBeVisible();
     await expect(main.locator('.ct-shortcuts a[href="/on-tap"]')).toBeVisible();
     const more = await openMore(page);
-    await expect(more.locator('a[href="/xung-ho"], a[href="/phuong-ngu"], a[href="/bat-dau"]')).toHaveCount(0);
+    await expect(more.locator('a[href="/xung-ho"], a[href="/phuong-ngu"]')).toHaveCount(0);
+    await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(1);
     await expect(more.getByRole('button', { name: 'Miền khác nói thế nào?' })).toHaveCount(0);
     await more.getByRole('button', { name: 'Đóng' }).click();
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
@@ -60,12 +63,12 @@ test('360 px: một lối vào chính, các màn đích và link cũ vẫn mở'
     for (const [route, title] of [['/ban-be', 'Bạn bè'], ['/luyen-tap', 'Luyện tập theo câu']]) {
       await page.goto(route);
       await expect(main.getByRole('heading', { name: title, exact: true })).toBeVisible();
-      await expect(main.locator('header .streak-button')).toBeVisible();
+      await expect(main.locator('.tab-study')).toHaveCount(route === '/ban-be' ? 1 : 0);
     }
     if (process.env.VITE_CHAT_ENABLED === 'true') {
       await page.goto('/tin-nhan');
       await expect(main.getByRole('heading', { name: 'Tin nhắn', exact: true })).toBeVisible();
-      await expect(main.locator('header .streak-button')).toBeVisible();
+      await expect(main.locator('.tab-study, header .streak-button')).toHaveCount(0);
     }
   } finally {
     await context.close();
