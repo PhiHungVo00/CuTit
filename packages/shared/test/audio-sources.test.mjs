@@ -20,6 +20,13 @@ const WRAPPED = [
   'apps/mfe-social/src/call/ringtone.ts', // báo cuộc gọi đến ở tiền cảnh, giữ loa tới khi dừng
   'apps/mfe-social/src/call/usePermissions.ts' // micro cuộc gọi bạn bè (Dự án 4, Task 15): holdCallAudio()
 ];
+
+// Hàm dự phòng đăng ký qua setSpeechFallback chạy dưới quyền giữ loa của speech.ts.
+// Ngoài hàm đó, tệp chỉ phát một đoạn im lặng để mở khóa loa.
+const SPEECH_FALLBACKS = new Map([
+  ['apps/host-shell/src/audio/webSpeechFallback.ts', 'packages/native/src/speech.ts']
+]);
+
 /** Chính điều phối: nhạc nền/hiệu ứng tự phát, không phải nguồn cần báo. */
 const COORDINATOR = ['packages/shared/src/audio/music.ts', 'packages/shared/src/audio/sfx.ts'];
 
@@ -50,7 +57,7 @@ test('không có nguồn phát/thu âm nào ngoài danh sách đã bọc', () =>
   for (const top of ['apps', 'packages']) {
     for (const f of walk(join(ROOT, top))) {
       const r = rel(f);
-      if (WRAPPED.includes(r) || COORDINATOR.includes(r) || SKIP_PREFIX.some((p) => r.startsWith(p))) continue;
+      if (WRAPPED.includes(r) || SPEECH_FALLBACKS.has(r) || COORDINATOR.includes(r) || SKIP_PREFIX.some((p) => r.startsWith(p))) continue;
       if (PATTERN.test(readFileSync(f, 'utf8'))) offenders.push(r);
     }
   }
@@ -60,5 +67,13 @@ test('không có nguồn phát/thu âm nào ngoài danh sách đã bọc', () =>
 test('mỗi nguồn trong danh sách đã gọi acquireAudio', () => {
   for (const r of WRAPPED) {
     assert.match(readFileSync(join(ROOT, r), 'utf8'), /acquireAudio\(/, `${r} chưa gọi acquireAudio`);
+  }
+});
+
+test('mỗi nguồn phát dự phòng đã đăng ký và có nơi giữ loa trong WRAPPED', () => {
+  for (const [source, owner] of SPEECH_FALLBACKS) {
+    assert.match(readFileSync(join(ROOT, source), 'utf8'), /\bsetSpeechFallback\(/, `${source} chưa gọi setSpeechFallback`);
+    assert.ok(WRAPPED.includes(owner), `${owner} giữ loa cho ${source} nhưng thiếu trong WRAPPED`);
+    assert.match(readFileSync(join(ROOT, owner), 'utf8'), /\bacquireAudio\(/, `${owner} chưa gọi acquireAudio`);
   }
 });

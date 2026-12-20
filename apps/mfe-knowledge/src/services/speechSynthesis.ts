@@ -1,15 +1,9 @@
 /**
  * Dịch vụ Phát Âm Tiếng Việt (TTS) cho Màn hình M3 (Honorific Matrix)
  *
- * Thứ tự: giọng đọc tiếng Việt của thiết bị (TTS native trong app Capacitor, Web Speech
- * trên trình duyệt) -> TTS của Gateway (/v1/speech/synthesize) -> báo lỗi thật cho UI.
- *
- * Sửa so với bản cũ:
- * - Mỗi lượt đọc có token: lượt cũ bị hủy không còn kích hoạt dự phòng hay reset trạng thái lượt mới.
- * - Không đọc câu tiếng Việt bằng giọng tiếng Anh khi thiết bị thiếu giọng Việt.
- * - Không "giả vờ đọc 1.2 giây" khi mọi đường đều hỏng: gọi onError để UI thông báo.
+ * Web dùng tuyến đọc chung của host. App native giữ dự phòng Gateway của màn Xưng hô.
  */
-import { getDeviceSpeech, SpeechError } from '@vietlearning/native';
+import { getDeviceSpeech, isNativePlatform, SpeechError } from '@vietlearning/native';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 
 export type SpeechFailure = 'no-voice-available' | 'network' | 'playback';
@@ -21,25 +15,9 @@ export interface SpeechOptions {
   onError?: (error: { code: SpeechFailure; message: string }) => void;
 }
 
-/**
- * Gọi TTS của Gateway qua client chung (kiểm tra contract, lỗi chuẩn hóa). Import LƯỜI: client kéo theo
- * Zod (~13 KB) nên chỉ tải khi thiết bị không có giọng Việt, không làm nặng chunk M3.
- */
-async function synthesizeViaGateway(text: string, speed: number): Promise<string> {
-  const [{ request }, { SynthesizeResponseSchema }] = await Promise.all([
-    import('@vietlearning/api-client'),
-    import('@vietlearning/contracts/api')
-  ]);
-  const data = await request('/v1/speech/synthesize', {
-    body: { text, voiceId: 'vi-VN-Standard-A', speed, dialect: 'north' },
-    schema: SynthesizeResponseSchema
-  });
-  return data.audioUrl;
-}
-
 class SpeechService {
   private turn = 0;
-  private audio: HTMLAudioElement | null = null;
+  private reading: AbortController | null = null;
   private speaking = false;
   /** Giữ "đang phát" với điều phối âm thanh khi phát tệp giọng Gateway (giọng thiết bị tự báo trong @vietlearning/native). */
   private release: (() => void) | null = null;
@@ -59,6 +37,8 @@ class SpeechService {
   public stop(): void {
     this.turn++;
     this.speaking = false;
+    this.reading?.abort();
+    this.reading = null;
     this.endHold();
     const notify = this.notifyInterrupted;
     this.notifyInterrupted = null;
@@ -66,10 +46,6 @@ class SpeechService {
     getDeviceSpeech()
       .stop()
       .catch((err) => console.warn('[SpeechService] stop lỗi', err));
-    if (this.audio) {
-      this.audio.pause();
-      this.audio = null;
-    }
   }
 
   public async speak(text: string, options: SpeechOptions = {}): Promise<void> {
@@ -96,40 +72,33 @@ class SpeechService {
       options.onError?.({ code, message });
     };
 
-    // 1. Giọng đọc của thiết bị
+    const rate = options.speed ?? 1;
     try {
-      await getDeviceSpeech().speak(text, { rate: options.speed ?? 1.0, lang: 'vi-VN' });
-      finish();
-      return;
-    } catch (err) {
-      if (!isCurrent()) return;
-      const code = err instanceof SpeechError ? err.code : 'failed';
-      if (code === 'interrupted') return;
-      // 'unsupported' | 'no-vietnamese-voice' | 'failed' => thử Gateway
-    }
+      try {
+        await getDeviceSpeech().speak(text, { rate, lang: 'vi-VN' });
+      } catch (err) {
+        if (!isCurrent()) return;
+        if (err instanceof SpeechError && err.code === 'interrupted') {
+          finish();
+          return;
+        }
+        if (!isNativePlatform()) throw err;
 
-    // 2. TTS của Gateway
-    let audioUrl: string;
-    try {
-      audioUrl = await synthesizeViaGateway(text, options.speed ?? 1.0);
+        const reading = new AbortController();
+        this.reading = reading;
+        const { playGatewaySpeech } = await import('@vietlearning/exercises/speech-fallback');
+        if (!isCurrent()) return;
+        this.release = acquireAudio('speech');
+        await playGatewaySpeech(new Audio(), text, { rate, signal: reading.signal }, false);
+      }
+      finish();
     } catch (err) {
-      if (!isCurrent()) return;
       const kind = (err as { kind?: string }).kind;
       if (kind === 'offline' || kind === 'timeout') fail('network', String(err));
+      else if (err instanceof Error && err.message === 'audio') fail('playback', 'Không phát được file âm thanh');
       else fail('no-voice-available', `Thiết bị không có giọng tiếng Việt và Gateway lỗi (${kind ?? 'không rõ'})`);
-      return;
-    }
-    if (!isCurrent()) return;
-
-    try {
-      this.release = acquireAudio('speech');
-      const audio = new Audio(audioUrl);
-      this.audio = audio;
-      audio.onended = finish;
-      audio.onerror = () => fail('playback', 'Không phát được file âm thanh');
-      await audio.play();
-    } catch (err) {
-      fail('playback', err instanceof Error ? err.message : String(err));
+    } finally {
+      if (isCurrent()) this.reading = null;
     }
   }
 }
