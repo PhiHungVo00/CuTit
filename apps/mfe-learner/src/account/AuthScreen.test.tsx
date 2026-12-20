@@ -42,6 +42,20 @@ describe('AuthScreen', () => {
     renderAt(<AuthScreen deps={makeDeps().deps} />, '/dang-nhap?tab=dang-ky');
     expect(screen.getByRole('button', { name: 'Tạo tài khoản', pressed: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Đăng nhập', pressed: false })).toBeTruthy();
+    const password = screen.getByLabelText('Mật khẩu');
+    expect(document.getElementById(password.getAttribute('aria-describedby')!)?.textContent).toBe('Từ 8 ký tự trở lên.');
+  });
+
+  it('mật khẩu dễ đoán: chỉ rõ các ví dụ cần tránh', async () => {
+    const f = makeDeps();
+    f.session.register.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'weak_password' }));
+    renderAt(<AuthScreen deps={f.deps} />, '/dang-nhap?tab=dang-ky');
+    type('Tên đăng nhập', 'mai.le');
+    type('Mật khẩu', 'mai.le1234');
+    fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Mật khẩu này dễ đoán. Đừng dùng tên đăng nhập, dãy số 1234 hay một từ quen thuộc.'
+    );
   });
 
   it('tiếng Anh: Continue with Google', () => {

@@ -31,9 +31,10 @@ describe('TabBar', () => {
     expect(render('/cai-dat/am-thanh')).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*Hồ sơ/s);
     expect(render('/hoi-thoai')).toMatch(/aria-current="page"[^>]*>(?:(?!<\/a>).)*Cu Tít/s);
   });
-  it('icon là SVG, không emoji', () => {
+  it('năm biểu tượng tab là SVG và logo dùng ảnh của app', () => {
     const html = render('/');
-    expect(html.match(/<svg/g)?.length).toBe(6); // 5 icon tab + logo ở đầu cột trái
+    expect(html.match(/<svg/g)?.length).toBe(5);
+    expect(html).toMatch(/<img(?=[^>]*class="emblem")(?=[^>]*src="\/icons\/icon-192.png")(?=[^>]*alt="")(?=[^>]*width="38")(?=[^>]*height="38")/);
     expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 });

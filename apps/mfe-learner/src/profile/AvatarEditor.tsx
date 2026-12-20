@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CU_CAST, CuProp } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
 import { defaultDeps, type AuthDeps } from '../account/deps';
@@ -168,8 +169,14 @@ export function AvatarEditor({ deps = defaultDeps, finish, saved = false, nameSa
         </div>
         <CuProp id="village" className="profile-meadow" />
       </div>
+      {guest && (
+        <div className="profile-auth">
+          <Link className="cta" to="/dang-nhap?tab=dang-ky">{t('profileRegister')}</Link>
+          <Link className="quiet" to="/dang-nhap">{t('profileSignIn')}</Link>
+        </div>
+      )}
       <details key={revision}>
-        <summary className="quiet">{t('profileEdit')}</summary>
+        <summary className={guest ? 'quiet profile-guest-edit' : 'quiet'}>{t('profileEdit')}</summary>
         <Rows label={t('profileEdit')}>
           <LinkRow icon="user" to="/ho-so/nhan-vat" label={t('avatarCreate')} />
           <LinkRow icon="book" to="/ho-so/ten-hien-thi" label={t('rowDisplayName')} />

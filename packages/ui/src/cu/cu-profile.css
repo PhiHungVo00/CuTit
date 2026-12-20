@@ -2,12 +2,16 @@
 .cu .workspace[data-zone=passport]{--zone:var(--zone-passport);--view-wash:var(--zone-passport)}
 .cu [data-screen=profile]{max-width:40rem;overflow-wrap:anywhere;font-size:.9375rem}
 .cu .profile-settings{display:grid;place-items:center;min-width:44px;color:inherit}
-.cu .profile-identity,.cu .invite{display:grid;gap:8px}
+.cu .profile-identity,.cu .invite,.cu .profile-auth{display:grid;gap:8px}
 .cu .profile-meta{display:flex;align-items:center;gap:12px}
 .cu .profile-meta img{width:88px;height:88px;flex:none;border-radius:50%;object-fit:cover;background:var(--zone-passport)}
 .cu .profile-meta h2,.cu .invite h2{margin:0;font:800 1.375rem/1.25 var(--display)}
 .cu .profile-meta p{min-height:1.55em;color:var(--muted)}
 .cu .profile-identity summary{width:fit-content;padding:12px;cursor:pointer;align-content:center}
+.cu .profile-auth{grid-template-columns:repeat(2,minmax(0,1fr));text-align:center}
+.cu .profile-auth a{padding-inline:8px}
+.cu .profile-auth .quiet{display:grid;place-items:center}
+.cu .profile-identity .profile-guest-edit{border-color:transparent;text-decoration:underline}
 .cu .profile-photo-action{display:block;width:100%;margin-top:8px;text-align:start}
 .cu .passport-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0;padding:0;list-style:none}
 .cu .passport-metrics>li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card)}
