@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { configureGateway } from '@vietlearning/api-client';
-import { learnerStore } from '@vietlearning/state';
 
 const KEY = 'a'.repeat(64);
 const BASE = 'http://gw.test';
@@ -10,8 +8,12 @@ let audio: HTMLAudioElement;
 const played = vi.fn();
 const paused = vi.fn();
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
+  const [{ configureGateway }, { learnerStore }] = await Promise.all([
+    import('@vietlearning/api-client'),
+    import('@vietlearning/state')
+  ]);
   fetchAudio.mockReset();
   played.mockClear();
   paused.mockClear();
