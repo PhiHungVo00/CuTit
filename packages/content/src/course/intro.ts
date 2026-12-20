@@ -61,10 +61,12 @@ export function introChoicePools({ kind, id }: { kind: Exclude<TeachTarget['kind
     case 'syllable': {
       const target = findSyllable(id);
       if (!target) return [];
+      // Các tiếng mẫu của u0a (y1–y4) dùng chung để nhiễu cho nhau.
+      const seen = getSyllables().filter((entry) => before(entry) || numericId(entry.id) <= 4);
       return [
-        getSyllables().filter((entry) => entry.rime === target.rime && entry.onset !== target.onset).map(({ text }) => text),
-        getSyllables().filter((entry) => entry.onset === target.onset && entry.tone !== target.tone).map(({ text }) => text),
-        getSyllables().filter(before).map(({ text }) => text),
+        seen.filter((entry) => entry.rime === target.rime && entry.onset !== target.onset).map(({ text }) => text),
+        seen.filter((entry) => entry.onset === target.onset && entry.tone !== target.tone).map(({ text }) => text),
+          seen.map(({ text }) => text),
       ];
     }
   }

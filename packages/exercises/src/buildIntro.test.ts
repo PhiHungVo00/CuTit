@@ -1,10 +1,71 @@
 import { expect, it, vi } from 'vitest';
-import { findLetter, type ExerciseRef } from '@vietlearning/content';
+import { findLetter, findMedia, getContentSource, getCourse, getLetters, getSyllables, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { buildItem, isResolvable, parseRefKey, refKey } from './build';
 
 vi.mock('@vietlearning/content', async (importOriginal) => {
   const content = await importOriginal<typeof import('@vietlearning/content')>();
   return { ...content, findMedia: vi.fn(content.findMedia) };
+});
+
+it('câu chọn ở hai chương Nhập môn có ít nhất ba lựa chọn và không lẫn chữ hoặc tiếng đồng âm khi nghe', () => {
+  const groups = ['i y', 'c k q', 'g gh', 'ng ngh', 'd gi r', 's x', 'ch tr'].map(group => group.split(' '));
+  const soundKey = (glyph: string) => groups.find(group => group.includes(glyph))?.[0] ?? glyph;
+  const glyph = (id: string) => getLetters().find(letter => letter.id === id)?.glyph ?? id;
+  const syllableKey = (text: string) => {
+    const entry = getSyllables().find(syllable => syllable.text === text)!;
+    return [entry.onset && soundKey(glyph(entry.onset)), soundKey(glyph(entry.rime)), entry.tone].join('/');
+  };
+  const units = getCourse().units.filter(unit => unit.group === 'intro');
+  expect(units.map(unit => unit.id)).toEqual(['u0a', 'u0c']);
+  for (const unit of units) {
+    for (const ref of [...unit.lessons.flatMap(lesson => lesson.exercises), ...unit.testOut]) {
+      if (ref.type !== 'listenPick' && ref.type !== 'pickImage') continue;
+      for (let seed = 1; seed <= 30; seed++) {
+        const item = buildItem(ref, seed);
+        if (item.kind !== 'choice') throw new Error('Cần câu chọn');
+        if (ref.type === 'pickImage') {
+          expect(item.variant, item.key).toBe('pickImage');
+          expect(findMedia(item.image!)?.file, item.key).toBeTruthy();
+          expect(item.options, item.key).toHaveLength(4);
+        } else {
+          expect(item.options.length, item.key).toBeGreaterThanOrEqual(3);
+        }
+        expect(new Set(item.options).size, item.key).toBe(item.options.length);
+        expect(item.options, item.key).toContain(item.answer);
+        const key = ref.target.kind === 'letter' ? soundKey : syllableKey;
+        if (item.variant === 'listenPick' || (item.image && !findMedia(item.image)?.file)) {
+          expect(new Set(item.options.map(key)).size, item.key).toBe(item.options.length);
+        } else {
+          expect(item.options.filter(option => key(option) === key(item.answer)), item.key).toEqual([item.answer]);
+        }
+      }
+    }
+  }
+});
+
+it('lọc tiếng đồng âm trong nhóm cùng vần, kể cả khi hai tiếng đều là nhiễu', () => {
+  const original = getContentSource();
+  const onset = (glyph: string) => original.letters.find(letter => letter.glyph === glyph)!.id;
+  const twins = [
+    { id: 'y30', text: 'giê', onset: onset('gi'), rime: 'l7', tone: 'ngang', reviewed: true },
+    { id: 'y31', text: 'rê', onset: onset('r'), rime: 'l7', tone: 'ngang', image: 'm2', reviewed: true },
+    { id: 'y32', text: 'kê', onset: onset('k'), rime: 'l7', tone: 'ngang', reviewed: true },
+  ] as const;
+  try {
+    setContentSource({ ...original, syllables: [...original.syllables, ...twins] });
+    for (const seed of [1, 2, 3]) {
+      const target = { kind: 'syllable', id: 'y32' } as const;
+      const listen = buildItem({ type: 'listenPick', target }, seed, 10);
+      if (listen.kind !== 'choice') throw new Error('Cần câu nghe chọn');
+      expect(listen.options.filter(text => ['dê', 'giê', 'rê'].includes(text))).toHaveLength(1);
+      const picture = buildItem({ type: 'pickImage', target: { kind: 'syllable', id: 'y31' } }, seed, 10);
+      if (picture.kind !== 'choice') throw new Error('Cần câu nhìn tranh');
+      expect(picture.variant).toBe('pickImage');
+      expect(picture.options.filter(text => ['dê', 'giê', 'rê'].includes(text))).toEqual(['rê']);
+    }
+  } finally {
+    setContentSource(original);
+  }
 });
 
 it('khóa tham chiếu của 4 dạng bài Nhập môn khứ hồi, từ chối khóa hỏng', () => {
