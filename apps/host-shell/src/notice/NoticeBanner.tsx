@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { defineMessages } from '@vietlearning/state';
-import { clearNotice, type NoticeKey } from './notice';
+import { type NoticeKey } from './notice';
+import { clearNotice } from './noticeActions';
 
 /**
  * Banner thông báo một lần (vd. tài khoản đã bị xóa ở máy khác). Hiếm khi hiện nên tách chunk lười
