@@ -11,6 +11,21 @@ export function canvas2d(size: number) {
   return { canvas, ctx };
 }
 
+// Ô đầu khôi phục da đúng theo từng kiểu tóc. Mỗi ô sau chỉ chứa một nét
+// gốc có alpha. Tất cả các ô đặt cùng vị trí trên canvas 256px.
+const expressionLayers = {
+  smile: [1, 2, 3],
+  wink: [1, 5, 3],
+  laugh: [6, 7, 3],
+  wonder: [1, 2, 8]
+} as const;
+export function faceLayers(into: CanvasRenderingContext2D, atlas: HTMLImageElement, face: keyof typeof expressionLayers) {
+  const width = 128, height = 90;
+  for (const tile of [0, 4, ...expressionLayers[face]]) {
+    into.drawImage(atlas, tile * width, 0, width, height, 64, 114, width, height);
+  }
+}
+
 const hatFit = (snug: boolean) => snug ? { x: .035, y: .064, scale: .93 } : { x: 0, y: 0, scale: 1 };
 
 export function hatRear(into: CanvasRenderingContext2D, image: HTMLImageElement, size: number, snug: boolean) {
