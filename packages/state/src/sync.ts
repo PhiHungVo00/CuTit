@@ -325,6 +325,8 @@ export function startSync(opts: SyncOptions): SyncEngine {
         // skipIntro lưu theo máy: snapshot cùng tài khoản giữ lựa chọn, đổi tài khoản lấy giá trị mặc định.
         profile: snap.profile ? { ...snap.profile, skipIntro: localProfile.skipIntro } : localProfile,
         preferences: snap.preferences ? { ...snap.preferences } : s.preferences,
+        // Ngôn ngữ lấy từ tài khoản cũng là lựa chọn của người học.
+        languageChosen: s.languageChosen || (snap.preferences?.uiLanguage ?? s.preferences.uiLanguage) !== s.preferences.uiLanguage,
         srs,
         activity,
         consents,
