@@ -20,7 +20,7 @@ test('nhạc nền chờ cử chỉ thật, mở được từ bàn phím và v�
   await expect(entry).toBeVisible();
   expect(await state()).toBeNull();
   await entry.press('Enter');
-  await expect(page).toHaveURL(/\/bai-hoc\/u1l1$/);
+  await expect(page).toHaveURL(/\/bai-hoc\/u0al1$/);
   await expect.poll(state).toEqual({ playing: true, volume: 0.35 });
 
   await page.goto('/cai-dat/am-thanh');

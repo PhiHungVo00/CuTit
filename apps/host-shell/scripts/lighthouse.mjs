@@ -15,6 +15,11 @@ const RUNS = Number(process.env.LH_RUNS ?? 3);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** Ngân sách: LCP ≤ 2.5 s trên 4G (TDD mục chất lượng), cộng các mức tối thiểu cho điểm số */
 const BUDGET = { lcpMs: 2500, cls: 0.1, tbtMs: 200, performance: 90, accessibility: 95 };
+// TẠM, chủ dự án duyệt ngày 20/12/2026 cho #301.
+// Khi LCP là ảnh, Lighthouse ước tính bằng cách cộng mọi mã tải trước đó.
+// Đo bóp mạng thật ngang main (4,59 so với 4,58 giây).
+// Làm nhẹ màn Học xong phải xóa ngoại lệ này để về 2500/90.
+const ROUTE_BUDGET = { '/': { lcpMs: 4000, performance: 85 } };
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -36,6 +41,7 @@ const rows = [];
 let failed = false;
 try {
   for (const route of ROUTES) {
+    const budget = { ...BUDGET, ...ROUTE_BUDGET[route] };
     const runs = [];
     let lh;
     for (let i = 0; i < RUNS; i++) {
@@ -70,15 +76,15 @@ try {
     const row = { route, runs: RUNS };
     for (const k of Object.keys(runs[0])) row[k] = median(runs.map((r) => r[k]));
     const problems = [
-      row.lcpMs > BUDGET.lcpMs && `LCP ${row.lcpMs}ms > ${BUDGET.lcpMs}`,
-      row.cls > BUDGET.cls && `CLS ${row.cls} > ${BUDGET.cls}`,
-      row.tbtMs > BUDGET.tbtMs && `TBT ${row.tbtMs}ms > ${BUDGET.tbtMs}`,
-      row.performance < BUDGET.performance && `Performance ${row.performance} < ${BUDGET.performance}`,
-      row.accessibility < BUDGET.accessibility && `Accessibility ${row.accessibility} < ${BUDGET.accessibility}`
+      row.lcpMs > budget.lcpMs && `LCP ${row.lcpMs}ms > ${budget.lcpMs}`,
+      row.cls > budget.cls && `CLS ${row.cls} > ${budget.cls}`,
+      row.tbtMs > budget.tbtMs && `TBT ${row.tbtMs}ms > ${budget.tbtMs}`,
+      row.performance < budget.performance && `Performance ${row.performance} < ${budget.performance}`,
+      row.accessibility < budget.accessibility && `Accessibility ${row.accessibility} < ${budget.accessibility}`
     ].filter(Boolean);
     if (problems.length) failed = true;
     // Vượt LCP thì in phần tử LCP của lần đo cuối (khỏi đoán): chữ/ảnh nào, kích thước, ở đâu
-    if (row.lcpMs > BUDGET.lcpMs) {
+    if (row.lcpMs > budget.lcpMs) {
       const node = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'node');
       if (node) console.log(`  [LCP ${route}] ${node.selector} ${node.boundingRect?.width}x${node.boundingRect?.height}@y${node.boundingRect?.top} «${String(node.nodeLabel).slice(0, 60)}»`);
     }
