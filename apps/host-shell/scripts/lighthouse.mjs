@@ -15,11 +15,11 @@ const RUNS = Number(process.env.LH_RUNS ?? 3);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** Ngân sách: LCP ≤ 2.5 s trên 4G (TDD mục chất lượng), cộng các mức tối thiểu cho điểm số */
 const BUDGET = { lcpMs: 2500, cls: 0.1, tbtMs: 200, performance: 90, accessibility: 95 };
-// TẠM, chủ dự án duyệt ngày 20/12/2026 cho #301.
-// Khi LCP là ảnh, Lighthouse ước tính bằng cách cộng mọi mã tải trước đó.
-// Đo bóp mạng thật ngang main (4,59 so với 4,58 giây).
-// Làm nhẹ màn Học xong phải xóa ngoại lệ này để về 2500/90.
-const ROUTE_BUDGET = { '/': { lcpMs: 4000, performance: 85 } };
+// TẠM cho màn Học ("/"), siết lại 20/12/2026 từ 4,0 giây / 85 điểm (#301) xuống 3,8 giây / 88 điểm sau khi
+// dời đồng bộ tài khoản và kiểm bản mới ra sau lần vẽ đầu (2 lượt CI: 3,4–3,6 giây, 89–91 điểm).
+// Còn nợ: Lighthouse cộng mọi tác vụ có bố cục trước lúc LCP thật (chunk Motivation, WelcomeSheet, TabStudyBar...
+// nạp ngay khi màn vẽ). Bớt được phần đó thì xóa ngoại lệ này để về 2500 / 90.
+const ROUTE_BUDGET = { '/': { lcpMs: 3800, performance: 88 } };
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -87,6 +87,16 @@ try {
     if (row.lcpMs > budget.lcpMs) {
       const node = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'node');
       if (node) console.log(`  [LCP ${route}] ${node.selector} ${node.boundingRect?.width}x${node.boundingRect?.height}@y${node.boundingRect?.top} «${String(node.nodeLabel).slice(0, 60)}»`);
+      // Thời gian chia theo phần (chờ máy chủ, chờ bắt đầu tải, tải, chờ vẽ) để biết chậm vì phát hiện muộn hay vì mã
+      const parts = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'table')?.items ?? [];
+      if (parts.length) console.log(`  [LCP ${route}] ${parts.map((p) => `${p.label ?? p.subpart} ${Math.round(p.duration)}ms`).join(' · ')}`);
+      // Lighthouse cộng mọi yêu cầu bắt đầu trước lúc LCP thật xảy ra: in khoảng FCP→LCP thật và các yêu cầu bắt đầu trong đó
+      const m = a.metrics?.details?.items?.[0] ?? {};
+      const fcp = m.observedFirstContentfulPaint, lcp = m.observedLargestContentfulPaint;
+      console.log(`  [LCP ${route}] đo thật (không bóp mạng): FCP ${fcp}ms, LCP ${lcp}ms`);
+      for (const r of a['network-requests']?.details?.items ?? []) {
+        if (r.networkRequestTime <= lcp) console.log(`    ${Math.round(r.networkRequestTime)}→${Math.round(r.networkEndTime)}ms ${Math.round((r.transferSize ?? 0) / 1024)}kB ${r.priority ?? ''} ${String(r.url).replace(/^https?:\/\/[^/]+/, '').slice(0, 70)}`);
+      }
     }
     rows.push({ ...row, 'vượt ngân sách': problems.join('; ') || '—' });
     // In các lỗi a11y cụ thể để sửa
