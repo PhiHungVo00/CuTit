@@ -5,6 +5,13 @@ import { CU_CAST } from '@vietlearning/ui/cu';
 import { useT } from '../i18n';
 import { HistoryIcon, VideoIcon } from './icons';
 
+export function useTutorCall(ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>) {
+  const navigate = useNavigate();
+  return async (video: 0 | 1) => {
+    if (await ensureConsent(video ? 'camera' : 'voice')) navigate(`/goi-thoai?video=${video}`);
+  };
+}
+
 /** Dải đầu thẻ chat: Cu Tít (nhân vật prototype), số lượt còn lại, lịch sử, gọi thường, gọi video. */
 export function ChatHeader({
   remaining,
@@ -22,13 +29,9 @@ export function ChatHeader({
   ensureConsent: (cap: 'voice' | 'camera') => Promise<boolean>;
 }) {
   const t = useT();
-  const navigate = useNavigate();
+  const call = useTutorCall(ensureConsent);
   const low = remaining !== undefined && remaining.turns <= 5;
   const noVideo = remaining !== undefined && remaining.visionImages === 0;
-  const call = async (video: 0 | 1) => {
-    if (!(await ensureConsent(video ? 'camera' : 'voice'))) return;
-    navigate(`/goi-thoai?video=${video}`);
-  };
   return (
     <header className="chat-strip">
       {avatar && <img className="cast" src={CU_CAST.wave} alt="" width={44} height={44} />}

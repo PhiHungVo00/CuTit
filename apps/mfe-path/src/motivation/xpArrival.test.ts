@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { progressStore, totalXp } from '@vietlearning/state/progress';
-import { clearXpArrival, getXpArrival, queueXpArrival } from './xpArrival';
+import { clearXpArrival, getXpArrival, queueXpArrival } from '@vietlearning/state/xp-arrival';
 
 const store = () => progressStore.getState();
 const total = () => totalXp(store().xpByDay);
