@@ -286,9 +286,9 @@ test('chuỗi dài qua 90 ngày: giữ số tổng khi dọn dấu từng ngày'
   await study(a); await view(a, 91, true, true);
 });
 
-test('12 bài thường × 3 miền được xác minh, không cấp vé bài vượt/nháp/nhập vai', async () => {
+test('12 bài thường × 3 miền được xác minh, không cấp vé bài vượt/nháp/nhập vai/nhập môn', async () => {
   await startTogether();
-  const units = BUNDLED.course.units.filter(u => u.reviewed);
+  const units = BUNDLED.course.units.filter(u => u.reviewed && u.group !== 'intro');
   const actual = units.flatMap(u => u.lessons).filter(l => !l.roleplay);
   assert.equal(actual.length, 12);
   assert.equal(actual.flatMap(l => l.exercises).filter(isDiligenceQuestion).length, 98);
@@ -302,6 +302,12 @@ test('12 bài thường × 3 miền được xác minh, không cấp vé bài v�
   }
   for (const target of [...units.map(u => u.id), ...units.flatMap(u => u.lessons).filter(l => l.roleplay).map(l => l.id), 'u0al1', 'unknown'])
     assert.equal(ok(await begin(a, target)), null);
+  const introUnits = BUNDLED.course.units.filter(u => u.reviewed && u.group === 'intro');
+  assert.ok(introUnits.length > 0);
+  for (const unit of introUnits) {
+    assert.equal(ok(await begin(a, unit.id)), null, unit.id);
+    for (const l of unit.lessons) assert.equal(ok(await begin(a, l.id)), null, l.id);
+  }
 });
 
 test('thiếu câu, đề cũ, gửi cho người khác không đạt; đúng 0 vẫn là học thật khi đã hoàn tất', async () => {
