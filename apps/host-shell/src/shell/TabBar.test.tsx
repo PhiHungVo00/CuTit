@@ -33,7 +33,10 @@ describe('TabBar', () => {
   });
   it('năm biểu tượng tab là SVG và logo dùng ảnh của app', () => {
     const html = render('/');
-    expect(html.match(/<svg/g)?.length).toBe(5);
+    expect(html.match(/<svg aria-hidden="true" focusable="false">/g)?.length).toBe(5);
+    for (const id of ['book', 'repeat', 'chat', 'people', 'user']) {
+      expect(html).toContain(`<use href="#cu-${id}"></use>`);
+    }
     expect(html).toMatch(/<img(?=[^>]*class="emblem")(?=[^>]*src="\/icons\/icon-192.png")(?=[^>]*alt="")(?=[^>]*width="38")(?=[^>]*height="38")/);
     expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });

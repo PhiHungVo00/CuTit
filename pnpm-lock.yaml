@@ -669,6 +669,9 @@ importers:
       '@vietlearning/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@vietlearning/exercises':
+        specifier: workspace:*
+        version: link:../../packages/exercises
       '@vietlearning/native':
         specifier: workspace:*
         version: link:../../packages/native
@@ -724,6 +727,9 @@ importers:
       '@vietlearning/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@vietlearning/content':
+        specifier: workspace:*
+        version: link:../../packages/content
       '@vietlearning/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
