@@ -9,14 +9,17 @@ import {
   DIALECT_DICTIONARY,
   HONORIFIC_PAIRS_20,
   PitchReferenceFlyweight,
+  findLetter,
   findMedia,
   findSentence,
   findSituation,
   findStory,
   findSyllable,
   findTeachContent,
+  getSyllables,
   introChoicePools,
   introPieceIds,
+  rimeText,
   situationAnswer,
   findWord,
   localizeText,
@@ -51,16 +54,39 @@ function shuffle<T>(arr: readonly T[], r: () => number): T[] {
 const norm = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase('vi');
 
 /** Đáp án + (n-1) nhiễu khác đáp án, không trùng nhau (so khớp NFC, không phân biệt hoa thường) */
-function options(answer: string, pool: readonly string[], n: number, r: () => number, prioritizedPools: readonly string[][] = []): string[] {
-  const seen = new Set([norm(answer)]);
+function options(answer: string, pool: readonly string[], n: number, r: () => number, prioritizedPools: readonly string[][] = [], optionKey = norm): string[] {
+  const seen = new Set([optionKey(answer)]);
   const distractors: string[] = [];
   for (const p of [...prioritizedPools.flatMap((group) => shuffle(group, r)), ...shuffle(pool, r)]) {
     if (distractors.length >= n - 1) break;
-    if (seen.has(norm(p))) continue;
-    seen.add(norm(p));
+    const key = optionKey(p);
+    if (seen.has(key)) continue;
+    seen.add(key);
     distractors.push(p);
   }
   return shuffle([answer, ...distractors], r);
+}
+
+// Các chữ và âm đầu có thể đọc giống nhau trong giọng Bắc dùng cho Nhập môn.
+const northSoundGroups = [
+  ['i', 'y'], ['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh'], ['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr'],
+];
+const northSound = (glyph: string) => northSoundGroups.find((group) => group.includes(glyph))?.[0] ?? glyph;
+
+function introSoundKey(kind: TeachTarget['kind']): (text: string) => string {
+  if (kind === 'letter') return (text) => northSound(norm(text));
+  if (kind !== 'syllable') return norm;
+  const syllables = new Map(getSyllables().map((entry) => [norm(entry.text), entry]));
+  return (text) => {
+    const syllable = syllables.get(norm(text));
+    if (!syllable) return norm(text);
+    const { onset, rime, tone } = syllable;
+    return [
+      onset && northSound(findLetter(onset)?.glyph ?? onset),
+      northSound(rimeText(rime) ?? rime),
+      tone,
+    ].join(':');
+  };
 }
 
 const numericId = (id: string) => Number(id.slice(1));
@@ -110,13 +136,16 @@ function teachItem(target: TeachTarget, key: string): Extract<ExerciseItem, { ki
 function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick' }>, key: string, choices: number, r: () => number): ExerciseItem {
   const { kind, id } = ref.target;
   const card = teachItem(ref.target, key);
-  const image = ref.type === 'pickImage' && card.image && findMedia(card.image) ? card.image : undefined;
+  const asset = ref.type === 'pickImage' && card.image ? findMedia(card.image) : undefined;
+  const image = asset?.id;
   const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
-  const pool = pools.pop() ?? [];
-  // Không bắt phân biệt i/y đồng âm khi nghe chữ riêng lẻ. Không đổi thẻ dạy hay đề nhìn tranh.
-  const choicesByEar = !image && kind === 'letter' && /^[iy]$/i.test(card.text)
-    ? pool.filter((glyph) => !/^[iy]$/i.test(glyph))
-    : pool;
+  const soundKey = introSoundKey(kind);
+  const answerSound = soundKey(card.text);
+  // Câu tranh cũng tránh nhiễu đồng âm với đáp án khi người học chuyển sang nghe.
+  const eligiblePools = image && kind === 'syllable'
+    ? pools.map((group) => group.filter((text) => soundKey(text) !== answerSound))
+    : pools;
+  const pool = eligiblePools.pop() ?? [];
   return {
     kind: 'choice',
     key,
@@ -125,7 +154,7 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     speak: card.sound,
     voice: card.voice,
     image,
-    options: options(card.text, choicesByEar, choices, r, pools),
+    options: options(card.text, pool, choices, r, eligiblePools, asset?.file ? norm : soundKey),
     answer: card.text,
     explanation: card.meaning ?? card.note ?? '',
   };
