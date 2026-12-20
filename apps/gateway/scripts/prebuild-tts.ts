@@ -28,7 +28,7 @@ const args = (name: string) => process.argv.flatMap((a, i) => (a === `--${name}`
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
 const DIALECTS: Dialect[] = ['north', 'central', 'south'];
-const ALL_PACKS = [...getCourse().units.map((u) => u.id), 'tones'];
+const ALL_PACKS = [...getCourse().units.map((u) => u.id), 'tones', 'chung'];
 const packArg = arg('pack', 'all')!;
 const dialectArg = arg('dialect', 'all')!;
 const packs = packArg === 'all' ? ALL_PACKS : [packArg];

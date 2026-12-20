@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getCourse, packDialect, speakableTexts, sentenceText, findSentence } from '../dist/index.js';
 
+test('gói chung chứa câu nghe thử, từ đọc ngoài bài và chỉ có văn bản NFC duy nhất', () => {
+  for (const dialect of ['north', 'central', 'south']) {
+    const texts = speakableTexts('chung', dialect);
+    for (const text of ['Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', 'ma', 'mạ', 'dứa', 'thơm']) {
+      assert.ok(texts.includes(text), text);
+    }
+    assert.deepEqual(texts, [...new Set(texts.map((text) => text.normalize('NFC').trim()))]);
+  }
+});
+
 test('Nhập môn chỉ có gói âm thanh Bắc, gồm văn bản của các thẻ', () => {
   assert.deepEqual(speakableTexts('u0a', 'south'), []);
   assert.deepEqual(speakableTexts('u0a', 'central'), []);
