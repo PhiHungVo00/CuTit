@@ -15,6 +15,11 @@ final class ScreenshotTests: XCTestCase {
         tap(welcome)
         XCTAssertTrue(welcome.waitForNonExistence(timeout: 10))
 
+        // Người mới được dẫn hướng dẫn ngay sau màn chào; bỏ qua để chụp các màn chính.
+        let skipTour = web.buttons.matching(NSPredicate(format: "label IN %@", ["Bỏ qua", "Skip"])).firstMatch
+        tap(skipTour)
+        XCTAssertTrue(skipTour.waitForNonExistence(timeout: 10))
+
         // WebKit có thể giữ ngôn ngữ của máy dù tiến trình App có AppleLanguages.
         if !web.links["Học"].exists {
             tap(web.links["Profile"])

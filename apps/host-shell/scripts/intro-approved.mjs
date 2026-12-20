@@ -77,6 +77,7 @@ async function run(browser, name, device, offline, mistake, exam=false) {
   try {
     await page.goto(base);
     await next('Học thử, chưa cần tài khoản').click();
+    await next('Bỏ qua').click();
     await expect(heading('Chào bạn!')).toBeVisible();
     await expect.poll(()=>page.evaluate(async()=>!!(await caches.match('https://content.becutit.invalid/manifest.json'))),{timeout:10000}).toBe(true);
     await page.locator('a[href="/bat-dau"]').first().click();
