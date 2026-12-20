@@ -65,10 +65,8 @@ test.describe('Hướng dẫn người học lần đầu và xem lại', () => 
     expect(authPage).toEqual([]);
   });
 
-  test('bỏ qua rồi tìm lại trong Cài đặt, có thể xem sổ tay và mở tour khi mất mạng', async ({ page, context }) => {
-    await page.goto('/');
+  test('tìm trong Cài đặt, xem sổ tay và mở tour lần đầu khi mất mạng', async ({ page, context }) => {
     const welcome = page.getByRole('dialog', { name: 'Chào bạn mới!' });
-    await welcome.getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
     await page.goto('/cai-dat');
     const link = page.getByRole('link', { name: /Hướng dẫn sử dụng/ });
     await expect(link).toHaveAttribute('href', '/huong-dan');

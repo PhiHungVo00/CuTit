@@ -55,6 +55,10 @@ describe('ProfileScreen', () => {
     expect(screen.getAllByRole('heading', { level: 1 }).map(h => h.textContent)).toEqual(['Hồ sơ']);
     expect(await screen.findByText('Đang dùng thử, chưa có tài khoản')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 2, name: 'Bạn học tiếng Việt' })).toBeTruthy();
+    const card = screen.getByRole('region', { name: 'Bạn học tiếng Việt' });
+    expect(within(card).getByRole('link', { name: 'Đăng ký' }).getAttribute('href')).toBe('/dang-nhap?tab=dang-ky');
+    expect(within(card).getByRole('link', { name: 'Đăng nhập' }).getAttribute('href')).toBe('/dang-nhap');
+    expect(screen.queryByRole('heading', { name: 'Giữ tiến độ học' })).toBeNull();
     expect(auth.readIdentity).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('Sửa hồ sơ'));
     expect(screen.getByRole('link', { name: 'Tên hiển thị' }).getAttribute('href')).toBe('/ho-so/ten-hien-thi');
@@ -79,6 +83,7 @@ describe('ProfileScreen', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Lan' })).toBeTruthy();
     expect(screen.getByText('@lan.hoc')).toBeTruthy();
     expect(screen.queryByText('Đang dùng thử, chưa có tài khoản')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Đăng ký|Đăng nhập/ })).toBeNull();
   });
 
   it('lỗi mạng dùng tên mặc định và vẫn cho xem tiến độ', async () => {

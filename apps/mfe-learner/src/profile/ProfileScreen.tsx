@@ -6,7 +6,6 @@ import { CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import { LinkRow, Rows } from '../settings/parts';
 import '@vietlearning/ui/cu-profile.css';
 import { useT } from '../settings/i18n';
-import { SignInInvite } from '../account/SignInInvite';
 import { useFeedbackUnread } from '../feedback/useFeedbackUnread';
 import { AvatarEditor } from './AvatarEditor';
 import { ProfileInsights } from './ProfileInsights';
@@ -60,7 +59,6 @@ export function ProfileScreen({ avatarSaved = false, nameSaved = false }: { avat
             <Stat icon="stamp" label={t('statBadges')} value={String(Object.keys(badges).length)} />
           </ul>
         </Link>
-        <SignInInvite always />
         <ProfileInsights badges={badges} xpByDay={xpByDay} />
         <div className="card">
           <Rows label={t('profileTitle')}>
