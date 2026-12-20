@@ -5,12 +5,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { BUNDLED, findWord, getCourse, setContentSource } from '@vietlearning/content';
+import { BUNDLED, findMedia, findSyllable, findWord, getCourse, setContentSource } from '@vietlearning/content';
 import { ContentManifestSchema, MIN_APP_BUILD_BY_TYPE, UnitPackSchema, SharedPackSchema } from '@vietlearning/contracts/course';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { FsBlobStore } from '../dist/services/blob/fsBlobStore.js';
 import { publish, rollback, stableStringify } from '../dist/services/content/publish.js';
 import { seedAndPublish } from '../dist/services/content/bootstrap.js';
+import { seedFromBundled } from '../dist/services/content/seed.js';
 import { makeApp } from './helpers.mjs';
 
 const { contentEntries, contentReleases } = schema;
@@ -55,7 +56,48 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
     assert.equal(intro.unit.lessons[0].id, 'u0al1');
     assert.equal(intro.unit.lessons.length, 6);
     assert.equal(intro.unit.testOut.length, 8);
+    assert.equal(manifest.units.u0c.order, 1);
+    assert.equal(manifest.units.u1.order, 2);
+    const consonants = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0c.hash)));
+    assert.equal(consonants.unit.lessons.length, 10);
+    assert.equal(consonants.unit.testOut.length, 12);
+    assert.equal(findSyllable('y6')?.text, 'dê');
+    assert.equal(findSyllable('y6').image, 'm3');
+    for (const { id, file } of BUNDLED.media) {
+      assert.equal(findMedia(id)?.file, file, id);
+    }
+    const mediaPack = await s.blob.get('content/media/packs/u0c.json');
+    const chunks = [];
+    for await (const chunk of mediaPack.stream) chunks.push(chunk);
+    assert.deepEqual(JSON.parse(Buffer.concat(chunks)).items,
+      Object.fromEntries(BUNDLED.media.map(({ id, file }) => [id, file])));
     assert.ok(!('u0b' in manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
+  } finally {
+    await s.close();
+  }
+});
+
+test('tranh chỉ có bản nháp thì giữ câu và tiếng để học bằng âm thanh', async () => {
+  const s = await setup();
+  try {
+    const draft = {
+      id: 'm9001', kind: 'image', source: 'ai', license: 'Fixture', credit: 'Fixture',
+      altVi: 'Tranh thử', altEn: 'Test image', reviewed: false,
+    };
+    const target = { kind: 'syllable', id: 'y9001' };
+    const ref = { type: 'pickImage', target };
+    const bundle = structuredClone(BUNDLED);
+    bundle.media.push(draft);
+    bundle.syllables.push({ id: target.id, text: 'dê', onset: 'l16', rime: 'l7', tone: 'ngang', image: draft.id, reviewed: true });
+    bundle.course.units.find(({ id }) => id === 'u0c').lessons[0].exercises.push(ref);
+    await seedFromBundled(s.db, { bundle, now: NOW });
+    const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
+    assert.ok(out.ok);
+    const pack = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, out.manifest.units.u0c.hash)));
+    assert.deepEqual(pack.unit.lessons[0].exercises.at(-1), ref);
+    assert.equal(findSyllable(target.id)?.text, 'dê');
+    assert.equal(findSyllable(target.id).image, undefined);
+    assert.equal(findMedia(draft.id), undefined);
   } finally {
     await s.close();
   }

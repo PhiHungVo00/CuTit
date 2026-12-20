@@ -113,7 +113,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.keyboard.press('Enter');
     const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
     await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
-    await expect(chapters.getByRole('listitem')).toHaveCount(4);
+    await expect(chapters.getByRole('listitem')).toHaveCount(5);
+    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
     await expect(other.locator('[data-lesson]')).toHaveCount(4);
@@ -133,6 +134,57 @@ test.describe('GĐ1 Lộ trình', () => {
     await prompt.getByRole('link', { name: 'Vẫn học' }).click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l3$/);
   });
+
+  for (const [width, height] of [[320, 640], [390, 844]] as const) {
+    for (const [language, picker, title, testOut, progress] of [
+      ['vi', /^Chương \d/, 'Phụ âm', 'Vượt cấp', '0 trên 10 chặng đã xong'],
+      ['en', /^Chapter \d/, 'Consonants', 'Test out', '0 of 10 stops done']
+    ] as const) {
+      test(`đầu chương Phụ âm đủ chỗ cho 10 vạch · ${width}px · ${language}`, async ({ page }, testInfo) => {
+        test.skip(testInfo.project.name !== (width === 320 ? 'android-nho-320' : 'pixel-7'), 'Mỗi kích thước chỉ kiểm một lần');
+        await page.setViewportSize({ width, height });
+        await page.addInitScript((uiLanguage) => {
+          localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+          localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+            preferences: { uiLanguage }, profile: { onboarded: true, level: 1, skipIntro: true }
+          } }));
+        }, language);
+        await page.goto('/');
+        await page.getByRole('button', { name: picker }).click();
+        const chapters = page.getByRole('dialog', { name: language === 'vi' ? 'Chương' : 'Chapters', exact: true });
+        await chapters.getByRole('button', { name: new RegExp('^' + title) }).click();
+
+        const hud = page.getByRole('region', { name: title, exact: true }).locator('.world-hud');
+        await expect(hud.getByRole('heading', { name: title, exact: true })).toBeVisible();
+        await expect(hud.getByRole('group', { name: progress })).toBeVisible();
+        await expect(hud.locator('.hud-dots i')).toHaveCount(10);
+        await expect(hud.getByRole('link', { name: testOut, exact: true })).toHaveAttribute('href', '/kiem-tra/u0c');
+        await page.evaluate(() => document.fonts.ready.then(() => true));
+
+        const layout = await hud.evaluate((header) => {
+          const frame = header.getBoundingClientRect();
+          const rect = (selector: string) => header.querySelector(selector)!.getBoundingClientRect();
+          const boxes = [rect('#ct-u0c'), rect('.hud-progress[role="group"]'), rect('.hud-action')];
+          const inside = (box: DOMRect, outer: DOMRect) =>
+            box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom;
+          const overlaps = (a: DOMRect, b: DOMRect) =>
+            a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+          return {
+            insideHeader: boxes.map((box) => inside(box, frame)),
+            dotsInsideProgress: [...header.querySelectorAll('.hud-dots i')]
+              .every((dot) => inside(dot.getBoundingClientRect(), boxes[1])),
+            overlaps: boxes.some((box, i) => boxes.slice(i + 1).some((other) => overlaps(box, other))),
+            touchSize: Math.min(boxes[2].width, boxes[2].height)
+          };
+        });
+        expect(layout.insideHeader).toEqual([true, true, true]);
+        expect(layout.dotsInsideProgress).toBe(true);
+        expect(layout.overlaps).toBe(false);
+        expect(layout.touchSize).toBeGreaterThanOrEqual(44);
+      });
+    }
+  }
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     test(`thẻ Học tiếp thay đúng bài thứ tư; chấm và lối phụ có đủ chỗ ở ${width}px`, async ({ page }, testInfo) => {
@@ -211,7 +263,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     for (const language of ['vi', 'en'] as const) {
-      for (const [unit, cast] of [['u1', 'Mai'], ['u2', 'Bà Năm']] as const) {
+      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai']] as const) {
         test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}`, async ({ page }, testInfo) => {
           test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
           await page.setViewportSize({ width, height });

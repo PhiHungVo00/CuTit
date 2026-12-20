@@ -128,11 +128,14 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     expect(speak).not.toHaveBeenCalled();
   });
 
-  it.each(['missing', 'corrupt', 'error', 'ended', 'cancelled', 'interrupted'] as const)(
-    'nghe thay tranh: bắt buộc có đúng tệp u0a và kiểm SHA trước khi phát (%s)', async (mode) => {
+  it.each([
+    ['missing', 'u0a'], ['corrupt', 'u0a'], ['error', 'u0a'], ['ended', 'u0a'],
+    ['cancelled', 'u0a'], ['interrupted', 'u0a'], ['ended', 'u0c'],
+  ] as const)(
+    'nghe thay tranh: kiểm đúng tệp trước khi phát (%s, %s)', async (mode, unit) => {
       const { store } = fakeCaches();
       vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'cá': KEY } }))));
-      await prefetchPack('u0a', 'north');
+      await prefetchPack(unit, 'north');
       const url = `http://gw.test/audio/${KEY}.wav`;
       if (mode === 'missing') store.delete(url);
       else store.set(url, new Response('test bytes'));

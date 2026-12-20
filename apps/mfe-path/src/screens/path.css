@@ -175,6 +175,9 @@
 }
 .cu .world .hud-dots { flex-wrap: nowrap; justify-content: flex-end; }
 .cu .world .hud-dots i { min-width: 3px; }
+/* Dãy dài gói trong bề rộng của bốn vạch, giữ nguyên dãy 4 và 6 vạch. */
+.cu .world .hud-dots:has(> :nth-child(7)) { max-width: 72px; gap: 2px; }
+.cu .world .hud-dots:has(> :nth-child(7)) i { min-width: 2px; }
 .cu .ct-chapter-button { min-height: 44px; text-align: left; font: inherit; }
 .cu .ct-chapter-button .eyebrow {
   display: flex;
@@ -238,6 +241,7 @@
   .cu .ct-path .world-hud .hud-progress { padding-inline: 5px; flex: none; }
   .cu .ct-path .hud-dots { gap: 2px; }
   .cu .ct-path .hud-dots i { width: 7px; }
+  .cu .ct-path .hud-dots:has(> :nth-child(7)) { max-width: 34px; gap: 1px; }
 }
 /* Ở chặng bên phải, giữ thẻ thẳng hàng với đường đi. */
 .cu .ct-path .ct-map .ct-map-mission.is-right .map-active {

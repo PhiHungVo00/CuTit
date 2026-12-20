@@ -24,11 +24,13 @@ test('Gateway phục vụ tranh và manifest công khai với loại tệp, cach
   const svgData = '<svg xmlns="http://www.w3.org/2000/svg"/>';
   const webpData = Buffer.from('RIFFxxxxWEBP', 'ascii');
   const manifest = { items: { m1: svgFile, m2: webpFile } };
+  // Dùng tên riêng để gói đã phát hành của khóa không lấn fixture lưu trên đĩa.
+  const packFile = 'media-fixture.json';
   await mkdir(join(dir, 'packs'), { recursive: true });
   await Promise.all([
     writeFile(join(dir, svgFile), svgData),
     writeFile(join(dir, webpFile), webpData),
-    writeFile(join(dir, 'packs', 'u0a.json'), JSON.stringify(manifest)),
+    writeFile(join(dir, 'packs', packFile), JSON.stringify(manifest)),
     writeFile(join(dir, 'packs', 'bad.json'), '{'),
     writeFile(join(dir, 'unknown.txt'), 'tệp nội bộ')
   ]);
@@ -36,7 +38,7 @@ test('Gateway phục vụ tranh và manifest công khai với loại tệp, cach
   t.after(() => app.close());
   const get = (path) => app.inject({ method: 'GET', url: path, headers: { origin: ORIGIN } });
 
-  const pack = await get('/media/packs/u0a.json');
+  const pack = await get(`/media/packs/${packFile}`);
   assert.equal(pack.statusCode, 200);
   assert.deepEqual(pack.json(), manifest);
   assert.match(pack.headers['content-type'], /^application\/json/);
@@ -64,5 +66,5 @@ test('Gateway phục vụ tranh và manifest công khai với loại tệp, cach
   const externalPacks = join(storage, 'external');
   await rename(join(dir, 'packs'), externalPacks);
   await symlink(externalPacks, join(dir, 'packs'), 'junction');
-  assert.equal((await get('/media/packs/u0a.json')).statusCode, 404);
+  assert.equal((await get(`/media/packs/${packFile}`)).statusCode, 404);
 });
