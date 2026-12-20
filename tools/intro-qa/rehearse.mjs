@@ -86,9 +86,13 @@ async function rehearse() {
   assert.deepEqual(bundle.course.units[index], unit);
   assert.equal(unit.lessons.length, 6);
   assert.equal(unit.testOut.length, 8);
-  assert.equal(unit.reviewed, false);
-  const doc = chapter ? unit : { ...unit, lessons: [lesson], testOut: [] };
+  // Recreate the draft baseline in memory even when the bundled chapter is approved.
+  const draft = { ...unit, reviewed: false };
+  const doc = chapter ? draft : { ...draft, lessons: [lesson], testOut: [] };
   bundle.course.units[index] = doc;
+  bundle.letters = bundle.letters.map(letter => ({ ...letter, reviewed: false }));
+  bundle.syllables = bundle.syllables.map(syllable => ({ ...syllable, reviewed: false }));
+  bundle.media = bundle.media.map(({ file: _file, ...asset }) => ({ ...asset, reviewed: false }));
   await seedFromBundled(await ctx.db(), { now: ctx.clock(), bundle });
   const author = await staff('demo.author', 'reviewer');
   const reviewer = await staff('demo.review', 'reviewer');
@@ -138,12 +142,12 @@ async function rehearse() {
   // Keep the six-lesson draft intact alongside the candidate.
   const candidate = (await admin(author, 'GET', '/items/u0a')).approved;
   assert.deepEqual(candidate.doc, { ...doc, reviewed: true });
-  await admin(author, 'PUT', '/items/u0a', { baseRev: candidate.rev, doc: unit });
+  await admin(author, 'PUT', '/items/u0a', { baseRev: candidate.rev, doc: draft });
   async function assertSeparated() {
     const { current, approved } = await admin(author, 'GET', '/items/u0a');
     assert.equal(current.status, 'draft');
     assert.equal(current.rev, candidate.rev + 1);
-    assert.deepEqual(current.doc, unit);
+    assert.deepEqual(current.doc, draft);
     assert.deepEqual(approved, candidate);
     assert.deepEqual(BUNDLED.course.units[index], unit);
   }

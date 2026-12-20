@@ -7,13 +7,29 @@ const rec = { best: 1, times: 1, at: '2026-11-17T10:00:00.000Z' };
 const released = { ...getCourse(), units: getCourse().units.filter((unit) => unitVisible(unit, false)) };
 
 describe('pathModel', () => {
-  it('người mới: bài đầu là “tiếp theo”, mọi bài khác vẫn mở (không khóa cứng)', () => {
+  it('người mới: bài đầu là “a và o” của Nhập môn, mọi bài khác vẫn mở (không khóa cứng)', () => {
     const st = lessonStatuses(released, {}, {});
-    expect(st.u1l1).toBe('next');
+    expect(st.u0al1).toBe('next');
+    expect(st.u1l1).toBe('open');
     expect(st.u1l2).toBe('open');
     expect(st.u3l4).toBe('open');
     expect(Object.values(st).filter((x) => x === 'next')).toHaveLength(1);
-    expect(nextLesson(released, {}, {}).id).toBe('u1l1');
+    expect(nextLesson(released, {}, {}).id).toBe('u0al1');
+  });
+
+  it('đã học qua u1 hoặc bỏ qua Nhập môn: không kéo về Nhập môn nhưng chủ đề vẫn mở', () => {
+    const old = lessonStatuses(released, { u1l1: rec }, {});
+    expect(old.u0al1).toBe('open');
+    expect(old.u1l2).toBe('next');
+    expect(nextLesson(released, { u1l1: rec }, {}).id).toBe('u1l2');
+
+    const skipped = lessonStatuses(released, {}, {}, undefined, true);
+    expect(skipped.u0al1).toBe('open');
+    expect(skipped.u1l1).toBe('next');
+    expect(nextLesson(released, {}, {}, undefined, true).id).toBe('u1l1');
+
+    const passedU1 = Object.fromEntries(findLesson('u1l1')!.unit.lessons.map((l) => [l.id, rec]));
+    expect(nextLesson(released, passedU1, {}).id).toBe('u2l1');
   });
 
   it('xong u1l1 => u1l2 là tiếp theo; học nhảy cóc vẫn chọn bài chưa xong đầu tiên', () => {

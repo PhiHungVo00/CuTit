@@ -7,7 +7,8 @@
     "credit": "Phi Hùng",
     "altVi": "Con bò",
     "altEn": "A cow",
-    "reviewed": false
+    "file": "61734b4805cc041b3d4acab70c9e22110449e64d4e5feb84426400a32795c8d7.webp",
+    "reviewed": true
   },
   {
     "id": "m2",
@@ -17,6 +18,7 @@
     "credit": "Phi Hùng",
     "altVi": "Con cá",
     "altEn": "A fish",
-    "reviewed": false
+    "file": "fab69281d6ac13a8b1a12925643275f389f590fc17616864d1d283a0312c34c1.webp",
+    "reviewed": true
   }
 ]

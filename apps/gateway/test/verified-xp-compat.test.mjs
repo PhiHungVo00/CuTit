@@ -159,9 +159,11 @@ test('bài thật, bật hai phía; không hồi tố, tính một lần, tính 
   assert.deepEqual(await pair(a), { self: { xp: 25, days: 0 }, peer: zero });
 });
 
-test('3 bài vượt × 3 miền, nhận bài giọng nói nhưng không nhận bản nháp hoặc bài không tồn tại', async () => {
+test('3 bài vượt × 3 miền, nhận bài giọng nói nhưng không nhận bài nhập môn, bản nháp hoặc bài không tồn tại', async () => {
   const { revision } = ok(await choose(a));
-  for (const unit of BUNDLED.course.units.filter(u => u.reviewed)) {
+  const units = BUNDLED.course.units.filter(u => u.reviewed && u.group !== 'intro');
+  assert.equal(units.length, 3);
+  for (const unit of units) {
     for (const dialect of ['north', 'central', 'south']) {
       const ticket = ok(await begin(a, revision, unit.id, 'test', dialect));
       assert.ok(ticket, unit.id + '/' + dialect);
@@ -170,6 +172,12 @@ test('3 bài vượt × 3 miền, nhận bài giọng nói nhưng không nhận 
     for (const l of unit.lessons.filter(l => l.roleplay)) assert.equal(ok(await begin(a, revision, l.id)), null);
   }
   for (const target of ['u0al1', 'does-not-exist']) assert.equal(ok(await begin(a, revision, target)), null);
+  const introUnits = BUNDLED.course.units.filter(u => u.reviewed && u.group === 'intro');
+  assert.ok(introUnits.length > 0);
+  for (const unit of introUnits) {
+    assert.equal(ok(await begin(a, revision, unit.id, 'test')), null, unit.id);
+    for (const l of unit.lessons) assert.equal(ok(await begin(a, revision, l.id)), null, l.id);
+  }
 });
 
 test('quyền thay đổi, chặn, bỏ bạn, bật lại: lệnh và phiên cũ không dùng được', async () => {

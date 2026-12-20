@@ -324,6 +324,10 @@ test('soạn, duyệt, phát hành: app đang làm bài chỉ dùng bản mới 
   await learner.addInitScript(() => {
     localStorage.setItem('becutit.welcome', '1');
     localStorage.setItem('becutit.learner-tour', '1');
+    if (localStorage.getItem('becutit.learner')) return;
+    localStorage.setItem('becutit.learner', JSON.stringify({
+      version: 1, state: { profile: { onboarded: true, skipIntro: true } }
+    }));
   });
   const cachedVersion = () => learner.evaluate(async () => {
     const hit = await caches.match('https://content.becutit.invalid/manifest.json', { cacheName: 'becutit-content-v1' });

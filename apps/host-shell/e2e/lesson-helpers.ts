@@ -35,6 +35,30 @@ export const EN: Strings = {
   skip: /Can’t (listen|speak) now/
 };
 
+export async function skipIntroForRegularPath(page: Page) {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('becutit.learner')) return;
+    localStorage.setItem('becutit.learner', JSON.stringify({
+      version: 1, state: { profile: { onboarded: true, skipIntro: true } }
+    }));
+  });
+}
+
+/** Bài a và o có câu nghe tối giản và câu tranh có thể chuyển sang nghe khi thiếu tệp. */
+export async function solveFirstIntroLesson(page: Page) {
+  for (const [vowel, word] of [['a', 'cá'], ['o', 'bò']]) {
+    for (const answer of [vowel, word]) {
+      await page.getByRole('button', { name: VI.teachNext, exact: true }).click();
+      const option = page.getByRole('group', { name: VI.choices }).getByRole('button', { name: answer, exact: true });
+      await option.click();
+      await expect(option).toHaveAttribute('data-result', 'right');
+      await page.getByRole('button', { name: VI.next, exact: true }).click();
+    }
+    await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name: VI.summary })).toBeVisible();
+}
+
 export async function continueTeaching(section: Locator, label: string, beforeClick?: () => Promise<void>) {
   const next = section.getByRole('button', { name: label, exact: true });
   if (!(await next.isVisible())) return false;
