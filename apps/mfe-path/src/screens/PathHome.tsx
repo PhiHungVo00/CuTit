@@ -43,6 +43,12 @@ export function PathHome() {
   const [early, setEarly] = useState<{ lesson: Lesson; trigger: HTMLButtonElement } | null>(null);
   const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   useEffect(() => setHeadSlot(document.getElementById('path-head-slot')), []);
+  // Thông báo huy hiệu (chunk Motivation) nạp sau khi màn vẽ xong một khung, không giữ khung đầu
+  const [afterFirstFrame, setAfterFirstFrame] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAfterFirstFrame(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // Gói nội dung mới được áp dụng (host-shell phát `content:updated`): vẽ lại lộ trình theo nguồn mới
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   useEffect(() => EventBus.getInstance().subscribe('content:updated', refresh), []);
@@ -229,9 +235,9 @@ export function PathHome() {
         </p>
       )}
 
-      <Suspense fallback={null}>
+      {afterFirstFrame && <Suspense fallback={null}>
         <Motivation part="notice" />
-      </Suspense>
+      </Suspense>}
 
       <section aria-labelledby="ct-path" className="ct-chapters">
         <h2 id="ct-path" className="sr-only">

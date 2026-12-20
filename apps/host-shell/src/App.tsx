@@ -15,6 +15,7 @@ import { onNotice, readNotice } from './notice/notice';
 import { recordRoute } from './shell/routeTrail';
 import { SOCIAL_ENTRY_ENABLED } from './social/flag';
 import { useDeferredWidget } from './components/useDeferredWidget';
+import { useAfterFirstFrame } from './components/useAfterFirstFrame';
 import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
 
 const loadNotice = () => import('./notice/NoticeBanner');
@@ -103,7 +104,9 @@ export function App() {
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
   const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
   const showStudyBar = hasTabStudyBar(pathname);
-  const { Component: TabStudyBar } = useDeferredWidget(loadStudyBar, showStudyBar, online);
+  // Thanh học tập nạp sau lần vẽ đầu (chỗ của nó vẫn giữ sẵn nên bố cục không nhảy)
+  const firstFrame = useAfterFirstFrame();
+  const { Component: TabStudyBar } = useDeferredWidget(loadStudyBar, showStudyBar && firstFrame, online);
 
   return (
     <div className={hideTabs ? 'shell' : `shell has-tabs${stretch ? ' no-context' : ''}`}>

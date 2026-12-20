@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
+import { useAfterFirstFrame } from '../../components/useAfterFirstFrame';
 import { HOME } from '../../routes';
 import { tourSeen, welcomeSeen, type LearnerIntro } from '../../shell/welcomeFlag';
 
@@ -40,7 +41,9 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
     return pathname === '/' && !tourSeen() ? 'tour' : null;
   });
   const closeIntro = useCallback(() => setIntro(null), []);
-  const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, !!intro && (intro !== 'tour' || bubbleReady), online);
+  // Bảng chào nạp sau lần vẽ đầu của màn Học: người mới thấy màn trước, bảng chào hiện ngay khung sau
+  const firstFrame = useAfterFirstFrame();
+  const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, !!intro && firstFrame && (intro !== 'tour' || bubbleReady), online);
   const showBubble = bubbleReady && pathname === '/' && (!intro || failed);
   const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
