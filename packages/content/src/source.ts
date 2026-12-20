@@ -6,6 +6,7 @@
  * KHÔNG phụ thuộc `@vietlearning/contracts` (contracts đã devDepend content). Kiểm Zod làm ở Gateway, test, tools.
  */
 import unit0a from './data/course/unit-0a.json' with { type: 'json' };
+import unit0c from './data/course/unit-0c.json' with { type: 'json' };
 import unit1 from './data/course/unit-1.json' with { type: 'json' };
 import unit2 from './data/course/unit-2.json' with { type: 'json' };
 import unit3 from './data/course/unit-3.json' with { type: 'json' };
@@ -44,7 +45,7 @@ export interface ContentBundle {
 }
 
 export const BUNDLED: ContentBundle = {
-  course: { id: 'vi-a1', units: [unit0a, unit1, unit2, unit3] as Unit[] },
+  course: { id: 'vi-a1', units: [unit0a, unit0c, unit1, unit2, unit3] as Unit[] },
   words: wordData as CourseWord[],
   sentences: [...(oldSentenceData as SentenceBank[]), ...(courseSentenceData as SentenceBank[])],
   letters: letterData as Letter[],

@@ -1,0 +1,203 @@
+{
+  "id": "u0c",
+  "level": "A1",
+  "group": "intro",
+  "title": "Phụ âm",
+  "titleEn": "Consonants",
+  "icon": "🔡",
+  "reviewed": true,
+  "lessons": [
+    {
+      "id": "u0cl1",
+      "title": "b, c, k",
+      "titleEn": "b, c, k",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l2" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l2" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y1" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y1" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l14" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l14" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l15" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l15" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y5" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y5" } }
+      ]
+    },
+    {
+      "id": "u0cl2",
+      "title": "d, đ, l",
+      "titleEn": "d, đ, l",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l16" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l16" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y6" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y6" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l17" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l17" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y7" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y7" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l18" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l18" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y8" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y8" } }
+      ]
+    },
+    {
+      "id": "u0cl3",
+      "title": "g, gh, h",
+      "titleEn": "g, gh, h",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l19" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l19" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y9" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y9" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l20" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l20" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y10" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y10" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l21" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l21" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y11" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y11" } }
+      ]
+    },
+    {
+      "id": "u0cl4",
+      "title": "m, n, nh",
+      "titleEn": "m, n, nh",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l22" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l22" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y12" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y12" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l23" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l23" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y13" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y13" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l24" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l24" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y14" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y14" } }
+      ]
+    },
+    {
+      "id": "u0cl5",
+      "title": "ng, ngh",
+      "titleEn": "ng, ngh",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l25" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l25" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y15" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y15" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l26" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l26" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y16" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y16" } }
+      ]
+    },
+    {
+      "id": "u0cl6",
+      "title": "p, ph, t, th",
+      "titleEn": "p, ph, t, th",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l27" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l27" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l28" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l28" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y17" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y17" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l29" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l29" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y18" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y18" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l30" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l30" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y19" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y19" } }
+      ]
+    },
+    {
+      "id": "u0cl7",
+      "title": "r, s, x",
+      "titleEn": "r, s, x",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l31" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l31" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y20" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y20" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l32" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l32" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y21" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y21" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l33" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l33" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y22" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y22" } }
+      ]
+    },
+    {
+      "id": "u0cl8",
+      "title": "v, gi, kh",
+      "titleEn": "v, gi, kh",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l34" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l34" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y23" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y23" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l35" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l35" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y24" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y24" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l36" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l36" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y25" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y25" } }
+      ]
+    },
+    {
+      "id": "u0cl9",
+      "title": "ch, tr",
+      "titleEn": "ch, tr",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l37" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l37" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y26" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y26" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l38" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l38" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y27" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y27" } }
+      ]
+    },
+    {
+      "id": "u0cl10",
+      "title": "q, qu",
+      "titleEn": "q, qu",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "letter", "id": "l39" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l39" } },
+        { "type": "teach", "target": { "kind": "letter", "id": "l40" } },
+        { "type": "listenPick", "target": { "kind": "letter", "id": "l40" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y28" } },
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y28" } }
+      ]
+    }
+  ],
+  "testOut": [
+    { "type": "listenPick", "target": { "kind": "letter", "id": "l15" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y4" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y6" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y10" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y14" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y16" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y17" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y19" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y20" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y25" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y26" } },
+    { "type": "pickImage", "target": { "kind": "syllable", "id": "y28" } }
+  ]
+}

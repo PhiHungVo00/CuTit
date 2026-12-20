@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { prefetchPack } from '@vietlearning/exercises';
+import { prefetchMediaPack, prefetchPack } from '@vietlearning/exercises';
 import { getCourse } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -50,11 +50,13 @@ const renderLesson = (id = 'u1l1') =>
     </MemoryRouter>
   );
 
-it('chọn miền Nam vẫn tải âm thanh Bắc cho bài Nhập môn', () => {
+it.each([['u0a', 'u0al1'], ['u0c', 'u0cl2']])('bài Nhập môn %s tải gói tranh và âm thanh Bắc', (unit, lesson) => {
   vi.mocked(prefetchPack).mockClear();
+  vi.mocked(prefetchMediaPack).mockClear();
   learnerStore.getState().setPreferences({ dialect: 'south' });
-  renderLesson('u0al1');
-  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith('u0a', 'north');
+  renderLesson(lesson);
+  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith(unit, 'north');
+  expect(prefetchMediaPack).toHaveBeenCalledExactlyOnceWith(unit);
 });
 
 describe('ăn mừng cuối bài', () => {
