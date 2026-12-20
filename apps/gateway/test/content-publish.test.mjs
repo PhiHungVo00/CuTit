@@ -50,8 +50,12 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
       assert.deepEqual(Object.keys(u.lessons), pack.unit.lessons.map((l) => l.id));
     }
     SharedPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.shared.hash)));
-    // unit chưa duyệt (u0a) và hội thoại nháp không vào bản phát hành
-    assert.ok(!('u0a' in manifest.units));
+    assert.equal(manifest.units.u0a.order, 0);
+    const intro = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0a.hash)));
+    assert.equal(intro.unit.lessons[0].id, 'u0al1');
+    assert.equal(intro.unit.lessons.length, 6);
+    assert.equal(intro.unit.testOut.length, 8);
+    assert.ok(!('u0b' in manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
   } finally {
     await s.close();
   }
@@ -112,14 +116,15 @@ test('bài đã có ở bản trước mà giờ trỏ tới mục không còn b
   const s = await setup();
   try {
     await seedAndPublish(s.db, s.blob, { now: NOW });
-    const lesson = BUNDLED.course.units[1].lessons.find((l) => l.exercises.some((e) => e.type === 'meaning'));
+    const unit = BUNDLED.course.units.find((u) => u.id === 'u1');
+    const lesson = unit.lessons.find((l) => l.exercises.some((e) => e.type === 'meaning'));
     const wordId = lesson.exercises.find((e) => e.type === 'meaning').word;
     const w = BUNDLED.words.find((x) => x.id === wordId);
     await s.db.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, wordId), eq(contentEntries.status, 'approved')));
     await s.db.insert(contentEntries).values({ id: wordId, kind: 'word', rev: 2, status: 'draft', origin: 'manual', doc: { ...w, vi: 'CHƯA DUYỆT' } });
     const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
     assert.ok(out.ok);
-    assert.ok(lesson.id in out.manifest.units[BUNDLED.course.units[1].id].lessons, 'bài cũ còn');
+    assert.ok(lesson.id in out.manifest.units[unit.id].lessons, 'bài cũ còn');
     const all = (await Promise.all([...Object.values(out.manifest.units).map((u) => u.hash), out.manifest.shared.hash].map((h) => readBlobJson(s.blob, h)))).join('');
     assert.ok(all.includes(JSON.stringify(w.vi)) && !all.includes('CHƯA DUYỆT'));
   } finally {

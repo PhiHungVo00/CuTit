@@ -45,9 +45,16 @@ describe('tình huống chưa duyệt không khóa tiến độ (Review Focus 4)
   it('ẩn: bài ẩn không có trạng thái trên lộ trình; lối “bỏ qua” bài kế tiếp cũng bỏ bài ẩn', () => {
     const st = lessonStatuses(released, {}, {}, hideRoleplay);
     expect(st.u1l5).toBeUndefined();
-    expect(st.u1l1).toBe('next');
+    expect(st.u0al1).toBe('next');
+    expect(st.u1l1).toBe('open');
     expect(lessonAfter(getCourse(), 'u1l4', hideRoleplay)?.id).toBe('u2l1');
     expect(lessonAfter(getCourse(), 'u3l4', hideRoleplay)).toBeNull();
+  });
+
+  it('chủ đề Nhập môn đã duyệt hiện ở bản phát hành và mở được “a và o”', () => {
+    const unit = findLesson('u0al1')!.unit;
+    expect(unitVisible(unit, false)).toBe(true);
+    expect(lessonVisible(findLesson('u0al1')!.lesson, false)).toBe(true);
   });
 
   it('huy hiệu unit đạt được khi bài tình huống bị ẩn (không đòi bài ẩn)', () => {

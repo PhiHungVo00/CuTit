@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { solveLesson, VI } from './lesson-helpers';
+import { solveFirstIntroLesson, VI } from './lesson-helpers';
 
 for (const mode of ['normal', 'app', 'os'] as const) {
   test(`cảnh bài học (${mode}): chuyển câu không phát lại, rời tổng kết không phải chờ`, async ({ page }) => {
@@ -19,7 +19,7 @@ for (const mode of ['normal', 'app', 'os'] as const) {
     await expect(page.locator('.lesson-paper .ex')).toHaveCSS('animation-name', mode === 'normal' ? 'cu-arrive' : 'none');
     await page.locator('.q-top button').click();
     await start.click();
-    await solveLesson(page, VI);
+    await solveFirstIntroLesson(page);
     const scene = page.locator('.celebrate .ct-scene');
     await expect(scene).toBeVisible();
     if (mode === 'normal') {
@@ -31,6 +31,6 @@ for (const mode of ['normal', 'app', 'os'] as const) {
     }
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     await expect(scene).toHaveCount(0);
-    await expect(page.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
+    await expect(page.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u0al2');
   });
 }
