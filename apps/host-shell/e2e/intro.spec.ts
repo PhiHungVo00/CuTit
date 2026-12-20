@@ -108,6 +108,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+  await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
   await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ' }).click();
   await page.goto('/');
   await (await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp', exact: true }).click();
