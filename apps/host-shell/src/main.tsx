@@ -12,18 +12,9 @@ import { loaderOf } from './routes';
 import { isNativeApp } from './native/bootstrap';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
-import { applyLandingLanguage } from '@vietlearning/state';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
-
-const launchUrl = new URL(window.location.href);
-const launchLanguage = launchUrl.searchParams.get('lang');
-if (launchLanguage === 'vi' || launchLanguage === 'en') {
-  applyLandingLanguage(launchLanguage);
-  launchUrl.searchParams.delete('lang');
-  window.history.replaceState(window.history.state, '', launchUrl);
-}
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
@@ -70,7 +61,10 @@ const firstScreen = initialLoad && atMost(initialLoad(), 1000);
 // Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
 const contentReady = atMost(import('./content/boot').then((m) => m.bootContent()), 800);
 
-const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady]);
+// Từ trang giới thiệu (?lang=vi|en): đặt ngôn ngữ trước lần vẽ đầu để không nháy chữ.
+const landingLanguage = location.search.includes('lang=') && atMost(import('./landingLanguage'), 1000);
+
+const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady, landingLanguage]);
 void readyToRender.then(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
