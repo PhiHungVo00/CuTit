@@ -8,9 +8,14 @@ import { progressStore } from '@vietlearning/state/progress';
 vi.mock('../screens/hoc/PathHomeRoute', () => ({ default: () => <p>lộ trình</p> }));
 
 import { Home } from '../screens/hoc/Home';
-import { WELCOME_KEY } from './welcomeFlag';
+import { TOUR_KEY, WELCOME_KEY } from './welcomeFlag';
 
 beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
   // jsdom chưa có showModal/close của <dialog>
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -33,14 +38,15 @@ function Where() {
   return <output data-testid="where">{l.pathname + l.search}</output>;
 }
 
-const show = () =>
+const show = (notice = false) =>
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<Home bubbleReady />} />
         <Route path="*" element={null} />
       </Routes>
       <Where />
+      {notice && <dialog open role="alertdialog" aria-label="Cần cập nhật" />}
     </MemoryRouter>
   );
 
@@ -57,16 +63,18 @@ describe('Màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học th
     fetchSpy.mockRestore();
   });
 
-  it('Học thử: đóng, ghi cờ, ở lại trang Học và lần sau không hiện', async () => {
+  it('Học thử: tự mở hướng dẫn, bỏ qua và lần sau không hiện', async () => {
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'Học thử, chưa cần tài khoản' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Bỏ qua' }));
     expect(localStorage.getItem(WELCOME_KEY)).toBe('1');
+    expect(localStorage.getItem(TOUR_KEY)).toBe('1');
     expect(screen.getByTestId('where').textContent).toBe('/');
     cleanup();
     show();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Đã hiểu' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Chào bạn mới!' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bỏ qua' })).toBeNull();
   });
 
   it('Tạo tài khoản: sang /dang-nhap?tab=dang-ky; Đăng nhập: sang /dang-nhap', async () => {
@@ -81,18 +89,38 @@ describe('Màn chào lần đầu (Đăng nhập / Tạo tài khoản / Học th
     expect(screen.getByTestId('where').textContent).toBe('/dang-nhap');
   });
 
-  it('người dùng cũ: đã xếp lớp thì không hiện', async () => {
+  it('đã xếp lớp và chỉ có cờ màn chào: vẫn tự mở hướng dẫn', async () => {
+    localStorage.setItem(WELCOME_KEY, '1');
     learnerStore.setState((s) => ({ profile: { ...s.profile, onboarded: true } }));
     show();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Bỏ qua' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Chào bạn mới!' })).toBeNull();
+  });
+
+  it('chờ hộp cập nhật đóng mới mở hướng dẫn', async () => {
+    localStorage.setItem(WELCOME_KEY, '1');
+    const { container } = show(true);
+    const update = screen.getByRole('alertdialog', { name: 'Cần cập nhật' });
+    await waitFor(() => expect(container.querySelector('dialog.learner-spotlight')).toBeTruthy());
+    expect(localStorage.getItem(TOUR_KEY)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Học' })).toBeNull();
+    update.removeAttribute('open');
+    expect(await screen.findByRole('dialog', { name: 'Học' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp' }));
+    const call = document.createElement('section');
+    call.setAttribute('role', 'alertdialog');
+    container.appendChild(call);
+    await waitFor(() => expect(container.querySelector('dialog.learner-spotlight[open]')).toBeNull());
+    call.remove();
+    expect(await screen.findByRole('dialog', { name: 'Luyện tập' })).toBeTruthy();
   });
 
   it('máy đã có tiến độ học (chưa xếp lớp): không hiện và ghi cờ luôn', async () => {
     progressStore.setState({ lessonsDone: 1 });
     show();
     await waitFor(() => expect(localStorage.getItem(WELCOME_KEY)).toBe('1'));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Chào bạn mới!' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bỏ qua' })).toBeNull();
   });
 
   it('tiếng Anh có đủ chữ', async () => {
