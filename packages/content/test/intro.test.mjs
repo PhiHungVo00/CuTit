@@ -35,7 +35,7 @@ test('chữ đầu tiên vẫn có đủ nhiễu để thành câu nhiều lựa
   assert.ok(!pool.includes('a'));
 });
 
-test('u0a chỉ đánh dấu duyệt các mục nó thực dùng; mục thừa vẫn để nháp', async () => {
+test('u0a giữ nguyên các mục đã duyệt', () => {
   const unit = getCourse().units.find(({ id }) => id === 'u0a');
   assert.ok(unit);
   const usedLetters = new Set();
@@ -86,21 +86,55 @@ test('u0a chỉ đánh dấu duyệt các mục nó thực dùng; mục thừa v
 
   assert.deepEqual(usedSyllables, new Set(['y1', 'y2', 'y3', 'y4']));
   assert.deepEqual(usedMedia, new Set(['m1', 'm2']));
-  for (const [entries, used] of [[getLetters(), usedLetters], [getRimes(), usedRimes], [getSyllables(), usedSyllables], [getMedia(), usedMedia]]) {
+  for (const [entries, used] of [[getLetters().filter(({ id }) => Number(id.slice(1)) <= 14), usedLetters], [getRimes(), usedRimes], [getSyllables().slice(0, 4), usedSyllables]]) {
     assert.deepEqual(new Set(entries.filter(({ reviewed }) => reviewed).map(({ id }) => id)), used);
   }
-  assert.deepEqual(
-    getMedia().filter((m) => usedMedia.has(m.id)).map(({ id, file }) => [id, file]),
-    [
-      ['m1', `${createHash('sha256').update(await readFile(new URL('../../../tools/media/source/m1.webp', import.meta.url))).digest('hex')}.webp`],
-      ['m2', `${createHash('sha256').update(await readFile(new URL('../../../tools/media/source/m2.webp', import.meta.url))).digest('hex')}.webp`],
-    ],
-  );
+});
+
+test('mọi tranh đã duyệt có tệp nguồn đúng băm và dưới 40 kB', async () => {
+  const approved = getMedia().filter(({ reviewed }) => reviewed);
+  assert.deepEqual(approved.map(({ id }) => id), Array.from({ length: 25 }, (_, i) => `m${i + 1}`));
+  for (const { id, file } of approved) {
+    const bytes = await readFile(new URL(`../../../tools/media/source/${id}.webp`, import.meta.url));
+    assert.equal(file, `${createHash('sha256').update(bytes).digest('hex')}.webp`, id);
+    assert.ok(bytes.length < 40_000, `${id}: ${bytes.length} byte`);
+  }
+});
+
+test('u0a và u0c dạy đủ 29 chữ cái, tiếng mẫu u0c dùng tranh đã duyệt', () => {
+  const [vowels, consonants, firstRegular] = getCourse().units;
+  assert.deepEqual([vowels.id, consonants.id, firstRegular.id], ['u0a', 'u0c', 'u1']);
+  assert.equal(consonants.group, 'intro');
+  assert.equal(consonants.reviewed, true);
+  assert.equal(consonants.lessons.length, 10);
+  assert.equal(consonants.testOut.length, 12);
+  const glyphs = [vowels, consonants].flatMap(({ lessons }) => lessons.flatMap(({ exercises }) =>
+    exercises.filter(ref => ref.type === 'teach' && ref.target.kind === 'letter')
+      .map(({ target }) => findLetter(target.id))
+  ));
+  assert.ok(glyphs.every(({ reviewed }) => reviewed));
+  assert.deepEqual(glyphs.filter(({ kind }) => kind !== 'digraph').map(({ glyph }) => glyph).sort(),
+    [...'aăâbcdđeêghiklmnoôơpqrstuưvxy'].sort());
+  const examples = consonants.lessons.flatMap(({ exercises }) => exercises
+    .filter(ref => ref.type === 'teach' && ref.target.kind === 'syllable').map(({ target }) => findSyllable(target.id)));
+  assert.deepEqual(examples.map(({ text }) => text), 'bò cá kí dê đá lá gà ghế hổ mẹ nơ nhà ngô nghé phở tô thỏ rổ sò xe ví giỏ khế chó tre quà'.split(' '));
+  for (const { text, rime, reviewed, image } of examples) {
+    assert.equal(text, text.normalize('NFC'));
+    assert.equal(findLetter(rime).kind, 'vowel');
+    assert.equal(reviewed, true);
+    if (image) {
+      const media = findMedia(image);
+      assert.equal(media.reviewed, true);
+      assert.ok(media.file);
+      assert.ok(media.altVi && media.altEn);
+    }
+  }
+  assert.deepEqual(examples.flatMap(({ image }) => image ? [image] : []), getMedia().map(({ id }) => id));
 });
 
 test('người đã xong lộ trình chính vẫn tính xong khi Nhập môn đã duyệt', () => {
   const course = getCourse();
-  const done = Object.fromEntries(course.units.filter(({ id }) => id !== 'u0a')
+  const done = Object.fromEntries(course.units.filter(({ group }) => group !== 'intro')
     .flatMap(({ lessons }) => lessons.map(({ id }) => [id, true])));
   assert.equal(finishedRegularPath(course, () => true, done, {}), true);
   assert.equal(finishedRegularPath(course, () => true, {}, {}), false);

@@ -118,9 +118,10 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
   }
 }
 
-/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của chính gói u0a miền Bắc. */
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói Nguyên âm hoặc Phụ âm miền Bắc. */
 export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
-  const key = packs.get('u0a-north')?.items[normalizeText(text)];
+  const normalized = normalizeText(text);
+  const key = packs.get('u0a-north')?.items[normalized] ?? packs.get('u0c-north')?.items[normalized];
   return !!key && playFile(key, 1, signal);
 }
 

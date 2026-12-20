@@ -136,6 +136,14 @@ function filterUnapproved(
   const blocked = (refs: { kind: ContentKind; id: string }[], ok: Set<string>) =>
     refs.some((r) => !ok.has(key(r.kind, r.id)) && exists.has(key(r.kind, r.id)));
 
+  // Tiếng Nhập môn vẫn dùng để nghe trong lúc tranh đã có mã nhưng đang chờ duyệt.
+  // Giữ tham chiếu hỏng thật để bước kiểm tra bên dưới báo lỗi.
+  const approvedMedia = new Set(cand.media.map(({ id }) => id));
+  for (const syllable of cand.syllables) {
+    const { image } = syllable;
+    if (image && !approvedMedia.has(image) && exists.has(key('media', image))) delete syllable.image;
+  }
+
   for (let changed = true; changed; ) {
     changed = false;
     const ok = usable();
