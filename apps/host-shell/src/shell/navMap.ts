@@ -6,10 +6,12 @@ export const TAB_HOME: Record<TabId, string> = { hoc: '/', 'luyen-tap': '/luyen-
 /** Đường cũ → đường mới (link, lịch sử, PWA đã cài không được gãy) */
 export const LEGACY_REDIRECTS: Record<string, string> = {
   '/tuy-chinh': '/cai-dat',
-  '/kham-pha': '/luyen-tap-chung'
+  '/kham-pha': '/luyen-tap-chung',
+  '/camera': '/hoi-thoai'
 };
 
 const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+export const hasTabStudyBar = (pathname: string): boolean => Object.values(TAB_HOME).includes(norm(pathname));
 const first = (p: string) => '/' + (norm(p).split('/')[1] ?? '');
 
 const TAB_BY_SEGMENT: Record<string, TabId> = {
@@ -17,7 +19,7 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/bai-hoc': 'hoc',
   '/kiem-tra': 'hoc',
   '/xung-ho': 'luyen-tap',
-  '/van-hoa': 'hoc',
+  '/van-hoa': 'luyen-tap',
   '/phuong-ngu': 'luyen-tap',
   '/on-tap': 'luyen-tap',
   '/phat-am': 'luyen-tap',
@@ -37,6 +39,7 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/ho-so': 'ho-so',
   '/tien-do': 'ho-so',
   '/huong-dan': 'ho-so',
+  '/tro-giup': 'ho-so',
   '/cai-dat': 'ho-so',
   '/bat-dau': 'ho-so',
   '/gop-y': 'ho-so',
@@ -48,8 +51,8 @@ export function tabOf(pathname: string): TabId | null {
   return TAB_BY_SEGMENT[first(pathname)] ?? null;
 }
 
-/** Màn tập trung: ẩn thanh tab và bong bóng (bài học, kiểm tra, nhập vai, gọi, camera — đã có nút quay lại). Chat Cu Tít (/hoi-thoai) giữ thanh tab như prototype */
-const FOCUS_SEGMENTS = new Set(['/goi-thoai', '/camera', '/goi', '/bai-hoc', '/kiem-tra', '/nhap-vai']);
+/** Màn tập trung: ẩn thanh tab và bong bóng (bài học, kiểm tra, nhập vai, gọi — đã có nút quay lại). Chat Cu Tít (/hoi-thoai) giữ thanh tab như prototype */
+const FOCUS_SEGMENTS = new Set(['/goi-thoai', '/goi', '/bai-hoc', '/kiem-tra', '/nhap-vai']);
 const CHAT_ROOM = /^\/tin-nhan\/(?!moi\/?$)[^/]+\/?$/;
 /** Trên điện thoại, màn tập trung chiếm cả màn hình. Desktop giữ cột điều hướng bên trái. */
 export const isFocusRoute = (pathname: string, wide = false): boolean =>

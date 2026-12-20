@@ -41,9 +41,10 @@ test.describe('Khung app', () => {
     await page.keyboard.press('Escape');
     await page.getByRole('navigation').getByRole('link', { name: 'Luyện tập' }).click();
     await expect(page.locator('.practice-hero a')).toHaveAttribute('href', '/on-tap');
-    await expect(page.locator('.feature-leaf a')).toHaveCount(6);
+    await expect(page.locator('.feature-leaf a')).toHaveCount(7);
     await expect(page.getByRole('link', { name: 'Mở: Cách xưng hô' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Mở: Phương ngữ' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Mở: Cẩm nang văn hóa' })).toHaveAttribute('href', '/van-hoa');
     await assertMobileLayout(page);
   });
 
@@ -232,8 +233,8 @@ test.describe('M11 Làm quen & xếp lớp', () => {
           : { finished: true, assignedLevel: 3, lastCorrect: true };
       await route.fulfill({ json });
     });
-    await page.goto('/ho-so');
-    await page.getByRole('link', { name: 'Làm quen & xếp lớp' }).click();
+    await page.goto('/');
+    await (await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp' }).click();
     await expect(page.getByRole('heading', { name: 'Bắt đầu' })).toBeVisible();
     await assertMobileLayout(page);
     await pickIntro(page);
@@ -253,6 +254,8 @@ test.describe('M11 Làm quen & xếp lớp', () => {
     await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ' }).click();
+    await expect(page.locator('main a[href="/bat-dau"]')).toHaveCount(0);
+    await page.getByRole('link', { name: 'Tiến độ học', exact: true }).click();
     await expect(page.getByRole('link', { name: 'Làm lại bài xếp lớp' })).toHaveAttribute('href', '/bat-dau');
     const profile = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.learner') || '{}').state?.profile);
     expect(profile).toMatchObject({ onboarded: true, level: 3, goal: 'travel', nativeLang: 'en', dialect: 'south', skipIntro: true });
@@ -346,9 +349,7 @@ test.describe('M9 Tiến độ & M12 Tùy chỉnh', () => {
     const main = page.locator('main');
     await expect(main.getByText('3 ngày', { exact: true })).toBeVisible();
     await expect(main.getByText('17 phút', { exact: true })).toBeVisible();
-    const placement = main.getByRole('link', { name: /Làm lại bài xếp lớp/ });
-    await expect(placement).toHaveAttribute('href', '/bat-dau');
-    await expect(placement.getByText('A2', { exact: true })).toBeVisible();
+    await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(0);
     await page.getByRole('link', { name: 'Tiến độ học', exact: true }).click(); // tab Hồ sơ → dòng Tiến độ
     await expect(page).toHaveURL(/\/tien-do$/);
     await expect(main.getByRole('heading', { name: 'Tiến độ học' })).toBeVisible();
@@ -357,6 +358,7 @@ test.describe('M9 Tiến độ & M12 Tùy chỉnh', () => {
     await expect(main.getByText('3 ngày', { exact: true })).toBeVisible();
     await expect(main.getByText('17 phút', { exact: true })).toBeVisible();
     await expect(main.getByText('A2', { exact: true })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Làm lại bài xếp lớp' })).toHaveAttribute('href', '/bat-dau');
     await expect(main.locator('a[href="/bat-dau"]')).toHaveCount(1);
     await assertMobileLayout(page);
     await page.getByRole('button', { name: 'Ôn 2 thẻ' }).click();
@@ -516,7 +518,10 @@ test.describe('M4 Camera từ vựng', () => {
       await route.fulfill({ json: { items: [{ vi: 'cái cốc', en: 'cup' }, { vi: 'quyển sách', en: 'book' }], mock: true } });
     });
     await page.goto('/camera');
-    await expect(page.getByRole('heading', { name: 'Camera từ vựng' })).toBeVisible();
+    await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
+    const camera = page.getByRole('dialog', { name: 'Camera từ vựng', exact: true });
+    await expect(camera).toBeVisible();
     await assertMobileLayout(page);
     // Lần đầu: hộp đồng ý hiện TRƯỚC khi mở camera; “Để sau” => không mở camera, không gửi gì
     await page.getByRole('button', { name: /Mở camera/ }).click();
@@ -529,7 +534,7 @@ test.describe('M4 Camera từ vựng', () => {
     await page.getByRole('button', { name: 'Đồng ý, tiếp tục' }).click();
     await expect(page.getByLabel('Hình ảnh từ camera')).toBeVisible();
     await expect.poll(() => page.getByLabel('Hình ảnh từ camera').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
-    await page.getByRole('button', { name: /Chụp/ }).first().click();
+    await camera.getByRole('button', { name: 'Chụp', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Đồ vật trong ảnh' })).toBeVisible();
     await expect(page.getByText('Nhãn mẫu: dịch vụ nhận diện ảnh chưa được nối')).toBeVisible();
     // ảnh đã thu nhỏ: JPEG, ≤ 640px nên nhỏ hơn nhiều so với khung 1280×720 gốc
@@ -551,6 +556,8 @@ test.describe('M4 Camera từ vựng', () => {
       };
     });
     await page.goto('/camera');
+    await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'Học từ trong ảnh' }).click();
     await page.getByRole('button', { name: /Mở camera/ }).click();
     await page.getByRole('button', { name: 'Đồng ý, tiếp tục' }).click();
     await expect(page.getByRole('alert')).toContainText('chưa được cấp quyền camera');
@@ -681,7 +688,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
       ['/luyen-tap', 'Sentence drills'],
       ['/ghep-cau', 'Sentence builder'],
       ['/nhap-vai', 'Role-play'],
-      ['/camera', 'Camera vocabulary'],
+      ['/camera', 'Chat with Bé Cu Tít'],
       ['/ho-so', 'Profile'],
       ['/tien-do', 'My progress'],
       ['/tuy-chinh', 'Settings'],
@@ -692,6 +699,10 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
       await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
       await assertMobileLayout(page);
     }
+    await page.goto('/camera');
+    await expect(page).toHaveURL(/\/hoi-thoai$/);
+    await page.getByRole('button', { name: 'Learn words from a photo' }).click();
+    await expect(page.getByRole('dialog', { name: 'Camera vocabulary' })).toBeVisible();
     await page.goto('/van-hoa');
     await expect(page.getByText('Never stand chopsticks in a bowl of rice')).toBeVisible();
     await page.goto('/nhap-vai');
@@ -714,7 +725,7 @@ test.describe('Giao diện tiếng Anh (người nước ngoài)', () => {
     });
     await page.goto('/hoi-thoai');
     await page.getByLabel('Message').fill('xin chao');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const log = page.getByRole('log', { name: 'Conversation' });
     await expect(log.getByText('Chào bạn!')).toBeVisible();
     await expect(log.getByText('Vietnamese needs its tone marks.')).toBeVisible();

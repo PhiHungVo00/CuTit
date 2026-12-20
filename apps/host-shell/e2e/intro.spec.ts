@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { openChapters } from './path-sheets';
+import { openChapters, openMore } from './path-sheets';
 
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -93,7 +93,8 @@ async function playDraftIntro(page: Page, audioDir?: string) {
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
   await page.getByRole('navigation').getByRole('link', { name: 'Hồ sơ' }).click();
-  await page.getByRole('link', { name: 'Làm quen & xếp lớp', exact: true }).click();
+  await page.goto('/');
+  await (await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp', exact: true }).click();
   await expect(page).toHaveURL(/\/bat-dau$/);
   for (const option of ['Du lịch Việt Nam', 'English', 'Miền Nam']) {
     await page.getByText(option, { exact: true }).click();

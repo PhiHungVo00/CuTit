@@ -203,9 +203,6 @@
 .cu .ct-sheet-row svg { width: 20px; height: 20px; flex: none; color: var(--green); }
 .cu .ct-sheet-row:hover, .cu .ct-sheet-row[aria-current] { background: var(--moss); }
 
-.cu .ct-head-stats { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; }
-.cu .ct-head-stats .pill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; min-height: 28px; padding: 3px 5px; color: var(--ink); }
-.cu .ct-head-stats .pill svg { width: 15px; height: 15px; }
 .cu .ct-goal-ring { position: relative; display: grid; place-items: center; width: 30px; height: 30px; color: var(--green); }
 .cu .ct-goal-ring svg:first-child { position: absolute; inset: 0; width: 30px; height: 30px; fill: none; stroke: var(--line); stroke-width: 3px; }
 .cu .ct-goal-ring circle+circle { stroke: var(--green); transform-origin: center; transform: rotate(-90deg); }
@@ -248,6 +245,8 @@
   margin-inline: 6% max(10px, calc(100% - var(--stop-x) - 18px));
 }
 
+.cu .ct-path [aria-current=step]:not(:hover,:focus,:active) { animation: bob .65s .3s ease-in-out 2; }
+.cu .q-top .gain { width: 100%; transform-origin: left; transition: transform var(--motion-scene) var(--ease-out); }
 @property --ct-xp {
   syntax: '<integer>';
   inherits: true;
@@ -258,5 +257,3 @@
 .ct-xp-count i { position: absolute; inset: 0; text-align: right; font: inherit; counter-reset: ct-xp var(--ct-xp); }
 .ct-xp-count i::before { content: counter(ct-xp); }
 @keyframes ct-xp { from { --ct-xp: var(--xp-from); } }
-.cu .ct-path [aria-current=step]:not(:hover,:focus,:active) { animation: bob .65s .3s ease-in-out 2; }
-.cu .q-top .gain { width: 100%; transform-origin: left; transition: transform var(--motion-scene) var(--ease-out); }

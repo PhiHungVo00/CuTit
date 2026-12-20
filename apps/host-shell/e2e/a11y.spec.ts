@@ -14,6 +14,8 @@ const SCREENS: [string, string][] = [
   ['luyen-tap-chung', '/luyen-tap-chung'],
   ['ban-be', '/ban-be'],
   ['ho-so', '/ho-so'],
+  ['tro-giup', '/tro-giup'],
+  ['van-hoa', '/van-hoa'],
   ['tien-do', '/tien-do'],
   ['cai-dat-muc-luc', '/cai-dat'],
   ['cai-dat-giao-dien', '/cai-dat/giao-dien'],

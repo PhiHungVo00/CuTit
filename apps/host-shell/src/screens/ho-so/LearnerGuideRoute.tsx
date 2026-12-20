@@ -12,14 +12,12 @@ const { useT } = defineMessages(
     lead: 'Mới bắt đầu? Mở lộ trình và chọn bài đang mở. Các mục dưới đây giúp bạn tìm đúng chỗ khi cần.',
     start: 'Mở lộ trình',
     tour: 'Thử hướng dẫn trên màn hình',
+    backHelp: 'Về Trợ giúp & góp ý',
     backSettings: 'Về Cài đặt',
     learn: 'Học',
-    learnText: 'Làm từng bài theo lộ trình. Mục Làm quen giúp bạn chọn mục tiêu, phương ngữ và trình độ nếu muốn.',
-    placement: 'Làm quen và chọn trình độ',
-    lookup: 'Tra xưng hô',
-    culture: 'Xem văn hóa',
+    learnText: 'Làm từng bài theo lộ trình. Mở Thêm trên lộ trình để chọn mục tiêu, phương ngữ và trình độ nếu chưa xếp lớp.',
     practice: 'Luyện tập',
-    practiceText: 'Ôn thẻ đến hạn, luyện sáu thanh hoặc ghép câu. Bạn có thể nghe và làm phần không cần mic trước.',
+    practiceText: 'Ôn thẻ, luyện thanh, ghép câu hoặc mở Tra cứu để xem Phương ngữ, Xưng hô và Văn hóa. Có thể học không cần mic.',
     drills: 'Mở Luyện tập',
     review: 'Ôn tập',
     tones: 'Luyện phát âm',
@@ -32,10 +30,10 @@ const { useT } = defineMessages(
     friendsOpen: 'Mở Bạn bè',
     profile: 'Hồ sơ và Cài đặt',
     profileText: 'Xem tiến độ, đổi tên hiển thị hoặc ảnh đại diện; quản lý ngôn ngữ, âm thanh và quyền riêng tư. Muốn lưu tiến độ trên nhiều máy, mở Tài khoản để đăng nhập.',
-    progress: 'Xem tiến độ',
+    profileOpen: 'Mở Hồ sơ',
     settings: 'Mở Cài đặt',
     feedback: 'Góp ý hoặc báo lỗi',
-    repeat: 'Xem lại tại Hồ sơ › Cài đặt › Hướng dẫn sử dụng.'
+    repeat: 'Xem lại tại Hồ sơ › Trợ giúp & góp ý › Hướng dẫn sử dụng.'
   },
   {
     eyebrow: 'Learner guide',
@@ -43,14 +41,12 @@ const { useT } = defineMessages(
     lead: 'New here? Open your path and choose an available lesson. Use this guide whenever you need to find something.',
     start: 'Open the learning path',
     tour: 'Start the on-screen tour',
+    backHelp: 'Back to Help & feedback',
     backSettings: 'Back to Settings',
     learn: 'Learn',
-    learnText: 'Follow the path one lesson at a time. Getting started helps you choose a goal, dialect and level if you want.',
-    placement: 'Get started and choose a level',
-    lookup: 'Look up forms of address',
-    culture: 'Explore culture',
+    learnText: 'Follow the path one lesson at a time. Open More on the path to choose a goal, dialect and level if you have not taken placement.',
     practice: 'Practice',
-    practiceText: 'Review due cards, practice the six tones or build sentences. You can listen or choose exercises that do not need a mic.',
+    practiceText: 'Review cards, practice tones, build sentences, or use Look up for dialects, forms of address and culture. You can learn without a mic.',
     drills: 'Open Practice',
     review: 'Review',
     tones: 'Practice pronunciation',
@@ -63,20 +59,20 @@ const { useT } = defineMessages(
     friendsOpen: 'Open Friends',
     profile: 'Profile and settings',
     profileText: 'Track progress, change your display name or picture, and adjust language, sound and privacy settings. To keep progress across devices, go to Account and sign in.',
-    progress: 'See progress',
+    profileOpen: 'Open Profile',
     settings: 'Open Settings',
     feedback: 'Send feedback or report a bug',
-    repeat: 'Find this guide again in Profile › Settings › How to use Cu Tít.'
+    repeat: 'Find this guide again in Profile › Help & feedback › How to use Cu Tít.'
   }
 );
 type T = ReturnType<typeof useT>;
 type Key = Parameters<T>[0];
 const TOPICS = [
-  { id: 'learn', icon: 'book', text: 'learnText', links: [['/bat-dau', 'placement'], ['/xung-ho', 'lookup'], ['/van-hoa', 'culture']] },
+  { id: 'learn', icon: 'book', text: 'learnText', links: [] },
   { id: 'practice', icon: 'repeat', text: 'practiceText', links: [['/luyen-tap-chung', 'drills'], ['/on-tap', 'review'], ['/phat-am', 'tones']] },
   { id: 'helper', icon: 'chat', text: 'helperText', links: [['/hoi-thoai', 'ask']] },
   { id: 'friends', icon: 'people', text: 'friendsText', links: [['/ban-be', 'friendsOpen']] },
-  { id: 'profile', icon: 'user', text: 'profileText', links: [['/tien-do', 'progress'], ['/cai-dat', 'settings'], ['/gop-y', 'feedback']] }
+  { id: 'profile', icon: 'user', text: 'profileText', links: [['/ho-so', 'profileOpen'], ['/cai-dat', 'settings'], ['/gop-y', 'feedback']] }
 ] as const satisfies ReadonlyArray<{ id: Key; icon: string; text: Key; links: ReadonlyArray<readonly [string, Key]> }>;
 
 /** Trang giới thiệu tĩnh: không đọc hồ sơ/token, không hỏi quyền hay khởi động phiên. */
@@ -85,8 +81,9 @@ export default function LearnerGuideRoute() {
   const t = useT();
   const { state } = useLocation();
   const firstVisit = state?.fromWelcome === true;
-  const back = firstVisit ? undefined : <Link className="quiet detail-back inline-flex items-center" to="/cai-dat">
-    <span aria-hidden="true">← </span>{t('backSettings')}
+  const fromHelp = state?.fromHelp === true;
+  const back = firstVisit ? undefined : <Link className="quiet detail-back inline-flex items-center" to={fromHelp ? "/tro-giup" : "/cai-dat"}>
+    <span aria-hidden="true">← </span>{t(fromHelp ? 'backHelp' : 'backSettings')}
   </Link>;
   return (
     <div className="learner-guide">

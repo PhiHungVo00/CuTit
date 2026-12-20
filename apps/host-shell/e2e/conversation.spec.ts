@@ -190,7 +190,7 @@ test.describe('GĐ3 — giao diện tiếng Anh', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Call Cu Tít' })).toBeVisible();
     await page.getByRole('button', { name: 'Type instead' }).click();
     await page.getByLabel('Message').fill('xin chào');
-    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
     const subs = page.getByRole('log', { name: 'Subtitles' });
     await expect(subs.getByText(/Bé Cu Tít đây/)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: 'Slow down' })).toBeVisible();
