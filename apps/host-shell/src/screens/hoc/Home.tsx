@@ -52,7 +52,7 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
             </p>
           </div>
           <h1 id="view-title">{t('homeTitle')}</h1>
-          {/* Chỗ của huy hiệu chuỗi ngày: PathHome (lười) gắn vào đây bằng portal */}
+          {/* PathHome gắn riêng vòng mục tiêu của ngày vào đây */}
           <div id="path-head-slot" />
         </header>
         <Suspense fallback={<PathSkeleton />}>

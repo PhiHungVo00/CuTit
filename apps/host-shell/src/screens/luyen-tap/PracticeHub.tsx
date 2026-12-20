@@ -7,7 +7,7 @@ import { prefetchPath } from '../../routes';
 import { useTransitionNavigate } from '../../shell/useTransitionNavigate';
 import { useT } from './exploreI18n';
 
-type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho';
+type Key = 'on-tap' | 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho' | 'van-hoa';
 type Tab = 'tabRepeat' | 'tabTone' | 'tabLookup' | 'tabBuild' | 'tabDrill';
 /** Thẻ phụ (dưới thẻ chính "Ôn tập hôm nay"): biểu tượng + nhãn góc theo mẫu thiết kế */
 const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
@@ -16,7 +16,8 @@ const CARDS: { path: string; key: Key; icon: string; tab: Tab }[] = [
   { path: '/luyen-tap', key: 'luyen-tap', icon: 'flag', tab: 'tabDrill' },
   { path: '/ghep-cau', key: 'ghep-cau', icon: 'book', tab: 'tabBuild' },
   { path: '/phuong-ngu', key: 'phuong-ngu', icon: 'flag', tab: 'tabLookup' },
-  { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' }
+  { path: '/xung-ho', key: 'xung-ho', icon: 'book', tab: 'tabLookup' },
+  { path: '/van-hoa', key: 'van-hoa', icon: 'stamp', tab: 'tabLookup' }
 ];
 
 /** Tab Luyện tập /luyen-tap-chung: thẻ chính (ôn hôm nay) + các cách luyện khác, theo mẫu thiết kế. Chunk lazy. */

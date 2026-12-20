@@ -18,7 +18,7 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
       await expect(path.locator('.ct-shortcuts a[href="/on-tap"]')).toBeVisible();
       const more = await openMore(page, en);
       const progress = more.getByRole('link', { name: en ? 'Progress' : 'Tiến độ', exact: true });
-      await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(0);
+      await expect(more.locator('a[href="/bat-dau"]')).toHaveCount(1);
       await expect(progress).toHaveAttribute('href', '/tien-do');
       const progressBox = (await progress.boundingBox())!;
       expect(Math.min(progressBox.width, progressBox.height)).toBeGreaterThanOrEqual(44);
@@ -36,7 +36,9 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
       await expect(progress).toBeVisible();
       await page.keyboard.press('Escape');
       await page.locator('nav a[href="/ho-so"]').click();
-      const place = page.locator('main a[href="/bat-dau"]');
+      await expect(page.locator('main a[href="/bat-dau"]')).toHaveCount(0);
+      await page.locator('nav a[href="/"]').click();
+      const place = (await openMore(page, en)).locator('a[href="/bat-dau"]');
       await expect(place).toHaveCount(1);
       const box = (await place.boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -49,15 +51,15 @@ for (const [width, height, locale] of [[320, 640, 'vi-VN'], [390, 844, 'en-US'],
   });
 }
 
-test('Hồ sơ giữ lối xếp lớp cho cả người mới và người đã làm quen', async ({ page }) => {
-  await page.goto('/ho-so');
-  await expect(page.getByRole('link', { name: 'Làm quen & xếp lớp' })).toHaveAttribute('href', '/bat-dau');
+test('Xếp lớp vào từ Thêm nếu mới, làm lại từ Tiến độ nếu đã xếp lớp', async ({ page }) => {
+  await page.goto('/');
+  await expect((await openMore(page)).getByRole('link', { name: 'Làm quen & xếp lớp' })).toHaveAttribute('href', '/bat-dau');
   await page.addInitScript(() => {
     const data = JSON.parse(localStorage.getItem('becutit.learner') ?? '{"state":{},"version":1}');
     data.state.profile = { ...data.state.profile, onboarded: true };
     localStorage.setItem('becutit.learner', JSON.stringify(data));
   });
-  await page.reload();
+  await page.goto('/tien-do');
   await expect(page.getByRole('link', { name: 'Làm lại bài xếp lớp' })).toHaveAttribute('href', '/bat-dau');
   await page.goto('/');
   const more = await openMore(page);

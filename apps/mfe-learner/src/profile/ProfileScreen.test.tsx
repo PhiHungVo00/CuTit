@@ -61,7 +61,7 @@ describe('ProfileScreen', () => {
     expect(screen.queryByRole('button', { name: 'Chọn ảnh' })).toBeNull();
   });
 
-  it.each(['vi', 'en'] as const)('Cài đặt chỉ từ bánh răng, Xếp lớp vẫn ở Hồ sơ (%s)', (locale) => {
+  it.each(['vi', 'en'] as const)('Cài đặt chỉ từ bánh răng, không còn Xếp lớp ở Hồ sơ (%s)', (locale) => {
     lang(locale);
     const { container } = show();
     const settings = screen.getAllByRole('link', { name: locale === 'vi' ? 'Cài đặt' : 'Settings' });
@@ -69,7 +69,7 @@ describe('ProfileScreen', () => {
     expect(settings[0]?.closest('header')).toBeTruthy();
     expect(settings[0]?.getAttribute('href')).toBe('/cai-dat');
     expect(container.querySelector('a[href="/cai-dat/quyen-rieng-tu"]')).toBeNull();
-    expect(container.querySelectorAll('a[href="/bat-dau"]')).toHaveLength(1);
+    expect(container.querySelectorAll('a[href="/bat-dau"]')).toHaveLength(0);
   });
 
   it('hiện tên và handle của tài khoản', async () => {
@@ -190,23 +190,23 @@ describe('ProfileScreen', () => {
     expect(screen.getByRole('list', { name: 'Badge collection' })).toBeTruthy();
   });
 
-  it('có lối vào Bạn bè và Tiến độ', () => {
+  it('có hai lối vào Tiến độ trong Hồ sơ, không lặp lại tab Bạn bè', () => {
     show();
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(hrefs).toContain('/ban-be');
-    expect(hrefs.filter(href => href === '/tien-do')).toHaveLength(1);
-    expect(hrefs.filter(href => href === '/bat-dau')).toHaveLength(1);
+    expect(hrefs).not.toContain('/ban-be');
+    expect(hrefs.filter(href => href === '/tien-do')).toHaveLength(2);
+    expect(hrefs.filter(href => href === '/bat-dau')).toHaveLength(0);
     expect(hrefs).not.toContain('/cai-dat/quyen-rieng-tu');
   });
 
-  it('có dòng "Góp ý / Báo lỗi" trỏ tới /gop-y (vi và en)', () => {
+  it('có dòng "Trợ giúp & góp ý" trỏ tới /tro-giup (vi và en)', () => {
     show();
-    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/gop-y')!;
-    expect(link.textContent).toContain('Góp ý / Báo lỗi');
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/tro-giup')!;
+    expect(link.textContent).toContain('Trợ giúp & góp ý');
     cleanup();
     lang('en');
     show();
-    expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/gop-y')!.textContent).toContain('Feedback / Report a bug');
+    expect(screen.getAllByRole('link').find((a) => a.getAttribute('href') === '/tro-giup')!.textContent).toContain('Help & feedback');
   });
 
   it('có góp ý chưa đọc => chấm đỏ ở dòng Góp ý (có chữ cho trình đọc màn hình); không có => không chấm', async () => {
@@ -222,10 +222,10 @@ describe('ProfileScreen', () => {
 });
 
 describe('Đường dẫn Bạn bè trong Hồ sơ', () => {
-  it('giữ lối vào Bạn bè và Cài đặt, không nhân đôi hộp thư', () => {
+  it('giữ Cài đặt, không nhân đôi Bạn bè hay hộp thư', () => {
     show();
     const links = screen.getAllByRole('link').map(a => a.getAttribute('href'));
-    expect(links).toContain('/ban-be');
+    expect(links).not.toContain('/ban-be');
     expect(links).toContain('/cai-dat');
     expect(links).not.toContain('/tin-nhan');
   });

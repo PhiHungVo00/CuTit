@@ -55,10 +55,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('Hồ sơ → Góp ý → gửi kèm ảnh: ảnh là WebP đã vẽ lại, không còn EXIF/GPS; có chấm đỏ khi có tin mới', async ({ page }) => {
+test('Hồ sơ → Trợ giúp & góp ý → Góp ý → gửi kèm ảnh: ảnh là WebP đã vẽ lại, không còn EXIF/GPS; có chấm đỏ khi có tin mới', async ({ page }) => {
   const posts = await mockFeedback(page, { unread: 2 });
   await page.goto('/ho-so');
-  const row = page.getByRole('link', { name: /Góp ý \/ Báo lỗi/ });
+  const row = page.getByRole('link', { name: /Trợ giúp & góp ý/ });
   await expect(row).toBeVisible();
   // Khách chưa có tài khoản thì app KHÔNG hỏi Gateway (không tự tạo khách chỉ để đếm tin) => giả sự kiện "có 2 tin chưa đọc"
   // (cùng sự kiện mà chunk chấm đỏ và Hồ sơ phát sau khi hỏi Gateway). Phát lặp tới khi chunk lười đã gắn bộ nghe.
@@ -68,8 +68,10 @@ test('Hồ sơ → Góp ý → gửi kèm ảnh: ảnh là WebP đã vẽ lại,
     await expect(page.locator('.tabbar a[href="/ho-so"]').getByText('Có tin mới')).toBeAttached({ timeout: 300 });
   }).toPass({ timeout: 15_000 });
 
-  await expect(row).toHaveAccessibleName(/Góp ý \/ Báo lỗi.*Có tin mới/);
+  await expect(row).toHaveAccessibleName(/Trợ giúp & góp ý.*Có tin mới/);
   await row.click();
+  await expect(page).toHaveURL(/\/tro-giup$/);
+  await page.getByRole('link', { name: 'Góp ý', exact: true }).click();
   await expect(page).toHaveURL(/\/gop-y$/);
   await page.getByRole('textbox').fill('Bấm nút nghe giọng Nam ở bài 3 thì không có tiếng');
   await page.getByTestId('fb-image-input').setInputFiles({ name: 'anh.jpg', mimeType: 'image/jpeg', buffer: await jpegWithGps(page) });
