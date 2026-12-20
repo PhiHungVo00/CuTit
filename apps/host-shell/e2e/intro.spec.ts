@@ -12,6 +12,7 @@ test('khách mới thấy Nguyên âm đầu danh sách chương và học hết
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' })
     .getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+  await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
   const chapters = await openChapters(page);
   await expect(chapters.getByRole('listitem').first().getByRole('button')).toContainText('Nguyên âm');
   await page.keyboard.press('Escape');
