@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDeviceSpeech } from '@vietlearning/native';
+import { SPEECH_PREVIEW_TEXT } from '@vietlearning/content';
 import { useLearner, type CorrectionLevel, type Dialect } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { PrefChoice, SettingBlock, SyncLine } from '../parts';
@@ -21,7 +22,6 @@ const OFFLINE_VOICES: (Voice & { en: string })[] = [
 
 const DIALECTS: Dialect[] = ['north', 'central', 'south'];
 const CORRECTION: CorrectionLevel[] = ['gentle', 'strict', 'off'];
-const SAMPLE = 'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!';
 
 async function fetchVoices(): Promise<Voice[] | null> {
   const [{ request }, { VoiceListResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
@@ -53,7 +53,7 @@ export function Hoc() {
   const listen = async () => {
     setSpeakError(null);
     try {
-      await getDeviceSpeech().speak(SAMPLE, { rate: prefs.speed });
+      await getDeviceSpeech().speak(SPEECH_PREVIEW_TEXT, { rate: prefs.speed });
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code !== 'interrupted') setSpeakError(code === 'no-vietnamese-voice' ? t('noViVoice') : t('voiceFailed'));
