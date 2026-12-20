@@ -10,7 +10,7 @@ import { getSyncEngine, startSync, type SyncEngine } from '@vietlearning/state/s
 import { isNativeApp } from '../native/bootstrap';
 import { registerWebSpeechFallback } from '../audio/webSpeechFallback';
 import { preferencesStore } from '../native/storage';
-import { showNotice } from '../notice/notice';
+import { showNotice } from '../notice/noticeActions';
 import { startPushWiring } from '../native/pushWiring';
 
 // App native: phiên lưu bằng Capacitor Preferences (đặt TRƯỚC lần dùng phiên đầu tiên — mọi lối vào

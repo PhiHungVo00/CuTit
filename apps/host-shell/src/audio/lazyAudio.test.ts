@@ -18,6 +18,28 @@ afterEach(() => {
 });
 
 describe('khởi động âm thanh', () => {
+  it('chỉ cấu hình một lần khi các yêu cầu nạp trùng nhau và theo dõi cài đặt nhạc', async () => {
+    vi.resetModules();
+    const { DEFAULT_DEVICE_SETTINGS, setDeviceSettings } = await import('@vietlearning/state');
+    setDeviceSettings(DEFAULT_DEVICE_SETTINGS);
+    const { loadAudio } = await import('./lazyAudio');
+    const loading = loadAudio();
+    expect(loadAudio()).toBe(loading);
+    expect(audioMock.configureAudio).not.toHaveBeenCalled();
+    await loading;
+    expect(audioMock.configureAudio).toHaveBeenCalledTimes(1);
+
+    setDeviceSettings({ reducedMotion: !DEFAULT_DEVICE_SETTINGS.reducedMotion });
+    for (const change of Object.values(audioMock.music)) expect(change).not.toHaveBeenCalled();
+
+    setDeviceSettings({ music: false });
+    setDeviceSettings({ music: true, musicTrack: 'trau-ve', musicVolume: 0.8 });
+    expect(audioMock.music.stop).toHaveBeenCalledTimes(1);
+    expect(audioMock.music.start).toHaveBeenCalledTimes(1);
+    expect(audioMock.music.setTrack).toHaveBeenCalledExactlyOnceWith('trau-ve');
+    expect(audioMock.music.setVolume).toHaveBeenCalledExactlyOnceWith(0.8);
+  });
+
   it('web: không tự nạp hay mở khóa khi màn đầu vẽ xong', async () => {
     vi.stubGlobal('androidBridge', undefined);
     vi.resetModules();
@@ -55,10 +77,11 @@ describe('khởi động âm thanh', () => {
     vi.resetModules();
     vi.useFakeTimers();
     vi.stubGlobal('requestIdleCallback', undefined);
-    const { startAudioWhenIdle } = await import('./lazyAudio');
+    const { loadAudio, startAudioWhenIdle } = await import('./lazyAudio');
     startAudioWhenIdle();
     expect(audioMock.unlockAudio).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(0);
+    await loadAudio();
     expect(audioMock.unlockAudio).toHaveBeenCalledTimes(1);
   });
 
