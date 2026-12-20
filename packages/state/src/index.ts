@@ -204,11 +204,6 @@ export const learnerStore = createStore<LearnerState>()(
   )
 );
 
-/** Mở app từ trang giới thiệu (?lang=): theo ngôn ngữ của trang đó, trừ khi người học đã tự chọn trong app. */
-export function applyLandingLanguage(uiLanguage: UiLanguage): void {
-  learnerStore.setState((s) => (s.languageChosen ? s : { preferences: { ...s.preferences, uiLanguage } }));
-}
-
 /** Hook React: chọn đúng phần cần dùng để chỉ re-render khi phần đó đổi */
 export function useLearner<T>(selector: (s: LearnerState) => T): T {
   return useStore(learnerStore, selector);
