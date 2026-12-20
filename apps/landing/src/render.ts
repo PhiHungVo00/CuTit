@@ -26,6 +26,13 @@ export const PAGE_BY_FILE: Record<string, { page: PageId; lang: Lang }> = {
 export const esc = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+function appLink(ctx: RenderContext, lang: Lang, path: string): string {
+  const url = new URL(ctx.appOrigin);
+  url.pathname = url.pathname.replace(/\/$/, '') + path;
+  url.searchParams.set('lang', lang);
+  return esc(url.href);
+}
+
 const REGIONS = ['bac', 'trung', 'nam'] as const;
 const ACTORS = ['cu-tit-lang', 'cu-tit-cho', 'cu-tit-ben'] as const;
 
@@ -40,7 +47,7 @@ function header(lang: Lang, page: PageId, ctx: RenderContext): string {
   <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><img src="/icon-192.png" width="36" height="36" alt=""><span class="brand__name">${esc(m.brand)}</span></a>
   <div class="top__right">
     <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
-    <a class="pill" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)}</a>
+    <a class="pill" data-nav="login" href="${appLink(ctx, lang, '/ho-so')}">${esc(m.nav.login)}</a>
   </div>
 </div></header>`;
 }
@@ -48,10 +55,10 @@ function header(lang: Lang, page: PageId, ctx: RenderContext): string {
 function footer(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang];
   return `<footer class="foot"><div class="wrap foot__in">
-  <a href="${ctx.appOrigin}/quyen-rieng-tu">${esc(m.footer.privacy)}</a>
-  <a href="${ctx.appOrigin}/xoa-tai-khoan">${esc(m.footer.deleteAccount)}</a>
+  <a href="${appLink(ctx, lang, '/quyen-rieng-tu')}">${esc(m.footer.privacy)}</a>
+  <a href="${appLink(ctx, lang, '/xoa-tai-khoan')}">${esc(m.footer.deleteAccount)}</a>
   <a href="${PATHS.apk[lang]}">${esc(m.footer.apkGuide)}</a>
-  <a href="${ctx.appOrigin}/gop-y">${esc(m.footer.feedback)}</a>
+  <a href="${appLink(ctx, lang, '/gop-y')}">${esc(m.footer.feedback)}</a>
   <span>&copy; ${new Date().getFullYear()} ${esc(m.footer.copy)}</span>
 </div></footer>`;
 }
@@ -68,7 +75,7 @@ function homeNav(lang: Lang, ctx: RenderContext): string {
   <a class="brand" href="${PATHS.home[lang]}" aria-label="${esc(m.nav.home)}"><span class="emblem"><img src="/icon-192.png" width="38" height="38" alt=""></span>${esc(m.brand)}</a>
   <div class="landing-nav__right">
     <nav class="lang" aria-label="${esc(m.nav.langLabel)}">${sw('vi', 'VI')}<span aria-hidden="true">|</span>${sw('en', 'EN')}</nav>
-    <a class="quiet" data-nav="login" href="${ctx.appOrigin}/ho-so">${esc(m.nav.login)} ${outboundArrow}</a>
+    <a class="quiet" data-nav="login" href="${appLink(ctx, lang, '/ho-so')}">${esc(m.nav.login)} ${outboundArrow}</a>
   </div>
 </header>`;
 }
@@ -78,10 +85,10 @@ function homeFooter(lang: Lang, ctx: RenderContext): string {
   return `<footer>
   <b>${esc(m.brand)}</b>
   <nav class="foot-links">
-    <a href="${ctx.appOrigin}/quyen-rieng-tu">${esc(m.footer.privacy)}</a>
-    <a href="${ctx.appOrigin}/xoa-tai-khoan">${esc(m.footer.deleteAccount)}</a>
+    <a href="${appLink(ctx, lang, '/quyen-rieng-tu')}">${esc(m.footer.privacy)}</a>
+    <a href="${appLink(ctx, lang, '/xoa-tai-khoan')}">${esc(m.footer.deleteAccount)}</a>
     <a href="${PATHS.apk[lang]}">${esc(m.footer.apkGuide)}</a>
-    <a href="${ctx.appOrigin}/gop-y">${esc(m.footer.feedback)}</a>
+    <a href="${appLink(ctx, lang, '/gop-y')}">${esc(m.footer.feedback)}</a>
   </nav>
   <span>&copy; ${new Date().getFullYear()} ${esc(m.footer.copy)}</span>
 </footer>`;
@@ -120,7 +127,7 @@ ${homeNav(lang, ctx)}
 <div class="landing-copy"><p class="eyebrow hero-kicker"><span aria-hidden="true">✦</span> ${esc(m.hero.eyebrow)}</p>
 <h1 id="landing-heading">${esc(m.hero.title)} <br><em>${esc(m.hero.titleEm)}</em></h1>
 <p>${esc(m.hero.sub)}</p>
-<div class="hero-actions"><a class="cta" data-cta="web" href="${ctx.appOrigin}/">${esc(m.cta.web)} <span aria-hidden="true">→</span></a>${apk}</div>
+<div class="hero-actions"><a class="cta" data-cta="web" href="${appLink(ctx, lang, '/')}">${esc(m.cta.web)} <span aria-hidden="true">→</span></a>${apk}</div>
 <p class="hero-footnote">${esc(m.hero.note)}</p>
 <button class="text-btn music" type="button" data-music aria-pressed="false" data-on-label="${esc(m.hero.musicOn)}" data-off-label="${esc(m.hero.music)}" data-error="${esc(m.ba.error)}">${esc(m.hero.music)}</button>
 </div>
@@ -163,7 +170,7 @@ ${homeFooter(lang, ctx)}
 function apkPage(lang: Lang, ctx: RenderContext): string {
   const m = messages[lang].apk;
   const a = ctx.apk;
-  const web = `<a class="btn btn--main" data-cta="web" href="${esc(ctx.appOrigin)}/">${esc(m.openWeb)}</a>`;
+  const web = `<a class="btn btn--main" data-cta="web" href="${appLink(ctx, lang, '/')}">${esc(m.openWeb)}</a>`;
   const steps = `<ol class="steps">${m.steps.map((s) => `<li>${esc(s)}</li>`).join('\n')}</ol>`;
   // Khi chưa có tệp, kể cả Android cũng cần đường học ngay. Không đợi JS đoán thiết bị.
   const content = a

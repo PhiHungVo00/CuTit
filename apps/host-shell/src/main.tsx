@@ -12,9 +12,18 @@ import { loaderOf } from './routes';
 import { isNativeApp } from './native/bootstrap';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
+import { applyLandingLanguage } from '@vietlearning/state';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
+
+const launchUrl = new URL(window.location.href);
+const launchLanguage = launchUrl.searchParams.get('lang');
+if (launchLanguage === 'vi' || launchLanguage === 'en') {
+  applyLandingLanguage(launchLanguage);
+  launchUrl.searchParams.delete('lang');
+  window.history.replaceState(window.history.state, '', launchUrl);
+}
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
