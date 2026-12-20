@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { learnerStore } from '../dist/index.js';
+import { applyLandingLanguage, learnerStore } from '../dist/index.js';
 import { startSync, getSyncEngine, enqueueSyncEvent, SYNC_STORAGE_KEY } from '../dist/sync.js';
 
 const USER = '00000000-0000-4000-8000-000000000001';
@@ -48,6 +48,31 @@ test.beforeEach(() => {
   s().reset();
 });
 test.after(() => getSyncEngine()?.stop());
+
+test('Link từ trang giới thiệu đặt ngôn ngữ khi người học chưa tự chọn, và được gửi lên tài khoản', async () => {
+  const other = s().preferences.uiLanguage === 'en' ? 'vi' : 'en';
+  const tr = fakeTransport();
+  const { engine } = start(tr);
+  applyLandingLanguage(other);
+  assert.equal(s().preferences.uiLanguage, other);
+  await engine.flush();
+  assert.equal(tr.batches[0].find((e) => e.type === 'preferences.set').preferences.uiLanguage, other);
+});
+
+test('Link từ trang giới thiệu không đổi ngôn ngữ đã tự chọn trong app hoặc lấy từ tài khoản', async () => {
+  s().setPreferences({ uiLanguage: 'vi' });
+  applyLandingLanguage('en');
+  assert.equal(s().preferences.uiLanguage, 'vi');
+
+  s().reset();
+  const other = s().preferences.uiLanguage === 'en' ? 'vi' : 'en';
+  const mine = s().preferences.uiLanguage;
+  const { engine } = start(fakeTransport(() => emptySnap({ preferences: { ...s().preferences, uiLanguage: other } })));
+  await engine.flush({ pull: true });
+  assert.equal(s().preferences.uiLanguage, other);
+  applyLandingLanguage(mine);
+  assert.equal(s().preferences.uiLanguage, other);
+});
 
 test('Thay đổi trên máy => sự kiện trong hàng đợi; một lần gửi có srs.upsert + preferences.set (đã gộp)', async () => {
   const tr = fakeTransport();

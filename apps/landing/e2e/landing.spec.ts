@@ -41,12 +41,13 @@ test.describe('ba nút và link', () => {
   const lienKetApp = [
     { ten: 'Học trên web', selector: '[data-cta=web]', path: '/', heading: 'Lộ trình A1' },
     { ten: 'Đăng nhập', selector: '[data-nav=login]', path: '/ho-so', heading: 'Hồ sơ' },
-    { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
-    { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
+    { ten: 'Quyền riêng tư', selector: 'footer a[href$="/quyen-rieng-tu?lang=vi"]', path: '/quyen-rieng-tu', heading: 'Chính sách quyền riêng tư' },
+    { ten: 'Xóa tài khoản', selector: 'footer a[href$="/xoa-tai-khoan?lang=vi"]', path: '/xoa-tai-khoan', heading: 'Xóa tài khoản và dữ liệu' }
   ];
   for (const { ten, selector, path, heading } of lienKetApp) {
     test(`${ten} mở đúng màn trên Host Shell`, async ({ page }) => {
       await page.goto(`${KHONG_APK}/`);
+      await expect(page.locator(selector).first()).toHaveAttribute('href', `${APP_ORIGIN}${path}?lang=vi`);
       await page.locator(selector).first().click();
       await expect(page).toHaveURL(`${APP_ORIGIN}${path}`);
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -93,7 +94,7 @@ test.describe('iPhone / máy tính ở /tai-apk', () => {
     await page.goto(`${CO_APK}/tai-apk`);
     const goiY = page.locator('[data-apk=not-android]');
     await expect(goiY).toBeVisible();
-    await expect(goiY.locator('a')).toHaveAttribute('href', `${APP_ORIGIN}/`);
+    await expect(goiY.locator('a')).toHaveAttribute('href', `${APP_ORIGIN}/?lang=vi`);
   });
 });
 
@@ -134,10 +135,11 @@ test.describe('Hướng dẫn APK', () => {
     });
 
     test(`${path}: Android chưa có APK thì học ngay trên web`, async ({ page }) => {
+      const lang = path.startsWith('/en/') ? 'en' : 'vi';
       await page.goto(KHONG_APK + path);
       const web = page.locator('main [data-cta=web]');
       await expect(web).toBeVisible();
-      await expect(web).toHaveAttribute('href', APP_ORIGIN + '/');
+      await expect(web).toHaveAttribute('href', `${APP_ORIGIN}/?lang=${lang}`);
       await expect(page.locator('main a[data-apk=download]')).toHaveCount(0);
       const guide = page.locator('main summary');
       await expect(guide).toBeVisible();
@@ -148,7 +150,7 @@ test.describe('Hướng dẫn APK', () => {
       await expect(page.locator('main .steps')).toBeHidden();
       await web.click();
       await expect(page).toHaveURL(APP_ORIGIN + '/');
-      await expect(page.getByRole('heading', { name: 'Lộ trình A1', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: lang === 'en' ? 'A1 path' : 'Lộ trình A1', exact: true })).toBeVisible();
     });
   }
 });
@@ -157,7 +159,7 @@ test.describe('Hướng dẫn APK trên máy tính', () => {
   test.use({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36' });
   test('chưa có APK chỉ gợi ý mở bản web một lần', async ({ page }) => {
     await page.goto(KHONG_APK + '/tai-apk');
-    await expect(page.locator('main a[href="' + APP_ORIGIN + '/"]')).toHaveCount(1);
+    await expect(page.locator(`main a[href="${APP_ORIGIN}/?lang=vi"]`)).toHaveCount(1);
     await expect(page.locator('[data-apk=not-android]')).toHaveCount(0);
     await expect(page.locator('[data-apk=download]')).toHaveAttribute('aria-disabled', 'true');
   });
