@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyLandingLanguage, learnerStore } from '../dist/index.js';
+import { applyLandingLanguage } from '../dist/landing.js';
+import { learnerStore } from '../dist/index.js';
 import { startSync, getSyncEngine, enqueueSyncEvent, SYNC_STORAGE_KEY } from '../dist/sync.js';
 
 const USER = '00000000-0000-4000-8000-000000000001';
