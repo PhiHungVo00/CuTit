@@ -18,7 +18,7 @@ export function preloadFirstCast(doc: Document = document, storage: Pick<Storage
   }
   const link = doc.createElement('link');
   link.rel = 'preload';
-  link.as = 'image';
+  link.setAttribute('as', 'image');
   link.href = CU_CAST.elder;
   link.setAttribute('fetchpriority', 'high');
   doc.head.appendChild(link);
