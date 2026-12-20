@@ -669,6 +669,9 @@ importers:
       '@vietlearning/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@vietlearning/exercises':
+        specifier: workspace:*
+        version: link:../../packages/exercises
       '@vietlearning/native':
         specifier: workspace:*
         version: link:../../packages/native

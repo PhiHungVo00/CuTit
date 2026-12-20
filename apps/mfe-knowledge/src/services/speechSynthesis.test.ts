@@ -6,6 +6,7 @@ const device = vi.hoisted(() => {
   return {
     pending,
     mode: 'ok' as 'ok' | 'no-voice',
+    native: true,
     speak: vi.fn(),
     stop: vi.fn(async () => undefined)
   };
@@ -21,12 +22,12 @@ vi.mock('@vietlearning/native', () => {
     if (device.mode === 'no-voice') return Promise.reject(new SpeechError('no-vietnamese-voice'));
     return new Promise<void>((resolve, reject) => device.pending.push({ resolve, reject }));
   });
-  return { SpeechError, getDeviceSpeech: () => ({ speak: device.speak, stop: device.stop }) };
+  return { SpeechError, isNativePlatform: () => device.native, getDeviceSpeech: () => ({ speak: device.speak, stop: device.stop }) };
 });
 
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 // Giọng Gateway nạp lười hai gói này: nạp sẵn lúc thu thập tệp để việc biên dịch không ăn vào hạn 5 giây của test đầu tiên
-await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api'), import('@vietlearning/exercises/speech-fallback')]);
 const { speechService } = await import('./speechSynthesis');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -35,6 +36,7 @@ describe('speechService', () => {
   beforeEach(() => {
     device.pending.length = 0;
     device.mode = 'ok';
+    device.native = true;
     device.speak.mockClear();
   });
   afterEach(() => {
@@ -88,6 +90,17 @@ describe('speechService', () => {
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: 'network' }));
   });
 
+  it('web nhận lỗi từ tuyến chung và chỉ báo lỗi một lần', async () => {
+    device.native = false;
+    device.mode = 'no-voice';
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const onError = vi.fn();
+    await speechService.speak('Chào bác', { onError });
+    expect(onError).toHaveBeenCalledOnce();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   describe('báo điều phối âm thanh khi phát giọng Gateway', () => {
     function gateway(end: 'ended' | 'error' | 'never') {
       device.mode = 'no-voice';
@@ -128,10 +141,11 @@ describe('speechService', () => {
 
     it('stop() giữa chừng => hết bận', async () => {
       gateway('never');
-      await speechService.speak('Chào bác', {});
-      await flush();
+      const reading = speechService.speak('Chào bác', {});
+      await vi.waitFor(() => expect(isAudioBusy()).toBe(true));
       expect(isAudioBusy()).toBe(true);
       speechService.stop();
+      await reading;
       expect(isAudioBusy()).toBe(false);
     });
   });
