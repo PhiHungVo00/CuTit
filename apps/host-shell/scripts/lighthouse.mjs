@@ -85,6 +85,13 @@ try {
       // Thời gian chia theo phần (chờ máy chủ, chờ bắt đầu tải, tải, chờ vẽ) để biết chậm vì phát hiện muộn hay vì mã
       const parts = a['lcp-breakdown-insight']?.details?.items?.find?.((i) => i.type === 'table')?.items ?? [];
       if (parts.length) console.log(`  [LCP ${route}] ${parts.map((p) => `${p.label ?? p.subpart} ${Math.round(p.duration)}ms`).join(' · ')}`);
+      // Lighthouse cộng mọi yêu cầu bắt đầu trước lúc LCP thật xảy ra: in khoảng FCP→LCP thật và các yêu cầu bắt đầu trong đó
+      const m = a.metrics?.details?.items?.[0] ?? {};
+      const fcp = m.observedFirstContentfulPaint, lcp = m.observedLargestContentfulPaint;
+      console.log(`  [LCP ${route}] đo thật (không bóp mạng): FCP ${fcp}ms, LCP ${lcp}ms`);
+      for (const r of a['network-requests']?.details?.items ?? []) {
+        if (r.networkRequestTime <= lcp) console.log(`    ${Math.round(r.networkRequestTime)}→${Math.round(r.networkEndTime)}ms ${Math.round((r.transferSize ?? 0) / 1024)}kB ${r.priority ?? ''} ${String(r.url).replace(/^https?:\/\/[^/]+/, '').slice(0, 70)}`);
+      }
     }
     rows.push({ ...row, 'vượt ngân sách': problems.join('; ') || '—' });
     // In các lỗi a11y cụ thể để sửa
