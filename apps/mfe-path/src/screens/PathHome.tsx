@@ -142,7 +142,8 @@ export function PathHome() {
             <span className="prop map-prop"><CuIcon id={`${props[(n - 1) % 3]}-prop`} viewBox="0 0 100 82" /></span>
           </div>
           <img className={`cast ${castKind}`} alt="" width="125" height="154"
-            loading={isFirstChapter ? 'eager' : 'lazy'} {...castPriority} decoding="async" src={CU_CAST[castKind]} />
+            loading={isFirstChapter ? 'eager' : 'lazy'} {...castPriority}
+            decoding={isFirstChapter ? 'sync' : 'async'} src={CU_CAST[castKind]} />
           <span>{castKind === 'elder' ? 'Bà Năm' : 'Mai'}</span>
         </div>
         <div className="ct-map-rows">
