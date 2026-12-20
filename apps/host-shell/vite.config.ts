@@ -13,15 +13,36 @@ const appVersion = readAppVersion();
  * (styles/fonts.css); không preload thì trình duyệt chỉ phát hiện font SAU khi React vẽ chữ => luôn lỡ
  * khung ~100 ms và web không bao giờ hiện Be Vietnam Pro (đo bằng CSS.getPlatformFontsForNode).
  */
-function preloadFonts(): Plugin {
+function preloadInitialAssets(): Plugin {
   return {
-    name: 'becutit-preload-fonts',
+    name: 'becutit-preload-initial-assets',
     apply: 'build',
     transformIndexHtml: {
       order: 'post',
       handler(_html, ctx) {
-        const fonts = Object.keys(ctx.bundle ?? {}).filter((f) => /(be-vietnam-pro-(latin|vietnamese)-(400|800)|baloo-2-(latin|vietnamese)-800)-normal-[\w-]+\.woff2$/.test(f));
-        return fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const }));
+        const files = Object.keys(ctx.bundle ?? {});
+        const fonts = files.filter((f) => /(be-vietnam-pro-(latin|vietnamese)-(400|800)|baloo-2-(latin|vietnamese)-800)-normal-[\w-]+\.woff2$/.test(f));
+        const tags = fonts.map((f) => ({ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${f}`, crossorigin: '' }, injectTo: 'head' as const }));
+        const firstChapterCast = files.find((f) => /^assets\/ba-nam-[\w-]+\.webp$/.test(f));
+        if (!firstChapterCast) return tags;
+
+        // Mở thẳng trang Học lần đầu: bắt đầu tải Bà Năm trước chunk lộ trình.
+        return [{
+          tag: 'script',
+          injectTo: 'head',
+          children: `if (location.pathname === '/') {
+  try {
+    if (!localStorage.getItem('becutit.learner') && !localStorage.getItem('becutit.progress')) {
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = 'image';
+      link.setAttribute('fetchpriority', 'high');
+      link.href = ${JSON.stringify(`/${firstChapterCast}`)};
+      document.head.append(link);
+    }
+  } catch {}
+}`
+        }, ...tags];
       }
     }
   };
@@ -41,7 +62,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    preloadFonts(),
+    preloadInitialAssets(),
     VitePWA({
       registerType: 'prompt', // SW mới đợi người dùng đồng ý (dự án 8, spec 5.6); nhắc ở src/update/web.ts
       injectRegister: false, // đăng ký lười từ src/update/web.ts sau khi trang đã hiển thị
