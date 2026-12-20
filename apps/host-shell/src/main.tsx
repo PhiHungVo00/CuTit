@@ -13,7 +13,6 @@ import { isNativeApp } from './native/bootstrap';
 import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
-import { registerWebSpeechFallback } from './audio/webSpeechFallback';
 import { detectChannel } from './update/channel';
 import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
 
@@ -42,7 +41,6 @@ configureGateway({
 // Trình duyệt chỉ cho phát sau cử chỉ ⇒ web nạp lười + mở khóa ở lần chạm đầu tiên (nhạc nền bắt đầu từ đó).
 // App native: WebView Capacitor cho tự phát ⇒ mở khóa sau khi màn đầu vẽ xong và luồng chính rảnh.
 startAudioOnFirstGesture();
-if (!isNativeApp) registerWebSpeechFallback();
 
 // Chỉ app Capacitor cần font-display: swap. Nạp song song với màn đầu rồi áp dụng trước khi render.
 const nativeFontsReady = isNativeApp
