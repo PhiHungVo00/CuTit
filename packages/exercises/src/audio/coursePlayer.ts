@@ -27,6 +27,50 @@ const packs = new Map<string, Pack>();
 const KEY_RE = /^[a-f0-9]{64}$/;
 const normalizeText = (text: string) => text.normalize('NFC').trim();
 
+function audioItems(files: [string, unknown][]): Record<string, string> {
+  const items: Record<string, string> = Object.create(null);
+  for (const [text, key] of files) {
+    if (typeof key === 'string' && KEY_RE.test(key)) items[normalizeText(text)] = key;
+  }
+  return items;
+}
+
+const commonPacks = new Map<Dialect, Promise<Record<string, string> | undefined>>();
+
+export async function commonAudioKey(text: string, dialect: Dialect): Promise<string | undefined> {
+  let pending = commonPacks.get(dialect);
+  if (!pending) {
+    pending = readPack('audio', `chung-${dialect}`).then((manifest) => {
+      if (manifest) return audioItems(manifest.files);
+    }).catch(() => undefined);
+    commonPacks.set(dialect, pending);
+    // Lỗi mạng có thể phục hồi ở lượt sau.
+    void pending.then((items) => { if (!items) commonPacks.delete(dialect); });
+  }
+  return (await pending)?.[normalizeText(text)];
+}
+
+export async function downloadedAudioKey(text: string, dialect: Dialect): Promise<string | undefined> {
+  const loaded = findAudioKey(text, dialect);
+  if (loaded) return loaded;
+  const cache = await openPackCache('audio');
+  if (!cache) return;
+  const prefix = `${await packBaseUrl()}/audio/packs/`;
+  const suffix = `-${dialect}.json`;
+  for (const request of await cache.keys()) {
+    if (!request.url.startsWith(prefix) || !request.url.endsWith(suffix) || request.url === `${prefix}chung${suffix}`) continue;
+    const manifest = await cache.match(request);
+    const key = (await manifest?.json())?.items?.[normalizeText(text)];
+    if (typeof key === 'string' && KEY_RE.test(key)) return key;
+  }
+}
+
+export async function audioFile(key: string) {
+  const url = `${await packBaseUrl()}/audio/${key}.wav`;
+  const cached = await (await openPackCache('audio'))?.match(url);
+  return { url, cached };
+}
+
 /**
  * Tải gói của một unit cho một miền (mạng trước, mất mạng thì đọc bản đã lưu) rồi lưu các tệp chưa có.
  * Trả số tệp sẵn sàng offline. An toàn khi gọi nhiều lần.
@@ -38,10 +82,7 @@ export async function prefetchPack(pack: string, dialect: Dialect): Promise<numb
     if (!manifest) return 0;
     const { cache, files } = manifest;
     // Chỉ nhận khóa SHA-256; không cần kéo thư viện schema vào bài học.
-    const items: Record<string, string> = {};
-    for (const [text, key] of files) {
-      if (typeof key === 'string' && KEY_RE.test(key)) items[normalizeText(text)] = key;
-    }
+    const items = audioItems(files);
     packs.set(id, { dialect, items });
     if (!cache) return 0;
     const base = await packBaseUrl();
@@ -80,8 +121,7 @@ function endHold(): void {
 // Chỉ nút nghe thay tranh truyền tín hiệu: không dùng URL chưa kiểm tra hoặc giọng máy.
 async function playFile(key: string, rate: number, picture?: AbortSignal): Promise<boolean> {
   try {
-    const url = `${await packBaseUrl()}/audio/${key}.wav`;
-    const cached = await (await openPackCache('audio'))?.match(url);
+    const { url, cached } = await audioFile(key);
     if (picture) {
       if (!cached?.ok || picture.aborted) return false;
       const digest = await crypto.subtle.digest('SHA-256', await cached.clone().arrayBuffer());
