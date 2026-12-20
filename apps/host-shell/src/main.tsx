@@ -61,7 +61,10 @@ const firstScreen = initialLoad && atMost(initialLoad(), 1000);
 // Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
 const contentReady = atMost(import('./content/boot').then((m) => m.bootContent()), 800);
 
-const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady]);
+// Từ trang giới thiệu (?lang=vi|en): đặt ngôn ngữ trước lần vẽ đầu để không nháy chữ.
+const landingLanguage = location.search.includes('lang=') && atMost(import('./landingLanguage'), 1000);
+
+const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady, landingLanguage]);
 void readyToRender.then(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
