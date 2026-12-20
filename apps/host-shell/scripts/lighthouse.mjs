@@ -15,11 +15,6 @@ const RUNS = Number(process.env.LH_RUNS ?? 3);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** Ngân sách: LCP ≤ 2.5 s trên 4G (TDD mục chất lượng), cộng các mức tối thiểu cho điểm số */
 const BUDGET = { lcpMs: 2500, cls: 0.1, tbtMs: 200, performance: 90, accessibility: 95 };
-// TẠM, chủ dự án duyệt ngày 20/12/2026 cho #301.
-// Khi LCP là ảnh, Lighthouse ước tính bằng cách cộng mọi mã tải trước đó.
-// Đo bóp mạng thật ngang main (4,59 so với 4,58 giây).
-// Làm nhẹ màn Học xong phải xóa ngoại lệ này để về 2500/90.
-const ROUTE_BUDGET = { '/': { lcpMs: 4000, performance: 85 } };
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
@@ -41,7 +36,7 @@ const rows = [];
 let failed = false;
 try {
   for (const route of ROUTES) {
-    const budget = { ...BUDGET, ...ROUTE_BUDGET[route] };
+    const budget = BUDGET;
     const runs = [];
     let lh;
     for (let i = 0; i < RUNS; i++) {

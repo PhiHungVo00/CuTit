@@ -15,6 +15,10 @@ import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
 import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
+import { preloadFirstCast } from './screens/hoc/preloadFirstCast';
+
+// Người mới ở màn Học: hình Bà Năm (phần tử lớn nhất) tải ngay, song song với chunk lộ trình và dữ liệu khóa học.
+preloadFirstCast();
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
