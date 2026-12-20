@@ -37,10 +37,11 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     xp = await readXp(page);
     expect(xp).toBeGreaterThanOrEqual(10);
 
-    // Thẻ mời hiện ở Hồ sơ; chưa cấu hình Google => không có nút Google
+    // Hai lối vào tài khoản ngay trong thẻ danh tính; Google ẩn khi chưa cấu hình.
     await page.goto('/ho-so');
-    await expect(page.getByRole('heading', { name: 'Giữ tiến độ học', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Đăng nhập / Tạo tài khoản' }).click();
+    const identity = page.getByRole('region', { name: 'Bạn học tiếng Việt' });
+    await expect(identity.getByRole('link', { name: 'Đăng ký' })).toHaveAttribute('href', '/dang-nhap?tab=dang-ky');
+    await identity.getByRole('link', { name: 'Đăng nhập' }).click();
     await expect(page).toHaveURL(/\/dang-nhap$/);
     await expect(page.getByRole('button', { name: /Google/ })).toHaveCount(0);
 
