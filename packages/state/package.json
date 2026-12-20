@@ -24,6 +24,10 @@
     "./chat-history": {
       "types": "./dist/chatHistory/index.d.ts",
       "default": "./dist/chatHistory/index.js"
+    },
+    "./landing": {
+      "types": "./dist/landing.d.ts",
+      "default": "./dist/landing.js"
     }
   },
   "scripts": {
