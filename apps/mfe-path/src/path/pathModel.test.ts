@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCourse, findLesson, type Unit } from '@vietlearning/content';
 import { introSkipped, lessonStatuses, nextLesson, testOutResult, unitProgress, weakestTone } from './pathModel';
 import { unitVisible } from './visibility';
+import { lessonAfter } from './lessonHref';
 
 const rec = { best: 1, times: 1, at: '2026-11-17T10:00:00.000Z' };
 const released = { ...getCourse(), units: getCourse().units.filter((unit) => unitVisible(unit, false)) };
@@ -20,16 +21,27 @@ describe('pathModel', () => {
   it('đã học qua u1 hoặc bỏ qua Nhập môn: không kéo về Nhập môn nhưng chủ đề vẫn mở', () => {
     const old = lessonStatuses(released, { u1l1: rec }, {});
     expect(old.u0al1).toBe('open');
+    expect(old.u0cl1).toBe('open');
     expect(old.u1l2).toBe('next');
     expect(nextLesson(released, { u1l1: rec }, {}).id).toBe('u1l2');
 
     const skipped = lessonStatuses(released, {}, {}, undefined, true);
     expect(skipped.u0al1).toBe('open');
+    expect(skipped.u0cl1).toBe('open');
     expect(skipped.u1l1).toBe('next');
     expect(nextLesson(released, {}, {}, undefined, true).id).toBe('u1l1');
 
     const passedU1 = Object.fromEntries(findLesson('u1l1')!.unit.lessons.map((l) => [l.id, rec]));
     expect(nextLesson(released, passedU1, {}).id).toBe('u2l1');
+  });
+
+  it('xong Nguyên âm thì học Phụ âm, xong Phụ âm thì sang u1', () => {
+    const done = Object.fromEntries(released.units[0].lessons.map(({ id }) => [id, rec]));
+    expect(nextLesson(released, done, {}).id).toBe('u0cl1');
+    expect(lessonAfter(released, 'u0al6')?.id).toBe('u0cl1');
+    expect(lessonAfter(released, 'u0cl10')?.id).toBe('u1l1');
+    for (const { id } of released.units[1].lessons) done[id] = rec;
+    expect(nextLesson(released, done, {}).id).toBe('u1l1');
   });
 
   it('xong u1l1 => u1l2 là tiếp theo; học nhảy cóc vẫn chọn bài chưa xong đầu tiên', () => {

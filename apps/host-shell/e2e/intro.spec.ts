@@ -15,6 +15,7 @@ test('khách mới thấy Nguyên âm đầu danh sách chương và học hết
   await page.getByRole('button', { name: 'Bỏ qua', exact: true }).click();
   const chapters = await openChapters(page);
   await expect(chapters.getByRole('listitem').first().getByRole('button')).toContainText('Nguyên âm');
+  await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
   await page.keyboard.press('Escape');
   const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
   await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');
@@ -141,7 +142,15 @@ async function playDraftIntro(page: Page, audioDir?: string) {
 
   async function completeRound(firstRun: boolean) {
     for (const [vowel, word, picture, id] of cards) {
-      await expect(page.getByRole('heading', { name: vowel, exact: true })).toBeVisible();
+      const glyph = page.getByRole('heading', { name: vowel, exact: true });
+      await expect(glyph).toBeVisible();
+      if (firstRun) {
+        const scene = page.locator('.teach-scene').filter({ has: glyph });
+        await expect(scene.locator('.person')).toHaveCount(0);
+        const inset = await glyph.evaluate((heading) =>
+          heading.getBoundingClientRect().left - heading.closest('.teach-scene')!.getBoundingClientRect().left);
+        expect(inset).toBeGreaterThanOrEqual(16);
+      }
       await listen(vowel);
       await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
       if (firstRun && vowel === 'a') {
