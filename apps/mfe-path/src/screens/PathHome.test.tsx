@@ -109,12 +109,14 @@ describe('Trang Học (P1-1)', () => {
     const mapCast = () => container.querySelector('section.world img.cast')!;
     expect(mapCast().getAttribute('loading')).toBe('eager');
     expect(mapCast().getAttribute('fetchpriority')).toBe('high');
+    expect(mapCast().getAttribute('decoding')).toBe('sync');
     expect(screen.getByRole('heading', { name: 'Nhập môn' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u0al1');
 
     act(() => learnerStore.getState().completeOnboarding({ level: 2, goal: 'daily', nativeLang: 'en', dialect: 'north', skipIntro: true }));
     expect(mapCast().getAttribute('loading')).toBe('lazy');
     expect(mapCast().getAttribute('fetchpriority')).toBeNull();
+    expect(mapCast().getAttribute('decoding')).toBe('async');
     expect(screen.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).getAttribute('href')).toBe('/bai-hoc/u1l1');
     expect(screen.queryByRole('region', { name: 'Nguyên âm' })).toBeNull();
     await pickChapter(/^Nguyên âm/);
