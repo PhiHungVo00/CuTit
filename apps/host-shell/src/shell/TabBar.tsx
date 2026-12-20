@@ -43,9 +43,7 @@ export function TabBar({ online = true }: { online?: boolean }) {
     <div className="cu tabs-host">
     <aside className="rail">
     <div className="brand">
-      <span className="emblem">
-        <CuIcon id="logo" />
-      </span>
+      <img className="emblem" src="/icons/icon-192.png" alt="" width={38} height={38} loading="lazy" />
       Cu Tít
     </div>
     <span className="rail-sub">{t('railSub')}</span>
