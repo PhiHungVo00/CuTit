@@ -1,10 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { CuTit } from '@vietlearning/ui';
-import { defineMessages, learnerStore } from '@vietlearning/state';
-import { progressStore, totalXp } from '@vietlearning/state/progress';
+import { defineMessages, useLearner } from '@vietlearning/state';
+import { useProgress, totalXp } from '@vietlearning/state/progress';
+import { useDeferredWidget } from '../components/useDeferredWidget';
 import { prefetchPath } from '../routes';
-import { markWelcomeSeen } from './welcomeFlag';
+import { markWelcomeSeen, tourSeen, type LearnerIntro } from './welcomeFlag';
 import './welcome.css';
 
 const { useT } = defineMessages(
@@ -37,51 +39,76 @@ const { useT } = defineMessages(
 );
 const STEPS = ['learn', 'practice', 'progress'] as const;
 const loadTour = () => import('./LearnerSpotlight');
-const Spotlight = lazy(loadTour);
 
-/** Máy đã có tiến độ học (người dùng cũ chưa xếp lớp) thì không chào như người mới */
-function hasLocalProgress(): boolean {
-  const l = learnerStore.getState();
-  const p = progressStore.getState();
-  return Object.keys(l.srs).length > 0 || l.attempts.length > 0 || p.lessonsDone > 0 || totalXp(p.xpByDay) > 0;
+const blocker = [
+  'dialog[open]:not(.learner-spotlight, [aria-labelledby="welcome-title"])',
+  ':not(dialog)[role="alertdialog"]',
+  '.notice-banner',
+  '.bubble-intro'
+].join(',');
+
+function useIntroBlocked() {
+  const [blocked, setBlocked] = useState(true);
+  useLayoutEffect(() => {
+    const isBlocked = () => !!document.querySelector(blocker);
+    let current = isBlocked();
+    setBlocked(current);
+    // Hộp cập nhật và thông báo cũng tải lười, có thể xuất hiện khi tour đang chạy.
+    const observer = new MutationObserver(() => {
+      const next = isBlocked();
+      if (next === current) return;
+      current = next;
+      flushSync(() => setBlocked(next));
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
+    return () => observer.disconnect();
+  }, []);
+  return blocked;
 }
 
-/** Dùng cùng màn chào và cờ theo máy; không tạo hồ sơ, xin quyền hay tự mở xếp lớp. */
-export default function WelcomeSheet({ onClose, openSpotlight = false }: { onClose: () => void; openSpotlight?: boolean }) {
+export default function WelcomeSheet({ onClose, intro, online }: { onClose: () => void; intro: LearnerIntro; online: boolean }) {
   const t = useT();
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
-  const [showTour, setShowTour] = useState(openSpotlight);
-  const returning = hasLocalProgress();
+  const [showTour, setShowTour] = useState(intro !== 'welcome');
+  const attempts = useLearner((s) => s.attempts.length > 0 || Object.keys(s.srs).length > 0);
+  const lessons = useProgress((s) => s.lessonsDone > 0 || totalXp(s.xpByDay) > 0);
+  const returning = intro !== 'replay' && (attempts || lessons);
+  const blocked = useIntroBlocked();
+  const { Component: Spotlight, failed } = useDeferredWidget(loadTour, showTour && !returning, online);
 
   useEffect(() => {
-    if (openSpotlight) {
+    if (intro === 'replay') {
       markWelcomeSeen();
       navigate('/', { replace: true }); // chỉ dùng ý định mở tour một lần
     }
-  }, [openSpotlight, navigate]);
+  }, [intro, navigate]);
 
   useEffect(() => {
-    if (showTour) return;
     if (returning) {
       markWelcomeSeen();
-      onClose();
-      return;
     }
+    if (returning || failed) onClose();
+  }, [returning, failed, onClose]);
+
+  useLayoutEffect(() => {
+    if (returning || showTour || blocked) return;
     const d = ref.current;
     if (d && !d.open) d.showModal?.();
-  }, [returning, showTour, onClose]);
+    return () => d?.close?.();
+  }, [returning, showTour, blocked]);
 
-  if (showTour) return <Suspense fallback={null}><Spotlight onClose={onClose} /></Suspense>;
   if (returning) return null;
+  if (showTour) return Spotlight && <Spotlight onClose={onClose} paused={blocked} />;
 
-  const close = () => {
+  const tryAsGuest = () => {
     markWelcomeSeen();
-    ref.current?.close?.();
-    onClose();
+    if (tourSeen()) onClose();
+    else setShowTour(true);
   };
   const go = (to: string) => {
-    close();
+    markWelcomeSeen();
+    onClose();
     navigate(to);
   };
 
@@ -93,7 +120,7 @@ export default function WelcomeSheet({ onClose, openSpotlight = false }: { onClo
       aria-describedby="welcome-intro"
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        tryAsGuest();
       }}
     >
       <CuTit mood="dong-vien" size={66} animate={false} alt="" />
@@ -104,12 +131,11 @@ export default function WelcomeSheet({ onClose, openSpotlight = false }: { onClo
           <li key={key} className="flex items-center"><span className="grid place-items-center rounded-full bg-accent text-accent-ink font-extrabold" aria-hidden="true">{i + 1}</span>{t(key)}</li>
         ))}
       </ol>
-      <button type="button" className="welcome-primary block w-full border border-accent bg-accent" onClick={close}>
+      <button type="button" className="welcome-primary block w-full border border-accent bg-accent" onClick={tryAsGuest}>
         {t('guest')}
       </button>
       <button type="button" className="welcome-secondary block w-full border border-line bg-surface-2" onPointerDown={() => void loadTour().catch(() => undefined)} onClick={() => {
         markWelcomeSeen();
-        ref.current?.close?.();
         setShowTour(true);
       }}>
         {t('guide')} <span aria-hidden="true">→</span>

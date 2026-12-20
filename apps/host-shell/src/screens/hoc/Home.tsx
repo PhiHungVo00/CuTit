@@ -4,7 +4,7 @@ import { cefrLabel, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { useDeferredWidget } from '../../components/useDeferredWidget';
 import { HOME } from '../../routes';
-import { welcomeSeen } from '../../shell/welcomeFlag';
+import { tourSeen, welcomeSeen, type LearnerIntro } from '../../shell/welcomeFlag';
 
 /**
  * Lộ trình (nút “Học tiếp”, ôn hôm nay, bản đồ unit) nằm trong chunk lazy của mfe-path để bundle đầu
@@ -33,13 +33,15 @@ function PathSkeleton() {
 export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boolean; online?: boolean }) {
   const t = useT();
   const profile = useLearner((s) => s.profile);
-  // Người mới thật sự (chưa xếp lớp, chưa chọn ở màn chào): mời Đăng nhập / Tạo tài khoản / Học thử bằng khách
   const { pathname, state } = useLocation();
-  const openSpotlight = state?.learnerTour === true;
-  const [welcome, setWelcome] = useState(() => openSpotlight || (!profile.onboarded && !welcomeSeen()));
-  const showBubble = bubbleReady && pathname === '/' && !welcome && !openSpotlight;
-  const closeWelcome = useCallback(() => setWelcome(false), []);
-  const { Component: Welcome } = useDeferredWidget(loadWelcome, welcome, true);
+  const [intro, setIntro] = useState<LearnerIntro | null>(() => {
+    if (state?.learnerTour === true) return 'replay';
+    if (!profile.onboarded && !welcomeSeen()) return 'welcome';
+    return pathname === '/' && !tourSeen() ? 'tour' : null;
+  });
+  const closeIntro = useCallback(() => setIntro(null), []);
+  const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, !!intro && (intro !== 'tour' || bubbleReady), online);
+  const showBubble = bubbleReady && pathname === '/' && (!intro || failed);
   const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
     <div className="cu cu-screen">
@@ -58,7 +60,7 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
         <Suspense fallback={<PathSkeleton />}>
           <PathHome />
         </Suspense>
-        {welcome && Welcome && <Welcome onClose={closeWelcome} openSpotlight={openSpotlight} />}
+        {intro && Welcome && <Welcome onClose={closeIntro} intro={intro} online={online} />}
         {showBubble && CuTitBubble && <CuTitBubble />}
       </div>
     </div>

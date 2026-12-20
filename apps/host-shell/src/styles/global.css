@@ -182,8 +182,7 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
   .has-tabs > .ctx-host { grid-column: 4; grid-row: 2; }
   .has-tabs .tabs-host { min-width: 0; overflow-y: auto; }
   .has-tabs .tabs-host .rail { min-height: 100dvh !important; }
-  .rail .brand .emblem { display: grid; width: 38px; height: 38px; place-items: center; border-radius: var(--r-ctl); background: #f7ecd0; border: 1px solid #ddcc9f; }
-  .rail .brand .emblem svg { width: 29px; height: 29px; }
+  .rail .brand .emblem { display: block; border-radius: var(--r-ctl); }
   .rail-sub { display: block; margin: 5px 0 35px 7px; font-size: 10px; letter-spacing: .12em; color: var(--muted); }
   .rail .brand { font-size: 27px; }
 }
