@@ -82,12 +82,17 @@ void readyToRender.then(() => {
   startAudioWhenIdle();
 });
 
-// Hàng đợi đồng bộ local-first: bắt đầu sau khi trang tải xong (không tranh lần vẽ đầu)
+// Việc nền chạy sau khi trang tải xong VÀ màn đầu đã vẽ một khung. Sự kiện load có thể đến trước lần vẽ đầu
+// (màn Học còn chờ chunk lộ trình và dữ liệu khóa học), khi đó việc nền sẽ tranh mạng và CPU với màn đầu.
 const afterLoad = (fn: () => void) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn));
-afterLoad(() => setTimeout(() => void account().then((m) => m.startAccountSync())));
+const afterFirstPaint = (fn: () => void) =>
+  void readyToRender.then(() => afterLoad(() => requestAnimationFrame(() => setTimeout(fn))));
 
-// Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong: kiểm phiên bản mọi kênh; kênh web còn đăng ký
+// Hàng đợi đồng bộ local-first: không tranh lần vẽ đầu
+afterFirstPaint(() => void account().then((m) => m.startAccountSync()));
+
+// Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong và màn đầu đã vẽ: kiểm phiên bản mọi kênh; kênh web còn đăng ký
 // Service Worker (chế độ hỏi trước khi tải lại). Trong app Capacitor không có SW: file đã nằm trong gói cài đặt.
 if (import.meta.env.PROD) {
-  afterLoad(bootUpdates);
+  afterFirstPaint(bootUpdates);
 }
