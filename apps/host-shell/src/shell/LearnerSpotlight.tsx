@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { defineMessages } from '@vietlearning/state';
 import { placeTourTip, spotlightBox, type Box } from './tourGeometry';
+import { markTourSeen } from './welcomeFlag';
 import './learner-spotlight.css';
 
 const { useT } = defineMessages(
@@ -66,7 +67,7 @@ const sameBox = (a: Box | null, b: Box | null) => a === b || !!a && !!b &&
   Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5;
 
 /** Native modal làm nội dung nền inert; khung sáng chỉ khoét bóng, nút bên dưới là DOM thật. */
-export default function LearnerSpotlight({ onClose }: { onClose: () => void }) {
+export default function LearnerSpotlight({ onClose, paused }: { onClose: () => void; paused: boolean }) {
   const t = useT();
   const navigate = useNavigate();
   const [i, setI] = useState(0);
@@ -81,9 +82,11 @@ export default function LearnerSpotlight({ onClose }: { onClose: () => void }) {
   const last = i === STEPS.length - 1;
 
   useLayoutEffect(() => {
+    if (paused) return;
     const el = dialog.current;
     const from = document.activeElement as HTMLElement | null;
     el?.showModal?.();
+    markTourSeen();
     const nativeBack = (e: Event) => {
       e.preventDefault();
       restoring.current = true;
@@ -98,9 +101,10 @@ export default function LearnerSpotlight({ onClose }: { onClose: () => void }) {
       const restore = from?.isConnected && from !== document.body ? from : document.querySelector<HTMLElement>(STEPS[0][0]);
       restore?.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, [onClose, paused]);
 
   useLayoutEffect(() => {
+    if (paused) return;
     const tip = panel.current;
     if (!tip) return;
     let raf = 0;
@@ -170,7 +174,7 @@ export default function LearnerSpotlight({ onClose }: { onClose: () => void }) {
       viewport?.removeEventListener('resize', schedule);
       viewport?.removeEventListener('scroll', schedule);
     };
-  }, [selector, last]);
+  }, [selector, last, paused]);
   const dismiss = () => {
     restoring.current = true;
     onClose();
