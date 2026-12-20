@@ -1,7 +1,8 @@
 import type { Course, ExerciseRef } from './course.js';
+import { isIntroUnit } from './intro.js';
 
 const regular = (course: Course, supports: (id: string) => boolean) => course.units
-  .filter(unit => unit.reviewed && unit.id !== 'u0')
+  .filter(unit => unit.reviewed && !isIntroUnit(unit))
   .flatMap(unit => unit.lessons.filter(lesson => !lesson.roleplay && supports(lesson.id)).map(lesson => ({ unit, lesson })));
 
 export function finishedRegularPath(course: Course, supports: (id: string) => boolean,
