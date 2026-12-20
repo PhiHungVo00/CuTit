@@ -66,6 +66,8 @@ export interface Attempt {
 export interface LearnerState {
   profile: Profile;
   preferences: Preferences;
+  /** Người học đã tự chọn ngôn ngữ trong app (lưu theo máy): link từ trang giới thiệu không ghi đè nữa. */
+  languageChosen: boolean;
   srs: Record<string, SrsCard>;
   attempts: Attempt[];
   /** giây học theo ngày 'YYYY-MM-DD' (giờ địa phương) */
@@ -95,6 +97,7 @@ export const dayKey = (d: Date): string =>
 const initialData = () => ({
   profile: { onboarded: false, skipIntro: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' as Dialect },
   preferences: { voiceId: 'vi-VN-Standard-A', speed: 1, dialect: 'north' as Dialect, correctionLevel: 'gentle' as CorrectionLevel, persona: 'be_cu_tit', uiLanguage: deviceLanguage() },
+  languageChosen: false,
   srs: {} as Record<string, SrsCard>,
   attempts: [] as Attempt[],
   activity: {} as Record<string, number>,
@@ -146,7 +149,7 @@ export const learnerStore = createStore<LearnerState>()(
       completeOnboarding: (p) =>
         set((s) => ({ profile: { ...p, onboarded: true, skipIntro: p.skipIntro ?? false }, preferences: { ...s.preferences, dialect: p.dialect } })),
 
-      setPreferences: (p) => set((s) => ({ preferences: { ...s.preferences, ...p } })),
+      setPreferences: (p) => set((s) => ({ preferences: { ...s.preferences, ...p }, languageChosen: s.languageChosen || p.uiLanguage !== undefined })),
 
       addCard: (card, now = new Date()) =>
         set((s) =>
@@ -192,9 +195,11 @@ export const learnerStore = createStore<LearnerState>()(
       // Gộp sâu với mặc định: bản lưu cũ thiếu trường mới (vd. uiLanguage) vẫn nhận giá trị mặc định
       merge: (persisted, current) => {
         const { seenLead: _legacy, ...p } = (persisted ?? {}) as Partial<LearnerState> & { seenLead?: number | null };
-        return { ...current, ...p, profile: { ...current.profile, ...p.profile }, preferences: { ...current.preferences, ...p.preferences } };
+        // Bản lưu cũ chưa có cờ: ngôn ngữ khác ngôn ngữ máy nghĩa là người học từng tự chọn.
+        const languageChosen = p.languageChosen ?? (p.preferences?.uiLanguage !== undefined && p.preferences.uiLanguage !== deviceLanguage());
+        return { ...current, ...p, languageChosen, profile: { ...current.profile, ...p.profile }, preferences: { ...current.preferences, ...p.preferences } };
       },
-      partialize: (s) => ({ profile: s.profile, preferences: s.preferences, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents })
+      partialize: (s) => ({ profile: s.profile, preferences: s.preferences, languageChosen: s.languageChosen, srs: s.srs, attempts: s.attempts, activity: s.activity, consents: s.consents })
     }
   )
 );
