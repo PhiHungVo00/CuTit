@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { EN, VI, solveLesson, type Strings } from './lesson-helpers';
+import { EN, VI, skipIntroForRegularPath, solveFirstIntroLesson, solveLesson, type Strings } from './lesson-helpers';
 import { openBadges, openChapters, openMore } from './path-sheets';
 
 /** GĐ1 — Lộ trình học. Chạy cả trên Pixel 7 và màn 320 px (project android-nho-320). */
@@ -63,12 +63,12 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.goto('/');
     const firstLesson = page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ });
     const path = page.getByRole('region', { name: 'Lộ trình A1' });
-    await expect(firstLesson).toHaveAttribute('href', '/bai-hoc/u1l1');
-    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l1');
+    await expect(firstLesson).toHaveAttribute('href', '/bai-hoc/u0al1');
+    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u0al1');
     await firstLesson.click();
-    await expect(page).toHaveURL(/\/bai-hoc\/u1l1$/);
+    await expect(page).toHaveURL(/\/bai-hoc\/u0al1$/);
     await assertTouchBoxes(page, '.lesson-paper .q-top button', 1);
-    await solveLesson(page, VI);
+    await solveFirstIntroLesson(page);
     const ms = Date.now() - t0;
     console.log(`  Bài đầu tiên xong sau ${ms} ms`);
     expect(ms).toBeLessThan(60_000);
@@ -76,7 +76,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByText(/Đúng ngay lần đầu: \d+%/)).toBeVisible();
     await assertMobileLayout(page);
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
-    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u1l2');
+    await expect(path.locator('a[aria-current="step"]')).toHaveAttribute('href', '/bai-hoc/u0al2');
   });
 
   test('bản đồ đủ chặng; học trước là lời hỏi, chương khác mở bằng bàn phím', async ({ page }) => {
@@ -113,7 +113,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.keyboard.press('Enter');
     const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
     await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
-    await expect(chapters.getByRole('listitem')).toHaveCount(3);
+    await expect(chapters.getByRole('listitem')).toHaveCount(4);
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
     await expect(other.locator('[data-lesson]')).toHaveCount(4);
@@ -335,6 +335,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
   test('ngoại tuyến: giải thích ngay, làm lại cuối bài rồi mới mở Ôn tập riêng', async ({ page, context }) => {
     test.setTimeout(60_000);
+    await skipIntroForRegularPath(page);
     await page.goto('/');
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await page.reload();
@@ -379,6 +380,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
   test('đi hết unit 1; XP và chuỗi ngày còn sau khi tải lại; câu sai vào khu Ôn tập', async ({ page }) => {
     test.setTimeout(150_000);
+    await skipIntroForRegularPath(page);
     await page.goto('/');
     await expect(page.getByTestId('xp')).toHaveText('0');
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
@@ -496,6 +498,7 @@ test.describe('GĐ1 Lộ trình — giao diện tiếng Anh', () => {
   test.use({ locale: 'en-US' });
 
   test('English UI: home, lesson, summary, review không tràn ở màn nhỏ', async ({ page }) => {
+    await skipIntroForRegularPath(page);
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Hi there!' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Start your first lesson/ })).toBeVisible();

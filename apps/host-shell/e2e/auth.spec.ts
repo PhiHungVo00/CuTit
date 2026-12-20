@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { VI, solveLesson } from './lesson-helpers';
+import { solveFirstIntroLesson } from './lesson-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
 import { openChapters } from './path-sheets';
 
@@ -32,7 +32,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     test.setTimeout(120_000);
     await page.goto('/');
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
-    await solveLesson(page, VI);
+    await solveFirstIntroLesson(page);
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     xp = await readXp(page);
     expect(xp).toBeGreaterThanOrEqual(10);
@@ -73,7 +73,7 @@ test.describe('Dự án 3 — đăng nhập tài khoản', () => {
     await p2.goto('/');
     await expect(p2.getByTestId('xp')).toHaveText(String(xp), { timeout: 15_000 });
     const chapters = await openChapters(p2);
-    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
     await other.close();
   });
 

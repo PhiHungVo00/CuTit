@@ -3,9 +3,25 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { solveFirstIntroLesson } from './lesson-helpers';
 import { openChapters, openMore } from './path-sheets';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test('khách mới thấy Nguyên âm đầu danh sách chương và học hết bài a và o', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('dialog', { name: 'Chào bạn mới!' })
+    .getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();
+  const chapters = await openChapters(page);
+  await expect(chapters.getByRole('listitem').first().getByRole('button')).toContainText('Nguyên âm');
+  await page.keyboard.press('Escape');
+  const start = page.getByRole('link', { name: 'Bắt đầu bài đầu tiên' });
+  await expect(start).toHaveAttribute('href', '/bai-hoc/u0al1');
+  await start.click();
+  await expect(page.getByRole('heading', { level: 1, name: 'a và o' })).toBeVisible();
+  await solveFirstIntroLesson(page);
+  await expect(page.getByText('Đúng ngay lần đầu: 100%')).toBeVisible();
+});
 
 async function choose(page: Page, answer: string) {
   const option = page.getByRole('group', { name: 'Lựa chọn' }).getByRole('button', { name: answer, exact: true });
@@ -88,7 +104,7 @@ async function playDraftIntro(page: Page, audioDir?: string) {
     }
   });
 
-  // Bản công bố từ Gateway không chứa u0a; giữ nguyên nguồn đi kèm app cho ca xem NHÁP.
+  // Giữ nguồn đi kèm app để kiểm riêng luồng lưu sẵn và mở lại ngoại tuyến.
   await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
   await page.goto('/');
   await page.getByRole('dialog', { name: 'Chào bạn mới!' }).getByRole('button', { name: 'Học thử, chưa cần tài khoản' }).click();

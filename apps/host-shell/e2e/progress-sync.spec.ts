@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { GATEWAY_PORT } from '../playwright.config';
-import { VI, solveLesson } from './lesson-helpers';
+import { solveFirstIntroLesson } from './lesson-helpers';
 import { WELCOME_SEEN_STATE } from './welcome-state';
 import { openChapters } from './path-sheets';
 
@@ -46,13 +46,13 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     test.setTimeout(90_000);
     await page.goto('/');
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
-    await solveLesson(page, VI);
+    await solveFirstIntroLesson(page);
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     const xp = await readXp(page);
     expect(xp).toBeGreaterThanOrEqual(10);
 
     const code = await recoveryCode(page);
-    await expect.poll(() => serverProgress(request, code), { timeout: 15_000 }).toEqual({ xp, lessons: ['u1l1'] });
+    await expect.poll(() => serverProgress(request, code), { timeout: 15_000 }).toEqual({ xp, lessons: ['u0al1'] });
 
     const other = await browser.newContext({ storageState: WELCOME_SEEN_STATE, locale: 'vi-VN' });
     const p2 = await other.newPage();
@@ -61,7 +61,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
     await expect(p2.getByTestId('streak')).toHaveText("1");
     const chapters = await openChapters(p2);
-    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
     // tải lại + đồng bộ lần nữa không cộng XP lần hai
     await p2.reload();
     await expect(p2.getByTestId('xp')).toHaveText(String(xp));
@@ -73,7 +73,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     test.setTimeout(90_000);
     await page.goto('/');
     await page.getByRole('link', { name: /Bắt đầu bài đầu tiên/ }).click();
-    await solveLesson(page, VI);
+    await solveFirstIntroLesson(page);
     const code = await recoveryCode(page);
 
     // Máy B khôi phục cùng tài khoản, thấy tiến độ
@@ -82,7 +82,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await restore(b, code);
     await b.goto('/');
     const chapters = await openChapters(b);
-    await expect(chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ }).getByText('1 / 4 chặng')).toBeVisible();
+    await expect(chapters.getByRole('button', { name: /^Nguyên âm/ }).getByText('1 / 6 chặng')).toBeVisible();
     expect(await readXp(b)).toBeGreaterThan(0);
 
     // Máy A xóa tài khoản
