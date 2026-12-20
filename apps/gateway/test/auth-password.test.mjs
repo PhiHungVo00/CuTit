@@ -61,6 +61,34 @@ test('password.ts: chặn mật khẩu phổ biến (kể cả thêm số/ký hi
   assert.equal(isWeakPassword('trâu vàng ăn cỏ', 'mai.le'), false);
 });
 
+test('password.ts: từ phổ biến/tên đăng nhập chỉ yếu khi đuôi dễ đoán (sửa chặn nhầm người dùng thật)', () => {
+  // Từ phổ biến + đuôi 4 số không dễ đoán => nhận
+  assert.equal(isWeakPassword('hung4821', 'mai.le'), false);
+  assert.equal(isWeakPassword('dragon4821', 'mai.le'), false);
+  assert.equal(isWeakPassword('DRAGON4821', 'mai.le'), false);
+  // Đuôi dễ đoán => vẫn yếu: ít hơn 4 chữ số, năm 19xx/20xx, dãy liên tiếp, cùng một chữ số
+  assert.equal(isWeakPassword('password123', 'mai.le'), true);
+  assert.equal(isWeakPassword('iloveyou2024!', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon1234', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon123456', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon4321', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon0000', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon1999', 'mai.le'), true);
+  assert.equal(isWeakPassword('dragon12', 'mai.le'), true);
+  assert.equal(isWeakPassword('Dragon1234', 'mai.le'), true);
+  // Từ ngữ cảnh của app vẫn yếu bất kể đuôi
+  assert.equal(isWeakPassword('becutit4821', 'mai.le'), true);
+  // Tên đăng nhập: bỏ một lần tên ra, phần còn lại ngắn hơn 4 ký tự hoặc chỉ số/ký hiệu với đuôi dễ đoán => yếu
+  assert.equal(isWeakPassword('mai.le2024', 'mai.le'), true);
+  assert.equal(isWeakPassword('maile123', 'mai.le'), true);
+  assert.equal(isWeakPassword('Mai.Le', 'mai.le'), true);
+  assert.equal(isWeakPassword('mai.le9999', 'mai.le'), true);
+  // Tên đăng nhập: phần còn lại đủ dài và không dễ đoán => nhận
+  assert.equal(isWeakPassword('mai.le4821', 'mai.le'), false);
+  assert.equal(isWeakPassword('mai.le@Saigon4821', 'mai.le'), false);
+  assert.equal(isWeakPassword('MAI.LE4821', 'mai.le'), false);
+});
+
 test('Đăng ký khi đang là khách: giữ userId, is_guest=false, trả mã dự phòng; mã khôi phục cũ vào bia mộ upgraded', async () => {
   const a = await makeAuthApp();
   try {
