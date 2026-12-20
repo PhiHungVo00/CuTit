@@ -25,6 +25,10 @@ env:
   LANDING_SITE_ORIGIN: https://becutit.me
   LANDING_APP_ORIGIN: https://app.becutit.me
   APK_DOWNLOAD_HOSTS: becutit.me
+  # Chat + gọi, Chăm chỉ + Chuỗi cùng bạn, Thách đấu. Phải khớp cờ cùng tên (bỏ VITE_) của Gateway
+  VITE_CHAT_ENABLED: 'true'
+  VITE_DILIGENCE_ENABLED: 'true'
+  VITE_FRIEND_CHALLENGES_ENABLED: 'true'
   # Ký và kiểm bằng cùng một bản công cụ, đúng bản đã dùng cho 1.0.1
   BECUTIT_BUILD_TOOLS: 35.0.0
   # Vân tay công khai của chứng chỉ ký (docs/van-hanh/KY-APK.md), không phải bí mật
@@ -63,7 +67,7 @@ jobs:
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/ban-dang-chay.txt" -o commit.txt
           OLD=$(tr -d '\r\n' < commit.txt)
           [[ "$OLD" =~ ^[0-9a-f]{40}$ ]]
-          if git diff --quiet "$OLD" "$SHA" -- apps packages pnpm-lock.yaml ':!apps/gateway' ':!**/*.md' ':!apps/*/e2e' ':!apps/*/test'; then
+          if git diff --quiet "$OLD" "$SHA" -- apps packages pnpm-lock.yaml .github/workflows/phat-hanh.yml ':!apps/gateway' ':!**/*.md' ':!apps/*/e2e' ':!apps/*/test'; then
             echo "go=false" >> "$GITHUB_OUTPUT"
           else
             echo "go=true" >> "$GITHUB_OUTPUT"
