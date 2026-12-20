@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { defineMessages } from '@vietlearning/state';
 import { primaryBtn, secondaryBtn } from '../common/ui';
 import { avatarLayers, avatarChoices, avatarImage, avatarPresets, avatarToggles, backdropColors, changeChoice, encodeChibi, exportChibi, initialAvatarImage, initialChibi, sameChoices, type AvatarLayer, type ChibiChoices } from './chibiArt';
@@ -82,7 +82,8 @@ const icons: Record<Category, string> = {
 function AvatarBitmap({ pick, alt = '', large = false }: { pick: ChibiChoices; alt?: string; large?: boolean }) {
   const { hair, face, outfit, accessory, hat, scarf, glasses } = pick;
   const [url, setUrl] = useState(() => initialAvatarImage(pick));
-  useEffect(() => {
+  // Hủy lượt cũ ngay khi lựa chọn mới được gắn vào giao diện.
+  useLayoutEffect(() => {
     let keep = true;
     void avatarImage({ hair, face, outfit, accessory, hat, scarf, glasses, backdrop: 0 }).then((src) => {
       if (keep) setUrl(src);

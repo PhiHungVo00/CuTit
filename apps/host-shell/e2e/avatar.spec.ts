@@ -66,12 +66,13 @@ test('ảnh thường và xóa vẫn hoạt động; chibi chỉ thay ảnh sau 
   await open();
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
   const save = page.getByRole('button', { name: 'Lưu làm ảnh đại diện' });
-  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('src', /^data:image\/png/);
+  const plain = (await preview.getAttribute('src'))!;
   await pickCategory(page, 'Phụ kiện');
   await page.getByRole('checkbox', { name: 'Kính tròn' }).check();
+  await expect(preview).not.toHaveAttribute('src', plain);
   await pickCategory(page, 'Nền');
   await pickOption(page, 'Kem ấm');
-  await expect(preview).toHaveAttribute('src', /glasses/);
   const draft = await preview.getAttribute('src');
   await context.setOffline(true);
   await expect(save).toBeDisabled();
@@ -140,7 +141,8 @@ test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên c�
   await page.getByText('Sửa hồ sơ', { exact: true }).click();
   await page.getByRole('link', { name: 'Tạo nhân vật' }).click();
   const preview = page.getByRole('img', { name: 'Xem trước nhân vật' });
-  await expect(preview).toHaveAttribute('src', /cutit-chan-dung/);
+  await expect(preview).toHaveAttribute('src', /^data:image\/png/);
+  const boy = (await preview.getAttribute('src'))!;
   await pickOption(page, 'Nữ');
   await pickCategory(page, 'Tóc');
   await expect(page.getByRole('radio', { name: 'Tóc dài' })).toBeChecked();
@@ -182,7 +184,7 @@ test('Nam/Nữ chỉ đặt mẫu; nón, khăn, kính thay độc lập trên c�
 
   await pickCategory(page, 'Mẫu');
   await pickOption(page, 'Nam');
-  await expect(preview).toHaveAttribute('src', /cutit-chan-dung/);
+  await expect(preview).toHaveAttribute('src', boy);
   await pickCategory(page, 'Tóc');
   await pickOption(page, 'Hai bím tóc');
   await pickCategory(page, 'Phụ kiện');
