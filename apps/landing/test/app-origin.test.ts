@@ -18,15 +18,25 @@ it.each([
     optimizeDeps: { noDiscovery: true }
   });
   try {
-    for (const page of ['index.html', 'en/index.html']) {
+    for (const page of ['index.html', 'en/index.html', 'tai-apk/index.html', 'en/tai-apk/index.html']) {
+      const lang = page.startsWith('en/') ? 'en' : 'vi';
       const html = await server.transformIndexHtml('/' + page, readFileSync(page, 'utf8'));
-      expect(html).toContain(`data-cta="web" href="${expected}/"`);
-      expect(html).toContain(`data-nav="login" href="${expected}/ho-so"`);
-      for (const route of ['quyen-rieng-tu', 'xoa-tai-khoan', 'gop-y']) {
-        expect(html).toContain(`href="${expected}/${route}"`);
-      }
+      const links = [...html.matchAll(/href="([^"]+)"/g)].map(([, href]) => href).filter((href) => href.startsWith(expected));
+      expect(links.sort()).toEqual(['', 'ho-so', 'quyen-rieng-tu', 'xoa-tai-khoan', 'gop-y']
+        .map((route) => `${expected}/${route}?lang=${lang}`).sort());
     }
   } finally {
     await server.close();
   }
+});
+
+it('giữ query và hash từ địa chỉ app khi thêm ngôn ngữ', async () => {
+  const { renderBody } = await import('../src/render');
+  const html = renderBody('home', 'en', {
+    appOrigin: 'https://app.example.org/?tab=dang-ky&lang=vi#form',
+    siteOrigin: 'https://example.org',
+    apk: null
+  });
+  expect(html).toContain('href="https://app.example.org/?tab=dang-ky&amp;lang=en#form"');
+  expect(html).toContain('href="https://app.example.org/ho-so?tab=dang-ky&amp;lang=en#form"');
 });
