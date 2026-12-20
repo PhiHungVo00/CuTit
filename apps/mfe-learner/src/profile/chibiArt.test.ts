@@ -16,6 +16,18 @@ it('mẫu khởi đầu không khóa phối tóc, áo, nét mặt hay phụ ki�
   expect(changeChoice(cross, 'face', 9)).toBe(cross);
   expect(sameChoices(cross, { ...cross, hat: true })).toBe(false);
 });
+
+it('đổi nét mặt giữ nguyên ảnh nền tóc đang dùng', () => {
+  for (const hair of avatarChoices.hair as ChibiChoices['hair'][]) {
+    for (const hat of [true, false]) {
+      const pick = { ...initialChibi, hair, hat };
+      const base = avatarPlan(pick);
+      for (const face of [1, 2, 3] as const) {
+        expect(avatarPlan({ ...pick, face })).toMatchObject({ art: base.art, short: base.short });
+      }
+    }
+  }
+});
 it('nón, khăn và kính độc lập; ảnh nền dài không có nón hay khăn sẵn', () => {
   for (const hat of [false, true]) for (const scarf of [false, true]) for (const glasses of [false, true]) {
     const p = { ...avatarPresets[1], hat, scarf, glasses } satisfies ChibiChoices;

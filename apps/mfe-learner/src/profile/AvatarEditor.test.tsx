@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { avatarUrl, removeAvatar, uploadAvatar } from '@vietlearning/api-client/avatar';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AvatarEditor } from './AvatarEditor';
+import ChibiAvatarBuilder from './ChibiAvatarBuilder';
 import { compressAvatar } from './compressAvatar';
-import { exportChibi, initialChibi } from './chibiArt';
+import { avatarImage, exportChibi, initialAvatarImage, initialChibi } from './chibiArt';
 import type { AuthDeps } from '../account/deps';
 
 vi.mock('@vietlearning/api-client/avatar', () => ({ avatarUrl: vi.fn(async () => null), uploadAvatar: vi.fn(), removeAvatar: vi.fn() }));
@@ -54,6 +55,29 @@ afterEach(() => {
 });
 
 describe('AvatarEditor', () => {
+  it('chỉ hiển thị một ảnh và giữ nét mặt mới nhất khi ảnh trước tải xong muộn', async () => {
+    const renderAvatar = vi.mocked(avatarImage);
+    let finishWink!: (url: string) => void;
+    const slowWink = new Promise<string>((resolve) => { finishWink = resolve; });
+    renderAvatar.mockImplementation((pick) => {
+      if (pick.face === 1) return slowWink;
+      if (pick.face === 3) return Promise.resolve('blob:surprised');
+      return Promise.resolve(initialAvatarImage(pick));
+    });
+    try {
+      render(<ChibiAvatarBuilder canSave={false} online busy={false} onSave={async () => false} onCancel={() => {}} />);
+      fireEvent.click(screen.getByRole('radio', { name: /^Khuôn mặt$|^Face$/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Nháy mắt|Wink/ }));
+      fireEvent.click(screen.getByRole('radio', { name: /Ngạc nhiên|Surprised/ }));
+      await waitFor(() => expect(imgSrc(screen.getByRole('img', { name: preview }))).toBe('blob:surprised'));
+      await act(async () => finishWink('blob:wink'));
+      expect(imgSrc(screen.getByRole('img', { name: preview }))).toBe('blob:surprised');
+      expect(screen.getByRole('img', { name: preview }).parentElement?.querySelectorAll('img')).toHaveLength(1);
+    } finally {
+      renderAvatar.mockImplementation(async (pick) => initialAvatarImage(pick));
+    }
+  });
+
   it('khách tự phối được, không thể tải, lưu hay xóa', async () => {
     start(makeDeps('guest'));
     const img = await open();
