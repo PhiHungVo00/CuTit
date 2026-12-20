@@ -211,7 +211,7 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     for (const language of ['vi', 'en'] as const) {
-      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai']] as const) {
+      for (const [unit, cast] of [['u1', 'Mai'], ['u2', 'Bà Năm']] as const) {
         test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}`, async ({ page }, testInfo) => {
           test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
           await page.setViewportSize({ width, height });
