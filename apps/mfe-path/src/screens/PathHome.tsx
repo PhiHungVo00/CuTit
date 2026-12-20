@@ -122,6 +122,9 @@ export function PathHome() {
     const stops = stopsOf(u);
     const completed = Boolean(testedOut[u.id]) || progressOf(u).done >= stops.length;
     const castKind = n % 2 ? 'elder' : 'mai';
+    const isFirstChapter = n === 1;
+    // React 18 chuyển thuộc tính HTML viết thường xuống DOM mà không cảnh báo.
+    const castPriority = { fetchpriority: isFirstChapter ? 'high' : undefined };
     const positions = [18, 65, 24, 67];
     const isMission = (i: number) => showMission && i === activeIdx;
     const positionsAt = (i: number) => {
@@ -138,7 +141,9 @@ export function PathHome() {
           <div className="village-island">
             <span className="prop map-prop"><CuIcon id={`${props[(n - 1) % 3]}-prop`} viewBox="0 0 100 82" /></span>
           </div>
-          <img className={`cast ${castKind}`} src={CU_CAST[castKind]} alt="" width="125" height="154" loading="lazy" decoding="async" />
+          <img className={`cast ${castKind}`} alt="" width="125" height="154"
+            loading={isFirstChapter ? 'eager' : 'lazy'} {...castPriority}
+            decoding={isFirstChapter ? 'sync' : 'async'} src={CU_CAST[castKind]} />
           <span>{castKind === 'elder' ? 'Bà Năm' : 'Mai'}</span>
         </div>
         <div className="ct-map-rows">
