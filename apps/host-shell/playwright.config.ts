@@ -36,7 +36,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
     // Kiểm thử cũ khẳng định chữ tiếng Việt: ghim locale; test tiếng Anh tự đặt ngôn ngữ riêng
     locale: 'vi-VN',
-    // Đã qua màn chào lần đầu (welcome.spec.ts tự xóa cờ này để kiểm màn chào)
+    // Các ca thông thường bắt đầu sau màn chào và hướng dẫn. Ca người mới dùng storageState rỗng.
     storageState: WELCOME_SEEN_STATE
   },
   projects: [
