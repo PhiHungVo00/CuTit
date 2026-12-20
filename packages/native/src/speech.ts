@@ -7,8 +7,7 @@ import { acquireAudio } from '@vietlearning/shared/audio/focus';
  * - App Capacitor: TTS native của Android/iOS (WebView Android thường không có speechSynthesis)
  * - Trình duyệt: Web Speech API
  *
- * Chỉ dùng giọng tiếng Việt thật. Nếu thiết bị không có, ném lỗi 'no-vietnamese-voice'
- * để nơi gọi chuyển sang TTS của Gateway, thay vì đọc câu tiếng Việt bằng giọng tiếng Anh.
+ * Chỉ dùng giọng tiếng Việt thật. Trên web, host có thể đăng ký nguồn âm thanh dự phòng.
  */
 
 export type SpeechErrorCode = 'unsupported' | 'no-vietnamese-voice' | 'interrupted' | 'failed';
@@ -117,9 +116,18 @@ class NativeSpeech implements DeviceSpeech {
   }
 }
 
+export type SpeechFallback = (text: string, options: { rate: number; signal: AbortSignal }) => Promise<void>;
+
+let speechFallback: SpeechFallback | null = null;
+
+export function setSpeechFallback(fallback: SpeechFallback | null): void {
+  speechFallback = fallback;
+}
+
 class WebSpeech implements DeviceSpeech {
   private guard = new TurnGuard();
   private hold: (() => void) | null = null;
+  private reading: AbortController | null = null;
   private voicesReady: Promise<SpeechSynthesisVoice[]> | null = null;
 
   private get synth(): SpeechSynthesis | null {
@@ -156,45 +164,72 @@ class WebSpeech implements DeviceSpeech {
   }
 
   async speak(text: string, options: SpeakOptions = {}): Promise<void> {
-    const synth = this.synth;
-    if (!synth) throw new SpeechError('unsupported');
-
-    const lang = options.lang ?? VI;
     const token = this.guard.next();
+    this.reading?.abort(new SpeechError('interrupted'));
+    const reading = new AbortController();
+    this.reading = reading;
+    const { signal } = reading;
     this.hold?.(); // lượt cũ bị thay
     const release = acquireAudio('speech');
     this.hold = release;
+    const rate = options.rate ?? 1;
     try {
-      synth.cancel();
-
-      const voice = await this.findVoice(lang);
+      try {
+        this.synth?.cancel();
+        await this.speakOnDevice(text, options.lang ?? VI, rate, signal);
+      } catch (err) {
+        signal.throwIfAborted();
+        if (!speechFallback || (err instanceof SpeechError && err.code === 'interrupted')) throw err;
+        await speechFallback(text, { rate, signal });
+      }
       if (!this.guard.isCurrent(token)) throw new SpeechError('interrupted');
-      if (!voice) throw new SpeechError('no-vietnamese-voice', 'Trình duyệt không có giọng đọc tiếng Việt');
-
-      await new Promise<void>((resolve, reject) => {
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = voice.lang;
-        u.voice = voice;
-        u.rate = options.rate ?? 1.0;
-        u.onend = () => (this.guard.isCurrent(token) ? resolve() : reject(new SpeechError('interrupted')));
-        u.onerror = (e) => {
-          // cancel() bắn 'interrupted'/'canceled' cho lượt cũ: KHÔNG coi là lỗi cần dự phòng
-          if (!this.guard.isCurrent(token) || e.error === 'interrupted' || e.error === 'canceled') {
-            reject(new SpeechError('interrupted'));
-          } else {
-            reject(new SpeechError('failed', e.error));
-          }
-        };
-        synth.speak(u);
-      });
+    } catch (err) {
+      if (!this.guard.isCurrent(token)) throw new SpeechError('interrupted');
+      throw err;
     } finally {
       release();
       if (this.hold === release) this.hold = null;
+      if (this.reading === reading) this.reading = null;
+    }
+  }
+
+  private async speakOnDevice(text: string, lang: string, rate: number, signal: AbortSignal): Promise<void> {
+    const synth = this.synth;
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') throw new SpeechError('unsupported');
+    const voice = await this.findVoice(lang);
+    signal.throwIfAborted();
+    if (!voice) throw new SpeechError('no-vietnamese-voice', 'Trình duyệt không có giọng đọc tiếng Việt');
+
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = voice.lang;
+    utterance.voice = voice;
+    utterance.rate = rate;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let abort: (() => void) | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        abort = () => reject(signal.reason);
+        signal.addEventListener('abort', abort, { once: true });
+        timer = setTimeout(() => {
+          reject(new SpeechError('failed'));
+          synth.cancel();
+        }, 2500);
+        utterance.onstart = () => clearTimeout(timer);
+        utterance.onend = () => resolve();
+        utterance.onerror = ({ error }) => reject(new SpeechError(
+          error === 'interrupted' || error === 'canceled' ? 'interrupted' : 'failed', error
+        ));
+        synth.speak(utterance);
+      });
+    } finally {
+      clearTimeout(timer);
+      if (abort) signal.removeEventListener('abort', abort);
     }
   }
 
   async stop(): Promise<void> {
     this.guard.invalidate();
+    this.reading?.abort(new SpeechError('interrupted'));
     this.hold?.();
     this.hold = null;
     this.synth?.cancel();
