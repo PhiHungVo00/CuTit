@@ -19,6 +19,9 @@ for (const mode of ['normal', 'app', 'os'] as const) {
     await expect(page.locator('.lesson-paper .ex')).toHaveCSS('animation-name', mode === 'normal' ? 'cu-arrive' : 'none');
     await page.locator('.q-top button').click();
     await start.click();
+    // thoát giữa bài rồi vào lại: làm tiếp từ câu sau thẻ dạy đã xem, không bắt đầu lại
+    await expect(page.getByRole('group', { name: VI.choices })).toBeVisible();
+    await expect(page.getByRole('button', { name: VI.teachNext, exact: true })).toHaveCount(0);
     await solveFirstIntroLesson(page);
     const scene = page.locator('.celebrate .ct-scene');
     await expect(scene).toBeVisible();

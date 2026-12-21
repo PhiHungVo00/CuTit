@@ -55,8 +55,11 @@ export async function skipIntroForRegularPath(page: Page) {
 export async function solveFirstIntroLesson(page: Page) {
   for (const [vowel, word] of [['a', 'cá'], ['o', 'bò']]) {
     for (const answer of [vowel, word]) {
-      await page.getByRole('button', { name: VI.teachNext, exact: true }).click();
       const option = page.getByRole('group', { name: VI.choices }).getByRole('button', { name: answer, exact: true });
+      const teach = page.getByRole('button', { name: VI.teachNext, exact: true });
+      // Vào lại bài đang làm dở thì làm tiếp đúng chỗ: thẻ dạy đã qua không hiện lại.
+      await expect(teach.or(option)).toBeVisible();
+      if (await teach.isVisible()) await teach.click();
       await option.click();
       await expect(option).toHaveAttribute('data-result', 'right');
       await page.getByRole('button', { name: VI.next, exact: true }).click();
@@ -92,7 +95,10 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     // isVisible() không chờ, trên CI chunk tải chậm thì lỡ nút đọc câu hoặc bấm nhầm “Không nói được” (xem nhật ký CI-CD)
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
     if (await continueTeaching(section, s.teachNext, onItem)) continue;
-    const key = (await section.locator('#ct-ex-q').textContent()) + '|' + ((await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '');
+    const shown = (await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '';
+    // Câu nghe không có chữ đề riêng: thêm bộ lựa chọn vào khóa để đáp án nhớ được không lẫn sang câu nghe khác.
+    const options = shown ? '' : (await section.getByRole('group', { name: s.choices }).getByRole('button').allTextContents()).sort().join('/');
+    const key = (await section.locator('#ct-ex-q').textContent()) + '|' + shown + '|' + options;
     if (onItem) await onItem();
 
     const skip = section.getByRole('button', { name: s.skipSpeak });

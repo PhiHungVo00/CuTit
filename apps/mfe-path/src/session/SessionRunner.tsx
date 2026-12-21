@@ -80,11 +80,12 @@ export function SessionRunner({
   const finishProof = useRef<(online: boolean) => void>();
   const proof = useRef<VerifiedProof>();
   const answers = useRef<VerifiedAnswer[]>(boot?.answers ?? []);
-  useEffect(() => {
+  // Lưu ngay mỗi bước (không đợi effect): câu cuối làm màn cha đổi sang tổng kết và gỡ bộ chạy trong cùng lượt vẽ.
+  const persist = (next: SessionState) => {
     if (!saveKey) return;
-    if (isComplete(state)) clearSession(saveKey);
-    else if (state.pos > 0) saveSession(saveKey, { fp: fingerprint(refs), seedKey, state, answers: answers.current });
-  }, [saveKey, refs, seedKey, state]);
+    if (isComplete(next)) clearSession(saveKey);
+    else if (next.pos > 0) saveSession(saveKey, { fp: fingerprint(refs), seedKey, state: next, answers: answers.current });
+  };
   useEffect(() => {
     if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
     const complete = new Promise<boolean>(resolve => { finishProof.current = resolve; });
@@ -111,6 +112,7 @@ export function SessionRunner({
   const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & { listen?: boolean }) => {
     const next = answer(state, r);
     setState(next);
+    persist(next);
     if (next.done && !finished.current) {
       finished.current = true;
       // Còn câu nghe để dành: bài chưa xong, chưa nộp bằng chứng XP; vào lại làm nốt rồi mới nộp.

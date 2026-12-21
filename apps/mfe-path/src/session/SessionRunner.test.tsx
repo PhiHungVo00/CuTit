@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { learnerStore } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -142,6 +143,23 @@ describe('Không nghe được và thoát giữa bài (bài có lưu phiên)', (
     click('thank you');
     next();
     expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 2, firstTryCorrect: 2, pending: 0 }));
+  });
+
+  it('xong bài thì xóa phiên đã lưu, kể cả khi màn cha gỡ bộ chạy ngay lúc xong; mở lại là bài mới', () => {
+    function Lesson() {
+      const [done, setDone] = useState(false);
+      return done ? <p>tổng kết</p> : <SessionRunner refs={[first, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={() => setDone(true)} onClose={vi.fn()} />;
+    }
+    const view = render(<Lesson />);
+    click('hello');
+    next();
+    click('thank you');
+    next();
+    expect(screen.getByText('tổng kết')).toBeTruthy();
+    expect(localStorage.getItem('cutit:phien-do:v1:bai:u1l1')).toBeNull();
+    view.unmount();
+    render(<Lesson />);
+    expect(screen.getByText('1 / 2')).toBeTruthy();
   });
 
   it('nội dung bài đổi thì không dùng phiên cũ, bắt đầu lại từ đầu', () => {
