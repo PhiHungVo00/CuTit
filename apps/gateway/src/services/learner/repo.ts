@@ -89,8 +89,9 @@ export async function summary(db: Db, userId: string, today: string, now: Date) 
     .select({ day: dailyActivity.day, seconds: dailyActivity.seconds, xp: dailyActivity.xp, freezeUsed: dailyActivity.freezeUsed })
     .from(dailyActivity)
     .where(eq(dailyActivity.userId, userId));
-  // Ngày “đã học” = có giây học HOẶC có XP HOẶC đã dùng đóng băng (khớp learnedDays của client)
-  const active = new Set(days.filter((d) => d.seconds > 0 || d.xp > 0 || d.freezeUsed).map((d) => d.day));
+  // Ngày “đã học” = có XP (xong bài/lượt ôn có điểm) HOẶC đã dùng đóng băng; chỉ có giây học thì không tính
+  // (chủ dự án chốt 21/12/2026, khớp learnedDays của client)
+  const active = new Set(days.filter((d) => d.xp > 0 || d.freezeUsed).map((d) => d.day));
   let weekStart = today;
   for (let i = 0; i < 6; i++) weekStart = prevDay(weekStart);
   const weekSeconds = days.filter((d) => d.day >= weekStart && d.day <= today).reduce((s, d) => s + d.seconds, 0);
