@@ -245,7 +245,7 @@ export function ReviewScreen() {
                 {t('mistakesTitle')} ({recent.length})
               </h2>
               {recent.length ? (
-                <div className="mock-actions">{act(t('mistakesStart', { n: recent.length }), () => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` }), true)}</div>
+                <div className="mock-actions">{act(recent.length === 1 ? t('mistakesStartOne') : t('mistakesStart', { n: recent.length }), () => setMode({ kind: 'practice', refs: recent, seedKey: `mistakes-${mistakes.length}` }), true)}</div>
               ) : (
                 <p>{t('mistakesEmpty')}</p>
               )}
