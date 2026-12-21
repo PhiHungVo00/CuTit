@@ -134,7 +134,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
           <CuCast pose="coach" size={96} />
           <p className="m-0 text-lg font-bold text-heading">{t('testOutPending', { n: phase.pending, what: t(`pendingWhat.${pendingKind(phase)}`), can: t(`pendingCan.${pendingKind(phase)}`) })}</p>
           <p className="m-0 text-sm text-ink-soft">
-            {t('pendingSettings')} <Link to="/cai-dat/hoc">{t('pendingSettingsLink')}</Link>
+            {t('pendingSettings')} <Link to="/cai-dat/hoc" className="font-bold underline">{t('pendingSettingsLink')}</Link>
           </p>
         </Card>
         <Button style={fullWidth} onClick={start}>{t('pendingResume')}</Button>

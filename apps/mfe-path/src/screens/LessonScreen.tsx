@@ -187,7 +187,7 @@ function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: s
         <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending, what })}</h1>
         <p>{t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) })}</p>
         <p className="caption">
-          {t('pendingSettings')} <Link to="/cai-dat/hoc">{t('pendingSettingsLink')}</Link>
+          {t('pendingSettings')} <Link to="/cai-dat/hoc" className="ct-inline-link">{t('pendingSettingsLink')}</Link>
         </p>
       </div>
       <div className="thumb-bar finish-bar">
