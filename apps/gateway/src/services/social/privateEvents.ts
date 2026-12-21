@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, gt, isNull, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNull, lte, type SQLWrapper } from 'drizzle-orm';
 import type { AdminEvent, EventAction, EventDraft, EventTransition, LearnerEvent } from '@vietlearning/contracts/api/private-event';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
+import { getRoles } from '../admin/roles.js';
 import { freshChatEligibility } from './eligibility.js';
 import { isBlockedEitherWay } from './blocks.js';
 import { countCorrect, pinQuestions } from './friendChallenges.js';
@@ -106,13 +107,19 @@ function invited(event: Event, member: Member | undefined) {
     member.joinedAt <= event.publishedAt && member.joinedSeq < event.publishedSeq;
 }
 
-// Nhân sự soạn/duyệt dùng tài khoản quản trị riêng nên không thể là thí sinh.
+// Nhân sự soạn/duyệt dùng tài khoản quản trị riêng. Nhưng migration 0025 chuyển nhân sự cũ sang admin_accounts
+// GIỮ NGUYÊN id (bí mật TOTP gắn id), nên tài khoản học cũ của họ trùng id quản trị: vẫn chặn theo id vai trò và
+// dấu "đã xem đáp án" để người đã biết đáp án không tranh điểm bằng tài khoản học (rà kiến trúc 21/12/2026).
 async function learner(db: Db, userId: string, now: Date) {
-  return (await freshChatEligibility(db, userId, now)).ok;
+  return (await freshChatEligibility(db, userId, now)).ok && (await getRoles(db, userId)).length === 0;
 }
+const previewedBy = (eventId: string | SQLWrapper, userId: string | SQLWrapper) =>
+  and(eq(previews.eventId, eventId), eq(previews.adminId, userId));
 
 async function standings(db: Db, event: Event, viewer: string, users: Member[], now: Date) {
-  const submitted = await db.select({ entry: entries }).from(entries).where(eq(entries.eventId, event.id));
+  const submitted = await db.select({ entry: entries }).from(entries)
+    .leftJoin(previews, previewedBy(entries.eventId, entries.userId))
+    .where(and(eq(entries.eventId, event.id), isNull(previews.adminId)));
   const visible: { alias: string; score: number; mine: boolean }[] = [];
   for (const { entry: row } of submitted) {
     if (row.withdrawn || row.score === null || !invited(event, users.find((m) => m.userId === row.userId))) continue;
@@ -144,7 +151,8 @@ export async function listEvents(db: Db, groupId: string, userId: string, now: D
   if (!viewer || users.length > 20 || !(await learner(db, userId, now))) return { events: available };
   const rows = await db.select({ event: events, entry: entries }).from(events)
     .leftJoin(entries, and(eq(entries.eventId, events.id), eq(entries.userId, userId)))
-    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now)))
+    .leftJoin(previews, previewedBy(events.id, userId))
+    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now), isNull(previews.adminId)))
     .orderBy(asc(events.startsAt));
   for (const { event, entry } of rows) {
     if (!invited(event, viewer) || event.createdBy === userId) continue;
@@ -162,6 +170,8 @@ export async function playEvent(db: Db, groupId: string, id: string, userId: str
     const now = clock();
     if (!e || e.createdBy === userId || e.expiresAt <= now || !invited(e, users.find((m) => m.userId === userId)) ||
       !(await learner(tx, userId, now))) throw unavailable();
+    const seen = await tx.select().from(previews).where(previewedBy(id, userId));
+    if (seen.length) throw unavailable();
     const key = and(eq(entries.eventId, id), eq(entries.userId, userId));
     const [prior] = await tx.select().from(entries).where(key);
     if (body.action === 'withdraw') {
