@@ -97,7 +97,9 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     if (await continueTeaching(section, s.teachNext, onItem)) continue;
     const shown = (await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '';
     // Câu nghe không có chữ đề riêng: thêm bộ lựa chọn vào khóa để đáp án nhớ được không lẫn sang câu nghe khác.
-    const options = shown ? '' : (await section.getByRole('group', { name: s.choices }).getByRole('button').allTextContents()).sort().join('/');
+    // Chỉ câu nghe: câu khác giữ khóa theo đề để nhớ được qua các lượt (lượt mới đổi lựa chọn nhiễu).
+    const listening = !shown && (await section.getByRole('button', { name: s.skip }).isVisible()) && !(await section.getByRole('button', { name: s.skipSpeak }).isVisible());
+    const options = listening ? (await section.getByRole('group', { name: s.choices }).getByRole('button').allTextContents()).sort().join('/') : '';
     const key = (await section.locator('#ct-ex-q').textContent()) + '|' + shown + '|' + options;
     if (onItem) await onItem();
 
