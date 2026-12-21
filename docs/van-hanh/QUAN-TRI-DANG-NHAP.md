@@ -35,6 +35,9 @@
 
 - Sao lưu DB trước. Migration tự chạy khi Gateway khởi động: tạo `admin_accounts`, chuyển nhân sự cũ (nếu có) sang bảng mới **giữ nguyên id, tên và mật khẩu**,
   thu hồi mọi phiên quản trị (phải đăng nhập lại; mã 6 số và mã dự phòng cũ vẫn dùng được). Tài khoản học cũ của họ vẫn là tài khoản học, mất quyền quản trị.
+- **Trước khi cập nhật**, chạy trên DB đang dùng: `select count(*) from staff_roles;`. Ra 0 (chưa có nhân sự nào, trường hợp hiện tại) thì cập nhật bình thường.
+  Ra khác 0 thì đọc spec mục 8: nhân sự có tài khoản học đang chờ xóa sẽ được chuyển với tài khoản quản trị MỞ (khóa lại bằng `admin:disable` ngay sau khi cập nhật);
+  dấu "đã xem đáp án" của người đã bị thu hết vai trò bị xóa (sự kiện riêng mặc định tắt nên thường không có).
 - Chưa có tài khoản quản trị nào (trường hợp hiện tại): sau khi cập nhật, chạy `admin:create` như mục 1.3.
 
 ## 3. Dữ liệu và dọn dẹp
