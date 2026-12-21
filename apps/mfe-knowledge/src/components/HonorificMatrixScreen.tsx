@@ -16,7 +16,8 @@ import type { Theme } from './honorific/options';
 
 /** Ba lối tra cứu nhanh của prototype: người đối diện → bộ tham số đưa vào A6 (vẫn chỉnh tiếp được ở bàn chi tiết) */
 const WHO: (HonorificPreset & { id: 'grandma' | 'aunt' | 'friend' })[] = [
-  { id: 'grandma', relation: 'traditional', age: 0, ctx: 0, partner: 'female' },
+  // Bà: cặp ông bà (h2) với người nghe là nữ ⇒ “cháu → bà”. Thanh trượt Bề trên + đình làng cho ra Cụ, không phải Bà.
+  { id: 'grandma', relation: 'kin', age: 0, ctx: 2, partner: 'female', pairId: 'h2' },
   { id: 'aunt', relation: 'kin', age: 0, ctx: 1, partner: 'female' },
   { id: 'friend', relation: 'social', age: 2, ctx: 2, partner: 'neutral' }
 ];
@@ -53,13 +54,15 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
   const { state, result } = pg;
 
   const applyWho = (w: (typeof WHO)[number]) => {
+    const pair = w.pairId ? HONORIFIC_PAIRS_20.find((p) => p.id === w.pairId) : undefined;
+    if (pair) return pg.applyPair(pair, w.partner);
     pg.setRelation(w.relation);
     pg.setAgeStep(w.age);
     pg.setContextStep(w.ctx);
     pg.setPartnerGender(w.partner);
   };
   const activeWho = WHO.find(
-    (w) => state.explicitPair === null && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
+    (w) => (state.explicitPair?.id ?? null) === (w.pairId ?? null) && w.relation === state.relation && w.age === state.ageStep && w.ctx === state.contextStep && w.partner === state.partnerGender
   );
   const castById = { grandma: CU_CAST.elder, aunt: CU_CAST.wave, friend: CU_CAST.mai };
   const cast = activeWho ? castById[activeWho.id] : state.ageStep === 0 ? CU_CAST.elder : state.ageStep === 1 ? CU_CAST.wave : CU_CAST.mai;
@@ -130,7 +133,7 @@ export function HonorificMatrixScreen({ theme, onPairChange, back }: HonorificMa
             </blockquote>
             <p>
               {t('fits')} {contextLabel}
-              {state.explicitPair !== null && ` · ${t('fromTable')}`}
+              {state.explicitPair !== null && !activeWho && ` · ${t('fromTable')}`}
             </p>
           </figcaption>
         </figure>
