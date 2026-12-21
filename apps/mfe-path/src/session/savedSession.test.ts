@@ -55,4 +55,16 @@ describe('phiên dở lưu trong máy', () => {
     clearSession('bai:x');
     expect(loadSession('bai:x', refs)).toBeUndefined();
   });
+
+  it('ghi được một lần rồi ghi lỗi: mở lại theo bản mới nhất trong bộ nhớ, bỏ bản cũ trong máy', () => {
+    saveHalf();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('đầy'); });
+    let state = answer(startSession(refs), { key: 'meaning:w1:vi-en', correct: true, skipped: false });
+    state = answer(state, { key: 'meaning:w2:vi-en', correct: false, skipped: false });
+    saveSession('bai:x', { fp: fingerprint(refs), seedKey: 'x', state, answers: [] });
+    expect(loadSession('bai:x', refs)?.state.pos).toBe(2);
+    expect(localStorage.getItem('cutit:phien-do:v1:bai:x')).toBeNull();
+    setItem.mockRestore();
+    clearSession('bai:x');
+  });
 });

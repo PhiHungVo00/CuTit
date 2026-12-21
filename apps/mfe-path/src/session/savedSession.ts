@@ -69,14 +69,15 @@ function validState(s: unknown, length: number): s is SessionState {
 }
 
 export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now = Date.now(), fp?: string): SavedSession | undefined {
-  const store = storage();
-  let raw: string | null | undefined;
-  try {
-    raw = store?.getItem(PREFIX + saveKey);
-  } catch {
-    raw = undefined;
+  // Bản trong bộ nhớ chỉ có khi lần ghi gần nhất lỗi, nên luôn mới hơn bản trong máy.
+  let raw = memory.get(saveKey);
+  if (!raw) {
+    try {
+      raw = storage()?.getItem(PREFIX + saveKey) ?? undefined;
+    } catch {
+      raw = undefined;
+    }
   }
-  raw ??= memory.get(saveKey);
   if (!raw) return undefined;
   try {
     const saved = JSON.parse(raw) as SavedSession;
@@ -106,6 +107,11 @@ export function saveSession(saveKey: string, saved: Omit<SavedSession, 'at'>, no
   } catch {
     // máy hết chỗ hoặc chặn lưu: vẫn làm nốt được ngay, chỉ không còn sau khi tải lại trang
     memory.set(saveKey, raw);
+    try {
+      storage()?.removeItem(PREFIX + saveKey); // bỏ bản cũ hơn để tải lại trang không mở nhầm chỗ cũ
+    } catch {
+      // bỏ qua
+    }
   }
 }
 
