@@ -344,6 +344,8 @@ test.describe('M9 Tiến độ & M12 Tùy chỉnh', () => {
           }
         })
       );
+      // Chuỗi ngày chỉ tính ngày có XP (xong bài), không tính ngày chỉ có phút học
+      localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: { xpByDay: { [key(d(0))]: 10, [key(d(-1))]: 10, [key(d(-2))]: 10 } } }));
     });
     await page.goto('/ho-so');
     const main = page.locator('main');
