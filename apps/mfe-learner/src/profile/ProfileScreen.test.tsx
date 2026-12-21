@@ -116,22 +116,24 @@ describe('ProfileScreen', () => {
   it('dùng “1 day” trong ô số liệu trong tiếng Anh', () => {
     lang('en');
     learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
+    progressStore.setState({ xpByDay: { [dayKey(new Date())]: 10 } });
     show();
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Learning progress' }).getAttribute('href')).toBe('/tien-do');
     expect(within(screen.getByRole('list', { name: 'Your numbers' })).getByText('1 day')).toBeTruthy();
   });
 
-  it('ô chuỗi tính ngày chỉ có XP, ngày đã đóng băng, không cộng phút ảo', () => {
+  it('ô chuỗi tính ngày có XP và ngày đã đóng băng, ngày chỉ có phút học không tính', () => {
     vi.setSystemTime(new Date(2026, 11, 17, 12));
     learnerStore.setState({ activity: { '2026-12-17': 600 } });
     progressStore.setState({ xpByDay: { '2026-12-15': 20 }, frozenDays: ['2026-12-16'] });
     show();
     const stats = within(screen.getByRole('list', { name: 'Số liệu của bạn' }));
-    expect(stats.getByText('3 ngày')).toBeTruthy();
+    // 17/12 chỉ có 10 phút học, chưa xong bài: tính từ hôm qua (16 đóng băng, 15 có XP)
+    expect(stats.getByText('2 ngày')).toBeTruthy();
     expect(stats.getByText('10 phút')).toBeTruthy();
-    act(() => progressStore.setState({ frozenDays: [] }));
-    expect(stats.getByText('1 ngày')).toBeTruthy();
+    act(() => progressStore.setState({ xpByDay: { '2026-12-15': 20, '2026-12-17': 12 } }));
+    expect(stats.getByText('3 ngày')).toBeTruthy();
   });
 
   it('hiện 4 số liệu: chuỗi ngày, phút học, từ đã thuộc, huy hiệu', () => {
@@ -143,7 +145,7 @@ describe('ProfileScreen', () => {
         b: { itemRef: 'b', front: 'b', back: 'b', source: 'dialect', ease: 250, intervalDays: 0, repetitions: 0, dueAt: new Date().toISOString() }
       }
     });
-    progressStore.setState({ badges: { x: { at: '2026-11-01T00:00:00.000Z', seen: true } } });
+    progressStore.setState({ xpByDay: { [today]: 10 }, badges: { x: { at: '2026-11-01T00:00:00.000Z', seen: true } } });
     show();
     const stats = screen.getByRole('list', { name: 'Số liệu của bạn' });
     expect(within(stats).getAllByRole('listitem')).toHaveLength(4);
