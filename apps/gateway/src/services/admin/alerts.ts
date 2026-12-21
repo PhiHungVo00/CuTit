@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
 import type { Clock } from '../../pipeline/QuotaStore.js';
@@ -7,7 +7,8 @@ import type { MailProvider } from '../mail/MailProvider.js';
 
 /**
  * Cảnh báo email cho chủ app (spec §5.4): đăng nhập quản trị thành công, sai mã 6 số quá 5 lần, cấp vai trò mới.
- * - Gửi về email ĐÃ XÁC MINH gắn với tài khoản quản trị (identities.provider='email'); không có email hoặc `MAIL_PROVIDER=none` => bỏ qua.
+ * - Gửi về `admin_accounts.email` (người vận hành đặt bằng `admin:create --email`, tin cậy vì chỉ ai vào được máy chủ mới đặt được);
+ *   không có email hoặc `MAIL_PROVIDER=none` => bỏ qua.
  * - Chạy NỀN, không bao giờ làm hỏng hay làm chậm đăng nhập; lỗi gửi chỉ thành cảnh báo trong log (không có địa chỉ/nội dung).
  * - Tính vào trần thư/ngày chung (MAIL_DAILY_CAP) như mọi thư khác của app.
  * - Nội dung KHÔNG chứa IP, tên đăng nhập, mã hay token: chỉ nói chuyện gì xảy ra và lúc nào (giờ UTC).
@@ -58,12 +59,9 @@ export async function sendAdminAlert(
   log?: Warn
 ): Promise<boolean> {
   if (!mail.available()) return false;
-  const i = schema.identities;
-  const [row] = await d
-    .select({ email: i.subject })
-    .from(i)
-    .where(and(eq(i.userId, userId), eq(i.provider, 'email'), eq(i.emailVerified, true)));
-  if (!row) return false;
+  const a = schema.adminAccounts;
+  const [row] = await d.select({ email: a.email }).from(a).where(eq(a.id, userId));
+  if (!row?.email) return false;
   if (!(await tryConsumeMailQuota(d, config.MAIL_DAILY_CAP, now))) return false;
   const m = message(kind, now);
   try {

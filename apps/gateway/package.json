@@ -14,9 +14,14 @@
     "db:backup": "tsx scripts/backup-db.ts",
     "db:restore-test": "tsx scripts/restore-test.ts",
     "db:migrate:neon": "tsx scripts/migrate-neon.ts",
+    "admin:create": "tsx src/scripts/admin-cli.ts create",
     "admin:grant": "tsx src/scripts/admin-cli.ts grant",
     "admin:revoke": "tsx src/scripts/admin-cli.ts revoke",
     "admin:reset-totp": "tsx src/scripts/admin-cli.ts reset-totp",
+    "admin:set-password": "tsx src/scripts/admin-cli.ts set-password",
+    "admin:disable": "tsx src/scripts/admin-cli.ts disable",
+    "admin:enable": "tsx src/scripts/admin-cli.ts enable",
+    "admin:unlock": "tsx src/scripts/admin-cli.ts unlock",
     "admin:chat-restrict": "tsx src/scripts/admin-chat-restrict.ts"
   },
   "dependencies": {

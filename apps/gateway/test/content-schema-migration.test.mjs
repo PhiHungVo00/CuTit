@@ -107,6 +107,8 @@ test('nâng từ 0022: giữ dữ liệu, đánh dấu việc TTS còn dang dở
     const actual = rows.find(({ id }) => id === row.id);
     assert.deepEqual(actual, {
       ...row, status: 'failed', error: 'tts_station_removed',
+      // 0025: created_by trỏ tài khoản quản trị riêng; người tạo là tài khoản học (không phải nhân sự) => NULL
+      created_by: null,
       locked_by: null, locked_until: null, updated_at: actual.updated_at
     });
   }
@@ -203,16 +205,17 @@ test('content_audio: một bản approved cho mỗi (text, dialect); content_job
   }
 });
 
-test('xóa người dùng chỉ gỡ liên kết (set null), không xóa nội dung', async () => {
+test('xóa tài khoản quản trị chỉ gỡ liên kết (set null), không xóa nội dung', async () => {
   const db = await openDb();
   try {
     await db.migrate(MIGRATIONS);
-    const u = (await db.query(`insert into users default values returning id`)).rows[0].id;
+    // Từ 0025 người soạn là tài khoản quản trị riêng (admin_accounts), không phải users
+    const u = (await db.query(`insert into admin_accounts (username, password_hash) values ('bien.tap', 'h') returning id`)).rows[0].id;
     await db.query(
       `insert into content_entries (id, kind, rev, status, origin, doc, edited_by) values ('w1','word',1,'draft','manual','{}',$1)`,
       [u]
     );
-    await db.query(`delete from users where id = $1`, [u]);
+    await db.query(`delete from admin_accounts where id = $1`, [u]);
     const r = (await db.query(`select edited_by from content_entries`)).rows;
     assert.equal(r.length, 1);
     assert.equal(r[0].edited_by, null);
