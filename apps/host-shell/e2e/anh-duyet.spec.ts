@@ -68,10 +68,10 @@ async function answerOne(page: Page, opts: { skipListen?: boolean } = {}) {
   return true;
 }
 
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, fullPage = true) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(400);
-  await page.screenshot({ path: join(SHOTS!, `${name}.png`), fullPage: true, animations: 'disabled' });
+  await page.screenshot({ path: join(SHOTS!, `${name}.png`), fullPage, animations: 'disabled' });
 }
 
 test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại', async ({ page }, info) => {
@@ -134,5 +134,7 @@ test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại'
   await shot(page, 'bai-6-lo-trinh-bai-dang-do');
   await page.goto('/cai-dat/hoc');
   await expect(page.locator('main h1').first()).toBeVisible();
-  await shot(page, 'bai-7-cai-dat-hoc');
+  // Trang cuộn trong khung riêng: cuộn tới khối Bài nghe/Bài nói rồi chụp đúng màn đang thấy
+  await page.getByRole('switch', { name: 'Bài nói' }).scrollIntoViewIfNeeded();
+  await shot(page, 'bai-7-cai-dat-hoc', false);
 });
