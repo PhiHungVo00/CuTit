@@ -42,6 +42,9 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const navigate = useNavigate();
   const found = findLesson(lessonId);
   const [result, setResult] = useState<Finished | null>(null);
+  // Còn câu nghe để dành: chưa ghi bài xong; số lần “làm nốt” để dựng lại phiên từ bản đã lưu.
+  const [paused, setPaused] = useState<{ pending: number } | null>(null);
+  const [round, setRound] = useState(0);
   const [summaryShown, setSummaryShown] = useState(false);
   const [questEpoch] = useState(() => progressStore.getState().questEpoch);
   const done = useProgress((s) => s.lessons);
@@ -60,6 +63,10 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
+    if (outcome.pending > 0) {
+      setPaused({ pending: outcome.pending });
+      return;
+    }
     const quest = import.meta.env.VITE_DAILY_QUEST_PREVIEW === 'true' && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
       ? { unit: unit.id, epoch: questEpoch } : undefined;
     setResult({ ...outcome, ...finishLesson(lessonId, outcome, playSound, quest) });
@@ -77,6 +84,21 @@ function LessonBody({ lessonId }: { lessonId: string }) {
     );
   }
 
+  if (paused) {
+    return (
+      <Page>
+        <PendingCard
+          lessonTitle={lessonTitle}
+          pending={paused.pending}
+          onResume={() => {
+            setPaused(null);
+            setRound((r) => r + 1);
+          }}
+        />
+      </Page>
+    );
+  }
+
   if (!result) {
     return (
       <Page>
@@ -88,10 +110,11 @@ function LessonBody({ lessonId }: { lessonId: string }) {
           <LessonScene />
         </header>
         <SessionRunner
-          key={lessonId}
+          key={`${lessonId}-${round}`}
           refs={withTeachCards(lesson)}
           toneVoice={isIntroUnit(unit) ? 'north' : undefined}
           seedKey={lessonId}
+          saveKey={`bai:${lessonId}`}
           ranked={{ kind: 'lesson', target: lessonId }}
           title={lessonTitle}
           onClose={() => navigate('/')}
@@ -148,6 +171,24 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         {!unit.reviewed && <p className="caption ct-sum-draft">{t('draftContent')}</p>}
       </SummaryCard>
     </Page>
+  );
+}
+
+/** Bài còn câu nghe để dành: không tính sai, cũng chưa tính xong (như nút “Không nghe được lúc này” của Duolingo). */
+function PendingCard({ lessonTitle, pending, onResume }: { lessonTitle: string; pending: number; onResume(): void }) {
+  const t = useT();
+  return (
+    <section role="status" aria-labelledby="ct-pending" className="q-card card game-finish">
+      <div className="celebrate">
+        <LessonScene pose="coach" />
+        <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending })}</h1>
+        <p>{t('pendingBody', { lesson: lessonTitle, n: pending })}</p>
+      </div>
+      <div className="thumb-bar finish-bar">
+        <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>
+        <Link to="/" className="quiet">{t('pendingLater')}</Link>
+      </div>
+    </section>
   );
 }
 

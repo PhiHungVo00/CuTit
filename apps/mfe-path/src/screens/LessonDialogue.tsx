@@ -16,7 +16,7 @@ export default function LessonDialogue({ dialogue, onDone, onSeeSummary }: {
     // Điểm xưng hô dùng cùng thang 10 câu của bài thường để xét huy hiệu.
     const total = 10;
     const firstTryCorrect = Math.round(outcome.honorificScore * total);
-    onDone({ total, firstTryCorrect, accuracy: outcome.honorificScore, skipped: 0, mistakes: [], weakTones: [] });
+    onDone({ total, firstTryCorrect, accuracy: outcome.honorificScore, skipped: 0, pending: 0, mistakes: [], weakTones: [] });
   };
 
   return (

@@ -11,6 +11,9 @@ export interface Strings {
   wordBank: string;
   choices: string;
   skip: RegExp;
+  /** chỉ bỏ qua câu nói: câu nghe bỏ qua thì bài chưa tính xong (phải làm nốt), nên trả lời như câu chọn */
+  skipSpeak: RegExp;
+  storyStart: string;
 }
 export const VI: Strings = {
   summary: /^Xong bài/,
@@ -21,7 +24,9 @@ export const VI: Strings = {
   check: 'Kiểm tra',
   wordBank: 'Các từ để ghép',
   choices: 'Lựa chọn',
-  skip: /Không (nghe|nói) được lúc này/
+  skip: /Không (nghe|nói) được lúc này/,
+  skipSpeak: /Không nói được lúc này/,
+  storyStart: 'Trả lời câu hỏi →'
 };
 export const EN: Strings = {
   summary: /complete$/,
@@ -32,7 +37,9 @@ export const EN: Strings = {
   check: 'Check',
   wordBank: 'Words to use',
   choices: 'Choices',
-  skip: /Can’t (listen|speak) now/
+  skip: /Can’t (listen|speak) now/,
+  skipSpeak: /Can’t speak now/,
+  storyStart: 'Answer the questions →'
 };
 
 export async function skipIntroForRegularPath(page: Page) {
@@ -69,7 +76,8 @@ export async function continueTeaching(section: Locator, label: string, beforeCl
 
 /**
  * Làm hết một bài như người học “chăm nhưng chưa biết gì”: lần đầu chọn đại; sai thì nhớ đáp án hiện ra
- * trong phản hồi, câu đó quay lại cuối phiên thì chọn đúng. Bài nghe/nói bấm “không nghe/nói được lúc này”.
+ * trong phản hồi, câu đó quay lại cuối phiên thì chọn đúng. Bài nói bấm “không nói được lúc này”; bài nghe trả lời
+ * như câu chọn (bỏ qua câu nghe thì bài chưa tính xong).
  * Trả về số câu đã trả lời. `onItem` để kiểm tra bố cục giữa bài.
  */
 export async function solveLesson(page: Page, s: Strings, memory = new Map<string, string>(), onItem?: () => Promise<void>) {
@@ -87,9 +95,13 @@ export async function solveLesson(page: Page, s: Strings, memory = new Map<strin
     const key = (await section.locator('#ct-ex-q').textContent()) + '|' + ((await section.locator('p[lang="vi"]').first().textContent({ timeout: 50 }).catch(() => '')) ?? '');
     if (onItem) await onItem();
 
-    const skip = section.getByRole('button', { name: s.skip });
+    const skip = section.getByRole('button', { name: s.skipSpeak });
+    const storyStart = section.getByRole('button', { name: s.storyStart, exact: true });
     if (await skip.isVisible()) {
       await skip.click();
+    } else if (await storyStart.isVisible()) {
+      await storyStart.click();
+      continue;
     } else if (await section.getByRole('group', { name: s.wordBank }).isVisible()) {
       const bank = section.getByRole('group', { name: s.wordBank });
       const known = memory.get(key);

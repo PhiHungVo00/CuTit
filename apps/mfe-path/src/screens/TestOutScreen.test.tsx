@@ -52,7 +52,7 @@ it.each([
 it('bỏ sót một câu không được vượt, thử lại đủ đề thì chỉ ghi XP bài kiểm tra', async () => {
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
   const count = questionCount(getCourse().units.find((unit) => unit.id === 'u1')!.testOut);
-  fake.outcome = { total: count - 1, firstTryCorrect: count - 1, accuracy: 1, mistakes: [], skipped: 1, weakTones: [] };
+  fake.outcome = { total: count - 1, firstTryCorrect: count - 1, accuracy: 1, mistakes: [], skipped: 1, pending: 0, weakTones: [] };
   const openTest = () => render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
     <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
   </MemoryRouter>);
@@ -62,7 +62,7 @@ it('bỏ sót một câu không được vượt, thử lại đủ đề thì c
   expect(screen.getByRole('status').textContent).toContain('Chưa trả lời đủ câu');
   expect(progressStore.getState().testedOut).toEqual({});
   expect(totalXp(progressStore.getState().xpByDay)).toBe(0);
-  fake.outcome = { total: 10, firstTryCorrect: 8, accuracy: 0.8, mistakes: [], skipped: 0, weakTones: [] };
+  fake.outcome = { total: 10, firstTryCorrect: 8, accuracy: 0.8, mistakes: [], skipped: 0, pending: 0, weakTones: [] };
   fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
   fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
   expect(await screen.findByText(/Đạt 80%.*\+30 XP/)).toBeTruthy();
@@ -79,4 +79,19 @@ it('bỏ sót một câu không được vượt, thử lại đủ đề thì c
   expect(screen.queryByText(/\+30 XP/)).toBeNull();
   expect(progressStore.getState().testedOut.u1).toBe(firstPass);
   expect(totalXp(progressStore.getState().xpByDay)).toBe(30);
+});
+
+it('câu nghe bỏ qua: chưa đạt cũng chưa trượt, không kêu âm sai; bấm làm nốt thì vào lại phiên', () => {
+  learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+  fake.outcome = { total: 7, firstTryCorrect: 7, accuracy: 1, mistakes: [], skipped: 0, pending: 3, weakTones: [] };
+  render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
+    <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
+  </MemoryRouter>);
+  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
+  expect(screen.getByRole('status').textContent).toContain('Còn 3 câu nghe chưa làm');
+  expect(screen.queryByText(/Lần này đúng/)).toBeNull();
+  expect(progressStore.getState().testedOut).toEqual({});
+  fireEvent.click(screen.getByRole('button', { name: 'Nghe được rồi, làm nốt' }));
+  expect(screen.getByRole('button', { name: 'Kết thúc thử' })).toBeTruthy();
 });

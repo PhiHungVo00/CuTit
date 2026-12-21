@@ -5,7 +5,8 @@ import { learnerStore, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
-import { answer, current, startSession, summarize, type SessionState } from './lessonSession';
+import { answer, current, isComplete, resumePending, startSession, summarize, type SessionState } from './lessonSession';
+import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 
 export interface SessionOutcome extends ReturnType<typeof summarize> {
   /** thanh điệu làm chưa đạt trong phiên */
@@ -25,6 +26,11 @@ const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
   assemble: 'pronunciation'
 };
 
+/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh. */
+export function isListening(item: ExerciseItem): boolean {
+  return item.kind === 'story' || (item.kind === 'choice' && (item.variant === 'listen' || item.variant === 'listenPick'));
+}
+
 /** seed xác định theo chuỗi (id bài) để dựng lại được cùng một bài */
 export function seedOf(text: string): number {
   let h = 7;
@@ -39,7 +45,8 @@ export function seedOf(text: string): number {
 export function SessionRunner({
   refs,
   toneVoice,
-  seedKey,
+  seedKey: freshSeedKey,
+  saveKey,
   maxRetries,
   review = false,
   ranked,
@@ -50,6 +57,8 @@ export function SessionRunner({
   refs: readonly ExerciseRef[];
   toneVoice?: 'north';
   seedKey: string;
+  /** có thì lưu phiên dở vào máy: thoát ra vào lại làm tiếp đúng chỗ (bài học, bài kiểm tra vượt) */
+  saveKey?: string;
   maxRetries?: number;
   review?: boolean;
   ranked?: { kind: 'test' | 'lesson'; target: string };
@@ -58,12 +67,24 @@ export function SessionRunner({
   onClose(): void;
 }) {
   const t = useT();
-  const [state, setState] = useState<SessionState>(() => startSession(refs, maxRetries));
+  // Phiên dở đã lưu: dùng lại đúng seed (cùng đề, cùng thứ tự đáp án) và đưa câu nghe để dành ra làm nốt.
+  const [boot] = useState(() => {
+    const saved = saveKey ? loadSession(saveKey, refs) : undefined;
+    if (!saved || isComplete(saved.state)) return undefined;
+    return { ...saved, state: resumePending(saved.state) };
+  });
+  const seedKey = boot?.seedKey ?? freshSeedKey;
+  const [state, setState] = useState<SessionState>(() => boot?.state ?? startSession(refs, maxRetries));
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
   const finishProof = useRef<(online: boolean) => void>();
   const proof = useRef<VerifiedProof>();
-  const answers = useRef<VerifiedAnswer[]>([]);
+  const answers = useRef<VerifiedAnswer[]>(boot?.answers ?? []);
+  useEffect(() => {
+    if (!saveKey) return;
+    if (isComplete(state)) clearSession(saveKey);
+    else if (state.pos > 0) saveSession(saveKey, { fp: fingerprint(refs), seedKey, state, answers: answers.current });
+  }, [saveKey, refs, seedKey, state]);
   useEffect(() => {
     if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
     const complete = new Promise<boolean>(resolve => { finishProof.current = resolve; });
@@ -87,15 +108,23 @@ export function SessionRunner({
   const number = Math.min(questionSlot + 1, firstCount);
   const retry = entry && entry.attempt > 1;
 
-  const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'>) => {
+  const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & { listen?: boolean }) => {
     const next = answer(state, r);
     setState(next);
     if (next.done && !finished.current) {
       finished.current = true;
-      finishProof.current?.(navigator.onLine);
+      // Còn câu nghe để dành: bài chưa xong, chưa nộp bằng chứng XP; vào lại làm nốt rồi mới nộp.
+      if (isComplete(next)) finishProof.current?.(navigator.onLine);
       onFinish({ ...summarize(next), weakTones: [...weakTones.current] });
     }
   };
+  const listening = Boolean(item && isListening(item));
+  const autoSkip = Boolean(entry && state.listenOff && listening);
+  // Đã bấm “Không nghe được lúc này”: các câu nghe còn lại trong lượt này để dành luôn (như Duolingo).
+  useEffect(() => {
+    if (autoSkip && entry) advance({ key: entry.key, correct: false, skipped: true, listen: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSkip, state.pos]);
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key) return;
@@ -139,7 +168,7 @@ export function SessionRunner({
         </div>
         <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
       </div>
-      {item && entry && (
+      {item && entry && !autoSkip && (
         <ExerciseView
           key={state.pos}
           item={item}
@@ -148,7 +177,7 @@ export function SessionRunner({
           label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
           xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
-          onSkip={() => advance({ key: entry.key, correct: false, skipped: true })}
+          onSkip={() => advance({ key: entry.key, correct: false, skipped: true, listen: Boolean(saveKey) && (listening || item.kind === 'choice') })}
         />
       )}
     </section>
