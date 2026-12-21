@@ -46,10 +46,13 @@ export function goalProgress(secondsToday: number, goal: GoalMinutes): { minutes
   return { minutes: Math.floor(s / 60), ratio: Math.min(1, s / need), met: s >= need };
 }
 
-/** Ngày được tính là “đã học”: có giờ học (bộ đếm) HOẶC có XP (xong bài) HOẶC được đóng băng */
-export function learnedDays(activity: Record<string, number>, xpByDay: Record<string, number>, frozenDays: readonly string[]): Record<string, number> {
+/**
+ * Ngày được tính là “đã học”: có XP (xong một bài, một lượt ôn hoặc luyện có điểm) HOẶC được đóng băng.
+ * Chỉ mở app hay ngồi đọc (giây trong bộ đếm) không tính, chủ dự án chốt 21/12/2026. Gateway `learner/repo.ts`
+ * dùng cùng luật. Giữ tham số `activity` để các nơi gọi không phải đổi.
+ */
+export function learnedDays(_activity: Record<string, number>, xpByDay: Record<string, number>, frozenDays: readonly string[]): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const [d, s] of Object.entries(activity)) if (s > 0) out[d] = 1;
   for (const [d, x] of Object.entries(xpByDay)) if (x > 0) out[d] = 1;
   for (const d of frozenDays) out[d] = 1;
   return out;

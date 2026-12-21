@@ -26,6 +26,7 @@ describe('ProgressScreen (M9, mở từ tab Hồ sơ)', () => {
   it('dùng “1 day” trong tiếng Anh khi chuỗi học có đúng một ngày', () => {
     lang('en');
     learnerStore.setState({ activity: { [dayKey(new Date())]: 600 } });
+    progressStore.setState({ xpByDay: { [dayKey(new Date())]: 10 } });
     show();
     expect(screen.getByText('1 day')).toBeTruthy();
   });
