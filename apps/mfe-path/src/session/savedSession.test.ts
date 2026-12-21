@@ -1,12 +1,17 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { learnerStore } from '@vietlearning/state';
 import { BUNDLED, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { startSession, answer } from './lessonSession';
-import { fingerprint, loadSession, saveSession } from './savedSession';
+import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 
 const refs: ExerciseRef[] = [{ type: 'meaning', word: 'w1', dir: 'vi-en' }, { type: 'meaning', word: 'w2', dir: 'vi-en' }];
 
 beforeEach(() => localStorage.clear());
-afterEach(() => setContentSource(BUNDLED));
+afterEach(() => {
+  setContentSource(BUNDLED);
+  vi.restoreAllMocks();
+  learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+});
 
 describe('phiên dở lưu trong máy', () => {
   const saveHalf = () => {
@@ -33,5 +38,21 @@ describe('phiên dở lưu trong máy', () => {
     expect(loadSession('bai:x', refs, Date.now() + 31 * 24 * 3600 * 1000)).toBeUndefined();
     localStorage.setItem('cutit:phien-do:v1:bai:y', '{hỏng');
     expect(loadSession('bai:y', refs)).toBeUndefined();
+  });
+
+  it('đổi ngôn ngữ giao diện giữa bài vẫn làm tiếp', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
+    saveHalf();
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    expect(loadSession('bai:x', refs)?.state.pos).toBe(1);
+  });
+
+  it('máy chặn lưu: vẫn giữ phiên trong bộ nhớ để làm nốt ngay; xóa thì mất', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('đầy'); });
+    saveHalf();
+    expect(localStorage.getItem('cutit:phien-do:v1:bai:x')).toBeNull();
+    expect(loadSession('bai:x', refs)?.state.pos).toBe(1);
+    clearSession('bai:x');
+    expect(loadSession('bai:x', refs)).toBeUndefined();
   });
 });

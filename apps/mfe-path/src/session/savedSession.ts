@@ -4,8 +4,8 @@
  * Chỉ dùng lại khi bộ câu y hệt lúc lưu, kể cả nội dung từ/câu mà bài trỏ tới
  * (nội dung cập nhật mà giữ nguyên mã thì cũng bắt đầu lại, tránh lệch câu và đáp án cũ).
  */
-import type { ExerciseRef } from '@vietlearning/content';
-import { buildItem, refKey } from '@vietlearning/exercises';
+import { getContentSource, type ExerciseRef } from '@vietlearning/content';
+import { refKey } from '@vietlearning/exercises';
 import type { SessionState } from './lessonSession';
 import type { VerifiedAnswer } from './startVerifiedXp';
 
@@ -27,18 +27,29 @@ function digest(text: string): string {
   return h.toString(36);
 }
 
-/** Khóa từng câu + dấu của nội dung đã dựng (seed cố định), để biết nội dung có đổi không. */
+/** Mọi mã (chuỗi) nằm trong một ref, kể cả lồng nhau (vd. thẻ dạy `target.id`). */
+function idsOf(value: unknown, out = new Set<string>()): Set<string> {
+  if (typeof value === 'string') out.add(value);
+  else if (value && typeof value === 'object') for (const v of Object.values(value)) idsOf(v, out);
+  return out;
+}
+
+/**
+ * Khóa từng câu + dấu của nội dung gốc mà câu trỏ tới (từ, câu, chữ, truyện…), không phụ thuộc
+ * ngôn ngữ giao diện hay miền: đổi ngôn ngữ giữa bài vẫn làm tiếp, sửa nội dung giữ nguyên mã thì bắt đầu lại.
+ */
 export function fingerprint(refs: readonly ExerciseRef[]): string {
+  const src = getContentSource();
+  const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
   return refs.map((ref) => {
-    let body = '';
-    try {
-      body = JSON.stringify(buildItem(ref, 1));
-    } catch {
-      body = 'thiếu';
-    }
+    const ids = idsOf(ref);
+    const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id)).map((x) => JSON.stringify(x))).join('');
     return refKey(ref) + ':' + digest(body);
   }).join('|');
 }
+
+/** Máy chặn lưu hoặc hết chỗ: giữ phiên trong bộ nhớ để “làm nốt” ngay vẫn được (mất khi tải lại trang). */
+const memory = new Map<string, string>();
 
 function storage(): Storage | undefined {
   try {
@@ -59,7 +70,13 @@ function validState(s: unknown, length: number): s is SessionState {
 
 export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now = Date.now(), fp?: string): SavedSession | undefined {
   const store = storage();
-  const raw = store?.getItem(PREFIX + saveKey);
+  let raw: string | null | undefined;
+  try {
+    raw = store?.getItem(PREFIX + saveKey);
+  } catch {
+    raw = undefined;
+  }
+  raw ??= memory.get(saveKey);
   if (!raw) return undefined;
   try {
     const saved = JSON.parse(raw) as SavedSession;
@@ -70,7 +87,7 @@ export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now =
     if (queue.some((q) => !q.ref || refKey(q.ref) !== q.key)) throw new Error('lệch');
     return { ...saved, state: { ...saved.state, queue, listenOff: Boolean(saved.state.listenOff) }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
   } catch {
-    store?.removeItem(PREFIX + saveKey);
+    clearSession(saveKey);
     return undefined;
   }
 }
@@ -80,14 +97,20 @@ export function hasSession(saveKey: string, refs: readonly ExerciseRef[]): boole
 }
 
 export function saveSession(saveKey: string, saved: Omit<SavedSession, 'at'>, now = Date.now()) {
+  const raw = JSON.stringify({ ...saved, at: now });
   try {
-    storage()?.setItem(PREFIX + saveKey, JSON.stringify({ ...saved, at: now }));
+    const store = storage();
+    if (!store) throw new Error('không có bộ lưu');
+    store.setItem(PREFIX + saveKey, raw);
+    memory.delete(saveKey);
   } catch {
-    // máy hết chỗ hoặc chặn lưu: vẫn học được, chỉ không làm tiếp được sau khi thoát
+    // máy hết chỗ hoặc chặn lưu: vẫn làm nốt được ngay, chỉ không còn sau khi tải lại trang
+    memory.set(saveKey, raw);
   }
 }
 
 export function clearSession(saveKey: string) {
+  memory.delete(saveKey);
   try {
     storage()?.removeItem(PREFIX + saveKey);
   } catch {
