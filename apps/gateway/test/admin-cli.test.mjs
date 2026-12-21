@@ -134,6 +134,22 @@ test('admin:grant: thêm vai trò + nhật ký tác nhân cli (cùng transaction
   }
 });
 
+test('admin:create gửi cảnh báo "được cấp quyền" về email đặt kèm; mã mời tạo cùng transaction', async () => {
+  const mail = fakeMail(true);
+  const ctx = await makeAdminApp();
+  try {
+    const d = await ctx.db();
+    const r = await runAdminCli(['create', '--username', 'chu.app', '--role', 'owner', '--email', 'chu@example.com'],
+      { db: d, now: ctx.clock, mail, mfaKey: MFA_KEY, readPassword: async () => PW });
+    assert.equal(r.code, 0, r.message);
+    assert.equal(mail.sent.length, 1);
+    assert.equal(mail.sent[0].to, 'chu@example.com');
+    assert.equal((await d.select().from(schema.staffInvites)).length, 1);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('admin:grant gửi cảnh báo email (nếu tài khoản quản trị có email); lỗi gửi không làm hỏng lệnh', async () => {
   const mail = fakeMail(true);
   const ctx = await makeAdminApp();
