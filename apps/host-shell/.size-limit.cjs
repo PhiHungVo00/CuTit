@@ -111,13 +111,16 @@ module.exports = [
     // 2.5 → 2.8 kB (DA1b-P1, 2026-11-22): thẻ tổng kết có XP đếm + lời mời ôn lại (đo 2.73 kB), chunk lười
   // #134: nguồn nội dung đổi được (đo 2.83 kB trên nhánh soạn bài).
   // 2.8 → 3 kB (giao diện mới 2026-12-08): khung câu hỏi/đầu trang theo prototype (đo 2.88 kB)
-  { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3 kB', gzip: true },
+  // 3 → 3.1 kB (21/12/2026, PR 320): màn "Còn N câu nghe chưa làm" (đo 3.03 kB), chunk lười
+  { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3.1 kB', gzip: true },
   { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3 kB', gzip: true },
-  { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2 kB', gzip: true },
+  // 2 → 2.1 kB (21/12/2026, PR 320): kết quả "còn câu nghe" và vào thẳng bài đang làm dở (đo 2.07 kB), chunk lười
+  { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2.1 kB', gzip: true },
   { name: 'Dự án 1 Tab Luyện tập: lối vào 5 cách luyện (lazy)', path: 'dist/assets/PracticeHub-*.js', limit: '2.5 kB', gzip: true },
   { name: 'Dự án 1 Tab Bạn bè (lazy)', path: 'dist/assets/FriendsRoute-*.js', limit: '5.5 kB', gzip: true },
     // Dự án 1 đợt 3: Rollup đặt tên chunk theo module đầu (celebration.ts) thay vì SessionRunner; nội dung không đổi
-  { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '6.5 kB', gzip: true },
+  // 6.5 → 7.25 kB (21/12/2026, PR 320): lưu/khôi phục phiên dở + để dành câu nghe (đo 7.17 kB); chỉ tải khi mở bài
+  { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '7.25 kB', gzip: true },
   // Rollup có thể đặt tên chunk theo course.ts, intro.ts hoặc source.ts (#134). Tính cả các chunk nếu tách riêng.
   // Đo 11,28 kB sau khi mở chương Nguyên âm. Các chunk nạp khi cần, không thuộc gói tải đầu.
   // Sau khi duyệt tranh Phụ âm, các chunk dữ liệu gồm cả tên tệp băm và đo được 14,74 kB gzip.
