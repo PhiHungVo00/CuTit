@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeMicStartHook } from './fake-mic';
-import { continueTeaching, VI } from './lesson-helpers';
+import { continueTeaching, solveLesson, VI } from './lesson-helpers';
 
 /** GĐ2 — nói lại câu (A3) và phòng tập thanh điệu. Chạy cả Pixel 7 và màn 320 px. */
 
@@ -160,29 +160,10 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await section.getByRole('button', { name: /Không nói được lúc này/ }).click();
     // Như Duolingo: câu nói còn lại của lượt này để dành luôn, không bắt mở micro lần nữa; bài chưa tính xong.
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
-    const pending = page.getByRole('heading', { level: 1, name: /^Còn \d+ câu (nói|nghe và nói) chưa làm/ });
-    for (let i = 0; i < 25; i++) {
-      const listen = section.getByRole('button', { name: /Không nghe được lúc này/ });
-      const bank = section.getByRole('group', { name: 'Các từ để ghép' });
-      const choices = section.getByRole('group', { name: 'Lựa chọn' });
-      // Chờ câu kế tiếp hiện hẳn (câu nói để dành tự qua, không vẽ gì) rồi mới xem là dạng nào.
-      await expect(pending.or(listen).or(bank).or(choices).first()).toBeVisible();
-      if (await pending.isVisible()) break;
-      await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
-      if (await listen.isVisible()) {
-        await listen.click();
-        continue;
-      }
-      if (await bank.isVisible()) {
-        const n = await bank.getByRole('button').count();
-        for (let k = 0; k < n; k++) await bank.getByRole('button').nth(k).click();
-        await section.getByRole('button', { name: 'Kiểm tra' }).click();
-      } else {
-        await choices.getByRole('button').first().click();
-      }
-      await section.getByRole('button', { name: 'Tiếp →' }).click();
-    }
-    await expect(pending).toBeVisible();
+    // Làm hết bài: hàm giải bài gặp thẻ “còn câu nói chưa làm” thì tắt Bài nói trong Cài đặt học rồi quay lại.
+    await solveLesson(page, VI);
+    const speaking = await page.evaluate(() => JSON.parse(localStorage.getItem('becutit.device') ?? '{}').state?.speakingExercises);
+    expect(speaking, 'bài phải dừng ở thẻ còn câu nói chưa làm').toBe(false);
   });
 });
 
