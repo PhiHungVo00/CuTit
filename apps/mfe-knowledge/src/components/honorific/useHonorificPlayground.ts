@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
+  HONORIFIC_PAIRS_20,
   HonorificInterpreter,
   type FormalityLevel,
   type HonorificPairItem,
@@ -12,7 +13,11 @@ export interface HonorificPreset {
   age: AgeStep;
   ctx: ContextStep;
   partner: PartnerGender;
+  /** Cặp chuẩn trong Bảng 20 cặp khi thanh trượt không tả được người đối diện (vd. Bà: chỉ có cặp ông bà, thanh trượt ra Cụ) */
+  pairId?: string;
 }
+
+const pairById = (id: string | undefined) => (id ? HONORIFIC_PAIRS_20.find((p) => p.id === id) ?? null : null);
 
 /** Một interpreter dùng chung (không có state), không cần tạo lại mỗi lần render. */
 const interpreter = new HonorificInterpreter();
@@ -69,7 +74,7 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
   const [userGender, setUserGenderRaw] = useState<Gender>('male');
   const [partnerGender, setPartnerGenderRaw] = useState<PartnerGender>(initial?.partner ?? 'male');
   const [isReversed, setIsReversedRaw] = useState(false);
-  const [explicitPair, setExplicitPair] = useState<HonorificPairItem | null>(null);
+  const [explicitPair, setExplicitPair] = useState<HonorificPairItem | null>(() => pairById(initial?.pairId));
 
   // Mọi thay đổi thủ công trên bàn điều khiển đều bỏ cặp đã chọn từ Bảng 20 cặp
   const manual = useCallback(<T,>(setter: (v: T) => void) => (v: T) => {
@@ -112,13 +117,14 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
   }, [ageStep, contextStep, relation, userGender, partnerGender, isReversed, explicitPair]);
 
   /** Áp dụng một cặp từ Bảng 20 cặp lên bàn điều khiển. */
-  const applyPair = useCallback((pair: HonorificPairItem) => {
+  const applyPair = useCallback((pair: HonorificPairItem, listenerGender?: PartnerGender) => {
     setExplicitPair(pair);
     // Thuật toán vẫn dùng đúng pair.relation (qua explicitPair); giao diện đánh dấu nhóm tương ứng
     setRelationRaw(toUiRelation(pair.relation));
     setAgeStepRaw(ageStepFromPair(pair));
     setContextStepRaw(contextStepFromPair(pair));
-    if (pair.listenerGender) setPartnerGenderRaw(pair.listenerGender);
+    const partner = listenerGender ?? pair.listenerGender;
+    if (partner) setPartnerGenderRaw(partner);
     if (pair.speakerGender) setUserGenderRaw(pair.speakerGender);
     setIsReversedRaw(false);
   }, []);
