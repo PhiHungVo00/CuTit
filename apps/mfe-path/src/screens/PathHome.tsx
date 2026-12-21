@@ -36,6 +36,7 @@ export function PathHome() {
   const testedOut = useProgress((s) => s.testedOut);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
+  const dialect = useLearner((s) => s.preferences.dialect);
   const [freezeUsed, setFreezeUsed] = useState(0);
   const [sheet, setSheet] = useState<'more' | 'chapters' | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -104,7 +105,7 @@ export function PathHome() {
   // Như SessionRunner: thẻ dạy không được tính là câu hỏi.
   const count = questionCount(next.exercises);
   // Bài đang làm dở trên máy này: nút chính thành “Làm tiếp”, kèm số câu đã làm hoặc còn để dành.
-  const resume = peekSaved(`bai:${next.id}`);
+  const resume = peekSaved(`bai:${next.id}`, dialect);
   const mission = (
     <div className="map-active" id="current-mission">
       <div className="mission">

@@ -6,10 +6,11 @@
  */
 import { getContentSource, type ExerciseRef } from '@vietlearning/content';
 import { refKey } from '@vietlearning/exercises';
+import { learnerStore } from '@vietlearning/state';
 import type { SessionState } from './lessonSession';
 import type { VerifiedAnswer } from './startVerifiedXp';
 
-import { SAVED_MAX_AGE_MS, SAVED_PREFIX as PREFIX } from './savedPeek';
+import { SAVED_MAX_AGE_MS, SAVED_MEMORY_KEY, SAVED_PREFIX as PREFIX, dialectTag } from './savedPeek';
 
 export { SAVED_MAX_AGE_MS };
 
@@ -37,21 +38,26 @@ function idsOf(value: unknown, out = new Set<string>()): Set<string> {
 }
 
 /**
- * Khóa từng câu + dấu của nội dung gốc mà câu trỏ tới (từ, câu, chữ, truyện…), không phụ thuộc
- * ngôn ngữ giao diện hay miền: đổi ngôn ngữ giữa bài vẫn làm tiếp, sửa nội dung giữ nguyên mã thì bắt đầu lại.
+ * Khóa từng câu + dấu của nội dung gốc mà câu trỏ tới (từ, câu, chữ, truyện…) + miền đang học.
+ * Không phụ thuộc ngôn ngữ giao diện: đổi ngôn ngữ giữa bài vẫn làm tiếp. Sửa nội dung giữ nguyên mã, hoặc đổi miền
+ * (đáp án và lượt chấm XP theo miền), thì bắt đầu lại.
  */
-export function fingerprint(refs: readonly ExerciseRef[]): string {
+export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore.getState().preferences.dialect): string {
   const src = getContentSource();
   const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
   return refs.map((ref) => {
     const ids = idsOf(ref);
     const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id)).map((x) => JSON.stringify(x))).join('');
     return refKey(ref) + ':' + digest(body);
-  }).join('|');
+  }).join('|') + dialectTag(dialect);
 }
 
-/** Máy chặn lưu hoặc hết chỗ: giữ phiên trong bộ nhớ để “làm nốt” ngay vẫn được (mất khi tải lại trang). */
-const memory = new Map<string, string>();
+/**
+ * Máy chặn lưu hoặc hết chỗ: giữ phiên trong bộ nhớ để “làm nốt” ngay vẫn được (mất khi tải lại trang).
+ * Đặt trên globalThis (khóa `SAVED_MEMORY_KEY`) để Host xóa được khi đăng xuất/xóa tài khoản mà không tải lại trang.
+ */
+const memory: Map<string, string> = ((globalThis as Record<string, unknown>)[SAVED_MEMORY_KEY] as Map<string, string> | undefined)
+  ?? ((globalThis as Record<string, unknown>)[SAVED_MEMORY_KEY] = new Map<string, string>()) as Map<string, string>;
 
 function storage(): Storage | undefined {
   try {

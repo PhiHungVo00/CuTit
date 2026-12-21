@@ -18,7 +18,7 @@ export const say = (text: string) => playText(text);
  * Phản hồi ngay sau khi chọn (đúng/sai + giải thích), bấm Tiếp mới trả kết quả.
  * Dạng nghe có nút “Không nghe được lúc này” (máy không có giọng Việt, đang ở nơi công cộng): bỏ qua, không tính sai.
  */
-export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: { item: ChoiceItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string }) {
+export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId, onListenFallback }: { item: ChoiceItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; headingId?: string; onListenFallback?(on: boolean): void }) {
   const t = useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const [failedImage, setFailedImage] = useState<string>();
@@ -35,6 +35,13 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId }: 
   const prompt = intro ? t(image ? 'pickImagePrompt' : 'listenPickPrompt') : item.prompt;
 
   useEffect(() => () => pictureAudio.current?.abort(), [image, chosen]);
+
+  // Câu tranh thiếu ảnh thì thành câu nghe: báo ra ngoài để tắt Bài nghe / “không nghe được” áp dụng như câu nghe.
+  // Người học tự bấm nghe khi vẫn có ảnh thì không tính.
+  useEffect(() => {
+    if (item.variant === 'pickImage') onListenFallback?.(!image && !startedListening);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [image, startedListening, item.variant]);
 
   useEffect(() => {
     if (item.variant === 'listen' && item.speak) void say(item.speak);

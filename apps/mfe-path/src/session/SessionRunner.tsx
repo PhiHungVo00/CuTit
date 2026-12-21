@@ -131,7 +131,9 @@ export function SessionRunner({
       onFinish({ ...summarize(next), weakTones: [...weakTones.current] });
     }
   };
-  const kind = item ? holdKindOf(item) : null;
+  // Câu tranh thiếu ảnh (chuyển sang nghe) do bài tập báo lại sau khi hiện.
+  const [pictureListen, setPictureListen] = useState<number>();
+  const kind = item ? holdKindOf(item) ?? (pictureListen === state.pos ? 'listen' : null) : null;
   // Như Duolingo: loại bài đã tắt trong Cài đặt thì không hiện, không tính, không chặn bài.
   const settingOff = Boolean(kind && ((kind === 'listen' && !listenOn) || (kind === 'speak' && !speakOn)));
   // Đã bấm “Không … được lúc này”: các câu cùng loại còn lại trong lượt này để dành luôn.
@@ -195,6 +197,7 @@ export function SessionRunner({
           label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
           xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
+          onListenFallback={(on) => setPictureListen((p) => (on ? state.pos : p === state.pos ? undefined : p))}
           onSkip={(why) => advance({
             key: entry.key, correct: false, skipped: true,
             // Máy chủ chưa chấm được giọng: lỗi của hệ thống, không bắt người học làm lại.

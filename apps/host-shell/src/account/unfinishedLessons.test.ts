@@ -23,3 +23,11 @@ it('xóa dữ liệu trên máy thì bỏ luôn các bài đang làm dở, giữ
 it('không có bộ lưu thì không làm gì', () => {
   expect(() => clearUnfinishedLessons(undefined)).not.toThrow();
 });
+
+it('xóa luôn bản dự phòng trong bộ nhớ (máy chặn lưu) để người học sau không thấy', () => {
+  const memory = new Map([['bai:u1l1', '{}']]);
+  (globalThis as Record<string, unknown>)['cutit:phien-do:memory'] = memory;
+  clearUnfinishedLessons(fakeStorage({}));
+  expect(memory.size).toBe(0);
+  delete (globalThis as Record<string, unknown>)['cutit:phien-do:memory'];
+});

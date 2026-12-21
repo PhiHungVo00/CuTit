@@ -3,6 +3,7 @@ import { learnerStore } from '@vietlearning/state';
 import { BUNDLED, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { startSession, answer } from './lessonSession';
 import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
+import { peekSaved } from './savedPeek';
 
 const refs: ExerciseRef[] = [{ type: 'meaning', word: 'w1', dir: 'vi-en' }, { type: 'meaning', word: 'w2', dir: 'vi-en' }];
 
@@ -31,6 +32,16 @@ describe('phiên dở lưu trong máy', () => {
     setContentSource(changed);
     expect(loadSession('bai:x', refs)).toBeUndefined();
     expect(localStorage.getItem('cutit:phien-do:v1:bai:x')).toBeNull();
+  });
+
+  it('đổi miền giữa bài: đáp án và lượt chấm theo miền khác nên bắt đầu lại, lộ trình cũng thôi báo đang dở', () => {
+    learnerStore.getState().setPreferences({ dialect: 'north' });
+    saveHalf();
+    expect(peekSaved('bai:x', 'north')?.answered).toBe(1);
+    expect(peekSaved('bai:x', 'south')).toBeUndefined();
+    learnerStore.getState().setPreferences({ dialect: 'south' });
+    expect(loadSession('bai:x', refs)).toBeUndefined();
+    learnerStore.getState().setPreferences({ dialect: 'north' });
   });
 
   it('quá 30 ngày hoặc dữ liệu hỏng thì bỏ', () => {
