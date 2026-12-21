@@ -84,18 +84,40 @@ export async function registerUser(ctx, username, password = PW) {
   return { userId: row.userId, appAccessToken: res.json().accessToken, backupCode: res.json().backupCode };
 }
 
-export async function grant(ctx, username, role = 'owner') {
-  const r = await runAdminCli(['grant', '--username', username, '--role', role], { db: await ctx.db(), now: ctx.clock, pepper: PEPPER, mfaKey: MFA_KEY });
-  if (r.code !== 0) throw new Error(`grant: ${r.message}`);
-  if (r.inviteCode) ctx.invites[username] = r.inviteCode;
-  return r;
+/** Chạy admin-cli với khóa thử; `password` (nếu có) là thứ lệnh "hỏi" được (create/set-password) */
+export const cli = async (ctx, argv, password = PW) =>
+  runAdminCli(argv, { db: await ctx.db(), now: ctx.clock, pepper: PEPPER, mfaKey: MFA_KEY, readPassword: async () => password });
+
+/** id tài khoản QUẢN TRỊ theo tên (bảng admin_accounts riêng, spec 2026-12-21); null = chưa có */
+export async function adminIdOf(ctx, username) {
+  const { eq } = await import('drizzle-orm');
+  const [row] = await (await ctx.db()).select({ id: schema.adminAccounts.id }).from(schema.adminAccounts).where(eq(schema.adminAccounts.username, username));
+  return row?.id ?? null;
 }
 
-/** Tạo tài khoản + cấp owner */
+/** Tạo tài khoản quản trị (`admin:create`) với vai trò; trả { username, userId: id quản trị, inviteCode } */
+export async function createAdmin(ctx, username, role = 'owner', password = PW) {
+  const r = await cli(ctx, ['create', '--username', username, '--role', role], password);
+  if (r.code !== 0) throw new Error(`create: ${r.message}`);
+  if (r.inviteCode) ctx.invites[username] = r.inviteCode;
+  return { username, userId: await adminIdOf(ctx, username), inviteCode: r.inviteCode };
+}
+
+/** Cấp vai trò; chưa có tài khoản quản trị tên này thì tạo (`admin:create`). Trả kết quả CLI + `userId` (id quản trị). */
+export async function grant(ctx, username, role = 'owner') {
+  if (!(await adminIdOf(ctx, username))) {
+    const c = await createAdmin(ctx, username, role);
+    return { code: 0, inviteCode: c.inviteCode, userId: c.userId };
+  }
+  const r = await cli(ctx, ['grant', '--username', username, '--role', role]);
+  if (r.code !== 0) throw new Error(`grant: ${r.message}`);
+  if (r.inviteCode) ctx.invites[username] = r.inviteCode;
+  return { ...r, userId: await adminIdOf(ctx, username) };
+}
+
+/** Tạo tài khoản quản trị + owner (không có tài khoản học nào) */
 export async function makeStaff(ctx, username = 'chu.app') {
-  const u = await registerUser(ctx, username);
-  const g = await grant(ctx, username);
-  return { username, ...u, inviteCode: g.inviteCode };
+  return createAdmin(ctx, username);
 }
 
 export const login = (ctx, username, password = PW, extra = {}) => post(ctx, '/admin/v1/auth/login', { username, password }, extra);

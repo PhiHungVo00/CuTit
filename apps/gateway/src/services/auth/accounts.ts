@@ -44,8 +44,8 @@ export async function signedIn(app: FastifyInstance, db: Db, userId: string, now
 }
 
 /**
- * Thu hồi MỌI refresh token còn hiệu lực của người dùng (đổi/đặt lại mật khẩu) VÀ mọi phiên quản trị còn sống của họ
- * (rà kien-truc PR #50, TB1: đổi mật khẩu phải đuổi được kẻ đang giữ phiên quản trị).
+ * Thu hồi MỌI refresh token còn hiệu lực của người dùng (đổi/đặt lại mật khẩu). Phiên quản trị thuộc bảng tài khoản quản trị riêng
+ * (spec 2026-12-21) nên không còn dính tới tài khoản học.
  */
 export async function revokeAllRefreshTokens(db: Db, userId: string, now: Date): Promise<void> {
   await db.transaction(async (tx) => {
@@ -55,11 +55,6 @@ export async function revokeAllRefreshTokens(db: Db, userId: string, now: Date):
       .update(t)
       .set({ revokedAt: now })
       .where(and(eq(t.userId, userId), isNull(t.revokedAt)));
-    const a = schema.adminSessions;
-    await tx
-      .update(a)
-      .set({ revokedAt: now })
-      .where(and(eq(a.userId, userId), isNull(a.revokedAt)));
   });
 }
 
