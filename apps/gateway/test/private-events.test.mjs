@@ -28,11 +28,11 @@ const move = (who, id, action) => post(who, admin + '/' + id, { action });
 before(async () => {
   ctx = await makeAdminApp(env, { dbp: testDbProvider() });
   db = await ctx.db();
+  // Nhân sự là tài khoản quản trị riêng (spec 2026-12-21), không phải người học
   const staff = async (name, role) => {
-    const u = await registerUser(ctx, name);
-    await grant(ctx, name, role);
+    const { userId } = await grant(ctx, name, role);
     const auth = await enrollFully(ctx, name);
-    return { ...u, headers: bearer(auth.accessToken) };
+    return { userId, headers: bearer(auth.accessToken) };
   };
   editor = await staff('ed.demo', 'editor');
   reviewer = await staff('rev.demo', 'reviewer');
@@ -88,7 +88,7 @@ test('phân quyền và nhật ký: không tự duyệt hay phát hành, kể c�
   ok(await get(editor, admin)); // tải lại không ghi dấu trùng
   const marks = await db.select().from(schema.privateEventPreviews);
   assert.equal(marks.length, 2);
-  assert.deepEqual(marks.map((m) => m.userId).sort(), [reviewer.userId, editor.userId].sort());
+  assert.deepEqual(marks.map((m) => m.adminId).sort(), [reviewer.userId, editor.userId].sort());
   assert.deepEqual(await db.select().from(schema.privateEventEntries), []);
   assert.deepEqual(ok(await get(alice)).events, []);
 });
@@ -120,7 +120,7 @@ test('yêu cầu thêm người đến sớm nhưng thực sự nhập nhóm sau
   }
 });
 
-test('đã xem đáp án thì mất vai trò cũng không được thi và không có trên bảng của người khác', async () => {
+test('dấu "đã xem đáp án" ghi cho tài khoản quản trị riêng, không đụng người học', async () => {
   const { staffEvents } = await import('../dist/services/social/privateEvents.js');
   const { id } = ok(await post(editor, admin, draft()));
   ok(await move(editor, id, 'submit'));
@@ -131,18 +131,13 @@ test('đã xem đáp án thì mất vai trò cũng không được thi và khôn
     ok(await play(p, id, join));
     ok(await play(p, id, submit([0,0,0,0,0])));
   }
-  for (const p of [bob, carol]) {
-    await db.insert(schema.staffRoles).values({ userId: p.userId, role: 'editor' });
-    const seen = await staffEvents(db, group, p.userId, ctx.clock());
-    assert.equal(typeof seen.events[0].questions[0].correct, 'number');
-    await db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, p.userId));
-  }
-  assert.equal((await play(carol, id, join)).statusCode, 404);
-  assert.equal((await play(bob, id, submit([1,1,1,1,1]))).statusCode, 404);
-  assert.deepEqual(ok(await get(bob)).events, []);
+  const seen = await staffEvents(db, group, owner.userId, ctx.clock());
+  assert.equal(typeof seen.events[0].questions[0].correct, 'number');
+  const marks = await db.select().from(schema.privateEventPreviews).where(eq(schema.privateEventPreviews.eventId, id));
+  assert.ok(marks.some((m) => m.adminId === owner.userId));
+  assert.ok(marks.every((m) => ![alice.userId, bob.userId, carol.userId].includes(m.adminId)));
   ctx.advance(60_000);
-  assert.equal((await active(alice)).standings.length, 1);
-  assert.deepEqual(ok(await get(bob)).events, []);
+  assert.equal((await active(alice)).standings.length, 2);
 });
 
 test('giải tán nhóm giữ bằng chứng chat nhưng không giữ sự kiện hay điểm', async () => {
@@ -236,15 +231,11 @@ test('hai thành viên: chốt đề và thời gian, gửi lại, đồng hạn
   assert.deepEqual(await db.select().from(schema.privateEventPreviews), []);
 });
 
-test('không nhận nhóm quá 20 người hoặc cho nhân viên biết đáp án tranh điểm', async () => {
+test('không nhận nhóm quá 20 người', async () => {
   const saved = ok(await post(editor, admin, draft()));
   ok(await move(editor, saved.id, 'submit'));
   ok(await move(reviewer, saved.id, 'approve'));
   ok(await move(reviewer, saved.id, 'publish'));
-  await db.insert(schema.staffRoles).values({ userId: alice.userId, role: 'editor' });
-  assert.deepEqual(ok(await get(alice)).events, []);
-  assert.equal((await play(alice, saved.id, join)).statusCode, 404);
-  await db.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, alice.userId));
   const extra = await db.insert(schema.users).values(Array.from({ length: 19 }, () => ({}))).returning({ id: schema.users.id });
   await db.insert(schema.conversationMembers).values(extra.map(({ id }) => ({ conversationId: group, userId: id })));
   assert.deepEqual(ok(await get(alice)).events, []);

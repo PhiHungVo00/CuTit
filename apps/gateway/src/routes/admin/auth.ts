@@ -15,7 +15,7 @@ import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
-import { passwordAccountOf, findPasswordAccount } from '../../services/auth/accounts.js';
+import { adminAccountById, findAdminAccount } from '../../services/admin/accounts.js';
 import { burnPasswordCheck, verifyPassword } from '../../services/auth/password.js';
 import { RateCounters } from '../../services/auth/rateCounter.js';
 import type { AdminAlerts } from '../../services/admin/alerts.js';
@@ -45,6 +45,7 @@ import { confirmTotp, consumeBackupCode, enrollTotp, getTotpRow, verifyTotpCode,
  * Dự án 5a Task 4 — `POST /admin/v1/auth/{login, totp/enroll, totp/confirm, totp, refresh, logout}` (spec §5.4).
  * Luồng: login (mật khẩu) → vé 5 phút → (next=enroll: totp/enroll → totp/confirm) | (next=totp: totp) → phiên.
  *
+ * Tài khoản lấy từ bảng `admin_accounts` riêng (spec 2026-12-21), KHÔNG từ tài khoản học.
  * Quyết định an ninh (đọc kèm PR):
  * - Sai mật khẩu, tên không tồn tại và "đúng mật khẩu nhưng không có vai trò" trả MỘT thân lỗi duy nhất, cùng bộ đếm giới hạn,
  *   cùng việc băm argon2 (tên không có thì băm giả), không đặt cookie; nhật ký sai chạy nền và chỉ ghi khi là nhân sự (người ngoài không thấy chênh lệch).
@@ -156,7 +157,9 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       audit.noteRateLimited(AuditLog.context(req), '/admin/v1/auth/login');
       return reply.status(429).send(RATE_LIMITED);
     }
-    const account = await findPasswordAccount(d, username);
+    // Chỉ bảng tài khoản quản trị (spec 2026-12-21): tên/mật khẩu của app học không bao giờ khớp ở đây
+    const found = await findAdminAccount(d, username);
+    const account = found ? { userId: found.id, passwordHash: found.passwordHash } : null;
     const ok = account ? await verifyPassword(account.passwordHash, body.password) : (await burnPasswordCheck(body.password), false);
     // Luôn đọc vai trò (tên không có => id rỗng) để mọi nhánh làm cùng số truy vấn
     const roles = await getRoles(d, account?.userId ?? NIL_UUID);
@@ -195,7 +198,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       return reply.status(403).send({ error: AdminErrorCode.forbidden });
     }
     await refund(d, gate.keys);
-    const account = await passwordAccountOf(d, t.userId);
+    const account = await adminAccountById(d, t.userId);
     const fresh = await enrollTotp(d, crypto, t.userId, account?.username ?? 'admin');
     if (!fresh) return reply.status(403).send({ error: AdminErrorCode.forbidden });
     return respond(AdminEnrollResponseSchema, fresh);

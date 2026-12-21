@@ -22,7 +22,7 @@ export async function issueInvite(db: Exec, crypto: AdminCrypto, userId: string,
   const code = newInviteCode();
   const t = schema.staffInvites;
   const values = { codeHash: crypto.hashBackupCode(code), expiresAt: new Date(now.getTime() + INVITE_TTL_MS), createdAt: now };
-  await db.insert(t).values({ userId, ...values }).onConflictDoUpdate({ target: t.userId, set: values });
+  await db.insert(t).values({ adminId: userId, ...values }).onConflictDoUpdate({ target: t.adminId, set: values });
   return code;
 }
 
@@ -30,16 +30,16 @@ export async function issueInvite(db: Exec, crypto: AdminCrypto, userId: string,
 export async function inviteMatches(db: Exec, crypto: AdminCrypto, userId: string, code: string, now: Date): Promise<boolean> {
   const t = schema.staffInvites;
   const [row] = await db
-    .select({ id: t.userId })
+    .select({ id: t.adminId })
     .from(t)
-    .where(and(eq(t.userId, userId), eq(t.codeHash, crypto.hashBackupCode(code)), gt(t.expiresAt, now)));
+    .where(and(eq(t.adminId, userId), eq(t.codeHash, crypto.hashBackupCode(code)), gt(t.expiresAt, now)));
   return Boolean(row);
 }
 
 /** Có mã mời còn hạn (chưa dùng)? Dùng ở bước confirm */
 export async function hasLiveInvite(db: Exec, userId: string, now: Date): Promise<boolean> {
   const t = schema.staffInvites;
-  const [row] = await db.select({ id: t.userId }).from(t).where(and(eq(t.userId, userId), gt(t.expiresAt, now)));
+  const [row] = await db.select({ id: t.adminId }).from(t).where(and(eq(t.adminId, userId), gt(t.expiresAt, now)));
   return Boolean(row);
 }
 
@@ -48,7 +48,7 @@ export async function consumeInvite(db: Exec, userId: string, now: Date): Promis
   const t = schema.staffInvites;
   const rows = await db
     .delete(t)
-    .where(and(eq(t.userId, userId), gt(t.expiresAt, now)))
-    .returning({ id: t.userId });
+    .where(and(eq(t.adminId, userId), gt(t.expiresAt, now)))
+    .returning({ id: t.adminId });
   return rows.length > 0;
 }
