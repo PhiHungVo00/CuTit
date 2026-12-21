@@ -66,7 +66,7 @@ export function Gate({ client, title, children, friendsOnly, back = '/ho-so' }: 
             title={t('gate.guestTitle')}
             body={t('gate.guestBody')}
             action={
-              <a href="/dang-nhap" className={ctaLink}>
+              <a href="/dang-nhap?tab=dang-ky" className={ctaLink}>
                 {t('gate.guestCta')}
               </a>
             }
