@@ -382,7 +382,7 @@ test('Migration 4: xóa người dùng KHÔNG bị chặn — tin còn lại (se
     await db.query(`insert into user_blocks (blocker_id, blocked_id) values ($1, $2)`, [a, b]);
     await db.query(`insert into user_blocks (blocker_id, blocked_id) values ($1, $2)`, [b, a]);
     await db.query(`insert into push_tokens (user_id, token, platform) values ($1, $2, 'android')`, [a, 't'.repeat(40)]);
-    const rep = (await db.query(`insert into chat_reports (reporter_id, reported_user_id, conversation_id, message_id, reason, resolved_by) values ($1, $2, $3, $4, 'scam', $1) returning id`, [a, b, cid, mText])).rows[0].id;
+    const rep = (await db.query(`insert into chat_reports (reporter_id, reported_user_id, conversation_id, message_id, reason) values ($1, $2, $3, $4, 'scam') returning id`, [a, b, cid, mText])).rows[0].id;
     const rep2 = (await db.query(`insert into chat_reports (reporter_id, reported_user_id, reason) values ($1, $2, 'spam') returning id`, [b, a])).rows[0].id;
     await db.query(`insert into chat_restrictions (user_id, reason, created_by) values ($1, 'x', $1)`, [a]);
     await db.query(`insert into chat_restrictions (user_id, reason, created_by, report_id) values ($1, 'y', $2, $3)`, [b, a, rep]);

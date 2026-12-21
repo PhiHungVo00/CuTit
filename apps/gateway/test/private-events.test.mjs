@@ -88,7 +88,7 @@ test('phân quyền và nhật ký: không tự duyệt hay phát hành, kể c�
   ok(await get(editor, admin)); // tải lại không ghi dấu trùng
   const marks = await db.select().from(schema.privateEventPreviews);
   assert.equal(marks.length, 2);
-  assert.deepEqual(marks.map((m) => m.userId).sort(), [reviewer.userId, editor.userId].sort());
+  assert.deepEqual(marks.map((m) => m.adminId).sort(), [reviewer.userId, editor.userId].sort());
   assert.deepEqual(await db.select().from(schema.privateEventEntries), []);
   assert.deepEqual(ok(await get(alice)).events, []);
 });
