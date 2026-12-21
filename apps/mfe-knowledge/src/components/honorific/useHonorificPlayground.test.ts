@@ -33,6 +33,23 @@ describe('useHonorificPlayground (logic bàn điều khiển A6)', () => {
     expect(result.current.state.explicitPair?.id).toBe('h20');
   });
 
+  it('cặp trong gia đình (h2, h5, h6) đánh dấu bối cảnh Thân mật, không phải Trang trọng; đình làng vẫn Trang trọng', () => {
+    const { result } = renderHook(() => useHonorificPlayground());
+    for (const id of ['h2', 'h5', 'h6']) {
+      act(() => result.current.applyPair(pair(id)));
+      expect(result.current.state.contextStep, id).toBe(2);
+    }
+    act(() => result.current.applyPair(pair('h1')));
+    expect(result.current.state.contextStep).toBe(0);
+  });
+
+  it('applyPair nhận giới tính người nghe: cặp ông bà + nữ => cháu gọi bà', () => {
+    const { result } = renderHook(() => useHonorificPlayground());
+    act(() => result.current.applyPair(pair('h2'), 'female'));
+    expect(result.current.state.partnerGender).toBe('female');
+    expect(result.current.result.listener).toBe('bà');
+  });
+
   it('chỉnh tay bất kỳ lựa chọn nào sau khi áp dụng thì bỏ cặp tường minh', () => {
     const { result } = renderHook(() => useHonorificPlayground());
     act(() => result.current.applyPair(pair('h8')));

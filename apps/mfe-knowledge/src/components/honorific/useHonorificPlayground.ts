@@ -58,7 +58,8 @@ function ageStepFromPair(pair: HonorificPairItem): AgeStep {
 
 function contextStepFromPair(pair: HonorificPairItem): ContextStep {
   const t = pair.contextLevelText;
-  if (t.includes('đình') || t.includes('Trang trọng')) return 0;
+  // 'đình làng', không phải 'đình': "Thân mật gia đình" cũng chứa chữ 'đình' nhưng là thân mật
+  if (t.includes('đình làng') || t.startsWith('Trang trọng')) return 0;
   if (t.includes('Thân mật') || t.includes('Ruột thịt')) return 2;
   return 1;
 }
