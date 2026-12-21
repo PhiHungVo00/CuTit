@@ -44,6 +44,14 @@ describe('phiên dở lưu trong máy', () => {
     learnerStore.getState().setPreferences({ dialect: 'north' });
   });
 
+  it('giữ thanh đã đọc sai và lần bật chia sẻ của lượt chấm khi vào lại', () => {
+    const state = answer(startSession(refs), { key: 'meaning:w1:vi-en', correct: true, skipped: false });
+    saveSession('bai:x', { fp: fingerprint(refs), seedKey: 'x', state, answers: [], weakTones: ['hoi', 1 as unknown as string], proof: { run: 'r', at: 1, revision: 'v2' } });
+    const saved = loadSession('bai:x', refs);
+    expect(saved?.weakTones).toEqual(['hoi']);
+    expect(saved?.proof).toEqual({ run: 'r', at: 1, revision: 'v2' });
+  });
+
   it('quá 30 ngày hoặc dữ liệu hỏng thì bỏ', () => {
     saveHalf();
     expect(loadSession('bai:x', refs, Date.now() + 31 * 24 * 3600 * 1000)).toBeUndefined();

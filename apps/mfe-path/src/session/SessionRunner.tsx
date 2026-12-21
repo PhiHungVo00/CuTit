@@ -84,7 +84,8 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(() => boot?.state ?? startSession(refs, maxRetries));
   const listenOn = useDeviceSettings((d) => d.listeningExercises !== false);
   const speakOn = useDeviceSettings((d) => d.speakingExercises !== false);
-  const weakTones = useRef(new Set<string>());
+  // Thanh đọc sai giữ cùng phiên dở: vào lại vẫn đủ trong “Thanh cần luyện thêm”.
+  const weakTones = useRef(new Set<string>(boot?.weakTones ?? []));
   const finished = useRef(false);
   const finishProof = useRef<(online: boolean) => void>();
   const proof = useRef<VerifiedProof>();
@@ -95,7 +96,7 @@ export function SessionRunner({
   const persist = (next: SessionState) => {
     if (!saveKey) return;
     if (isComplete(next)) clearSession(saveKey);
-    else if (next.pos > 0) saveSession(saveKey, { fp, seedKey, state: next, answers: answers.current, proof: proofRun.current });
+    else if (next.pos > 0) saveSession(saveKey, { fp, seedKey, state: next, answers: answers.current, proof: proofRun.current, weakTones: [...weakTones.current] });
   };
   useEffect(() => {
     if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;

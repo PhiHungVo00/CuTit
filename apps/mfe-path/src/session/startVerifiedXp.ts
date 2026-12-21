@@ -10,7 +10,8 @@ const speechAllowed = () => learnerStore.getState().consents.voice === true;
 
 /** Lượt chấm trên Gateway hết hạn sau 30 phút; dùng lại lượt cũ khi còn dư một khoảng an toàn. */
 const RUN_REUSE_MS = 28 * 60_000;
-export type ProofRun = { run: string; at: number };
+/** `revision`: lần bật chia sẻ lúc mở lượt; tắt rồi bật lại thì Gateway bỏ các lượt cũ nên không dùng lại. */
+export type ProofRun = { run: string; at: number; revision?: unknown };
 
 export async function openVerifiedXp(
   lesson: { kind: 'lesson' | 'test'; target: string; dialect: Dialect }, refs: readonly ExerciseRef[],
@@ -24,10 +25,11 @@ export async function openVerifiedXp(
   const contentHash = await verifiedXpDigest(refs, lesson.dialect, data);
   if (getContentSource() !== data) return null;
   // Vào lại bài dở: dùng tiếp lượt đã mở (điểm câu nói đã chấm nằm trong lượt đó), không mở lượt mới.
-  const reuse = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS ? { run: resume.run } : null;
+  const fresh = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS;
+  const reuse = resume && fresh && resume.revision === state.revision ? { run: resume.run } : null;
   const ticket = reuse ?? await account.start({ ...lesson, contentHash, revision: state.revision });
   if (!ticket) return null;
-  if (!reuse) onRun?.({ run: ticket.run, at: Date.now() });
+  if (!reuse) onRun?.({ run: ticket.run, at: Date.now(), revision: state.revision });
   const toneSlots = new Set<number>();
   const pending = new Set<Promise<unknown>>();
   const graded = refs.filter(x => x.type !== 'teach');

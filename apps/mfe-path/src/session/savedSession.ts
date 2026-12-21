@@ -20,7 +20,9 @@ export interface SavedSession {
   state: SessionState;
   answers: VerifiedAnswer[];
   /** lượt chấm XP xác thực đã mở trên Gateway (mã lượt + lúc mở), để vào lại thì dùng tiếp */
-  proof?: { run: string; at: number };
+  proof?: { run: string; at: number; revision?: unknown };
+  /** thanh đã đọc sai trong phiên (cho phần “Thanh cần luyện thêm” lúc tổng kết) */
+  weakTones?: string[];
   at: number;
 }
 
@@ -96,7 +98,8 @@ export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now =
     if (queue.some((q) => !q.ref || refKey(q.ref) !== q.key)) throw new Error('lệch');
     const off = Array.isArray(saved.state.off) ? saved.state.off.filter((k) => k === 'listen' || k === 'speak') : [];
     const proof = saved.proof && typeof saved.proof.run === 'string' && typeof saved.proof.at === 'number' ? saved.proof : undefined;
-    return { ...saved, proof, state: { ...saved.state, queue, off }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
+    const weakTones = Array.isArray(saved.weakTones) ? saved.weakTones.filter((x): x is string => typeof x === 'string') : [];
+    return { ...saved, proof, weakTones, state: { ...saved.state, queue, off }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
   } catch {
     clearSession(saveKey);
     return undefined;
