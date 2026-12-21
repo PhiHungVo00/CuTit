@@ -39,12 +39,20 @@ describe('Task 12 — mfe-knowledge dùng thành phần chung', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
     const pairs: string[] = [];
     render(<HonorificMatrixScreen onPairChange={({ pairId }) => pairs.push(pairId)} />);
-    expect(pairs).toEqual(['h1']);
+    expect(pairs).toEqual(['h2']);
     expect(screen.getByRole('button', { name: 'Bà' }).getAttribute('aria-pressed')).toBe('true');
+    // Bà là bà, không phải Cụ: câu mẫu gọi “Bà”, không gọi “Cụ”
+    const sample = document.querySelector('blockquote')?.textContent ?? '';
+    expect(sample).toContain('Bà');
+    expect(sample).not.toContain('Cụ');
     fireEvent.click(screen.getByRole('button', { name: 'Cô' }));
     expect(screen.getByRole('button', { name: 'Cô' }).getAttribute('aria-pressed')).toBe('true');
     expect(pairs).toHaveLength(2);
-    expect(pairs[1]).not.toBe('h1');
+    expect(pairs[1]).not.toBe('h2');
+    // Quay lại Bà: nút Bà sáng lại, đúng cặp ông bà
+    fireEvent.click(screen.getByRole('button', { name: 'Bà' }));
+    expect(screen.getByRole('button', { name: 'Bà' }).getAttribute('aria-pressed')).toBe('true');
+    expect(pairs[pairs.length - 1]).toBe('h2');
   });
 
   it('Xưng hô: không còn công tắc sáng/tối (giao diện chỉ đổi ở Cài đặt)', () => {
