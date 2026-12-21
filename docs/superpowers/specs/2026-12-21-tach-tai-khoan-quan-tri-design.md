@@ -75,6 +75,7 @@ Cột đổi tên `user_id` → `admin_id` ở các bảng chỉ thuộc quản 
 | `content_audio` | `edited_by`, `reviewed_by` | set null |
 | `content_jobs` | `created_by` | set null |
 | `private_events` | `created_by` | set null |
+| `private_event_previews` | `user_id` → `admin_id` | cascade (dấu "nhân sự đã xem đáp án") |
 | `admin_audit_log` | `actor_user_id` | vẫn không khóa ngoại; từ nay là id quản trị |
 
 `conversations.created_by` là người học tạo nhóm chat, **không đổi**.
@@ -85,9 +86,12 @@ Sinh bằng `pnpm --filter @vietlearning/gateway db:generate --name tach_tai_kho
 1. Tạo `admin_accounts`.
 2. Với mỗi người đang có dòng ở `staff_roles`: chép sang `admin_accounts` **giữ nguyên id**, lấy `username` + `password_hash` từ `password_credentials`, email đã xác minh từ `identities`. Giữ id nên các cột "người làm" và nhật ký cũ vẫn trỏ đúng người.
    Người có vai trò mà không có mật khẩu (không thể đăng nhập quản trị) thì bỏ qua và mất vai trò.
-3. Các cột "người làm" có giá trị không nằm trong `admin_accounts` (không mong có) ⇒ đặt NULL trước khi gắn khóa ngoại mới.
-4. Đổi tên cột, bỏ khóa ngoại cũ tới `users`, thêm khóa ngoại mới.
-5. Phiên quản trị cũ (`admin_sessions`) bị thu hồi hết: lần đầu sau khi cập nhật phải đăng nhập lại.
+3. Dọn dữ liệu không chuyển được, trước khi gắn khóa ngoại mới:
+   - Các cột "người làm" có giá trị không nằm trong `admin_accounts` (không mong có) ⇒ đặt NULL.
+   - Dòng của người **đã bị thu hết vai trò** (`admin:revoke` chỉ xóa vai trò, vẫn để lại `staff_totp`, `staff_invites`, `admin_sessions`) và dòng `private_event_previews` của người không được chuyển ⇒ xóa.
+4. Bỏ trigger `event_share_staff` (trên `staff_roles`) và `event_share_preview` (trên `private_event_previews`) của migration `0021`, cùng hai nhánh tương ứng trong hàm `revoke_private_event_sharing()`: cấp quyền quản trị hay xem đáp án không còn đụng tới danh tính người học. Để nguyên thì lần cấp vai trò đầu tiên sẽ lỗi vì dòng mới không còn cột `user_id`.
+5. Đổi tên cột, bỏ khóa ngoại cũ tới `users`, thêm khóa ngoại mới.
+6. Phiên quản trị cũ (`admin_sessions`) bị thu hồi hết: lần đầu sau khi cập nhật phải đăng nhập lại.
 
 Tài khoản học cũ của người đó **vẫn còn** là tài khoản học bình thường (mất quyền quản trị). Muốn thì tự xóa trong app.
 Máy chủ hiện **chưa có tài khoản quản trị nào** (người dùng chưa từng đăng nhập trang quản trị), nên bước 2 nhiều khả năng không chuyển dòng nào; vẫn viết để an toàn và có test.
@@ -98,7 +102,9 @@ Máy chủ hiện **chưa có tài khoản quản trị nào** (người dùng c
 - `accountUsable` = có dòng và `disabled_at IS NULL`.
 - Token truy cập quản trị đã ký bằng `ADMIN_JWT_SECRET` riêng; claim `sub` từ nay là id quản trị. Token học không dùng được ở `/admin/v1/*` và ngược lại (như cũ).
 - Bỏ phần đóng phiên quản trị ở luồng học: `revokeAllRefreshTokens`, `scheduleDeletion`, gộp tài khoản. Luồng học không đụng bảng quản trị nữa.
-- `privateEventSharing`: bỏ phép nối `staff_roles` để loại nhân sự khỏi bảng xếp hạng (nhân sự không còn là người học).
+- `privateEventSharing`: bỏ phép nối `staff_roles` và `private_event_previews` để loại nhân sự khỏi bảng xếp hạng (nhân sự không còn là người học).
+- Sự kiện riêng: `markPreview` ghi id quản trị vào `private_event_previews.admin_id` như trước (chỉ để biết nhân sự nào đã xem đáp án).
+  Đánh đổi có chủ đích: hệ thống **không còn biết** một người vừa là quản trị vừa có tài khoản học, nên không tự chặn họ chơi sự kiện bằng tài khoản học. Quy ước vận hành: người soạn/duyệt sự kiện không tham gia sự kiện đó bằng tài khoản học.
 - Cảnh báo email: gửi tới `admin_accounts.email` nếu có (do người vận hành đặt trên máy chủ, coi là tin cậy); không có thì bỏ qua như cũ.
 - Đăng nhập app học: không đổi gì. Vì tên quản trị không có trong `password_credentials`, gõ tên/mật khẩu quản trị ở app học chỉ nhận "sai thông tin".
 
