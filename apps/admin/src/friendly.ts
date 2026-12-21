@@ -1,5 +1,6 @@
 /** Chữ dễ hiểu cho dữ liệu kỹ thuật (mã hành động, id, JSON, khóa). Dữ liệu gốc vẫn được ghi nhật ký nguyên vẹn: chỉ giao diện ẩn đi. */
 import type { T } from './i18n.js';
+import { kindLabels } from './content/labels.js';
 
 const ACTIONS = new Set([
   'auth_login', 'auth_logout', 'auth_signin', 'auth_register', 'auth_failed', 'auth_failure_burst', 'auth_rate_limited', 'auth_totp_enrolled',
@@ -7,10 +8,14 @@ const ACTIONS = new Set([
   'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
   'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'role_grant', 'role_revoke',
   'account_create', 'account_password', 'account_disable', 'account_enable',
+  'totp_reset', 'content_create', 'content_update', 'content_submit', 'content_approve', 'content_reject', 'content_deprecate',
+  'content_audio_upload', 'content_audio_approve', 'content_audio_reject', 'content_audio_synthesize',
+  // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
+  'content_audio_queue', 'content_station_create', 'content_station_revoke',
   'event_create', 'event_submit', 'event_approve', 'event_publish',
   'content_publish', 'content_rollback', 'content_import_queue', 'content_import_accept'
 ]);
-const TARGETS = new Set(['private_event', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import']);
+const TARGETS = new Set(['private_event', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import', 'content_audio']);
 const ROLES = new Set(['owner', 'editor', 'reviewer', 'support']);
 const STATUSES = new Set(['received', 'in_progress', 'done']);
 const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);
@@ -19,7 +24,9 @@ export const actionLabel = (t: T, action: string) => {
   const k = action.replace(/\./g, '_');
   return ACTIONS.has(k) ? t(`act_${k}` as never) : t('act_other');
 };
-export const targetLabel = (t: T, type: string) => (TARGETS.has(type) ? t(`tgt_${type}` as never) : null);
+// Thao tác trên mục nội dung ghi đích là loại mục (word, sentence...), nên dùng nhãn loại nội dung.
+export const targetLabel = (t: T, type: string) =>
+  TARGETS.has(type) ? t(`tgt_${type}` as never) : Object.prototype.hasOwnProperty.call(kindLabels, type) ? t(kindLabels[type as keyof typeof kindLabels]) : null;
 export const roleLabel = (t: T, role: string) => (ROLES.has(role) ? t(`role_${role}` as never) : role);
 const statusName = (t: T, s: unknown) => (typeof s === 'string' && STATUSES.has(s) ? t(`status_${s}` as never) : null);
 
