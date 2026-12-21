@@ -101,7 +101,7 @@ export default function LearnerGuideRoute() {
               <h2 id={`guide-${id}`} className="flex items-center gap-2"><CuIcon id={icon} className="h-6 w-6 shrink-0" />{t(id)}</h2>
               <p>{t(text)}</p>
               {id === 'friends' && chatEnabled && <p data-guide-messages>{t('messaging')}</p>}
-              <ul className="m-0 list-none p-0">{links.map(([path, key]) => <li key={path}><Link className="inline-flex min-h-11 items-center font-bold underline" to={path}>{t(key)}</Link></li>)}</ul>
+              {links.length > 0 && <ul className="m-0 list-none p-0">{links.map(([path, key]) => <li key={path}><Link className="inline-flex min-h-11 items-center font-bold underline" to={path}>{t(key)}</Link></li>)}</ul>}
             </section>
           ))}
         </div>
