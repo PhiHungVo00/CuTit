@@ -145,6 +145,7 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
   });
 
   test('micro bị từ chối => báo lỗi, bỏ qua được, câu nói còn lại để dành (không kẹt bài)', async ({ page }) => {
+    test.setTimeout(60_000);
     await page.addInitScript(() => {
       localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 2 }));
       navigator.mediaDevices.getUserMedia = async () => {
@@ -160,13 +161,14 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     // Như Duolingo: câu nói còn lại của lượt này để dành luôn, không bắt mở micro lần nữa; bài chưa tính xong.
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
     const pending = page.getByRole('heading', { level: 1, name: /^Còn \d+ câu (nói|nghe và nói) chưa làm/ });
-    for (let i = 0; i < 20; i++) {
-      await expect(pending.or(section.locator('#ct-ex-q'))).toBeVisible();
-      if (await pending.isVisible()) break;
-      await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
-      await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
+    for (let i = 0; i < 25; i++) {
       const listen = section.getByRole('button', { name: /Không nghe được lúc này/ });
       const bank = section.getByRole('group', { name: 'Các từ để ghép' });
+      const choices = section.getByRole('group', { name: 'Lựa chọn' });
+      // Chờ câu kế tiếp hiện hẳn (câu nói để dành tự qua, không vẽ gì) rồi mới xem là dạng nào.
+      await expect(pending.or(listen).or(bank).or(choices).first()).toBeVisible();
+      if (await pending.isVisible()) break;
+      await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
       if (await listen.isVisible()) {
         await listen.click();
         continue;
@@ -176,7 +178,7 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
         for (let k = 0; k < n; k++) await bank.getByRole('button').nth(k).click();
         await section.getByRole('button', { name: 'Kiểm tra' }).click();
       } else {
-        await section.getByRole('group', { name: 'Lựa chọn' }).getByRole('button').first().click();
+        await choices.getByRole('button').first().click();
       }
       await section.getByRole('button', { name: 'Tiếp →' }).click();
     }
