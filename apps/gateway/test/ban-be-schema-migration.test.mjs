@@ -75,6 +75,10 @@ const NEW_TABLES = [
 async function newUser(db) {
   return (await db.query(`insert into users default values returning id`)).rows[0].id;
 }
+let adminSeq = 0;
+async function newAdmin(db) {
+  return (await db.query(`insert into admin_accounts (username, password_hash) values ($1, 'h') returning id`, ['nv.' + ++adminSeq])).rows[0].id;
+}
 async function newGroup(db, owner, title = 'Nhóm học') {
   const c = (await db.query(`insert into conversations (kind, title, created_by) values ('group', $1, $2) returning id`, [title, owner])).rows[0].id;
   await db.query(`insert into conversation_members (conversation_id, user_id, role) values ($1, $2, 'owner')`, [c, owner]);
@@ -493,13 +497,15 @@ test('Migration 0016 → 0017 → 0018: giữ điểm, dọn dấu xem đáp án
     await fails(db, add, [id, owner, 2]);
     await db.migrate(MIGRATIONS);
     assert.equal(await count(db, 'private_event_entries'), 1);
-    const preview = 'insert into private_event_previews (event_id,user_id) values ($1,$2)';
-    const staff = await newUser(db);
+    // Từ 0025 dấu xem đáp án thuộc tài khoản QUẢN TRỊ riêng (admin_accounts), không phải users
+    const preview = 'insert into private_event_previews (event_id,admin_id) values ($1,$2)';
+    const staff = await newAdmin(db);
     await db.query(preview, [id, staff]);
     await fails(db, preview, [id, staff]);
-    await db.query('delete from users where id=$1', [staff]);
+    await fails(db, preview, [id, owner], /foreign key/i);
+    await db.query('delete from admin_accounts where id=$1', [staff]);
     assert.equal(await count(db, 'private_event_previews'), 0);
-    await db.query(preview, [id, owner]);
+    await db.query(preview, [id, await newAdmin(db)]);
     await db.migrate(MIGRATIONS);
     assert.equal(await count(db, 'private_event_previews'), 1);
     assert.equal(await count(db, 'private_event_entries'), 1);
@@ -528,13 +534,14 @@ test('Migration 0017–0018: thêm sự kiện trên 0016, giữ nhóm và lịc
     for (const table of ['private_events', 'private_event_entries', 'private_event_previews']) {
       assert.equal(await count(db, table), 0);
     }
+    const author = await newAdmin(db); // người soạn là tài khoản quản trị riêng (từ 0025)
     assert.equal(await count(db, 'chat_messages where conversation_id = $1', [group]), 1);
     assert.equal(await count(db, 'conversation_members where conversation_id = $1', [group]), 1);
     const {id} = (await db.query(`insert into private_events
       (group_id,title,state,created_by,version,questions,starts_at,ends_at,expires_at)
       values ($1,'Ôn từ','draft',$2,1,'[]',now(),now()+interval '1 hour',now()+interval '25 hours') returning id`,
-    [group, owner])).rows[0];
-    await db.query('insert into private_event_previews (event_id,user_id) values ($1,$2)', [id, owner]);
+    [group, author])).rows[0];
+    await db.query('insert into private_event_previews (event_id,admin_id) values ($1,$2)', [id, author]);
     const insert = 'insert into private_event_entries (event_id,user_id,score,withdrawn) values ($1,$2,$3,$4)';
     await fails(db, insert, [id, player, 6, false], /check/i);
     await fails(db, insert, [id, player, 3, true], /check/i);

@@ -39,6 +39,13 @@ const userRef = (name = 'user_id') =>
   uuid(name)
     .notNull()
     .references(() => users.id, { onDelete: 'cascade' });
+/** Khóa ngoại tới tài khoản QUẢN TRỊ (bảng riêng, không phải users) — spec 2026-12-21 tách tài khoản quản trị */
+const adminRef = (name = 'admin_id') =>
+  uuid(name)
+    .notNull()
+    .references(() => adminAccounts.id, { onDelete: 'cascade' });
+/** Cột "người làm" của khu quản trị: id tài khoản quản trị, NULL khi tài khoản bị xóa (hoặc thao tác từ CLI) */
+const adminActor = (name: string) => uuid(name).references(() => adminAccounts.id, { onDelete: 'set null' });
 
 /** 1. Người dùng + hồ sơ học (tài khoản khách: email null, is_guest = true) */
 export const users = pgTable(
@@ -578,9 +585,10 @@ export const reservedUsernames = pgTable(
  * - Xóa cứng (DELETE FROM users): feedback_reports/files/events xóa theo CASCADE. Khóa tệp (blob_key) cũng mất theo
  *   => `purgeUserFeedbackBlobs(userId)` PHẢI đọc khóa tệp TRƯỚC khi xóa user, xóa tệp SAU commit; lỗi thì ghi blob_deletions.
  * - Gộp tài khoản (merge.ts): feedback_reports.user_id chuyển sang tài khoản đích ở CẢ hai chiến lược.
- * - Nhân viên (staff_roles/staff_totp/admin_sessions): cascade theo tài khoản. staff_roles.granted_by và
- *   feedback_events.actor_user_id: SET NULL (giữ dòng, bỏ liên kết tới tài khoản đã xóa).
- * - admin_audit_log KHÔNG có khóa ngoại tới users: giữ nguyên khi xóa tài khoản (đúng mục đích điều tra), giữ 2 năm.
+ * - Nhân viên (staff_roles/staff_totp/admin_sessions/staff_invites): từ 21/12/2026 thuộc `admin_accounts` (bảng riêng, KHÔNG phải users),
+ *   cascade theo tài khoản quản trị. staff_roles.granted_by và feedback_events.actor_user_id: SET NULL tới admin_accounts.
+ *   Xóa/gộp tài khoản HỌC không đụng gì tới khu quản trị.
+ * - admin_audit_log KHÔNG có khóa ngoại: giữ nguyên khi xóa tài khoản (đúng mục đích điều tra), giữ 2 năm. `actor_user_id` là id quản trị.
  * Dữ liệu cá nhân tối thiểu: không email, không ảnh/video ở DB (chỉ khóa tệp), IP chỉ ở dạng băm (`ip_hash`).
  */
 
@@ -676,7 +684,7 @@ export const feedbackEvents = pgTable(
     feedbackId: uuid('feedback_id')
       .notNull()
       .references(() => feedbackReports.id, { onDelete: 'cascade' }),
-    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorUserId: adminActor('actor_user_id'),
     status: text('status').$type<(typeof FEEDBACK_STATUSES)[number]>(),
     message: text('message'),
     createdAt: ts('created_at').notNull().defaultNow()
@@ -702,25 +710,44 @@ export const blobDeletions = pgTable(
   (t) => [check('blob_deletions_attempts_ck', sql`${t.attempts} >= 0`), index('blob_deletions_created_idx').on(t.createdAt)]
 );
 
-/** 32. Vai trò nhân viên — CHỈ cấp bằng CLI (không API/biến môi trường). 5a chỉ dùng 'owner'. */
+/**
+ * 32a. Tài khoản quản trị — TÁCH HẲN khỏi tài khoản học (spec 2026-12-21): không có dòng ở users/identities/password_credentials,
+ * chỉ tạo bằng CLI `admin:create` trên máy chủ, không đăng nhập được app học và ngược lại. Tên dùng cùng quy tắc với tên học
+ * (chữ thường, 3–24 ký tự) nhưng là KHÔNG GIAN TÊN RIÊNG. `email` (tùy chọn, người vận hành đặt) chỉ để gửi cảnh báo.
+ */
+export const adminAccounts = pgTable(
+  'admin_accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    username: text('username').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    email: text('email'),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    passwordChangedAt: ts('password_changed_at').notNull().defaultNow(),
+    disabledAt: ts('disabled_at')
+  },
+  (t) => [check('admin_accounts_username_ck', sql`${t.username} = lower(${t.username}) and char_length(${t.username}) between 3 and 24`)]
+);
+
+/** 32. Vai trò nhân viên — CHỈ cấp bằng CLI (không API/biến môi trường). */
 export const staffRoles = pgTable(
   'staff_roles',
   {
-    userId: userRef(),
+    adminId: adminRef(),
     role: text('role').$type<StaffRole>().notNull(),
     grantedAt: ts('granted_at').notNull().defaultNow(),
-    grantedBy: uuid('granted_by').references(() => users.id, { onDelete: 'set null' })
+    grantedBy: adminActor('granted_by')
   },
-  (t) => [primaryKey({ columns: [t.userId, t.role] }), check('staff_roles_role_ck', sql`${t.role} in ('owner', 'editor', 'reviewer', 'support')`)]
+  (t) => [primaryKey({ columns: [t.adminId, t.role] }), check('staff_roles_role_ck', sql`${t.role} in ('owner', 'editor', 'reviewer', 'support')`)]
 );
 
 /** 33. TOTP của nhân viên: bí mật mã hóa AES-256-GCM (ADMIN_MFA_KEY); `last_used_step` chặn dùng lại mã; ≤ 10 mã dự phòng lưu BĂM. */
 export const staffTotp = pgTable(
   'staff_totp',
   {
-    userId: uuid('user_id')
+    adminId: uuid('admin_id')
       .primaryKey()
-      .references(() => users.id, { onDelete: 'cascade' }),
+      .references(() => adminAccounts.id, { onDelete: 'cascade' }),
     secretEnc: bytea('secret_enc').notNull(),
     confirmedAt: ts('confirmed_at'),
     lastUsedStep: bigint('last_used_step', { mode: 'number' }).notNull().default(0),
@@ -737,7 +764,7 @@ export const adminSessions = pgTable(
   'admin_sessions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: userRef(),
+    adminId: adminRef(),
     refreshHash: text('refresh_hash').notNull().unique(),
     /** Refresh xoay vòng: băm của token ngay trước + lúc xoay. Dùng lại token cũ SAU thời gian ân hạn => thu hồi phiên (nghi bị đánh cắp) */
     prevRefreshHash: text('prev_refresh_hash'),
@@ -751,7 +778,7 @@ export const adminSessions = pgTable(
     createdAt: ts('created_at').notNull().defaultNow()
   },
   (t) => [
-    index('admin_sessions_user_idx').on(t.userId),
+    index('admin_sessions_admin_idx').on(t.adminId),
     index('admin_sessions_expires_idx').on(t.expiresAt),
     index('admin_sessions_prev_refresh_idx').on(t.prevRefreshHash)
   ]
@@ -762,9 +789,9 @@ export const adminSessions = pgTable(
  * Bắt buộc ở `totp/enroll` => biết mật khẩu mà không có mã mời thì không giành được đăng ký TOTP của chủ.
  */
 export const staffInvites = pgTable('staff_invites', {
-  userId: uuid('user_id')
+  adminId: uuid('admin_id')
     .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
+    .references(() => adminAccounts.id, { onDelete: 'cascade' }),
   codeHash: text('code_hash').notNull(),
   expiresAt: ts('expires_at').notNull(),
   createdAt: ts('created_at').notNull().defaultNow()
@@ -1017,7 +1044,7 @@ export const chatReports = pgTable(
     status: text('status').$type<'open' | 'reviewing' | 'actioned' | 'dismissed'>().notNull().default('open'),
     createdAt: ts('created_at').notNull().defaultNow(),
     resolvedAt: ts('resolved_at'),
-    resolvedBy: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+    resolvedBy: adminActor('resolved_by'),
     action: text('action').$type<'dismiss' | 'warn' | 'restrict'>()
   },
   (t) => [
@@ -1049,7 +1076,7 @@ export const chatRestrictions = pgTable(
     reason: text('reason').notNull(),
     reportId: uuid('report_id').references(() => chatReports.id, { onDelete: 'set null' }),
     /** NULL = CLI */
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: adminActor('created_by'),
     createdAt: ts('created_at').notNull().defaultNow(),
     liftedAt: ts('lifted_at')
   },
@@ -1164,9 +1191,9 @@ export const contentEntries = pgTable(
       .$type<'manual' | 'import:xlsx' | 'import:csv' | 'import:zip' | 'import:json' | 'import:ai' | 'seed'>()
       .notNull(),
     doc: jsonb('doc').notNull(),
-    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
+    editedBy: adminActor('edited_by'),
     editedAt: ts('edited_at').notNull().defaultNow(),
-    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    reviewedBy: adminActor('reviewed_by'),
     reviewedAt: ts('reviewed_at'),
     rejectReason: text('reject_reason'),
     deprecated: boolean('deprecated').notNull().default(false)
@@ -1270,7 +1297,7 @@ export const contentReleases = pgTable(
   {
     version: integer('version').primaryKey(),
     publishedAt: ts('published_at').notNull().defaultNow(),
-    publishedBy: uuid('published_by').references(() => users.id, { onDelete: 'set null' }),
+    publishedBy: adminActor('published_by'),
     manifest: jsonb('manifest').notNull(),
     rolledBackFrom: integer('rolled_back_from'),
     snapshot: jsonb('snapshot').notNull(),
@@ -1293,8 +1320,8 @@ export const contentAudio = pgTable(
       .$type<'draft' | 'in_review' | 'approved' | 'rejected' | 'superseded'>()
       .notNull(),
     origin: text('origin').$type<'seed' | 'upload' | 'record' | 'worker'>().notNull(),
-    editedBy: uuid('edited_by').references(() => users.id, { onDelete: 'set null' }),
-    reviewedBy: uuid('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+    editedBy: adminActor('edited_by'),
+    reviewedBy: adminActor('reviewed_by'),
     needsHuman: boolean('needs_human').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow()
   },
@@ -1318,7 +1345,7 @@ export const contentJobs = pgTable(
     payload: jsonb('payload').notNull(),
     result: jsonb('result'),
     error: text('error'),
-    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdBy: adminActor('created_by'),
     lockedBy: text('locked_by'),
     lockedUntil: ts('locked_until'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -1360,7 +1387,7 @@ export const privateEvents = pgTable('private_events', {
   groupId: uuid('group_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
-  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdBy: adminActor('created_by'),
   version: integer('version').notNull(),
   questions: jsonb('questions').$type<{ prompt: string; options: string[]; correct: number }[]>().notNull(),
   startsAt: ts('starts_at').notNull(),
@@ -1391,10 +1418,11 @@ export const privateEventEntries = pgTable('private_event_entries', {
 /** Chỉ nhân viên đã được cấp đáp án. Không lưu danh sách người học được mời. */
 export const privateEventPreviews = pgTable('private_event_previews', {
   eventId: uuid('event_id').notNull().references(() => privateEvents.id, { onDelete: 'cascade' }),
-  userId: userRef()
+  /** Tài khoản QUẢN TRỊ đã được cấp đáp án (từ 21/12/2026 không còn là người học) */
+  adminId: adminRef()
 }, (t) => [
-  primaryKey({ columns: [t.eventId, t.userId] }),
-  index('private_event_previews_user_idx').on(t.userId)
+  primaryKey({ columns: [t.eventId, t.adminId] }),
+  index('private_event_previews_admin_idx').on(t.adminId)
 ]);
 
 /** Chỉ lưu công thức của nhân vật dựng trong ứng dụng. Không có dòng cho ảnh tệp hay ảnh cũ. */

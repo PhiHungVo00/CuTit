@@ -98,7 +98,7 @@ export async function createSession(
   const [row] = await tx
     .insert(schema.adminSessions)
     .values({
-      userId,
+      adminId: userId,
       refreshHash: sha256Hex(refreshToken),
       mfaAt: now,
       lastSeenAt: now,
@@ -142,24 +142,25 @@ export async function rotateSession(db: Db, refreshToken: string, now: Date): Pr
         .set({ refreshHash: sha256Hex(fresh), prevRefreshHash: h, rotatedAt: now, lastSeenAt: now })
         .where(and(eq(t.id, row.id), eq(t.refreshHash, h), live))
         .returning({ id: t.id });
-      if (rows.length) return { kind: 'rotated', sessionId: row.id, userId: row.userId, expiresAt: row.expiresAt, refreshToken: fresh };
+      if (rows.length) return { kind: 'rotated', sessionId: row.id, userId: row.adminId, expiresAt: row.expiresAt, refreshToken: fresh };
       continue; // thua một request song song vừa xoay: đọc lại, lần này khớp token cũ trong ân hạn
     }
     // khớp token CŨ
     if (row.rotatedAt && now.getTime() - row.rotatedAt.getTime() <= ADMIN_ROTATE_GRACE_MS) {
       await db.update(t).set({ lastSeenAt: now }).where(and(eq(t.id, row.id), live));
-      return { kind: 'grace', sessionId: row.id, userId: row.userId, expiresAt: row.expiresAt };
+      return { kind: 'grace', sessionId: row.id, userId: row.adminId, expiresAt: row.expiresAt };
     }
     await db.update(t).set({ revokedAt: now }).where(and(eq(t.id, row.id), isNull(t.revokedAt)));
-    return { kind: 'reuse', userId: row.userId };
+    return { kind: 'reuse', userId: row.adminId };
   }
   return null;
 }
 
-/** Tài khoản còn dùng được cho quản trị: chưa xóa, không đang chờ xóa (rà kien-truc PR #50, TB1) */
-export async function accountUsable(db: Db | Tx, userId: string): Promise<boolean> {
-  const [u] = await db.select({ deletedAt: schema.users.deletedAt, deleteAt: schema.users.deleteAt }).from(schema.users).where(eq(schema.users.id, userId));
-  return Boolean(u && !u.deletedAt && !u.deleteAt);
+/** Tài khoản QUẢN TRỊ còn dùng được: có thật và chưa bị khóa (`admin:disable`). Bảng riêng, không đọc users (spec 2026-12-21). */
+export async function accountUsable(db: Db | Tx, adminId: string): Promise<boolean> {
+  const t = schema.adminAccounts;
+  const [a] = await db.select({ disabledAt: t.disabledAt }).from(t).where(eq(t.id, adminId));
+  return Boolean(a && !a.disabledAt);
 }
 
 /** Phiên (theo id + chủ) còn dùng được không: chưa thu hồi, chưa quá 12 giờ, chưa rảnh quá 30 phút */
@@ -169,7 +170,7 @@ export async function isSessionActive(db: Db, sessionId: string, userId: string,
     .select({ id: t.id })
     .from(t)
     .where(
-      and(eq(t.id, sessionId), eq(t.userId, userId), isNull(t.revokedAt), gt(t.expiresAt, now), gt(t.lastSeenAt, new Date(now.getTime() - ADMIN_IDLE_MS)))
+      and(eq(t.id, sessionId), eq(t.adminId, userId), isNull(t.revokedAt), gt(t.expiresAt, now), gt(t.lastSeenAt, new Date(now.getTime() - ADMIN_IDLE_MS)))
     );
   return Boolean(row);
 }
@@ -190,7 +191,7 @@ export async function revokeAllSessions(db: Db | Tx, userId: string, now: Date):
   const rows = await db
     .update(t)
     .set({ revokedAt: now })
-    .where(and(eq(t.userId, userId), isNull(t.revokedAt)))
+    .where(and(eq(t.adminId, userId), isNull(t.revokedAt)))
     .returning({ id: t.id });
   return rows.length;
 }

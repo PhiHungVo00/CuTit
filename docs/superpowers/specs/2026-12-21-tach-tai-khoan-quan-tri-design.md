@@ -47,7 +47,7 @@ Rủi ro của cách hiện tại:
 ```
 admin_accounts
   id                  uuid  PK  default random
-  username            text  NOT NULL UNIQUE   -- chữ thường, 3–32 ký tự [a-z0-9_.-], CHECK
+  username            text  NOT NULL UNIQUE   -- chữ thường, 3–24 ký tự (CHECK); CLI dùng cùng UsernameSchema với tên học
   password_hash       text  NOT NULL          -- argon2id, cùng hàm băm với app học
   email               text  NULL              -- chỉ để gửi cảnh báo; người vận hành đặt bằng lệnh
   created_at          timestamptz NOT NULL default now()
@@ -147,3 +147,11 @@ Tài khoản học trong e2e (người gửi góp ý, người bị báo cáo) v
 - Migration đổi khóa ngoại trên nhiều bảng: viết một transaction, có test cả PGlite lẫn Postgres (job "Gateway trên Postgres" của CI).
 - `admin_audit_log` có trigger chặn UPDATE: không sửa dòng cũ; nhờ giữ nguyên id nên không cần sửa.
 - Khối lượng: khoảng 15 tệp nguồn + 7 tệp test. Làm theo kế hoạch chia đợt (`superpowers:writing-plans`) sau khi người dùng duyệt spec này.
+
+## 8. Ghi chú khi thực thi (21/12/2026)
+
+- Hàm `revoke_private_event_sharing()` của migration `0021` **giữ nguyên**: chỉ bỏ hai trigger `event_share_staff` và `event_share_preview` gọi nó.
+  Hai nhánh tương ứng trong hàm thành mã chết, vô hại; viết lại cả hàm trong migration mới rủi ro hơn lợi ích.
+- Migration `0025` và snapshot `meta/0025_snapshot.json` **viết tay** (máy trên mây không cài được drizzle-kit): snapshot dựng từ `0024` bằng script theo đúng
+  `schema.ts`. Lần đầu chạy `db:generate` trên máy, kiểm tra không sinh ra migration thừa; có thì báo lại.
+- Phía người học của sự kiện riêng bỏ kiểm `private_event_previews` và `staff_roles` (id quản trị không bao giờ trùng id người học).

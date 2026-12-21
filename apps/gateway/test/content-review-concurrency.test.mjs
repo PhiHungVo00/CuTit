@@ -22,9 +22,8 @@ before(async () => {
   ctx = await makeAdminApp({ BLOB_DIR: blobDir }, { dbp: testDbProvider() });
   await seedFromBundled(await ctx.db());
   const staff = async (name, role) => {
-    const user = await registerUser(ctx, name);
-    await grant(ctx, name, role);
-    return { ...user, headers: bearer((await enrollFully(ctx, name)).accessToken) };
+    const { userId } = await grant(ctx, name, role);
+    return { userId, headers: bearer((await enrollFully(ctx, name)).accessToken) };
   };
   editor = await staff('bien.tap', 'editor');
   first = await staff('duyet.mot', 'reviewer');

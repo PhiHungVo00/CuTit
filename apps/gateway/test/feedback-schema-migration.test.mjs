@@ -72,6 +72,11 @@ const BODY = 'Nội dung góp ý đủ dài';
 async function newUser(db) {
   return (await db.query(`insert into users default values returning id`)).rows[0].id;
 }
+/** Tài khoản QUẢN TRỊ (bảng riêng từ migration 0025) */
+let adminSeq = 0;
+async function newAdmin(db) {
+  return (await db.query(`insert into admin_accounts (username, password_hash) values ($1, 'h') returning id`, ['nv.' + ++adminSeq])).rows[0].id;
+}
 async function newReport(db, userId, over = '') {
   return (await db.query(`insert into feedback_reports (user_id, kind, body, context${over ? ', ' + over.split('|')[0] : ''}) values ($1, 'bug', '${BODY}', '${CTX}'::jsonb${over ? ', ' + over.split('|')[1] : ''}) returning id`, [userId])).rows[0].id;
 }
@@ -163,14 +168,14 @@ test('Migration 5a: ràng buộc quản trị (vai trò, TOTP, phiên, nhật k�
   const db = await openDb();
   try {
     await db.migrate(MIGRATIONS);
-    const u = await newUser(db);
+    const u = await newAdmin(db);
 
-    await db.query(`insert into staff_roles (user_id, role) values ($1, 'owner')`, [u]);
-    await fails(db, `insert into staff_roles (user_id, role) values ($1, 'owner')`, [u], /duplicate|unique/i);
-    await fails(db, `insert into staff_roles (user_id, role) values ($1, 'god')`, [u], /violates check/i);
-    await db.query(`insert into staff_roles (user_id, role) values ($1, 'support')`, [u]); // nhiều vai trò khác nhau được
+    await db.query(`insert into staff_roles (admin_id, role) values ($1, 'owner')`, [u]);
+    await fails(db, `insert into staff_roles (admin_id, role) values ($1, 'owner')`, [u], /duplicate|unique/i);
+    await fails(db, `insert into staff_roles (admin_id, role) values ($1, 'god')`, [u], /violates check/i);
+    await db.query(`insert into staff_roles (admin_id, role) values ($1, 'support')`, [u]); // nhiều vai trò khác nhau được
 
-    await db.query(`insert into staff_totp (user_id, secret_enc) values ($1, $2)`, [u, Buffer.from('nonce-tag-cipher')]);
+    await db.query(`insert into staff_totp (admin_id, secret_enc) values ($1, $2)`, [u, Buffer.from('nonce-tag-cipher')]);
     const t = (await db.query(`select last_used_step, backup_hashes, confirmed_at from staff_totp`)).rows[0];
     assert.equal(Number(t.last_used_step), 0);
     assert.deepEqual([...t.backup_hashes], []);
@@ -179,10 +184,10 @@ test('Migration 5a: ràng buộc quản trị (vai trò, TOTP, phiên, nhật k�
     await fails(db, `update staff_totp set backup_hashes = array(select 'h' || g from generate_series(1, 11) g)`, [], /violates check/i);
     // last_used_step là bigint: một bước TOTP hiện nay (~5.9e7) và giá trị lớn đều vừa
     await db.query(`update staff_totp set last_used_step = 59000000000`);
-    await fails(db, `insert into staff_totp (user_id, secret_enc) values ($1, $2)`, [u, Buffer.from('x')], /duplicate|unique/i);
+    await fails(db, `insert into staff_totp (admin_id, secret_enc) values ($1, $2)`, [u, Buffer.from('x')], /duplicate|unique/i);
 
-    await db.query(`insert into admin_sessions (user_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh1', now(), now() + interval '12 hours')`, [u]);
-    await fails(db, `insert into admin_sessions (user_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh1', now(), now())`, [u], /duplicate|unique/i);
+    await db.query(`insert into admin_sessions (admin_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh1', now(), now() + interval '12 hours')`, [u]);
+    await fails(db, `insert into admin_sessions (admin_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh1', now(), now())`, [u], /duplicate|unique/i);
 
     // nhật ký: actor_kind hợp lệ; CLI thì không có actor_user_id
     await db.query(`insert into admin_audit_log (actor_user_id, actor_kind, action, target_type, target_id, meta) values ($1, 'user', 'auth.login', 'session', 's1', '{"ok":true}')`, [u]);
@@ -197,23 +202,23 @@ test('Migration 5a: ràng buộc quản trị (vai trò, TOTP, phiên, nhật k�
   }
 });
 
-test('Migration 5a: xóa tài khoản — người dùng cascade, nhân viên cascade, nhật ký GIỮ, actor/granted_by SET NULL', async () => {
+test('Migration 5a + 0025: xóa tài khoản — người dùng cascade, nhân viên (bảng quản trị riêng) cascade, nhật ký GIỮ, actor/granted_by SET NULL', async () => {
   const db = await openDb();
   try {
     await db.migrate(MIGRATIONS);
     const user = await newUser(db);
-    const staff = await newUser(db);
-    const owner = await newUser(db);
+    const staff = await newAdmin(db);
+    const owner = await newAdmin(db);
     const fb = await newReport(db, user);
     await db.query(`insert into feedback_files (feedback_id, blob_key, media, content_type, bytes) values ($1, 'feedback/a/b.png', 'image', 'image/png', 10)`, [fb]);
     await db.query(`insert into feedback_events (feedback_id, actor_user_id, message) values ($1, $2, 'đã nhận')`, [fb, staff]);
-    await db.query(`insert into staff_roles (user_id, role, granted_by) values ($1, 'owner', $2)`, [staff, owner]);
-    await db.query(`insert into staff_totp (user_id, secret_enc) values ($1, $2)`, [staff, Buffer.from('s')]);
-    await db.query(`insert into admin_sessions (user_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh', now(), now() + interval '1 hour')`, [staff]);
+    await db.query(`insert into staff_roles (admin_id, role, granted_by) values ($1, 'owner', $2)`, [staff, owner]);
+    await db.query(`insert into staff_totp (admin_id, secret_enc) values ($1, $2)`, [staff, Buffer.from('s')]);
+    await db.query(`insert into admin_sessions (admin_id, refresh_hash, mfa_at, expires_at) values ($1, 'rh', now(), now() + interval '1 hour')`, [staff]);
     await db.query(`insert into admin_audit_log (actor_user_id, actor_kind, action, target_type) values ($1, 'user', 'feedback.status', 'feedback')`, [staff]);
 
     // nhân viên bị xóa: vai trò/TOTP/phiên cascade; sự kiện góp ý giữ lại nhưng bỏ liên kết; nhật ký giữ nguyên
-    await db.query(`delete from users where id = $1`, [staff]);
+    await db.query(`delete from admin_accounts where id = $1`, [staff]);
     assert.equal(await count(db, 'staff_roles'), 0);
     assert.equal(await count(db, 'staff_totp'), 0);
     assert.equal(await count(db, 'admin_sessions'), 0);
@@ -223,10 +228,10 @@ test('Migration 5a: xóa tài khoản — người dùng cascade, nhân viên ca
     assert.equal((await db.query(`select actor_user_id from admin_audit_log`)).rows[0].actor_user_id, staff, 'nhật ký không có FK');
 
     // người cấp quyền bị xóa: granted_by SET NULL, vai trò của người được cấp còn
-    const other = await newUser(db);
-    await db.query(`insert into staff_roles (user_id, role, granted_by) values ($1, 'editor', $2)`, [other, owner]);
-    await db.query(`delete from users where id = $1`, [owner]);
-    assert.equal((await db.query(`select granted_by from staff_roles where user_id = $1`, [other])).rows[0].granted_by, null);
+    const other = await newAdmin(db);
+    await db.query(`insert into staff_roles (admin_id, role, granted_by) values ($1, 'editor', $2)`, [other, owner]);
+    await db.query(`delete from admin_accounts where id = $1`, [owner]);
+    assert.equal((await db.query(`select granted_by from staff_roles where admin_id = $1`, [other])).rows[0].granted_by, null);
 
     // người dùng bị xóa cứng: góp ý + tệp + sự kiện xóa theo (khóa tệp mất => purgeUserFeedbackBlobs phải đọc TRƯỚC)
     await db.query(`delete from users where id = $1`, [user]);
@@ -289,7 +294,7 @@ test('Index cần cho truy vấn chính có mặt (hàng chờ, "của tôi", ch
       'feedback_files_feedback_idx',
       'feedback_files_blob_key_uq',
       'feedback_events_feedback_idx',
-      'admin_sessions_user_idx',
+      'admin_sessions_admin_idx',
       'admin_sessions_expires_idx',
       'admin_audit_log_created_idx'
     ]) {

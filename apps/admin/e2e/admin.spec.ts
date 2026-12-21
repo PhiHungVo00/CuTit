@@ -99,9 +99,10 @@ async function fixture<T>(path: string, method: string, body?: unknown, token?: 
   return response.json() as Promise<T>;
 }
 
+/** Tài khoản quản trị RIÊNG (spec 2026-12-21): tạo bằng `admin:create`, mật khẩu qua stdin (không bao giờ qua tham số) */
 function grant(username: string, role: 'owner' | 'support' | 'editor' | 'reviewer'): void {
-  const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'grant', '--username', username, '--role', role], {
-    cwd: tmp, env, encoding: 'utf8', timeout: 60_000
+  const result = spawnSync(process.execPath, [join(GATEWAY_DIST, 'scripts/admin-cli.js'), 'create', '--username', username, '--role', role, '--password-stdin'], {
+    cwd: tmp, env, encoding: 'utf8', timeout: 60_000, input: `${PW}\n`
   });
   const invite = /[a-z0-9]{5}-[a-z0-9]{5}-[a-z0-9]{5}/.exec(result.stdout ?? '')?.[0];
   if (result.status !== 0 || !invite) throw new Error(`Không cấp được vai trò ${role} qua admin-cli (exit ${result.status})`);
@@ -243,7 +244,6 @@ test.beforeAll(async () => {
   const register = (username: string) => fixture<{ accessToken: string; userId: string }>('/v1/auth/register', 'POST', { username, password: PW });
   const reporter = await register(SENDER);
   const reported = await register(REPORTED);
-  for (const username of [USER, MODERATOR, SUPPORT, EDITOR, IMPORT_EDITOR, RELEASE_EDITOR, REVIEWER]) await register(username);
   // Gateway development dùng cùng quy trình với content:seed. Đợi bản đầu ghi xong trước khi đóng PGlite.
   await waitFor(`${GW}/v1/content/manifest`);
   // PGlite chỉ một tiến trình: dừng Gateway trước khi cho CLI mở DB.

@@ -33,68 +33,48 @@ import {
 const cli = async (ctx, ...argv) => runAdminCli(argv, { db: await ctx.db(), now: ctx.clock, pepper: PEPPER, mfaKey: MFA_KEY });
 const expired = { error: 'session_expired' };
 
-// ---------- TB1: đổi/đặt lại mật khẩu, xóa tài khoản => đóng phiên quản trị ----------
+// ---------- TB1 (sau spec 2026-12-21): tài khoản quản trị tách hẳn khỏi tài khoản học ----------
 
-test('TB1: đổi mật khẩu (POST /v1/me/password) đóng MỌI phiên quản trị của người đó ngay', async () => {
+test('TB1: đổi mật khẩu / đặt lại / xóa tài khoản HỌC trùng tên KHÔNG đụng tài khoản hay phiên quản trị', async () => {
   const ctx = await makeAdminApp();
   try {
-    const staff = await makeStaff(ctx);
+    await makeStaff(ctx);
     const first = await enrollFully(ctx, 'chu.app');
-    assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
-    const r = await ctx.app.inject({
+    // Tài khoản học trùng tên là một người khác hoàn toàn (không gian tên riêng)
+    const learner = await registerUser(ctx, 'chu.app');
+    const pw = await ctx.app.inject({
       method: 'POST',
       url: '/v1/me/password',
-      headers: bearer(staff.appAccessToken),
+      headers: bearer(learner.appAccessToken),
       payload: { currentPassword: PW, newPassword: 'mat-khau-moi-xanh-77' }
     });
-    assert.equal(r.statusCode, 200, r.body);
-    const dead = await sessionInfo(ctx, first.accessToken);
-    assert.equal(dead.statusCode, 401);
-    assert.deepEqual(dead.json(), expired);
-    assert.equal((await refresh(ctx, first.cookie)).statusCode, 401);
-  } finally {
-    await ctx.close();
-  }
-});
-
-test('TB1: đặt lại mật khẩu bằng mã dự phòng (/v1/auth/password/reset-backup) đóng phiên quản trị', async () => {
-  const ctx = await makeAdminApp();
-  try {
-    const staff = await makeStaff(ctx);
-    const first = await enrollFully(ctx, 'chu.app');
-    const r = await post(ctx, '/v1/auth/password/reset-backup', { username: 'chu.app', backupCode: staff.backupCode, newPassword: 'mat-khau-moi-xanh-77' });
-    assert.equal(r.statusCode, 200, r.body);
-    const dead = await sessionInfo(ctx, first.accessToken);
-    assert.equal(dead.statusCode, 401);
-    assert.deepEqual(dead.json(), expired);
-  } finally {
-    await ctx.close();
-  }
-});
-
-test('TB1: xóa tài khoản (hẹn xóa 30 ngày) đóng phiên quản trị; guard cũng chặn tài khoản đang chờ xóa dù phiên còn', async () => {
-  const ctx = await makeAdminApp();
-  try {
-    const staff = await makeStaff(ctx);
-    const first = await enrollFully(ctx, 'chu.app');
-    const del = await ctx.app.inject({ method: 'DELETE', url: '/v1/me', headers: bearer(staff.appAccessToken), payload: { mode: 'grace' } });
+    assert.equal(pw.statusCode, 200, pw.body);
+    assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
+    const reset = await post(ctx, '/v1/auth/password/reset-backup', { username: 'chu.app', backupCode: learner.backupCode, newPassword: 'mat-khau-khac-vang-88' });
+    assert.equal(reset.statusCode, 200, reset.body);
+    assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
+    // Mật khẩu quản trị vẫn là mật khẩu cũ
+    assert.equal((await login(ctx, 'chu.app', PW)).statusCode, 200);
+    const relog = await post(ctx, '/v1/auth/login', { username: 'chu.app', password: 'mat-khau-khac-vang-88' });
+    assert.equal(relog.statusCode, 200, relog.body);
+    const del = await ctx.app.inject({ method: 'DELETE', url: '/v1/me', headers: bearer(relog.json().accessToken), payload: { mode: 'grace' } });
     assert.equal(del.statusCode, 200, del.body);
-    const dead = await sessionInfo(ctx, first.accessToken);
-    assert.equal(dead.statusCode, 401);
-    assert.deepEqual(dead.json(), expired);
-    // Guard độc lập với việc thu hồi phiên: phiên còn sống nhưng tài khoản chờ xóa => 401
-    const ctx2 = await makeAdminApp();
-    try {
-      const s2 = await makeStaff(ctx2);
-      const f2 = await enrollFully(ctx2, 'chu.app');
-      const d2 = await ctx2.db();
-      await d2.update(schema.users).set({ deleteAt: new Date(ctx2.state.now + 86_400_000) }).where(eq(schema.users.id, s2.userId));
-      const r = await sessionInfo(ctx2, f2.accessToken);
-      assert.equal(r.statusCode, 401);
-      assert.deepEqual(r.json(), expired);
-    } finally {
-      await ctx2.close();
-    }
+    assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('TB1: guard chặn tài khoản quản trị bị khóa dù phiên còn (không cần thu hồi phiên trước)', async () => {
+  const ctx = await makeAdminApp();
+  try {
+    const s = await makeStaff(ctx);
+    const f = await enrollFully(ctx, 'chu.app');
+    const d = await ctx.db();
+    await d.update(schema.adminAccounts).set({ disabledAt: new Date(ctx.state.now) }).where(eq(schema.adminAccounts.id, s.userId));
+    const r = await sessionInfo(ctx, f.accessToken);
+    assert.equal(r.statusCode, 401);
+    assert.deepEqual(r.json(), expired);
   } finally {
     await ctx.close();
   }
@@ -177,7 +157,7 @@ test('TB3: mã mời dùng MỘT lần (xóa khi xác nhận), hết hạn sau 2
     assert.equal(first.backupCodes.length, 10);
     // đã xác nhận: mã mời bị xóa; không còn dùng được
     const d = await ctx.db();
-    assert.equal((await d.select().from(schema.staffInvites).where(eq(schema.staffInvites.userId, a.userId))).length, 0);
+    assert.equal((await d.select().from(schema.staffInvites).where(eq(schema.staffInvites.adminId, a.userId))).length, 0);
     // grant lại khi đã có TOTP xác nhận: không cấp mã mời
     const again = await grant(ctx, 'chu.app', 'support');
     assert.equal(again.inviteCode, undefined);
