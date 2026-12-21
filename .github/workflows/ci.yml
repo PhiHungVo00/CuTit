@@ -89,6 +89,8 @@ jobs:
       - name: E2E trên cấu hình điện thoại
         env:
           HOST_E2E_PROJECT: ${{ matrix.project }}
+          # Ảnh để duyệt giao diện (anh-duyet.spec.ts, chỉ pixel-7)
+          E2E_SHOTS: ${{ github.workspace }}/apps/host-shell/shots
         run: |
           # Các ca này mở lại nhiều kết nối WebSocket. Giữ Gateway thật và giới hạn
           # hiện tại; chạy từng ca trong tiến trình kiểm thử mới, không dùng lại server.
@@ -116,6 +118,26 @@ jobs:
             run_e2e "${spec%.spec.ts}" --test-list "$one"
           done
           exit "$status"
+      - name: Lưu ảnh giao diện app học
+        if: always() && matrix.project == 'pixel-7'
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-giao-dien-app
+          path: apps/host-shell/shots
+          retention-days: 14
+          if-no-files-found: ignore
+      # Như ảnh trang quản trị: nhánh claude/* in ảnh ra nhật ký (môi trường cloud của Claude không tải được artifact).
+      - name: In ảnh giao diện app học ra nhật ký (nhánh claude/*)
+        if: always() && matrix.project == 'pixel-7' && startsWith(github.head_ref, 'claude/')
+        run: |
+          [ -d apps/host-shell/shots ] || exit 0
+          find apps/host-shell/shots -name '*.png' | sort | while read -r f; do
+            echo "::group::$f"
+            echo "ANH-BAT-DAU $f"
+            base64 -w 0 "$f"; echo
+            echo "ANH-KET-THUC $f"
+            echo "::endgroup::"
+          done
       - name: Lưu trace Playwright khi lỗi
         if: failure()
         uses: actions/upload-artifact@v4
