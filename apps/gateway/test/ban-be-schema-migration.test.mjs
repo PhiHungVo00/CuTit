@@ -384,8 +384,8 @@ test('Migration 4: xóa người dùng KHÔNG bị chặn — tin còn lại (se
     await db.query(`insert into push_tokens (user_id, token, platform) values ($1, $2, 'android')`, [a, 't'.repeat(40)]);
     const rep = (await db.query(`insert into chat_reports (reporter_id, reported_user_id, conversation_id, message_id, reason) values ($1, $2, $3, $4, 'scam') returning id`, [a, b, cid, mText])).rows[0].id;
     const rep2 = (await db.query(`insert into chat_reports (reporter_id, reported_user_id, reason) values ($1, $2, 'spam') returning id`, [b, a])).rows[0].id;
-    await db.query(`insert into chat_restrictions (user_id, reason, created_by) values ($1, 'x', $1)`, [a]);
-    await db.query(`insert into chat_restrictions (user_id, reason, created_by, report_id) values ($1, 'y', $2, $3)`, [b, a, rep]);
+    await db.query(`insert into chat_restrictions (user_id, reason) values ($1, 'x')`, [a]); // created_by là tài khoản quản trị (0025)
+    await db.query(`insert into chat_restrictions (user_id, reason, report_id) values ($1, 'y', $2)`, [b, rep]);
     const call = (await db.query(`insert into calls (conversation_id, kind, initiator_id) values ($1, 'voice', $2) returning id`, [cid, a])).rows[0].id;
     await db.query(`insert into call_participants (call_id, user_id) values ($1, $2), ($1, $3)`, [call, a, b]);
     await db.query(`insert into conversations (kind, title, created_by) values ('group', 'Của a', $1)`, [a]);
