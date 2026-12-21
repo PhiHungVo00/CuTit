@@ -10,7 +10,7 @@ import type { Tx } from './audit.js';
 export const STAFF_ROLE_LIST: readonly StaffRole[] = ['owner', 'editor', 'reviewer', 'support'];
 
 export async function getRoles(db: Db | Tx, userId: string): Promise<StaffRole[]> {
-  const rows = await db.select({ role: schema.staffRoles.role }).from(schema.staffRoles).where(eq(schema.staffRoles.userId, userId));
+  const rows = await db.select({ role: schema.staffRoles.role }).from(schema.staffRoles).where(eq(schema.staffRoles.adminId, userId));
   return rows.map((r) => r.role);
 }
 
@@ -24,9 +24,9 @@ export function hasRole(roles: readonly StaffRole[], required?: StaffRole): bool
 export async function grantRole(tx: Tx, userId: string, role: StaffRole, grantedBy: string | null): Promise<boolean> {
   const rows = await tx
     .insert(schema.staffRoles)
-    .values({ userId, role, grantedBy })
+    .values({ adminId: userId, role, grantedBy })
     .onConflictDoNothing()
-    .returning({ userId: schema.staffRoles.userId });
+    .returning({ adminId: schema.staffRoles.adminId });
   return rows.length > 0;
 }
 
@@ -34,7 +34,7 @@ export async function grantRole(tx: Tx, userId: string, role: StaffRole, granted
 export async function revokeRole(tx: Tx, userId: string, role: StaffRole): Promise<boolean> {
   const rows = await tx
     .delete(schema.staffRoles)
-    .where(and(eq(schema.staffRoles.userId, userId), eq(schema.staffRoles.role, role)))
-    .returning({ userId: schema.staffRoles.userId });
+    .where(and(eq(schema.staffRoles.adminId, userId), eq(schema.staffRoles.role, role)))
+    .returning({ adminId: schema.staffRoles.adminId });
   return rows.length > 0;
 }
