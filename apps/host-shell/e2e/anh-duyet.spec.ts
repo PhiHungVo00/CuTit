@@ -103,7 +103,7 @@ test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại'
   }
   await expect(end).toBeVisible();
   await shot(page, 'bai-2-cuoi-bai-sau-khi-bo-qua');
-  const resume = page.getByRole('button', { name: 'Nghe được rồi, làm nốt' });
+  const resume = page.getByRole('button', { name: 'Làm nốt ngay' });
   if (await resume.isVisible()) {
     await resume.click();
     await expect(section).toBeVisible();
@@ -121,4 +121,18 @@ test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại'
   await page.reload();
   await expect(section).toBeVisible();
   await shot(page, 'bai-5-vao-lai-sau-khi-tai-lai');
+
+  // Lộ trình khi bài đầu tiên đang làm dở, và trang Cài đặt học (bật/tắt Bài nghe, Bài nói)
+  await page.goto('/bai-hoc/u0al1');
+  for (let i = 0; i < 2; i++) {
+    await expect(section).toBeVisible();
+    await answerOne(page);
+  }
+  await page.goto('/');
+  await expect(page.locator('#current-mission')).toBeVisible();
+  await page.locator('#current-mission').scrollIntoViewIfNeeded();
+  await shot(page, 'bai-6-lo-trinh-bai-dang-do');
+  await page.goto('/cai-dat/hoc');
+  await expect(page.locator('main h1').first()).toBeVisible();
+  await shot(page, 'bai-7-cai-dat-hoc');
 });
