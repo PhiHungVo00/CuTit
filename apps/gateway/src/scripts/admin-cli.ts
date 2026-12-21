@@ -113,21 +113,25 @@ export async function runAdminCli(argv: string[], ctx: CliContext): Promise<CliR
     const problem = adminPasswordProblem(password, username);
     if (problem) return { code: 1, message: problem };
     const passwordHash = await hashPassword(password);
-    // Tạo tài khoản + vai trò + nhật ký trong MỘT transaction (id chỉ có sau khi tạo nên ghi nhật ký trực tiếp)
-    const adminId = await ctx.db
+    // Tạo tài khoản + vai trò + mã mời + nhật ký trong MỘT transaction (id chỉ có sau khi tạo nên ghi nhật ký trực tiếp):
+    // không bao giờ còn tài khoản có vai trò mà thiếu mã mời (rà kiến trúc 21/12/2026)
+    const created = await ctx.db
       .transaction(async (tx) => {
         const id = await createAdminAccount(tx, { username, passwordHash, email: email ?? null }, now);
         if (!id) throw new AlreadyDone();
         await grantRole(tx, id, role!, null);
+        const code = await issueInvite(tx, crypto!, id, now);
         await insertAdminAudit(tx, { actorUserId: null, actorKind: 'cli', action: 'account.create', targetType: 'admin_account', targetId: id, meta: { role } });
-        return id;
+        return { id, code };
       })
       .catch((err: unknown) => {
         if (err instanceof AlreadyDone) return null;
         throw err;
       });
-    if (!adminId) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
-    const inviteCode = await issueInvite(ctx.db, crypto!, adminId, now);
+    if (!created) return { code: 1, message: 'Đã có tài khoản quản trị với tên này. Dùng admin:grant để thêm vai trò.' };
+    const inviteCode = created.code;
+    // Cảnh báo "được cấp vai trò" như admin:grant (spec §5.4), best effort
+    if (ctx.mail) await sendAdminAlert(ctx.db, ctx.mail, { MAIL_DAILY_CAP: ctx.mailDailyCap ?? 450 }, 'role_granted', created.id, now).catch(() => undefined);
     return {
       code: 0,
       inviteCode,
@@ -273,9 +277,11 @@ function promptHidden(question: string): Promise<string> {
     const onData = (chunk: string) => {
       for (const ch of chunk) {
         if (ch === '\r' || ch === '\n') return done();
-        if (ch === '\u0003') return done(new Error('Đã hủy.'));
+        if (ch === '\u0003' || ch === '\u0004') return done(new Error('Đã hủy.'));
         if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
-        else value += ch;
+        // Phím mũi tên/Esc (chuỗi bắt đầu bằng ESC) và ký tự điều khiển khác: bỏ, không lặng lẽ đưa vào mật khẩu
+        else if (ch === '\u001b') return;
+        else if (ch >= ' ') value += ch;
       }
     };
     stdin.on('data', onData);
