@@ -439,6 +439,7 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   await expect(page.getByText('Đổi trạng thái góp ý').first()).toBeVisible();
   await expect(page.getByText('Xem tệp đính kèm').first()).toBeVisible();
   await shot(page, '5-nhat-ky');
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, '5b-nhat-ky-ca-trang.png'), fullPage: true, animations: 'disabled' });
 
   // tải lại trang: khôi phục phiên bằng cookie HttpOnly, không hỏi lại mã; không có token trong kho trình duyệt
   await page.reload();
