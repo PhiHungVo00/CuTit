@@ -50,8 +50,12 @@ async function fakeMic(page: Page) {
   });
 }
 
-/** Đi qua các câu trước bài “nói lại câu” (chọn đại / ghép đại / bỏ qua), dừng khi gặp nút đọc câu */
-async function goToSpeakItem(page: Page) {
+/**
+ * Đi qua các câu trước bài “nói lại câu” (chọn đại / ghép đại / bỏ qua câu nghe), dừng khi gặp nút đọc câu.
+ * Câu luyện thanh đứng trước: bấm “Không nói được” thì các câu nói còn lại trong lượt cũng để dành (như Duolingo),
+ * nên ghi âm thật bằng micro giả; `stopAtTone` thì dừng ngay ở câu luyện thanh.
+ */
+async function goToSpeakItem(page: Page, stopAtTone = false) {
   const section = page.locator('section[aria-labelledby="ct-ex-q"]');
   for (let guard = 0; guard < 20; guard++) {
     await expect(section.locator('#ct-ex-q')).toBeVisible();
@@ -60,7 +64,16 @@ async function goToSpeakItem(page: Page) {
     await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
     if (await continueTeaching(section, VI.teachNext)) continue;
     if (await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).isVisible()) return section;
-    const skip = section.getByRole('button', { name: /Không (nghe|nói) được lúc này/ });
+    const toneMic = section.getByRole('button', { name: 'Bắt đầu ghi âm' });
+    if (await toneMic.isVisible()) {
+      if (stopAtTone) return section;
+      await toneMic.click();
+      await page.waitForTimeout(1200);
+      await section.getByRole('button', { name: 'Dừng ghi âm' }).click();
+      await section.getByRole('status').getByRole('button', { name: 'Tiếp →' }).click();
+      continue;
+    }
+    const skip = section.getByRole('button', { name: /Không nghe được lúc này/ });
     const bank = section.getByRole('group', { name: 'Các từ để ghép' });
     if (await skip.isVisible()) {
       await skip.click();
@@ -131,7 +144,7 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
   });
 
-  test('micro bị từ chối => báo lỗi, vẫn bỏ qua được (không kẹt bài)', async ({ page }) => {
+  test('micro bị từ chối => báo lỗi, bỏ qua được, câu nói còn lại để dành (không kẹt bài)', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true } }, version: 2 }));
       navigator.mediaDevices.getUserMedia = async () => {
@@ -139,13 +152,35 @@ test.describe('GĐ2 Nói lại câu (A3)', () => {
       };
     });
     await page.goto('/bai-hoc/u1l3');
-    const section = await goToSpeakItem(page);
-    await section.getByRole('button', { name: 'Bắt đầu đọc câu' }).click();
-    const consent = section.getByRole('button', { name: 'Đồng ý và ghi âm' });
-    if (await consent.isVisible({ timeout: 500 }).catch(() => false)) await consent.click();
+    // Câu nói đầu tiên của bài là câu luyện thanh: micro bị từ chối thì báo lỗi và bỏ qua được.
+    const section = await goToSpeakItem(page, true);
+    await section.getByRole('button', { name: 'Bắt đầu ghi âm' }).click();
     await expect(section.getByRole('alert')).toContainText('micro');
     await section.getByRole('button', { name: /Không nói được lúc này/ }).click();
+    // Như Duolingo: câu nói còn lại của lượt này để dành luôn, không bắt mở micro lần nữa; bài chưa tính xong.
     await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
+    const pending = page.getByRole('heading', { level: 1, name: /^Còn \d+ câu (nói|nghe và nói) chưa làm/ });
+    for (let i = 0; i < 20; i++) {
+      await expect(pending.or(section.locator('#ct-ex-q'))).toBeVisible();
+      if (await pending.isVisible()) break;
+      await expect(section.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(section.getByRole('button', { name: 'Bắt đầu đọc câu' })).toHaveCount(0);
+      const listen = section.getByRole('button', { name: /Không nghe được lúc này/ });
+      const bank = section.getByRole('group', { name: 'Các từ để ghép' });
+      if (await listen.isVisible()) {
+        await listen.click();
+        continue;
+      }
+      if (await bank.isVisible()) {
+        const n = await bank.getByRole('button').count();
+        for (let k = 0; k < n; k++) await bank.getByRole('button').nth(k).click();
+        await section.getByRole('button', { name: 'Kiểm tra' }).click();
+      } else {
+        await section.getByRole('group', { name: 'Lựa chọn' }).getByRole('button').first().click();
+      }
+      await section.getByRole('button', { name: 'Tiếp →' }).click();
+    }
+    await expect(pending).toBeVisible();
   });
 });
 
