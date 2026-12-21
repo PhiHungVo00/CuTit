@@ -76,3 +76,4 @@ android-signing.properties
 *.mobileprovision
 GoogleService-Info.plist
 apps/admin/shots/
+apps/host-shell/shots/
