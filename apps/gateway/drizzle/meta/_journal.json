@@ -176,6 +176,13 @@
       "when": 1797603970091,
       "tag": "0024_verified_diligence_xp",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797836400000,
+      "tag": "0025_tach_tai_khoan_quan_tri",
+      "breakpoints": true
     }
   ]
 }
