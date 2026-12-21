@@ -13,6 +13,8 @@ export interface AdminAccount {
   passwordHash: string;
   email: string | null;
   disabledAt: Date | null;
+  /** Mốc đổi mật khẩu: đưa vào vé đăng nhập => đổi mật khẩu làm vé cũ vô hiệu */
+  passwordChangedAt: Date;
 }
 
 type Exec = Db | Tx;
@@ -22,7 +24,8 @@ const cols = {
   username: schema.adminAccounts.username,
   passwordHash: schema.adminAccounts.passwordHash,
   email: schema.adminAccounts.email,
-  disabledAt: schema.adminAccounts.disabledAt
+  disabledAt: schema.adminAccounts.disabledAt,
+  passwordChangedAt: schema.adminAccounts.passwordChangedAt
 };
 
 /** Theo tên đã chuẩn hóa (chữ thường); null = không có */
