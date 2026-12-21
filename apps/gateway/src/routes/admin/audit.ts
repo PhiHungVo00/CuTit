@@ -29,8 +29,8 @@ export const adminAuditRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> 
         actorUserIdShort: r.actorUserId ? r.actorUserId.slice(0, 8) : null,
         action: r.action as AuditEntry['action'],
         targetType: r.targetType,
-        // targetId của người dùng cũng rút gọn như actor (cùng quy ước userIdShort)
-        targetId: r.targetType === 'user' && r.targetId ? r.targetId.slice(0, 8) : r.targetId,
+        // targetId của người dùng / tài khoản quản trị cũng rút gọn như actor (cùng quy ước userIdShort)
+        targetId: (r.targetType === 'user' || r.targetType === 'admin_account') && r.targetId ? r.targetId.slice(0, 8) : r.targetId,
         // ipHash/userAgent KHÔNG trả ra (dữ liệu điều tra, không cần cho màn hình)
         meta: r.meta ?? {}
       })),
