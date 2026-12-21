@@ -60,7 +60,7 @@ test('Đóng băng: lỡ 1 ngày có 1 đóng băng => dùng, streak giữ; gọ
   assert.equal(r1.used, 1);
   assert.equal(r1.freezes, 0);
   assert.deepEqual(r1.frozenDays, [ago(1)]);
-  assert.equal(streakWithFreezes(learned, {}, r1.frozenDays, TODAY), 3);
+  assert.equal(streakWithFreezes({}, learned, r1.frozenDays, TODAY), 3);
   const r2 = applyStreakFreezes({ learned, frozenDays: r1.frozenDays, freezes: r1.freezes }, TODAY);
   assert.equal(r2.used, 0);
   assert.deepEqual(r2.frozenDays, r1.frozenDays);
