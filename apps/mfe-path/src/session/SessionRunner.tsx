@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
-import { learnerStore, type Skill } from '@vietlearning/state';
+import { deviceSettingsStore, learnerStore, useDeviceSettings, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
-import { answer, current, isComplete, resumePending, startSession, summarize, type SessionState } from './lessonSession';
+import { answer, current, isComplete, resumePending, startSession, summarize, type HoldKind, type SessionState } from './lessonSession';
 import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 
 export interface SessionOutcome extends ReturnType<typeof summarize> {
@@ -29,6 +29,12 @@ const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
 /** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh. */
 export function isListening(item: ExerciseItem): boolean {
   return item.kind === 'story' || (item.kind === 'choice' && (item.variant === 'listen' || item.variant === 'listenPick'));
+}
+
+/** Loại câu của nút “không … được lúc này”: nói (đọc câu, thanh điệu) hoặc nghe. */
+export function holdKindOf(item: ExerciseItem): HoldKind | null {
+  if (item.kind === 'speak' || item.kind === 'tone') return 'speak';
+  return isListening(item) ? 'listen' : null;
 }
 
 /** seed xác định theo chuỗi (id bài) để dựng lại được cùng một bài */
@@ -76,22 +82,26 @@ export function SessionRunner({
   });
   const seedKey = boot?.seedKey ?? freshSeedKey;
   const [state, setState] = useState<SessionState>(() => boot?.state ?? startSession(refs, maxRetries));
+  const listenOn = useDeviceSettings((d) => d.listeningExercises !== false);
+  const speakOn = useDeviceSettings((d) => d.speakingExercises !== false);
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
   const finishProof = useRef<(online: boolean) => void>();
   const proof = useRef<VerifiedProof>();
   const answers = useRef<VerifiedAnswer[]>(boot?.answers ?? []);
+  // Lượt chấm XP xác thực trên Gateway: vào lại bài dở thì dùng lại lượt cũ (còn hạn) để giữ điểm câu nói đã chấm.
+  const proofRun = useRef(boot?.proof);
   // Lưu ngay mỗi bước (không đợi effect): câu cuối làm màn cha đổi sang tổng kết và gỡ bộ chạy trong cùng lượt vẽ.
   const persist = (next: SessionState) => {
     if (!saveKey) return;
     if (isComplete(next)) clearSession(saveKey);
-    else if (next.pos > 0) saveSession(saveKey, { fp, seedKey, state: next, answers: answers.current });
+    else if (next.pos > 0) saveSession(saveKey, { fp, seedKey, state: next, answers: answers.current, proof: proofRun.current });
   };
   useEffect(() => {
     if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
     const complete = new Promise<boolean>(resolve => { finishProof.current = resolve; });
     void import('./startVerifiedXp').then(client => {
-      proof.current = client.openLessonProof(ranked, refs, answers.current, complete);
+      proof.current = client.openLessonProof(ranked, refs, answers.current, complete, proofRun.current, (run) => { proofRun.current = run; });
     }).catch(() => {});
   }, [ranked, refs, review]);
   const entry = current(state);
@@ -110,22 +120,27 @@ export function SessionRunner({
   const number = Math.min(questionSlot + 1, firstCount);
   const retry = entry && entry.attempt > 1;
 
-  const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & { listen?: boolean }) => {
+  const advance = (r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & { hold?: HoldKind }) => {
     const next = answer(state, r);
     setState(next);
     persist(next);
     if (next.done && !finished.current) {
       finished.current = true;
-      // Còn câu nghe để dành: bài chưa xong, chưa nộp bằng chứng XP; vào lại làm nốt rồi mới nộp.
+      // Còn câu để dành: bài chưa xong, chưa nộp bằng chứng XP; vào lại làm nốt rồi mới nộp.
       if (isComplete(next)) finishProof.current?.(navigator.onLine);
       onFinish({ ...summarize(next), weakTones: [...weakTones.current] });
     }
   };
-  const listening = Boolean(item && isListening(item));
-  const autoSkip = Boolean(entry && state.listenOff && listening);
-  // Đã bấm “Không nghe được lúc này”: các câu nghe còn lại trong lượt này để dành luôn (như Duolingo).
+  const kind = item ? holdKindOf(item) : null;
+  // Như Duolingo: loại bài đã tắt trong Cài đặt thì không hiện, không tính, không chặn bài.
+  const settingOff = Boolean(kind && ((kind === 'listen' && !listenOn) || (kind === 'speak' && !speakOn)));
+  // Đã bấm “Không … được lúc này”: các câu cùng loại còn lại trong lượt này để dành luôn.
+  const held = Boolean(saveKey && kind && state.off.includes(kind));
+  const autoSkip = Boolean(entry && (settingOff || held));
   useEffect(() => {
-    if (autoSkip && entry) advance({ key: entry.key, correct: false, skipped: true, listen: true });
+    if (!autoSkip || !entry || !kind) return;
+    const off = !(kind === 'listen' ? deviceSettingsStore.getState().listeningExercises !== false : deviceSettingsStore.getState().speakingExercises !== false);
+    advance({ key: entry.key, correct: false, skipped: true, hold: off ? undefined : kind });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSkip, state.pos]);
 
@@ -180,7 +195,11 @@ export function SessionRunner({
           label={entry.ref.type === 'teach' ? title : `${title} · ${t('itemOf', { i: number, n: firstCount })}`}
           onDone={onDone}
           xp={XP_ENABLED && !retry ? proof.current?.slot(questionSlot) : undefined}
-          onSkip={() => advance({ key: entry.key, correct: false, skipped: true, listen: Boolean(saveKey) && (listening || item.kind === 'choice') })}
+          onSkip={(why) => advance({
+            key: entry.key, correct: false, skipped: true,
+            // Máy chủ chưa chấm được giọng: lỗi của hệ thống, không bắt người học làm lại.
+            hold: !saveKey || why === 'unavailable' ? undefined : kind ?? (item.kind === 'choice' ? 'listen' : undefined)
+          })}
         />
       )}
     </section>

@@ -14,6 +14,10 @@ export interface Strings {
   /** chỉ bỏ qua câu nói: câu nghe bỏ qua thì bài chưa tính xong (phải làm nốt), nên trả lời như câu chọn */
   skipSpeak: RegExp;
   storyStart: string;
+  /** thẻ “còn câu … chưa làm” khi bài có câu bỏ qua được để dành */
+  pending: RegExp;
+  settingsLink: string;
+  speakSwitch: string;
 }
 export const VI: Strings = {
   summary: /^Xong bài/,
@@ -26,7 +30,10 @@ export const VI: Strings = {
   choices: 'Lựa chọn',
   skip: /Không (nghe|nói) được lúc này/,
   skipSpeak: /Không nói được lúc này/,
-  storyStart: 'Trả lời câu hỏi →'
+  storyStart: 'Trả lời câu hỏi →',
+  pending: /^Còn \d+ câu (nghe và nói|nói|nghe) chưa làm/,
+  settingsLink: 'Mở Cài đặt học',
+  speakSwitch: 'Bài nói'
 };
 export const EN: Strings = {
   summary: /complete$/,
@@ -39,8 +46,24 @@ export const EN: Strings = {
   choices: 'Choices',
   skip: /Can’t (listen|speak) now/,
   skipSpeak: /Can’t speak now/,
-  storyStart: 'Answer the questions →'
+  storyStart: 'Answer the questions →',
+  pending: /^\d+ (listening and speaking|speaking|listening) item\(s\) left/,
+  settingsLink: 'Open learning settings',
+  speakSwitch: 'Speaking exercises'
 };
+
+/**
+ * Máy thử không có micro: bỏ qua câu nói thì bài để dành câu đó (như câu nghe). Làm như người học thật:
+ * từ thẻ “còn câu nói chưa làm” mở Cài đặt học, tắt Bài nói (như Duolingo), quay lại bài thì phần còn lại tự xong.
+ */
+export async function turnOffSpeaking(page: Page, s: Strings) {
+  await page.getByRole('link', { name: s.settingsLink }).click();
+  const toggle = page.getByRole('switch', { name: s.speakSwitch });
+  await expect(toggle).toBeVisible();
+  if (await toggle.isChecked()) await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await page.goBack();
+}
 
 export async function skipIntroForRegularPath(page: Page) {
   await page.addInitScript(() => {
@@ -53,6 +76,8 @@ export async function skipIntroForRegularPath(page: Page) {
 
 /** Bài a và o có câu nghe tối giản và câu tranh có thể chuyển sang nghe khi thiếu tệp. */
 export async function solveFirstIntroLesson(page: Page) {
+  const summary = page.getByRole('heading', { level: 1, name: VI.summary });
+  const pending = page.getByRole('heading', { level: 1, name: VI.pending });
   for (const [vowel, word] of [['a', 'cá'], ['o', 'bò']]) {
     for (const answer of [vowel, word]) {
       const option = page.getByRole('group', { name: VI.choices }).getByRole('button', { name: answer, exact: true });
@@ -64,9 +89,17 @@ export async function solveFirstIntroLesson(page: Page) {
       await expect(option).toHaveAttribute('data-result', 'right');
       await page.getByRole('button', { name: VI.next, exact: true }).click();
     }
-    await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
+    // Câu nói đầu tiên: bấm “không nói được”; câu nói sau đó tự để dành (hoặc tự bỏ khi đã tắt Bài nói).
+    if (vowel === 'a') {
+      const skip = page.getByRole('button', { name: VI.skipSpeak });
+      const next = page.getByRole('button', { name: VI.teachNext, exact: true });
+      await expect(skip.or(next)).toBeVisible();
+      if (await skip.isVisible()) await skip.click();
+    }
   }
-  await expect(page.getByRole('heading', { level: 1, name: VI.summary })).toBeVisible();
+  await expect(summary.or(pending)).toBeVisible();
+  if (await pending.isVisible()) await turnOffSpeaking(page, VI);
+  await expect(summary).toBeVisible();
 }
 
 export async function continueTeaching(section: Locator, label: string, beforeClick?: () => Promise<void>) {
@@ -79,16 +112,22 @@ export async function continueTeaching(section: Locator, label: string, beforeCl
 
 /**
  * Làm hết một bài như người học “chăm nhưng chưa biết gì”: lần đầu chọn đại; sai thì nhớ đáp án hiện ra
- * trong phản hồi, câu đó quay lại cuối phiên thì chọn đúng. Bài nói bấm “không nói được lúc này”; bài nghe trả lời
- * như câu chọn (bỏ qua câu nghe thì bài chưa tính xong).
+ * trong phản hồi, câu đó quay lại cuối phiên thì chọn đúng. Bài nói bấm “không nói được lúc này” (bài để dành câu nói;
+ * hết bài thì tắt Bài nói trong Cài đặt học rồi quay lại); bài nghe trả lời như câu chọn.
  * Trả về số câu đã trả lời. `onItem` để kiểm tra bố cục giữa bài.
  */
 export async function solveLesson(page: Page, s: Strings, memory = new Map<string, string>(), onItem?: () => Promise<void>) {
   const summary = page.getByRole('heading', { level: 1, name: s.summary });
+  // Bài học: tiêu đề thẻ; bài kiểm tra vượt: dòng đầu thẻ (tiêu đề trang vẫn là “Kiểm tra vượt”, khớp `summary`).
+  const pending = page.getByText(s.pending).first();
   let answered = 0;
   for (let guard = 0; guard < 40; guard++) {
     const q = page.locator('#ct-ex-q');
-    await expect(summary.or(q)).toBeVisible();
+    await expect(summary.or(q).or(pending).first()).toBeVisible();
+    if (await pending.isVisible()) {
+      await turnOffSpeaking(page, s);
+      continue;
+    }
     if (await summary.isVisible()) return answered;
     const section = page.locator('section[aria-labelledby="ct-ex-q"]');
     // Bài nói/thanh/truyện tải lười (Suspense, khung chờ aria-busy): chờ hiện xong rồi mới xem có nút nào —

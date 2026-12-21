@@ -84,6 +84,11 @@ export const { useT, t } = defineMessages(
     'theme.dark': 'Tối',
     'theme.system': 'Theo máy',
     deviceOnly: 'Cài đặt này chỉ áp dụng trên máy này.',
+    exercisesSection: 'Bài nghe và bài nói',
+    listeningExercises: 'Bài nghe',
+    listeningExercisesHint: 'Tắt thì câu cần nghe không hiện trong bài; bài vẫn tính xong.',
+    speakingExercises: 'Bài nói',
+    speakingExercisesHint: 'Tắt thì câu cần đọc vào micro không hiện trong bài; bài vẫn tính xong.',
 
     // Âm thanh
     sfx: 'Âm hiệu ứng',
@@ -183,6 +188,11 @@ export const { useT, t } = defineMessages(
     'theme.dark': 'Dark',
     'theme.system': 'System',
     deviceOnly: 'This setting only applies on this device.',
+    exercisesSection: 'Listening and speaking',
+    listeningExercises: 'Listening exercises',
+    listeningExercisesHint: 'When off, items you need to listen to are left out; the lesson still counts as done.',
+    speakingExercises: 'Speaking exercises',
+    speakingExercisesHint: 'When off, items you need to say into the microphone are left out; the lesson still counts as done.',
 
     sfx: 'Sound effects',
     haptics: 'Vibration',

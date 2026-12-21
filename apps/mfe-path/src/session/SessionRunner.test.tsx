@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { learnerStore } from '@vietlearning/state';
+import { learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { SessionRunner } from './SessionRunner';
 
@@ -52,7 +52,7 @@ describe('Câu sai trong phiên học', () => {
     click('hello');
     next();
     expect(finish).toHaveBeenCalledExactlyOnceWith({
-      total: 2, firstTryCorrect: 1, accuracy: 0.5, mistakes: [id.slice(5)], skipped: 0, pending: 0, weakTones: []
+      total: 2, firstTryCorrect: 1, accuracy: 0.5, mistakes: [id.slice(5)], skipped: 0, pending: 0, pendingSpeak: 0, weakTones: []
     });
     expect(learnerStore.getState().attempts.map((a) => a.correct)).toEqual([false, true]);
     expect(learnerStore.getState().srs[id]).toBe(due);
@@ -160,6 +160,20 @@ describe('Không nghe được và thoát giữa bài (bài có lưu phiên)', (
     view.unmount();
     render(<Lesson />);
     expect(screen.getByText('1 / 2')).toBeTruthy();
+  });
+
+  it('tắt Bài nghe trong Cài đặt: câu nghe không hiện, không để dành, bài vẫn xong (như Duolingo)', () => {
+    setDeviceSettings({ listeningExercises: false });
+    try {
+      const finish = vi.fn();
+      render(<SessionRunner refs={[listen1, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Nghe" onFinish={finish} onClose={vi.fn()} />);
+      expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+      pick('thank you');
+      next();
+      expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 1, skipped: 1, pending: 0 }));
+    } finally {
+      setDeviceSettings({ listeningExercises: true });
+    }
   });
 
   it('nội dung bài đổi thì không dùng phiên cũ, bắt đầu lại từ đầu', () => {

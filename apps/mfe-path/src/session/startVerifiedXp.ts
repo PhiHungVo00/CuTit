@@ -8,7 +8,14 @@ export type VerifiedAnswer = string | number[] | string[] | undefined;
 type Ranked = { kind: 'lesson' | 'test'; target: string };
 const speechAllowed = () => learnerStore.getState().consents.voice === true;
 
-export async function openVerifiedXp(lesson: { kind: 'lesson' | 'test'; target: string; dialect: Dialect }, refs: readonly ExerciseRef[]) {
+/** Lượt chấm trên Gateway hết hạn sau 30 phút; dùng lại lượt cũ khi còn dư một khoảng an toàn. */
+const RUN_REUSE_MS = 28 * 60_000;
+export type ProofRun = { run: string; at: number };
+
+export async function openVerifiedXp(
+  lesson: { kind: 'lesson' | 'test'; target: string; dialect: Dialect }, refs: readonly ExerciseRef[],
+  resume?: ProofRun, onRun?: (run: ProofRun) => void
+) {
   const data = getContentSource();
   const account = await verifiedXpAccount();
   if (!account) return null;
@@ -16,8 +23,11 @@ export async function openVerifiedXp(lesson: { kind: 'lesson' | 'test'; target: 
   if (state?.mode !== 'on' || !state.revision || getContentSource() !== data) return null;
   const contentHash = await verifiedXpDigest(refs, lesson.dialect, data);
   if (getContentSource() !== data) return null;
-  const ticket = await account.start({ ...lesson, contentHash, revision: state.revision });
+  // Vào lại bài dở: dùng tiếp lượt đã mở (điểm câu nói đã chấm nằm trong lượt đó), không mở lượt mới.
+  const reuse = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS ? { run: resume.run } : null;
+  const ticket = reuse ?? await account.start({ ...lesson, contentHash, revision: state.revision });
   if (!ticket) return null;
+  if (!reuse) onRun?.({ run: ticket.run, at: Date.now() });
   const toneSlots = new Set<number>();
   const pending = new Set<Promise<unknown>>();
   const graded = refs.filter(x => x.type !== 'teach');
@@ -59,13 +69,16 @@ export async function openVerifiedXp(lesson: { kind: 'lesson' | 'test'; target: 
   };
 }
 
-export function openLessonProof(ranked: Ranked, refs: readonly ExerciseRef[], answers: readonly VerifiedAnswer[], complete: Promise<boolean>) {
+export function openLessonProof(
+  ranked: Ranked, refs: readonly ExerciseRef[], answers: readonly VerifiedAnswer[], complete: Promise<boolean>,
+  resume?: ProofRun, onRun?: (run: ProofRun) => void
+) {
   const dialect = learnerStore.getState().preferences.dialect;
   if (ranked.kind === 'lesson') void beginDiligence(ranked.target, dialect, refs, slot => {
     const a = answers[slot];
     return typeof a === 'string' || (Array.isArray(a) && a.every(x => typeof x === 'number')) ? a as string | number[] : undefined;
   }, complete).catch(() => {});
-  const xp = openVerifiedXp({ ...ranked, dialect }, refs).catch(() => null);
+  const xp = openVerifiedXp({ ...ranked, dialect }, refs, resume, onRun).catch(() => null);
   let active: Awaited<typeof xp>;
   void xp.then(value => { active = value; });
   void complete.then(async online => { if (online) await (await xp)?.finish(answers); }).catch(() => {});

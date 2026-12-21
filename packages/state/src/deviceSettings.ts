@@ -15,6 +15,9 @@ export interface DeviceSettings extends AudioSettings {
   reducedMotion: boolean;
   seenBubbleIntro: boolean;
   lastHomeReminderDay: string | null;
+  /** Như Duolingo (Cài đặt > Bài nghe/Bài nói): tắt thì loại câu đó không hiện trong bài, bài vẫn tính xong. */
+  listeningExercises: boolean;
+  speakingExercises: boolean;
 }
 
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
@@ -26,7 +29,9 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   musicVolume: 0.35,
   reducedMotion: false,
   seenBubbleIntro: false,
-  lastHomeReminderDay: null
+  lastHomeReminderDay: null,
+  listeningExercises: true,
+  speakingExercises: true
 };
 
 /** Khóa cũ của ThemeContext: người dùng cũ đang để tối thì giữ nguyên khi mở bản mới */

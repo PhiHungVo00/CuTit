@@ -85,7 +85,7 @@ test('ảnh bài học: bỏ qua câu nghe, thoát giữa bài rồi vào lại'
   const lesson = process.env.E2E_SHOT_LESSON || 'u1l2';
   await page.goto(`/bai-hoc/${lesson}`);
   const listen = page.getByRole('button', { name: /Không nghe được lúc này/ });
-  const end = page.getByRole('heading', { level: 1, name: /^Xong bài|^Còn \d+ câu nghe/ });
+  const end = page.getByRole('heading', { level: 1, name: /^Xong bài|^Còn \d+ câu/ });
   const section = page.locator('section[aria-labelledby="ct-ex-q"]');
   // đi tới câu nghe đầu tiên
   for (let i = 0; i < 30; i++) {

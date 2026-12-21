@@ -9,15 +9,17 @@ import { refKey } from '@vietlearning/exercises';
 import type { SessionState } from './lessonSession';
 import type { VerifiedAnswer } from './startVerifiedXp';
 
-const PREFIX = 'cutit:phien-do:v1:';
-/** Phiên dở quá lâu thì bỏ, tránh mở lại một bài đã quên. */
-export const SAVED_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+import { SAVED_MAX_AGE_MS, SAVED_PREFIX as PREFIX } from './savedPeek';
+
+export { SAVED_MAX_AGE_MS };
 
 export interface SavedSession {
   fp: string;
   seedKey: string;
   state: SessionState;
   answers: VerifiedAnswer[];
+  /** lượt chấm XP xác thực đã mở trên Gateway (mã lượt + lúc mở), để vào lại thì dùng tiếp */
+  proof?: { run: string; at: number };
   at: number;
 }
 
@@ -86,7 +88,9 @@ export function loadSession(saveKey: string, refs: readonly ExerciseRef[], now =
     // ref lấy lại từ bài hiện tại (không tin ref trong máy), khóa phải khớp vị trí
     const queue = saved.state.queue.map((q) => ({ ...q, ref: refs[q.slot]! }));
     if (queue.some((q) => !q.ref || refKey(q.ref) !== q.key)) throw new Error('lệch');
-    return { ...saved, state: { ...saved.state, queue, listenOff: Boolean(saved.state.listenOff) }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
+    const off = Array.isArray(saved.state.off) ? saved.state.off.filter((k) => k === 'listen' || k === 'speak') : [];
+    const proof = saved.proof && typeof saved.proof.run === 'string' && typeof saved.proof.at === 'number' ? saved.proof : undefined;
+    return { ...saved, proof, state: { ...saved.state, queue, off }, answers: Array.isArray(saved.answers) ? saved.answers : [] };
   } catch {
     clearSession(saveKey);
     return undefined;

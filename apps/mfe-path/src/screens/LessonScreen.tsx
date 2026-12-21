@@ -43,7 +43,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const found = findLesson(lessonId);
   const [result, setResult] = useState<Finished | null>(null);
   // Còn câu nghe để dành: chưa ghi bài xong; số lần “làm nốt” để dựng lại phiên từ bản đã lưu.
-  const [paused, setPaused] = useState<{ pending: number } | null>(null);
+  const [paused, setPaused] = useState<{ pending: number; speak: number } | null>(null);
   const [round, setRound] = useState(0);
   const [summaryShown, setSummaryShown] = useState(false);
   const [questEpoch] = useState(() => progressStore.getState().questEpoch);
@@ -64,7 +64,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
     if (outcome.pending > 0) {
-      setPaused({ pending: outcome.pending });
+      setPaused({ pending: outcome.pending, speak: outcome.pendingSpeak });
       return;
     }
     const quest = import.meta.env.VITE_DAILY_QUEST_PREVIEW === 'true' && unit.reviewed && !isIntroUnit(unit) && !lesson.roleplay
@@ -90,6 +90,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         <PendingCard
           lessonTitle={lessonTitle}
           pending={paused.pending}
+          speak={paused.speak}
           onResume={() => {
             setPaused(null);
             setRound((r) => r + 1);
@@ -174,15 +175,20 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   );
 }
 
-/** Bài còn câu nghe để dành: không tính sai, cũng chưa tính xong (như nút “Không nghe được lúc này” của Duolingo). */
-function PendingCard({ lessonTitle, pending, onResume }: { lessonTitle: string; pending: number; onResume(): void }) {
+/** Bài còn câu nghe/nói để dành: không tính sai, cũng chưa tính xong (như nút “Không nghe/nói được lúc này” của Duolingo). */
+function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: string; pending: number; speak: number; onResume(): void }) {
   const t = useT();
+  const kind = speak === 0 ? 'listen' : speak === pending ? 'speak' : 'both';
+  const what = t(`pendingWhat.${kind}`);
   return (
     <section role="status" aria-labelledby="ct-pending" className="q-card card game-finish">
       <div className="celebrate">
         <LessonScene pose="coach" />
-        <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending })}</h1>
-        <p>{t('pendingBody', { lesson: lessonTitle, n: pending })}</p>
+        <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending, what })}</h1>
+        <p>{t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) })}</p>
+        <p className="caption">
+          {t('pendingSettings')} <Link to="/cai-dat/hoc">{t('pendingSettingsLink')}</Link>
+        </p>
       </div>
       <div className="thumb-bar finish-bar">
         <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>

@@ -16,6 +16,8 @@ import { EarnedMoment, finishTestOut, type Moment } from '../motivation/EarnedMo
 import { cardStack, fullWidth, LinkButton, MissingLesson, NeedsUpdate, Page } from './Page';
 import './test-out.css';
 
+const pendingKind = (p: { pending: number; speak: number }) => (p.speak === 0 ? 'listen' : p.speak === p.pending ? 'speak' : 'both');
+
 // GĐ4: thông báo huy hiệu mới — chunk lười riêng
 const Motivation = lazy(() => import('../motivation/Motivation'));
 
@@ -40,7 +42,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const intro = Boolean(unit && isIntroUnit(unit));
   const saveKey = `kiem-tra:${unitId}`;
   // Đang làm dở (thoát ra hoặc còn câu nghe để dành): vào lại là làm tiếp ngay đúng chỗ, không mở lại màn giới thiệu.
-  const [phase, setPhase] = useState<'intro' | 'run' | { pending: number } | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>(
+  const [phase, setPhase] = useState<'intro' | 'run' | { pending: number; speak: number } | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>(
     () => (unit && visible && testOutSupported(unitId) && hasSession(saveKey, unit.testOut) ? 'run' : 'intro'));
   const [attempt, setAttempt] = useState(0);
 
@@ -67,12 +69,13 @@ function TestOutBody({ unitId }: { unitId: string }) {
           title={title}
           onClose={() => navigate('/')}
           onFinish={(o) => {
-            // Câu nghe bỏ qua: không tính sai, cũng chưa có kết quả đạt/trượt; vào lại làm nốt.
+            // Câu nghe/nói bỏ qua: không tính sai, cũng chưa có kết quả đạt/trượt; vào lại làm nốt.
             if (o.pending > 0) {
-              setPhase({ pending: o.pending });
+              setPhase({ pending: o.pending, speak: o.pendingSpeak });
               return;
             }
-            const result = testOutResult(count, o);
+            // Câu bị bỏ (loại bài đã tắt trong Cài đặt, máy chủ chưa chấm được giọng) không tính vào đề, như Duolingo.
+            const result = testOutResult(count - o.skipped, o);
             const reward = result.passed ? finishTestOut(unit.id) : { xp: 0, moment: null };
             if (!result.passed) {
               playSfx('sai');
@@ -129,7 +132,10 @@ function TestOutBody({ unitId }: { unitId: string }) {
         </header>
         <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
           <CuCast pose="coach" size={96} />
-          <p className="m-0 text-lg font-bold text-heading">{t('testOutPending', { n: phase.pending })}</p>
+          <p className="m-0 text-lg font-bold text-heading">{t('testOutPending', { n: phase.pending, what: t(`pendingWhat.${pendingKind(phase)}`), can: t(`pendingCan.${pendingKind(phase)}`) })}</p>
+          <p className="m-0 text-sm text-ink-soft">
+            {t('pendingSettings')} <Link to="/cai-dat/hoc">{t('pendingSettingsLink')}</Link>
+          </p>
         </Card>
         <Button style={fullWidth} onClick={start}>{t('pendingResume')}</Button>
         <LinkButton to="/" variant="secondary">
