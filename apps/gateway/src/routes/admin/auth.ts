@@ -80,8 +80,10 @@ class InviteGone extends Error {}
  * Dấu vết trạng thái TOTP đưa vào vé: đổi khi một lần đăng nhập/xác nhận thành công (bước đã dùng, số mã dự phòng) => vé cũ không tạo thêm phiên
  * (vé dùng một lần, rà kien-truc PR #50 mục 5). Lần nhập SAI không đổi gì nên vẫn thử lại được trong 5 phút (có giới hạn).
  */
-export const ticketVer = (row: Pick<TotpRow, 'confirmedAt' | 'lastUsedStep' | 'backupHashes'> | null): string =>
-  row ? `${row.confirmedAt ? 1 : 0}:${row.lastUsedStep}:${row.backupHashes.length}` : '0:0:0';
+export const ticketVer = (row: Pick<TotpRow, 'confirmedAt' | 'lastUsedStep' | 'backupHashes'> | null, passwordChangedAt?: Date | null): string =>
+  (row ? `${row.confirmedAt ? 1 : 0}:${row.lastUsedStep}:${row.backupHashes.length}` : '0:0:0') +
+  // Đổi mật khẩu (`admin:set-password`) => vé phát trước đó vô hiệu (rà Codex PR #311)
+  `:${passwordChangedAt ? passwordChangedAt.getTime() : 0}`;
 
 export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server, deps) => {
   const { db, config, clock, audit, adminCrypto: crypto, adminKey: key, adminAlerts: alerts } = deps;
@@ -127,7 +129,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
       void reply.status(403).send({ error: AdminErrorCode.forbidden });
       return null;
     }
-    if (v.ver !== ticketVer(row)) {
+    if (v.ver !== ticketVer(row, (await adminAccountById(d, v.userId))?.passwordChangedAt)) {
       void reply.status(401).send({ error: AdminErrorCode.ticketInvalid });
       return null;
     }
@@ -159,7 +161,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     }
     // Chỉ bảng tài khoản quản trị (spec 2026-12-21): tên/mật khẩu của app học không bao giờ khớp ở đây
     const found = await findAdminAccount(d, username);
-    const account = found ? { userId: found.id, passwordHash: found.passwordHash } : null;
+    const account = found ? { userId: found.id, passwordHash: found.passwordHash, passwordChangedAt: found.passwordChangedAt } : null;
     const ok = account ? await verifyPassword(account.passwordHash, body.password) : (await burnPasswordCheck(body.password), false);
     // Luôn đọc vai trò (tên không có => id rỗng) để mọi nhánh làm cùng số truy vấn
     const roles = await getRoles(d, account?.userId ?? NIL_UUID);
@@ -179,7 +181,7 @@ export const adminAuthRoutes: FastifyPluginAsync<AdminRouteDeps> = async (server
     await refund(d, keys);
     const row = await getTotpRow(d, account.userId);
     const next: TicketNext = row?.confirmedAt ? 'totp' : 'enroll';
-    return respond(AdminLoginResponseSchema, { ticket: await signTicket(key, account.userId, next, ticketVer(row), now), next });
+    return respond(AdminLoginResponseSchema, { ticket: await signTicket(key, account.userId, next, ticketVer(row, account.passwordChangedAt), now), next });
   });
 
   // ---------- POST /admin/v1/auth/totp/enroll ----------
