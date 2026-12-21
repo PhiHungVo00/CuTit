@@ -158,6 +158,7 @@ jobs:
           # Ảnh giao diện để người duyệt xem trước khi gộp (chỉ trang quản trị dùng các biến này).
           E2E_AUDIO_SHOTS: ${{ github.workspace }}/apps/admin/shots/am-thanh
           E2E_AI_IMPORT_SHOTS: ${{ github.workspace }}/apps/admin/shots/nhap-ai
+          E2E_SHOTS: ${{ github.workspace }}/apps/admin/shots/chinh
       - name: Lưu ảnh giao diện quản trị
         if: always() && matrix.app == 'admin'
         uses: actions/upload-artifact@v4
