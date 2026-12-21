@@ -26,8 +26,8 @@ afterEach(() => {
 });
 
 it('mốc 7 ngày có đóng băng; đồng hồ 15 giây đã ghi ngày học trước khi xong bài', () => {
-  learnerStore.setState({ activity: { [ago(0)]: 15, [ago(1)]: 90, [ago(3)]: 120, [ago(4)]: 40, [ago(5)]: 20, [ago(6)]: 60 } });
-  progressStore.setState({ frozenDays: [ago(2)] });
+  learnerStore.setState({ activity: { [ago(0)]: 15 } });
+  progressStore.setState({ xpByDay: { [ago(1)]: 9, [ago(3)]: 12, [ago(4)]: 4, [ago(5)]: 2, [ago(6)]: 6 }, frozenDays: [ago(2)] });
   const { xp, moment } = lesson();
   expect(xp).toBe(25);
   const { rerender } = render(<EarnedMoment moment={moment} />);
@@ -77,8 +77,8 @@ it.each(['getItem', 'setItem'] as const)('kho bị chặn (%s): không báo mố
 });
 
 it.each([6, 14, 30, 99, 100, 365])('chỉ dùng cảnh lớn ở tuần trọn hoặc mốc 30, 100, 365: ngày %i', (days) => {
-  const activity = Object.fromEntries(Array.from({ length: days - 1 }, (_, n) => [ago(n + 1), 90]));
-  learnerStore.setState({ activity });
+  const xpByDay = Object.fromEntries(Array.from({ length: days - 1 }, (_, n) => [ago(n + 1), 9]));
+  progressStore.setState({ xpByDay });
   const { moment } = lesson();
   render(<EarnedMoment moment={moment} />);
   const scene = screen.getByText(`${days} ngày liên tiếp`).closest('div')!;
