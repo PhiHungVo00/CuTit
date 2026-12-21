@@ -281,6 +281,11 @@ export const AUDIT_ACTIONS = [
   'role.grant',
   'role.revoke',
   'totp.reset',
+  // Tài khoản quản trị riêng (spec 2026-12-21), chỉ CLI
+  'account.create',
+  'account.password',
+  'account.disable',
+  'account.enable',
   'content.create',
   'content.update',
   'content.submit',

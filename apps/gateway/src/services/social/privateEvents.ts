@@ -3,7 +3,6 @@ import type { AdminEvent, EventAction, EventDraft, EventTransition, LearnerEvent
 import type { GatewayConfig } from '../../config.js';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
-import { getRoles } from '../admin/roles.js';
 import { freshChatEligibility } from './eligibility.js';
 import { isBlockedEitherWay } from './blocks.js';
 import { countCorrect, pinQuestions } from './friendChallenges.js';
@@ -48,10 +47,10 @@ async function groupForWrite(db: Db, groupId: string) {
   return { ...group, users };
 }
 
-// Ghi trước khi cấp đáp án, trong giao dịch giữ khóa sự kiện. Thu vai trò sau đó
-// không biến người đã biết đáp án thành thí sinh. Không tạo lượt chơi giả.
-async function markPreview(db: Db, rows: Event[], userId: string) {
-  const seen = rows.filter((event) => event.createdBy !== userId).map(({ id: eventId }) => ({ eventId, userId }));
+// Ghi trước khi cấp đáp án, trong giao dịch giữ khóa sự kiện: nhân sự nào đã xem đáp án.
+// Từ 21/12/2026 nhân sự là tài khoản quản trị riêng, không phải người học (spec tách tài khoản quản trị).
+async function markPreview(db: Db, rows: Event[], adminId: string) {
+  const seen = rows.filter((event) => event.createdBy !== adminId).map(({ id: eventId }) => ({ eventId, adminId }));
   if (seen.length) await db.insert(previews).values(seen).onConflictDoNothing();
 }
 
@@ -107,15 +106,13 @@ function invited(event: Event, member: Member | undefined) {
     member.joinedAt <= event.publishedAt && member.joinedSeq < event.publishedSeq;
 }
 
-// Người có quyền xem trước đáp án không được ghi điểm cho chính họ.
+// Nhân sự soạn/duyệt dùng tài khoản quản trị riêng nên không thể là thí sinh.
 async function learner(db: Db, userId: string, now: Date) {
-  return (await freshChatEligibility(db, userId, now)).ok && (await getRoles(db, userId)).length === 0;
+  return (await freshChatEligibility(db, userId, now)).ok;
 }
 
 async function standings(db: Db, event: Event, viewer: string, users: Member[], now: Date) {
-  const submitted = await db.select({ entry: entries }).from(entries)
-    .leftJoin(previews, and(eq(previews.eventId, entries.eventId), eq(previews.userId, entries.userId)))
-    .where(and(eq(entries.eventId, event.id), isNull(previews.userId)));
+  const submitted = await db.select({ entry: entries }).from(entries).where(eq(entries.eventId, event.id));
   const visible: { alias: string; score: number; mine: boolean }[] = [];
   for (const { entry: row } of submitted) {
     if (row.withdrawn || row.score === null || !invited(event, users.find((m) => m.userId === row.userId))) continue;
@@ -147,8 +144,7 @@ export async function listEvents(db: Db, groupId: string, userId: string, now: D
   if (!viewer || users.length > 20 || !(await learner(db, userId, now))) return { events: available };
   const rows = await db.select({ event: events, entry: entries }).from(events)
     .leftJoin(entries, and(eq(entries.eventId, events.id), eq(entries.userId, userId)))
-    .leftJoin(previews, and(eq(previews.eventId, events.id), eq(previews.userId, userId)))
-    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now), isNull(previews.userId)))
+    .where(and(eq(events.groupId, groupId), eq(events.state, 'published'), gt(events.expiresAt, now)))
     .orderBy(asc(events.startsAt));
   for (const { event, entry } of rows) {
     if (!invited(event, viewer) || event.createdBy === userId) continue;
@@ -166,8 +162,6 @@ export async function playEvent(db: Db, groupId: string, id: string, userId: str
     const now = clock();
     if (!e || e.createdBy === userId || e.expiresAt <= now || !invited(e, users.find((m) => m.userId === userId)) ||
       !(await learner(tx, userId, now))) throw unavailable();
-    const seen = await tx.select().from(previews).where(and(eq(previews.eventId, id), eq(previews.userId, userId)));
-    if (seen.length) throw unavailable();
     const key = and(eq(entries.eventId, id), eq(entries.userId, userId));
     const [prior] = await tx.select().from(entries).where(key);
     if (body.action === 'withdraw') {

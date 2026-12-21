@@ -42,7 +42,7 @@ export function matchTotpStep(secretBase32: string, code: string, now: Date): nu
 }
 
 export interface TotpRow {
-  userId: string;
+  adminId: string;
   secretEnc: Buffer;
   confirmedAt: Date | null;
   lastUsedStep: number;
@@ -50,7 +50,7 @@ export interface TotpRow {
 }
 
 export async function getTotpRow(db: Exec, userId: string): Promise<TotpRow | null> {
-  const [row] = await db.select().from(schema.staffTotp).where(eq(schema.staffTotp.userId, userId));
+  const [row] = await db.select().from(schema.staffTotp).where(eq(schema.staffTotp.adminId, userId));
   return row ? { ...row, secretEnc: Buffer.from(row.secretEnc) } : null;
 }
 
@@ -63,13 +63,13 @@ export async function enrollTotp(db: Exec, crypto: AdminCrypto, userId: string, 
   const t = schema.staffTotp;
   const rows = await db
     .insert(t)
-    .values({ userId, secretEnc: crypto.encryptSecret(fresh.secret, userId), confirmedAt: null, lastUsedStep: 0, backupHashes: [] })
+    .values({ adminId: userId, secretEnc: crypto.encryptSecret(fresh.secret, userId), confirmedAt: null, lastUsedStep: 0, backupHashes: [] })
     .onConflictDoUpdate({
-      target: t.userId,
+      target: t.adminId,
       set: { secretEnc: crypto.encryptSecret(fresh.secret, userId), lastUsedStep: 0, backupHashes: [] },
       setWhere: isNull(t.confirmedAt)
     })
-    .returning({ userId: t.userId });
+    .returning({ adminId: t.adminId });
   return rows.length ? fresh : null;
 }
 
@@ -90,8 +90,8 @@ export async function confirmTotp(db: Exec, crypto: AdminCrypto, userId: string,
   const rows = await db
     .update(t)
     .set({ confirmedAt: now, lastUsedStep: step, backupHashes: codes.map((c) => crypto.hashBackupCode(c)) })
-    .where(and(eq(t.userId, userId), isNull(t.confirmedAt), lt(t.lastUsedStep, step), eq(t.secretEnc, row.secretEnc)))
-    .returning({ userId: t.userId });
+    .where(and(eq(t.adminId, userId), isNull(t.confirmedAt), lt(t.lastUsedStep, step), eq(t.secretEnc, row.secretEnc)))
+    .returning({ adminId: t.adminId });
   return rows.length ? codes : null;
 }
 
@@ -107,8 +107,8 @@ export async function verifyTotpCode(db: Exec, crypto: AdminCrypto, userId: stri
   const rows = await db
     .update(t)
     .set({ lastUsedStep: step })
-    .where(and(eq(t.userId, userId), lt(t.lastUsedStep, step)))
-    .returning({ userId: t.userId });
+    .where(and(eq(t.adminId, userId), lt(t.lastUsedStep, step)))
+    .returning({ adminId: t.adminId });
   return rows.length > 0;
 }
 
@@ -119,7 +119,7 @@ export async function consumeBackupCode(db: Exec, crypto: AdminCrypto, userId: s
   const rows = await db
     .update(t)
     .set({ backupHashes: sql`array_remove(${t.backupHashes}, ${h})` })
-    .where(and(eq(t.userId, userId), sql`${t.confirmedAt} is not null`, sql`${h} = any(${t.backupHashes})`))
-    .returning({ userId: t.userId });
+    .where(and(eq(t.adminId, userId), sql`${t.confirmedAt} is not null`, sql`${h} = any(${t.backupHashes})`))
+    .returning({ adminId: t.adminId });
   return rows.length > 0;
 }

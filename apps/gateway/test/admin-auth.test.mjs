@@ -17,6 +17,7 @@ import {
   MIN,
   PW,
   bearer,
+  cli,
   codeFor,
   cookieOf,
   enrollFully,
@@ -55,6 +56,10 @@ test('login: sai mật khẩu, tên không có, và đúng mật khẩu nhưng K
     }
     assert.equal(wrongPw.body, noUser.body);
     assert.equal(wrongPw.body, noRole.body);
+    // Tách hẳn hai loại tài khoản (spec 2026-12-21): tài khoản quản trị không đăng nhập được app học
+    const adminOnApp = await post(ctx, '/v1/auth/login', { username: 'chu.app', password: PW });
+    assert.ok(adminOnApp.statusCode >= 400 && adminOnApp.statusCode < 500, `admin vào app học: ${adminOnApp.statusCode}`);
+    assert.equal(adminOnApp.json().accessToken, undefined);
     // Đầu vào sai hình dạng bị Zod chặn (strict)
     assert.equal((await post(ctx, '/admin/v1/auth/login', { username: 'a', password: 'b', extra: 1 })).statusCode, 400);
   } finally {
@@ -105,10 +110,10 @@ test('lần đầu: login => next=enroll; enroll trả otpauthUrl; confirm sai m
     const [s] = await d.select().from(schema.adminSessions);
     assert.ok(!cookie.includes(s.refreshHash));
     assert.match(s.refreshHash, /^[0-9a-f]{64}$/);
-    // Nhật ký (cùng transaction): enroll + login (tác nhân user) + role.grant của CLI + auth.failed của lần nhập sai mã; không có bí mật
+    // Nhật ký (cùng transaction): enroll + login (tác nhân user) + account.create của CLI + auth.failed của lần nhập sai mã; không có bí mật
     await ctx.app.adminAlerts.flush();
     const rows = (await listAdminAudit(d)).map((r) => r.action).sort();
-    assert.deepEqual(rows, ['auth.failed', 'auth.login', 'auth.totp_enrolled', 'role.grant']);
+    assert.deepEqual(rows, ['account.create', 'auth.failed', 'auth.login', 'auth.totp_enrolled']);
     assert.ok(!JSON.stringify(await listAdminAudit(d)).includes(secret));
   } finally {
     await ctx.close();
@@ -150,6 +155,7 @@ test('mã đúng => access typ:admin + cookie; vào /admin/v1/session thấy vai
   const ctx = await makeAdminApp();
   try {
     const staff = await makeStaff(ctx);
+    const learner = await registerUser(ctx, 'hoc.sinh');
     const first = await enrollFully(ctx, 'chu.app');
     const me = await sessionInfo(ctx, first.accessToken);
     assert.equal(me.statusCode, 200);
@@ -163,13 +169,13 @@ test('mã đúng => access typ:admin + cookie; vào /admin/v1/session thấy vai
     assert.equal((await ctx.app.inject({ method: 'GET', url: '/admin/v1/session' })).statusCode, 401);
     assert.equal((await sessionInfo(ctx, 'khong.phai.jwt')).statusCode, 401);
     // Token APP (typ access, ký JWT_SECRET) gọi /admin/v1 => 401
-    assert.equal((await sessionInfo(ctx, staff.appAccessToken)).statusCode, 401);
+    assert.equal((await sessionInfo(ctx, learner.appAccessToken)).statusCode, 401);
     // Token QUẢN TRỊ gọi /v1/me => 401
     const adminOnV1 = await ctx.app.inject({ method: 'GET', url: '/v1/quota', headers: bearer(first.accessToken) });
     assert.equal(adminOnV1.statusCode, 401);
     // ...kể cả thao tác nguy hiểm: DELETE /v1/me bằng token quản trị bị 401 và KHÔNG xóa tài khoản
     assert.equal((await ctx.app.inject({ method: 'DELETE', url: '/v1/me', headers: bearer(first.accessToken) })).statusCode, 401);
-    assert.equal((await ctx.app.inject({ method: 'GET', url: '/v1/quota', headers: bearer(staff.appAccessToken) })).statusCode, 200);
+    assert.equal((await ctx.app.inject({ method: 'GET', url: '/v1/quota', headers: bearer(learner.appAccessToken) })).statusCode, 200);
     // Token ký bằng JWT_SECRET (khóa app) nhưng tự xưng typ:admin => 401 (tách khóa)
     const sid = JSON.parse(Buffer.from(first.accessToken.split('.')[1], 'base64url').toString()).sid;
     const forged = await new SignJWT({ typ: 'admin', sid })
@@ -285,7 +291,7 @@ test('giới hạn: 5 lần sai mã 6 số => lần 6 rate_limited (kể cả m�
   try {
     const staff = await makeStaff(ctx);
     const d = await ctx.db();
-    await d.insert(schema.identities).values({ userId: staff.userId, provider: 'email', subject: 'chu@example.com', display: 'chu@example.com', emailVerified: true });
+    await d.update(schema.adminAccounts).set({ email: 'chu@example.com' }).where(eq(schema.adminAccounts.id, staff.userId));
     const first = await enrollFully(ctx, 'chu.app');
     await ctx.app.adminAlerts.flush();
     mail.sent.length = 0;
@@ -461,7 +467,7 @@ test('vé hết hạn sau 5 phút => ticket_invalid; vé rác => ticket_invalid;
     assert.equal((await post(ctx, '/admin/v1/auth/totp/enroll', { ticket: 'x'.repeat(40), inviteCode: 'aaaaa-bbbbb-ccccc' })).statusCode, 401);
     const l2 = await login(ctx, 'chu.app');
     const d = await ctx.db();
-    await d.delete(schema.staffRoles).where(eq(schema.staffRoles.userId, staff.userId));
+    await d.delete(schema.staffRoles).where(eq(schema.staffRoles.adminId, staff.userId));
     assert.equal((await post(ctx, '/admin/v1/auth/totp/enroll', { ticket: l2.json().ticket, inviteCode: 'aaaaa-bbbbb-ccccc' })).statusCode, 401);
     // Đăng nhập lại khi đã mất vai trò: giống hệt sai mật khẩu
     assert.deepEqual((await login(ctx, 'chu.app')).json(), INVALID);
@@ -470,12 +476,11 @@ test('vé hết hạn sau 5 phút => ticket_invalid; vé rác => ticket_invalid;
   }
 });
 
-test('tài khoản đang chờ xóa không đăng nhập quản trị được (cùng invalid_credentials)', async () => {
+test('tài khoản quản trị bị khóa (admin:disable) không đăng nhập được (cùng invalid_credentials)', async () => {
   const ctx = await makeAdminApp();
   try {
-    const staff = await makeStaff(ctx);
-    const d = await ctx.db();
-    await d.update(schema.users).set({ deleteAt: new Date(ctx.state.now + 86_400_000) }).where(eq(schema.users.id, staff.userId));
+    await makeStaff(ctx);
+    assert.equal((await cli(ctx, ['disable', '--username', 'chu.app'])).code, 0);
     const r = await login(ctx, 'chu.app');
     assert.equal(r.statusCode, 401);
     assert.deepEqual(r.json(), INVALID);
@@ -509,7 +514,7 @@ test('MAIL_PROVIDER=none (nhà cung cấp không sẵn sàng): đăng nhập v�
   try {
     const staff = await makeStaff(ctx);
     const d = await ctx.db();
-    await d.insert(schema.identities).values({ userId: staff.userId, provider: 'email', subject: 'chu@example.com', display: 'chu@example.com', emailVerified: true });
+    await d.update(schema.adminAccounts).set({ email: 'chu@example.com' }).where(eq(schema.adminAccounts.id, staff.userId));
     const first = await enrollFully(ctx, 'chu.app');
     const again = await loginWithTotp(ctx, 'chu.app', first.secret);
     assert.equal(again.res.statusCode, 200);
@@ -526,7 +531,7 @@ test('cảnh báo email khi đăng nhập thành công (có email đã xác minh
   try {
     const staff = await makeStaff(ctx);
     const d = await ctx.db();
-    await d.insert(schema.identities).values({ userId: staff.userId, provider: 'email', subject: 'chu@example.com', display: 'chu@example.com', emailVerified: true });
+    await d.update(schema.adminAccounts).set({ email: 'chu@example.com' }).where(eq(schema.adminAccounts.id, staff.userId));
     const first = await enrollFully(ctx, 'chu.app');
     await ctx.app.adminAlerts.flush();
     assert.equal(mail.sent.length, 1);
@@ -639,7 +644,7 @@ test('withAdminAudit: ghi nhật ký trong CÙNG transaction — fn ném lỗi =
 
     await assert.rejects(
       withAdminAudit(d, entry, async (tx) => {
-        await tx.insert(schema.staffRoles).values({ userId: staff.userId, role: 'editor' });
+        await tx.insert(schema.staffRoles).values({ adminId: staff.userId, role: 'editor' });
         throw new Error('hỏng giữa chừng');
       }),
       /hỏng giữa chừng/
@@ -648,7 +653,7 @@ test('withAdminAudit: ghi nhật ký trong CÙNG transaction — fn ném lỗi =
     assert.equal((await d.select().from(schema.staffRoles).where(eq(schema.staffRoles.role, 'editor'))).length, 0, 'thay đổi bị hoàn tác');
 
     const out = await withAdminAudit(d, entry, async (tx) => {
-      await tx.insert(schema.staffRoles).values({ userId: staff.userId, role: 'editor' });
+      await tx.insert(schema.staffRoles).values({ adminId: staff.userId, role: 'editor' });
       return 42;
     });
     assert.equal(out, 42);
@@ -661,7 +666,7 @@ test('withAdminAudit: ghi nhật ký trong CÙNG transaction — fn ném lỗi =
     await d.delete(schema.staffRoles).where(eq(schema.staffRoles.role, 'editor'));
     await assert.rejects(
       withAdminAudit(d, { ...entry, targetType: null }, async (tx) => {
-        await tx.insert(schema.staffRoles).values({ userId: staff.userId, role: 'support' });
+        await tx.insert(schema.staffRoles).values({ adminId: staff.userId, role: 'support' });
       })
     );
     assert.equal((await d.select().from(schema.staffRoles).where(eq(schema.staffRoles.role, 'support'))).length, 0);
@@ -697,7 +702,7 @@ test('dọn hằng ngày (đồng hồ giả): phiên hết hạn > 30 ngày b�
     const d = await ctx.db();
     const DAY = 86_400_000;
     const now = ctx.state.now;
-    const mk = (hash, expiresAgoDays) => ({ userId: staff.userId, refreshHash: hash, mfaAt: new Date(now), lastSeenAt: new Date(now), expiresAt: new Date(now - expiresAgoDays * DAY) });
+    const mk = (hash, expiresAgoDays) => ({ adminId: staff.userId, refreshHash: hash, mfaAt: new Date(now), lastSeenAt: new Date(now), expiresAt: new Date(now - expiresAgoDays * DAY) });
     await d.insert(schema.adminSessions).values([mk('a'.repeat(64), 31), mk('b'.repeat(64), 29), mk('c'.repeat(64), -1)]);
     const ins = (daysAgo, action) =>
       d.insert(schema.adminAuditLog).values({ actorKind: 'cli', action, targetType: 'user', createdAt: new Date(now - daysAgo * DAY) });
@@ -710,7 +715,7 @@ test('dọn hằng ngày (đồng hồ giả): phiên hết hạn > 30 ngày b�
     assert.equal(res.auditRows, 1);
     const left = (await d.select({ h: schema.adminSessions.refreshHash }).from(schema.adminSessions)).map((r) => r.h[0]).sort();
     assert.deepEqual(left, ['b', 'c']);
-    assert.deepEqual((await listAdminAudit(d, 10)).map((r) => r.action).sort(), ['role.grant', 'role.revoke', 'totp.reset']); // role.grant còn lại là lần cấp quyền của makeStaff (mới)
+    assert.deepEqual((await listAdminAudit(d, 10)).map((r) => r.action).sort(), ['account.create', 'role.revoke', 'totp.reset']); // account.create là lần tạo tài khoản của makeStaff (mới)
     await assert.rejects(d.execute(sql`delete from admin_audit_log`), 'trigger vẫn bật sau khi dọn');
     // Chạy lại: không còn gì để dọn
     assert.deepEqual(await purgeAdminData(d, new Date(now)), { sessions: 0, auditRows: 0 });

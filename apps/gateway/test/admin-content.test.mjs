@@ -17,10 +17,10 @@ async function world() {
   const ctx = await makeAdminApp({ BLOB_DIR: blobDir });
   await seedFromBundled(await ctx.db(), { now: new Date('2026-12-09T00:00:00Z') });
   const staff = async (name, roles) => {
-    const u = await registerUser(ctx, name);
-    for (const r of roles) await grant(ctx, name, r);
+    let userId;
+    for (const r of roles) ({ userId } = await grant(ctx, name, r));
     const e = await enrollFully(ctx, name);
-    return { ...u, token: e.accessToken, h: bearer(e.accessToken) };
+    return { userId, token: e.accessToken, h: bearer(e.accessToken) };
   };
   const call = (who, method, url, payload) => ctx.app.inject({ method, url: `/admin/v1/content${url}`, headers: who.h, payload });
   return { ctx, staff, call };

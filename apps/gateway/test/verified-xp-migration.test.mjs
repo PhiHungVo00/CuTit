@@ -28,7 +28,7 @@ test('0023 → 0024 preserves existing Friend Streak rows and never requires rea
       (friendship_id,revision,invited_by_a,created_at,accepted_at,last_shared_day,shared_days)
       values ($1,gen_random_uuid(),true,now(),now(),'2026-12-17',5)`,[friendship])).affectedRows,1);
     await migrate(db,{ migrationsFolder: repo });
-    assert.equal((await client.query('select count(*)::int n from drizzle.__drizzle_migrations')).rows[0].n,25);
+    assert.equal((await client.query('select count(*)::int n from drizzle.__drizzle_migrations')).rows[0].n,journal.entries.length);
     assert.equal((await client.query('select shared_days from diligence_pairs where friendship_id=$1',[friendship])).rows[0].shared_days,5);
     assert.equal((await client.query('select count(*)::int n from verified_xp_runs')).rows[0].n,0);
   } finally {
