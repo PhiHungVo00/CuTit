@@ -8,12 +8,16 @@
    - `ADMIN_MFA_KEY` = 32 byte ngẫu nhiên dạng hex (64 ký tự). Lệnh sinh: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
    - `ADMIN_JWT_SECRET` = chuỗi ngẫu nhiên ≥ 32 ký tự, khác `JWT_SECRET`.
 2. Khởi động Gateway. Thiếu một trong hai khóa thì mọi đường dẫn `/admin/v1/*` trả `503 admin_disabled` (cố ý: không tự sinh khóa).
-3. Tạo tài khoản riêng cho quản trị (đừng dùng tài khoản học): `POST /v1/auth/register` với tên + mật khẩu mạnh. Nên gắn email đã xác minh nếu muốn nhận cảnh báo.
-4. Cấp quyền (dừng Gateway dev trước nếu đang dùng PGlite):
-   `corepack pnpm --filter @vietlearning/gateway admin:grant --username <tên> --role owner`
-5. Lệnh `admin:grant` **in ra MÃ MỜI** (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần đó; DB chỉ lưu băm). Đăng nhập quản trị, nhập mã mời,
+3. Tạo tài khoản quản trị (từ 21/12/2026 là **bảng riêng `admin_accounts`**, không phải tài khoản học; dừng Gateway dev trước nếu đang dùng PGlite):
+   `corepack pnpm --filter @vietlearning/gateway admin:create --username <tên> --role owner [--email <địa chỉ nhận cảnh báo>]`
+   Lệnh **hỏi mật khẩu hai lần, không hiện ký tự** (ít nhất 12 ký tự, không phổ biến, không chứa tên). Không bao giờ gõ mật khẩu sau `--password`
+   (lệnh từ chối, vì lộ trong lịch sử shell). Chạy bằng script thì dùng `--password-stdin`. Tên theo quy tắc tên đăng nhập (chữ thường, số, `.`, `_`,
+   3–24 ký tự; không dùng được `admin`, `root`…). Tên quản trị và tên học là hai không gian riêng: trùng nhau cũng không đăng nhập chéo được.
+4. Lệnh `admin:create` **in ra MÃ MỜI** (dùng một lần, hết hạn sau 24 giờ, chỉ hiện lần đó; DB chỉ lưu băm). Đăng nhập quản trị, nhập mã mời,
    đăng ký mã 6 số bằng Google Authenticator/Aegis, và **chép 10 mã dự phòng** (chỉ hiện một lần). Không có mã mời thì biết mật khẩu cũng
-   không đăng ký được mã 6 số. Lệnh cần `ADMIN_MFA_KEY` (để băm mã mời). Mất mã mời/hết hạn: chạy lại `admin:grant` cùng vai trò để cấp mã mới.
+   không đăng ký được mã 6 số. Lệnh cần `ADMIN_MFA_KEY` (để băm mã mời). Mất mã mời/hết hạn: chạy `admin:grant` cùng vai trò để cấp mã mới.
+5. Thêm vai trò cho tài khoản quản trị đã có: `admin:grant --username <tên> --role <owner|editor|reviewer|support>`.
+   Tài khoản học **không** cấp quyền quản trị được (lệnh báo không tìm thấy).
 
 ## 2. Việc hay gặp
 
@@ -22,15 +26,23 @@
 | Mất điện thoại | Dùng một mã dự phòng để vào, hoặc chạy `admin:reset-totp --username <tên>` rồi đăng ký lại bằng MÃ MỜI mới do lệnh in ra (lệnh đóng mọi phiên). |
 | Thu quyền | `admin:revoke --username <tên> --role <vai trò>`: có hiệu lực ngay ở request kế tiếp; hết vai trò thì đóng luôn các phiên. |
 | Bị khóa 15 phút (sai 5 lần) | Ai cũng có thể làm khóa tên chủ app bằng cách gõ sai (đánh đổi theo spec). Gỡ ngay: `admin:unlock --username <tên>` (chạy cùng `AUTH_OTP_PEPPER` với Gateway; bộ đếm theo IP của kẻ gõ sai tự hết sau 15 phút). |
-| Đổi mật khẩu / xóa tài khoản | Tự đóng mọi phiên quản trị của người đó. |
+| Đổi mật khẩu quản trị | `admin:set-password --username <tên>` (hỏi mật khẩu mới, ẩn ký tự), đóng mọi phiên. Đổi mật khẩu hay xóa tài khoản HỌC không đụng gì tới quản trị. |
+| Tạm khóa / mở tài khoản quản trị | `admin:disable --username <tên>` (đóng mọi phiên) / `admin:enable --username <tên>`. |
 | Đổi `ADMIN_MFA_KEY` | Mọi bí mật TOTP và mã dự phòng cũ vô hiệu: chạy `admin:reset-totp` cho từng người. |
 | Nghi lộ khóa/phiên | Xoay `ADMIN_JWT_SECRET` (access token chết ngay), chạy `admin:reset-totp` cho chủ app (đóng mọi phiên). |
+
+## 2b. Cập nhật Gateway có migration 0025 (tách tài khoản quản trị)
+
+- Sao lưu DB trước. Migration tự chạy khi Gateway khởi động: tạo `admin_accounts`, chuyển nhân sự cũ (nếu có) sang bảng mới **giữ nguyên id, tên và mật khẩu**,
+  thu hồi mọi phiên quản trị (phải đăng nhập lại; mã 6 số và mã dự phòng cũ vẫn dùng được). Tài khoản học cũ của họ vẫn là tài khoản học, mất quyền quản trị.
+- Chưa có tài khoản quản trị nào (trường hợp hiện tại): sau khi cập nhật, chạy `admin:create` như mục 1.3.
 
 ## 3. Dữ liệu và dọn dẹp
 
 - Phiên: rảnh 30 phút thì hết, tối đa 12 giờ. Refresh xoay vòng mỗi lần làm mới (ân hạn 30 giây cho request song song); dùng lại cookie cũ quá ân hạn ⇒ thu hồi cả phiên. Phiên hết hạn quá 30 ngày bị job dọn hằng ngày xóa.
 - Nhật ký quản trị `admin_audit_log` chỉ thêm (trigger ở DB), giữ 2 năm rồi `admin_audit_purge` xóa. Hành động: `auth.login`, `auth.totp_enrolled`, `auth.failed`, `role.grant`, `role.revoke`, `totp.reset` (Task 5 thêm `feedback.*`).
-- Cảnh báo email (nếu `MAIL_PROVIDER` bật và tài khoản có email đã xác minh): đăng nhập quản trị thành công, sai mã 6 số quá 5 lần, được cấp vai trò. `MAIL_PROVIDER=none` thì bỏ qua, đăng nhập vẫn chạy.
+- Cảnh báo email (nếu `MAIL_PROVIDER` bật và tài khoản quản trị có email đặt bằng `admin:create --email`): đăng nhập quản trị thành công, sai mã 6 số quá 5 lần, được cấp vai trò. `MAIL_PROVIDER=none` thì bỏ qua, đăng nhập vẫn chạy.
+- Nhật ký thêm các hành động CLI `account.create`, `account.password`, `account.disable`, `account.enable` (trang quản trị hiện là "thao tác khác").
 - Triển khai thật (Postgres): vai trò DB của Gateway phải là chủ bảng (xem migration `0010`). `ADMIN_API_ENABLED` mặc định **tắt** ở production, bật có chủ đích.
 
 ## 4. Chạy trang quản trị web trên máy (Task 6)
