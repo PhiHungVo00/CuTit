@@ -168,7 +168,7 @@ export function SentenceBuilderScreen() {
       title={t('sentenceTitle')}
     >
       <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0,1fr)', gap: 12, alignItems: 'center', marginBottom: 8 }}>
-        <Link to="/luyen-tap" className="quiet detail-back" style={{ margin: 0 }}>
+        <Link to="/luyen-tap-chung" className="quiet detail-back" style={{ margin: 0 }}>
           {t('practiceLink')}
         </Link>
         <div>
