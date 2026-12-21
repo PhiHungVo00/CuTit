@@ -11,6 +11,7 @@ import {
   PW,
   adminIdOf,
   bearer,
+  codeFor,
   enrollFully,
   fakeMail,
   loginWithTotp,
@@ -155,10 +156,16 @@ test('admin:set-password: đổi mật khẩu, đóng mọi phiên; mật khẩu
   try {
     await makeStaff(ctx);
     const first = await enrollFully(ctx, 'chu.app');
+    ctx.advance(31_000);
+    const staleTicket = (await login(ctx, 'chu.app')).json().ticket; // vé phát TRƯỚC khi đổi mật khẩu
     const fresh = 'tra-da-via-he-2026';
     const r = await runAdminCli(['set-password', '--username', 'chu.app'], { db: await ctx.db(), now: ctx.clock, readPassword: async () => fresh });
     assert.equal(r.code, 0, r.message);
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 401);
+    // Vé cũ + mã 6 số đúng vẫn KHÔNG tạo được phiên sau khi đổi mật khẩu (rà Codex PR #311)
+    const replay = await post(ctx, '/admin/v1/auth/totp', { ticket: staleTicket, code: codeFor(first.secret, ctx.state.now) });
+    assert.equal(replay.statusCode, 401);
+    assert.deepEqual(replay.json(), { error: 'ticket_invalid' });
     assert.deepEqual((await login(ctx, 'chu.app')).json(), { error: 'invalid_credentials' });
     ctx.advance(31_000);
     const l = await login(ctx, 'chu.app', fresh);
