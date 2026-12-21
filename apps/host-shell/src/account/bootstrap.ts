@@ -12,6 +12,7 @@ import { registerWebSpeechFallback } from '../audio/webSpeechFallback';
 import { preferencesStore } from '../native/storage';
 import { showNotice } from '../notice/noticeActions';
 import { startPushWiring } from '../native/pushWiring';
+import { clearUnfinishedLessons } from './unfinishedLessons';
 
 // App native: phiên lưu bằng Capacitor Preferences (đặt TRƯỚC lần dùng phiên đầu tiên — mọi lối vào
 // phiên của Host đều đi qua module này). Web: localStorage (mặc định của api-client).
@@ -38,6 +39,7 @@ export function startAccountSync(): SyncEngine {
       void getLocalReminders().cancelAll().catch(() => undefined);
       // Tin chờ gửi (kể cả ảnh/giọng nói chưa gửi) của tài khoản cũ cũng phải rời khỏi máy
       void import('@vietlearning/api-client/social').then((m) => m.purgeOutboxStorage()).catch(() => undefined);
+      clearUnfinishedLessons();
     }
   });
   // Kéo dữ liệu máy khác về mỗi 5 phút khi app mở + mỗi lần trở lại màn hình
