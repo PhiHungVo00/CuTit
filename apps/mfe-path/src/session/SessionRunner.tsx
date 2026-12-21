@@ -68,8 +68,9 @@ export function SessionRunner({
 }) {
   const t = useT();
   // Phiên dở đã lưu: dùng lại đúng seed (cùng đề, cùng thứ tự đáp án) và đưa câu nghe để dành ra làm nốt.
+  const [fp] = useState(() => (saveKey ? fingerprint(refs) : ''));
   const [boot] = useState(() => {
-    const saved = saveKey ? loadSession(saveKey, refs) : undefined;
+    const saved = saveKey ? loadSession(saveKey, refs, Date.now(), fp) : undefined;
     if (!saved || isComplete(saved.state)) return undefined;
     return { ...saved, state: resumePending(saved.state) };
   });
@@ -84,7 +85,7 @@ export function SessionRunner({
   const persist = (next: SessionState) => {
     if (!saveKey) return;
     if (isComplete(next)) clearSession(saveKey);
-    else if (next.pos > 0) saveSession(saveKey, { fp: fingerprint(refs), seedKey, state: next, answers: answers.current });
+    else if (next.pos > 0) saveSession(saveKey, { fp, seedKey, state: next, answers: answers.current });
   };
   useEffect(() => {
     if (!XP_ENABLED || review || finishProof.current || !ranked || !navigator.onLine) return;
