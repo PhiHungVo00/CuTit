@@ -140,6 +140,33 @@ test('dấu "đã xem đáp án" ghi cho tài khoản quản trị riêng, khôn
   assert.equal((await active(alice)).standings.length, 2);
 });
 
+test('nhân sự cũ được migration 0025 giữ nguyên id: đã xem đáp án thì tài khoản học cùng id không thi, không lên bảng', async () => {
+  const { id } = ok(await post(editor, admin, draft()));
+  ok(await move(editor, id, 'submit'));
+  ok(await move(reviewer, id, 'approve'));
+  ok(await move(reviewer, id, 'publish'));
+  ctx.advance(60_000);
+  for (const p of [alice, bob]) {
+    ok(await play(p, id, join));
+    ok(await play(p, id, submit([0,0,0,0,0])));
+  }
+  // Giả lập nhân sự cũ: tài khoản quản trị trùng id với tài khoản học (như migration 0025 chuyển)
+  await db.insert(schema.adminAccounts).values({ id: carol.userId, username: 'cam.cu', passwordHash: 'h' });
+  await db.insert(schema.privateEventPreviews).values({ eventId: id, adminId: carol.userId });
+  try {
+    assert.equal((await play(carol, id, join)).statusCode, 404);
+    assert.deepEqual(ok(await get(carol)).events, []);
+    // Vai trò còn (tài khoản quản trị trùng id) cũng chặn tranh điểm
+    await db.insert(schema.adminAccounts).values({ id: bob.userId, username: 'binh.cu', passwordHash: 'h' });
+    await db.insert(schema.staffRoles).values({ adminId: bob.userId, role: 'editor' });
+    ctx.advance(60_000);
+    assert.equal((await active(alice)).standings.length, 1);
+  } finally {
+    await db.delete(schema.adminAccounts).where(eq(schema.adminAccounts.id, carol.userId));
+    await db.delete(schema.adminAccounts).where(eq(schema.adminAccounts.id, bob.userId));
+  }
+});
+
 test('giải tán nhóm giữ bằng chứng chat nhưng không giữ sự kiện hay điểm', async () => {
   const { dissolveConversation } = await import('../dist/services/chat/groups/quan-ly.js');
   const { staffEvents } = await import('../dist/services/social/privateEvents.js');

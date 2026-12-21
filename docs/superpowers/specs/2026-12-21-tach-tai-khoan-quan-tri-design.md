@@ -154,4 +154,6 @@ Tài khoản học trong e2e (người gửi góp ý, người bị báo cáo) v
   Hai nhánh tương ứng trong hàm thành mã chết, vô hại; viết lại cả hàm trong migration mới rủi ro hơn lợi ích.
 - Migration `0025` và snapshot `meta/0025_snapshot.json` **viết tay** (máy trên mây không cài được drizzle-kit): snapshot dựng từ `0024` bằng script theo đúng
   `schema.ts`. Lần đầu chạy `db:generate` trên máy, kiểm tra không sinh ra migration thừa; có thì báo lại.
-- Phía người học của sự kiện riêng bỏ kiểm `private_event_previews` và `staff_roles` (id quản trị không bao giờ trùng id người học).
+- ~~Phía người học của sự kiện riêng bỏ kiểm `private_event_previews` và `staff_roles` (id quản trị không bao giờ trùng id người học).~~
+  [Sửa 21/12 theo rà kiến trúc: sai với nhân sự cũ được migration giữ nguyên id. Phía người học vẫn chặn theo id vai trò và dấu xem đáp án.]
+- Rà kiến trúc 21/12 tìm 2 chỗ migration `0025` chưa phủ (đã lên main nên không sửa được): nhân sự có tài khoản học **đang chờ xóa** vẫn được chuyển với tài khoản quản trị mở; dấu xem đáp án của người **đã bị thu hết vai trò** bị xóa. Chỉ ảnh hưởng DB đã có nhân sự. Máy chủ thật chưa có ai: kiểm `select count(*) from staff_roles` trước khi cập nhật (xem tài liệu vận hành).

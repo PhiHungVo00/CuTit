@@ -5,8 +5,8 @@ import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { chatEligibilityFields, classifyChatUser } from './eligibility.js';
 
-const { privateEvents: events, privateEventEntries: entries, privateEventSharing: sharing,
-  conversationMembers: members, conversations, users, identities, socialProfiles: profiles, userBlocks: blocks } = schema;
+const { privateEvents: events, privateEventEntries: entries, privateEventSharing: sharing, privateEventPreviews: previews,
+  conversationMembers: members, conversations, staffRoles, users, identities, socialProfiles: profiles, userBlocks: blocks } = schema;
 const unavailable = () => new GatewayError(404, 'event_unavailable');
 const changed = () => new GatewayError(409, 'event_changed');
 
@@ -30,12 +30,15 @@ async function visible(db: Db, group: string, actor: string, now: Date, id?: str
     .innerJoin(members, and(eq(members.conversationId, events.groupId), eq(members.userId, users.id)))
     .leftJoin(sharing, and(eq(sharing.eventId, events.id), eq(sharing.userId, users.id)))
     .leftJoin(schema.profileChibis, eq(schema.profileChibis.userId, users.id))
+    // Nhân sự được migration 0025 chuyển sang admin_accounts giữ nguyên id: chặn theo id như trước khi tách
+    .leftJoin(previews, and(eq(previews.eventId, events.id), eq(previews.adminId, users.id)))
+    .leftJoin(staffRoles, eq(staffRoles.adminId, users.id))
     .where(and(
       eq(events.groupId, group), eq(conversations.kind, 'group'), eq(events.state, 'published'),
       id ? eq(events.id, id) : undefined, ownerOnly ? eq(users.id, actor) : lte(events.endsAt, now),
       gt(events.expiresAt, now), sql`${events.createdBy} IS DISTINCT FROM ${users.id}`,
       isNull(members.leftAt), lte(members.joinedAt, events.publishedAt), lt(members.joinedSeq, events.publishedSeq),
-      isNotNull(entries.score), eq(entries.withdrawn, false),
+      isNull(staffRoles.adminId), isNull(previews.adminId), isNotNull(entries.score), eq(entries.withdrawn, false),
       sql`(SELECT count(*) FROM ${members} AS roster WHERE roster.conversation_id = ${events.groupId} AND roster.left_at IS NULL) <= 20`,
       notExists(db.select({ user: blocks.blockerId }).from(blocks).where(or(
         and(eq(blocks.blockerId, actor), eq(blocks.blockedId, users.id)),
