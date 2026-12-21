@@ -1,6 +1,6 @@
 # Thiết kế: tách tài khoản quản trị ra bảng riêng hoàn toàn
 
-> Ngày: 21/12/2026 · Trạng thái: CHỜ NGƯỜI DÙNG DUYỆT · Phiên Claude trên mây (thread Claude Duet)
+> Ngày: 21/12/2026 · Trạng thái: ĐÃ DUYỆT (người dùng, 21/12/2026) · Phiên Claude trên mây (thread Claude Duet)
 > Sửa đổi: `docs/superpowers/specs/2026-11-21-gop-y-bao-loi-design.md` §5.4 (đăng nhập quản trị) và `docs/van-hanh/QUAN-TRI-DANG-NHAP.md`.
 > Việc đụng DB + auth ⇒ `kien-truc` rà PR thực thi (AGENTS.md mục 3).
 
