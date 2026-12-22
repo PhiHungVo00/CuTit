@@ -163,6 +163,18 @@ describe('bài nhìn tranh hoặc nghe chọn', () => {
     expect(screen.getByRole('button', { name: 'Listen' })).toBeTruthy();
   });
 
+  it('báo câu tranh thành câu nghe khi thiếu ảnh, hết báo khi ảnh có lại', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    mediaUrl.mockReturnValue(undefined);
+    const onListenFallback = vi.fn();
+    const props = { item: picture, onDone: vi.fn(), onListenFallback };
+    const { rerender } = render(<ChoiceExercise {...props} />);
+    expect(onListenFallback).toHaveBeenLastCalledWith(true);
+    mediaUrl.mockReturnValue('https://example.test/cow.svg');
+    rerender(<ChoiceExercise {...props} />);
+    expect(onListenFallback).toHaveBeenLastCalledWith(false);
+  });
+
   it('dùng tranh khi tải xong trước lúc người học thao tác', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     mediaUrl.mockReturnValue(undefined);

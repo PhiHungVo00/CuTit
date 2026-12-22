@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExerciseRef } from '@vietlearning/content';
-import { answer, current, MAX_RETRIES, startSession, summarize } from './lessonSession';
+import { answer, current, isComplete, MAX_RETRIES, resumePending, startSession, summarize } from './lessonSession';
 
 const r = (word: string): ExerciseRef => ({ type: 'meaning', word, dir: 'vi-en' });
 const key = (word: string) => `meaning:${word}:vi-en`;
@@ -12,7 +12,7 @@ describe('lessonSession', () => {
     s = answer(s, { key: 'teach:word:w1', correct: false, skipped });
     s = answer(s, { key: key('w1'), correct: false, skipped: false });
     expect(s.queue.map((q) => q.key)).toEqual(['teach:word:w1', key('w1'), key('w1')]);
-    expect(summarize(s)).toEqual({ total: 1, firstTryCorrect: 0, accuracy: 0, mistakes: [key('w1')], skipped: 0 });
+    expect(summarize(s)).toEqual({ total: 1, firstTryCorrect: 0, accuracy: 0, mistakes: [key('w1')], skipped: 0, pending: 0, pendingSpeak: 0 });
   });
 
   it('câu sai quay lại cuối phiên; độ chính xác tính theo lần đầu', () => {
@@ -26,7 +26,7 @@ describe('lessonSession', () => {
     expect(current(s)?.attempt).toBe(2);
     s = answer(s, { key: key('w2'), correct: true, skipped: false });
     expect(s.done).toBe(true);
-    expect(summarize(s)).toEqual({ total: 3, firstTryCorrect: 2, accuracy: 2 / 3, mistakes: [key('w2')], skipped: 0 });
+    expect(summarize(s)).toEqual({ total: 3, firstTryCorrect: 2, accuracy: 2 / 3, mistakes: [key('w2')], skipped: 0, pending: 0, pendingSpeak: 0 });
   });
 
   it('sai mãi vẫn kết thúc: mỗi câu quay lại tối đa MAX_RETRIES lần', () => {
@@ -64,6 +64,56 @@ describe('lessonSession', () => {
     s = answer(s, { key: key('w2'), correct: true, skipped: false });
     expect(s.done).toBe(true);
     expect(summarize(s).accuracy).toBe(0.5);
+  });
+
+  it('không nghe được: câu nghe để dành, không tính sai nhưng bài chưa xong; vào lại làm nốt đúng câu đó', () => {
+    let s = startSession([r('w1'), r('w2'), r('w3')]);
+    s = answer(s, { key: key('w1'), correct: false, skipped: true, hold: 'listen' });
+    expect(s.off).toEqual(['listen']);
+    s = answer(s, { key: key('w2'), correct: true, skipped: false });
+    s = answer(s, { key: key('w3'), correct: false, skipped: true, hold: 'listen' });
+    expect(s.done).toBe(true);
+    expect(isComplete(s)).toBe(false);
+    expect(summarize(s)).toEqual({ total: 1, firstTryCorrect: 1, accuracy: 1, mistakes: [], skipped: 0, pending: 2, pendingSpeak: 0 });
+    s = resumePending(s);
+    expect(s.done).toBe(false);
+    expect(s.off).toEqual([]);
+    expect([current(s)?.key, current(s)?.attempt]).toEqual([key('w1'), 1]);
+    s = answer(s, { key: key('w1'), correct: true, skipped: false });
+    s = answer(s, { key: key('w3'), correct: false, skipped: false });
+    // câu sai lúc làm nốt vẫn quay lại cuối phiên như thường
+    expect(current(s)?.key).toBe(key('w3'));
+    s = answer(s, { key: key('w3'), correct: true, skipped: false });
+    expect(isComplete(s)).toBe(true);
+    expect(summarize(s)).toMatchObject({ total: 3, firstTryCorrect: 2, pending: 0 });
+  });
+
+  it('bỏ qua câu nghe ở lượt làm lại (đã trả lời lần đầu) thì không để dành nữa', () => {
+    let s = startSession([r('w1')]);
+    s = answer(s, { key: key('w1'), correct: false, skipped: false });
+    s = answer(s, { key: key('w1'), correct: false, skipped: true, hold: 'listen' });
+    s = answer(s, { key: key('w1'), correct: false, skipped: true, hold: 'listen' });
+    expect(isComplete(s)).toBe(true);
+    expect(resumePending(s)).toBe(s);
+  });
+
+  it('không nói được: để dành câu nói như câu nghe, đếm riêng số câu nói còn lại', () => {
+    const speak: ExerciseRef = { type: 'speak', sentence: 's1' };
+    let s = startSession([speak, r('w1')]);
+    const sk = current(s)!.key;
+    s = answer(s, { key: sk, correct: false, skipped: true, hold: 'speak' });
+    expect(s.off).toEqual(['speak']);
+    s = answer(s, { key: key('w1'), correct: true, skipped: false, hold: undefined });
+    expect(isComplete(s)).toBe(false);
+    expect(summarize(s)).toMatchObject({ pending: 1, pendingSpeak: 1, skipped: 0 });
+  });
+
+  it('câu bị bỏ không để dành (đã tắt trong Cài đặt) thì không chặn bài', () => {
+    let s = startSession([r('w1'), r('w2')]);
+    s = answer(s, { key: key('w1'), correct: false, skipped: true });
+    s = answer(s, { key: key('w2'), correct: true, skipped: false });
+    expect(isComplete(s)).toBe(true);
+    expect(summarize(s)).toMatchObject({ skipped: 1, pending: 0 });
   });
 
   it('phiên rỗng kết thúc ngay', () => {

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { SPEECH_PREVIEW_TEXT } from '@vietlearning/content';
-import { useLearner, type CorrectionLevel, type Dialect } from '@vietlearning/state';
+import { setDeviceSettings, useDeviceSettings, useLearner, type CorrectionLevel, type Dialect } from '@vietlearning/state';
 import { useT } from '../../i18n';
-import { PrefChoice, SettingBlock, SyncLine } from '../parts';
+import { PrefChoice, Rows, SettingBlock, SwitchRow, SyncLine } from '../parts';
+import { useT as useSettingsT } from '../i18n';
 import { usePrefsUpdate } from '../usePrefs';
 
 interface Voice {
@@ -36,6 +37,9 @@ async function fetchVoices(): Promise<Voice[] | null> {
 /** Phương ngữ, giọng đọc, tốc độ, gia sư, mức sửa lỗi (chuyển từ PreferencesScreen cũ). Đổi phương ngữ ghi cả preferences.dialect và profile.dialect. */
 export function Hoc() {
   const t = useT();
+  const ts = useSettingsT();
+  const listening = useDeviceSettings((d) => d.listeningExercises !== false);
+  const speaking = useDeviceSettings((d) => d.speakingExercises !== false);
   const prefs = useLearner((s) => s.preferences);
   const { sync, update } = usePrefsUpdate();
   const [voices, setVoices] = useState<Voice[]>(() => OFFLINE_VOICES.map((v) => ({ ...v, name: prefs.uiLanguage === 'en' ? v.en : v.name })));
@@ -121,6 +125,15 @@ export function Hoc() {
           options={CORRECTION.map((c) => ({ value: c, label: t(`correction.${c}`), hint: t(`correction.${c}.hint`) }))}
           onChange={(correctionLevel) => update({ correctionLevel })}
         />
+      </SettingBlock>
+
+      {/* Như Duolingo (Cài đặt > Bài nghe/Bài nói): tắt hẳn trên máy này khi không có loa hoặc micro */}
+      <SettingBlock title={ts('exercisesSection')} id="ct-exercises">
+        <Rows>
+          <SwitchRow icon="chat" label={ts('listeningExercises')} hint={ts('listeningExercisesHint')} checked={listening} onChange={(listeningExercises) => setDeviceSettings({ listeningExercises })} />
+          <SwitchRow icon="mic" label={ts('speakingExercises')} hint={ts('speakingExercisesHint')} checked={speaking} onChange={(speakingExercises) => setDeviceSettings({ speakingExercises })} />
+        </Rows>
+        <p className="note">{ts('deviceOnly')}</p>
       </SettingBlock>
     </>
   );

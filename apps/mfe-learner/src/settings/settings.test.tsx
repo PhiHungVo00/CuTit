@@ -89,6 +89,15 @@ describe('SettingsGroup', () => {
     expect(learnerStore.getState().profile.dialect).toBe('south');
   });
 
+  it('Học: tắt Bài nghe / Bài nói ghi vào cài đặt theo máy (như Duolingo)', () => {
+    setDeviceSettings({ listeningExercises: true, speakingExercises: true });
+    group('hoc');
+    fireEvent.click(screen.getByRole('switch', { name: /^Bài nghe/ }));
+    fireEvent.click(screen.getByRole('switch', { name: /^Bài nói/ }));
+    expect(deviceSettingsStore.getState()).toMatchObject({ listeningExercises: false, speakingExercises: false });
+    setDeviceSettings({ listeningExercises: true, speakingExercises: true });
+  });
+
   it.each([['vi', 'Giọng nói', 'Ảnh ở Camera từ vựng'], ['en', 'Voice', 'Camera vocabulary photos']] as const)(
     'Quyền riêng tư: nhãn công tắc không lặp biểu tượng (%s)', (uiLanguage, mic, camera) => {
       learnerStore.getState().setPreferences({ uiLanguage });

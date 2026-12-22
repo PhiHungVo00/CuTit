@@ -77,3 +77,5 @@
   from { transform: scale(0) rotate(-55deg) }
   64% { transform: scale(1.4) }
 }
+/* Đường dẫn trong câu (thẻ còn câu chưa làm → Cài đặt học): gạch chân, đậm để nhận ra bấm được */
+.cu .ct-inline-link{font-weight:800;text-decoration:underline;text-underline-offset:3px;color:inherit}
