@@ -16,7 +16,11 @@ const { verifiedXpChoices: choices, verifiedXpRuns: runs, friendships } = schema
 const unavailable = () => new GatewayError(404, 'diligence_unavailable');
 const stale = () => new GatewayError(409, 'diligence_changed');
 const DAY = 86_400_000;
-const TTL = 30 * 60_000;
+/**
+ * Lượt chưa nộp được giữ 30 ngày, bằng thời gian máy giữ bài đang làm dở: thoát giữa bài rồi vào lại vẫn dùng tiếp
+ * lượt cũ, điểm câu nói đã chấm (chỉ đúng/sai, bản ghi đã xóa ngay khi chấm) vẫn còn. XP chỉ tính khi nộp cả bài.
+ */
+const TTL = 30 * DAY;
 const day = (d: Date) => new Date(+d + 7 * 3_600_000).toISOString().slice(0, 10);
 const start = (key: string) => new Date(key + 'T00:00:00+07:00');
 const cutoff = (now: Date) => start(day(new Date(+now - 89 * DAY)));
