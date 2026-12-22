@@ -25,15 +25,16 @@ export async function openVerifiedXp(
   if (!account) return null;
   const state = await account.state();
   if (state?.mode !== 'on' || !state.revision || getContentSource() !== data) return null;
+  const revision = state.revision;
   const contentHash = await verifiedXpDigest(refs, lesson.dialect, data);
   if (getContentSource() !== data) return null;
   // Vào lại bài dở: dùng tiếp lượt đã mở (điểm câu nói đã chấm nằm trong lượt đó), không mở lượt mới.
   const young = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS;
-  const reuse = resume && young && resume.revision === state.revision ? { run: resume.run } : null;
-  const open = () => account.start({ ...lesson, contentHash, revision: state.revision });
+  const reuse = resume && young && resume.revision === revision ? { run: resume.run } : null;
+  const open = () => account.start({ ...lesson, contentHash, revision });
   const ticket = reuse ?? await open();
   if (!ticket) return null;
-  if (!reuse) onRun?.({ run: ticket.run, at: Date.now(), revision: state.revision });
+  if (!reuse) onRun?.({ run: ticket.run, at: Date.now(), revision });
   const toneSlots = new Set<number>();
   const pending = new Set<Promise<unknown>>();
   const graded = refs.filter(x => x.type !== 'teach');
@@ -77,7 +78,7 @@ export async function openVerifiedXp(
         if (!reuse || (error as { status?: unknown } | null)?.status !== 409) throw error;
         const fresh = await open();
         if (!fresh) return;
-        onRun?.({ run: fresh.run, at: Date.now(), revision: state.revision });
+        onRun?.({ run: fresh.run, at: Date.now(), revision });
         return account.finish({ ...fresh, answers });
       }
     },
