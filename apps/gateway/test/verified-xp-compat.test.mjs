@@ -196,13 +196,26 @@ test('quyền thay đổi, chặn, bỏ bạn, bật lại: lệnh và phiên c�
   assert.equal(await pair(b), null);
   await db.delete(schema.userBlocks).where(eq(schema.userBlocks.blockerId, b.userId));
   const expired = ok(await begin(a, updated.revision));
-  clock.now = new Date(+clock.now + 1_800_000);
+  const opened = clock.now;
+  // Bài dở: lượt chưa nộp còn sau vài giờ (vào lại làm tiếp), chỉ bị dọn sau 30 ngày như phiên dở trên máy.
+  clock.now = new Date(+opened + 6 * 3_600_000);
+  await purgeVerifiedXp(db, clock.now);
+  assert.equal((await db.select().from(schema.verifiedXpRuns)).length, 1);
+  clock.now = new Date(+opened + 30 * 86_400_000);
   assert.equal((await post(a, 'finish', { ...expired, answers })).statusCode, 409);
   await purgeVerifiedXp(db, clock.now);
   assert.equal((await db.select().from(schema.verifiedXpRuns)).length, 0);
+  clock.now = opened;
   await db.delete(schema.friendships).where(eq(schema.friendships.id, id));
   assert.equal(await pair(a), null);
   id = await befriend(ctx, a, b);
+});
+
+test('làm dở rồi quay lại sau nhiều giờ: nộp cùng lượt vẫn tính XP', async () => {
+  const { revision } = ok(await choose(a));
+  const ticket = ok(await begin(a, revision));
+  clock.now = new Date(+clock.now + 5 * 3_600_000);
+  assert.deepEqual(ok(await post(a, 'finish', { ...ticket, answers })), { xp: 25 });
 });
 
 test('hẹn xóa tài khoản xóa ngay sự đồng ý và mọi chứng nhận', async () => {

@@ -8,8 +8,11 @@ export type VerifiedAnswer = string | number[] | string[] | undefined;
 type Ranked = { kind: 'lesson' | 'test'; target: string };
 const speechAllowed = () => learnerStore.getState().consents.voice === true;
 
-/** Lượt chấm trên Gateway hết hạn sau 30 phút; dùng lại lượt cũ khi còn dư một khoảng an toàn. */
-const RUN_REUSE_MS = 28 * 60_000;
+/**
+ * Gateway giữ lượt chưa nộp 30 ngày (bằng phiên dở trên máy), kể cả điểm câu nói đã chấm: vào lại bài dở thì dùng
+ * tiếp lượt cũ, chừa một ngày cho an toàn. Gateway cũ (giữ 30 phút) trả 409 khi nộp lượt quá hạn: mở lượt mới rồi nộp lại.
+ */
+const RUN_REUSE_MS = 29 * 24 * 3_600_000;
 /** `revision`: lần bật chia sẻ lúc mở lượt; tắt rồi bật lại thì Gateway bỏ các lượt cũ nên không dùng lại. */
 export type ProofRun = { run: string; at: number; revision?: unknown };
 
@@ -25,9 +28,10 @@ export async function openVerifiedXp(
   const contentHash = await verifiedXpDigest(refs, lesson.dialect, data);
   if (getContentSource() !== data) return null;
   // Vào lại bài dở: dùng tiếp lượt đã mở (điểm câu nói đã chấm nằm trong lượt đó), không mở lượt mới.
-  const fresh = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS;
-  const reuse = resume && fresh && resume.revision === state.revision ? { run: resume.run } : null;
-  const ticket = reuse ?? await account.start({ ...lesson, contentHash, revision: state.revision });
+  const young = resume && Date.now() - resume.at >= 0 && Date.now() - resume.at < RUN_REUSE_MS;
+  const reuse = resume && young && resume.revision === state.revision ? { run: resume.run } : null;
+  const open = () => account.start({ ...lesson, contentHash, revision: state.revision });
+  const ticket = reuse ?? await open();
   if (!ticket) return null;
   if (!reuse) onRun?.({ run: ticket.run, at: Date.now(), revision: state.revision });
   const toneSlots = new Set<number>();
@@ -66,7 +70,16 @@ export async function openVerifiedXp(
         else if (typeof a === 'string' || (Array.isArray(a) && a.every(x => typeof x === 'number'))) answers.push(a as string | number[]);
         else answers.push(null);
       }
-      return account.finish({ ...ticket, answers });
+      try {
+        return await account.finish({ ...ticket, answers });
+      } catch (error) {
+        // Lượt cũ đã hết hạn (Gateway chưa cập nhật): nộp vào lượt mới, câu khách quan vẫn được tính.
+        if (!reuse || (error as { status?: unknown } | null)?.status !== 409) throw error;
+        const fresh = await open();
+        if (!fresh) return;
+        onRun?.({ run: fresh.run, at: Date.now(), revision: state.revision });
+        return account.finish({ ...fresh, answers });
+      }
     },
   };
 }
