@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { learnerStore } from '@vietlearning/state';
+import { learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { SessionRunner } from './SessionRunner';
 
@@ -51,7 +52,7 @@ describe('Câu sai trong phiên học', () => {
     click('hello');
     next();
     expect(finish).toHaveBeenCalledExactlyOnceWith({
-      total: 2, firstTryCorrect: 1, accuracy: 0.5, mistakes: [id.slice(5)], skipped: 0, weakTones: []
+      total: 2, firstTryCorrect: 1, accuracy: 0.5, mistakes: [id.slice(5)], skipped: 0, pending: 0, pendingSpeak: 0, weakTones: []
     });
     expect(learnerStore.getState().attempts.map((a) => a.correct)).toEqual([false, true]);
     expect(learnerStore.getState().srs[id]).toBe(due);
@@ -96,5 +97,92 @@ describe('Câu sai trong phiên học', () => {
     expect(finish).toHaveBeenCalledWith(expect.objectContaining({ total: 0, skipped: 1, mistakes: [] }));
     expect(learnerStore.getState().attempts).toHaveLength(0);
     expect(learnerStore.getState().srs).toEqual({});
+  });
+});
+
+describe('Không nghe được và thoát giữa bài (bài có lưu phiên)', () => {
+  beforeEach(() => localStorage.clear());
+  const listen1 = { type: 'listen', word: 'w1' } as const;
+  const listen2 = { type: 'listen', word: 'w2' } as const;
+  const pick = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Lựa chọn' })).getByRole('button', { name }));
+
+  it('câu nghe bỏ qua để dành (tắt cả câu nghe sau), không tính sai; vào lại chỉ làm nốt các câu đó rồi mới xong', () => {
+    const finish = vi.fn();
+    const refs = [listen1, second, listen2];
+    const view = render(<SessionRunner refs={refs} seedKey="u1l1" saveKey="bai:u1l1" title="Nghe" onFinish={finish} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Không nghe được lúc này/ }));
+    expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+    pick('thank you');
+    next();
+    // câu nghe thứ hai tự để dành, không hiện ra
+    expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 1, firstTryCorrect: 1, pending: 2, mistakes: [] }));
+    expect(learnerStore.getState().attempts).toHaveLength(1);
+    view.unmount();
+
+    const done = vi.fn();
+    render(<SessionRunner refs={refs} seedKey="u1l1" saveKey="bai:u1l1" title="Nghe" onFinish={done} onClose={vi.fn()} />);
+    expect(screen.getByText('1 / 3')).toBeTruthy();
+    pick('xin chào');
+    next();
+    pick('cảm ơn');
+    next();
+    expect(done).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 3, firstTryCorrect: 3, pending: 0 }));
+    expect(localStorage.getItem('cutit:phien-do:v1:bai:u1l1')).toBeNull();
+  });
+
+  it('thoát giữa bài rồi mở lại: làm tiếp đúng câu đang dừng, câu đã làm không hỏi lại', () => {
+    const finish = vi.fn();
+    const view = render(<SessionRunner refs={[first, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={finish} onClose={vi.fn()} />);
+    click('hello');
+    next();
+    expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+    view.unmount();
+    render(<SessionRunner refs={[first, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={finish} onClose={vi.fn()} />);
+    expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+    expect(screen.getByText('2 / 2')).toBeTruthy();
+    click('thank you');
+    next();
+    expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 2, firstTryCorrect: 2, pending: 0 }));
+  });
+
+  it('xong bài thì xóa phiên đã lưu, kể cả khi màn cha gỡ bộ chạy ngay lúc xong; mở lại là bài mới', () => {
+    function Lesson() {
+      const [done, setDone] = useState(false);
+      return done ? <p>tổng kết</p> : <SessionRunner refs={[first, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={() => setDone(true)} onClose={vi.fn()} />;
+    }
+    const view = render(<Lesson />);
+    click('hello');
+    next();
+    click('thank you');
+    next();
+    expect(screen.getByText('tổng kết')).toBeTruthy();
+    expect(localStorage.getItem('cutit:phien-do:v1:bai:u1l1')).toBeNull();
+    view.unmount();
+    render(<Lesson />);
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+  });
+
+  it('tắt Bài nghe trong Cài đặt: câu nghe không hiện, không để dành, bài vẫn xong (như Duolingo)', () => {
+    setDeviceSettings({ listeningExercises: false });
+    try {
+      const finish = vi.fn();
+      render(<SessionRunner refs={[listen1, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Nghe" onFinish={finish} onClose={vi.fn()} />);
+      expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+      pick('thank you');
+      next();
+      expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ total: 1, skipped: 1, pending: 0 }));
+    } finally {
+      setDeviceSettings({ listeningExercises: true });
+    }
+  });
+
+  it('nội dung bài đổi thì không dùng phiên cũ, bắt đầu lại từ đầu', () => {
+    const view = render(<SessionRunner refs={[first, second]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={vi.fn()} onClose={vi.fn()} />);
+    click('hello');
+    next();
+    view.unmount();
+    render(<SessionRunner refs={[second, first]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByText('1 / 2')).toBeTruthy();
+    expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
   });
 });

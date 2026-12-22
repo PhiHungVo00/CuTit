@@ -85,7 +85,7 @@ export function SpeakResult({ result }: { result: AssessResponse }) {
  * Nói lại câu (A3 + A2): nghe mẫu → ghi âm cả câu → Gateway chấm từng âm tiết → tô màu.
  * Lần đầu: xin đồng ý gửi giọng nói (cùng khóa `consents.voice` với M1). Luôn có “Không nói được lúc này”.
  */
-export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
+export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, onUnavailable = onSkip, assess, xpSpeak }: { item: SpeakItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void; onUnavailable?(): void; assess?: AssessFn; xpSpeak?: () => { run: string; slot: number } | undefined }) {
   const t = useT();
   const { status, error, result, level, start, stop, reset } = useSentenceRecorder(item.text, assess ?? (xpSpeak ? (wav, text, signal) => assessOnGateway(wav, text, signal, xpSpeak(), true) : undefined));
   const consent = useLearner((s) => s.consents.voice === true);
@@ -207,7 +207,7 @@ export default function SpeakExercise({ item, retryAtEnd, onDone, onSkip, assess
               <button
                 type="button"
                 // mock (chưa chấm được chữ) => coi như bỏ qua: không ghi lượt sai, không tạo thẻ ôn
-                onClick={() => (grade.skipped && onSkip ? onSkip() : onDone({ key: item.key, correct: grade.correct, skipped: grade.skipped, quality: grade.quality, answer: item.text, ...(grade.skipped ? {} : { score: grade.score }) }))}
+                onClick={() => (grade.skipped && onUnavailable ? onUnavailable() : onDone({ key: item.key, correct: grade.correct, skipped: grade.skipped, quality: grade.quality, answer: item.text, ...(grade.skipped ? {} : { score: grade.score }) }))}
                 className="cta urgent"
               >
                 {t('next')}
