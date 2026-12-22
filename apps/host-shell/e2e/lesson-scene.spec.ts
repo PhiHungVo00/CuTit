@@ -18,7 +18,13 @@ for (const mode of ['normal', 'app', 'os'] as const) {
     expect(await entry.evaluate((el) => el.isConnected)).toBe(true);
     await expect(page.locator('.lesson-paper .ex')).toHaveCSS('animation-name', mode === 'normal' ? 'cu-arrive' : 'none');
     await page.locator('.q-top button').click();
-    await start.click();
+    // Lộ trình biết bài đang dở: nút chính thành “Làm tiếp bài đang dở”
+    const resume = page.getByRole('link', { name: /Làm tiếp bài đang dở/ });
+    await expect(page.getByText(/Đang làm dở: xong 0\/\d+ câu/)).toBeVisible();
+    await resume.click();
+    // thoát giữa bài rồi vào lại: làm tiếp từ câu sau thẻ dạy đã xem, không bắt đầu lại
+    await expect(page.getByRole('group', { name: VI.choices })).toBeVisible();
+    await expect(page.getByRole('button', { name: VI.teachNext, exact: true })).toHaveCount(0);
     await solveFirstIntroLesson(page);
     const scene = page.locator('.celebrate .ct-scene');
     await expect(scene).toBeVisible();
