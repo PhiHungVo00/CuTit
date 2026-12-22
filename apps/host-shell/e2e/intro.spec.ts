@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { solveFirstIntroLesson } from './lesson-helpers';
+import { solveFirstIntroLesson, turnOffSpeaking, VI } from './lesson-helpers';
 import { openChapters, openMore } from './path-sheets';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -170,14 +170,18 @@ async function playDraftIntro(page: Page, audioDir?: string) {
       // Ảnh câu hỏi cố ý để trống alt, không đọc đáp án trước khi người học chọn.
       await checkPicture(page.locator('main img.teach-pic'), id);
       await choose(page, word);
-      await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
+      // Bấm “không nói được” một lần: câu nói còn lại tự để dành; vòng sau Bài nói đã tắt nên không hiện.
+      if (firstRun && vowel === 'a') await page.getByRole('button', { name: /Không nói được lúc này/ }).click();
     }
   }
 
   await completeRound(true);
-  // Sai lần đầu: câu a trở lại cuối phiên. Bỏ qua hai câu nói không bị trừ điểm.
+  // Sai lần đầu: câu a trở lại cuối phiên. Câu nói bỏ qua không bị trừ điểm.
   await expect(page.getByRole('heading', { name: 'Nghe và chọn', exact: true })).toBeVisible();
   await choose(page, 'a');
+  // Hai câu nói để dành: tắt Bài nói trong Cài đặt học rồi quay lại thì bài tự xong, không tính sai.
+  await expect(page.getByRole('heading', { level: 1, name: VI.pending })).toHaveText('Còn 2 câu nói chưa làm');
+  await turnOffSpeaking(page, VI);
   await expect(page.getByRole('heading', { name: /^Xong bài/ })).toBeVisible();
   await expect(page.getByText('Đúng ngay lần đầu: 75%')).toBeVisible();
   await page.getByRole('link', { name: 'Về lộ trình' }).click();

@@ -10,6 +10,7 @@ import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
 import { startGoalWatch, syncReminders } from '../motivation/reminders';
+import { peekSaved } from '../session/savedPeek';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import './path.css';
@@ -35,6 +36,7 @@ export function PathHome() {
   const testedOut = useProgress((s) => s.testedOut);
   const goal = useProgress((s) => s.dailyGoal);
   const skipIntro = useLearner((s) => s.profile.skipIntro);
+  const dialect = useLearner((s) => s.preferences.dialect);
   const [freezeUsed, setFreezeUsed] = useState(0);
   const [sheet, setSheet] = useState<'more' | 'chapters' | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
@@ -102,17 +104,20 @@ export function PathHome() {
   const activeIdx = stopsOf(nextUnit).findIndex((l) => l.id === next.id);
   // Như SessionRunner: thẻ dạy không được tính là câu hỏi.
   const count = questionCount(next.exercises);
+  // Bài đang làm dở trên máy này: nút chính thành “Làm tiếp”, kèm số câu đã làm hoặc còn để dành.
+  const resume = peekSaved(`bai:${next.id}`, dialect);
   const mission = (
     <div className="map-active" id="current-mission">
       <div className="mission">
         <p className="eyebrow mission-kicker">{t('stopEyebrow', { n: pad(activeIdx + 1), q: Math.max(count, 1) })}</p>
         <h3>{lessonName(next)}</h3>
         <p>{activeStatus === 'skipped' ? t('lessonSkipped') : unitName(nextUnit)}</p>
+        {resume && <p className="mission-resume">{resume.pending > 0 ? t('resumePending', { n: resume.pending }) : t('resumeAt', { done: Math.min(resume.answered, count), total: count })}</p>}
         {activeStatus === 'done' && <span className="sr-only">{t('lessonDone')}</span>}
         <Link to={lessonHref(next)} aria-current={activeStatus === 'next' ? 'step' : undefined} data-lesson={next.id} data-state={activeStatus} className="cta play">
           <CuIcon id="play" />
-          {isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
-          {!isNew && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
+          {resume ? t('resumeLesson') : isNew ? t('startFirst') : t(activeStatus === 'next' ? 'continue' : 'enterStop')}
+          {(resume || !isNew) && <span className="sr-only">: {lessonName(next)}</span>} <CuIcon id="back" viewBox="0 0 24 24" className="ct-path-arrow" />
         </Link>
       </div>
     </div>
