@@ -74,8 +74,10 @@ export async function openVerifiedXp(
       try {
         return await account.finish({ ...ticket, answers });
       } catch (error) {
-        // Lượt cũ đã hết hạn (Gateway chưa cập nhật): nộp vào lượt mới, câu khách quan vẫn được tính.
-        if (!reuse || (error as { status?: unknown } | null)?.status !== 409) throw error;
+        // Lượt cũ đã hết hạn (409) hoặc đã bị dọn (404) trên Gateway chưa cập nhật: nộp vào lượt mới, câu khách quan
+        // vẫn được tính. Mở lượt mới vẫn qua kiểm lần bật chia sẻ và điều kiện trên Gateway.
+        const status = (error as { status?: unknown } | null)?.status;
+        if (!reuse || (status !== 409 && status !== 404)) throw error;
         const fresh = await open();
         if (!fresh) return;
         onRun?.({ run: fresh.run, at: Date.now(), revision });
