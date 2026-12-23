@@ -210,3 +210,8 @@ export class AudioCaptureBridge {
     }
   }
 }
+
+/** Bridge thu lời nói ở 16 kHz với xử lý giọng của thiết bị. */
+export function createSpeechCapture(): AudioCaptureBridge {
+  return new AudioCaptureBridge(new WebAudioDriver(16000, true));
+}
