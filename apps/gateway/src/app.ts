@@ -308,7 +308,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const hourlyPurge = () => {
     void quotaWatch.check(); // cùng lượt với các việc dọn bên dưới: DB đã phải mở sẵn
     void db.get().then(d => purgeDiligence(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'diligence purge failed'));
-    void db.get().then(d => purgeVerifiedXp(d, clock())).catch(() => app.log.warn('verified XP purge failed'));
+    void db.get().then(d => purgeVerifiedXp(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'verified XP purge failed'));
     void purgeAccounts();
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
@@ -339,7 +339,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     await reporter.flush();
   });
 
-  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock), opts.clock);
+  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock)), opts.clock);
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
   const chains = needChains ? createAiProviders(config, { log: app.log, fetchImpl: quotaWatch.watchFetch() }) : null;

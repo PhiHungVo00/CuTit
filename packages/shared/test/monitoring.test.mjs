@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EventThrottle, errorKey, safeEvent, scrubPath, scrubText } from '../dist/monitoring/index.js';
+import { EventThrottle, errorCause, errorKey, safeEvent, scrubPath, scrubText } from '../dist/monitoring/index.js';
 
 const SECRETS = [
   ['email', 'Không gửi được tới hoc.vien+1@gmail.com', 'hoc.vien'],
@@ -20,6 +20,11 @@ const SECRETS = [
   ['chuỗi nối DB', 'cannot connect postgresql://becutit:pa55@ep-x.neon.tech/db', 'pa55'],
   ['query trên URL', 'Failed https://api.becutit.me/v1/blob?sig=abc123&u=2', 'sig'],
   ['tài khoản trên URL', 'Failed https://ten:matkhau@x.vn/a', 'matkhau'],
+  ['query ngay sau máy chủ', 'Failed https://api.becutit.me?token=secret123', 'secret'],
+  ['IP trong URL', 'GET http://113.161.20.5:8080/x failed', '113.161'],
+  ['IPv6 trong URL', 'GET http://[2001:ee0::1]:80/x failed', '2001'],
+  ['mã trong đường dẫn', 'bad https://x.vn/reset/dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', 'dBjft'],
+  ['JWT trong đường dẫn', 'bad https://x.vn/a/eyJhbGciOi.eyJzdWIiOiIx.SflKxwRJ', 'eyJ'],
   ['tham số Drizzle', 'Failed query: insert into users values ($1)\nparams: Lan,0912', 'Lan'],
   ['JSON của Zod', '[{"received":"tôi là Lan"}]', 'Lan']
 ];
@@ -77,4 +82,29 @@ test('EventThrottle: cùng lỗi một lần mỗi khoảng, có trần ngày', 
 test('errorKey không chứa dữ liệu và phân biệt được lỗi khác nhau', () => {
   assert.notEqual(errorKey(new TypeError('a')), errorKey(new RangeError('a')));
   assert.ok(!errorKey(new Error('hỏng "tên Lan"')).includes('Lan'));
+});
+
+test('errorKey: thông báo có "@" hoặc nhiều dòng không làm lộ và không tạo khóa mới cho mỗi người', () => {
+  const at = (msg) => errorKey(new Error(msg));
+  const [a, b] = ['lan@x.vn', 'minh@y.vn'].map((m) => at(`gửi tới ${m}`));
+  assert.equal(a, b);
+  assert.ok(!a.includes('lan@'));
+  assert.match(a, /at /);
+});
+
+test('errorCause: mã lỗi và lý do đã lọc', () => {
+  assert.equal(errorCause(new Error('x')), undefined);
+  assert.equal(errorCause(new Error('x', { cause: Object.assign(new Error('gửi lan@x.vn'), { code: 'E1' }) })), 'E1 gửi [email]');
+});
+
+test('EventThrottle: khôi phục trạng thái, cảnh báo không tính trần', () => {
+  let t = 1000;
+  const a = new EventThrottle(1000, 1, () => t);
+  a.allow('x');
+  assert.equal(a.allow('q', { capped: false }), true);
+  const b = new EventThrottle(1000, 1, () => t);
+  b.restore(a.snapshot());
+  assert.deepEqual([b.allow('x'), b.allow('y'), b.allow('q', { capped: false })], [false, false, false]);
+  b.forget('q');
+  assert.equal(b.allow('q', { capped: false }), true);
 });

@@ -2,7 +2,7 @@ import { statfs } from 'node:fs/promises';
 import { gte, sql } from 'drizzle-orm';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type DbProvider } from '../../db/client.js';
-import { quotaDay, type Clock } from '../../pipeline/QuotaStore.js';
+import { quotaDay, type Clock, type GlobalQuotaStore } from '../../pipeline/QuotaStore.js';
 import type { ErrorReporter } from './errorReporter.js';
 
 /**
@@ -46,11 +46,17 @@ export interface QuotaWatchDeps {
 }
 
 const GB = 1e9;
+/** Gửi hỏng thì thử lại ở lượt kiểm giờ sau (hụt vài phút để không lỡ lượt) */
+const RETRY_MS = 55 * 60_000;
+
+/** Bộ đếm mỗi ngày trong `ai_global_usage` */
+const DAILY_LABEL: Record<string, string> = { turn: 'lượt AI mỗi ngày', llm: 'token AI mỗi ngày', stt: 'giây nghe AI mỗi ngày', vision: 'ảnh AI mỗi ngày', mail: 'thư mỗi ngày' };
 
 export const watchedDisks = (c: Pick<GatewayConfig, 'BLOB_DIR' | 'TTS_AUDIO_DIR'>): string[] => [c.BLOB_DIR, c.TTS_AUDIO_DIR, process.cwd()];
 
 export class QuotaWatch {
-  private readonly alerted = new Set<string>();
+  /** Mốc đã báo → lúc được báo lại (vô hạn = Sentry đã nhận) */
+  private readonly alerted = new Map<string, number>();
 
   constructor(private readonly deps: QuotaWatchDeps) {}
 
@@ -61,17 +67,37 @@ export class QuotaWatch {
     const mark = pct >= 100 ? 100 : pct >= this.deps.config.QUOTA_ALERT_PCT ? this.deps.config.QUOTA_ALERT_PCT : null;
     if (mark === null) return;
     const key = `${r.metric}:${r.period}:${mark}`;
-    if (this.alerted.has(key)) return;
+    const t = this.deps.now().getTime();
+    if ((this.alerted.get(key) ?? 0) > t) return;
     if (this.alerted.size > 500) this.alerted.clear();
-    this.alerted.add(key);
+    this.alerted.set(key, Number.POSITIVE_INFINITY);
     const usedPct = Math.floor(pct);
     this.deps.log.warn({ metric: r.metric, usedPct, period: r.period }, 'quota threshold reached');
-    this.deps.reporter.alert(`Hạn mức ${r.label} ${mark === 100 ? 'đã hết' : `đã qua ${mark}%`} (kỳ ${r.period})`, ['quota', r.metric, r.period, String(mark)], {
+    void this.deps.reporter.alert(`Hạn mức ${r.label} ${mark === 100 ? 'đã hết' : `đã qua ${mark}%`} (kỳ ${r.period})`, ['quota', r.metric, r.period, String(mark)], {
       metric: r.metric,
       mark,
       used_pct: usedPct,
       period: r.period
+    }).then((ok) => {
+      if (!ok) this.alerted.set(key, t + RETRY_MS);
     });
+  }
+
+  /**
+   * Bọc trần dùng chung của AI: một lượt bị từ chối nghĩa là người dùng đã bị chặn, dù tổng đã dùng thường dừng NGAY DƯỚI 100%
+   * (lượt vượt trần không được cộng) nên lượt kiểm hằng giờ không thấy mốc 100%.
+   */
+  watchStore(store: GlobalQuotaStore): GlobalQuotaStore {
+    return {
+      tryConsume: async (capability, units, limit, day) => {
+        const r = await store.tryConsume(capability, units, limit, day);
+        if (!r.ok) this.note({ metric: `daily_${capability}`, label: DAILY_LABEL[capability] ?? capability, used: limit, limit, period: day ?? quotaDay(this.deps.now()) });
+        return r;
+      },
+      refund: (...a) => store.refund(...a),
+      add: (...a) => store.add(...a),
+      get: (...a) => store.get(...a)
+    };
   }
 
   /**
@@ -87,7 +113,7 @@ export class QuotaWatch {
         const left = Number(res.headers.get('x-ratelimit-remaining-requests') ?? NaN);
         if (limit > 0 && left >= 0 && new URL(String(input)).hostname === 'api.groq.com') {
           const model = modelOf(init?.body);
-          this.note({ metric: `groq_${model}`, label: `Groq mỗi ngày (${model})`, used: limit - left, limit, period: quotaDay(this.deps.now()) });
+          this.note({ metric: `groq_${model}`, label: `Groq mỗi ngày (${model.replace(/[-_/:]+/g, ' ')})`, used: limit - left, limit, period: quotaDay(this.deps.now()) });
         }
       } catch {
         /* đo hạn mức không được làm hỏng câu trả lời AI */
@@ -116,21 +142,21 @@ export class QuotaWatch {
     const since = quotaDay(new Date(now.getTime() - 24 * 3600_000));
     const t = schema.aiGlobalUsage;
     const d = await this.deps.db.get();
-    const size = sql<string>`(select pg_database_size(current_database()))`;
-    const rows = await d.select({ day: t.usageDay, capability: t.capability, units: t.units, size }).from(t).where(gte(t.usageDay, since));
-    const limits: Record<string, [string, number]> = {
-      turn: ['lượt AI mỗi ngày', c.GLOBAL_MAX_TURNS_PER_DAY],
-      llm: ['token AI mỗi ngày', c.GLOBAL_MAX_LLM_TOKENS_PER_DAY],
-      stt: ['giây nghe AI mỗi ngày', c.GLOBAL_MAX_STT_SECONDS_PER_DAY],
-      vision: ['ảnh AI mỗi ngày', c.GLOBAL_MAX_VISION_PER_DAY],
-      mail: ['thư mỗi ngày', c.MAIL_PROVIDER === 'none' ? 0 : c.MAIL_DAILY_CAP]
+    // Cỡ DB là hàng gốc, bộ đếm nối trái: hôm nào không có lượt AI hay thư thì vẫn đo được cỡ DB
+    const s = d.select({ size: sql<string>`pg_database_size(current_database())`.as('size') }).from(sql`(select 1) one`).as('s');
+    const rows = await d.select({ size: s.size, day: t.usageDay, capability: t.capability, units: t.units }).from(s).leftJoin(t, gte(t.usageDay, since));
+    const limits: Record<string, number> = {
+      turn: c.GLOBAL_MAX_TURNS_PER_DAY,
+      llm: c.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
+      stt: c.GLOBAL_MAX_STT_SECONDS_PER_DAY,
+      vision: c.GLOBAL_MAX_VISION_PER_DAY,
+      mail: c.MAIL_PROVIDER === 'none' ? 0 : c.MAIL_DAILY_CAP
     };
     const out: Reading[] = [];
     for (const r of rows) {
-      const l = limits[r.capability];
-      if (l && l[1] > 0) out.push({ metric: `daily_${r.capability}`, label: l[0], used: Number(r.units), limit: l[1], period: String(r.day) });
+      const limit = limits[r.capability ?? ''] ?? 0;
+      if (limit > 0) out.push({ metric: `daily_${r.capability}`, label: DAILY_LABEL[r.capability!], used: Number(r.units), limit, period: String(r.day) });
     }
-    // Không có lượt nào trong hai ngày thì DB cũng không lớn lên: bỏ qua cỡ DB thay vì thêm một truy vấn
     if (c.DB_SIZE_LIMIT_MB > 0 && rows.length) {
       out.push({ metric: 'db_size', label: 'dung lượng cơ sở dữ liệu', used: Number(rows[0].size), limit: c.DB_SIZE_LIMIT_MB * 1e6, period: month(now) });
     }

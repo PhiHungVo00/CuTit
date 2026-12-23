@@ -1,3 +1,4 @@
+import { errCode } from '../services/monitoring/errorReporter.js';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { and, eq, isNull } from 'drizzle-orm';
 import {
@@ -125,9 +126,9 @@ async function sendResetCode(server: FastifyInstance, deps: RouteDeps, otp: OtpS
   try {
     await mail.send(target.email, msg.subjectVi, msg.subjectEn, msg.body);
     audit.record('auth.email_code_sent', { outcome: 'success', userId: target.userId, metadata: { purpose: 'reset' } });
-  } catch {
+  } catch (err) {
     await refundMailQuota(d, now).catch(() => undefined);
-    server.log.warn({ mail: mail.name }, 'gửi mã đặt lại mật khẩu thất bại');
+    server.log.warn({ mail: mail.name, code: errCode(err), report: true }, 'gửi mã đặt lại mật khẩu thất bại');
     audit.record('auth.email_code_failed', { outcome: 'failure', userId: target.userId, metadata: { purpose: 'reset', reason: 'send_failed' } });
   }
 }
@@ -268,7 +269,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const body = parseOr400(PasswordForgotRequestSchema, req.body, reply);
     if (!body) return reply;
     void sendResetCode(server, deps, otp, counters, body.usernameOrEmail, req.ip).catch((err: unknown) =>
-      server.log.warn({ err: (err as Error)?.message }, 'password/forgot background failed')
+      server.log.warn({ err: (err as Error)?.message, code: errCode(err), report: true }, 'password/forgot background failed')
     );
     return reply.status(202).send({});
   });
