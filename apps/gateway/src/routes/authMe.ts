@@ -17,7 +17,7 @@ import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
 import { maskEmail, passwordAccountOf, revokeAllRefreshTokens, uniqueViolation } from '../services/auth/accounts.js';
 import { OtpService } from '../services/auth/otp.js';
-import { hashPassword, isWeakPassword, verifyPassword } from '../services/auth/password.js';
+import { hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
 import { formatRecoveryCode, issueTokens, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
 import { mailResetReserve, refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
@@ -86,7 +86,7 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
       audit.record('auth.password_changed', { outcome: 'failure', userId, ctx });
       return reply;
     }
-    if (isWeakPassword(body.newPassword, account.username)) return reply.status(400).send({ error: 'weak_password' });
+    if (isWeakLearnerPassword(body.newPassword, account.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
     await d.transaction(async (tx) => {
       await lockUserSessions(tx, userId);
