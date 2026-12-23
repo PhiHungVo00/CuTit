@@ -1,0 +1,21 @@
+import { z } from 'zod';
+
+/** `GET /v1/me/export` — toàn bộ dữ liệu máy chủ giữ về CHÍNH người đang đăng nhập (S4.1). Tệp JSON, tải một lần. */
+export const ACCOUNT_EXPORT_PATH = '/me/export';
+export const ACCOUNT_EXPORT_FORMAT = 'becutit-account-export';
+export const ACCOUNT_EXPORT_VERSION = 1;
+/** Số lần tải tối đa mỗi giờ cho một tài khoản */
+export const ACCOUNT_EXPORT_PER_HOUR = 5;
+
+const Rows = z.array(z.record(z.unknown()));
+export const AccountExportSchema = z.object({
+  format: z.literal(ACCOUNT_EXPORT_FORMAT),
+  version: z.literal(ACCOUNT_EXPORT_VERSION),
+  exportedAt: z.string().datetime(),
+  /** Giải thích cho người đọc tệp: có gì, không có gì */
+  about: z.object({ vi: z.string(), en: z.string() }),
+  account: z.record(z.unknown()),
+  /** tên bảng dữ liệu => các dòng của người này (đã bỏ khóa bí mật và danh tính người khác) */
+  data: z.record(Rows)
+});
+export type AccountExport = z.infer<typeof AccountExportSchema>;
