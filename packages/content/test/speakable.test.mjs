@@ -1,6 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCourse, packDialect, speakableTexts, sentenceText, findSentence } from '../dist/index.js';
+import {
+  getAllSentences, getCourse, getSituations, isVietnameseSpeakable,
+  packDialect, speakableTexts, sentenceText, findSentence
+} from '../dist/index.js';
+
+test('lọc câu tiếng Anh và giữ tiếng Việt có dấu, từ không dấu và âm tiết nhập môn', () => {
+  for (const text of ['Are you well?', 'My mother cooks rice.', "I'll take two pineapples (Southern speech).", 'Hello!']) {
+    assert.equal(isVietnameseSpeakable(text), false, text);
+  }
+  for (const text of ['ma', 'am', 'bao xa', 'cà phê', 'cha\u0300o', 'Bạn học từ “please”.']) {
+    assert.equal(isVietnameseSpeakable(text), true, text);
+  }
+  for (const dialect of ['north', 'central', 'south']) {
+    const texts = new Set(speakableTexts('chung', dialect));
+    for (const { translation } of getAllSentences()) {
+      assert.equal(texts.has(translation), false, translation);
+    }
+  }
+});
+
+test('gói chung giữ phần mô tả tình huống để phát lại từ thẻ ôn tập', () => {
+  const scenes = getSituations().map(({ scene }) => scene.normalize('NFC').trim());
+  assert.ok(scenes.some((scene) => scene.includes('(nam, 22 tuổi)')));
+  for (const dialect of ['north', 'central', 'south']) {
+    const texts = new Set(speakableTexts('chung', dialect));
+    for (const scene of scenes) assert.ok(texts.has(scene), scene);
+  }
+});
 
 test('gói chung chứa câu nghe thử, từ đọc ngoài bài và chỉ có văn bản NFC duy nhất', () => {
   for (const dialect of ['north', 'central', 'south']) {

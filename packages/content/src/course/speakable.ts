@@ -49,13 +49,13 @@ function commonTexts(): string[] {
     ...PitchReferenceFlyweight.all().map((tone) => tone.syllable),
     ...getCourseWords().flatMap((word) => localized(word.vi)),
     ...getAllSentences().flatMap((sentence) => [
-      sentence.translation,
       ...sentence.tokens.map((token) => token.text),
       ...sentence.accepted.flatMap((order) => {
         const text = order.map((index) => sentence.tokens[index].text).join(' ');
         return [text, ...localized(text)];
       })
     ]),
+    // Trả lời sai bài tình huống có thể lưu phần mô tả lên mặt trước thẻ ôn có nút nghe.
     ...getSituations().map((situation) => situation.scene),
     ...getStories().flatMap((story) => [
       ...story.lines.flatMap((line) => localized(line.text)),
@@ -65,7 +65,19 @@ function commonTexts(): string[] {
   ];
 }
 
-const unique = (texts: string[]) => [...new Set(texts.map((text) => text.normalize('NFC').trim()).filter(Boolean))];
+const VIETNAMESE_MARKS = /[đ\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323]/i;
+const COMMON_ENGLISH = /\b(?:are|could|does|from|good|have|he|hello|his|how|i|is|my|please|she|thank|thanks|that|the|their|them|these|they|this|those|was|we|were|what|where|which|who|will|with|would|you|your)\b/i;
+
+/** Lọc câu có dấu hiệu rõ là tiếng Anh, giữ từ/âm tiết gốc không dấu của tiếng Việt. */
+export function isVietnameseSpeakable(text: string): boolean {
+  const words = text.match(/\p{L}+/gu) ?? [];
+  if (!text.trim()) return false;
+  if (VIETNAMESE_MARKS.test(text.normalize('NFD'))) return true;
+  if (words.length === 1) return !/^(?:hello|please)$/i.test(words[0]);
+  return !COMMON_ENGLISH.test(text);
+}
+
+const unique = (texts: string[]) => [...new Set(texts.map((text) => text.normalize('NFC').trim()).filter(isVietnameseSpeakable))];
 
 function textsOf(ref: ExerciseRef, dialect: Dialect): string[] {
   switch (ref.type) {
