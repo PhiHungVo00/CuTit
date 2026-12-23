@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
+import { CallControls } from './CallParts';
 import { CallScreen } from './CallScreen';
 import type { NewWord } from '@vietlearning/contracts/api';
 import type { LiveState } from './live/liveSession';
@@ -76,6 +77,17 @@ afterEach(() => {
 });
 
 describe('Gọi trực tiếp trong màn gọi', () => {
+  it.each([false, true])('Gác máy phủ hai cột khi chỉ có ba nút (có nút đọc chậm: %s)', (slowControl) => {
+    render(
+      <CallControls subtitles={false} onSubtitles={vi.fn()} typing={false} onInput={vi.fn()} onHangup={vi.fn()}>
+        {slowControl && <button type="button">Đọc chậm</button>}
+      </CallControls>
+    );
+    expect(screen.getAllByRole('button')).toHaveLength(slowControl ? 4 : 3);
+    const hangUp = screen.getByRole<HTMLButtonElement>('button', { name: 'Gác máy' });
+    expect(hangUp.style.gridColumn).toBe(slowControl ? '' : '1/-1');
+  });
+
   it('cờ tắt giữ nguyên luật lượt và hỏi đồng ý giọng nói cũ', async () => {
     mocks.status.mockResolvedValue({ enabled: false, remainingSeconds: 0, maxCallSeconds: 0 });
     open();
@@ -143,7 +155,9 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     expect(mocks.mic).not.toHaveBeenCalled();
   });
 
-  it('chỉ có live vẫn hỏi quyền video, rồi ghi cả hai quyền', async () => {
+  it('chỉ có live vẫn hỏi quyền video và đợi đồng bộ trước khi mở phiên', async () => {
+    let finishSync!: (synced: boolean) => void;
+    mocks.flush.mockReturnValueOnce(new Promise((resolve) => { finishSync = resolve; }));
     learnerStore.getState().giveConsent('live');
     open(true);
     clickStart();
@@ -151,8 +165,12 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     expect(dialog.textContent).toContain('giọng nói, câu bạn gõ và mỗi giây một hình từ camera của bạn được gửi thẳng tới Google Gemini.');
     expect(dialog.textContent).toContain('lọt vào hình');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Đồng ý, gọi' }));
-    await waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ video: true })));
+    await waitFor(() => expect(mocks.flush).toHaveBeenCalledTimes(1));
     expect(learnerStore.getState().consents).toMatchObject({ live: true, liveVideo: true });
+    expect(learnerStore.getState().consents.voice).toBeUndefined();
+    expect(mocks.start).not.toHaveBeenCalled();
+    finishSync(true);
+    await waitFor(() => expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ video: true })));
   });
 
   it.each([

@@ -34,9 +34,9 @@ export const { useT, t } = defineMessages(
     save: '+ Lưu ôn',
     privacy: 'Ảnh đi qua máy chủ Bé Cu Tít tới Google Gemini. Bé Cu Tít không lưu ảnh. Với gói miễn phí, Google có thể dùng ảnh để cải thiện sản phẩm và người của Google có thể xem lại. Tránh chụp mặt người hoặc giấy tờ cá nhân.',
     consentTitle: 'Ảnh của bạn đi đâu?',
-    consentShort: 'Ảnh được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới Google Gemini để nhận diện. Bé Cu Tít không lưu ảnh. Ứng dụng dùng gói miễn phí nên Google có thể dùng ảnh để cải thiện sản phẩm và người của Google có thể xem lại.',
+    consentShort: 'Ảnh được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới Google Gemini để nhận diện. Bé Cu Tít không lưu ảnh. Ứng dụng dùng gói miễn phí nên Google có thể dùng ảnh để cải thiện sản phẩm và người của Google có thể xem lại. Tránh chụp mặt người hoặc giấy tờ cá nhân.',
     consentDetails: 'Chi tiết',
-    consentBody: 'Máy chủ của Google có thể đặt ở ngoài Việt Nam. Tránh chụp mặt người hoặc giấy tờ cá nhân. Bạn có thể rút đồng ý trong Tùy chỉnh.',
+    consentBody: 'Máy chủ của Google có thể đặt ở ngoài Việt Nam. Bạn có thể rút đồng ý trong Tùy chỉnh.',
     consentAgree: 'Đồng ý, tiếp tục',
     consentNo: 'Để sau',
     privacyPolicy: 'Đọc chính sách quyền riêng tư'
@@ -73,9 +73,9 @@ export const { useT, t } = defineMessages(
     save: '+ Save',
     privacy: 'Photos go through the Bé Cu Tít server to Google Gemini. Bé Cu Tít does not keep them. On the free plan, Google may use photos to improve its products, and Google staff may review them. Avoid photographing faces or personal documents.',
     consentTitle: 'Where do your photos go?',
-    consentShort: 'The photo is resized and sent through the Bé Cu Tít server to Google Gemini to recognise objects. Bé Cu Tít does not keep it. The app uses Google’s free plan, so Google may use the photo to improve its products, and Google staff may review it.',
+    consentShort: 'The photo is resized and sent through the Bé Cu Tít server to Google Gemini to recognise objects. Bé Cu Tít does not keep it. The app uses Google’s free plan, so Google may use the photo to improve its products, and Google staff may review it. Avoid photographing faces or personal documents.',
     consentDetails: 'Details',
-    consentBody: 'Google’s servers may be outside Vietnam. Avoid photographing faces or personal documents. You can withdraw consent in Settings.',
+    consentBody: 'Google’s servers may be outside Vietnam. You can withdraw consent in Settings.',
     consentAgree: 'Agree and continue',
     consentNo: 'Not now',
     privacyPolicy: 'Read the privacy policy'
