@@ -19,9 +19,11 @@ Giới hạn: bộ lọc không nhận ra được tên người viết trần t
 
 Báo lỗi trên web và APK chỉ bắt lỗi JavaScript. App Android sập ở phần Java thì chưa được báo.
 
+Việc nền hỏng được báo khi ghi `log.warn` hoặc `log.error` kèm `{ err }`. Nếu lỗi có thể chứa dữ liệu người dùng (như gửi thư), đừng ghi `err`; ghi `{ code: errCode(err), report: true }`, chỉ câu mô tả và mã lỗi được gửi.
+
 ## Trần số lần gửi
 
-Máy chủ: mỗi lỗi một lần mỗi giờ, 100 lỗi mỗi ngày. Web và APK: mỗi lần mở app tối đa 5 lỗi khác nhau. Gói miễn phí có 5.000 lỗi mỗi tháng.
+Máy chủ: mỗi lỗi một lần mỗi giờ, 100 lỗi mỗi ngày. Các mốc này nhớ qua lần khởi động lại (tệp `sentry-state.json` cạnh `BLOB_DIR`, chỉ có mã băm và giờ), nên máy chủ sập liên tục cũng không đốt hết hạn mức. Cảnh báo hạn mức không tính vào trần 100, gửi hỏng thì thử lại ở giờ sau. Web và APK: mỗi lần mở app tối đa 5 lỗi khác nhau. Gói miễn phí có 5.000 lỗi mỗi tháng.
 
 ## Hạn mức được theo dõi
 

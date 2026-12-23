@@ -1,6 +1,6 @@
 import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
-import { createErrorReporter, NO_REPORTER, type ErrorReporter } from './services/monitoring/errorReporter.js';
+import { createErrorReporter, LISTEN_ERROR_MSG, NO_REPORTER, type ErrorReporter } from './services/monitoring/errorReporter.js';
 
 let reporter: ErrorReporter = NO_REPORTER;
 
@@ -24,7 +24,8 @@ async function start() {
       `Gateway running on port ${config.PORT}`
     );
   } catch (err) {
-    app.log.error(err);
+    app.log.error({ err }, LISTEN_ERROR_MSG);
+    reporter.capture(err, { where: 'listen' });
     await reporter.flush();
     process.exit(1);
   }
