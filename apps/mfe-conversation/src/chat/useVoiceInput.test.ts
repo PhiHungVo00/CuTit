@@ -10,6 +10,7 @@ vi.mock('@vietlearning/api-client', () => ({ request: (...a: unknown[]) => reque
 // biên dịch chúng trong hạn 5 giây và hết giờ khi `pnpm test` chạy song song mọi gói
 import '@vietlearning/audio-dsp';
 import '@vietlearning/contracts/api';
+import { learnerStore } from '@vietlearning/state';
 import { useVoiceInput } from './useVoiceInput';
 
 function fakeBridge(opts: { fail?: string } = {}) {
@@ -25,11 +26,17 @@ function fakeBridge(opts: { fail?: string } = {}) {
 
 afterEach(() => {
   request.mockReset();
+  learnerStore.getState().revokeConsent('voice');
   vi.useRealTimers();
 });
 
 describe('nhập bằng giọng nói', () => {
-  it('ghi âm → gửi WAV multipart → trả chữ cho ô nhập (không tự gửi)', async () => {
+  it.each([
+    { consented: true, expected: '4' },
+    { consented: false, expected: null }
+  ])('gửi WAV và trả chữ cho ô nhập khi consented=$consented', async ({ consented, expected }) => {
+    if (consented) learnerStore.getState().giveConsent('voice');
+    else learnerStore.getState().revokeConsent('voice');
     vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
     request.mockResolvedValue({ text: ' Chào cô ', confidence: 0.9, words: [], mock: false });
     const bridge = fakeBridge();
@@ -44,6 +51,7 @@ describe('nhập bằng giọng nói', () => {
     expect(onText).toHaveBeenCalledWith({ text: 'Chào cô', mock: false });
     const [path, opts] = request.mock.calls[0];
     expect(path).toBe('/v1/speech/transcribe');
+    expect((opts.body as FormData).get('voiceConsent')).toBe(expected);
     const file = (opts.body as FormData).get('audio') as Blob;
     expect(file.type).toBe('audio/wav');
     expect(file.size).toBe(44 + 16000 * 2);
