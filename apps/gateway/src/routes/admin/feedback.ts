@@ -18,6 +18,7 @@ import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
+import { hasRole } from '../../services/admin/roles.js';
 import type { BlobUrlSigner } from '../../services/admin/signedUrl.js';
 import { listChatReportQueue } from '../../services/chat/reports.js';
 import { FeedbackStatusSchema, ReportStatusSchema } from '@vietlearning/contracts/api';
@@ -79,7 +80,7 @@ async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail 
 }
 
 /**
- * Hàng chờ góp ý cho chủ app. Mọi route qua `requireAdmin('owner')` (đọc vai trò từ DB mỗi lần). Thao tác ghi (đổi trạng thái,
+ * Hàng chờ góp ý cho chủ app và vai trò Hỗ trợ (owner luôn qua). Mọi route qua `requireAdmin('support')` (đọc vai trò từ DB mỗi lần). Thao tác ghi (đổi trạng thái,
  * xem tệp) ghi nhật ký quản trị TRONG cùng transaction. `signer` null (thiếu ADMIN_BLOB_URL_SECRET) => cấp URL tệp trả 503.
  */
 export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard; signer: BlobUrlSigner | null }> = async (server, { db, config, clock, audit, guard, signer }) => {
@@ -88,10 +89,12 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return { ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null, userAgent: ctx.userAgent ?? null };
   };
 
-  server.get('/queue', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/queue', { preHandler: guard('support') }, async (req, reply) => {
     const q = parseOr400(QueueQuerySchema, req.query, reply);
     if (!q) return reply;
     if (q.type === 'chat_report') {
+      // Cùng đường dẫn nhưng khác quyền: báo cáo chat có lời nhắn riêng của người học, chỉ owner
+      if (!hasRole(req.admin!.roles, 'owner')) return reply.status(403).send({ error: AdminErrorCode.forbidden });
       const st = q.status === undefined ? { success: true as const, data: undefined } : ReportStatusSchema.safeParse(q.status);
       if (!st.success) return reply.status(400).send({ error: 'invalid_request', message: 'status không hợp lệ cho chat_report' });
       return listChatReportQueue(await db.get(), { status: st.data, cursor: q.cursor, limit: q.limit });
@@ -144,7 +147,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     });
   });
 
-  server.get('/feedback/:id', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/feedback/:id', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     const detail = await loadDetail(await db.get(), p.id);
@@ -152,7 +155,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return detail;
   });
 
-  server.post('/feedback/:id/status', { preHandler: guard('owner') }, async (req, reply) => {
+  server.post('/feedback/:id/status', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     const body = parseOr400(AdminStatusRequestSchema, req.body, reply);
@@ -197,7 +200,7 @@ export const adminFeedbackRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard;
     return detail;
   });
 
-  server.get('/feedback/:id/files/:fileId/url', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/feedback/:id/files/:fileId/url', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(FileParams, req.params, reply);
     if (!p) return reply;
     if (!signer) return reply.status(503).send({ error: AdminErrorCode.adminDisabled });
