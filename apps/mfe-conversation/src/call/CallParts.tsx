@@ -10,8 +10,6 @@ import { useT as useCallT } from './i18n';
 import type { CameraOffReason } from './callMachine';
 import { VideoCallView } from './VideoCallView';
 
-const full = { width: '100%' } as const;
-
 export function CallStage({ mood, status, camera, level, children }: {
   mood: 'noi' | 'suy-nghi' | 'nghe' | 'chao';
   status: string;
@@ -31,7 +29,7 @@ export function CallStage({ mood, status, camera, level, children }: {
       {camera.onVideo && <VideoCallView onVideo={camera.onVideo} onCameraOff={camera.onOff} />}
       {camera.note && (
         <p role="status" className="m-0 w-full rounded-xl bg-surface-2 p-3 text-sm text-ink" data-testid="camera-note">
-          {camera.note === 'permission-denied' ? tc('cameraDenied') : camera.note === 'user' ? tc('cameraStopped') : tc('cameraFailed')}
+          {tc(camera.note === 'permission-denied' ? 'cameraDenied' : camera.note === 'user' ? 'cameraStopped' : 'cameraFailed')}
         </p>
       )}
       {level !== undefined && (
@@ -83,7 +81,7 @@ export function CallControls({ subtitles, onSubtitles, typing, onInput, onHangup
         {subtitles ? t('subtitlesOn') : t('subtitlesOff')}
       </Button>
       <Button variant="secondary" onClick={onInput} disabled={inputDisabled}>{typing ? t('speakInstead') : t('typeInstead')}</Button>
-      <Button variant="danger" onClick={onHangup}>
+      <Button variant="danger" onClick={onHangup} style={children ? undefined : { gridColumn: '1/-1' }}>
         <Icon name="goi" size={18} />
         {t('hangUp')}
       </Button>
@@ -136,7 +134,7 @@ export function CallSummary({ turns, messages = [], words = [], onAgain, quota, 
       {wordsNotice}
       {(wordsNotice === undefined || items.length > 0) && <SessionSummary items={items} />}
       {quota === undefined && (
-        <Button style={full} onClick={onAgain}>
+        <Button className="w-full" onClick={onAgain}>
           <Icon name="goi" size={20} />
           {t('callAgain')}
         </Button>

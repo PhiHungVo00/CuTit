@@ -73,12 +73,12 @@ const endRequest = (a, headers, id) =>
 const wordsRequest = (a, headers, turns) =>
   a.inject({ method: 'POST', url: '/v1/live/words', headers, payload: { turns } });
 
-async function grantLive(a, headers, { version = '1', at = T0 } = {}) {
+async function grantLive(a, headers, { key = 'live', version = '1', at = T0 } = {}) {
   const r = await a.inject({
     method: 'POST',
     url: '/v1/sync',
     headers,
-    payload: { events: [{ clientEventId: randomUUID(), at: at.toISOString(), type: 'consent.grant', key: 'live', version }] }
+    payload: { events: [{ clientEventId: randomUUID(), at: at.toISOString(), type: 'consent.grant', key, version }] }
   });
   assert.equal(r.statusCode, 200, r.body);
 }
@@ -212,6 +212,7 @@ test('POST /live/session dùng provider thật + liveFetch: expireTime theo allo
     assert.equal(fetchCalls[0].init.headers['x-goog-api-key'], API_KEY);
 
     // video=true: không còn câu "Cuộc gọi này không có hình."
+    await grantLive(a, g.headers, { key: 'liveVideo' });
     const r2 = await sessionRequest(a, g.headers, { video: true });
     assert.equal(r2.statusCode, 200, r2.body);
     assert.equal(r2.json().maxSeconds, 100);
@@ -325,6 +326,33 @@ test('đồng ý live: thiếu/phiên bản 0/đã rút lại => 403 live_consen
 
     await grantLive(a, g1.headers, { version: '1' });
     r = await sessionRequest(a, g1.headers);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(live.calls.length, 1);
+  } finally {
+    await a.close();
+  }
+});
+
+test('video cần thêm liveVideo bản 1 trở lên và không trừ hạn mức khi bị từ chối', async () => {
+  const live = fakeLive();
+  const a = await makeApp({ ...BASE_ENV, LIVE_MAX_SESSIONS_PER_DAY: '1' }, { live, clock: () => T0 });
+  try {
+    const g = await guest(a);
+    await grantLive(a, g.headers);
+    const before = (await statusRequest(a, g.headers)).json();
+    for (const [index, version] of [undefined, '0', 'abc'].entries()) {
+      if (version !== undefined) {
+        await grantLive(a, g.headers, { key: 'liveVideo', version, at: new Date(T0.getTime() + index) });
+      }
+      const r = await sessionRequest(a, g.headers, { video: true });
+      assert.equal(r.statusCode, 403, r.body);
+      assert.equal(r.json().error, 'live_consent_required');
+      assert.deepEqual((await statusRequest(a, g.headers)).json(), before);
+    }
+    assert.equal(live.calls.length, 0);
+
+    await grantLive(a, g.headers, { key: 'liveVideo', version: '1', at: new Date(T0.getTime() + 3) });
+    const r = await sessionRequest(a, g.headers, { video: true });
     assert.equal(r.statusCode, 200, r.body);
     assert.equal(live.calls.length, 1);
   } finally {

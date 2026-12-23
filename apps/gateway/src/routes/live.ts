@@ -144,13 +144,18 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
 
     return serializeStart(userId, async () => {
       const consents = schema.consents;
-      const rows = await (await db.get()).select({ version: consents.version }).from(consents)
-        .where(and(eq(consents.userId, userId), eq(consents.key, 'live')));
-      if (!rows.some(({ version }) => /^\d+$/.test(version) && Number(version) >= 1)) {
-        throw new GatewayError(403, 'live_consent_required');
+      const connection = await db.get();
+      async function requireConsent(key: 'live' | 'liveVideo') {
+        const rows = await connection.select({ version: consents.version }).from(consents)
+          .where(and(eq(consents.userId, userId), eq(consents.key, key)));
+        if (!rows.some(({ version }) => /^\d+$/.test(version) && Number(version) >= 1)) {
+          throw new GatewayError(403, 'live_consent_required');
+        }
       }
+      await requireConsent('live');
       const body = parseOr400(LiveSessionRequestSchema, request.body, reply);
       if (!body) return reply;
+      if (body.video) await requireConsent('liveVideo');
 
       const previous = active.get(userId);
       if (previous) await finish(previous, automaticUsage(previous, pipeline.now().getTime()) ?? previous.reserved);
