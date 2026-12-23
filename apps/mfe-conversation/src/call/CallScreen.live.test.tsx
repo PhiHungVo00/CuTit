@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
 import { CallScreen } from './CallScreen';
+import type { NewWord } from '@vietlearning/contracts/api';
 import type { LiveState } from './live/liveSession';
 
 const mocks = vi.hoisted(() => ({
@@ -14,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   mic: vi.fn(),
   enqueue: vi.fn(),
   stop: vi.fn(),
-  fetchWords: vi.fn(async () => []),
+  fetchWords: vi.fn(async (_captions: LiveState['captions'], _signal?: AbortSignal): Promise<NewWord[] | 'error' | 'quota'> => []),
   onState: undefined as ((state: LiveState) => void) | undefined,
 }));
 vi.mock('./live/status', () => ({ getLiveStatus: mocks.status }));
@@ -50,6 +51,7 @@ vi.mock('./live/liveSession', () => ({
 }));
 
 const listening: LiveState = { phase: 'listening', remainingSeconds: 300, turns: 0, captions: [], micLevel: 0 };
+const captions = [{ id: 1, role: 'tutor', text: 'Cà phê', done: true }] as const;
 
 const open = (video = false, subscribeBackground?: (callback: () => void) => () => void) => render(
   <MemoryRouter initialEntries={['/goi-thoai' + (video ? '?video=1' : '')]}>
@@ -67,6 +69,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   mocks.start.mockReset();
+  mocks.fetchWords.mockReset();
   mocks.onState = undefined;
   vi.clearAllMocks();
   vi.useRealTimers();
@@ -249,10 +252,49 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     open();
     clickStart();
     await screen.findByText('Còn 5:00');
-    act(() => mocks.onState?.({ ...listening, phase: 'ended', reason: 'time', remainingSeconds: 0 }));
+    act(() => mocks.onState?.({ ...listening, captions, phase: 'ended', reason: 'time', remainingSeconds: 0 }));
     expect(screen.getByRole('heading', { name: /Tổng kết cuộc gọi/ })).toBeTruthy();
     expect(screen.getByText('Cuộc gọi đã đủ thời gian.')).toBeTruthy();
+    const status = screen.getByText('Đang tìm từ mới…');
+    expect(status.getAttribute('role')).toBe('status');
     expect(mocks.fetchWords).toHaveBeenCalledTimes(1);
+  });
+
+  it('gác máy khi chưa nghe Cu Tít thì hiện rỗng và không tìm từ', async () => {
+    learnerStore.getState().giveConsent('live');
+    open();
+    clickStart();
+    await screen.findByText('Còn 5:00');
+    fireEvent.click(screen.getByRole('button', { name: 'Gác máy' }));
+    expect(screen.getByText('Lần này không có từ mới.')).toBeTruthy();
+    expect(mocks.fetchWords).not.toHaveBeenCalled();
+  });
+
+  it('hết lượt thì báo lỗi tìm từ và không hiện nút thử lại', async () => {
+    learnerStore.getState().giveConsent('live');
+    mocks.fetchWords.mockResolvedValueOnce('quota');
+    open();
+    clickStart();
+    await screen.findByText('Còn 5:00');
+    act(() => mocks.onState?.({ ...listening, captions, phase: 'ended', reason: 'stop' }));
+    await screen.findByText('Chưa lấy được từ mới.');
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
+    expect(screen.queryByText(/Giỏi lắm/)).toBeNull();
+  });
+
+  it('phần Live trong tổng kết khi chuyển cách gọi vẫn báo lỗi và cho thử lại', async () => {
+    learnerStore.getState().giveConsent('live');
+    mocks.fetchWords.mockResolvedValueOnce('error').mockResolvedValueOnce([]);
+    open();
+    clickStart();
+    await screen.findByText('Còn 5:00');
+    act(() => mocks.onState?.({ ...listening, captions, phase: 'failed', error: { code: 'connection' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gác máy' }));
+    await screen.findByText('Chưa lấy được từ mới.');
+    expect(screen.queryByText(/Giỏi lắm/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+    expect(screen.getByText('Đang tìm từ mới…')).toBeTruthy();
+    await screen.findByText('Lần này không có từ mới.');
   });
 
   it('từ chối live vẫn hỏi voice và ghi nhớ trong phiên app', async () => {
