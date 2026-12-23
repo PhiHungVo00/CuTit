@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -47,6 +48,7 @@ import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
 import { createMailProvider, type MailProvider } from './services/mail/MailProvider.js';
 import { createDbProvider, type DbProvider } from './db/client.js';
+import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { redactSignedUrl } from './lib/logRedact.js';
@@ -398,11 +400,19 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
 
   // Phải đặt trước khi đăng ký các scope con để chúng thừa hưởng
+  const dbHealth = createDbHealth(async () => (await db.get()).execute(sql`select 1`), {
+    clock,
+    onFailure: (err) => app.log.error({ err }, 'database health check failed')
+  });
+
   app.setErrorHandler((error, request, reply) => {
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
     if ((error as { code?: string }).code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: (error as { providerCalls?: number }).providerCalls }, 'AI busy');
-    else if (status >= 500) request.log.error({ err: error }, 'gateway error');
+    else if (status >= 500) {
+      request.log.error({ err: error }, 'gateway error');
+      dbHealth.suspect();
+    }
     const code = (error as { code?: string }).code;
     reply.status(status).send({
       error: status >= 500 && !code ? 'internal_error' : code ?? 'error',
@@ -417,6 +427,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   await app.register(mediaRoutes, { dir: config.MEDIA_DIR, blob });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
+  // Cho dịch vụ canh sập bên ngoài. Tách khỏi /healthz: DB hỏng thì khởi động lại Gateway không giúp gì.
+  app.get('/healthz/db', async (_request, reply) => {
+    const ok = await dbHealth.check();
+    return reply
+      .status(ok ? 200 : 503)
+      .header('cache-control', 'no-store')
+      .send({ status: ok ? 'healthy' : 'db_unavailable', timestamp: new Date().toISOString() });
+  });
 
   // /v1/auth/*: nơi lấy token => không xác thực, nhưng giới hạn chặt theo IP
   await app.register(
