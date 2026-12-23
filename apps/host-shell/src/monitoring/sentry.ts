@@ -1,5 +1,5 @@
 import { BrowserClient, defaultStackParser, makeFetchTransport } from '@sentry/browser';
-import { errorKey, EventThrottle, safeEvent, type RawEvent } from '@vietlearning/shared/monitoring';
+import { errorCause, errorKey, EventThrottle, safeEvent, type RawEvent } from '@vietlearning/shared/monitoring';
 import { getPlatform, isNativeApp } from '../native/platform';
 import { detectChannel } from '../update/channel';
 import type { ErrorPlace } from './reportError';
@@ -60,7 +60,7 @@ export function send(err: unknown, where: ErrorPlace): void {
   const error = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'Lỗi không phải kiểu Error');
   client.captureException(error, {
     captureContext: {
-      tags: { source: isNativeApp ? getPlatform() : 'web', channel: detectChannel(), app_version: import.meta.env.VITE_APP_VERSION, where, ...coarseAgent(navigator.userAgent) }
+      tags: { source: isNativeApp ? getPlatform() : 'web', channel: detectChannel(), app_version: import.meta.env.VITE_APP_VERSION, where, cause: errorCause(error), ...coarseAgent(navigator.userAgent) }
     }
   });
 }

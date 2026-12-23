@@ -19,12 +19,31 @@ const JS_PROP = /\((reading|setting) '([A-Za-z_$][\w$]{0,40})'\)/g;
 /** Thông báo của Capacitor khi app thiếu plugin: tên plugin nằm trong mã */
 const CAP_PLUGIN = /^"[A-Za-z]{1,40}" plugin is not implemented/;
 
+/** Tệp của bản dựng (`ChatRoute-abc1234.js`): cần để tìm lỗi */
+const ASSET = /^[\w.-]{1,60}\.(?:m?js|css|html|json|svg|webp|png|mp3|wasm)$/;
+
+function isId(seg: string): boolean {
+  if (/[@%]/.test(seg) || seg.length > 60 || /^\d{4,}$/.test(seg) || /^[0-9a-f-]{16,}$/i.test(seg)) return true;
+  if (ASSET.test(seg)) return false;
+  // Mã ngẫu nhiên: dài và có chữ số, hoặc rất dài
+  return seg.length >= 32 || (seg.length >= 20 && /\d/.test(seg)) || (seg.length >= 10 && IP.test(seg));
+}
+
+const IP = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+/** Máy chủ trong URL: bỏ tài khoản, che IP */
+function scrubHost(host: string): string {
+  const h = host.replace(/^.*@/, '');
+  if (h.startsWith('[')) return '[ip]';
+  const [name, port] = h.split(':');
+  return IP.test(name) ? `[ip]${port ? `:${port}` : ''}` : h;
+}
+
 /** Đường dẫn: bỏ query, fragment và các đoạn giống mã định danh hoặc token */
 export function scrubPath(path: string): string {
   return path
     .replace(/[?#].*$/s, '')
     .split('/')
-    .map((seg) => (/^[0-9a-f-]{16,}$/i.test(seg) || /^\d{4,}$/.test(seg) || seg.length > 60 || /[@%]/.test(seg) ? ':id' : seg))
+    .map((seg) => (isId(seg) ? ':id' : seg))
     .join('/');
 }
 
@@ -43,8 +62,8 @@ export function scrubText(input: unknown): string {
   // Kỳ hạn mức (2026-12-23), không phải số điện thoại; ngày sinh thì vẫn bị che
   s = s.replace(/\b202[6-9]-\d\d-\d\d\b/g, (m) => keep(m));
   // Địa chỉ web: giữ máy chủ và đường dẫn đã lọc
-  s = s.replace(/\b(https?|wss?|capacitor):\/\/([^\s/"'<>)]+)([^\s"'<>)]*)/gi, (_m, proto: string, host: string, path: string) =>
-    keep(`${proto}://${host.replace(/^.*@/, '')}${scrubPath(path)}`)
+  s = s.replace(/\b(https?|wss?|capacitor):\/\/([^\s/?#"'<>)]+)([^\s"'<>)]*)/gi, (_m, proto: string, host: string, path: string) =>
+    keep(`${proto}://${scrubHost(host)}${scrubPath(path)}`)
   );
   s = s
     .replace(/\b(?:postgres(?:ql)?|redis|mysql):\/\/\S+/gi, '[url]')
@@ -104,10 +123,13 @@ export interface RawEvent {
   exception?: { values?: ExceptionValue[] };
 }
 
-/** Nhãn được phép gửi. Giá trị đều do mã của ta đặt, vẫn đi qua `scrubText`. */
+/** Nhãn được phép gửi. Giá trị đều do mã của ta đặt, vẫn đi qua `scrubText` (trừ `metric`). */
 export const SAFE_TAGS = [
-  'source', 'channel', 'app_version', 'os', 'browser', 'where', 'code', 'status', 'method', 'metric', 'mark', 'used_pct', 'period'
+  'source', 'channel', 'app_version', 'os', 'browser', 'where', 'code', 'cause', 'status', 'method', 'metric', 'mark', 'used_pct', 'period'
 ] as const;
+
+/** Mã hạn mức do ta đặt (`groq_whisper-large-v3-turbo`): bộ lọc sẽ tưởng là mã bí mật */
+const OWN_ID = /^[a-z]+_[\w./:-]{1,80}$/;
 
 function safeFrame(f: Frame): Frame {
   return {
@@ -121,7 +143,7 @@ function safeFrame(f: Frame): Frame {
 
 export function safeEvent(e: RawEvent): RawEvent {
   const tags: Record<string, string> = {};
-  for (const k of SAFE_TAGS) if (e.tags?.[k] !== undefined && e.tags[k] !== null) tags[k] = scrubText(e.tags[k]).slice(0, 100);
+  for (const k of SAFE_TAGS) if (e.tags?.[k] !== undefined && e.tags[k] !== null) tags[k] = (OWN_ID.test(String(e.tags[k])) && k === 'metric' ? String(e.tags[k]) : scrubText(e.tags[k])).slice(0, 100);
   const values = e.exception?.values?.slice(-5).map((v) => ({
     type: scrubText(v.type ?? 'Error').slice(0, 80),
     value: scrubText(v.value),
@@ -137,10 +159,16 @@ export function safeEvent(e: RawEvent): RawEvent {
     ...(e.environment && { environment: e.environment }),
     ...(e.message && { message: scrubText(e.message) }),
     ...(e.transaction && { transaction: scrubPath(e.transaction).slice(0, 120) }),
-    ...(e.fingerprint && { fingerprint: e.fingerprint.map((f) => (f === '{{ default }}' ? f : scrubText(f).slice(0, 100))) }),
+    ...(e.fingerprint && { fingerprint: e.fingerprint.map((f) => (f === '{{ default }}' || OWN_ID.test(f) ? f : scrubText(f).slice(0, 100))) }),
     tags,
     ...(values?.length && { exception: { values } })
   };
+}
+
+export interface ThrottleState {
+  seen: [string, number][];
+  windowStart: number;
+  sent: number;
 }
 
 /**
@@ -158,23 +186,57 @@ export class EventThrottle {
     private readonly now: () => number = Date.now
   ) {}
 
-  allow(key: string): boolean {
+  /** `capped: false`: không tính vào trần ngày (cảnh báo hạn mức không bị lỗi thường chiếm chỗ) */
+  allow(key: string, { capped = true } = {}): boolean {
     const t = this.now();
     if (t - this.windowStart >= 24 * 3600_000) {
       this.windowStart = t;
       this.sent = 0;
     }
     const last = this.seen.get(key);
-    if ((last !== undefined && t - last < this.perKeyMs) || this.sent >= this.perDay) return false;
+    if ((last !== undefined && t - last < this.perKeyMs) || (capped && this.sent >= this.perDay)) return false;
     if (this.seen.size >= 500) this.seen.clear();
     this.seen.set(key, t);
-    this.sent++;
+    if (capped) this.sent++;
     return true;
+  }
+
+  /** Gửi không tới nơi: cho gửi lại */
+  forget(key: string): void {
+    this.seen.delete(key);
+  }
+
+  /** Lưu qua các lần khởi động lại, để tiến trình sập liên tục không gửi lại từ đầu */
+  snapshot(): ThrottleState {
+    return { seen: [...this.seen], windowStart: this.windowStart, sent: this.sent };
+  }
+
+  restore(s: ThrottleState): void {
+    const t = this.now();
+    // Bỏ mốc ở tương lai (đồng hồ máy từng chạy sai), nếu không lỗi đó bị chặn mãi
+    for (const [k, at] of s.seen) if (at <= t && t - at < this.perKeyMs) this.seen.set(k, at);
+    if (s.windowStart <= t && t - s.windowStart < 24 * 3600_000) {
+      this.windowStart = s.windowStart;
+      this.sent = s.sent;
+    }
   }
 }
 
-/** Khóa gộp: loại lỗi + thông báo đã lọc + khung trên cùng của stack */
+/** Nguyên nhân bên dưới (`fetch failed` chỉ nói rõ lý do ở `cause`): mã lỗi và thông báo đã lọc */
+export function errorCause(err: unknown): string | undefined {
+  const c = (err as { cause?: { code?: unknown; message?: unknown } } | null | undefined)?.cause;
+  if (!c || typeof c !== 'object') return undefined;
+  const text = [c.code, c.message].filter((x) => typeof x === 'string' && x).join(' ');
+  return text ? scrubText(text).slice(0, 100) : undefined;
+}
+
+/** Khóa gộp: loại lỗi + thông báo đã lọc + nguyên nhân + khung trên cùng của stack */
 export function errorKey(err: unknown): string {
   if (!(err instanceof Error)) return scrubText(err);
-  return `${err.name}|${scrubText(err.message)}|${(err.stack ?? '').split('\n').find((l) => /^\s*at |@/.test(l))?.trim() ?? ''}`;
+  // Dòng đầu của stack là thông báo CHƯA lọc: cắt bỏ trước khi tìm khung (thông báo có thể nhiều dòng hoặc chứa "@")
+  const stack = err.stack ?? '';
+  const at = err.message ? stack.indexOf(err.message) : -1;
+  const frames = (at < 0 ? stack : stack.slice(at + err.message.length)).split('\n');
+  const top = frames.find((l) => /^\s*at \S|^[^\s@]*@\S+:\d+:\d+$/.test(l))?.trim() ?? '';
+  return `${err.name}|${scrubText(err.message)}|${errorCause(err) ?? ''}|${top}`;
 }
