@@ -4,7 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { eq } from 'drizzle-orm';
+import { BUNDLED, speakableTexts } from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
+import { buildAudioMap } from '../dist/services/content/audioPacks.js';
 import { seedFromBundled } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
@@ -85,10 +87,6 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   const { db, editor, support, reviewer, call } = await context(t, tts);
   assert.equal((await call(support, '/audio/synthesize', { text: 'Tôi ăn cơm', dialect: 'south' })).statusCode, 403);
   assert.equal((await call(editor, '/audio/synthesize', { text: '', dialect: 'south' })).statusCode, 400);
-  const intro = await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'south' });
-  assert.equal(intro.statusCode, 422);
-  assert.equal(intro.json().error, 'intro_dialect');
-
   const res = await call(editor, '/audio/synthesize', { text: 'Tôi ăn cơm'.normalize('NFD'), dialect: 'south' });
   assert.equal(res.statusCode, 201, res.body);
   const entry = res.json();
@@ -99,6 +97,18 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   assert.deepEqual(tts.calls, [{ text: 'Tôi ăn cơm', dialect: 'south' }]);
   const [audit] = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, 'content.audio_synthesize'));
   assert.equal(audit.targetId, entry.id);
+
+  for (const dialect of ['central', 'south']) {
+    const intro = await call(editor, '/audio/synthesize', { text: 'bò', dialect });
+    assert.equal(intro.statusCode, 201, intro.body);
+    assert.equal(intro.json().needsHuman, true);
+    assert.deepEqual(tts.calls.at(-1), { text: 'bò', dialect });
+    const approved = await call(reviewer, `/audio/${intro.json().id}/approve`);
+    assert.equal(approved.statusCode, 200, approved.body);
+    const packs = await db.transaction((tx) => buildAudioMap(tx, BUNDLED));
+    assert.equal(packs[`u0a-${dialect}`]?.['bò'], intro.json().key);
+    assert.equal(packs['u0a-north']?.['bò'], undefined);
+  }
 
   // tiếng một âm tiết và miền Trung luôn cần người nghe (luật D9)
   assert.equal((await call(editor, '/audio/synthesize', { text: 'cá', dialect: 'north' })).json().needsHuman, true);
@@ -111,6 +121,27 @@ test('Tạo âm thanh: gọi TTS của Gateway, lưu bản chờ duyệt nguồn
   const self = await call(reviewer, `/audio/${own.id}/approve`);
   assert.equal(self.statusCode, 403, self.body);
   assert.deepEqual(await db.select().from(schema.contentJobs), []);
+});
+
+test('Gói âm thanh miền Trung dùng bản Bắc đã duyệt khi thiếu bản Trung ở unit Nhập môn', async (t) => {
+  const { db, editor, reviewer, call } = await context(t, fakeTts());
+  const introText = 'bò';
+  const regularText = speakableTexts('u1', 'central')[0];
+  assert.ok(regularText);
+
+  const northKeys = new Map();
+  for (const text of [introText, regularText]) {
+    const created = await call(editor, '/audio/synthesize', { text, dialect: 'north' });
+    assert.equal(created.statusCode, 201, created.body);
+    const { id, key } = created.json();
+    const approved = await call(reviewer, `/audio/${id}/approve`);
+    assert.equal(approved.statusCode, 200, approved.body);
+    northKeys.set(text, key);
+  }
+
+  const packs = await db.transaction((tx) => buildAudioMap(tx, BUNDLED));
+  assert.equal(packs['u0a-central']?.[introText], northKeys.get(introText));
+  assert.equal(packs['u1-central']?.[regularText], undefined);
 });
 
 test('Tạo âm thanh: chưa bật TTS => 503 tts_disabled; âm thanh quá dài => 422', async (t) => {
