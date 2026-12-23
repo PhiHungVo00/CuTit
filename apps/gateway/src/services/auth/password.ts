@@ -1,4 +1,5 @@
 import { hash, verify } from '@node-rs/argon2';
+import { passwordProblem } from '@vietlearning/contracts/api';
 import { COMMON_PASSWORDS } from './commonPasswords.js';
 
 /** Algorithm.Argon2id = 2 (const enum của thư viện — không dùng trực tiếp được khi bật isolatedModules) */
@@ -101,11 +102,5 @@ export function isWeakAdminPassword(password: string, username: string): boolean
  */
 export function isWeakLearnerPassword(password: string, username: string): boolean {
   const p = password.normalize('NFC').toLowerCase();
-  if (COMMON_PASSWORDS.has(p) || CONTEXT_WORDS.includes(p)) return true;
-  if (/^(.)\1*$/u.test(p)) return true;
-  const u = username.normalize('NFC').toLowerCase();
-  const bare = (s: string) => s.replace(/[._]/g, '');
-  if (u && p === u) return true;
-  const bu = bare(u);
-  return bu.length > 0 && bare(p) === bu;
+  return COMMON_PASSWORDS.has(p) || passwordProblem(password, username) !== null;
 }

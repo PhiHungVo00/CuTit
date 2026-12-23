@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
+import { PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
 import { CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-start.css';
@@ -13,6 +13,7 @@ import { continueWithGoogle, loginWithPassword, registerAccount, resolveMerge, t
 import { useT } from './i18n';
 import { MergeDialog, RestoreDialog } from './MergeDialog';
 import { Alert, PasswordField, TextField, authError } from './parts';
+import { suggestPassword } from './passwordSuggestion';
 
 type Tab = 'login' | 'register';
 
@@ -51,13 +52,30 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [view, setView] = useState<View>({ name: 'form' });
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [suggested, setSuggested] = useState(false);
   const [busy, setBusy] = useState<null | 'form' | 'google' | 'merge' | 'discard' | 'yes' | 'no'>(null);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErr, setFieldErr] = useState<{ username?: string; password?: string }>({});
+  const [fieldErr, setFieldErr] = useState<{ username?: string; password?: 'local' | 'credentials' | 'weak' }>({});
   const [notice, setNotice] = useState<'noticeMergedElsewhere' | 'noticeSignedOut' | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const isRegister = tab === 'register';
+  const parsedUsername = UsernameSchema.safeParse(username);
+  const normalizedUsername = parsedUsername.success ? parsedUsername.data : username;
+  const problem = isRegister ? passwordProblem(password, normalizedUsername) : null;
+  const missing = PASSWORD_MIN - password.length;
+  const passwordStatus = problem === 'short'
+    ? t(missing === 1 ? 'passwordMissingOne' : 'passwordMissing', { n: missing })
+    : t(problem === 'username' ? 'passwordMatchesUsername'
+      : problem === 'repeated' ? 'passwordRepeats'
+      : problem === 'common' ? 'passwordCommon' : 'passwordUsable');
+  const passwordError = fieldErr.password === 'local' && problem
+    ? (password ? passwordStatus : t('errPasswordShort'))
+    : fieldErr.password === 'weak' ? t('errWeakRegisterPassword')
+      : fieldErr.password === 'credentials' ? t('errCredentials') : undefined;
 
   // Phiên bị chặn (đã gộp ở máy khác / hết hạn): nói rõ vì sao đang ở màn này
   useEffect(() => {
@@ -110,19 +128,36 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
 
   const submit = async () => {
     const errs: typeof fieldErr = {};
-    const u = UsernameSchema.safeParse(username);
-    if (!u.success) errs.username = t('errUsernameBad');
-    if (tab === 'register' && password.length < PASSWORD_MIN) errs.password = t('errPasswordShort');
-    if (tab === 'login' && !password) errs.password = t('errCredentials');
+    if (!parsedUsername.success) errs.username = t('errUsernameBad');
+    if (problem) errs.password = 'local';
+    if (!isRegister && !password) errs.password = 'credentials';
     setFieldErr(errs);
     setError(null);
-    if (!u.success || errs.password) return;
-    const name = u.data;
-    if (tab === 'register') {
+    if (!parsedUsername.success || errs.password) {
+      if (isRegister) (errs.username ? usernameRef : passwordRef).current?.focus();
+      return;
+    }
+    const name = parsedUsername.data;
+    if (isRegister) {
+      const submittedPasswordInput = passwordRef.current;
       await run('form', async () => {
-        const r = await registerAccount(deps, name, password);
-        setPassword('');
-        setView({ name: 'backup', code: r.backupCode });
+        try {
+          const r = await registerAccount(deps, name, password);
+          setPassword('');
+          setView({ name: 'backup', code: r.backupCode });
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          if (code !== 'weak_password' && code !== 'username_taken') throw err;
+          // Bỏ lỗi cũ nếu người dùng đã rời tab hoặc sửa dữ liệu liên quan trong lúc chờ.
+          if (!submittedPasswordInput || passwordRef.current !== submittedPasswordInput || usernameRef.current?.value !== username) return;
+          if (code === 'username_taken') {
+            setFieldErr({ username: t('errUsernameTaken') });
+            usernameRef.current.focus();
+          } else if (submittedPasswordInput.value === password) {
+            setFieldErr({ password: 'weak' });
+            submittedPasswordInput.focus();
+          }
+        }
       });
       return;
     }
@@ -210,7 +245,6 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     );
   }
 
-  const isRegister = tab === 'register';
   return (
     <PassportFrame
       eyebrow={t('authEyebrow')}
@@ -242,6 +276,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
                   setTab(k);
                   setError(null);
                   setFieldErr({});
+                  setSuggested(false);
                 }}
                 className="quiet"
               >
@@ -259,22 +294,40 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
             }}
           >
             <TextField
+              inputRef={usernameRef}
               label={t('username')}
               value={username}
-              onChange={setUsername}
+              onChange={(value) => {
+                setUsername(value);
+                if (isRegister) setFieldErr((errs) => ({ ...errs, username: undefined }));
+              }}
               autoComplete="username"
               maxLength={64}
               hint={isRegister ? t('usernameHint') : undefined}
               error={fieldErr.username}
             />
             <PasswordField
+              key={tab}
+              inputRef={passwordRef}
               label={t('password')}
               value={password}
-              onChange={setPassword}
+              onChange={(value) => {
+                setPassword(value);
+                if (isRegister) {
+                  setFieldErr((errs) => ({ ...errs, password: undefined }));
+                  setSuggested(false);
+                }
+              }}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
-              hint={isRegister ? t('passwordHint') : undefined}
-              error={fieldErr.password}
-              strength={isRegister}
+              hint={isRegister && !passwordError ? (password ? passwordStatus : t('passwordHint')) : undefined}
+              hintRole={isRegister ? 'status' : undefined}
+              error={passwordError}
+              suggested={isRegister && suggested}
+              onSuggest={isRegister ? () => {
+                setPassword(suggestPassword(normalizedUsername));
+                setFieldErr((errs) => ({ ...errs, password: undefined }));
+                setSuggested(true);
+              } : undefined}
             />
             {error && <Alert>{error}</Alert>}
             <button type="submit" className={primaryBtn} disabled={busy !== null}>
