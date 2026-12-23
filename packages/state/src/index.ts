@@ -11,6 +11,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { calculateSM2 } from '@vietlearning/shared';
 
 export const VOICE_CONSENT_VERSION = 4;
+export { AI_PROVIDERS_VERSION } from './consentVersions.js';
 
 export type Dialect = 'north' | 'central' | 'south';
 export type Skill = 'pronunciation' | 'honorific' | 'drill' | 'sentence' | 'dialect' | 'vision' | 'conversation';

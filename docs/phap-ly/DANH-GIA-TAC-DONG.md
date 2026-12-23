@@ -166,6 +166,7 @@ Từ bản 4 (23/12/2026), ứng dụng hỏi lại một lần với người �
 | Khóa | Phiên bản | Nội dung người dùng đã đọc | Từ |
 |---|---|---|---|
 | `aiProvidersVersion` | 2 (`AI_PROVIDERS_VERSION`) | Danh sách nhà cung cấp: Google (Gemini), Groq, OpenRouter; dữ liệu: chữ, giọng nói, ảnh/khung hình gọi video; có thể bị nhà cung cấp dùng cải thiện dịch vụ của họ; rút lại ở Tùy chỉnh | 2026-11-21 |
+| `aiProvidersVersion` | 3 | Google Gemini nhận trước, Groq dự phòng khi Google bận. Dữ liệu gồm chữ, giọng nói, ảnh và hình từ camera. Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. | 2026-12-23 |
 
 Mọi người dùng cũ phải xác nhận lại một lần (đổi bên nhận dữ liệu). Công tắc micro/camera bật sẵn theo giá trị cũ, nhưng **bấm xác nhận mới ghi đồng ý**.
 

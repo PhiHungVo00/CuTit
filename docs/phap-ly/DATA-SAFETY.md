@@ -53,7 +53,7 @@ Không khai “Advertising or marketing”, “Personalization” cho bên thứ
 - **Nhà cung cấp mới (Groq, OpenRouter):** vẫn là “nhà cung cấp dịch vụ xử lý thay mặt” (không khai *Shared*) **chỉ khi** có điều khoản xử lý dữ liệu ràng buộc họ làm theo chỉ dẫn của dự án. Gói miễn phí của OpenRouter/Groq có thể lưu và dùng dữ liệu cải thiện dịch vụ ⇒ khó coi là “xử lý tạm thời”. **Khuyến nghị: đánh “Không” cho Processed ephemerally** ở âm thanh, ảnh, tin nhắn tới khi có gói trả phí/ZDR `[CẦN ĐIỀN]`.
 - OpenRouter chuyển tiếp tới nhà vận hành mô hình khác (bên thứ ba thứ hai) — nếu giữ trong chuỗi khi phát hành, ghi nhận trong hồ sơ `DANH-GIA-TAC-DONG.md` mục B và cân nhắc đặt cờ ZDR/không huấn luyện (xem `THAM-KHAO-MAU.md`).
 - Khai “Collected” cho **Photos** có thể tăng vì khung hình gọi video; khai “Optional” (có công tắc camera trong hộp đồng ý).
-- Hộp “Quyền khi nói chuyện với Cu Tít” (Task 5) nêu Google Gemini nhận trước và Groq dự phòng khi Google bận. Chính sách quyền riêng tư mô tả thêm vai trò dự phòng của OpenRouter. `consents.aiProvidersVersion` = `AI_PROVIDERS_VERSION` (hiện 2) buộc hỏi lại khi danh sách đổi.
+- Hộp “Quyền khi nói chuyện với Cu Tít” (Task 5) nêu Google Gemini nhận trước và Groq dự phòng khi Google bận. Chính sách quyền riêng tư mô tả thêm vai trò dự phòng của OpenRouter. `consents.aiProvidersVersion` = `AI_PROVIDERS_VERSION` (hiện 3) buộc hỏi lại khi danh sách đổi.
 
 ### Thử nghiệm Chăm chỉ #212 (mặc định tắt)
 
