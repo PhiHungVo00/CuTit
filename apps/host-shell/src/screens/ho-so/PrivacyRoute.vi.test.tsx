@@ -15,7 +15,10 @@ describe('Chính sách quyền riêng tư (vi) theo nhà cung cấp AI', () => {
         <PrivacyRoute />
       </MemoryRouter>
     );
-    for (const s of ['Google (Gemini)', 'Groq', 'OpenRouter', 'tin nhắn chữ', 'giọng nói', 'khung hình', 'cải thiện dịch vụ']) expect(html).toContain(s);
+    for (const s of ['OpenRouter', 'cải thiện dịch vụ']) expect(html).toContain(s);
+    expect(html).toContain('Google (Gemini): nhận trước tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói (để chuyển thành chữ và chấm phát âm). Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại.');
+    expect(html).toContain('Groq: dự phòng khi Google bận; khi đó nhận tin nhắn chữ, bản ghi giọng nói (để chuyển thành chữ và chấm phát âm), ảnh và khung hình gọi video.');
+    expect(html).not.toContain('Từ bản 4, ứng dụng hỏi lại');
     expect(html).not.toContain('không chia sẻ dữ liệu cho ai ngoài Google Gemini');
     expect(html).toContain('phvformail@gmail.com');
     expect(html).toContain('30 ngày');

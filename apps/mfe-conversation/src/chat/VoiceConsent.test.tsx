@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
+import { t } from '../i18n';
 import { VoiceConsent } from './VoiceConsent';
 
 afterEach(() => {
@@ -39,10 +40,11 @@ describe('VoiceConsent (hộp đồng ý micro dùng chung cho chat, nhập vai,
     expect(learnerStore.getState().consents.voice).toBe(true);
   });
 
-  it('rút gọn: 2 dòng tóm tắt hiện sẵn, đoạn đầy đủ gập trong “Chi tiết”; nút chính dính đáy', () => {
+  it('tóm tắt hiện sẵn, đoạn đầy đủ gập trong “Chi tiết”; nút chính dính đáy', () => {
     learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
     show();
-    expect(screen.getByText(/gửi qua máy chủ Bé Cu Tít tới Groq \(hoặc Google Gemini khi Groq bận\)/)).toBeTruthy();
+    const summary = screen.getByText('Bản ghi âm được gửi tới Google Gemini (hoặc Groq khi Google bận). Bé Cu Tít không lưu bản ghi. Ứng dụng dùng gói miễn phí nên Google có thể dùng bản ghi để cải thiện sản phẩm và người của Google có thể nghe lại.');
+    expect(summary.closest('details')).toBeNull();
     const details = screen.getByText('Chi tiết').closest('details')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('Âm thanh gửi qua Gateway.');
@@ -54,5 +56,17 @@ describe('VoiceConsent (hộp đồng ý micro dùng chung cho chat, nhập vai,
     learnerStore.getState().setPreferences({ uiLanguage: 'en' });
     show();
     expect(screen.getByText('Details')).toBeTruthy();
+    const summary = screen.getByText('Your recording goes to Google Gemini (or Groq when Google is busy). Bé Cu Tít does not keep it. The app uses Google’s free plan, so Google may use the recording to improve its products, and human reviewers may listen to it.');
+    expect(summary.closest('details')).toBeNull();
+  });
+
+  it.each([
+    ['vi', 'voicePrivacy', 'Bản ghi âm đi qua máy chủ Bé Cu Tít để chuyển thành chữ. Đừng nói thông tin riêng tư. Máy chủ của Google và Groq có thể đặt ở ngoài Việt Nam. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh. Bạn luôn xem và sửa được chữ trước khi gửi.'],
+    ['vi', 'voicePrivacyCall', 'Bản ghi âm đi qua máy chủ Bé Cu Tít để chuyển thành chữ. Đừng nói thông tin riêng tư. Máy chủ của Google và Groq có thể đặt ở ngoài Việt Nam. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh. Trong cuộc gọi, lời bạn nói được gửi đi ngay khi bạn ngừng nói.'],
+    ['en', 'voicePrivacy', 'Your recording goes through the Bé Cu Tít server to turn speech into text. Please do not share private information. Google and Groq may have servers outside Vietnam. You can withdraw consent at any time in Settings. You can always check and edit the text before sending.'],
+    ['en', 'voicePrivacyCall', 'Your recording goes through the Bé Cu Tít server to turn speech into text. Please do not share private information. Google and Groq may have servers outside Vietnam. You can withdraw consent at any time in Settings. During a call, what you say is sent as soon as you stop speaking.'],
+  ] as const)('khớp nguyên văn phần chi tiết %s / %s', (uiLanguage, key, expected) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    expect(t(key)).toBe(expected);
   });
 });
