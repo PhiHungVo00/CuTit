@@ -7,6 +7,7 @@ import { compareContours, type ToneId } from '@vietlearning/audio-dsp';
 import { PitchReferenceFlyweight } from '@vietlearning/content';
 import type { AssessResponse, AssessWord } from '@vietlearning/contracts';
 import { alignSyllables } from './align.js';
+import { isNumberWordVariant, transcriptSyllables } from './numbers.js';
 import { syllableContours } from './segments.js';
 import { baseOf, syllables, toneOf } from './text.js';
 
@@ -46,10 +47,22 @@ export function assessPronunciation(input: AssessInput): AssessResponse {
     };
   }
 
+  // Chỉ đổi số trong lời chép khi câu mẫu không có chữ số.
+  const useNumbers = !/\p{N}/u.test(input.expectedText);
+  const heardTokens = useNumbers
+    ? transcriptSyllables(input.transcript)
+    : syllables(input.transcript).map((s) => ({ syllable: s, fromNumber: false }));
+  const heard = heardTokens.map((t) => t.syllable);
+  const equivalent = useNumbers
+    ? (e: string, h: string, hIndex: number) => heardTokens[hIndex]?.fromNumber === true && isNumberWordVariant(e, h)
+    : undefined;
+
   let expIndex = 0;
+  let heardIndex = 0;
   let good = 0;
   let extras = 0;
-  const words: AssessWord[] = alignSyllables(expected, syllables(input.transcript)).map(({ expected: e, heard: h }) => {
+  const words: AssessWord[] = alignSyllables(expected, heard, equivalent).map(({ expected: e, heard: h }) => {
+    const token = h === null ? null : heardTokens[heardIndex++];
     if (e === null) {
       extras++;
       return { expected: null, heard: h, status: 'extra' };
@@ -59,6 +72,11 @@ export function assessPronunciation(input: AssessInput): AssessResponse {
     if (h === e) {
       good += 1;
       return { ...base, status: 'correct' };
+    }
+    if (token?.fromNumber && isNumberWordVariant(e, h)) {
+      good += 1;
+      // Âm tiết sinh ra từ số: coi biến thể là đúng, heard trả theo câu mẫu.
+      return { ...base, heard: e, status: 'correct' };
     }
     if (baseOf(h) === baseOf(e)) {
       good += 0.5;
