@@ -1,6 +1,10 @@
-# Sự kiện từ vựng nhóm riêng (bản thử)
+# Sự kiện từ vựng nhóm riêng
 
-**Không mở cho người dùng thật.** Đây là một đường thử khác với lời mời 1–1, bảng Chăm chỉ hay XP bài học. Không phát hành toàn hệ thống, không thêm mã mời có thể chuyển tiếp. Chỉ mở trên cơ sở dữ liệu dùng thử cho đúng một nhóm chat được cấu hình sẵn, 2–20 thành viên còn trong nhóm. Phải bật cả API quản trị, chat và `PRIVATE_EVENTS_ENABLED=true`, đặt `PRIVATE_EVENTS_GROUP_ID` là UUID nhóm, rồi bật `VITE_PRIVATE_EVENTS_ENABLED=true` khi build hai giao diện (app học cần thêm chat). Mặc định không đăng ký các API, không tải thẻ.
+**Trạng thái 23/12/2026:** chủ dự án yêu cầu dùng được trên bản thật trước 31/12/2026. Bản phát hành bật cờ giao diện; máy chủ chỉ mở cho **một** nhóm qua `PRIVATE_EVENTS_GROUP_ID`. Khi máy chủ còn tắt, app học ẩn thẻ này, còn trang quản trị có mục Sự kiện nhóm nhưng báo lỗi khi mở. Vì vậy bật máy chủ trước, phát hành giao diện sau.
+
+Đã thử ngày 23/12/2026 trên PostgreSQL 16 tạm với bản dựng thật của hai giao diện, hai tài khoản quản trị (soạn, duyệt) và ba người học: soạn, duyệt, phát hành, tham gia, tự mở đề, nộp, tự chốt bảng điểm, bật chia sẻ tên. Người ngoài nhóm không thấy thẻ. Chưa thử trên máy chủ thật và điện thoại thật.
+
+Đây là một đường thử khác với lời mời 1–1, bảng Chăm chỉ hay XP bài học. Không phát hành toàn hệ thống, không thêm mã mời có thể chuyển tiếp. Chỉ mở trên cơ sở dữ liệu dùng thử cho đúng một nhóm chat được cấu hình sẵn, 2–20 thành viên còn trong nhóm. Phải bật cả API quản trị, chat và `PRIVATE_EVENTS_ENABLED=true`, đặt `PRIVATE_EVENTS_GROUP_ID` là UUID nhóm, rồi bật `VITE_PRIVATE_EVENTS_ENABLED=true` khi build hai giao diện (app học cần thêm chat). Mặc định không đăng ký các API, không tải thẻ.
 
 ## Quyền và các bước
 
