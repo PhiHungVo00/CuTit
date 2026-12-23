@@ -55,7 +55,7 @@ test.describe('Tình huống cuối unit', () => {
     await page.getByRole('button', { name: 'Bác có khỏe không ạ?' }).click();
     await expect(page.getByRole('status')).toContainText('Xưng hô đúng');
     await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu chào bác ạ, tạm biệt bác!' }).click();
+    await page.getByRole('button', { name: 'Cháu chào bác, tạm biệt bác ạ!' }).click();
 
     await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
     await expect(page.getByText('Xưng hô đúng ngay lần đầu: 1/2')).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('Tình huống cuối unit', () => {
     await page.getByRole('button', { name: 'Cháu tên là Mai ạ.' }).click();
     await page.getByRole('button', { name: 'Bác có khỏe không ạ?' }).click();
     await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu chào bác ạ, tạm biệt bác!' }).click();
+    await page.getByRole('button', { name: 'Cháu chào bác, tạm biệt bác ạ!' }).click();
     await page.getByRole('button', { name: 'Luyện với Cu Tít' }).click();
     await expect(page).toHaveURL(/\/hoi-thoai\?tinh-huong=sc5$/);
   });
