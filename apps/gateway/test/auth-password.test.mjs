@@ -2,9 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
+import { LEARNER_COMMON_PASSWORDS, PASSWORD_MIN } from '@vietlearning/contracts/api';
 import { hashPassword, verifyPassword, isWeakAdminPassword, isWeakLearnerPassword } from '../dist/services/auth/password.js';
+import { COMMON_PASSWORDS } from '../dist/services/auth/commonPasswords.js';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { makeApp, guest } from './helpers.mjs';
+
+test('Danh sách mật khẩu ngắn dùng ở client chỉ gồm các mục Gateway đã chặn', () => {
+  const context = new Set(['becutit', 'cutit', 'hoctiengviet', 'tiengviet', 'matkhau', 'password']);
+  assert.ok(LEARNER_COMMON_PASSWORDS.length >= 40 && LEARNER_COMMON_PASSWORDS.length <= 60);
+  assert.equal(new Set(LEARNER_COMMON_PASSWORDS).size, LEARNER_COMMON_PASSWORDS.length);
+  for (const password of LEARNER_COMMON_PASSWORDS) {
+    assert.ok(password.length >= PASSWORD_MIN, password);
+    assert.ok(COMMON_PASSWORDS.has(password) || context.has(password), password);
+    assert.ok(isWeakLearnerPassword(password, 'tenkhac'), password);
+  }
+});
 
 /** Tắt giới hạn chung 10 lần/phút/IP của /v1/auth để test được giới hạn riêng của đăng nhập */
 const ENV = { AUTH_RATE_LIMIT_PER_MINUTE: '1000', AUTH_LOGIN_SLOWDOWN_MS: '0' };
