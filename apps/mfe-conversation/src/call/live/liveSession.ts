@@ -118,6 +118,7 @@ export class LiveSession {
   private handle?: string;
   private retried = false;
   private micStarted = false;
+  private micReady = false;
   private lastLevelAt = -Infinity;
   private unsubscribePlayer?: () => void;
 
@@ -171,7 +172,7 @@ export class LiveSession {
     }
 
     this.unsubscribePlayer = this.player.subscribe((playing) => {
-      if (this.connection?.ready && !signal.aborted) {
+      if (this.connection?.ready && this.micReady && !signal.aborted) {
         this.update({ phase: playing ? 'speaking' : 'listening' });
       }
     });
@@ -294,6 +295,9 @@ export class LiveSession {
         const connection = this.connection;
         if (connection?.ready) this.send(connection, audioMessage(pcm));
       });
+      if (this.lifetime.signal.aborted) return;
+      this.micReady = true;
+      if (this.connection?.ready) this.update({ phase: 'listening' });
       this.resolveStart?.();
       this.resolveStart = undefined;
     } catch (error) {
@@ -308,8 +312,8 @@ export class LiveSession {
     if (message.setupComplete && !connection.ready) {
       this.clock.clearTimeout(connection.timeout);
       connection.ready = true;
-      this.update({ phase: 'listening' });
-      void this.startMic();
+      if (this.micReady) this.update({ phase: 'listening' });
+      else void this.startMic();
     }
     if (this.connection !== connection) return;
     if (connection.ready) this.receiveContent(message);
@@ -422,8 +426,8 @@ export class LiveSession {
   }
 
   /** Tears down local resources synchronously and resolves after attempting /end. */
-  stop(): Promise<void> {
-    return this.finish('stop');
+  stop(reason: 'stop' | 'background' = 'stop'): Promise<void> {
+    return this.finish(reason);
   }
 
   private finish(reason: LiveEndReason, error?: LiveError): Promise<void> {

@@ -36,10 +36,11 @@ describe('Camera: hộp đồng ý rút gọn (P1-6)', () => {
     expect(dialog.textContent).toContain('Ảnh của bạn đi đâu?');
     const details = screen.getByText('Chi tiết').closest('details')!;
     expect(details.open).toBe(false);
-    expect(details.textContent).toContain('máy chủ của Google có thể đặt ở ngoài Việt Nam');
-    // tóm tắt (ngoài mục gập) ngắn hơn bản đầy đủ
+    expect(details.textContent).toContain('Máy chủ của Google có thể đặt ở ngoài Việt Nam');
+    // Thông báo về gói miễn phí luôn thấy được, chỉ xuất hiện một lần.
     const summary = [...dialog.querySelectorAll('p')].find((p) => !details.contains(p) && /Gemini/.test(p.textContent ?? ''))!;
-    expect(summary.textContent!.length).toBeLessThan(details.textContent!.length / 2);
+    expect(summary.textContent).toContain('người của Google có thể xem lại');
+    expect(details.textContent).not.toContain('gói miễn phí');
     expect(screen.getByRole('button', { name: 'Đồng ý, tiếp tục' }).parentElement!.className).toContain('sticky');
   });
 
@@ -52,5 +53,14 @@ describe('Camera: hộp đồng ý rút gọn (P1-6)', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /Choose|Pick/ }));
     expect(screen.getByText('Details')).toBeTruthy();
+    expect(screen.getByText(/Google staff may review it/)).toBeTruthy();
+  });
+
+  it('không hỏi lại ngay sau khi đồng ý ảnh', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Đồng ý, tiếp tục' }));
+    expect(learnerStore.getState().consents.camera).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /Chọn ảnh|Chọn/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

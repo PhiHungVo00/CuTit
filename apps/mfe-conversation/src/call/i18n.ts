@@ -20,7 +20,9 @@ export const { useT, t } = defineMessages(
     cameraFailed: 'Không mở được camera, nên mình chuyển sang gọi thường. Cuộc gọi vẫn tiếp tục nhé.',
     turnRule: 'Mỗi câu nói = 1 lượt',
     turnRuleVideo: 'Mỗi câu nói = 1 lượt (kèm 1 ảnh)',
-    turnsRemaining: 'Còn {n} lượt hôm nay'
+    turnsRemaining: 'Còn {n} lượt hôm nay',
+    liveFailed: 'Gọi trực tiếp chưa nối được, mình gọi theo cách cũ nhé.',
+    liveQuota: 'Hôm nay đã hết giờ gọi trực tiếp, mình gọi theo cách cũ nhé.'
   },
   {
     statusListening: 'Cu Tít is listening…',
@@ -37,6 +39,8 @@ export const { useT, t } = defineMessages(
     cameraFailed: 'The camera couldn’t start, so this is now a normal call. The call keeps going.',
     turnRule: 'Each sentence you say = 1 turn',
     turnRuleVideo: 'Each sentence you say = 1 turn (with 1 photo)',
-    turnsRemaining: '{n} turns left today'
+    turnsRemaining: '{n} turns left today',
+    liveFailed: 'The live call couldn’t connect. Let’s use the regular call.',
+    liveQuota: 'You’re out of live call time for today. Let’s use the regular call.'
   }
 );
