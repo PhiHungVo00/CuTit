@@ -24,22 +24,32 @@ export interface ToneReference {
   contour: readonly number[];
 }
 
-const TONES = Object.freeze((toneData as ToneReference[]).map((t) => Object.freeze({ ...t, contour: Object.freeze([...t.contour]) })));
-const BY_ID = new Map<ToneId, ToneReference>(TONES.map((t) => [t.id, t]));
+// Bảng dựng lười ở lần gọi đầu: nạp module (qua @vietlearning/content) không phải trả chi phí đóng băng dữ liệu
+let references: { tones: readonly ToneReference[]; byId: Map<ToneId, ToneReference> } | undefined;
+
+function getReferences() {
+  if (!references) {
+    const tones = Object.freeze(
+      (toneData as ToneReference[]).map((t) => Object.freeze({ ...t, contour: Object.freeze([...t.contour]) }))
+    );
+    references = { tones, byId: new Map(tones.map((t) => [t.id, t])) };
+  }
+  return references;
+}
 
 export class PitchReferenceFlyweight {
   static all(): readonly ToneReference[] {
-    return TONES;
+    return getReferences().tones;
   }
 
   static get(id: ToneId): ToneReference {
-    const t = BY_ID.get(id);
+    const t = getReferences().byId.get(id);
     if (!t) throw new Error(`Không có thanh điệu "${id}"`);
     return t;
   }
 
   /** Bảng contour cho bộ phân tích A2 (dạng Record id => contour) */
   static contours(): Record<ToneId, number[]> {
-    return Object.fromEntries(TONES.map((t) => [t.id, [...t.contour]])) as Record<ToneId, number[]>;
+    return Object.fromEntries(getReferences().tones.map((t) => [t.id, [...t.contour]])) as Record<ToneId, number[]>;
   }
 }
