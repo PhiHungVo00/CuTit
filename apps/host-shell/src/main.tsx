@@ -1,5 +1,5 @@
-import React from 'react';
-import ReactDOM from 'react-dom/client';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
 // Font tự host (latin + vietnamese, 400/800; class 600/700 dùng 800): khai báo trong styles/fonts.css
@@ -14,10 +14,11 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
-import { bootUpdates, reportUpdateRequired } from './update/loadUpdates';
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
+// Kiểm/nhắc cập nhật: chunk lười, chỉ cần sau lần vẽ đầu (hoặc khi Gateway trả 426)
+const loadUpdates = () => import('./update/loadUpdates');
 
 // Một nơi duy nhất cấu hình Gateway cho mọi màn hình (URL nhúng lúc build, KHÔNG có secret).
 // Token: tài khoản khách tạo lười ở lần gọi Gateway đầu tiên; 401 => làm mới phiên rồi gửi lại một lần.
@@ -32,7 +33,9 @@ configureGateway({
     ? {
         appBuild: Number(import.meta.env.VITE_APP_BUILD),
         appChannel: detectChannel(),
-        onUpdateRequired: reportUpdateRequired
+        onUpdateRequired: (info: { minBuild: number; channel: 'web' | 'play' | 'apk' }) => {
+          void loadUpdates().then((m) => m.reportUpdateRequired(info)).catch(() => undefined);
+        }
       }
     : {})
 });
@@ -58,31 +61,35 @@ const initialLoad = loaderOf(window.location.pathname);
 // giữ nội dung thêm ~300–500 ms sau khi khung chờ đã hiện (xem lazyScreen trong routes.tsx). Mạng quá chậm/lỗi
 // => hết 1 s vẫn render như cũ (khung chờ + tải tiếp).
 const firstScreen = initialLoad && atMost(initialLoad(), 1000);
-// Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn
-const contentReady = atMost(import('./content/boot').then((m) => m.bootContent()), 800);
+// Nạp gói nội dung đã tải (chunk lười) trước khi vẽ màn học; chờ tối đa 800 ms, quá thì dùng bản mang sẵn.
+// Chưa có manifest trong Cache Storage (người dùng mới) thì không tải chunk boot: bản mang sẵn dùng ngay.
+// Kiểm tra trong chunk khóa nhỏ nạp động để khóa Cache Storage + chunk boot không phình gói đầu.
+const contentReady = atMost(import('./content/cacheKeys').then((m) => m.bootIfStored()), 800);
 
 // Từ trang giới thiệu (?lang=vi|en): đặt ngôn ngữ trước lần vẽ đầu để không nháy chữ.
 const landingLanguage = location.search.includes('lang=') && atMost(import('./landingLanguage'), 1000);
 
 const readyToRender = Promise.all([firstScreen, contentReady, nativeFontsReady, landingLanguage]);
 void readyToRender.then(() => {
-  ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
       <ThemeProvider>
         <BrowserRouter>
           <App />
         </BrowserRouter>
       </ThemeProvider>
-    </React.StrictMode>
+    </StrictMode>
   );
   startAudioWhenIdle();
 });
 
 // Việc nền chạy sau khi trang tải xong VÀ màn đầu đã vẽ một khung. Sự kiện load có thể đến trước lần vẽ đầu
 // (màn Học còn chờ chunk lộ trình và dữ liệu khóa học), khi đó việc nền sẽ tranh mạng và CPU với màn đầu.
-const afterLoad = (fn: () => void) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn));
 const afterFirstPaint = (fn: () => void) =>
-  void readyToRender.then(() => afterLoad(() => requestAnimationFrame(() => setTimeout(fn))));
+  void readyToRender.then(() => {
+    const run = () => requestAnimationFrame(() => setTimeout(fn));
+    document.readyState === 'complete' ? run() : addEventListener('load', run);
+  });
 
 // Hàng đợi đồng bộ local-first: không tranh lần vẽ đầu
 afterFirstPaint(() => void account().then((m) => m.startAccountSync()));
@@ -90,5 +97,5 @@ afterFirstPaint(() => void account().then((m) => m.startAccountSync()));
 // Mô-đun cập nhật (dự án 8) nạp lười sau khi trang tải xong và màn đầu đã vẽ: kiểm phiên bản mọi kênh; kênh web còn đăng ký
 // Service Worker (chế độ hỏi trước khi tải lại). Trong app Capacitor không có SW: file đã nằm trong gói cài đặt.
 if (import.meta.env.PROD) {
-  afterFirstPaint(bootUpdates);
+  afterFirstPaint(() => void loadUpdates().then((m) => m.bootUpdates()).catch(() => undefined));
 }
