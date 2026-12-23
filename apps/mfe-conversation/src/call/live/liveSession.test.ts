@@ -205,6 +205,21 @@ describe('LiveSession', () => {
     expect(f.end).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { maxSeconds: 600, expiresIn: 900 },
+    { maxSeconds: 900, expiresIn: 600 },
+  ])('stops at the earlier Gateway limit ($maxSeconds s, expiry in $expiresIn s)', async ({ maxSeconds, expiresIn }) => {
+    const f = fixture();
+    f.create.mockResolvedValueOnce({ ...context(expiresIn), maxSeconds });
+    await f.connect();
+    expect(f.state().remainingSeconds).toBe(600);
+    await vi.advanceTimersByTimeAsync(599_000);
+    expect(f.state()).toMatchObject({ phase: 'listening', remainingSeconds: 1 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.state()).toMatchObject({ phase: 'ended', reason: 'time', remainingSeconds: 0 });
+    expect(f.end).toHaveBeenCalledOnce();
+  });
+
   it('sends heartbeat on schedule and stops on 404', async () => {
     const f = fixture();
     await f.connect();
