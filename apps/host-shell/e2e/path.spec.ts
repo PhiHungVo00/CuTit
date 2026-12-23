@@ -113,8 +113,9 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.keyboard.press('Enter');
     const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
     await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
-    await expect(chapters.getByRole('listitem')).toHaveCount(5);
-    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
+    await expect(chapters.getByRole('listitem')).toHaveCount(10);
+    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Dấu thanh');
+    await expect(chapters.getByRole('listitem').nth(2)).toContainText('Phụ âm');
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
     await expect(other.locator('[data-lesson]')).toHaveCount(4);
