@@ -2,12 +2,14 @@
  * Phát hiện người học ngừng nói cho màn gọi thoại (luật ngưỡng năng lượng đơn giản — KHÔNG phải thuật toán
  * xử lý tín hiệu mới ngoài A1–A8: chỉ so mức RMS mà bộ thu âm sẵn có đã tính, với nền ồn ước lượng).
  *
- * - Gộp các khối theo giờ âm thanh thành cửa sổ ~20 ms (rms²·dt và dt).
- * - Mỗi cửa sổ mới tính lại toàn bộ: nền ồn = phân vị 20% của các cửa sổ trong 2000 ms gần nhất;
- *   ngưỡng = kẹp(nền × 2,5; 0,01; 0,08).
- * - Đoạn có tiếng liền nhau ≥ 80 ms mới được tính vào thời gian nói; khoảng nghỉ > 200 ms giữa các
- *   đoạn được tính thì đếm lại từ 0. Đã nói khi cộng dồn ≥ minSpeechMs.
- * - Đã nói rồi im ≥ silenceMs => 'end'. Chưa nói gì sau noSpeechMs => 'no-speech'. Tổng ≥ maxMs => 'max'.
+ * - Gộp khối theo giờ âm thanh thành cửa sổ ≥ 20 ms; chỉ lưu mức các cửa sổ tối đa 5000 ms gần nhất.
+ * - Chưa nói: nền = phân vị 20% của 2000 ms gần nhất; ngưỡng = kẹp(nền × 2,5; 0,01; 0,08).
+ *   Duyệt một vòng 2000 ms gần nhất: đoạn liền ≥ 80 ms mới tính; nghỉ > 200 ms đếm lại;
+ *   cộng dồn ≥ minSpeechMs thì khóa spokeAt = tMs (không bao giờ về chưa nói) và ghi startNoise.
+ * - Đã nói: nền = startNoise trong 5000 ms đầu kể từ lúc bắt đầu nói; sau đó
+ *   nền = max(startNoise, phân vị 10% của 5000 ms gần nhất). Ngưỡng = kẹp(nền × 1,8; 0,006; 0,08);
+ *   cửa sổ nào ≥ ngưỡng thì cập nhật lastLoudAt; im ≥ silenceMs => 'end'.
+ * - Chưa nói sau noSpeechMs => 'no-speech'. Tổng ≥ maxMs => 'max' (kiểm trước tiên).
  */
 export type SilenceEvent = 'none' | 'end' | 'no-speech' | 'max';
 
@@ -18,19 +20,11 @@ export interface SilenceOptions {
   minSpeechMs?: number;
 }
 
-const MIN_THRESHOLD = 0.01;
-const MAX_THRESHOLD = 0.08;
-const NOISE_WINDOW_MS = 2000;
-const WINDOW_MS = 20;
-const MIN_RUN_MS = 80;
-const MAX_GAP_MS = 200;
+const MIN_THRESHOLD = 0.01, MIN_THRESHOLD_AFTER = 0.006, MAX_THRESHOLD = 0.08;
+const NOISE_WINDOW_MS = 2000, AFTER_NOISE_WINDOW_MS = 5000;
+const WINDOW_MS = 20, MIN_RUN_MS = 80, MAX_GAP_MS = 200;
 
-interface AudioWindow {
-  level: number;
-  durMs: number;
-  startMs: number;
-  endMs: number;
-}
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export class SilenceDetector {
   private readonly silenceMs: number;
@@ -41,9 +35,11 @@ export class SilenceDetector {
   private lastT = 0;
   private accSq = 0;
   private accDt = 0;
-  private windows: AudioWindow[] = [];
-  private spoke = false;
-  private lastQuietAt: number | null = null;
+  private levels: number[] = [];
+  private spans: number[] = [];
+  private spokeAt: number | null = null;
+  private startNoise = 0;
+  private lastLoudAt = 0;
 
   constructor(o: SilenceOptions = {}) {
     this.silenceMs = o.silenceMs ?? 1200;
@@ -54,113 +50,82 @@ export class SilenceDetector {
 
   /** Đã nghe thấy lời nói chưa (để giao diện đổi chữ "Đang nghe…" → "Mình đang nghe bạn nói") */
   get speaking(): boolean {
-    return this.spoke;
+    return this.spokeAt !== null;
   }
 
   push(rms: number, tMs: number): SilenceEvent {
     if (this.start === null) {
-      // Lần push đầu chỉ ghi mốc thời gian
-      this.start = tMs;
-      this.lastT = tMs;
+      this.start = this.lastT = tMs;
       return 'none';
     }
     const elapsed = tMs - this.start;
-    if (elapsed >= this.maxMs) return 'max';
-
     const dt = Math.max(0, tMs - this.lastT);
     this.lastT = tMs;
     if (dt > 0) {
       this.accSq += rms * rms * dt;
       this.accDt += dt;
       if (this.accDt >= WINDOW_MS) {
-        const dur = this.accDt;
-        this.windows.push({
-          level: Math.sqrt(this.accSq / dur),
-          durMs: dur,
-          startMs: tMs - dur,
-          endMs: tMs,
-        });
-        this.accSq = 0;
-        this.accDt = 0;
-        this.prune(tMs);
-        this.recompute(tMs);
+        const w = this.accDt;
+        const level = Math.sqrt(this.accSq / w);
+        this.accSq = this.accDt = 0;
+        this.levels.push(level);
+        this.spans.push(w);
+        while (this.levels.length > Math.round(AFTER_NOISE_WINDOW_MS / w)) {
+          this.levels.shift();
+          this.spans.shift();
+        }
+        if (this.spokeAt === null) this.checkBeforeSpeech(tMs, w);
+        else this.checkAfterSpeech(level, tMs, w);
       }
     }
-
-    if (
-      this.spoke &&
-      this.lastQuietAt !== null &&
-      tMs - this.lastQuietAt >= this.silenceMs
-    ) {
-      return 'end';
-    }
-    if (!this.spoke && elapsed >= this.noSpeechMs) return 'no-speech';
+    if (elapsed >= this.maxMs) return 'max';
+    if (this.spokeAt !== null && tMs - this.lastLoudAt >= this.silenceMs) return 'end';
+    if (this.spokeAt === null && elapsed >= this.noSpeechMs) return 'no-speech';
     return 'none';
   }
 
-  private prune(now: number): void {
-    const keepMs = Math.max(this.maxMs, NOISE_WINDOW_MS);
-    const cutoff = now - keepMs;
-    let first = 0;
-    while (first < this.windows.length && this.windows[first].endMs < cutoff) first++;
-    if (first > 0) this.windows.splice(0, first);
+  /** Phân vị p của các mức trong ms gần nhất (cửa sổ ước lượng dài w ms) */
+  private percentile(ms: number, p: number, w: number): number {
+    const sorted = this.levels.slice(-Math.round(ms / w)).sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length * p)] ?? 0;
   }
 
-  /** Tính lại nền ồn, ngưỡng, thời gian nói và trạng thái trên toàn bộ cửa sổ đã lưu */
-  private recompute(now: number): void {
-    const recent: AudioWindow[] = [];
-    for (const w of this.windows) {
-      if (w.endMs >= now - NOISE_WINDOW_MS) recent.push(w);
-    }
-    if (recent.length === 0) {
-      this.spoke = false;
-      this.lastQuietAt = null;
-      return;
-    }
-    const levels = recent.map((w) => w.level).sort((a, b) => a - b);
-    const noise = levels[Math.floor(levels.length * 0.2)];
-    const threshold = Math.max(
-      MIN_THRESHOLD,
-      Math.min(MAX_THRESHOLD, noise * 2.5),
-    );
-
-    let runDur = 0;
-    let runStart = 0;
-    let runEnd = 0;
-    let speechTotal = 0;
-    let prevEnd: number | null = null;
-    let spoke = false;
-    let lastQuietAt: number | null = null;
-    let awaitingQuiet = false;
-
-    const finishRun = (atEnd: boolean) => {
-      if (runDur >= MIN_RUN_MS) {
-        if (prevEnd !== null && runStart - prevEnd > MAX_GAP_MS) speechTotal = 0;
-        speechTotal += runDur;
-        if (speechTotal >= this.minSpeechMs) spoke = true;
-        prevEnd = runEnd;
-        lastQuietAt = null;
-        awaitingQuiet = !atEnd;
-      }
-      runDur = 0;
-    };
-
-    for (const w of this.windows) {
-      if (w.level >= threshold) {
-        if (runDur === 0) runStart = w.startMs;
-        runDur += w.durMs;
-        runEnd = w.endMs;
+  private checkBeforeSpeech(tMs: number, w: number): void {
+    const noise = this.percentile(NOISE_WINDOW_MS, 0.2, w);
+    const threshold = clamp(noise * 2.5, MIN_THRESHOLD, MAX_THRESHOLD);
+    const from = Math.max(0, this.levels.length - Math.round(NOISE_WINDOW_MS / w));
+    let time = tMs;
+    for (let i = this.levels.length - 1; i >= from; i--) time -= this.spans[i];
+    let run = 0, gap = 0, speech = 0, counted = false;
+    for (let i = from; i < this.levels.length; i++) {
+      const d = this.spans[i];
+      time += d;
+      if (this.levels[i] < threshold) {
+        run = 0;
+        counted = false;
+        gap += d;
+        if (gap > MAX_GAP_MS) speech = 0;
       } else {
-        if (runDur > 0) finishRun(false);
-        if (awaitingQuiet) {
-          lastQuietAt = w.endMs;
-          awaitingQuiet = false;
+        run += d;
+        if (run >= MIN_RUN_MS) {
+          speech += counted ? d : run;
+          counted = true;
+          gap = 0;
+          this.lastLoudAt = time;
+          if (this.spokeAt === null && speech >= this.minSpeechMs) {
+            this.spokeAt = tMs;
+            this.startNoise = noise;
+          }
         }
       }
     }
-    if (runDur > 0) finishRun(true);
+  }
 
-    this.spoke = spoke;
-    this.lastQuietAt = lastQuietAt;
+  private checkAfterSpeech(level: number, tMs: number, w: number): void {
+    const noise =
+      tMs - (this.spokeAt as number) < AFTER_NOISE_WINDOW_MS
+        ? this.startNoise
+        : Math.max(this.startNoise, this.percentile(AFTER_NOISE_WINDOW_MS, 0.1, w));
+    if (level >= clamp(noise * 1.8, MIN_THRESHOLD_AFTER, MAX_THRESHOLD)) this.lastLoudAt = tMs;
   }
 }

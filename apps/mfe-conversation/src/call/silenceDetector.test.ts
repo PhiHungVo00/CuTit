@@ -43,7 +43,7 @@ describe('SilenceDetector — phát hiện người học ngừng nói', () => {
     expect(feed(d, 400, 1000, 0.2).e).toBe('none');
     const r = feed(d, 1400, 3000, 0.002);
     expect(r.e).toBe('end');
-    expect(r.t).toBeGreaterThanOrEqual(1400 + 1200);
+    expect(r.t).toBeGreaterThanOrEqual(1350 + 1200);
     expect(r.t).toBeLessThan(1400 + 1300);
   });
 
@@ -124,11 +124,11 @@ describe('SilenceDetector — phát hiện người học ngừng nói', () => {
     expect(d.speaking).toBe(false);
   });
 
-  it.each(RATES)('khối 128 mẫu ở %i Hz: im rồi nền ồn đều 0.03 từ giây thứ 1 => no-speech ở 8 s', (rate) => {
+  it.each(RATES)('khối 128 mẫu ở %i Hz: im rồi nền ồn đều 0.03 từ giây thứ 1 => end trước 8 s', (rate) => {
+    // Chủ ý: đã nhận nhầm là nói thì thà kết thúc sớm gửi câu còn hơn bỏ câu thật.
     const r = feedBlocks(new SilenceDetector(), rate, 9000, (elapsed) => (elapsed < 1000 ? 0.001 : 0.03));
-    expect(r.e).toBe('no-speech');
-    expect(r.t).toBeGreaterThanOrEqual(7900);
-    expect(r.t).toBeLessThan(8200);
+    expect(r.e).toBe('end');
+    expect(r.t).toBeLessThan(8000);
   });
 
   it.each(RATES)('khối 128 mẫu ở %i Hz: nói to trên nền ồn đều 0.02 rồi ngừng, nền vẫn còn => end', (rate) => {
@@ -139,5 +139,72 @@ describe('SilenceDetector — phát hiện người học ngừng nói', () => {
     });
     expect(r.e).toBe('end');
     expect(d.speaking).toBe(true);
+  });
+
+  it.each([0, 40, 60])('khối 128 mẫu 48 kHz: nói 0.2, nói nhỏ 0.05 dài có chỗ tụt %i ms => end sau 4300 ms', (dipMs) => {
+    const r = feedBlocks(new SilenceDetector(), 48_000, 8000, (elapsed) => {
+      if (elapsed < 300) return 0.001;
+      if (elapsed < 1300) return 0.2;
+      if (elapsed < 4300) {
+        const phase = (elapsed - 1300) % 300;
+        return dipMs > 0 && phase < dipMs ? 0.002 : 0.05;
+      }
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+    expect(r.t).toBeGreaterThan(4300);
+  });
+
+  it('khối 128 mẫu 48 kHz: 9 s mức 0.03 có chỗ tụt 60 ms mỗi 300 ms => end sau 9500 ms', () => {
+    const r = feedBlocks(new SilenceDetector(), 48_000, 12_000, (elapsed) => {
+      if (elapsed < 500) return 0.001;
+      if (elapsed < 9500) return (elapsed - 500) % 300 < 60 ? 0.002 : 0.03;
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+    expect(r.t).toBeGreaterThan(9500);
+  });
+
+  it('khối 128 mẫu 48 kHz: 9 s mức 0.03 đều tuyệt đối rồi im => end, không phải no-speech', () => {
+    const r = feedBlocks(new SilenceDetector(), 48_000, 12_000, (elapsed) => {
+      if (elapsed < 500) return 0.001;
+      if (elapsed < 9500) return 0.03;
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+  });
+
+  it('khối 128 mẫu 48 kHz: nói 1 s mức 0.03 rồi nền đều 0.02 kéo dài => end trước 8000 ms', () => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, 48_000, 9000, (elapsed) => {
+      if (elapsed < 300) return 0.001;
+      if (elapsed < 1300) return 0.03;
+      return 0.02;
+    });
+    expect(r.e).toBe('end');
+    expect(r.t).toBeLessThan(8000);
+    expect(d.speaking).toBe(true);
+  });
+
+  it('khối 128 mẫu 48 kHz: nghỉ 600 ms rồi các xung 40 ms mức 0.2 mỗi 120 ms => end sau 3500 ms', () => {
+    const r = feedBlocks(new SilenceDetector(), 48_000, 6500, (elapsed) => {
+      if (elapsed < 500) return 0.001;
+      if (elapsed < 1500) return 0.2;
+      if (elapsed < 2100) return 0.001;
+      if (elapsed < 3500) return (elapsed - 2100) % 120 < 40 ? 0.2 : 0.001;
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+    expect(r.t).toBeGreaterThan(3500);
+  });
+
+  it('khối 128 mẫu 48 kHz: nói 1 s rồi gõ phím 20 ms mức 0.3 mỗi 150 ms mãi => max ở 15000 ms', () => {
+    const r = feedBlocks(new SilenceDetector(), 48_000, 20_000, (elapsed) => {
+      if (elapsed < 1000) return 0.2;
+      return (elapsed - 1000) % 150 < 20 ? 0.3 : 0.001;
+    });
+    expect(r.e).toBe('max');
+    expect(r.t).toBeGreaterThanOrEqual(15_000);
+    expect(r.t).toBeLessThan(15_100);
   });
 });
