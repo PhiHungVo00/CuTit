@@ -159,14 +159,16 @@ const EnvSchema = z
      * Gửi mail (Nguyên tắc 4: đổi nhà cung cấp qua env). 'none' (mặc định, chưa có mật khẩu ứng dụng Gmail) => mọi luồng
      * cần mail trả provider_unavailable, quên mật khẩu vẫn 202 và giao diện chỉ đường mã dự phòng.
      */
-    MAIL_PROVIDER: z.enum(['none', 'gmail-smtp']).default('none'),
-    /** Địa chỉ người gửi; vắng => MAIL_SMTP_USER */
+    MAIL_PROVIDER: z.enum(['none', 'gmail-smtp', 'resend']).default('none'),
+    /** Địa chỉ người gửi; vắng => MAIL_SMTP_USER. Resend bắt buộc có, thuộc tên miền đã xác minh */
     MAIL_FROM: z.string().min(3).max(200).optional(),
     MAIL_SMTP_USER: z.string().email().optional(),
     /** Mật khẩu ứng dụng Gmail (16 ký tự) — chỉ ở server */
     MAIL_SMTP_PASS: z.string().min(8).optional(),
-    /** Trần thư/ngày (giờ VN) cả app — chừa dư dưới mức ~500/ngày của Gmail. Hết trần => provider_unavailable */
-    MAIL_DAILY_CAP: z.coerce.number().int().min(0).default(450),
+    /** Khóa Resend, quyền "Sending access" — chỉ ở server */
+    RESEND_API_KEY: z.string().min(8).optional(),
+    /** Trần thư/ngày (giờ VN) cả app. Vắng => 450 (Gmail ~500/ngày) hoặc 90 (Resend miễn phí 100/ngày). Hết trần => provider_unavailable */
+    MAIL_DAILY_CAP: z.coerce.number().int().min(0).optional(),
     /** Trần thư/ngày MỖI NGƯỜI DÙNG ở luồng gắn email (/v1/me/email/start) — một tài khoản không đốt được trần chung (rà PR #18 mục 2) */
     MAIL_USER_DAILY_CAP: z.coerce.number().int().min(1).default(5),
     /** Phần trần chung dành riêng cho quên/đặt lại mật khẩu: luồng gắn email chỉ dùng tới cap × (1 − tỉ lệ) */
@@ -308,6 +310,7 @@ const EnvSchema = z
     PRIVATE_EVENT_SHARING_ENABLED: env.PRIVATE_EVENT_SHARING_ENABLED ?? false,
     FRIEND_CHALLENGES_ENABLED: env.FRIEND_CHALLENGES_ENABLED ?? false,
     CHAT_BLOB_URL_SECRET: env.CHAT_BLOB_URL_SECRET ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
+    MAIL_DAILY_CAP: env.MAIL_DAILY_CAP ?? (env.MAIL_PROVIDER === 'resend' ? 90 : 450),
     PUSH_PROVIDER: env.PUSH_PROVIDER ?? (env.NODE_ENV === 'production' ? ('none' as const) : ('log' as const)),
     // Người dùng chọn (2026-12-13): hai tính năng soạn bài bật mặc định trên máy chủ khi đã có khóa thật.
     CONTENT_TTS_PROVIDER: env.CONTENT_TTS_PROVIDER ?? (env.GEMINI_API_KEY ? ('gemini' as const) : ('none' as const)),
@@ -352,6 +355,11 @@ const EnvSchema = z
         path: ['MAIL_SMTP_USER'],
         message: 'MAIL_PROVIDER=gmail-smtp cần MAIL_SMTP_USER và MAIL_SMTP_PASS (mật khẩu ứng dụng Gmail)'
       });
+    }
+    for (const key of ['RESEND_API_KEY', 'MAIL_FROM'] as const) {
+      if (env.MAIL_PROVIDER === 'resend' && !env[key]) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `MAIL_PROVIDER=resend cần ${key}` });
+      }
     }
     if (env.ADMIN_JWT_SECRET && (env.ADMIN_JWT_SECRET === env.JWT_SECRET || env.ADMIN_JWT_SECRET === env.AUDIT_IP_SALT || env.ADMIN_JWT_SECRET === env.AUTH_OTP_PEPPER)) {
       ctx.addIssue({

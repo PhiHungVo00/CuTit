@@ -63,7 +63,7 @@ const PUBLIC = new Set([
   // chữ ký HMAC 5 phút thay cho token (chat-attachments.test.mjs)
   'GET /v1/chat/blob',
   // ngoài /v1: tệp tiếng và ảnh của khóa học, giống nhau cho mọi người; kiểm sống
-  'GET /audio/:file', 'GET /audio/packs/:file', 'GET /media/:file', 'GET /media/packs/:file', 'GET /media/fluent/:fluentName', 'GET /healthz',
+  'GET /audio/:file', 'GET /audio/packs/:file', 'GET /media/:file', 'GET /media/packs/:file', 'GET /media/fluent/:fluentName', 'GET /healthz', 'GET /healthz/db',
   // WebSocket: đăng nhập bằng khung `auth` đầu tiên, không bằng header (test riêng: ws*.test.mjs)
   'GET /ws'
 ]);
