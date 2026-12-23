@@ -71,7 +71,7 @@ const STT_SCHEMA = {
 const SttOut = z.object({ text: z.string().trim().max(500), confidence: z.number().min(0).max(1).catch(0.5) });
 
 /** Định dạng âm thanh nhà cung cấp nhận được (webm/Opus không được hỗ trợ: client gửi WAV) */
-const STT_MIME: Record<string, string> = { 'audio/wav': 'audio/wav', 'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav', 'audio/ogg': 'audio/ogg' };
+export const STT_MIME: Record<string, string> = { 'audio/wav': 'audio/wav', 'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav', 'audio/ogg': 'audio/ogg' };
 
 export async function transcribe(llm: LlmProvider, audio: { bytes: Buffer; mimetype: string }, timeoutMs?: number) {
   const mimeType = STT_MIME[audio.mimetype];

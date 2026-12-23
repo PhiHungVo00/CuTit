@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as state from '../dist/index.js';
 import {
   MAX_CONVERSATIONS,
   AI_PROVIDERS_VERSION,
@@ -18,7 +19,8 @@ const msg = (conversationId, text, role = 'user') => ({ conversationId, role, ki
 
 test('hằng số', () => {
   assert.equal(MAX_CONVERSATIONS, 500);
-  assert.equal(AI_PROVIDERS_VERSION, 2);
+  assert.equal(AI_PROVIDERS_VERSION, 3);
+  assert.equal(state.AI_PROVIDERS_VERSION, AI_PROVIDERS_VERSION);
 });
 
 test('tạo 501 cuộc ⇒ còn 500, cuộc cũ nhất bị xóa', async () => {
