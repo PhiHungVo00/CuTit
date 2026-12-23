@@ -25,7 +25,7 @@ import {
 } from '../services/auth/accounts.js';
 import { isPastDeletion } from '../services/auth/lifecycle.js';
 import { OtpService } from '../services/auth/otp.js';
-import { burnPasswordCheck, hashPassword, isWeakPassword, verifyPassword } from '../services/auth/password.js';
+import { burnPasswordCheck, hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
 import { formatRecoveryCode, lockUserSessions, newRecoveryCode, sha256 } from '../services/auth/tokens.js';
 import { refundMailQuota, tryConsumeMailQuota } from '../services/mail/dailyCap.js';
@@ -145,7 +145,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const body = parseOr400(AuthRegisterRequestSchema, req.body, reply);
     if (!body) return reply;
     const { username, password } = body;
-    if (isWeakPassword(password, username)) return reply.status(400).send({ error: 'weak_password' });
+    if (isWeakLearnerPassword(password, username)) return reply.status(400).send({ error: 'weak_password' });
     const d = await db.get();
     const now = clock();
     const ctx = AuditLog.context(req);
@@ -290,8 +290,8 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (pairFails >= OTP_FAIL_EMAIL_MAX || ipFails >= OTP_FAIL_IP_MAX) return reply.status(400).send({ error: 'otp_locked' });
     // Nhiều IP cùng đập một tên: chỉ làm chậm (không khóa) — kẻ xấu không khóa được người khác
     if ((await counters.count(d, slowKey, now)) > OTP_FAIL_TYPED_SLOW_AFTER) await sleep(config.AUTH_LOGIN_SLOWDOWN_MS);
-    // Mật khẩu yếu kiểm TRƯỚC khi dùng mã (không đốt mã chỉ vì chọn mật khẩu yếu); "chứa tên" so với tên/phần trước @ đã gõ
-    if (isWeakPassword(body.newPassword, typed.includes('@') ? typed.slice(0, typed.lastIndexOf('@')) : typed)) {
+    // Mật khẩu yếu kiểm TRƯỚC khi dùng mã (không đốt mã chỉ vì chọn mật khẩu yếu); trùng đúng tên so với tên/phần trước @ đã gõ
+    if (isWeakLearnerPassword(body.newPassword, typed.includes('@') ? typed.slice(0, typed.lastIndexOf('@')) : typed)) {
       return reply.status(400).send({ error: 'weak_password' });
     }
     const target = await findRecoveryTarget(d, body.usernameOrEmail);
@@ -308,7 +308,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       return reply.status(400).send({ error: 'otp_invalid' });
     }
     // Đúng mã rồi mới so với tên đăng nhập thật (người gõ email): mã đã dùng, xin mã mới
-    if (isWeakPassword(body.newPassword, target.username)) return reply.status(400).send({ error: 'weak_password' });
+    if (isWeakLearnerPassword(body.newPassword, target.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
     await d.transaction(async (tx) => {
       await lockUserSessions(tx, target.userId);
@@ -341,7 +341,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       return reply.status(401).send(INVALID_CREDENTIALS);
     };
     if (!account || account.backupCodeHash !== oldHash) return fail();
-    if (isWeakPassword(body.newPassword, account.username)) {
+    if (isWeakLearnerPassword(body.newPassword, account.username)) {
       // mã đúng nhưng mật khẩu yếu: không tính là lần đoán sai (trả lại lượt đã đếm trước)
       await Promise.all([counters.unhit(d, keys.pair(req.ip, body.username)), counters.unhit(d, keys.ip(req.ip))]);
       return reply.status(400).send({ error: 'weak_password' });
