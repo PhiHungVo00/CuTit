@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SilenceDetector } from './silenceDetector';
+import { SilenceDetector, type SilenceEvent } from './silenceDetector';
 
 /** Đẩy mức âm `rms` mỗi 50 ms trong `ms`, trả sự kiện khác 'none' đầu tiên (kèm thời điểm) */
 function feed(d: SilenceDetector, start: number, ms: number, rms: number) {
@@ -9,6 +9,25 @@ function feed(d: SilenceDetector, start: number, ms: number, rms: number) {
   }
   return { e: 'none' as const, t: start + ms };
 }
+
+/** Đẩy mức theo khối 128 mẫu ở `sampleRate`, mức tại thời điểm `elapsed` do `levelAt` quyết định */
+function feedBlocks(
+  d: SilenceDetector,
+  sampleRate: number,
+  totalMs: number,
+  levelAt: (elapsedMs: number, block: number) => number,
+  startMs = 0,
+): { e: SilenceEvent; t: number; stoppedAt: number } {
+  const blockMs = (128 / sampleRate) * 1000;
+  let block = 0;
+  for (let elapsed = 0; elapsed < totalMs; elapsed += blockMs, block++) {
+    const e = d.push(levelAt(elapsed, block), startMs + elapsed);
+    if (e !== 'none') return { e, t: startMs + elapsed, stoppedAt: elapsed };
+  }
+  return { e: 'none', t: startMs + totalMs, stoppedAt: totalMs };
+}
+
+const RATES = [48_000, 16_000];
 
 describe('SilenceDetector — phát hiện người học ngừng nói', () => {
   it('im lặng hoàn toàn => no-speech ở 8 giây (không treo micro)', () => {
@@ -47,10 +66,78 @@ describe('SilenceDetector — phát hiện người học ngừng nói', () => {
     expect(feed(d, 0, 9000, 0.03).e).toBe('no-speech');
   });
 
-  it('tiếng “cạch” rất ngắn (< 300 ms) không tính là bắt đầu nói', () => {
+  it('tiếng “cạch” rất ngắn (< 120 ms có tiếng) không tính là bắt đầu nói', () => {
     const d = new SilenceDetector();
     feed(d, 0, 400, 0.002);
-    feed(d, 400, 150, 0.4);
+    feed(d, 400, 60, 0.4);
     expect(feed(d, 550, 2000, 0.002).e).toBe('none');
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: khối tụt ngưỡng xen kẽ vẫn nhận lời nói => end', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 4000, (elapsed, block) => {
+      if (elapsed < 400) return 0.001;
+      if (elapsed < 1000) return block % 5 === 0 ? 0.002 : 0.2;
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+    expect(d.speaking).toBe(true);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: câu ngắn 160 ms mức nhỏ 0.03 trên nền 0.001 => end khoảng 1,2 s sau khi ngừng', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 4000, (elapsed) => {
+      if (elapsed < 500) return 0.001;
+      if (elapsed < 660) return 0.03;
+      return 0.001;
+    });
+    expect(r.e).toBe('end');
+    const afterStop = r.t - 660;
+    expect(afterStop).toBeGreaterThan(1100);
+    expect(afterStop).toBeLessThan(1400);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: câu nhỏ nhiều âm tiết 100 ms cách 120 ms => end', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 4500, (elapsed) => {
+      if (elapsed < 400) return 0.001;
+      const phase = (elapsed - 400) % 220;
+      return phase < 100 && elapsed < 400 + 220 * 4 ? 0.03 : 0.001;
+    });
+    expect(r.e).toBe('end');
+    expect(d.speaking).toBe(true);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: nói ngay từ mẫu đầu tiên, không có khoảng im trước => end', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 3500, (elapsed) => (elapsed < 500 ? 0.2 : 0.001));
+    expect(r.e).toBe('end');
+    expect(d.speaking).toBe(true);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: gõ phím xung 20 ms mức 0.3 mỗi 150 ms => no-speech', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 9000, (elapsed) => (elapsed % 150 < 20 ? 0.3 : 0.001));
+    expect(r.e).toBe('no-speech');
+    expect(r.t).toBeGreaterThanOrEqual(7900);
+    expect(r.t).toBeLessThan(8200);
+    expect(d.speaking).toBe(false);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: im rồi nền ồn đều 0.03 từ giây thứ 1 => no-speech ở 8 s', (rate) => {
+    const r = feedBlocks(new SilenceDetector(), rate, 9000, (elapsed) => (elapsed < 1000 ? 0.001 : 0.03));
+    expect(r.e).toBe('no-speech');
+    expect(r.t).toBeGreaterThanOrEqual(7900);
+    expect(r.t).toBeLessThan(8200);
+  });
+
+  it.each(RATES)('khối 128 mẫu ở %i Hz: nói to trên nền ồn đều 0.02 rồi ngừng, nền vẫn còn => end', (rate) => {
+    const d = new SilenceDetector();
+    const r = feedBlocks(d, rate, 5000, (elapsed) => {
+      if (elapsed >= 500 && elapsed < 1500) return 0.2;
+      return 0.02;
+    });
+    expect(r.e).toBe('end');
+    expect(d.speaking).toBe(true);
   });
 });
