@@ -258,11 +258,42 @@ jobs:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           set -euo pipefail
-          for i in 1 2 3 4 5 6; do
-            curl -fsS "$LANDING_SITE_ORIGIN/apk/app-versions.json?t=$i" -o song.json && [ "$(node -p "require('./song.json').apk.latestVersion")" = "$VERSION" ] && break
+          # Chờ tối đa 5 phút để app-versions.json trả đúng phiên bản mới
+          KHOP=0
+          for i in $(seq 1 30); do
+            T=$(date +%s)
+            if curl -fsS -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/app-versions.json?t=$T-$i" -o song.json \
+              && [ "$(node -p "require('./song.json').apk.latestVersion")" = "$VERSION" ]; then
+              KHOP=1
+              break
+            fi
             sleep 10
           done
-          curl -fsS "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk" -o song.apk
-          echo "$(node -p "require('./song.json').apk.apkFile.sha256")  song.apk" | sha256sum -c
+          if [ "$KHOP" != 1 ]; then
+            echo "::error::Sau 5 phút app-versions.json vẫn chưa trả phiên bản $VERSION"
+            exit 1
+          fi
+          # Tải APK có ?t và no-cache; lệch sha256 thì tải lại vài lần (có thể CDN còn bản cũ)
+          KHOP=0
+          MONG=""
+          THUC=""
+          for i in $(seq 1 6); do
+            T=$(date +%s)
+            if curl -fsS -H "Cache-Control: no-cache" "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk?t=$T-$i" -o song.apk; then
+              MONG=$(node -p "require('./song.json').apk.apkFile.sha256")
+              THUC=$(sha256sum song.apk | awk '{print $1}')
+              if [ "$MONG" = "$THUC" ]; then
+                KHOP=1
+                break
+              fi
+            else
+              THUC="(lỗi tải)"
+            fi
+            [ "$i" = 6 ] || sleep 20
+          done
+          if [ "$KHOP" != 1 ]; then
+            echo "::error::sha256 APK lệch: mong $MONG, thực $THUC"
+            exit 1
+          fi
           curl -fsS -o /dev/null "$LANDING_APP_ORIGIN/"
           echo "Đã phát hành $VERSION" >> "$GITHUB_STEP_SUMMARY"
