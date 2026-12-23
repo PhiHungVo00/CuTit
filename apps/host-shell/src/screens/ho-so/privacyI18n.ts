@@ -12,6 +12,7 @@ import { defineMessages } from '@vietlearning/state';
  * 11/12/2026: điền liên hệ chủ dự án, thời gian lưu nhật ký kỹ thuật 30 ngày, và điều khoản
  * xử lý dữ liệu gói miễn phí của Google/Groq/OpenRouter theo trang chính thức từng bên
  * (URL + ngày tra cứu ghi ngay trong ai3).
+ * 23/12/2026: thêm mục báo lỗi Sentry (collect8, sell2), chủ dự án duyệt 23/12.
  * Nằm trong chunk lazy của trang này, không ở bundle đầu.
  */
 export const { useT } = defineMessages(
@@ -36,6 +37,7 @@ export const { useT } = defineMessages(
     collect5: 'Bộ đếm lượt dùng AI mỗi ngày (chỉ là con số) — để giới hạn hạn mức công bằng. Giữ: tới khi bạn xóa tài khoản.',
     collect7: 'Lịch sử trò chuyện với Cu Tít: chỉ chữ (không lưu ảnh hay âm thanh), lưu trên điện thoại của bạn, tối đa 500 cuộc, không đồng bộ lên máy chủ. Bạn xóa từng cuộc hoặc tất cả trong màn lịch sử trò chuyện; gỡ ứng dụng cũng xóa. Mỗi lượt chat, ứng dụng chỉ gửi kèm tối đa 10 lượt gần nhất và một đoạn tóm tắt ngắn (tối đa 600 ký tự) để Cu Tít nhớ mạch chuyện.',
     collect6: 'Nhật ký kỹ thuật của máy chủ (thời gian, đường dẫn yêu cầu, địa chỉ IP) — để chống lạm dụng và sửa lỗi. Thời gian lưu: 30 ngày, sau đó bị xóa.',
+    collect8: 'Báo lỗi kỹ thuật: khi ứng dụng gặp lỗi, loại lỗi, vị trí lỗi trong mã, phiên bản ứng dụng, tên hệ điều hành và trình duyệt được gửi tới Sentry (dịch vụ báo lỗi, máy chủ ở Mỹ) để sửa lỗi. Không gửi mã tài khoản, tin nhắn, giọng nói hay ảnh, và không lưu địa chỉ IP. Giữ: 30 ngày.',
     aiTitle: 'Gửi tới nhà cung cấp AI (có thể ở nước ngoài)',
     ai1: 'Khi bạn nhắn chữ, gửi tin giọng nói, chụp ảnh hoặc gọi Cu Tít theo lượt, nội dung được gửi qua máy chủ Bé Cu Tít tới một dịch vụ AI để xử lý. Máy chủ thử lần lượt các nhà cung cấp theo thứ tự cấu hình và dùng nhà cung cấp đầu tiên trả lời được; hiện gồm ba bên dưới. Máy chủ của họ có thể đặt ngoài Việt Nam, nên đây là chuyển dữ liệu cá nhân ra nước ngoài; dự án đã soạn hồ sơ đánh giá tác động cho việc này.',
     aiGemini: 'Google (Gemini): nhận trước tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói (để chuyển thành chữ và chấm phát âm). Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại.',
@@ -56,7 +58,7 @@ export const { useT } = defineMessages(
     rights5: 'Khiếu nại, yêu cầu hạn chế hoặc phản đối xử lý: liên hệ theo mục dưới; chúng tôi phản hồi trong 02 ngày làm việc theo Nghị định 356/2025/NĐ-CP.',
     sellTitle: 'Những điều chúng tôi không làm',
     sell1: 'Không mua, bán dữ liệu cá nhân. Không hiển thị quảng cáo, không dùng bộ theo dõi quảng cáo hay công cụ thống kê của bên thứ ba.',
-    sell2: 'Không chia sẻ dữ liệu cho ai ngoài các nhà cung cấp AI nêu trên (chỉ để xử lý nội dung bạn gửi) và người bạn học bạn tự kết bạn.',
+    sell2: 'Không chia sẻ dữ liệu cho ai ngoài các nhà cung cấp AI nêu trên (chỉ để xử lý nội dung bạn gửi), dịch vụ báo lỗi Sentry và người bạn học bạn tự kết bạn.',
     sell3: 'Bản phát hành chỉ kết nối máy chủ qua HTTPS (mã hóa khi truyền).',
     childTitle: 'Trẻ em',
     child1: 'Ứng dụng không có chế độ riêng cho trẻ em. Nếu người học là trẻ em, cha mẹ hoặc người giám hộ cần đọc trang này và tự đồng ý thay trẻ trước khi dùng giọng nói, ảnh hoặc gọi video.',
@@ -89,6 +91,7 @@ export const { useT } = defineMessages(
     collect5: 'A daily AI usage counter (just a number) — to apply fair limits. Kept: until you delete your account.',
     collect7: 'Chat history with Cu Tít: text only (no photos or audio), stored on your phone, up to 500 conversations, never synced to the server. You can delete one or all conversations in the chat history screen; uninstalling the app also removes them. With each chat turn the app sends at most the last 10 turns and a short summary (up to 600 characters) so Cu Tít remembers the thread.',
     collect6: 'Technical server logs (time, request path, IP address) — to prevent abuse and fix bugs. Retention: 30 days, then deleted.',
+    collect8: 'Error reports: when the app hits an error, the error type, its place in the code, the app version and the names of your operating system and browser are sent to Sentry (an error-reporting service with servers in the US) so we can fix it. We do not send your account ID, messages, voice or photos, and your IP address is not stored. Kept: 30 days.',
     aiTitle: 'Sent to AI providers (possibly outside Vietnam)',
     ai1: 'When you type, send a voice message, take a photo or use a regular call with Cu Tít, the content is sent through the Cu Tít server to an AI service for processing. The server tries providers in a configured order and uses the first one that answers; today that means the three below. Their servers may be outside Vietnam, so this is a cross-border transfer of personal data; the project has drafted an impact assessment for it.',
     aiGemini: 'Google (Gemini): receives text messages, photos, video-call frames and voice recordings (for speech-to-text and pronunciation scoring) first. The app uses Google’s free plan, so Google may use the content you send to improve its products, and human reviewers may view or listen to it.',
@@ -109,7 +112,7 @@ export const { useT } = defineMessages(
     rights5: 'Complaints, or requests to restrict or object to processing: use the contact below; we respond within 2 working days as required by Decree 356/2025/NĐ-CP.',
     sellTitle: 'What we never do',
     sell1: 'We do not buy or sell personal data. No ads, no ad trackers, no third-party analytics.',
-    sell2: 'We share data with no one except the AI providers named above (only to process what you send) and the study buddies you add yourself.',
+    sell2: 'We share data with no one except the AI providers named above (only to process what you send), the error-reporting service Sentry and the study buddies you add yourself.',
     sell3: 'The release build only talks to the server over HTTPS (encrypted in transit).',
     childTitle: 'Children',
     child1: 'The app has no separate children’s mode. If the learner is a child, a parent or guardian should read this page and give consent on the child’s behalf before voice, photos or video calls are used.',

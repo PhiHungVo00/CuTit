@@ -266,6 +266,60 @@ export const SignedUrlSchema = z.object({ url: z.string().min(1), expiresAt: Iso
 export type SignedUrl = z.infer<typeof SignedUrlSchema>;
 export const SIGNED_URL_TTL_SECONDS = 300;
 
+// ---------- Tài khoản người học (S4.2) ----------
+
+export const USER_LOCK_REASON = { min: 3, max: 500 } as const;
+export const UserStatusSchema = z.enum(['active', 'locked', 'pending_deletion']);
+export type UserStatus = z.infer<typeof UserStatusSchema>;
+
+/** `GET /admin/v1/users`. `q`: tên đăng nhập, tên bạn bè, tên hiển thị (chứa), mã người dùng (đầu mã), hoặc email đã gắn (đúng cả địa chỉ) */
+export const AdminUsersQuerySchema = z
+  .object({
+    q: z.string().trim().min(2).max(120).optional(),
+    status: UserStatusSchema.optional(),
+    kind: z.enum(['guest', 'account']).optional(),
+    cursor: z.string().min(1).max(256).optional(),
+    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+  })
+  .strict();
+export type AdminUsersQuery = z.input<typeof AdminUsersQuerySchema>;
+
+export const AdminUserItemSchema = z.object({
+  id: z.string().uuid(),
+  kind: z.enum(['guest', 'account']),
+  status: UserStatusSchema,
+  username: z.string().nullable(),
+  handle: z.string().nullable(),
+  displayName: z.string().nullable(),
+  createdAt: IsoDate,
+  /** lần cuối làm mới phiên; null = không còn phiên nào được lưu */
+  lastActiveAt: IsoDate.nullable()
+});
+export type AdminUserItem = z.infer<typeof AdminUserItemSchema>;
+export const AdminUsersResponseSchema = z.object({ items: z.array(AdminUserItemSchema), nextCursor: z.string().nullable() });
+export type AdminUsersResponse = z.infer<typeof AdminUsersResponseSchema>;
+
+/** `GET /admin/v1/users/:id` (ghi nhật ký `user.view`). Chỉ số đếm: KHÔNG tin nhắn, bài làm, bản ghi âm, email đầy đủ */
+export const AdminUserDetailSchema = AdminUserItemSchema.extend({
+  deleteAt: IsoDate.nullable(),
+  lock: z.object({ at: IsoDate, reason: z.string() }).nullable(),
+  identities: z.array(z.object({ provider: z.enum(['google', 'password', 'email']), display: z.string().nullable(), createdAt: IsoDate, lastUsedAt: IsoDate.nullable() })),
+  level: z.number().int(),
+  activeSessions: z.number().int().min(0),
+  xp: z.number().int(),
+  lessonsCompleted: z.number().int().min(0),
+  activeDays: z.number().int().min(0),
+  friends: z.number().int().min(0),
+  feedbackCount: z.number().int().min(0),
+  reportsAgainst: z.number().int().min(0),
+  chatRestricted: z.boolean()
+});
+export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
+
+/** `POST /admin/v1/users/:id/lock`; mở khóa: `POST /admin/v1/users/:id/unlock` (không thân). Cả hai trả chi tiết mới */
+export const AdminUserLockRequestSchema = z.object({ reason: z.string().trim().min(USER_LOCK_REASON.min).max(USER_LOCK_REASON.max) }).strict();
+export type AdminUserLockRequest = z.infer<typeof AdminUserLockRequestSchema>;
+
 // ---------- Nhật ký quản trị ----------
 
 export const AUDIT_ACTIONS = [
@@ -286,6 +340,10 @@ export const AUDIT_ACTIONS = [
   'account.password',
   'account.disable',
   'account.enable',
+  // Tài khoản người học (S4.2)
+  'user.view',
+  'user.lock',
+  'user.unlock',
   'content.create',
   'content.update',
   'content.submit',
