@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { findLetter, findMedia, getContentSource, getCourse, getLetters, getSyllables, introPieceIds, setContentSource, type ExerciseRef } from '@vietlearning/content';
+import { findLetter, findMedia, getContentSource, getCourse, getLetters, getSyllables, introPieceIds, introToneSiblings, isIntroUnit, rimeText, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { buildItem, isResolvable, parseRefKey, refKey } from './build';
 
@@ -8,13 +8,107 @@ vi.mock('@vietlearning/content', async (importOriginal) => {
   return { ...content, findMedia: vi.fn(content.findMedia) };
 });
 
-const introUnits = getCourse().units.filter(unit => unit.group === 'intro');
+const introUnits = getCourse().units.filter(isIntroUnit);
 const introRefs = (unit: (typeof introUnits)[number]) => [
   ...unit.lessons.flatMap(lesson => lesson.exercises), ...unit.testOut,
 ];
 
 it('kiểm câu chọn theo đúng thứ tự bảy chương Nhập môn', () => {
   expect(introUnits.map(unit => unit.id)).toEqual(['u0a', 'u0b', 'u0c', 'u0d', 'u0e', 'u0f', 'u0g']);
+});
+
+const spellingGroups = ['c k q', 'g gh', 'ng ngh'];
+const regions = ['north', 'central', 'south'] as const;
+const normalizedText = (text: string) => text.normalize('NFC').trim().toLocaleLowerCase('vi');
+
+function introAudioKeys(dialect: typeof regions[number]) {
+  const north = dialect === 'north';
+  const letters = new Map<string, string>();
+  for (const group of ['i y', ...spellingGroups, north ? 'd gi r' : 'd gi r v', 's x', 'ch tr']) {
+    for (const letter of group.split(' ')) letters.set(letter, group[0]);
+  }
+  const letter = (text: string) => letters.get(normalizedText(text)) ?? normalizedText(text);
+  const rimeGroups = north
+    ? ['iêu yêu ươu', 'iên yên', 'iu ưu']
+    : ['iu yêu iêu', 'iên yên', 'in inh', 'ên ênh', 'it ich', 'êt êch', 'im iêm', 'ip iêp',
+      'ui uôi', 'ưi ươi', 'um uôm', 'ưm ươm'];
+  const rimes = new Map<string, string>();
+  for (const group of rimeGroups) {
+    const [key, ...spellings] = group.split(' ');
+    for (const spelling of spellings) rimes.set(spelling, key);
+  }
+  const rime = (text: string) => {
+    const base = north ? normalizedText(text) : normalizedText(text).replace(/ng$/u, 'n').replace(/c$/u, 't');
+    return letter(rimes.get(base) ?? base);
+  };
+  const syllables = new Map(getSyllables().map(({ text, onset, rime: id, tone }) => [
+    normalizedText(text),
+    [onset ? letter(findLetter(onset)!.glyph) : '', rime(rimeText(id)!), !north && tone === 'nga' ? 'hoi' : tone].join('/'),
+  ]));
+  return { letter, rime, syllable: (text: string) => syllables.get(normalizedText(text))! };
+}
+
+it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s với seed 1–10', (dialect) => {
+  const store = learnerStore.getState();
+  const previous = store.preferences.dialect;
+  store.setPreferences({ dialect });
+  try {
+    const keys = introAudioKeys(dialect);
+    const syllables = new Map(getSyllables().map(entry => [entry.id, entry]));
+    for (const ref of introUnits.flatMap(introRefs)) {
+      if (ref.type === 'listenPick' || ref.type === 'pickImage') {
+        const kind = ref.target.kind;
+        if (kind === 'word') throw new Error('Cần câu chọn chữ, tiếng hoặc vần');
+        for (let seed = 1; seed <= 10; seed++) {
+          const item = buildItem(ref, seed);
+          if (item.kind !== 'choice') throw new Error('Cần câu chọn');
+          const label = `${item.key}, seed ${seed}: ${item.options.join(', ')}`;
+          expect(item.options.length, label).toBeGreaterThanOrEqual(3);
+          expect(new Set(item.options.map(normalizedText)).size, label).toBe(item.options.length);
+          expect(item.options.filter(text => text === item.answer), label).toEqual([item.answer]);
+          const soundKeys = item.options.map(keys[kind]);
+          expect(soundKeys, label).not.toContain(undefined);
+          if (item.variant === 'listenPick' || !findMedia(item.image!)?.file) {
+            expect(new Set(soundKeys).size, label).toBe(item.options.length);
+          } else {
+            expect(soundKeys.filter(key => key === keys[kind](item.answer)), label).toHaveLength(1);
+          }
+        }
+      } else if (ref.type === 'assemble') {
+        const syllable = syllables.get(ref.syllable)!;
+        const available = introPieceIds(syllable);
+        const onset = syllable.onset ?? '';
+        const glyph = findLetter(onset)?.glyph;
+        const group = spellingGroups.map(group => group.split(' ')).find(group => glyph && group.includes(glyph));
+        const twins = available.onsets.filter(id => id !== onset && group?.includes(findLetter(id)!.glyph));
+        for (let seed = 1; seed <= 10; seed++) {
+          const item = buildItem(ref, seed);
+          if (item.kind !== 'assemble') throw new Error('Cần bài ghép tiếng');
+          const label = `${item.key} (${syllable.text}), seed ${seed}`;
+          const { onsets, rimes, tones } = item.pieces;
+          for (const [pieces, answer] of [[onsets, onset], [rimes, syllable.rime], [tones, syllable.tone]] as const) {
+            expect(new Set(pieces).size, label).toBe(3);
+            expect(pieces.filter(piece => piece === answer), label).toEqual([answer]);
+          }
+          expect(available.rimes, label).toEqual(expect.arrayContaining(rimes));
+          if (twins.length) expect(onsets.some(id => twins.includes(id)), label).toBe(true);
+        }
+      }
+    }
+  } finally {
+    store.setPreferences({ dialect: previous });
+  }
+});
+
+it('ưu tiên tiếng cùng âm đầu và vần, khác thanh, ở câu nghe', () => {
+  const siblings = getSyllables().map(({ id }) => ({ id, texts: introToneSiblings(id) }))
+    .filter(({ texts }) => texts.length > 0);
+  expect(siblings.length).toBeGreaterThan(0);
+  for (const { id, texts } of siblings) {
+    const item = buildItem({ type: 'listenPick', target: { kind: 'syllable', id } }, 1, 2);
+    if (item.kind !== 'choice') throw new Error('Cần câu nghe chọn');
+    expect(item.options.some(text => texts.includes(text)), item.key).toBe(true);
+  }
 });
 
 it.each(introUnits)('câu chọn ở $id đủ ba lựa chọn và không lẫn chữ hoặc tiếng đồng âm khi nghe', (unit) => {
