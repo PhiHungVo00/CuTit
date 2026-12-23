@@ -62,7 +62,7 @@
     "@types/ws": "^8.18.2",
     "@types/yauzl": "^3.4.0",
     "drizzle-kit": "0.30.6",
-    "fast-jwt": "^4.0.5",
+    "fast-jwt": "^6.3.4",
     "smtp-server": "3.21.3",
     "tsx": "^4.23.15",
     "typescript": "^5.7.3",
