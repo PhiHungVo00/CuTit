@@ -56,6 +56,24 @@ describe('Camera: hộp đồng ý rút gọn (P1-6)', () => {
     expect(screen.getByText(/Google staff may review it/)).toBeTruthy();
   });
 
+  it.each([
+    ['vi', /Chọn ảnh|Chọn/, 'Tránh chụp mặt người hoặc giấy tờ cá nhân.'],
+    ['en', /Choose|Pick/, 'Avoid photographing faces or personal documents.'],
+  ] as const)('hiện cảnh báo ảnh đúng một lần bên ngoài Chi tiết (%s)', (uiLanguage, choose, warning) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    render(
+      <MemoryRouter>
+        <CameraScreen />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: choose }));
+    const dialog = screen.getByRole('dialog');
+    const warningText = screen.getByText((text) => text.endsWith(warning));
+    expect(dialog.contains(warningText)).toBe(true);
+    expect(warningText.closest('details')).toBeNull();
+    expect(dialog.textContent?.split(warning)).toHaveLength(2);
+  });
+
   it('không hỏi lại ngay sau khi đồng ý ảnh', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Đồng ý, tiếp tục' }));
