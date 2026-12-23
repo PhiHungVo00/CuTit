@@ -1,4 +1,4 @@
-import { and, eq, exists, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, exists, gt, isNotNull, isNull, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import { ChatErrorCode, type ChatIneligibleReasonSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -31,10 +31,11 @@ export function chatEligibilityFields(db: Db, now: Date) {
   const { users, socialProfiles, chatRestrictions: restrictions } = schema;
   return {
     isGuest: users.isGuest, deleteAt: users.deleteAt, handle: socialProfiles.handle,
-    restricted: exists(db.select({ id: restrictions.id }).from(restrictions).where(and(
+    // tài khoản bị khóa thì cũng không chat, gọi, nhận lời mời được
+    restricted: or(isNotNull(users.lockedAt), exists(db.select({ id: restrictions.id }).from(restrictions).where(and(
       eq(restrictions.userId, users.id), isNull(restrictions.liftedAt),
       or(isNull(restrictions.until), gt(restrictions.until, now))
-    ))).mapWith(Boolean)
+    ))))!.mapWith(Boolean)
   };
 }
 
