@@ -14,6 +14,7 @@ import {
 import type { StaffRole } from '@vietlearning/contracts/db';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
+import { decodeCursor, encodeCursor } from '../../lib/cursor.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
@@ -41,17 +42,6 @@ class NoChange extends Error {}
 const IdParams = z.object({ id: z.string().uuid() });
 const FileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
 const EXCERPT_MAX = 120;
-const CURSOR_TS = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}(:?\d{2})?)$/;
-
-/** Đúng lịch (tháng 1–12, ngày có thật, giờ 0–23...): Postgres sẽ ném lỗi (500) với "2020-13-45" nên chặn ở đây thành 400 */
-function validCalendar(ts: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(ts);
-  if (!m) return false;
-  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number];
-  if (h > 23 || mi > 59 || s > 59 || y < 1) return false;
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
-}
 
 function excerptOf(body: string): string {
   const flat = body.replace(/\s+/g, ' ').trim();
@@ -60,24 +50,6 @@ function excerptOf(body: string): string {
   const last = out.charCodeAt(out.length - 1);
   if (flat.length > EXCERPT_MAX && last >= 0xd800 && last <= 0xdbff) out = out.slice(0, -1);
   return out;
-}
-
-/**
- * Con trỏ mờ (base64url JSON). Mốc thời gian đi nguyên văn dạng chữ của Postgres (đủ micro giây): cắt xuống mili giây
- * làm so sánh (created_at, id) lệch => dòng nằm giữa hai mốc bị mất. Đọc lại bằng regex chặt, không tin cursor.
- */
-function encodeCursor(ts: string, id: string): string {
-  return Buffer.from(JSON.stringify({ t: ts, i: id })).toString('base64url');
-}
-function decodeCursor(raw: string): { t: string; i: string } | null {
-  try {
-    const v = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; i?: unknown };
-    if (typeof v.t !== 'string' || typeof v.i !== 'string') return null;
-    if (!CURSOR_TS.test(v.t) || !validCalendar(v.t) || !z.string().uuid().safeParse(v.i).success) return null;
-    return { t: v.t, i: v.i };
-  } catch {
-    return null;
-  }
 }
 
 async function loadDetail(db: Db | Tx, id: string): Promise<AdminFeedbackDetail | null> {
