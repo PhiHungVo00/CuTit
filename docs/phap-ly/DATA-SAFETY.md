@@ -7,7 +7,7 @@
 > Dùng khi đưa app lên Google Play (việc phát hành đang hoãn). Đối chiếu mã nguồn ngày 19/11/2026 — **khai lại nếu mã đổi** (thêm SDK, thêm bảng, đổi nhà cung cấp AI).
 > Thuật ngữ theo trang trợ giúp Play Console `support.google.com/googleplay/android-developer/answer/10787469` và yêu cầu xóa tài khoản `…/answer/13327111` (đã đọc 19/11/2026) — **đọc lại bản hiện hành khi khai**:
 > - **Collected (thu thập)** = dữ liệu được gửi ra khỏi thiết bị (kể cả tới máy chủ của chính mình). Dữ liệu chỉ ở trên máy thì không phải khai.
-> - **Shared (chia sẻ)** = chuyển cho bên thứ ba. **Không** tính là chia sẻ khi chuyển cho **nhà cung cấp dịch vụ xử lý thay mặt mình** theo chỉ dẫn của mình (service provider) ⇒ Google Gemini xử lý nội dung cho app ⇒ “không chia sẻ”, nhưng phải liệt kê là “thu thập”.
+> - **Shared (chia sẻ)** = chuyển cho bên thứ ba. Ngoại lệ dành cho nhà cung cấp chỉ xử lý thay mặt dự án theo chỉ dẫn. Bản nháp này tính nội dung tới Google Gemini gói miễn phí là dữ liệu chia sẻ vì điều khoản cho phép Google dùng nội dung để cải thiện sản phẩm.
 > - **Processed ephemerally (xử lý tạm thời)** = “chỉ lưu trong bộ nhớ và giữ không lâu hơn mức cần để phục vụ yêu cầu”. Trang không nói rõ có tính phần nhà cung cấp dịch vụ hay không ⇒ chỉ đánh “Có” nếu **gói Gemini dùng khi phát hành không lưu/không dùng dữ liệu để huấn luyện** `[CẦN ĐIỀN]`; nếu không chắc, đánh “Không”.
 > - **Optional** = người dùng dùng được app mà không cần cung cấp.
 
@@ -29,17 +29,15 @@
 | Personal info | **User IDs** | Có | Không | Không | Bắt buộc | App functionality, Account management | UUID ngẫu nhiên của tài khoản khách; không email/SĐT |
 | Personal info | Email, Phone, Address, … | Không | — | — | — | — | |
 | Location | Approximate / Precise | Không | — | — | — | — | IP chỉ dùng cho giới hạn tần suất, không suy ra vị trí |
-| Audio | **Voice or sound recordings** | Có | Không | **Có\*** (Gateway không lưu) | Tùy chọn (hỏi đồng ý `voice`) | App functionality | Gửi tới Google Gemini trước (hoặc Groq khi Google bận) để chuyển thành chữ và chấm phát âm. Với gói miễn phí, Google có thể dùng nội dung được gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. Tin giọng nói ≤ 15 s |
-| Photos and videos | **Photos** | Có | Không | **Có\*** | Tùy chọn (hỏi đồng ý `camera`) | App functionality | Ảnh JPEG cạnh dài ≤ 768 px (chat, Camera từ vựng) và **một khung hình mỗi lượt nói khi gọi video** gửi tới Google Gemini trước để nhận diện hoặc mô tả. **Groq** (model `qwen/qwen3.8-27b`) dự phòng khi Google bận. **OpenRouter** là dự phòng tiếp theo nếu được cấu hình trong `VISION_CHAIN`. Không gửi video liên tục nên không khai “Videos” |
+| Audio | **Voice or sound recordings** | Có | Có (gói miễn phí của Google) | Không (gói miễn phí của Google) | Tùy chọn (`voice` v4 hoặc `live` v1) | App functionality | Giọng nói theo lượt gửi qua Gateway tới Google Gemini, với Groq dự phòng. Tin giọng nói tối đa 15 giây. Cuộc gọi trực tiếp gửi giọng nói thẳng tới Google Gemini Live. Google có thể dùng nội dung để cải thiện sản phẩm và nhân viên Google có thể nghe lại. |
+| Photos and videos | **Photos** | Có | Có (gói miễn phí của Google) | Không (gói miễn phí của Google) | Tùy chọn (`camera` v2 hoặc `liveVideo` v1 cùng `live` v1) | App functionality | Ảnh JPEG cạnh dài tối đa 768 px trong chat, Camera từ vựng và một hình mỗi lượt khi gọi video cách cũ gửi qua Gateway tới chuỗi AI cấu hình (`VISION_CHAIN`). Gọi video trực tiếp gửi một ảnh JPEG mỗi giây tới Google Gemini Live khi camera bật. Google có thể dùng ảnh để cải thiện sản phẩm và nhân viên Google có thể xem lại. Dữ liệu camera gửi đi là ảnh tĩnh. |
 | Messages | Other in-app messages | Không | — | — | — | — | App không có nhắn tin giữa người dùng |
 | App activity | **App interactions** | Có | Không | Không | Bắt buộc | App functionality, Analytics (cho chính người học: thống kê tiến độ) | Kết quả bài làm, thời gian học, XP, tiến độ bài, huy hiệu, thẻ ôn |
-| App activity | **Other user-generated content** | Có | Không | **Có\*** | Tùy chọn | App functionality | Tin nhắn với gia sư AI (kèm ≤ 10 lượt gần nhất + tóm tắt ≤ 600 ký tự), câu hỏi văn hóa gửi tới Google Gemini trước, với Groq dự phòng khi Google bận và OpenRouter dự phòng tiếp theo nếu được cấu hình. Gateway không lưu nội dung. Lịch sử chat lưu IndexedDB **trên máy**, không gửi lên máy chủ ⇒ không khai |
+| App activity | **Other user-generated content** | Có | Có (gói miễn phí của Google) | Không (gói miễn phí của Google) | Tùy chọn | App functionality | Tin nhắn với gia sư kèm tối đa 10 lượt gần nhất và tóm tắt tối đa 600 ký tự. Câu hỏi văn hóa và phụ đề gọi trực tiếp cũng đi qua Gateway, với phụ đề chỉ gửi một lần khi gác máy để tìm từ mới. Gateway chuyển nội dung tới nhà cung cấp LLM theo cấu hình và không lưu bền. Câu gõ thay nói trong lúc gọi trực tiếp gửi thẳng tới Google Gemini Live. Kho lịch sử chat chỉ lưu trên thiết bị. |
 | App activity | In-app search history, Installed apps, Other actions | Không | — | — | — | — | Tìm kiếm trong Cẩm nang văn hóa chạy trên máy |
 | App info and performance | Crash logs, Diagnostics | `[CẦN ĐIỀN]` | Không | — | — | — | Hiện không có SDK báo lỗi. Nhật ký máy chủ (thời gian, đường dẫn, IP) — Play không có loại “IP”; nếu hosting lưu log lâu dài, cân nhắc khai “Diagnostics” |
 | Device or other IDs | | Không | — | — | — | — | Không dùng Advertising ID |
 | Financial, Health, Contacts, Calendar, Files, Web browsing | | Không | — | — | — | — | |
-
-\* Phụ thuộc gói Gemini (xem định nghĩa “xử lý tạm thời” ở đầu tệp).
 
 Không khai “Advertising or marketing”, “Personalization” cho bên thứ ba, “Fraud prevention” (giới hạn tần suất là bảo vệ dịch vụ, nếu muốn chặt chẽ có thể thêm “Fraud prevention, security, and compliance” cho User IDs).
 
