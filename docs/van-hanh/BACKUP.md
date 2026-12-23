@@ -17,19 +17,18 @@
    - Neon có "restore window" hay "history retention": khôi phục hoặc tạo nhánh DB tại một thời điểm bất kỳ trong cửa sổ đó. Đặt cửa sổ tối đa gói cho phép, mục tiêu ≥ 7 ngày `[CẦN ĐIỀN: gói, số ngày]`.
    - Supabase có PITR ở gói trả phí.
    - Lớp này nằm **cùng nhà cung cấp** với DB chính, nên không chống được mất tài khoản, xóa project hay nhà cung cấp gặp sự cố. Vì vậy cần lớp 2.
-2. **`pg_dump` hằng ngày ra object storage ở nơi khác** (lớp 2, nằm ngoài DB chính):
-   - Chạy `apps/gateway/scripts/backup-db.ts` lúc 02:00 UTC mỗi ngày bằng GitHub Actions `schedule` hoặc cron trên máy chủ `[CẦN ĐIỀN]`.
-   - Đẩy tệp `.dump` và `.sha256` lên bucket ở **nhà cung cấp khác** hoặc **vùng khác**, ví dụ Cloudflare R2 hoặc S3 `[CẦN ĐIỀN]`. Ví dụ: `rclone copy .data/backups r2:becutit-backup/daily/`.
-   - Bucket phải:
-     - riêng tư;
-     - bật versioning / object lock (WORM), để kẻ tấn công có khóa Gateway cũng không xóa được backup;
-     - dùng khóa ghi riêng, chỉ được ghi, không được xóa.
-   - Thời gian giữ: 30 bản hằng ngày và **6 bản hằng tháng** (lifecycle rule của bucket), nên bản cũ nhất ≈ 180 ngày, khớp hạn lưu `audit_events`. Bản cục bộ giữ 30 ngày, luôn còn ít nhất 7 bản (`BACKUP_KEEP_DAYS`).
-   - Hệ quả cần biết: một bản backup còn chứa tài khoản đã xóa và dòng audit sắp hết hạn cho tới khi chính bản đó hết hạn (tối đa ~180 ngày). Khôi phục từ bản cũ sẽ đưa lại các dòng `audit_events` quá 180 ngày; job dọn của Gateway xóa chúng khoảng 1 phút sau khi Gateway chạy. Tài khoản đã xóa thì phải làm lại việc xóa (§5).
+2. **`pg_dump` và kho tệp hằng ngày sang Azure Blob** (lớp 2, khác nhà cung cấp với DB chính):
+   - `becutit-backup.timer` chạy lúc 02:00 giờ Việt Nam, gọi `node apps/gateway/dist/scripts/backup-azure.js` trên máy chủ (`deploy/azure/becutit-backup.*`).
+   - Mỗi lần tạo hai tệp trong `backup/ngay/`: `becutit-<UTC>.dump` và `becutit-<UTC>.tep.tar.gz` (nội dung `BLOB_DIR`). Azure đối chiếu MD5 khi nhận; mã SHA-256 nằm ở metadata `sha256`. Không ghi đè bản đã có và không giữ bản sao trên máy chủ.
+   - Máy ảo ghi bằng managed identity, không có khóa Azure nào nằm trên máy. Kho riêng tư, bật xóa mềm 14 ngày để bản bị xóa nhầm hoặc cố ý vẫn lấy lại được.
+   - Thời gian giữ: 30 ngày, do lifecycle rule của kho xóa. Cộng 14 ngày xóa mềm, dữ liệu của tài khoản đã xóa còn trong bản sao lưu tối đa khoảng 44 ngày. Khôi phục từ bản cũ thì phải làm lại việc xóa (§5).
+   - Cấu hình trong `/etc/becutit/backup.env` (root:becutit, 640): `BACKUP_AZURE_CONTAINER_URL=https://<kho>.blob.core.windows.net/backup` và `BACKUP_PING_URL` (địa chỉ Sentry Cron; quá hạn không thấy tín hiệu thì Sentry gửi email).
+   - Máy chủ cần `postgresql-client-17` (Neon chạy PG 17). Host `-pooler` của Neon được tự đổi sang host trực tiếp.
+   - Trạng thái 23/12/2026: mã và test đã có, **chưa cài trên máy chủ, chưa có bản sao lưu thật, chưa khôi phục thử**.
 
 ### Backup chứa dữ liệu cá nhân
 
-- Mã hóa khi lưu: bật SSE của bucket. Tốt hơn nữa là mã hóa trước khi đẩy (`age` hoặc `gpg`, khóa giải mã cất ngoài server) `[CẦN ĐIỀN]`.
+- Mã hóa khi lưu: Azure Storage tự mã hóa. Tốt hơn nữa là mã hóa trước khi đẩy (`age` hoặc `gpg`, khóa giải mã cất ngoài server) `[CẦN ĐIỀN]`.
 - Chỉ người phụ trách vận hành có quyền đọc bucket.
 - Backup cũng tuân theo thời hạn lưu trong chính sách quyền riêng tư: hết hạn giữ thì tự xóa theo lifecycle.
 
