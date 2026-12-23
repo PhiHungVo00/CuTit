@@ -5,9 +5,8 @@
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
+export { AI_PROVIDERS_VERSION } from '../consentVersions.js';
 export const MAX_CONVERSATIONS = 500;
-/** Phiên bản danh sách nhà cung cấp AI đã nêu trong hộp đồng ý (đổi nhà cung cấp ⇒ tăng số, hỏi lại) */
-export const AI_PROVIDERS_VERSION = 2;
 const TITLE_LEN = 40;
 
 export interface ChatConversation {

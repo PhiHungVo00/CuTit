@@ -10,6 +10,9 @@ import { createStore } from 'zustand/vanilla';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { calculateSM2 } from '@vietlearning/shared';
 
+export const VOICE_CONSENT_VERSION = 4;
+export { AI_PROVIDERS_VERSION } from './consentVersions.js';
+
 export type Dialect = 'north' | 'central' | 'south';
 export type Skill = 'pronunciation' | 'honorific' | 'drill' | 'sentence' | 'dialect' | 'vision' | 'conversation';
 export type CorrectionLevel = 'gentle' | 'strict' | 'off';
@@ -185,9 +188,9 @@ export const learnerStore = createStore<LearnerState>()(
     }),
     {
       name: 'becutit.learner',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(safeStorage),
-      // 2: giọng nói giờ đi qua Groq trước => bỏ lần đồng ý cũ để hỏi lại một lần; dữ liệu khác giữ nguyên
+      // 3: giọng nói tới Google Gemini trước, Groq dự phòng => bỏ đồng ý cũ để hỏi lại một lần.
       migrate: (old) => {
         delete (old as Partial<LearnerState> | null)?.consents?.voice;
         return old;

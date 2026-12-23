@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
-import { learnerStore } from '@vietlearning/state';
+import { learnerStore, VOICE_CONSENT_VERSION } from '@vietlearning/state';
 import type { AssessResponse } from '@vietlearning/contracts/api';
 
 export type SpeakStatus = 'idle' | 'starting' | 'recording' | 'sending' | 'done';
@@ -18,8 +18,10 @@ export async function assessOnGateway(wav: ArrayBuffer, expectedText: string, si
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'sentence.wav');
   form.append('expectedText', expectedText);
+  const voiceConsented = learnerStore.getState().consents.voice === true;
+  if (voiceConsented) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
   if (!guardVoice) return request('/v1/speech/assess', { body: form, schema: AssessResponseSchema, signal });
-  if (learnerStore.getState().consents.voice !== true) throw new DOMException('Voice consent revoked', 'AbortError');
+  if (!voiceConsented) throw new DOMException('Voice consent revoked', 'AbortError');
   if (xp) {
     form.append('run', xp.run);
     form.append('slot', String(xp.slot));
