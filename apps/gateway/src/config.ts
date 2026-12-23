@@ -92,6 +92,15 @@ const EnvSchema = z
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: z.coerce.number().int().min(0).default(4_000_000),
     GLOBAL_MAX_STT_SECONDS_PER_DAY: z.coerce.number().int().min(0).default(28_800),
     GLOBAL_MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(500),
+    LIVE_CALL_ENABLED: boolFromEnv.default('false'),
+    LIVE_MODEL: z.string().trim().min(1).default('gemini-4-live'),
+    LIVE_VOICE: z.string().trim().min(1).default('Kore'),
+    // Hạn mức 0 chặn cuộc gọi Live.
+    LIVE_MAX_CALL_SECONDS: z.coerce.number().int().nonnegative().default(300),
+    LIVE_MAX_SECONDS_PER_DAY: z.coerce.number().int().nonnegative().default(1200),
+    GLOBAL_MAX_LIVE_SECONDS_PER_DAY: z.coerce.number().int().nonnegative().default(7200),
+    LIVE_MAX_SESSIONS_PER_DAY: z.coerce.number().int().nonnegative().default(12),
+    LIVE_HEARTBEAT_SECONDS: z.coerce.number().int().positive().default(20),
     AUDIO_BODY_LIMIT_MB: z.coerce.number().positive().default(8),
     // LLM + Vision (Nguyên tắc 1, 2, 4): khóa chỉ nằm ở server. Không đặt => Gateway dùng bộ giả lập (mock: true)
     // Giá trị giữ chỗ trong .env cũ (vd. "AIzaSy...") hoặc quá ngắn => coi như CHƯA cấu hình (chạy bộ giả lập),

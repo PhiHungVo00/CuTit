@@ -32,6 +32,8 @@ import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
+import { liveRoutes } from './routes/live.js';
+import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
 import { pilotGroup, sweepPrivateEvents } from './services/social/privateEvents.js';
@@ -169,6 +171,8 @@ export interface BuildOptions {
   ttsCache?: TTSCacheProxy;
   /** Test tiêm nhà cung cấp giả; bỏ trống = theo cấu hình (GEMINI_API_KEY) */
   llm?: LlmProvider | null;
+  live?: LiveProvider;
+  liveFetch?: typeof fetch;
   /** Test tiêm vision giả; bỏ trống = theo `llm` nếu có tiêm, ngược lại theo VISION_CHAIN */
   vision?: LlmProvider | null;
   /** Test tiêm STT giả; bỏ trống = STT qua LLM (nếu có) */
@@ -327,7 +331,11 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     if (!opts.db) await db.close();
   });
 
-  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock), opts.clock);
+  const quota = opts.quotaStore ?? new DbQuotaStore(db, clock);
+  const pipeline = new RequestPipeline(config, quota, db, audit, opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, clock), clock);
+  const live = config.LIVE_CALL_ENABLED && config.GEMINI_API_KEY
+    ? opts.live ?? new GeminiLiveProvider(config.GEMINI_API_KEY, config.LIVE_MODEL, undefined, opts.liveFetch)
+    : null;
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
   const chains = needChains ? createAiProviders(config, { log: app.log }) : null;
@@ -500,6 +508,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(diligenceRoutes, deps);
       await v1.register(verifiedXpRoutes, deps);
       await v1.register(quotaRoutes, deps);
+      await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm });
       await v1.register(friendsRoutes, deps);
       if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);
       if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
