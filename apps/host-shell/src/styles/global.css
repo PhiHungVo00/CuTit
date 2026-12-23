@@ -157,7 +157,8 @@ html:has(.has-tabs), html:has(.has-tabs) body { overflow: hidden; min-height: 0;
   scrollbar-width: thin;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  margin-bottom: var(--bubble-space, 0px);
+  padding-bottom: var(--bubble-space, 0px);
+  scroll-padding-bottom: var(--bubble-space, 0px);
   --chat-safe-bottom: 0px;
 }
 .has-tabs > .tabs-host {

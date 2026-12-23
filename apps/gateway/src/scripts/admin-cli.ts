@@ -15,7 +15,7 @@ import { AdminCrypto } from '../services/admin/crypto.js';
 import { issueInvite } from '../services/admin/invite.js';
 import { adminRateKeys } from '../services/admin/rateKeys.js';
 import { getTotpRow } from '../services/admin/totp.js';
-import { hashPassword, isWeakPassword } from '../services/auth/password.js';
+import { hashPassword, isWeakAdminPassword } from '../services/auth/password.js';
 import { RateCounters } from '../services/auth/rateCounter.js';
 
 /**
@@ -85,7 +85,7 @@ const USAGE =
 export function adminPasswordProblem(password: string, username: string): string | null {
   if (password.length < ADMIN_PASSWORD_MIN) return `Mật khẩu quản trị cần ít nhất ${ADMIN_PASSWORD_MIN} ký tự.`;
   if (password.length > PASSWORD_MAX) return `Mật khẩu quá dài (tối đa ${PASSWORD_MAX} ký tự).`;
-  if (isWeakPassword(password, username)) return 'Mật khẩu quá dễ đoán (phổ biến hoặc chứa tên đăng nhập). Chọn mật khẩu khác.';
+  if (isWeakAdminPassword(password, username)) return 'Mật khẩu quá dễ đoán (phổ biến hoặc chứa tên đăng nhập). Chọn mật khẩu khác.';
   return null;
 }
 

@@ -63,7 +63,7 @@ function isPredictableTail(tail: string): boolean {
 }
 
 /**
- * true = mật khẩu yếu (=> 400 weak_password). Mật khẩu đã qua PasswordSchema (8–128 ký tự).
+ * true = mật khẩu yếu theo luật QUẢN TRỊ (=> 400 weak_password). Mật khẩu đã qua PasswordSchema (8–128 ký tự).
  * - trùng đúng một mục trong ~10 000 mật khẩu phổ biến (không phân biệt hoa thường), hoặc chỉ một ký tự lặp lại: `password`, `aaaaaaaa`;
  * - bỏ số/ký hiệu ở đuôi, phần đầu (≥ 4 ký tự) là từ ngữ cảnh của app: `becutit4821`;
  * - bỏ số/ký hiệu ở đuôi, phần đầu (≥ 4 ký tự) nằm trong danh sách phổ biến CHỈ yếu khi đuôi dễ đoán (xem `isPredictableTail`):
@@ -71,7 +71,7 @@ function isPredictableTail(tail: string): boolean {
  * - chứa tên đăng nhập (bỏ dấu chấm/gạch dưới cũng tính): chỉ yếu khi bỏ một lần tên ra, phần còn lại ngắn hơn 4 ký tự
  *   hoặc chỉ gồm số/ký hiệu với đuôi dễ đoán: `mai.le2024`, `maile123`, `Mai.Le` yếu; `mai.le4821`, `mai.le@Saigon4821` được nhận.
  */
-export function isWeakPassword(password: string, username: string): boolean {
+export function isWeakAdminPassword(password: string, username: string): boolean {
   const p = password.normalize('NFC').toLowerCase();
   if (COMMON_PASSWORDS.has(p)) return true;
   const stem = p.replace(/[\p{N}\p{P}\p{S}\s]+$/u, '');
@@ -88,4 +88,24 @@ export function isWeakPassword(password: string, username: string): boolean {
   }
   if (remainders.some((rest) => rest.length < 4 || (/^[\p{N}\p{P}\p{S}\s]+$/u.test(rest) && isPredictableTail(rest)))) return true;
   return false;
+}
+
+/**
+ * true = mật khẩu yếu theo luật NGƯỜI HỌC (=> 400 weak_password). Mật khẩu đã qua PasswordSchema (8–128 ký tự).
+ * Chuẩn hóa NFC + chữ thường; chỉ chặn khi:
+ * - nguyên mật khẩu có trong COMMON_PASSWORDS;
+ * - chỉ một ký tự lặp lại (tính theo code point);
+ * - trùng đúng tên đăng nhập, kể cả khi bỏ dấu chấm/gạch dưới ở cả hai bên (tên rỗng sau khi bỏ dấu không tính);
+ * - nguyên mật khẩu có trong CONTEXT_WORDS.
+ * Không suy đoán theo phần đầu/phần đuôi.
+ */
+export function isWeakLearnerPassword(password: string, username: string): boolean {
+  const p = password.normalize('NFC').toLowerCase();
+  if (COMMON_PASSWORDS.has(p) || CONTEXT_WORDS.includes(p)) return true;
+  if (/^(.)\1*$/u.test(p)) return true;
+  const u = username.normalize('NFC').toLowerCase();
+  const bare = (s: string) => s.replace(/[._]/g, '');
+  if (u && p === u) return true;
+  const bu = bare(u);
+  return bu.length > 0 && bare(p) === bu;
 }
