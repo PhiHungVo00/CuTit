@@ -15,11 +15,16 @@ import { assessPronunciation } from '../services/assessment/assess.js';
 import { ttsVoiceId } from '../providers/tts.js';
 import { XpSpeechSlot } from '@vietlearning/contracts/api/verifiedXp';
 import { recordXpVoice } from '../services/social/verifiedXp.js';
+import { CHAT_VOCABULARY } from '../services/speech/vocabulary.js';
 
 const MB = 1024 * 1024;
+/** App chỉ đi chuỗi STT đồng ý bản 4 khi đã hỏi lại và gửi voiceConsent từ phiên bản này */
+export const VOICE_CONSENT_TRANSCRIBE_MIN_VERSION = 4;
 
-export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, tts, db, clock }) => {
+export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
+  const sttForConsent = (voiceConsent: number | undefined) =>
+    voiceConsent !== undefined && voiceConsent >= VOICE_CONSENT_TRANSCRIBE_MIN_VERSION && sttConsent4 ? sttConsent4 : stt;
 
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
   // không có AI => câu mẫu, mock: true
@@ -27,8 +32,11 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     const upload = await readAudioUpload(request);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
-    if (stt) {
-      const { text, confidence, provider } = await pipeline.run(request, [['stt', seconds]], () => stt.transcribe(upload));
+    const activeStt = sttForConsent(upload.fields.voiceConsent);
+    if (activeStt) {
+      const { text, confidence, provider } = await pipeline.run(request, [['stt', seconds]], () =>
+        activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype, vocabulary: CHAT_VOCABULARY })
+      );
       if (provider) reply.header('x-ai-provider', provider);
       return respond(TranscribeResponseSchema, { text, confidence, words: [], mock: false, remaining: await pipeline.remaining(request) });
     }
@@ -86,7 +94,8 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
     const wav = upload.mimetype.includes('wav') || upload.mimetype === 'audio/wave' ? decodeWavPcm(new Uint8Array(upload.bytes.buffer, upload.bytes.byteOffset, upload.bytes.byteLength)) : null;
     let transcript: string | null = null;
-    if (stt) transcript = (await pipeline.run(request, [['stt', seconds]], () => stt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
+    const activeStt = sttForConsent(upload.fields.voiceConsent);
+    if (activeStt) transcript = (await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
     else await pipeline.consume(request, 'stt', seconds);
     const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
     if (config.CHAT_ENABLED && config.DILIGENCE_ENABLED && !assessment.mock) {
