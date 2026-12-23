@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   dailyPractice, findLetter, findMedia, findRime, findSyllable, finishedRegularPath, getCourse,
-  getLetters, getMedia, getRimes, getSyllables, introChoicePools, rimeText,
+  getContentSource, getLetters, getMedia, getRimes, getSyllables, introChoicePools, introPieceIds,
+  introSpellingTwins, introToneSiblings, rimeText, setContentSource,
 } from '../dist/index.js';
 
 test('tra tiếng và vần một nguyên âm trong kho Nhập môn', () => {
@@ -33,6 +34,111 @@ test('chữ đầu tiên vẫn có đủ nhiễu để thành câu nhiều lựa
   const [pool] = introChoicePools({ kind: 'letter', id: 'l1' });
   assert.ok(pool.length >= 2);
   assert.ok(!pool.includes('a'));
+});
+
+const teach = (kind, id) => ({ type: 'teach', target: { kind, id } });
+
+function withCourse(units, run, entries = {}) {
+  const original = getContentSource();
+  const source = { ...original, ...entries, course: { ...original.course, units } };
+  try {
+    setContentSource(source);
+    run(source);
+  } finally {
+    setContentSource(original);
+  }
+}
+
+const unitWith = (id, exercises, testOut = []) => ({
+  id, lessons: [{ id: `${id}l1`, exercises }], testOut,
+});
+
+test('nhiễu dùng thứ tự bài học và cập nhật khi đổi nguồn', () => {
+  const early = unitWith('u0b', [teach('syllable', 'y29')]);
+  const late = unitWith('u0c', ['y5', 'y6', 'y7', 'y8'].map((id) => teach('syllable', id)));
+  const target = { kind: 'syllable', id: 'y8' };
+  const syllables = [...getSyllables().filter(({ id }) => ['y5', 'y6', 'y7', 'y8'].includes(id)), {
+    id: 'y29', text: 'cà', onset: 'l14', rime: 'l1', tone: 'huyen',
+  }];
+  withCourse([early, late], (source) => {
+    assert.deepEqual(new Set(introChoicePools(target)[2]), new Set(['cà', 'kí', 'dê', 'đá']));
+    setContentSource({ ...source, course: { ...source.course, units: [late, early] } });
+    assert.deepEqual(new Set(introChoicePools(target)[2]), new Set(['kí', 'dê', 'đá']));
+  }, { syllables });
+});
+
+test('vần đầu có hai nhiễu cùng bài theo lần gặp đầu tiên', () => {
+  const target = { kind: 'rime', id: 'r2' };
+  const rimes = [
+    { id: 'r1', text: 'an' }, { id: 'r2', text: 'ang' },
+    { id: 'r3', text: 'en' }, { id: 'r4', text: 'on' },
+  ];
+  const sameLesson = unitWith('u0b', ['r2', 'r3', 'r4'].map((id) => teach('rime', id)));
+  const nextLesson = unitWith('u0c', ['r1', 'r2'].map((id) => teach('rime', id)));
+  withCourse([sameLesson, nextLesson], () => {
+    assert.deepEqual(introChoicePools(target), [['en', 'on'], []]);
+  }, { rimes });
+});
+
+test('mảnh ghép theo lần ghép đầu, bỏ mảnh học sau và mảnh chỉ có trong bài kiểm tra', () => {
+  const syllable = { id: 'y29', text: 'cang', onset: 'l14', rime: 'r3', tone: 'ngang' };
+  const assemble = { type: 'assemble', syllable: syllable.id };
+  const rimes = [
+    { id: 'r1', text: 'an' }, { id: 'r2', text: 'en' },
+    { id: 'r3', text: 'ang' }, { id: 'r4', text: 'on' },
+  ];
+  const first = unitWith('u0a', [teach('letter', 'l2'), teach('letter', 'l1')], [teach('rime', 'r4'), assemble]);
+  const second = unitWith('u0b', [teach('rime', 'r2'), assemble, teach('rime', 'r1'), assemble]);
+  withCourse([first, second], () => {
+    const { onsets, rimes: pieces } = introPieceIds(syllable);
+    assert.deepEqual(new Set(onsets), new Set(['l2', 'l14']));
+    assert.deepEqual(new Set(pieces), new Set(['l1', 'r2', 'r3']));
+  }, { rimes, syllables: [syllable] });
+});
+
+test('tiếng không âm đầu vẫn có phụ âm đã học khi lấy mốc theo vần', () => {
+  const syllable = findSyllable('y2');
+  const unit = unitWith('u0a', ['l14', 'l3', 'l2'].map((id) => teach('letter', id)));
+  withCourse([unit], () => {
+    assert.deepEqual(introPieceIds(syllable), { onsets: ['l14'], rimes: ['l3'] });
+  });
+});
+
+test('tiếng cùng bộ dấu thanh không lọt vào nhiễu nhìn tranh cá', () => {
+  const ca = findSyllable('y4');
+  const syllables = [...getSyllables(),
+    { ...ca, id: 'y29', text: 'cà'.normalize('NFD'), tone: 'huyen' },
+    { ...ca, id: 'y30', text: 'cả', onset: 'l15', tone: 'hoi' },
+    { ...ca, id: 'y31', text: 'ca', rime: 'l3', tone: 'ngang' },
+  ];
+  const later = unitWith('u0b', syllables.slice(-3).map(({ id }) => teach('syllable', id)));
+  const units = getCourse().units;
+  withCourse([units[0], later, ...units.slice(1)], () => {
+    const target = { kind: 'syllable', id: ca.id };
+    const before = introChoicePools(target);
+    assert.deepEqual(new Set(before.flat()), new Set(['bò', 'ò', 'bo']));
+    assert.deepEqual(introToneSiblings(ca.id), ['cà']);
+    assert.deepEqual(introToneSiblings('y29'), ['cá']);
+    assert.deepEqual(introToneSiblings('y2'), []);
+    assert.deepEqual(introChoicePools(target), before);
+  }, { syllables });
+});
+
+test('nhiễu hai tiếng mẫu chỉ gồm ba tiếng mẫu còn lại', () => {
+  for (const id of ['y1', 'y4']) {
+    const expected = getSyllables().slice(0, 4).filter((entry) => entry.id !== id).map(({ text }) => text);
+    assert.deepEqual(new Set(introChoicePools({ kind: 'syllable', id }).flat()), new Set(expected));
+  }
+});
+
+test('chữ cùng âm trả mã theo nhóm cách viết', () => {
+  for (const group of [['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh']]) {
+    const ids = group.map((glyph) => getLetters().find((entry) => entry.glyph === glyph).id);
+    for (const id of ids) {
+      assert.deepEqual(new Set(introSpellingTwins(id)), new Set(ids.filter((other) => other !== id)));
+    }
+  }
+  assert.deepEqual(introSpellingTwins('l2'), []);
 });
 
 test('u0a giữ nguyên các mục đã duyệt', () => {
