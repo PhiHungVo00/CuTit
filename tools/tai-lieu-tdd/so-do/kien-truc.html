@@ -1,0 +1,24 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}body{width:1400px;padding:28px;background:#fff;font-family:"Liberation Sans",Arial,sans-serif;color:#1e293b;font-size:17px;line-height:1.35}
+.t{border:2px solid #1e3a8a;border-radius:14px;padding:16px 18px 18px;background:#f8fafc}.t h2{font-size:21px;color:#1e3a8a;margin-bottom:12px}
+.g{display:grid;gap:10px}.b{background:#fff;border:1.5px solid #94a3b8;border-radius:9px;padding:9px 11px}.b b{display:block;color:#0f172a}.b span{font-size:15px;color:#475569}
+.h{background:#1e3a8a;color:#fff;border-color:#1e3a8a}.h b,.h span{color:#fff}.a{background:#ecfdf5;border-color:#059669}.a b{color:#065f46}
+.ar{text-align:center;color:#1e3a8a;padding:9px 0;font-weight:bold;font-size:16px}.ar small{display:block;font-weight:normal;color:#475569;font-size:15px}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:14px}.p{background:#fffbeb;border-color:#d97706}.p b{color:#92400e}
+</style><body>
+<div class="t"><h2>Client: một gói web, chạy trên trình duyệt (PWA) và trong app Android (Capacitor)</h2>
+<div class="b h" style="margin-bottom:10px"><b>apps/host-shell</b><span>Bảng đăng ký màn hình (route), tải lười từng màn, cô lập lỗi, thanh tab, PWA, vỏ Capacitor</span></div>
+<div class="g" style="grid-template-columns:repeat(4,1fr)">
+<div class="b"><b>mfe-path</b><span>Lộ trình, bài học, ôn tập</span></div><div class="b a"><b>mfe-conversation</b><span>Trò chuyện, nhập vai, gọi Cu Tít. Dựng thẻ AI</span></div><div class="b"><b>mfe-practice</b><span>Luyện tập, ghép câu</span></div><div class="b"><b>mfe-learner</b><span>Hồ sơ, tiến độ, cài đặt</span></div>
+<div class="b"><b>mfe-speech-lab</b><span>Phát âm, phương ngữ</span></div><div class="b"><b>mfe-vision</b><span>Camera từ vựng</span></div><div class="b"><b>mfe-knowledge</b><span>Xưng hô, văn hóa</span></div><div class="b"><b>mfe-social</b><span>Bạn bè, nhắn tin, gọi</span></div></div>
+<div class="b p" style="margin-top:10px"><b>Gói dùng chung trong packages/</b><span>contracts · api-client · state · ui · exercises · content · audio-dsp · native · shared · prompts (Gateway dùng)</span></div></div>
+<div class="ar">↕ HTTPS: JSON, SSE cho lượt trò chuyện · WebSocket cho nhắn tin và gọi<small>Mọi dữ liệu qua ranh giới đều theo lược đồ Zod trong packages/contracts</small></div>
+<div class="t"><h2>apps/gateway: một ứng dụng Fastify chia mô-đun (modular monolith)</h2>
+<div class="b h" style="margin-bottom:10px"><b>Đường xử lý yêu cầu</b><span>CORS, giới hạn tần suất → xác thực JWT → kiểm dữ liệu vào bằng Zod → giữ hạn mức → nghiệp vụ → kiểm dữ liệu ra bằng Zod</span></div>
+<div class="g" style="grid-template-columns:repeat(4,1fr)">
+<div class="b a"><b>chat · ai · explain</b><span>Gia sư, tóm tắt, thẻ AI</span></div><div class="b"><b>assessment · placement</b><span>Chấm phát âm, xếp lớp</span></div><div class="b"><b>auth · learner</b><span>Tài khoản, đồng bộ tiến độ</span></div><div class="b"><b>social · calls · realtime</b><span>Bạn bè, gọi, WebSocket</span></div></div>
+<div class="b p" style="margin-top:10px"><b>Bộ điều hợp sau interface: LlmProvider · SttProvider · TtsProvider · BlobStore · TurnProvider · RealtimeBus</b><span>Chọn nhà cung cấp bằng biến môi trường. AI có chuỗi dự phòng và ngắt mạch</span></div></div>
+<div class="ar">↕ Drizzle ORM (PostgreSQL) · HTTPS tới nhà cung cấp AI</div>
+<div class="r"><div class="t"><h2>Dữ liệu</h2><div class="g"><div class="b"><b>PostgreSQL 17 (Neon)</b><span>Chạy thử và kiểm thử dùng PGlite khi không có DATABASE_URL</span></div><div class="b"><b>Kho tệp</b><span>Thư mục trên máy chủ hoặc kho tương thích S3 (Cloudflare R2)</span></div></div></div>
+<div class="t"><h2>Dịch vụ ngoài</h2><div class="g"><div class="b"><b>AI: Gemini, Groq, OpenRouter, Cloudflare, Nous</b><span>Chỉ Gateway giữ khóa</span></div><div class="b"><b>coturn (TURN), Firebase Cloud Messaging, SMTP</b><span>Gọi qua mạng khó, thông báo đẩy, thư đặt lại mật khẩu</span></div></div></div></div>
+</body></html>
