@@ -1,4 +1,4 @@
-import type { ExerciseRef, SentenceBank, ToneId } from '@vietlearning/content';
+import type { Dialect, ExerciseRef, SentenceBank, ToneId } from '@vietlearning/content';
 
 export type ChoiceVariant = 'meaning' | 'listen' | 'fill' | 'pronoun' | 'dialect' | 'situation' | 'pickImage' | 'listenPick';
 
@@ -16,7 +16,7 @@ export type ExerciseItem =
       /** chữ được đọc lên (dạng nghe chọn) */
       speak?: string;
       image?: string;
-      voice?: 'north';
+      voice?: Dialect;
       options: string[];
       answer: string;
       explanation: string;
@@ -24,12 +24,12 @@ export type ExerciseItem =
       glosses?: Record<string, string>;
     }
   | { kind: 'build'; key: string; prompt: string; sentence: SentenceBank }
-  | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string; voice?: 'north' }
+  | { kind: 'tone'; key: string; prompt: string; tone: ToneId; word: string; voice?: Dialect }
   /** nói lại câu (A3): `text` là câu chuẩn cần đọc (đã đổi theo miền) */
   | { kind: 'speak'; key: string; prompt: string; text: string; translation: string }
   /** truyện ngắn nghe (GĐ2b): câu thoại + câu hỏi hiểu đã đổi theo miền (A7), lựa chọn đã trộn theo seed */
   | { kind: 'story'; key: string; prompt: string; title: string; titleEn: string; lines: StoryItemLine[]; questions: StoryItemQuestion[] }
-  | { kind: 'teach'; key: string; text: string; sound?: string; meaning?: string; image?: string; note?: string; voice?: 'north' }
+  | { kind: 'teach'; key: string; text: string; sound?: string; meaning?: string; image?: string; note?: string; voice?: Dialect }
   | {
       kind: 'assemble';
       key: string;
@@ -39,7 +39,7 @@ export type ExerciseItem =
       pieces: { onsets: string[]; rimes: string[]; tones: ToneId[] };
       text: string;
       image?: string;
-      voice: 'north';
+      voice: Dialect;
     };
 
 export interface StoryItemLine {

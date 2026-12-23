@@ -156,6 +156,7 @@ Từ bản 4 (23/12/2026), ứng dụng hỏi lại một lần với người �
 | Mục | Thay đổi |
 |---|---|
 | Bên nhận | **Google (Gemini)** nhận trước tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói (để chuyển thành chữ và chấm phát âm). **Groq, Inc.** dự phòng khi Google bận và khi đó nhận các loại dữ liệu trên `[CẦN ĐIỀN: địa chỉ pháp lý, điều khoản gói đang dùng]`. **OpenRouter** là dự phòng tiếp theo cho chữ và, khi nằm trong `VISION_CHAIN`, cho ảnh và khung hình gọi video. OpenRouter chuyển tiếp tới nhà vận hành mô hình khác `[CẦN ĐIỀN: bên nhận thứ hai]` |
+| Bên nhận báo lỗi (23/12/2026) | **Sentry** (Functional Software, Inc., máy chủ ở Mỹ) nhận báo lỗi kỹ thuật của app: loại lỗi, vị trí trong mã, phiên bản, tên hệ điều hành và trình duyệt. Đã lọc trước khi gửi, không có mã tài khoản, nội dung hay IP trong bản ghi; giữ 30 ngày. Chi tiết: `docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md` |
 | Loại dữ liệu | Thêm: **khung hình camera mỗi lượt nói khi gọi video** (JPEG ≤ 768 px, không phải video liên tục); tin nhắn kèm ≤ 10 lượt gần nhất và đoạn **tóm tắt ≤ 600 ký tự do AI tạo** từ cuộc trò chuyện; tin giọng nói ≤ 15 s |
 | Lưu trữ phía nhận | Gateway vẫn không lưu nội dung. Với gói miễn phí, Google có thể dùng nội dung được gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. `[CẦN ĐIỀN]` điều khoản từng gói |
 | Dữ liệu mới trên máy (không gửi đi) | Lịch sử chat chỉ chữ trong IndexedDB, ≤ 500 cuộc. **Chưa thấy mã xóa lịch sử khi “Xóa tài khoản”** (xóa nằm ở màn lịch sử chat và khi gỡ app) ⇒ việc cần làm, xem mục C.7 |
