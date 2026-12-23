@@ -12,11 +12,12 @@ test('gói chung chứa câu nghe thử, từ đọc ngoài bài và chỉ có v
   }
 });
 
-test('Nhập môn chỉ có gói âm thanh Bắc, gồm văn bản của các thẻ', () => {
-  assert.deepEqual(speakableTexts('u0a', 'south'), []);
-  assert.deepEqual(speakableTexts('u0a', 'central'), []);
-  assert.ok(speakableTexts('u0a', 'north').includes('bò'));
-  assert.equal(packDialect(getCourse().units.find((unit) => unit.id === 'u0a'), 'south'), 'north');
+test('Nhập môn có gói âm thanh cho cả ba miền, gồm văn bản của các thẻ', () => {
+  for (const dialect of ['north', 'central', 'south']) {
+    assert.ok(speakableTexts('u0a', dialect).includes('bò'), dialect);
+    assert.ok(speakableTexts('u0c', dialect).length > 0, dialect);
+    assert.equal(packDialect(getCourse().units.find((unit) => unit.id === 'u0a'), dialect), dialect);
+  }
   assert.equal(packDialect(getCourse().units.find((unit) => unit.id === 'u1'), 'south'), 'south');
 });
 

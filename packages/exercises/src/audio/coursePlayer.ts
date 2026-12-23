@@ -1,6 +1,6 @@
 /**
- * Phát âm thanh khóa học (GĐ2, D9): ưu tiên tệp dựng sẵn theo miền (giọng Bắc/Trung/Nam), thiếu thì dùng TTS
- * của máy (một giọng chung). Gói tải theo unit vào Cache Storage => học offline vẫn nghe được.
+ * Phát âm thanh khóa học (GĐ2, D9): ưu tiên tệp theo miền, rồi tệp giọng Bắc cùng gói và cuối cùng là TTS của máy.
+ * Gói tải theo unit vào Cache Storage để nghe ngoại tuyến.
  *   manifest: <gateway>/audio/packs/<gói>-<miền>.json   tệp: <gateway>/audio/<sha256>.wav
  * Không chặn bài học: mọi lỗi mạng/cache đều im lặng và rơi về TTS của máy.
  */
@@ -18,12 +18,9 @@ export interface PlayOptions {
   slow?: boolean;
 }
 
-interface Pack {
-  dialect: Dialect;
-  items: Record<string, string>;
-}
-
-const packs = new Map<string, Pack>();
+type AudioItems = Record<string, string>;
+type PackVariants = Partial<Record<Dialect, AudioItems>>;
+const packs = new Map<string, PackVariants>();
 const KEY_RE = /^[a-f0-9]{64}$/;
 const normalizeText = (text: string) => text.normalize('NFC').trim();
 
@@ -51,7 +48,8 @@ export async function commonAudioKey(text: string, dialect: Dialect): Promise<st
 }
 
 export async function downloadedAudioKey(text: string, dialect: Dialect): Promise<string | undefined> {
-  const loaded = findAudioKey(text, dialect);
+  const normalized = normalizeText(text);
+  const loaded = findRegionalKey(normalized, dialect, packs.values());
   if (loaded) return loaded;
   const cache = await openPackCache('audio');
   if (!cache) return;
@@ -60,7 +58,7 @@ export async function downloadedAudioKey(text: string, dialect: Dialect): Promis
   for (const request of await cache.keys()) {
     if (!request.url.startsWith(prefix) || !request.url.endsWith(suffix) || request.url === `${prefix}chung${suffix}`) continue;
     const manifest = await cache.match(request);
-    const key = (await manifest?.json())?.items?.[normalizeText(text)];
+    const key = (await manifest?.json())?.items?.[normalized];
     if (typeof key === 'string' && KEY_RE.test(key)) return key;
   }
 }
@@ -71,24 +69,23 @@ export async function audioFile(key: string) {
   return { url, cached };
 }
 
-/**
- * Tải gói của một unit cho một miền (mạng trước, mất mạng thì đọc bản đã lưu) rồi lưu các tệp chưa có.
- * Trả số tệp sẵn sàng offline. An toàn khi gọi nhiều lần.
- */
-export async function prefetchPack(pack: string, dialect: Dialect): Promise<number> {
+async function readAudioPack(pack: string, dialect: Dialect) {
   try {
-    const id = `${pack}-${dialect}`;
-    const manifest = await readPack('audio', id);
-    if (!manifest) return 0;
-    const { cache, files } = manifest;
-    // Chỉ nhận khóa SHA-256; không cần kéo thư viện schema vào bài học.
-    const items = audioItems(files);
-    packs.set(id, { dialect, items });
-    if (!cache) return 0;
-    const base = await packBaseUrl();
+    const manifest = await readPack('audio', `${pack}-${dialect}`);
+    if (manifest) return { ...manifest, items: audioItems(manifest.files) };
+  } catch {
+    // Gói hỏng hoặc chưa tải được. Người học vẫn có thể tiếp tục bài.
+  }
+}
+
+async function cacheFiles(manifest: Awaited<ReturnType<typeof readAudioPack>>, preferred?: AudioItems): Promise<number> {
+  if (!manifest?.cache) return 0;
+  const { base, cache, items } = manifest;
+  try {
     let ready = 0;
-    for (const key of new Set(Object.values(items))) {
-      const fileUrl = `${base}/audio/${key}.wav`;
+    const keys = Object.entries(items).filter(([text]) => !preferred?.[text]).map(([, key]) => key);
+    for (const key of new Set(keys)) {
+      const fileUrl = `${base}/${key}.wav`;
       if (await cache.match(fileUrl)) ready++;
       else
         await cache
@@ -102,11 +99,39 @@ export async function prefetchPack(pack: string, dialect: Dialect): Promise<numb
   }
 }
 
-/** Khóa tệp dựng sẵn của `text` trong các gói đã nạp cho miền `dialect` */
+/** Tải gói đã chọn và các tệp Bắc còn thiếu trong cùng gói. Trả số tệp offline của miền đã chọn. */
+export async function prefetchPack(pack: string, dialect: Dialect): Promise<number> {
+  const variants = packs.get(pack) ?? {};
+  packs.set(pack, variants);
+  const north = dialect === 'north' ? undefined : readAudioPack(pack, 'north');
+  const preferred = await readAudioPack(pack, dialect);
+  variants[dialect] = preferred?.items ?? variants[dialect] ?? audioItems([]);
+  const [ready] = await Promise.all([
+    cacheFiles(preferred),
+    north?.then((fallback) => {
+      if (fallback) variants.north = fallback.items;
+      return cacheFiles(fallback, variants[dialect]);
+    }),
+  ]);
+  return ready;
+}
+
+function findRegionalKey(text: string, dialect: Dialect, variants: Iterable<PackVariants>): string | undefined {
+  for (const pack of variants) {
+    const key = pack[dialect]?.[text];
+    if (key) return key;
+  }
+}
+
+/** Ưu tiên miền đã chọn, rồi tìm bản Bắc của các gói đã nạp cho miền đó. */
 export function findAudioKey(text: string, dialect: Dialect): string | undefined {
-  const t = normalizeText(text);
-  for (const p of packs.values()) if (p.dialect === dialect && p.items[t]) return p.items[t];
-  return undefined;
+  const normalized = normalizeText(text);
+  const preferred = findRegionalKey(normalized, dialect, packs.values());
+  if (preferred || dialect === 'north') return preferred;
+  for (const pack of packs.values()) {
+    const fallback = pack[dialect] && pack.north?.[normalized];
+    if (fallback) return fallback;
+  }
 }
 
 let current: HTMLAudioElement | null = null;
@@ -158,18 +183,19 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
   }
 }
 
-/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói Nguyên âm hoặc Phụ âm miền Bắc. */
-export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải và xác minh từ gói Nguyên âm hoặc Phụ âm. */
+export async function playIntroPicture(text: string, signal: AbortSignal, dialect = learnerStore.getState().preferences.dialect): Promise<boolean> {
   const normalized = normalizeText(text);
-  const key = packs.get('u0a-north')?.items[normalized] ?? packs.get('u0c-north')?.items[normalized];
+  const introPacks = [packs.get('u0a') ?? {}, packs.get('u0c') ?? {}];
+  const key = findRegionalKey(normalized, dialect, introPacks) ?? findRegionalKey(normalized, 'north', introPacks);
   return !!key && playFile(key, 1, signal);
 }
 
 /** Mỗi lần nhấn là một yêu cầu riêng, không để phản hồi cũ ghi đè lần thử mới. */
-export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void) {
+export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void, dialect?: Dialect) {
   const request = new AbortController();
   setUnavailable(false);
-  void playIntroPicture(text, request.signal).then(played => {
+  void playIntroPicture(text, request.signal, dialect).then(played => {
     if (!request.signal.aborted) setUnavailable(!played);
   });
   return request;
