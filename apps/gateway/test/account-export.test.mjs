@@ -16,6 +16,7 @@ async function setup(env = {}) {
 }
 const download = (app, headers) => app.inject({ url: '/v1/me/export', headers });
 
+/** Dấu phải có chữ ngoài a–f: 'bbb' từng trùng ngẫu nhiên với một UUID trong tệp và làm CI đỏ oan */
 /** Đổ dữ liệu có DẤU riêng (`mark`) của một người vào các bảng; `other` là người còn lại trong các quan hệ hai phía */
 async function seed(db, me, mark, conversationId) {
   await db.update(s.users).set({ goal: `goal-${mark}` }).where(eq(s.users.id, me));
@@ -24,12 +25,12 @@ async function seed(db, me, mark, conversationId) {
   await db.insert(s.passwordCredentials).values({ userId: me, passwordHash: `bam-mat-khau-${mark}` });
   await db.insert(s.attempts).values({ userId: me, skill: 'drill', correct: true, itemId: `bai-${mark}`, detailJson: { a: mark } });
   const [card] = await db.insert(s.srsCards).values({ userId: me, itemRef: `the-${mark}`, front: 'x', back: 'y', source: 'z', dueAt: T }).returning();
-  await db.insert(s.srsReviews).values({ cardId: card.id, quality: mark === 'aaa' ? 5 : 2 });
+  await db.insert(s.srsReviews).values({ cardId: card.id, quality: mark === 'minh' ? 5 : 2 });
   await db.insert(s.xpEvents).values({ userId: me, clientEventId: crypto.randomUUID(), source: `xp-${mark}`, amount: 10, day: '2026-12-20' });
   await db.insert(s.consents).values({ userId: me, key: `dong-y-${mark}`, version: '1' });
   await db.insert(s.pushTokens).values({ userId: me, token: `token-day-${mark}-0123456789`, platform: 'android' });
   await db.insert(s.conversationMembers).values({ conversationId, userId: me });
-  await db.insert(s.chatMessages).values({ conversationId, seq: mark === 'aaa' ? 1 : 2, senderId: me, kind: 'text', body: `tin-${mark}` });
+  await db.insert(s.chatMessages).values({ conversationId, seq: mark === 'minh' ? 1 : 2, senderId: me, kind: 'text', body: `tin-${mark}` });
   const [fb] = await db
     .insert(s.feedbackReports)
     .values({ userId: me, kind: 'bug', body: `gop y dai cua ${mark}`, context: { appVersion: '1', build: '1', platform: 'web', osVersion: 'x', locale: 'vi', route: '/', recentRoutes: [] } })
@@ -44,14 +45,14 @@ test('tải dữ liệu: đủ phần của mình, không một dấu vết nào
     const B = await guest(app);
     const [a, b] = [A.body.userId, B.body.userId];
     const [conv] = await db.insert(s.conversations).values({ kind: 'dm', dmKey: [a, b].sort().join(':'), createdBy: b, lastSeq: 2 }).returning();
-    await seed(db, a, 'aaa', conv.id);
-    await seed(db, b, 'bbb', conv.id);
+    await seed(db, a, 'minh', conv.id);
+    await seed(db, b, 'xuan', conv.id);
     const [userA, userB] = [a, b].sort();
     const [f] = await db.insert(s.friendships).values({ userA, userB }).returning();
     await db.insert(s.friendChallenges).values({ friendshipId: f.id, invitedByA: true, status: 'accepted', version: 1, questions: [], scoreA: userA === a ? 5 : 1, scoreB: userA === a ? 1 : 5, expiresAt: T });
     await db.insert(s.friendRequests).values({ fromUserId: b, toUserId: a });
     await db.insert(s.userBlocks).values({ blockerId: b, blockedId: a });
-    await db.insert(s.chatReports).values({ reporterId: b, reportedUserId: a, reason: 'spam', note: 'ghi-chu-bbb' });
+    await db.insert(s.chatReports).values({ reporterId: b, reportedUserId: a, reason: 'spam', note: 'ghi-chu-xuan' });
 
     const res = await download(app, A.headers);
     assert.equal(res.statusCode, 200, res.body);
@@ -59,15 +60,15 @@ test('tải dữ liệu: đủ phần của mình, không một dấu vết nào
     assert.equal(res.headers['cache-control'], 'no-store');
     const file = res.json();
     assert.equal(file.account.id, a);
-    assert.equal(file.account.goal, 'goal-aaa');
+    assert.equal(file.account.goal, 'goal-minh');
     assert.deepEqual(Object.keys(file.data).sort(), Object.keys(EXPORTED).sort());
     const d = file.data;
-    assert.equal(d.attempts[0].itemId, 'bai-aaa');
-    assert.deepEqual(d.attempts[0].detail, { a: 'aaa' });
+    assert.equal(d.attempts[0].itemId, 'bai-minh');
+    assert.deepEqual(d.attempts[0].detail, { a: 'minh' });
     assert.deepEqual(d.srs_reviews.map((r) => r.quality), [5]);
-    assert.deepEqual(d.chat_messages.map((m) => m.body), ['tin-aaa']);
-    assert.equal(d.feedback_events[0].message, 'tra-loi-aaa');
-    assert.equal(d.identities[0].subject, 'aaa@vi.du');
+    assert.deepEqual(d.chat_messages.map((m) => m.body), ['tin-minh']);
+    assert.equal(d.feedback_events[0].message, 'tra-loi-minh');
+    assert.equal(d.identities[0].subject, 'minh@vi.du');
     assert.equal(d.friend_challenges[0].score, 5, 'điểm của mình, không phải của bạn');
     assert.equal(d.friend_requests[0].direction, 'received');
     assert.equal(d.friendships.length, 1);
@@ -76,7 +77,7 @@ test('tải dữ liệu: đủ phần của mình, không một dấu vết nào
 
     // Rà cả tệp: không mã, tên, chữ nào của B; không bí mật nào của A
     assert.ok(!res.body.includes(b), 'lộ id người kia');
-    assert.ok(!res.body.includes('bbb'), 'lộ dữ liệu người kia');
+    assert.ok(!res.body.includes('xuan'), 'lộ dữ liệu người kia');
     for (const secret of ['bam-mat-khau', 'token-day-']) assert.ok(!res.body.includes(secret), `lộ ${secret}`);
     const [me] = await db.select().from(s.users).where(eq(s.users.id, a));
     assert.ok(!res.body.includes(me.recoveryCodeHash));
