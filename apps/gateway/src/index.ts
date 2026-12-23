@@ -1,5 +1,6 @@
 import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
+import { closeOnSignal } from './lib/closeOnSignal.js';
 import { createErrorReporter, LISTEN_ERROR_MSG, NO_REPORTER, type ErrorReporter } from './services/monitoring/errorReporter.js';
 
 let reporter: ErrorReporter = NO_REPORTER;
@@ -16,6 +17,7 @@ async function start() {
     });
   }
   const app = await buildApp(config, { reporter });
+  closeOnSignal(app, { log: app.log });
 
   try {
     await app.listen({ port: config.PORT, host: config.HOST });

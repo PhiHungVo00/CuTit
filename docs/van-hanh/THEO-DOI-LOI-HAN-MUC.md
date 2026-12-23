@@ -9,6 +9,8 @@ Lỗi của máy chủ, web và APK gửi về Sentry (gói miễn phí). Sentry
 
 Không đặt hai biến này thì không có gì được gửi ra ngoài.
 
+Khi thêm CSP cho web app, phải cho phép `connect-src https://*.ingest.us.sentry.io`, nếu không báo lỗi bị chặn âm thầm.
+
 ## Gửi gì, không gửi gì
 
 Gửi: loại lỗi, câu báo lỗi đã lọc, tên tệp và số dòng trong mã, phiên bản app, kênh, số chính của Android và trình duyệt, mẫu đường dẫn (`/v1/x/:id`).
