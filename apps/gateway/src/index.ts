@@ -1,9 +1,11 @@
 import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
+import { closeOnSignal } from './lib/closeOnSignal.js';
 
 async function start() {
   const config = loadConfig();
   const app = await buildApp(config);
+  closeOnSignal(app, { log: app.log });
 
   try {
     await app.listen({ port: config.PORT, host: config.HOST });
