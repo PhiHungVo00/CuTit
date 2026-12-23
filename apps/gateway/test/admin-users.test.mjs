@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { desc, eq } from 'drizzle-orm';
+import { schema } from '../dist/db/client.js';
+import { freshChatEligibility } from '../dist/services/social/eligibility.js';
+import { bearer, createAdmin, enrollFully, makeAdminApp, makeStaff, post, registerUser } from './admin-helpers.mjs';
+
+const s = schema;
+const get = (ctx, url, token) => ctx.app.inject({ url, headers: token ? bearer(token) : {} });
+const send = (ctx, url, token, payload) => ctx.app.inject({ method: 'POST', url, headers: bearer(token), payload });
+const guestOf = async (ctx) => (await post(ctx, '/v1/auth/guest', {})).json();
+
+async function setup() {
+  const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000' });
+  await makeStaff(ctx, 'chu.app');
+  const { accessToken: owner } = await enrollFully(ctx, 'chu.app');
+  return { ctx, owner };
+}
+
+test('phân quyền: chỉ owner; vai trò khác 403, token người học và không token 401', async () => {
+  const { ctx } = await setup();
+  try {
+    const u = await registerUser(ctx, 'lan.anh');
+    const calls = [
+      ['GET', '/admin/v1/users'],
+      ['GET', `/admin/v1/users/${u.userId}`],
+      ['POST', `/admin/v1/users/${u.userId}/lock`, { reason: 'thử quyền' }],
+      ['POST', `/admin/v1/users/${u.userId}/unlock`]
+    ];
+    const tokens = [[undefined, 401], [u.appAccessToken, 401]];
+    for (const role of ['editor', 'reviewer', 'support']) {
+      await createAdmin(ctx, `nv.${role}`, role);
+      tokens.push([(await enrollFully(ctx, `nv.${role}`)).accessToken, 403]);
+    }
+    for (const [token, code] of tokens)
+      for (const [method, url, payload] of calls) {
+        const r = await ctx.app.inject({ method, url, payload, headers: token ? bearer(token) : {} });
+        assert.equal(r.statusCode, code, `${method} ${url}`);
+      }
+    const [row] = await (await ctx.db()).select().from(s.users).where(eq(s.users.id, u.userId));
+    assert.equal(row.lockedAt, null);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('tìm: theo tên, mã, email đúng cả địa chỉ; ký tự đại diện là chữ thường; lọc và phân trang không sót không trùng', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const d = await ctx.db();
+    const lan = await registerUser(ctx, 'lan_anh');
+    const minh = await registerUser(ctx, 'lanxanh');
+    await d.insert(s.socialProfiles).values({ userId: minh.userId, displayName: 'Minh Đẹp', handle: 'minh.dep' });
+    await d.insert(s.identities).values({ userId: lan.userId, provider: 'email', subject: 'lan@vi.du', display: 'l***@vi.du' });
+    const g = await guestOf(ctx);
+    const find = async (qs) => {
+      const r = await get(ctx, `/admin/v1/users?${new URLSearchParams(qs)}`, owner);
+      assert.equal(r.statusCode, 200, r.body);
+      return r.json();
+    };
+    const ids = async (qs) => (await find(qs)).items.map((i) => i.id);
+    assert.deepEqual(await ids({ q: 'LAN_' }), [lan.userId], '_ không phải ký tự đại diện');
+    assert.deepEqual(await ids({ q: '%%' }), []);
+    assert.deepEqual(await ids({ q: 'minh đẹp' }), [minh.userId]);
+    assert.deepEqual(await ids({ q: 'minh.d' }), [minh.userId]);
+    assert.deepEqual(await ids({ q: g.userId.slice(0, 8) }), [g.userId]);
+    assert.deepEqual(await ids({ q: 'lan@vi.du' }), [lan.userId]);
+    assert.deepEqual(await ids({ q: 'an@vi.du' }), [], 'email phải gõ đủ, không dò được từng phần');
+    assert.deepEqual(await ids({ kind: 'guest' }), [g.userId]);
+
+    const all = await find({});
+    assert.equal(all.items.length, 3);
+    assert.ok(!JSON.stringify(all).includes('@vi.du'), 'danh sách không có email');
+    const seen = [];
+    let cursor;
+    do {
+      const p = await find({ limit: '1', ...(cursor ? { cursor } : {}) });
+      seen.push(...p.items.map((i) => i.id));
+      cursor = p.nextCursor;
+    } while (cursor);
+    assert.deepEqual(seen, all.items.map((i) => i.id));
+
+    assert.equal((await get(ctx, '/admin/v1/users?q=a', owner)).statusCode, 400);
+    assert.equal((await get(ctx, '/admin/v1/users?cursor=bay', owner)).statusCode, 400);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('chi tiết: đủ số đếm, email chỉ ở dạng che, có ghi nhật ký; id lạ 404 và không ghi', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const d = await ctx.db();
+    const u = await registerUser(ctx, 'lan.anh');
+    await d.insert(s.identities).values({ userId: u.userId, provider: 'email', subject: 'lan@vi.du', display: 'l***@vi.du' });
+    await d.insert(s.xpEvents).values([10, 15].map((amount) => ({ userId: u.userId, clientEventId: crypto.randomUUID(), source: 'x', amount, day: '2026-12-20' })));
+    const r = await get(ctx, `/admin/v1/users/${u.userId}`, owner);
+    assert.equal(r.statusCode, 200, r.body);
+    const body = r.json();
+    assert.equal(body.username, 'lan.anh');
+    assert.equal(body.status, 'active');
+    assert.equal(body.xp, 25);
+    assert.equal(body.activeSessions, 1);
+    assert.ok(body.lastActiveAt);
+    assert.ok(!r.body.includes('lan@vi.du') && r.body.includes('l***@vi.du'));
+    assert.equal((await get(ctx, `/admin/v1/users/${crypto.randomUUID()}`, owner)).statusCode, 404);
+    const logs = (await d.select().from(s.adminAuditLog)).filter((l) => l.action === 'user.view');
+    assert.deepEqual(logs.map((l) => l.targetId), [u.userId]);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('khóa có hiệu lực ngay, vẫn cho tải và xóa dữ liệu của mình; mở khóa dùng tiếp phiên cũ', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const d = await ctx.db();
+    const g = await guestOf(ctx);
+    const me = bearer(g.accessToken);
+    const prefs = () => ctx.app.inject({ url: '/v1/preferences', headers: me });
+    assert.equal((await prefs()).statusCode, 200); // đã vào bộ nhớ "tài khoản còn dùng được"
+    await d.insert(s.pushTokens).values({ userId: g.userId, token: 'token-day-0123456789abc', platform: 'android' });
+
+    assert.equal((await send(ctx, `/admin/v1/users/${g.userId}/lock`, owner, { reason: ' x ' })).statusCode, 400, 'phải có lý do');
+    const locked = await send(ctx, `/admin/v1/users/${g.userId}/lock`, owner, { reason: 'Quấy rối người khác' });
+    assert.equal(locked.statusCode, 200, locked.body);
+    assert.equal(locked.json().status, 'locked');
+    assert.equal(locked.json().lock.reason, 'Quấy rối người khác');
+
+    const blocked = await prefs();
+    assert.equal(blocked.statusCode, 403);
+    assert.equal(blocked.json().error, 'account_locked');
+    assert.deepEqual(await freshChatEligibility(d, g.userId, ctx.clock()).then((e) => e.ok), false);
+    assert.equal((await d.select().from(s.pushTokens)).length, 0);
+    // Phiên không bị hủy: máy của khách không rơi vào "tạo khách mới", và người bị khóa còn thực hiện được quyền của mình
+    const rotated = await post(ctx, '/v1/auth/refresh', { refreshToken: g.refreshToken });
+    assert.equal(rotated.statusCode, 200);
+    const fresh = bearer(rotated.json().accessToken);
+    assert.equal((await ctx.app.inject({ url: '/v1/me/export', headers: fresh })).statusCode, 200);
+
+    // Khóa lần hai: giữ lần đầu, không thêm nhật ký
+    const again = await send(ctx, `/admin/v1/users/${g.userId}/lock`, owner, { reason: 'lý do khác' });
+    assert.equal(again.json().lock.reason, 'Quấy rối người khác');
+    assert.equal((await get(ctx, '/admin/v1/users?status=locked', owner)).json().items.length, 1);
+
+    const open = await send(ctx, `/admin/v1/users/${g.userId}/unlock`, owner);
+    assert.equal(open.json().status, 'active');
+    assert.equal(open.json().lock, null);
+    assert.equal((await ctx.app.inject({ url: '/v1/preferences', headers: fresh })).statusCode, 200);
+
+    const logs = await d.select().from(s.adminAuditLog).orderBy(desc(s.adminAuditLog.id));
+    assert.deepEqual(logs.filter((l) => l.action.startsWith('user.')).map((l) => l.action), ['user.unlock', 'user.lock']);
+    assert.ok(!JSON.stringify(logs).includes('Quấy rối'), 'lý do không nằm trong nhật ký giữ 2 năm');
+    // trang nhật ký đọc được hành động mới
+    assert.equal((await get(ctx, '/admin/v1/audit', owner)).statusCode, 200);
+
+    await send(ctx, `/admin/v1/users/${g.userId}/lock`, owner, { reason: 'khóa lại' });
+    assert.equal((await ctx.app.inject({ method: 'DELETE', url: '/v1/me', headers: fresh, payload: { mode: 'now' } })).statusCode, 200);
+    assert.equal((await d.select().from(s.users).where(eq(s.users.id, g.userId))).length, 0);
+  } finally {
+    await ctx.close();
+  }
+});

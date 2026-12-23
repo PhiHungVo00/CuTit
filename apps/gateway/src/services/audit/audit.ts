@@ -35,6 +35,7 @@ const METADATA = {
   'account.deleted': z.object({ reason: reason.optional() }),
   'account.deletion_scheduled': z.object({}),
   'account.restored': z.object({}),
+  'account.exported': z.object({}),
   // Dự án 3 Task 2 (mật khẩu/OTP) — KHÔNG bao giờ ghi email, tên đăng nhập, mật khẩu, mã vào metadata
   'auth.register': z.object({ upgraded: z.boolean() }),
   'auth.signin': z.object({ provider: z.enum(['google', 'password', 'email']), reason: reason.optional() }),
