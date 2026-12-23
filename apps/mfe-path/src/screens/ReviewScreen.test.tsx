@@ -15,6 +15,12 @@ const show = () =>
     </MemoryRouter>
   );
 
+const { speak } = vi.hoisted(() => ({ speak: vi.fn(async () => undefined) }));
+vi.mock('@vietlearning/native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@vietlearning/native')>()),
+  getDeviceSpeech: () => ({ speak })
+}));
+
 beforeEach(() => {
   learnerStore.getState().reset();
   learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
@@ -23,6 +29,19 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Ôn tập rỗng (P1-3)', () => {
+  it.each([
+    ['sentence:s4', 'My mother cooks rice.', 'en-US'],
+    ['path:situation-a', 'Bạn (nam, 22 tuổi) mới quen Mai.', 'vi-VN']
+  ])('đọc mặt trước của thẻ %s bằng đúng ngôn ngữ', (itemRef, front, lang) => {
+    learnerStore.setState({ srs: {
+      [itemRef]: { itemRef, front, back: 'Đáp án', source: 'drill', ease: 250, intervalDays: 0, repetitions: 0, dueAt: new Date(Date.now() - 1000).toISOString() }
+    } });
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Ôn 1 thẻ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nghe mặt trước thẻ' }));
+    expect(speak).toHaveBeenLastCalledWith(front, expect.objectContaining({ lang }));
+  });
+
   it('shows review progress, moves focus with the card, and offers a path return when done', () => {
     learnerStore.setState({
       srs: {
