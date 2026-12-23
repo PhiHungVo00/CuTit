@@ -30,7 +30,7 @@ function PathSkeleton() {
   );
 }
 
-export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boolean; online?: boolean }) {
+export function Home({ painted = false, bubbleReady = false, online = true }: { painted?: boolean; bubbleReady?: boolean; online?: boolean }) {
   const t = useT();
   const profile = useLearner((s) => s.profile);
   const { pathname, state } = useLocation();
@@ -40,7 +40,9 @@ export function Home({ bubbleReady = false, online = true }: { bubbleReady?: boo
     return pathname === '/' && !tourSeen() ? 'tour' : null;
   });
   const closeIntro = useCallback(() => setIntro(null), []);
-  const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, !!intro && (intro !== 'tour' || bubbleReady), online);
+  // Màn chào khách mới chờ lần vẽ đầu; xem lại hướng dẫn (replay, do người dùng bấm) mở ngay
+  const showIntro = intro === 'replay' || (intro === 'welcome' && painted) || (intro === 'tour' && bubbleReady);
+  const { Component: Welcome, failed } = useDeferredWidget(loadWelcome, showIntro, online);
   const showBubble = bubbleReady && pathname === '/' && (!intro || failed);
   const { Component: CuTitBubble } = useDeferredWidget(loadBubble, showBubble, online);
   return (
