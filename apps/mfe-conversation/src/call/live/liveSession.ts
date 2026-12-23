@@ -32,6 +32,8 @@ export interface LiveState {
 }
 
 export type LivePreferences = Omit<typeof LiveSessionRequestSchema['_output'], 'video'>;
+export type LiveWordsResult = typeof LiveWordsResponseSchema['_output']['newWords'] | 'error' | 'quota';
+export type LoadLiveWords = (signal: AbortSignal) => Promise<LiveWordsResult>;
 
 type LiveSchema = typeof LiveSessionResponseSchema | typeof LiveEndResponseSchema | typeof LiveWordsResponseSchema;
 type HeartbeatOptions = { method: 'POST'; signal: AbortSignal; schema?: undefined };
@@ -470,16 +472,40 @@ export class LiveSession {
     return this.ending;
   }
 
-  async fetchWords(captions: readonly LiveCaption[]): Promise<typeof LiveWordsResponseSchema['_output']['newWords']> {
+  async fetchWords(captions: readonly LiveCaption[], signal?: AbortSignal): Promise<LiveWordsResult> {
+    const turns = captions.filter(({ text }) => text.trim().length > 0).slice(-60)
+      .map(({ role, text }) => ({ role: role === 'tutor' ? 'assistant' : 'user', text: text.slice(0, 500) }));
+    if (!turns.some(({ role }) => role === 'assistant')) return [];
+    const body = LiveWordsRequestSchema.safeParse({ turns });
+    if (!body.success) return 'error';
+
+    const load = async () => (await this.api('/v1/live/words', {
+      method: 'POST', body: body.data, schema: LiveWordsResponseSchema, signal
+    })).newWords;
+    if (signal?.aborted) return 'error';
     try {
-      const turns = captions.filter(({ text }) => text.trim().length > 0).slice(-60)
-        .map(({ role, text }) => ({ role: role === 'tutor' ? 'assistant' : 'user', text: text.slice(0, 500) }));
-      if (turns.length === 0) return [];
-      const body = LiveWordsRequestSchema.parse({ turns });
-      const result = await this.api('/v1/live/words', { method: 'POST', body, schema: LiveWordsResponseSchema });
-      return result.newWords;
-    } catch {
-      return [];
+      return await load();
+    } catch (error) {
+      if (!(error instanceof GatewayRequestError)) return 'error';
+      if (error.kind === 'quota') return 'quota';
+      if (signal?.aborted || (error.status !== undefined && error.status < 500) ||
+        !['unavailable', 'server', 'timeout', 'offline'].includes(error.kind)) return 'error';
+    }
+
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        this.clock.clearTimeout(timer);
+        signal?.removeEventListener('abort', finish);
+        resolve();
+      };
+      const timer = this.clock.setTimeout(finish, 2000);
+      signal?.addEventListener('abort', finish, { once: true });
+    });
+    if (signal?.aborted) return 'error';
+    try {
+      return await load();
+    } catch (error) {
+      return error instanceof GatewayRequestError && error.kind === 'quota' ? 'quota' : 'error';
     }
   }
 

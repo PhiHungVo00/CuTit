@@ -58,8 +58,8 @@ const unavailable = () => new GatewayError(503, 'live_unavailable');
 const missing = () => new GatewayError(404, 'live_session_not_found');
 
 function containsWord(text: string, word: string): boolean {
-  const escaped = word.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
-  return new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + escaped + '(?![\\p{L}\\p{M}\\p{N}_])', 'u').test(text);
+  const escaped = word.normalize('NFC').replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+  return new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + escaped + '(?![\\p{L}\\p{M}\\p{N}_])', 'iu').test(text.normalize('NFC'));
 }
 
 export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config, db, pipeline, llm, live, quota }) => {
@@ -261,10 +261,15 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
 
     const assistant = body.turns.filter(({ role }) => role === 'assistant');
     const newWords: z.infer<typeof NewWordSchema>[] = [];
+    const seen = new Set<string>();
     for (const word of candidates) {
       if (newWords.length === 6) break;
-      if (newWords.some(({ vi }) => vi === word.vi)) continue;
-      if (assistant.some(({ text }) => containsWord(text, word.vi))) newWords.push(word);
+      const key = word.vi.normalize('NFC').toLowerCase();
+      if (seen.has(key)) continue;
+      if (assistant.some(({ text }) => containsWord(text, word.vi))) {
+        newWords.push(word);
+        seen.add(key);
+      }
     }
     return respond(LiveWordsResponseSchema, { newWords });
   });
