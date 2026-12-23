@@ -15,7 +15,7 @@ import { onNotice, readNotice } from './notice/notice';
 import { recordRoute } from './shell/routeTrail';
 import { SOCIAL_ENTRY_ENABLED } from './social/flag';
 import { useDeferredWidget } from './components/useDeferredWidget';
-import { DeferredUpdateLayer } from './update/DeferredUpdateLayer';
+import { afterPaint } from '@vietlearning/shared';
 
 const loadNotice = () => import('./notice/NoticeBanner');
 // Chấm đỏ "có lời nhắn chưa đọc" trên tab Hồ sơ (Góp ý): chunk lười, hỏi Gateway sau lần vẽ đầu
@@ -25,6 +25,9 @@ const loadIncoming = SOCIAL_ENTRY_ENABLED ? () => import('./shell/IncomingCallHo
 // Cột phải "nhịp học hôm nay" của màn rộng: chunk lười, chỉ tải khi viewport ≥ 811px
 const loadContext = () => import('./shell/DesktopContext');
 const loadStudyBar = () => import('./shell/TabStudyBar');
+// Hàng rào cập nhật: chunk lười, chỉ bản production; vẫn nạp khi offline (SW/gói cài đặt mang sẵn)
+// vì hàng rào còn phải hiện lúc mất mạng nên tham số online của useDeferredWidget để true.
+const loadDeferredUpdateLayer = () => import('./update/DeferredUpdateLayer');
 
 function useAfterFirstPaint(delayMs = 1200): boolean {
   const [ready, setReady] = useState(false);
@@ -60,6 +63,9 @@ function ScreenLoading() {
 }
 
 export function App() {
+  // Lần vẽ đầu thật (FCP): các widget nền chỉ nạp từ đây, không tranh tải/chạy với nội dung chính
+  const [painted, setPainted] = useState(false);
+  useEffect(() => afterPaint(() => setPainted(true)), []);
   const online = useOnline();
   const [notice, setNotice] = useState(readNotice);
   useEffect(() => onNotice(setNotice), []);
@@ -87,7 +93,7 @@ export function App() {
   // Mỗi lần đổi màn hình: cuộn về đầu (hành vi giống app native)
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.querySelector('.shell-main')?.scrollTo(0, 0);
+    document.querySelector('.shell-main')?.scrollTo?.(0, 0);
   }, [pathname]);
 
   const wide = useMinWidth(591);
@@ -99,11 +105,12 @@ export function App() {
   // Chấm đỏ góp ý chỉ là gợi ý: đợi lâu hơn (sau cửa sổ đo Lighthouse) để chunk + một lần gọi mạng không tranh TBT của trang chủ
   const dotReady = useAfterFirstPaint(6000);
   const { Component: NoticeBanner } = useDeferredWidget(loadNotice, !!notice, online);
-  const { Component: IncomingCallHost } = useDeferredWidget(loadIncoming, true, online);
+  const { Component: IncomingCallHost } = useDeferredWidget(loadIncoming, painted, online);
   const { Component: FeedbackDot } = useDeferredWidget(loadFeedback, dotReady, online);
-  const { Component: DesktopContext } = useDeferredWidget(loadContext, showContext, online);
+  const { Component: DesktopContext } = useDeferredWidget(loadContext, painted && showContext, online);
   const showStudyBar = hasTabStudyBar(pathname);
-  const { Component: TabStudyBar } = useDeferredWidget(loadStudyBar, showStudyBar, online);
+  const { Component: TabStudyBar } = useDeferredWidget(loadStudyBar, painted && showStudyBar, online);
+  const { Component: DeferredUpdateLayer } = useDeferredWidget(loadDeferredUpdateLayer, import.meta.env.PROD, true);
 
   return (
     <div className={hideTabs ? 'shell' : `shell has-tabs${stretch ? ' no-context' : ''}`}>
@@ -117,19 +124,19 @@ export function App() {
 
       {/* Nhắc/ép cập nhật (dự án 8): trước <main> để dải offline nằm đầu trang; màn bắt buộc/thẻ là position: fixed.
           Tải giao diện đầy đủ sau lần vẽ đầu hoặc ngay khi đã biết cần chặn. */}
-      {import.meta.env.PROD && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
+      {DeferredUpdateLayer && <DeferredUpdateLayer ready={bubbleReady} online={online} pathname={pathname} />}
 
       <main className={hideTabs ? 'shell-main focus' : 'shell-main'}>
         {showStudyBar && <div className="tab-study bg-surface">{TabStudyBar && <TabStudyBar />}</div>}
         <ScreenErrorBoundary resetKey={pathname}>
           <Suspense fallback={<ScreenLoading />}>
             <Routes>
-              <Route path="/" element={<Home bubbleReady={bubbleReady} online={online} />} />
+              <Route path="/" element={<Home painted={painted} bubbleReady={bubbleReady} online={online} />} />
               {SCREENS.map(({ path, Component }) => (
                 <Route key={path} path={path} element={<Component />} />
               ))}
               {legacyRoutes}
-              <Route path="*" element={<Home />} />
+              <Route path="*" element={<Home painted={painted} />} />
             </Routes>
           </Suspense>
         </ScreenErrorBoundary>
