@@ -19,8 +19,8 @@ vi.mock('@vietlearning/exercises', () => ({
 vi.mock('../motivation/reminders', () => ({ syncReminders: vi.fn(async () => undefined), startGoalWatch: vi.fn() }));
 // phiên giả: bấm “xong” là kết thúc ngay với kết quả cho trước
 vi.mock('../session/SessionRunner', () => ({
-  SessionRunner: ({ onFinish }: { onFinish(o: unknown): void }) => (
-    <button type="button" onClick={() => onFinish(outcome.value)}>
+  SessionRunner: ({ onFinish, toneVoice }: { onFinish(o: unknown): void; toneVoice?: string }) => (
+    <button type="button" data-tone-voice={toneVoice} onClick={() => onFinish(outcome.value)}>
       xong
     </button>
   )
@@ -50,13 +50,16 @@ const renderLesson = (id = 'u1l1') =>
     </MemoryRouter>
   );
 
-it.each([['u0a', 'u0al1'], ['u0c', 'u0cl2']])('bài Nhập môn %s tải gói tranh và âm thanh Bắc', (unit, lesson) => {
+it.each([
+  ['u0a', 'u0al1', 'central'], ['u0c', 'u0cl2', 'south'], ['u0a', 'u0al1', 'north'],
+] as const)('bài Nhập môn %s (%s) dùng gói và giọng thanh điệu %s', (unit, lesson, dialect) => {
   vi.mocked(prefetchPack).mockClear();
   vi.mocked(prefetchMediaPack).mockClear();
-  learnerStore.getState().setPreferences({ dialect: 'south' });
+  learnerStore.getState().setPreferences({ dialect });
   renderLesson(lesson);
-  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith(unit, 'north');
+  expect(prefetchPack).toHaveBeenCalledExactlyOnceWith(unit, dialect);
   expect(prefetchMediaPack).toHaveBeenCalledExactlyOnceWith(unit);
+  expect(screen.getByRole('button', { name: 'xong' }).getAttribute('data-tone-voice')).toBe(dialect);
 });
 
 describe('ăn mừng cuối bài', () => {
