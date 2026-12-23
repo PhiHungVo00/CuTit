@@ -50,20 +50,26 @@ describe('AuthScreen', () => {
     expect(screen.getByRole('button', { name: 'Tạo tài khoản', pressed: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Đăng nhập', pressed: false })).toBeTruthy();
     const password = screen.getByLabelText('Mật khẩu');
-    expect(document.getElementById(password.getAttribute('aria-describedby')!)?.textContent).toBe('Từ 8 ký tự trở lên.');
+    const hint = document.getElementById(password.getAttribute('aria-describedby')!);
+    expect(hint?.textContent).toBe('Từ 8 ký tự trở lên.');
+    expect(hint?.classList.contains('text-ink-muted')).toBe(true);
   });
 
   it.each([
-    ['hung2', 'Còn thiếu 3 ký tự'],
-    ['hung2005', 'Dùng được'],
-    ['12345678', 'Mật khẩu này rất phổ biến.'],
-    ['hung.hung', 'Mật khẩu trùng tên đăng nhập.'],
-    ['aaaaaaaa', 'Mật khẩu chỉ lặp một ký tự.']
-  ])('báo ngay khi nhập %s', (value, message) => {
+    ['hung2', 'Còn thiếu 3 ký tự', 'text-ink-muted'],
+    ['hung2005', '✓ Dùng được', 'text-accent'],
+    ['12345678', 'Mật khẩu này rất phổ biến.', 'text-danger-ink'],
+    ['hung.hung', 'Mật khẩu trùng tên đăng nhập.', 'text-danger-ink'],
+    ['aaaaaaaa', 'Mật khẩu chỉ lặp một ký tự.', 'text-danger-ink']
+  ])('báo ngay khi nhập %s', (value, message, colorClass) => {
     renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
     type('Tên đăng nhập', value === 'hung.hung' ? 'HUNG_HUNG ' : 'hung');
     type('Mật khẩu', value);
-    expect(within(fields().form).getByRole('status').textContent).toBe(message);
+    const form = within(fields().form);
+    const status = form.getByRole('status');
+    expect(status.textContent).toBe(message);
+    expect(status.classList.contains(colorClass)).toBe(true);
+    expect(form.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Từ 8 ký tự trở lên.')).toBeNull();
     expect(screen.queryByText(/Tạm được/)).toBeNull();
   });
@@ -72,14 +78,14 @@ describe('AuthScreen', () => {
     renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
     type('Tên đăng nhập', 'hung');
     type('Mật khẩu', 'hung2005');
-    expect(within(fields().form).getByRole('status').textContent).toBe('Dùng được');
+    expect(within(fields().form).getByRole('status').textContent).toBe('✓ Dùng được');
     type('Tên đăng nhập', 'Hung.2005');
     expect(within(fields().form).getByRole('status').textContent).toBe('Mật khẩu trùng tên đăng nhập.');
     fireEvent.submit(fields().form);
     expect(within(fields().form).getByRole('alert').textContent).toBe('Mật khẩu trùng tên đăng nhập.');
     type('Tên đăng nhập', 'hung');
     expect(within(fields().form).queryByRole('alert')).toBeNull();
-    expect(within(fields().form).getByRole('status').textContent).toBe('Dùng được');
+    expect(within(fields().form).getByRole('status').textContent).toBe('✓ Dùng được');
   });
 
   it.each(['hung', '12345678', 'hung2005', 'aaaaaaaa'])('chặn mật khẩu %s tại máy và focus ô mật khẩu', (value) => {
@@ -111,7 +117,7 @@ describe('AuthScreen', () => {
     expect(password.value).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[1-9]\d{2}$/);
     expect(passwordProblem(password.value, 'hung')).toBeNull();
     expect(password.type).toBe('text');
-    expect(within(form).getByRole('status').textContent).toBe('Dùng được');
+    expect(within(form).getByRole('status').textContent).toBe('✓ Dùng được');
     expect(within(form).getByText('Ghi lại mật khẩu này nhé.')).toBeTruthy();
     expect(f.session.register).not.toHaveBeenCalled();
   });
@@ -135,7 +141,9 @@ describe('AuthScreen', () => {
     type('Password', '12345678');
     expect(form.getByRole('status').textContent).toBe('This password is very common.');
     fireEvent.click(form.getByRole('button', { name: 'Suggest a password' }));
-    expect(form.getByRole('status').textContent).toBe('Looks good');
+    const status = form.getByRole('status');
+    expect(status.textContent).toBe('✓ Looks good');
+    expect(within(status).getByText('✓').getAttribute('aria-hidden')).toBe('true');
     expect(form.getByText('Remember to write this password down.')).toBeTruthy();
   });
 
