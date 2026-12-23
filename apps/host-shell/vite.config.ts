@@ -103,6 +103,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    // SOURCEMAP=1: dựng thêm bản đồ mã để dịch stack trên Sentry (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). Bản phát hành không kèm.
+    sourcemap: process.env.SOURCEMAP === '1' ? 'hidden' : false,
     // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
     // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
     modulePreload: {
