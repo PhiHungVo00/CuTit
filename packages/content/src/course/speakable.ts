@@ -5,7 +5,7 @@
 import { DIALECT_DICTIONARY, localizeText, type Dialect } from '../dialects/dialectMap.js';
 import { findSentence, findWord, sentenceText, type ExerciseRef, type Unit } from './course.js';
 import { getAllSentences, getCourse, getCourseWords, getStories, getSituations } from '../source.js';
-import { findSyllable, findTeachContent, isIntroUnit } from './intro.js';
+import { findSyllable, findTeachContent } from './intro.js';
 import { TONE_SETS } from '../pitch/toneSets.js';
 import { PitchReferenceFlyweight } from '../pitch/PitchReferenceFlyweight.js';
 import { findStory } from './stories.js';
@@ -116,9 +116,9 @@ function textsOf(ref: ExerciseRef, dialect: Dialect): string[] {
   }
 }
 
-/** Phần Nhập môn dùng giọng Bắc thống nhất, phần còn lại theo lựa chọn người học. */
-export function packDialect(unit: Unit, dialect: Dialect): Dialect {
-  return isIntroUnit(unit) ? 'north' : dialect;
+/** Gói âm thanh của mọi unit, kể cả Nhập môn, dùng miền người học chọn. */
+export function packDialect(_unit: Unit, dialect: Dialect): Dialect {
+  return dialect;
 }
 
 /**
