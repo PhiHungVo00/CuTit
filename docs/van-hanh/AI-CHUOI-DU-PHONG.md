@@ -11,6 +11,7 @@ Ba biến, mỗi biến là danh sách `nhà_cung_cấp[:model]` cách nhau bằ
 | `LLM_CHAIN` | chat, nhập vai, gọi thoại, hỏi văn hóa, giải thích bài tập | `gemini` nếu có `GEMINI_API_KEY`, không thì bộ giả lập (`mock: true`) |
 | `VISION_CHAIN` | ảnh trong chat, khung hình gọi video, Camera từ vựng | `gemini` + (nếu có khóa) `groq:qwen/qwen3.8-27b` + `openrouter:google/gemma-4-31b-it:free` + `openrouter:nvidia/nemotron-3.5-super-vl:free` (VISION-DP) |
 | `STT_CHAIN` | chép lời giọng nói (và chấm phát âm) | như trên |
+| `STT_CHAIN_CONSENT4` | như `STT_CHAIN`, nhưng chỉ cho app gửi `voiceConsent` từ 4 trở lên | không dùng (mọi app đi `STT_CHAIN`) |
 
 Ví dụ:
 
@@ -71,6 +72,27 @@ Lý do: Gemini hay 503/timeout nên ảnh chat/gọi video báo "Cu Tít đang b
 - Chạy thật (3 ảnh × 3 cấu hình): Gemini đứng đầu trả lời được 2/3 ảnh (2–6 s) và ảnh đầu bị Groq nhận thay; Gemini đặt cuối ⇒ Groq trả lời cả 3 (0,5–1,6 s); chỉ OpenRouter ⇒ gemma 429 hết, nemotron trả lời cả 3 (3,6–5,2 s). Dự phòng chạy đúng, nhãn nguồn đúng (`x-ai-provider`).
 - Nguồn tài liệu: https://console.groq.com/docs/vision · https://console.groq.com/docs/rate-limits · https://openrouter.ai/docs/api-reference/limits · https://openrouter.ai/docs/guides/overview/multimodal/image-understanding.md
 - Đánh đổi: mọi dự phòng đều free-tier nên dùng chung hạn mức nhỏ; tải cao vẫn có thể hết chuỗi ⇒ `503 llm_busy`, **không trừ lượt** (đã có test route).
+
+### Chép lời bằng Gemini Transcribe (đo thật 23/12/2026)
+
+`gemini:gemini-transcribe-1` là model chuyên chép lời, gọi qua Interactions API, ngôn ngữ `vi-VN`. Mục `gemini:<model>` có chữ `transcribe` trong `STT_CHAIN` hoặc `STT_CHAIN_CONSENT4` tự dùng bộ nối này.
+
+| Nguồn | Sai từ, 15 câu sạch | Sai từ, 5 câu ồn | 3 đoạn im lặng hoặc nhiễu | Trung vị |
+|---|---|---|---|---|
+| `groq:whisper-large-v3-turbo` | 11,1% | 16,7% | bịa câu cả 3 | 677 ms |
+| `groq:whisper-large-v3` | 8,9% | 6,7% | bịa câu cả 3 | 730 ms |
+| `gemini:gemini-3.5-flash-lite` | 2,2% | 0% | | 1533 ms |
+| `gemini:gemini-transcribe-1` | 3,3% | 0% | rỗng cả 3 | 766 ms |
+| `gemini:gemini-transcribe-1` + từ vựng gợi ý | 0% | 0% | rỗng cả 3 | 637 ms (qua Gateway) |
+
+Câu mẫu là giọng máy, biết trước lời. Chưa đo giọng người học thật.
+
+- **Từ vựng gợi ý** (`services/speech/vocabulary.ts`) chỉ gửi ở `/speech/transcribe`. `/speech/assess` không nhận từ vựng hay câu mẫu, vì như vậy là chấm theo đáp án.
+- **Chữ rỗng** nghĩa là không có lời nói, không phải lỗi.
+- **Whisper bịa câu khi im lặng:** WAV gần như im thì không gọi nhà cung cấp. WAV nhỏ tiếng mà chữ trả về trùng khít một câu bịa đã biết thì coi là rỗng. Nói to bình thường không bị bỏ câu. `no_speech_prob` không phân biệt được im lặng với lời nói nên không dùng.
+- **Chữ số:** model viết "2" cho "hai", nên A3 đổi số trong lời chép thành chữ trước khi so.
+
+**Vì sao có `STT_CHAIN_CONSENT4`:** bảng xin đồng ý bản 3 nói giọng nói tới Groq trước, Google chỉ khi Groq bận. Đưa Google lên đầu là khác điều người học đã đồng ý. App cũ không gửi `voiceConsent` nên luôn đi `STT_CHAIN`. Chỉ bật biến này sau khi app có bảng đồng ý bản 4 đã phát hành. Đề xuất: `gemini:gemini-transcribe-1,gemini,groq:whisper-large-v3`. Tắt lại: xóa biến và khởi động lại Gateway.
 
 ## 5. Chạy thử thật
 
