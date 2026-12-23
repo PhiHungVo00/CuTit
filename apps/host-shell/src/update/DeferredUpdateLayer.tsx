@@ -68,3 +68,5 @@ export function DeferredUpdateLayer({ ready, online, pathname }: { ready: boolea
   }
   return null;
 }
+
+export default DeferredUpdateLayer;

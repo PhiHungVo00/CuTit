@@ -37,7 +37,7 @@ describe('TabBar', () => {
     for (const id of ['book', 'repeat', 'chat', 'people', 'user']) {
       expect(html).toContain(`<use href="#cu-${id}"></use>`);
     }
-    expect(html).toMatch(/<img(?=[^>]*class="emblem")(?=[^>]*src="\/icons\/icon-192.png")(?=[^>]*alt="")(?=[^>]*width="38")(?=[^>]*height="38")/);
+    expect(html).toMatch(/<img(?=[^>]*class="emblem")(?=[^>]*src="\/icons\/emblem-114\.webp")(?=[^>]*alt="")(?=[^>]*width="38")(?=[^>]*height="38")/);
     expect(html).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
   });
 });
