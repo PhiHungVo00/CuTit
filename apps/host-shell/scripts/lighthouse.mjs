@@ -15,9 +15,10 @@ const RUNS = Number(process.env.LH_RUNS ?? 3);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** Ngân sách: LCP ≤ 2.5 s trên 4G (TDD mục chất lượng), cộng các mức tối thiểu cho điểm số */
 const BUDGET = { lcpMs: 2500, cls: 0.1, tbtMs: 200, performance: 90, accessibility: 95 };
-// Ngoại lệ riêng theo màn (rỗng = mọi màn dùng chuẩn chung). 23/12/2026: bỏ ngoại lệ màn Học 3,8 giây / 88 sau khi
-// dời widget nền, nhắc học, kho bài và lớp cập nhật ra sau lần vẽ đầu thật (FCP).
-const ROUTE_BUDGET = {};
+// Ngoại lệ riêng theo màn: giữ như main (màn Học 3,8 giây / 88). 23/12/2026 (PR 325): dời widget nền, nhắc học,
+// kho bài và lớp cập nhật ra sau lần vẽ đầu; CI đo Học LCP 3,47 giây, 91 điểm (main 3,47–3,63 giây, 89–90 điểm),
+// vẫn chưa tới 2500 / 90 nên chưa xóa được ngoại lệ. Bớt thêm tác vụ trước LCP rồi mới xóa.
+const ROUTE_BUDGET = { '/': { lcpMs: 3800, performance: 88 } };
 
 const chromeCandidates = [
   process.env.CHROME_PATH,
