@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
@@ -13,6 +13,7 @@ import type { LiveCallProps, LiveFallback } from './live/LiveCall';
 import type { getLiveStatus } from './live/status';
 
 const full = { width: '100%' } as const;
+const LiveCallSummary = lazy(() => import('./live/LiveCallSummary'));
 let useRegularCallThisSession = false;
 
 /** Màn gọi thoại với Bé Cu Tít (GĐ3): nói → STT → LLM → đọc trả lời, phụ đề, nói chậm, gõ thay nói. */
@@ -46,7 +47,6 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
   const [draft, setDraft] = useState('');
   const [Live, setLive] = useState<ComponentType<LiveCallProps>>();
   const [fallback, setFallback] = useState<LiveFallback>();
-  const [liveWords, setLiveWords] = useState<typeof words>([]);
   const liveStatus = useRef<Awaited<ReturnType<typeof getLiveStatus>>>();
   const pending = useRef<AbortController>();
   const attempt = useRef<AbortController>();
@@ -74,13 +74,6 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
       removeBackground();
     };
   }, [subscribeBackground]);
-
-  useEffect(() => {
-    if (state.reason !== 'hangup' && state.reason !== 'max-turns') return;
-    let active = true;
-    void fallback?.getWords?.().then((items) => { if (active) setLiveWords(items); });
-    return () => { active = false; };
-  }, [state.reason, fallback]);
 
   const startRegular = (input: 'voice' | 'text', video: boolean) => {
     if (input === 'voice' && !learnerStore.getState().consents.voice) return setAskConsent(true);
@@ -210,14 +203,17 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
   }
 
   if (phase === 'ended') {
-    return <CallSummary
-      turns={state.turns + (fallback?.turns ?? 0)}
-      words={[...liveWords, ...words]}
-      messages={session.messages}
-      onAgain={onAgain}
-      quota={state.reason === 'quota' ? state.error : undefined}
-      note={state.reason === 'max-turns' ? t('callMaxTurns') : undefined}
-    />;
+    const summary = {
+      turns: state.turns + (fallback?.turns ?? 0), words, messages: session.messages, onAgain,
+      quota: state.reason === 'quota' ? state.error : undefined,
+      note: state.reason === 'max-turns' ? t('callMaxTurns') : undefined
+    };
+    const getWords = state.reason === 'hangup' || state.reason === 'max-turns' ? fallback?.getWords : undefined;
+    return getWords === undefined ? <CallSummary {...summary} /> : (
+      <Suspense fallback={<CallSummary {...summary} wordsNotice={null} />}>
+        <LiveCallSummary {...summary} loadWords={getWords} />
+      </Suspense>
+    );
   }
 
   const recording = voice.status === 'recording';

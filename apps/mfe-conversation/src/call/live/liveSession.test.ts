@@ -410,7 +410,7 @@ describe('LiveSession', () => {
     expect(f.end).toHaveBeenCalledOnce();
   });
 
-  it('limits words to contract size, maps tutor role, and returns [] on errors', async () => {
+  it('limits words to contract size and maps tutor role', async () => {
     const f = fixture();
     const captions = Array.from({ length: 65 }, (_, id) => ({
       id, role: id % 2 ? 'tutor' as const : 'user' as const, text: String(id) + 'a'.repeat(550), done: true
@@ -419,7 +419,60 @@ describe('LiveSession', () => {
     const body = (f.request.mock.calls[0][1] as { body: { turns: { role: string; text: string }[] } }).body;
     expect(body.turns).toHaveLength(60);
     expect(body.turns[0]).toEqual({ role: 'assistant', text: '5' + 'a'.repeat(499) });
-    f.words.mockRejectedValueOnce(new Error());
-    expect(await f.session.fetchWords(captions)).toEqual([]);
+  });
+
+  const tutorCaption = [{ id: 1, role: 'tutor', text: 'Cà phê', done: true }] as const;
+
+  it.each(['unavailable', 'server', 'timeout', 'offline'] as const)('retries %s once after two seconds', async (kind) => {
+    const f = fixture();
+    f.words.mockRejectedValueOnce(new GatewayRequestError(kind, ''));
+    const result = f.session.fetchWords(tutorCaption);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(f.words).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual([{ vi: 'chào', en: 'hello' }]);
+    expect(f.words).toHaveBeenCalledTimes(2);
+  });
+
+  it('distinguishes two failed attempts from a successful empty result', async () => {
+    const f = fixture();
+    const busy = new GatewayRequestError('unavailable', '', 503);
+    f.words.mockRejectedValueOnce(busy).mockRejectedValueOnce(busy).mockResolvedValueOnce({ newWords: [] });
+    const result = f.session.fetchWords(tutorCaption);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await result).toBe('error');
+    expect(f.words).toHaveBeenCalledTimes(2);
+    expect(await f.session.fetchWords(tutorCaption)).toEqual([]);
+  });
+
+  it.each([
+    ['quota', 429, 'quota'], ['unauthorized', 401, 'error'], ['server', 403, 'error'],
+    ['invalid-request', 400, 'error'], ['contract', undefined, 'error']
+  ] as const)('reports %s (%s) without retrying', async (kind, status, expected) => {
+    const f = fixture();
+    f.words.mockRejectedValueOnce(new GatewayRequestError(kind, '', status));
+    const result = f.session.fetchWords(tutorCaption);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(await result).toBe(expected);
+    expect(f.words).toHaveBeenCalledOnce();
+  });
+
+  it('skips the request when only the learner spoke', async () => {
+    const f = fixture();
+    expect(await f.session.fetchWords([{ ...tutorCaption[0], role: 'user' }])).toEqual([]);
+    expect(f.words).not.toHaveBeenCalled();
+  });
+
+  it('cancels the pending retry when the learner leaves the summary', async () => {
+    const f = fixture();
+    const controller = new AbortController();
+    f.words.mockRejectedValueOnce(new GatewayRequestError('unavailable', '', 503));
+    const result = f.session.fetchWords(tutorCaption, controller.signal);
+    await flush();
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(2000);
+    await result;
+    expect(f.words).toHaveBeenCalledOnce();
+    expect(f.request).toHaveBeenCalledWith('/v1/live/words', expect.objectContaining({ signal: controller.signal }));
   });
 });
