@@ -9,7 +9,7 @@ const sessionId = 'b34a64af-26cd-439a-b3a8-d6f3c548c784';
 const tutorText = 'Chào bạn, mình cùng học tiếng Việt nhé!';
 const learnerText = 'Chào Cu Tít!';
 
-async function mockLive(page: Page, { enabled = true, disconnect = false } = {}) {
+async function mockLive(page: Page, { enabled = true, disconnect = false, wordsFailures = 0 } = {}) {
   const events = { sessions: 0, ends: 0, audio: 0, photos: 0, transcripts: [] as unknown[] };
   await page.route(/^https?:\/\/[^/]+/, async (route) => {
     const url = new URL(route.request().url());
@@ -32,6 +32,10 @@ async function mockLive(page: Page, { enabled = true, disconnect = false } = {})
       json = { usedSeconds: 3, remainingSeconds: 597 };
     } else if (path.endsWith('/words')) {
       events.transcripts.push(route.request().postDataJSON());
+      if (events.transcripts.length <= wordsFailures) {
+        await route.fulfill({ status: 503, json: { error: 'live_unavailable' } });
+        return;
+      }
       json = { newWords: [{ vi: 'tiếng Việt', en: 'Vietnamese' }] };
     } else {
       await route.fulfill({ status: 204 });
@@ -91,6 +95,26 @@ test('đồng ý → nối → hiện phụ đề hai bên → tổng kết có 
   await expect(page.getByRole('region', { name: 'Từ mới (1)' }).getByText('tiếng việt', { exact: true })).toBeVisible();
   await expect.poll(() => events.ends).toBe(1);
   expect(events.transcripts).toEqual([{ turns: [{ role: 'user', text: learnerText }, { role: 'assistant', text: tutorText }] }]);
+});
+
+test('tìm từ lỗi 503 hai lần → báo lỗi, thử lại thủ công → có từ', async ({ page }) => {
+  const events = await mockLive(page, { wordsFailures: 2 });
+  await page.goto('/goi-thoai');
+  await start(page);
+  await agree(page);
+  await expect(page.getByRole('log', { name: 'Phụ đề' }).getByText(tutorText)).toBeVisible();
+  await page.getByRole('button', { name: 'Gác máy' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Đang tìm từ mới…$/ })).toBeVisible();
+  await expect(page.getByText('Chưa lấy được từ mới.')).toBeVisible();
+  await expect(page.getByText(/Giỏi lắm/)).toHaveCount(0);
+  expect(events.transcripts).toHaveLength(2);
+  const retry = page.getByRole('button', { name: 'Thử lại', exact: true });
+  const box = await retry.boundingBox();
+  expect(box?.width).toBeGreaterThanOrEqual(44);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await retry.click();
+  await expect(page.getByRole('region', { name: 'Từ mới (1)' }).getByText('tiếng việt', { exact: true })).toBeVisible();
+  expect(events.transcripts).toHaveLength(3);
 });
 
 test('chọn gọi cách cũ → hỏi đồng ý ghi âm như thường', async ({ page }) => {

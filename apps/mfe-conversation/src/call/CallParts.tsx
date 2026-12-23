@@ -116,14 +116,15 @@ export function CallCaptions({ messages, visible }: { messages: readonly ChatMes
   );
 }
 
-export function CallSummary({ turns, messages = [], words, onAgain, quota, note }: {
-  turns: number; messages?: readonly ChatMessage[]; words: NewWord[]; onAgain: () => void;
-  quota?: string | null; note?: string;
+export function CallSummary({ turns, messages = [], words = [], onAgain, quota, note, wordsNotice }: {
+  turns: number; messages?: readonly ChatMessage[]; words?: NewWord[]; onAgain: () => void;
+  quota?: string | null; note?: string; wordsNotice?: ReactNode;
 }) {
   const t = useT();
   const corrections = messages.flatMap((m) => (m.correction ? [m.correction] : []));
+  const items = buildSummary(corrections, words, (s) => tConv('youSaid', { text: s }));
   return (
-    <section role="status" aria-labelledby="ct-call-sum" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
+    <section role={wordsNotice === undefined ? 'status' : undefined} aria-labelledby="ct-call-sum" className="flex flex-col gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-card">
       <h2 id="ct-call-sum" className="m-0 text-xl font-black text-ink">{t('callSummary', { n: turns })}</h2>
       {quota !== undefined && (
         <div role="alert" className="flex flex-col gap-1 rounded-xl bg-danger-soft p-3 text-danger-ink">
@@ -132,7 +133,8 @@ export function CallSummary({ turns, messages = [], words, onAgain, quota, note 
         </div>
       )}
       {note && <p className="m-0 text-sm text-ink-soft">{note}</p>}
-      <SessionSummary items={buildSummary(corrections, words, (s) => tConv('youSaid', { text: s }))} />
+      {wordsNotice}
+      {(wordsNotice === undefined || items.length > 0) && <SessionSummary items={items} />}
       {quota === undefined && (
         <Button style={full} onClick={onAgain}>
           <Icon name="goi" size={20} />

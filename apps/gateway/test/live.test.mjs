@@ -727,9 +727,11 @@ test('phiên người khác hoặc id không tồn tại => 404; không lộ tok
 test('/live/words: lọc tối đa 6 từ xuất hiện nguyên văn trong lời assistant, trừ token như summarize', async () => {
   const now = new Date(T0);
   const userText = 'Tôi thích phở bò và mưa nắng.';
-  const assistantText = 'Hôm nay mình học cà phê, bánh mì, phở, trà, sách và bút nhé.';
+  const assistantText = `${'Cà phê'.normalize('NFD')}, bánh mì, phở, trà, sách và bút là các từ mình học hôm nay nhé.`;
   const candidates = [
     { vi: 'cà phê', en: 'coffee' },
+    { vi: 'CÀ PHÊ', en: 'coffee again' },
+    { vi: 'hê', en: 'partial match' },
     { vi: 'bánh mì', en: 'bread' },
     { vi: 'phở', en: 'noodle soup' },
     { vi: 'trà', en: 'tea' },

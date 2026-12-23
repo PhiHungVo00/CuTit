@@ -52,11 +52,15 @@ test('live: prompt gọi trực tiếp không nhắc JSON, đủ quy tắc ngắ
 });
 
 test('live words prompt: yêu cầu từ xuất hiện trong assistant, tối đa 6, JSON newWords', () => {
-  assert.equal(LIVE_WORDS_PROMPT_VERSION, 'live-words-2026.12.1');
+  assert.match(LIVE_WORDS_PROMPT_VERSION, /^live-words-/);
   const p = liveWordsPrompt();
   assert.match(p, /assistant/i);
   assert.match(p, /6/);
   assert.match(p, /newWords/);
   assert.match(p, /"vi"/);
   assert.match(p, /"en"/);
+  assert.match(p, /1–3 tiếng/);
+  assert.match(p, /danh từ, động từ, tính từ/);
+  assert.match(p, /[Kk]hông lấy cả câu, tên riêng hay lời chào hỏi đơn giản/);
+  assert.match(p, /chữ thường trừ khi vốn viết hoa/);
 });

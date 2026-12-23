@@ -1,16 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { NewWord } from '@vietlearning/contracts/api';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { learnerStore } from '@vietlearning/state';
 import { CuTit } from '@vietlearning/ui';
 import { CallMediaConsent } from '../../chat/VoiceConsent';
 import type { ChatMessage } from '../../chat/useChatSession';
-import { CallCaptions, CallComposer, CallControls, CallStage, CallSummary } from '../CallParts';
+import { CallCaptions, CallComposer, CallControls, CallStage } from '../CallParts';
 import type { CameraOffReason } from '../callMachine';
 import { onCallBackground, type SubscribeBackground } from '../background';
 import { useT as useCallT } from '../i18n';
 import { useT } from './i18n';
-import type { LiveSession, LiveCaption, LiveState } from './liveSession';
+import LiveCallSummary from './LiveCallSummary';
+import type { LiveSession, LiveCaption, LiveState, LoadLiveWords } from './liveSession';
 import { PcmPlayer } from './player';
 
 export type LiveFallback = {
@@ -18,7 +18,7 @@ export type LiveFallback = {
   video: boolean;
   messages?: ChatMessage[];
   turns?: number;
-  getWords?: () => Promise<NewWord[]>;
+  getWords?: LoadLiveWords | null;
 };
 
 export interface LiveCallProps {
@@ -33,6 +33,10 @@ export interface LiveCallProps {
 const connecting: LiveState = { phase: 'connecting', captions: [], remainingSeconds: 0, micLevel: 0, turns: 0 };
 const messagesFrom = (captions: readonly LiveCaption[]): ChatMessage[] =>
   captions.map(({ id, text, role }) => ({ id: `live-${id}`, text, role }));
+const hasTutorCaption = (captions: readonly LiveCaption[]) =>
+  captions.some(({ role, text }) => role === 'tutor' && text.trim());
+const wordsFor = (session: LiveSession, captions: readonly LiveCaption[]): LoadLiveWords | null =>
+  hasTutorCaption(captions) ? (signal) => session.fetchWords(captions, signal) : null;
 
 function isConsented(video: boolean) {
   const { consents } = learnerStore.getState();
@@ -67,7 +71,7 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
   const tc = useCallT();
   const [agreed, setAgreed] = useState(() => isConsented(video));
   const [state, setState] = useState(connecting);
-  const [words, setWords] = useState<NewWord[]>([]);
+  const [getWords, setGetWords] = useState<LoadLiveWords | null>(null);
   const [cameraNote, setCameraNote] = useState<CameraOffReason | null>(null);
   const [cameraOn, setCameraOn] = useState(video);
   const [typing, setTyping] = useState(false);
@@ -120,7 +124,7 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
         video: camera.current,
         turns: next.turns,
         messages: messagesFrom(next.captions),
-        getWords: session && next.captions.length ? () => session.fetchWords(next.captions) : undefined,
+        getWords: session && next.captions.length ? wordsFor(session, next.captions) : undefined,
       });
     }
 
@@ -147,16 +151,14 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
               return;
             }
             if (next.reason === 'expired') return fail('failed', next, live);
-            setState(next);
             if (next.phase === 'ended') {
               finished = true;
               release();
               if (next.reason !== 'background') {
-                void live.fetchWords(next.captions).then((items) => {
-                  if (!signal.aborted) setWords(items);
-                });
+                setGetWords(() => wordsFor(live, next.captions));
               }
             }
+            setState(next);
           }
         });
         prepared.current = undefined;
@@ -219,7 +221,7 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
     );
   }
   if (state.phase === 'ended') {
-    return <CallSummary turns={state.turns} words={words} onAgain={onAgain} note={state.reason === 'time' ? t('time') : undefined} />;
+    return <LiveCallSummary turns={state.turns} loadWords={getWords} onAgain={onAgain} note={state.reason === 'time' ? t('time') : undefined} />;
   }
 
   const online = state.phase === 'listening' || state.phase === 'speaking';
