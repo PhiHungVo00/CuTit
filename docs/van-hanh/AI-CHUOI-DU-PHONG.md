@@ -102,3 +102,10 @@ $env:LLM_CHAIN='gemini,openrouter:google/gemma-4-31b-it:free'; node apps/gateway
 ```
 
 Đọc khóa từ `%USERPROFILE%\.becutit\gateway.env`, in nguồn đã trả lời, độ trễ và token; không in khóa. Thêm `ai-chat-smoke.mjs` (một lượt `/v1/chat/turn` qua `app.inject`, in `x-ai-provider` và `remaining`) và `ai-stt-smoke.mjs [tệp.wav]` (STT thật). Thử dự phòng: `LLM_CHAIN='gemini:ten-model-khong-ton-tai,openrouter:...'` (nguồn đầu 404 ⇒ nguồn sau trả lời). Danh sách model free của OpenRouter đổi theo thời gian: `curl https://openrouter.ai/api/v1/models` rồi lọc `:free`.
+
+## Gọi trực tiếp (bản thử)
+
+- Gateway bật bằng `LIVE_CALL_ENABLED=true` và `GEMINI_API_KEY`. Chọn model, giọng và nhịp bằng `LIVE_MODEL`, `LIVE_VOICE`, `LIVE_HEARTBEAT_SECONDS`. Tài khoản cần đồng ý `live` bản 1 trở lên.
+- `LIVE_MAX_CALL_SECONDS`, `LIVE_MAX_SECONDS_PER_DAY`, `LIVE_MAX_SESSIONS_PER_DAY` và `GLOBAL_MAX_LIVE_SECONDS_PER_DAY` giới hạn mỗi cuộc, mỗi người và toàn app. Trần chung 0 chặn mở phiên. Tài khoản khách áp dụng `GUEST_QUOTA_FACTOR` cho hạn mức ngày.
+- Gateway giữ trước tối đa số giây còn lại của người dùng, với tối thiểu 60 giây mới mở được. Kết thúc sớm tính ít nhất 30 giây. Mất ba nhịp tính đến nhịp cuối cộng ba chu kỳ. Hết hạn hoặc khởi động lại tính hết số giây đã giữ. Phần dư hoàn vào ngày đã giữ theo giờ Việt Nam.
+- Đặt `LIVE_CALL_ENABLED=false` rồi khởi động lại Gateway để dừng cấp khóa tạm. Khóa tạm đã cấp hết hạn theo mốc của phiên.
