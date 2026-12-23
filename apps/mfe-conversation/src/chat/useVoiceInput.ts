@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AudioCaptureBridge } from '@vietlearning/audio-dsp';
+import { learnerStore, VOICE_CONSENT_VERSION } from '@vietlearning/state';
 import { SilenceDetector } from '../call/silenceDetector';
 
 export type VoiceStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
@@ -20,6 +21,7 @@ async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<Tra
   const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
+  if (learnerStore.getState().consents.voice === true) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
   const r = await request('/v1/speech/transcribe', { body: form, schema: TranscribeResponseSchema, signal });
   return { text: r.text.trim(), mock: r.mock };
 }

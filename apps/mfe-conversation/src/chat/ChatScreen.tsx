@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { defineMessages, learnerStore, useLearner } from '@vietlearning/state';
+import { AI_PROVIDERS_VERSION, defineMessages, learnerStore, useLearner } from '@vietlearning/state';
 import { CU_CAST, CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-chat.css';
 import { AiConsentDialog, aiConsentKey } from './AiConsentDialog';
@@ -127,15 +127,14 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
   const { messages, busy, remaining, isMock, send, resend, cancel } = session;
 
   // --- hộp đồng ý AI ---
-  const version = mod?.AI_PROVIDERS_VERSION ?? 2;
   const [consentAsk, setConsentAsk] = useState<{ wants: 'voice' | 'camera'; resolve: (ok: boolean) => void } | null>(null);
   const ensureConsent = useCallback(
     (cap: 'voice' | 'camera') => {
       const c = learnerStore.getState().consents;
-      if (c[aiConsentKey(version)] && c[cap]) return Promise.resolve(true);
+      if (c[aiConsentKey(AI_PROVIDERS_VERSION)] && c[cap]) return Promise.resolve(true);
       return new Promise<boolean>((resolve) => setConsentAsk({ wants: cap, resolve }));
     },
-    [version]
+    []
   );
 
   const photoButton = useRef<HTMLButtonElement>(null);
@@ -258,7 +257,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
       </Suspense>}
       {consentAsk && (
         <AiConsentDialog
-          version={version}
+          version={AI_PROVIDERS_VERSION}
           wants={consentAsk.wants}
           onDone={(r) => {
             const ok = r.confirmed && (consentAsk.wants === 'voice' ? r.voice : r.camera);

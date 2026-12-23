@@ -218,6 +218,15 @@ describe('MessageBubble', () => {
 });
 
 describe('AiConsentDialog', () => {
+  it.each([
+    ['vi', 'Tin nhắn chữ, giọng nói, ảnh và hình từ camera bạn gửi đi qua máy chủ Bé Cu Tít tới Google Gemini (hoặc Groq khi Google bận). Máy chủ Bé Cu Tít không lưu giọng nói hay ảnh. Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. Đừng gửi thông tin riêng tư. Máy chủ của các dịch vụ này có thể đặt ngoài Việt Nam. Bạn đổi ý được bất cứ lúc nào trong Tùy chỉnh.'],
+    ['en', 'The text messages, voice recordings, photos and camera frames you send go through the Bé Cu Tít server to Google Gemini (or Groq when Google is busy). The Bé Cu Tít server does not store voice recordings or photos. The app uses Google’s free plan, so Google may use the content you send to improve its products, and human reviewers may view or listen to it. Please do not share private information. These services may have servers outside Vietnam. You can change your mind at any time in Settings.'],
+  ] as const)('hiện thông báo xử lý nội dung AI (%s)', (uiLanguage, disclosure) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    wrap(<AiConsentDialog version={2} wants="camera" onDone={vi.fn()} />);
+    expect(screen.getByText(disclosure)).toBeTruthy();
+  });
+
   it('người đã có consents.voice thấy công tắc micro bật sẵn nhưng vẫn phải xác nhận một lần', () => {
     learnerStore.getState().giveConsent('voice');
     const onDone = vi.fn();
