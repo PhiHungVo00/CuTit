@@ -4,6 +4,13 @@ import { useT } from './i18n';
 
 type T = ReturnType<typeof useT>;
 
+const hintColors = {
+  neutral: 'text-ink-muted',
+  success: 'text-accent',
+  error: 'text-danger-ink'
+};
+type HintTone = keyof typeof hintColors;
+
 export const inputCls = 'field min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-base text-ink';
 
 /** Ô nhập có nhãn thật (htmlFor), gợi ý và lỗi gắn bằng aria-describedby */
@@ -14,6 +21,7 @@ export function TextField({
   type = 'text',
   hint,
   hintRole,
+  hintTone = 'neutral',
   error,
   autoComplete,
   inputMode,
@@ -28,6 +36,7 @@ export function TextField({
   type?: string;
   hint?: string;
   hintRole?: 'status';
+  hintTone?: HintTone;
   error?: string | null;
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'email';
@@ -63,7 +72,8 @@ export function TextField({
         {trailing}
       </div>
       {hint && (
-        <p id={`${id}-h`} role={hintRole} className="m-0 text-sm text-ink-muted">
+        <p id={`${id}-h`} role={hintRole} className={`m-0 text-sm ${hintColors[hintTone]}`}>
+          {hintTone === 'success' && <span aria-hidden="true">✓ </span>}
           {hint}
         </p>
       )}
@@ -84,6 +94,7 @@ export function PasswordField({
   autoComplete,
   hint,
   hintRole,
+  hintTone,
   error,
   strength,
   inputRef,
@@ -96,6 +107,7 @@ export function PasswordField({
   autoComplete: 'current-password' | 'new-password';
   hint?: string;
   hintRole?: 'status';
+  hintTone?: HintTone;
   error?: string | null;
   strength?: boolean;
   inputRef?: Ref<HTMLInputElement>;
@@ -114,6 +126,7 @@ export function PasswordField({
         autoComplete={autoComplete}
         hint={hint}
         hintRole={hintRole}
+        hintTone={hintTone}
         error={error}
         inputRef={inputRef}
         maxLength={128}
