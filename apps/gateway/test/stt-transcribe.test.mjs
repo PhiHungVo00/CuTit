@@ -1,0 +1,460 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { encodeWav } from '@vietlearning/audio-dsp';
+import { loadConfig } from '../dist/config.js';
+import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
+import { LlmProviderError } from '../dist/providers/llm.js';
+import { CircuitBreaker, FallbackSttProvider } from '../dist/providers/chain.js';
+import { GeminiTranscribeProvider } from '../dist/providers/geminiTranscribe.js';
+import { OpenAiCompatSttClient } from '../dist/providers/openaiCompat.js';
+import { createAiProviders } from '../dist/providers/registry.js';
+import { CHAT_VOCABULARY } from '../dist/services/speech/vocabulary.js';
+import { makeApp, guest } from './helpers.mjs';
+
+const clock = () => {
+  const c = { t: 1_000_000, now: () => c.t, advance: (ms) => (c.t += ms) };
+  return c;
+};
+
+const geminiJson = (text = 'Xin chào.', tokens = 99) =>
+  JSON.stringify({
+    status: 'completed',
+    usage: { total_tokens: tokens },
+    steps: [{ type: 'model_output', content: [{ type: 'text', text }] }]
+  });
+
+function multipart(parts) {
+  const boundary = '----vl' + Math.random().toString(16).slice(2);
+  const chunks = [];
+  for (const p of parts) {
+    let head = `--${boundary}\r\nContent-Disposition: form-data; name="${p.name}"`;
+    if (p.filename) head += `; filename="${p.filename}"\r\nContent-Type: ${p.type}`;
+    chunks.push(Buffer.from(head + '\r\n\r\n'), Buffer.isBuffer(p.data) ? p.data : Buffer.from(String(p.data)), Buffer.from('\r\n'));
+  }
+  chunks.push(Buffer.from(`--${boundary}--\r\n`));
+  return { payload: Buffer.concat(chunks), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
+}
+
+const wavOf = (amp, seconds = 1, sr = 16000) => {
+  const pcm = new Float32Array(Math.round(sr * seconds));
+  for (let i = 0; i < pcm.length; i++) pcm[i] = amp === 0 ? 0 : amp * Math.sin((2 * Math.PI * 440 * i) / sr);
+  return Buffer.from(encodeWav(pcm, sr));
+};
+
+// ---------- Gemini Transcribe ----------
+test('Gemini Transcribe: thân yêu cầu đúng, khóa ở header (không ở URL), kết quả đúng', async () => {
+  let seen;
+  const provider = new GeminiTranscribeProvider('gemini-secret-key', 'gemini-transcribe-1', 'vi-VN', 8000, async (url, init) => {
+    seen = { url, init, body: JSON.parse(init.body) };
+    return new Response(geminiJson('  Xin chào.  ', 99), { status: 200 });
+  });
+  const bytes = Buffer.from('hello-audio');
+  const r = await provider.transcribe({ bytes, mimetype: 'audio/wav', vocabulary: ['Cu Tít', 'phở'] });
+
+  assert.equal(seen.url, 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assert.equal(seen.init.method, 'POST');
+  assert.equal(seen.init.headers['x-goog-api-key'], 'gemini-secret-key');
+  assert.match(seen.init.headers['content-type'], /application\/json/);
+  assert.ok(!seen.url.includes('gemini-secret-key'));
+  assert.deepEqual(seen.body, {
+    model: 'gemini-transcribe-1',
+    store: false,
+    input: [{ type: 'audio', data: bytes.toString('base64'), mime_type: 'audio/wav' }],
+    generation_config: {
+      transcription_config: { language_codes: ['vi-VN'], custom_vocabulary: ['Cu Tít', 'phở'] }
+    }
+  });
+  assert.equal(r.text, 'Xin chào.');
+  assert.equal(r.confidence, 1);
+  assert.equal(r.tokens, 99);
+  assert.equal(r.provider, 'gemini-stt:gemini-transcribe-1');
+});
+
+test('Gemini Transcribe: bỏ custom_vocabulary khi rỗng/siêu 100 mục, MIME lạ => 415', async () => {
+  const bodies = [];
+  const provider = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async (_u, init) => {
+    bodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ status: 'completed', usage: { total_tokens: 1 }, steps: [] }), { status: 200 });
+  });
+  await provider.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/x-wav', vocabulary: [] });
+  await provider.transcribe({
+    bytes: Buffer.from('a'),
+    mimetype: 'audio/ogg',
+    vocabulary: Array.from({ length: 120 }, (_, i) => `w${i}`)
+  });
+
+  const tc0 = bodies[0].generation_config.transcription_config;
+  assert.ok(!('custom_vocabulary' in tc0));
+  assert.equal(bodies[0].input[0].mime_type, 'audio/wav');
+  const tc1 = bodies[1].generation_config.transcription_config;
+  assert.equal(tc1.custom_vocabulary.length, 100);
+  assert.equal(tc1.custom_vocabulary[0], 'w0');
+  assert.equal(tc1.custom_vocabulary[99], 'w99');
+  assert.equal(bodies[1].input[0].mime_type, 'audio/ogg');
+
+  let called = 0;
+  const bad = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () => {
+    called++;
+    return new Response('{}');
+  });
+  await assert.rejects(
+    bad.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/webm' }),
+    (e) => e instanceof GatewayError && e.statusCode === 415 && e.code === 'unsupported_audio_type'
+  );
+  assert.equal(called, 0);
+});
+
+test('Gemini Transcribe: không có lời nói => text rỗng hợp lệ; ghép mọi text model_output', async () => {
+  const withPayload = (payload) =>
+    new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () =>
+      new Response(JSON.stringify(payload), { status: 200 })
+    );
+
+  const empty = await withPayload({ status: 'completed', usage: { total_tokens: 5 }, steps: [{ type: 'model_output', content: [] }] }).transcribe({
+    bytes: Buffer.from('a'),
+    mimetype: 'audio/wav'
+  });
+  assert.equal(empty.text, '');
+  assert.equal(empty.confidence, 1);
+  assert.equal(empty.tokens, 5);
+
+  const noSteps = await withPayload({ status: 'completed' }).transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.equal(noSteps.text, '');
+  assert.equal(noSteps.tokens, 0);
+
+  const joined = await withPayload({
+    status: 'completed',
+    usage: { total_tokens: 10 },
+    steps: [
+      { type: 'reasoning', content: [{ type: 'text', text: 'bỏ qua' }] },
+      { type: 'model_output', content: [{ type: 'text', text: ' Xin ' }, { type: 'text', text: 'chào ' }] },
+      { type: 'model_output', content: [{ type: 'text', text: 'bạn.' }] }
+    ]
+  }).transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.equal(joined.text, 'Xin chào bạn.');
+});
+
+test('Gemini Transcribe: sai khuôn/status khác completed => 502 llm_bad_output rồi nguồn kế trong chuỗi', async () => {
+  for (const payload of [
+    { status: 'failed' },
+    { status: 'completed', steps: 'x' },
+    { status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 3 }] }] }
+  ]) {
+    const p = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () =>
+      new Response(JSON.stringify(payload), { status: 200 })
+    );
+    await assert.rejects(
+      p.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' }),
+      (e) => e instanceof LlmProviderError && e.statusCode === 502 && e.code === 'llm_bad_output'
+    );
+  }
+
+  const bad = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () => new Response('not json', { status: 200 }));
+  const next = { name: 'next', async transcribe() { return { text: 'nguồn kế', confidence: 1, tokens: 0 }; } };
+  const c = clock();
+  const breaker = new CircuitBreaker({ openMs: 180000, failureThreshold: 3, transientOpenMs: 60000, now: c.now });
+  const chain = new FallbackSttProvider(
+    [{ id: 'gemini-stt:gemini-transcribe-1', provider: bad }, { id: 'next', provider: next }],
+    { breaker, budgetMs: 9000, now: c.now }
+  );
+  const r = await chain.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.equal(r.text, 'nguồn kế');
+  assert.equal(r.provider, 'next');
+});
+
+test('Gemini Transcribe: 429 => llm_busy, ngắt mạch rồi nguồn kế; lần sau không gọi lại nguồn 429', async () => {
+  const direct = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () =>
+    new Response('{"error":"lỗi bí mật của nhà cung cấp"}', { status: 429, headers: { 'retry-after': '30' } })
+  );
+  await assert.rejects(
+    direct.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' }),
+    (e) => e.code === 'llm_busy' && e.statusCode === 503 && !e.message.includes('bí mật')
+  );
+
+  const c = clock();
+  let calls = 0;
+  const limited = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 1000, async () => {
+    calls++;
+    return new Response('', { status: 429 });
+  });
+  const next = { name: 'next', async transcribe() { return { text: 'ok', confidence: 1, tokens: 0 }; } };
+  const breaker = new CircuitBreaker({ openMs: 180000, failureThreshold: 3, transientOpenMs: 60000, now: c.now });
+  const chain = new FallbackSttProvider(
+    [{ id: 'gemini-stt:gemini-transcribe-1', provider: limited }, { id: 'next', provider: next }],
+    { breaker, budgetMs: 9000, now: c.now }
+  );
+  assert.equal((await chain.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' })).provider, 'next');
+  assert.equal(calls, 1);
+  assert.equal((await chain.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' })).provider, 'next');
+  assert.equal(calls, 1, 'nguồn 429 đang ngắt mạch: không gọi lại');
+  assert.equal(c.now(), 1_000_000);
+});
+
+test('Gemini Transcribe: timeout/mạng dùng httpError/networkError, timeout = min(audio.timeoutMs, timeoutMs), chuỗi thử nguồn kế', async () => {
+  const timeout = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 5000, async () => {
+    const e = new Error('chậm');
+    e.name = 'TimeoutError';
+    throw e;
+  });
+  await assert.rejects(
+    timeout.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav', timeoutMs: 100 }),
+    (e) => e.code === 'llm_timeout' && e.statusCode === 504
+  );
+
+  const net = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 5000, async () => {
+    throw new Error('ECONNREFUSED sk-secret-key');
+  });
+  await assert.rejects(
+    net.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' }),
+    (e) => e.code === 'llm_unavailable' && e.statusCode === 502 && !e.message.includes('sk-secret-key')
+  );
+
+  // Kiểm ngân sách thực gửi vào AbortSignal.timeout
+  const orig = AbortSignal.timeout;
+  const seen = [];
+  AbortSignal.timeout = (ms) => {
+    seen.push(ms);
+    return orig.call(AbortSignal, ms);
+  };
+  try {
+    const p = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 5000, async () =>
+      new Response(geminiJson('ok', 1), { status: 200 })
+    );
+    await p.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav', timeoutMs: 100 });
+    await p.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav', timeoutMs: 9000 });
+  } finally {
+    AbortSignal.timeout = orig;
+  }
+  assert.deepEqual(seen, [100, 5000]);
+
+  const c = clock();
+  const breaker = new CircuitBreaker({ openMs: 180000, failureThreshold: 3, transientOpenMs: 60000, now: c.now });
+  const next = { name: 'next', async transcribe() { return { text: 'sau timeout', confidence: 1, tokens: 0 }; } };
+  const chain = new FallbackSttProvider(
+    [{ id: 'gemini-stt:gemini-transcribe-1', provider: timeout }, { id: 'next', provider: next }],
+    { breaker, budgetMs: 9000, now: c.now }
+  );
+  const r = await chain.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.equal(r.text, 'sau timeout');
+  assert.equal(r.provider, 'next');
+});
+
+// ---------- Registry + chuỗi đồng ý 4 ----------
+test('Registry: gemini:<model transcribe> dùng GeminiTranscribeProvider; sttConsent4 mặc định null; dùng chung ngắt mạch', async () => {
+  const cfg = (env) => loadConfig({ NODE_ENV: 'test', ...env });
+  const urls = [];
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    urls.push(String(url));
+    bodies.push(JSON.parse(init.body));
+    return new Response(geminiJson('Xin chào', 2), { status: 200 });
+  };
+
+  const r = createAiProviders(
+    cfg({
+      GEMINI_API_KEY: 'k'.repeat(30),
+      STT_CHAIN: 'gemini:gemini-transcribe-1',
+      STT_CHAIN_CONSENT4: 'gemini:gemini-transcribe-1'
+    }),
+    { fetchImpl }
+  );
+  assert.equal(r.skipped.length, 0);
+  assert.equal(r.stt.name, 'chain(gemini-stt:gemini-transcribe-1)');
+  assert.equal(r.sttConsent4.name, 'chain(gemini-stt:gemini-transcribe-1)');
+  const out = await r.stt.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav', vocabulary: ['Cu Tít'] });
+  assert.equal(out.provider, 'gemini-stt:gemini-transcribe-1');
+  assert.equal(urls[0], 'https://generativelanguage.googleapis.com/v1beta/interactions');
+  assert.equal(bodies[0].model, 'gemini-transcribe-1');
+  assert.deepEqual(bodies[0].generation_config.transcription_config.language_codes, ['vi-VN']);
+
+  const en = createAiProviders(
+    cfg({ GEMINI_API_KEY: 'k'.repeat(30), STT_LANGUAGE: 'en', STT_CHAIN: 'gemini:gemini-transcribe-1' }),
+    { fetchImpl }
+  );
+  await en.stt.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.deepEqual(bodies[1].generation_config.transcription_config.language_codes, ['en']);
+  assert.equal(en.sttConsent4, null);
+  assert.equal(createAiProviders(cfg({ GEMINI_API_KEY: 'k'.repeat(30) })).sttConsent4, null);
+
+  // Mục gemini khác giữ nguyên đường LLM cũ
+  const oldUrls = [];
+  const old = createAiProviders(
+    cfg({ GEMINI_API_KEY: 'k'.repeat(30), STT_CHAIN: 'gemini:gemini-3.5-flash-lite' }),
+    {
+      fetchImpl: async (url) => {
+        oldUrls.push(String(url));
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"text":"chào","confidence":0.9}' }] } }], usageMetadata: { totalTokenCount: 3 } }),
+          { status: 200 }
+        );
+      }
+    }
+  );
+  const oldOut = await old.stt.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' });
+  assert.equal(oldOut.text, 'chào');
+  assert.match(oldUrls[0], /\/models\/gemini-3\.5-flash-lite:generateContent$/);
+
+  // Dùng chung breaker: 429 ở chuỗi stt mở mạch id gemini-stt:gemini-transcribe-1 => chuỗi consent4 không gọi mạng
+  let calls = 0;
+  const rl = createAiProviders(
+    cfg({
+      GEMINI_API_KEY: 'k'.repeat(30),
+      STT_CHAIN: 'gemini:gemini-transcribe-1',
+      STT_CHAIN_CONSENT4: 'gemini:gemini-transcribe-1'
+    }),
+    { fetchImpl: async () => { calls++; return new Response('', { status: 429 }); } }
+  );
+  await assert.rejects(rl.stt.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' }), (e) => e.code === 'llm_busy');
+  await assert.rejects(
+    rl.sttConsent4.transcribe({ bytes: Buffer.from('a'), mimetype: 'audio/wav' }),
+    (e) => e.code === 'llm_busy' && e.providerCalls === 0
+  );
+  assert.equal(calls, 1);
+});
+
+// ---------- Route: chọn chuỗi theo voiceConsent + từ vựng ----------
+test('Route: chọn chuỗi STT theo voiceConsent (thiếu, 3, 4) ở cả /speech/transcribe và /speech/assess', async () => {
+  const wav = wavOf(0.1, 0.2);
+  for (const voiceConsent of [undefined, '3', '4']) {
+    const baseCalls = [];
+    const consentCalls = [];
+    const base = { name: 'base', async transcribe(a) { baseCalls.push(a); return { text: 'cũ', confidence: 1, tokens: 0 }; } };
+    const consent = { name: 'consent4', async transcribe(a) { consentCalls.push(a); return { text: 'mới', confidence: 1, tokens: 0 }; } };
+    const app = await makeApp({}, { stt: base, sttConsent4: consent, llm: null, vision: null });
+    const { headers } = await guest(app);
+    const fields = [{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav }];
+    if (voiceConsent !== undefined) fields.push({ name: 'voiceConsent', data: voiceConsent });
+
+    const mp1 = multipart(fields);
+    const r1 = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp1.payload, headers: { ...headers, ...mp1.headers } });
+    assert.equal(r1.statusCode, 200, r1.body);
+
+    const mp2 = multipart([...fields, { name: 'expectedText', data: 'Xin chào' }]);
+    const r2 = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: mp2.payload, headers: { ...headers, ...mp2.headers } });
+    assert.equal(r2.statusCode, 200, r2.body);
+
+    if (voiceConsent === '4') {
+      assert.equal(baseCalls.length, 0);
+      assert.equal(consentCalls.length, 2);
+    } else {
+      assert.equal(baseCalls.length, 2);
+      assert.equal(consentCalls.length, 0);
+    }
+    await app.close();
+  }
+
+  // Có voiceConsent 4 nhưng không cấu hình sttConsent4 => dùng stt cũ
+  const baseCalls = [];
+  const base = { name: 'base', async transcribe(a) { baseCalls.push(a); return { text: 'cũ', confidence: 1, tokens: 0 }; } };
+  const app = await makeApp({}, { stt: base, sttConsent4: null, llm: null, vision: null });
+  const { headers } = await guest(app);
+  const mp = multipart([
+    { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav },
+    { name: 'voiceConsent', data: '4' }
+  ]);
+  const res = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mp.payload, headers: { ...headers, ...mp.headers } });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(baseCalls.length, 1);
+  await app.close();
+});
+
+test('Từ vựng: chỉ /speech/transcribe gửi custom_vocabulary; /speech/assess không chứa custom_vocabulary hay câu mẫu', async () => {
+  assert.ok(Array.isArray(CHAT_VOCABULARY));
+  assert.ok(CHAT_VOCABULARY.length < 100);
+  for (const w of ['Cu Tít', 'Bé Cu Tít', 'Bà Năm', 'Hội An', 'phở', 'bánh mì', 'bao nhiêu tiền', 'nói lại']) {
+    assert.ok(CHAT_VOCABULARY.includes(w), `thiếu ${w}`);
+  }
+
+  const bodies = [];
+  const provider = new GeminiTranscribeProvider('k', 'gemini-transcribe-1', 'vi-VN', 5000, async (_u, init) => {
+    bodies.push(JSON.parse(init.body));
+    return new Response(geminiJson('Xin chào.', 3), { status: 200 });
+  });
+  const app = await makeApp({}, { stt: provider, llm: null, vision: null });
+  const { headers } = await guest(app);
+  const wav = wavOf(0.1, 0.2);
+
+  const mpT = multipart([{ name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav }]);
+  const rt = await app.inject({ method: 'POST', url: '/v1/speech/transcribe', payload: mpT.payload, headers: { ...headers, ...mpT.headers } });
+  assert.equal(rt.statusCode, 200, rt.body);
+  const tcT = bodies[0].generation_config.transcription_config;
+  assert.deepEqual(tcT.custom_vocabulary, [...CHAT_VOCABULARY]);
+  assert.deepEqual(tcT.language_codes, ['vi-VN']);
+
+  const sample = 'CAU MAU BI MAT KHONG DUOC GUI';
+  const mpA = multipart([
+    { name: 'audio', filename: 'a.wav', type: 'audio/wav', data: wav },
+    { name: 'expectedText', data: sample }
+  ]);
+  const ra = await app.inject({ method: 'POST', url: '/v1/speech/assess', payload: mpA.payload, headers: { ...headers, ...mpA.headers } });
+  assert.equal(ra.statusCode, 200, ra.body);
+  const bodyA = bodies[1];
+  assert.ok(!('custom_vocabulary' in bodyA.generation_config.transcription_config));
+  const rawA = JSON.stringify(bodyA);
+  assert.ok(!rawA.includes('custom_vocabulary'));
+  assert.ok(!rawA.includes(sample));
+  assert.ok(!rawA.includes('expectedText'));
+  await app.close();
+});
+
+// ---------- Bộ lọc Whisper ----------
+const whisperClient = (fetchImpl, model = 'whisper-large-v3-turbo') =>
+  new OpenAiCompatSttClient(
+    { name: 'groq:whisper-large-v3-turbo', baseUrl: 'https://api.example/openai/v1', apiKey: 'k', model, language: 'vi', timeoutMs: 5000 },
+    fetchImpl
+  );
+
+test('Whisper guard: im lặng => text rỗng mà KHÔNG gọi nhà cung cấp', async () => {
+  let calls = 0;
+  const client = whisperClient(async () => {
+    calls++;
+    return new Response(JSON.stringify({ text: 'cảm ơn các bạn đã theo dõi và hẹn gặp lại' }), { status: 200 });
+  });
+  const r = await client.transcribe({ bytes: wavOf(0, 1), mimetype: 'audio/wav' });
+  assert.equal(r.text, '');
+  assert.equal(r.confidence, 1);
+  assert.equal(r.tokens, 0);
+  assert.equal(calls, 0);
+});
+
+test('Whisper guard: nhiễu nhỏ + câu bịa => rỗng; nói to cùng câu => giữ; "Cảm ơn." => giữ; WAV hỏng/model khác bỏ lọc', async () => {
+  const quietWav = wavOf(0.02, 1);
+  const loudWav = wavOf(0.6, 1);
+  const sentences = [
+    'cảm ơn các bạn đã theo dõi và hẹn gặp lại',
+    'Các bạn hãy đăng ký kênh để ủng hộ kênh của mình nhé!',
+    'Hãy subscribe cho kênh La La School để không bỏ lỡ những video hấp dẫn.',
+    'hãy đăng ký kênh, để ủng hộ kênh của mình nhé',
+    'cảm ơn các bạn đã theo dõi và hẹn gặp lại'.normalize('NFD')
+  ];
+  for (const s of sentences) {
+    const client = whisperClient(async () => new Response(JSON.stringify({ text: s }), { status: 200 }));
+    assert.equal((await client.transcribe({ bytes: quietWav, mimetype: 'audio/wav' })).text, '', s);
+  }
+
+  const phrase = sentences[0];
+  const loud = whisperClient(async () => new Response(JSON.stringify({ text: phrase }), { status: 200 }));
+  assert.equal((await loud.transcribe({ bytes: loudWav, mimetype: 'audio/wav' })).text, phrase);
+
+  const thanks = whisperClient(async () => new Response(JSON.stringify({ text: 'Cảm ơn.' }), { status: 200 }));
+  assert.equal((await thanks.transcribe({ bytes: quietWav, mimetype: 'audio/wav' })).text, 'Cảm ơn.');
+
+  const extra = whisperClient(async () => new Response(JSON.stringify({ text: `${phrase} nhé` }), { status: 200 }));
+  assert.equal((await extra.transcribe({ bytes: quietWav, mimetype: 'audio/wav' })).text, `${phrase} nhé`);
+
+  let calls = 0;
+  const badWav = whisperClient(async () => {
+    calls++;
+    return new Response(JSON.stringify({ text: phrase }), { status: 200 });
+  });
+  assert.equal((await badWav.transcribe({ bytes: Buffer.from('RIFFxxxx'), mimetype: 'audio/wav' })).text, phrase);
+  assert.equal(calls, 1);
+
+  let calls2 = 0;
+  const nonWhisper = whisperClient(async () => {
+    calls2++;
+    return new Response(JSON.stringify({ text: phrase }), { status: 200 });
+  }, 'other-model');
+  assert.equal((await nonWhisper.transcribe({ bytes: wavOf(0, 1), mimetype: 'audio/wav' })).text, phrase);
+  assert.equal(calls2, 1);
+});
