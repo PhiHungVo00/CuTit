@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { hashPassword, verifyPassword, isWeakPassword } from '../dist/services/auth/password.js';
+import { hashPassword, verifyPassword, isWeakAdminPassword, isWeakLearnerPassword } from '../dist/services/auth/password.js';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { makeApp, guest } from './helpers.mjs';
 
@@ -49,44 +49,60 @@ test('password.ts: mật khẩu có dấu gõ dạng NFD (tổ hợp) vẫn kh�
   assert.equal(await verifyPassword(await hashPassword(nfd), nfc), true);
 });
 
-test('password.ts: chặn mật khẩu phổ biến (kể cả thêm số/ký hiệu ở đuôi, hoa thường) và trùng tên đăng nhập', () => {
-  assert.equal(isWeakPassword('password123', 'mai.le'), true);
-  assert.equal(isWeakPassword('PASSWORD', 'mai.le'), true);
-  assert.equal(isWeakPassword('12345678', 'mai.le'), true);
-  assert.equal(isWeakPassword('iloveyou2024!', 'mai.le'), true);
-  assert.equal(isWeakPassword('aaaaaaaa', 'mai.le'), true);
-  assert.equal(isWeakPassword('mai.le2024', 'mai.le'), true);
-  assert.equal(isWeakPassword('Mai.Le', 'mai.le'), true);
-  assert.equal(isWeakPassword(PW, 'mai.le'), false);
-  assert.equal(isWeakPassword('trâu vàng ăn cỏ', 'mai.le'), false);
+test('password.ts: luật người học nhận mật khẩu phổ biến/tên kèm đuôi, chỉ chặn nguyên mật khẩu phổ biến/ngữ cảnh, lặp ký tự hoặc trùng đúng tên', () => {
+  for (const pw of ['hung2005', 'Hung@2005', 'nguyen123', 'becutit4821', 'dragon1234']) {
+    assert.equal(isWeakLearnerPassword(pw, 'mai.le'), false, pw);
+  }
+  assert.equal(isWeakLearnerPassword('phihung2005', 'phihung'), false);
+  assert.equal(isWeakLearnerPassword('mai.le2024', 'mai.le'), false);
+  for (const pw of ['12345678', 'password', 'PASSWORD', 'password123', 'aaaaaaaa', 'hoctiengviet']) {
+    assert.equal(isWeakLearnerPassword(pw, 'mai.le'), true, pw);
+  }
+  assert.equal(isWeakLearnerPassword('phihung05', 'phihung05'), true);
+  assert.equal(isWeakLearnerPassword('PhiHung05', 'phi.hung_05'), true);
+  assert.equal(isWeakLearnerPassword('mai.le_99', 'maile99'), true);
 });
 
-test('password.ts: từ phổ biến/tên đăng nhập chỉ yếu khi đuôi dễ đoán (sửa chặn nhầm người dùng thật)', () => {
+test('password.ts: luật quản trị chặn mật khẩu phổ biến (kể cả thêm số/ký hiệu ở đuôi, hoa thường) và trùng tên đăng nhập', () => {
+  assert.equal(isWeakAdminPassword('password123', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('PASSWORD', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('12345678', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('iloveyou2024!', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('aaaaaaaa', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('mai.le2024', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('Mai.Le', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('hung2005', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('nguyen123', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword(PW, 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('trâu vàng ăn cỏ', 'mai.le'), false);
+});
+
+test('password.ts: luật quản trị — từ phổ biến/tên đăng nhập chỉ yếu khi đuôi dễ đoán (sửa chặn nhầm người dùng thật)', () => {
   // Từ phổ biến + đuôi 4 số không dễ đoán => nhận
-  assert.equal(isWeakPassword('hung4821', 'mai.le'), false);
-  assert.equal(isWeakPassword('dragon4821', 'mai.le'), false);
-  assert.equal(isWeakPassword('DRAGON4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('hung4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('dragon4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('DRAGON4821', 'mai.le'), false);
   // Đuôi dễ đoán => vẫn yếu: ít hơn 4 chữ số, năm 19xx/20xx, dãy liên tiếp, cùng một chữ số
-  assert.equal(isWeakPassword('password123', 'mai.le'), true);
-  assert.equal(isWeakPassword('iloveyou2024!', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon1234', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon123456', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon4321', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon0000', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon1999', 'mai.le'), true);
-  assert.equal(isWeakPassword('dragon12', 'mai.le'), true);
-  assert.equal(isWeakPassword('Dragon1234', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('password123', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('iloveyou2024!', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon1234', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon123456', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon4321', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon0000', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon1999', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('dragon12', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('Dragon1234', 'mai.le'), true);
   // Từ ngữ cảnh của app vẫn yếu bất kể đuôi
-  assert.equal(isWeakPassword('becutit4821', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('becutit4821', 'mai.le'), true);
   // Tên đăng nhập: bỏ một lần tên ra, phần còn lại ngắn hơn 4 ký tự hoặc chỉ số/ký hiệu với đuôi dễ đoán => yếu
-  assert.equal(isWeakPassword('mai.le2024', 'mai.le'), true);
-  assert.equal(isWeakPassword('maile123', 'mai.le'), true);
-  assert.equal(isWeakPassword('Mai.Le', 'mai.le'), true);
-  assert.equal(isWeakPassword('mai.le9999', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('mai.le2024', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('maile123', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('Mai.Le', 'mai.le'), true);
+  assert.equal(isWeakAdminPassword('mai.le9999', 'mai.le'), true);
   // Tên đăng nhập: phần còn lại đủ dài và không dễ đoán => nhận
-  assert.equal(isWeakPassword('mai.le4821', 'mai.le'), false);
-  assert.equal(isWeakPassword('mai.le@Saigon4821', 'mai.le'), false);
-  assert.equal(isWeakPassword('MAI.LE4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('mai.le4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('mai.le@Saigon4821', 'mai.le'), false);
+  assert.equal(isWeakAdminPassword('MAI.LE4821', 'mai.le'), false);
 });
 
 test('Đăng ký khi đang là khách: giữ userId, is_guest=false, trả mã dự phòng; mã khôi phục cũ vào bia mộ upgraded', async () => {
@@ -141,7 +157,8 @@ test('Đăng ký không Bearer: tài khoản mới; trùng tên (khác hoa thư�
     const weak = await post(a, '/v1/auth/register', { username: U('hoa.mai'), password: 'password123' });
     assert.equal(weak.statusCode, 400);
     assert.equal(weak.json().error, 'weak_password');
-    const same = await post(a, '/v1/auth/register', { username: U('hoa.mai'), password: U('hoa.mai') + '99' });
+    const same = await post(a, '/v1/auth/register', { username: U('hoa.mai99'), password: U('hoa.mai99') });
+    assert.equal(same.statusCode, 400);
     assert.equal(same.json().error, 'weak_password');
     // Unicode / dấu chấm đầu / tên cấm => 400 trước khi tới DB
     for (const username of ['maì', '.mai', 'admin', 'ma']) {
@@ -155,6 +172,20 @@ test('Đăng ký không Bearer: tài khoản mới; trùng tên (khác hoa thư�
     // Giữ chỗ đã hết hạn => dùng được
     await d.insert(schema.reservedUsernames).values({ username: U('het.han'), until: new Date(Date.now() - 1000) });
     assert.equal((await post(a, '/v1/auth/register', { username: U('het.han'), password: PW })).statusCode, 200);
+  } finally {
+    await a.close();
+  }
+});
+
+test('Đăng ký + đổi mật khẩu (Bearer): luật người học nhận hung2005 và nguyen123', async () => {
+  const a = await makeAuthApp();
+  try {
+    const reg = await post(a, '/v1/auth/register', { username: U('hoc.moi'), password: 'hung2005' });
+    assert.equal(reg.statusCode, 200, reg.body);
+    const headers = { authorization: `Bearer ${reg.json().accessToken}` };
+    const changed = await post(a, '/v1/me/password', { currentPassword: 'hung2005', newPassword: 'nguyen123' }, { headers });
+    assert.equal(changed.statusCode, 200, changed.body);
+    assert.equal((await post(a, '/v1/auth/login', { username: U('hoc.moi'), password: 'nguyen123' })).statusCode, 200);
   } finally {
     await a.close();
   }
