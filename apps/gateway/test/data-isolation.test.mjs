@@ -292,6 +292,7 @@ const CASES = [
   own('PUT /v1/me/avatar', 204, { body: () => ({ image: JPG.toString('base64') }) }),
   own('DELETE /v1/me/avatar', 204),
   own('GET /v1/me/identities', 200),
+  own('GET /v1/me/export', 200, { check: (r) => assert.equal(r.account.id, w.a.userId), why: 'gom mọi bảng của người gọi (account-export.test.mjs kiểm từng bảng)' }),
   own('GET /v1/feedback/mine', 200, { check: (r) => assert.deepEqual(r.items, []) }),
   own('GET /v1/feedback/mine/unread-count', 200, { check: (r) => assert.equal(r.count, 0) }),
   own('POST /v1/feedback', 200, { form: () => form({ meta: JSON.stringify(feedbackMeta('gop y cua nguoi la')) }) }),
