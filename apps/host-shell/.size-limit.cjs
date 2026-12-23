@@ -99,7 +99,8 @@ module.exports = [
   { name: 'M12 Cài đặt mục lục + trang con (lazy)', path: 'dist/assets/SettingsRoute-*.js', limit: '6 kB', gzip: true },
   { name: 'M1 Trò chuyện (lazy)', path: 'dist/assets/ChatRoute-*.js', limit: '6.5 kB', gzip: true }, // 6 → 6.5 kB (2026-12-10): chat dựng lại theo mẫu mới (hội thoại mẫu, chip gợi ý, cột phải, nhịp học hôm nay)
   { name: 'M7 Nhập vai (lazy)', path: 'dist/assets/RoleplayRoute-*.js', limit: '6 kB', gzip: true },
-  { name: 'M4 Camera từ vựng trong Cu Tít (lazy)', path: 'dist/assets/CameraStudyTool-*.js', limit: '5 kB', gzip: true },
+  // 5 → 5.05 kB (23/12/2026, PR 325): đo 5.01 kB (+7 B) do chia lại chunk dùng chung khi thêm afterPaint; chunk lười, mã không đổi; chủ dự án duyệt 23/12
+  { name: 'M4 Camera từ vựng trong Cu Tít (lazy)', path: 'dist/assets/CameraStudyTool-*.js', limit: '5.05 kB', gzip: true },
   // GĐ1 Lộ trình (mfe-path + packages/exercises), đo 2026-11-18, mọi chunk đều lazy
   // 3 → 3.3 kB (GĐ2): khung thẻ “miền khác nói thế nào” (nội dung thẻ là chunk DialectCard riêng)
   // 3.3 → 3.4 kB (GĐ4a, 2026-11-18): điểm nạp lười huy hiệu + tổng kết tuần (+33 B lúc đo); nội dung ở chunk Motivation
@@ -114,7 +115,8 @@ module.exports = [
   // 3 → 3.1 kB (21/12/2026, PR 320): màn "Còn N câu nghe chưa làm" (đo 3.03 kB), chunk lười
   // 3.1 → 3.2 kB (21/12/2026, PR 320): thẻ còn câu nghe/nói + đường dẫn Cài đặt học (đo 3.12 kB khi bật Chuỗi cùng bạn), chunk lười
   { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3.2 kB', gzip: true },
-  { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3 kB', gzip: true },
+  // 3 → 3.05 kB (23/12/2026, PR 325): đo 3003 B (+3 B) do chia lại chunk dùng chung; chunk lười, mã không đổi; chủ dự án duyệt 23/12
+  { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3.05 kB', gzip: true },
   // 2 → 2.1 kB (21/12/2026, PR 320): kết quả "còn câu nghe" và vào thẳng bài đang làm dở (đo 2.07 kB), chunk lười
   // 2.1 → 2.25 kB (21/12/2026, PR 320): câu tắt trong Cài đặt không tính vào đề, thẻ còn câu có đường dẫn Cài đặt (đo 2.18 kB), chunk lười
   { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2.25 kB', gzip: true },
@@ -152,7 +154,7 @@ module.exports = [
   // `UpdateLayer` = thẻ nhắc + màn bắt buộc + chuỗi vi/en. Plugin Play (`@capawesome/capacitor-app-update`) và SW web là chunk
   // riêng, chỉ nạp ở kênh tương ứng. Đo: start 2.24 kB, UpdateLayer 2.91 kB (trần của spec cho phần cập nhật: 3.5 kB).
   { name: 'Dự án 8 Kiểm/nhắc cập nhật app: engine (lazy)', path: 'dist/assets/start-*.js', limit: '3.5 kB', gzip: true },
-  { name: 'Dự án 8 Giao diện cập nhật app: thẻ nhắc + màn bắt buộc (lazy)', path: 'dist/assets/UpdateLayer-*.js', limit: '3.5 kB', gzip: true }, // Task 7: + thẻ APK/% tải ở màn bắt buộc (đo 3.33 kB)
+  { name: 'Dự án 8 Giao diện cập nhật app: thẻ nhắc + màn bắt buộc (lazy)', path: 'dist/assets/UpdateLayer-*.js', limit: '3.55 kB', gzip: true }, // Task 7: + thẻ APK/% tải ở màn bắt buộc (đo 3.33 kB). 3.5 → 3.55 kB (23/12/2026, PR 325): đo 3.52 kB (+16 B) vì lớp cập nhật giờ nạp lười sau lần vẽ đầu, gói đầu giảm ~1 kB
   // Task 7 (2026-11-25): luồng tự tải/cài APK, chunk riêng chỉ nạp ở kênh `apk` (đo 1.85 kB); cầu nối native là chunk `apkUpdater-*` riêng
   { name: 'Dự án 8 Luồng tự tải và cài APK (lazy, chỉ kênh apk)', path: 'dist/assets/apk-*.js', limit: '2.5 kB', gzip: true },
   // Dự án 4 Task 7 (2026-11-26): mfe-social (chat chữ, tìm bạn, mã mời, cổng tuổi, chặn/báo cáo). Một chunk lười, KHÔNG vào gói đầu, không kéo zod. Đo 12.8 kB (plan: trần 40 kB, đã siết theo số đo).
