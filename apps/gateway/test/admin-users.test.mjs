@@ -10,14 +10,14 @@ const get = (ctx, url, token) => ctx.app.inject({ url, headers: token ? bearer(t
 const send = (ctx, url, token, payload) => ctx.app.inject({ method: 'POST', url, headers: bearer(token), payload });
 const guestOf = async (ctx) => (await post(ctx, '/v1/auth/guest', {})).json();
 
-async function setup() {
-  const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000' });
+async function setup(env = {}) {
+  const ctx = await makeAdminApp({ RATE_LIMIT_PER_MINUTE: '1000', ...env });
   await makeStaff(ctx, 'chu.app');
   const { accessToken: owner } = await enrollFully(ctx, 'chu.app');
   return { ctx, owner };
 }
 
-test('phân quyền: chỉ owner; vai trò khác 403, token người học và không token 401', async () => {
+test('phân quyền: biên tập, duyệt 403; token người học và không token 401', async () => {
   const { ctx } = await setup();
   try {
     const u = await registerUser(ctx, 'lan.anh');
@@ -28,7 +28,7 @@ test('phân quyền: chỉ owner; vai trò khác 403, token người học và k
       ['POST', `/admin/v1/users/${u.userId}/unlock`]
     ];
     const tokens = [[undefined, 401], [u.appAccessToken, 401]];
-    for (const role of ['editor', 'reviewer', 'support']) {
+    for (const role of ['editor', 'reviewer']) {
       await createAdmin(ctx, `nv.${role}`, role);
       tokens.push([(await enrollFully(ctx, `nv.${role}`)).accessToken, 403]);
     }
@@ -38,6 +38,42 @@ test('phân quyền: chỉ owner; vai trò khác 403, token người học và k
         assert.equal(r.statusCode, code, `${method} ${url}`);
       }
     const [row] = await (await ctx.db()).select().from(s.users).where(eq(s.users.id, u.userId));
+    assert.equal(row.lockedAt, null);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('vai trò Hỗ trợ: xem tài khoản và xử lý góp ý; không khóa, không báo cáo chat, không nhật ký', async () => {
+  const { ctx } = await setup({ ADMIN_BLOB_URL_SECRET: 'k'.repeat(40) });
+  try {
+    const u = await registerUser(ctx, 'lan.anh');
+    const d = await ctx.db();
+    const [fb] = await d
+      .insert(s.feedbackReports)
+      .values({ userId: u.userId, kind: 'bug', body: 'Bấm nút không chạy', context: { appVersion: '1', build: '1', platform: 'web', osVersion: 'x', locale: 'vi', route: '/', recentRoutes: [] } })
+      .returning();
+    await createAdmin(ctx, 'nv.hotro', 'support');
+    const { accessToken: support } = await enrollFully(ctx, 'nv.hotro');
+
+    assert.deepEqual((await get(ctx, '/admin/v1/users', support)).json().items.map((i) => i.id), [u.userId]);
+    assert.equal((await get(ctx, `/admin/v1/users/${u.userId}`, support)).statusCode, 200);
+    const [seen] = await d.select().from(s.adminAuditLog).where(eq(s.adminAuditLog.action, 'user.view'));
+    assert.equal(seen.targetId, u.userId, 'Hỗ trợ xem tài khoản cũng có nhật ký');
+
+    assert.deepEqual((await get(ctx, '/admin/v1/queue', support)).json().items.map((i) => i.id), [fb.id]);
+    assert.equal((await get(ctx, `/admin/v1/feedback/${fb.id}`, support)).statusCode, 200);
+    const done = await send(ctx, `/admin/v1/feedback/${fb.id}/status`, support, { status: 'done', message: 'Đã sửa, cảm ơn bạn' });
+    assert.equal(done.statusCode, 200, done.body);
+    assert.equal(done.json().status, 'done');
+    // Qua được cửa quyền: tệp không có thật nên 404, không phải 403
+    assert.equal((await get(ctx, `/admin/v1/feedback/${fb.id}/files/${crypto.randomUUID()}/url`, support)).statusCode, 404);
+
+    assert.equal((await get(ctx, '/admin/v1/queue?type=chat_report', support)).statusCode, 403);
+    assert.equal((await get(ctx, '/admin/v1/audit', support)).statusCode, 403);
+    assert.equal((await send(ctx, `/admin/v1/users/${u.userId}/lock`, support, { reason: 'thử quyền' })).statusCode, 403);
+    assert.equal((await send(ctx, `/admin/v1/users/${u.userId}/unlock`, support)).statusCode, 403);
+    const [row] = await d.select().from(s.users).where(eq(s.users.id, u.userId));
     assert.equal(row.lockedAt, null);
   } finally {
     await ctx.close();
