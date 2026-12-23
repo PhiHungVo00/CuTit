@@ -29,6 +29,8 @@ env:
   VITE_CHAT_ENABLED: 'true'
   VITE_DILIGENCE_ENABLED: 'true'
   VITE_FRIEND_CHALLENGES_ENABLED: 'true'
+  # Báo lỗi web và APK (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). DSN chỉ cho phép GỬI lỗi, nằm sẵn trong mọi bản app nên không phải bí mật
+  VITE_SENTRY_DSN: https://c6b2e00537fe09ad6fd8226efc6b1203@o4512587485806592.ingest.us.sentry.io/4512650905649152
   # Ký và kiểm bằng cùng một bản công cụ, đúng bản đã dùng cho 1.0.1
   BECUTIT_BUILD_TOOLS: 35.0.0
   # Vân tay công khai của chứng chỉ ký (docs/van-hanh/KY-APK.md), không phải bí mật
