@@ -15,10 +15,9 @@ const RUNS = Number(process.env.LH_RUNS ?? 3);
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 /** Ngân sách: LCP ≤ 2.5 s trên 4G (TDD mục chất lượng), cộng các mức tối thiểu cho điểm số */
 const BUDGET = { lcpMs: 2500, cls: 0.1, tbtMs: 200, performance: 90, accessibility: 95 };
-// TẠM cho màn Học ("/"), siết lại 20/12/2026 từ 4,0 giây / 85 điểm (#301) xuống 3,8 giây / 88 điểm sau khi
-// dời đồng bộ tài khoản và kiểm bản mới ra sau lần vẽ đầu (2 lượt CI: 3,4–3,6 giây, 89–91 điểm).
-// Còn nợ: Lighthouse cộng mọi tác vụ có bố cục trước lúc LCP thật (chunk Motivation, WelcomeSheet, TabStudyBar...
-// nạp ngay khi màn vẽ). Bớt được phần đó thì xóa ngoại lệ này để về 2500 / 90.
+// Ngoại lệ riêng theo màn: giữ như main (màn Học 3,8 giây / 88). 23/12/2026 (PR 325): dời widget nền, nhắc học,
+// kho bài và lớp cập nhật ra sau lần vẽ đầu; CI đo Học LCP 3,47 giây, 91 điểm (main 3,47–3,63 giây, 89–90 điểm),
+// vẫn chưa tới 2500 / 90 nên chưa xóa được ngoại lệ. Bớt thêm tác vụ trước LCP rồi mới xóa.
 const ROUTE_BUDGET = { '/': { lcpMs: 3800, performance: 88 } };
 
 const chromeCandidates = [
