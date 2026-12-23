@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { PreferencesSchema } from './endpoints.js';
+import { PASSWORD_MIN } from './passwordPolicy.js';
+
+export { PASSWORD_MIN } from './passwordPolicy.js';
 
 /**
  * Tài khoản khách + đồng bộ local-first (GĐ0).
@@ -109,7 +112,6 @@ export type AuthProvider = z.infer<typeof AuthProviderSchema>;
 export const RESERVED_USERNAMES: readonly string[] = ['admin', 'cutit', 'becutit', 'support', 'root', 'system', 'moderator'];
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 24;
-export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
 /**

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { passwordProblem } from '@vietlearning/contracts/api';
 import { learnerStore } from '@vietlearning/state';
 import { AuthScreen } from './AuthScreen';
 import { makeDeps, renderAt } from './testkit';
@@ -14,6 +15,12 @@ afterEach(() => {
 });
 
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const registerPath = '/dang-nhap?tab=dang-ky';
+const fields = () => {
+  const username = screen.getByLabelText('Tên đăng nhập') as HTMLInputElement;
+  const password = screen.getByLabelText('Mật khẩu') as HTMLInputElement;
+  return { username, password, form: password.form! };
+};
 
 describe('AuthScreen', () => {
   it('Google lần đầu mở ngay, không hỏi tuổi', async () => {
@@ -46,16 +53,107 @@ describe('AuthScreen', () => {
     expect(document.getElementById(password.getAttribute('aria-describedby')!)?.textContent).toBe('Từ 8 ký tự trở lên.');
   });
 
-  it('mật khẩu dễ đoán: chỉ rõ các ví dụ cần tránh', async () => {
+  it.each([
+    ['hung2', 'Còn thiếu 3 ký tự'],
+    ['hung2005', 'Dùng được'],
+    ['12345678', 'Mật khẩu này rất phổ biến.'],
+    ['hung.hung', 'Mật khẩu trùng tên đăng nhập.'],
+    ['aaaaaaaa', 'Mật khẩu chỉ lặp một ký tự.']
+  ])('báo ngay khi nhập %s', (value, message) => {
+    renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
+    type('Tên đăng nhập', value === 'hung.hung' ? 'HUNG_HUNG ' : 'hung');
+    type('Mật khẩu', value);
+    expect(within(fields().form).getByRole('status').textContent).toBe(message);
+    expect(screen.queryByText('Từ 8 ký tự trở lên.')).toBeNull();
+    expect(screen.queryByText(/Tạm được/)).toBeNull();
+  });
+
+  it('đổi tên đăng nhập cập nhật trạng thái mật khẩu ngay', () => {
+    renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
+    type('Tên đăng nhập', 'hung');
+    type('Mật khẩu', 'hung2005');
+    expect(within(fields().form).getByRole('status').textContent).toBe('Dùng được');
+    type('Tên đăng nhập', 'Hung.2005');
+    expect(within(fields().form).getByRole('status').textContent).toBe('Mật khẩu trùng tên đăng nhập.');
+    fireEvent.submit(fields().form);
+    expect(within(fields().form).getByRole('alert').textContent).toBe('Mật khẩu trùng tên đăng nhập.');
+    type('Tên đăng nhập', 'hung');
+    expect(within(fields().form).queryByRole('alert')).toBeNull();
+    expect(within(fields().form).getByRole('status').textContent).toBe('Dùng được');
+  });
+
+  it.each(['hung', '12345678', 'hung2005', 'aaaaaaaa'])('chặn mật khẩu %s tại máy và focus ô mật khẩu', (value) => {
+    const f = makeDeps();
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    type('Tên đăng nhập', 'hung2005');
+    type('Mật khẩu', value);
+    const { form, password } = fields();
+    const message = within(form).getByRole('status').textContent;
+    fireEvent.submit(form);
+    const error = within(form).getByRole('alert');
+    expect(error.textContent).toBe(message);
+    expect(password.getAttribute('aria-describedby')).toBe(error.id);
+    expect(within(form).queryByRole('status')).toBeNull();
+    expect(document.activeElement).toBe(password);
+    expect(f.session.register).not.toHaveBeenCalled();
+    type('Mật khẩu', 'mat-khau-du-dai');
+    expect(within(form).queryByRole('alert')).toBeNull();
+  });
+
+  it('gợi ý mật khẩu hợp lệ, hiện chữ và nhắc ghi lại', () => {
+    const f = makeDeps();
+    renderAt(<AuthScreen deps={f.deps} />, registerPath);
+    type('Tên đăng nhập', 'hung');
+    const { form, password } = fields();
+    const suggest = within(form).getByRole('button', { name: 'Gợi ý mật khẩu' });
+    expect(suggest.getAttribute('type')).toBe('button');
+    fireEvent.click(suggest);
+    expect(password.value).toMatch(/^[a-z]+-[a-z]+-[a-z]+-[1-9]\d{2}$/);
+    expect(passwordProblem(password.value, 'hung')).toBeNull();
+    expect(password.type).toBe('text');
+    expect(within(form).getByRole('status').textContent).toBe('Dùng được');
+    expect(within(form).getByText('Ghi lại mật khẩu này nhé.')).toBeTruthy();
+    expect(f.session.register).not.toHaveBeenCalled();
+  });
+
+  it('tab Đăng nhập không có trạng thái hoặc nút gợi ý', () => {
+    renderAt(<AuthScreen deps={makeDeps().deps} />);
+    type('Mật khẩu', '12345678');
+    const form = within(fields().form);
+    expect(form.queryByRole('status')).toBeNull();
+    expect(form.queryByRole('button', { name: 'Gợi ý mật khẩu' })).toBeNull();
+  });
+
+  it('tab Tạo tài khoản có trạng thái và gợi ý tiếng Anh', () => {
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    renderAt(<AuthScreen deps={makeDeps().deps} />, registerPath);
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    const form = within(password.form!);
+    expect(form.getByText('At least 8 characters.')).toBeTruthy();
+    type('Password', 'hung200');
+    expect(form.getByRole('status').textContent).toBe('1 more character needed');
+    type('Password', '12345678');
+    expect(form.getByRole('status').textContent).toBe('This password is very common.');
+    fireEvent.click(form.getByRole('button', { name: 'Suggest a password' }));
+    expect(form.getByRole('status').textContent).toBe('Looks good');
+    expect(form.getByText('Remember to write this password down.')).toBeTruthy();
+  });
+
+  it('weak_password từ Gateway hiện dưới ô mật khẩu và focus ô này', async () => {
     const f = makeDeps();
     f.session.register.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'weak_password' }));
     renderAt(<AuthScreen deps={f.deps} />, '/dang-nhap?tab=dang-ky');
     type('Tên đăng nhập', 'mai.le');
     type('Mật khẩu', 'mai.le1234');
-    fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Mật khẩu này dễ đoán. Đừng dùng tên đăng nhập, dãy số 1234 hay một từ quen thuộc.'
-    );
+    const { form, password } = fields();
+    fireEvent.submit(form);
+    const error = await within(form).findByRole('alert');
+    expect(error.textContent).toBe('Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Chọn mật khẩu khác hoặc bấm Gợi ý mật khẩu nhé.');
+    expect(password.getAttribute('aria-describedby')).toBe(error.id);
+    expect(within(form).queryByRole('status')).toBeNull();
+    expect(document.activeElement).toBe(password);
+    type('Mật khẩu', 'mat-khau-du-dai');
+    expect(within(form).queryByRole('alert')).toBeNull();
   });
 
   it('tiếng Anh: Continue with Google', () => {
@@ -120,7 +218,8 @@ describe('AuthScreen', () => {
     type('Mật khẩu', 'ngan');
     fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
     expect(await screen.findByText(/Tên đăng nhập chưa hợp lệ/)).toBeTruthy();
-    expect(screen.getByText('Mật khẩu cần từ 8 ký tự trở lên.')).toBeTruthy();
+    expect(screen.getByText('Còn thiếu 4 ký tự')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('Tên đăng nhập'));
     expect(f.session.register).not.toHaveBeenCalled();
   });
 
@@ -131,8 +230,14 @@ describe('AuthScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     type('Tên đăng nhập', 'mai.le');
     type('Mật khẩu', 'mat-khau-du-dai');
-    fireEvent.submit(screen.getByLabelText('Tên đăng nhập').closest('form')!);
-    expect(await screen.findByText(/đã có người dùng/)).toBeTruthy();
+    const { username, form } = fields();
+    fireEvent.submit(form);
+    const error = await within(form).findByRole('alert');
+    expect(error.textContent).toMatch(/đã có người dùng/);
+    expect(username.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    expect(document.activeElement).toBe(username);
+    type('Tên đăng nhập', 'mai.le2');
+    expect(within(form).queryByRole('alert')).toBeNull();
   });
 
   it('Google trả needs_merge => hộp 2 nút; "Gộp" chạy mergeInto, "Chỉ dùng tài khoản" chạy pullAndReplace', async () => {
