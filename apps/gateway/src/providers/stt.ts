@@ -15,10 +15,18 @@ export interface SttResult {
   provider?: string;
 }
 
+export interface SttAudio {
+  bytes: Buffer;
+  mimetype: string;
+  /** `timeoutMs`: ngân sách thời gian do chuỗi dự phòng cấp cho lần gọi này */
+  timeoutMs?: number;
+  /** Từ vựng gợi ý (chỉ nguồn hỗ trợ dùng; nguồn khác bỏ qua) */
+  vocabulary?: readonly string[];
+}
+
 export interface SttProvider {
   readonly name: string;
-  /** `timeoutMs`: ngân sách thời gian do chuỗi dự phòng cấp cho lần gọi này */
-  transcribe(audio: { bytes: Buffer; mimetype: string; timeoutMs?: number }): Promise<SttResult>;
+  transcribe(audio: SttAudio): Promise<SttResult>;
 }
 
 class LlmSttProvider implements SttProvider {
@@ -26,7 +34,7 @@ class LlmSttProvider implements SttProvider {
   constructor(private readonly llm: LlmProvider) {
     this.name = `${llm.name}-stt`;
   }
-  async transcribe(audio: { bytes: Buffer; mimetype: string; timeoutMs?: number }): Promise<SttResult> {
+  async transcribe(audio: SttAudio): Promise<SttResult> {
     return { ...(await transcribe(this.llm, audio, audio.timeoutMs)), provider: this.name };
   }
 }
@@ -44,7 +52,7 @@ export class OpenAiCompatSttProvider implements SttProvider {
     private readonly fetchImpl: typeof fetch = fetch
   ) {}
 
-  async transcribe(audio: { bytes: Buffer; mimetype: string; timeoutMs?: number }): Promise<SttResult> {
+  async transcribe(audio: SttAudio): Promise<SttResult> {
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(audio.bytes)], { type: audio.mimetype }), 'audio.wav');
     form.append('language', this.language);
