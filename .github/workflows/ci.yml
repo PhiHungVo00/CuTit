@@ -29,6 +29,9 @@ jobs:
   core:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # DSN GIẢ (tên miền .invalid không tồn tại): chỉ để chunk báo lỗi có mặt trong bản dựng và bước ngân sách đo đúng cỡ
+    env:
+      VITE_SENTRY_DSN: https://0@sentry.invalid/1
     steps:
       - uses: actions/checkout@v4
 
