@@ -2,14 +2,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useReducer, useRef, useStat
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getCourse, isIntroUnit, type Lesson, type Unit } from '@vietlearning/content';
-import { EventBus } from '@vietlearning/shared';
+import { afterPaint, EventBus } from '@vietlearning/shared';
 import { dayKey, dueCards, learnerStore, useLearner, useUiLanguage } from '@vietlearning/state';
 import { goalProgress, progressStore, useProgress } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import { lessonStatuses, nextLesson, unitProgress } from '../path/pathModel';
 import { lessonHref } from '../path/lessonHref';
 import { canTestOut, defaultVisible, hasUnsupportedLessons, questionCount, unitVisible } from '../path/visibility';
-import { startGoalWatch, syncReminders } from '../motivation/reminders';
 import { peekSaved } from '../session/savedPeek';
 import { CU_CAST, CuIcon, CuSprite } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
@@ -38,6 +37,7 @@ export function PathHome() {
   const skipIntro = useLearner((s) => s.profile.skipIntro);
   const dialect = useLearner((s) => s.preferences.dialect);
   const [freezeUsed, setFreezeUsed] = useState(0);
+  const [painted, setPainted] = useState(false);
   const [sheet, setSheet] = useState<'more' | 'chapters' | null>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const chapterButton = useRef<HTMLButtonElement>(null);
@@ -52,9 +52,16 @@ export function PathHome() {
   // Mở lộ trình: tiêu đóng băng cho ngày vừa lỡ (an toàn khi gọi nhiều lần)
   useEffect(() => {
     setFreezeUsed(progressStore.getState().settleFreezes(learnerStore.getState().activity));
-    // Mở app: đặt lại lịch nhắc (bỏ mốc hôm nay nếu đã đạt mục tiêu); web thì không làm gì
-    void syncReminders().catch(() => undefined);
-    startGoalWatch();
+    // Sau lần vẽ đầu mới nạp nhắc học: đặt lại lịch (bỏ mốc hôm nay nếu đã đạt mục tiêu); web thì không làm gì
+    return afterPaint(() => {
+      setPainted(true);
+      void import('../motivation/reminders')
+        .then(({ syncReminders, startGoalWatch }) => {
+          void syncReminders().catch(() => undefined);
+          startGoalWatch();
+        })
+        .catch(() => undefined);
+    });
   }, []);
 
   const today = dayKey(new Date());
@@ -234,9 +241,12 @@ export function PathHome() {
         </p>
       )}
 
-      <Suspense fallback={null}>
-        <Motivation part="notice" />
-      </Suspense>
+      {/* Huy hiệu mới: nạp sau lần vẽ đầu, không tranh với bản đồ lộ trình */}
+      {painted && (
+        <Suspense fallback={null}>
+          <Motivation part="notice" />
+        </Suspense>
+      )}
 
       <section aria-labelledby="ct-path" className="ct-chapters">
         <h2 id="ct-path" className="sr-only">
