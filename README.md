@@ -38,7 +38,7 @@ Tổ chức theo **Turborepo + PNPM Workspaces**: 12 ứng dụng trong `apps/` 
 │   └── prompts/              # PromptBuilder cho Cu Tít
 ├── tools/
 │   ├── tts-local/            # máy chủ TTS chạy trên máy (dựng âm thanh 3 miền)
-│   ├── tai-lieu-tdd/         # kịch bản sinh báo cáo TDD và sơ đồ (Python)
+│   ├── tai-lieu-tdd/         # dựng và kiểm báo cáo TDD, sơ đồ
 │   └── chup-slide/           # Playwright chụp ảnh cho slide tính năng
 └── docs/                     # tài liệu; xem docs/README.md
     ├── bao-cao/              # TDD docx, đề bài pdf, sơ đồ kiến trúc, mô phỏng html
@@ -120,9 +120,9 @@ adb install -r apps/host-shell/android/app/build/outputs/apk/apk/debug/app-apk-d
 ---
 
 ## 📚 4. Tài Liệu Kỹ Thuật Tham Khảo (Trong thư mục `docs/`)
-- `docs/bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`: Tài liệu đặc tả kiến trúc chuẩn (Master TDD) gồm đầy đủ 16 mục theo chuẩn quốc tế ASD-STE100.
-- `docs/bao-cao/diagram_architecture_gof.png`: Sơ đồ kiến trúc 3 phân tầng 300 DPI tích hợp 23 mẫu GoF.
-- `docs/bao-cao/interactive_architecture.html`: Ứng dụng web HTML tương tác chạy trực tiếp F0, SM-2, Voice Turn và GoF Explorer.
+- `docs/bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`: Báo cáo thiết kế kỹ thuật 3.0, 16 mục, khớp với mã trên main ngày 23/12/2026. Dựng và kiểm bằng `tools/tai-lieu-tdd/`.
+- `docs/bao-cao/so-do-kien-truc.png`, `docs/bao-cao/so-do-the-ai.png`: Sơ đồ kiến trúc và đường đi của một thẻ AI.
+- `docs/bao-cao/interactive_architecture.html`: Trang mô phỏng của đợt đầu dự án (F0, SM-2, Voice Turn). Phần kiến trúc trong đó đã lỗi thời.
 - `docs/bao-cao/02_Bao_cao_ky_thuat_TDD_UIT.pdf`: Báo cáo kỹ thuật gốc đồ án SE405.R11.
 - `docs/README.md`: bản đồ toàn bộ thư mục tài liệu.
 - `docs/archive/`: Thư mục lưu trữ các bản thảo và tài liệu trung gian.

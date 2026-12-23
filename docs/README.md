@@ -7,7 +7,7 @@
 
 | Tệp | Chứa gì | Khi nào đọc |
 |---|---|---|
-| **`bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`** | Đặc tả kiến trúc chuẩn (Master TDD). Viết từ đầu dự án; các chỗ lệch có chủ đích ghi ở `AGENTS.md` mục 1 | Cần hiểu thiết kế gốc |
+| **`bao-cao/Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx`** | Báo cáo thiết kế kỹ thuật 3.0, khớp với mã ngày 23/12/2026; giới hạn hiện tại ở Mục 16 | Cần hiểu kiến trúc, nộp bài |
 | **`BAN-GIAO-CODEX.md`** | Bàn giao 05/12: cách chạy, luật phải giữ, việc còn tồn và chưa kiểm | Người hoặc agent mới nhận dự án |
 | **`KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md`** | Kế hoạch phát triển tổng và các quyết định | Cần biết sẽ làm gì, vì sao |
 | **`NHAT_KY_CHUYEN_DOI_MOBILE.md`** | Nhật ký từng việc: làm gì, đã kiểm thế nào, chưa kiểm gì | Trước khi làm tiếp bất cứ việc gì |
@@ -19,8 +19,9 @@
 |---|---|
 | `Bao_Cao_Thiet_Ke_Kien_Truc_Toan_Dien_TDD_UIT.docx` | Master TDD (Word) |
 | `02_Bao_cao_ky_thuat_TDD_UIT.pdf` | Đề bài báo cáo kỹ thuật gốc của đồ án |
-| `diagram_architecture_gof.png` | Sơ đồ kiến trúc 3 tầng và các mẫu GoF (vẽ đầu dự án) |
-| `interactive_architecture.html` | Trang mô phỏng tương tác (F0, SM-2, Voice Turn, GoF), mở bằng trình duyệt |
+| `so-do-kien-truc.png`, `so-do-the-ai.png` | Sơ đồ kiến trúc và đường đi của một thẻ AI (nguồn ở `tools/tai-lieu-tdd/so-do/`) |
+| `anh/` | Ảnh màn hình thật dùng trong báo cáo |
+| `interactive_architecture.html` | Trang mô phỏng đợt đầu dự án (F0, SM-2, Voice Turn). Phần kiến trúc và mẫu GoF đã lỗi thời |
 
 ## 3. Thư mục con
 
