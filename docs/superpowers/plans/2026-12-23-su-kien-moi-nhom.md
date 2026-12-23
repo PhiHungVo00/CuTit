@@ -15,7 +15,7 @@ Chủ dự án chốt 23/12/2026: sự kiện mở cho **mọi nhóm chat 2–20
 ## Phần máy chủ (OpenCode)
 
 - `packages/contracts/src/db/schema.ts`: `groupId` của `private_events` thành nullable; sự kiện mới lưu `NULL`. Không xóa cột.
-- Migration kế tiếp số trống trên `main` và các PR mở (dự kiến `0026_su_kien_moi_nhom`), kèm snapshot và `_journal.json`: `DROP NOT NULL` và `CREATE OR REPLACE FUNCTION revoke_private_event_sharing()`. Giữ nguyên thân hàm **đang có hiệu lực** (kiểm mọi migration sau 0021), chỉ đổi điều kiện nhóm thành `e.group_id IS NULL OR e.group_id = target_group`, để rời nhóm vẫn thu quyền chia sẻ tên. Không sửa migration cũ.
+- Migration kế tiếp số trống trên `main` và các PR mở (PR #334 đã giữ 0026, nên dùng `0027_su_kien_moi_nhom`), kèm snapshot và `_journal.json`: `DROP NOT NULL` và `CREATE OR REPLACE FUNCTION revoke_private_event_sharing()`. Giữ nguyên thân hàm **đang có hiệu lực** (kiểm mọi migration sau 0021), chỉ đổi điều kiện nhóm thành `e.group_id IS NULL OR e.group_id = target_group`, để rời nhóm vẫn thu quyền chia sẻ tên. Không sửa migration cũ.
 - `published_seq` vẫn `NOT NULL` khi phát hành theo ràng buộc cũ: ghi `0`, không dùng để xét. Xét bằng `joined_at <= published_at`.
 - `config.ts`, `.env.example`: bỏ `PRIVATE_EVENTS_GROUP_ID`. `pilotGroup` đổi thành `eventsEnabled(config): boolean`, giữ các điều kiện CHAT, ADMIN_API, MFA, JWT.
 - `privateEvents.ts`: bỏ tham số `groupId`, `groupForWrite`, `roster`. Viết **một** mảnh SQL dùng chung cho "nhóm hợp lệ" và "chung nhóm hợp lệ"; `privateEventSharing.ts` dùng lại mảnh đó, không chép lại điều kiện. `advanceEvent` và `playEvent` vẫn khóa hàng sự kiện `FOR UPDATE`.
