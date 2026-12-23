@@ -1,8 +1,15 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode, type Ref } from 'react';
 import { PASSWORD_MIN } from '@vietlearning/contracts/api';
 import { useT } from './i18n';
 
 type T = ReturnType<typeof useT>;
+
+const hintColors = {
+  neutral: 'text-ink-muted',
+  success: 'text-accent',
+  error: 'text-danger-ink'
+};
+type HintTone = keyof typeof hintColors;
 
 export const inputCls = 'field min-h-12 w-full rounded-xl border border-line-strong bg-surface px-3 text-base text-ink';
 
@@ -13,24 +20,30 @@ export function TextField({
   onChange,
   type = 'text',
   hint,
+  hintRole,
+  hintTone = 'neutral',
   error,
   autoComplete,
   inputMode,
   maxLength,
   mono,
-  trailing
+  trailing,
+  inputRef
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   type?: string;
   hint?: string;
+  hintRole?: 'status';
+  hintTone?: HintTone;
   error?: string | null;
   autoComplete?: string;
   inputMode?: 'text' | 'numeric' | 'email';
   maxLength?: number;
   mono?: boolean;
   trailing?: ReactNode;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   const id = useId();
   const describedBy = [hint ? `${id}-h` : '', error ? `${id}-e` : ''].filter(Boolean).join(' ') || undefined;
@@ -42,6 +55,7 @@ export function TextField({
       <div className="flex items-stretch gap-2">
         <input
           id={id}
+          ref={inputRef}
           type={type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -58,7 +72,8 @@ export function TextField({
         {trailing}
       </div>
       {hint && (
-        <p id={`${id}-h`} className="m-0 text-sm text-ink-muted">
+        <p id={`${id}-h`} role={hintRole} className={`m-0 text-sm ${hintColors[hintTone]}`}>
+          {hintTone === 'success' && <span aria-hidden="true">✓ </span>}
           {hint}
         </p>
       )}
@@ -78,16 +93,26 @@ export function PasswordField({
   onChange,
   autoComplete,
   hint,
+  hintRole,
+  hintTone,
   error,
-  strength
+  strength,
+  inputRef,
+  onSuggest,
+  suggested
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   autoComplete: 'current-password' | 'new-password';
   hint?: string;
+  hintRole?: 'status';
+  hintTone?: HintTone;
   error?: string | null;
   strength?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  onSuggest?: () => void;
+  suggested?: boolean;
 }) {
   const t = useT();
   const [shown, setShown] = useState(false);
@@ -100,7 +125,10 @@ export function PasswordField({
         type={shown ? 'text' : 'password'}
         autoComplete={autoComplete}
         hint={hint}
+        hintRole={hintRole}
+        hintTone={hintTone}
         error={error}
+        inputRef={inputRef}
         maxLength={128}
         trailing={
           <button
@@ -115,6 +143,21 @@ export function PasswordField({
         }
       />
       {strength && value.length > 0 && <Strength password={value} t={t} />}
+      {onSuggest && (
+        <div className="flex flex-col items-start gap-1">
+          <button
+            type="button"
+            className="quiet min-h-12 rounded-xl border border-line-strong bg-surface-2 px-3 text-sm font-bold text-ink"
+            onClick={() => {
+              onSuggest();
+              setShown(true);
+            }}
+          >
+            {t('suggestPassword')}
+          </button>
+          {suggested && <p className="m-0 text-sm text-ink-muted">{t('saveSuggestedPassword')}</p>}
+        </div>
+      )}
     </div>
   );
 }
