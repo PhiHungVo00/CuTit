@@ -17,7 +17,7 @@ const notFound = () => new GatewayError(404, 'not_found', 'Không có tài kho�
 class NoChange extends Error {}
 
 /**
- * S4.2 — `/admin/v1/users`: tìm, xem, khóa, mở khóa tài khoản NGƯỜI HỌC. Chỉ owner. Xem chi tiết, khóa và mở khóa ghi
+ * S4.2 — `/admin/v1/users`: tìm, xem, khóa, mở khóa tài khoản NGƯỜI HỌC. Vai trò Hỗ trợ chỉ tìm và xem; khóa và mở khóa chỉ owner. Xem chi tiết, khóa và mở khóa ghi
  * `admin_audit_log` trong cùng transaction; lý do khóa nằm ở tài khoản, không chép vào nhật ký (nhật ký giữ 2 năm, kể cả sau khi xóa tài khoản).
  */
 export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, clock, audit, pipeline, guard }) => {
@@ -45,7 +45,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     return d;
   };
 
-  server.get('/users', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/users', { preHandler: guard('support') }, async (req, reply) => {
     const q = parseOr400(AdminUsersQuerySchema, req.query, reply);
     if (!q) return reply;
     const cursor = q.cursor ? decodeCursor(q.cursor) : null;
@@ -53,7 +53,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     return listUsers(await db.get(), q, cursor);
   });
 
-  server.get('/users/:id', { preHandler: guard('owner') }, async (req, reply) => {
+  server.get('/users/:id', { preHandler: guard('support') }, async (req, reply) => {
     const p = parseOr400(IdParams, req.params, reply);
     if (!p) return reply;
     return withAdminAudit(await db.get(), entry(req, 'user.view', p.id), async (tx) => {

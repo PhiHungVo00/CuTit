@@ -25,7 +25,7 @@ import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
  * Khối `/admin/v1` (chỉ đăng ký khi ADMIN_API_ENABLED). Gom ở đây để `app.ts` chỉ thêm một lời gọi register.
  * Thiếu ADMIN_MFA_KEY hoặc ADMIN_JWT_SECRET => MỌI đường dẫn dưới prefix trả 503 `admin_disabled` (không khởi động nửa vời,
  * không sinh khóa ngẫu nhiên: bí mật TOTP đã mã hóa sẽ không giải mã được sau khi khởi động lại).
- * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard('owner')`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
+ * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard(<vai trò>)`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
  * (chữ ký HMAC là xác thực). Thiếu ADMIN_BLOB_URL_SECRET: chỉ cấp URL tệp và /blob trả 503 admin_disabled.
  */
 export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts }> = async (server, opts) => {
