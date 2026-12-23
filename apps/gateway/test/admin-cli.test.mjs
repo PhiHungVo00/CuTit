@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { runAdminCli } from '../dist/scripts/admin-cli.js';
+import { isWeakLearnerPassword } from '../dist/services/auth/password.js';
 import { listAdminAudit } from '../dist/services/admin/audit.js';
 import { getRoles } from '../dist/services/admin/roles.js';
 import {
@@ -92,6 +93,9 @@ test('admin:create từ chối mật khẩu yếu/ngắn và khi không đọc �
       const r = await runAdminCli(argv, { ...base, readPassword: async () => pw });
       assert.equal(r.code, 1, pw);
     }
+    // Đủ dài theo ADMIN_PASSWORD_MIN và qua luật người học, nhưng luật quản trị vẫn chặn (từ phổ biến + đuôi năm)
+    assert.equal(isWeakLearnerPassword('password2005', 'chu.app'), false);
+    assert.equal((await runAdminCli(argv, { ...base, readPassword: async () => 'password2005' })).code, 1, 'password2005');
     assert.equal((await runAdminCli(argv, { ...base, mfaKey: undefined, readPassword: async () => PW })).code, 1, 'thiếu ADMIN_MFA_KEY');
     assert.equal((await d.select().from(schema.adminAccounts)).length, 0);
   } finally {
