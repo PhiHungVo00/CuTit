@@ -151,7 +151,9 @@ export const AudioUploadFieldsSchema = z.object({
   targetTone: z.enum(['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang']).optional(),
   expectedText: z.string().min(1).max(200).optional(),
   run: z.string().optional(),
-  slot: z.string().optional()
+  slot: z.string().optional(),
+  /** Phiên bản đồng ý thu âm của app; app cũ không gửi trường này */
+  voiceConsent: z.coerce.number().int().min(0).max(1000).optional()
 });
 export type AudioUploadFields = z.infer<typeof AudioUploadFieldsSchema>;
 
