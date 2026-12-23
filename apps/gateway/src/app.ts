@@ -133,6 +133,8 @@ export interface RouteDeps {
   vision: LlmProvider | null;
   /** null = chưa có nhà cung cấp STT => route giọng nói trả mock: true (GĐ2) */
   stt: SttProvider | null;
+  /** Chuỗi STT thứ hai cho app đã đồng ý bản 4 (voiceConsent ≥ 4); null = dùng stt */
+  sttConsent4: SttProvider | null;
   /** null = TTS tắt (mặc định; bật bằng TTS_PROVIDER=gemini) — tệp dựng sẵn vẫn phục vụ được */
   tts: TtsProvider | null;
   /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
@@ -171,6 +173,8 @@ export interface BuildOptions {
   vision?: LlmProvider | null;
   /** Test tiêm STT giả; bỏ trống = STT qua LLM (nếu có) */
   stt?: SttProvider | null;
+  /** Test tiêm chuỗi STT đồng ý bản 4 giả; bỏ trống = theo STT_CHAIN_CONSENT4 */
+  sttConsent4?: SttProvider | null;
   /** Test tiêm TTS giả; bỏ trống = theo cấu hình TTS_PROVIDER */
   tts?: TtsProvider | null;
   /** Test tiêm nhà cung cấp mail giả; bỏ trống = theo MAIL_PROVIDER */
@@ -330,6 +334,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const llm = opts.llm !== undefined ? opts.llm : (chains?.llm ?? null);
   const vision = opts.vision !== undefined ? opts.vision : opts.llm !== undefined ? opts.llm : (chains?.vision ?? null);
   const stt = opts.stt !== undefined ? opts.stt : opts.llm !== undefined ? createSttProvider(opts.llm) : (chains?.stt ?? null);
+  const sttConsent4 = opts.sttConsent4 !== undefined ? opts.sttConsent4 : (chains?.sttConsent4 ?? null);
   const tts = opts.tts !== undefined ? opts.tts : createTtsProvider(config);
   const audioStore = new FileAudioStore(config.TTS_AUDIO_DIR);
   const ttsCache = opts.ttsCache ?? new TTSCacheProxy(fileSynthesizer(audioStore, tts), Boolean(tts));
@@ -344,7 +349,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.decorate('realtime', hub);
   const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
   const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
