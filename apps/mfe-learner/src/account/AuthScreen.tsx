@@ -66,6 +66,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const parsedUsername = UsernameSchema.safeParse(username);
   const normalizedUsername = parsedUsername.success ? parsedUsername.data : username;
   const problem = isRegister ? passwordProblem(password, normalizedUsername) : null;
+  const passwordHintTone = !password || problem === 'short' ? 'neutral' : problem ? 'error' : 'success';
   const missing = PASSWORD_MIN - password.length;
   const passwordStatus = problem === 'short'
     ? t(missing === 1 ? 'passwordMissingOne' : 'passwordMissing', { n: missing })
@@ -321,6 +322,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
               autoComplete={isRegister ? 'new-password' : 'current-password'}
               hint={isRegister && !passwordError ? (password ? passwordStatus : t('passwordHint')) : undefined}
               hintRole={isRegister ? 'status' : undefined}
+              hintTone={passwordHintTone}
               error={passwordError}
               suggested={isRegister && suggested}
               onSuggest={isRegister ? () => {
