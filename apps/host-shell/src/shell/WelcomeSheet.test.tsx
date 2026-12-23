@@ -42,7 +42,7 @@ const show = (notice = false) =>
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<Home bubbleReady />} />
+        <Route path="/" element={<Home bubbleReady painted />} />
         <Route path="*" element={null} />
       </Routes>
       <Where />

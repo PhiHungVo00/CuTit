@@ -61,6 +61,34 @@ beforeAll(async () => {
 
 
 describe('Trang Học (P1-1)', () => {
+  it('đặt lịch nhắc sau lần vẽ đầu của bản đồ', async () => {
+    const { syncReminders, startGoalWatch } = await import('../motivation/reminders');
+    let emitPaint: (() => void) | undefined;
+    class FakeObserver {
+      constructor(callback: PerformanceObserverCallback) {
+        emitPaint = () =>
+          callback(
+            { getEntriesByType: () => [{ name: 'first-contentful-paint' }] } as unknown as PerformanceObserverEntryList,
+            this as unknown as PerformanceObserver
+          );
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('PerformanceObserver', FakeObserver);
+    try {
+      show();
+      expect(screen.getByRole('button', { name: /^Chương \d/ })).toBeTruthy();
+      expect(syncReminders).not.toHaveBeenCalled();
+      expect(startGoalWatch).not.toHaveBeenCalled();
+      act(() => emitPaint?.());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    await vi.waitFor(() => expect(syncReminders).toHaveBeenCalledTimes(1));
+    expect(startGoalWatch).toHaveBeenCalledTimes(1);
+  });
+
   it('không còn nút đổi ngôn ngữ (đã có ở Cài đặt)', () => {
     show();
     expect(screen.queryByRole('button', { name: /English|Switch the app/ })).toBeNull();
