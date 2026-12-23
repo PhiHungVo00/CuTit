@@ -1,7 +1,8 @@
 import type { JsonRequest, JsonResult, LlmProvider } from './llm.js';
 import { importHttpError, LlmOutputError, LlmProviderError, outputMetadata, parseRetryAfter, readImportEnvelope } from './llm.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
-import type { SttProvider, SttResult } from './stt.js';
+import type { SttAudio, SttProvider, SttResult } from './stt.js';
+import { inspectWavLevels, isHallucinationPhrase } from './whisperGuard.js';
 
 /**
  * Bộ điều hợp "OpenAI-compatible" dùng chung cho OpenRouter, Groq, Cloudflare Workers AI, Nous… (Nguyên tắc 4):
@@ -225,7 +226,14 @@ export class OpenAiCompatSttClient implements SttProvider {
     this.name = cfg.name;
   }
 
-  async transcribe(audio: { bytes: Buffer; mimetype: string; timeoutMs?: number }): Promise<SttResult> {
+  async transcribe(audio: SttAudio): Promise<SttResult> {
+    // Bộ lọc câu bịa của Whisper: chỉ áp cho model /whisper/i và WAV PCM đọc được
+    const whisper = /whisper/i.test(this.cfg.model);
+    const levels = whisper
+      ? inspectWavLevels(new Uint8Array(audio.bytes.buffer, audio.bytes.byteOffset, audio.bytes.byteLength))
+      : null;
+    if (levels?.silent) return { text: '', confidence: 1, tokens: 0, provider: this.name };
+
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(audio.bytes)], { type: audio.mimetype }), `audio.${AUDIO_EXT[audio.mimetype] ?? 'wav'}`);
     form.append('language', this.cfg.language);
@@ -247,6 +255,7 @@ export class OpenAiCompatSttClient implements SttProvider {
     const json = (await res.json().catch(() => ({}))) as { text?: unknown };
     if (typeof json.text !== 'string') throw new LlmProviderError(502, 'llm_bad_output', 'Dịch vụ nhận dạng giọng nói trả về dữ liệu không hợp lệ');
     // Whisper không trả độ tin cậy ở chế độ json: 1 = "không có thông tin" (giống bản chạy local)
-    return { text: json.text.trim().slice(0, 500), confidence: 1, tokens: 0, provider: this.name };
+    const text = levels?.quiet && isHallucinationPhrase(json.text) ? '' : json.text.trim().slice(0, 500);
+    return { text, confidence: 1, tokens: 0, provider: this.name };
   }
 }

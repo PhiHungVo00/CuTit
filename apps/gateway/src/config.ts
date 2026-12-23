@@ -107,6 +107,8 @@ const EnvSchema = z
     // Không đặt: LLM_CHAIN/STT_CHAIN/VISION_CHAIN = "gemini" nếu có GEMINI_API_KEY (hành vi cũ), không có => bộ giả lập.
     LLM_CHAIN: z.string().regex(CHAIN_RE, 'LLM_CHAIN: danh sách nhà_cung_cấp[:model] cách nhau bằng dấu phẩy').optional(),
     STT_CHAIN: z.string().regex(CHAIN_RE, 'STT_CHAIN: danh sách nhà_cung_cấp[:model] cách nhau bằng dấu phẩy').optional(),
+    /** Chuỗi STT thứ hai cho app đã hỏi lại đồng ý bản 4 (voiceConsent ≥ 4); bỏ trống = không dùng */
+    STT_CHAIN_CONSENT4: z.string().regex(CHAIN_RE, 'STT_CHAIN_CONSENT4: danh sách nhà_cung_cấp[:model] cách nhau bằng dấu phẩy').optional(),
     VISION_CHAIN: z.string().regex(CHAIN_RE, 'VISION_CHAIN: danh sách nhà_cung_cấp[:model] cách nhau bằng dấu phẩy').optional(),
     /** Tổng thời gian cho cả chuỗi (client chờ ~10 s): các nguồn chia nhau ngân sách này */
     LLM_CHAIN_BUDGET_MS: z.coerce.number().int().min(1000).max(9500).default(9000),
