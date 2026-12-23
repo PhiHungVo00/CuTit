@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import type { JsonRequest, JsonResult, LlmProvider } from './llm.js';
 import { LlmOutputError, LlmProviderError } from './llm.js';
-import type { SttProvider, SttResult } from './stt.js';
+import type { SttAudio, SttProvider, SttResult } from './stt.js';
 
 /**
  * Chuỗi dự phòng theo năng lực (LLM_CHAIN / VISION_CHAIN / STT_CHAIN).
@@ -295,12 +295,12 @@ export class FallbackSttProvider implements SttProvider {
     this.name = `chain(${sources.map((s) => s.id).join(',')})`;
   }
 
-  async transcribe(audio: { bytes: Buffer; mimetype: string }): Promise<SttResult> {
+  async transcribe(audio: SttAudio): Promise<SttResult> {
     const { result, source } = await runChain<SttProvider, SttResult>(
       'stt',
       this.sources.map((s) => ({ id: s.id, item: s.provider })),
       this.opts,
-      async (provider, timeoutMs) => ({ result: await provider.transcribe({ ...audio, timeoutMs } as typeof audio), ok: true }),
+      async (provider, timeoutMs) => ({ result: await provider.transcribe({ ...audio, timeoutMs }), ok: true }),
       () => true
     );
     return { ...result, provider: source };
