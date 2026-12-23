@@ -114,6 +114,15 @@ describe('SettingsGroup', () => {
     }
   );
 
+  it.each([
+    ['vi', 'Giọng nói, tin nhắn trò chuyện với Cu Tít và ảnh chụp ở Camera từ vựng được gửi qua máy chủ Bé Cu Tít tới Google Gemini (hoặc Groq khi Google bận). Máy chủ Bé Cu Tít không lưu những nội dung này. Ứng dụng dùng gói miễn phí nên Google có thể dùng nội dung bạn gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại.'],
+    ['en', 'Voice recordings, chat messages with Cu Tít and photos taken in Camera vocabulary go through the Bé Cu Tít server to Google Gemini (or Groq when Google is busy). The Bé Cu Tít server does not store this content. The app uses Google’s free plan, so Google may use the content you send to improve its products, and human reviewers may view or listen to it.'],
+  ] as const)('Quyền riêng tư: hiện thông báo xử lý nội dung AI (%s)', (uiLanguage, disclosure) => {
+    learnerStore.getState().setPreferences({ uiLanguage });
+    group('quyen-rieng-tu');
+    expect(screen.getByText(disclosure)).toBeTruthy();
+  });
+
   it('Quyền riêng tư: tắt công tắc giọng nói ⇒ rút đồng ý micro, camera giữ nguyên', () => {
     learnerStore.setState({ consents: { voice: true, camera: true } });
     group('quyen-rieng-tu');
