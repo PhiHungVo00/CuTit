@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { foldVietnamese, type RoleplayScenario } from '@vietlearning/content';
-import { AgentUIBlockType, type AgentUIBlock, type ChatHistoryItem } from '@vietlearning/contracts';
+import { LegacyAgentUIBlockType, type ChatHistoryItem } from '@vietlearning/contracts';
 import { SystemPromptBuilder } from '@vietlearning/prompts';
 import type { LlmProvider, LlmTurn } from '../../providers/llm.js';
 import { mockTutorTurn, type TutorInput, type TutorResult } from './mockTutor.js';
@@ -40,7 +40,7 @@ const OUTPUT_SCHEMA = {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
-        properties: { type: { type: 'STRING', enum: AgentUIBlockType.options }, title: { type: 'STRING' }, note: { type: 'STRING' } },
+        properties: { type: { type: 'STRING', enum: LegacyAgentUIBlockType.options }, title: { type: 'STRING' }, note: { type: 'STRING' } },
         required: ['type', 'title', 'note']
       }
     },
@@ -61,14 +61,14 @@ const LlmTutorOutput = z.object({
     .nullable()
     .catch(null),
   blocks: z
-    .array(z.object({ type: AgentUIBlockType, title: z.string().trim().min(1).max(80), note: z.string().trim().max(300) }))
+    .array(z.object({ type: LegacyAgentUIBlockType, title: z.string().trim().min(1).max(80), note: z.string().trim().max(300) }))
     .catch([]),
   completedTasks: z.array(z.number().int()).catch([]),
   newWords: z.array(z.object({ vi: z.string(), en: z.string() })).catch([])
 });
 
 /** Mỗi loại block hiển thị một trường văn bản khác nhau (xem AgentBlockView phía client) */
-const FIELD: Record<AgentUIBlock['type'], string> = {
+const FIELD: Record<LegacyAgentUIBlockType, string> = {
   culture_pill: 'tip',
   honorific_card: 'note',
   pitch_visualizer: 'note',
