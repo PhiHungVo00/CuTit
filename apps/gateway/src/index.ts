@@ -1,9 +1,21 @@
 import { loadConfig } from './config.js';
 import { buildApp } from './app.js';
+import { createErrorReporter, NO_REPORTER, type ErrorReporter } from './services/monitoring/errorReporter.js';
+
+let reporter: ErrorReporter = NO_REPORTER;
 
 async function start() {
   const config = loadConfig();
-  const app = await buildApp(config);
+  reporter = createErrorReporter(config);
+  // Lỗi không ai bắt vẫn làm tiến trình dừng như mặc định của Node (systemd khởi động lại), chỉ thêm bước báo trước khi dừng
+  if (reporter.enabled) {
+    process.on('uncaughtException', (err) => {
+      console.error(err);
+      reporter.capture(err, { where: 'uncaughtException' });
+      void reporter.flush().finally(() => process.exit(1));
+    });
+  }
+  const app = await buildApp(config, { reporter });
 
   try {
     await app.listen({ port: config.PORT, host: config.HOST });
@@ -13,11 +25,14 @@ async function start() {
     );
   } catch (err) {
     app.log.error(err);
+    await reporter.flush();
     process.exit(1);
   }
 }
 
-start().catch((err) => {
+start().catch(async (err) => {
   console.error(err instanceof Error ? err.message : err);
+  reporter.capture(err, { where: 'startup' });
+  await reporter.flush();
   process.exit(1);
 });

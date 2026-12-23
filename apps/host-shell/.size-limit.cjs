@@ -167,4 +167,6 @@ module.exports = [
   // với lần mở đầu kể từ khi nối client thật.
   // Gộp Task 11 (tranh) và Task 12 (âm thanh): đo 58 004 B gzip sau build, vượt trần 58 kB 4 B; dùng trần 58,2 kB của nhánh Task 12.
   , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '58.2 kB', gzip: true } // 57.8→58 (Task 11 ảnh: schema tranh vào chunk contracts dùng chung, đo 57,84 kB); trước đó: Trang Phát hành (Task 9) thêm schema vào chunk contracts dùng chung, đo 57,66 kB. Nâng lên 57.6 kB do tính năng nội dung đổi được của #137, đo 57496 B. Đo 57053 B, vượt trần cũ 57 kB. Lần nâng 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  // S1.1 (23/12/2026): mục MỚI, không nâng trần nào. Chunk chỉ tải khi app gặp lỗi; CI dựng với DSN giả để đo đúng cỡ thật.
+  , { name: 'Báo lỗi Sentry (lazy, chỉ khi có lỗi)', path: 'dist/assets/sentry-*.js', limit: '23 kB', gzip: true }
 ];
