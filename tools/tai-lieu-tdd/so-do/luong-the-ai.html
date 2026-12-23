@@ -1,0 +1,12 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}body{width:1400px;padding:24px;background:#fff;font-family:"Liberation Sans",Arial,sans-serif;color:#1e293b;font-size:18px;line-height:1.35}
+.l{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:stretch;border-radius:12px;padding:12px;margin-bottom:12px}.l>b{align-self:center;font-size:20px}
+.s{display:flex;gap:30px}.c{flex:1;background:#fff;border:1.5px solid #94a3b8;border-radius:9px;padding:11px;position:relative}.c b{display:block}.c span{font-size:16px;color:#475569}
+.c+.c:before{content:"→";position:absolute;left:-26px;top:50%;transform:translateY(-50%);font-size:24px;font-weight:bold;color:#1e3a8a}
+.w{border:2px dashed #b91c1c;border-radius:9px;padding:10px 12px;color:#7f1d1d;background:#fef2f2;font-size:17px}
+</style><body>
+<div class="l" style="background:#eff6ff"><b>1. Gateway hỏi AI</b><div class="s"><div class="c"><b>Người học gửi câu</b><span>POST /v1/chat/turn</span></div><div class="c"><b>Dựng chỉ dẫn</b><span>SystemPromptBuilder: vai, trình độ, phương ngữ, mức sửa lỗi</span></div><div class="c"><b>AI trả JSON</b><span>Chọn loại thẻ trong 5 loại cho phép, kèm tiêu đề và ghi chú</span></div></div></div>
+<div class="l" style="background:#ecfdf5"><b>2. Gateway kiểm</b><div class="s"><div class="c"><b>Zod kiểm đầu ra</b><span>Thẻ sai loại hoặc quá dài: bỏ các thẻ, giữ câu trả lời</span></div><div class="c"><b>Giữ tối đa 2 thẻ</b><span>Khi nhập vai thì không gửi thẻ</span></div><div class="c"><b>Gửi qua SSE</b><span>transcript → token → correction → blocks → done</span></div></div></div>
+<div class="l" style="background:#fffbeb"><b>3. App dựng</b><div class="s"><div class="c"><b>Làm sạch lần hai</b><span>sanitizeAgentBlocks: bỏ khóa nguy hiểm, chặn URL lạ, giới hạn độ dài</span></div><div class="c"><b>Tra bảng loại thẻ</b><span>AgentBlockView: loại → biểu tượng, trường chữ, màn đích</span></div><div class="c"><b>Bấm để mở màn</b><span>Đường dẫn cố định trong mã, không lấy từ AI</span></div></div></div>
+<div class="w"><b>Đang làm, chưa có trên main:</b> bấm trả lời ngay trên thẻ rồi gửi câu trả lời về cho AI.</div>
+</body></html>
