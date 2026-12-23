@@ -86,6 +86,26 @@ test('không giọng Việt: chuyển tốc độ và giữ điều phối tới
   assert.equal(isAudioBusy(), false);
 });
 
+test('yêu cầu tiếng Anh chọn giọng Anh cùng ngôn ngữ và không dùng dự phòng tiếng Việt', async (t) => {
+  const getVoices = synth.getVoices;
+  t.after(() => { synth.getVoices = getVoices; setSpeechFallback(null); });
+  const fallback = t.mock.fn(async () => {});
+  setSpeechFallback(fallback);
+  const speech = getDeviceSpeech();
+
+  synth.getVoices = () => [{ lang: 'vi-VN' }, { lang: 'en-GB' }];
+  const reading = speech.speak('Are you well?', { lang: 'en-US' });
+  await flush();
+  assert.equal(lastUtterance.lang, 'en-GB');
+  lastUtterance.onend();
+  await reading;
+
+  synth.getVoices = () => [{ lang: 'vi-VN' }];
+  assert.equal(await speech.isAvailable('en-US'), false);
+  await assert.rejects(speech.speak('Are you well?', { lang: 'en-US' }), { code: 'unsupported' });
+  assert.equal(fallback.mock.callCount(), 0);
+});
+
 test('lượt mới và stop hủy âm dự phòng đang đọc', async (t) => {
   const signals = [];
   delete window.speechSynthesis;
