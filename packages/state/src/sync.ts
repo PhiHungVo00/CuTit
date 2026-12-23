@@ -18,7 +18,7 @@
  * lỗi gần đây, điểm thanh, số lần làm từng bài.
  */
 import type { ProgressSnapshot, SyncEvent } from '@vietlearning/contracts/api';
-import { learnerStore, type Attempt, type SrsCard } from './index.js';
+import { learnerStore, VOICE_CONSENT_VERSION, type Attempt, type SrsCard } from './index.js';
 import { initialProgress, progressStore, type LessonRecord, type ProgressData } from './progress.js';
 import type { NewSyncEvent, Persisted, SignOutResult, SyncEngine, SyncOptions, SyncStatus, SyncStorage } from './sync/types.js';
 import { scalarsOf, scoreOf, initialProgressShadow, progressShadowOf, cardJson, shadowOf, coalesceKey, sameJson } from './sync/shadow.js';
@@ -29,9 +29,9 @@ const BATCH = 200;
 const OUTBOX_MAX = 5000;
 /**
  * Phiên bản NỘI DUNG hộp đồng ý theo khóa (đổi chữ trong hộp => tăng số). Bảng tra nội dung từng phiên bản:
- * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 3 = Groq trước, Google Gemini dự phòng.
+ * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 4 = Google Gemini trước, Groq dự phòng.
  */
-export const CONSENT_VERSIONS: Record<string, string> = { voice: '3', camera: '1' };
+export const CONSENT_VERSIONS: Record<string, string> = { voice: String(VOICE_CONSENT_VERSION), camera: '1' };
 /** = TESTOUT_PREFIX của contracts (không import giá trị từ contracts để chunk đồng bộ không kéo Zod) */
 const TESTOUT = 'testout:';
 const XP_EVENT_MAX = 1000;

@@ -87,11 +87,12 @@ Luồng: Điện thoại (localStorage/Preferences) ⇄ HTTPS ⇄ Gateway (Fasti
 | `voice` | 1 | “Bản ghi âm được gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để chuyển thành chữ. Máy chủ Bé Cu Tít không lưu bản ghi; Google xử lý theo chính sách của họ.” (bài nói ở bài học: “…tới dịch vụ nhận dạng giọng nói…”, không nêu tên Google) | 2026-11-16 |
 | `voice` | 2 | v1 + nêu rõ Google Gemini ở mọi màn (cả bài nói), “máy chủ của Google có thể đặt ở ngoài Việt Nam”, “rút lại được trong Tùy chỉnh” | 2026-11-19 |
 | `voice` | 3 | v2 + bên nhận là Groq trước, Google Gemini khi Groq bận | 2026-12-19 |
+| `voice` | 4 | Google Gemini nhận trước, Groq dự phòng khi Google bận. Google có thể dùng bản ghi để cải thiện sản phẩm và người đánh giá có thể nghe lại. | 2026-12-23 |
 | `camera` | 1 | “Ảnh bạn chụp hoặc chọn được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để nhận diện đồ vật. Máy chủ Bé Cu Tít không lưu ảnh; máy chủ của Google có thể đặt ở ngoài Việt Nam. Tránh chụp mặt người hoặc giấy tờ cá nhân. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh.” | 2026-11-19 |
 
 Từ bản 3 (19/12/2026, chủ dự án chọn): người đã đồng ý `voice` bản 1 hoặc 2 được hỏi lại một lần; bản cũ trên máy chủ bị rút trước khi ghi bản 3.
 
-Người đã đồng ý `voice` v1 trên máy trước 19/11/2026 không bị hỏi lại (bản ghi v1 giữ nguyên); `[CẦN QUYẾT ĐỊNH: có hỏi lại để nâng lên v2 trước khi phát hành công khai không]`.
+Từ bản 4 (23/12/2026), ứng dụng hỏi lại một lần với người đã đồng ý `voice` theo bản cũ.
 
 ### A.đ Biện pháp bảo đảm an toàn
 - Truyền: HTTPS ở bản phát hành; Android release chặn HTTP thường (chỉ bản debug cho phép, xem nhật ký dòng 25).
@@ -154,9 +155,9 @@ Người đã đồng ý `voice` v1 trên máy trước 19/11/2026 không bị h
 
 | Mục | Thay đổi |
 |---|---|
-| Bên nhận | Thêm **Groq, Inc.** (chat chữ, chép lời giọng nói; từ VISION-DP 22/11/2026 còn nhận ảnh/khung hình gọi video khi Gemini bận) `[CẦN ĐIỀN: địa chỉ pháp lý, điều khoản gói đang dùng]` và **OpenRouter** (dự phòng chữ và — khi nằm trong `VISION_CHAIN` — ảnh/khung hình gọi video; chuyển tiếp tới nhà vận hành mô hình khác — bên nhận thứ hai chưa biết trước `[CẦN ĐIỀN]`). Google (Gemini) vẫn nhận chữ, ảnh, khung hình, giọng nói |
+| Bên nhận | **Google (Gemini)** nhận trước tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói (để chuyển thành chữ và chấm phát âm). **Groq, Inc.** dự phòng khi Google bận và khi đó nhận các loại dữ liệu trên `[CẦN ĐIỀN: địa chỉ pháp lý, điều khoản gói đang dùng]`. **OpenRouter** là dự phòng tiếp theo cho chữ và, khi nằm trong `VISION_CHAIN`, cho ảnh và khung hình gọi video. OpenRouter chuyển tiếp tới nhà vận hành mô hình khác `[CẦN ĐIỀN: bên nhận thứ hai]` |
 | Loại dữ liệu | Thêm: **khung hình camera mỗi lượt nói khi gọi video** (JPEG ≤ 768 px, không phải video liên tục); tin nhắn kèm ≤ 10 lượt gần nhất và đoạn **tóm tắt ≤ 600 ký tự do AI tạo** từ cuộc trò chuyện; tin giọng nói ≤ 15 s |
-| Lưu trữ phía nhận | Gateway vẫn không lưu nội dung. Phía nhà cung cấp: gói miễn phí có thể lưu và dùng cải thiện dịch vụ — **chính sách đã nói thẳng điều này**; `[CẦN ĐIỀN]` điều khoản từng gói |
+| Lưu trữ phía nhận | Gateway vẫn không lưu nội dung. Với gói miễn phí, Google có thể dùng nội dung được gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. `[CẦN ĐIỀN]` điều khoản từng gói |
 | Dữ liệu mới trên máy (không gửi đi) | Lịch sử chat chỉ chữ trong IndexedDB, ≤ 500 cuộc. **Chưa thấy mã xóa lịch sử khi “Xóa tài khoản”** (xóa nằm ở màn lịch sử chat và khi gỡ app) ⇒ việc cần làm, xem mục C.7 |
 | Đồng ý | Hộp gộp “Quyền khi nói chuyện với Cu Tít” (khóa `voice`, `camera` + `aiProvidersVersion`): ghi sổ đồng ý dưới đây |
 
