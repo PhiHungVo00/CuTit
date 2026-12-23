@@ -2,13 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const speak = vi.fn(async () => undefined);
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak, stop: async () => undefined }) }));
+vi.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
 
-import { configureGateway } from '@vietlearning/api-client';
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 import { _resetPacks, findAudioKey, playIntroPicture, playText, prefetchPack, SLOW_RATE, stopPlayback } from './coursePlayer';
 
 const KEY = 'a'.repeat(64);
-const REGIONAL_KEY = 'b'.repeat(64);
 
 /** Cache Storage giả trong RAM */
 function fakeCaches() {
@@ -23,7 +22,6 @@ function fakeCaches() {
 }
 
 beforeEach(() => {
-  configureGateway({ baseUrl: 'http://gw.test' });
   _resetPacks();
   speak.mockClear();
 });
@@ -32,8 +30,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('coursePlayer', () => {
   it('tải gói: lưu manifest + tệp vào Cache Storage, bỏ khóa không hợp lệ', async () => {
     const { store } = fakeCaches();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('u1-south.json')
-      ? Response.json({ items: { 'Xin chào': KEY, xấu: '../../x' } }) : new Response(null, { status: 404 })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ items: { 'Xin chào': KEY, xấu: '../../x' } }))));
     expect(await prefetchPack('u1', 'south')).toBe(1);
     expect(store.has('http://gw.test/audio/packs/u1-south.json')).toBe(true);
     expect(store.has(`http://gw.test/audio/${KEY}.wav`)).toBe(true);
@@ -123,55 +120,32 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     return seenBusy;
   };
 
-  it.each(['central', 'south'] as const)('phát giọng %s trước, rồi bản Bắc cùng gói, rồi TTS máy', async (dialect) => {
-    const { cache } = fakeCaches();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (url.endsWith(`u0a-${dialect}.json`)) return Response.json({ items: { 'bò': REGIONAL_KEY } });
-      if (url.endsWith('u0a-north.json')) return Response.json({ items: { 'bò': KEY, 'bà': KEY } });
-      return Response.json({ items: { 'khác gói': KEY } });
-    }));
-    await prefetchPack('u1', 'north');
-    expect(await prefetchPack('u0a', dialect)).toBe(1);
-    expect(findAudioKey('bò', dialect)).toBe(REGIONAL_KEY);
-    expect(findAudioKey('bà', dialect)).toBe(KEY);
-    expect(findAudioKey('khác gói', dialect)).toBeUndefined();
-    const seen = fakeAudio('ended');
-    vi.stubGlobal('URL', class extends URL {
-      static createObjectURL = () => 'blob:cue';
-      static revokeObjectURL = () => undefined;
-    });
-    cache.match.mockClear();
-    await playText('bò', dialect);
-    await playText('bà', dialect);
-    expect(cache.match.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
-      `/audio/${REGIONAL_KEY}.wav`, `/audio/${KEY}.wav`,
-    ]);
-    expect(seen).toEqual([true, true]);
-    expect(speak).not.toHaveBeenCalled();
-    await playText('khác gói', dialect);
-    expect(speak).toHaveBeenCalledExactlyOnceWith('khác gói', expect.anything());
-
-    const digest = vi.fn(async () => new Uint8Array(32).fill(0xaa).buffer);
-    vi.stubGlobal('crypto', { subtle: { digest } });
-    expect(await playIntroPicture('bà', new AbortController().signal, dialect)).toBe(true);
-    expect(digest).toHaveBeenCalledOnce();
-  });
-
-  it('dùng gói Bắc khi cả gói miền chưa được phát hành', async () => {
-    const { cache } = fakeCaches();
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('u0a-north.json')
-      ? Response.json({ items: { 'bò': KEY } }) : new Response(null, { status: 404 })));
-    expect(await prefetchPack('u0a', 'south')).toBe(0);
-    expect(findAudioKey('bò', 'south')).toBe(KEY);
-    expect(cache.add.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([`/audio/${KEY}.wav`]);
-  });
-
   it('nghe thay tranh: không mượn tệp cùng từ ở gói khác, không lùi về TTS', async () => {
     await ready();
     const seen = fakeAudio('ended');
     expect(await playIntroPicture('Xin chào', new AbortController().signal)).toBe(false);
     expect(seen).toEqual([]);
     expect(speak).not.toHaveBeenCalled();
+  });
+
+  it.each(['central', 'south'] as const)('nghe thay tranh: dùng gói đúng miền %s, không mượn gói Bắc', async (dialect) => {
+    const other = dialect === 'central' ? 'south' : 'central';
+    fakeCaches();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith(`u0a-${dialect}.json`)) return Response.json({ items: { 'bò': KEY } });
+      if (url.endsWith(`u0c-${dialect}.json`)) return Response.json({ items: { 'cá': KEY } });
+      if (url.endsWith(`u0a-${other}.json`)) return Response.json({ items: { 'bà': KEY } });
+      return new Response(null, { status: 404 });
+    }));
+    await prefetchPack('u0a', dialect);
+    await prefetchPack('u0c', dialect);
+    vi.stubGlobal('crypto', { subtle: { digest: vi.fn(async () => new Uint8Array(32).fill(0xaa).buffer) } });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cue', revokeObjectURL: () => undefined }));
+    const seen = fakeAudio('ended');
+    expect(await playIntroPicture('bò', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('cá', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('bò', new AbortController().signal, other)).toBe(false);
+    expect(seen).toEqual([true, true]);
   });
 
   it.each([
