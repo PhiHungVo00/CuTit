@@ -1,7 +1,7 @@
 # Thiết lập FCM (thông báo đẩy) — hướng dẫn từng bước
 
 > **Dành cho ai:** chủ dự án (người có tài khoản Google). Không cần biết lập trình. Làm đúng thứ tự từng bước.
-> **Nguồn:** spec `docs/superpowers/specs/2026-11-25-ban-be-design.md`, mục 8.2 và 8.3. Trạng thái: **chưa làm** (tài liệu này viết trước khi có code).
+> **Nguồn:** spec `docs/superpowers/specs/2026-11-25-ban-be-design.md`, mục 8.2 và 8.3. Dự án Firebase thật là `be-cu-tit`, đã lập (nhật ký FB-1).
 > **Lưu ý tuyệt đối:** tài liệu này **không** chứa khóa, mật khẩu hay giá trị thật nào. Tệp bạn tải về **không bao giờ** được đưa lên GitHub, dán vào chat, gửi qua email hay chụp màn hình.
 
 ---
@@ -70,7 +70,7 @@ Gói miễn phí là **Spark**. Gói này đủ cho dự án ở giai đoạn th
    - Sau khi đặt tệp, mở PowerShell trong thư mục dự án và gõ `git status`. Nếu thấy `google-services.json` trong danh sách "Untracked files" (tệp chưa theo dõi), **đừng** `git add`. Báo người điều phối.
 4. Bấm **Next**, rồi **Continue to console**. Bước "Thêm SDK" có thể bỏ qua: dự án đã có sẵn cấu hình Gradle.
 
-> **Ai sẽ dùng tệp này?** Việc build APK trên máy chủ CI cần tệp này làm **secret** (bí mật của CI). Người làm CI sẽ đặt nội dung tệp vào mục Secrets của GitHub. Bạn chỉ cần lưu tệp trên máy để build tại chỗ. Không dán nội dung tệp vào bất kỳ ô nào trên mạng.
+> **Bản phát hành tự động** lấy tệp này từ secret repo `GOOGLE_SERVICES_JSON_BASE64` (xem mục 6b). Thiếu secret thì lượt phát hành dừng, không phát APK mất thông báo.
 
 ---
 
@@ -136,6 +136,21 @@ Gateway đọc cấu hình từ tệp `gateway.env` trong thư mục `~\.becutit
 | `fcm` | Gửi thật qua Google | Chỉ khi đã làm xong mục 2–5 và kiểm bằng `log` trước |
 
 4. Lưu tệp. **Khởi động lại Gateway** để đọc cấu hình mới.
+
+---
+
+## 6b. Bật cho bản phát hành và máy chủ thật
+
+1. Nạp cấu hình app vào GitHub (PowerShell, trên máy có tệp; lệnh không in nội dung):
+
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("<đường dẫn>\google-services.json")) | gh secret set GOOGLE_SERVICES_JSON_BASE64 --repo PhiHungVo00/CuTit
+   ```
+
+2. Trên máy chủ: chép `fcm-service-account.json` vào thư mục cấu hình của Gateway, chỉ tài khoản chạy Gateway đọc được. Thêm `PUSH_PROVIDER=fcm` và `FCM_SERVICE_ACCOUNT_FILE=<đường dẫn>`, rồi khởi động lại.
+3. Kiểm log: không được có dòng "dùng bản log" hay "push rejected by provider".
+
+Tắt khẩn cấp: đặt `PUSH_PROVIDER=none` rồi khởi động lại Gateway. App vẫn nhắn tin và gọi được khi đang mở.
 
 ---
 

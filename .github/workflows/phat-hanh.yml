@@ -1,6 +1,6 @@
 # Tự phát hành sau khi CI của main xanh: web app, trang giới thiệu, quản trị và APK có chữ ký.
 # Tắt cho tới khi chủ dự án đặt biến repo PHAT_HANH_BAT=true. Hướng dẫn: docs/van-hanh/TU-DONG-PHAT-HANH.md
-#   build     — dựng mã, KHÔNG có bí mật nào.
+#   build     — dựng mã, không có khóa ký hay token. Chỉ nhận cấu hình Firebase của app (nằm sẵn trong mọi APK đã phát).
 #   sign      — chỉ ký và kiểm APK; không cài thư viện npm. Bí mật lấy từ Environment `phat-hanh` (chỉ nhánh main).
 #   deploy    — đăng lên Cloudflare Pages bằng token chỉ có quyền Pages.
 name: Phát hành
@@ -111,6 +111,11 @@ jobs:
         run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/admin... --env-mode=loose
         env:
           NODE_ENV: production
+      # Thiếu cấu hình thì dừng: APK vẫn dựng được nhưng người dùng không nhận thông báo khi đóng app
+      - name: Đặt cấu hình thông báo đẩy
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: node apps/host-shell/scripts/google-services.mjs
       - name: Dựng APK chưa ký
         env:
           NODE_ENV: production
@@ -189,6 +194,9 @@ jobs:
           set -euo pipefail
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
           node apps/host-shell/scripts/release-plan.mjs plan --live live.json
+          # APK phải mang cấu hình Firebase, nếu không thông báo đẩy không chạy
+          "$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS/aapt" dump resources "ra/becutit-$VERSION.apk" > tai-nguyen.txt
+          grep -q 'string/google_app_id' tai-nguyen.txt
           node apps/host-shell/scripts/apk-manifest.mjs --apk "ra/becutit-$VERSION.apk" --url "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk" --out "$PWD/ra/apk-release.json"
           node apps/host-shell/scripts/release-plan.mjs metadata --live live.json --manifest ra/apk-release.json --out ra/app-versions.json
       - uses: actions/upload-artifact@v4
