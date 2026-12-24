@@ -5,7 +5,7 @@ import { CU_CAST, CuFrame, CuIcon, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-practice.css';
 import { Link } from 'react-router-dom';
-import { isVietnameseSpeakable, PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
+import { PitchReferenceFlyweight, type ExerciseRef } from '@vietlearning/content';
 import { getDeviceSpeech } from '@vietlearning/native';
 import { dueCards, learnerStore, speechRate, useLearner, useUiLanguage, type SrsCard } from '@vietlearning/state';
 import { lessonXp, progressStore, reviewXp, useProgress } from '@vietlearning/state/progress';
@@ -19,10 +19,8 @@ import { cardStack, fullWidth, LinkButton, Page } from './Page';
 
 const GRADES = [1, 3, 5] as const;
 
-function frontLanguage(card: SrsCard): 'en' | 'vi' {
-  // Bài ghép câu riêng lưu bản dịch làm mặt trước, kể cả thẻ đã tạo trước đây.
-  return card.itemRef.startsWith('sentence:') || !isVietnameseSpeakable(card.front) ? 'en' : 'vi';
-}
+// Thẻ ghép câu lưu bản dịch tiếng Anh làm mặt trước.
+const frontLang = (card: SrsCard) => (card.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN');
 
 /** Ôn thẻ đến hạn (A4): xem mặt trước → lật → tự chấm Quên/Khó/Nhớ */
 function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
@@ -80,7 +78,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       </Card>
     );
   }
-  const lang = frontLanguage(cur);
+  const lang = frontLang(cur);
   return (
     <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
       <div className="flex flex-col gap-1">
@@ -99,7 +97,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang={lang} className="m-0 break-words text-center text-2xl font-black text-heading">
         {cur.front}
       </h2>
-      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { lang: lang === 'en' ? 'en-US' : 'vi-VN', rate: speechRate(0.85) }).catch(() => undefined)}>
+      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { lang, rate: speechRate(0.85) }).catch(() => undefined)}>
         <Icon name="loa" size={22} />
       </Button>
       {!flipped ? (
@@ -233,7 +231,7 @@ export function ReviewScreen() {
                 <>
                   <div className="sample-deck">
                     <span>{t('cardOf', { i: 1, n: due.length })}</span>
-                    <b lang={frontLanguage(due[0])}>{due[0].front}</b>
+                    <b lang={frontLang(due[0])}>{due[0].front}</b>
                   </div>
                   <div className="mock-actions">{act(t('dueStart', { n: due.length }), () => setMode({ kind: 'cards', cards: due }))}</div>
                 </>
