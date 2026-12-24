@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { haptic, playSfx } from '@vietlearning/shared/audio';
 import { getCourse, isIntroUnit, testOutSupported } from '@vietlearning/content';
-import { useUiLanguage } from '@vietlearning/state';
+import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { useT } from '../i18n';
 import { TEST_OUT_PASS, testOutResult } from '../path/pathModel';
 import { questionCount, unitVisible } from '../path/visibility';
@@ -35,6 +35,7 @@ export function TestOutScreen() {
 function TestOutBody({ unitId }: { unitId: string }) {
   const t = useT();
   const en = useUiLanguage() === 'en';
+  const dialect = useLearner((s) => s.preferences.dialect);
   const navigate = useNavigate();
   const unit = getCourse().units.find((u) => u.id === unitId);
   const count = unit ? questionCount(unit.testOut) : 0;
@@ -47,7 +48,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const [attempt, setAttempt] = useState(0);
 
   const supported = testOutSupported(unitId);
-  useSessionPacks(visible && supported ? unitId : undefined, intro ? 'north' : undefined);
+  useSessionPacks(visible && supported ? unitId : undefined, intro ? dialect : undefined);
 
   // Bộ kiểm tra cần bản app mới hơn: không truyền `unit.testOut` vào SessionRunner
   if (!unit || !visible) return <MissingLesson />;
@@ -61,7 +62,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
         <SessionRunner
           key={attempt}
           refs={unit.testOut}
-          toneVoice={intro ? 'north' : undefined}
+          toneVoice={intro ? dialect : undefined}
           seedKey={`${unit.id}-test-${attempt}`}
           saveKey={saveKey}
           maxRetries={0}
