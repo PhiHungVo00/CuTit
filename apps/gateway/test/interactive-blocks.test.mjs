@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
-import { UiActionSchema } from '@vietlearning/contracts';
+import { ChatEventSchema, UiActionSchema } from '@vietlearning/contracts';
+import { loadConfig } from '../dist/config.js';
+import { buildApp } from '../dist/app.js';
 import { createTutor } from '../dist/services/chat/tutor.js';
-import { buildInteractiveBlocks, uiActionContext } from '../dist/services/chat/interactiveBlocks.js';
+import { mockTutorTurn } from '../dist/services/chat/mockTutor.js';
+import { buildInteractiveBlocks, interactiveLog, uiActionContext } from '../dist/services/chat/interactiveBlocks.js';
 
 const MOC = JSON.parse(await readFile(new URL('./fixtures/tutor-request-truoc-kt0.json', import.meta.url), 'utf8'));
 const CA_BLOCK = ['quick_replies', 'quiz_choice'];
@@ -327,4 +330,298 @@ test('uiAction hỏng bị contract từ chối (route trả 400 ở lượt n�
   assert.equal(UiActionSchema.safeParse({ ...base, answerIndex: 9 }).success, false, 'answerIndex ngoài phạm vi');
   assert.equal(UiActionSchema.safeParse({ ...base, correct: true }).success, false, 'trường correct lạ');
   assert.equal(UiActionSchema.safeParse({ ...base, options: ['bạn', 'ba\u0323n'] }).success, false, 'options trùng sau NFC');
+});
+
+// ---------- Gia sư giả lập (mockTutorTurn) ----------
+
+const mockChat = (extra = {}) => ({
+  userText: 'xin chào',
+  history: [],
+  correctionLevel: 'gentle',
+  persona: 'be_cu_tit',
+  mode: 'chat',
+  explanationLanguage: 'vi',
+  ...extra
+});
+
+test('mockTutorTurn: câu chào ra 3 gợi ý với id ${turnId}-replies, reply giữ nguyên', () => {
+  const turn = mockTutorTurn(mockChat({ supportedBlocks: ['quick_replies'], turnId: 'turn-chao' }));
+  assert.equal(turn.reply, 'Chào bạn! Mình là Bé Cu Tít đây. Hôm nay bạn khỏe không?');
+  const qr = turn.blocks.find((b) => b.type === 'quick_replies');
+  assert.ok(qr);
+  assert.equal(qr.id, 'turn-chao-replies');
+  assert.equal(qr.title, 'Luyện tập nhanh');
+  assert.deepEqual(qr.payload.replies, ['Mình khỏe, cảm ơn bạn!', 'Hôm nay mình hơi mệt.', 'Còn bạn thì sao?']);
+});
+
+test('mockTutorTurn: "Đố vui đi" ra quiz đáp án "bạn" ở index 0; en đổi title và reason', () => {
+  const vi = mockTutorTurn(mockChat({ userText: 'Đố vui đi', supportedBlocks: ['quiz_choice'], turnId: 'q-vi' }));
+  assert.equal(vi.reply, 'Từ “bạn” có dấu nặng ở dưới chữ a. Bạn thử câu đố này nhé!');
+  assert.equal(vi.blocks.length, 1);
+  assert.equal(vi.blocks[0].id, 'q-vi-quiz');
+  assert.equal(vi.blocks[0].type, 'quiz_choice');
+  assert.equal(vi.blocks[0].title, 'Luyện tập nhanh');
+  assert.equal(vi.blocks[0].payload.prompt, 'Từ nào có dấu nặng?');
+  assert.deepEqual(vi.blocks[0].payload.options, ['bạn', 'bán', 'bàn']);
+  assert.equal(vi.blocks[0].payload.answerIndex, 0);
+  assert.equal(vi.blocks[0].payload.options[0], 'bạn');
+  assert.equal(vi.blocks[0].payload.reason, 'Dấu nặng là dấu chấm nằm dưới chữ a trong “bạn”.');
+
+  const en = mockTutorTurn(mockChat({ userText: 'Đố vui đi', persona: 'co_giao', explanationLanguage: 'en', supportedBlocks: ['quiz_choice'], turnId: 'q-en' }));
+  assert.equal(en.reply, 'Từ “bạn” có dấu nặng ở dưới chữ a. Em thử câu đố này nhé!');
+  assert.equal(en.blocks[0].title, 'Quick practice');
+  assert.equal(en.blocks[0].payload.reason, 'The nặng tone is the dot under the a in “bạn”.');
+
+  const pitch = mockTutorTurn(mockChat({ userText: 'thanh điệu', supportedBlocks: ['quiz_choice'], turnId: 'q-td' }));
+  assert.deepEqual(pitch.blocks.map((b) => b.type), ['pitch_visualizer', 'quiz_choice']);
+});
+
+test('mockTutorTurn: chỉ hỗ trợ quick_replies thì "Đố vui đi" không ra quiz và reply như khi không hỗ trợ', () => {
+  const khongHoTro = mockTutorTurn(mockChat({ userText: 'Đố vui đi', turnId: 't-ko' }));
+  const chiQuick = mockTutorTurn(mockChat({ userText: 'Đố vui đi', supportedBlocks: ['quick_replies'], turnId: 't-ko' }));
+  assert.equal(chiQuick.blocks.some((b) => b.type === 'quiz_choice'), false);
+  assert.equal(chiQuick.reply, khongHoTro.reply);
+  assert.deepEqual(chiQuick, khongHoTro);
+});
+
+test('mockTutorTurn: scenario và call không ra khối mới', () => {
+  const scenario = ROLEPLAY_SCENARIOS.find((s) => s.id === 'sc3');
+  for (const userText of ['xin chào', 'Đố vui đi']) {
+    const rp = mockTutorTurn(mockChat({ userText, scenario, supportedBlocks: DU_7_LOAI, turnId: 't-rp' }));
+    assert.equal(rp.blocks.some((b) => b.type === 'quick_replies' || b.type === 'quiz_choice'), false, `scenario ${userText}`);
+    const call = mockTutorTurn(mockChat({ userText, mode: 'call', supportedBlocks: DU_7_LOAI, turnId: 't-call' }));
+    assert.equal(call.blocks.some((b) => b.type === 'quick_replies' || b.type === 'quiz_choice'), false, `call ${userText}`);
+  }
+});
+
+test('mockTutorTurn: uiAction quiz đúng/sai ra đúng reply, không correction, blocks rỗng', () => {
+  const dung = mockTutorTurn(mockChat({ userText: 'ban', supportedBlocks: CA_BLOCK, uiAction: ACTION_QUIZ(0), turnId: 't-u1' }));
+  assert.equal(dung.reply, 'Đúng rồi, giỏi quá! Bạn thử đặt một câu với từ “bạn” nhé?');
+  assert.equal(dung.correction, undefined);
+  assert.deepEqual(dung.blocks, []);
+
+  const saiCoGiao = mockTutorTurn(mockChat({ userText: 'ban', persona: 'co_giao', supportedBlocks: CA_BLOCK, uiAction: ACTION_QUIZ(1), turnId: 't-u2' }));
+  assert.equal(saiCoGiao.reply, 'Chưa đúng rồi. Đáp án là “bạn”. Em thử đọc to từ đó nhé?');
+  assert.equal(saiCoGiao.correction, undefined);
+  assert.deepEqual(saiCoGiao.blocks, []);
+
+  const quick = mockTutorTurn(mockChat({
+    userText: 'toi khoe',
+    supportedBlocks: CA_BLOCK,
+    uiAction: { blockId: 't1-replies', action: 'answer', blockType: 'quick_replies' },
+    turnId: 't-u3'
+  }));
+  assert.equal(quick.correction, undefined);
+  assert.equal(quick.reply, 'Tuyệt quá! Bạn kể mình nghe hôm nay bạn đã làm gì nhé?');
+});
+
+test('mockTutorTurn: không supportedBlocks thì deepEqual kết quả gọi không có turnId', () => {
+  for (const userText of ['xin chào', 'Đố vui đi', 'xin chao anh', 'thanh điệu']) {
+    const base = { userText, history: [], correctionLevel: 'gentle', persona: 'be_cu_tit' };
+    assert.deepEqual(mockTutorTurn({ ...base, turnId: 't-turn' }), mockTutorTurn(base), userText);
+  }
+});
+
+// ---------- Route /v1/chat/turn qua buildApp + inject (SSE & JSON) ----------
+
+const SID = '7d444840-9dc0-11d1-b245-5ffdce74fad2';
+const taoApp = () => buildApp(loadConfig({ NODE_ENV: 'test', AUTH_REQUIRED: 'false' }), { logger: false, llm: null });
+
+function parseSse(body) {
+  assert.ok(body.endsWith('\n\n'), 'mọi sự kiện phải kết thúc bằng \\n\\n');
+  return body
+    .split('\n\n')
+    .filter(Boolean)
+    .map((chunk) => ChatEventSchema.parse(JSON.parse(chunk.replace(/^data: /, ''))));
+}
+
+const laKhoiMoi = (b) => b.type === 'quick_replies' || b.type === 'quiz_choice';
+
+test('route /v1/chat/turn (SSE & JSON): không gửi supportedBlocks thì không có loại mới', async () => {
+  const a = await taoApp();
+  try {
+    for (const userText of ['Xin chào', 'Đố vui đi']) {
+      const sseRes = await a.inject({
+        method: 'POST',
+        url: '/v1/chat/turn',
+        headers: { accept: 'text/event-stream' },
+        payload: { sessionId: SID, userText }
+      });
+      assert.equal(sseRes.statusCode, 200);
+      const events = parseSse(sseRes.body);
+      const blocksEv = events.find((e) => e.type === 'blocks');
+      assert.equal(blocksEv?.blocks.some(laKhoiMoi) ?? false, false);
+
+      const jsonRes = await a.inject({
+        method: 'POST',
+        url: '/v1/chat/turn',
+        payload: { sessionId: SID, userText }
+      });
+      assert.equal(jsonRes.statusCode, 200);
+      assert.equal(jsonRes.json().uiBlocks.some(laKhoiMoi), false);
+    }
+  } finally {
+    await a.close();
+  }
+});
+
+test('route /v1/chat/turn (SSE & JSON): đủ 7 loại có quick_replies khi "Xin chào"; loại lạ vẫn 200', async () => {
+  const a = await taoApp();
+  try {
+    const sseRes = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      headers: { accept: 'text/event-stream' },
+      payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: DU_7_LOAI }
+    });
+    assert.equal(sseRes.statusCode, 200);
+    const sseEvents = parseSse(sseRes.body);
+    const sseDone = sseEvents.at(-1);
+    const sseQr = sseEvents.find((e) => e.type === 'blocks')?.blocks.find((b) => b.type === 'quick_replies');
+    assert.ok(sseQr);
+    assert.equal(sseQr.id, `${sseDone.turnId}-replies`);
+    assert.equal(sseQr.payload.replies.length, 3);
+
+    const jsonRes = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: DU_7_LOAI }
+    });
+    assert.equal(jsonRes.statusCode, 200);
+    const jsonBody = jsonRes.json();
+    const jsonQr = jsonBody.uiBlocks.find((b) => b.type === 'quick_replies');
+    assert.ok(jsonQr);
+    assert.equal(jsonQr.id, `${jsonBody.turnId}-replies`);
+
+    const laSse = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      headers: { accept: 'text/event-stream' },
+      payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: ['loại_lạ', 'quick_replies'] }
+    });
+    assert.equal(laSse.statusCode, 200);
+    assert.ok(parseSse(laSse.body).find((e) => e.type === 'blocks')?.blocks.some((b) => b.type === 'quick_replies'));
+
+    const laJson = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: ['loại_lạ'] }
+    });
+    assert.equal(laJson.statusCode, 200);
+    assert.equal(laJson.json().uiBlocks.some(laKhoiMoi), false);
+  } finally {
+    await a.close();
+  }
+});
+
+test('route /v1/chat/turn (SSE & JSON): uiAction sai trả 400', async () => {
+  const a = await taoApp();
+  const badActions = [
+    { ...ACTION_QUIZ(0), chosenIndex: 9 },
+    { ...ACTION_QUIZ(0), correct: true },
+    { ...ACTION_QUIZ(0), options: ['bạn', 'ba\u0323n'] }
+  ];
+  try {
+    for (const uiAction of badActions) {
+      for (const headers of [{ accept: 'text/event-stream' }, {}]) {
+        const res = await a.inject({
+          method: 'POST',
+          url: '/v1/chat/turn',
+          headers,
+          payload: { sessionId: SID, userText: 'xin chào', uiAction }
+        });
+        assert.equal(res.statusCode, 400);
+        assert.equal(res.json().error, 'invalid_request');
+      }
+    }
+  } finally {
+    await a.close();
+  }
+});
+
+test('route /v1/chat/turn (SSE & JSON): uiAction quiz với câu thiếu dấu "ban" không có correction / correctedText', async () => {
+  const a = await taoApp();
+  try {
+    const sseRes = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      headers: { accept: 'text/event-stream' },
+      payload: { sessionId: SID, userText: 'ban', supportedBlocks: CA_BLOCK, uiAction: ACTION_QUIZ(0) }
+    });
+    assert.equal(sseRes.statusCode, 200);
+    const events = parseSse(sseRes.body);
+    assert.equal(events.some((e) => e.type === 'correction'), false);
+    assert.equal(events.some((e) => e.type === 'blocks'), false);
+    assert.match(events.at(-1).reply, /^Đúng rồi, giỏi quá!/);
+
+    const jsonRes = await a.inject({
+      method: 'POST',
+      url: '/v1/chat/turn',
+      payload: { sessionId: SID, userText: 'ban', supportedBlocks: CA_BLOCK, uiAction: ACTION_QUIZ(1) }
+    });
+    assert.equal(jsonRes.statusCode, 200);
+    const jsonBody = jsonRes.json();
+    assert.equal(jsonBody.correctedText, undefined);
+    assert.deepEqual(jsonBody.uiBlocks, []);
+  } finally {
+    await a.close();
+  }
+});
+
+test('route /v1/chat/turn (SSE & JSON): id khối khác nhau giữa hai lượt', async () => {
+  const a = await taoApp();
+  try {
+    const sseIds = [];
+    const jsonIds = [];
+    for (let i = 0; i < 2; i++) {
+      const sseRes = await a.inject({
+        method: 'POST',
+        url: '/v1/chat/turn',
+        headers: { accept: 'text/event-stream' },
+        payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: ['quick_replies'] }
+      });
+      sseIds.push(parseSse(sseRes.body).find((e) => e.type === 'blocks').blocks.find((b) => b.type === 'quick_replies').id);
+
+      const jsonRes = await a.inject({
+        method: 'POST',
+        url: '/v1/chat/turn',
+        payload: { sessionId: SID, userText: 'Xin chào', supportedBlocks: ['quick_replies'] }
+      });
+      jsonIds.push(jsonRes.json().uiBlocks.find((b) => b.type === 'quick_replies').id);
+    }
+    assert.notEqual(sseIds[0], sseIds[1]);
+    assert.notEqual(jsonIds[0], jsonIds[1]);
+  } finally {
+    await a.close();
+  }
+});
+
+// ---------- interactiveLog (hàm thuần) ----------
+
+test('interactiveLog: không có gì mới thì trả undefined', () => {
+  assert.equal(interactiveLog([]), undefined);
+  assert.equal(interactiveLog([{ id: 'b-culture', type: 'culture_pill', title: 'Văn hóa', payload: { tip: 'x' } }]), undefined);
+});
+
+test('interactiveLog: correct đúng/sai đúng; JSON.stringify không chứa prompt/option/blockId', () => {
+  const [quizBlock] = buildInteractiveBlocks({ quiz: QUIZ_OK }, { turnId: 'secret-turn-id', supportedBlocks: ['quiz_choice'], title: 'Luyện tập nhanh', rng: () => 0.999 });
+  const onlyBlock = interactiveLog([{ id: 'b-culture', type: 'culture_pill', title: 'Văn hóa', payload: { tip: 'x' } }, quizBlock]);
+  assert.deepEqual(onlyBlock, { blocks: ['quiz_choice'] });
+
+  const right = interactiveLog([], ACTION_QUIZ(0));
+  assert.deepEqual(right, { blocks: [], uiAction: 'quiz_choice', correct: true });
+
+  const wrong = interactiveLog([], ACTION_QUIZ(1));
+  assert.deepEqual(wrong, { blocks: [], uiAction: 'quiz_choice', correct: false });
+
+  const quick = interactiveLog([], { blockId: 'secret-reply-id', action: 'answer', blockType: 'quick_replies' });
+  assert.deepEqual(quick, { blocks: [], uiAction: 'quick_replies' });
+  assert.equal('correct' in quick, false);
+
+  for (const entry of [onlyBlock, right, wrong, quick]) {
+    const raw = JSON.stringify(entry);
+    for (const forbidden of ['Từ nào có dấu nặng', 'bạn', 'bán', 'bàn', 't1-quiz', 'secret-turn-id', 'secret-reply-id']) {
+      assert.equal(raw.includes(forbidden), false, `log không được chứa "${forbidden}"`);
+    }
+  }
 });
