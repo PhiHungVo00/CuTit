@@ -93,8 +93,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await next.scrollIntoViewIfNeeded();
     await expect(next).toBeInViewport();
     await expect(page.getByRole('progressbar', { name: /Hôm nay \d+\/\d+ phút/ })).toBeVisible();
-    await expect(current.locator('[data-lesson]')).toHaveCount(4);
-    await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+    await expect(current.locator('[data-lesson]')).toHaveCount(5);
+    await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 5);
     await expect(current.getByText('Các chặng khác')).toHaveCount(0);
     await expect(other.locator('[data-lesson]')).toHaveCount(0);
 
@@ -117,7 +117,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
-    await expect(other.locator('[data-lesson]')).toHaveCount(4);
+    await expect(other.locator('[data-lesson]')).toHaveCount(5);
     await expect(page.locator('.ct-chapters .world')).toHaveCount(1);
     await expect(other.locator('#current-mission')).toHaveCount(0);
     await expect(other.getByRole('link', { name: 'Vượt cấp' })).toHaveAttribute('href', '/kiem-tra/u2');
@@ -203,13 +203,13 @@ test.describe('GĐ1 Lộ trình', () => {
       await page.goto('/');
       const chapter = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
       const stops = chapter.locator('[data-lesson]');
-      await expect(stops).toHaveCount(4);
+      await expect(stops).toHaveCount(5);
       await expect(stops.nth(3)).toHaveAttribute('aria-current', 'step');
       await expect(stops.nth(3)).toHaveAttribute('href', '/bai-hoc/u1l4');
-      expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4']);
+      expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4', 'u1l5']);
       await stops.nth(3).scrollIntoViewIfNeeded();
       await expect(stops.nth(3)).toBeInViewport({ ratio: 1 });
-      await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+      await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 5);
       const missionSizes = await chapter.locator('.mission > p').evaluateAll((labels) =>
         labels.map((label) => parseFloat(getComputedStyle(label).fontSize)));
       expect(missionSizes).toHaveLength(2);
