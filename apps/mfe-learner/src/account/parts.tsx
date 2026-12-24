@@ -208,6 +208,7 @@ export function authError(err: unknown, t: T, ctx: Ctx = 'auth'): string | null 
   if (e?.kind === 'offline' || e?.kind === 'timeout') return t('errNetwork');
   if (ctx === 'google') {
     if (code === 'google_no_account') return t('errGoogleNoAccount');
+    if (code === 'google_popup_blocked') return t('errGooglePopup');
     if (e?.status === 503 || code === 'provider_unavailable') return t('errGoogleUnavailable');
     if (code === 'invalid_credentials') return t('errGoogleCredentials');
     if (code === 'google_failed' || code === 'failed' || code === 'google_not_configured') return t('errGoogleFailed');

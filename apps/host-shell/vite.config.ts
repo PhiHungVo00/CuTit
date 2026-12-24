@@ -123,12 +123,15 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webp}'],
+        // globIgnores ghi đè mặc định nên phải giữ '**/node_modules/**/*'
+        globIgnores: ['google-callback.*', '**/node_modules/**/*'],
         // Không skipWaiting/clientsClaim: bản mới chờ tới khi người dùng bấm "Tải lại" (registerType 'prompt');
         // tab khác thấy `controllerchange` thì hiện thẻ tải lại (src/update/web.ts). Xóa precache cũ khi kích hoạt.
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',
         // Không bao giờ cache API của Gateway (dữ liệu cá nhân, có xác thực)
-        navigateFallbackDenylist: [/^\/v1\//, /^\/healthz/]
+        // Service worker không được trả index.html cho trang quay về của Google
+        navigateFallbackDenylist: [/^\/v1\//, /^\/healthz/, /^\/google-callback/]
       }
     })
   ],

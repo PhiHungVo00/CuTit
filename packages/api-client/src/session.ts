@@ -39,7 +39,7 @@ import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
 import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
 
 export { AUTH_STORAGE_KEY };
-export type { AuthSession, GoogleCredential, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
 
 let defaultGoogle: ((nonce: string) => Promise<string>) | undefined;
 /** Host đăng ký một lần lúc khởi động (api-client không phụ thuộc native) */
@@ -417,20 +417,17 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       return r.data;
     },
 
-    googleNonce,
-
-    async signInWithGoogle(credential) {
-      if (!credential) {
-        const getIdToken = googleToken();
-        if (!getIdToken) throw new GatewayRequestError('unavailable', 'Đăng nhập Google chưa được cấu hình', undefined, 'google_not_configured');
-        const { nonce } = await googleNonce();
-        try {
-          credential = { idToken: await getIdToken(nonce), nonce };
-        } catch (err) {
-          const code = (err as { code?: string } | null)?.code;
-          const mapped = code === 'cancelled' ? 'google_cancelled' : code === 'no_account' ? 'google_no_account' : 'google_failed';
-          throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Lỗi đăng nhập Google', undefined, mapped);
-        }
+    async signInWithGoogle() {
+      const getIdToken = googleToken();
+      if (!getIdToken) throw new GatewayRequestError('unavailable', 'Đăng nhập Google chưa được cấu hình', undefined, 'google_not_configured');
+      const { nonce } = await googleNonce();
+      let credential: { idToken: string; nonce: string };
+      try {
+        credential = { idToken: await getIdToken(nonce), nonce };
+      } catch (err) {
+        const code = (err as { code?: string } | null)?.code;
+        const mapped = code === 'cancelled' ? 'google_cancelled' : code === 'no_account' ? 'google_no_account' : code === 'popup_blocked' ? 'google_popup_blocked' : 'google_failed';
+        throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Lỗi đăng nhập Google', undefined, mapped);
       }
       const bearer = await guestBearer();
       const r = await post(bearer ? '/v1/me/identities/google' : '/v1/auth/google', credential, AuthSignInResponseSchema, bearer);
