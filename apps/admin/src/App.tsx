@@ -109,10 +109,8 @@ export function App({ handle }: { handle: SessionHandle }) {
       ? [{ id: 'events', icon: 'calendar', label: t('navEvents'), desc: t('heroEventsDesc') }]
       : [];
     const operations: NavEntry[] = [];
-    if (can.viewQueue(roles)) operations.push(
-      { id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') },
-      { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
-    );
+    if (can.viewQueue(roles)) operations.push({ id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') });
+    if (can.viewChatReports(roles)) operations.push({ id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') });
     if (can.viewAudit(roles)) operations.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
     const groups = [
       { id: 'learning', label: t('navGroupLearning'), entries: learning },
