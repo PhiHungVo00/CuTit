@@ -130,7 +130,8 @@ module.exports = [
   // Rollup có thể đặt tên chunk theo course.ts, intro.ts hoặc source.ts (#134). Tính cả các chunk nếu tách riêng.
   // Đo 11,28 kB sau khi mở chương Nguyên âm. Các chunk nạp khi cần, không thuộc gói tải đầu.
   // Sau khi duyệt tranh Phụ âm, các chunk dữ liệu gồm cả tên tệp băm và đo được 14,74 kB gzip.
-  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: ['dist/assets/course-*.js', 'dist/assets/intro-*.js', 'dist/assets/source-*.js'], limit: '14.8 kB', gzip: true },
+  // 23/12/2026: thêm chương Dấu thanh và 4 chương vần (115 vần, 127 tiếng), đo 21,71 kB. Chủ dự án duyệt nâng, tối đa 22 kB.
+  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: ['dist/assets/course-*.js', 'dist/assets/intro-*.js', 'dist/assets/source-*.js'], limit: '21.8 kB', gzip: true },
   { name: 'GĐ1 Bài luyện thanh trong phiên học (lazy khi gặp)', path: 'dist/assets/ToneExercise-*.js', limit: '2.5 kB', gzip: true },
   // GĐ3 Hội thoại AI, đo 2026-11-18 (lazy). Phần chat dùng chung M1/M7/gọi thoại tách thành chunk riêng nên M1 còn ~0.7 kB
   // Task 7 (2026-11-21): +video (khung camera, chụp theo lượt, 14 chuỗi vi+en) nên nâng 5 → 6,5 kB; đo 6,14 kB
