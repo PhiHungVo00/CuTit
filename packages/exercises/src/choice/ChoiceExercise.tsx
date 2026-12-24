@@ -71,7 +71,7 @@ export function ChoiceExercise({ item, retryAtEnd, onDone, onSkip, headingId, on
           <button type="button" onClick={() => {
             if (!image) return void playText(sound, item.voice);
             pictureAudio.current?.abort();
-            pictureAudio.current = requestIntroPicture(sound, setUnavailable);
+            pictureAudio.current = requestIntroPicture(sound, setUnavailable, item.voice);
           }} className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 font-bold text-ink">
             <Icon name="loa" size={20} />
             {t(image ? 'hearPicture' : intro ? 'teachListen' : 'replay')}

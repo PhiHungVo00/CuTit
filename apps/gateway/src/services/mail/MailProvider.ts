@@ -2,12 +2,13 @@ import type { GatewayConfig } from '../../config.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { GmailSmtpMailProvider } from './gmailSmtp.js';
 import { NoMailProvider } from './none.js';
+import { ResendMailProvider } from './resend.js';
 
 /**
  * Năng lực gửi mail (Nguyên tắc 4: code gọi `mail.send`, không gọi tên hãng; đổi nhà cung cấp bằng MAIL_PROVIDER).
  * - 'none' (mặc định khi chưa có mật khẩu ứng dụng Gmail): available() = false, send ném provider_unavailable.
  * - 'gmail-smtp': smtp.gmail.com:465 TLS bằng mật khẩu ứng dụng của Gmail riêng của app.
- * Sau này có tên miền => thêm ruột 'resend'/'smtp' mà không đổi nơi gọi.
+ * - 'resend': HTTPS, gửi từ tên miền đã xác minh (becutit.me).
  */
 export interface MailProvider {
   readonly name: string;
@@ -26,6 +27,9 @@ export function createMailProvider(config: GatewayConfig): MailProvider {
       pass: config.MAIL_SMTP_PASS,
       from: config.MAIL_FROM ?? `Bé Cu Tít <${config.MAIL_SMTP_USER}>`
     });
+  }
+  if (config.MAIL_PROVIDER === 'resend' && config.RESEND_API_KEY && config.MAIL_FROM) {
+    return new ResendMailProvider({ apiKey: config.RESEND_API_KEY, from: config.MAIL_FROM });
   }
   return new NoMailProvider();
 }

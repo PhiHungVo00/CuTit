@@ -8,6 +8,7 @@ const ACTIONS = new Set([
   'auth_guest_created', 'auth_identity_linked', 'auth_recover', 'auth_refresh_reuse', 'chat_lift', 'chat_report_resolve', 'chat_report_view',
   'chat_restrict', 'chat_user_blocked', 'feedback_status', 'feedback_view_file', 'role_grant', 'role_revoke',
   'account_create', 'account_password', 'account_disable', 'account_enable',
+  'user_view', 'user_lock', 'user_unlock',
   'totp_reset', 'content_create', 'content_update', 'content_submit', 'content_approve', 'content_reject', 'content_deprecate',
   'content_audio_upload', 'content_audio_approve', 'content_audio_reject', 'content_audio_synthesize',
   // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
