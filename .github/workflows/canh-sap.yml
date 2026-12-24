@@ -1,0 +1,39 @@
+name: Canh sập
+
+# Gọi các địa chỉ công khai; hỏng thì lượt chạy đỏ và GitHub gửi email cho chủ dự án.
+# Thêm https://api-thu.becutit.me/healthz/db vào danh sách sau khi máy chủ chạy bản có đường dẫn này.
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: canh-sap
+  cancel-in-progress: false
+
+jobs:
+  canh-sap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Gọi thử từng địa chỉ
+        run: |
+          hong=0
+          for url in \
+            https://becutit.me/ \
+            https://app.becutit.me/ \
+            https://admin.becutit.me/ \
+            https://api-thu.becutit.me/healthz
+          do
+            # Thử lại 3 lần trong khoảng 1,5 phút: khởi động lại máy chủ khi cập nhật không bị báo nhầm
+            if curl --silent --show-error --fail --output /dev/null --max-time 20 \
+              --retry 3 --retry-delay 30 --retry-all-errors "$url"; then
+              echo "Tốt: $url"
+            else
+              echo "::error::Không truy cập được $url"
+              hong=1
+            fi
+          done
+          exit "$hong"
