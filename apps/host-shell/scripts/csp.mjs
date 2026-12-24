@@ -10,9 +10,9 @@ const GEMINI_LIVE = 'wss://generativelanguage.googleapis.com';
 /** Cloudflare Pages bỏ dòng dài hơn 2 000 ký tự trong _headers */
 const MAX_LINE = 2000;
 
-/** Mã băm từng script nội tuyến trong HTML đã build */
+/** Mã băm từng script nội tuyến trong HTML đã build. Đổi CRLF thành LF như trình duyệt, nếu không bản build trên Windows bị chặn script. */
 export function inlineScriptHashes(html) {
-  return [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
+  return [...html.replace(/\r\n?/g, '\n').matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)]
     .map(([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
 }
 
