@@ -21,6 +21,9 @@ describe('Chính sách quyền riêng tư (vi) theo nhà cung cấp AI', () => {
     expect(html).not.toContain('Từ bản 4, ứng dụng hỏi lại');
     expect(html).not.toContain('không chia sẻ dữ liệu cho ai ngoài Google Gemini');
     expect(html).toContain('phvformail@gmail.com');
+    const collected = html.match(/<ul[^>]*aria-labelledby="pv-collectTitle"[^>]*>(.*?)<\/ul>/)?.[1];
+    for (const s of ["Đăng nhập Google (chỉ khi bạn chọn dùng)","Thông báo đẩy (chỉ trên Android","100 ký tự","60 ngày","7 ngày","địa chỉ IP"]) expect(collected).toContain(s);
+    expect(html).toContain('23/12/2026');
     expect(html).toContain('30 ngày');
     expect(html).not.toContain('[Cần điền');
   });

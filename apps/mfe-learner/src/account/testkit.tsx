@@ -14,6 +14,7 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
     getToken: vi.fn(async () => 'tok'),
     blockedReason: vi.fn(() => over.blocked ?? null),
     login: vi.fn(async () => (calls.push('login'), signedIn())),
+    googleNonce: vi.fn(async () => ({ nonce: 'nonce-moi', expiresIn: 60 })),
     register: vi.fn(async () => (calls.push('register'), { ...signedIn(), backupCode: 'ABCD-EFGH-JKMN-PQRS' })),
     signInWithGoogle: vi.fn(async () => (calls.push('google'), signedIn({ providers: ['google'] }))),
     merge: vi.fn(async (_t: string, s: string) => (calls.push(`merge:${s}`), signedIn())),
@@ -59,6 +60,8 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
   const deps = {
     session: async () => session,
     engine: async () => engine,
+    usesGoogleRenderedButton: () => false,
+    renderGoogleButton: vi.fn(),
     googleAvailable: () => over.google ?? true,
     mailReset: () => over.mail ?? false,
     hasLocalProgress: () => over.progress ?? false
