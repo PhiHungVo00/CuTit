@@ -35,7 +35,7 @@ test.describe('Tình huống cuối unit', () => {
     const resume = page.getByRole('link', { name: /^Học tiếp/ }).first();
     await expect(resume).toHaveAttribute('href', '/bai-hoc/u1l5');
     await resume.click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Nhập vai: Gặp hàng xóm' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Nhập vai: Hàng xóm' })).toBeVisible();
     await page.getByRole('button', { name: 'Đóng bài học' }).click();
     await expect(page).toHaveURL(/\/$/);
   });
@@ -62,7 +62,7 @@ test.describe('Tình huống cuối unit', () => {
     await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
     await expect(page.getByText('Xưng hô đúng ngay lần đầu: 1/2')).toBeVisible();
     await page.getByRole('button', { name: 'Xem tổng kết' }).click();
-    await expect(page.getByRole('heading', { name: /^Xong bài “Nhập vai: Gặp hàng xóm”/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Xong bài “Nhập vai: Hàng xóm”/ })).toBeVisible();
     await expect(page.getByText(/^\+\d+ XP$/)).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     const completed = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
