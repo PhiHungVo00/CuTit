@@ -76,6 +76,10 @@ function resolveEndpoint(provider: string, env: Record<string, string>): Endpoin
   return { baseUrl, apiKey, jsonMode };
 }
 
+/** Gemma 4 trên Workers AI mặc định suy nghĩ trước khi trả lời: đo 23/12/2026 mất 6,7–11,1 giây, tắt đi còn 1,2–1,8 giây */
+const extraBody = (e: ChainEntry): Record<string, unknown> | undefined =>
+  e.provider === 'cloudflare' && e.model && /gemma-4/i.test(e.model) ? { chat_template_kwargs: { enable_thinking: false } } : undefined;
+
 export interface AiProviders {
   llm: LlmProvider | null;
   vision: LlmProvider | null;
@@ -153,7 +157,7 @@ export function createAiProviders(config: GatewayConfig, deps: RegistryDeps = {}
       sources.push({
         id: e.id,
         provider: new OpenAiCompatLlmProvider(
-          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs, jsonMode: ep.jsonMode, vision: capability === 'vision' },
+          { name: e.id, baseUrl: ep.baseUrl, apiKey: ep.apiKey, model: e.model, timeoutMs, jsonMode: ep.jsonMode, vision: capability === 'vision', extraBody: extraBody(e) },
           deps.fetchImpl
         )
       });
