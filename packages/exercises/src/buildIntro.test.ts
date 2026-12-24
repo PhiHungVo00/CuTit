@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { findLetter, findMedia, getContentSource, getCourse, getLetters, getSyllables, setContentSource, type ExerciseRef } from '@vietlearning/content';
+import { learnerStore } from '@vietlearning/state';
 import { buildItem, isResolvable, parseRefKey, refKey } from './build';
 
 vi.mock('@vietlearning/content', async (importOriginal) => {
@@ -109,11 +110,28 @@ it('nhìn tranh có sẵn lời đọc và đổi sang nghe chọn nếu thiếu
   expect(isResolvable({ type: 'pickImage', target: { kind: 'syllable', id: 'y2' } })).toBe(false);
 });
 
-it('đọc chữ theo âm tên chữ với giọng Bắc; thẻ từ giữ tùy chọn giọng của người học', () => {
+it('đọc chữ theo âm tên chữ; thẻ từ dùng giọng mặc định của người học', () => {
   expect(buildItem({ type: 'teach', target: { kind: 'letter', id: 'l2' } }, 1)).toMatchObject({
     sound: findLetter('l2')?.sound, voice: 'north',
   });
   expect(buildItem({ type: 'teach', target: { kind: 'word', id: 'w1' } }, 1)).not.toHaveProperty('voice');
+});
+
+it.each(['central', 'south'] as const)('các dạng bài Nhập môn dựng âm theo miền %s', (dialect) => {
+  const store = learnerStore.getState();
+  const previous = store.preferences.dialect;
+  store.setPreferences({ dialect });
+  try {
+    const refs: ExerciseRef[] = [
+      { type: 'teach', target: { kind: 'letter', id: 'l2' } },
+      { type: 'listenPick', target: { kind: 'syllable', id: 'y1' } },
+      { type: 'pickImage', target: { kind: 'syllable', id: 'y1' } },
+      { type: 'assemble', syllable: 'y1' },
+    ];
+    for (const ref of refs) expect(buildItem(ref, 1)).toMatchObject({ voice: dialect });
+  } finally {
+    store.setPreferences({ dialect: previous });
+  }
 });
 
 it('nghe chọn ưu tiên cùng vần trước và không lặp đáp án', () => {
@@ -138,5 +156,45 @@ it('nghe chữ i/y không bắt phân biệt hai chữ đồng âm; không ảnh
         expect(new Set(question.options).size).toBe(size);
       }
     }
+  }
+});
+
+it.each(['central', 'south'] as const)('nghe chọn theo miền %s không có hai phương án cùng khóa âm', (dialect) => {
+  const store = learnerStore.getState();
+  const previous = store.preferences.dialect;
+  store.setPreferences({ dialect });
+  try {
+    const syllables = getSyllables();
+    const byText = new Map(syllables.map(syllable => [syllable.text.normalize('NFC'), syllable]));
+    const glyph = (id: string) => getLetters().find(letter => letter.id === id)?.glyph ?? id;
+    const soundKey = (syllable: (typeof syllables)[number]) => {
+      const rawOnset = syllable.onset == null ? '' : glyph(syllable.onset).normalize('NFC');
+      const onset = ['v', 'gi', 'r'].includes(rawOnset) ? 'd' : rawOnset;
+      const baseRime = glyph(syllable.rime)
+        .normalize('NFD')
+        .replace(/[\u0300\u0301\u0303\u0309\u0323]/g, '')
+        .normalize('NFC');
+      const rime = baseRime.endsWith('ng')
+        ? `${baseRime.slice(0, -2)}n`
+        : baseRime.endsWith('c')
+          ? `${baseRime.slice(0, -1)}t`
+          : baseRime;
+      const tone = syllable.tone === 'nga' ? 'hoi' : syllable.tone;
+      return [onset, rime, tone].join(':');
+    };
+    for (const syllable of syllables) {
+      for (let seed = 1; seed <= 3; seed++) {
+        const item = buildItem({ type: 'listenPick', target: { kind: 'syllable', id: syllable.id } }, seed);
+        if (item.kind !== 'choice') continue;
+        const keys = item.options.map(option => {
+          const entry = byText.get(option.normalize('NFC'));
+          if (!entry) throw new Error(`Không tìm thấy tiếng ${option}`);
+          return soundKey(entry);
+        });
+        expect(new Set(keys).size, item.key).toBe(item.options.length);
+      }
+    }
+  } finally {
+    store.setPreferences({ dialect: previous });
   }
 });
