@@ -15,10 +15,50 @@ afterEach(() => {
 });
 
 describe('phiên dở lưu trong máy', () => {
+  const fromServer = (bundle: typeof BUNDLED): typeof BUNDLED => {
+    const reverseKeys = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(reverseKeys);
+      if (value === null || typeof value !== 'object') return value;
+      return Object.fromEntries(
+        Object.entries(value).reverse().map(([key, item]) => [key, reverseKeys(item)]),
+      );
+    };
+
+    const copy = reverseKeys(bundle) as typeof BUNDLED;
+    const lists = ['words', 'sentences', 'letters', 'rimes', 'syllables', 'media', 'situations', 'stories', 'dialogues'] as const;
+    for (const list of lists) copy[list]?.reverse();
+    return copy;
+  };
+
   const saveHalf = () => {
     const state = answer(startSession(refs), { key: 'meaning:w1:vi-en', correct: true, skipped: false });
     saveSession('bai:x', { fp: fingerprint(refs), seedKey: 'x', state, answers: [] });
   };
+
+  it('nguồn đổi sang gói máy chủ cùng nội dung (khác thứ tự khóa và mục): vẫn đúng chỗ', () => {
+    saveHalf();
+    const server = fromServer(BUNDLED);
+    expect(JSON.stringify(server.words.find((w) => w.id === 'w1')))
+      .not.toBe(JSON.stringify(BUNDLED.words.find((w) => w.id === 'w1')));
+    setContentSource(server);
+    expect(loadSession('bai:x', refs)?.state.pos).toBe(1);
+  });
+
+  it('một ref trỏ hai từ: đảo thứ tự mục vẫn giữ dấu vân tay', () => {
+    const refs2 = [{ type: 'meaning', word: 'w1', dir: 'vi-en', extra: 'w2' } as unknown as ExerciseRef];
+    const before = fingerprint(refs2);
+    setContentSource(fromServer(BUNDLED));
+    expect(fingerprint(refs2)).toBe(before);
+  });
+
+  it('gói máy chủ có sửa một chữ trong từ: vẫn bắt đầu lại', () => {
+    saveHalf();
+    const changed = fromServer(BUNDLED);
+    const word = changed.words.find((w) => w.id === 'w2')!;
+    word.en = (word.en.startsWith('x') ? 'y' : 'x') + word.en.slice(1);
+    setContentSource(changed);
+    expect(loadSession('bai:x', refs)).toBeUndefined();
+  });
 
   it('mở lại đúng chỗ khi bộ câu và nội dung giữ nguyên', () => {
     saveHalf();

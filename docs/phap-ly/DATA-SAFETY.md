@@ -36,7 +36,7 @@
 | App activity | **Other user-generated content** | Có | Không | **Có\*** | Tùy chọn | App functionality | Tin nhắn với gia sư AI (kèm ≤ 10 lượt gần nhất + tóm tắt ≤ 600 ký tự), câu hỏi văn hóa gửi tới Google Gemini trước, với Groq dự phòng khi Google bận và OpenRouter dự phòng tiếp theo nếu được cấu hình. Gateway không lưu nội dung. Lịch sử chat lưu IndexedDB **trên máy**, không gửi lên máy chủ ⇒ không khai |
 | App activity | In-app search history, Installed apps, Other actions | Không | — | — | — | — | Tìm kiếm trong Cẩm nang văn hóa chạy trên máy |
 | App info and performance | Crash logs, Diagnostics | `[CẦN ĐIỀN]` | Không | — | — | — | Hiện không có SDK báo lỗi. Nhật ký máy chủ (thời gian, đường dẫn, IP) — Play không có loại “IP”; nếu hosting lưu log lâu dài, cân nhắc khai “Diagnostics” |
-| Device or other IDs | | Không | — | — | — | — | Không dùng Advertising ID |
+| Device or other IDs | **Device or other IDs** | Có | Không | Không | Tùy chọn | App functionality | Mã nhận thông báo Firebase (FCM), chỉ tạo khi người học bấm Bật thông báo trong Tin nhắn; xóa khi tắt, đăng xuất hoặc xóa tài khoản. Không dùng Advertising ID, tắt Firebase Analytics |
 | Financial, Health, Contacts, Calendar, Files, Web browsing | | Không | — | — | — | — | |
 
 \* Phụ thuộc gói Gemini (xem định nghĩa “xử lý tạm thời” ở đầu tệp).
@@ -45,7 +45,7 @@ Không khai “Advertising or marketing”, “Personalization” cho bên thứ
 
 ## 3. Mâu thuẫn cần tránh
 - Nội dung khai phải **khớp** chính sách quyền riêng tư (`apps/host-shell/src/screens/ho-so/privacyI18n.ts`) và link chính sách trên Play: `[CẦN ĐIỀN: URL công khai của chính sách]`.
-- Nếu sau này thêm Firebase/Crashlytics/Analytics, **phải** khai lại (SDK đó thu thập Device IDs, Crash logs…).
+- App đã dùng Firebase Cloud Messaging (dòng Device or other IDs). Nếu sau này thêm Crashlytics/Analytics, **phải** khai lại (SDK đó thu thập Device IDs, Crash logs…).
 - Nếu bật TTS bằng Gemini (`TTS_PROVIDER=gemini`), văn bản bài học (không phải dữ liệu người dùng) được gửi đi — không phải khai.
 - Nếu đổi nhà cung cấp AI (Nguyên tắc 4) thì cập nhật cả chính sách, hồ sơ `DANH-GIA-TAC-DONG.md` mục B (bên nhận mới) và mục này.
 

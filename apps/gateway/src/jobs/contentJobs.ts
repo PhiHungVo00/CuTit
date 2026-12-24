@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import { ContentImportFormatSchema } from '@vietlearning/contracts/api/content-import';
 import type { FastifyBaseLogger } from 'fastify';
 import { schema, type Db, type DbProvider } from '../db/client.js';
@@ -15,18 +15,24 @@ const LEASE_MS = 5 * 60_000;
 const AI_LEASE_MS = CONTENT_LIMITS.aiChunkMaxMs + 60_000;
 const ZIP_PREVIEW_MS = 24 * 60 * 60_000;
 
+export async function expireZipPreviews(
+  db: Db, blob: BlobStore, now: Date, log?: FastifyBaseLogger, jobId?: string
+): Promise<void> {
+  const expired = await db.update(jobs).set({
+    status: 'failed', error: 'import_expired', result: null, updatedAt: now,
+  }).where(and(eq(jobs.kind, 'import'), eq(jobs.status, 'ready'), lt(jobs.updatedAt, new Date(now.getTime() - ZIP_PREVIEW_MS)),
+    sql`${jobs.payload}->>'format' = 'zip' and ${jobs.result} ? 'assets'`,
+    jobId === undefined ? undefined : eq(jobs.id, jobId))).returning({ id: jobs.id });
+  for (const { id } of expired) {
+    await blob.delete(importBlobKey(id, 'zip')).catch(() => log?.warn({ jobId: id }, 'content import source cleanup failed'));
+  }
+}
+
 /** `llm` chỉ dùng cho tài liệu Word/PDF/văn bản (Task 15); vắng => các tài liệu đó thất bại `ai_unavailable`. */
 export async function runNextImport(
   db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null
 ): Promise<void> {
   const now = clock();
-  const expired = await db.update(jobs).set({
-    status: 'failed', error: 'import_expired', result: null, updatedAt: now,
-  }).where(and(eq(jobs.kind, 'import'), eq(jobs.status, 'ready'), lt(jobs.updatedAt, new Date(now.getTime() - ZIP_PREVIEW_MS)),
-    sql`${jobs.payload}->>'format' = 'zip' and ${jobs.result} ? 'assets'`)).returning({ id: jobs.id });
-  for (const { id } of expired) {
-    await blob.delete(importBlobKey(id, 'zip')).catch(() => log?.warn({ jobId: id }, 'content import source cleanup failed'));
-  }
   const available = and(eq(jobs.kind, 'import'), or(
     eq(jobs.status, 'queued'),
     and(eq(jobs.status, 'running'), lt(jobs.lockedUntil, now))
@@ -66,16 +72,66 @@ export async function runNextImport(
   }
 }
 
-export function startContentJobs(db: DbProvider, blob: BlobStore, clock: () => Date, log: FastifyBaseLogger, llm?: LlmProvider | null) {
-  let active: Promise<void> | undefined;
-  const timer = setInterval(() => {
-    if (active) return;
-    active = db.get().then((d) => runNextImport(d, blob, clock, log, llm))
-      .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import worker failed'))
-      .finally(() => { active = undefined; });
-  }, 2_000).unref();
-  return async () => {
-    clearInterval(timer);
-    await active;
-  };
+export function createContentJobs({ db, blob, clock, log, llm }: {
+  db: DbProvider;
+  blob: BlobStore;
+  clock: () => Date;
+  log: FastifyBaseLogger;
+  llm?: LlmProvider | null;
+}) {
+  let mayHaveJobs = true;
+  let generation = 0;
+  const purges = new Set<Promise<void>>();
+
+  function wake(): void {
+    mayHaveJobs = true;
+    generation += 1;
+  }
+
+  async function runIfNeeded(): Promise<boolean> {
+    if (!mayHaveJobs) return false;
+    const gen = generation;
+    try {
+      const d = await db.get();
+      await runNextImport(d, blob, clock, log, llm);
+      const pending = await d.select({ id: jobs.id }).from(jobs).where(and(
+        eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'running']),
+      )).limit(1);
+      // Giữ cờ nếu có lượt đánh thức xen vào lúc đang quét.
+      if (pending.length === 0 && generation === gen) mayHaveJobs = false;
+      return true;
+    } catch (err) {
+      wake();
+      throw err;
+    }
+  }
+
+  async function purgeZips(): Promise<void> {
+    const purge = (async () => expireZipPreviews(await db.get(), blob, clock(), log))()
+      .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import ZIP purge failed'));
+    purges.add(purge);
+    try {
+      await purge;
+    } finally {
+      purges.delete(purge);
+      wake();
+    }
+  }
+
+  function start(): () => Promise<void> {
+    let active: Promise<boolean | void> | undefined;
+    const timer = setInterval(() => {
+      if (active) return;
+      active = runIfNeeded()
+        .catch((err: unknown) => log.warn({ name: err instanceof Error ? err.name : undefined }, 'content import worker failed'))
+        .finally(() => { active = undefined; });
+    }, 2_000).unref();
+    return async () => {
+      clearInterval(timer);
+      await active;
+      await Promise.all(purges);
+    };
+  }
+
+  return { runIfNeeded, wake, start, purgeZips };
 }
