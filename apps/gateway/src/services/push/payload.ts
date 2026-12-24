@@ -59,6 +59,7 @@ export interface MsgForPush {
 
 /**
  * Nội dung thông báo tin mới. MẶC ĐỊNH KHÔNG lộ nội dung ở màn khóa (spec 5.7): chỉ "Tin nhắn mới từ <tên>".
+ * Ưu tiên cao: tin NORMAL bị Android giữ lại khi máy ngủ (Doze); app luôn hiện thông báo cho mỗi tin nên không bị FCM hạ ưu tiên.
  * `showPreview` chỉ mở chữ của tin văn bản; ảnh/giọng nói LUÔN chỉ "đã gửi ảnh / tin nhắn thoại".
  */
 export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; locale: PushLocale }): PushMessage {
@@ -73,7 +74,7 @@ export function buildPayload(msg: MsgForPush, opts: { showPreview: boolean; loca
           ? `${from}: ${clean(msg.body, PREVIEW_MAX)}`
           : t.newFrom(from);
   const data = PushPayloadSchema.parse({ type: 'msg', cid: msg.cid, fromName: from });
-  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'normal', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
+  return { title: APP_TITLE, body, data: data as Record<string, string>, channel: 'messages', priority: 'high', ttlSec: PUSH_TTL.message, collapseKey: `cid:${msg.cid}` };
 }
 
 /**
