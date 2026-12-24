@@ -1,7 +1,7 @@
 name: Canh sập
 
 # Gọi các địa chỉ công khai; hỏng thì lượt chạy đỏ và GitHub gửi email cho chủ dự án.
-# Thêm https://api-thu.becutit.me/healthz/db vào danh sách sau khi máy chủ chạy bản có đường dẫn này.
+# /healthz/db giữ kết quả khỏe 3 giờ (dbHealth.ts) nên gọi thường xuyên không làm Neon thức mãi.
 on:
   schedule:
     - cron: '7,37 * * * *'
@@ -25,7 +25,8 @@ jobs:
             https://becutit.me/ \
             https://app.becutit.me/ \
             https://admin.becutit.me/ \
-            https://api-thu.becutit.me/healthz
+            https://api-thu.becutit.me/healthz \
+            https://api-thu.becutit.me/healthz/db
           do
             # Thử lại 3 lần trong khoảng 1,5 phút: khởi động lại máy chủ khi cập nhật không bị báo nhầm
             if curl --silent --show-error --fail --output /dev/null --max-time 20 \
