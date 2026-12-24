@@ -1384,7 +1384,8 @@ export const friendChallenges = pgTable(
 /** Sự kiện riêng – chỉ giữ người đã đồng ý, không giữ lựa chọn của bài nộp. */
 export const privateEvents = pgTable('private_events', {
   id: uuid('id').primaryKey().defaultRandom(),
-  groupId: uuid('group_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+  // NULL = sự kiện chung cho mọi nhóm; có giá trị = sự kiện cũ của một nhóm
+  groupId: uuid('group_id').references(() => conversations.id, { onDelete: 'cascade' }),
   title: text('title').notNull(),
   state: text('state').$type<'draft' | 'pending' | 'approved' | 'published'>().notNull(),
   createdBy: adminActor('created_by'),

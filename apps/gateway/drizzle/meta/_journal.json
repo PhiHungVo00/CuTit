@@ -183,6 +183,13 @@
       "when": 1797836400000,
       "tag": "0025_tach_tai_khoan_quan_tri",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798060000000,
+      "tag": "0027_su_kien_moi_nhom",
+      "breakpoints": true
     }
   ]
 }
