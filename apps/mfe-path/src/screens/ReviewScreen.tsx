@@ -19,9 +19,6 @@ import { cardStack, fullWidth, LinkButton, Page } from './Page';
 
 const GRADES = [1, 3, 5] as const;
 
-// Thẻ ghép câu lưu bản dịch tiếng Anh làm mặt trước.
-const frontLang = (card: SrsCard) => (card.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN');
-
 /** Ôn thẻ đến hạn (A4): xem mặt trước → lật → tự chấm Quên/Khó/Nhớ */
 function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   const t = useT();
@@ -78,7 +75,8 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       </Card>
     );
   }
-  const lang = frontLang(cur);
+  // Thẻ ghép câu lưu bản dịch tiếng Anh làm mặt trước.
+  const lang = cur.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN';
   return (
     <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
       <div className="flex flex-col gap-1">
@@ -231,7 +229,7 @@ export function ReviewScreen() {
                 <>
                   <div className="sample-deck">
                     <span>{t('cardOf', { i: 1, n: due.length })}</span>
-                    <b lang={frontLang(due[0])}>{due[0].front}</b>
+                    <b lang="vi">{due[0].front}</b>
                   </div>
                   <div className="mock-actions">{act(t('dueStart', { n: due.length }), () => setMode({ kind: 'cards', cards: due }))}</div>
                 </>
