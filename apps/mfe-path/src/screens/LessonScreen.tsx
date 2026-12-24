@@ -113,7 +113,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         <SessionRunner
           key={`${lessonId}-${round}`}
           refs={withTeachCards(lesson)}
-          toneVoice={isIntroUnit(unit) ? 'north' : undefined}
+          toneVoice={isIntroUnit(unit) ? audioDialect : undefined}
           seedKey={lessonId}
           saveKey={`bai:${lessonId}`}
           ranked={{ kind: 'lesson', target: lessonId }}
