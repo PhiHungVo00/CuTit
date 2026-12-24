@@ -27,6 +27,10 @@
     "./audio/focus": {
       "types": "./dist/audio/focus.d.ts",
       "default": "./dist/audio/focus.js"
+    },
+    "./monitoring": {
+      "types": "./dist/monitoring/index.d.ts",
+      "default": "./dist/monitoring/index.js"
     }
   }
 }
