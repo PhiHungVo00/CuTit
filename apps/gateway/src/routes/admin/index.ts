@@ -18,7 +18,6 @@ import { adminUserRoutes } from './users.js';
 import { adminEventRoutes } from './privateEvents.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
-import { startContentJobs } from '../../jobs/contentJobs.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
 /**
@@ -56,8 +55,8 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
   const adminCrypto = new AdminCrypto(config.ADMIN_MFA_KEY);
   const guard = createAdminGuard({ db, clock, key: adminKey });
   server.decorate('requireAdmin', guard.requireAdmin);
-  if (config.NODE_ENV !== 'test') {
-    server.addHook('onClose', startContentJobs(db, deps.blob, clock, server.log, deps.contentLlm));
+  if (config.NODE_ENV !== 'test' && deps.contentJobs) {
+    server.addHook('onClose', deps.contentJobs.start());
   }
 
   // Bước đăng nhập (không Bearer): giới hạn theo IP như /v1/auth, thêm bộ đếm sai riêng trong route

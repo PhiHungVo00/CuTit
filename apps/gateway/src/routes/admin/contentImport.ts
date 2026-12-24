@@ -9,6 +9,7 @@ import {
 } from '@vietlearning/contracts/api/content-import';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
+import { expireZipPreviews } from '../../jobs/contentJobs.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
@@ -33,7 +34,7 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
-export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, audit, blob, guard, clock, config }) => {
+export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, audit, blob, guard, clock, config, contentJobs }) => {
   const edit = guard(['editor', 'reviewer']);
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
@@ -122,14 +123,19 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
       }
       throw err;
     } finally {
-      if (stored && !queued) await blob.delete(stored.key).catch(() => req.log.warn({ jobId: id }, 'content import source cleanup failed'));
+      if (stored) {
+        contentJobs?.wake();
+        if (!queued) await blob.delete(stored.key).catch(() => req.log.warn({ jobId: id }, 'content import source cleanup failed'));
+      }
     }
   });
 
   server.get('/import/:jobId', { preHandler: edit }, async (req, reply) => {
     const params = parseOr400(ContentImportJobIdSchema, req.params, reply);
     if (!params) return reply;
-    const [job] = await (await db.get()).select().from(jobs).where(and(
+    const d = await db.get();
+    await expireZipPreviews(d, blob, clock(), req.log, params.jobId);
+    const [job] = await d.select().from(jobs).where(and(
       eq(jobs.id, params.jobId), eq(jobs.kind, 'import'), eq(jobs.createdBy, req.admin!.userId)
     ));
     if (!job) return reply.status(404).send({ error: 'not_found' });
@@ -143,7 +149,10 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     const body = params && parseOr400(ContentImportAcceptSchema, req.body, reply);
     if (!params || !body) return reply;
     try {
-      const { accepted, deleteZip } = await acceptImport(await db.get(), params.jobId, req.admin!.userId, body.rows, clock(), {
+      const d = await db.get();
+      const now = clock();
+      await expireZipPreviews(d, blob, now, req.log, params.jobId);
+      const { accepted, deleteZip } = await acceptImport(d, params.jobId, req.admin!.userId, body.rows, now, {
         ...auditContext(req, params.jobId), action: 'content.import.accept', meta: { rows: body.rows },
       }, { blob, capBytes: config.CONTENT_BLOB_CAP_MB * 1024 ** 2 });
       if (deleteZip) {
