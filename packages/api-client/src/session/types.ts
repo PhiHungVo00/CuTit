@@ -42,6 +42,11 @@ export type SignInResult =
   | ({ status: 'signed_in' } & Omit<AuthSignedIn, 'status'>)
   | { status: 'needs_merge'; mergeTicket: string; target: { createdAt: string; hasProgress: true } };
 
+export interface GoogleCredential {
+  idToken: string;
+  nonce: string;
+}
+
 export interface AuthSession {
   /** Access token hợp lệ (tạo khách / làm mới nếu cần). Mất mạng => GatewayRequestError('offline') */
   getToken(): Promise<string | null>;
@@ -63,8 +68,9 @@ export interface AuthSession {
   /** Tên đăng nhập/mật khẩu. Đang là khách => nâng cấp chính khách đó (giữ userId). backupCode chỉ hiện một lần */
   register(username: string, password: string): Promise<AuthRegisterResponse>;
   login(username: string, password: string): Promise<AuthSignedIn>;
+  googleNonce(): Promise<{ nonce: string; expiresIn: number }>;
   /** Google: đang là khách => liên kết/nâng cấp (có thể needs_merge); chưa có phiên => đăng nhập */
-  signInWithGoogle(): Promise<SignInResult>;
+  signInWithGoogle(credential?: GoogleCredential): Promise<SignInResult>;
   merge(mergeTicket: string, strategy: 'merge' | 'discard_device'): Promise<AuthSignedIn>;
   /** Khôi phục tài khoản đang chờ xóa (sau khi đăng nhập có `restorable`). Token giữ nguyên; server chỉ bỏ hạn xóa */
   restore(): Promise<void>;
