@@ -4,9 +4,9 @@
  * - InMemoryQuotaStore: test và principal ẩn danh `anon:<ip>` (không có dòng users để tham chiếu).
  * - GlobalQuotaStore: trần dùng chung CẢ APP (bảng `ai_global_usage`), chống đốt hết hạn mức miễn phí của nhà cung cấp.
  */
-export type Capability = 'stt' | 'tts' | 'llm' | 'vision' | 'turn';
+export type Capability = 'stt' | 'tts' | 'llm' | 'vision' | 'turn' | 'live' | 'live_session';
 
-export const CAPABILITIES: readonly Capability[] = ['stt', 'tts', 'llm', 'vision', 'turn'];
+export const CAPABILITIES: readonly Capability[] = ['stt', 'tts', 'llm', 'vision', 'turn', 'live', 'live_session'];
 
 export interface QuotaStore {
   /**
@@ -21,7 +21,7 @@ export interface QuotaStore {
    * Request vắt qua 00:00 giờ VN: lượt của ngày cũ được hoàn vào ngày cũ, không tặng thêm lượt cho ngày mới.
    */
   refund(principalId: string, capability: Capability, units: number, day?: string): Promise<void>;
-  get(principalId: string, capability: Capability): Promise<number>;
+  get(principalId: string, capability: Capability, day?: string): Promise<number>;
   /** Đã dùng hôm nay theo mọi năng lực (một truy vấn) — để tính `remaining` */
   getAll(principalId: string): Promise<Record<Capability, number>>;
 }
@@ -32,7 +32,7 @@ export interface GlobalQuotaStore {
   refund(capability: Capability, units: number, day?: string): Promise<void>;
   /** Cộng không điều kiện (token thật vượt ước lượng): trần chung phải khớp mức nhà cung cấp tính */
   add(capability: Capability, units: number): Promise<void>;
-  get(capability: Capability): Promise<number>;
+  get(capability: Capability, day?: string): Promise<number>;
 }
 
 export type Clock = () => Date;
@@ -53,45 +53,59 @@ export function quotaResetAt(now = new Date()): string {
   return new Date(Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), vn.getUTCDate() + 1) - VN_OFFSET_MS).toISOString();
 }
 
-export class InMemoryQuotaStore implements QuotaStore {
-  private counters = new Map<string, number>();
-  private day: string;
+/** Giữ thêm ngày liền trước để hoàn lượt vắt qua nửa đêm. */
+class DailyCounters<Key> {
+  private readonly days = new Map<string, Map<Key, number>>();
 
-  constructor(private readonly clock: Clock = () => new Date()) {
-    this.day = quotaDay(clock());
-  }
+  constructor(private readonly clock: Clock) {}
 
-  private key(id: string, cap: Capability): string {
-    const now = quotaDay(this.clock());
-    if (now !== this.day) {
-      this.day = now;
-      this.counters.clear();
+  get(day?: string): Map<Key, number> {
+    const now = this.clock();
+    const today = quotaDay(now);
+    const yesterday = quotaDay(new Date(now.getTime() - 86_400_000));
+    for (const stored of this.days.keys()) {
+      if (stored < yesterday) this.days.delete(stored);
     }
-    return `${id}:${cap}`;
+    const key = day ?? today;
+    let counters = this.days.get(key);
+    if (!counters) {
+      counters = new Map();
+      if (key >= yesterday && key <= today) this.days.set(key, counters);
+    }
+    return counters;
+  }
+}
+
+export class InMemoryQuotaStore implements QuotaStore {
+  private readonly counters: DailyCounters<string>;
+
+  constructor(clock: Clock = () => new Date()) {
+    this.counters = new DailyCounters(clock);
   }
 
-  /** Bộ đếm RAM chỉ giữ ngày hiện tại: `day` cũ hơn (request vắt qua 00:00 VN) vẫn trừ vào ngày hiện tại */
-  async tryConsume(id: string, cap: Capability, units: number, limit: number, _day?: string): Promise<{ ok: boolean; used: number }> {
-    const k = this.key(id, cap);
-    const used = this.counters.get(k) ?? 0;
+  async tryConsume(id: string, cap: Capability, units: number, limit: number, day?: string): Promise<{ ok: boolean; used: number }> {
+    const counters = this.counters.get(day);
+    const k = `${id}:${cap}`;
+    const used = counters.get(k) ?? 0;
     if (used + units > limit) return { ok: false, used };
-    this.counters.set(k, used + units);
+    counters.set(k, used + units);
     return { ok: true, used: used + units };
   }
 
   async add(id: string, cap: Capability, units: number): Promise<void> {
-    const k = this.key(id, cap);
-    this.counters.set(k, (this.counters.get(k) ?? 0) + units);
+    const counters = this.counters.get();
+    const k = `${id}:${cap}`;
+    counters.set(k, (counters.get(k) ?? 0) + units);
   }
 
   async refund(id: string, cap: Capability, units: number, day?: string): Promise<void> {
-    const k = this.key(id, cap);
-    if (day !== undefined && day !== this.day) return; // ngày đã trừ đã qua: bộ đếm ngày đó không còn
-    this.counters.set(k, Math.max(0, (this.counters.get(k) ?? 0) - units));
+    const counters = this.counters.get(day);
+    const k = `${id}:${cap}`;
+    if (counters.has(k)) counters.set(k, Math.max(0, (counters.get(k) ?? 0) - units));
   }
 
-  async get(id: string, cap: Capability): Promise<number> {
-    return this.counters.get(this.key(id, cap)) ?? 0;
+  async get(id: string, cap: Capability, day?: string): Promise<number> {
+    return this.counters.get(day).get(`${id}:${cap}`) ?? 0;
   }
 
   async getAll(id: string): Promise<Record<Capability, number>> {
@@ -102,42 +116,31 @@ export class InMemoryQuotaStore implements QuotaStore {
 }
 
 export class InMemoryGlobalQuotaStore implements GlobalQuotaStore {
-  private counters = new Map<Capability, number>();
-  private day: string;
+  private readonly counters: DailyCounters<Capability>;
 
-  constructor(private readonly clock: Clock = () => new Date()) {
-    this.day = quotaDay(clock());
+  constructor(clock: Clock = () => new Date()) {
+    this.counters = new DailyCounters(clock);
   }
 
-  private roll(): void {
-    const now = quotaDay(this.clock());
-    if (now !== this.day) {
-      this.day = now;
-      this.counters.clear();
-    }
-  }
-
-  async tryConsume(cap: Capability, units: number, limit: number): Promise<{ ok: boolean; used: number }> {
-    this.roll();
-    const used = this.counters.get(cap) ?? 0;
+  async tryConsume(cap: Capability, units: number, limit: number, day?: string): Promise<{ ok: boolean; used: number }> {
+    const counters = this.counters.get(day);
+    const used = counters.get(cap) ?? 0;
     if (used + units > limit) return { ok: false, used };
-    this.counters.set(cap, used + units);
+    counters.set(cap, used + units);
     return { ok: true, used: used + units };
   }
 
   async refund(cap: Capability, units: number, day?: string): Promise<void> {
-    this.roll();
-    if (day !== undefined && day !== this.day) return;
-    this.counters.set(cap, Math.max(0, (this.counters.get(cap) ?? 0) - units));
+    const counters = this.counters.get(day);
+    if (counters.has(cap)) counters.set(cap, Math.max(0, (counters.get(cap) ?? 0) - units));
   }
 
   async add(cap: Capability, units: number): Promise<void> {
-    this.roll();
-    this.counters.set(cap, (this.counters.get(cap) ?? 0) + units);
+    const counters = this.counters.get();
+    counters.set(cap, (counters.get(cap) ?? 0) + units);
   }
 
-  async get(cap: Capability): Promise<number> {
-    this.roll();
-    return this.counters.get(cap) ?? 0;
+  async get(cap: Capability, day?: string): Promise<number> {
+    return this.counters.get(day).get(cap) ?? 0;
   }
 }
