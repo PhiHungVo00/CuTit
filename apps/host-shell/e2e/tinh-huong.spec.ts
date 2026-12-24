@@ -26,7 +26,7 @@ async function seedUnit1Done4(page: Page, dialect?: 'south') {
 }
 
 test.describe('Tình huống cuối unit', () => {
-  test('bản phát hành: kịch bản đã duyệt hiện, unit 1 là 4/5, “Học tiếp” mở bài tình huống', async ({ page }) => {
+  test('bản phát hành: kịch bản đã duyệt hiện, unit 1 là 4/5, “Học tiếp” mở bài tình huống; nút quay lại về lộ trình', async ({ page }) => {
     await seedUnit1Done4(page);
     await page.goto('/');
     const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
@@ -35,8 +35,9 @@ test.describe('Tình huống cuối unit', () => {
     const resume = page.getByRole('link', { name: /^Học tiếp/ }).first();
     await expect(resume).toHaveAttribute('href', '/bai-hoc/u1l5');
     await resume.click();
-    await expect(page).toHaveURL(/\/bai-hoc\/u1l5$/);
-    await expect(page.getByRole('button', { name: 'Cháu chào bác ạ!' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Nhập vai: Gặp hàng xóm' })).toBeVisible();
+    await page.getByRole('button', { name: 'Đóng bài học' }).click();
+    await expect(page).toHaveURL(/\/$/);
   });
 
   test('làm hết tình huống unit 1 (xưng hô sai được gợi ý) → xong bài, +XP, unit 5/5', async ({ page }) => {
@@ -61,7 +62,7 @@ test.describe('Tình huống cuối unit', () => {
     await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
     await expect(page.getByText('Xưng hô đúng ngay lần đầu: 1/2')).toBeVisible();
     await page.getByRole('button', { name: 'Xem tổng kết' }).click();
-    await expect(page.getByRole('heading', { name: /^Xong bài “Nhập vai: Gặp hàng xóm mới”/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Xong bài “Nhập vai: Gặp hàng xóm”/ })).toBeVisible();
     await expect(page.getByText(/^\+\d+ XP$/)).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
     const completed = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
