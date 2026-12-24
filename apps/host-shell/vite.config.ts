@@ -1,8 +1,11 @@
-import { defineConfig } from 'vite';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
+import { cspFor, inlineScriptHashes, readCsp, withCsp } from './scripts/csp.mjs';
 import { readAppVersion } from './scripts/version.mjs';
 
 // Số phiên bản (nguồn duy nhất: package.json) đưa vào bundle; build = x·1 000 000 + y·1 000 + z.
@@ -49,6 +52,38 @@ function preloadInitialAssets(): Plugin {
 }
 
 /**
+ * CSP của bản web: tính từ index.html ĐÃ build (mã băm script nội tuyến) và gốc Gateway, ghi vào dist/_headers.
+ * `vite preview` đọc lại đúng tệp đó, nên E2E chạy dưới cùng CSP với bản thật trên Cloudflare Pages.
+ */
+function webCsp(): Plugin {
+  let outDir = '';
+  let gateway = '';
+  let sentryDsn: string | undefined;
+  return {
+    name: 'becutit-web-csp',
+    configResolved(config) {
+      outDir = join(config.root, config.build.outDir);
+      const env = loadEnv(config.mode, config.root, 'VITE_');
+      gateway = new URL(env.VITE_GATEWAY_URL ?? 'http://localhost:4000').origin; // cùng mặc định với src/main.tsx
+      sentryDsn = env.VITE_SENTRY_DSN;
+    },
+    writeBundle() {
+      const file = join(outDir, '_headers');
+      const html = readFileSync(join(outDir, 'index.html'), 'utf8');
+      writeFileSync(file, withCsp(readFileSync(file, 'utf8'), cspFor({ gateway, hashes: inlineScriptHashes(html), sentryDsn })));
+    },
+    configurePreviewServer(server) {
+      const csp = readCsp(readFileSync(join(outDir, '_headers'), 'utf8'));
+      if (!csp) throw new Error('dist/_headers chưa có CSP: hãy build lại');
+      server.middlewares.use((_req, res, next) => {
+        res.setHeader('Content-Security-Policy', csp);
+        next();
+      });
+    }
+  };
+}
+
+/**
  * Host Shell ghép các remote MFE lúc build (không dùng Module Federation runtime).
  * - Mỗi màn hình là một chunk lazy riêng (xem src/routes.tsx).
  * - React chỉ có một bản (dedupe) và nằm trong chunk vendor cache lâu dài.
@@ -63,6 +98,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     preloadInitialAssets(),
+    webCsp(),
     VitePWA({
       registerType: 'prompt', // SW mới đợi người dùng đồng ý (dự án 8, spec 5.6); nhắc ở src/update/web.ts
       injectRegister: false, // đăng ký lười từ src/update/web.ts sau khi trang đã hiển thị
@@ -87,6 +123,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webp}'],
+        // Gọi trực tiếp cần mạng. Chỉ tải mã của chế độ thử khi người học chọn gọi.
+        globIgnores: ['**/LiveCall-*.js', '**/liveSession-*.js'],
         // Không skipWaiting/clientsClaim: bản mới chờ tới khi người dùng bấm "Tải lại" (registerType 'prompt');
         // tab khác thấy `controllerchange` thì hiện thẻ tải lại (src/update/web.ts). Xóa precache cũ khi kích hoạt.
         cleanupOutdatedCaches: true,
@@ -103,6 +141,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
+    // SOURCEMAP=1: dựng thêm bản đồ mã để dịch stack trên Sentry (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). Bản phát hành không kèm.
+    sourcemap: process.env.SOURCEMAP === '1' ? 'hidden' : false,
     // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
     // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
     modulePreload: {

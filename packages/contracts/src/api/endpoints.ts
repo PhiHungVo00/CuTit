@@ -1,5 +1,52 @@
 import { z } from 'zod';
-import { RemainingSchema } from './chat.js';
+import { NewWordSchema, RemainingSchema, VoiceTurnRequestSchema } from './chat.js';
+
+// GET /v1/live/status
+const LiveSecondsSchema = z.number().int().nonnegative();
+export const LiveStatusResponseSchema = z.object({
+  enabled: z.boolean(),
+  remainingSeconds: LiveSecondsSchema,
+  maxCallSeconds: LiveSecondsSchema
+});
+
+// POST /v1/live/session
+const voiceTurnFields = VoiceTurnRequestSchema.innerType().shape;
+export const LiveSessionRequestSchema = z.object({
+  persona: voiceTurnFields.persona.removeDefault(),
+  dialect: voiceTurnFields.targetDialect.removeDefault(),
+  level: voiceTurnFields.learnerLevel.removeDefault(),
+  explanationLanguage: voiceTurnFields.explanationLanguage.removeDefault(),
+  video: z.boolean()
+});
+
+const LiveSessionIdSchema = z.string().uuid();
+export const LiveSessionResponseSchema = z.object({
+  sessionId: LiveSessionIdSchema,
+  token: z.string().min(1),
+  url: z.string().url(),
+  model: z.string().min(1),
+  maxSeconds: z.number().int().positive(),
+  expiresAt: z.string().datetime(),
+  heartbeatSeconds: z.number().int().positive()
+});
+
+// POST /v1/live/session/:id/heartbeat (204) và /end
+export const LiveSessionParamsSchema = z.object({ id: LiveSessionIdSchema });
+export const LiveEndResponseSchema = z.object({
+  usedSeconds: LiveSecondsSchema,
+  remainingSeconds: LiveSecondsSchema
+});
+
+// POST /v1/live/words
+export const LiveWordsRequestSchema = z.object({
+  turns: z.array(z.object({
+    role: z.enum(['user', 'assistant']),
+    text: z.string().max(500)
+  })).max(60)
+});
+export const LiveWordsResponseSchema = z.object({
+  newWords: z.array(NewWordSchema).max(6)
+});
 
 // POST /speech/synthesize
 export const SynthesizeRequestSchema = z.object({
