@@ -10,7 +10,7 @@ export const { useT } = defineMessages(
     legacy: 'Gọi cách cũ',
     agree: 'Đồng ý, gọi',
     connecting: 'Đang nối…',
-    speaking: 'Cu Tít đang nói… (bạn nói chen được)',
+    speaking: 'Cu Tít đang nói, bạn nói chen được',
     remaining: 'Còn {time}',
     time: 'Cuộc gọi đã đủ thời gian.',
   },
@@ -23,7 +23,7 @@ export const { useT } = defineMessages(
     legacy: 'Use the regular call',
     agree: 'Agree and call',
     connecting: 'Connecting…',
-    speaking: 'Cu Tít is talking… (you can interrupt)',
+    speaking: 'Cu Tít is talking, you can interrupt',
     remaining: '{time} left',
     time: 'The call has reached its time limit.',
   }

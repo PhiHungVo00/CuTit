@@ -122,6 +122,27 @@ describe('LiveSession', () => {
     await f.session.stop();
   });
 
+  it('tắt micro: báo Google ngừng tiếng, không gửi mẫu nào cho tới khi bật lại, vẫn gõ được', async () => {
+    const f = fixture();
+    const socket = await f.connect();
+    const [level, pcm] = f.mic.start.mock.calls[0];
+    level(0.4);
+    f.session.setMuted(true);
+    expect(f.state().micLevel).toBe(0);
+    expect(socket.sent[socket.sent.length - 1]).toEqual({ realtimeInput: { audioStreamEnd: true } });
+    const count = socket.sent.length;
+    await vi.advanceTimersByTimeAsync(100);
+    level(0.4);
+    pcm(Float32Array.of(0));
+    expect(f.state().micLevel).toBe(0);
+    expect(socket.sent).toHaveLength(count);
+    expect(f.session.sendText('Xin chào')).toBe(true);
+    f.session.setMuted(false);
+    pcm(Float32Array.of(0));
+    expect(socket.sent[socket.sent.length - 1]).toMatchObject({ realtimeInput: { audio: { data: 'AAA=' } } });
+    await f.session.stop();
+  });
+
   it('times out setup at four seconds including time waiting for the socket to open', async () => {
     const f = fixture();
     const starting = f.start();
