@@ -82,7 +82,7 @@ describe('bài nhìn tranh hoặc nghe chọn', () => {
       expect(container.querySelector('[aria-label*="xin chào"], [title*="xin chào"]')).toBeNull();
       button.focus();
       fireEvent.click(button);
-      expect(play).toHaveBeenCalledExactlyOnceWith(picture.speak, expect.any(Function));
+      expect(play).toHaveBeenCalledExactlyOnceWith(picture.speak, expect.any(Function), picture.voice);
       expect(document.activeElement).toBe(button);
       expect(container.querySelector('img')).toBeTruthy();
       expect(screen.queryByRole('button', { name: skip })).toBeNull();
