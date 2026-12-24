@@ -58,7 +58,8 @@ test('khung nhị phân / JSON sai / t lạ / khung của server / thừa trư�
 test('hơn 30 khung/giây → đóng 4429', async () => {
   const u = await s.user();
   const c = await s.ready(u.id);
-  for (let i = 0; i < 40; i += 1) c.send({ t: 'visibility', foreground: i % 2 === 0 });
+  // Khung được đếm theo giây thật: 70 khung thì dù rơi vắt qua hai giây vẫn có một giây vượt 30 (40 khung thì không chắc)
+  for (let i = 0; i < 70; i += 1) c.send({ t: 'visibility', foreground: i % 2 === 0 });
   assert.equal((await c.waitClosed()).code, 4429);
   // đủ 30 khung thì chưa sao; sang giây mới đếm lại
   const d = await s.ready(u.id);

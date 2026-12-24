@@ -14,17 +14,17 @@ import { adminFeedbackRoutes } from './feedback.js';
 import { adminAuditRoutes } from './audit.js';
 import { adminBlobRoutes } from './blob.js';
 import { adminChatReportRoutes } from './chatReports.js';
+import { adminUserRoutes } from './users.js';
 import { adminEventRoutes } from './privateEvents.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
-import { startContentJobs } from '../../jobs/contentJobs.js';
 import { createBlobUrlSigner } from '../../services/admin/signedUrl.js';
 
 /**
  * Khối `/admin/v1` (chỉ đăng ký khi ADMIN_API_ENABLED). Gom ở đây để `app.ts` chỉ thêm một lời gọi register.
  * Thiếu ADMIN_MFA_KEY hoặc ADMIN_JWT_SECRET => MỌI đường dẫn dưới prefix trả 503 `admin_disabled` (không khởi động nửa vời,
  * không sinh khóa ngẫu nhiên: bí mật TOTP đã mã hóa sẽ không giải mã được sau khi khởi động lại).
- * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard('owner')`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
+ * Route hàng chờ/chi tiết/nhật ký (Task 5) gắn `preHandler: guard(<vai trò>)`; `/admin/v1/blob` (URL ký) đăng ký NGOÀI requireAdmin
  * (chữ ký HMAC là xác thực). Thiếu ADMIN_BLOB_URL_SECRET: chỉ cấp URL tệp và /blob trả 503 admin_disabled.
  */
 export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAlerts }> = async (server, opts) => {
@@ -55,8 +55,8 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
   const adminCrypto = new AdminCrypto(config.ADMIN_MFA_KEY);
   const guard = createAdminGuard({ db, clock, key: adminKey });
   server.decorate('requireAdmin', guard.requireAdmin);
-  if (config.NODE_ENV !== 'test') {
-    server.addHook('onClose', startContentJobs(db, deps.blob, clock, server.log, deps.contentLlm));
+  if (config.NODE_ENV !== 'test' && deps.contentJobs) {
+    server.addHook('onClose', deps.contentJobs.start());
   }
 
   // Bước đăng nhập (không Bearer): giới hạn theo IP như /v1/auth, thêm bộ đếm sai riêng trong route
@@ -97,6 +97,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await limited(config.ADMIN_API_RATE_LIMIT_PER_MINUTE)(scope);
     await scope.register(adminFeedbackRoutes, feedbackDeps);
     await scope.register(adminAuditRoutes, feedbackDeps);
+    await scope.register(adminUserRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);
     await scope.register(adminContentRoutes, { ...feedbackDeps, prefix: '/content' });

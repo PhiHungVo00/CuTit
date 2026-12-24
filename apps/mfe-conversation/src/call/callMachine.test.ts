@@ -89,6 +89,13 @@ describe('callReducer — gọi video', () => {
     expect(callReducer(speaking, { type: 'CAMERA_OFF', reason: 'user' }).phase).toBe('speaking');
   });
 
+  it('tắt rồi bật lại camera ngay lúc Cu Tít đang nói', () => {
+    const speaking = run([{ type: 'START', video: true }, { type: 'HEARD', text: 'a' }, { type: 'THOUGHT' }]);
+    const off = callReducer(speaking, { type: 'CAMERA_OFF', reason: 'user' });
+    expect(off).toMatchObject({ phase: 'speaking', video: false, cameraNote: 'user' });
+    expect(callReducer(off, { type: 'CAMERA_ON' })).toMatchObject({ phase: 'speaking', video: true, cameraNote: null });
+  });
+
   it('CAMERA_OFF khi đang gọi thường ⇒ không đổi gì', () => {
     const s = run([{ type: 'START' }]);
     expect(callReducer(s, { type: 'CAMERA_OFF', reason: 'user' })).toBe(s);

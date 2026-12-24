@@ -47,7 +47,7 @@ test.describe('Task 7 gọi video', () => {
     await page.getByRole('button', { name: 'Gọi video' }).click();
     await page.getByRole('button', { name: 'Đồng ý, ghi âm' }).click();
     await expect(page.getByLabel('Hình camera của bạn')).toBeVisible();
-    await expect(page.getByTestId('call-status')).toContainText('Cu Tít đang nghe…');
+    await expect(page.getByTestId('call-status')).toContainText('Đang nghe bạn nói');
     await expect.poll(() => bodies.length, { timeout: 30_000 }).toBeGreaterThan(0);
     expect(bodies[0].mode).toBe('call');
     expect(bodies[0].imageBase64 ?? '').toMatch(/^\/9j\//); // JPEG

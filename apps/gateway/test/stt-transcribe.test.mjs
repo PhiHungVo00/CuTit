@@ -404,6 +404,32 @@ const whisperClient = (fetchImpl, model = 'whisper-large-v3-turbo') =>
     fetchImpl
   );
 
+test('Whisper guard: WAV stereo trái im lặng, phải có tiếng vẫn gửi nhà cung cấp', async () => {
+  const right = wavOf(0.6, 1);
+  const headerSize = 44;
+  const dataSize = (right.length - headerSize) * 2;
+  const stereo = Buffer.alloc(headerSize + dataSize);
+  right.copy(stereo, 0, 0, headerSize);
+  stereo.writeUInt32LE(stereo.length - 8, 4);
+  stereo.writeUInt16LE(2, 22);
+  stereo.writeUInt32LE(right.readUInt32LE(28) * 2, 28);
+  stereo.writeUInt16LE(4, 32);
+  stereo.writeUInt32LE(dataSize, 40);
+  for (let i = 0; i < dataSize; i += 4) {
+    stereo.writeInt16LE(right.readInt16LE(headerSize + i / 2), headerSize + i + 2);
+  }
+
+  let calls = 0;
+  const phrase = 'cảm ơn các bạn đã theo dõi và hẹn gặp lại';
+  const client = whisperClient(async () => {
+    calls++;
+    return Response.json({ text: phrase });
+  });
+  const result = await client.transcribe({ bytes: stereo, mimetype: 'audio/wav' });
+  assert.equal(calls, 1);
+  assert.equal(result.text, phrase);
+});
+
 test('Whisper guard: im lặng => text rỗng mà KHÔNG gọi nhà cung cấp', async () => {
   let calls = 0;
   const client = whisperClient(async () => {

@@ -92,6 +92,15 @@ const EnvSchema = z
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: z.coerce.number().int().min(0).default(4_000_000),
     GLOBAL_MAX_STT_SECONDS_PER_DAY: z.coerce.number().int().min(0).default(28_800),
     GLOBAL_MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(500),
+    LIVE_CALL_ENABLED: boolFromEnv.default('false'),
+    LIVE_MODEL: z.string().trim().min(1).default('gemini-4-live'),
+    LIVE_VOICE: z.string().trim().min(1).default('Kore'),
+    // Hạn mức 0 chặn cuộc gọi Live.
+    LIVE_MAX_CALL_SECONDS: z.coerce.number().int().nonnegative().default(300),
+    LIVE_MAX_SECONDS_PER_DAY: z.coerce.number().int().nonnegative().default(1200),
+    GLOBAL_MAX_LIVE_SECONDS_PER_DAY: z.coerce.number().int().nonnegative().default(7200),
+    LIVE_MAX_SESSIONS_PER_DAY: z.coerce.number().int().nonnegative().default(12),
+    LIVE_HEARTBEAT_SECONDS: z.coerce.number().int().positive().default(20),
     AUDIO_BODY_LIMIT_MB: z.coerce.number().positive().default(8),
     // LLM + Vision (Nguyên tắc 1, 2, 4): khóa chỉ nằm ở server. Không đặt => Gateway dùng bộ giả lập (mock: true)
     // Giá trị giữ chỗ trong .env cũ (vd. "AIzaSy...") hoặc quá ngắn => coi như CHƯA cấu hình (chạy bộ giả lập),
@@ -274,7 +283,23 @@ const EnvSchema = z
     /** Ngân sách TURN mỗi tháng (GB): 70% cảnh báo, 100% ngừng cấp TURN (chỉ còn STUN) */
     TURN_MONTHLY_BUDGET_GB: z.coerce.number().positive().optional(),
     /** Trần số người trong một cuộc gọi (mesh: 6) */
-    CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(6).default(6)
+    CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(6).default(6),
+    // ---- Kế hoạch SaaS S1.1 + S1.2: báo lỗi và theo dõi hạn mức (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md) ----
+    /** DSN của project Sentry `becutit-gateway`. Không đặt => không gửi gì ra ngoài */
+    SENTRY_DSN: z.string().url().optional(),
+    SENTRY_ENVIRONMENT: z.string().regex(/^[\w.-]{1,40}$/).default('production'),
+    /** Phiên bản đang chạy (vd. mã commit), hiện trên Sentry */
+    SENTRY_RELEASE: z.string().regex(/^[\w.@+-]{1,100}$/).optional(),
+    /** Ngưỡng cảnh báo sớm (%). Hạ xuống 1 để thử đường cảnh báo */
+    QUOTA_ALERT_PCT: z.coerce.number().min(0.01).max(99).default(80),
+    /** Khóa API Neon CHỈ của dự án này (không phải chuỗi nối DB). Thiếu một trong hai => bỏ qua phần giờ chạy và lưu lượng Neon */
+    NEON_API_KEY: z.string().min(1).optional(),
+    NEON_PROJECT_ID: z.string().regex(/^[a-z0-9-]{1,60}$/).optional(),
+    /** Hạn mức gói miễn phí của Neon mỗi dự án (neon.com/docs/introduction/plans, xem 23/12/2026) */
+    NEON_CU_HOURS_LIMIT: z.coerce.number().positive().default(100),
+    NEON_TRANSFER_GB_LIMIT: z.coerce.number().positive().default(5),
+    /** Cỡ DB tối đa (MB, 0 = không theo dõi) */
+    DB_SIZE_LIMIT_MB: z.coerce.number().min(0).default(1000)
   })
   .transform((env) => ({
     ...env,
