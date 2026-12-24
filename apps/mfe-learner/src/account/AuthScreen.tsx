@@ -55,11 +55,13 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [suggested, setSuggested] = useState(false);
   const [busy, setBusy] = useState<null | 'form' | 'google' | 'merge' | 'discard' | 'yes' | 'no'>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<{ username?: string; password?: 'local' | 'credentials' | 'weak' }>({});
   const [notice, setNotice] = useState<'noticeMergedElsewhere' | 'noticeSignedOut' | null>(null);
   const [isGuest, setIsGuest] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
+  const endGoogleRef = useRef<(() => void) | null>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const isRegister = tab === 'register';
@@ -99,17 +101,28 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     };
   }, [deps]);
 
+  // Rời màn khi cửa sổ Google còn mở: đóng cửa sổ đó
+  useEffect(
+    () => () => {
+      const end = endGoogleRef.current;
+      endGoogleRef.current = null;
+      end?.();
+    },
+    []
+  );
+
   const finish = () => (onDone ? onDone() : navigate('/ho-so', { replace: true }));
 
-  const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<void>, ctx: 'auth' | 'backup' = 'auth') => {
+  const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<void>, ctx: 'auth' | 'backup' | 'google' = 'auth') => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(kind);
-    setError(null);
+    const setProblem = ctx === 'google' ? setGoogleError : setError;
+    setProblem(null);
     try {
       await fn();
     } catch (err) {
-      if (mounted.current) setError(authError(err, t, ctx));
+      if (mounted.current) setProblem(authError(err, t, ctx));
     } finally {
       busyRef.current = false;
       if (mounted.current) setBusy(null);
@@ -171,10 +184,19 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     await signInPassword(undefined, { username: name, password });
   };
 
-  const startGoogle = () =>
-    run('google', async () => {
-      handle(await continueWithGoogle(deps));
-    });
+  const startGoogle = async () => {
+    if (busyRef.current) return;
+    const end = deps.beginGoogleSignIn();
+    endGoogleRef.current = end;
+    try {
+      await run('google', async () => handle(await continueWithGoogle(deps)), 'google');
+    } finally {
+      if (endGoogleRef.current === end) {
+        endGoogleRef.current = null;
+        end();
+      }
+    }
+  };
 
   const frame = (children: React.ReactNode) => (
     <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>
@@ -261,6 +283,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
                 <GoogleG />
                 {busy === 'google' ? t('googleBusy') : t('google')}
               </button>
+              {googleError && <Alert>{googleError}</Alert>}
               <p aria-hidden="true" className="or-line">
                 {t('or')}
               </p>
