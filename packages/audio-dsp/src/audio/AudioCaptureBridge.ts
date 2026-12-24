@@ -24,6 +24,8 @@ export interface AudioPlatformDriver {
   cancel(): void;
 }
 
+type ChunkListener = (pcm: Float32Array) => void;
+
 export type CaptureErrorCode = 'permission-denied' | 'no-microphone' | 'unsupported' | 'failed';
 
 export class CaptureError extends Error {
@@ -55,6 +57,7 @@ export class WebAudioDriver implements AudioPlatformDriver {
   private node: AudioWorkletNode | null = null;
   private chunks: Float32Array[] = [];
   private startedAt = 0;
+  private captureId = 0;
 
   /**
    * @param speech true = thu lời nói để chép lời (STT): BẬT khử ồn/khử vọng/tự chỉnh âm lượng của thiết bị.
@@ -62,48 +65,85 @@ export class WebAudioDriver implements AudioPlatformDriver {
    */
   constructor(private readonly targetRate = 16000, private readonly speech = false) {}
 
-  async start(onLevel?: (rms: number, audioMs?: number) => void): Promise<void> {
+  /** onChunk streams ~100 ms at targetRate using speech processing, without retaining a recording. */
+  async start(onLevel?: (rms: number, audioMs?: number) => void, onChunk?: ChunkListener): Promise<void> {
+    this.cancel();
+    const captureId = this.captureId;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') {
       throw new CaptureError('unsupported', 'Thiết bị không hỗ trợ thu âm');
     }
+    let stream: MediaStream;
     try {
       // Phân tích cao độ: tắt xử lý giọng tự động (làm méo F0). Chép lời: bật để giọng rõ hơn
-      const dsp = this.speech;
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const dsp = this.speech || onChunk !== undefined;
+      stream = await navigator.mediaDevices.getUserMedia({
         audio: { channelCount: 1, echoCancellation: dsp, noiseSuppression: dsp, autoGainControl: dsp }
       });
     } catch (err) {
+      if (captureId !== this.captureId) return;
       const name = (err as DOMException)?.name;
       if (name === 'NotAllowedError' || name === 'SecurityError') throw new CaptureError('permission-denied');
       if (name === 'NotFoundError' || name === 'OverconstrainedError') throw new CaptureError('no-microphone');
       throw new CaptureError('failed', String(err));
     }
-
-    this.ctx = new AudioContext();
-    const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
-    try {
-      await this.ctx.audioWorklet.addModule(url);
-    } finally {
-      URL.revokeObjectURL(url);
+    if (captureId !== this.captureId) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
     }
-    const source = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, 'vl-capture');
-    this.chunks = [];
-    const rate = this.ctx.sampleRate;
-    let received = 0;
-    this.node.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
-      this.chunks.push(e.data.samples);
-      received += e.data.samples.length;
-      // Giờ theo âm thanh: máy tải nặng thì tin nhắn từ worklet tới dồn cục, performance.now() lúc nhận sẽ nén/giãn thời lượng
-      onLevel?.(e.data.rms, (received / rate) * 1000);
+    this.stream = stream;
+    try {
+      const context = this.ctx = new AudioContext();
+      const url = URL.createObjectURL(new Blob([WORKLET_SOURCE], { type: 'application/javascript' }));
+      try {
+        await context.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      if (captureId !== this.captureId) return;
+      const source = context.createMediaStreamSource(stream);
+      const node = this.node = new AudioWorkletNode(context, 'vl-capture');
+      const rate = context.sampleRate;
+      if (onChunk && rate < this.targetRate) throw new CaptureError('unsupported');
+      const streamChunk = onChunk && this.streamChunks(rate, onChunk);
+      let received = 0;
+      node.port.onmessage = (e: MessageEvent<{ samples: Float32Array; rms: number }>) => {
+        if (captureId !== this.captureId) return;
+        const { samples, rms } = e.data;
+        if (streamChunk) streamChunk(samples);
+        else this.chunks.push(samples);
+        received += samples.length;
+        // Use sample time even when worklet messages arrive in bursts.
+        if (captureId === this.captureId) onLevel?.(rms, (received / rate) * 1000);
+      };
+      source.connect(node);
+      // Keep the worklet in the audio graph without routing the microphone to the speaker.
+      const mute = context.createGain();
+      mute.gain.value = 0;
+      node.connect(mute).connect(context.destination);
+      if (context.state === 'suspended') await context.resume();
+      if (captureId === this.captureId) this.startedAt = performance.now();
+    } catch (err) {
+      if (captureId !== this.captureId) return;
+      this.cancel();
+      throw err instanceof CaptureError ? err : new CaptureError('failed');
+    }
+  }
+
+  private streamChunks(rate: number, onChunk: ChunkListener): (samples: Float32Array) => void {
+    const frame = new Float32Array(Math.max(1, Math.round(rate / 10)));
+    let used = 0;
+    return (samples) => {
+      for (let offset = 0; offset < samples.length;) {
+        const count = Math.min(frame.length - used, samples.length - offset);
+        frame.set(samples.subarray(offset, offset + count), used);
+        offset += count;
+        used += count;
+        if (used === frame.length) {
+          used = 0;
+          onChunk(rate === this.targetRate ? frame.slice() : downsample(frame, rate, this.targetRate));
+        }
+      }
     };
-    source.connect(this.node);
-    // Không nối ra loa (tránh hú); một số trình duyệt cần node được "kéo" nên nối qua gain = 0
-    const mute = this.ctx.createGain();
-    mute.gain.value = 0;
-    this.node.connect(mute).connect(this.ctx.destination);
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
-    this.startedAt = performance.now();
   }
 
   async stop(): Promise<RecordingResult> {
@@ -115,6 +155,8 @@ export class WebAudioDriver implements AudioPlatformDriver {
   }
 
   cancel(): void {
+    this.captureId++;
+    if (this.node) this.node.port.onmessage = null;
     this.node?.port.close();
     this.node?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
@@ -167,4 +209,9 @@ export class AudioCaptureBridge {
       this.release();
     }
   }
+}
+
+/** Bridge thu lời nói ở 16 kHz với xử lý giọng của thiết bị. */
+export function createSpeechCapture(): AudioCaptureBridge {
+  return new AudioCaptureBridge(new WebAudioDriver(16000, true));
 }
