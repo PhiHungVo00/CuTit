@@ -1,5 +1,4 @@
 import type { AuthSignedIn } from '@vietlearning/contracts/api';
-import type { GoogleCredential } from '@vietlearning/api-client/session';
 import type { AuthDeps } from './deps';
 
 /**
@@ -94,9 +93,8 @@ export async function registerAccount(deps: AuthDeps, username: string, password
   return { backupCode: r.backupCode };
 }
 
-export async function continueWithGoogle(deps: AuthDeps, credential?: GoogleCredential): Promise<SignInOutcome> {
+export async function continueWithGoogle(deps: AuthDeps): Promise<SignInOutcome> {
   const s = await deps.session();
-  const signIn = () => credential ? s.signInWithGoogle(credential) : s.signInWithGoogle();
   const engine = await deps.engine();
   if (engine && s.blockedReason() === 'merged_elsewhere') {
     let res: AuthSignedIn | undefined;
@@ -104,7 +102,7 @@ export async function continueWithGoogle(deps: AuthDeps, credential?: GoogleCred
     try {
       await engine.mergeInto(
         async () => {
-          const r = await signIn();
+          const r = await s.signInWithGoogle();
           if (r.status === 'needs_merge') {
             ticket = r.mergeTicket;
             throw new Error('needs_merge');
@@ -120,7 +118,7 @@ export async function continueWithGoogle(deps: AuthDeps, credential?: GoogleCred
     if (ticket) return { type: 'needs_merge', ticket };
     return settleAfterSignIn(deps, res!, undefined, true);
   }
-  const r = await signIn();
+  const r = await s.signInWithGoogle();
   if (r.status === 'needs_merge') return { type: 'needs_merge', ticket: r.mergeTicket };
   return settleAfterSignIn(deps, r as unknown as AuthSignedIn, undefined, false);
 }
