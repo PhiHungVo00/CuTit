@@ -1,5 +1,4 @@
-import { findWord, type Syllable, type TeachTarget, type Unit } from './course.js';
-import { TONE_SETS } from '../pitch/toneSets.js';
+import { findWord, type TeachTarget, type Unit } from './course.js';
 import {
   contentRevision, findLetter, findRime, findSyllable, getCourse, getLetters, getRimes, getSyllables,
 } from '../source.js';
@@ -51,7 +50,7 @@ interface IntroOrder {
 
 let introOrder: IntroOrder | undefined;
 
-function getIntroOrder(): IntroOrder {
+export function getIntroOrder(): IntroOrder {
   const revision = contentRevision();
   if (introOrder?.revision === revision) return introOrder;
 
@@ -124,54 +123,6 @@ export function introChoicePools({ kind, id }: { kind: IntroKind; id: string }):
       ];
     }
   }
-}
-
-export function introToneSiblings(id: string): string[] {
-  const target = findSyllable(id);
-  if (!target) return [];
-  const text = target.text.normalize('NFC');
-  const set = TONE_SETS.find(({ forms }) => Object.values(forms).some(({ vi }) => vi.normalize('NFC') === text));
-  if (!set) return [];
-
-  const forms = new Set(Object.values(set.forms).map(({ vi }) => vi.normalize('NFC')));
-  const siblings = getSyllables()
-    .filter((entry) => entry.onset === target.onset && entry.rime === target.rime && entry.tone !== target.tone)
-    .map((entry) => entry.text.normalize('NFC'))
-    .filter((entry) => entry !== text && forms.has(entry));
-  return [...new Set(siblings)];
-}
-
-/** Mảnh đã học trước lần ghép đầu tiên, kèm mảnh đích. */
-export function introPieceIds({ id, onset, rime }: Syllable): { onsets: string[]; rimes: string[] } {
-  const { targets, assemblies } = getIntroOrder();
-  const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
-  const limit = assemblies.get(id) ?? Math.max(
-    targets.get(`letter:${onset}`)?.position ?? -Infinity,
-    targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
-  );
-  const learned = (kind: 'letter' | 'rime', piece: string) => (targets.get(`${kind}:${piece}`)?.position ?? Infinity) < limit;
-
-  return {
-    onsets: [
-      ...getLetters().filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && learned('letter', letter.id)).map((letter) => letter.id),
-      ...(onset === null ? [] : [onset]),
-    ],
-    rimes: [
-      ...getLetters().filter((letter) => letter.kind === 'vowel' && letter.id !== rime && learned('letter', letter.id)).map((letter) => letter.id),
-      ...getRimes().filter((entry) => entry.id !== rime && learned('rime', entry.id)).map((entry) => entry.id),
-      rime,
-    ],
-  };
-}
-
-const spellingGroups = [['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh']];
-
-export function introSpellingTwins(onsetId: string): string[] {
-  const onset = findLetter(onsetId);
-  if (!onset) return [];
-  const group = spellingGroups.find((glyphs) => glyphs.includes(onset.glyph));
-  if (!group) return [];
-  return getLetters().filter((letter) => letter.id !== onsetId && group.includes(letter.glyph)).map(({ id }) => id);
 }
 
 export function isIntroUnit(unit: Unit): boolean {

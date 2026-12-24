@@ -25,7 +25,7 @@ function introAudioKeys(dialect: typeof regions[number]) {
   const north = dialect === 'north';
   const letters = new Map<string, string>();
   for (const group of ['i y', ...spellingGroups, north ? 'd gi r' : 'd gi r v', 's x', 'ch tr']) {
-    for (const letter of group.split(' ')) letters.set(letter, group[0]);
+    for (const letter of group.split(' ')) letters.set(letter, group.split(' ')[0]);
   }
   const letter = (text: string) => letters.get(normalizedText(text)) ?? normalizedText(text);
   const rimeGroups = north
@@ -52,6 +52,7 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
   const store = learnerStore.getState();
   const previous = store.preferences.dialect;
   store.setPreferences({ dialect });
+  const loi: string[] = [];
   try {
     const keys = introAudioKeys(dialect);
     const syllables = new Map(getSyllables().map(entry => [entry.id, entry]));
@@ -63,15 +64,15 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
           const item = buildItem(ref, seed);
           if (item.kind !== 'choice') throw new Error('Cần câu chọn');
           const label = `${item.key}, seed ${seed}: ${item.options.join(', ')}`;
-          expect(item.options.length, label).toBeGreaterThanOrEqual(3);
-          expect(new Set(item.options.map(normalizedText)).size, label).toBe(item.options.length);
-          expect(item.options.filter(text => text === item.answer), label).toEqual([item.answer]);
+          if (item.options.length < 3) loi.push(`${label}: cần ít nhất 3 lựa chọn`);
+          if (new Set(item.options.map(normalizedText)).size !== item.options.length) loi.push(`${label}: lựa chọn trùng nhau`);
+          if (item.options.filter(text => text === item.answer).length !== 1) loi.push(`${label}: đáp án không xuất hiện đúng một lần`);
           const soundKeys = item.options.map(keys[kind]);
-          expect(soundKeys, label).not.toContain(undefined);
+          if ((soundKeys as Array<string | undefined>).includes(undefined)) loi.push(`${label}: thiếu khóa âm`);
           if (item.variant === 'listenPick' || !findMedia(item.image!)?.file) {
-            expect(new Set(soundKeys).size, label).toBe(item.options.length);
-          } else {
-            expect(soundKeys.filter(key => key === keys[kind](item.answer)), label).toHaveLength(1);
+            if (new Set(soundKeys).size !== item.options.length) loi.push(`${label}: khóa âm trùng nhau`);
+          } else if (soundKeys.filter(key => key === keys[kind](item.answer)).length !== 1) {
+            loi.push(`${label}: khóa âm đáp án không đúng một lần`);
           }
         }
       } else if (ref.type === 'assemble') {
@@ -87,17 +88,18 @@ it.each(regions)('kiểm mọi câu chọn và ghép Nhập môn theo giọng %s
           const label = `${item.key} (${syllable.text}), seed ${seed}`;
           const { onsets, rimes, tones } = item.pieces;
           for (const [pieces, answer] of [[onsets, onset], [rimes, syllable.rime], [tones, syllable.tone]] as const) {
-            expect(new Set(pieces).size, label).toBe(3);
-            expect(pieces.filter(piece => piece === answer), label).toEqual([answer]);
+            if (new Set(pieces).size !== 3) loi.push(`${label}: ba mảnh không khác nhau`);
+            if (pieces.filter(piece => piece === answer).length !== 1) loi.push(`${label}: mảnh ${answer} không xuất hiện đúng một lần`);
           }
-          expect(available.rimes, label).toEqual(expect.arrayContaining(rimes));
-          if (twins.length) expect(onsets.some(id => twins.includes(id)), label).toBe(true);
+          if (!rimes.every(rime => available.rimes.includes(rime))) loi.push(`${label}: thiếu mảnh vần đã học`);
+          if (twins.length && !onsets.some(id => twins.includes(id))) loi.push(`${label}: thiếu mảnh âm đầu đồng âm`);
         }
       }
     }
   } finally {
     store.setPreferences({ dialect: previous });
   }
+  expect(loi).toEqual([]);
 });
 
 it('ưu tiên tiếng cùng âm đầu và vần, khác thanh, ở câu nghe', () => {
@@ -112,6 +114,7 @@ it('ưu tiên tiếng cùng âm đầu và vần, khác thanh, ở câu nghe', (
 });
 
 it.each(introUnits)('câu chọn ở $id đủ ba lựa chọn và không lẫn chữ hoặc tiếng đồng âm khi nghe', (unit) => {
+  const loi: string[] = [];
   const groups = ['i y', 'c k q', 'g gh', 'ng ngh', 'd gi r', 's x', 'ch tr'].map(group => group.split(' '));
   const soundKey = (glyph: string) => groups.find(group => group.includes(glyph))?.[0] ?? glyph;
   const glyph = (id: string) => getLetters().find(letter => letter.id === id)?.glyph ?? id;
@@ -128,24 +131,27 @@ it.each(introUnits)('câu chọn ở $id đủ ba lựa chọn và không lẫn 
       const item = buildItem(ref, seed);
       if (item.kind !== 'choice') throw new Error('Cần câu chọn');
       if (ref.type === 'pickImage') {
-        expect(item.variant, item.key).toBe('pickImage');
-        expect(findMedia(item.image!)?.file, item.key).toBeTruthy();
-        expect(item.options, item.key).toHaveLength(4);
-      } else {
-        expect(item.options.length, item.key).toBeGreaterThanOrEqual(3);
+        if (item.variant !== 'pickImage') loi.push(`${item.key}: không phải dạng nhìn tranh`);
+        if (!findMedia(item.image!)?.file) loi.push(`${item.key}: thiếu metadata tranh`);
+        if (item.options.length !== 4) loi.push(`${item.key}: cần đúng 4 lựa chọn`);
+      } else if (item.options.length < 3) {
+        loi.push(`${item.key}: cần ít nhất 3 lựa chọn`);
       }
-      expect(new Set(item.options).size, item.key).toBe(item.options.length);
-      expect(item.options, item.key).toContain(item.answer);
+      if (new Set(item.options).size !== item.options.length) loi.push(`${item.key}: lựa chọn trùng nhau`);
+      if (!item.options.includes(item.answer)) loi.push(`${item.key}: thiếu đáp án`);
       if (item.variant === 'listenPick' || (item.image && !findMedia(item.image)?.file)) {
-        expect(new Set(item.options.map(key)).size, item.key).toBe(item.options.length);
+        if (new Set(item.options.map(key)).size !== item.options.length) loi.push(`${item.key}: khóa âm trùng nhau`);
       } else {
-        expect(item.options.filter(option => key(option) === key(item.answer)), item.key).toEqual([item.answer]);
+        const same = item.options.filter(option => key(option) === key(item.answer));
+        if (same.length !== 1 || same[0] !== item.answer) loi.push(`${item.key}: khóa âm đáp án không đúng một lần`);
       }
     }
   }
+  expect(loi).toEqual([]);
 });
 
 it.each(['north', 'central', 'south'] as const)('nghe chọn vần không có phương án đồng âm theo giọng %s', (dialect) => {
+  const loi: string[] = [];
   const sameSound = new Map([['yêu', 'iêu'], ['yên', 'iên']]);
   if (dialect === 'north') {
     sameSound.set('ưu', 'iu');
@@ -169,16 +175,18 @@ it.each(['north', 'central', 'south'] as const)('nghe chọn vần không có ph
       for (let seed = 1; seed <= 30; seed++) {
         const item = buildItem(ref, seed);
         if (item.kind !== 'choice') throw new Error('Cần câu nghe chọn vần');
-        expect(item.options.map(sound), `${item.key}: ${item.options.join(', ')}`)
-          .toHaveLength(new Set(item.options.map(sound)).size);
+        const label = `${item.key}: ${item.options.join(', ')}`;
+        if (new Set(item.options.map(sound)).size !== item.options.length) loi.push(`${label}: có phương án đồng âm`);
       }
     }
   } finally {
     learnerStore.getState().setPreferences({ dialect: previous });
   }
+  expect(loi).toEqual([]);
 });
 
 it('ghép tiếng Nhập môn có ba mảnh thanh khác nhau và đủ mảnh âm đầu, vần đã học', () => {
+  const loi: string[] = [];
   for (const ref of introUnits.flatMap(introRefs)) {
     if (ref.type !== 'assemble') continue;
     const syllable = getSyllables().find(({ id }) => id === ref.syllable)!;
@@ -188,17 +196,18 @@ it('ghép tiếng Nhập môn có ba mảnh thanh khác nhau và đủ mảnh â
       if (item.kind !== 'assemble') throw new Error('Cần bài ghép tiếng');
       const { onsets, rimes, tones } = item.pieces;
       const onset = syllable.onset ?? '';
-      expect(onsets.filter(piece => piece === onset), item.key).toEqual([onset]);
-      expect(rimes.filter(piece => piece === syllable.rime), item.key).toEqual([syllable.rime]);
-      expect(tones.filter(piece => piece === syllable.tone), item.key).toEqual([syllable.tone]);
-      expect(new Set(onsets).size, item.key).toBe(onsets.length);
-      expect(new Set(rimes).size, item.key).toBe(rimes.length);
-      expect(new Set(tones).size, item.key).toBe(tones.length);
-      expect(onsets, item.key).toHaveLength(Math.min(3, new Set([...available.onsets, onset]).size));
-      expect(rimes, item.key).toHaveLength(Math.min(3, new Set(available.rimes).size));
-      expect(tones, item.key).toHaveLength(3);
+      if (onsets.filter(piece => piece === onset).length !== 1) loi.push(`${item.key}: mảnh âm đầu sai`);
+      if (rimes.filter(piece => piece === syllable.rime).length !== 1) loi.push(`${item.key}: mảnh vần sai`);
+      if (tones.filter(piece => piece === syllable.tone).length !== 1) loi.push(`${item.key}: mảnh thanh sai`);
+      if (new Set(onsets).size !== onsets.length) loi.push(`${item.key}: âm đầu trùng nhau`);
+      if (new Set(rimes).size !== rimes.length) loi.push(`${item.key}: vần trùng nhau`);
+      if (new Set(tones).size !== tones.length) loi.push(`${item.key}: thanh trùng nhau`);
+      if (onsets.length !== Math.min(3, new Set([...available.onsets, onset]).size)) loi.push(`${item.key}: số mảnh âm đầu sai`);
+      if (rimes.length !== Math.min(3, new Set(available.rimes).size)) loi.push(`${item.key}: số mảnh vần sai`);
+      if (tones.length !== 3) loi.push(`${item.key}: số mảnh thanh sai`);
     }
   }
+  expect(loi).toEqual([]);
 });
 
 it('lọc tiếng đồng âm trong nhóm cùng vần, kể cả khi hai tiếng đều là nhiễu', () => {
@@ -291,12 +300,15 @@ it.each(['central', 'south'] as const)('các dạng bài Nhập môn dựng âm 
   }
 });
 
-it('nghe chọn ưu tiên cùng vần trước và không lặp đáp án', () => {
+it('nghe chọn ưu tiên khác thanh rồi mới tới cùng vần, không lặp đáp án', () => {
   const ref = { type: 'listenPick', target: { kind: 'syllable', id: 'y1' } } as const;
   const item = buildItem(ref, 1, 2);
   expect(item).toMatchObject({ variant: 'listenPick', speak: 'bò', voice: 'north' });
   if (item.kind !== 'choice') throw new Error('Cần bài nghe chọn');
-  expect(item.options.filter((option) => option !== item.answer)).toEqual(['ò']);
+  expect(item.options.filter((option) => option !== item.answer)).toEqual(['bo']);
+  const item3 = buildItem(ref, 1, 3);
+  if (item3.kind !== 'choice') throw new Error('Cần bài nghe chọn');
+  expect(item3.options.filter((option) => option !== item3.answer).sort()).toEqual(['bo', 'ò'].sort());
 });
 
 it('nghe chữ i/y không bắt phân biệt hai chữ đồng âm; không ảnh hưởng thẻ nhìn', () => {
