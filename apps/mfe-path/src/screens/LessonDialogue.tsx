@@ -41,7 +41,7 @@ export default function LessonDialogue({ dialogue, onDone, onSeeSummary }: {
           </button>
         </div>
         <DialogueRunner dialogue={dialogue} onDone={finish} onPractice={(id) => navigate(`/hoi-thoai?tinh-huong=${encodeURIComponent(id)}`)} />
-        {onSeeSummary && <Button onClick={onSeeSummary}>{t('seeSummary')}</Button>}
+        {onSeeSummary && <Button onClick={onSeeSummary} style={{ marginTop: 12 }}>{t('seeSummary')}</Button>}
         {!dialogue.reviewed && <p className="m-0 text-center text-xs italic text-ink-muted">{t('draftContent')}</p>}
       </section>
     </>

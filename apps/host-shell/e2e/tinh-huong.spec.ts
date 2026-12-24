@@ -61,6 +61,8 @@ test.describe('Tình huống cuối unit', () => {
 
     await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
     await expect(page.getByText('Xưng hô đúng ngay lần đầu: 1/2')).toBeVisible();
+    // Nút không dính sát dòng chú thích phía trên.
+    expect(await page.getByRole('button', { name: 'Xem tổng kết' }).evaluate((button) => button.getBoundingClientRect().top - button.previousElementSibling!.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(8);
     await page.getByRole('button', { name: 'Xem tổng kết' }).click();
     await expect(page.getByRole('heading', { name: /^Xong bài “Nhập vai: Hàng xóm”/ })).toBeVisible();
     await expect(page.getByText(/^\+\d+ XP$/)).toBeVisible();
