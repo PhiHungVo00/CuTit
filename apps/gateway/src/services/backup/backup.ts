@@ -101,10 +101,18 @@ export function assertSafeRestoreTarget(target: string | undefined, primary: str
 }
 
 /** Chạy lệnh KHÔNG qua shell; env bổ sung (PG*) chỉ cho tiến trình con. */
-export function run(cmd: string, args: string[], env: Record<string, string | undefined>): Promise<void> {
+export function run(cmd: string, args: string[], env: Record<string, string | undefined>, okCodes: readonly number[] = [0]): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { shell: false, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, ...env } });
     child.on('error', (err) => reject(new Error(`Không chạy được ${cmd}: ${err.message} (đã cài PostgreSQL client chưa?)`)));
-    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${cmd} thoát với mã ${code}`))));
+    child.on('exit', (code) => (code !== null && okCodes.includes(code) ? resolve() : reject(new Error(`${cmd} thoát với mã ${code}`))));
   });
+}
+
+/** Neon: chuỗi trực tiếp ứng với chuỗi pooled (cùng tài khoản và database, chỉ khác hậu tố host) */
+export function directDatabaseUrl(url: string): string {
+  if (!isPooledHost(url)) return url;
+  const u = parsePgUrl(url);
+  u.hostname = u.hostname.replace(/-pooler(?=\.|$)/i, '');
+  return u.toString();
 }

@@ -45,7 +45,7 @@ const adminRef = (name = 'admin_id') =>
     .notNull()
     .references(() => adminAccounts.id, { onDelete: 'cascade' });
 /** Cột "người làm" của khu quản trị: id tài khoản quản trị, NULL khi tài khoản bị xóa (hoặc thao tác từ CLI) */
-const adminActor = (name: string) => uuid(name).references(() => adminAccounts.id, { onDelete: 'set null' });
+const adminActor = (name: string) => uuid(name).references((): AnyPgColumn => adminAccounts.id, { onDelete: 'set null' });
 
 /** 1. Người dùng + hồ sơ học (tài khoản khách: email null, is_guest = true) */
 export const users = pgTable(
@@ -77,6 +77,13 @@ export const users = pgTable(
      * (`deleted_at` cũ vẫn không dùng.)
      */
     deleteAt: ts('delete_at'),
+    /**
+     * Khóa tài khoản do chủ app đặt ở trang quản trị (S4.2): khác NULL = mọi API trả 403 `account_locked`, trừ tải dữ liệu và
+     * xóa tài khoản của chính mình. Token KHÔNG bị thu hồi: mở khóa là dùng tiếp được, máy của khách không tự tạo khách mới.
+     */
+    lockedAt: ts('locked_at'),
+    lockedReason: text('locked_reason'),
+    lockedBy: adminActor('locked_by'),
     // Cột tuổi từ phiên bản cũ, giữ nguyên schema và dữ liệu; ứng dụng không còn dùng.
     isAdult: boolean('is_adult'),
     ageDeclaredAt: ts('age_declared_at')
@@ -85,6 +92,7 @@ export const users = pgTable(
     index('users_delete_at_idx')
       .on(t.deleteAt)
       .where(sql`${t.deleteAt} is not null`),
+    check('users_locked_ck', sql`(${t.lockedAt} is null) = (${t.lockedReason} is null) and (${t.lockedReason} is null or char_length(${t.lockedReason}) between 3 and 500)`),
     // cờ và mốc luôn đi cùng nhau
     check('users_age_flag_ck', sql`(${t.isAdult} is null) = (${t.ageDeclaredAt} is null)`)
   ]

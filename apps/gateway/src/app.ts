@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -25,11 +26,13 @@ import { authLogoutRoutes, authRoutes } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
+import { createContentJobs } from './jobs/contentJobs.js';
 import { diligenceRoutes } from './routes/diligence.js';
 import { verifiedXpRoutes } from './routes/verifiedXp.js';
 import { purgeVerifiedXp } from './services/social/verifiedXp.js';
 import { purgeDiligence } from './services/social/diligence.js';
 import { meRoutes } from './routes/me.js';
+import { meExportRoutes } from './routes/meExport.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
 import { friendsRoutes } from './routes/friends.js';
@@ -47,6 +50,7 @@ import { createAppVersionStore } from './services/appVersion/store.js';
 import { updateGate } from './services/appVersion/updateGate.js';
 import { createMailProvider, type MailProvider } from './services/mail/MailProvider.js';
 import { createDbProvider, type DbProvider } from './db/client.js';
+import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
 import { redactSignedUrl } from './lib/logRedact.js';
@@ -81,6 +85,8 @@ import { createMeshBackend } from './services/calls/meshBackend.js';
 import { TurnBudget } from './services/calls/budget.js';
 import { createTurnProvider } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
+import { createErrorReporter, isExpected, REQUEST_ERROR_MSG, reportLoggedErrors, type ErrorReporter } from './services/monitoring/errorReporter.js';
+import { QuotaWatch, watchedDisks } from './services/monitoring/quotaWatch.js';
 
 /** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn). Chỉ chạm DB khi còn cuộc gọi mở (`sweepIfNeeded`), để Neon được ngủ. */
 const CALL_SWEEP_EVERY_MS = 5_000;
@@ -98,12 +104,15 @@ declare module 'fastify' {
     audit: AuditLog;
     /** Dự án 5a: cảnh báo email quản trị (chỉ khi ADMIN_API_ENABLED); test dùng `app.adminAlerts?.flush()` */
     adminAlerts?: AdminAlerts;
+    contentJobs?: ReturnType<typeof createContentJobs>;
     /** Dự án 4 (Task 10): bộ gửi thông báo đẩy (chỉ khi CHAT_ENABLED); test dùng `app.push?.flush()` */
     push?: PushNotifier;
     /** Dự án 4: bộ phát tin WebSocket (đóng kết nối khi thu hồi quyền: `app.realtime.closeUser`; test: `sweep()`) */
     realtime: RealtimeHub;
     /** Dự án 4 (Task 13): dịch vụ cuộc gọi; test dùng `app.calls.sweep()`, `app.calls.budget` */
     calls: CallsService;
+    /** Theo dõi hạn mức (S1.2); test và lệnh thử gọi `app.quotaWatch.check()` */
+    quotaWatch: QuotaWatch;
   }
 }
 
@@ -139,6 +148,7 @@ export interface RouteDeps {
   tts: TtsProvider | null;
   /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
   contentLlm?: LlmProvider | null;
+  contentJobs?: ReturnType<typeof createContentJobs>;
   /** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER); null = tắt */
   contentTts?: TtsProvider | null;
   tutor: Tutor;
@@ -198,11 +208,14 @@ export interface BuildOptions {
   calls?: { fetch?: FetchLike; backend?: CallBackend };
   /** test: hạ thời gian chờ đóng WS sau khi đổi mật khẩu (mặc định REVOKE_CLOSE_DELAY_MS) */
   revokeCloseDelayMs?: number;
+  /** Báo lỗi sang Sentry; bỏ trống = theo SENTRY_DSN (không đặt thì không gửi) */
+  reporter?: ErrorReporter;
   push?: { provider?: PushProvider | null; delayMs?: number; retryDelaysMs?: readonly number[]; largeGroupMembers?: number };
 }
 
 export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): Promise<FastifyInstance> {
   const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(config.HOST);
+  const reporter = opts.reporter ?? createErrorReporter(config);
   const app = Fastify({
     // Mặc định của Fastify, chỉ che `sig=` của URL tệp quản trị trong log truy cập
     logger:
@@ -211,6 +224,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         : {
             // Test (dự án 4) tiêm luồng ghi log để quét nội dung log; mặc định ghi ra stdout như trước
             ...(typeof opts.logger === 'object' ? { level: opts.logger.level, stream: opts.logger.stream } : {}),
+            ...(reporter.enabled && { hooks: { logMethod: reportLoggedErrors(reporter) } }),
             serializers: {
               req: (req: { method?: string; url?: string; host?: string; ip?: string; socket?: { remotePort?: number } }) => ({
                 method: req.method,
@@ -295,17 +309,18 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       }))
       .then((n) => n && app.log.info({ deleted: n }, 'expired accounts purged'))
       .catch((err: unknown) => app.log.warn({ err }, 'account purge failed'));
+  const quotaWatch = new QuotaWatch({ config: { ...config, diskPaths: watchedDisks(config) }, db, reporter, log: app.log, now: clock });
+  app.decorate('quotaWatch', quotaWatch);
   const hourlyPurge = () => {
+    void quotaWatch.check(); // cùng lượt với các việc dọn bên dưới: DB đã phải mở sẵn
     void db.get().then(d => purgeDiligence(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'diligence purge failed'));
-    void db.get().then(d => purgeVerifiedXp(d, clock())).catch(() => app.log.warn('verified XP purge failed'));
+    void db.get().then(d => purgeVerifiedXp(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'verified XP purge failed'));
     void purgeAccounts();
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
+    void contentJobs?.purgeZips();
   };
-  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
-    hourlyPurge();
-    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
-  }, AUDIT_PURGE_FIRST_MS).unref();
+  let accountTimer: NodeJS.Timeout | undefined;
 
   let pushNotifier: PushNotifier | undefined;
   // Ghi nốt nhật ký đang dở TRƯỚC khi đóng DB (DB tiêm từ test thì test tự đóng)
@@ -325,12 +340,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     hub.dispose(); // đóng mọi WebSocket (1001) trước khi đóng DB
     await audit.flush();
     if (!opts.db) await db.close();
+    await reporter.flush();
   });
 
-  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock), opts.clock);
+  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock)), opts.clock);
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
-  const chains = needChains ? createAiProviders(config, { log: app.log }) : null;
+  const chains = needChains ? createAiProviders(config, { log: app.log, fetchImpl: quotaWatch.watchFetch() }) : null;
   const llm = opts.llm !== undefined ? opts.llm : (chains?.llm ?? null);
   const vision = opts.vision !== undefined ? opts.vision : opts.llm !== undefined ? opts.llm : (chains?.vision ?? null);
   const stt = opts.stt !== undefined ? opts.stt : opts.llm !== undefined ? createSttProvider(opts.llm) : (chains?.stt ?? null);
@@ -349,7 +365,15 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.decorate('realtime', hub);
   const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
   const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentJobs = config.ADMIN_API_ENABLED && config.ADMIN_MFA_KEY && config.ADMIN_JWT_SECRET
+    ? createContentJobs({ db, blob, clock, log: app.log, llm: contentLlm })
+    : undefined;
+  if (contentJobs) app.decorate('contentJobs', contentJobs);
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  accountTimer = setTimeout(() => {
+    hourlyPurge();
+    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
+  }, AUDIT_PURGE_FIRST_MS).unref();
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
@@ -398,11 +422,21 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
 
   // Phải đặt trước khi đăng ký các scope con để chúng thừa hưởng
+  const dbHealth = createDbHealth(async () => (await db.get()).execute(sql`select 1`), {
+    clock,
+    onFailure: (err) => app.log.error({ err }, 'database health check failed')
+  });
+
   app.setErrorHandler((error, request, reply) => {
     const status = (error as { statusCode?: number }).statusCode ?? 500;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
     if ((error as { code?: string }).code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: (error as { providerCalls?: number }).providerCalls }, 'AI busy');
-    else if (status >= 500) request.log.error({ err: error }, 'gateway error');
+    else if (status >= 500) {
+      request.log.error({ err: error }, REQUEST_ERROR_MSG);
+      // Mẫu đường dẫn (/v1/x/:id), không phải địa chỉ thật
+      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: (error as { code?: string }).code });
+      dbHealth.suspect();
+    }
     const code = (error as { code?: string }).code;
     reply.status(status).send({
       error: status >= 500 && !code ? 'internal_error' : code ?? 'error',
@@ -417,6 +451,14 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   await app.register(mediaRoutes, { dir: config.MEDIA_DIR, blob });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
+  // Cho dịch vụ canh sập bên ngoài. Tách khỏi /healthz: DB hỏng thì khởi động lại Gateway không giúp gì.
+  app.get('/healthz/db', async (_request, reply) => {
+    const ok = await dbHealth.check();
+    return reply
+      .status(ok ? 200 : 503)
+      .header('cache-control', 'no-store')
+      .send({ status: ok ? 'healthy' : 'db_unavailable', timestamp: new Date().toISOString() });
+  });
 
   // /v1/auth/*: nơi lấy token => không xác thực, nhưng giới hạn chặt theo IP
   await app.register(
@@ -512,6 +554,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(chatReportRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(meAgeRoutes, deps);
       await v1.register(meAvatarRoutes, deps);
+      await v1.register(meExportRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
       await v1.register(pushTokenRoutes, { ...deps, available: Boolean(pushProvider), eligibility: opts.chatEligibility ?? chatEligibility });
     },

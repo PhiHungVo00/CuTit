@@ -1,6 +1,6 @@
 {
-  "id": "6be07381-ed50-433e-acdc-5bd0340a2fcb",
-  "prevId": "4c03eb6d-0d6f-4235-a018-0c8ae952a85e",
+  "id": "873356a0-5cc5-490c-8cba-dbd466c150f8",
+  "prevId": "d4d1216f-943c-4943-a673-758a0094b93b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6644,6 +6644,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "locked_at": {
+          "name": "locked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "locked_reason": {
+          "name": "locked_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "locked_by": {
+          "name": "locked_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "is_adult": {
           "name": "is_adult",
           "type": "boolean",
@@ -6688,6 +6706,19 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "users_locked_by_admin_accounts_id_fk": {
+          "name": "users_locked_by_admin_accounts_id_fk",
+          "tableFrom": "users",
+          "tableTo": "admin_accounts",
+          "columnsFrom": [
+            "locked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -6709,6 +6740,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "users_locked_ck": {
+          "name": "users_locked_ck",
+          "value": "(\"users\".\"locked_at\" is null) = (\"users\".\"locked_reason\" is null) and (\"users\".\"locked_reason\" is null or char_length(\"users\".\"locked_reason\") between 3 and 500)"
+        },
         "users_age_flag_ck": {
           "name": "users_age_flag_ck",
           "value": "(\"users\".\"is_adult\" is null) = (\"users\".\"age_declared_at\" is null)"
