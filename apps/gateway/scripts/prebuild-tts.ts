@@ -6,8 +6,8 @@
  * --provider local (mặc định): máy chủ `tools/tts-local` (VieNeu-TTS + faster-whisper chạy trên máy, miễn phí) ở TTS_BASE_URL.
  * --provider gemini: Gemini TTS + Gemini STT (cần khóa trong ~/.becutit/gateway.env; gói miễn phí chỉ 10 lần/ngày).
  *
- * Bắc/Nam: STT phải chép ra ĐÚNG nguyên văn mới vào manifest. Trung: STT nghe thanh Huế kém => tệp ở trạng thái
- * “chờ nghe”, script ghi trang nghe `review/<gói>-central.html`; người nghe duyệt rồi chạy `--approve`.
+ * Mọi miền: bản STT phải khớp nguyên văn hoặc khớp khi bỏ dấu thanh. Tùy chọn `--human-review` đưa tệp
+ * vào trạng thái “chờ nghe” ở `review/index.html`; người nghe duyệt rồi chạy `--approve`.
  * Chạy lại nhiều lần an toàn: bỏ qua tệp đạt/chờ nghe, chỉ kiểm lại tệp chưa kiểm.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -18,7 +18,7 @@ import { GeminiProvider } from '../src/providers/llm.js';
 import { OpenAiCompatSttProvider, createSttProvider, type SttProvider } from '../src/providers/stt.js';
 import { createTtsProvider } from '../src/providers/tts.js';
 import { FileAudioStore } from '../src/services/tts/audioStore.js';
-import { approveReviewed, runPrebuild, type StateEntry } from '../src/services/tts/prebuild.js';
+import { approveReviewed, prebuildAudioKey, runPrebuild, type StateEntry } from '../src/services/tts/prebuild.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -40,20 +40,25 @@ const provider = arg('provider', 'local');
 
 const config = loadConfig({ ...process.env, TTS_PROVIDER: provider === 'gemini' ? 'gemini' : 'openai-compatible' });
 const store = new FileAudioStore(config.TTS_AUDIO_DIR);
+const tts = createTtsProvider(config);
+
+const reviewKeys = (pack: string, dialect: Dialect) =>
+  new Set(speakableTexts(pack, dialect).map((text) => prebuildAudioKey(text, dialect, tts!)));
 
 if (flag('approve')) {
+  if (!tts) throw new Error('Thiếu cấu hình TTS để xác định tệp cần duyệt');
   // --reject-file: JSON {"u1-central": ["câu sai", ...]} copy từ trang nghe duyệt; hoặc --reject "câu" (lặp lại được)
   const rf = arg('reject-file');
   const fromFile: Record<string, string[]> = rf ? JSON.parse(await readFile(rf, 'utf8')) : {};
   for (const pack of packs)
     for (const d of dialects) {
-      const r = await approveReviewed(store, pack, d, [...args('reject'), ...(fromFile[`${pack}-${d}`] ?? [])]);
+      const rejects = [...args('reject'), ...(fromFile[`${pack}-${d}`] ?? [])];
+      const r = await approveReviewed(store, pack, d, rejects, reviewKeys(pack, d));
       console.log(`Duyệt ${pack}-${d}: đạt ${r.approved}, loại ${r.rejected} (chạy lại không có --approve để ghi manifest / tạo lại câu bị loại)`);
     }
   process.exit(0);
 }
 
-const tts = createTtsProvider(config);
 let stt: SttProvider | null;
 if (provider === 'gemini') {
   // Kiểm lại chạy ngoài luồng người dùng: cho STT 30 giây (LLM_TIMEOUT_MS ≤ 9 s là giới hạn cho request của app)
@@ -84,9 +89,9 @@ async function writeReviewPage(): Promise<{ file: string; count: number }> {
   for (const d of DIALECTS)
     for (const pack of ALL_PACKS) {
       const state = (await store.readJson<Record<string, StateEntry>>(`state/${pack}-${d}.json`)) ?? {};
-      // chỉ câu còn trong khóa học (câu đã bỏ/sửa khi duyệt nội dung không cần nghe nữa)
-      const current = new Set(speakableTexts(pack, d).map((t) => t.normalize('NFC').trim()));
-      for (const [key, s] of Object.entries(state)) if (s.status === 'review' && current.has(s.text)) rows.push({ id: `${pack}-${d}`, key, s });
+      // Chỉ hiện câu còn trong khóa học và có khóa của cách tổng hợp hiện tại.
+      const current = reviewKeys(pack, d);
+      for (const [key, s] of Object.entries(state)) if (s.status === 'review' && current.has(key)) rows.push({ id: `${pack}-${d}`, key, s });
     }
   const groups = [...new Set(rows.map((r) => r.id))];
   const html = `<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
