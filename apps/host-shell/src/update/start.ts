@@ -25,6 +25,7 @@ export const engine = createEngine({
   pauseSync: () => void import('@vietlearning/state/sync').then((m) => m.pauseSync('update-required')).catch(console.error),
   resumeSync: () => void import('@vietlearning/state/sync').then((m) => m.resumeSync()).catch(console.error),
   loadUpdater: () => loadUpdater(channel),
+  checkWebUpdate: async () => (await import('./web')).checkWaiting(),
   getPath: () => window.location.pathname,
   onRequirementCleared: clearPendingRequirement
 });
