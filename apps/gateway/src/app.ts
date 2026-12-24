@@ -26,6 +26,7 @@ import { authLogoutRoutes, authRoutes } from './routes/auth.js';
 import { purgeExpiredAccounts } from './services/auth/lifecycle.js';
 import { announceErased } from './services/chat/accountPurge.js';
 import { startChatCleanupJob } from './jobs/chatCleanup.js';
+import { createContentJobs } from './jobs/contentJobs.js';
 import { diligenceRoutes } from './routes/diligence.js';
 import { verifiedXpRoutes } from './routes/verifiedXp.js';
 import { purgeVerifiedXp } from './services/social/verifiedXp.js';
@@ -34,6 +35,8 @@ import { meRoutes } from './routes/me.js';
 import { meExportRoutes } from './routes/meExport.js';
 import { meAvatarRoutes } from './routes/meAvatar.js';
 import { quotaRoutes } from './routes/quota.js';
+import { liveRoutes } from './routes/live.js';
+import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
 import { pilotGroup, sweepPrivateEvents } from './services/social/privateEvents.js';
@@ -103,6 +106,7 @@ declare module 'fastify' {
     audit: AuditLog;
     /** Dự án 5a: cảnh báo email quản trị (chỉ khi ADMIN_API_ENABLED); test dùng `app.adminAlerts?.flush()` */
     adminAlerts?: AdminAlerts;
+    contentJobs?: ReturnType<typeof createContentJobs>;
     /** Dự án 4 (Task 10): bộ gửi thông báo đẩy (chỉ khi CHAT_ENABLED); test dùng `app.push?.flush()` */
     push?: PushNotifier;
     /** Dự án 4: bộ phát tin WebSocket (đóng kết nối khi thu hồi quyền: `app.realtime.closeUser`; test: `sweep()`) */
@@ -146,6 +150,7 @@ export interface RouteDeps {
   tts: TtsProvider | null;
   /** Chuỗi LLM riêng cho nhập nội dung qua AI (ngân sách dài, ngắt mạch riêng); null = tắt hoặc chưa có nguồn */
   contentLlm?: LlmProvider | null;
+  contentJobs?: ReturnType<typeof createContentJobs>;
   /** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER); null = tắt */
   contentTts?: TtsProvider | null;
   tutor: Tutor;
@@ -176,6 +181,8 @@ export interface BuildOptions {
   ttsCache?: TTSCacheProxy;
   /** Test tiêm nhà cung cấp giả; bỏ trống = theo cấu hình (GEMINI_API_KEY) */
   llm?: LlmProvider | null;
+  live?: LiveProvider;
+  liveFetch?: typeof fetch;
   /** Test tiêm vision giả; bỏ trống = theo `llm` nếu có tiêm, ngược lại theo VISION_CHAIN */
   vision?: LlmProvider | null;
   /** Test tiêm STT giả; bỏ trống = STT qua LLM (nếu có) */
@@ -315,11 +322,9 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     void purgeAccounts();
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
+    void contentJobs?.purgeZips();
   };
-  let accountTimer: NodeJS.Timeout | undefined = setTimeout(() => {
-    hourlyPurge();
-    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
-  }, AUDIT_PURGE_FIRST_MS).unref();
+  let accountTimer: NodeJS.Timeout | undefined;
 
   let pushNotifier: PushNotifier | undefined;
   // Ghi nốt nhật ký đang dở TRƯỚC khi đóng DB (DB tiêm từ test thì test tự đóng)
@@ -342,7 +347,11 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     await reporter.flush();
   });
 
-  const pipeline = new RequestPipeline(config, opts.quotaStore ?? new DbQuotaStore(db, opts.clock), db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, opts.clock)), opts.clock);
+  const quota = opts.quotaStore ?? new DbQuotaStore(db, clock);
+  const pipeline = new RequestPipeline(config, quota, db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, clock)), clock);
+  const live = config.LIVE_CALL_ENABLED && config.GEMINI_API_KEY
+    ? opts.live ?? new GeminiLiveProvider(config.GEMINI_API_KEY, config.LIVE_MODEL, undefined, opts.liveFetch)
+    : null;
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
   const chains = needChains ? createAiProviders(config, { log: app.log, fetchImpl: quotaWatch.watchFetch() }) : null;
@@ -364,7 +373,15 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   app.decorate('realtime', hub);
   const contentLlm = opts.llm !== undefined ? opts.llm : (chains?.contentImport ?? null);
   const contentTts = opts.tts !== undefined ? opts.tts : createContentTtsProvider(config);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const contentJobs = config.ADMIN_API_ENABLED && config.ADMIN_MFA_KEY && config.ADMIN_JWT_SECRET
+    ? createContentJobs({ db, blob, clock, log: app.log, llm: contentLlm })
+    : undefined;
+  if (contentJobs) app.decorate('contentJobs', contentJobs);
+  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  accountTimer = setTimeout(() => {
+    hourlyPurge();
+    accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
+  }, AUDIT_PURGE_FIRST_MS).unref();
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
   const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
@@ -533,6 +550,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(diligenceRoutes, deps);
       await v1.register(verifiedXpRoutes, deps);
       await v1.register(quotaRoutes, deps);
+      await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm });
       await v1.register(friendsRoutes, deps);
       if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);
       if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
