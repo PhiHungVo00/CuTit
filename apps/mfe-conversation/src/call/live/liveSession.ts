@@ -6,7 +6,7 @@ import {
 } from '@vietlearning/contracts/api';
 import { grabFrame } from '@vietlearning/native';
 import { PcmPlayer, type LivePlayer } from './player';
-import { audioMessage, decodePcm, parseLiveMessage, setupMessage, textMessage, videoMessage, websocketUrl, type LiveMessage } from './protocol';
+import { audioEndMessage, audioMessage, decodePcm, parseLiveMessage, setupMessage, textMessage, videoMessage, websocketUrl, type LiveMessage } from './protocol';
 
 export type LivePhase = 'connecting' | 'listening' | 'speaking' | 'ended' | 'failed';
 export type LiveEndReason = 'stop' | 'background' | 'expired' | 'time';
@@ -121,6 +121,7 @@ export class LiveSession {
   private retried = false;
   private micStarted = false;
   private micReady = false;
+  private muted = false;
   private lastLevelAt = -Infinity;
   private unsubscribePlayer?: () => void;
 
@@ -290,12 +291,12 @@ export class LiveSession {
     try {
       await this.mic.start((rms) => {
         const now = this.clock.now();
-        if (!this.connection?.ready || now - this.lastLevelAt < MIC_LEVEL_INTERVAL_MS) return;
+        if (this.muted || !this.connection?.ready || now - this.lastLevelAt < MIC_LEVEL_INTERVAL_MS) return;
         this.lastLevelAt = now;
         this.update({ micLevel: rms });
       }, (pcm) => {
         const connection = this.connection;
-        if (connection?.ready) this.send(connection, audioMessage(pcm));
+        if (connection?.ready && !this.muted) this.send(connection, audioMessage(pcm));
       });
       if (this.lifetime.signal.aborted) return;
       this.micReady = true;
@@ -387,6 +388,15 @@ export class LiveSession {
     if (!connection || !text.trim() || !this.send(connection, textMessage(text))) return false;
     this.appendCaption('user', text, true);
     return true;
+  }
+
+  /** Tắt micro nhưng vẫn giữ cuộc gọi: không một mẫu tiếng nào rời máy cho tới khi bật lại, kể cả sau khi nối lại. */
+  setMuted(muted: boolean): void {
+    if (this.lifetime.signal.aborted || this.muted === muted) return;
+    this.muted = muted;
+    if (!muted) return;
+    if (this.connection) this.send(this.connection, audioEndMessage());
+    if (this.state.micLevel) this.update({ micLevel: 0 });
   }
 
   private send(connection: Connection, data: string, setup = false): boolean {

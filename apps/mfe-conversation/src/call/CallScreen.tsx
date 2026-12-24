@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { canOpenAppSettings, openAppSettings } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
 import { Button, CuTit, Icon } from '@vietlearning/ui';
 import { VoiceConsent } from '../chat/VoiceConsent';
 import { useT } from '../i18n';
-import { CallCaptions, CallComposer, CallControls, CallStage, CallSummary } from './CallParts';
+import { CallCaptions, CallPage, CallSummary, CallView } from './CallParts';
 import { onCallBackground, type SubscribeBackground } from './background';
 import { useCall } from './useCall';
 import { useT as useCallT } from './i18n';
@@ -18,33 +18,31 @@ let useRegularCallThisSession = false;
 
 /** Màn gọi thoại với Bé Cu Tít (GĐ3): nói → STT → LLM → đọc trả lời, phụ đề, nói chậm, gõ thay nói. */
 export function CallScreen({ subscribeBackground }: { subscribeBackground?: SubscribeBackground } = {}) {
-  const t = useT();
-  const wantVideo = useSearchParams()[0].get('video') === '1';
+  const [params, setParams] = useSearchParams();
+  const wantVideo = params.get('video') === '1';
   const [callKey, setCallKey] = useState(0);
   return (
-    <div className="min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
-      <div className="mx-auto flex max-w-[560px] flex-col gap-4">
-        <header className="flex items-center justify-between gap-2 border-b-2 border-line pb-4">
-          <h1 className="m-0 text-[26px] font-black leading-tight tracking-tight text-heading">{t('callTitle')}</h1>
-          <Link to="/hoi-thoai" className="flex min-h-11 items-center gap-1 rounded-xl border border-line-strong bg-surface px-3 text-sm font-bold text-ink no-underline">
-            <Icon name="chat" size={18} />
-            {t('chatLink')}
-          </Link>
-        </header>
-        <Call key={`${callKey}:${wantVideo}`} wantVideo={wantVideo} onAgain={() => setCallKey((k) => k + 1)} subscribeBackground={subscribeBackground} />
-      </div>
+    <div className="relative min-h-dvh bg-canvas px-4 pb-8 pt-[calc(16px+env(safe-area-inset-top))] font-sans text-ink">
+      <Call
+        key={`${callKey}:${wantVideo}`}
+        wantVideo={wantVideo}
+        onAgain={() => setCallKey((k) => k + 1)}
+        onSwitchToVideo={() => setParams({ video: '1' }, { replace: true })}
+        subscribeBackground={subscribeBackground}
+      />
     </div>
   );
 }
 
-function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean; onAgain: () => void; subscribeBackground?: SubscribeBackground }) {
+function Call({ wantVideo, onAgain, onSwitchToVideo, subscribeBackground }: {
+  wantVideo: boolean; onAgain: () => void; onSwitchToVideo: () => void; subscribeBackground?: SubscribeBackground;
+}) {
   const t = useT();
   const tc = useCallT();
   const { state, dispatch, setVideoElement, onCameraOff, session, voice, words, turnsLeft, slow, setSlow, replaySlow } = useCall();
   const consent = useLearner((s) => s.consents.voice === true);
   const [askConsent, setAskConsent] = useState(false);
   const [subtitles, setSubtitles] = useState(true);
-  const [draft, setDraft] = useState('');
   const [Live, setLive] = useState<ComponentType<LiveCallProps>>();
   const [fallback, setFallback] = useState<LiveFallback>();
   const liveStatus = useRef<Awaited<ReturnType<typeof getLiveStatus>>>();
@@ -138,7 +136,6 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
   const onSubmit = (text: string) => {
     voice.cancel();
     dispatch({ type: 'SEND_TYPED', text });
-    setDraft('');
   };
   const fallbackNote = fallback?.reason === 'failed' || fallback?.reason === 'quota' ? (
     <p role="status" className="m-0 text-sm text-ink-soft" data-testid="live-fallback">
@@ -149,7 +146,7 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
   const turnsNote = (
     <div className="flex flex-col items-center gap-0.5 text-sm text-ink-muted">
       <p className="m-0 font-bold" data-testid="turn-rule">
-        {state.video || (phase === 'idle' && regularVideo) ? tc('turnRuleVideo') : tc('turnRule')}
+        {tc(regularVideo ? 'turnRuleVideo' : 'turnRule')}
       </p>
       {turnsLeft !== null && (
         <p className="m-0" data-testid="turns-left">
@@ -159,11 +156,11 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
     </div>
   );
 
-  if (Live) return <Live video={wantVideo} subtitles={subtitles} onSubtitles={toggleSubtitles} onFallback={switchToRegular} onAgain={onAgain} subscribeBackground={subscribeBackground} />;
+  if (Live) return <Live video={wantVideo} subtitles={subtitles} onSubtitles={toggleSubtitles} onFallback={switchToRegular} onAgain={onAgain} onSwitchToVideo={onSwitchToVideo} subscribeBackground={subscribeBackground} />;
 
   if (phase === 'idle') {
     return (
-      <section className="flex flex-col items-center gap-3 rounded-2xl border border-line-strong bg-surface p-5 text-center shadow-card">
+      <CallPage><section className="flex flex-col items-center gap-3 rounded-2xl border border-line-strong bg-surface p-5 text-center shadow-card">
         <CuTit mood="chao" size={112} />
         {fallbackNote}
         <p className="m-0 text-[15px] text-ink-soft">{regularVideo ? tc('videoIntro') : t('callIntro')}</p>
@@ -195,10 +192,10 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
         {fallback?.messages?.length ? (
           <>
             <Button variant="danger" onClick={() => dispatch({ type: 'HANG_UP' })}>{t('hangUp')}</Button>
-            <CallCaptions messages={fallback.messages} visible={subtitles} />
+            <CallCaptions messages={fallback.messages} />
           </>
         ) : null}
-      </section>
+      </section></CallPage>
     );
   }
 
@@ -209,10 +206,10 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
       note: state.reason === 'max-turns' ? t('callMaxTurns') : undefined
     };
     const getWords = state.reason === 'hangup' || state.reason === 'max-turns' ? fallback?.getWords : undefined;
-    return getWords === undefined ? <CallSummary {...summary} /> : (
-      <Suspense fallback={<CallSummary {...summary} wordsNotice={null} />}>
+    return getWords === undefined ? <CallPage><CallSummary {...summary} /></CallPage> : (
+      <CallPage><Suspense fallback={<CallSummary {...summary} wordsNotice={null} />}>
         <LiveCallSummary {...summary} loadWords={getWords} />
-      </Suspense>
+      </Suspense></CallPage>
     );
   }
 
@@ -232,39 +229,63 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
             ? t('callTyping')
             : state.error ?? (voice.error ? t(`voice.${voice.error}`) : t('callPaused'));
 
+  const byText = state.input === 'text';
+  const busy = phase === 'thinking' || phase === 'speaking';
   return (
-    <>
-      <CallStage
-        mood={phase === 'speaking' ? 'noi' : phase === 'thinking' ? 'suy-nghi' : phase === 'listening' ? 'nghe' : 'chao'}
-        status={status}
-        camera={{ onVideo: state.video ? setVideoElement : undefined, onOff: onCameraOff, note: state.cameraNote }}
-        level={recording ? voice.level : undefined}
-      >
-        {fallbackNote}
-        {state.micError && (
-          <div role="alert" className="flex w-full flex-col gap-2 rounded-xl bg-danger-soft p-3 text-danger-ink">
-            <p className="m-0 text-sm">
-              {t(`voice.${state.micError}` as 'voice.failed')} {t('micToText')}
-            </p>
-            {state.micError === 'permission-denied' && canOpenAppSettings() && (
-              <Button variant="secondary" onClick={() => void openAppSettings()}>
-                {t('openSettings')}
-              </Button>
-            )}
-          </div>
-        )}
-        {phase === 'paused' && (
-          <div className="flex w-full flex-col gap-2">
-            {state.error && state.pendingText ? (
-              <Button onClick={() => dispatch({ type: 'RETRY' })}>{t('retry')}</Button>
-            ) : (
-              <Button onClick={() => dispatch({ type: 'RESUME' })}>{t('callResume')}</Button>
-            )}
-          </div>
-        )}
-        {turnsNote}
-      </CallStage>
-
+    <CallView
+      mood={phase === 'speaking' ? 'noi' : phase === 'thinking' ? 'suy-nghi' : phase === 'listening' ? 'nghe' : 'chao'}
+      status={status}
+      time={turnsLeft !== null && (
+        <p className="cl-time" data-testid="turns-left"><span className="sr-only">{t('turnsLeft', { n: turnsLeft })}</span><span aria-hidden="true">{tc('turnsShort', { n: turnsLeft })}</span></p>
+      )}
+      level={recording ? voice.level : 0}
+      messages={[...(fallback?.messages ?? []), ...session.messages]}
+      subtitles={subtitles}
+      onSubtitles={toggleSubtitles}
+      camera={{
+        onVideo: state.video ? setVideoElement : undefined,
+        onOff: onCameraOff,
+        onOn: regularVideo ? () => dispatch({ type: 'CAMERA_ON' }) : onSwitchToVideo,
+        switches: !regularVideo,
+        note: state.cameraNote
+      }}
+      mic={{ on: !byText, onToggle: byText ? toVoice : toText, disabled: busy }}
+      typing={byText}
+      onTyping={(open) => { if (open) toText(); }}
+      onSend={onSubmit}
+      sendDisabled={busy}
+      onHangup={() => dispatch({ type: 'HANG_UP' })}
+      menu={(
+        <>
+          <button type="button" aria-pressed={slow} onClick={() => (slow ? setSlow(false) : replaySlow())} disabled={phase === 'thinking'}>
+            {slow ? t('slowOn') : t('slowDown')}
+          </button>
+          <p data-testid="turn-rule">{tc(state.video ? 'turnRuleVideo' : 'turnRule')}</p>
+        </>
+      )}
+    >
+      {fallbackNote && <div className="cl-note">{fallbackNote}</div>}
+      {state.micError && (
+        <div role="alert" className="cl-extra rounded-xl bg-danger-soft p-3 text-danger-ink">
+          <p className="m-0 text-sm">
+            {t(`voice.${state.micError}` as 'voice.failed')} {t('micToText')}
+          </p>
+          {state.micError === 'permission-denied' && canOpenAppSettings() && (
+            <Button variant="secondary" onClick={() => void openAppSettings()}>
+              {t('openSettings')}
+            </Button>
+          )}
+        </div>
+      )}
+      {phase === 'paused' && (
+        <div className="cl-extra">
+          {state.error && state.pendingText ? (
+            <Button onClick={() => dispatch({ type: 'RETRY' })}>{t('retry')}</Button>
+          ) : (
+            <Button onClick={() => dispatch({ type: 'RESUME' })}>{t('callResume')}</Button>
+          )}
+        </div>
+      )}
       {askConsent && (
         <VoiceConsent
           text={t('voicePrivacyCall')}
@@ -275,24 +296,6 @@ function Call({ wantVideo, onAgain, subscribeBackground }: { wantVideo: boolean;
           }}
         />
       )}
-
-      {(phase === 'typing' || (phase === 'paused' && state.input === 'text')) && (
-        <CallComposer draft={draft} onDraft={setDraft} onSend={onSubmit} />
-      )}
-
-      <CallControls
-        subtitles={subtitles}
-        onSubtitles={toggleSubtitles}
-        typing={state.input === 'text'}
-        onInput={state.input === 'voice' ? toText : toVoice}
-        inputDisabled={phase === 'thinking' || phase === 'speaking'}
-        onHangup={() => dispatch({ type: 'HANG_UP' })}
-      >
-        <Button variant="secondary" aria-pressed={slow} onClick={() => (slow ? setSlow(false) : replaySlow())} disabled={phase === 'thinking'}>
-          {slow ? t('slowOn') : t('slowDown')}
-        </Button>
-      </CallControls>
-      <CallCaptions messages={[...(fallback?.messages ?? []), ...session.messages]} visible={subtitles} />
-    </>
+    </CallView>
   );
 }

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { learnerStore } from '@vietlearning/state';
-import { CallControls } from './CallParts';
 import { CallScreen } from './CallScreen';
 import type { NewWord } from '@vietlearning/contracts/api';
 import type { LiveState } from './live/liveSession';
@@ -16,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   mic: vi.fn(),
   enqueue: vi.fn(),
   stop: vi.fn(),
+  setMuted: vi.fn(),
+  sendText: vi.fn(() => true),
   fetchWords: vi.fn(async (_captions: LiveState['captions'], _signal?: AbortSignal): Promise<NewWord[] | 'error' | 'quota'> => []),
   onState: undefined as ((state: LiveState) => void) | undefined,
 }));
@@ -48,6 +49,8 @@ vi.mock('./live/liveSession', () => ({
     };
     fetchWords = mocks.fetchWords;
     setVideo = vi.fn();
+    setMuted = mocks.setMuted;
+    sendText = mocks.sendText;
   }
 }));
 
@@ -77,15 +80,74 @@ afterEach(() => {
 });
 
 describe('Gọi trực tiếp trong màn gọi', () => {
-  it.each([false, true])('Gác máy phủ hai cột khi chỉ có ba nút (có nút đọc chậm: %s)', (slowControl) => {
-    render(
-      <CallControls subtitles={false} onSubtitles={vi.fn()} typing={false} onInput={vi.fn()} onHangup={vi.fn()}>
-        {slowControl && <button type="button">Đọc chậm</button>}
-      </CallControls>
-    );
-    expect(screen.getAllByRole('button')).toHaveLength(slowControl ? 4 : 3);
-    const hangUp = screen.getByRole<HTMLButtonElement>('button', { name: 'Gác máy' });
-    expect(hangUp.style.gridColumn).toBe(slowControl ? '' : '1/-1');
+  const openLive = async (video = false) => {
+    learnerStore.getState().giveConsent('live');
+    learnerStore.getState().giveConsent('liveVideo');
+    open(video);
+    clickStart();
+    await screen.findByTestId('live-time');
+  };
+
+  it('thanh gọi: tắt/bật micro báo cho phiên và người học, cuộc gọi vẫn chạy', async () => {
+    await openLive();
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt micro' }));
+    expect(mocks.setMuted).toHaveBeenLastCalledWith(true);
+    expect(screen.getByTestId('call-status').textContent).toBe('Micro đang tắt');
+    fireEvent.click(screen.getByRole('button', { name: 'Bật micro' }));
+    expect(mocks.setMuted).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId('call-status').textContent).toBe('Đang nghe bạn nói');
+    expect(mocks.stop).not.toHaveBeenCalled();
+  });
+
+  it('gõ khi đang gọi: chưa gửi được thì giữ chữ, gửi được thì xóa ô', async () => {
+    await openLive();
+    fireEvent.click(screen.getByRole('button', { name: 'Gõ cho Cu Tít' }));
+    const box = screen.getByLabelText<HTMLInputElement>('Tin nhắn');
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: ' Xin chào ' } });
+    mocks.sendText.mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(box.value).toBe(' Xin chào ');
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+    expect(mocks.sendText).toHaveBeenLastCalledWith('Xin chào');
+    expect(box.value).toBe('');
+    fireEvent.blur(box);
+    expect(screen.queryByLabelText('Tin nhắn')).toBeNull();
+  });
+
+  it('gọi thoại bấm camera: dừng phiên và sang màn gọi video, chưa mở camera khi chưa bấm gọi', async () => {
+    await openLive();
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang gọi video' }));
+    expect(screen.getByRole('button', { name: 'Gọi video' })).toBeTruthy();
+    expect(mocks.stop).toHaveBeenCalledWith('background');
+    expect(mocks.openPreview).not.toHaveBeenCalled();
+  });
+
+  it('gọi video tắt rồi bật lại được camera trong cùng cuộc gọi', async () => {
+    await openLive(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Tắt camera' }));
+    expect(screen.queryByLabelText('Hình camera của bạn')).toBeNull();
+    expect(screen.getByTestId('camera-note')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Bật camera' }));
+    expect(screen.getByLabelText('Hình camera của bạn')).toBeTruthy();
+    expect(screen.queryByTestId('camera-note')).toBeNull();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('xem lại toàn bộ lời thoại từ nút Thêm; tắt phụ đề thì ẩn hết chữ', async () => {
+    await openLive();
+    act(() => mocks.onState?.({ ...listening, captions: [
+      { id: 1, role: 'tutor', text: 'Câu đầu', done: true }, { id: 2, role: 'user', text: 'Dạ', done: true }, { id: 3, role: 'tutor', text: 'Câu sau', done: true },
+    ] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lại lời thoại' }));
+    const log = screen.getByRole('log');
+    expect(log.className).toBe('cl-log');
+    expect(within(log).getByText('Câu đầu')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Phụ đề' }));
+    expect(screen.queryByRole('log')).toBeNull();
+    expect(screen.queryByText('Câu sau')).toBeNull();
+    expect(screen.getByText(/Phụ đề đang tắt/)).toBeTruthy();
   });
 
   it('cờ tắt giữ nguyên luật lượt và hỏi đồng ý giọng nói cũ', async () => {
@@ -148,7 +210,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     expect(within(dialog).getByText(/giọng nói và câu bạn gõ được gửi thẳng tới Google Gemini/)).toBeTruthy();
     expect(dialog.textContent).not.toContain('lọt vào hình');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Đồng ý, gọi' }));
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     expect(learnerStore.getState().consents.live).toBe(true);
     expect(learnerStore.getState().consents.liveVideo).toBeUndefined();
     expect(mocks.flush.mock.invocationCallOrder[0]).toBeLessThan(mocks.start.mock.invocationCallOrder[0]);
@@ -203,7 +265,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     learnerStore.getState().giveConsent('voice');
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     act(() => mocks.onState?.({
       ...listening,
       phase: 'failed',
@@ -231,7 +293,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     learnerStore.getState().giveConsent('live');
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     act(() => window.dispatchEvent(new Event('pagehide')));
     expect(screen.getByRole('heading', { name: /Tổng kết cuộc gọi/ })).toBeTruthy();
     expect(mocks.stop).toHaveBeenCalledWith('background');
@@ -269,7 +331,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     mocks.fetchWords.mockReturnValueOnce(new Promise(() => undefined));
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     act(() => mocks.onState?.({ ...listening, captions, phase: 'ended', reason: 'time', remainingSeconds: 0 }));
     expect(screen.getByRole('heading', { name: /Tổng kết cuộc gọi/ })).toBeTruthy();
     expect(screen.getByText('Cuộc gọi đã đủ thời gian.')).toBeTruthy();
@@ -282,7 +344,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     learnerStore.getState().giveConsent('live');
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     fireEvent.click(screen.getByRole('button', { name: 'Gác máy' }));
     expect(screen.getByText('Lần này không có từ mới.')).toBeTruthy();
     expect(mocks.fetchWords).not.toHaveBeenCalled();
@@ -293,7 +355,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     mocks.fetchWords.mockResolvedValueOnce('quota');
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     act(() => mocks.onState?.({ ...listening, captions, phase: 'ended', reason: 'stop' }));
     await screen.findByText('Chưa lấy được từ mới.');
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull();
@@ -305,7 +367,7 @@ describe('Gọi trực tiếp trong màn gọi', () => {
     mocks.fetchWords.mockResolvedValueOnce('error').mockResolvedValueOnce([]);
     open();
     clickStart();
-    await screen.findByText('Còn 5:00');
+    expect((await screen.findByTestId('live-time')).textContent).toBe('Còn 5:00');
     act(() => mocks.onState?.({ ...listening, captions, phase: 'failed', error: { code: 'connection' } }));
     fireEvent.click(screen.getByRole('button', { name: 'Gác máy' }));
     await screen.findByText('Chưa lấy được từ mới.');

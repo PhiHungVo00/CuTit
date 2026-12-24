@@ -4,7 +4,7 @@ import { learnerStore } from '@vietlearning/state';
 import { CuTit } from '@vietlearning/ui';
 import { CallMediaConsent } from '../../chat/VoiceConsent';
 import type { ChatMessage } from '../../chat/useChatSession';
-import { CallCaptions, CallComposer, CallControls, CallStage } from '../CallParts';
+import { CallPage, CallView } from '../CallParts';
 import type { CameraOffReason } from '../callMachine';
 import { onCallBackground, type SubscribeBackground } from '../background';
 import { useT as useCallT } from '../i18n';
@@ -27,6 +27,8 @@ export interface LiveCallProps {
   onSubtitles: () => void;
   onFallback: (fallback: LiveFallback) => void;
   onAgain: () => void;
+  /** Gọi thoại đang chạy, người học bấm camera: sang cuộc gọi video (cần phiên và đồng ý riêng) */
+  onSwitchToVideo: () => void;
   subscribeBackground?: SubscribeBackground;
 }
 
@@ -66,7 +68,7 @@ async function syncConsent(video: boolean, retry: boolean, signal: AbortSignal) 
   });
 }
 
-export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, subscribeBackground }: LiveCallProps) {
+export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, onSwitchToVideo, subscribeBackground }: LiveCallProps) {
   const t = useT();
   const tc = useCallT();
   const [agreed, setAgreed] = useState(() => isConsented(video));
@@ -75,7 +77,8 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
   const [cameraNote, setCameraNote] = useState<CameraOffReason | null>(null);
   const [cameraOn, setCameraOn] = useState(video);
   const [typing, setTyping] = useState(false);
-  const [draft, setDraft] = useState('');
+  const [muted, setMuted] = useState(false);
+  const muteRef = useRef(false);
   const camera = useRef(video);
   const current = useRef<LiveSession>();
   const prepared = useRef<PcmPlayer>();
@@ -92,6 +95,18 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
     setCameraOn(false);
     setCameraNote(reason);
   }, [setVideo]);
+
+  const cameraBack = () => {
+    if (!isConsented(true)) return onSwitchToVideo();
+    camera.current = true;
+    setCameraOn(true);
+    setCameraNote(null);
+  };
+  const toggleMic = () => {
+    muteRef.current = !muted;
+    current.current?.setMuted(!muted);
+    setMuted(!muted);
+  };
 
   useLayoutEffect(() => {
     if (!agreed) return;
@@ -163,6 +178,7 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
         });
         prepared.current = undefined;
         current.current = live;
+        live.setMuted(muteRef.current);
         void live.start({
           video: camera.current,
           prefs: { persona: preferences.persona, dialect: preferences.dialect, level: profile.level, explanationLanguage: preferences.uiLanguage },
@@ -196,7 +212,7 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
 
   if (!agreed) {
     return (
-      <section className="flex flex-col items-center gap-3 rounded-2xl border border-line-strong bg-surface p-5 text-center shadow-card">
+      <CallPage><section className="flex flex-col items-center gap-3 rounded-2xl border border-line-strong bg-surface p-5 text-center shadow-card">
         <CuTit mood="chao" size={112} />
         <CallMediaConsent
           text={t('details', { camera: video ? t('camera') : '' })}
@@ -217,36 +233,34 @@ export function LiveCall({ video, subtitles, onSubtitles, onFallback, onAgain, s
             setAgreed(true);
           }}
         />
-      </section>
+      </section></CallPage>
     );
   }
   if (state.phase === 'ended') {
-    return <LiveCallSummary turns={state.turns} loadWords={getWords} onAgain={onAgain} note={state.reason === 'time' ? t('time') : undefined} />;
+    return <CallPage><LiveCallSummary turns={state.turns} loadWords={getWords} onAgain={onAgain} note={state.reason === 'time' ? t('time') : undefined} /></CallPage>;
   }
 
   const online = state.phase === 'listening' || state.phase === 'speaking';
   const time = `${Math.floor(state.remainingSeconds / 60)}:${String(state.remainingSeconds % 60).padStart(2, '0')}`;
+  const speaking = state.phase === 'speaking';
   return (
-    <>
-      <CallStage
-        mood={state.phase === 'speaking' ? 'noi' : online ? 'nghe' : 'chao'}
-        status={state.phase === 'speaking' ? t('speaking') : online ? tc('statusListening') : t('connecting')}
-        camera={{ onVideo: online && cameraOn ? setVideo : undefined, onOff: cameraOff, note: cameraNote }}
-        level={online ? state.micLevel : undefined}
-      >
-        {state.remainingSeconds > 0 && <p className="m-0 text-sm font-bold text-ink-muted" data-testid="live-time">{t('remaining', { time })}</p>}
-      </CallStage>
-      {typing && <CallComposer draft={draft} onDraft={setDraft} disabled={!online} onSend={(text) => {
-        if (current.current?.sendText(text)) setDraft('');
-      }} />}
-      <CallControls
-        subtitles={subtitles}
-        onSubtitles={onSubtitles}
-        typing={typing}
-        onInput={() => setTyping((value) => !value)}
-        onHangup={() => hangUp.current?.()}
-      />
-      <CallCaptions messages={messagesFrom(state.captions)} visible={subtitles} />
-    </>
+    <CallView
+      mood={speaking ? 'noi' : online ? 'nghe' : 'chao'}
+      status={speaking ? t('speaking') : !online ? t('connecting') : tc(muted ? 'micMuted' : 'statusListening')}
+      time={state.remainingSeconds > 0 && (
+        <p className="cl-time" data-testid="live-time"><span className="sr-only">{t('remaining', { time: '' })}</span>{time}</p>
+      )}
+      level={online ? Math.min(1, state.micLevel * 6) : 0}
+      messages={messagesFrom(state.captions)}
+      subtitles={subtitles}
+      onSubtitles={onSubtitles}
+      camera={{ onVideo: online && cameraOn ? setVideo : undefined, onOff: cameraOff, onOn: video ? cameraBack : onSwitchToVideo, switches: !video, disabled: !online, note: cameraNote }}
+      mic={{ on: !muted, onToggle: toggleMic }}
+      typing={typing}
+      onTyping={setTyping}
+      onSend={(text) => current.current?.sendText(text) ?? false}
+      sendDisabled={!online}
+      onHangup={() => hangUp.current?.()}
+    />
   );
 }
