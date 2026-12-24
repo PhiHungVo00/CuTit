@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { cspFor, inlineScriptHashes, readCsp, withCsp } from './csp.mjs';
 
@@ -19,13 +20,13 @@ test('script chỉ từ chính nó, mã băm và worklet blob; không unsafe', (
   assert.deepEqual(d['default-src'], ["'none'"]);
   assert.deepEqual(d['object-src'], ["'none'"]);
   assert.deepEqual(d['frame-ancestors'], ["'none'"]);
-  assert.ok(!csp.includes('google'));
+  assert.ok(!csp.includes('accounts.google.com'));
   assert.equal(d['frame-src'], undefined);
 });
 
-test('kết nối, ảnh, âm thanh chỉ tới Gateway; WebSocket theo đúng giao thức của Gateway', () => {
+test('kết nối, ảnh, âm thanh chỉ tới Gateway và Google (gọi trực tiếp); WebSocket theo đúng giao thức của Gateway', () => {
   const https = directives(cspFor({ gateway: 'https://api.example.com', hashes: [] }));
-  assert.deepEqual(https['connect-src'], ["'self'", 'blob:', 'https://api.example.com', 'wss://api.example.com']);
+  assert.deepEqual(https['connect-src'], ["'self'", 'blob:', 'https://api.example.com', 'wss://api.example.com', 'wss://generativelanguage.googleapis.com']);
   assert.ok(https['img-src'].includes('https://api.example.com'));
   assert.ok(https['media-src'].includes('https://api.example.com'));
   const http = directives(cspFor({ gateway: 'http://localhost:4000', hashes: [] }));
@@ -48,4 +49,14 @@ test('withCsp thêm CSP vào khối /* và giữ nguyên các header đang có; 
 test('withCsp báo lỗi khi không có khối /* hoặc dòng vượt 2 000 ký tự của Cloudflare Pages', () => {
   assert.throws(() => withCsp('/assets/*\n  A: b\n', "default-src 'none'"), /khối \/\*/);
   assert.throws(() => withCsp('/*\n  A: b\n', 'x'.repeat(2000)), /2000/);
+});
+
+test('gọi trực tiếp: CSP cho nối đúng máy chủ mà Gateway trả về (e2e giả WebSocket nên không thấy CSP chặn)', () => {
+  const live = readFileSync(new URL('../../gateway/src/providers/live.ts', import.meta.url), 'utf8');
+  const { origin } = new URL(/LIVE_URL = '([^']+)'/.exec(live)[1]);
+  assert.ok(directives(cspFor({ gateway: 'https://api.example.com', hashes: [] }))['connect-src'].includes(origin));
+});
+
+test('index.html xuống dòng kiểu Windows vẫn ra đúng mã băm: trình duyệt đổi CRLF thành LF trước khi so', () => {
+  assert.deepEqual(inlineScriptHashes('<script>\r\n var a = 1;\r\n</script>'), [sha('\n var a = 1;\n')]);
 });

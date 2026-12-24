@@ -123,8 +123,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webp}'],
-        // globIgnores ghi đè mặc định nên phải giữ '**/node_modules/**/*'
-        globIgnores: ['google-callback.*', '**/node_modules/**/*'],
+        // globIgnores ghi đè mặc định nên phải giữ '**/node_modules/**/*'.
+        // Gọi trực tiếp cần mạng. Chỉ tải mã của chế độ thử khi người học chọn gọi.
+        globIgnores: ['google-callback.*', '**/LiveCall-*.js', '**/liveSession-*.js', '**/node_modules/**/*'],
         // Không skipWaiting/clientsClaim: bản mới chờ tới khi người dùng bấm "Tải lại" (registerType 'prompt');
         // tab khác thấy `controllerchange` thì hiện thẻ tải lại (src/update/web.ts). Xóa precache cũ khi kích hoạt.
         cleanupOutdatedCaches: true,
