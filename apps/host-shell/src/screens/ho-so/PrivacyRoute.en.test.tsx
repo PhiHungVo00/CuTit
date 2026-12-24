@@ -20,6 +20,10 @@ describe('Privacy policy (en) by AI provider', () => {
     expect(html).not.toContain('From version 4, the app asks you');
     expect(html).toContain('phvformail@gmail.com');
     expect(html).toContain('30 days');
+    expect(html).toContain('Live calls (beta)');
+    expect(html).toContain('your voice and anything you type go straight to Google Gemini');
+    expect(html).toContain('one image per second from your camera');
+    expect(html).toContain('Bé Cu Tít does not keep the captions.');
     expect(html).not.toContain('[To fill in');
   });
 });

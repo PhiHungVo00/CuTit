@@ -40,6 +40,10 @@ const ENV = {
   DILIGENCE_ENABLED: 'true',
   FRIEND_CHALLENGES_ENABLED: 'true',
   PRIVATE_EVENTS_ENABLED: 'true',
+  LIVE_CALL_ENABLED: 'true',
+  LIVE_HEARTBEAT_SECONDS: '60', // máy chậm: phiên của c không bị coi là mất nhịp giữa chừng
+  GEMINI_API_KEY: 'khoa-gia-'.repeat(3), // chỉ để mở route Live (ngắn hơn 20 ký tự bị coi là chưa có khóa); mọi AI trong test này là bản giả
+  CONTENT_TTS_PROVIDER: 'none',
   PRIVATE_EVENT_SHARING_ENABLED: 'true',
   PRIVATE_EVENTS_GROUP_ID: PILOT_GROUP,
   ADMIN_BLOB_URL_SECRET: 'b'.repeat(40),
@@ -232,10 +236,17 @@ async function seed() {
   ok(await send(w.b, 'POST', '/v1/chat/push-tokens', pushBody(w.token, w.consent)));
   w.call = await startCall(w.b, w.dm);
 
+  // Phiên gọi trực tiếp nằm trong RAM của Gateway: phải mở qua route. a cũng đồng ý để không bị chặn sớm ở cổng đồng ý.
+  await db.insert(schema.consents).values([w.a, w.c].map((u) => ({ userId: u.userId, key: 'live', version: '1' })));
+  const opened = await send(w.c, 'POST', '/v1/live/session', LIVE_BODY);
+  assert.equal(opened.statusCode, 200, opened.body);
+  w.liveCall = opened.json().sessionId;
+
   // Chữ chỉ có ở phía b, c, d. Id trong đường dẫn không tính: A đã biết để gửi.
   w.secrets = ['Bi Mat', 'bi mat', 'giong-bi-mat', 'binhbimat', 'bimat@', w.token, w.xpB, w.pairRevision,
     w.b.userId, w.c.userId, w.d.userId, w.b.handle, w.c.handle, w.d.handle];
 }
+const LIVE_BODY = { persona: 'be_cu_tit', dialect: 'north', level: 1, explanationLanguage: 'vi', video: false };
 const feedbackMeta = (body) => ({
   kind: 'bug', body, context: { appVersion: '1.0.0', build: 'abc', platform: 'web', osVersion: 'x', locale: 'vi', route: '/', recentRoutes: ['/'] }
 });
@@ -287,6 +298,11 @@ const CASES = [
     }
   }),
   own('GET /v1/quota', 200, { check: (r) => assert.deepEqual([r.turns.used, r.llmTokens.used, r.sttSeconds.used], [0, 0, 0]) }),
+  own('GET /v1/live/status', 200, { check: (r) => assert.deepEqual([r.enabled, r.remainingSeconds], [true, 1200]) }), // c đang giữ 300 giây
+  own('POST /v1/live/session', 200, { body: () => LIVE_BODY, check: (r) => assert.notEqual(r.sessionId, w.liveCall) }),
+  deny('POST /v1/live/session/:id/heartbeat', { p: () => ({ id: w.liveCall }), owner: ['c', 204, false] }), // nhịp chỉ ở RAM
+  deny('POST /v1/live/session/:id/end', { p: () => ({ id: w.liveCall }), owner: ['c', 200] }),
+  own('POST /v1/live/words', 503, { why: 'không nhận mã của ai; bộ test này không có LLM', body: () => ({ turns: [{ role: 'assistant', text: 'Xin chào' }] }) }),
   own('PUT /v1/me/age', 200, { body: () => ({ birthYear: 1990 }) }),
   own('GET /v1/me/avatar', 404, { why: 'a chưa có ảnh; không được trả ảnh của người khác' }),
   own('PUT /v1/me/avatar', 204, { body: () => ({ image: JPG.toString('base64') }) }),
@@ -481,6 +497,7 @@ const fill = (route, p = {}) => {
 before(async () => {
   app = await makeApp({ ...ENV, BLOB_DIR: root }, {
     db: dbp, mail, llm: null, vision: null,
+    live: { name: 'test', mint: async () => ({ token: 'khoa-tam', model: 'm', url: 'wss://live.invalid/' }) },
     stt: { name: 'test', transcribe: async () => ({ text: transcript || 'xin chào', confidence: 1 }) },
     push: { provider: { name: 'test', send: async () => ({ invalid: [] }) } }
   });

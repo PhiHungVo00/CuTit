@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'r
 import { Link } from 'react-router-dom';
 import { canOpenAppSettings, fileToJpegBase64, openAppSettings, toJpegBase64 } from '@vietlearning/native';
 import { learnerStore, useLearner } from '@vietlearning/state';
-import { Button, CuTit, Icon } from '@vietlearning/ui';
+import { CuTit, Icon, MediaConsent } from '@vietlearning/ui';
 import { CuPage, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-learn.css';
 import '@vietlearning/ui/cu-lookup.css';
@@ -200,38 +200,23 @@ export function CameraPanel({ hero, idleArt }: { hero?: (analyzing: boolean) => 
           )}
 
           {ask && (
-            <div ref={askRef} tabIndex={-1} role="dialog" aria-labelledby="ct-camera-consent" className="flex flex-col gap-2 rounded-xl border border-line-strong bg-surface-2 p-3">
-              <p id="ct-camera-consent" className="m-0 text-[15px] font-bold text-ink">
-                {t('consentTitle')}
-              </p>
-              <p className="m-0 text-sm text-ink-soft">{t('consentShort')}</p>
-              <details className="text-sm text-ink-soft">
-                <summary className="flex min-h-11 cursor-pointer items-center font-bold text-ink">{t('consentDetails')} <span aria-hidden="true">▾</span></summary>
-                <p className="m-0 pb-2">{t('consentBody')}</p>
-              </details>
-              <Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">
-                {t('privacyPolicy')}
-              </Link>
-              <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-surface-2 pb-1 pt-2">
-                <Button variant="secondary" onClick={() => setAsk(null)}>
-                  {t('consentNo')}
-                </Button>
-                <Button
-                  onClick={() => {
-                    const next = ask;
-                    learnerStore.getState().giveConsent('camera');
-                    setAsk(null);
-                    if (next === 'camera') void startCamera();
-                    else fileRef.current?.click();
-                  }}
-                >
-                  {t('consentAgree')}
-                </Button>
-              </div>
-            </div>
+            <MediaConsent
+              ref={askRef}
+              titleId="ct-camera-consent"
+              copy={{ title: t('consentTitle'), summary: t('consentShort'), details: t('consentDetails'), cancel: t('consentNo'), agree: t('consentAgree') }}
+              text={t('consentBody')}
+              privacyLink={<Link to="/quyen-rieng-tu" className="self-start text-sm font-bold text-ink underline">{t('privacyPolicy')}</Link>}
+              onCancel={() => setAsk(null)}
+              onAgree={() => {
+                learnerStore.getState().giveConsent('camera');
+                setAsk(null);
+                if (ask === 'camera') void startCamera();
+                else fileRef.current?.click();
+              }}
+            />
           )}
 
-          <p className="caption">{t('privacy')}</p>
+          {!ask && <p className="caption">{t('privacy')}</p>}
 
           {phase.kind === 'analyzing' && (
             <p role="status" className="lookup-note">
