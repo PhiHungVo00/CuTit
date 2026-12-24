@@ -31,6 +31,7 @@ export interface ProgressShadow {
 }
 
 export interface Persisted {
+  cameraConsentVersion?: string;
   /** userId của tài khoản mà bóng/hàng đợi thuộc về (null = chưa biết) */
   owner: string | null;
   outbox: SyncEvent[];

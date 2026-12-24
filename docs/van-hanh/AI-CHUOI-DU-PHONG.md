@@ -102,3 +102,12 @@ $env:LLM_CHAIN='gemini,openrouter:google/gemma-4-31b-it:free'; node apps/gateway
 ```
 
 Đọc khóa từ `%USERPROFILE%\.becutit\gateway.env`, in nguồn đã trả lời, độ trễ và token; không in khóa. Thêm `ai-chat-smoke.mjs` (một lượt `/v1/chat/turn` qua `app.inject`, in `x-ai-provider` và `remaining`) và `ai-stt-smoke.mjs [tệp.wav]` (STT thật). Thử dự phòng: `LLM_CHAIN='gemini:ten-model-khong-ton-tai,openrouter:...'` (nguồn đầu 404 ⇒ nguồn sau trả lời). Danh sách model free của OpenRouter đổi theo thời gian: `curl https://openrouter.ai/api/v1/models` rồi lọc `:free`.
+
+## Gọi trực tiếp (bản thử)
+
+- `LIVE_CALL_ENABLED` là công tắc duy nhất cho bản thử. Khi đặt `true` trên Gateway có `GEMINI_API_KEY`, mọi app bản này kết nối tới Gateway đó đều thấy bản thử, không riêng chủ dự án. Chọn model, giọng và nhịp bằng `LIVE_MODEL`, `LIVE_VOICE`, `LIVE_HEARTBEAT_SECONDS`.
+- Mở phiên cần đồng ý `live` bản 1 trở lên trong DB. Gọi video cần thêm đồng ý `liveVideo` bản 1 trở lên.
+- `LIVE_MAX_CALL_SECONDS`, `LIVE_MAX_SECONDS_PER_DAY`, `LIVE_MAX_SESSIONS_PER_DAY` và `GLOBAL_MAX_LIVE_SECONDS_PER_DAY` giới hạn mỗi cuộc, mỗi người và toàn app. Trần chung 0 chặn mở phiên. Tài khoản khách áp dụng `GUEST_QUOTA_FACTOR` cho hạn mức ngày.
+- Gateway giữ trước tối đa số giây còn lại của người dùng, với tối thiểu 60 giây mới mở được. Kết thúc sớm tính ít nhất 30 giây. Mất ba nhịp tính đến nhịp cuối cộng ba chu kỳ. Hết hạn hoặc khởi động lại tính hết số giây đã giữ. Phần dư hoàn vào ngày đã giữ theo giờ Việt Nam.
+- Đặt `LIVE_CALL_ENABLED=false` rồi khởi động lại Gateway để dừng cấp phiên mới. Cuộc gọi đang chạy nối WebSocket trực tiếp với Google nên không ngắt ngay. Gateway lưu phiên trong RAM, nên sau khi khởi động lại sẽ trả 404 khi app gửi nhịp tiếp theo tới Gateway đã lên lại. App nhận 404 thì kết thúc cuộc gọi. App gửi nhịp mặc định mỗi 20 giây.
+- Nếu app chưa nhận 404, bộ đếm của app vẫn kết thúc cuộc gọi khi đến hạn phiên. Hạn tính từ lúc Gateway giữ giây cho phiên, tối đa `LIVE_MAX_CALL_SECONDS` (mặc định 300 giây, có thể ngắn hơn theo số giây còn lại). Khóa tạm đã cấp có `expireTime` đúng mốc đó, là hạn gửi dữ liệu trên kết nối. Mốc `newSessionExpireTime` chỉ cho phép bắt đầu phiên trong tối đa 60 giây đầu. [Tài liệu khóa tạm của Gemini Live](https://aistudio.google.com/docs/live-api/ephemeral-tokens#create-a-token)
