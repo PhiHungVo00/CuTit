@@ -4,6 +4,7 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Content-Security-Policy được thêm vào khối dưới lúc build (scripts/csp.mjs, plugin webCsp trong vite.config.ts).
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
