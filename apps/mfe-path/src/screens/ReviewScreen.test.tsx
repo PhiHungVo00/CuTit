@@ -31,7 +31,8 @@ afterEach(cleanup);
 describe('Ôn tập rỗng (P1-3)', () => {
   it.each([
     ['sentence:s4', 'My mother cooks rice.', 'en-US'],
-    ['path:situation-a', 'Bạn (nam, 22 tuổi) mới quen Mai.', 'vi-VN']
+    ['path:situation-a', 'Bạn (nam, 22 tuổi) mới quen Mai.', 'vi-VN'],
+    ['path:listen-w2', 'anh', 'vi-VN']
   ])('đọc mặt trước của thẻ %s bằng đúng ngôn ngữ', (itemRef, front, lang) => {
     learnerStore.setState({ srs: {
       [itemRef]: { itemRef, front, back: 'Đáp án', source: 'drill', ease: 250, intervalDays: 0, repetitions: 0, dueAt: new Date(Date.now() - 1000).toISOString() }
