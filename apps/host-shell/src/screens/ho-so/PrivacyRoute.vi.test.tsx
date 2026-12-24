@@ -22,6 +22,10 @@ describe('Chính sách quyền riêng tư (vi) theo nhà cung cấp AI', () => {
     expect(html).not.toContain('không chia sẻ dữ liệu cho ai ngoài Google Gemini');
     expect(html).toContain('phvformail@gmail.com');
     expect(html).toContain('30 ngày');
+    expect(html).toContain('Gọi trực tiếp (bản thử)');
+    expect(html).toContain('giọng nói và câu bạn gõ được gửi thẳng tới Google Gemini');
+    expect(html).toContain('mỗi giây một hình từ camera');
+    expect(html).toContain('Bé Cu Tít không lưu phụ đề.');
     expect(html).not.toContain('[Cần điền');
   });
 });
