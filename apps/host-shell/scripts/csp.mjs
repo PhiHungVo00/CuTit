@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
  * `vite preview`), KHÔNG dùng <meta>: bản Capacitor tự chèn script cầu nối nên <meta> có thể làm hỏng APK trên WebView cũ.
  */
 const GOOGLE = 'https://accounts.google.com/gsi/';
+/** Gọi trực tiếp: app nối thẳng WebSocket tới Google bằng mã tạm (LIVE_URL ở gateway/src/providers/live.ts) */
+const GEMINI_LIVE = 'wss://generativelanguage.googleapis.com';
 /** Cloudflare Pages bỏ dòng dài hơn 2 000 ký tự trong _headers */
 const MAX_LINE = 2000;
 
@@ -28,7 +30,7 @@ export function cspFor({ gateway, hashes, sentryDsn }) {
     // Thuộc tính style nội tuyến do React đặt lúc vẽ và do nút đăng nhập Google
     `style-src 'self' 'unsafe-inline' ${GOOGLE}style`,
     // blob: chỉ đọc lại dữ liệu trang tự tạo (ảnh, âm thanh đã tải), không đi ra mạng
-    `connect-src 'self' blob: ${gateway} ${gateway.replace(/^http/, 'ws')} ${GOOGLE}${sentry}`,
+    `connect-src 'self' blob: ${gateway} ${gateway.replace(/^http/, 'ws')} ${GOOGLE} ${GEMINI_LIVE}${sentry}`,
     `img-src 'self' data: blob: ${gateway}`,
     `media-src 'self' data: blob: ${gateway}`,
     "font-src 'self'",
