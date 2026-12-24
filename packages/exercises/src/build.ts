@@ -36,6 +36,7 @@ import type { ExerciseItem } from './types';
 const lang = () => learnerStore.getState().preferences.uiLanguage;
 /** Chế độ miền (GĐ2): đổi từ vựng hiển thị/đọc theo miền đã chọn (A7). refKey KHÔNG đổi (thẻ ôn, lỗi gần đây dùng chung) */
 const loc = (text: string) => localizeText(text, learnerStore.getState().preferences.dialect);
+const learnerDialect = () => learnerStore.getState().preferences.dialect;
 
 export function rng(seed: number): () => number {
   let s = Math.abs(Math.floor(seed)) % 2147483646 || 1;
@@ -67,14 +68,38 @@ function options(answer: string, pool: readonly string[], n: number, r: () => nu
   return shuffle([answer, ...distractors], r);
 }
 
-// Các chữ và âm đầu có thể đọc giống nhau trong giọng Bắc dùng cho Nhập môn.
-const northSoundGroups = [
-  ['i', 'y'], ['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh'], ['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr'],
-];
-const northSound = (glyph: string) => northSoundGroups.find((group) => group.includes(glyph))?.[0] ?? glyph;
+type Dialect = ReturnType<typeof learnerDialect>;
 
-function introSoundKey(kind: TeachTarget['kind']): (text: string) => string {
-  if (kind === 'letter') return (text) => northSound(norm(text));
+// Tránh phương án đồng âm theo giọng của miền người học.
+const soundGroups = (dialect: Dialect) => [
+  ['i', 'y'], ['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh'],
+  dialect === 'north' ? ['d', 'gi', 'r'] : ['d', 'gi', 'r', 'v'],
+  ['s', 'x'], ['ch', 'tr'],
+];
+const soundOf = (glyph: string, dialect: Dialect = learnerDialect()) =>
+  soundGroups(dialect).find((group) => group.includes(glyph))?.[0] ?? glyph;
+
+const rimeSound = (rime: string, dialect: Dialect) => {
+  if (dialect === 'north') return soundOf(rime, dialect);
+  const normalized = norm(rime);
+  const adjusted = normalized.endsWith('ng')
+    ? `${normalized.slice(0, -2)}n`
+    : normalized.endsWith('c')
+      ? `${normalized.slice(0, -1)}t`
+      : normalized;
+  return soundOf(adjusted, dialect);
+};
+
+const toneSound = (tone: string, dialect: Dialect) => {
+  if (dialect === 'north') return tone;
+  const normalized = norm(tone);
+  return normalized === 'nga' || normalized === 'ngã' || normalized === 'hoi' || normalized === 'hỏi'
+    ? 'hoi'
+    : tone;
+};
+
+function introSoundKey(kind: TeachTarget['kind'], dialect: Dialect = learnerDialect()): (text: string) => string {
+  if (kind === 'letter') return (text) => soundOf(norm(text), dialect);
   if (kind !== 'syllable') return norm;
   const syllables = new Map(getSyllables().map((entry) => [norm(entry.text), entry]));
   return (text) => {
@@ -82,9 +107,9 @@ function introSoundKey(kind: TeachTarget['kind']): (text: string) => string {
     if (!syllable) return norm(text);
     const { onset, rime, tone } = syllable;
     return [
-      onset && northSound(findLetter(onset)?.glyph ?? onset),
-      northSound(rimeText(rime) ?? rime),
-      tone,
+      onset && soundOf(findLetter(onset)?.glyph ?? onset, dialect),
+      rimeSound(rimeText(rime) ?? rime, dialect),
+      toneSound(tone, dialect),
     ].join(':');
   };
 }
@@ -129,7 +154,7 @@ function teachItem(target: TeachTarget, key: string): Extract<ExerciseItem, { ki
     meaning: content.meaning,
     note: lang() === 'en' ? content.noteEn : content.note,
     image: content.image,
-    ...(word ? {} : { voice: 'north' }),
+    ...(word ? {} : { voice: learnerDialect() }),
   };
 }
 
@@ -305,7 +330,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       const { onset, rime, tone, text, image } = syllable;
       return {
         kind: 'assemble', key, prompt: t('assemblePrompt'),
-        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: 'north',
+        target: { onset, rime, tone }, pieces: assemblePieces(syllable, r), text, image, voice: learnerDialect(),
       };
     }
     case 'meaning': {
