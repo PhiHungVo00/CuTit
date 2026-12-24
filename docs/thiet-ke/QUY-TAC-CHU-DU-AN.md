@@ -22,7 +22,7 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
 
-**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chờ, việc khác chuyển sang OpenCode.
+**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chuyển sang Gemini qua Antigravity CLI (chủ dự án nêu 23/12/2026), việc khác chuyển sang OpenCode.
 
 Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
 
@@ -39,6 +39,17 @@ codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace
 opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#max" "<việc>"
 ```
 
+Dự phòng giao diện, Gemini qua Antigravity CLI (Git Bash, chạy trong worktree riêng):
+
+```bash
+~/AppData/Local/agy/bin/agy.exe --gemini_dir="C:/Users/ADMIN/.gemini-cutit" --mode accept-edits --model gemini-4-hydrogen-high \
+  --settings '{"useG1Credits":false,"permissions":{"allow":[],"deny":["command(*)","mcp(*)"]}}' \
+  --output-format json -p "<việc>" </dev/null
+```
+
+- Phải có `--gemini_dir` riêng: cấu hình chung của máy tải hàng chục MCP nên lệnh treo. Phần đăng nhập vẫn dùng chung.
+- Gemini chỉ đọc và sửa tệp, không chạy được lệnh. Bên giao việc phải chạy test, e2e và chụp ảnh. Nhắc nó tìm cả test e2e bị ảnh hưởng.
+- Đặt hạn chờ ít nhất 7 phút: việc nhỏ mất 49 đến 265 giây khi máy tải nặng. Tài khoản có trần tuần, xem bằng `agy.exe usage`.
 - Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
 - Lệnh OpenCode ở trên đã chạy được với mức `max` ngày 18/12/2026.
 - Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Chủ dự án đã cho dùng DeepSeek miễn phí nói trên (18/12/2026); model `-free` khác thì hỏi trước lần dùng đầu.
