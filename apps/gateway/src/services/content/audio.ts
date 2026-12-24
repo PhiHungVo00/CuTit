@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { getCourse, speakableTexts } from '@vietlearning/content';
 import type {
   ContentAudioEntry, ContentAudioQuery, ContentAudioSynthesize, ContentAudioUpload
 } from '@vietlearning/contracts/api';
@@ -92,18 +91,6 @@ async function storeAudio(tx: Tx, blob: BlobStore, data: Buffer, capBytes: numbe
   return { sha256, blobKey };
 }
 
-/** Các bài Nhập môn chỉ phát giọng Bắc. Văn bản cũng có ở bài thường vẫn dùng được giọng khác. */
-function assertIntroDialect(text: string, dialect: ContentAudioSynthesize['dialect']): void {
-  if (dialect === 'north') return;
-  const key = text.normalize('NFC').trim();
-  const units = getCourse().units;
-  const usesText = (unit: (typeof units)[number]) => speakableTexts(unit.id, 'north').includes(key);
-  if (units.some((unit) => unit.group === 'intro' && usesText(unit))
-    && !units.some((unit) => unit.group !== 'intro' && usesText(unit))) {
-    throw new WorkflowError(422, 'intro_dialect');
-  }
-}
-
 /**
  * Nút "Tạo âm thanh" (Task 14 làm lại, 2026-12-13): Gateway gọi `tts.synthesize` (năng lực trừu tượng,
  * nguồn chọn bằng `TTS_PROVIDER`) rồi lưu bản chờ duyệt nguồn `worker`
@@ -112,7 +99,6 @@ function assertIntroDialect(text: string, dialect: ContentAudioSynthesize['diale
 export async function synthesizeAudio(
   db: Db, blob: BlobStore, tts: TtsProvider, input: ContentAudioSynthesize, capBytes: number, now: Date, staff: Staff
 ) {
-  assertIntroDialect(input.text, input.dialect);
   // Kho đã đầy thì báo ngay, khỏi tốn một lượt gọi dịch vụ đọc (storeAudio vẫn kiểm lại trong khóa).
   if (await blob.totalBytes('content/') >= capBytes) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
   const { wav } = await tts.synthesize({ text: input.text, dialect: input.dialect });
