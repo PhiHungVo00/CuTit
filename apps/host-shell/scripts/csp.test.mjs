@@ -53,3 +53,7 @@ test('gọi trực tiếp: CSP cho nối đúng máy chủ mà Gateway trả v�
   const { origin } = new URL(/LIVE_URL = '([^']+)'/.exec(live)[1]);
   assert.ok(directives(cspFor({ gateway: 'https://api.example.com', hashes: [] }))['connect-src'].includes(origin));
 });
+
+test('index.html xuống dòng kiểu Windows vẫn ra đúng mã băm: trình duyệt đổi CRLF thành LF trước khi so', () => {
+  assert.deepEqual(inlineScriptHashes('<script>\r\n var a = 1;\r\n</script>'), [sha('\n var a = 1;\n')]);
+});
