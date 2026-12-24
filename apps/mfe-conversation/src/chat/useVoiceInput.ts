@@ -94,7 +94,7 @@ export function useVoiceInput(onText: (t: Transcript) => void, createBridge?: ()
     try {
       const b = createBridge
         ? await createBridge()
-        : await import('@vietlearning/audio-dsp').then(({ AudioCaptureBridge, WebAudioDriver }) => new AudioCaptureBridge(new WebAudioDriver(16000, true)));
+        : (await import('@vietlearning/audio-dsp')).createSpeechCapture();
       bridge = b;
       bridgeRef.current = b;
       let n = 0;
