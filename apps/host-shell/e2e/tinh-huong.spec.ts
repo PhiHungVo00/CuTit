@@ -1,61 +1,62 @@
 import { expect, test, type Page } from '@playwright/test';
+import { answerDialogue, finishUnit1Dialogue } from './lesson-helpers';
 import { openChapters } from './path-sheets';
 
 /**
  * Dự án 2 Task 3 — Tình huống kịch bản rẽ nhánh cuối unit (không AI, offline).
- * Bản phát hành ẩn kịch bản nháp (reviewed:false); khóa localStorage `becutit.draftDialogues=1` cho xem nháp (như bản dev).
+ * Ba kịch bản đã duyệt (24/12/2026) nên hiện ở bản phát hành, không cần khóa xem nháp.
+ * Luật ẩn kịch bản chưa duyệt được kiểm bằng dữ liệu giả ở visibility.test.ts và dialogues.test.mjs.
  */
 const rec = { best: 1, times: 1, at: new Date().toISOString() };
 
-async function seedUnit1Done4(page: Page, drafts: boolean) {
-  // Chỉ ca xem nháp dùng gói mang sẵn. Gói đã duyệt từ Gateway không có hội thoại d-u1;
-  // nếu vừa đồng bộ khi bấm Học tiếp, lộ trình sẽ đổi từ 4/5 sang 4/4 và mở u2l1.
-  if (drafts) await page.route('**/v1/content/manifest', (route) => route.abort('internetdisconnected'));
+async function seedUnit1Done4(page: Page, dialect?: 'south') {
   await page.addInitScript(
-    ({ rec, drafts }) => {
+    ({ rec, dialect }) => {
       if (sessionStorage.getItem('e2e.seeded')) return;
       sessionStorage.setItem('e2e.seeded', '1');
       localStorage.setItem('becutit.progress', JSON.stringify({ state: { lessons: { u1l1: rec, u1l2: rec, u1l3: rec, u1l4: rec }, lessonsDone: 4 }, version: 1 }));
-      if (drafts) localStorage.setItem('becutit.draftDialogues', '1');
+      if (dialect) {
+        const saved = JSON.parse(localStorage.getItem('becutit.learner') ?? '{"state":{},"version":0}');
+        saved.state.preferences = { ...saved.state.preferences, dialect };
+        localStorage.setItem('becutit.learner', JSON.stringify(saved));
+      }
     },
-    { rec, drafts }
+    { rec, dialect }
   );
 }
 
 test.describe('Tình huống cuối unit', () => {
-  test('bản phát hành: kịch bản chưa duyệt bị ẩn, unit 1 xong 4/4, mở thẳng bài tình huống thì về lộ trình', async ({ page }) => {
-    await seedUnit1Done4(page, false);
+  test('bản phát hành: kịch bản đã duyệt hiện, unit 1 là 4/5, “Học tiếp” mở bài tình huống', async ({ page }) => {
+    await seedUnit1Done4(page);
     await page.goto('/');
     const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('4 / 5 chặng');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('link', { name: /Nhập vai: Gặp hàng xóm mới/ })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: /^Học tiếp/ }).first()).toHaveAttribute('href', '/bai-hoc/u2l1');
-    await page.goto('/bai-hoc/u1l5');
-    await expect(page).toHaveURL(/\/$/);
-    await openChapters(page);
-    await expect(unit1).toBeVisible();
-  });
-
-  test('có kịch bản: làm hết tình huống unit 1 (xưng hô sai được gợi ý) → xong bài, +XP, unit 5/5', async ({ page }) => {
-    await seedUnit1Done4(page, true);
-    await page.goto('/');
-    const unit1 = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
-    await expect(unit1.getByText('4 / 5 chặng')).toBeVisible();
     const resume = page.getByRole('link', { name: /^Học tiếp/ }).first();
     await expect(resume).toHaveAttribute('href', '/bai-hoc/u1l5');
     await resume.click();
     await expect(page).toHaveURL(/\/bai-hoc\/u1l5$/);
+    await expect(page.getByRole('button', { name: 'Cháu chào bác ạ!' })).toBeVisible();
+  });
 
-    // chọn xưng hô sai ở nút đầu: nhận gợi ý đúng, vẫn đi tiếp
-    await page.getByRole('button', { name: 'Tôi chào bà.' }).click();
+  test('làm hết tình huống unit 1 (xưng hô sai được gợi ý) → xong bài, +XP, unit 5/5', async ({ page }) => {
+    await seedUnit1Done4(page);
+    await page.goto('/bai-hoc/u1l5');
+
+    // chọn xưng hô sai ở nút đầu: đánh dấu câu đã chọn, nhận gợi ý đúng, vẫn đi tiếp
+    const wrong = page.getByRole('button', { name: 'Tôi chào bà.' });
+    await wrong.click();
+    await expect(wrong).toHaveAttribute('data-result', 'wrong');
+    await expect(page.getByRole('button', { name: 'Cháu chào bác ạ!' })).toHaveAttribute('data-result', 'right');
     await expect(page.getByRole('status')).toContainText('cháu – bác');
-    await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu tên là Mai ạ.' }).click();
+    const next = page.getByRole('button', { name: 'Tiếp →' });
+    await expect(next).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await next.click();
+    await answerDialogue(page, ['Cháu tên là Mai ạ.']);
     await page.getByRole('button', { name: 'Bác có khỏe không ạ?' }).click();
     await expect(page.getByRole('status')).toContainText('Xưng hô đúng');
-    await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu chào bác, tạm biệt bác ạ!' }).click();
+    await next.click();
+    await answerDialogue(page, ['Cháu chào bác, tạm biệt bác ạ!']);
 
     await expect(page.getByRole('heading', { name: 'Hoàn thành tình huống!' })).toBeVisible();
     await expect(page.getByText('Xưng hô đúng ngay lần đầu: 1/2')).toBeVisible();
@@ -67,15 +68,42 @@ test.describe('Tình huống cuối unit', () => {
     await expect(completed.getByText('5 / 5 chặng')).toBeVisible();
   });
 
-  test('nút “Luyện với Cu Tít” dẫn tới chat theo tình huống (?tinh-huong=sc5)', async ({ page }) => {
-    await seedUnit1Done4(page, true);
+  test('câu không hợp: hiện sai rồi mới tới màn làm lại; “Làm lại” chữ trắng, về câu đầu', async ({ page }) => {
+    await seedUnit1Done4(page);
     await page.goto('/bai-hoc/u1l5');
-    await page.getByRole('button', { name: 'Cháu chào bác ạ!' }).click();
+    await answerDialogue(page, ['Cháu chào bác ạ!']);
+    const wrong = page.getByRole('button', { name: 'Không biết.' });
+    await wrong.click();
+    await expect(wrong).toHaveAttribute('data-result', 'wrong');
     await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu tên là Mai ạ.' }).click();
-    await page.getByRole('button', { name: 'Bác có khỏe không ạ?' }).click();
-    await page.getByRole('button', { name: 'Tiếp →' }).click();
-    await page.getByRole('button', { name: 'Cháu chào bác, tạm biệt bác ạ!' }).click();
+    const retry = page.getByRole('button', { name: 'Làm lại' });
+    await expect(retry).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await retry.click();
+    await expect(page.getByRole('button', { name: 'Cháu chào bác ạ!' })).toBeEnabled();
+  });
+
+  test('người học miền Nam thấy thơm/trái; nút nghe đủ 44 px, không chọn đáp án, màn không tràn ngang', async ({ page }) => {
+    await seedUnit1Done4(page, 'south');
+    await page.goto('/bai-hoc/u2l5');
+    await expect(page.getByRole('button', { name: 'Em chào chị ạ. Em muốn mua thơm.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Bà ơi, bán cho tôi trái thơm.' })).toBeVisible();
+    await expect(page.getByText(/dứa/)).toHaveCount(0);
+    const listen = page.getByRole('button', { name: /^Nghe câu/ });
+    await expect(listen).toHaveCount(4); // lời dẫn + 3 lựa chọn
+    for (const button of await listen.all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await button.click();
+    }
+    await expect(page.getByRole('status')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('nút “Luyện với Cu Tít” dẫn tới chat theo tình huống (?tinh-huong=sc5)', async ({ page }) => {
+    await seedUnit1Done4(page);
+    await page.goto('/bai-hoc/u1l5');
+    await finishUnit1Dialogue(page);
     await page.getByRole('button', { name: 'Luyện với Cu Tít' }).click();
     await expect(page).toHaveURL(/\/hoi-thoai\?tinh-huong=sc5$/);
   });

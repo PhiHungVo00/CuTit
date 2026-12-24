@@ -5,7 +5,7 @@
     "aiScenarioId": "sc5",
     "title": "Gặp hàng xóm mới",
     "titleEn": "Meeting a new neighbour",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {
@@ -131,7 +131,7 @@
     "aiScenarioId": "sc6",
     "title": "Mua trái cây ở chợ",
     "titleEn": "Buying fruit at the market",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {
@@ -257,7 +257,7 @@
     "aiScenarioId": "sc7",
     "title": "Ăn trưa rồi hỏi đường",
     "titleEn": "Lunch, then asking the way",
-    "reviewed": false,
+    "reviewed": true,
     "start": "n1",
     "nodes": [
       {

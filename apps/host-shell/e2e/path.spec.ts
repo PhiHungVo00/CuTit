@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { EN, VI, skipIntroForRegularPath, solveFirstIntroLesson, solveLesson, type Strings } from './lesson-helpers';
+import { EN, VI, finishUnit1Dialogue, skipIntroForRegularPath, solveFirstIntroLesson, solveLesson, type Strings } from './lesson-helpers';
 import { openBadges, openChapters, openMore } from './path-sheets';
 
 /** GĐ1 — Lộ trình học. Chạy cả trên Pixel 7 và màn 320 px (project android-nho-320). */
@@ -441,18 +441,21 @@ test.describe('GĐ1 Lộ trình', () => {
       await expect(page).toHaveURL(new RegExp(`/bai-hoc/${id}$`));
       await solveLesson(page, VI, memory);
       await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toHaveCount(id === 'u1l1' ? 1 : 0);
-      if (id !== 'u1l4') await page.getByRole('link', { name: /^Học tiếp:/ }).click();
+      await page.getByRole('link', { name: /^Học tiếp:/ }).click();
     }
-    // bản phát hành: tình huống cuối unit còn là bản nháp (reviewed:false) nên ẩn, “Học tiếp” sang unit 2 (xem tinh-huong.spec.ts)
+    // Bài cuối unit là tình huống đã duyệt: làm xong mới sang unit 2 (chi tiết màn ở tinh-huong.spec.ts)
+    await expect(page).toHaveURL(/\/bai-hoc\/u1l5$/);
+    await finishUnit1Dialogue(page);
+    await page.getByRole('button', { name: 'Xem tổng kết' }).click();
     await expect(page.getByRole('link', { name: /^Học tiếp: Số từ 1 đến 5/ })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
 
     const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('5 / 5 chặng');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: /Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
     const xp = await readStat(page, 'xp');
-    expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
+    expect(xp).toBeGreaterThanOrEqual(40); // 5 bài, riêng 4 bài thường đã tối thiểu 10 XP mỗi bài
     await expect(page.getByTestId('streak')).toHaveText("1");
     await openBadges(page);
     await expect(page.getByRole('dialog').locator('li[aria-label$="đã học"]')).toHaveCount(1);
@@ -461,7 +464,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByTestId('xp')).toHaveText(String(xp));
     await expect(page.getByTestId('streak')).toHaveText("1");
     await openChapters(page);
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('5 / 5 chặng');
     await page.keyboard.press('Escape');
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
@@ -516,12 +519,12 @@ test.describe('GĐ1 Lộ trình', () => {
     const chapters = await openChapters(page);
     const passed = chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ });
     await expect(passed).toContainText('Đã vượt');
-    await expect(passed.getByText('0 / 4 chặng')).toHaveCount(0);
+    await expect(passed.getByText('0 / 5 chặng')).toHaveCount(0);
     await passed.click();
     const unit = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
     await expect(unit.getByText('Đã vượt', { exact: true })).toBeVisible();
-    await expect(unit.getByText('0 / 4 chặng')).toHaveCount(0);
-    await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(4);
+    await expect(unit.getByText('0 / 5 chặng')).toHaveCount(0);
+    await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(5);
     await expect(unit.locator('a[data-state="done"]')).toHaveCount(0);
     await unit.getByRole('button', { name: 'Về bài đang học' }).click();
     await expect(page.locator('a[aria-current="step"][href="/bai-hoc/u2l1"]')).toBeVisible();
