@@ -39,17 +39,27 @@ function idsOf(value: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${Array.from(value, stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).sort().filter((key) => obj[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${stable(obj[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
 /**
- * Khóa từng câu + dấu của nội dung gốc mà câu trỏ tới (từ, câu, chữ, truyện…) + miền đang học.
- * Không phụ thuộc ngôn ngữ giao diện: đổi ngôn ngữ giữa bài vẫn làm tiếp. Sửa nội dung giữ nguyên mã, hoặc đổi miền
- * (đáp án và lượt chấm XP theo miền), thì bắt đầu lại.
+ * Khóa từng câu, mã băm nội dung gốc và miền đang học. Mã băm chỉ phụ thuộc nội dung,
+ * không phụ thuộc thứ tự khóa hay thứ tự mục trong kho. Đổi ngôn ngữ giao diện vẫn làm tiếp.
  */
 export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore.getState().preferences.dialect): string {
   const src = getContentSource();
   const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
   return refs.map((ref) => {
     const ids = idsOf(ref);
-    const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id)).map((x) => JSON.stringify(x))).join('');
+    const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id))
+      .sort((a, b) => a.id < b.id ? -1 : 1).map(stable)).join('');
     return refKey(ref) + ':' + digest(body);
   }).join('|') + dialectTag(dialect);
 }

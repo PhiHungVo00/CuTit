@@ -128,6 +128,26 @@ describe('coursePlayer báo điều phối âm thanh (nhạc nền phải dừng
     expect(speak).not.toHaveBeenCalled();
   });
 
+  it.each(['central', 'south'] as const)('nghe thay tranh: dùng gói đúng miền %s, không mượn gói Bắc', async (dialect) => {
+    const other = dialect === 'central' ? 'south' : 'central';
+    fakeCaches();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith(`u0a-${dialect}.json`)) return Response.json({ items: { 'bò': KEY } });
+      if (url.endsWith(`u0c-${dialect}.json`)) return Response.json({ items: { 'cá': KEY } });
+      if (url.endsWith(`u0a-${other}.json`)) return Response.json({ items: { 'bà': KEY } });
+      return new Response(null, { status: 404 });
+    }));
+    await prefetchPack('u0a', dialect);
+    await prefetchPack('u0c', dialect);
+    vi.stubGlobal('crypto', { subtle: { digest: vi.fn(async () => new Uint8Array(32).fill(0xaa).buffer) } });
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:cue', revokeObjectURL: () => undefined }));
+    const seen = fakeAudio('ended');
+    expect(await playIntroPicture('bò', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('cá', new AbortController().signal, dialect)).toBe(true);
+    expect(await playIntroPicture('bò', new AbortController().signal, other)).toBe(false);
+    expect(seen).toEqual([true, true]);
+  });
+
   it.each([
     ['missing', 'u0a'], ['corrupt', 'u0a'], ['error', 'u0a'], ['ended', 'u0a'],
     ['cancelled', 'u0a'], ['interrupted', 'u0a'], ['ended', 'u0c'],
