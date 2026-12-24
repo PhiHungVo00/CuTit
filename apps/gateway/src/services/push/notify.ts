@@ -111,7 +111,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
         const r = await provider.send(todo, msg, current);
         if (r.invalid.length) await disableTokens(await db.get(), r.invalid, now());
         retry = r.retry ?? [];
-        if (r.config) log.warn({ rejected: r.config }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
+        if (r.config) log.warn({ rejected: r.config, report: true }, 'push rejected by provider: kiểm project_id/nội dung (token KHÔNG bị vô hiệu)');
       } catch (err) {
         log.warn({ reason: sanitize(err), attempt }, 'push send failed');
         if (err instanceof Error && err.name === 'PushError' && !(err as { retryable?: boolean }).retryable) return; // lỗi vĩnh viễn: không giữ chỗ thử lại

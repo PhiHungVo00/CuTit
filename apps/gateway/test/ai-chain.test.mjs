@@ -429,3 +429,19 @@ test('vision: mặc định (không đặt VISION_CHAIN) = gemini + nguồn mi�
   assert.equal(groqOnly.vision.name, 'chain(groq:qwen/qwen3.8-27b)');
   assert.equal(createAiProviders(cfg({})).vision, null);
 });
+
+test('Gemma 4 trên Cloudflare: tắt bước suy nghĩ để kịp hạn 9 giây (cả trả lời lẫn xem ảnh); nguồn và model khác không nhận tham số lạ', async () => {
+  const bodies = [];
+  const fetchImpl = async (_url, init) => {
+    bodies.push(JSON.parse(init.body));
+    return okBody('{"items":[]}');
+  };
+  const keys = { CLOUDFLARE_API_KEY: 'c'.repeat(20), CLOUDFLARE_ACCOUNT_ID: 'acc1', GROQ_API_KEY: 'g'.repeat(20) };
+  const gemma = createAiProviders(cfg({ ...keys, LLM_CHAIN: 'cloudflare:@cf/google/gemma-4-26b-a4b-it', VISION_CHAIN: 'cloudflare:@cf/google/gemma-4-26b-a4b-it' }), { fetchImpl });
+  await gemma.llm.generateJson(REQ);
+  await gemma.vision.generateJson(REQ);
+  for (const id of ['cloudflare:@cf/meta/llama-khac', 'groq:google/gemma-4-26b']) {
+    await createAiProviders(cfg({ ...keys, LLM_CHAIN: id }), { fetchImpl }).llm.generateJson(REQ);
+  }
+  assert.deepEqual(bodies.map((b) => b.chat_template_kwargs), [{ enable_thinking: false }, { enable_thinking: false }, undefined, undefined]);
+});
