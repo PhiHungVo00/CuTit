@@ -12,6 +12,7 @@
 | [CAU-LENH-TAO-TU-THE.md](CAU-LENH-TAO-TU-THE.md) | Câu lệnh Gemini tạo bộ tư thế Bé Cu Tít |
 | [KHAO-SAT-AI.md](KHAO-SAT-AI.md) | Khảo sát hiện trạng AI trong mã (20/11) |
 | [DE-XUAT-AI-THAY-THE.md](DE-XUAT-AI-THAY-THE.md) | Phương án nhà cung cấp AI thay thế |
+| [GOI-TRUC-TIEP-GEMINI-4-LIVE.md](GOI-TRUC-TIEP-GEMINI-4-LIVE.md) | Gọi Cu Tít trực tiếp bằng Gemini 4 Live (bản thử, mặc định tắt) |
 | [NGUON-API-FREE-THEM.md](NGUON-API-FREE-THEM.md) | Nguồn API miễn phí bổ sung để xếp tầng ở Gateway |
 | [NGHIEN-CUU-AI-TUONG-TAC.md](NGHIEN-CUU-AI-TUONG-TAC.md) | Khối bài tập bấm được trong chat và Cu Tít chủ động |
 | [NGHIEN-CUU-AM-THANH-CHUYEN-DONG.md](NGHIEN-CUU-AM-THANH-CHUYEN-DONG.md) | Nghiên cứu âm thanh giao diện và chuyển động |

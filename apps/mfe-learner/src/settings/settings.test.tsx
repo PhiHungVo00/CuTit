@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DEFAULT_DEVICE_SETTINGS, deviceSettingsStore, learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { SettingsGroup, SettingsIndex, type SettingsGroupId } from '../index';
@@ -129,6 +129,19 @@ describe('SettingsGroup', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Giọng nói/ }));
     expect(learnerStore.getState().consents.voice).toBeUndefined();
     expect(learnerStore.getState().consents.camera).toBeDefined();
+  });
+
+  it('Quyền riêng tư: chỉ hiện quyền gọi trực tiếp đã từng cấp, rút giọng nói rút luôn hình', () => {
+    group('quyen-rieng-tu');
+    expect(screen.queryByRole('switch', { name: /gọi trực tiếp/i })).toBeNull();
+    act(() => learnerStore.getState().giveConsent('live'));
+    expect(screen.getAllByRole('switch', { name: /gọi trực tiếp/i })).toHaveLength(1);
+    act(() => learnerStore.getState().giveConsent('liveVideo'));
+    fireEvent.click(screen.getByRole('switch', { name: /Giọng nói khi gọi trực tiếp/ }));
+    expect(learnerStore.getState().consents).toMatchObject({ live: false, liveVideo: false });
+    const switches = screen.getAllByRole('switch', { name: /gọi trực tiếp/i });
+    expect(switches).toHaveLength(2);
+    expect(switches.every((item) => (item as HTMLInputElement).disabled)).toBe(true);
   });
 
   it('Tài khoản: giữ phần khôi phục và xóa tài khoản (AccountSection)', async () => {

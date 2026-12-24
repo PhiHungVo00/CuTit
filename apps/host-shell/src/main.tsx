@@ -14,11 +14,18 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { configureGateway } from '@vietlearning/api-client/config';
 import { startAudioOnFirstGesture, startAudioWhenIdle } from './audio/lazyAudio';
 import { detectChannel } from './update/channel';
+import { reportError } from './monitoring/reportError';
 
 // Tài khoản khách + đồng bộ: chunk lười, chỉ tải khi cần token hoặc sau lần vẽ đầu
 const account = () => import('./account/bootstrap');
 // Kiểm/nhắc cập nhật: chunk lười, chỉ cần sau lần vẽ đầu (hoặc khi Gateway trả 426)
 const loadUpdates = () => import('./update/loadUpdates');
+
+// Báo lỗi (Sentry): gói đầu chỉ có hai bộ nghe; SDK là chunk lười, CHỈ tải khi có lỗi nên không tốn gì khi app chạy tốt.
+if (import.meta.env.VITE_SENTRY_DSN) {
+  addEventListener('error', (e) => reportError(e.error, 'window'));
+  addEventListener('unhandledrejection', (e) => reportError(e.reason, 'promise'));
+}
 
 // Một nơi duy nhất cấu hình Gateway cho mọi màn hình (URL nhúng lúc build, KHÔNG có secret).
 // Token: tài khoản khách tạo lười ở lần gọi Gateway đầu tiên; 401 => làm mới phiên rồi gửi lại một lần.
