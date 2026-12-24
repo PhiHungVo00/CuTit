@@ -31,7 +31,7 @@
 .cu .msg{margin:0;padding:9px 12px;border-radius:11px;background:var(--moss);font-size:14px}
 .cu .msg.error{background:var(--error);color:var(--rust);font-weight:700}
 .cu .google-btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;width:100%;border:1px solid #747775;border-radius:var(--r-ctl,14px);background:#fff;color:#1f1f1f;font-weight:700}
-.cu .google-btn:disabled{opacity:.6}
+.cu .google-btn:disabled,.cu .google-web[inert]{opacity:.6}
 .cu .or-line{display:flex;align-items:center;gap:12px;margin:0;font-size:13px;color:var(--muted)}
 .cu .or-line:before,.cu .or-line:after{content:"";flex:1;height:1px;background:var(--line)}
 .cu .with-mascot .hero-title{margin:7px 0 5px;font:800 clamp(26px,4.7cqw,43px)/1.1 var(--display);letter-spacing:-.02em;color:var(--ink)}

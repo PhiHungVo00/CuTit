@@ -292,13 +292,39 @@ test('Google chưa cấu hình / người dùng hủy: lỗi có mã, app không
   const cancelled = createAuthSession(
     opts(store, {
       getGoogleIdToken: async () => {
-        throw new Error('cancelled');
+        throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
       }
     })
   );
   fakeGateway({ '/v1/auth/nonce': () => json({ nonce: 'n'.repeat(24), expiresIn: 600 }) });
   await assert.rejects(cancelled.signInWithGoogle(), (e) => e instanceof GatewayRequestError && e.code === 'google_cancelled');
   assert.deepEqual(JSON.parse(store.m.get(AUTH_STORAGE_KEY)), GUEST);
+});
+
+test('Google trên web: lấy nonce riêng và gửi đúng cặp token/nonce đã nhận từ popup', async () => {
+  const fresh = { nonce: 'n'.repeat(24), expiresIn: 600 };
+  const calls = fakeGateway({
+    '/v1/auth/nonce': () => json(fresh),
+    '/v1/auth/google': () => json(signedIn(2, { providers: ['google'] }))
+  });
+  const s = createAuthSession(opts(memStore()));
+  assert.deepEqual(await s.googleNonce(), fresh);
+  const credential = { idToken: 'g'.repeat(40), nonce: 'o'.repeat(24) };
+  await s.signInWithGoogle(credential);
+  assert.deepEqual(calls.map((c) => c.path), ['/v1/auth/nonce', '/v1/auth/google']);
+  assert.deepEqual(calls[1].body, credential);
+});
+
+test('Google native: chỉ lỗi có mã cancelled mới được xem là hủy', async () => {
+  fakeGateway({ '/v1/auth/nonce': () => json({ nonce: 'n'.repeat(24), expiresIn: 600 }) });
+  for (const [error, code] of [
+    [new Error('cancelled'), 'google_failed'],
+    [Object.assign(new Error('No credentials available'), { code: 'no_account' }), 'google_no_account'],
+    [Object.assign(new Error('failed'), { code: 'failed' }), 'google_failed']
+  ]) {
+    const s = createAuthSession(opts(memStore(), { getGoogleIdToken: async () => { throw error; } }));
+    await assert.rejects(s.signInWithGoogle(), { code });
+  }
 });
 
 test('logout: thu hồi refresh token ở server, xóa phiên, phát signed-out; offline => ném lỗi và GIỮ phiên', async () => {
