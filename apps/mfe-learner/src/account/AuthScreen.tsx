@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GoogleCredential } from '@vietlearning/api-client/session';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
 import { CuFrame } from '@vietlearning/ui/cu';
@@ -10,7 +9,6 @@ import { BusyLabel, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
 import { defaultDeps, type AuthDeps } from './deps';
 import { ForgotPassword } from './ForgotPassword';
-import { GoogleButton } from './GoogleButton';
 import { continueWithGoogle, loginWithPassword, registerAccount, resolveMerge, type LocalChoice, type SignInOutcome } from './flows';
 import { useT } from './i18n';
 import { MergeDialog, RestoreDialog } from './MergeDialog';
@@ -63,6 +61,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [isGuest, setIsGuest] = useState(false);
   const busyRef = useRef(false);
   const mounted = useRef(true);
+  const endGoogleRef = useRef<(() => void) | null>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const isRegister = tab === 'register';
@@ -101,6 +100,16 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
       mounted.current = false;
     };
   }, [deps]);
+
+  // Rời màn khi cửa sổ Google còn mở: đóng cửa sổ đó
+  useEffect(
+    () => () => {
+      const end = endGoogleRef.current;
+      endGoogleRef.current = null;
+      end?.();
+    },
+    []
+  );
 
   const finish = () => (onDone ? onDone() : navigate('/ho-so', { replace: true }));
 
@@ -175,14 +184,18 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     await signInPassword(undefined, { username: name, password });
   };
 
-  const startGoogle = async (credential?: GoogleCredential) => {
-    let staysOnForm = true;
-    await run('google', async () => {
-      const outcome = await continueWithGoogle(deps, credential);
-      staysOnForm = outcome.type === 'done';
-      if (mounted.current) handle(outcome);
-    }, 'google');
-    return staysOnForm;
+  const startGoogle = async () => {
+    if (busyRef.current) return;
+    const end = deps.beginGoogleSignIn();
+    endGoogleRef.current = end;
+    try {
+      await run('google', async () => handle(await continueWithGoogle(deps)), 'google');
+    } finally {
+      if (endGoogleRef.current === end) {
+        endGoogleRef.current = null;
+        end();
+      }
+    }
   };
 
   const frame = (children: React.ReactNode) => (
@@ -266,17 +279,11 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
           {notice && <Alert kind="info">{t(notice)}</Alert>}
           {deps.googleAvailable() && (
             <>
-              {deps.usesGoogleRenderedButton() ? (
-                <GoogleButton deps={deps} busy={busy !== null} error={googleError} onCredential={startGoogle} />
-              ) : (
-                <>
-                  <button type="button" onClick={() => void startGoogle()} disabled={busy !== null} className="google-btn">
-                    <GoogleG />
-                    {busy === 'google' ? t('googleBusy') : t('google')}
-                  </button>
-                  {googleError && <Alert>{googleError}</Alert>}
-                </>
-              )}
+              <button type="button" onClick={() => void startGoogle()} disabled={busy !== null} className="google-btn">
+                <GoogleG />
+                {busy === 'google' ? t('googleBusy') : t('google')}
+              </button>
+              {googleError && <Alert>{googleError}</Alert>}
               <p aria-hidden="true" className="or-line">
                 {t('or')}
               </p>

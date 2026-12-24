@@ -12,17 +12,20 @@ test('mã băm đúng từng ký tự của script nội tuyến, bỏ qua scrip
   assert.deepEqual(inlineScriptHashes(html), [sha('\n var a = 1;\n'), sha('b()')]);
 });
 
-test('script chỉ từ chính nó, mã băm, worklet blob và đăng nhập Google; không unsafe', () => {
-  const d = directives(cspFor({ gateway: 'https://api.example.com', hashes: [sha('b()')] }));
-  assert.deepEqual(d['script-src'], ["'self'", sha('b()'), 'blob:', 'https://accounts.google.com/gsi/client']);
+test('script chỉ từ chính nó, mã băm và worklet blob; không unsafe', () => {
+  const csp = cspFor({ gateway: 'https://api.example.com', hashes: [sha('b()')] });
+  const d = directives(csp);
+  assert.deepEqual(d['script-src'], ["'self'", sha('b()'), 'blob:']);
   assert.deepEqual(d['default-src'], ["'none'"]);
   assert.deepEqual(d['object-src'], ["'none'"]);
   assert.deepEqual(d['frame-ancestors'], ["'none'"]);
+  assert.ok(!csp.includes('google'));
+  assert.equal(d['frame-src'], undefined);
 });
 
 test('kết nối, ảnh, âm thanh chỉ tới Gateway; WebSocket theo đúng giao thức của Gateway', () => {
   const https = directives(cspFor({ gateway: 'https://api.example.com', hashes: [] }));
-  assert.deepEqual(https['connect-src'], ["'self'", 'blob:', 'https://api.example.com', 'wss://api.example.com', 'https://accounts.google.com/gsi/']);
+  assert.deepEqual(https['connect-src'], ["'self'", 'blob:', 'https://api.example.com', 'wss://api.example.com']);
   assert.ok(https['img-src'].includes('https://api.example.com'));
   assert.ok(https['media-src'].includes('https://api.example.com'));
   const http = directives(cspFor({ gateway: 'http://localhost:4000', hashes: [] }));

@@ -3,14 +3,15 @@
  *
  * - Android/iOS: Credential Manager qua plugin `@capgo/capacitor-social-login` 7.19.0 (MIT, hỗ trợ Capacitor 7;
  *   các bản 7.19.1+ đổi sang MPL-2.0 nên ghim đúng 7.19.0). Nạp LƯỜI để không vào gói tải đầu.
- * - Web: Google Identity Services (`accounts.google.com/gsi/client`) nạp lười khi mở biểu mẫu đăng nhập.
+ * - Web: mở cửa sổ popup OAuth ngay trong cú bấm (`beginGoogleSignIn`), nhận ID token qua BroadcastChannel
+ *   (`googlePopup.ts`, nạp lười). Chưa gọi begin => IdentityError('failed'); bị chặn cửa sổ => IdentityError('popup_blocked').
  * - Chưa cấu hình OAuth client (`configureGoogleIdentity({ webClientId })` từ biến build) ⇒ `isGoogleSignInAvailable()`
  *   là false (giao diện ẩn nút) và `getGoogleIdToken` ném IdentityError('not_configured') — app không sập.
  * Nonce do Gateway cấp (một lần) và được Google ký vào ID token.
  */
 import { Capacitor } from '@capacitor/core';
 
-export type IdentityErrorCode = 'not_configured' | 'cancelled' | 'no_account' | 'failed';
+export type IdentityErrorCode = 'not_configured' | 'cancelled' | 'no_account' | 'failed' | 'popup_blocked';
 export class IdentityError extends Error {
   constructor(
     public readonly code: IdentityErrorCode,
@@ -23,6 +24,8 @@ export class IdentityError extends Error {
 
 let webClientId: string | undefined;
 let nativeReady: Promise<void> | null = null;
+/** Cửa sổ Google trên web: undefined = chưa gọi begin, null = trình duyệt chặn */
+let webPopup: Window | null | undefined;
 
 /** Host gọi một lần lúc khởi động với Web client ID (public, không phải secret). Rỗng/thiếu = tắt Google */
 export function configureGoogleIdentity(cfg: { webClientId?: string | null }): void {
@@ -35,11 +38,29 @@ export function isGoogleSignInAvailable(): boolean {
   return Boolean(webClientId);
 }
 
+/** Mở sẵn popup trong cú bấm (gọi sau await sẽ bị chặn). Trả hàm dọn: đóng popup và xóa nếu còn là popup đó */
+export function beginGoogleSignIn(): () => void {
+  if (Capacitor.isNativePlatform() || !webClientId) return () => {};
+  const popup = window.open('', 'becutit-google', 'popup,width=480,height=640');
+  webPopup = popup;
+  return () => {
+    if (webPopup === popup) webPopup = undefined;
+    if (popup && !popup.closed) popup.close();
+  };
+}
+
 /** Nhận ID token Google gắn với `nonce`. Ném IdentityError('cancelled') khi người dùng đóng hộp chọn tài khoản */
 export async function getGoogleIdToken(nonce: string): Promise<string> {
-  if (!webClientId) throw new IdentityError('not_configured', 'Đăng nhập Google chưa được cấu hình');
-  if (!Capacitor.isNativePlatform()) throw new IdentityError('failed', 'Trên web, hãy dùng nút đăng nhập của Google');
-  return nativeIdToken(webClientId, nonce);
+  const clientId = webClientId;
+  if (!clientId) throw new IdentityError('not_configured', 'Đăng nhập Google chưa được cấu hình');
+  if (!Capacitor.isNativePlatform()) {
+    const popup = webPopup;
+    if (popup === undefined) throw new IdentityError('failed', 'Chưa mở cửa sổ đăng nhập Google');
+    if (popup === null) throw new IdentityError('popup_blocked', 'Trình duyệt đã chặn cửa sổ Google');
+    const { requestIdToken } = await import('./googlePopup.js');
+    return requestIdToken(popup, clientId, nonce);
+  }
+  return nativeIdToken(clientId, nonce);
 }
 
 // ---------------- Native (Credential Manager) ----------------
@@ -60,23 +81,4 @@ async function nativeIdToken(clientId: string, nonce: string): Promise<string> {
     const code = /no credential/i.test(msg) ? 'no_account' : /cancel|dismiss/i.test(msg) ? 'cancelled' : 'failed';
     throw new IdentityError(code, msg);
   }
-}
-
-export function usesGoogleRenderedButton(): boolean {
-  return Boolean(webClientId) && !Capacitor.isNativePlatform();
-}
-
-export interface GoogleButtonOptions {
-  nonce: string;
-  locale: 'vi' | 'en';
-  width: number;
-  signal?: AbortSignal;
-  onCredential(result: { idToken: string; nonce: string } | IdentityError): void;
-}
-
-export async function renderGoogleButton(el: HTMLElement, options: GoogleButtonOptions): Promise<void> {
-  if (!webClientId || !usesGoogleRenderedButton()) throw new IdentityError('not_configured', 'Nút Google web chưa được cấu hình');
-  const clientId = webClientId;
-  const { renderButton } = await import('./googleButton.js');
-  await renderButton(el, clientId, options);
 }
