@@ -63,6 +63,18 @@ function waitInstalled(reg: ServiceWorkerRegistration, ms: number): Promise<Serv
   });
 }
 
+/** Kiểm tay: hỏi SW ngay, true = có bản đang chờ (chưa kích hoạt gì) */
+export async function checkWaiting(): Promise<boolean> {
+  const reg = registration;
+  if (!reg) return false;
+  try {
+    await reg.update();
+  } catch {
+    /* offline giữa chừng: vẫn xem bản đã chờ sẵn */
+  }
+  return !!(reg.waiting ?? (await waitInstalled(reg, 8000)));
+}
+
 /** Hỏi SW có bản mới không; có ⇒ kích hoạt + tải lại; không ⇒ tải lại trang (lấy lại index.html mới nhất) */
 async function activate(): Promise<void> {
   initiated = true;
