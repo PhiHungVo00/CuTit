@@ -263,8 +263,8 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     for (const language of ['vi', 'en'] as const) {
-      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai']] as const) {
-        test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}`, async ({ page }, testInfo) => {
+      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai'], ['u3', 'Bà Năm']] as const) {
+        test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}${unit === 'u3' ? ' (chương 3)' : ''}`, async ({ page }, testInfo) => {
           test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
           await page.setViewportSize({ width, height });
           await page.addInitScript(() => {
@@ -282,7 +282,7 @@ test.describe('GĐ1 Lộ trình', () => {
               preferences: { uiLanguage: language }, profile: { onboarded: true, level: 1, skipIntro: true }, activity: { [day]: 420 }
             } }));
             localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
-              lessons: Object.fromEntries(completed), testedOut: unit === 'u2' ? { u1: at } : {}, dailyGoal: 10
+              lessons: Object.fromEntries(completed), testedOut: unit === 'u3' ? { u1: at, u2: at } : unit === 'u2' ? { u1: at } : {}, dailyGoal: 10
             } }));
           });
           for (const lesson of [1, 2, 3, 4]) {
@@ -334,7 +334,7 @@ test.describe('GĐ1 Lộ trình', () => {
               }
               return issues;
             }, width === 1280);
-            expect(collisions, `${cast} / bài ${lesson} / ${language}`).toEqual([]);
+            expect(collisions, `${unit} / ${cast} / bài ${lesson} / ${language}`).toEqual([]);
           }
           if (unit !== 'u1') return;
 
