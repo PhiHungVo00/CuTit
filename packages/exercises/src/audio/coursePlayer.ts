@@ -158,18 +158,22 @@ async function playFile(key: string, rate: number, picture?: AbortSignal): Promi
   }
 }
 
-/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói Nguyên âm hoặc Phụ âm miền Bắc. */
-export async function playIntroPicture(text: string, signal: AbortSignal): Promise<boolean> {
+/** Riêng tranh Nhập môn: chỉ nghe tệp đã tải, khớp khóa của gói miền người học chọn. */
+export async function playIntroPicture(
+  text: string,
+  signal: AbortSignal,
+  dialect: Dialect = learnerStore.getState().preferences.dialect,
+): Promise<boolean> {
   const normalized = normalizeText(text);
-  const key = packs.get('u0a-north')?.items[normalized] ?? packs.get('u0c-north')?.items[normalized];
+  const key = packs.get(`u0a-${dialect}`)?.items[normalized] ?? packs.get(`u0c-${dialect}`)?.items[normalized];
   return !!key && playFile(key, 1, signal);
 }
 
 /** Mỗi lần nhấn là một yêu cầu riêng, không để phản hồi cũ ghi đè lần thử mới. */
-export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void) {
+export function requestIntroPicture(text: string, setUnavailable: (failed: boolean) => void, dialect?: Dialect) {
   const request = new AbortController();
   setUnavailable(false);
-  void playIntroPicture(text, request.signal).then(played => {
+  void playIntroPicture(text, request.signal, dialect).then(played => {
     if (!request.signal.aborted) setUnavailable(!played);
   });
   return request;
