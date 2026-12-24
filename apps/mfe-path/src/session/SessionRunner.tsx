@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ExerciseRef } from '@vietlearning/content';
+import type { Dialect, ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
 import { deviceSettingsStore, learnerStore, useDeviceSettings, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
@@ -61,7 +61,7 @@ export function SessionRunner({
   onClose
 }: {
   refs: readonly ExerciseRef[];
-  toneVoice?: 'north';
+  toneVoice?: Dialect;
   seedKey: string;
   /** có thì lưu phiên dở vào máy: thoát ra vào lại làm tiếp đúng chỗ (bài học, bài kiểm tra vượt) */
   saveKey?: string;
