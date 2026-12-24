@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { GoogleCredential } from '@vietlearning/api-client/session';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
 import { CuFrame } from '@vietlearning/ui/cu';
@@ -9,6 +10,7 @@ import { BusyLabel, primaryBtn, secondaryBtn } from '../common/ui';
 import { BackupCodeScreen } from './BackupCodeScreen';
 import { defaultDeps, type AuthDeps } from './deps';
 import { ForgotPassword } from './ForgotPassword';
+import { GoogleButton } from './GoogleButton';
 import { continueWithGoogle, loginWithPassword, registerAccount, resolveMerge, type LocalChoice, type SignInOutcome } from './flows';
 import { useT } from './i18n';
 import { MergeDialog, RestoreDialog } from './MergeDialog';
@@ -55,6 +57,7 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
   const [suggested, setSuggested] = useState(false);
   const [busy, setBusy] = useState<null | 'form' | 'google' | 'merge' | 'discard' | 'yes' | 'no'>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<{ username?: string; password?: 'local' | 'credentials' | 'weak' }>({});
   const [notice, setNotice] = useState<'noticeMergedElsewhere' | 'noticeSignedOut' | null>(null);
   const [isGuest, setIsGuest] = useState(false);
@@ -101,15 +104,16 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
 
   const finish = () => (onDone ? onDone() : navigate('/ho-so', { replace: true }));
 
-  const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<void>, ctx: 'auth' | 'backup' = 'auth') => {
+  const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<void>, ctx: 'auth' | 'backup' | 'google' = 'auth') => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(kind);
-    setError(null);
+    const setProblem = ctx === 'google' ? setGoogleError : setError;
+    setProblem(null);
     try {
       await fn();
     } catch (err) {
-      if (mounted.current) setError(authError(err, t, ctx));
+      if (mounted.current) setProblem(authError(err, t, ctx));
     } finally {
       busyRef.current = false;
       if (mounted.current) setBusy(null);
@@ -171,10 +175,15 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
     await signInPassword(undefined, { username: name, password });
   };
 
-  const startGoogle = () =>
-    run('google', async () => {
-      handle(await continueWithGoogle(deps));
-    });
+  const startGoogle = async (credential?: GoogleCredential) => {
+    let staysOnForm = true;
+    await run('google', async () => {
+      const outcome = await continueWithGoogle(deps, credential);
+      staysOnForm = outcome.type === 'done';
+      if (mounted.current) handle(outcome);
+    }, 'google');
+    return staysOnForm;
+  };
 
   const frame = (children: React.ReactNode) => (
     <CuFrame zone="passport" eyebrow={t('authEyebrow')} title={view.name === 'forgot' ? t('forgotTitle') : t('authTitle')}>
@@ -257,10 +266,17 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
           {notice && <Alert kind="info">{t(notice)}</Alert>}
           {deps.googleAvailable() && (
             <>
-              <button type="button" onClick={() => void startGoogle()} disabled={busy !== null} className="google-btn">
-                <GoogleG />
-                {busy === 'google' ? t('googleBusy') : t('google')}
-              </button>
+              {deps.usesGoogleRenderedButton() ? (
+                <GoogleButton deps={deps} busy={busy !== null} error={googleError} onCredential={startGoogle} />
+              ) : (
+                <>
+                  <button type="button" onClick={() => void startGoogle()} disabled={busy !== null} className="google-btn">
+                    <GoogleG />
+                    {busy === 'google' ? t('googleBusy') : t('google')}
+                  </button>
+                  {googleError && <Alert>{googleError}</Alert>}
+                </>
+              )}
               <p aria-hidden="true" className="or-line">
                 {t('or')}
               </p>

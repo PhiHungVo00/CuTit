@@ -12,6 +12,7 @@ import { defineMessages } from '@vietlearning/state';
  * 11/12/2026: điền liên hệ chủ dự án, thời gian lưu nhật ký kỹ thuật 30 ngày, và điều khoản
  * xử lý dữ liệu gói miễn phí của Google/Groq/OpenRouter theo trang chính thức từng bên
  * (URL + ngày tra cứu ghi ngay trong ai3).
+ * 23/12/2026: đối chiếu dữ liệu đăng nhập Google và thông báo đẩy Android với mã Gateway và ứng dụng.
  * Nằm trong chunk lazy của trang này, không ở bundle đầu.
  */
 export const { useT } = defineMessages(
@@ -21,7 +22,7 @@ export const { useT } = defineMessages(
     folio: 'Dữ liệu',
     heroTitle: 'Quyền riêng tư',
     heroCopy: 'Ứng dụng thu thập gì, để làm gì, giữ bao lâu và bạn có những quyền gì.',
-    updated: 'Cập nhật: 11/12/2026',
+    updated: 'Cập nhật: 23/12/2026',
     intro: 'Ứng dụng “Học Tiếng Việt Cùng Bé Cu Tít” là đồ án môn học tại Trường ĐH Công nghệ Thông tin (UIT). Trang này nói rõ ứng dụng thu thập gì, để làm gì, gửi đi đâu, giữ bao lâu, và bạn có những quyền gì.',
     lawTitle: 'Căn cứ pháp lý',
     law1: 'Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 (hiệu lực từ 01/01/2026) và Nghị định 356/2025/NĐ-CP hướng dẫn luật này (thay Nghị định 13/2023/NĐ-CP).',
@@ -30,6 +31,8 @@ export const { useT } = defineMessages(
     law4: 'Dữ liệu học được xử lý để cung cấp đúng dịch vụ bạn dùng. Giọng nói và ảnh (kể cả khung hình khi gọi video) chỉ được gửi đi sau khi bạn đồng ý trong hộp “Quyền khi nói chuyện với Cu Tít”, có công tắc riêng cho micro và camera; im lặng không được coi là đồng ý. Khi danh sách nhà cung cấp AI thay đổi, ứng dụng hỏi lại bạn một lần.',
     collectTitle: 'Dữ liệu chúng tôi lưu, để làm gì, giữ bao lâu',
     collect1: 'Tài khoản khách: một mã định danh ngẫu nhiên; mã khôi phục và mã đăng nhập chỉ lưu dạng băm (không đọc ngược được). Không cần email, số điện thoại hay tên thật. Để: đăng nhập và lấy lại tiến độ trên máy khác. Giữ: tới khi bạn xóa tài khoản; phiên đăng nhập trên mỗi máy hết hạn sau 90 ngày không dùng.',
+    collectGoogle: 'Đăng nhập Google (chỉ khi bạn chọn dùng): máy chủ lưu mã định danh Google (sub), email đã che (ví dụ m***@gmail.com), trạng thái email đã xác minh, thời điểm liên kết và lần dùng gần nhất. Để: nhận ra tài khoản khi bạn đăng nhập và cho bạn biết đã liên kết tài khoản nào. Email đầy đủ đi qua máy chủ trong mã Google gửi để xác nhận đăng nhập, nhưng chúng tôi không lưu email đầy đủ, tên, ảnh hay mật khẩu Google. Dữ liệu liên kết được giữ đến khi tài khoản bị xóa hẳn. Trên web, khi mở màn đăng nhập có nút Google, trình duyệt tải nút từ Google. Google nhận thông tin của yêu cầu này (như địa chỉ IP) ngay cả khi bạn chưa bấm nút.',
+    collectPush: 'Thông báo đẩy (chỉ trên Android, khi bạn chọn Bật trong Tin nhắn): máy chủ lưu mã nhận thông báo của máy, loại hệ điều hành, số bản ứng dụng, ngôn ngữ, khả năng hiện nút trả lời cuộc gọi, mã lần đồng ý, thời điểm đăng ký và lần hoạt động gần nhất. Google (Firebase Cloud Messaging) nhận mã thiết bị và mã lần đồng ý để chuyển thông báo, cùng tên người gửi hoặc người gọi, mã cuộc trò chuyện và mã cuộc gọi nếu có. Chữ trong tin nhắn (tối đa 100 ký tự) chỉ được gửi khi bạn bật xem trước, mặc định tắt. Ứng dụng yêu cầu xóa mã của máy khi bạn tắt thông báo hoặc đăng xuất. Nếu mất mạng, việc xóa có thể bị chậm. Máy chủ cũng xóa mã khi xóa tài khoản hoặc thu hồi mọi phiên, dọn mã không hoạt động sau 60 ngày và mã bị Google báo hỏng sau 7 ngày.',
     collect2: 'Tiến độ học: hồ sơ học (trình độ, mục tiêu, ngôn ngữ mẹ đẻ, phương ngữ), tùy chỉnh, thẻ ôn, kết quả bài làm, thời gian học và XP theo ngày, chuỗi ngày học, bài đã xong, huy hiệu, câu trả lời bài xếp lớp. Để: xếp lộ trình, nhắc ôn đúng lúc, sao lưu và dùng trên nhiều máy. Giữ: trên điện thoại của bạn và trên máy chủ Bé Cu Tít tới khi bạn xóa tài khoản.',
     collect3: 'Bạn học (chỉ khi bạn dùng): tên hiển thị bạn tự đặt, mã mời (hết hạn sau 48 giờ), danh sách bạn, mục tiêu chung và số phút học mỗi tuần — chỉ người đã kết bạn với bạn mới thấy. Giữ: tới khi hủy kết bạn hoặc xóa tài khoản.',
     collect4: 'Lựa chọn đồng ý: loại (giọng nói, camera), phiên bản nội dung hộp hỏi bạn đã đọc và thời điểm đồng ý — để chứng minh bạn đã đồng ý điều gì. Rút lại thì bản ghi bị xóa.',
@@ -52,7 +55,7 @@ export const { useT } = defineMessages(
     rights5: 'Khiếu nại, yêu cầu hạn chế hoặc phản đối xử lý: liên hệ theo mục dưới; chúng tôi phản hồi trong 02 ngày làm việc theo Nghị định 356/2025/NĐ-CP.',
     sellTitle: 'Những điều chúng tôi không làm',
     sell1: 'Không mua, bán dữ liệu cá nhân. Không hiển thị quảng cáo, không dùng bộ theo dõi quảng cáo hay công cụ thống kê của bên thứ ba.',
-    sell2: 'Không chia sẻ dữ liệu cho ai ngoài các nhà cung cấp AI nêu trên (chỉ để xử lý nội dung bạn gửi) và người bạn học bạn tự kết bạn.',
+    sell2: 'Không chia sẻ dữ liệu cho ai ngoài các nhà cung cấp AI nêu trên (chỉ để xử lý nội dung bạn gửi), bạn học bạn tự kết bạn, và Google khi bạn chọn đăng nhập bằng Google hoặc bật thông báo đẩy. Trên web, trình duyệt cũng gửi yêu cầu tới Google để tải nút đăng nhập, kể cả khi bạn chưa bấm.',
     sell3: 'Bản phát hành chỉ kết nối máy chủ qua HTTPS (mã hóa khi truyền).',
     childTitle: 'Trẻ em',
     child1: 'Ứng dụng không có chế độ riêng cho trẻ em. Nếu người học là trẻ em, cha mẹ hoặc người giám hộ cần đọc trang này và tự đồng ý thay trẻ trước khi dùng giọng nói, ảnh hoặc gọi video.',
@@ -70,7 +73,7 @@ export const { useT } = defineMessages(
     folio: 'Data',
     heroTitle: 'Your privacy',
     heroCopy: 'What the app collects, why, how long it is kept and what rights you have.',
-    updated: 'Updated: 11 Dec 2026',
+    updated: 'Updated: 23 Dec 2026',
     intro: '“Learn Vietnamese with Cu Tít” is a university course project at the University of Information Technology (UIT). This page explains what the app collects, why, where it is sent, how long it is kept and what your rights are.',
     lawTitle: 'Legal basis',
     law1: 'Vietnam’s Law on Personal Data Protection No. 91/2025/QH15 (in force from 1 Jan 2026) and Decree 356/2025/NĐ-CP implementing it (replacing Decree 13/2023/NĐ-CP).',
@@ -79,6 +82,8 @@ export const { useT } = defineMessages(
     law4: 'Learning data is processed to provide the service you use. Voice and photos (including camera frames in video calls) are only sent after you agree in the “Permissions when talking to Cu Tít” prompt, which has separate switches for microphone and camera; silence is never treated as consent. When our list of AI providers changes, the app asks you again once.',
     collectTitle: 'What we store, why, and for how long',
     collect1: 'Guest account: a random identifier; your recovery code and sign-in codes are only stored as hashes (they cannot be read back). No email, phone number or real name is needed. Why: to sign you in and restore progress on another device. Kept: until you delete your account; the sign-in session on each device expires after 90 days without use.',
+    collectGoogle: 'Google sign-in (only if you choose to use it): the server stores your Google account ID (sub), masked email (for example m***@gmail.com), email verification status, when you linked the account, and when you last used it. We use this to recognize you when you sign in and show which account is linked. Your full email passes through our server in the token Google sends to confirm sign-in. We do not store your full Google email, name, photo or password. The link data is kept until your account is permanently deleted. On the web, opening the sign-in screen with the Google button loads it from Google. Google receives information about the browser request (such as your IP address) even before you click.',
+    collectPush: 'Push notifications (Android only, when you tap Turn on in Messages): the server stores the device notification token, operating system, app build number, language, whether the device supports call answer buttons, the consent ID, registration time and last active time. Google (Firebase Cloud Messaging) receives the device token and consent ID to deliver the notification, along with the sender’s or caller’s name, the conversation ID and the call ID if applicable. Message text (up to 100 characters) is sent only if you turn on previews, which are off by default. The app requests removal of the device token when you turn off notifications or sign out. This can be delayed if you’re offline. The server also removes tokens when the account is deleted or all sessions are revoked, and clears inactive tokens after 60 days and tokens Google reports as invalid after 7 days.',
     collect2: 'Learning progress: learner profile (level, goal, native language, dialect), settings, review cards, exercise results, daily study time and XP, streak, completed lessons, badges, placement test answers. Why: to plan your path, schedule reviews and back up across devices. Kept: on your phone and on the Cu Tít server until you delete your account.',
     collect3: 'Study buddies (only if you use them): the display name you choose, invite codes (expire after 48 hours), your buddy list, shared goal and weekly study minutes — visible only to people you have added. Kept: until you remove the buddy or delete your account.',
     collect4: 'Consent choices: the kind (voice, camera), the version of the prompt text you read and when you agreed — to show what you agreed to. Withdrawing deletes the record.',
@@ -101,7 +106,7 @@ export const { useT } = defineMessages(
     rights5: 'Complaints, or requests to restrict or object to processing: use the contact below; we respond within 2 working days as required by Decree 356/2025/NĐ-CP.',
     sellTitle: 'What we never do',
     sell1: 'We do not buy or sell personal data. No ads, no ad trackers, no third-party analytics.',
-    sell2: 'We share data with no one except the AI providers named above (only to process what you send) and the study buddies you add yourself.',
+    sell2: 'We share data with no one except the AI providers named above (only to process what you send), the study buddies you add yourself, and Google when you choose Google sign-in or turn on push notifications. On the web, your browser also contacts Google to load the sign-in button, even before you click it.',
     sell3: 'The release build only talks to the server over HTTPS (encrypted in transit).',
     childTitle: 'Children',
     child1: 'The app has no separate children’s mode. If the learner is a child, a parent or guardian should read this page and give consent on the child’s behalf before voice, photos or video calls are used.',

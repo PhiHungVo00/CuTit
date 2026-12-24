@@ -39,7 +39,7 @@ import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
 import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
 
 export { AUTH_STORAGE_KEY };
-export type { AuthSession, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
+export type { AuthSession, GoogleCredential, SessionOptions, SignInResult, UserChange, UserChangeReason } from './session/types.js';
 
 let defaultGoogle: ((nonce: string) => Promise<string>) | undefined;
 /** Host đăng ký một lần lúc khởi động (api-client không phụ thuộc native) */
@@ -60,6 +60,27 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
   const baseUrl = opts.baseUrl ?? gatewayBaseUrl;
   const now = opts.now ?? Date.now;
   const googleToken = () => opts.getGoogleIdToken ?? defaultGoogle;
+
+  async function readError(res: Response): Promise<string | undefined> {
+    try {
+      return ((await res.json()) as { error?: string }).error;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function googleNonce() {
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl()}/v1/auth/nonce`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    } catch (err) {
+      throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
+    }
+    if (!res.ok) failCoded({ status: res.status, error: await readError(res) }, '/v1/auth/nonce');
+    const nonce = AuthNonceResponseSchema.safeParse(await res.json());
+    if (!nonce.success) throw new GatewayRequestError('contract', 'Phản hồi /v1/auth/nonce lệch contract');
+    return nonce.data;
+  }
   const listeners = new Set<(e: UserChange) => void>();
   const beforeEnd = new Set<() => Promise<void>>();
   const runBeforeEnd = async (): Promise<void> => {
@@ -105,15 +126,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     } catch (err) {
       throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
     }
-    if (!res.ok) {
-      let error: string | undefined;
-      try {
-        error = ((await res.json()) as { error?: string }).error;
-      } catch {
-        /* thân lỗi không phải JSON */
-      }
-      return { status: res.status, error };
-    }
+    if (!res.ok) return { status: res.status, error: await readError(res) };
     const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
     if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
     return { status: res.status, data: parsed.data };
@@ -404,27 +417,23 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       return r.data;
     },
 
-    async signInWithGoogle() {
-      const getIdToken = googleToken();
-      if (!getIdToken) throw new GatewayRequestError('unavailable', 'Đăng nhập Google chưa được cấu hình', undefined, 'google_not_configured');
-      // nonce một lần do server cấp (Google ký vào ID token); lấy trước để cửa sổ chọn tài khoản không làm nonce hết hạn lâu
-      let res: Response;
-      try {
-        res = await fetch(`${baseUrl()}/v1/auth/nonce`, { headers: { Accept: 'application/json' }, cache: 'no-store' });
-      } catch (err) {
-        throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
-      }
-      if (!res.ok) failCoded({ status: res.status }, '/v1/auth/nonce');
-      const nonce = AuthNonceResponseSchema.safeParse(await res.json());
-      if (!nonce.success) throw new GatewayRequestError('contract', 'Phản hồi /v1/auth/nonce lệch contract');
-      let idToken: string;
-      try {
-        idToken = await getIdToken(nonce.data.nonce);
-      } catch (err) {
-        throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Đã hủy đăng nhập Google', undefined, 'google_cancelled');
+    googleNonce,
+
+    async signInWithGoogle(credential) {
+      if (!credential) {
+        const getIdToken = googleToken();
+        if (!getIdToken) throw new GatewayRequestError('unavailable', 'Đăng nhập Google chưa được cấu hình', undefined, 'google_not_configured');
+        const { nonce } = await googleNonce();
+        try {
+          credential = { idToken: await getIdToken(nonce), nonce };
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          const mapped = code === 'cancelled' ? 'google_cancelled' : code === 'no_account' ? 'google_no_account' : 'google_failed';
+          throw new GatewayRequestError('invalid-request', err instanceof Error ? err.message : 'Lỗi đăng nhập Google', undefined, mapped);
+        }
       }
       const bearer = await guestBearer();
-      const r = await post(bearer ? '/v1/me/identities/google' : '/v1/auth/google', { idToken, nonce: nonce.data.nonce }, AuthSignInResponseSchema, bearer);
+      const r = await post(bearer ? '/v1/me/identities/google' : '/v1/auth/google', credential, AuthSignInResponseSchema, bearer);
       if (!r.data) failCoded(r, bearer ? '/v1/me/identities/google' : '/v1/auth/google');
       if (r.data.status === 'needs_merge') return r.data;
       await adoptAccount(r.data, 'signed-in');

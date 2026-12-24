@@ -28,6 +28,7 @@ describe('AuthScreen', () => {
     renderAt(<AuthScreen deps={f.deps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
     await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(1));
+    expect(f.session.signInWithGoogle).toHaveBeenCalledWith();
     expect(screen.queryByText('Xác nhận tuổi')).toBeNull();
   });
 
