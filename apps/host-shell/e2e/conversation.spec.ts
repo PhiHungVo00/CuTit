@@ -79,7 +79,7 @@ test.describe('GĐ3 Hội thoại AI', () => {
 
     await page.getByRole('button', { name: 'Hoàn thành! Xem tổng kết' }).click();
     await expect(page.getByRole('heading', { name: 'Tổng kết: 4/4 nhiệm vụ' })).toBeVisible();
-    await expect(page.getByText(/^Đã xong bài “Nhập vai: Gặp hàng xóm mới” · \+\d+ XP$/)).toBeVisible();
+    await expect(page.getByText(/^Đã xong bài “Nhập vai: Gặp hàng xóm” · \+\d+ XP$/)).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Từ mới \(\d+\)$/ })).toBeVisible();
     await page.getByRole('button', { name: '＋ Thêm vào ôn tập: tên' }).click();
     expect((await srsOf(page))['conv:word:tên']).toMatchObject({ front: 'tên' });
