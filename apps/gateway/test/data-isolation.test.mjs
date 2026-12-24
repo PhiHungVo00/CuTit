@@ -59,7 +59,7 @@ const PUBLIC = new Set([
   // chữ ký HMAC 5 phút thay cho token (chat-attachments.test.mjs)
   'GET /v1/chat/blob',
   // ngoài /v1: tệp tiếng và ảnh của khóa học, giống nhau cho mọi người; kiểm sống
-  'GET /audio/:file', 'GET /audio/packs/:file', 'GET /media/:file', 'GET /media/packs/:file', 'GET /media/fluent/:fluentName', 'GET /healthz',
+  'GET /audio/:file', 'GET /audio/packs/:file', 'GET /media/:file', 'GET /media/packs/:file', 'GET /media/fluent/:fluentName', 'GET /healthz', 'GET /healthz/db',
   // WebSocket: đăng nhập bằng khung `auth` đầu tiên, không bằng header (test riêng: ws*.test.mjs)
   'GET /ws'
 ]);
@@ -292,6 +292,7 @@ const CASES = [
   own('PUT /v1/me/avatar', 204, { body: () => ({ image: JPG.toString('base64') }) }),
   own('DELETE /v1/me/avatar', 204),
   own('GET /v1/me/identities', 200),
+  own('GET /v1/me/export', 200, { check: (r) => assert.equal(r.account.id, w.a.userId), why: 'gom mọi bảng của người gọi (account-export.test.mjs kiểm từng bảng)' }),
   own('GET /v1/feedback/mine', 200, { check: (r) => assert.deepEqual(r.items, []) }),
   own('GET /v1/feedback/mine/unread-count', 200, { check: (r) => assert.equal(r.count, 0) }),
   own('POST /v1/feedback', 200, { form: () => form({ meta: JSON.stringify(feedbackMeta('gop y cua nguoi la')) }) }),

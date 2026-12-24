@@ -59,8 +59,8 @@ function providerWasCalled(cause: unknown): boolean {
  */
 const NO_REFUND = new Set(['llm_blocked', 'llm_rejected']);
 
-/** API còn mở cho tài khoản đang chờ xóa: tự khôi phục hoặc "Xóa ngay" */
-const PENDING_ALLOWED = new Set(['POST /v1/me/restore', 'DELETE /v1/me']);
+/** API còn mở cho tài khoản đang chờ xóa hoặc bị khóa: khôi phục, "Xóa ngay", tải dữ liệu của mình */
+const CLOSED_ALLOWED = new Set(['POST /v1/me/restore', 'DELETE /v1/me', 'GET /v1/me/export']);
 
 export class RequestPipeline {
   private readonly limits: Record<Capability, number>;
@@ -112,9 +112,9 @@ export class RequestPipeline {
         reply.status(401).send({ error: 'account_deleted' });
         return;
       }
-      // Đang chờ xóa (30 ngày): khóa mọi API, trừ khôi phục / xóa ngay
-      if (state === 'pending' && !PENDING_ALLOWED.has(`${request.method} ${request.url.split('?')[0]}`)) {
-        reply.status(403).send({ error: 'account_pending_deletion' });
+      // Đang chờ xóa (30 ngày) hoặc bị chủ app khóa: đóng mọi API, trừ các quyền với dữ liệu của chính mình
+      if (state !== 'active' && !CLOSED_ALLOWED.has(`${request.method} ${request.url.split('?')[0]}`)) {
+        reply.status(403).send({ error: state === 'locked' ? 'account_locked' : 'account_pending_deletion' });
         return;
       }
       request.principal = { id: sub, anonymous: false, ...(family ? { family } : {}) };
@@ -134,23 +134,25 @@ export class RequestPipeline {
     return this.clock();
   }
 
-  /** active = dùng bình thường; pending = chờ xóa còn hạn (khôi phục được); gone = không còn / quá hạn xóa. Chỉ nhớ `active`. */
-  private async userState(id: string): Promise<'active' | 'pending' | 'gone'> {
+  /** active = dùng bình thường; locked = chủ app khóa; pending = chờ xóa còn hạn (khôi phục được); gone = không còn / quá hạn xóa. Chỉ nhớ `active`. */
+  private async userState(id: string): Promise<'active' | 'locked' | 'pending' | 'gone'> {
     const until = this.knownUsers.get(id);
     if (until && until > Date.now()) return 'active';
     const db = await this.db.get();
     const [row] = await db
-      .select({ id: schema.users.id, deleteAt: schema.users.deleteAt })
+      .select({ id: schema.users.id, deleteAt: schema.users.deleteAt, lockedAt: schema.users.lockedAt })
       .from(schema.users)
       .where(and(eq(schema.users.id, id), isNull(schema.users.deletedAt)));
     if (!row) return 'gone';
-    if (row.deleteAt) return row.deleteAt.getTime() > this.clock().getTime() ? 'pending' : 'gone';
+    if (row.deleteAt && row.deleteAt.getTime() <= this.clock().getTime()) return 'gone';
+    if (row.lockedAt) return 'locked';
+    if (row.deleteAt) return 'pending';
     if (this.knownUsers.size > 50_000) this.knownUsers.clear();
     this.knownUsers.set(id, Date.now() + USER_CACHE_MS);
     return 'active';
   }
 
-  /** Gọi sau khi xóa tài khoản để token cũ bị từ chối ngay (một instance; nhiều instance: trễ ≤ 60 s) */
+  /** Gọi sau khi xóa hoặc khóa tài khoản để token cũ bị từ chối ngay (một instance; nhiều instance: trễ ≤ 60 s) */
   forgetUser(id: string): void {
     this.knownUsers.delete(id);
     this.guestUsers.delete(id);

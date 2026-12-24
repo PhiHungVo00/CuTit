@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { eq } from 'drizzle-orm';
-import { getContentSource, packDialect, setContentSource, speakableTexts, type ContentBundle } from '@vietlearning/content';
+import { getContentSource, isIntroUnit, packDialect, setContentSource, speakableTexts, type ContentBundle } from '@vietlearning/content';
 import { AudioPackSchema, DialectSchema, type AudioPack } from '@vietlearning/contracts/api';
 import { schema } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
@@ -25,7 +25,8 @@ export async function buildAudioMap(tx: Tx, bundle: ContentBundle): Promise<Audi
       for (const dialect of DialectSchema.options) {
         if (packDialect(unit, dialect) !== dialect) continue;
         const entries = speakableTexts(unit.id, dialect).flatMap((text) => {
-          const key = approved.get(JSON.stringify([dialect, text]));
+          const key = approved.get(JSON.stringify([dialect, text]))
+            ?? (isIntroUnit(unit) && dialect !== 'north' ? approved.get(JSON.stringify(['north', text])) : undefined);
           return key ? [[text, key] as const] : [];
         });
         if (entries.length) map[`${unit.id}-${dialect}`] = Object.fromEntries(entries);
