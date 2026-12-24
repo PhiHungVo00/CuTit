@@ -31,6 +31,11 @@ export function textMessage(text: string): string {
   return JSON.stringify({ realtimeInput: { text } });
 }
 
+/** Báo micro tạm nghỉ để Google xử lý ngay phần tiếng còn đọng; gửi tiếng lại lúc nào cũng được. */
+export function audioEndMessage(): string {
+  return JSON.stringify({ realtimeInput: { audioStreamEnd: true } });
+}
+
 export function decodePcm(data: string): Float32Array | null {
   try {
     const bytes = atob(data);
