@@ -484,17 +484,18 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
   await expect(page.getByRole('alert')).toHaveText('Sai tên đăng nhập hoặc mật khẩu.');
 });
 
-test('support đăng nhập được nhưng Gateway từ chối xem và xử lý báo cáo chat', async ({ page }) => {
+test('support xử lý góp ý được, nhưng không thấy và bị Gateway từ chối báo cáo chat, nhật ký', async ({ page }) => {
   await page.goto(ADMIN_ORIGIN + '/');
   const session = page.waitForResponse((r) => r.url() === GW + '/admin/v1/session' && r.request().method() === 'GET');
   const queues: string[] = [];
   page.on('request', (r) => { if (r.url().startsWith(GW + '/admin/v1/queue')) queues.push(r.url()); });
   await enrollStaff(page, SUPPORT);
-  await expect(page.getByText(/vai trò Hỗ trợ/)).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('chưa được phân quyền vào mục nào');
-  await expect(page.getByRole('button', { name: /Nhật ký|Góp ý bài học|Báo cáo chat|Quấy rối/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 1, name: 'Góp ý bài học' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: 'Góp ý bài học' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Nhật ký|Báo cáo chat|Quấy rối|Kho nội dung|Phát hành/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
-  expect(queues).toEqual([]);
+  await expect.poll(() => queues.length).toBeGreaterThan(0);
+  expect(queues.filter((url) => new URL(url).searchParams.get('type') !== 'feedback')).toEqual([]);
 
   // Gọi trực tiếp bằng chính phiên support: không chỉ ẩn nút ở trình duyệt.
   const auth = await (await session).request().headerValue('authorization');

@@ -220,7 +220,6 @@ describe('hàng chờ và chi tiết', () => {
   it.each([
     { roles: ['editor'], release: false },
     { roles: ['reviewer'], release: true },
-    { roles: ['support', 'editor'], release: false },
   ])('mở thẳng Nội dung cho $roles, không gọi hàng chờ của chủ app', async ({ roles, release }) => {
     const g = setup({ roles });
     await screen.findByRole('heading', { level: 1, name: 'Kho nội dung' });
@@ -232,8 +231,52 @@ describe('hàng chờ và chi tiết', () => {
     expect(nav.queryAllByRole('button', { name: 'Chờ duyệt' })).toHaveLength(release ? 1 : 0);
   });
 
-  it('chỉ có quyền hỗ trợ: nêu lý do, đổi ngôn ngữ và đăng xuất, không tải dữ liệu', async () => {
+  it('chỉ có quyền hỗ trợ: vào thẳng Góp ý, thấy đúng mục được phép, không gọi chat_report, audit hay content', async () => {
     const g = setup({ roles: ['support'] });
+    await screen.findByRole('heading', { level: 1, name: 'Góp ý bài học' });
+    expect(await screen.findByText('3 chưa xong')).toBeTruthy();
+    await waitFor(() => expect(g.calls.some((c) => c.path.includes('/admin/v1/queue') && c.path.includes('type=feedback'))).toBe(true));
+    expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit') || c.path.startsWith('/admin/v1/content'))).toBe(false);
+    const nav = within(screen.getByRole('navigation'));
+    expect(nav.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Góp ý bài học']);
+    expect(nav.queryByRole('button', { name: /Báo cáo chat|Nhật ký|Kho nội dung|Chủ đề|Nhập\/xuất|Phát hành|Chờ duyệt/ })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
+    await screen.findByRole('img', { name: 'Ảnh đính kèm 1' });
+    expect(screen.queryByText(/chỉ được xem/i)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lưu và gửi' })).toBeTruthy();
+  });
+
+  it('support kiêm editor mở Góp ý trước, không thấy Báo cáo chat hay Nhật ký và vẫn mở được Kho nội dung', async () => {
+    const g = setup({ roles: ['support', 'editor'] });
+    await screen.findByRole('heading', { level: 1, name: 'Góp ý bài học' });
+    await waitFor(() => expect(g.calls.some((c) => c.path.includes('/admin/v1/queue') && c.path.includes('type=feedback'))).toBe(true));
+    expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit'))).toBe(false);
+    const nav = within(screen.getByRole('navigation'));
+    expect(nav.getByRole('button', { name: 'Góp ý bài học' })).toBeTruthy();
+    expect(nav.getByRole('button', { name: 'Kho nội dung' })).toBeTruthy();
+    expect(nav.queryByRole('button', { name: /Báo cáo chat|Nhật ký|Phát hành nội dung|Chờ duyệt/ })).toBeNull();
+    fireEvent.click(nav.getByRole('button', { name: 'Kho nội dung' }));
+    await screen.findByRole('heading', { level: 1, name: 'Kho nội dung' });
+    await waitFor(() => expect(g.calls.some((c) => c.path.startsWith('/admin/v1/content/items'))).toBe(true));
+  });
+
+  it('không có vai trò nào: nêu lý do, đổi ngôn ngữ và đăng xuất, không tải dữ liệu', async () => {
+    const { g, fn } = gateway({ roles: [] });
+    const listeners = new Set<() => void>();
+    const rawClient = createAdminClient('http://gw.test', { fetch: fn as unknown as typeof fetch, onSessionExpired: () => listeners.forEach((f) => f()) });
+    // AdminSessionInfoSchema đòi tối thiểu 1 vai trò; bỏ qua bước parse /session ở đây để giữ độ phủ nhánh phòng vệ noWorkspace
+    const client = {
+      ...rawClient,
+      session: async () => {
+        await fn('http://gw.test/admin/v1/session', { method: 'GET', headers: {} });
+        return { userIdShort: 'abcd1234', roles: [] };
+      },
+    };
+    render(
+      <I18nProvider initial="vi">
+        <App handle={{ client, onExpired: (f) => (listeners.add(f), () => void listeners.delete(f)) }} />
+      </I18nProvider>
+    );
     await screen.findByText(/chưa được phân quyền vào mục nào/i);
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(g.calls.map((c) => c.path)).toEqual(['/admin/v1/auth/refresh', '/admin/v1/session']);
