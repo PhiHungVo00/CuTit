@@ -5,6 +5,9 @@ description: Chạy bản web của Bé Cu Tít với Gateway thật trên máy 
 
 # Chụp màn hình app
 
+**Chạy trên GitHub trước (quy tắc 25/12/2026):** `gh workflow run chup-man-hinh.yml --ref <nhánh> -f routes=/,/on-tap -f language=vi`, ảnh nằm ở artifact `anh-chup-man-hinh`. Chỉ chụp trên máy khi workflow không làm được (ví dụ màn cần trạng thái riêng).
+
+
 1. **Build** (cổng riêng cho mỗi phiên, ví dụ Gateway 4024 và UI 4195):
    - `pnpm install && pnpm --filter @vietlearning/gateway... build`
    - `VITE_GATEWAY_URL=http://localhost:4024 pnpm --filter @vietlearning/host-shell build`
