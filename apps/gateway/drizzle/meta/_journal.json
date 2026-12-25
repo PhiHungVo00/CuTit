@@ -190,6 +190,13 @@
       "when": 1798028579807,
       "tag": "0026_khoa_tai_khoan",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798060000000,
+      "tag": "0027_su_kien_moi_nhom",
+      "breakpoints": true
     }
   ]
 }
