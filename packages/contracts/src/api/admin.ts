@@ -234,6 +234,22 @@ export type ChatReportResolveRequest = z.infer<typeof ChatReportResolveRequestSc
 /** `POST /admin/v1/chat/users/:userId/lift` (không thân): số khóa đã gỡ */
 export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0) });
 
+// ---------- Số liệu vận hành ----------
+
+const Count = z.number().int().min(0);
+/** `GET /admin/v1/metrics` (chỉ chủ app): CHỈ số đếm gộp toàn app, không định danh và không nội dung của người học */
+export const AdminMetricsSchema = z.object({
+  generatedAt: IsoDate,
+  users: z.object({ total: Count, guests: Count, new7d: Count, locked: Count, pendingDeletion: Count, activeToday: Count, active7d: Count }),
+  /** Lượt dùng AI toàn app theo năng lực (đơn vị như `ai_global_usage`: lượt, token, giây, ảnh, thư) */
+  ai: z.array(z.object({ capability: z.string(), today: Count, last7d: Count })),
+  social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
+  openFeedback: Count,
+  pushDevices: Count,
+  features: z.array(z.object({ key: z.enum(['chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence']), on: z.boolean() }))
+});
+export type AdminMetrics = z.infer<typeof AdminMetricsSchema>;
+
 // ---------- Chi tiết + xử lý ----------
 
 /** Chi tiết (quản trị): như MyFeedback nhưng thêm ngữ cảnh, tệp có id để xin URL ký; KHÔNG email, chỉ mã người dùng rút gọn */

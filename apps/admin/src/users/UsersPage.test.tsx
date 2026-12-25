@@ -16,7 +16,8 @@ function fake() {
     users: vi.fn(async () => ({ items: [item], nextCursor: null as string | null })),
     user: vi.fn(async () => detail),
     lockUser: vi.fn(async () => locked),
-    unlockUser: vi.fn(async () => detail)
+    unlockUser: vi.fn(async () => detail),
+    chatLift: vi.fn(async () => ({ lifted: 1 }))
   };
 }
 function Toggle() {
@@ -104,5 +105,30 @@ describe('UsersPage', () => {
     await screen.findByText('Account details');
     expect(api.user).toHaveBeenCalledTimes(1);
     expect(api.users).toHaveBeenCalledTimes(1);
+  });
+
+  it('gỡ khóa chat: chỉ owner thấy khi đang bị hạn chế, có xác nhận và tải lại chi tiết', async () => {
+    const api = fake();
+    api.user
+      .mockResolvedValueOnce({ ...detail, chatRestricted: true })
+      .mockResolvedValueOnce({ ...detail, chatRestricted: false });
+    view(api, ['owner']);
+    await open();
+    await click('Gỡ khóa chat');
+    expect(api.chatLift).not.toHaveBeenCalled();
+    await click('Xác nhận gỡ khóa');
+    expect(await screen.findByText('Đã gỡ khóa chat.')).toBeTruthy();
+    expect(api.chatLift).toHaveBeenCalledWith(ID);
+    expect(api.user).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'Gỡ khóa chat' })).toBeNull();
+  });
+
+  it('Hỗ trợ không thấy nút gỡ khóa chat dù tài khoản đang bị hạn chế', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce({ ...detail, chatRestricted: true });
+    view(api, ['support']);
+    await open();
+    expect(await screen.findByText('Đang bị hạn chế')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gỡ khóa chat' })).toBeNull();
   });
 });
