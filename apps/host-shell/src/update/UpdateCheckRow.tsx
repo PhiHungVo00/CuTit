@@ -80,7 +80,7 @@ export default function UpdateCheckRow() {
         cursor: busy ? 'default' : 'pointer'
       }}
     >
-      <CuIcon id="repeat" />
+      <CuIcon id="update" />
       <span>
         <b>{t('label')}</b>
         <small role="status">{hint}</small>
