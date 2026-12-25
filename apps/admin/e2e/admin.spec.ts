@@ -440,8 +440,8 @@ test('luồng đầy đủ: đăng ký mã 6 số lần đầu → hàng chờ �
   // nhật ký (owner)
   await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
-  await expect(page.getByText('Đổi trạng thái góp ý').first()).toBeVisible();
-  await expect(page.getByText('Xem tệp đính kèm').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Đổi trạng thái góp ý', level: 3 }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xem tệp đính kèm', level: 3 }).first()).toBeVisible();
   await shot(page, '5-nhat-ky');
   if (SHOTS) await page.screenshot({ path: join(SHOTS, '5b-nhat-ky-ca-trang.png'), fullPage: true, animations: 'disabled' });
 
