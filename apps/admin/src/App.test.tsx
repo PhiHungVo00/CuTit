@@ -238,7 +238,7 @@ describe('hàng chờ và chi tiết', () => {
     await waitFor(() => expect(g.calls.some((c) => c.path.includes('/admin/v1/queue') && c.path.includes('type=feedback'))).toBe(true));
     expect(g.calls.some((c) => c.path.includes('chat_report') || c.path.startsWith('/admin/v1/audit') || c.path.startsWith('/admin/v1/content'))).toBe(false);
     const nav = within(screen.getByRole('navigation'));
-    expect(nav.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Góp ý bài học']);
+    expect(nav.getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Góp ý bài học', 'Tài khoản']);
     expect(nav.queryByRole('button', { name: /Báo cáo chat|Nhật ký|Kho nội dung|Chủ đề|Nhập\/xuất|Phát hành|Chờ duyệt/ })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /App bị đứng/ }));
     await screen.findByRole('img', { name: 'Ảnh đính kèm 1' });
@@ -299,7 +299,7 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 9 : 8);
+    expect(buttons).toHaveLength(eventsEnabled ? 10 : 9);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
