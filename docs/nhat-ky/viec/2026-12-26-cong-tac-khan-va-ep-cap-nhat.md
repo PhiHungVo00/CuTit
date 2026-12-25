@@ -20,7 +20,7 @@ Bổ sung vào cơ chế `admin_runtime_settings` sẵn có (chỉ owner, env/t�
 - `apps/gateway/src/routes/admin/contentImport.ts`: kiểm `settings.enabled('aiImport')` (503 `ai_import_disabled`).
 - `apps/gateway/src/routes/admin/contentAudio.ts`: kiểm `settings.enabled('tts')` (503 `tts_disabled`).
 - `apps/gateway/src/jobs/contentJobs.ts`: hỗ trợ `aiImportEnabled` để job AI đang xếp hàng dừng với `ai_unavailable` khi tắt khẩn.
-- `apps/mfe-conversation/src/chat/errors.ts`: xử lý `kind === 'unavailable'` với câu báo tạm ngưng vi/en.
+- Câu báo riêng "tạm ngưng" ở chat chưa thêm vì gói chat hết ngân sách dung lượng; khi AI bị tắt, app hiện câu lỗi chung.
 - `apps/admin/src/i18n.tsx`: nhãn vi/en cho 6 công tắc mới và phần ép cập nhật app + cảnh báo xác nhận.
 - `apps/admin/src/metrics/MetricsPage.tsx`: thêm 6 khóa mới vào `FEATURE_KEYS`.
 - `apps/admin/src/settings/SettingsPage.tsx`: hiện 12 công tắc (có cascade `privateEvents → privateEventSharing`), ghi chú không tắt OTP, thêm phần ép cập nhật app theo kênh với kiểm lỗi và cảnh báo trong hộp xác nhận.
