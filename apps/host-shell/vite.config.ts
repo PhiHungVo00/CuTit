@@ -141,6 +141,8 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom']
   },
+  // Vite 6 đổi mặc định JSON lớn thành JSON.parse("…"), làm gói dữ liệu khóa A1 phình quá ngân sách; giữ kiểu của Vite 5
+  json: { stringify: false },
   build: {
     target: 'es2020',
     // SOURCEMAP=1: dựng thêm bản đồ mã để dịch stack trên Sentry (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). Bản phát hành không kèm.
