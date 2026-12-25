@@ -1,0 +1,30 @@
+{
+  "extends": "@react-native/typescript-config",
+  "compilerOptions": {
+    "paths": {
+      "@vietlearning/api-client": ["../../packages/api-client/dist/index.d.ts"],
+      "@vietlearning/api-client/session": ["../../packages/api-client/dist/session.d.ts"],
+      "@vietlearning/api-client/feedback": ["../../packages/api-client/dist/feedback.d.ts"],
+      "@vietlearning/api-client/social": ["../../packages/api-client/dist/social/index.d.ts"],
+      "@vietlearning/api-client/verifiedXp": ["../../packages/api-client/dist/verifiedXp.d.ts"],
+      "@vietlearning/api-client/diligence": ["../../packages/api-client/dist/diligence.d.ts"],
+      "@vietlearning/api-client/avatar": ["../../packages/api-client/dist/avatar.d.ts"],
+      "@vietlearning/api-client/config": ["../../packages/api-client/dist/config.d.ts"],
+      "@vietlearning/api-client/admin": ["../../packages/api-client/dist/admin.d.ts"],
+      "@vietlearning/contracts": ["../../packages/contracts/dist/index.d.ts"],
+      "@vietlearning/contracts/api": ["../../packages/contracts/dist/api/index.d.ts"],
+      "@vietlearning/contracts/api/private-event-sharing": ["../../packages/contracts/dist/api/privateEventSharing.d.ts"],
+      "@vietlearning/contracts/api/private-event": ["../../packages/contracts/dist/api/privateEvent.d.ts"],
+      "@vietlearning/contracts/api/friend-challenge": ["../../packages/contracts/dist/api/friendChallenge.d.ts"],
+      "@vietlearning/contracts/api/verifiedXp": ["../../packages/contracts/dist/api/verifiedXp.d.ts"],
+      "@vietlearning/contracts/api/diligence": ["../../packages/contracts/dist/api/diligence.d.ts"],
+      "@vietlearning/contracts/api/avatar": ["../../packages/contracts/dist/api/avatar.d.ts"],
+      "@vietlearning/contracts/api/content-import": ["../../packages/contracts/dist/api/content-import.d.ts"],
+      "@vietlearning/contracts/course": ["../../packages/contracts/dist/course/index.d.ts"],
+      "@vietlearning/contracts/a8": ["../../packages/contracts/dist/a8/sentenceOrder.d.ts"],
+      "@vietlearning/contracts/db": ["../../packages/contracts/dist/db/schema.d.ts"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"],
+  "exclude": ["**/node_modules", "**/Pods"]
+}
