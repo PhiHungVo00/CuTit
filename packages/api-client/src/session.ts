@@ -34,6 +34,7 @@ import {
   type AuthTokens
 } from '@vietlearning/contracts/api';
 import { GatewayRequestError, gatewayBaseUrl, gatewayStorage, type KeyValue } from './index.js';
+import { gatewayConfig } from './config.js';
 
 import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
 import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
@@ -321,6 +322,7 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
         access = null;
         continue;
       }
+      if (error === 'account_locked') gatewayConfig().onAccountLocked?.();
       failCoded({ status: res.status, error }, path);
     }
   }
