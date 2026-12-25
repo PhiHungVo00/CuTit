@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom';
 import { sharingEnabled } from '../events/gate';
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react';
 import { PassportFrame } from '../common/PassportFrame';
 import { CuSocialScreen } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-social.css';
@@ -20,7 +20,7 @@ export type { SettingsGroupId };
 const Privacy = sharingEnabled ? lazy(() => import('../events/EventPrivacy')) : null;
 
 /** Mục lục Cài đặt (phương án B): 7 nhóm, chạm vào mở trang con /cai-dat/:nhom */
-export function SettingsIndex() {
+export function SettingsIndex({ extraRow }: { extraRow?: ReactNode }) {
   const t = useT();
   return (
     <PassportFrame eyebrow={t('settingsEyebrow')} title={t('settingsTitle')} backTo="/ho-so" backLabel={t('settingsToProfile')} social>
@@ -30,6 +30,7 @@ export function SettingsIndex() {
             <LinkRow key={id} icon={GROUP_CU_ICON[id]} label={t(`group.${id}`)} hint={t(`group.${id}.hint`)} to={`/cai-dat/${id}`} />
           ))}
           <LinkRow icon="sparkle" label={t('learnerGuide')} hint={t('learnerGuideHint')} to="/huong-dan" />
+          {extraRow}
         </Rows>
       </SettingPaper>
     </PassportFrame>
