@@ -18,9 +18,12 @@ const MB = 1024 * 1024;
 const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
 
 /** Các route nội dung (ảnh, cao độ mẫu, văn hóa). Dữ liệu người học nằm ở routes/me.ts (DB). */
-export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, llm, vision, db }) => {
+export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, llm, vision, db }) => {
   // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Có AI => nhận diện thật; không => nhãn mẫu, mock: true
   server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (req, reply) => {
+    if (!(await settings.enabled('vision'))) {
+      return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
+    }
     const body = parseOr400(VisionLabelRequestSchema, req.body, reply);
     if (!body) return reply;
     // Chỉ nhận ảnh thật (kiểm tra chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision

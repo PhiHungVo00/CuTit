@@ -10,6 +10,7 @@ import {
   MyFeedbackSchema
 } from './feedback.js';
 import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
+import { AppVersionNotesSchema } from './appVersion.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -237,7 +238,10 @@ export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0)
 // ---------- Số liệu vận hành ----------
 
 const Count = z.number().int().min(0);
-export const AdminFeatureKeySchema = z.enum(['chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push']);
+export const AdminFeatureKeySchema = z.enum([
+  'chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push',
+  'tutor', 'stt', 'tts', 'vision', 'aiImport', 'privateEventSharing'
+]);
 export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
 
 const RuntimeLimitsSchema = z.object({
@@ -254,30 +258,81 @@ export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
 
 const FeaturesSchema = z.object({
   chat: z.boolean(), liveCall: z.boolean(), privateEvents: z.boolean(),
-  friendChallenges: z.boolean(), diligence: z.boolean(), push: z.boolean()
+  friendChallenges: z.boolean(), diligence: z.boolean(), push: z.boolean(),
+  tutor: z.boolean(), stt: z.boolean(), tts: z.boolean(),
+  vision: z.boolean(), aiImport: z.boolean(), privateEventSharing: z.boolean()
 }).strict();
 const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema);
 const Off = z.literal(false);
+
+const AppVersionNotesOverrideSchema = AppVersionNotesSchema.extend({
+  vi: z.string().trim().min(1).max(280),
+  en: z.string().trim().min(1).max(280)
+}).strict();
+const AppVersionChannelStateSchema = z.object({
+  latestBuild: Count,
+  latestVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
+  minBuild: Count,
+  notes: AppVersionNotesSchema.nullable()
+}).strict();
+const AppVersionChannelOverrideSchema = z.object({
+  minBuild: Count.optional(),
+  notes: AppVersionNotesOverrideSchema.optional()
+}).strict();
+const AppVersionChannelUpdateSchema = z.object({
+  minBuild: Count.nullish(),
+  notes: AppVersionNotesOverrideSchema.nullish()
+}).strict();
+const AppVersionsChannelsStateSchema = z.object({
+  web: AppVersionChannelStateSchema,
+  play: AppVersionChannelStateSchema,
+  apk: AppVersionChannelStateSchema
+}).strict();
+export const AppVersionsOverridesSchema = z.object({
+  web: AppVersionChannelOverrideSchema.optional(),
+  play: AppVersionChannelOverrideSchema.optional(),
+  apk: AppVersionChannelOverrideSchema.optional()
+}).strict();
+export const AppVersionsAdminSchema = z.object({
+  file: AppVersionsChannelsStateSchema,
+  effective: AppVersionsChannelsStateSchema,
+  overrides: AppVersionsOverridesSchema
+}).strict();
+export const AppVersionsUpdateSchema = z.object({
+  web: AppVersionChannelUpdateSchema.optional(),
+  play: AppVersionChannelUpdateSchema.optional(),
+  apk: AppVersionChannelUpdateSchema.optional()
+}).strict().refine((v) => Object.keys(v).length > 0 && Object.values(v).some((ch) => ch !== undefined && Object.keys(ch).length > 0));
+export type AppVersionsAdmin = z.infer<typeof AppVersionsAdminSchema>;
+export type AppVersionsOverrides = z.infer<typeof AppVersionsOverridesSchema>;
+export type AppVersionsUpdate = z.infer<typeof AppVersionsUpdateSchema>;
+
 const OverridesSchema = RuntimeLimitsSchema.extend({
-  chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off
+  chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off,
+  tutor: Off, stt: Off, tts: Off, vision: Off, aiImport: Off, privateEventSharing: Off,
+  appVersions: AppVersionsOverridesSchema
 }).partial();
 
-/** PUT applies only the supplied keys. Null removes the override and restores the environment default. */
+/** PUT applies only the supplied keys. Null removes the override and restores the environment/file default. */
 export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
   chat: Off.nullish(), liveCall: Off.nullish(), privateEvents: Off.nullish(),
   friendChallenges: Off.nullish(), diligence: Off.nullish(), push: Off.nullish(),
+  tutor: Off.nullish(), stt: Off.nullish(), tts: Off.nullish(),
+  vision: Off.nullish(), aiImport: Off.nullish(), privateEventSharing: Off.nullish(),
   GLOBAL_MAX_TURNS_PER_DAY: Count.nullish(),
   GLOBAL_MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
   GLOBAL_MAX_STT_SECONDS_PER_DAY: Count.nullish(),
   GLOBAL_MAX_VISION_PER_DAY: Count.nullish(),
   GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count.nullish(),
   LIVE_MAX_CALL_SECONDS: Count.nullish(),
-  LIVE_MAX_SECONDS_PER_DAY: Count.nullish()
+  LIVE_MAX_SECONDS_PER_DAY: Count.nullish(),
+  appVersions: AppVersionsUpdateSchema.optional()
 }).refine((body) => Object.keys(body).length > 0);
 export const AdminSettingsSchema = z.object({
   ceilings: RuntimeValuesSchema,
   effective: RuntimeValuesSchema,
-  overrides: OverridesSchema
+  overrides: OverridesSchema,
+  appVersions: AppVersionsAdminSchema
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;

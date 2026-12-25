@@ -8,6 +8,10 @@ describe('messageForError — thông báo lỗi theo mã', () => {
     expect(messageForError(e('unavailable', 'llm_busy'), 'vi')).toEqual({ text: 'Cu Tít đang bận, thử lại sau ít giây', retry: true });
     expect(messageForError(e('unavailable', 'llm_busy'), 'en').retry).toBe(true);
   });
+  it('unavailable (tắt khẩn) ⇒ báo tạm ngưng vi/en, không gửi lại', () => {
+    expect(messageForError(e('unavailable', 'tutor_disabled'), 'vi')).toEqual({ text: 'Tính năng AI đang tạm ngưng. Vui lòng thử lại sau.', retry: false });
+    expect(messageForError(e('unavailable', 'vision_disabled'), 'en')).toEqual({ text: 'The AI feature is temporarily unavailable. Please try again later.', retry: false });
+  });
   it('quota_exceeded ⇒ hết lượt hôm nay, không thử lại', () => {
     const r = messageForError(e('quota', 'quota_exceeded'), 'vi');
     expect(r.text).toBe('Hết lượt hôm nay, có lượt mới lúc 0 giờ');
