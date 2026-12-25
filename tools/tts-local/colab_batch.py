@@ -38,14 +38,19 @@ def main():
     wav_dir = os.path.join(a.out, 'wav')
     os.makedirs(wav_dir, exist_ok=True)
     results = os.path.join(a.out, 'results.jsonl')
+    open(results, 'a', encoding='utf-8').close()
+    by_key = {j['key']: j for j in jobs}
     done = set()
     if os.path.exists(results):
         with open(results, encoding='utf-8') as f:
             for line in f:
                 try:
-                    done.add(json.loads(line)['key'])
-                except (ValueError, KeyError):
-                    pass
+                    key = json.loads(line)['key']
+                except (ValueError, KeyError, TypeError):
+                    continue
+                job = by_key.get(key)
+                if job and all(os.path.exists(os.path.join(wav_dir, f"{key}-{i}.wav")) for i in range(len(job['parts']))):
+                    done.add(key)
 
     engine = Vieneu()
     print('backend:', engine.backend, '| GPU:', torch.cuda.get_device_name(0))
@@ -78,6 +83,7 @@ def main():
         heard = ' '.join(s.text.strip() for s in segs).strip()
         with open(results, 'a', encoding='utf-8') as f:
             f.write(json.dumps({'key': job['key'], 'heard': heard, 'seconds': round(time.time() - start, 2)}, ensure_ascii=False) + '\n')
+        done.add(job['key'])
         print(f"{n}/{len(todo)} {job['dialect']} “{job['text']}” -> “{heard}”", flush=True)
 
 
