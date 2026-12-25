@@ -84,7 +84,7 @@ Dùng khi dựng bản phác hoặc viết mục giao diện trong spec, trướ
 7. [ ] Vùng chạm ≥ 44px (nút chính 48px), cách nhau ≥ 8px; nút chính ở đáy.
 8. [ ] Mỗi bước ≤ 3–4 lựa chọn chính; còn lại vào "Khác".
 9. [ ] Đủ 4 trạng thái tải / rỗng / lỗi / ngoại tuyến (nếu có dữ liệu).
-10. [ ] Ảnh chụp **vi + en, sáng + tối, 360px**: không cắt chữ, không cuộn ngang.
+10. [ ] Ảnh chụp **vi + en, theme sáng, 360px**: không cắt chữ, không cuộn ngang.
 11. [ ] axe-core 0 lỗi; Lighthouse a11y 100; tương phản ≥ 4.5:1.
 12. [ ] Tôn trọng giảm chuyển động; phản hồi chạm ≤ 100ms.
 
