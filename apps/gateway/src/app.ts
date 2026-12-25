@@ -39,7 +39,7 @@ import { liveRoutes } from './routes/live.js';
 import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
-import { pilotGroup, sweepPrivateEvents } from './services/social/privateEvents.js';
+import { eventsEnabled, sweepPrivateEvents } from './services/social/privateEvents.js';
 import { friendChallengeRoutes } from './routes/friendChallenges.js';
 import { challengeExpirySweep } from './services/social/friendChallenges.js';
 import { identityAuthRoutes, identityRoutes } from './routes/identities.js';
@@ -302,7 +302,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   // Dự án 3: xóa cứng tài khoản quá hạn 30 ngày + dọn bia mộ/tên giữ chỗ hết hạn. Chạy mỗi giờ (idempotent, an toàn nhiều instance).
   const challengesEnabled = config.CHAT_ENABLED && config.FRIEND_CHALLENGES_ENABLED;
-  const sweepEvents = sweepPrivateEvents(db, Boolean(pilotGroup(config)));
+  const sweepEvents = sweepPrivateEvents(db, eventsEnabled(config));
   const sweepChallenges = challengeExpirySweep(db, challengesEnabled);
   const purgeAccounts = () =>
     db
@@ -552,7 +552,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(quotaRoutes, deps);
       await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm });
       await v1.register(friendsRoutes, deps);
-      if (pilotGroup(config)) await v1.register(learnerEventRoutes, deps);
+      if (eventsEnabled(config)) await v1.register(learnerEventRoutes, deps);
       if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
       await v1.register(identityRoutes, deps);
       await v1.register(authMeRoutes, deps);

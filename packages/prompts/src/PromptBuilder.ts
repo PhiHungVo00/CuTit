@@ -46,6 +46,8 @@ export class SystemPromptBuilder {
   private mode: TutorMode = 'chat';
   private summary = '';
   private hasImage = false;
+  private interactiveQuick = false;
+  private interactiveQuiz = false;
   private video = false;
 
   setPersona(p: string): this {
@@ -92,6 +94,13 @@ export class SystemPromptBuilder {
   /** Lượt này kèm ảnh người học đang cho xem */
   setHasImage(v: boolean): this {
     this.hasImage = v;
+    return this;
+  }
+
+  /** Khối bấm được client hỗ trợ — chỉ áp dụng ở chat tự do (build() kiểm scenario/mode) */
+  setInteractive(v: { quickReplies: boolean; quiz: boolean }): this {
+    this.interactiveQuick = Boolean(v?.quickReplies);
+    this.interactiveQuiz = Boolean(v?.quiz);
     return this;
   }
 
@@ -174,6 +183,16 @@ export class SystemPromptBuilder {
       );
     } else {
       lines.push('"completedTasks" luôn là mảng rỗng.');
+      if (this.interactiveQuick) {
+        lines.push(
+          '"quickReplies": 2–3 câu NGẮN (tối đa 60 ký tự) tiếng Việt đủ dấu mà NGƯỜI HỌC có thể nói để đáp lại câu hỏi trong "reply", vừa trình độ, khác ý nhau, không phải lời của gia sư; không hợp thì [].'
+        );
+      }
+      if (this.interactiveQuiz) {
+        lines.push(
+          `"quiz": chỉ khi "reply" VỪA dạy một điểm rõ ràng (không phải lượt nào cũng có, thường là null): 2–4 "options" ngắn (tối đa 40 ký tự) khác nhau, đúng MỘT đáp án đúng, "answerIndex" từ 0; "reason" 1 câu bằng ${explain}, không nhắc vị trí/thứ tự đáp án (vì thứ tự sẽ bị xáo); không hợp thì null.`
+        );
+      }
     }
     return lines.join('\n');
   }

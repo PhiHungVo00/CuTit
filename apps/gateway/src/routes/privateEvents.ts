@@ -5,15 +5,14 @@ import { EventActionSchema, EventId, LearnerEventSchema, LearnerEventsSchema } f
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
-import { listEvents, pilotGroup, playEvent } from '../services/social/privateEvents.js';
+import { eventsEnabled, listEvents, playEvent } from '../services/social/privateEvents.js';
 
 export const learnerEventRoutes: FastifyPluginAsync<RouteDeps> = async (server, { config, db, clock }) => {
-  const group = pilotGroup(config);
-  if (!group) return;
+  if (!eventsEnabled(config)) return;
   server.get('/private-events', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const user = requireUserId(req);
-    return respond(LearnerEventsSchema, await listEvents(await db.get(), group, user, clock()));
+    return respond(LearnerEventsSchema, await listEvents(await db.get(), user, clock()));
   });
   server.post('/private-events/:id', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
@@ -22,11 +21,11 @@ export const learnerEventRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     if (!p) return reply;
     const action = parseOr400(EventActionSchema, req.body, reply);
     if (!action) return reply;
-    return respond(LearnerEventSchema, await playEvent(await db.get(), group, p.id, user, action, clock));
+    return respond(LearnerEventSchema, await playEvent(await db.get(), p.id, user, action, clock));
   });
 
   if (!config.PRIVATE_EVENT_SHARING_ENABLED) return;
-  const sharing = eventSharing(group, clock);
+  const sharing = eventSharing(clock);
   server.get('/private-events/sharing', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const user = requireUserId(req);

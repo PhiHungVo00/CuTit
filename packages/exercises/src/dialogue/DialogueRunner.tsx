@@ -16,6 +16,9 @@ export interface DialogueOutcome {
 
 const isRight = (result: StepResult) => result.honorificOk && result.next !== 'end-retry';
 
+// Tô xanh câu đúng, chỉ ở tình huống: viết tại chỗ để không đổi các bài khác và không tăng CSS dùng chung.
+const RIGHT_STYLE = { background: 'var(--moss)', borderColor: 'var(--green)', boxShadow: 'inset 0 0 0 1px var(--green)' };
+
 function ListenButton({ text, label }: { text: string; label: string }) {
   return (
     <button type="button" aria-label={label} className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-lg border border-line bg-surface" onClick={() => {
@@ -147,6 +150,7 @@ export function DialogueRunner({ dialogue, onDone, onPractice }: { dialogue: Dia
                 className="choice min-w-0 flex-1"
                 aria-pressed={selected}
                 data-result={mark}
+                style={mark === 'right' ? RIGHT_STYLE : undefined}
                 disabled={pending !== null}
                 onClick={() => choose(index, result)}
               >
