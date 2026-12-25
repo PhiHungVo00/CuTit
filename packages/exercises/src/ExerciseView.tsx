@@ -11,7 +11,7 @@ const ToneExercise = lazy(() => import('./tone/ToneExercise'));
 const SpeakExercise = lazy(() => import('./speak/SpeakExercise'));
 // Truyện ngắn nghe (GĐ2b): chỉ tải khi gặp
 const StoryExercise = lazy(() => import('./story/StoryExercise'));
-const AssembleExercise = lazy(() => import('./assemble/AssembleExercise').then((m) => ({ default: m.AssembleExercise })));
+const AssembleExercise = lazy(() => import('./assemble/AssembleExercise'));
 
 /**
  * retryAtEnd: true khi câu sai sẽ quay lại cuối bài, false khi hết lượt.

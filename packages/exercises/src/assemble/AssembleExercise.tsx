@@ -53,7 +53,7 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
   );
 }
 
-export function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
+export default function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
   const t = useT();
   const language = useUiLanguage();
   const [onset, setOnset] = useState<string>();
