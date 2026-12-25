@@ -45,9 +45,8 @@ export interface LiveRequest {
 function callGateway<S extends LiveSchema>(path: string, options: RequestOptions<S>): Promise<S['_output']>;
 function callGateway(path: string, options: HeartbeatOptions): Promise<void>;
 async function callGateway<S extends LiveSchema>(path: string, options: RequestOptions<S> | HeartbeatOptions) {
-  const { schema, ...rest } = options;
-  if (schema) return request(path, { ...rest, schema });
-  await send(path, 'POST', undefined, rest.signal);
+  if (options.schema) return request(path, options as RequestOptions<S>);
+  await send(path, 'POST', undefined, options.signal);
 }
 
 type LiveSocket = Pick<WebSocket, 'readyState' | 'bufferedAmount' | 'send' | 'close' | 'addEventListener'>;
