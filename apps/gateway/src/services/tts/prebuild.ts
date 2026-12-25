@@ -17,8 +17,10 @@ import { ttsCacheKey } from '../../cache/TTSCacheProxy.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import type { SttProvider } from '../../providers/stt.js';
 import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
-import { syllables } from '../assessment/text.js';
+import { baseOf, syllables } from '../assessment/text.js';
 import type { FileAudioStore } from './audioStore.js';
+import { spokenWords, synthesisParts } from './prebuildText.js';
+import { joinWavs } from './prebuildWav.js';
 
 export type EntryStatus = 'ok' | 'rejected' | 'unverified' | 'review';
 
@@ -60,23 +62,42 @@ export interface PrebuildSummary {
   rejectedList: { text: string; heard: string }[];
 }
 
-/** STT hay viết số bằng chữ số ("2 ly") — đổi 0–10 về chữ trước khi so */
-const DIGIT_WORDS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười'];
-const spoken = (s: string) => syllables(s).map((w) => (/^\d+$/.test(w) && Number(w) <= 10 ? DIGIT_WORDS[Number(w)] : w));
-export const matchesVerbatim = (text: string, heard: string) => spoken(text).join(' ') === spoken(heard).join(' ');
+const southWord = (word: string) => word === 'ngàn' ? 'nghìn' : word;
 
-/** Bỏ dấu thanh (huyền, sắc, ngã, hỏi, nặng), GIỮ dấu chữ (â ă ê ô ơ ư đ) */
-const TONE_MARKS = /[\u0300\u0301\u0303\u0309\u0323]/g;
-const toneless = (w: string) => w.normalize('NFD').replace(TONE_MARKS, '').normalize('NFC');
-export const matchesIgnoringTones = (text: string, heard: string) =>
-  spoken(text).map(toneless).join(' ') === spoken(heard).map(toneless).join(' ');
+function matches(expected: string[], actual: string[], dialect?: Dialect, ignoreTones = false): boolean {
+  if (expected.length !== actual.length) return false;
+  const form = (word: string) => ignoreTones ? baseOf(word) : word;
+  return expected.every((word, i) => {
+    const heard = actual[i];
+    return form(word) === form(heard) ||
+      (dialect === 'south' && form(southWord(word)) === form(southWord(heard)));
+  });
+}
+
+export const matchesVerbatim = (text: string, heard: string, dialect?: Dialect) =>
+  matches(spokenWords(text), spokenWords(heard), dialect);
+
+export const matchesIgnoringTones = (text: string, heard: string, dialect?: Dialect) =>
+  matches(spokenWords(text), spokenWords(heard), dialect, true);
 
 /** Luật duyệt tự động: 'ok' | 'retry' (tạo lại) */
-export function autoVerdict(text: string, heard: string): { ok: boolean; why: string } {
-  if (matchesVerbatim(text, heard)) return { ok: true, why: 'khớp nguyên văn' };
-  if (syllables(text).length <= 1) return { ok: true, why: 'từ đơn: tin giọng mẫu' };
-  if (matchesIgnoringTones(text, heard)) return { ok: true, why: 'khớp chữ, lệch thanh do STT' };
+export function autoVerdict(text: string, heard: string, dialect?: Dialect): { ok: boolean; why: string } {
+  const expected = spokenWords(text);
+  const actual = spokenWords(heard);
+  if (matches(expected, actual, dialect)) return { ok: true, why: 'khớp nguyên văn' };
+  if (expected.length === 1 && /^\p{L}+$/u.test(expected[0])) return { ok: true, why: 'từ đơn: tin giọng mẫu' };
+  if (matches(expected, actual, dialect, true)) return { ok: true, why: 'khớp chữ, lệch thanh do STT' };
   return { ok: false, why: 'sai chữ' };
+}
+
+// Chỉ đổi khóa của câu được tổng hợp theo vế. Manifest vẫn tra theo nguyên văn.
+function audioKey(text: string, dialect: Dialect, tts: TtsProvider, segmented: boolean): string {
+  const voiceId = ttsVoiceId(tts, dialect) + (segmented ? '/clauses-v1' : '');
+  return ttsCacheKey({ text, voiceId, speed: 1, dialect });
+}
+
+export function prebuildAudioKey(text: string, dialect: Dialect, tts: TtsProvider): string {
+  return audioKey(text, dialect, tts, synthesisParts(text).length > 1);
 }
 
 export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> {
@@ -84,32 +105,44 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
   const maxTries = o.maxTries ?? 2;
   const stateName = `state/${o.pack}-${o.dialect}.json`;
   const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
-  const voiceId = ttsVoiceId(o.tts, o.dialect);
-  const keyOf = (text: string) => ttsCacheKey({ text, voiceId, speed: 1, dialect: o.dialect });
   const save = () => o.store.writeJson(stateName, state);
 
   let synthesized = 0;
+  let ttsCalls = 0;
   let verified = 0;
   let stoppedBy: PrebuildSummary['stoppedBy'] = null;
 
   for (const raw of o.texts) {
     const text = raw.normalize('NFC').trim();
-    const key = keyOf(text);
+    const parts = synthesisParts(text);
+    const key = audioKey(text, o.dialect, o.tts, parts.length > 1);
     const st = state[key];
     const onDisk = await o.store.has(key);
     if (st?.status === 'ok' && onDisk) continue;
     if (st?.status === 'review' && onDisk && o.humanReview) continue;
+    // Có thể cứu bản bị loại bởi luật so cũ mà không cần gọi lại TTS/STT.
+    if (!o.humanReview && st?.status === 'rejected' && st.tries > 0 && st.heard && onDisk &&
+        autoVerdict(text, st.heard, o.dialect).ok) {
+      state[key] = { ...st, status: 'ok' };
+      await save();
+      continue;
+    }
     if (st?.status === 'rejected' && st.tries >= maxTries) continue;
 
     let wav: Uint8Array | null = null;
     // tệp `review` cũ (khi đã tắt humanReview) => chỉ kiểm lại, không tổng hợp lại
     if (!((st?.status === 'unverified' || st?.status === 'review') && onDisk)) {
-      if (o.limit !== undefined && synthesized >= o.limit) {
+      if (o.limit !== undefined && ttsCalls + parts.length > o.limit) {
         stoppedBy = 'limit';
         break;
       }
       try {
-        wav = (await o.tts.synthesize({ text, dialect: o.dialect })).wav;
+        const chunks: Uint8Array[] = [];
+        for (const part of parts) {
+          ttsCalls++;
+          chunks.push((await o.tts.synthesize({ text: part, dialect: o.dialect })).wav);
+        }
+        wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
       } catch (err) {
         stoppedBy = err instanceof GatewayError && err.code === 'tts_quota_exhausted' ? 'tts-quota' : 'tts-error';
         log(`DỪNG (${stoppedBy}) ở “${text}”: ${(err as Error).message}`);
@@ -123,10 +156,16 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
       wav = await o.store.read(key);
     }
 
+    const transcribe = async () => {
+      if (!wav) throw new Error('Không tìm thấy WAV để kiểm');
+      const input = syllables(text).length <= 2 ? joinWavs([wav], 0, 0.5) : wav;
+      return (await o.stt.transcribe({ bytes: Buffer.from(input), mimetype: 'audio/wav' })).text;
+    };
+
     if (o.humanReview) {
       let heard: string | undefined;
       try {
-        heard = (await o.stt.transcribe({ bytes: Buffer.from(wav!), mimetype: 'audio/wav' })).text;
+        heard = await transcribe();
       } catch {
         /* chỉ để tham khảo */
       }
@@ -137,9 +176,9 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
     }
 
     try {
-      const heard = (await o.stt.transcribe({ bytes: Buffer.from(wav!), mimetype: 'audio/wav' })).text;
+      const heard = await transcribe();
       verified++;
-      const v = autoVerdict(text, heard);
+      const v = autoVerdict(text, heard, o.dialect);
       state[key] = { ...state[key], text, status: v.ok ? 'ok' : 'rejected', heard };
       log(`${v.ok ? 'ĐẠT ' : 'LOẠI'} “${text}” (${v.why})${v.ok ? '' : ` — nghe ra “${heard}”`}`);
     } catch (err) {
@@ -157,7 +196,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
   const rejectedList: PrebuildSummary['rejectedList'] = [];
   for (const raw of o.texts) {
     const text = raw.normalize('NFC').trim();
-    const key = keyOf(text);
+    const key = prebuildAudioKey(text, o.dialect, o.tts);
     const st = state[key];
     if (!st) counts.missing++;
     else counts[st.status]++;
@@ -174,14 +213,16 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
  * Người nghe đã duyệt (vd. giọng Trung): chuyển các tệp `review` sang `ok`, trừ những câu trong `reject`
  * (bị đánh dấu đọc sai => `rejected`, lần chạy sau tổng hợp lại). Gọi runPrebuild lại để ghi manifest.
  */
-export async function approveReviewed(store: FileAudioStore, pack: string, dialect: Dialect, reject: readonly string[] = []) {
+export async function approveReviewed(
+  store: FileAudioStore, pack: string, dialect: Dialect, reject: readonly string[] = [], currentKeys?: ReadonlySet<string>
+) {
   const stateName = `state/${pack}-${dialect}.json`;
   const state = (await store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
   const bad = new Set(reject.map((t) => t.normalize('NFC').trim()));
   let approved = 0;
   let rejected = 0;
-  for (const st of Object.values(state)) {
-    if (st.status !== 'review') continue;
+  for (const [key, st] of Object.entries(state)) {
+    if (st.status !== 'review' || (currentKeys && !currentKeys.has(key))) continue;
     if (bad.has(st.text)) {
       st.status = 'rejected';
       st.tries = 0; // người nghe loại => cho tạo lại đủ lượt
