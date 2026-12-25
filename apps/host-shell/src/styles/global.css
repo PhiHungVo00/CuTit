@@ -379,11 +379,6 @@ html[data-reduced-motion] .tab-icon::before {
   font-weight: 700;
   cursor: pointer;
 }
-.notice-banner button:not(:last-child) {
-  border-color: var(--ct-accent);
-  background: var(--ct-accent);
-  color: var(--ct-accent-ink);
-}
 
 /* ---------- Danh sách hàng (ListRow trong thẻ bo góc) ---------- */
 .list-card {
