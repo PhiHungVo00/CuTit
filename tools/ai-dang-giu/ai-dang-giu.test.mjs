@@ -8,8 +8,10 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
   buildReport,
+  contentContainsBranch,
   formatFiles,
   isLockfile,
+  issueMatchesBranch,
   matchTarget,
   normalizeArg,
   parseJqLines,
@@ -63,6 +65,33 @@ test('lib: matchTarget khớp đường dẫn + từ khóa không phân biệt h
   assert.deepEqual(matchTarget(target, ['apps\\a.ts']).matchedPaths, ['apps/a.ts']);
   assert.equal(matchTarget(target, ['pnpm-lock.yaml']).matched, false);
   assert.equal(matchTarget({ title: '', body: '', branch: '', paths: ['pnpm-lock.yaml'] }, ['lock']).matched, false);
+});
+
+test('lib: contentContainsBranch khớp đúng ranh giới token, bỏ nhánh rỗng/main', () => {
+  assert.equal(contentContainsBranch('## Nhánh\na/sua\n', 'a/sua'), true);
+  assert.equal(contentContainsBranch('nhánh `a/sua`, xong', 'a/sua'), true);
+  assert.equal(contentContainsBranch('(a/sua)', 'a/sua'), true);
+  assert.equal(contentContainsBranch('a/sua.', 'a/sua'), true);
+  assert.equal(contentContainsBranch('a/sua\nkhác', 'a/sua'), true);
+  assert.equal(contentContainsBranch('a/sua-2', 'a/sua'), false);
+  assert.equal(contentContainsBranch('a/sua2', 'a/sua'), false);
+  assert.equal(contentContainsBranch('x/a/sua', 'a/sua'), false);
+  assert.equal(contentContainsBranch('a/sua/x', 'a/sua'), false);
+  assert.equal(contentContainsBranch('a/sua\n', ''), false);
+  assert.equal(contentContainsBranch('main', 'main'), false);
+  assert.equal(contentContainsBranch('nhánh main', ' main '), false);
+  assert.equal(
+    issueMatchesBranch({ title: 'Sửa', body: '## Nhánh\nfeat/mine\n' }, 'feat/mine'),
+    true,
+  );
+  assert.equal(
+    issueMatchesBranch({ title: 'feat/mine ngắn', body: '' }, 'feat/mine'),
+    true,
+  );
+  assert.equal(
+    issueMatchesBranch({ title: 'Sửa', body: '## Nhánh\nfeat/mine-2\n' }, 'feat/mine'),
+    false,
+  );
 });
 
 test('lib: parseStatusPorcelainZ tính cả đường dẫn cũ khi đổi tên/copy', () => {
@@ -354,6 +383,87 @@ test('run: --no-fetch bỏ qua git fetch', async () => {
   const r = await run({ argv: ['--no-fetch', 'src/a.ts'], cwd: '/repo/wt', exec: f.exec, env: {}, now: NOW });
   assert.equal(r.exitCode, 0, r.text);
   assert.ok(!f.calls.some((c) => c.cmd === 'git' && c.args[0] === 'fetch'));
+});
+
+test('run: issue ghi đúng tên nhánh hiện tại → (của bạn), không tính người giữ', async () => {
+  const f = fakeExec(
+    baseFixture({
+      issues: [
+        {
+          number: 21,
+          title: 'Sửa src/a.ts',
+          body: '## Người hoặc tên phiên agent\nPhiên X\n## Nhánh\nfeat/mine\n## Tệp\na.ts\n',
+          url: 'https://github.com/o/r/issues/21',
+        },
+      ],
+    }),
+  );
+  const r = await run({ argv: ['src/a.ts'], cwd: '/repo/wt', exec: f.exec, env: {}, now: NOW });
+  assert.equal(r.exitCode, 0, r.text);
+  assert.equal(r.holders, 0);
+  assert.match(r.text, /#21 .*\(của bạn\)/);
+  assert.doesNotMatch(r.text, /CÓ \d+ mục/);
+  assert.match(r.text, /không ai đang giữ/);
+});
+
+test('run: issue của nhánh khác vẫn tính người giữ', async () => {
+  const f = fakeExec(
+    baseFixture({
+      issues: [
+        {
+          number: 22,
+          title: 'Sửa src/a.ts',
+          body: '## Nhánh\nfeat/other\n## Tệp\na.ts\n',
+          url: 'https://github.com/o/r/issues/22',
+        },
+      ],
+    }),
+  );
+  const r = await run({ argv: ['src/a.ts'], cwd: '/repo/wt', exec: f.exec, env: {}, now: NOW });
+  assert.equal(r.exitCode, 1, r.text);
+  assert.equal(r.holders, 1);
+  assert.match(r.text, /#22/);
+  assert.ok(!r.text.includes('(của bạn)'));
+});
+
+test('run: tên nhánh chỉ là tiền tố của nhánh khác → không phải của bạn', async () => {
+  const f = fakeExec(
+    baseFixture({
+      issues: [
+        {
+          number: 23,
+          title: 'Sửa src/a.ts',
+          body: '## Nhánh\nfeat/mine-2\n## Tệp\na.ts\n',
+          url: 'https://github.com/o/r/issues/23',
+        },
+      ],
+    }),
+  );
+  const r = await run({ argv: ['src/a.ts'], cwd: '/repo/wt', exec: f.exec, env: {}, now: NOW });
+  assert.equal(r.exitCode, 1, r.text);
+  assert.equal(r.holders, 1);
+  assert.ok(!r.text.includes('(của bạn)'));
+});
+
+test('run: đang ở nhánh main → issue ghi "main" không được coi là của bạn', async () => {
+  const f = fakeExec(
+    baseFixture({
+      currentBranch: 'main',
+      worktrees: 'worktree /repo/wt\nHEAD abc\nbranch refs/heads/main\n\n',
+      issues: [
+        {
+          number: 24,
+          title: 'Sửa src/a.ts',
+          body: '## Nhánh\nmain\n## Tệp\na.ts\n',
+          url: 'https://github.com/o/r/issues/24',
+        },
+      ],
+    }),
+  );
+  const r = await run({ argv: ['src/a.ts'], cwd: '/repo/wt', exec: f.exec, env: {}, now: NOW });
+  assert.equal(r.exitCode, 1, r.text);
+  assert.equal(r.holders, 1);
+  assert.ok(!r.text.includes('(của bạn)'));
 });
 
 test('run: worktree/nhánh/PR hiện tại đánh dấu "(của bạn)" và không tính là người khác giữ', async () => {

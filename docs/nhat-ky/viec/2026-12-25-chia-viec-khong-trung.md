@@ -22,7 +22,8 @@
 
 ## Đã kiểm / chưa kiểm
 
-- `node --test tools/pr-overlap/overlap.test.mjs tools/ai-dang-giu/ai-dang-giu.test.mjs`: 37/37 đạt (không gọi mạng).
+- `node --test tools/pr-overlap/overlap.test.mjs tools/ai-dang-giu/ai-dang-giu.test.mjs`: 42/42 đạt (không gọi mạng).
 - Chạy thật `ai-dang-giu` với `apps/gateway/src/app.ts` (73 worktree): tìm ra 1 worktree đang sửa dở; lần đầu mất 6 phút 23 giây, sau khi chạy song song còn 72 giây.
 - Chạy thử chỉ đọc `pr-overlap` với PR 374: báo 9 PR trùng, đều ở tệp nhật ký cũ; không đăng gì.
-- Chưa kiểm: PR từ fork/dependabot (token chỉ đọc) trên GitHub thật; form mẫu issue (chỉ hiện khi đã vào `main`); chạy trên máy thành viên khác.
+- Đã sửa: issue do chính nhánh mình mở không còn bị tính là người khác giữ.
+- Chưa kiểm: đăng/sửa bình luận thật trên GitHub (PR này không trùng tệp thì không có bình luận); PR từ fork/dependabot (token chỉ đọc) trên GitHub thật; form mẫu issue (chỉ hiện khi đã vào `main`); chạy trên máy thành viên khác.
