@@ -24,6 +24,7 @@ import {
   AuthoringContentItemDetailSchema,
   AuthoringContentItemsResponseSchema,
   AuthoringContentDeprecateResponseSchema,
+  type AuthoringContentKindSchema,
   type LearnerContentKindSchema,
   ContentItemDetailSchema,
   ContentDeprecateResponseSchema,
@@ -117,11 +118,12 @@ export interface AdminClientOptions {
   onSessionExpired?: () => void;
 }
 
+type AuthoringContentKind = z.infer<typeof AuthoringContentKindSchema>;
 type LearnerContentKind = z.infer<typeof LearnerContentKindSchema>;
 type AuthoringDetail = z.infer<typeof AuthoringContentItemDetailSchema>;
 
 export interface AdminLearnerContentClient {
-  list(q: Omit<Partial<z.input<typeof ContentItemsQuerySchema>>, 'kind'> & { kind: LearnerContentKind }): Promise<z.infer<typeof AuthoringContentItemsResponseSchema>>;
+  list(q?: Omit<Partial<z.input<typeof ContentItemsQuerySchema>>, 'kind'> & { kind?: AuthoringContentKind }): Promise<z.infer<typeof AuthoringContentItemsResponseSchema>>;
   detail(id: string): Promise<AuthoringDetail>;
   create(body: { kind: LearnerContentKind; doc: Record<string, unknown> }): Promise<AuthoringDetail>;
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
@@ -388,7 +390,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
     contentDeprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, ContentDeprecateResponseSchema),
     learnerContent: {
-      list: (q) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, AuthoringContentItemsResponseSchema),
+      list: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, AuthoringContentItemsResponseSchema),
       detail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, AuthoringContentItemDetailSchema),
       create: (body) => authed('/admin/v1/content/items', 'POST', body, AuthoringContentItemDetailSchema),
       update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),

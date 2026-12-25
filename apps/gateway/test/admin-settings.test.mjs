@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import WebSocket from 'ws';
+import { schema } from '../dist/db/client.js';
 import { loadConfig } from '../dist/config.js';
 import { RuntimeSettings, runtimeCeilings } from '../dist/services/admin/runtimeSettings.js';
 import { bearer, createAdmin, enrollFully, makeAdminApp, registerUser } from './admin-helpers.mjs';
@@ -149,6 +150,33 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
       await update({ [key]: null });
       await check(send(method, url, payload), before);
     }
+
+    // Tạm tắt chat: vẫn báo cáo lạm dụng và vẫn từ chối/rời được cuộc gọi qua HTTP.
+    const peer = await registerUser(ctx, 'ban.hai');
+    const sendPeer = (method, url, payload) => req(method, url, peer.appAccessToken, payload);
+    await check(sendPeer('PUT', '/v1/friends/profile', { displayName: 'Bạn Hai' }), 200);
+    await check(sendPeer('PUT', '/v1/chat/handle', { handle: 'banhai' }), 200);
+    const [userA, userB] = learner.userId < peer.userId ? [learner.userId, peer.userId] : [peer.userId, learner.userId];
+    const [friendship] = await (await ctx.db()).insert(schema.friendships).values({ userA, userB }).returning({ id: schema.friendships.id });
+    const cid = (await check(send('POST', '/v1/chat/conversations', { peerFriendshipId: friendship.id }), 200)).json().id;
+    const msg = (await check(sendPeer('POST', `/v1/chat/conversations/${cid}/messages`, {
+      clientMsgId: randomUUID(), kind: 'text', body: 'tin báo cáo',
+    }), 200)).json();
+    const call1 = (await check(send('POST', '/v1/calls', { conversationId: cid, kind: 'voice' }), 200)).json().callId;
+
+    await update({ chat: false });
+    await check(send('GET', `/v1/calls/${call1}/ice`), 404, 'chat_disabled');
+    await check(sendPeer('POST', `/v1/calls/${call1}/join`), 404, 'chat_disabled');
+    await check(send('POST', '/v1/chat/reports', {
+      conversationId: cid, messageId: msg.id, reportedUserId: peer.userId, reason: 'spam',
+    }), 200);
+    await check(sendPeer('POST', `/v1/calls/${call1}/decline`), 204);
+
+    await update({ chat: null });
+    const call2 = (await check(send('POST', '/v1/calls', { conversationId: cid, kind: 'voice' }), 200)).json().callId;
+    await update({ chat: false });
+    await check(send('POST', `/v1/calls/${call2}/leave`), 204);
+    await update({ chat: null });
   });
 
   await t.test('global provider quotas can be reduced to zero without invoking providers', async () => {

@@ -24,11 +24,23 @@ export type PublishError = PublishFailure['errors'][number];
 type ReleaseOptions = {
   actorUserId: string | null;
   now: Date;
+  /** `false` khi người gọi không có vai trò `owner`: chặn phát hành nếu `appPages` đổi. */
+  canPublishAppPages?: boolean;
   audit?: Omit<AdminAuditEntry, 'targetId'>;
 };
 export type PublishOutcome =
   | { ok: true; version: number; excluded: Excluded[]; manifest: ContentManifest }
-  | { ok: false; errors: PublishError[] };
+  | { ok: false; errors: PublishError[] }
+  | { ok: false; forbidden: true };
+
+class AppPageOwnerRequiredError extends Error {}
+
+/** Kiểm xem danh sách `appPages` sắp phát hành có khác bản trước không (bỏ qua thứ tự mảng/khóa). */
+export function hasAppPageChanges(next: ContentBundle, prev: ContentBundle | null): boolean {
+  const norm = (bundle: ContentBundle | null) =>
+    [...(bundle?.appPages ?? [])].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  return stableStringify(norm(next)) !== stableStringify(norm(prev));
+}
 
 /** JSON ổn định: khóa sắp xếp, không khoảng trắng — cùng nội dung luôn cùng băm. */
 export function stableStringify(value: unknown): string {
@@ -110,6 +122,7 @@ export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack
     const bucket = toShared ? shared : ((units.get([...own!][0])!.items as Record<string, unknown[]>));
     (bucket[field] ??= []).push(item.doc);
   }
+  if (bundle.deprecatedLearnerIds) (shared as Record<string, unknown>).deprecatedLearnerIds = bundle.deprecatedLearnerIds;
   return { units, shared: shared as SharedPack };
 }
 
@@ -262,8 +275,14 @@ async function writeRelease(
   const manifest = await db.transaction(async (tx) => {
     // Ph?t h?nh v? quay l?i d?ng c?ng kh?a khi c?p nh?t c?c ???ng d?n g?i ?nh v? ?m thanh.
     await tx.execute(sql`lock table ${contentReleases} in share row exclusive mode`);
-    const [previous] = await tx.select({ version: contentReleases.version, manifest: contentReleases.manifest, audioMap: contentReleases.audioMap })
+    const [previous] = await tx.select({
+      version: contentReleases.version, manifest: contentReleases.manifest,
+      audioMap: contentReleases.audioMap, snapshot: contentReleases.snapshot,
+    })
       .from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
+    if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, (previous?.snapshot as ContentBundle | undefined) ?? null)) {
+      throw new AppPageOwnerRequiredError();
+    }
     const version = (previous?.version ?? 0) + 1;
     const manifest: ContentManifest = { version, publishedAt: opts.now.toISOString(), units: manifestUnits, shared: { hash: sharedHash } };
     const audioMap = opts.audioMap ?? await buildAudioMap(tx, bundle);
@@ -373,7 +392,7 @@ async function prepareRelease(db: Db) {
 
 export async function previewRelease(db: Db): Promise<ReleasePreview> {
   const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db);
-  if (!bundle) return { changedUnits: [], added: [], deprecated: [], excluded: [], errors, sharedChanged: false };
+  if (!bundle) return { changedUnits: [], added: [], deprecated: [], excluded: [], errors, sharedChanged: false, appPagesChanged: false };
   const oldEntries = prev ? bundleEntries(prev) : [];
   const oldIds = new Set(oldEntries.map((e) => key(e.kind, e.id)));
   const newIds = new Set(entries.map((e) => key(e.kind, e.id)));
@@ -407,14 +426,21 @@ export async function previewRelease(db: Db): Promise<ReleasePreview> {
     }),
     errors,
     sharedChanged: !!nextPacks && stableStringify(nextPacks.shared) !== stableStringify(oldPacks?.shared ?? {}),
+    appPagesChanged: hasAppPageChanges(bundle, prev),
   };
 }
 
 export async function publish(db: Db, blob: BlobStore, opts: ReleaseOptions): Promise<PublishOutcome> {
-  const { bundle, excluded, errors } = await prepareRelease(db);
+  const { bundle, prev, excluded, errors } = await prepareRelease(db);
   if (!bundle || errors.length) return { ok: false, errors };
-  const { version, manifest } = await writeRelease(db, blob, bundle, opts);
-  return { ok: true, version, excluded, manifest };
+  if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, prev)) return { ok: false, forbidden: true };
+  try {
+    const { version, manifest } = await writeRelease(db, blob, bundle, opts);
+    return { ok: true, version, excluded, manifest };
+  } catch (err) {
+    if (err instanceof AppPageOwnerRequiredError) return { ok: false, forbidden: true };
+    throw err;
+  }
 }
 
 function dedupeExcluded(list: Excluded[]): Excluded[] {

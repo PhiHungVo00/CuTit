@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { APP_PAGES } from '@vietlearning/content';
+import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
 import { AppPageSchema, draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -78,6 +79,9 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
       .filter((key) => !Object.hasOwn(base[lang], key))
       .map((key) => ({ code: 'custom', path: [lang, key], message: 'Unknown page message' })));
     if (issues.length) throw new WorkflowError(422, 'schema', { issues });
+    const { baseHash: _ignored, ...rest } = page;
+    void _ignored;
+    return isGuardedAppPage(id) ? { ...rest, baseHash: appPageBaseHash(base) } : rest;
   }
   return full.data as Record<string, unknown>;
 }
@@ -196,8 +200,16 @@ export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason:
   return row;
 }
 
-/** Mục đã từng nằm trong một bản phát hành nào chưa. */
+const BUNDLED_LEARNER_IDS: Partial<Record<ContentKind, ReadonlySet<string>>> = {
+  roleplay_scenario: new Set(ROLEPLAY_SCENARIOS.map((item) => item.id)),
+  culture_card: new Set(CULTURE_CARDS.map((item) => item.id)),
+  honorific_pair: new Set(HONORIFIC_PAIRS_20.map((item) => item.id)),
+  dialect_entry: new Set(DIALECT_DICTIONARY.map((item) => item.id)),
+};
+
+/** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
 export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
+  if (BUNDLED_LEARNER_IDS[kind]?.has(id)) return true;
   const probe = JSON.stringify([{ id }]);
   const target =
     kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;

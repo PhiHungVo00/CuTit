@@ -4,9 +4,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import { BUNDLED, setContentSource } from '@vietlearning/content';
+import {
+  APP_PAGE_MESSAGES, BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS,
+  appPageBaseHash, getCultureCards, getDialectEntries, getHonorificPairs, getRoleplayScenarios, setContentSource,
+} from '@vietlearning/content';
 import { schema } from '../dist/db/client.js';
-import { seedFromBundled } from '../dist/services/content/seed.js';
+import { seedFromBundled, seedLearnerContent } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
 const blobDir = mkdtempSync(join(tmpdir(), 'admin-content-blobs-'));
@@ -225,6 +228,176 @@ test('ngừng dùng: mục chưa phát hành bị xóa hẳn (trừ khi còn b�
     assert.equal(dep.json().entry.deprecated, true);
     assert.equal((await audits(ctx, 'content.deprecate')).length, 2);
     assert.equal((await call(ed, 'POST', '/items/w2/deprecate')).statusCode, 403);
+  } finally { await ctx.close(); }
+});
+
+test('dialogue mới qua API vượt qua d1..d30 của phương ngữ gốc', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    await seedLearnerContent(await ctx.db());
+    const ed = await staff('bien.tap', ['editor']);
+    const r = await call(ed, 'POST', '/items', {
+      kind: 'dialogue',
+      doc: {
+        unit: 'u1',
+        aiScenarioId: 'sc5',
+        title: 'Hội thoại thử',
+        titleEn: 'Test dialogue',
+        start: 'n1',
+        nodes: [{ id: 'n1', cutit: 'Chào bạn', cutitEn: 'Hi', options: [{ text: 'Chào', textEn: 'Hi', next: 'end-ok' }, { text: 'Bỏ qua', textEn: 'Skip', next: 'end-retry' }] }],
+      },
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.json().current.id, 'd31');
+  } finally { await ctx.close(); }
+});
+
+test('app_page: chỉ owner sửa/gửi/duyệt/từ chối/phát hành thay đổi; Gateway gắn baseHash cho privacy/terms', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const d = await ctx.db();
+    await seedLearnerContent(d);
+    const ed = await staff('bien.tap', ['editor']);
+    const rv = await staff('duyet.1', ['reviewer']);
+    const owner1 = await staff('chu.app', ['owner']);
+    const owner2 = await staff('chu.app.2', ['owner']);
+
+    const privacyDoc = {
+      vi: { title: 'Chính sách thử' },
+      en: { title: 'Test policy' },
+      baseHash: '0'.repeat(16),
+    };
+    const guideDoc = {
+      vi: { title: 'Hướng dẫn thử' },
+      en: { title: 'Test guide' },
+      baseHash: '0'.repeat(16),
+    };
+
+    assert.equal((await call(ed, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
+    assert.equal((await call(rv, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
+    assert.equal((await call(rv, 'POST', '/items/page-privacy/submit')).statusCode, 403);
+
+    const savedPrivacy = await call(owner1, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 });
+    assert.equal(savedPrivacy.statusCode, 200, savedPrivacy.body);
+    assert.equal(savedPrivacy.json().current.doc.baseHash, appPageBaseHash(APP_PAGE_MESSAGES['page-privacy']));
+
+    const savedGuide = await call(owner1, 'PUT', '/items/page-guide', { doc: guideDoc, baseRev: 1 });
+    assert.equal(savedGuide.statusCode, 200, savedGuide.body);
+    assert.equal(savedGuide.json().current.doc.baseHash, undefined);
+
+    assert.equal((await call(owner1, 'POST', '/items/page-privacy/submit')).statusCode, 200);
+    assert.equal((await call(rv, 'POST', '/items/page-privacy/approve')).statusCode, 403);
+    assert.equal((await call(rv, 'POST', '/items/page-privacy/reject', { reason: 'không được phép' })).statusCode, 403);
+    assert.equal((await call(owner2, 'POST', '/items/page-privacy/approve')).statusCode, 200);
+
+    const preview1 = (await call(rv, 'GET', '/release/preview')).json();
+    assert.equal(preview1.appPagesChanged, true);
+    assert.equal((await call(rv, 'POST', '/release')).statusCode, 403);
+    assert.equal((await d.select().from(schema.contentReleases)).length, 0);
+
+    assert.equal((await call(owner1, 'POST', '/release')).statusCode, 200);
+    const preview2 = (await call(rv, 'GET', '/release/preview')).json();
+    assert.equal(preview2.appPagesChanged, false);
+    assert.equal((await call(rv, 'POST', '/release')).statusCode, 200);
+  } finally { await ctx.close(); }
+});
+
+test('ngừng dùng mục gốc người học: gỡ khỏi app và Gateway sau phát hành, snapshot cũ vẫn hợp lệ', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    const d = await ctx.db();
+    await seedLearnerContent(d);
+    const rv = await staff('duyet.1', ['reviewer']);
+    const rv2 = await staff('duyet.2', ['reviewer']);
+    const owner = await staff('chu.app', ['owner']);
+    const learner = await registerUser(ctx, 'hoc.vien');
+
+    // Duyệt 4 mục gốc trước khi phát hành bản 1.
+    for (const id of ['sc1', 'c1', 'h1', 'd1']) {
+      assert.equal((await call(rv, 'POST', `/items/${id}/submit`)).statusCode, 200);
+      assert.equal((await call(rv2, 'POST', `/items/${id}/approve`)).statusCode, 200);
+    }
+    const v1 = await call(owner, 'POST', '/release');
+    assert.equal(v1.statusCode, 200, v1.body);
+    assert.ok(getRoleplayScenarios().some((x) => x.id === 'sc1'));
+    assert.ok(getCultureCards().some((x) => x.id === 'c1'));
+    assert.ok(getHonorificPairs().some((x) => x.id === 'h1'));
+    assert.ok(getDialectEntries().some((x) => x.id === 'd1'));
+
+    for (const id of ['sc1', 'c1', 'h1', 'd1']) {
+      const res = await call(rv, 'POST', `/items/${id}/deprecate`);
+      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.json().removed, false);
+      assert.equal(res.json().entry.deprecated, true);
+    }
+
+    // Mục gốc chưa từng có trong snapshot release (sc2) vẫn chỉ đánh dấu deprecated, không bị xóa hẳn.
+    assert.equal((await call(rv, 'POST', '/items/sc2/submit')).statusCode, 200);
+    assert.equal((await call(rv2, 'POST', '/items/sc2/approve')).statusCode, 200);
+    const depUnpublished = await call(rv, 'POST', '/items/sc2/deprecate');
+    assert.equal(depUnpublished.statusCode, 200, depUnpublished.body);
+    assert.equal(depUnpublished.json().removed, false);
+
+    const v2 = await call(rv, 'POST', '/release');
+    assert.equal(v2.statusCode, 200, v2.body);
+    assert.equal(getRoleplayScenarios().some((x) => x.id === 'sc1'), false);
+    assert.equal(getRoleplayScenarios().some((x) => x.id === 'sc2'), false);
+    assert.equal(getCultureCards().some((x) => x.id === 'c1'), false);
+    assert.equal(getHonorificPairs().some((x) => x.id === 'h1'), false);
+    assert.equal(getDialectEntries().some((x) => x.id === 'd1'), false);
+
+    const [rel2] = (await d.select().from(schema.contentReleases)).filter((r) => r.version === 2);
+    assert.deepEqual(rel2.snapshot.deprecatedLearnerIds, {
+      roleplayScenarios: ['sc1', 'sc2'],
+      cultureCards: ['c1'],
+      honorificPairs: ['h1'],
+      dialectEntries: ['d1'],
+    });
+
+    const turn = await ctx.app.inject({
+      method: 'POST', url: '/v1/chat/turn', headers: bearer(learner.appAccessToken),
+      payload: { sessionId: '00000000-0000-4000-8000-000000000001', userText: 'xin chào', scenarioId: 'sc1' },
+    });
+    assert.equal(turn.statusCode, 404);
+    assert.equal(turn.json().error, 'unknown_scenario');
+
+    const ask = await ctx.app.inject({
+      method: 'POST', url: '/v1/culture/ask', headers: bearer(learner.appAccessToken),
+      payload: { question: 'khoanh tay chào hỏi', language: 'vi' },
+    });
+    assert.equal(ask.statusCode, 200, ask.body);
+    assert.equal(ask.json().sources.includes('c1'), false);
+
+    // Quay lại snapshot cũ không có deprecatedLearnerIds vẫn hợp lệ.
+    const back = await call(owner, 'POST', '/releases/1/rollback');
+    assert.equal(back.statusCode, 200, back.body);
+    assert.equal(getRoleplayScenarios().length, ROLEPLAY_SCENARIOS.length);
+    assert.equal(getCultureCards().length, CULTURE_CARDS.length);
+    assert.equal(getHonorificPairs().length, HONORIFIC_PAIRS_20.length);
+    assert.equal(getDialectEntries().length, DIALECT_DICTIONARY.length);
+  } finally { await ctx.close(); }
+});
+
+test('GET /items không truyền kind trả đủ cả 5 loại nội dung người học', async () => {
+  const { ctx, staff, call } = await world();
+  try {
+    await seedLearnerContent(await ctx.db());
+    const ed = await staff('bien.tap', ['editor']);
+    const seen = new Set();
+    let offset = 0;
+    let total = Infinity;
+    while (offset < total) {
+      const res = await call(ed, 'GET', `/items?limit=500&offset=${offset}`);
+      assert.equal(res.statusCode, 200, res.body);
+      const body = res.json();
+      total = body.total;
+      if (!body.items.length) break;
+      for (const item of body.items) seen.add(item.kind);
+      offset += body.items.length;
+    }
+    for (const kind of ['word', 'unit', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page']) {
+      assert.ok(seen.has(kind), `thiếu loại ${kind}`);
+    }
   } finally { await ctx.close(); }
 });
 

@@ -63,8 +63,10 @@ export interface HonorificPairItem {
 export const GENERATION_GAP = 18;
 
 export const HONORIFIC_PAIRS_20 = pairsData as HonorificPairItem[];
-export const getHonorificPairs = (): readonly HonorificPairItem[] =>
-  withPublished(HONORIFIC_PAIRS_20, getContentSource().honorificPairs);
+export const getHonorificPairs = (): readonly HonorificPairItem[] => {
+  const src = getContentSource();
+  return withPublished(HONORIFIC_PAIRS_20, src.honorificPairs, src.deprecatedLearnerIds?.honorificPairs);
+};
 
 export class HonorificInterpreter {
   constructor(private readonly pairs: readonly HonorificPairItem[] = HONORIFIC_PAIRS_20) {}

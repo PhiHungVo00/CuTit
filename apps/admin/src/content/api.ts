@@ -19,7 +19,7 @@ export function contentApi(client: AdminContentClient) {
   return {
     list: async (q: ContentListQuery = {}): Promise<ItemListResponse> => {
       const { kind, ...rest } = q;
-      return isLearnerKind(kind)
+      return kind === undefined || isLearnerKind(kind)
         ? client.learnerContent.list({ ...rest, kind })
         : client.contentItems({ ...rest, kind });
     },
