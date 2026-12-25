@@ -18,3 +18,9 @@ Phiên: Claude Code trên máy (nhận từ luồng dự án). Issue: #393.
 - Đổi câu hỏi đầu của cả 4 đoạn (tiêu đề lộ đáp án).
 - Đã xem trên máy (Gateway bộ nhớ, khung 412×915), ảnh ở `docs/nhat-ky/anh/2026-12-25-doc-doan/`. Thấy nút "Trả lời câu hỏi" chữ tối trên nền xanh đậm, khó đọc (thành phần `StoryExercise` có sẵn, chưa sửa).
 - Quản trị: trình soạn bài thêm được dạng `story` và trình soạn truyện dùng schema chung, không giới hạn chương (đọc mã, chưa bấm thử).
+
+## Sửa sau khi chủ dự án xem ảnh (25/12, 22:04)
+- Chủ dự án duyệt chữ 4 đoạn ("có thể gộp", nhớ sửa lỗi). Sửa trong `StoryExercise`: chữ nút trên nền xanh thành trắng (`.cu button{color:inherit}` không nằm trong layer nên đè lớp Tailwind, phải dùng `text-accent-ink!`); ẩn tên người đọc khi cả đoạn chỉ có một người. Thêm test.
+- Chụp lại `release.json` (CI `core` đỏ vì `contentHash` cũ). Test contracts, content, exercises, mfe-path xanh.
+- Ảnh trước/sau: `docs/nhat-ky/anh/2026-12-25-doc-doan/so-sanh-sua-loi.png` (ảnh `diCho`, `vanDe`, `veQue` là ảnh cũ trước khi sửa).
+- **Chưa gộp:** ngân sách "GĐ1 Dữ liệu khóa A1 (lazy)" đo 23 kB, trần 21,8 kB (vượt 1,2 kB do 4 đoạn mới). Chủ dự án đã dặn không nâng; bỏ `reviewed`/`license`/`credit` khi build chỉ bớt khoảng 0,4 kB (đo thử, chưa làm). Đang hỏi.
