@@ -34,6 +34,7 @@ import {
   type AuthTokens
 } from '@vietlearning/contracts/api';
 import { GatewayRequestError, gatewayBaseUrl, gatewayStorage, type KeyValue } from './index.js';
+import { gatewayConfig } from './config.js';
 
 import { AUTH_STORAGE_KEY, localStorageKV } from './session/storage.js';
 import type { AuthSession, SessionOptions, SignInResult, StoredAuth, UserChange } from './session/types.js';
@@ -296,11 +297,8 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
     }
   }
 
-  /**
-   * Gọi /v1/me/* có Bearer, gửi lại MỘT lần khi 401 (access token hết hạn).
-   * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
-   */
-  async function authed<S extends ZodTypeAny>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  /** fetch có Bearer, gửi lại MỘT lần khi 401 (access token hết hạn). Lỗi HTTP => ném GatewayRequestError. */
+  async function authedFetch(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown): Promise<Response> {
     for (let attempt = 0; ; attempt++) {
       const token = await getToken();
       let res: Response;
@@ -313,23 +311,31 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       } catch (err) {
         throw new GatewayRequestError('offline', err instanceof Error ? err.message : 'Lỗi mạng');
       }
-      if (!res.ok) {
-        let error: string | undefined;
-        try {
-          error = ((await res.json()) as { error?: string }).error;
-        } catch {
-          /* không phải JSON */
-        }
-        if (res.status === 401 && attempt === 0 && error !== 'invalid_credentials') {
-          access = null;
-          continue;
-        }
-        failCoded({ status: res.status, error }, path);
+      if (res.ok) return res;
+      let error: string | undefined;
+      try {
+        error = ((await res.json()) as { error?: string }).error;
+      } catch {
+        /* không phải JSON */
       }
-      const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
-      if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
-      return parsed.data;
+      if (res.status === 401 && attempt === 0 && error !== 'invalid_credentials') {
+        access = null;
+        continue;
+      }
+      if (error === 'account_locked') gatewayConfig().onAccountLocked?.();
+      failCoded({ status: res.status, error }, path);
     }
+  }
+
+  /**
+   * Gọi /v1/me/* và kiểm thân trả về theo contract.
+   * 401 `invalid_credentials` (sai mật khẩu hiện tại) KHÔNG gửi lại: gửi lại là tự đốt thêm một lần thử sai.
+   */
+  async function authed<S extends ZodTypeAny>(method: 'GET' | 'POST' | 'DELETE', path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+    const res = await authedFetch(method, path, body);
+    const parsed = schema.safeParse(res.status === 204 ? undefined : await res.json());
+    if (!parsed.success) throw new GatewayRequestError('contract', `Phản hồi ${path} lệch contract`);
+    return parsed.data;
   }
 
   return {
@@ -524,6 +530,11 @@ export function createAuthSession(opts: SessionOptions = {}): AuthSession {
       blocked = null;
       await storage().remove(AUTH_STORAGE_KEY);
       emit({ reason: 'signed-out', userId: null });
+    },
+
+    async exportData() {
+      // Trả NGUYÊN VĂN tệp máy chủ gửi: không parse để tệp tải về không mất trường nào
+      return (await authedFetch('GET', '/v1/me/export', undefined)).text();
     },
 
     async identities() {

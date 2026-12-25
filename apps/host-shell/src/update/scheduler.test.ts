@@ -400,3 +400,91 @@ describe('web: bản mới do Service Worker báo', () => {
     expect(e.getView().webReload).toBe(false);
   });
 });
+
+describe('kiểm tay (nút trong Cài đặt)', () => {
+  const failing = (impl: () => Promise<unknown>) => vi.fn(impl) as unknown as typeof fetch;
+
+  it('bản mới nhất ⇒ latest, hỏi ngay dù chưa đủ 30 phút', async () => {
+    const h = harness();
+    const e = createEngine(h.deps);
+    begin(e);
+    await flush();
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'latest' });
+    expect(h.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('đang có lần kiểm bay ⇒ dùng chung, không gọi trùng', async () => {
+    const h = harness();
+    const e = createEngine(h.deps);
+    const first = e.check({ force: true });
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'latest' });
+    await first;
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('có bản mới ⇒ available và bỏ "Để sau" để thẻ cũ hiện lại', async () => {
+    const h = harness();
+    h.next(available());
+    const e = createEngine(h.deps);
+    begin(e);
+    await flush();
+    e.snooze();
+    expect(e.getView().soft).toBeNull();
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'available', version: '1.5.2' });
+    expect(e.getView().soft?.latestVersion).toBe('1.5.2');
+  });
+
+  it('update_required ⇒ available', async () => {
+    const h = harness();
+    h.next(required());
+    const e = createEngine(h.deps);
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'available', version: '1.4.3' });
+  });
+
+  it.each([
+    ['lỗi mạng', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['HTTP 503', async () => ({ ok: false, status: 503, json: async () => ({}) })],
+    ['JSON hỏng', async () => ({ ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('x')) })],
+    ['sai schema', async () => ({ ok: true, status: 200, json: async () => ({ rac: true }) })]
+  ])('%s ⇒ failed, không dựa vào bản lưu "mới nhất"', async (_name, impl) => {
+    localStorage.setItem(STATE_KEY, JSON.stringify({ lastCheckAt: Date.now(), lastResponse: response(), snoozedBuild: 0, snoozedUntil: 0 }));
+    const h = harness({ fetch: failing(impl) });
+    const e = createEngine(h.deps);
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'failed' });
+  });
+
+  it('offline ⇒ failed, không gọi Gateway', async () => {
+    const h = harness();
+    h.online.value = false;
+    const e = createEngine(h.deps);
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'failed' });
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it('bản dev (build 0) ⇒ failed, không gọi Gateway', async () => {
+    const h = harness({ build: 0 });
+    const e = createEngine(h.deps);
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'failed' });
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it('web: service worker có bản đang chờ ⇒ available + thẻ tải lại, kể cả khi Gateway lỗi', async () => {
+    const h = harness({
+      channel: 'web',
+      checkWebUpdate: async () => true,
+      fetch: failing(() => Promise.reject(new TypeError('x')))
+    });
+    const e = createEngine(h.deps);
+    await expect(e.checkNow()).resolves.toEqual({ kind: 'available', version: null });
+    expect(e.getView().webReload).toBe(true);
+  });
+
+  it('web: hỏi service worker lỗi ⇒ theo kết quả Gateway; kênh khác không hỏi', async () => {
+    const boom = vi.fn(async () => Promise.reject(new Error('sw')));
+    const web = createEngine(harness({ channel: 'web', checkWebUpdate: boom }).deps);
+    await expect(web.checkNow()).resolves.toEqual({ kind: 'latest' });
+    const play = createEngine(harness({ checkWebUpdate: boom }).deps);
+    await play.checkNow();
+    expect(boom).toHaveBeenCalledTimes(1);
+  });
+});
