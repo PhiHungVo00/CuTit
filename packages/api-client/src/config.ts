@@ -16,6 +16,8 @@ interface GatewayConfig {
   appChannel?: 'web' | 'play' | 'apk';
   /** Gọi tối đa một lần mỗi lần chạy khi Gateway trả 426 */
   onUpdateRequired?: (info: { minBuild: number; channel: 'web' | 'play' | 'apk' }) => void;
+  /** Gọi khi Gateway trả 403 account_locked (chủ app đã khóa tài khoản) */
+  onAccountLocked?: () => void;
   baseUrl: string;
   getToken?: () => string | null | Promise<string | null>;
   /** Gọi khi Gateway trả 401: làm mới phiên; true => gửi lại request đúng MỘT lần */

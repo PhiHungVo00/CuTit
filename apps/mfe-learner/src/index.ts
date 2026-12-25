@@ -15,3 +15,4 @@ export { FEEDBACK_UNREAD_EVENT } from './feedback/useFeedbackUnread';
 
 export { default as DailyQuest } from './progress/DailyQuest';
 export { ReviewSession } from './progress/ReviewSession';
+export { LockedAccount } from './account/LockedAccount';

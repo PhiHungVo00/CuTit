@@ -27,6 +27,16 @@ setGoogleIdTokenProvider(getGoogleIdToken);
 
 export const session = getAuthSession;
 
+// Bị chủ app khóa: báo một lần mỗi lần mở app, không cắt ngang bài đang học
+let lockedTold = false;
+configureGateway({
+  onAccountLocked: () => {
+    if (lockedTold) return;
+    lockedTold = true;
+    showNotice('accountLocked');
+  }
+});
+
 export function startAccountSync(): SyncEngine {
   const existing = getSyncEngine();
   if (existing) return existing;

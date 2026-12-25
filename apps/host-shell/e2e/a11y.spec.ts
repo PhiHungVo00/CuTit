@@ -32,7 +32,11 @@ const SCREENS: [string, string][] = [
   ['tin-nhan-tao-nhom', '/tin-nhan/moi'],
   ['ban-be-tim', '/ban-be/tim'],
   ['moi-ma', '/moi/ABCD2345'],
-  ['goi', '/goi/11111111-1111-4111-8111-111111111111']
+  ['goi', '/goi/11111111-1111-4111-8111-111111111111'],
+  // SaaS S4: trang chữ công khai + màn tài khoản bị khóa
+  ['dieu-khoan', '/dieu-khoan'],
+  ['tinh-trang', '/tinh-trang'],
+  ['tai-khoan-bi-khoa', '/tai-khoan-bi-khoa']
 ];
 
 async function scan(page: Page) {
