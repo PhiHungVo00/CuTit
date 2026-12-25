@@ -22,11 +22,12 @@ const MetricsPage = lazy(() => import('./metrics/MetricsPage.js').then((module) 
 const SettingsPage = lazy(() => import('./settings/SettingsPage.js').then((module) => ({ default: module.SettingsPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
 const UsersPage = lazy(() => import('./users/UsersPage.js').then((module) => ({ default: module.UsersPage })));
+const JobsPage = lazy(() => import('./jobs/JobsPage.js').then((module) => ({ default: module.JobsPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
+type View = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
 type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
 
 /**
@@ -118,6 +119,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     if (can.viewUsers(roles)) operations.push({ id: 'users', icon: 'users', label: t('navUsers'), desc: t('heroUsersDesc') });
     if (can.viewChatReports(roles)) operations.push({ id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') });
     if (can.viewAudit(roles)) operations.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
+    if (can.viewJobs(roles)) operations.push({ id: 'jobs', icon: 'jobs', label: t('navJobs'), desc: t('heroJobsDesc') });
     const groups = [
       { id: 'learning', label: t('navGroupLearning'), entries: learning },
       { id: 'events', label: t('navGroupEvents'), entries: events },
@@ -218,6 +220,7 @@ export function App({ handle }: { handle: SessionHandle }) {
                 cur.id === 'metrics' ? <MetricsPage client={client} /> :
                 cur.id === 'settings' ? <SettingsPage client={client} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
+                cur.id === 'jobs' ? <JobsPage client={client} /> :
                 cur.id === 'users' ? <UsersPage client={client} roles={roles} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
             </Suspense>

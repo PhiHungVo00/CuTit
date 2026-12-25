@@ -17,6 +17,7 @@ import { adminChatReportRoutes } from './chatReports.js';
 import { adminUserRoutes } from './users.js';
 import { adminSettingsRoutes } from './settings.js';
 import { adminMetricsRoutes } from './metrics.js';
+import { adminJobsRoutes } from './jobs.js';
 import { adminEventRoutes } from './privateEvents.js';
 import { adminContentRoutes } from './content.js';
 import { adminContentImportRoutes } from './contentImport.js';
@@ -101,6 +102,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(adminAuditRoutes, feedbackDeps);
     await scope.register(adminUserRoutes, feedbackDeps);
     await scope.register(adminMetricsRoutes, feedbackDeps);
+    await scope.register(adminJobsRoutes, feedbackDeps);
     await scope.register(adminSettingsRoutes, feedbackDeps);
     if (config.CHAT_ENABLED) await scope.register(adminChatReportRoutes, feedbackDeps);
     await scope.register(adminEventRoutes, feedbackDeps);

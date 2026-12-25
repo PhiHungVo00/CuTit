@@ -50,7 +50,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     if (!q) return reply;
     const cursor = q.cursor ? decodeCursor(q.cursor) : null;
     if (q.cursor && !cursor) return reply.status(400).send({ error: 'invalid_request', message: 'cursor không hợp lệ' });
-    return listUsers(await db.get(), q, cursor);
+    return listUsers(await db.get(), q, cursor, clock());
   });
 
   server.get('/users/:id', { preHandler: guard('support') }, async (req, reply) => {

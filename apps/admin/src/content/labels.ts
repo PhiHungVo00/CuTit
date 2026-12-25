@@ -37,6 +37,13 @@ export const listenerGenderLabels = {
   neutral: 'fieldGenderNeutral',
 } as const;
 
+export const formalityLabels = {
+  '': 'fieldGenderUnspecified',
+  formal: 'fieldFormalityFormal',
+  polite: 'fieldFormalityPolite',
+  intimate: 'fieldFormalityIntimate',
+} as const;
+
 export const appPageLabels = {
   'page-terms': 'appPageTerms',
   'page-privacy': 'appPagePrivacy',

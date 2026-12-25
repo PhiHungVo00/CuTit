@@ -37,6 +37,7 @@ export const can = {
   viewUsers: isOwnerOrSupport,
   viewChatReports: isOwner,
   viewAudit: isOwner,
+  viewJobs: isOwner,
   lockUsers: isOwner
 };
 

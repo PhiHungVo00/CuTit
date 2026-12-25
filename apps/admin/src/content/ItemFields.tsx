@@ -4,12 +4,14 @@ import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
 import { AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';
+import { DialogueFields, SituationFields, StoryFields } from './StructuredFields';
 import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
 
 export type Doc = Record<string, unknown>;
 type Key = Parameters<T>[0];
-type Option = readonly [string, Key?];
+export type FieldOption = readonly [string, Key?];
+type Option = FieldOption;
 type Field = {
   name: string;
   label: Key;
@@ -68,6 +70,21 @@ const templates = {
   media: [
     { name: 'altVi', label: 'fieldAltVi' }, { name: 'altEn', label: 'fieldAltEn' },
     { name: 'fluentName', label: 'fieldFluentName', optional: true },
+  ],
+  situation: [
+    { name: 'scene', label: 'fieldSceneVi', multiline: true },
+    { name: 'sceneEn', label: 'fieldSceneEn', multiline: true },
+  ],
+  story: [
+    { name: 'title', label: 'fieldTitle' },
+    { name: 'titleEn', label: 'fieldTitleEn' },
+    { name: 'unit', label: 'fieldUnit', reference: 'unit' },
+  ],
+  dialogue: [
+    { name: 'title', label: 'fieldTitle' },
+    { name: 'titleEn', label: 'fieldTitleEn' },
+    { name: 'unit', label: 'fieldUnit', reference: 'unit' },
+    { name: 'aiScenarioId', label: 'fieldAiScenarioId', hint: 'fieldAiScenarioIdHint' },
   ],
   roleplay_scenario: [
     { name: 'title', label: 'fieldTitle', maxLength: 160 },
@@ -129,6 +146,20 @@ export function initialDoc(kind: AuthoringContentKind): Doc {
     case 'syllable': return { onset: null, tone: 'ngang' };
     case 'media': return { kind: 'image', source: 'other' };
     case 'sentence': return { level: 1, tokens: [{ text: '', tag: '' }], accepted: [[0]] };
+    case 'situation': return {
+      scene: '', sceneEn: '',
+      context: { speakerAge: 20, listenerAge: 50, relation: 'social' },
+      a6: { speaker: '', listener: '', pairId: '', explanation: '', explanationEn: '' },
+    };
+    case 'story': return {
+      unit: '', title: '', titleEn: '',
+      lines: [{ speaker: '', text: '', en: '' }],
+      questions: [],
+    };
+    case 'dialogue': return {
+      unit: '', aiScenarioId: '', title: '', titleEn: '', start: 'n1',
+      nodes: [{ id: 'n1', cutit: '', cutitEn: '', options: [] }],
+    };
     case 'roleplay_scenario': return { title: '', titleEn: '', location: '', locationEn: '', targetDialect: 'all', tasks: [''], tasksEn: [''] };
     case 'culture_card': return { title: '', titleEn: '', category: '', categoryEn: '', content: '', contentEn: '' };
     case 'honorific_pair': return {
@@ -152,9 +183,31 @@ export type ValidationErrorKey =
   | 'fieldTasksCount'
   | 'fieldTasksMismatch'
   | 'fieldAgeRange'
+  | 'fieldLinesRequired'
+  | 'fieldNodesRequired'
+  | 'fieldNodeIdDuplicate'
+  | 'fieldStartMissing'
   | 'fieldAppPageEmpty'
   | 'fieldAppPageTooMany'
   | 'fieldPageTextTooLong';
+
+const nonEmpty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+function validateContext(raw: unknown, prefix: string, errors: Record<string, ValidationErrorKey>) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    errors[prefix] = 'contentRequired';
+    return;
+  }
+  const ctx = raw as Record<string, unknown>;
+  for (const name of ['speakerAge', 'listenerAge'] as const) {
+    const value = ctx[name];
+    if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
+      errors[`${prefix}.${name}`] = 'contentRequired';
+    } else if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 150) {
+      errors[`${prefix}.${name}`] = 'fieldAgeRange';
+    }
+  }
+  if (!nonEmpty(ctx.relation)) errors[`${prefix}.relation`] = 'contentRequired';
+}
 
 export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: boolean): Record<string, ValidationErrorKey> {
   const errors: Record<string, ValidationErrorKey> = {};
@@ -234,6 +287,71 @@ export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: bool
       !order.length || new Set(order).size !== order.length || order.some((index) => !Number.isInteger(index) || index < 0 || index >= tokens.length),
     )) errors.accepted = 'contentBadField';
   }
+  if (kind === 'situation') {
+    validateContext(doc.context, 'context', errors);
+    const a6 = doc.a6 && typeof doc.a6 === 'object' && !Array.isArray(doc.a6) ? (doc.a6 as Record<string, unknown>) : {};
+    for (const key of ['speaker', 'listener', 'pairId', 'explanation', 'explanationEn'] as const) {
+      if (!nonEmpty(a6[key])) errors[`a6.${key}`] = 'contentRequired';
+    }
+  }
+  if (kind === 'story') {
+    const lines = Array.isArray(doc.lines) ? doc.lines : [];
+    if (!lines.length) errors.lines = 'fieldLinesRequired';
+    lines.forEach((item, index) => {
+      const row = item && typeof item === 'object' && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+      for (const key of ['speaker', 'text', 'en'] as const) {
+        if (!nonEmpty(row[key])) errors[`lines.${index}.${key}`] = 'contentRequired';
+      }
+    });
+    const questions = Array.isArray(doc.questions) ? doc.questions : [];
+    questions.forEach((item, qIndex) => {
+      const row = item && typeof item === 'object' && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+      for (const key of ['q', 'qEn', 'answer'] as const) {
+        if (!nonEmpty(row[key])) errors[`questions.${qIndex}.${key}`] = 'contentRequired';
+      }
+      const distractors = Array.isArray(row.distractors) ? row.distractors : [];
+      distractors.forEach((dist, dIndex) => {
+        if (!nonEmpty(dist)) errors[`questions.${qIndex}.distractors.${dIndex}`] = 'contentRequired';
+      });
+    });
+  }
+  if (kind === 'dialogue') {
+    const nodes = Array.isArray(doc.nodes) ? doc.nodes : [];
+    if (!nodes.length) errors.nodes = 'fieldNodesRequired';
+    const seen = new Map<string, number>();
+    nodes.forEach((item, nIndex) => {
+      const row = item && typeof item === 'object' && !Array.isArray(item) ? (item as Record<string, unknown>) : {};
+      const id = typeof row.id === 'string' ? row.id.trim() : '';
+      if (!id) errors[`nodes.${nIndex}.id`] = 'contentRequired';
+      else if (seen.has(id)) {
+        errors[`nodes.${seen.get(id)!}.id`] = 'fieldNodeIdDuplicate';
+        errors[`nodes.${nIndex}.id`] = 'fieldNodeIdDuplicate';
+      } else seen.set(id, nIndex);
+      if (!nonEmpty(row.cutit)) errors[`nodes.${nIndex}.cutit`] = 'contentRequired';
+      if (!nonEmpty(row.cutitEn)) errors[`nodes.${nIndex}.cutitEn`] = 'contentRequired';
+      if (row.context !== undefined) validateContext(row.context, `nodes.${nIndex}.context`, errors);
+      if (row.a6 !== undefined) {
+        const a6 = row.a6 && typeof row.a6 === 'object' && !Array.isArray(row.a6) ? (row.a6 as Record<string, unknown>) : {};
+        if (!nonEmpty(a6.speaker)) errors[`nodes.${nIndex}.a6.speaker`] = 'contentRequired';
+        if (!nonEmpty(a6.listener)) errors[`nodes.${nIndex}.a6.listener`] = 'contentRequired';
+      }
+      const options = Array.isArray(row.options) ? row.options : [];
+      options.forEach((opt, oIndex) => {
+        const o = opt && typeof opt === 'object' && !Array.isArray(opt) ? (opt as Record<string, unknown>) : {};
+        for (const key of ['text', 'textEn', 'next'] as const) {
+          if (!nonEmpty(o[key])) errors[`nodes.${nIndex}.options.${oIndex}.${key}`] = 'contentRequired';
+        }
+        if (o.a6 !== undefined) {
+          const a6 = o.a6 && typeof o.a6 === 'object' && !Array.isArray(o.a6) ? (o.a6 as Record<string, unknown>) : {};
+          if (!nonEmpty(a6.speaker)) errors[`nodes.${nIndex}.options.${oIndex}.a6.speaker`] = 'contentRequired';
+          if (!nonEmpty(a6.listener)) errors[`nodes.${nIndex}.options.${oIndex}.a6.listener`] = 'contentRequired';
+        }
+      });
+    });
+    const start = typeof doc.start === 'string' ? doc.start.trim() : '';
+    if (!start) errors.start = 'contentRequired';
+    else if (!seen.has(start)) errors.start = 'fieldStartMissing';
+  }
   if (kind === 'unit' && Array.isArray(doc.lessons)) {
     doc.lessons.forEach((lesson, index) => {
       for (const name of ['title', 'titleEn']) {
@@ -273,12 +391,15 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
       })}
     </div>}
     {kind === 'sentence' && <SentenceFields doc={doc} set={set} errors={errors} />}
+    {kind === 'situation' && <SituationFields doc={doc} set={set} errors={errors} />}
+    {kind === 'story' && <StoryFields doc={doc} set={set} errors={errors} />}
+    {kind === 'dialogue' && <DialogueFields doc={doc} set={set} errors={errors} />}
     {kind === 'roleplay_scenario' && <RoleplayTasksField doc={doc} set={set} errors={errors} />}
     {kind === 'app_page' && <AppPageFields doc={doc} set={set} errors={errors} />}
   </>;
 }
 
-function ValueField({ label, value, error, options, number, min, max, step, multiline, rows, hint, wide, onChange }: {
+export function ValueField({ label, value, error, options, number, min, max, step, multiline, rows, hint, wide, onChange }: {
   label: string; value: string; error?: string; options?: readonly Option[];
   number?: boolean; min?: number; max?: number; step?: number;
   multiline?: boolean; rows?: number; hint?: string; wide?: boolean;
@@ -292,7 +413,7 @@ function ValueField({ label, value, error, options, number, min, max, step, mult
     <label htmlFor={id}>{label}</label>
     {hint && <p id={id + '-hint'} className="small muted content-field-hint">{hint}</p>}
     {options ? <select {...props} onChange={(event) => onChange(event.target.value)}>
-      {options.map(([value, name]) => <option key={value} value={value}>{name ? t(name) : value === 'ai' ? 'AI' : 'Fluent'}</option>)}
+      {options.map(([value, name]) => <option key={value} value={value}>{name ? t(name) : value === 'ai' ? 'AI' : value === 'fluent' ? 'Fluent' : value}</option>)}
     </select> : multiline ? <textarea {...props} rows={rows ?? 6} onChange={(event) => onChange(event.target.value)} />
       : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} onChange={(event) => onChange(event.target.value)} />}
     {error && <p id={id + '-error'} className="content-field-error">{error}</p>}

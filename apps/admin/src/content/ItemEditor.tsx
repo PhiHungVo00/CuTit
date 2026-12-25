@@ -55,8 +55,9 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
   const audioText = audioTextFor(kind, doc);
-  const titleField = kind === 'unit' || kind === 'roleplay_scenario' || kind === 'culture_card'
+  const titleField = kind === 'unit' || kind === 'roleplay_scenario' || kind === 'culture_card' || kind === 'story' || kind === 'dialogue'
     ? doc[lang === 'en' ? 'titleEn' : 'title']
+    : kind === 'situation' ? doc[lang === 'en' ? 'sceneEn' : 'scene']
     : kind === 'word' ? doc.vi
     : kind === 'honorific_pair' ? (lang === 'en' ? (doc.relationNameEn || doc.relationName) : doc.relationName)
     : kind === 'dialect_entry' ? doc.north

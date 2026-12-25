@@ -393,11 +393,19 @@ export const AdminUsersQuerySchema = z
     q: z.string().trim().min(2).max(120).optional(),
     status: UserStatusSchema.optional(),
     kind: z.enum(['guest', 'account']).optional(),
+    chatRestricted: z.enum(['true', 'false']).optional(),
     cursor: z.string().min(1).max(256).optional(),
     limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type AdminUsersQuery = z.input<typeof AdminUsersQuerySchema>;
+
+export const AdminChatRestrictionSchema = z.object({
+  until: IsoDate.nullable(),
+  reason: z.string(),
+  createdAt: IsoDate
+});
+export type AdminChatRestriction = z.infer<typeof AdminChatRestrictionSchema>;
 
 export const AdminUserItemSchema = z.object({
   id: z.string().uuid(),
@@ -408,7 +416,8 @@ export const AdminUserItemSchema = z.object({
   displayName: z.string().nullable(),
   createdAt: IsoDate,
   /** lần cuối làm mới phiên; null = không còn phiên nào được lưu */
-  lastActiveAt: IsoDate.nullable()
+  lastActiveAt: IsoDate.nullable(),
+  chatRestricted: z.boolean().optional()
 });
 export type AdminUserItem = z.infer<typeof AdminUserItemSchema>;
 export const AdminUsersResponseSchema = z.object({ items: z.array(AdminUserItemSchema), nextCursor: z.string().nullable() });
@@ -427,7 +436,8 @@ export const AdminUserDetailSchema = AdminUserItemSchema.extend({
   friends: z.number().int().min(0),
   feedbackCount: z.number().int().min(0),
   reportsAgainst: z.number().int().min(0),
-  chatRestricted: z.boolean()
+  chatRestricted: z.boolean(),
+  chatRestriction: AdminChatRestrictionSchema.nullable().optional()
 });
 export type AdminUserDetail = z.infer<typeof AdminUserDetailSchema>;
 
@@ -481,13 +491,36 @@ export type AuditAction = z.infer<typeof AuditActionSchema>;
 /** Giữ 2 năm rồi xóa bằng `admin_audit_purge` */
 export const AUDIT_RETENTION_DAYS = 730;
 
+// Preserve entries recorded before the TTS station was removed.
+export const AUDIT_LEGACY_ACTIONS = ['content.audio_queue', 'content.station_create', 'content.station_revoke'] as const;
+export const AuditFilterActionSchema = z.enum([...AUDIT_ACTIONS, ...AUDIT_LEGACY_ACTIONS]);
+
+function isRealCalendarDate(value: string): boolean {
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+const AuditDateParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealCalendarDate, { message: 'Ngày không hợp lệ' });
+
+/** `GET /admin/v1/audit` — lọc theo loại thao tác và khoảng ngày UTC (`YYYY-MM-DD`, gồm cả ngày `from` và `to`). */
+export const AdminAuditQuerySchema = z
+  .object({
+    action: AuditFilterActionSchema.optional(),
+    from: AuditDateParam.optional(),
+    to: AuditDateParam.optional(),
+    cursor: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50)
+  })
+  .strict()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { message: 'from phải nhỏ hơn hoặc bằng to', path: ['to'] });
+export type AdminAuditQuery = z.input<typeof AdminAuditQuerySchema>;
+
 export const AuditEntrySchema = z.object({
   id: z.number().int().positive(),
   at: IsoDate,
   actorKind: z.enum(['user', 'cli']),
   actorUserIdShort: z.string().min(1).max(16).nullable(),
-  // Preserve entries recorded before the TTS station was removed.
-  action: z.enum([...AUDIT_ACTIONS, 'content.audio_queue', 'content.station_create', 'content.station_revoke']),
+  action: AuditFilterActionSchema,
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
   meta: z.record(z.unknown())
@@ -495,3 +528,38 @@ export const AuditEntrySchema = z.object({
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 export const AuditListResponseSchema = z.object({ items: z.array(AuditEntrySchema), nextCursor: z.string().nullable() });
 export type AuditListResponse = z.infer<typeof AuditListResponseSchema>;
+
+// ---------- Việc nền nội dung (content_jobs, chỉ đọc, chủ app) ----------
+
+export const ContentJobKindSchema = z.enum(['import', 'tts']);
+export const ContentJobStatusSchema = z.enum(['queued', 'running', 'ready', 'failed', 'accepted']);
+export const ContentJobFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', 'docx', 'pdf', 'txt']);
+export const CONTENT_JOB_ERROR_MAX = 160;
+
+export const AdminContentJobsQuerySchema = z
+  .object({
+    kind: ContentJobKindSchema.optional(),
+    status: ContentJobStatusSchema.optional(),
+    cursor: z.string().min(1).max(256).optional(),
+    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+  })
+  .strict();
+export type AdminContentJobsQuery = z.input<typeof AdminContentJobsQuerySchema>;
+
+export const AdminContentJobItemSchema = z.object({
+  id: z.string().uuid(),
+  kind: ContentJobKindSchema,
+  status: ContentJobStatusSchema,
+  format: ContentJobFormatSchema.nullable(),
+  error: z.string().max(CONTENT_JOB_ERROR_MAX).nullable(),
+  createdByShort: z.string().min(1).max(16).nullable(),
+  createdAt: IsoDate,
+  updatedAt: IsoDate
+});
+export type AdminContentJobItem = z.infer<typeof AdminContentJobItemSchema>;
+
+export const AdminContentJobsResponseSchema = z.object({
+  items: z.array(AdminContentJobItemSchema),
+  nextCursor: z.string().nullable()
+});
+export type AdminContentJobsResponse = z.infer<typeof AdminContentJobsResponseSchema>;

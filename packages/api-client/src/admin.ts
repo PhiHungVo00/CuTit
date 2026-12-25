@@ -60,9 +60,13 @@ import {
   ChatLiftResponseSchema,
   AdminUserDetailSchema,
   AdminUsersResponseSchema,
+  AdminContentJobsResponseSchema,
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
+  type AdminAuditQuery,
+  type AdminContentJobsQuery,
+  type AdminContentJobsResponse,
   type AdminChatReportDetail,
   type AdminFeedbackDetail,
   type ChatReportQueueResponse,
@@ -168,7 +172,8 @@ export interface AdminClient {
   user(id: string): Promise<AdminUserDetail>;
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
   unlockUser(id: string): Promise<AdminUserDetail>;
-  audit(q?: { cursor?: string; limit?: number }): Promise<AuditListResponse>;
+  audit(q?: AdminAuditQuery): Promise<AuditListResponse>;
+  contentJobs(q?: AdminContentJobsQuery): Promise<AdminContentJobsResponse>;
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentCreate(body: z.infer<typeof ContentCreateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
@@ -373,7 +378,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
     unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
-    audit: (q = {}) => authed(`/admin/v1/audit${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
+    audit: (q = {}) => authed(`/admin/v1/audit${qs({ action: q.action, from: q.from, to: q.to, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
+    contentJobs: (q = {}) => authed(`/admin/v1/jobs${qs({ kind: q.kind, status: q.status, cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AdminContentJobsResponseSchema),
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),
     contentCreate: (body) => authed('/admin/v1/content/items', 'POST', body, ContentItemDetailSchema),
