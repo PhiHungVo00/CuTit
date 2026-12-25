@@ -76,7 +76,7 @@ export const { useT, t } = defineMessages(
 
     // Quên mật khẩu
     forgotTitle: 'Quên mật khẩu',
-    forgotIntro: 'Đặt lại mật khẩu bằng mã dự phòng đã lưu khi tạo tài khoản.',
+    forgotIntro: 'Đặt lại mật khẩu bằng mã dự phòng đã lưu, hoặc bằng mã gửi tới email đã gắn vào tài khoản.',
     forgotNoMail: 'Tài khoản Google thì hãy đăng nhập bằng Google. Chưa có mã dự phòng thì hiện chưa lấy lại được mật khẩu.',
     forgotMethods: 'Cách lấy lại mật khẩu',
     methodBackup: 'Mã dự phòng',
@@ -232,7 +232,7 @@ export const { useT, t } = defineMessages(
     backupNewBody: 'The old code no longer works. Save this new one; it is shown only once.',
 
     forgotTitle: 'Forgot password',
-    forgotIntro: 'Reset your password with the backup code you saved when you created the account.',
+    forgotIntro: 'Reset your password with your saved backup code, or a code sent to the email added to your account.',
     forgotNoMail: 'If you use Google, just sign in with Google. Without a backup code, the password cannot be recovered for now.',
     forgotMethods: 'How to recover your password',
     methodBackup: 'Backup code',
