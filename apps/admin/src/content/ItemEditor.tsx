@@ -1,9 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
 import { MediaAssetSchema, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
-import { OpsGlyph } from '../ops';
+import { CaseDialog, OpsGlyph } from '../ops';
 import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
@@ -12,17 +12,19 @@ import { canEditContent, canReviewContent } from './permissions';
 import { AudioPanel } from './audio/AudioPanel';
 
 
-export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLabel, title }: {
+export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, children, saveLabel, title }: {
   api: ContentApi;
   roles: readonly StaffRoleValue[];
   kind: ContentKind;
   detail?: ItemDetail;
   onSaved(detail: ItemDetail): void;
+  onRemoved?(id: string): void;
   children?(doc: Doc, set: (name: string, value: unknown) => void, editable: boolean, errors: Record<string, string>): ReactNode;
   saveLabel?: string;
   title?: string;
 }) {
   const { t, lang } = useI18n();
+  const deprecateTitleId = useId();
   const [saved, setSaved] = useState(detail);
   const current = saved?.current;
   const [doc, setDoc] = useState<Doc>(() => current?.doc as Doc ?? initialDoc(kind));
@@ -30,8 +32,10 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
-  const [notice, setNotice] = useState(false);
+  const [notice, setNotice] = useState<'saved' | 'deprecated'>();
   const [reason, setReason] = useState<string>();
+  const [confirmDeprecate, setConfirmDeprecate] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const creating = !current;
   const form = isEditableKind(kind);
   const isMedia = kind === 'media';
@@ -41,6 +45,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
   const review = !isMedia && current?.status === 'in_review' && canReviewContent(roles);
+  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && canReviewContent(roles));
   const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current && current.status !== 'approved';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
@@ -53,13 +58,13 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
   function set(name: string, value: unknown) {
     setDoc((previous) => ({ ...previous, [name]: value }));
     setChanged(true);
-    setNotice(false);
+    setNotice(undefined);
   }
 
   async function run(action: () => Promise<ItemDetail>) {
     setBusy(true);
     setError(undefined);
-    setNotice(false);
+    setNotice(undefined);
     try {
       const next = await action();
       setSaved(next);
@@ -67,13 +72,64 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
       setChanged(false);
       setPending({});
       setReason(undefined);
-      setNotice(true);
+      setNotice('saved');
       onSaved(next);
     } catch (caught) {
       setError(caught);
     } finally {
       setBusy(false);
     }
+  }
+
+  async function deprecate() {
+    if (!current || !canDeprecate || busy) return;
+    setConfirmDeprecate(false);
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const result = await api.deprecate(current.id);
+      if (result.removed) {
+        setRemoved(true);
+        onRemoved?.(current.id);
+        return;
+      }
+      const updated = result.entry;
+      const nextDetail: ItemDetail = {
+        current: updated,
+        approved: updated,
+        revisions: saved
+          ? saved.revisions.some((revision) => revision.rev === updated.rev)
+            ? saved.revisions.map((revision) => (revision.rev === updated.rev ? updated : revision))
+            : [updated, ...saved.revisions]
+          : [updated],
+      };
+      setSaved(nextDetail);
+      setDoc(updated.doc as Doc);
+      setChanged(false);
+      setPending({});
+      setReason(undefined);
+      setNotice('deprecated');
+      onSaved(nextDetail);
+    } catch (caught) {
+      setError(caught);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (removed) {
+    return <div className="content-editor">
+      <header className="content-editor-head">
+        <span className="ops-event-mark" aria-hidden="true"><OpsGlyph name="book" /></span>
+        <div className="content-editor-title">
+          {heading && <p className="eyebrow">{kindLabel}</p>}
+          <h2>{heading || kindLabel}</h2>
+          {current && <p className="small muted">{current.id}</p>}
+        </div>
+      </header>
+      <p role="status" className="ok">{t('contentRemovedDone')}</p>
+    </div>;
   }
 
   return <div className="content-editor">
@@ -102,7 +158,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
       else if (kind !== 'course') void run(() => api.create({ kind, doc }));
     }}>
       {form && <fieldset disabled={!editable || busy} className="content-fieldset">
-        <ItemFields key={current ? `${current.id}:${current.rev}:${notice}` : 'new'} api={api} kind={kind} doc={doc} set={set}
+        <ItemFields key={current ? `${current.id}:${current.rev}:${notice ?? ''}` : 'new'} api={api} kind={kind} doc={doc} set={set}
           errors={fieldErrors} pending={(name, value) => setPending((previous) => ({ ...previous, [name]: value }))} />
       </fieldset>}
       {!form && !children && <>
@@ -115,7 +171,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
         <p>{contentError(t, error)}</p>
         {current && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(() => api.detail(current.id))}>{t('contentReload')}</Button>}
       </div>}
-      {notice && <p role="status" className="ok">{t('contentSaved')}</p>}
+      {notice && <p role="status" className="ok">{t(notice === 'deprecated' ? 'contentDeprecatedDone' : 'contentSaved')}</p>}
       <div className="row gap content-actions">
         {editable && <Button type="submit" variant={kind === 'course' ? 'secondary' : 'primary'} disabled={blockedSave}>{saveLabel ?? t(creating ? 'contentCreate' : 'contentSave')}</Button>}
         {submitting && <Button type="button" variant="secondary" disabled={busy || changed || searching}
@@ -124,6 +180,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
           <Button type="button" disabled={busy} onClick={() => void run(() => api.transition(current.id, 'approve'))}>{t('contentApprove')}</Button>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => setReason(reason === undefined ? '' : undefined)}>{t('contentReject')}</Button>
         </>}
+        {canDeprecate && <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(true)}>{t('contentDeprecate')}</Button>}
       </div>
       {review && reason !== undefined && <div className="content-group">
         <label>{t('contentReason')}<textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
@@ -140,6 +197,14 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, children, saveLa
         </time>
       </li>)}</ul>
     </details>}
+    <CaseDialog open={confirmDeprecate} onClose={() => !busy && setConfirmDeprecate(false)} labelledBy={deprecateTitleId} className="release-confirm">
+      <h2 id={deprecateTitleId}>{t('contentDeprecateTitle')}</h2>
+      <p>{t('contentDeprecateHint')}</p>
+      <div className="row gap content-actions">
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmDeprecate(false)}>{t('releaseCancel')}</Button>
+        <Button type="button" variant="danger" disabled={busy} onClick={() => void deprecate()}>{t('contentDeprecateConfirm')}</Button>
+      </div>
+    </CaseDialog>
   </div>;
 }
 

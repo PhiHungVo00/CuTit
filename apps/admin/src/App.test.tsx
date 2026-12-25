@@ -76,6 +76,14 @@ function gateway(over: Partial<Gw> = {}) {
         features: [{ key: 'chat', on: true }]
       });
     }
+    if (p === '/admin/v1/settings') {
+      const vals = {
+        chat: true, liveCall: true, privateEvents: false, friendChallenges: true, diligence: true, push: false,
+        GLOBAL_MAX_TURNS_PER_DAY: 1000, GLOBAL_MAX_LLM_TOKENS_PER_DAY: 500000, GLOBAL_MAX_STT_SECONDS_PER_DAY: 3600,
+        GLOBAL_MAX_VISION_PER_DAY: 500, GLOBAL_MAX_LIVE_SECONDS_PER_DAY: 1800, LIVE_MAX_CALL_SECONDS: 300, LIVE_MAX_SECONDS_PER_DAY: 600
+      };
+      return json(200, { ceilings: vals, effective: vals, overrides: {} });
+    }
     if (p === '/admin/v1/audit') return json(200, { items: [{ id: 1, at: '2026-11-26T01:00:00.000Z', actorKind: 'user', actorUserIdShort: 'abcd1234', action: 'auth.login', targetType: 'user', targetId: 'abcd1234', meta: {} }], nextCursor: null });
     return json(404, { error: 'not_found' });
   };
@@ -310,10 +318,10 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 11 : 10);
+    expect(buttons).toHaveLength(eventsEnabled ? 12 : 11);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
-    expect(within(opsGroup).getAllByRole('button')[0]?.textContent?.trim()).toBe('Số liệu');
+    expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
@@ -329,6 +337,14 @@ describe('hàng chờ và chi tiết', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Số liệu' }));
     await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
     expect(await screen.findByText('Hội thoại AI (token)')).toBeTruthy();
+  });
+
+  it('owner thấy và mở được trang Bật/tắt và giới hạn', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Bật/tắt và giới hạn' }));
+    await screen.findByRole('heading', { name: 'Bật/tắt và giới hạn', level: 2 });
+    expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
   });
 
   it('owner thấy nhật ký quản trị', async () => {

@@ -12,6 +12,7 @@ export function contentApi(client: AdminClient) {
     uploadImage: client.contentUploadImage,
     update: (id: string, doc: Record<string, unknown>, baseRev: number) => client.contentUpdate(id, { doc, baseRev }),
     transition: client.contentTransition,
+    deprecate: client.contentDeprecate,
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
@@ -44,6 +45,7 @@ export function contentError(t: T, error: unknown): string {
       case 'broken_ref': return t('contentBrokenRef');
       case 'schema': return t('contentInvalid');
       case 'bad_state': return t('contentBadState');
+      case 'in_use': return t('contentInUse');
       case 'publish_blocked': return t('releaseBlocked');
       case 'intro_dialect': return t('audioIntroDialect');
       case 'invalid_wav': return t('audioInvalidWav');
