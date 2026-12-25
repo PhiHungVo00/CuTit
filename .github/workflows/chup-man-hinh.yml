@@ -1,0 +1,85 @@
+# Chụp màn hình app học (theme sáng) trên máy ảo GitHub Actions để chủ dự án duyệt giao diện.
+# - Chạy bằng Gateway tạm (PGlite trong RAM, KHÔNG khóa AI, KHÔNG dữ liệu thật) và tài khoản khách dùng một lần.
+# - Repo công khai: log và artifact đều công khai => tuyệt đối không in token hay mã khôi phục.
+# - Nhật ký so sánh giải pháp: docs/nhat-ky/viec/2026-12-25-may-ao-chup-anh.md
+name: Chụp màn hình app
+
+on:
+  workflow_dispatch:
+    inputs:
+      routes:
+        description: 'Danh sách route cách nhau bởi dấu phẩy (vd: /,/luyen-tap-chung,/xung-ho,/on-tap,/ho-so)'
+        required: false
+        type: string
+        default: '/,/luyen-tap-chung,/xung-ho,/on-tap,/ho-so'
+      language:
+        description: 'Ngôn ngữ giao diện (vi hoặc en)'
+        required: false
+        type: choice
+        default: 'vi'
+        options:
+          - vi
+          - en
+  pull_request:
+    paths:
+      - '.github/workflows/chup-man-hinh.yml'
+      - 'tools/may-ao/chup-man-hinh.mjs'
+
+concurrency:
+  group: chup-man-hinh-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: 12.9.1
+  NODE_VERSION: 24
+  SHOT_GATEWAY_PORT: '4024'
+  SHOT_UI_PORT: '4195'
+
+jobs:
+  chup-anh:
+    name: Chụp ảnh (Pixel 7, 320px, desktop — sáng)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cài pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Cài Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Cài gói phụ thuộc
+        run: pnpm install --frozen-lockfile
+
+      - name: Build host-shell và gateway (kèm gói phụ thuộc)
+        env:
+          VITE_GATEWAY_URL: http://localhost:4024
+        # --env-mode=loose: turbo.json chạy chế độ env nghiêm ngặt nên cần truyền VITE_GATEWAY_URL vào bước build host-shell
+        run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/gateway... --env-mode=loose
+
+      - name: Chụp màn hình bằng Playwright (Chrome có sẵn trên runner)
+        env:
+          SHOT_ROUTES: ${{ inputs.routes || '/,/luyen-tap-chung,/xung-ho,/on-tap,/ho-so' }}
+          SHOT_LANG: ${{ inputs.language || 'vi' }}
+          SHOT_OUT_DIR: ${{ runner.temp }}/anh-chup-man-hinh
+        run: node tools/may-ao/chup-man-hinh.mjs
+
+      - name: Tải ảnh chụp lên artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anh-chup-man-hinh
+          path: ${{ runner.temp }}/anh-chup-man-hinh
+          retention-days: 14
+          if-no-files-found: error
