@@ -3,3 +3,14 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+overrides:
+  "@fastify/jwt>fast-jwt": ^6.3.4
+  "@capacitor/cli>tar": ^8.0.2
+  "exceljs>unzipper": ^0.12.5
+  "exceljs>uuid": ^11.1.1
+  "jsdom>parse5": ^8.1.1
+  "workbox-build>glob": ^14.0.6
+  "rimraf>glob": ^14.0.6
+  "drizzle-kit>esbuild": ^0.25.0
+  "@esbuild-kit/core-utils>esbuild": ^0.25.0
+  "esbuild-register>esbuild": ^0.25.0
