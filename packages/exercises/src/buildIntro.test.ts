@@ -210,6 +210,40 @@ it('ghép tiếng Nhập môn có ba mảnh thanh khác nhau và đủ mảnh â
   expect(loi).toEqual([]);
 });
 
+it('ghép tiếng không đưa mảnh nghe giống đáp án theo miền, vẫn giữ cặp chính tả c/k', () => {
+  const store = learnerStore.getState();
+  const previous = store.preferences.dialect;
+  const glyph = (id: string) => findLetter(id)?.glyph ?? '';
+  const merged = {
+    north: [['ch', 'tr'], ['s', 'x'], ['d', 'gi', 'r']],
+    central: [['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr']],
+    south: [['v', 'd', 'gi', 'r'], ['s', 'x'], ['ch', 'tr']],
+  } as const;
+  const loi: string[] = [];
+  try {
+    for (const dialect of ['north', 'central', 'south'] as const) {
+      store.setPreferences({ dialect });
+      for (const ref of introUnits.flatMap(introRefs)) {
+        if (ref.type !== 'assemble') continue;
+        const { onset, tone } = getSyllables().find(({ id }) => id === ref.syllable)!;
+        for (let seed = 1; seed <= 10; seed++) {
+          const item = buildItem(ref, seed);
+          if (item.kind !== 'assemble') throw new Error('Cần bài ghép tiếng');
+          const group = merged[dialect].find((g) => (g as readonly string[]).includes(glyph(onset ?? '')));
+          const same = item.pieces.onsets.filter((id) => id !== (onset ?? '') && (group as readonly string[] | undefined)?.includes(glyph(id)));
+          if (same.length) loi.push(`${dialect} ${item.key}: âm đầu nghe giống ${same.map(glyph)}`);
+          if (dialect !== 'north' && (tone === 'hoi' || tone === 'nga') && item.pieces.tones.includes(tone === 'hoi' ? 'nga' : 'hoi')) {
+            loi.push(`${dialect} ${item.key}: hỏi/ngã`);
+          }
+        }
+      }
+    }
+  } finally {
+    store.setPreferences({ dialect: previous });
+  }
+  expect(loi).toEqual([]);
+});
+
 it('lọc tiếng đồng âm trong nhóm cùng vần, kể cả khi hai tiếng đều là nhiễu', () => {
   const original = getContentSource();
   const onset = (glyph: string) => original.letters.find(letter => letter.glyph === glyph)!.id;
