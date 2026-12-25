@@ -79,15 +79,18 @@ function pickSample(jobs: ColabJob[], n: number): ColabJob[] {
 export async function exportJobs(o: ExportOptions): Promise<ColabJobs> {
   const jobs: ColabJob[] = [];
   const done: ColabJob[] = [];
+  const seen = new Set<string>();
   for (const { pack, dialect, texts } of o.sources) {
     const state = (await o.store.readJson<Record<string, StateEntry>>(`state/${pack}-${dialect}.json`)) ?? {};
-    const seen = new Set<string>();
     for (const raw of texts) {
       const job = toJob(raw.normalize('NFC').trim(), pack, dialect, o.tts);
-      if (seen.has(job.key)) continue;
-      seen.add(job.key);
+      const id = `${job.pack}\u0000${job.dialect}\u0000${job.key}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
       const st = state[job.key];
-      if (st?.status === 'ok' && (await o.store.has(job.key))) done.push(job);
+      const onDisk = await o.store.has(job.key);
+      if (st?.status === 'ok' && onDisk) done.push(job);
+      else if (st?.status === 'review' && onDisk) continue;
       else if (!(st?.status === 'rejected' && st.tries >= o.maxTries)) jobs.push(job);
     }
   }
@@ -155,6 +158,11 @@ export async function importResults(o: {
     const stateName = `state/${job.pack}-${job.dialect}.json`;
     const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
     const old = await o.store.read(job.key);
+    // Mục chờ người nghe duyệt không bị lô mới ghi đè.
+    if (state[job.key]?.status === 'review') {
+      sum.unchanged++;
+      continue;
+    }
     if (state[job.key] && old?.equals(wav)) {
       sum.unchanged++;
       continue;
