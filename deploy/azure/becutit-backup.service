@@ -9,6 +9,8 @@ User=becutit
 Group=becutit
 EnvironmentFile=/etc/becutit/gateway.env
 EnvironmentFile=/etc/becutit/backup.env
+# ProtectHome che /home: libpq gặp EACCES khi tìm ~/.postgresql/postgresql.crt nên trỏ HOME ra chỗ khác
+Environment=HOME=/tmp
 WorkingDirectory=/opt/becutit/current
 ExecStart=/usr/bin/node apps/gateway/dist/scripts/backup-azure.js
 TimeoutStartSec=1h

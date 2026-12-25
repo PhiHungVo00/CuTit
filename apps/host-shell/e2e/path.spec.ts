@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { EN, VI, skipIntroForRegularPath, solveFirstIntroLesson, solveLesson, type Strings } from './lesson-helpers';
+import { EN, VI, finishUnit1Dialogue, skipIntroForRegularPath, solveFirstIntroLesson, solveLesson, type Strings } from './lesson-helpers';
 import { openBadges, openChapters, openMore } from './path-sheets';
 
 /** GĐ1 — Lộ trình học. Chạy cả trên Pixel 7 và màn 320 px (project android-nho-320). */
@@ -93,8 +93,8 @@ test.describe('GĐ1 Lộ trình', () => {
     await next.scrollIntoViewIfNeeded();
     await expect(next).toBeInViewport();
     await expect(page.getByRole('progressbar', { name: /Hôm nay \d+\/\d+ phút/ })).toBeVisible();
-    await expect(current.locator('[data-lesson]')).toHaveCount(4);
-    await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+    await expect(current.locator('[data-lesson]')).toHaveCount(5);
+    await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 5);
     await expect(current.getByText('Các chặng khác')).toHaveCount(0);
     await expect(other.locator('[data-lesson]')).toHaveCount(0);
 
@@ -113,11 +113,12 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.keyboard.press('Enter');
     const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
     await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
-    await expect(chapters.getByRole('listitem')).toHaveCount(5);
-    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
+    await expect(chapters.getByRole('listitem')).toHaveCount(10);
+    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Dấu thanh');
+    await expect(chapters.getByRole('listitem').nth(2)).toContainText('Phụ âm');
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
-    await expect(other.locator('[data-lesson]')).toHaveCount(4);
+    await expect(other.locator('[data-lesson]')).toHaveCount(5);
     await expect(page.locator('.ct-chapters .world')).toHaveCount(1);
     await expect(other.locator('#current-mission')).toHaveCount(0);
     await expect(other.getByRole('link', { name: 'Vượt cấp' })).toHaveAttribute('href', '/kiem-tra/u2');
@@ -186,6 +187,29 @@ test.describe('GĐ1 Lộ trình', () => {
     }
   }
 
+  test('chương dài: mở Học thấy ngay bài đang học; mở lại từ tab khác cũng vậy', async ({ page }) => {
+    await page.addInitScript(() => {
+      const at = new Date().toISOString();
+      const done = Array.from({ length: 13 }, (_, n) => ['u0el' + (n + 1), { at, best: 1, times: 1 }]);
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+        preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: false }
+      } }));
+      localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
+        lessons: Object.fromEntries(done), testedOut: { u0a: at, u0b: at, u0c: at, u0d: at }, dailyGoal: 10
+      } }));
+    });
+    await page.goto('/');
+    const next = page.locator('#current-mission a');
+    await expect(next).toHaveAttribute('href', '/bai-hoc/u0el14');
+    await expect(next).toBeInViewport({ ratio: 1 });
+    const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+    await nav.getByRole('link', { name: 'Luyện tập', exact: true }).click();
+    await expect(next).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Học', exact: true }).click();
+    await expect(next).toBeInViewport({ ratio: 1 });
+  });
+
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     test(`thẻ Học tiếp thay đúng bài thứ tư; chấm và lối phụ có đủ chỗ ở ${width}px`, async ({ page }, testInfo) => {
       test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
@@ -203,13 +227,13 @@ test.describe('GĐ1 Lộ trình', () => {
       await page.goto('/');
       const chapter = page.getByRole('region', { name: 'Chào hỏi & xưng hô' });
       const stops = chapter.locator('[data-lesson]');
-      await expect(stops).toHaveCount(4);
+      await expect(stops).toHaveCount(5);
       await expect(stops.nth(3)).toHaveAttribute('aria-current', 'step');
       await expect(stops.nth(3)).toHaveAttribute('href', '/bai-hoc/u1l4');
-      expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4']);
+      expect(await stops.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.lesson))).toEqual(['u1l1', 'u1l2', 'u1l3', 'u1l4', 'u1l5']);
       await stops.nth(3).scrollIntoViewIfNeeded();
       await expect(stops.nth(3)).toBeInViewport({ ratio: 1 });
-      await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 4);
+      await assertTouchBoxes(page, 'section[aria-labelledby=ct-u1] [data-lesson]', 5);
       const missionSizes = await chapter.locator('.mission > p').evaluateAll((labels) =>
         labels.map((label) => parseFloat(getComputedStyle(label).fontSize)));
       expect(missionSizes).toHaveLength(2);
@@ -263,8 +287,9 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     for (const language of ['vi', 'en'] as const) {
-      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai']] as const) {
-        test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}`, async ({ page }, testInfo) => {
+      // Nhân vật theo số thứ tự chương (lẻ Bà Năm, chẵn Mai): 5 chương thanh, vần chèn trước u1 nên các chương sau đổi nhau
+      for (const [unit, cast] of [['u1', 'Mai'], ['u2', 'Bà Năm'], ['u3', 'Mai']] as const) {
+        test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}${unit === 'u3' ? ' (chương 3)' : ''}`, async ({ page }, testInfo) => {
           test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
           await page.setViewportSize({ width, height });
           await page.addInitScript(() => {
@@ -282,7 +307,7 @@ test.describe('GĐ1 Lộ trình', () => {
               preferences: { uiLanguage: language }, profile: { onboarded: true, level: 1, skipIntro: true }, activity: { [day]: 420 }
             } }));
             localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
-              lessons: Object.fromEntries(completed), testedOut: unit === 'u2' ? { u1: at } : {}, dailyGoal: 10
+              lessons: Object.fromEntries(completed), testedOut: unit === 'u3' ? { u1: at, u2: at } : unit === 'u2' ? { u1: at } : {}, dailyGoal: 10
             } }));
           });
           for (const lesson of [1, 2, 3, 4]) {
@@ -334,7 +359,7 @@ test.describe('GĐ1 Lộ trình', () => {
               }
               return issues;
             }, width === 1280);
-            expect(collisions, `${cast} / bài ${lesson} / ${language}`).toEqual([]);
+            expect(collisions, `${unit} / ${cast} / bài ${lesson} / ${language}`).toEqual([]);
           }
           if (unit !== 'u1') return;
 
@@ -441,18 +466,21 @@ test.describe('GĐ1 Lộ trình', () => {
       await expect(page).toHaveURL(new RegExp(`/bai-hoc/${id}$`));
       await solveLesson(page, VI, memory);
       await expect(page.getByText('1 ngày liên tiếp', { exact: true })).toHaveCount(id === 'u1l1' ? 1 : 0);
-      if (id !== 'u1l4') await page.getByRole('link', { name: /^Học tiếp:/ }).click();
+      await page.getByRole('link', { name: /^Học tiếp:/ }).click();
     }
-    // bản phát hành: tình huống cuối unit còn là bản nháp (reviewed:false) nên ẩn, “Học tiếp” sang unit 2 (xem tinh-huong.spec.ts)
+    // Bài cuối unit là tình huống đã duyệt: làm xong mới sang unit 2 (chi tiết màn ở tinh-huong.spec.ts)
+    await expect(page).toHaveURL(/\/bai-hoc\/u1l5$/);
+    await finishUnit1Dialogue(page);
+    await page.getByRole('button', { name: 'Xem tổng kết' }).click();
     await expect(page.getByRole('link', { name: /^Học tiếp: Số từ 1 đến 5/ })).toBeVisible();
     await page.getByRole('link', { name: 'Về lộ trình' }).click();
 
     const unit1 = (await openChapters(page)).getByRole('button', { name: /^Chào hỏi & xưng hô/ });
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('5 / 5 chặng');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('link', { name: /Học tiếp/ }).first()).toContainText('Số từ 1 đến 5');
     const xp = await readStat(page, 'xp');
-    expect(xp).toBeGreaterThanOrEqual(40); // 4 bài × tối thiểu 10 XP
+    expect(xp).toBeGreaterThanOrEqual(40); // 5 bài, riêng 4 bài thường đã tối thiểu 10 XP mỗi bài
     await expect(page.getByTestId('streak')).toHaveText("1");
     await openBadges(page);
     await expect(page.getByRole('dialog').locator('li[aria-label$="đã học"]')).toHaveCount(1);
@@ -461,7 +489,7 @@ test.describe('GĐ1 Lộ trình', () => {
     await expect(page.getByTestId('xp')).toHaveText(String(xp));
     await expect(page.getByTestId('streak')).toHaveText("1");
     await openChapters(page);
-    await expect(unit1).toContainText('4 / 4 chặng');
+    await expect(unit1).toContainText('5 / 5 chặng');
     await page.keyboard.press('Escape');
 
     // Lần đầu chọn đại nên chắc chắn có câu sai => “Lỗi gần đây” có ngay; thẻ SM-2 (A4) đến hạn từ ngày mai
@@ -516,12 +544,12 @@ test.describe('GĐ1 Lộ trình', () => {
     const chapters = await openChapters(page);
     const passed = chapters.getByRole('button', { name: /^Chào hỏi & xưng hô/ });
     await expect(passed).toContainText('Đã vượt');
-    await expect(passed.getByText('0 / 4 chặng')).toHaveCount(0);
+    await expect(passed.getByText('0 / 5 chặng')).toHaveCount(0);
     await passed.click();
     const unit = page.getByRole('region', { name: /Chào hỏi & xưng hô/ });
     await expect(unit.getByText('Đã vượt', { exact: true })).toBeVisible();
-    await expect(unit.getByText('0 / 4 chặng')).toHaveCount(0);
-    await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(4);
+    await expect(unit.getByText('0 / 5 chặng')).toHaveCount(0);
+    await expect(unit.locator('a[data-state="skipped"]')).toHaveCount(5);
     await expect(unit.locator('a[data-state="done"]')).toHaveCount(0);
     await unit.getByRole('button', { name: 'Về bài đang học' }).click();
     await expect(page.locator('a[aria-current="step"][href="/bai-hoc/u2l1"]')).toBeVisible();

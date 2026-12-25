@@ -48,6 +48,8 @@ import {
   AdminSessionInfoSchema,
   AdminSessionSchema,
   AdminTotpConfirmResponseSchema,
+  AdminUserDetailSchema,
+  AdminUsersResponseSchema,
   AuditListResponseSchema,
   QueueResponseSchema,
   SignedUrlSchema,
@@ -58,6 +60,9 @@ import {
   type AdminLoginResponse,
   type AdminSessionInfo,
   type AdminStatusRequest,
+  type AdminUserDetail,
+  type AdminUsersQuery,
+  type AdminUsersResponse,
   type AuditListResponse,
   type QueueQuery,
   type QueueResponse,
@@ -128,6 +133,10 @@ export interface AdminClient {
   chatReport(id: string): Promise<AdminChatReportDetail>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
+  users(query?: AdminUsersQuery): Promise<AdminUsersResponse>;
+  user(id: string): Promise<AdminUserDetail>;
+  lockUser(id: string, reason: string): Promise<AdminUserDetail>;
+  unlockUser(id: string): Promise<AdminUserDetail>;
   audit(q?: { cursor?: string; limit?: number }): Promise<AuditListResponse>;
   contentItems(q?: Partial<z.input<typeof ContentItemsQuerySchema>>): Promise<z.infer<typeof ContentItemsResponseSchema>>;
   contentDetail(id: string): Promise<z.infer<typeof ContentItemDetailSchema>>;
@@ -324,6 +333,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
+    users: (query = {}) => authed(`/admin/v1/users${qs(query)}`, 'GET', undefined, AdminUsersResponseSchema),
+    user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
+    lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
+    unlockUser: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}/unlock`, 'POST', undefined, AdminUserDetailSchema),
     audit: (q = {}) => authed(`/admin/v1/audit${qs({ cursor: q.cursor, limit: q.limit })}`, 'GET', undefined, AuditListResponseSchema),
     contentItems: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, ContentItemsResponseSchema),
     contentDetail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, ContentItemDetailSchema),

@@ -31,6 +31,7 @@ export interface ProgressShadow {
 }
 
 export interface Persisted {
+  cameraConsentVersion?: string;
   /** userId của tài khoản mà bóng/hàng đợi thuộc về (null = chưa biết) */
   owner: string | null;
   outbox: SyncEvent[];
@@ -119,6 +120,8 @@ export interface SyncEngine {
   signOut(logout?: () => Promise<unknown>): Promise<SignOutResult>;
   /** Hủy đăng xuất đang chờ. false = đã quá muộn (đang xóa dữ liệu) hoặc không có gì để hủy. */
   cancelSignOut(): boolean;
+  /** Đăng xuất nhưng giữ tiến độ trên máy (tài khoản bị khóa) */
+  signOutKeepLocal(logout: () => Promise<unknown>): Promise<void>;
   status(): SyncStatus;
   onStatus(cb: (s: SyncStatus) => void): () => void;
   stop(): void;

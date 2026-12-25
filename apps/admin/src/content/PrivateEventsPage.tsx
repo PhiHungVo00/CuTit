@@ -13,22 +13,22 @@ const copy = {
     create: 'Tạo sự kiện', draft: 'Bản nháp', pending: 'Chờ duyệt', approved: 'Đã duyệt',
     scheduled: 'Đã lên lịch', live: 'Đang diễn ra', finalized: 'Đã kết thúc',
     title: 'Tên sự kiện', start: 'Bắt đầu', end: 'Kết thúc', source: 'Bộ câu hỏi', choose: 'Chọn bộ đã phát hành',
-    set: '5 câu từ vựng · bản ', save: 'Lưu bản nháp', preview: 'Xem đề và đáp án', list: 'Lịch nhóm riêng',
-    submit: 'Gửi duyệt', approve: 'Duyệt đề', publish: 'Phát hành cho nhóm', refresh: 'Cập nhật', confirm: 'Xác nhận phát hành',
+    set: '5 câu từ vựng · bản ', save: 'Lưu bản nháp', preview: 'Xem đề và đáp án', list: 'Lịch sự kiện',
+    submit: 'Gửi duyệt', approve: 'Duyệt đề', publish: 'Phát hành cho mọi nhóm', refresh: 'Cập nhật', confirm: 'Xác nhận phát hành',
     schedule: 'Giờ địa phương của bạn. Tối đa 24 giờ, kết thúc trong 7 ngày tới.',
     expired: 'Đã quá giờ bắt đầu. Hãy tạo lịch khác.', invalid: 'Kiểm tra lại khoảng thời gian và tên sự kiện.',
-    intro: 'Chỉ nhóm thử đã cấu hình. Người khác phải duyệt đề. Không cộng XP. Bảng điểm ẩn sau 24 giờ kể từ lúc kết thúc.',
+    intro: 'Gửi tới mọi nhóm chat có 2–20 người. Người khác phải duyệt đề. Không cộng XP. Bảng điểm ẩn sau 24 giờ kể từ lúc kết thúc.',
     empty: 'Chưa có sự kiện', loading: 'Đang tải…', cancel: 'Hủy', done: 'Đã lưu thay đổi.'
   },
   en: {
     create: 'Create event', draft: 'Draft', pending: 'In review', approved: 'Approved',
     scheduled: 'Scheduled', live: 'Live', finalized: 'Ended', title: 'Event name', start: 'Starts', end: 'Ends',
     source: 'Question set', choose: 'Select published set', set: '5 vocabulary questions · v', save: 'Save draft',
-    preview: 'Preview questions and answers', list: 'Private group schedule', submit: 'Send for review',
-    approve: 'Approve questions', publish: 'Publish to group', refresh: 'Refresh', confirm: 'Confirm publication',
+    preview: 'Preview questions and answers', list: 'Event schedule', submit: 'Send for review',
+    approve: 'Approve questions', publish: 'Publish to all groups', refresh: 'Refresh', confirm: 'Confirm publication',
     schedule: 'Local time. Up to 24 hours, ending within the next 7 days.',
     expired: 'Past the scheduled start. Create a new event.', invalid: 'Check the dates and event name.',
-    intro: 'Configured pilot group only. Another person must review. No XP. Standings disappear 24 hours after the end.',
+    intro: 'Sent to every chat group with 2–20 people. Another person must review. No XP. Standings disappear 24 hours after the end.',
     empty: 'No events yet', loading: 'Loading…', cancel: 'Cancel', done: 'Changes saved.'
   }
 };

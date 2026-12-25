@@ -9,7 +9,7 @@
  * - 401 (đã thử làm mới) hoặc 426: dừng, KHÔNG đánh `failed` (không phải lỗi của tin).
  * - Tệp: tải lên MỘT lần, nhớ `attachmentId`; gửi tin lỗi thì lần sau không tải lại.
  */
-import { SendMessageRequestSchema, type SendMessageRequest } from '@vietlearning/contracts/api';
+import { SendMessageRequestSchema, type SendMessageRequest } from '@vietlearning/contracts/api/chat-social';
 import { GatewayRequestError } from '../index.js';
 import type { SendMessageResponse } from './rest.js';
 import { backoffDelay, type Scheduler } from './ws.js';

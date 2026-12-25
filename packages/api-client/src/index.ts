@@ -8,7 +8,8 @@
  * Host gọi configureGateway() một lần lúc khởi động.
  */
 import type { ZodTypeAny, z } from 'zod';
-import { APP_BUILD_HEADER, APP_CHANNEL_HEADER, AppUpdateRequiredErrorSchema, ChatSummarizeResponseSchema, type ChatSummarizeRequest, type ChatSummarizeResponse } from '@vietlearning/contracts/api';
+import { APP_BUILD_HEADER, APP_CHANNEL_HEADER, AppUpdateRequiredErrorSchema } from '@vietlearning/contracts/api/appVersion';
+import { ChatSummarizeResponseSchema, type ChatSummarizeRequest, type ChatSummarizeResponse } from '@vietlearning/contracts/api/chat';
 import { gatewayConfig } from './config.js';
 
 export type GatewayErrorKind =
@@ -163,6 +164,7 @@ export async function send(
         }
       }
       const code = typeof details?.error === 'string' ? details.error : undefined;
+      if (code === 'account_locked') gatewayConfig().onAccountLocked?.();
       throw new GatewayRequestError(kindForStatus(res.status), `Gateway trả ${res.status}`, res.status, code, details);
     }
     return res;

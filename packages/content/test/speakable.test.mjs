@@ -1,6 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getCourse, packDialect, speakableTexts, sentenceText, findSentence } from '../dist/index.js';
+import {
+  getAllSentences, getCourse, getDialogues, getSituations, isVietnameseSpeakable,
+  localizeText, packDialect, speakableTexts, sentenceText, findSentence
+} from '../dist/index.js';
+
+test('lọc câu tiếng Anh và giữ tiếng Việt có dấu, từ không dấu và âm tiết nhập môn', () => {
+  for (const text of ['Are you well?', 'My mother cooks rice.', "I'll take two pineapples (Southern speech).", 'Hello!']) {
+    assert.equal(isVietnameseSpeakable(text), false, text);
+  }
+  for (const text of ['ma', 'am', 'bao xa', 'cà phê', 'cha\u0300o', 'Bạn học từ “please”.']) {
+    assert.equal(isVietnameseSpeakable(text), true, text);
+  }
+  for (const dialect of ['north', 'central', 'south']) {
+    const texts = new Set(speakableTexts('chung', dialect));
+    for (const { translation } of getAllSentences()) {
+      assert.equal(texts.has(translation), false, translation);
+    }
+  }
+});
+
+test('gói chung giữ phần mô tả tình huống để phát lại từ thẻ ôn tập', () => {
+  const scenes = getSituations().map(({ scene }) => scene.normalize('NFC').trim());
+  assert.ok(scenes.some((scene) => scene.includes('(nam, 22 tuổi)')));
+  for (const dialect of ['north', 'central', 'south']) {
+    const texts = new Set(speakableTexts('chung', dialect));
+    for (const scene of scenes) assert.ok(texts.has(scene), scene);
+  }
+});
 
 test('gói chung chứa câu nghe thử, từ đọc ngoài bài và chỉ có văn bản NFC duy nhất', () => {
   for (const dialect of ['north', 'central', 'south']) {
@@ -36,6 +63,28 @@ test('Gói theo miền: câu có từ A7 đổi theo miền; từ luyện thanh 
   assert.ok(allNorth.some((t) => /dứa/.test(t)), 'khóa có câu chứa "dứa"');
   assert.ok(!allSouth.some((t) => t.includes('dứa')), 'gói miền Nam không còn "dứa"');
   assert.ok(allSouth.some((t) => /thơm/.test(t)));
+});
+
+test('Gói unit gồm lời thoại bài tình huống đã duyệt, đủ ba miền, đúng chuỗi màn hình phát', () => {
+  const reviewed = getDialogues().filter((dialogue) => dialogue.reviewed);
+  assert.ok(reviewed.length >= 3);
+  for (const dialect of ['north', 'central', 'south']) {
+    for (const dialogue of reviewed) {
+      const texts = new Set(speakableTexts(dialogue.unit, dialect));
+      for (const node of dialogue.nodes) {
+        assert.ok(texts.has(localizeText(node.cutit, dialect).normalize('NFC').trim()), node.cutit);
+        for (const option of node.options) {
+          assert.ok(texts.has(localizeText(option.text, dialect).normalize('NFC').trim()), option.text);
+        }
+      }
+    }
+  }
+  const u0a = new Set(['north', 'central', 'south'].flatMap((dialect) => speakableTexts('u0a', dialect)));
+  for (const dialogue of reviewed) {
+    for (const node of dialogue.nodes) {
+      assert.equal(u0a.has(node.cutit.normalize('NFC').trim()), false, node.cutit);
+    }
+  }
 });
 
 test('Gói "tones": các âm tiết của phòng tập thanh, không trùng', () => {

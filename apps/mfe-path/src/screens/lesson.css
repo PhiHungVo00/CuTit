@@ -10,6 +10,8 @@
 .cu .teach-scene .person{flex:none;width:112px;height:112px;background:none;border:0;border-radius:0}.cu .teach-scene img.teach-pic{width:100px;height:100px;max-height:none;object-fit:contain}.cu .teach-scene.teach-pick img.teach-pic{width:128px;height:128px}
 .cu .teach-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.cu .teach-scene h2.teach-glyph{margin:0;overflow-wrap:anywhere;font-size:60px;font-weight:900;line-height:1}.cu .teach-meaning{margin:0;font-size:18px;font-weight:700}
 .cu .teach-scene > .teach-copy:only-child{padding-inline:12px}
+.cu .assemble .replies{gap:8px}.cu .assemble .word,.cu .assemble .reaction>div{max-width:100%;overflow-wrap:anywhere}
+.cu .assemble>button{min-height:44px;place-self:start}.cu .assemble .quiet{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 
 
 /* Cảnh làng trong tiêu đề và thẻ kết quả dùng chung một sân khấu.

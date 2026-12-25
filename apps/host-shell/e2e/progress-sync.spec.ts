@@ -120,7 +120,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await page.getByRole('radio', { name: /English/ }).check();
     await page.goto('/quyen-rieng-tu');
     await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
-    await expect(page.getByText('Updated: 23 Dec 2026')).toBeVisible();
+    await expect(page.getByText('Updated: 25 Dec 2026')).toBeVisible();
     await expect(page.getByText(/sent to Sentry/)).toBeVisible();
     await expect(page.getByText(/phvformail@gmail\.com/)).toBeVisible();
     await expect(page.getByText(/Retention: 30 days/)).toBeVisible();
@@ -133,7 +133,7 @@ test.describe('Nối tiến độ GĐ0 ↔ GĐ1', () => {
     await page.addInitScript(() => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
-      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true, camera: true } }, version: 3 }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ state: { consents: { voice: true, camera: true } }, version: 4 }));
     });
     await page.goto('/cai-dat/quyen-rieng-tu');
     // Cài đặt mới: mỗi đồng ý là một công tắc (đang bật = "Đã đồng ý"); tắt = rút lại, chỉ rút, không cấp lại ở đây

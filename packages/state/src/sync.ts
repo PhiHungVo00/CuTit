@@ -18,7 +18,7 @@
  * lỗi gần đây, điểm thanh, số lần làm từng bài.
  */
 import type { ProgressSnapshot, SyncEvent } from '@vietlearning/contracts/api';
-import { learnerStore, VOICE_CONSENT_VERSION, type Attempt, type SrsCard } from './index.js';
+import { CAMERA_CONSENT_VERSION, learnerStore, LIVE_CONSENT_VERSION, LIVE_VIDEO_CONSENT_VERSION, VOICE_CONSENT_VERSION, type Attempt, type SrsCard } from './index.js';
 import { initialProgress, progressStore, type LessonRecord, type ProgressData } from './progress.js';
 import type { NewSyncEvent, Persisted, SignOutResult, SyncEngine, SyncOptions, SyncStatus, SyncStorage } from './sync/types.js';
 import { scalarsOf, scoreOf, initialProgressShadow, progressShadowOf, cardJson, shadowOf, coalesceKey, sameJson } from './sync/shadow.js';
@@ -31,7 +31,12 @@ const OUTBOX_MAX = 5000;
  * Phiên bản NỘI DUNG hộp đồng ý theo khóa (đổi chữ trong hộp => tăng số). Bảng tra nội dung từng phiên bản:
  * docs/phap-ly/DANH-GIA-TAC-DONG.md mục “Sổ đồng ý”. voice 4 = Google Gemini trước, Groq dự phòng.
  */
-export const CONSENT_VERSIONS: Record<string, string> = { voice: String(VOICE_CONSENT_VERSION), camera: '1' };
+export const CONSENT_VERSIONS: Record<string, string> = {
+  voice: String(VOICE_CONSENT_VERSION),
+  camera: String(CAMERA_CONSENT_VERSION),
+  live: String(LIVE_CONSENT_VERSION),
+  liveVideo: String(LIVE_VIDEO_CONSENT_VERSION),
+};
 /** = TESTOUT_PREFIX của contracts (không import giá trị từ contracts để chunk đồng bộ không kéo Zod) */
 const TESTOUT = 'testout:';
 const XP_EVENT_MAX = 1000;
@@ -93,7 +98,10 @@ export function startSync(opts: SyncOptions): SyncEngine {
     }
     return fresh();
   };
-  const fresh = (): Persisted => ({ owner: null, outbox: [], shadow: shadowOf(learnerStore.getInitialState()), progressShadow: initialProgressShadow(), lastSyncAt: null });
+  const fresh = (): Persisted => ({
+    owner: null, outbox: [], shadow: shadowOf(learnerStore.getInitialState()),
+    progressShadow: initialProgressShadow(), lastSyncAt: null, cameraConsentVersion: CONSENT_VERSIONS.camera,
+  });
   let rec = load();
   const pshadow = () => (rec.progressShadow ??= initialProgressShadow());
   const save = () => storage.setItem(SYNC_STORAGE_KEY, JSON.stringify(rec));
@@ -102,7 +110,7 @@ export function startSync(opts: SyncOptions): SyncEngine {
   let syncing = false;
   let error: string | null = null;
   let applying = false;
-  let staleVoiceSent = false;
+  const refreshedConsents = new Set<string>();
   /** đang đổi/xóa tài khoản: không gửi gì */
   let switching = false;
   let stopped = false;
@@ -314,10 +322,22 @@ export function startSync(opts: SyncOptions): SyncEngine {
       // Đồng ý: server là nguồn đúng (ảnh chụp chỉ được áp khi hàng đợi đã trống, nên mọi đồng ý/rút lại
       // của máy này đã lên server) => rút lại ở máy khác cũng có hiệu lực ở máy này.
       const consents: Record<string, boolean> = {};
-      // Đồng ý giọng nói theo nội dung cũ: không bật lại. Đồng ý trên máy (nếu có) luôn theo nội dung mới nên được giữ.
-      const stale = snap.consents.some((c) => c.key === 'voice' && Number(c.version) < Number(CONSENT_VERSIONS.voice));
-      for (const c of snap.consents) if (!stale || c.key !== 'voice') consents[c.key] = true;
-      if (stale && !replace && s.consents.voice) consents.voice = true;
+      const stale = snap.consents.filter(({ key, version }) => Number(version) < Number(CONSENT_VERSIONS[key]));
+      for (const key of Object.keys(CONSENT_VERSIONS)) {
+        if (!stale.some((c) => c.key === key)) refreshedConsents.delete(`${snap.userId}/${key}`);
+      }
+      for (const c of snap.consents) if (!stale.includes(c)) consents[c.key] = true;
+      for (const { key } of stale) {
+        // Hộp AI v3 đã có thông báo về ảnh. Bản camera cũ chỉ hợp lệ khi cả hai quyền có trên server.
+        const cameraCovered = key === 'camera' && consents['aiProviders.v3'] && (replace || s.consents.camera !== false);
+        if (cameraCovered || (!replace && s.consents[key] === true)) consents[key] = true;
+      }
+      if (!replace) {
+        for (const key of ['live', 'liveVideo']) {
+          if (!consents[key] && s.consents[key] !== undefined) consents[key] = false;
+        }
+        if (!consents.camera && s.consents.camera === false) consents.camera = false;
+      }
       const attempts = replace || snap.attempts.length >= s.attempts.length ? snap.attempts.map((a) => ({ ...a })) : s.attempts;
       const initialProfile = learnerStore.getInitialState().profile;
       const localProfile = replace ? initialProfile : s.profile;
@@ -330,17 +350,20 @@ export function startSync(opts: SyncOptions): SyncEngine {
         srs,
         activity,
         consents,
+        cameraConsentNeedsRefresh: false,
         attempts
       });
       applyProgress(snap, replace);
       rec.shadow = shadowOf(learnerStore.getState());
       rec.owner = snap.userId;
       // Server giữ bản ghi cũ khi cấp lại khóa đã có => phải rút bản cũ trước rồi mới cấp bản mới (một lần mỗi phiên, tránh lặp)
-      if (stale && !staleVoiceSent) {
-        staleVoiceSent = true;
+      for (const { key } of stale) {
+        const refreshKey = `${snap.userId}/${key}`;
+        if (refreshedConsents.has(refreshKey)) continue;
+        refreshedConsents.add(refreshKey);
         const at = now().toISOString();
-        push({ type: 'consent.revoke', key: 'voice', clientEventId: uuid(), at });
-        if (consents.voice) push({ type: 'consent.grant', key: 'voice', version: CONSENT_VERSIONS.voice, clientEventId: uuid(), at });
+        push({ type: 'consent.revoke', key, clientEventId: uuid(), at });
+        if (consents[key]) push({ type: 'consent.grant', key, version: CONSENT_VERSIONS[key], clientEventId: uuid(), at });
       }
       save();
     } finally {
@@ -614,6 +637,31 @@ export function startSync(opts: SyncOptions): SyncEngine {
       notify();
       return true;
     },
+    /**
+     * Đăng xuất mà GIỮ tiến độ trên máy (tài khoản bị khóa: không gửi được hàng đợi, mà xóa thì không lấy lại được).
+     * `signOut` thường không dùng được: chờ gửi hết rồi mới xóa. Sau khi thu hồi phiên, dựng lại hàng đợi từ toàn bộ
+     * dữ liệu máy để phiên khách kế tiếp nhận đúng MỘT lần. `logout` lỗi thì không đổi gì.
+     */
+    async signOutKeepLocal(logout: () => Promise<unknown>) {
+      switching = true;
+      clearTimeout(timer);
+      try {
+        await inflight?.catch(() => undefined);
+        // Đăng xuất chờ mạng cũ mà còn sống thì sẽ XÓA dữ liệu ở lần gửi thành công kế tiếp
+        rec.signOutPending = false;
+        signOutLogout = undefined;
+        save();
+        await logout();
+        rec = { ...fresh(), shadow: shadowOf(learnerStore.getInitialState()) };
+        error = null;
+        backoff = 0;
+      } finally {
+        switching = false;
+        save();
+        notify();
+      }
+      scan();
+    },
     status,
     onStatus(cb: (s: SyncStatus) => void) {
       listeners.add(cb);
@@ -643,6 +691,16 @@ export function startSync(opts: SyncOptions): SyncEngine {
   };
   current = engine;
 
+  if (rec.cameraConsentVersion !== CONSENT_VERSIONS.camera) {
+    // Bỏ cấp quyền camera cũ còn kẹt offline. Nếu từng cấp lên server, đợi ảnh chụp để kiểm tra AI v3.
+    rec.outbox = rec.outbox.filter((e) => e.type !== 'consent.grant' || e.key !== 'camera' || e.version === CONSENT_VERSIONS.camera);
+    const { consents, cameraConsentNeedsRefresh } = learnerStore.getState();
+    if (consents.camera === true || cameraConsentNeedsRefresh) {
+      rec.shadow.consents = rec.shadow.consents.filter((key) => key !== 'camera');
+    }
+    rec.cameraConsentVersion = CONSENT_VERSIONS.camera;
+    save();
+  }
   // Lần quét đầu: bắt mọi thay đổi chưa vào hàng đợi; có tài khoản thì kéo dữ liệu máy khác về
   scan();
   void (async () => {
