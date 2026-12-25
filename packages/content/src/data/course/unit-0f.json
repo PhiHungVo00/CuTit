@@ -198,6 +198,14 @@
         { "type": "assemble", "syllable": "y142" },
         { "type": "tone", "tone": "huyen", "word": "đường" }
       ]
+    },
+    {
+      "id": "u0fl12",
+      "title": "Đọc đoạn",
+      "titleEn": "Reading",
+      "exercises": [
+        { "type": "story", "story": "st6" }
+      ]
     }
   ],
   "testOut": [
