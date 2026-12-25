@@ -12,6 +12,8 @@ Nâng bất kỳ trần ngân sách nào, kể cả vài trăm byte CSS, **phả
    - Nhật ký: mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md` nên không đụng nhau. Nếu nhánh cũ đã lỡ sửa tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` và bị xung đột thì giữ cả hai dòng.
    - Migration trùng số (`apps/gateway/drizzle/`): xóa migration và snapshot của nhánh vào sau, lấy journal của main, chạy `pnpm --filter @vietlearning/gateway db:generate --name <ten>`, so SQL với bản gốc.
    - `apps/host-shell/.size-limit.cjs`, `app.ts`, `contracts/api/index.ts`: giữ mục của cả hai bên.
+**Bước 2–6 chạy trên GitHub (quy tắc 25/12/2026):** mở PR nháp rồi lấy CI xanh làm bằng chứng cho build, test, ranh giới, size và e2e; bước 6 dùng workflow `thu-emulator.yml`. Lệnh dưới đây chỉ chạy trên máy để tìm nguyên nhân khi CI đỏ, hoặc cho phần CI không có (bước 2b vẫn luôn kiểm).
+
 2. `pnpm install`, rồi `pnpm build` (22/22).
 2b. Đổi `packages/content/src/data/**` mà `packages/content/src/data/release.json` không đổi ⇒ **dừng**: chạy `pnpm content:snapshot --from-bundled` (hoặc `--from <gateway-url>` để lấy từ bản phát hành thật), rồi commit `release.json`. Bài `content-snapshot.test.mjs` ở `packages/contracts` sẽ đỏ nếu quên.
 3. `pnpm test` (35/35 task), `pnpm lint:boundaries` (0 vi phạm).
