@@ -1,15 +1,17 @@
 /**
- * Dựng âm thanh theo lô trên GPU ở nơi khác (Google Colab): xuất danh sách việc -> chạy
- * `tools/tts-local/colab_batch.py` -> nhập kết quả vào kho. Khóa tệp, chia vế, ghép WAV và luật duyệt
+ * Dựng âm thanh theo lô ở máy khác (GitHub Actions): xuất danh sách việc -> chạy
+ * `tools/tts-local/colab_batch.py` -> nhập kết quả vào kho. Khóa tệp, chia vế, ghép WAV và `autoVerdict`
  * dùng lại đúng mã của dựng tại máy; phía Python chỉ tổng hợp và chép lời.
+ * Khác một chỗ: câu nhiều vế được chép lời và duyệt MỘT lần trên bản đã ghép (dựng tại máy duyệt từng vế),
+ * nên chặt hơn: câu bị loại ở đây vẫn có thể đạt khi dựng tại máy.
  */
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
 import { syllables } from '../assessment/text.js';
 import type { FileAudioStore } from './audioStore.js';
 import { autoVerdict, prebuildAudioKey, runPrebuild, type StateEntry } from './prebuild.js';
-import { synthesisParts } from './prebuildText.js';
+import { rimeReading, synthesisParts } from './prebuildText.js';
 import { joinWavs } from './prebuildWav.js';
 
 export interface ColabJob {
@@ -53,7 +55,7 @@ function toJob(text: string, pack: string, dialect: Dialect, tts: TtsProvider): 
     dialect,
     voice: voiceOf(tts, dialect),
     text,
-    parts: synthesisParts(text),
+    parts: synthesisParts(rimeReading(text) ?? text), // vần trơ đọc theo dạng thêm sắc, như runPrebuild
     pad: syllables(text).length <= 2,
   };
 }
@@ -105,8 +107,19 @@ export interface ImportSummary {
   rejected: number;
   /** đã nhập từ lần trước */
   unchanged: number;
+  /** kể cả câu có tệp WAV hỏng, không ghép được */
   missing: number;
   averageSeconds: number;
+}
+
+/** Tệp WAV dùng chung cho mọi gói có cùng câu và miền: đã đạt ở gói nào đó thì không được ghi đè. */
+async function approvedElsewhere(store: FileAudioStore, key: string, dialect: Dialect): Promise<boolean> {
+  const files = await readdir(join(store.dir, 'state')).catch(() => [] as string[]);
+  for (const file of files.filter((f) => f.endsWith(`-${dialect}.json`))) {
+    const state = await store.readJson<Record<string, StateEntry>>(`state/${file}`);
+    if (state?.[key]?.status === 'ok') return true;
+  }
+  return false;
 }
 
 export async function importResults(o: {
@@ -133,10 +146,11 @@ export async function importResults(o: {
   let timed = 0;
   const touched = new Map<string, { pack: string; dialect: Dialect }>();
 
+  // Kiểm hết trước khi ghi: khóa phải khớp giọng/cách chia vế hiện tại, nếu không thì tệp thuộc bản cũ.
+  const stale = jobs.find((j) => j.key !== prebuildAudioKey(j.text, j.dialect, o.tts));
+  if (stale) throw new Error(`Khóa không khớp cấu hình giọng hiện tại (${ttsVoiceId(o.tts, stale.dialect)}): “${stale.text}”`);
+
   for (const job of jobs) {
-    // Khóa phải khớp giọng/cách chia vế hiện tại, nếu không thì tệp thuộc bản cũ.
-    if (job.key !== prebuildAudioKey(job.text, job.dialect, o.tts))
-      throw new Error(`Khóa không khớp cấu hình giọng hiện tại (${ttsVoiceId(o.tts, job.dialect)}): “${job.text}”`);
     const result = results.get(job.key);
     const chunks: Uint8Array[] = [];
     if (result) {
@@ -146,7 +160,15 @@ export async function importResults(o: {
         chunks.length = 0;
       }
     }
-    if (!result || chunks.length !== job.parts.length) {
+    let wav: Uint8Array | null = null;
+    if (result && chunks.length === job.parts.length) {
+      try {
+        wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
+      } catch {
+        wav = null; // một vế hỏng: bỏ câu này, các câu khác vẫn nhập
+      }
+    }
+    if (!result || !wav) {
       sum.missing++;
       continue;
     }
@@ -154,12 +176,11 @@ export async function importResults(o: {
     timed++;
     touched.set(`${job.pack}-${job.dialect}`, { pack: job.pack, dialect: job.dialect });
 
-    const wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
     const stateName = `state/${job.pack}-${job.dialect}.json`;
     const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
     const old = await o.store.read(job.key);
     // Mục chờ người nghe duyệt không bị lô mới ghi đè.
-    if (state[job.key]?.status === 'review') {
+    if (state[job.key]?.status === 'review' && old) {
       sum.unchanged++;
       continue;
     }
@@ -167,8 +188,12 @@ export async function importResults(o: {
       sum.unchanged++;
       continue;
     }
-    // Bản đã đạt không bị lô mới ghi đè.
-    if (state[job.key]?.status === 'ok' && old) {
+    // Bản đã đạt (ở gói này hay gói khác) không bị lô mới ghi đè.
+    if (old && (await approvedElsewhere(o.store, job.key, job.dialect))) {
+      if (state[job.key]?.status !== 'ok') {
+        state[job.key] = { text: job.text, status: 'ok', tries: state[job.key]?.tries ?? 0 };
+        await o.store.writeJson(stateName, state);
+      }
       sum.unchanged++;
       continue;
     }
@@ -189,11 +214,14 @@ export async function importResults(o: {
   const refuse = async (): Promise<never> => {
     throw new Error('nhập lô Colab không gọi TTS/STT');
   };
-  for (const { pack, dialect } of touched.values())
+  for (const { pack, dialect } of touched.values()) {
+    // Lô riêng (--texts-file) chỉ liệt kê vài câu: giữ cả những câu manifest đang có.
+    const old = await o.store.readJson<{ items?: Record<string, string> }>(`packs/${pack}-${dialect}.json`);
+    const mine = jobs.filter((j) => j.pack === pack && j.dialect === dialect).map((j) => j.text);
     await runPrebuild({
       pack,
       dialect,
-      texts: o.texts(pack, dialect),
+      texts: [...new Set([...o.texts(pack, dialect), ...mine, ...Object.keys(old?.items ?? {})].map((t) => t.normalize('NFC').trim()))],
       tts: {
         name: o.tts.name,
         model: o.tts.model,
@@ -207,6 +235,7 @@ export async function importResults(o: {
       limit: 0,
       maxTries: Number.MAX_SAFE_INTEGER,
     });
+  }
 
   sum.averageSeconds = timed ? seconds / timed : 0;
   return sum;
