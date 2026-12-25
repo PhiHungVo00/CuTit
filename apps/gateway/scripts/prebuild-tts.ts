@@ -64,7 +64,8 @@ if (provider === 'gemini') {
   // Kiểm lại chạy ngoài luồng người dùng: cho STT 30 giây (LLM_TIMEOUT_MS ≤ 9 s là giới hạn cho request của app)
   stt = config.GEMINI_API_KEY ? createSttProvider(new GeminiProvider(config.GEMINI_API_KEY, config.GEMINI_MODEL, 30_000)) : null;
 } else {
-  stt = new OpenAiCompatSttProvider(config.TTS_BASE_URL);
+  // Máy chạy local chậm khi bận: cho phép nới thời gian chờ STT (mặc định 120 s)
+  stt = new OpenAiCompatSttProvider(config.TTS_BASE_URL, undefined, Number(process.env.TTS_STT_TIMEOUT_MS) || undefined);
   try {
     await fetch(config.TTS_BASE_URL.replace(/\/v1\/?$/, '') + '/health', { signal: AbortSignal.timeout(3000) });
   } catch {
