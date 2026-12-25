@@ -40,8 +40,24 @@ export interface WavLevels {
   quiet: boolean;
 }
 
-/** Trả null nếu không phải WAV PCM 16-bit đọc được (khi đó bỏ qua bộ lọc). */
+function hasMonoWavFormat(bytes: Uint8Array): boolean {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (let offset = 12; offset + 8 <= view.byteLength;) {
+    const size = view.getUint32(offset + 4, true);
+    const start = offset + 8;
+    if (start + size > view.byteLength) return false;
+    if (view.getUint32(offset) === 0x666d7420) { // Chunk "fmt ".
+      return size >= 16 && view.getUint16(start + 2, true) === 1;
+    }
+    offset = start + size + (size % 2);
+  }
+  return false;
+}
+
+/** Chỉ kiểm tra mức âm của WAV PCM 16-bit mono đọc được. */
 export function inspectWavLevels(bytes: Uint8Array): WavLevels | null {
+  // Bộ giải mã PCM chỉ đọc kênh đầu.
+  if (!hasMonoWavFormat(bytes)) return null;
   const decoded = decodeWavPcm(bytes);
   if (!decoded) return null;
   const { pcm, sampleRate } = decoded;
