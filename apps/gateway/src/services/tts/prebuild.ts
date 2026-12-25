@@ -19,7 +19,8 @@ import type { SttProvider } from '../../providers/stt.js';
 import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
 import { baseOf, syllables } from '../assessment/text.js';
 import type { FileAudioStore } from './audioStore.js';
-import { spokenWords, synthesisParts } from './prebuildText.js';
+import { rimeReading, spokenWords, synthesisParts } from './prebuildText.js';
+import { decodeWavPcm } from '@vietlearning/audio-dsp';
 import { joinWavs } from './prebuildWav.js';
 
 export type EntryStatus = 'ok' | 'rejected' | 'unverified' | 'review';
@@ -47,6 +48,8 @@ export interface PrebuildOptions {
   log?: (line: string) => void;
   /** cần người nghe duyệt từng tệp (không dùng STT làm trọng tài) */
   humanReview?: boolean;
+  /** từ đơn: tin giọng mẫu, bỏ qua STT (chỉ kiểm rẻ WAV không rỗng/không im lặng); mặc định tắt */
+  skipSingleWordStt?: boolean;
 }
 
 export interface PrebuildSummary {
@@ -80,19 +83,43 @@ export const matchesVerbatim = (text: string, heard: string, dialect?: Dialect) 
 export const matchesIgnoringTones = (text: string, heard: string, dialect?: Dialect) =>
   matches(spokenWords(text), spokenWords(heard), dialect, true);
 
+/** Từ đơn (một tiếng, chỉ gồm chữ cái): luật tin giọng mẫu dùng chung cho autoVerdict và bỏ qua STT. */
+const isSingleWord = (text: string): boolean => {
+  const words = spokenWords(text);
+  return words.length === 1 && /^\p{L}+$/u.test(words[0]);
+};
+
+/** Kiểm rẻ WAV từ đơn: phần tiếng 0,1–4 giây và biên độ lớn nhất ≥ 1% thang đo. */
+function wavLooksSane(wav: Uint8Array): boolean {
+  const decoded = decodeWavPcm(wav);
+  if (!decoded?.pcm.length) return false;
+  const { pcm, sampleRate } = decoded;
+  let peak = 0;
+  for (const x of pcm) peak = Math.max(peak, Math.abs(x));
+  if (peak < 0.01) return false;
+  // phần tiếng = đoạn từ mẫu đầu đến mẫu cuối vượt ngưỡng 1% (bỏ khoảng lặng hai đầu)
+  let first = 0;
+  let last = pcm.length - 1;
+  while (Math.abs(pcm[first]) < 0.01) first++;
+  while (Math.abs(pcm[last]) < 0.01) last--;
+  const seconds = (last - first + 1) / sampleRate;
+  return seconds >= 0.1 && seconds <= 4;
+}
+
 /** Luật duyệt tự động: 'ok' | 'retry' (tạo lại) */
 export function autoVerdict(text: string, heard: string, dialect?: Dialect): { ok: boolean; why: string } {
-  const expected = spokenWords(text);
+  const expected = spokenWords(rimeReading(text) ?? text);
   const actual = spokenWords(heard);
   if (matches(expected, actual, dialect)) return { ok: true, why: 'khớp nguyên văn' };
-  if (expected.length === 1 && /^\p{L}+$/u.test(expected[0])) return { ok: true, why: 'từ đơn: tin giọng mẫu' };
+  if (isSingleWord(text)) return { ok: true, why: 'từ đơn: tin giọng mẫu' };
   if (matches(expected, actual, dialect, true)) return { ok: true, why: 'khớp chữ, lệch thanh do STT' };
   return { ok: false, why: 'sai chữ' };
 }
 
 // Chỉ đổi khóa của câu được tổng hợp theo vế. Manifest vẫn tra theo nguyên văn.
 function audioKey(text: string, dialect: Dialect, tts: TtsProvider, segmented: boolean): string {
-  const voiceId = ttsVoiceId(tts, dialect) + (segmented ? '/clauses-v1' : '');
+  const rime = rimeReading(text) !== null ? '/rime-v1' : '';
+  const voiceId = ttsVoiceId(tts, dialect) + (segmented ? '/clauses-v1' : '') + rime;
   return ttsCacheKey({ text, voiceId, speed: 1, dialect });
 }
 
@@ -114,7 +141,8 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
 
   for (const raw of o.texts) {
     const text = raw.normalize('NFC').trim();
-    const parts = synthesisParts(text);
+    const spoken = rimeReading(text) ?? text;
+    const parts = synthesisParts(spoken);
     const key = audioKey(text, o.dialect, o.tts, parts.length > 1);
     const st = state[key];
     const onDisk = await o.store.has(key);
@@ -140,7 +168,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
         const chunks: Uint8Array[] = [];
         for (const part of parts) {
           ttsCalls++;
-          chunks.push((await o.tts.synthesize({ text: part, dialect: o.dialect })).wav);
+          chunks.push((await o.tts.synthesize({ text: rimeReading(text) ?? part, dialect: o.dialect })).wav);
         }
         wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
       } catch (err) {
@@ -171,6 +199,14 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
       }
       state[key] = { ...state[key], text, status: 'review', heard };
       log(`CHỜ NGHE “${text}”${heard ? ` — STT: “${heard}”` : ''}`);
+      await save();
+      continue;
+    }
+
+    if (o.skipSingleWordStt && isSingleWord(text)) {
+      const sane = wav !== null && wavLooksSane(wav);
+      state[key] = { ...state[key], text, status: sane ? 'ok' : 'rejected', ...(sane ? {} : { heard: '' }) };
+      log(sane ? `ĐẠT “${text}” (từ đơn: tin giọng mẫu, không chạy STT)` : `LOẠI “${text}” (WAV rỗng, im lặng hoặc quá dài)`);
       await save();
       continue;
     }

@@ -43,7 +43,7 @@ Hệ thống được tổ chức theo **Turborepo + PNPM Workspaces**. Mỗi th
 - **Capacitor 7** thay vì 6 (targetSdk 35 của Google Play).
 - **i18n tự viết** (`defineMessages` trong `packages/state`) thay i18next — ngân sách bundle đầu.
 - **Đăng nhập:** tài khoản khách + mã khôi phục, thêm tên đăng nhập/mật khẩu và Google (`routes/authPassword.ts`, `routes/identities.ts`); dev/test dùng **PGlite** thay Postgres; `AUTH_REQUIRED` bật ở mọi môi trường (chỉ test cô lập đặt `false`).
-- Nhật ký: `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`, theo giai đoạn: `docs/nhat-ky/`; kế hoạch tổng: `docs/KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md`.
+- Nhật ký: mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md` (xem mục 7 và `docs/nhat-ky/viec/README.md`); tệp cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` chỉ còn để tra cứu, theo giai đoạn: `docs/nhat-ky/`; kế hoạch tổng: `docs/KE_HOACH_PHAT_TRIEN_TOAN_DIEN.md`.
 
 ---
 
@@ -118,7 +118,7 @@ pnpm --filter @vietlearning/host-shell e2e
 - Có ý hay hơn đề xuất của người dùng thì phải nói ra kèm lý do trước khi làm.
 - Cần plugin, hook, skill, MCP, subagent hay phiên mới thì hỏi người dùng, đừng cố làm thiếu công cụ.
 - **Giao việc bằng phiên con, không bằng subagent chạy ngầm** (người dùng chốt 20/11/2026). Phiên chính mở phiên con từ chính nó (hiện thành các dòng lồng dưới phiên chính, người dùng mở xem và nhắn chỉnh được), chọn model theo bảng trên. Việc nào độc lập thì mở nhiều phiên con chạy đồng thời. Subagent chỉ dùng cho việc rất nhỏ cần kết quả ngay trong lượt.
-- **Làm gì cũng ghi nhật ký** (`docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`, mỗi việc một dòng: làm gì, tệp nào, đã kiểm thế nào / chưa kiểm gì), kể cả việc chỉ đọc, bàn thiết kế, tạo tài nguyên. Mỗi phiên con tự ghi dòng của mình; phiên chính kiểm số dòng không trùng.
+- **Làm gì cũng ghi nhật ký** (mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md`: làm gì, tệp nào, đã kiểm thế nào / chưa kiểm gì), kể cả việc chỉ đọc, bàn thiết kế, tạo tài nguyên. Không thêm dòng vào tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` (chỉ còn để tra cứu). Mỗi phiên con tự ghi tệp của mình.
 
 ---
 
@@ -135,5 +135,41 @@ Bản đầy đủ và mẫu báo cáo cuối giai đoạn: `docs/QUY-TRINH-VIBE
 - **Không lộ dữ liệu dự án** khi tìm kiếm (không dán code/khóa/thông tin người dùng lên dịch vụ ngoài). Ghi link nguồn đã tham khảo vào nhật ký.
 
 **Báo cáo cuối mỗi giai đoạn** theo mẫu: Giai đoạn · Mục tiêu · Đã thực hiện · Kết quả kiểm tra · Vấn đề còn tồn tại · Điều kiện chuyển bước · Bước tiếp theo · Trạng thái (CHƯA BẮT ĐẦU / ĐANG THỰC HIỆN / CHỜ XÁC NHẬN / ĐÃ HOÀN THÀNH).
+
+---
+
+## 🙋 7. Quy trình nhận việc (chống làm trùng)
+
+Các phiên agent dùng chung một tài khoản GitHub, nên "gán issue cho mình" không phân biệt được ai; luôn ghi **tên người hoặc tên phiên agent** trong issue và nhật ký.
+
+**BẮT BUỘC khi được giao sửa bug hoặc làm việc mới:**
+
+1. **Trước khi sửa:** chạy `node tools/ai-dang-giu/main.mjs <tệp hoặc từ khóa>` (công cụ chỉ đọc): dò issue đang mở, PR đang mở kể cả tệp PR đụng, nhánh remote mới đẩy (7 ngày, chưa vào `origin/main`), worktree trên máy có thay đổi chưa commit. Mã thoát: 0 = kiểm đủ, chưa ai giữ; 1 = có người giữ; 2 = thiếu tham số hoặc có nguồn KHÔNG kiểm được.
+2. **Có người giữ** (mã 1): **KHÔNG sửa**; báo lại ai đang giữ, nhánh/issue nào; hỏi chủ dự án chờ hay làm phần khác. Mã 2 (có nguồn KHÔNG kiểm được mà chưa thấy ai giữ) chưa phải là trống — kiểm lại cho đủ rồi mới sang bước 3.
+3. **Chưa ai giữ** (mã 0): **mở issue nhận việc TRƯỚC khi sửa** theo mẫu `.github/ISSUE_TEMPLATE/nhan-viec.md` (form chỉ hiện trên web; agent tạo bằng lệnh thì tự điền đủ các mục, mục "Nhánh" phải ghi đúng tên nhánh thật, nếu không lệnh dò không nhận ra issue của bạn), rồi đọc lại danh sách issue. Thấy hai issue trùng việc thì **issue số NHỎ hơn được giữ**, người kia dừng.
+
+Mẫu lệnh mở issue nhận việc:
+
+```bash
+gh issue create --title "Sửa lỗi ..." --body "$(cat <<'EOF'
+## Người hoặc tên phiên agent
+Phiên OpenCode DeepSeek - sửa ...
+## Nhánh
+sua-loi-...
+## Thư mục/tệp sẽ sửa
+apps/host-shell/src/...
+## Việc cần làm / xong là khi nào
+... Xong khi build/test xanh và PR được gộp.
+## PR nháp
+(chưa có, sẽ điền số PR sau khi mở)
+> Repo công khai: không ghi khóa, mật khẩu hay dữ liệu cá nhân.
+EOF
+)"
+```
+
+- **Một việc – một nhánh – một PR**; đẩy commit đầu là mở PR nháp ngay (`gh pr create --draft`).
+- **Đụng tệp mà người/phiên khác đang giữ** (theo issue hoặc PR) thì hỏi trước (ghi vào issue của họ), đợi hoặc chia lại.
+- CI `nhac-trung-tep` **chỉ nhắc** (bình luận trên PR), không chặn, và chỉ thấy được việc đã đẩy lên.
+- **Nhật ký:** mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md`; không thêm dòng vào tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` (chỉ còn để tra cứu). Xem `docs/nhat-ky/viec/README.md`.
 
 > `turbo.json` đặt `"agentGuidance": false` để `pnpm build` không tự sửa tệp này (R13).
