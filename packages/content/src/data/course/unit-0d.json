@@ -1,0 +1,261 @@
+{
+  "id": "u0d",
+  "level": "A1",
+  "group": "intro",
+  "title": "Vần dễ",
+  "titleEn": "Simple rhymes",
+  "icon": "🧩",
+  "reviewed": true,
+  "lessons": [
+    {
+      "id": "u0dl1",
+      "title": "an, ăn, ân",
+      "titleEn": "an, ăn, ân",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r1" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r1" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y41" } },
+        { "type": "assemble", "syllable": "y41" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r2" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r2" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y42" } },
+        { "type": "assemble", "syllable": "y42" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r3" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r3" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y43" } },
+        { "type": "assemble", "syllable": "y43" },
+        { "type": "tone", "tone": "ngang", "word": "cân" }
+      ]
+    },
+    {
+      "id": "u0dl2",
+      "title": "on, ôn, ơn",
+      "titleEn": "on, ôn, ơn",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r4" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r4" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y44" } },
+        { "type": "assemble", "syllable": "y44" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r5" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r5" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y45" } },
+        { "type": "assemble", "syllable": "y45" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r6" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r6" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y46" } },
+        { "type": "assemble", "syllable": "y46" },
+        { "type": "tone", "tone": "ngang", "word": "sơn" }
+      ]
+    },
+    {
+      "id": "u0dl3",
+      "title": "en, ên, in, un",
+      "titleEn": "en, ên, in, un",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r7" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r7" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y47" } },
+        { "type": "assemble", "syllable": "y47" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r8" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r8" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y48" } },
+        { "type": "assemble", "syllable": "y48" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r9" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r9" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y49" } },
+        { "type": "assemble", "syllable": "y49" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r10" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r10" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y50" } },
+        { "type": "assemble", "syllable": "y50" },
+        { "type": "tone", "tone": "sac", "word": "bún" }
+      ]
+    },
+    {
+      "id": "u0dl4",
+      "title": "am, ăm, âm",
+      "titleEn": "am, ăm, âm",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r11" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r11" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y51" } },
+        { "type": "assemble", "syllable": "y51" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r12" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r12" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y52" } },
+        { "type": "assemble", "syllable": "y52" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r13" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r13" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y53" } },
+        { "type": "assemble", "syllable": "y53" },
+        { "type": "tone", "tone": "sac", "word": "nấm" }
+      ]
+    },
+    {
+      "id": "u0dl5",
+      "title": "om, ôm, ơm",
+      "titleEn": "om, ôm, ơm",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r14" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r14" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y54" } },
+        { "type": "assemble", "syllable": "y54" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r15" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r15" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y55" } },
+        { "type": "assemble", "syllable": "y55" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r16" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r16" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y56" } },
+        { "type": "assemble", "syllable": "y56" },
+        { "type": "tone", "tone": "ngang", "word": "cơm" }
+      ]
+    },
+    {
+      "id": "u0dl6",
+      "title": "em, êm, im, um",
+      "titleEn": "em, êm, im, um",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r17" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r17" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y57" } },
+        { "type": "assemble", "syllable": "y57" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r18" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r18" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y58" } },
+        { "type": "assemble", "syllable": "y58" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r19" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r19" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y59" } },
+        { "type": "assemble", "syllable": "y59" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r20" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r20" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y60" } },
+        { "type": "assemble", "syllable": "y60" },
+        { "type": "tone", "tone": "huyen", "word": "chùm" }
+      ]
+    },
+    {
+      "id": "u0dl7",
+      "title": "ai, ay, ây",
+      "titleEn": "ai, ay, ây",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r21" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r21" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y61" } },
+        { "type": "assemble", "syllable": "y61" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r22" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r22" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y62" } },
+        { "type": "assemble", "syllable": "y62" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r23" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r23" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y63" } },
+        { "type": "assemble", "syllable": "y63" },
+        { "type": "tone", "tone": "ngang", "word": "cây" }
+      ]
+    },
+    {
+      "id": "u0dl8",
+      "title": "oi, ôi, ơi",
+      "titleEn": "oi, ôi, ơi",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r24" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r24" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y64" } },
+        { "type": "assemble", "syllable": "y64" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r25" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r25" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y65" } },
+        { "type": "assemble", "syllable": "y65" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r26" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r26" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y66" } },
+        { "type": "assemble", "syllable": "y66" },
+        { "type": "tone", "tone": "ngang", "word": "bơi" }
+      ]
+    },
+    {
+      "id": "u0dl9",
+      "title": "ui, ưi",
+      "titleEn": "ui, ưi",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r27" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r27" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y67" } },
+        { "type": "assemble", "syllable": "y67" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r28" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r28" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y68" } },
+        { "type": "assemble", "syllable": "y68" },
+        { "type": "tone", "tone": "hoi", "word": "gửi" }
+      ]
+    },
+    {
+      "id": "u0dl10",
+      "title": "ao, eo",
+      "titleEn": "ao, eo",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r29" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r29" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y69" } },
+        { "type": "assemble", "syllable": "y69" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r30" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r30" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y70" } },
+        { "type": "assemble", "syllable": "y70" },
+        { "type": "tone", "tone": "huyen", "word": "mèo" }
+      ]
+    },
+    {
+      "id": "u0dl11",
+      "title": "au, âu, êu",
+      "titleEn": "au, âu, êu",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r31" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r31" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y71" } },
+        { "type": "assemble", "syllable": "y71" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r32" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r32" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y72" } },
+        { "type": "assemble", "syllable": "y72" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r33" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r33" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y73" } },
+        { "type": "assemble", "syllable": "y73" },
+        { "type": "tone", "tone": "huyen", "word": "lều" }
+      ]
+    },
+    {
+      "id": "u0dl12",
+      "title": "iu, ưu",
+      "titleEn": "iu, ưu",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "rime", "id": "r34" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r34" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y74" } },
+        { "type": "assemble", "syllable": "y74" },
+        { "type": "teach", "target": { "kind": "rime", "id": "r35" } },
+        { "type": "listenPick", "target": { "kind": "rime", "id": "r35" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y75" } },
+        { "type": "assemble", "syllable": "y75" },
+        { "type": "tone", "tone": "nang", "word": "lựu" }
+      ]
+    }
+  ],
+  "testOut": [
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r3" } },
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r9" } },
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r15" } },
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r21" } },
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r27" } },
+    { "type": "listenPick", "target": { "kind": "rime", "id": "r33" } },
+    { "type": "assemble", "syllable": "y44" },
+    { "type": "assemble", "syllable": "y50" },
+    { "type": "assemble", "syllable": "y56" },
+    { "type": "assemble", "syllable": "y62" },
+    { "type": "assemble", "syllable": "y68" },
+    { "type": "assemble", "syllable": "y74" }
+  ]
+}

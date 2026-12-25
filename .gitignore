@@ -77,3 +77,8 @@ android-signing.properties
 GoogleService-Info.plist
 apps/admin/shots/
 apps/host-shell/shots/
+
+# Đầu ra của BrowserStack SDK
+apps/host-shell/log/
+apps/host-shell/.browserstack/
+apps/host-shell/local.log

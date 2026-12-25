@@ -14,7 +14,7 @@ export type AssessFn = (wav: ArrayBuffer, expectedText: string, signal: AbortSig
 
 /** Gửi WAV (PCM16 16 kHz) + câu mẫu lên /v1/speech/assess (A3); tải api-client/contracts lúc cần */
 export async function assessOnGateway(wav: ArrayBuffer, expectedText: string, signal: AbortSignal, xp?: { run: string; slot: number }, guardVoice = Boolean(xp)): Promise<AssessResponse> {
-  const [{ request }, { AssessResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { AssessResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/speech')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'sentence.wav');
   form.append('expectedText', expectedText);
