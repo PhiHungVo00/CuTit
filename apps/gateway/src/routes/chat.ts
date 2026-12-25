@@ -30,8 +30,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * - Khác => JSON một lần (giữ tương thích bản cũ)
  * Kiểm tra request và trừ quota TRƯỚC khi mở luồng, để lỗi 400/429 vẫn là JSON bình thường.
  */
-export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm, db }) => {
+export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, tutor, llm, db }) => {
   server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
+    if (!(await settings.enabled('tutor'))) {
+      return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
+    }
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
     if (!body) return reply;
     const publishedScenarios = body.scenarioId
@@ -49,6 +52,9 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
     // Ảnh: chỉ nhận JPEG/PNG thật (chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
     let image: { mimeType: 'image/jpeg' | 'image/png'; base64: string } | undefined;
     if (body.imageBase64) {
+      if (!(await settings.enabled('vision'))) {
+        return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
+      }
       const head = Buffer.from(body.imageBase64.slice(0, 16), 'base64');
       const isJpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
       const isPng = head.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -162,6 +168,9 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
    * Chưa cấu hình AI => 503 (không bịa bản tóm tắt).
    */
   server.post('/chat/summarize', async (request, reply) => {
+    if (!(await settings.enabled('tutor'))) {
+      return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
+    }
     const body = parseOr400(ChatSummarizeRequestSchema, request.body, reply);
     if (!body) return reply;
     if (!llm) throw new GatewayError(503, 'llm_busy', 'Cu Tít đang bận, thử lại sau ít giây');
