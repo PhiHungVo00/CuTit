@@ -39,15 +39,9 @@ function idsOf(value: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
-function stable(value: unknown): string {
-  if (Array.isArray(value)) return `[${Array.from(value, stable).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    return `{${Object.keys(obj).sort().filter((key) => obj[key] !== undefined)
-      .map((key) => `${JSON.stringify(key)}:${stable(obj[key])}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
+/** JSON không phụ thuộc thứ tự khóa (JSON.stringify tự bỏ khóa undefined). */
+const stable = (value: unknown): string => JSON.stringify(value, (_, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
 
 /**
  * Khóa từng câu, mã băm nội dung gốc và miền đang học. Mã băm chỉ phụ thuộc nội dung,
@@ -59,7 +53,7 @@ export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore
   return refs.map((ref) => {
     const ids = idsOf(ref);
     const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id))
-      .sort((a, b) => a.id < b.id ? -1 : 1).map(stable)).join('');
+      .sort((a, b) => a.id < b.id ? -1 : 1).map((x) => stable(x))).join('');
     return refKey(ref) + ':' + digest(body);
   }).join('|') + dialectTag(dialect);
 }

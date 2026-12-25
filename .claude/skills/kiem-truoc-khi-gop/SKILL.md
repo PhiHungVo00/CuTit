@@ -9,7 +9,7 @@ Chỉ gộp khi **mọi bước** đạt. Bước nào đỏ thì phân biệt n
 Nâng bất kỳ trần ngân sách nào, kể cả vài trăm byte CSS, **phải được chủ dự án duyệt** (quy tắc 6 trong `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md`); được duyệt thì ghi lý do trong `apps/host-shell/.size-limit.cjs` và nhật ký.
 
 1. **Cập nhật nhánh theo main** (`git fetch && git merge origin/main`). Gỡ xung đột:
-   - Nhật ký `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: giữ cả hai dòng, đánh số lại, dòng mới nhất ở trên.
+   - Nhật ký: mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md` nên không đụng nhau. Nếu nhánh cũ đã lỡ sửa tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` và bị xung đột thì giữ cả hai dòng.
    - Migration trùng số (`apps/gateway/drizzle/`): xóa migration và snapshot của nhánh vào sau, lấy journal của main, chạy `pnpm --filter @vietlearning/gateway db:generate --name <ten>`, so SQL với bản gốc.
    - `apps/host-shell/.size-limit.cjs`, `app.ts`, `contracts/api/index.ts`: giữ mục của cả hai bên.
 2. `pnpm install`, rồi `pnpm build` (22/22).
@@ -28,8 +28,8 @@ Nâng bất kỳ trần ngân sách nào, kể cả vài trăm byte CSS, **phả
    - **Android Emulator QA**: dùng kèm skill `thu-tren-emulator` để chụp màn hình, xem UI và lấy logcat.
    - **Playwright MCP**: xem nhanh hoặc chụp màn hình trong trình duyệt. e2e chính thức vẫn chạy bằng `@playwright/test` của repo.
    - **`/security-review`** (lệnh có sẵn): chạy trên PR có đụng auth, Gateway, tải tệp, dữ liệu người dùng. Phát hiện nào đụng auth/DB thì chuyển cho `kien-truc` xem.
-7. Đẩy nhánh, mở draft PR, bật Auto-fix (app tự lo CI đỏ và bình luận; không tự `/loop` hay `gh` hỏi CI). **Xung đột với main không chắc có sự kiện báo**, nên luôn tự kiểm `gh pr view <số PR> --json mergeable` trước khi gộp (và sau mỗi PR khác vừa gộp); thấy `CONFLICTING` thì `git fetch origin main` rồi merge `FETCH_HEAD` vào nhánh (không rebase, không force-push), giải xung đột (nhật ký: giữ cả hai dòng), kiểm lại, đẩy, rồi chờ CI chạy lại: `verify` phải xanh; `performance` không chặn merge, nhưng đỏ thì phải biết là nhiễu hay thật.
-8. Ghi một dòng vào đầu bảng nhật ký: việc gì, xung đột gì, số đo từng bước.
+7. Đẩy nhánh, mở draft PR, bật Auto-fix (app tự lo CI đỏ và bình luận; không tự `/loop` hay `gh` hỏi CI). **Xung đột với main không chắc có sự kiện báo**, nên luôn tự kiểm `gh pr view <số PR> --json mergeable` trước khi gộp (và sau mỗi PR khác vừa gộp); thấy `CONFLICTING` thì `git fetch origin main` rồi merge `FETCH_HEAD` vào nhánh (không rebase, không force-push), giải xung đột (nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: giữ cả hai dòng; nhật ký mới mỗi việc một tệp), kiểm lại, đẩy, rồi chờ CI chạy lại: `verify` phải xanh; `performance` không chặn merge, nhưng đỏ thì phải biết là nhiễu hay thật.
+8. Ghi vào tệp nhật ký của việc này (`docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md`, không thêm dòng vào tệp cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`): việc gì, xung đột gì, số đo từng bước.
 9. Kiểm lại `mergeable` (bước 7), rồi gộp (`gh pr ready` + `gh pr merge --merge`), rồi fast-forward nhánh làm việc và checkout gốc (`git merge --ff-only origin/main`).
 
 **Không bao giờ** gộp nhánh của phiên khác khi người dùng chưa đồng ý rõ ràng.

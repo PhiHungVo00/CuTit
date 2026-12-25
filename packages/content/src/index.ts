@@ -20,6 +20,7 @@ export * from './course/course.js';
 export { diligenceDigest, isDiligenceQuestion } from './course/diligence.js';
 export { verifiedXpDigest } from './course/verifiedXp.js';
 export * from './course/intro.js';
+export * from './course/introPieces.js';
 export * from './course/speakable.js';
 export * from './course/situations.js';
 export * from './course/dialogues.js';
