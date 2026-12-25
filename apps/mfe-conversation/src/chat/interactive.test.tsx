@@ -73,6 +73,7 @@ describe('thẻ trắc nghiệm', () => {
     show();
     await type('đố vui');
     const wrong = await screen.findByRole('button', { name: 'bán' });
+    expect(screen.getByRole('heading', { name: quiz.payload.prompt })).toBeTruthy();
     fireEvent.click(wrong);
     fireEvent.click(wrong);
     await waitFor(() => expect(screen.getByText('Giỏi quá!')).toBeTruthy());
@@ -148,6 +149,7 @@ describe('gợi ý trả lời', () => {
     await type('xin chào');
     const before = () => attempts().length;
     const chip = await screen.findByRole('button', { name: 'Mình khỏe!' });
+    expect(screen.getByText('Chọn câu để gửi')).toBeTruthy();
     const n = before();
     fireEvent.click(chip);
     await screen.findByText('Giỏi quá!');
