@@ -17,6 +17,10 @@ export function UpdateProgress({ percent, label }: { percent: number; label: str
   return <progress className="mt-2 w-full" role="progressbar" value={percent} max={100} aria-label={label} style={{ accentColor: 'var(--ct-accent)' }} />;
 }
 
+export function UpdateBusy({ label }: { label: string }) {
+  return <div className="mt-2 h-2 w-full animate-pulse rounded-full bg-accent motion-reduce:animate-none" role="progressbar" aria-label={label} />;
+}
+
 export function UpdateAction({ label, run, secondary, disabled }: {
   label: string; run: () => unknown; secondary?: boolean; disabled?: boolean;
 }) {
