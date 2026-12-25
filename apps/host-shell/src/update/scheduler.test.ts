@@ -399,6 +399,53 @@ describe('web: bản mới do Service Worker báo', () => {
     e.dismissWebRefresh();
     expect(e.getView().webReload).toBe(false);
   });
+
+  it('hai lần chạy liên tiếp khi applying chỉ gọi updater một lần; ẩn khi bận', async () => {
+    const h = harness({ channel: 'web' });
+    let capturedHooks: UpdaterHooks | undefined;
+    h.updater.softUpdate.mockImplementation(async (_r: unknown, hooks: UpdaterHooks) => {
+      capturedHooks = hooks;
+      hooks.setBusy?.(true);
+    });
+    const e = createEngine(h.deps);
+    begin(e);
+    await flush();
+    const first = e.runSoft();
+    const second = e.runSoft();
+    await Promise.all([first, second]);
+    expect(h.updater.softUpdate).toHaveBeenCalledTimes(1);
+    expect(e.getView().applying).toBe(true);
+
+    h.audio.set(true);
+    expect(e.getView().applying).toBe(false);
+    h.audio.set(false);
+    expect(e.getView().applying).toBe(true);
+
+    await e.runForced();
+    expect(h.updater.forcedUpdate).not.toHaveBeenCalled();
+
+    capturedHooks?.setBusy?.(false);
+    capturedHooks?.setError('webNotReady');
+    expect(e.getView().applying).toBe(false);
+    expect(e.getView().error).toBe('webNotReady');
+  });
+
+  it('dismissError cũng đặt webReload = false', async () => {
+    const h = harness({ channel: 'web' });
+    h.updater.softUpdate.mockImplementation(async (_r: unknown, hooks: UpdaterHooks) => {
+      hooks.setError('webNotReady');
+    });
+    const e = createEngine(h.deps);
+    begin(e);
+    await flush();
+    e.markWebRefresh();
+    await e.runSoft();
+    expect(e.getView().webReload).toBe(true);
+    expect(e.getView().error).toBe('webNotReady');
+    e.dismissError();
+    expect(e.getView().error).toBeNull();
+    expect(e.getView().webReload).toBe(false);
+  });
 });
 
 describe('kiểm tay (nút trong Cài đặt)', () => {

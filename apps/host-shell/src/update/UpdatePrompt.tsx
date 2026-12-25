@@ -4,7 +4,7 @@ import type { ApkCard } from './channel';
 import { InstallPermission, UpdateAction, UpdateDialog, UpdateProgress } from './UpdateDialog';
 import { updateMessages, type UpdateErrorKey } from './updateI18n';
 
-export type PromptKind = 'soft' | 'downloading' | 'ready' | 'webReload' | 'error' | 'apk';
+export type PromptKind = 'soft' | 'downloading' | 'applying' | 'ready' | 'webReload' | 'error' | 'apk';
 
 export interface UpdatePromptProps {
   kind: PromptKind;
@@ -50,6 +50,8 @@ export function UpdatePrompt({ kind, version, notes, percent = 0, errorKey, card
   } else if (kind === 'webReload') {
     title = t('webReloadTitle');
     label = t('webReloadAction');
+  } else if (kind === 'applying') {
+    title = t('webApplying');
   } else {
     title = kind === 'downloading' ? t('downloading', { percent }) : t(errorKey ?? 'openStoreFailed');
   }
@@ -73,16 +75,17 @@ export function UpdatePrompt({ kind, version, notes, percent = 0, errorKey, card
           {version && <p><strong>{version}</strong></p>}
           <p className="line-clamp-2">{note || t('softBody')}</p>
         </>
-      ) : undefined}
+      ) : kind === 'applying' ? <p>{t('webApplyingBody')}</p> : undefined}
       actions={
         <>
-          {((onLater && card?.kind !== 'metered') || kind === 'ready' || kind === 'downloading') && <UpdateAction secondary label={t('softLater')} run={dismiss} />}
+          {((onLater && card?.kind !== 'metered') || kind === 'ready' || kind === 'downloading' || kind === 'applying') && <UpdateAction secondary label={t('softLater')} run={dismiss} />}
           {secondary}
           {primary && label && <UpdateAction label={label} run={primary} />}
         </>
       }
     >
       {kind === 'downloading' && <UpdateProgress percent={percent} label={title} />}
+      {kind === 'applying' && <progress className="mt-2 w-full" role="progressbar" aria-label={title} style={{ accentColor: 'var(--ct-accent)' }} />}
     </UpdateDialog>
   );
 }
