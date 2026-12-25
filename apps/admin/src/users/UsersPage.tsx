@@ -1,0 +1,312 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@vietlearning/ui';
+import type { AdminClient } from '@vietlearning/api-client/admin';
+import { USER_LOCK_REASON, type AdminUserDetail, type AdminUserItem, type StaffRoleValue, type UserStatus } from '@vietlearning/contracts/api';
+import { useI18n } from '../i18n.js';
+import { CaseDialog } from '../ops.js';
+import { can, errorText } from '../session.js';
+
+const STATUSES: UserStatus[] = ['active', 'locked', 'pending_deletion'];
+type Kind = AdminUserItem['kind'];
+type T = ReturnType<typeof useI18n>['t'];
+
+const nameOf = (t: T, u: AdminUserItem) =>
+  u.displayName ?? u.username ?? t(u.kind === 'guest' ? 'userGuestName' : 'userAccountName', { id: u.id.slice(0, 8) });
+const when = (iso: string) => new Date(iso).toLocaleString();
+const statusChip = (s: UserStatus) => (s === 'active' ? 'chip st-done' : 'chip st-warn');
+
+/** Tài khoản người học (S4.2): tìm, lọc, tải thêm; mở dòng ⇒ chi tiết trong hộp thoại. */
+export function UsersPage({ client, roles }: { client: AdminClient; roles: readonly StaffRoleValue[] }) {
+  const { t } = useI18n();
+  const [input, setInput] = useState('');
+  const [q, setQ] = useState('');
+  const [tooShort, setTooShort] = useState(false);
+  const [status, setStatus] = useState<UserStatus | ''>('');
+  const [kind, setKind] = useState<Kind | ''>('');
+  const [items, setItems] = useState<AdminUserItem[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState<{ text: string; after: string | null } | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  // Bỏ kết quả của lần tải cũ khi bộ lọc đổi nhanh
+  const seq = useRef(0);
+  // Đổi ngôn ngữ KHÔNG được tải lại danh sách
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const load = useCallback(
+    async (after: string | null) => {
+      const mine = ++seq.current;
+      setLoading(true);
+      setFailed(null);
+      try {
+        const r = await client.users({ q: q || undefined, status: status || undefined, kind: kind || undefined, cursor: after ?? undefined });
+        if (mine !== seq.current) return;
+        setItems((prev) => {
+          if (!after) return r.items;
+          const seen = new Set(prev.map((i) => i.id));
+          return [...prev, ...r.items.filter((i) => !seen.has(i.id))];
+        });
+        setCursor(r.nextCursor);
+      } catch (e) {
+        if (mine === seq.current) setFailed({ text: errorText(tRef.current, e), after });
+      } finally {
+        if (mine === seq.current) setLoading(false);
+      }
+    },
+    [client, q, status, kind]
+  );
+
+  useEffect(() => {
+    setItems([]);
+    setCursor(null);
+    void load(null);
+  }, [load]);
+
+  const search = (e: FormEvent) => {
+    e.preventDefault();
+    const next = input.trim();
+    if (next.length === 1) return setTooShort(true);
+    setTooShort(false);
+    // Bấm Tìm lại với cùng từ khóa vẫn phải tải lại
+    if (next === q) void load(null);
+    else setQ(next);
+  };
+
+  const onUpdated = useCallback((d: AdminUserDetail) => setItems((prev) => prev.map((i) => (i.id === d.id ? { ...i, status: d.status } : i))), []);
+
+  return (
+    <div className="split">
+      <section aria-labelledby="users-h" className="ops-panel list">
+        <header className="ops-panel-title">
+          <div>
+            <p className="eyebrow">{t('panelUsersEyebrow')}</p>
+            <h2 id="users-h">{t('usersTitle')}</h2>
+          </div>
+        </header>
+        <form className="users-search" role="search" onSubmit={search} noValidate>
+          <label htmlFor="users-q">{t('userSearchLabel')}</label>
+          <div className="users-search-row">
+            <input id="users-q" type="search" value={input} maxLength={120} autoComplete="off"
+              aria-invalid={tooShort || undefined} aria-describedby={tooShort ? 'users-q-error' : undefined}
+              onChange={(e) => setInput(e.target.value)} />
+            <Button type="submit">{t('userSearchBtn')}</Button>
+          </div>
+          {tooShort ? <p id="users-q-error" role="alert" className="error">{t('userSearchMinError')}</p> : null}
+        </form>
+        <div className="filters">
+          <label>
+            {t('userFilterStatus')}
+            <select value={status} onChange={(e) => setStatus(e.target.value as UserStatus | '')}>
+              <option value="">{t('all')}</option>
+              {STATUSES.map((s) => <option key={s} value={s}>{t(`userStatus_${s}`)}</option>)}
+            </select>
+          </label>
+          <label>
+            {t('userFilterKind')}
+            <select value={kind} onChange={(e) => setKind(e.target.value as Kind | '')}>
+              <option value="">{t('all')}</option>
+              <option value="account">{t('userKind_account')}</option>
+              <option value="guest">{t('userKind_guest')}</option>
+            </select>
+          </label>
+        </div>
+        <ul className="items">
+          {items.map((u) => (
+            <li key={u.id}>
+              <button type="button" className="item" aria-current={selected === u.id ? 'true' : undefined} onClick={() => setSelected(u.id)}>
+                <span className="row between">
+                  <span className="excerpt">{nameOf(t, u)}</span>
+                  <span className={statusChip(u.status)}>{t(`userStatus_${u.status}`)}</span>
+                </span>
+                <span className="muted small">
+                  {t(`userKind_${u.kind}`)} · {t('userCreatedAt')}: {when(u.createdAt)} · {t('userLastActive')}: {u.lastActiveAt ? when(u.lastActiveAt) : t('userNeverActive')}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {failed ? (
+          <div role="alert" className="error">
+            {failed.text} <button type="button" className="linklike" onClick={() => void load(failed.after)}>{t('retry')}</button>
+          </div>
+        ) : null}
+        {!loading && !failed && items.length === 0 ? <p className="muted">{t('usersEmpty')}</p> : null}
+        {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
+        {cursor && !loading && !failed ? <Button variant="secondary" onClick={() => void load(cursor)}>{t('loadMore')}</Button> : null}
+      </section>
+      <CaseDialog open={selected !== null} onClose={() => setSelected(null)}>
+        {selected ? <UserDetail key={selected} client={client} id={selected} roles={roles} onUpdated={onUpdated} /> : null}
+      </CaseDialog>
+    </div>
+  );
+}
+
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock';
+
+/** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
+function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
+  const { t } = useI18n();
+  const [d, setDetail] = useState<AdminUserDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>('view');
+  const [reason, setReason] = useState('');
+  const [reasonBad, setReasonBad] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | null>(null);
+  const sending = useRef(false);
+  const tRef = useRef(t);
+  tRef.current = t;
+  // Đổi bước thì đưa tiêu điểm bàn phím vào bước mới
+  const stepRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (step !== 'view') stepRef.current?.querySelector<HTMLElement>('textarea, button')?.focus();
+  }, [step]);
+
+  const load = useCallback(() => {
+    let live = true;
+    setError(null);
+    client
+      .user(id)
+      .then((r) => live && setDetail(r))
+      .catch((e) => live && setError(errorText(tRef.current, e)));
+    return () => {
+      live = false;
+    };
+  }, [client, id]);
+  useEffect(() => load(), [load]);
+
+  if (error)
+    return (
+      <div role="alert" className="error">
+        {error} <button type="button" className="linklike" onClick={() => load()}>{t('retry')}</button>
+      </div>
+    );
+  if (!d) return <p role="status" className="muted">{t('loading')}</p>;
+
+  const go = (next: Step) => {
+    setActionError(null);
+    setDone(null);
+    setStep(next);
+  };
+  const send = async (call: () => Promise<AdminUserDetail>, ok: 'userLockedDone' | 'userUnlockedDone') => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const next = await call();
+      setDetail(next);
+      onUpdated(next);
+      setStep('view');
+      setReason('');
+      setDone(ok);
+    } catch (e) {
+      // Giữ nguyên bước và lý do đã nhập để thử lại
+      setActionError(errorText(tRef.current, e));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const toConfirm = (e: FormEvent) => {
+    e.preventDefault();
+    if (reason.trim().length < USER_LOCK_REASON.min) return setReasonBad(true);
+    setReasonBad(false);
+    go('confirmLock');
+  };
+
+  const name = nameOf(t, d);
+  const row = (label: string, value: string | number) => (
+    <>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </>
+  );
+
+  return (
+    <article aria-labelledby="user-h" className="card">
+      <p className="eyebrow">{t('userDetailTitle')}</p>
+      <h2 id="user-h">{name}</h2>
+      <p className="row gap">
+        <span className={statusChip(d.status)}>{t(`userStatus_${d.status}`)}</span>
+        <span className="chip">{t(`userKind_${d.kind}`)}</span>
+      </p>
+
+      <section className="ops-block ops-block-ctx" aria-labelledby="user-id-h">
+        <h3 id="user-id-h">{t('userSectionIdentity')}</h3>
+        <dl className="ctx">
+          {row(t('userFieldId'), d.id)}
+          {row(t('userFieldDisplayName'), d.displayName ?? t('userNone'))}
+          {row(t('userFieldUsername'), d.username ?? t('userNone'))}
+          {row(t('userFieldHandle'), d.handle ?? t('userNone'))}
+          {row(t('userFieldIdentities'), d.identities.map((i) => `${t(`userProvider_${i.provider}`)}${i.display ? ` (${i.display})` : ''}`).join(', ') || t('userNoIdentities'))}
+          {row(t('userCreatedAt'), when(d.createdAt))}
+          {row(t('userLastActive'), d.lastActiveAt ? when(d.lastActiveAt) : t('userNeverActive'))}
+          {row(t('userFieldSessions'), d.activeSessions)}
+          {d.lock ? row(t('userFieldLockedAt'), when(d.lock.at)) : null}
+          {d.lock ? row(t('userFieldLockReason'), d.lock.reason) : null}
+          {d.deleteAt ? row(t('userFieldDeleteAt'), when(d.deleteAt)) : null}
+        </dl>
+      </section>
+
+      <section className="ops-block ops-block-ctx" aria-labelledby="user-act-h">
+        <h3 id="user-act-h">{t('userSectionActivity')}</h3>
+        <dl className="ctx">
+          {row(t('userFieldLevel'), d.level)}
+          {row(t('userFieldXp'), d.xp)}
+          {row(t('userFieldLessons'), d.lessonsCompleted)}
+          {row(t('userFieldActiveDays'), d.activeDays)}
+          {row(t('userFieldFriends'), d.friends)}
+          {row(t('userFieldFeedback'), d.feedbackCount)}
+          {row(t('userFieldReports'), d.reportsAgainst)}
+          {row(t('userFieldChatRestricted'), t(d.chatRestricted ? 'userChatRestrictedYes' : 'userChatRestrictedNo'))}
+        </dl>
+      </section>
+
+      <p role="status">{done ? t(done) : ''}</p>
+
+      {!can.lockUsers(roles) ? <p className="muted">{t('userOwnerOnly')}</p> : (
+        <div ref={stepRef}>
+          {step === 'view' ? (
+            d.lock
+              ? <Button variant="secondary" onClick={() => go('confirmUnlock')}>{t('userUnlockBtn')}</Button>
+              : <Button variant="secondary" onClick={() => go('reason')}>{t('userLockBtn')}</Button>
+          ) : step === 'reason' ? (
+            <form className="users-confirm" onSubmit={toConfirm} noValidate>
+              <label htmlFor="user-reason">{t('userLockReasonLabel')}</label>
+              <textarea id="user-reason" rows={3} value={reason} maxLength={USER_LOCK_REASON.max} aria-describedby="user-reason-hint"
+                aria-invalid={reasonBad || undefined} onChange={(e) => setReason(e.target.value)} />
+              <p id="user-reason-hint" className="muted small">{reason.length}/{USER_LOCK_REASON.max} · {t('userLockReasonHint')}</p>
+              {reasonBad ? <p role="alert" className="error">{t('userLockReasonError', { min: USER_LOCK_REASON.min, max: USER_LOCK_REASON.max })}</p> : null}
+              <p className="row gap">
+                <Button type="submit">{t('userContinueBtn')}</Button>
+                <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </form>
+          ) : (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{step === 'confirmLock' ? t('userLockConfirmTitle') : t('userUnlockBtn')}</h3>
+              {step === 'confirmLock' ? (
+                <>
+                  <p>{t('userLockConfirmAccount', { name })}</p>
+                  <p>{t('userLockConfirmReason', { reason: reason.trim() })}</p>
+                  <p>{t('userLockConsequence')}</p>
+                </>
+              ) : <p>{t('userUnlockConfirmBody', { name })}</p>}
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant={step === 'confirmLock' ? 'danger' : 'primary'} disabled={busy}
+                  onClick={() => void (step === 'confirmLock' ? send(() => client.lockUser(id, reason.trim()), 'userLockedDone') : send(() => client.unlockUser(id), 'userUnlockedDone'))}>
+                  {step === 'confirmLock' ? t('userLockConfirmBtn') : t('userUnlockConfirmBtn')}
+                </Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go(step === 'confirmLock' ? 'reason' : 'view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}

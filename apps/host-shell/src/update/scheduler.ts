@@ -32,7 +32,12 @@ export interface EngineDeps {
   loadUpdater(): Promise<ChannelUpdater>;
   getPath(): string;
   onRequirementCleared?(): void;
+  /** Chỉ kênh web: true = service worker có bản mới đang chờ */
+  checkWebUpdate?(): Promise<boolean>;
 }
+
+/** Kết quả lần kiểm tay (nút trong Cài đặt). `version` null = chỉ service worker biết có bản mới */
+export type CheckResult = { kind: 'latest' } | { kind: 'available'; version: string | null } | { kind: 'failed' };
 
 export interface UpdateView {
   /** Response mới nhất (có thể là bản lưu từ lần trước); null nếu chưa từng hỏi được */
@@ -57,6 +62,8 @@ export interface UpdateView {
 export interface Engine {
   start(): () => void;
   check(opts?: { force?: boolean }): Promise<void>;
+  /** Người dùng tự bấm: hỏi ngay, trả kết quả của CHÍNH lần hỏi này (không dựa bản lưu cũ) */
+  checkNow(): Promise<CheckResult>;
   forceRequired(info: { minBuild: number; channel: AppChannel }): void;
   setPath(path: string): void;
   snooze(): void;
@@ -83,7 +90,7 @@ export function createEngine(deps: EngineDeps): Engine {
   let networkFailed = false;
   let syncPaused = false;
   let lastFailAt = 0;
-  let inflight: Promise<void> | null = null;
+  let inflight: Promise<AppVersionResponse | null> | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   let view!: UpdateView; // gán sau khi mọi hàm đã khai báo (tránh TDZ)
@@ -156,12 +163,13 @@ export function createEngine(deps: EngineDeps): Engine {
     return parsed.success ? parsed.data : null;
   }
 
-  async function doCheck(): Promise<void> {
+  /** Trả response của lần hỏi này; null = hỏng (mạng, HTTP, JSON/schema) */
+  async function doCheck(): Promise<AppVersionResponse | null> {
     try {
       const r = await fetchResponse();
       if (!r) {
         lastFailAt = deps.now();
-        return;
+        return null;
       }
       writeState({ lastCheckAt: deps.now(), lastResponse: r });
       if (r.status !== 'update_required' && forcedBy426 !== null) {
@@ -170,15 +178,26 @@ export function createEngine(deps: EngineDeps): Engine {
         deps.onRequirementCleared?.();
       }
       arm(r.checkAfterSec);
+      return r;
     } catch (e) {
       networkFailed = e instanceof TypeError || (e as { name?: string })?.name === 'TimeoutError' || (e as { name?: string })?.name === 'AbortError';
       lastFailAt = deps.now(); // mạng lỗi/timeout/JSON hỏng: im lặng
+      return null;
     }
+  }
+
+  /** Hỏi Gateway; đang có lần hỏi bay thì dùng chung */
+  function ask(): Promise<AppVersionResponse | null> {
+    return (inflight ??= doCheck().finally(() => {
+      inflight = null;
+      evaluate();
+      maybePrepare(readState().lastResponse);
+    }));
   }
 
   function check(opts: { force?: boolean } = {}): Promise<void> {
     if (!enabled()) return Promise.resolve();
-    if (inflight) return inflight;
+    if (inflight) return inflight.then(() => undefined);
     if (!deps.isOnline()) {
       evaluate();
       return Promise.resolve();
@@ -188,12 +207,29 @@ export function createEngine(deps: EngineDeps): Engine {
       maybePrepare(readState().lastResponse);
       return Promise.resolve();
     }
-    inflight = doCheck().finally(() => {
-      inflight = null;
+    return ask().then(() => undefined);
+  }
+
+  async function checkNow(): Promise<CheckResult> {
+    // Bản dev hoặc mất mạng: không biết được có bản mới hay không
+    if (!enabled() || !deps.isOnline()) {
       evaluate();
-      maybePrepare(readState().lastResponse);
-    });
-    return inflight;
+      return { kind: 'failed' };
+    }
+    const askWeb = deps.channel === 'web' ? deps.checkWebUpdate : undefined;
+    const [r, waiting] = await Promise.all([ask(), askWeb ? askWeb().catch(() => false) : false]);
+    const newer = !!r && (
+      (r.status === 'update_available' && deps.build < r.latestBuild) ||
+      (r.status === 'update_required' && deps.build < r.minBuild)
+    );
+    if (waiting) webReload = true;
+    if (newer || waiting) {
+      // Người dùng chủ động hỏi: bỏ "Để sau" để thẻ cập nhật sẵn có hiện lại
+      writeState({ snoozedBuild: 0, snoozedUntil: 0 });
+      evaluate();
+      return { kind: 'available', version: newer ? r.latestVersion : null };
+    }
+    return r ? { kind: 'latest' } : { kind: 'failed' };
   }
 
   const hooks: UpdaterHooks = {
@@ -278,6 +314,7 @@ export function createEngine(deps: EngineDeps): Engine {
       };
     },
     check,
+    checkNow,
     forceRequired(info) {
       forcedBy426 = info.minBuild;
       networkFailed = false; // vừa nhận 426 từ Gateway ⇒ rõ ràng có mạng

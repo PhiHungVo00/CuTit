@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ProfileChibiCode } from './avatar.js';
-import { eventRank } from './privateEvent.js';
+import { EVENT_BOARD_LIMIT, eventRank } from './privateEvent.js';
 
 // Bảng v1 luôn chỉ là bí danh. Không chấp nhận URL, ID tài khoản, handle hay dữ liệu ảnh.
 export const eventChibi = z.enum(['bob', 'braids', 'pony', 'hat']);
@@ -15,7 +15,7 @@ export const EventBoard = z.object({
   validForMs: z.number().int().positive().max(15_000),
   standings: z.array(eventRank.extend({
     identity: z.object({ name: eventName, chibi: eventChibi }).strict().nullable()
-  }).strict()).max(20)
+  }).strict()).max(EVENT_BOARD_LIMIT)
 }).strict();
 export type SharingAction = z.infer<typeof EventSharingAction>;
 export type SharingPreference = z.infer<typeof EventSharingPreference>;
@@ -32,7 +32,7 @@ export const EventProfileList = z.object({ events: z.array(EventProfilePreferenc
 export const EventProfileBoard = EventBoard.extend({
   standings: z.array(eventRank.extend({
     identity: z.object({ name: eventName, avatar: ProfileChibiCode.nullable() }).strict().nullable()
-  }).strict()).max(20)
+  }).strict()).max(EVENT_BOARD_LIMIT)
 }).strict();
 export type ProfileAction = z.infer<typeof EventProfileAction>;
 export type ProfilePreference = z.infer<typeof EventProfilePreference>;

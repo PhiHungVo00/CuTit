@@ -12,6 +12,7 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
   const session = {
     info: vi.fn(async () => (kind ? { userId: 'u1', recoveryCode: kind === 'guest' ? 'ABCD-EFGH-JKMN-PQRS' : null, kind, providers: over.providers ?? (kind === 'account' ? ['password'] : []) } : null)),
     getToken: vi.fn(async () => 'tok'),
+    exportData: vi.fn(async () => (calls.push('export'), '{"format":"becutit-account-export"}')),
     blockedReason: vi.fn(() => over.blocked ?? null),
     login: vi.fn(async () => (calls.push('login'), signedIn())),
     register: vi.fn(async () => (calls.push('register'), { ...signedIn(), backupCode: 'ABCD-EFGH-JKMN-PQRS' })),
@@ -54,6 +55,10 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
       return 'done' as const;
     }),
     cancelSignOut: vi.fn(() => true),
+    signOutKeepLocal: vi.fn(async (fn: () => Promise<unknown>) => {
+      await fn();
+      calls.push('signOutKeepLocal');
+    }),
     stop: () => undefined
   };
   const deps = {

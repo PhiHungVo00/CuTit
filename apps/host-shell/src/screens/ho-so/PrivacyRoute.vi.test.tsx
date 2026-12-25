@@ -23,7 +23,7 @@ describe('Chính sách quyền riêng tư (vi) theo nhà cung cấp AI', () => {
     expect(html).toContain('phvformail@gmail.com');
     const collected = html.match(/<ul[^>]*aria-labelledby="pv-collectTitle"[^>]*>(.*?)<\/ul>/)?.[1];
     for (const s of ["Đăng nhập Google (chỉ khi bạn chọn dùng)","Thông báo đẩy (chỉ trên Android","100 ký tự","60 ngày","7 ngày","địa chỉ IP"]) expect(collected).toContain(s);
-    expect(html).toContain('23/12/2026');
+    expect(html).toContain('25/12/2026');
     expect(html).toContain('30 ngày');
     expect(html).toContain('Gọi trực tiếp (bản thử)');
     expect(html).toContain('giọng nói và câu bạn gõ được gửi thẳng tới Google Gemini');
