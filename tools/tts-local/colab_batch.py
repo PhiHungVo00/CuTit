@@ -1,5 +1,5 @@
 """
-Chạy trên Google Colab (GPU): tổng hợp + chép lời một lô câu trong jobs.json. Không mở cổng, không làm dịch vụ web.
+Chạy trên máy ảo GitHub Actions (CPU, xem .github/workflows/dung-giong.yml): tổng hợp + chép lời một lô câu trong jobs.json. Không mở cổng, không làm dịch vụ web.
   python colab_batch.py --jobs jobs.json --out out
 Ra: out/wav/<khóa>-<vế>.wav và out/results.jsonl. Chạy lại thì bỏ qua câu đã xong.
 Tham số tổng hợp / chép lời phải giống server.py; ghép vế và đệm phải giống prebuild.ts.
@@ -27,9 +27,6 @@ def main():
     ap.add_argument('--out', default='out')
     a = ap.parse_args()
 
-    import torch
-    if not torch.cuda.is_available():
-        raise SystemExit('Không có GPU: Runtime > Change runtime type > T4 GPU rồi chạy lại.')
     from faster_whisper import WhisperModel
     from vieneu import Vieneu
 
@@ -53,8 +50,8 @@ def main():
                     done.add(key)
 
     engine = Vieneu()
-    print('backend:', engine.backend, '| GPU:', torch.cuda.get_device_name(0))
-    stt = WhisperModel('medium', device='cuda', compute_type='float16')
+    print('backend:', engine.backend, flush=True)
+    stt = WhisperModel('medium', device='cpu', compute_type='int8')  # giống server.py
     check = os.path.join(a.out, 'check.wav')
 
     todo = [j for j in jobs if j['key'] not in done]

@@ -1,5 +1,5 @@
 /**
- * Xuất / nhập lô dựng âm thanh chạy trên Google Colab (xem tools/tts-local/colab_tts.ipynb).
+ * Xuất / nhập lô dựng âm thanh chạy trên máy ảo GitHub Actions (xem .github/workflows/dung-giong.yml).
  *   pnpm --filter @vietlearning/gateway tts:colab export --out <thư mục> [--pack u1|all] [--dialect south|all] [--sample 10] [--max-tries 4] [--texts-file f.json]
  *   pnpm --filter @vietlearning/gateway tts:colab import --in <thư mục results đã giải nén>
  * `export` ghi jobs.json + colab_batch.py vào <thư mục> (nén thành colab-in.zip để tải lên). Kho đích đổi bằng TTS_AUDIO_DIR.
@@ -58,7 +58,7 @@ if (command === 'export') {
   await writeFile(join(dir, 'jobs.json'), JSON.stringify(jobs), 'utf8');
   const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   await copyFile(join(repo, 'tools', 'tts-local', 'colab_batch.py'), join(dir, 'colab_batch.py'));
-  console.log(`${jobs.jobs.length} việc -> ${dir}. Nén jobs.json + colab_batch.py thành colab-in.zip rồi tải lên sổ tay.`);
+  console.log(`${jobs.jobs.length} việc -> ${dir}. Chép jobs.json vào tools/tts-local/lo/<tên>.jobs.json rồi đẩy lên nhánh claude/**.`);
 } else if (command === 'import') {
   const input = arg('in');
   if (!input) throw new Error('Thiếu --in <thư mục>');
