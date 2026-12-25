@@ -144,7 +144,8 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
         : <ItemEditor key={selection.newKind} api={api} roles={roles} kind={selection.newKind} onSaved={created} />)}
       {id && detail.data && <ItemEditor key={id} api={api} roles={roles} kind={detail.data.current.kind} detail={detail.data}
         title={list.data?.items.find((item) => item.id === id)?.label}
-        onSaved={() => setReload((n) => n + 1)} />}
+        onSaved={() => setReload((n) => n + 1)}
+        onRemoved={() => setReload((n) => n + 1)} />}
       {id && !detail.data && !detail.error && <p role="status">{t('loading')}</p>}
       {id && detail.error !== undefined && <div className="error" role="alert">
         <p>{contentError(t, detail.error)}</p>

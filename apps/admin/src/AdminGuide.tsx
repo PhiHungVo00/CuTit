@@ -5,7 +5,7 @@ import { useI18n } from './i18n.js';
 import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
 import './admin-guide.css';
 
-type Topic = 'metrics' | 'queue' | 'users' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
+type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
 type Entry = { id: Topic; label: string };
 
 const copy = {
@@ -21,6 +21,7 @@ const copy = {
     intro: 'Chỉ xem cách dùng ở đây, không thực hiện thao tác.',
     topics: {
       metrics: 'Xem số liệu tổng hợp toàn ứng dụng như người dùng, lượt AI, bạn bè, cuộc gọi, góp ý, thông báo và trạng thái tính năng.',
+      settings: 'Tạm tắt từng tính năng đã bật trên máy chủ hoặc hạ hạn mức sử dụng toàn app. Thay đổi luôn cần bước xác nhận trước khi lưu.',
       queue: 'Lọc góp ý theo trạng thái hoặc loại. Mở một phiếu để xem chi tiết, đổi trạng thái và gửi lời nhắn.',
       users: 'Tìm tài khoản người học theo tên, mã hoặc email, rồi mở xem thông tin tổng hợp. Chủ app có thể khóa hoặc mở khóa.',
       chat: 'Đọc báo cáo và phần tin nhắn được lưu kèm. Xem kỹ bằng chứng trước khi cảnh báo hoặc giới hạn chat.',
@@ -46,6 +47,7 @@ const copy = {
     intro: 'This is a walkthrough; it does not perform actions.',
     topics: {
       metrics: 'View app-wide aggregate metrics covering users, AI usage, friends, calls, feedback, push devices and feature flags.',
+      settings: 'Temporarily pause server-enabled features or lower app-wide usage limits. Changes require confirmation before saving.',
       queue: 'Filter feedback by status or type. Open an item to read it, update its status and send a message.',
       users: 'Search learner accounts by name, ID or email, then open their summary. The app owner can lock or unlock accounts.',
       chat: 'Read a report and its saved message excerpt. Check the evidence before issuing a warning or restricting chat.',
@@ -66,6 +68,9 @@ const contextual: Record<Topic, { selector: string; vi: string; en: string; text
   metrics: { selector: '#metrics-h', vi: 'Số liệu vận hành', en: 'Operational metrics',
     textVi: 'Bấm Làm mới để tải lại số liệu mới nhất từ máy chủ. Trang chỉ hiện số đếm gộp toàn ứng dụng.',
     textEn: 'Press Refresh to fetch the latest figures from the server. This page shows app-wide aggregate counts only.' },
+  settings: { selector: '#settings-h', vi: 'Bật/tắt và giới hạn', en: 'Features & limits',
+    textVi: 'Tính năng chưa bật trên máy chủ sẽ bị khóa công tắc. Với ô hạn mức, để trống nghĩa là dùng mức mặc định của máy chủ.',
+    textEn: 'Features disabled on the server are locked. Leave a limit blank to use the server default.' },
   queue: { selector: '.filters select', vi: 'Lọc theo trạng thái', en: 'Filter by status',
     textVi: 'Chọn trạng thái ở đây để chỉ xem những góp ý cần tìm. Có thể dùng thêm bộ lọc Loại ngay cạnh.',
     textEn: 'Choose a status here to narrow the feedback list. Use the Type filter beside it to narrow it further.' },
