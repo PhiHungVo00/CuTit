@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { CultureCardSchema, RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks } from './learner-content.js';
+import {
+  AppPageSchema, CultureCardSchema, DialectEntrySchema, HonorificPairSchema,
+  RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
+} from './learner-content.js';
 import {
   CourseSchema,
   CourseWordSchema,
@@ -33,6 +36,9 @@ export type ContentKind = (typeof CONTENT_KINDS)[number];
 export const LEARNER_CONTENT_KINDS = [
   'roleplay_scenario',
   'culture_card',
+  'honorific_pair',
+  'dialect_entry',
+  'app_page',
 ] as const;
 export const AUTHORING_CONTENT_KINDS = [...CONTENT_KINDS, ...LEARNER_CONTENT_KINDS] as const;
 export type AuthoringContentKind = (typeof AUTHORING_CONTENT_KINDS)[number];
@@ -51,6 +57,9 @@ export const ID_PREFIX: Record<Exclude<AuthoringContentKind, 'course'>, string> 
   dialogue: 'd',
   roleplay_scenario: 'sc-',
   culture_card: 'cc-',
+  honorific_pair: 'hp-',
+  dialect_entry: 'de-',
+  app_page: 'page-',
 };
 
 /** Thứ tự unit được lưu bền thành một mục `course` (sửa, duyệt, phát hành như mọi mục khác). */
@@ -74,6 +83,9 @@ const SCHEMAS = {
   dialogue: DialogueSchema,
   roleplay_scenario: RoleplayScenarioFieldsSchema,
   culture_card: CultureCardSchema,
+  honorific_pair: HonorificPairSchema,
+  dialect_entry: DialectEntrySchema,
+  app_page: AppPageSchema,
 } as const satisfies Record<AuthoringContentKind, z.AnyZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
@@ -105,6 +117,9 @@ export const ContentBundleSchema = z.object({
   dialogues: z.array(DialogueSchema),
   roleplayScenarios: z.array(RoleplayScenarioSchema).optional(),
   cultureCards: z.array(CultureCardSchema).optional(),
+  honorificPairs: z.array(HonorificPairSchema).optional(),
+  dialectEntries: z.array(DialectEntrySchema).optional(),
+  appPages: z.array(AppPageSchema).optional(),
 });
 export type ContentBundle = z.infer<typeof ContentBundleSchema>;
 

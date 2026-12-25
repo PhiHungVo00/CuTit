@@ -1,8 +1,18 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
-import { PublishedCultureCardsSchema, PublishedRoleplayScenariosSchema, type ContentManifest } from '@vietlearning/contracts/course';
+import {
+  PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
+  PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, type ContentManifest,
+} from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
 
 const FIELDS = ['words', 'sentences', 'letters', 'rimes', 'syllables', 'media', 'situations', 'stories', 'dialogues'] as const;
+const EXTRA_SCHEMAS = {
+  roleplayScenarios: PublishedRoleplayScenariosSchema,
+  cultureCards: PublishedCultureCardsSchema,
+  honorificPairs: PublishedHonorificPairsSchema,
+  dialectEntries: PublishedDialectEntriesSchema,
+  appPages: PublishedAppPagesSchema,
+};
 type Pack = { unit?: ContentBundle['course']['units'][number]; items?: Partial<Record<(typeof FIELDS)[number], { id: string }[]>> } & Partial<Record<(typeof FIELDS)[number], { id: string }[]>>;
 
 /** Ráp ContentBundle từ manifest + các gói. Unit theo thứ tự `order`; mục xếp theo mã (số học) cho ổn định. */
@@ -23,11 +33,11 @@ export function assembleBundle(manifest: ContentManifest, packs: ReadonlyMap<str
   for (const f of FIELDS) out[f].push(...(shared[f] ?? []));
   for (const f of FIELDS) (out[f] as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
   const bundle = { course: { id: 'vi-a1', units }, ...out } as unknown as ContentBundle;
-  const extras = shared as { roleplayScenarios?: unknown; cultureCards?: unknown };
-  const scenarios = PublishedRoleplayScenariosSchema.safeParse(extras.roleplayScenarios);
-  const cards = PublishedCultureCardsSchema.safeParse(extras.cultureCards);
-  if (scenarios.success) bundle.roleplayScenarios = scenarios.data;
-  if (cards.success) bundle.cultureCards = cards.data;
+  const extras = shared as Record<string, unknown>;
+  for (const [field, schema] of Object.entries(EXTRA_SCHEMAS)) {
+    const result = schema.safeParse(extras[field]);
+    if (result.success) Object.assign(bundle, { [field]: result.data });
+  }
   return bundle;
 }
 

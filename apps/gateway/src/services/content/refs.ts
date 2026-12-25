@@ -71,6 +71,9 @@ export function collectRefs(kind: AuthoringContentKind, doc: unknown): Ref[] {
     case 'roleplay_scenario':
       return d.unit ? [{ kind: 'unit', id: d.unit }] : [];
     case 'culture_card':
+    case 'honorific_pair':
+    case 'dialect_entry':
+    case 'app_page':
     case 'sentence':
     case 'letter':
     case 'rime':
@@ -92,6 +95,9 @@ export const BUNDLE_FIELDS = {
   dialogue: 'dialogues',
   roleplay_scenario: 'roleplayScenarios',
   culture_card: 'cultureCards',
+  honorific_pair: 'honorificPairs',
+  dialect_entry: 'dialectEntries',
+  app_page: 'appPages',
 } as const satisfies Record<Exclude<AuthoringContentKind, 'course' | 'unit'>, keyof Omit<ContentBundle, 'course'>>;
 
 /** Mọi mục của bundle theo loại (course là một mục duy nhất, dựng từ thứ tự unit). */

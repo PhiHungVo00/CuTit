@@ -3,6 +3,7 @@
  * NGUỒN DUY NHẤT: src/data/dialects.json (cần người bản ngữ duyệt, xem hàng chờ Q1).
  */
 import dialectData from '../data/dialects.json' with { type: 'json' };
+import { getContentSource, withPublished } from '../source.js';
 
 export type Dialect = 'north' | 'central' | 'south';
 
@@ -17,14 +18,15 @@ export interface DialectEntry {
 }
 
 export const DIALECT_DICTIONARY: DialectEntry[] = dialectData;
+export const getDialectEntries = (): readonly DialectEntry[] =>
+  withPublished(DIALECT_DICTIONARY, getContentSource().dialectEntries);
 
-/** Tra từ tương ứng ở phương ngữ đích từ một từ của bất kỳ miền nào (so khớp NFC, không phân biệt hoa thường). */
+/** Tra từ tương ứng ở phương ngữ đích từ một từ của bất kỳ miền nào (NFC, không phân biệt hoa thường). */
 export function translateDialect(word: string, target: Dialect): string | undefined {
   const w = word.normalize('NFC').trim().toLowerCase();
-  const entry = DIALECT_DICTIONARY.find((e) => [e.north, e.central, e.south].some((v) => v.normalize('NFC') === w));
+  const entry = getDialectEntries().find((e) => [e.north, e.central, e.south].some((v) => v.normalize('NFC').toLowerCase() === w));
   return entry?.[target];
 }
-
 /**
  * Mục KHÔNG tự thay trong câu vì đồng hình với từ khác nghĩa (vd. "ngã" = té / thanh ngã / ngã tư,
  * "ốm" Bắc = bệnh nhưng Nam = gầy, "hoa"/"thế"/"ô"/"roi" nhiều nghĩa). Chúng vẫn xuất hiện ở bài "từ theo miền".

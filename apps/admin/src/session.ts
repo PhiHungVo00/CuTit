@@ -1,4 +1,4 @@
-import { createAdminClient, type AdminClient, AdminRequestError } from '@vietlearning/api-client/admin';
+import { createAdminClient, type AdminClient, type AdminLearnerContentClient, AdminRequestError } from '@vietlearning/api-client/admin';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import type { T } from './i18n.js';
 
@@ -6,7 +6,7 @@ import type { T } from './i18n.js';
 export const GATEWAY_URL: string = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:4000';
 
 export interface SessionHandle {
-  client: AdminClient;
+  client: AdminClient & { learnerContent: AdminLearnerContentClient };
   /** Đăng ký nghe sự kiện "phiên đã hết hạn" (refresh hỏng). Trả hàm hủy. */
   onExpired(fn: () => void): () => void;
 }

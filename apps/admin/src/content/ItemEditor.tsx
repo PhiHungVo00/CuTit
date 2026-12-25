@@ -1,13 +1,13 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Button } from '@vietlearning/ui';
 import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
-import { MediaAssetSchema, type ContentKind } from '@vietlearning/contracts/course';
+import { MediaAssetSchema, type AuthoringContentKind } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog, OpsGlyph } from '../ops';
 import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
-import { kindLabels, statusLabels } from './labels';
+import { appPageLabels, kindLabels, statusLabels } from './labels';
 import { canEditContent, canReviewContent } from './permissions';
 import { AudioPanel } from './audio/AudioPanel';
 
@@ -15,7 +15,7 @@ import { AudioPanel } from './audio/AudioPanel';
 export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, children, saveLabel, title }: {
   api: ContentApi;
   roles: readonly StaffRoleValue[];
-  kind: ContentKind;
+  kind: AuthoringContentKind;
   detail?: ItemDetail;
   onSaved(detail: ItemDetail): void;
   onRemoved?(id: string): void;
@@ -37,21 +37,29 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const [confirmDeprecate, setConfirmDeprecate] = useState(false);
   const [removed, setRemoved] = useState(false);
   const creating = !current;
+  const cannotCreate = creating && (kind === 'course' || kind === 'app_page');
   const form = isEditableKind(kind);
   const isMedia = kind === 'media';
-  const editable = (form || Boolean(children)) && canEditContent(roles) && !current?.deprecated &&
+  const editable = (form || Boolean(children)) && !cannotCreate && canEditContent(roles) && !current?.deprecated &&
     (isMedia || current?.status !== 'in_review') && current?.status !== 'superseded';
   const errors = validateDoc(kind, doc, creating);
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
   const review = !isMedia && current?.status === 'in_review' && canReviewContent(roles);
-  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && canReviewContent(roles));
+  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && canReviewContent(roles));
   const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current && current.status !== 'approved';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;
   const audioText = audioTextFor(kind, doc);
-  const titleField = kind === 'unit' ? doc[lang === 'en' ? 'titleEn' : 'title'] : kind === 'word' ? doc.vi : undefined;
+  const titleField = kind === 'unit' || kind === 'roleplay_scenario' || kind === 'culture_card'
+    ? doc[lang === 'en' ? 'titleEn' : 'title']
+    : kind === 'word' ? doc.vi
+    : kind === 'honorific_pair' ? (lang === 'en' ? (doc.relationNameEn || doc.relationName) : doc.relationName)
+    : kind === 'dialect_entry' ? doc.north
+    : kind === 'app_page' && typeof doc.id === 'string' && Object.prototype.hasOwnProperty.call(appPageLabels, doc.id)
+      ? t(appPageLabels[doc.id as keyof typeof appPageLabels])
+    : undefined;
   const heading = (typeof titleField === 'string' && titleField.trim()) || title;
   const kindLabel = t(kindLabels[kind]);
 
@@ -155,7 +163,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
       event.preventDefault();
       if (blockedSave) return;
       if (current) void run(() => api.update(current.id, doc, current.rev));
-      else if (kind !== 'course') void run(() => api.create({ kind, doc }));
+      else if (kind !== 'course' && kind !== 'app_page') void run(() => api.create({ kind, doc }));
     }}>
       {form && <fieldset disabled={!editable || busy} className="content-fieldset">
         <ItemFields key={current ? `${current.id}:${current.rev}:${notice ?? ''}` : 'new'} api={api} kind={kind} doc={doc} set={set}
@@ -209,7 +217,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
 }
 
 /** Văn bản đọc ra tiếng của mục (đúng các văn bản mà gói âm thanh tra theo khi phát hành). */
-function audioTextFor(kind: ContentKind, doc: Doc): string | undefined {
+function audioTextFor(kind: AuthoringContentKind, doc: Doc): string | undefined {
   const str = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : undefined;
   switch (kind) {
     case 'word': return str(doc.vi);

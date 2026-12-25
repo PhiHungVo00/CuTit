@@ -1,6 +1,7 @@
 export {
   HonorificInterpreter,
-  HONORIFIC_PAIRS_20
+  HONORIFIC_PAIRS_20,
+  getHonorificPairs
 } from './honorifics/HonorificInterpreter.js';
 export type {
   ContextExpression,
@@ -11,6 +12,7 @@ export type {
 } from './honorifics/HonorificInterpreter.js';
 
 export * from './dialects/dialectMap.js';
+export * from './pages/appPages.js';
 export * from './pitch/PitchReferenceFlyweight.js';
 export * from './culture/culture.js';
 export * from './sentences/sentences.js';

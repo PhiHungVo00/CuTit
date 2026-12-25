@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
+import { APP_PAGES } from '@vietlearning/content';
+import { AppPageSchema, draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
@@ -35,7 +36,9 @@ function strings(v: unknown, out: string[] = []): string[] {
 /** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
 export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  const page = APP_PAGES.find((item) => item.id === id);
+  if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -68,6 +71,14 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
   if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
   const full = schemaFor(kind).safeParse(doc);
   if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  if (kind === 'app_page') {
+    const page = AppPageSchema.parse(full.data);
+    const base = APP_PAGES.find((item) => item.id === id)!;
+    const issues = (['vi', 'en'] as const).flatMap((lang) => Object.keys(page[lang])
+      .filter((key) => !Object.hasOwn(base[lang], key))
+      .map((key) => ({ code: 'custom', path: [lang, key], message: 'Unknown page message' })));
+    if (issues.length) throw new WorkflowError(422, 'schema', { issues });
+  }
   return full.data as Record<string, unknown>;
 }
 
@@ -89,6 +100,7 @@ function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
 }
 
 export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
+  if (input.kind === 'app_page') throw new WorkflowError(409, 'bad_state');
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
     const doc = checkedDoc(input.kind, id, input.doc);
