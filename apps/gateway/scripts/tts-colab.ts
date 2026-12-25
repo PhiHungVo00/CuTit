@@ -27,6 +27,11 @@ const textsFile = arg('texts-file');
 const command = process.argv.find((a) => a === 'export' || a === 'import');
 // pnpm --filter chạy trong apps/gateway: đường dẫn tương đối tính từ nơi người dùng gõ lệnh.
 const fromCwd = (p: string) => resolve(process.env.INIT_CWD ?? process.cwd(), p);
+const positiveInt = (name: string, raw: string): number => {
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0) throw new Error(`--${name} phải là số nguyên dương`);
+  return value;
+};
 const listed: Listed[] | null = textsFile ? JSON.parse(await readFile(fromCwd(textsFile), 'utf8')) : null;
 const textsOf = (pack: string, dialect: Dialect): readonly string[] =>
   listed ? listed.filter((l) => l.unit === pack && l.dialect === dialect).map((l) => l.text) : speakableTexts(pack, dialect);
@@ -45,8 +50,8 @@ if (command === 'export') {
     sources: dialects.flatMap((dialect) => packs.map((pack) => ({ pack, dialect, texts: textsOf(pack, dialect) }))),
     tts,
     store,
-    maxTries: Number(arg('max-tries', '4')),
-    sample: arg('sample') ? Number(arg('sample')) : undefined,
+    maxTries: positiveInt('max-tries', arg('max-tries') ?? '4'),
+    sample: arg('sample') !== undefined ? positiveInt('sample', arg('sample')!) : undefined,
   });
   const dir = fromCwd(out);
   await mkdir(dir, { recursive: true });
