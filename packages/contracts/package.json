@@ -2,6 +2,7 @@
   "name": "@vietlearning/contracts",
   "version": "1.0.0",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -12,6 +13,38 @@
     "./api": {
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
+    },
+    "./api/account": {
+      "types": "./dist/api/account.d.ts",
+      "default": "./dist/api/account.js"
+    },
+    "./api/appVersion": {
+      "types": "./dist/api/appVersion.d.ts",
+      "default": "./dist/api/appVersion.js"
+    },
+    "./api/calls": {
+      "types": "./dist/api/calls.d.ts",
+      "default": "./dist/api/calls.js"
+    },
+    "./api/chat": {
+      "types": "./dist/api/chat.d.ts",
+      "default": "./dist/api/chat.js"
+    },
+    "./api/chat-social": {
+      "types": "./dist/api/chat-social.d.ts",
+      "default": "./dist/api/chat-social.js"
+    },
+    "./api/friends": {
+      "types": "./dist/api/friends.d.ts",
+      "default": "./dist/api/friends.js"
+    },
+    "./api/endpoints": {
+      "types": "./dist/api/endpoints.d.ts",
+      "default": "./dist/api/endpoints.js"
+    },
+    "./api/speech": {
+      "types": "./dist/api/speech.d.ts",
+      "default": "./dist/api/speech.js"
     },
     "./api/private-event-sharing": {
       "types": "./dist/api/privateEventSharing.d.ts",

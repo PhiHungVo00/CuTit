@@ -27,7 +27,7 @@ vi.mock('@vietlearning/native', () => {
 
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 // Giọng Gateway nạp lười hai gói này: nạp sẵn lúc thu thập tệp để việc biên dịch không ăn vào hạn 5 giây của test đầu tiên
-await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api'), import('@vietlearning/exercises/speech-fallback')]);
+await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints'), import('@vietlearning/exercises/speech-fallback')]);
 const { speechService } = await import('./speechSynthesis');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));

@@ -53,6 +53,9 @@ jobs:
       - name: Unit tests (content, gateway, audio-dsp, host, M2, M3)
         run: pnpm test
 
+      - name: Kiểm thử công cụ cộng tác (nhắc trùng tệp PR, ai đang giữ việc)
+        run: node --test tools/pr-overlap/overlap.test.mjs tools/ai-dang-giu/ai-dang-giu.test.mjs
+
       - name: Ranh giới module (Nguyên tắc 7)
         run: pnpm lint:boundaries
 
