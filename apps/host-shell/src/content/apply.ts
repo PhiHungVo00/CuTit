@@ -1,5 +1,5 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
-import type { ContentManifest } from '@vietlearning/contracts/course';
+import { PublishedCultureCardsSchema, PublishedRoleplayScenariosSchema, type ContentManifest } from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
 
 const FIELDS = ['words', 'sentences', 'letters', 'rimes', 'syllables', 'media', 'situations', 'stories', 'dialogues'] as const;
@@ -22,7 +22,13 @@ export function assembleBundle(manifest: ContentManifest, packs: ReadonlyMap<str
   const shared = get(manifest.shared.hash);
   for (const f of FIELDS) out[f].push(...(shared[f] ?? []));
   for (const f of FIELDS) (out[f] as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  return { course: { id: 'vi-a1', units }, ...out } as unknown as ContentBundle;
+  const bundle = { course: { id: 'vi-a1', units }, ...out } as unknown as ContentBundle;
+  const extras = shared as { roleplayScenarios?: unknown; cultureCards?: unknown };
+  const scenarios = PublishedRoleplayScenariosSchema.safeParse(extras.roleplayScenarios);
+  const cards = PublishedCultureCardsSchema.safeParse(extras.cultureCards);
+  if (scenarios.success) bundle.roleplayScenarios = scenarios.data;
+  if (cards.success) bundle.cultureCards = cards.data;
+  return bundle;
 }
 
 export interface MinBuilds {

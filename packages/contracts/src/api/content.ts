@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
+import { ContentManifestSchema, CONTENT_KINDS, AUTHORING_CONTENT_KINDS, LEARNER_CONTENT_KINDS } from '../course/bundle.js';
 
 /**
  * Hợp đồng kho nội dung, phát hành và gói nội dung (dự án "Quản trị soạn bài").
@@ -9,6 +9,8 @@ export { ContentManifestSchema } from '../course/bundle.js';
 export * from './contentAudio.js';
 
 export const ContentKindSchema = z.enum(CONTENT_KINDS);
+export const AuthoringContentKindSchema = z.enum(AUTHORING_CONTENT_KINDS);
+export const LearnerContentKindSchema = z.enum(LEARNER_CONTENT_KINDS);
 
 // GET /v1/content/packs/:hash.json — hash sha256 hex của thân gói (công khai, immutable)
 export const ContentPackParamsSchema = z.object({ hash: z.string().regex(/^[a-f0-9]{64}$/) });
@@ -128,6 +130,22 @@ export const ContentItemDetailSchema = z.object({
 
 /** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
 export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
+export const AuthoringContentItemsQuerySchema = ContentItemsQuerySchema.extend({ kind: AuthoringContentKindSchema.optional() });
+export const AuthoringContentItemsResponseSchema = ContentItemsResponseSchema.extend({
+  items: z.array(ContentItemSummarySchema.extend({ kind: AuthoringContentKindSchema })),
+});
+export const AuthoringContentEntrySchema = ContentEntrySchema.extend({ kind: AuthoringContentKindSchema });
+export type AuthoringContentEntry = z.infer<typeof AuthoringContentEntrySchema>;
+export const AuthoringContentItemDetailSchema = ContentItemDetailSchema.extend({
+  current: AuthoringContentEntrySchema,
+  approved: AuthoringContentEntrySchema.nullable(),
+  revisions: z.array(AuthoringContentEntrySchema),
+});
+export const AuthoringContentCreateRequestSchema = ContentCreateRequestSchema.extend({ kind: AuthoringContentKindSchema.exclude(['course']) });
+export const AuthoringContentDeprecateResponseSchema = z.discriminatedUnion('removed', [
+  z.object({ removed: z.literal(true) }),
+  z.object({ removed: z.literal(false), entry: AuthoringContentEntrySchema }),
+]);
 export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });

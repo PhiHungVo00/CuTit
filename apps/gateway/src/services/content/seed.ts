@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { BUNDLED, type ContentBundle } from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, ROLEPLAY_SCENARIOS, type ContentBundle } from '@vietlearning/content';
 import { AudioPackSchema } from '@vietlearning/contracts/api';
-import { ID_PREFIX, type ContentKind } from '@vietlearning/contracts/course';
-import { sql } from 'drizzle-orm';
+import { CONTENT_KINDS, CultureCardSchema, ID_PREFIX, RoleplayScenarioSchema, type ContentKind } from '@vietlearning/contracts/course';
+import { inArray, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { bundleEntries } from './refs.js';
@@ -19,6 +19,18 @@ export interface SeedResult {
 }
 
 const BATCH = 200;
+
+/** Nạp bản gốc vào kho soạn, kể cả DB đã có khóa học. Giữ mã và mọi bản đã có. */
+export async function seedLearnerContent(db: Db, now = new Date()): Promise<number> {
+  const rows = [
+    ...ROLEPLAY_SCENARIOS.map((item) => ({ kind: 'roleplay_scenario', doc: RoleplayScenarioSchema.parse({ ...item, reviewed: false }) })),
+    ...CULTURE_CARDS.map((item) => ({ kind: 'culture_card', doc: CultureCardSchema.parse({ ...item, reviewed: false }) })),
+  ].map(({ kind, doc }) => ({
+    id: doc.id, kind, doc, rev: 1, status: 'draft' as const, origin: 'seed' as const, editedAt: now,
+  }));
+  const inserted = await db.insert(contentEntries).values(rows).onConflictDoNothing().returning({ id: contentEntries.id });
+  return inserted.length;
+}
 
 /** Số lớn nhất của mã `<tiền tố><số>` theo loại (mã không khớp, ví dụ `d-u1`, bị bỏ qua). */
 function maxNumericId(kind: Exclude<ContentKind, 'course'>, ids: string[]): number {
@@ -42,10 +54,11 @@ export async function seedFromBundled(
 ): Promise<SeedResult> {
   const bundle = opts.bundle ?? BUNDLED;
   const now = opts.now ?? new Date();
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(contentEntries);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(contentEntries)
+    .where(inArray(contentEntries.kind, [...CONTENT_KINDS]));
   if (n > 0) return { skipped: true, entries: 0, audio: 0 };
 
-  const entries = bundleEntries(bundle);
+  const entries = bundleEntries({ ...bundle, roleplayScenarios: undefined, cultureCards: undefined });
   const rows = entries.map((e) => ({
     id: e.id,
     kind: e.kind,
@@ -58,7 +71,7 @@ export async function seedFromBundled(
   }));
   await db.transaction(async (tx) => {
     for (let i = 0; i < rows.length; i += BATCH) await tx.insert(contentEntries).values(rows.slice(i, i + BATCH));
-    const seqs = (Object.keys(ID_PREFIX) as Exclude<ContentKind, 'course'>[]).map((kind) => ({
+    const seqs = CONTENT_KINDS.filter((kind) => kind !== 'course').map((kind) => ({
       kind,
       next: maxNumericId(kind, entries.filter((e) => e.kind === kind).map((e) => e.id)) + 1
     }));

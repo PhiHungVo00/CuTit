@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { CULTURE_CARDS, foldVietnamese, searchCulture, type CultureCard } from '@vietlearning/content';
+import { contentRevision, foldVietnamese, getCultureCards, searchCulture, type CultureCard } from '@vietlearning/content';
+import { EventBus } from '@vietlearning/shared';
 import { scrollWithMotionPreference } from '@vietlearning/ui';
 import { CU_CAST, CuFrame, CuProp } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
@@ -8,8 +9,7 @@ import { learnerStore, useLearner, type UiLanguage } from '@vietlearning/state';
 import { t as tK, useT } from '../../i18n';
 
 const ALL = '*';
-/** Nhóm thẻ: khóa là tên nhóm tiếng Việt (dữ liệu), nhãn hiển thị theo ngôn ngữ giao diện */
-const CATEGORIES = Array.from(new Map(CULTURE_CARDS.map((c) => [c.category, c.categoryEn])).entries());
+const subscribe = (notify: () => void) => EventBus.getInstance().subscribe('content:updated', notify);
 const cardText = (c: CultureCard, lang: UiLanguage) =>
   lang === 'en' ? { title: c.titleEn, content: c.contentEn, category: c.categoryEn } : { title: c.title, content: c.content, category: c.category };
 
@@ -30,7 +30,7 @@ async function ask(question: string, lang: UiLanguage): Promise<AskState> {
     return { status: 'done', answer: r.answer, sources: r.sources, offline: false, mock: r.mock };
   } catch (err) {
     if (err instanceof GatewayRequestError && (err.kind === 'offline' || err.kind === 'timeout')) {
-      const cards = searchCulture(question, 2);
+      const cards = searchCulture(question, 2, getCultureCards());
       return {
         status: 'done',
         answer: cards.length
@@ -58,15 +58,19 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
   const [askState, setAskState] = useState<AskState>({ status: 'idle' });
   const [highlight, setHighlight] = useState<string | null>(null);
   const cardRefs = useRef(new Map<string, HTMLElement>());
+  const revision = useSyncExternalStore(subscribe, contentRevision);
+  const allCards = useMemo(() => getCultureCards(), [revision]);
+  const categories = useMemo(() => new Map(allCards.map((c) => [c.category, c.categoryEn])), [allCards]);
+  const activeCategory = categories.has(category) ? category : ALL;
 
   const cards = useMemo(() => {
     const q = foldVietnamese(query.trim());
-    return CULTURE_CARDS.filter(
+    return allCards.filter(
       (c) =>
-        (category === ALL || c.category === category) &&
+        (activeCategory === ALL || c.category === activeCategory) &&
         (!q || foldVietnamese(`${c.title} ${c.content} ${c.category} ${c.titleEn} ${c.contentEn} ${c.categoryEn}`).includes(q))
     );
-  }, [query, category]);
+  }, [allCards, query, activeCategory]);
 
   const onAsk = async (e: FormEvent) => {
     e.preventDefault();
@@ -83,7 +87,7 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
   };
 
   const titleOf = (id: string) => {
-    const c = CULTURE_CARDS.find((x) => x.id === id);
+    const c = allCards.find((x) => x.id === id);
     return c ? cardText(c, lang).title : id;
   };
 
@@ -123,7 +127,7 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
             <button type="submit" className="cta" aria-busy={askState.status === 'loading'} disabled={askState.status === 'loading' || question.trim().length < 3}>
               {askState.status === 'loading' ? t('searching') : t('ask')} <span aria-hidden="true">→</span>
             </button>
-            <button type="button" className="quiet" onClick={() => jumpTo(CULTURE_CARDS[Math.floor(Math.random() * CULTURE_CARDS.length)].id)}>
+            <button type="button" className="quiet" onClick={() => jumpTo(allCards[Math.floor(Math.random() * allCards.length)].id)}>
               {t('drawCard')}
             </button>
           </div>
@@ -165,8 +169,8 @@ export function CultureGuideScreen({ back }: { /** Nút quay lại do Host cấp
           <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('searchCardsPlaceholder')} className="search" />
         </label>
         <div className="scroller" role="group" aria-label={t('filter')}>
-          {[[ALL, t('all'), t('all')] as const, ...CATEGORIES.map(([vi, en]) => [vi, vi, en] as const)].map(([id, vi, en]) => (
-            <button key={id} type="button" className="quiet" aria-pressed={category === id} onClick={() => setCategory(id)}>
+          {[[ALL, t('all'), t('all')] as const, ...Array.from(categories, ([vi, en]) => [vi, vi, en] as const)].map(([id, vi, en]) => (
+            <button key={id} type="button" className="quiet" aria-pressed={activeCategory === id} onClick={() => setCategory(id)}>
               {lang === 'en' ? en : vi}
             </button>
           ))}

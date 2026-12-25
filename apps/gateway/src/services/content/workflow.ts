@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import { draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
-import { collectRefs } from './refs.js';
+import { BUNDLE_FIELDS, collectRefs } from './refs.js';
 
 const { contentEntries, contentReleases } = schema;
 type Origin = EntryRow['origin'];
@@ -184,16 +184,11 @@ export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason:
   return row;
 }
 
-const SNAPSHOT_FIELD: Record<string, string> = {
-  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
-  situation: 'situations', story: 'stories', dialogue: 'dialogues'
-};
-
 /** Mục đã từng nằm trong một bản phát hành nào chưa. */
 export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
   const probe = JSON.stringify([{ id }]);
   const target =
-    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${SNAPSHOT_FIELD[kind]}::text`;
+    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;
   if (!target) return true;
   const rows = await tx.select({ v: contentReleases.version }).from(contentReleases).where(sql`${target} @> ${probe}::jsonb`).limit(1);
   return rows.length > 0;

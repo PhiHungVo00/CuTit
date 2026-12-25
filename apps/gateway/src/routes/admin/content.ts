@@ -1,10 +1,10 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
-  ContentCreateRequestSchema,
+  AuthoringContentCreateRequestSchema as ContentCreateRequestSchema,
   ContentIdParamsSchema,
-  ContentItemDetailSchema,
-  ContentItemsQuerySchema,
-  ContentItemsResponseSchema,
+  AuthoringContentItemDetailSchema as ContentItemDetailSchema,
+  AuthoringContentItemsQuerySchema as ContentItemsQuerySchema,
+  AuthoringContentItemsResponseSchema as ContentItemsResponseSchema,
   ContentRejectRequestSchema,
   ContentUpdateRequestSchema,
   FluentMediaRequestSchema,
@@ -18,9 +18,10 @@ import {
   RollbackParamsSchema,
   RollbackResultSchema,
   type AuditAction,
-  type ContentEntry
+  LearnerContentKindSchema,
+  type AuthoringContentEntry as ContentEntry
 } from '@vietlearning/contracts/api';
-import type { ContentKind } from '@vietlearning/contracts/course';
+import type { AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
@@ -187,6 +188,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     if (!q) return reply;
     const d = await db.get();
     let rows = await listCurrent(d, q.kind);
+    if (!q.kind) rows = rows.filter((row) => !LearnerContentKindSchema.safeParse(row.kind).success);
     if (q.status) rows = rows.filter((r) => r.status === q.status);
     if (q.origin) rows = rows.filter((r) => r.origin === q.origin);
     if (q.q) rows = rows.filter((r) => matches(r, q.q!));

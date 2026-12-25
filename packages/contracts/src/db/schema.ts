@@ -1221,7 +1221,7 @@ export const contentEntries = pgTable(
     check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
     check(
       'content_entries_kind_ck',
-      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue')`
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card')`
     ),
     check(
       'content_entries_origin_ck',

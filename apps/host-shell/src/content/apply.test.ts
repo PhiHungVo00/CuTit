@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUNDLED, contentRevision, findWord, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, ROLEPLAY_SCENARIOS, contentRevision, findWord, getCultureCards, getRoleplayScenarios, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { applyWhenIdle, assembleBundle, minBuildsOf } from './apply';
 import { makeFixture } from './testKit';
@@ -26,6 +26,25 @@ describe('assembleBundle', () => {
   it('bảng build tối thiểu lấy từ manifest', () => {
     const { builds } = bundleOf(1, { a: 'zw1', b: 'zw2' });
     expect(builds.lessons).toMatchObject({ al1: 0, al2: 9 });
+  });
+
+  it('nạp nội dung phát hành từ gói dùng chung, giữ bản gốc khi thiếu hoặc sai dữ liệu', () => {
+    const { fx } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    const packs = new Map([...fx.packs].map(([hash, body]) => [hash, JSON.parse(body)] as const));
+    const shared = packs.get(fx.manifest.shared.hash);
+    const scenario = { ...ROLEPLAY_SCENARIOS[0], title: 'Kịch bản mới', reviewed: true };
+    const card = { ...CULTURE_CARDS[0], id: 'cc-1', title: 'Thẻ mới', reviewed: true };
+    shared.roleplayScenarios = [scenario];
+    shared.cultureCards = [card];
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios()).toEqual([scenario, ...ROLEPLAY_SCENARIOS.slice(1)]);
+    expect(getCultureCards()).toEqual([...CULTURE_CARDS, card]);
+
+    delete shared.roleplayScenarios;
+    shared.cultureCards = [{ ...card, reviewed: false }];
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios()).toBe(ROLEPLAY_SCENARIOS);
+    expect(getCultureCards()).toBe(CULTURE_CARDS);
   });
 });
 
