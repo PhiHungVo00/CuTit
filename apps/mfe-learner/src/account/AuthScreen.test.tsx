@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { passwordProblem } from '@vietlearning/contracts/api';
 import { learnerStore } from '@vietlearning/state';
@@ -29,6 +29,52 @@ describe('AuthScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
     await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(1));
     expect(screen.queryByText('Xác nhận tuổi')).toBeNull();
+  });
+
+  it('bấm Google: beginGoogleSignIn gọi trước signInWithGoogle, hàm dọn gọi khi xong', async () => {
+    const f = makeDeps();
+    const order: string[] = [];
+    const end = vi.fn(() => { order.push('end'); });
+    const begin = vi.fn(() => { order.push('begin'); return end; });
+    f.deps.beginGoogleSignIn = begin;
+    f.session.signInWithGoogle.mockImplementationOnce(async () => {
+      order.push('google');
+      return { status: 'signed_in', isGuest: false, providers: ['google'], accessToken: 'a'.repeat(12), refreshToken: 'r'.repeat(24), expiresIn: 900, userId: '00000000-0000-4000-8000-000000000001' };
+    });
+    renderAt(<AuthScreen deps={f.deps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
+    await waitFor(() => expect(end).toHaveBeenCalledTimes(1));
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['begin', 'google', 'end']);
+    expect(screen.getByTestId('where').textContent).toBe('/ho-so');
+  });
+
+  it('Google bị hủy (google_cancelled): không hiện role alert và nút bấm lại được', async () => {
+    const f = makeDeps();
+    f.session.signInWithGoogle.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'google_cancelled' }));
+    renderAt(<AuthScreen deps={f.deps} />);
+    const btn = screen.getByRole('button', { name: 'Tiếp tục với Google' }) as HTMLButtonElement;
+    fireEvent.click(btn);
+    await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(btn.disabled).toBe(false));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(btn);
+    await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([
+    ['google_popup_blocked', 'Trình duyệt đang chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi bấm lại, hoặc dùng tên đăng nhập.'],
+    ['google_failed', 'Chưa đăng nhập được bằng Google. Bạn thử lại hoặc dùng tên đăng nhập nhé.']
+  ])('%s: hiện đúng câu lỗi và nút bấm lại được', async (code, message) => {
+    const f = makeDeps();
+    f.session.signInWithGoogle.mockRejectedValueOnce(Object.assign(new Error('x'), { code }));
+    renderAt(<AuthScreen deps={f.deps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục với Google' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    const btn = screen.getByRole('button', { name: 'Tiếp tục với Google' }) as HTMLButtonElement;
+    await waitFor(() => expect(btn.disabled).toBe(false));
+    fireEvent.click(btn);
+    await waitFor(() => expect(f.session.signInWithGoogle).toHaveBeenCalledTimes(2));
   });
 
   it('có nút Google, hai tab, hiện/ẩn mật khẩu và link Quên mật khẩu (vi)', async () => {
