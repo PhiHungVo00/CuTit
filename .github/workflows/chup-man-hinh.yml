@@ -26,7 +26,7 @@ on:
       - 'tools/may-ao/chup-man-hinh.mjs'
 
 concurrency:
-  group: chup-man-hinh-${{ github.ref }}
+  group: chup-man-hinh-${{ github.event_name == 'workflow_dispatch' && format('{0}-{1}', github.ref, github.run_id) || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -77,6 +77,7 @@ jobs:
         run: node tools/may-ao/chup-man-hinh.mjs
 
       - name: Tải ảnh chụp lên artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: anh-chup-man-hinh

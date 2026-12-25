@@ -77,7 +77,7 @@ jobs:
           MERGE_ERR="$RUNNER_TEMP/merge-tree.err"
           # Xung đột chỉ ở docs/ thì vẫn đóng gói (tài liệu không vào gói); xung đột ở mã thì dừng.
           set +e
-          git merge-tree --write-tree --name-only --no-messages "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
+          git -c core.quotePath=false merge-tree --write-tree --name-only --no-messages "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
           MERGE_CODE=$?
           set -e
           if [ "$MERGE_CODE" -gt 1 ] || tail -n +2 "$MERGE_OUT" | grep -v '^docs/' | grep -q .; then
