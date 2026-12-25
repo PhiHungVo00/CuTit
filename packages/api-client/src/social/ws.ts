@@ -17,7 +17,7 @@ import {
   WsServerFrameSchema,
   type WsClientFrame,
   type WsServerFrame
-} from '@vietlearning/contracts/api';
+} from '@vietlearning/contracts/api/chat-social';
 import { gatewayConfig } from '../config.js';
 
 export type RealtimeState = 'idle' | 'connecting' | 'online' | 'reconnecting';
