@@ -300,7 +300,9 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const d = await db.get();
     const rows = await revisions(d, id);
     if (!rows.length) throw new WorkflowError(404, 'not_found');
-    if (!canWriteKind(req, rows[0].kind)) throw new WorkflowError(403, 'forbidden');
+    // Gửi duyệt/duyệt/từ chối không đổi chữ: giữ luật hai người của kho bài (chủ app sửa, người duyệt khác duyệt).
+    // Sửa trang app và phát hành thì chỉ chủ app.
+    if (!['content.submit', 'content.approve', 'content.reject'].includes(action) && !canWriteKind(req, rows[0].kind)) throw new WorkflowError(403, 'forbidden');
     return { ...actor(req), action, targetType: rows[0].kind, targetId: id, meta };
   }
 
