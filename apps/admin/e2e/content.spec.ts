@@ -548,7 +548,7 @@ test('menu chủ app: chữ nằm trong từng nút, đủ vùng chạm và Tab 
   await expect(buttons.first()).toBeVisible();
   const count = await buttons.count();
   const eventsOn = process.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-  expect(count).toBe(eventsOn ? 10 : 9);
+  expect(count).toBe(eventsOn ? 11 : 10);
   const groupLabels = page.locator('#ops-nav .ops-nav-group-label');
   for (const lang of ['vi', 'en']) {
     if (lang === 'en') await page.getByRole('button', { name: 'English', exact: true }).click();
