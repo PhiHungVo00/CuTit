@@ -7,17 +7,20 @@ Người làm: phiên Claude điều phối (nhận lại việc từ phiên tr�
 2. SW mới cài quá 8 s (precache ~300 tệp, ~3,3 MB) ⇒ `location.reload()` trả lại bản cũ, thẻ hiện lại.
 3. Cùng loại: chưa có `registration` thì tải lại ngay; có cả `waiting` cũ lẫn `installing` mới thì lấy nhầm bản cũ; không có gì mới để cài vẫn tải lại.
 
+Đã tái hiện trong Chrome thật: đường số 2 (SW cài quá 8 s). Đường số 1 mới suy ra từ mã thư viện và test giả lập.
+
 ## Đã làm
 - `web.ts`: tự chờ worker mới nhất cài xong (tối đa 120 s), tự nghe `controllerchange`/`activated` rồi mới gửi SKIP_WAITING, tải lại một lần; không cài được thì báo lỗi, không tải lại.
 - Thẻ có trạng thái "Đang tải bản mới…", chống bấm lặp; thêm lỗi `webNotReady` (vi/en).
 - Nút "Kiểm tra cập nhật" trong Cài đặt: thấy ngay bản đang cài, không chờ 8 s.
+- Cài xong mà đang trong bài học/âm thanh thì không tải lại, hiện thẻ khi rảnh. Thẻ lỗi có nút thử lại.
 - Test mới, `e2e/update-sw.spec.ts` chạy service worker thật.
 
 ## Ai viết mã
 agy `gemini-helium-high` (logic, giao diện, e2e). OpenCode, Codex, agy Sonnet đều hết lượt. Claude sửa 2 dòng (bắt lỗi `getRegistration`, điều kiện trễ trong e2e).
 
 ## Đã kiểm
-- Vitest `src/update`: 125/125. Test mới trong `channel.test.ts` đỏ 10 ca trên `web.ts` cũ.
+- Vitest `src/update`: 128/128. Test mới trong `channel.test.ts` đỏ 10 ca trên `web.ts` cũ.
 - e2e SW thật (máy chủ dự án, Chrome, pixel-7 và 320 px): mã cũ không lên bản mới sau 60 s; mã mới đạt.
 - `build`, `lint:boundaries`, `size` đạt, không nâng trần.
 

@@ -31,7 +31,8 @@ describe('ForcedUpdate', () => {
     expect(applying).toContain('Đang tải bản mới…');
     expect(applying).toContain('role="progressbar"');
     expect(applying).toContain('aria-label="Đang tải bản mới…"');
-    expect(applying).not.toMatch(/<progress[^>]*\svalue=/);
+    expect(applying).not.toContain('<progress');
+    expect(applying).not.toContain('aria-valuenow');
     expect(applying).toContain('disabled');
   });
 });
@@ -68,13 +69,26 @@ describe('UpdatePrompt', () => {
     expect(html).toContain('Có bản mới — tải lại?');
     expect(html).toContain('>Tải lại<');
   });
+  it('lỗi webNotReady: có nút thử lại Cập nhật và Để sau; lỗi khác không có nút chính', () => {
+    const html = renderToStaticMarkup(<UpdatePrompt kind="error" errorKey="webNotReady" onPrimary={() => undefined} onLater={() => undefined} />);
+    expect(html).toContain('Chưa tải được bản mới');
+    expect(html).toContain('>Cập nhật<');
+    expect(html).toContain('Để sau');
+    expect((html.match(/<button/g) ?? []).length).toBe(2);
+    const other = renderToStaticMarkup(<UpdatePrompt kind="error" errorKey="openStoreFailed" onPrimary={() => undefined} onLater={() => undefined} />);
+    expect(other).toContain('Không mở được cửa hàng');
+    expect(other).toContain('Để sau');
+    expect((other.match(/<button/g) ?? []).length).toBe(1);
+    expect(other).not.toContain('>Cập nhật<');
+  });
   it('đang tải bản web (applying): tiêu đề, mô tả, progress không xác định, chỉ nút Để sau', () => {
     const html = renderToStaticMarkup(<UpdatePrompt kind="applying" />);
     expect(html).toContain('Đang tải bản mới…');
     expect(html).toContain('Xong sẽ tự mở lại. Tiến độ được giữ nguyên.');
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-label="Đang tải bản mới…"');
-    expect(html).not.toMatch(/<progress[^>]*\svalue=/);
+    expect(html).not.toContain('<progress');
+    expect(html).not.toContain('aria-valuenow');
     expect((html.match(/<button/g) ?? []).length).toBe(1);
     expect(html).toContain('Để sau');
   });

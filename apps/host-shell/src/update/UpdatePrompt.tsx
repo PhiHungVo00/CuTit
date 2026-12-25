@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useUiLanguage } from '@vietlearning/state';
 import type { ApkCard } from './channel';
-import { InstallPermission, UpdateAction, UpdateDialog, UpdateProgress } from './UpdateDialog';
+import { InstallPermission, UpdateAction, UpdateBusy, UpdateDialog, UpdateProgress } from './UpdateDialog';
 import { updateMessages, type UpdateErrorKey } from './updateI18n';
 
 export type PromptKind = 'soft' | 'downloading' | 'applying' | 'ready' | 'webReload' | 'error' | 'apk';
@@ -52,6 +52,9 @@ export function UpdatePrompt({ kind, version, notes, percent = 0, errorKey, card
     label = t('webReloadAction');
   } else if (kind === 'applying') {
     title = t('webApplying');
+  } else if (kind === 'error' && errorKey === 'webNotReady') {
+    title = t('webNotReady');
+    label = t('softUpdate');
   } else {
     title = kind === 'downloading' ? t('downloading', { percent }) : t(errorKey ?? 'openStoreFailed');
   }
@@ -85,7 +88,7 @@ export function UpdatePrompt({ kind, version, notes, percent = 0, errorKey, card
       }
     >
       {kind === 'downloading' && <UpdateProgress percent={percent} label={title} />}
-      {kind === 'applying' && <progress className="mt-2 w-full" role="progressbar" aria-label={title} style={{ accentColor: 'var(--ct-accent)' }} />}
+      {kind === 'applying' && <UpdateBusy label={title} />}
     </UpdateDialog>
   );
 }
