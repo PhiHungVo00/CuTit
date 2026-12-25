@@ -50,6 +50,7 @@ export const ReleasePreviewSchema = z.object({
   excluded: z.array(PublishExcludedSchema.extend({ label: z.string() })),
   errors: z.array(PublishErrorSchema),
   sharedChanged: z.boolean(),
+  appPagesChanged: z.boolean().optional(),
 });
 export const ReleaseHistorySchema = z.object({
   items: z.array(z.object({

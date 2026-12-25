@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  AppPageSchema, CultureCardSchema, DialectEntrySchema, HonorificPairSchema,
+  AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, HonorificPairSchema,
   RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
 } from './learner-content.js';
 import {
@@ -43,7 +43,10 @@ export const LEARNER_CONTENT_KINDS = [
 export const AUTHORING_CONTENT_KINDS = [...CONTENT_KINDS, ...LEARNER_CONTENT_KINDS] as const;
 export type AuthoringContentKind = (typeof AUTHORING_CONTENT_KINDS)[number];
 
-/** Tiền tố mã cấp mới. `course` chỉ có một mục `vi-a1`, không cấp mã. Câu cũ `s*` giữ mã cũ; câu mới luôn `cs*`. */
+/**
+ * Tiền tố mã cấp mới. `course` chỉ có một mục `vi-a1`, không cấp mã. Câu cũ `s*` giữ mã cũ; câu mới luôn `cs*`.
+ * `dialogue` dùng `d*`: phương ngữ gốc đang chiếm `d1..d30`, nên `allocateId` bỏ qua mọi mã đã bị bất kỳ loại nào chiếm.
+ */
 export const ID_PREFIX: Record<Exclude<AuthoringContentKind, 'course'>, string> = {
   unit: 'u',
   word: 'w',
@@ -120,6 +123,7 @@ export const ContentBundleSchema = z.object({
   honorificPairs: z.array(HonorificPairSchema).optional(),
   dialectEntries: z.array(DialectEntrySchema).optional(),
   appPages: z.array(AppPageSchema).optional(),
+  deprecatedLearnerIds: DeprecatedLearnerIdsSchema.optional(),
 });
 export type ContentBundle = z.infer<typeof ContentBundleSchema>;
 

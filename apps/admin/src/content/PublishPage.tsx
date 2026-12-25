@@ -30,10 +30,11 @@ export function PublishPage({ api, canRollback, openItem }: {
   const history = useContentRequest(api.history, [api]);
   const date = new Intl.DateTimeFormat(lang === 'vi' ? 'vi-VN' : 'en', { dateStyle: 'medium', timeStyle: 'short' });
   const blocked = !preview.data || preview.data.errors.length > 0;
+  const hidePublish = Boolean(preview.data?.appPagesChanged && !canRollback);
   const restoreVersion = action?.kind === 'rollback' ? action.version : undefined;
 
   async function confirm() {
-    if (!action || working || (action.kind === 'publish' ? blocked : !canRollback)) return;
+    if (!action || working || (action.kind === 'publish' ? (blocked || hidePublish) : !canRollback)) return;
     setAction(undefined);
     setWorking(true);
     setNotice(undefined);
@@ -61,11 +62,11 @@ export function PublishPage({ api, canRollback, openItem }: {
         <div className="ops-panel-title"><h2>{t('releaseChanges')}</h2></div>
         <RequestStatus request={preview} />
         {preview.data && <ReleaseChanges preview={preview.data} openItem={openItem} />}
-        <div className="content-actions">
+        {!hidePublish && <div className="content-actions">
           <Button type="button" size="lg" disabled={blocked || working} onClick={() => setAction({ kind: 'publish' })}>
             {t('releasePublish')}
           </Button>
-        </div>
+        </div>}
       </section>
       <section className="ops-panel">
         <div className="ops-panel-title"><h2>{t('releaseHistory')}</h2></div>

@@ -16,3 +16,16 @@ it('khóa phát hành khi có lỗi và mở mục cần sửa', async () => {
   expect((screen.getByRole('button', { name: 'Phát hành ngay' }) as HTMLButtonElement).disabled).toBe(true);
   expect(api.publish).not.toHaveBeenCalled();
 });
+
+it('ẩn nút phát hành với người không phải owner khi bản phát hành đổi app_page', async () => {
+  const api = {
+    preview: vi.fn().mockResolvedValue({ ...empty, appPagesChanged: true }),
+    history: vi.fn().mockResolvedValue({ items: [] }), publish: vi.fn(), rollback: vi.fn(),
+  };
+  const { rerender } = render(<PublishPage api={api} canRollback={false} openItem={vi.fn()} />);
+  await screen.findByText('Chưa có bản phát hành');
+  expect(screen.queryByRole('button', { name: 'Phát hành ngay' })).toBeNull();
+
+  rerender(<PublishPage api={api} canRollback={true} openItem={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: 'Phát hành ngay' })).toBeTruthy();
+});

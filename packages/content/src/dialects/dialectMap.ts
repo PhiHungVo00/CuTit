@@ -18,8 +18,10 @@ export interface DialectEntry {
 }
 
 export const DIALECT_DICTIONARY: DialectEntry[] = dialectData;
-export const getDialectEntries = (): readonly DialectEntry[] =>
-  withPublished(DIALECT_DICTIONARY, getContentSource().dialectEntries);
+export const getDialectEntries = (): readonly DialectEntry[] => {
+  const src = getContentSource();
+  return withPublished(DIALECT_DICTIONARY, src.dialectEntries, src.deprecatedLearnerIds?.dialectEntries);
+};
 
 /** Tra từ tương ứng ở phương ngữ đích từ một từ của bất kỳ miền nào (NFC, không phân biệt hoa thường). */
 export function translateDialect(word: string, target: Dialect): string | undefined {

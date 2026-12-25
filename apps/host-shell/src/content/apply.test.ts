@@ -61,6 +61,18 @@ describe('assembleBundle', () => {
     expect(getHonorificPairs()).toBe(HONORIFIC_PAIRS_20);
     expect(getDialectEntries()).toBe(DIALECT_DICTIONARY);
     expect(getContentSource().appPages).toBeUndefined();
+
+    shared.deprecatedLearnerIds = {
+      roleplayScenarios: [ROLEPLAY_SCENARIOS[0].id],
+      cultureCards: [CULTURE_CARDS[0].id],
+      honorificPairs: [HONORIFIC_PAIRS_20[0].id],
+      dialectEntries: [DIALECT_DICTIONARY[0].id],
+    };
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios().some((x) => x.id === ROLEPLAY_SCENARIOS[0].id)).toBe(false);
+    expect(getCultureCards().some((x) => x.id === CULTURE_CARDS[0].id)).toBe(false);
+    expect(getHonorificPairs().some((x) => x.id === HONORIFIC_PAIRS_20[0].id)).toBe(false);
+    expect(getDialectEntries().some((x) => x.id === DIALECT_DICTIONARY[0].id)).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
 import {
-  PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
+  DeprecatedLearnerIdsSchema, PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
   PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, type ContentManifest,
 } from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
@@ -38,6 +38,8 @@ export function assembleBundle(manifest: ContentManifest, packs: ReadonlyMap<str
     const result = schema.safeParse(extras[field]);
     if (result.success) Object.assign(bundle, { [field]: result.data });
   }
+  const deprecated = DeprecatedLearnerIdsSchema.safeParse(extras.deprecatedLearnerIds);
+  if (deprecated.success) Object.assign(bundle, { deprecatedLearnerIds: deprecated.data });
   return bundle;
 }
 

@@ -8,7 +8,7 @@ import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi, type ItemDetail } from './api';
 import { isEditableKind, initialDoc, ItemFields, validateDoc, type Doc } from './ItemFields';
 import { appPageLabels, kindLabels, statusLabels } from './labels';
-import { canEditContent, canReviewContent } from './permissions';
+import { canEditContent, canReviewContent, isOwner } from './permissions';
 import { AudioPanel } from './audio/AudioPanel';
 
 
@@ -40,14 +40,17 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const cannotCreate = creating && (kind === 'course' || kind === 'app_page');
   const form = isEditableKind(kind);
   const isMedia = kind === 'media';
-  const editable = (form || Boolean(children)) && !cannotCreate && canEditContent(roles) && !current?.deprecated &&
+  const ownerOnly = kind === 'app_page';
+  const mayEdit = canEditContent(roles) && (!ownerOnly || isOwner(roles));
+  const mayReview = canReviewContent(roles) && (!ownerOnly || isOwner(roles));
+  const editable = (form || Boolean(children)) && !cannotCreate && mayEdit && !current?.deprecated &&
     (isMedia || current?.status !== 'in_review') && current?.status !== 'superseded';
   const errors = validateDoc(kind, doc, creating);
   const fieldErrors = Object.fromEntries(Object.entries(errors).map(([name, key]) => [name, t(key)]));
   const searching = Object.values(pending).some(Boolean);
-  const review = !isMedia && current?.status === 'in_review' && canReviewContent(roles);
-  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && canReviewContent(roles));
-  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
+  const review = !isMedia && current?.status === 'in_review' && mayReview;
+  const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && mayReview);
+  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && mayEdit;
   const needsApproval = isMedia && current && current.status !== 'approved';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;

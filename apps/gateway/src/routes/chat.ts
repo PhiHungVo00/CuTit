@@ -9,7 +9,7 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
 import { summarizeConversation } from '../services/chat/summary.js';
-import { readPublishedLearnerContent } from '../services/content/publishedLearnerContent.js';
+import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
 
 const MB = 1024 * 1024;
 
@@ -34,8 +34,11 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
   server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
     if (!body) return reply;
+    const publishedScenarios = body.scenarioId
+      ? await readPublishedLearnerSection(db, 'roleplayScenarios', PublishedRoleplayScenariosSchema, request.log)
+      : undefined;
     const scenario = body.scenarioId
-      ? withPublished(ROLEPLAY_SCENARIOS, await readPublishedLearnerContent(db, 'roleplayScenarios', PublishedRoleplayScenariosSchema, request.log))
+      ? withPublished(ROLEPLAY_SCENARIOS, publishedScenarios?.items, publishedScenarios?.deprecatedIds)
         .find((s) => s.id === body.scenarioId)
       : undefined;
     if (body.scenarioId && !scenario) return reply.status(404).send({ error: 'unknown_scenario' });

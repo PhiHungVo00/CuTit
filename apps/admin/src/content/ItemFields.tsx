@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import { APP_PAGE_MESSAGES } from '@vietlearning/content';
+import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
 import { AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';

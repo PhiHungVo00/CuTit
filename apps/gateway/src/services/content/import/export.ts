@@ -6,7 +6,7 @@ import { bundleEntries, collectRefs, type Ref } from '../refs.js';
 import { bundleFields } from './json.js';
 
 const CourseExportSchema = ContentBundleSchema.omit({
-  roleplayScenarios: true, cultureCards: true, honorificPairs: true, dialectEntries: true, appPages: true,
+  roleplayScenarios: true, cultureCards: true, honorificPairs: true, dialectEntries: true, appPages: true, deprecatedLearnerIds: true,
 });
 
 export async function exportContent(db: Db, { unit: id, state }: ContentExportQuery) {

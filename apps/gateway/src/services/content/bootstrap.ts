@@ -16,7 +16,7 @@ export async function seedAndPublish(
   const seeded = await seedFromBundled(db, { now, blob, audioDir: opts.audioDir });
   if (seeded.skipped) return { ...seeded, version: null, excluded: 0 };
   const out = await publish(db, blob, { actorUserId: null, now });
-  if (!out.ok) throw new Error(`Phát hành bản đầu bị chặn: ${JSON.stringify(out.errors.slice(0, 5))}`);
+  if (!out.ok) throw new Error(`Phát hành bản đầu bị chặn: ${JSON.stringify('errors' in out ? out.errors.slice(0, 5) : out)}`);
   return { ...seeded, version: out.version, excluded: out.excluded.length };
 }
 

@@ -80,7 +80,16 @@ export const AppPageSchema = z.object({
   id: AppPageIdSchema,
   vi: pageMessages,
   en: pageMessages,
+  baseHash: z.string().regex(/^[a-f0-9]{16}$/).optional(),
   reviewed: z.boolean(),
+});
+
+const deprecatedIdList = z.array(id);
+export const DeprecatedLearnerIdsSchema = z.object({
+  roleplayScenarios: deprecatedIdList.optional(),
+  cultureCards: deprecatedIdList.optional(),
+  honorificPairs: deprecatedIdList.optional(),
+  dialectEntries: deprecatedIdList.optional(),
 });
 
 function publishedItems<T extends { id: string; reviewed: boolean }>(schema: z.ZodType<T>) {
