@@ -106,7 +106,7 @@ pnpm --filter @vietlearning/host-shell e2e
 
 ## 🧭 5. Phân việc theo model
 
-- **Ai viết code:** Claude điều phối và rà; Codex/OpenCode viết (bảng công cụ trong `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md`). Ngoại lệ **tới hết 31/12/2026**: Claude được viết code không đổi giao diện; giao diện vẫn giao Codex.
+- **Ai viết code:** Claude điều phối và rà; giao diện giao agy CLI (Gemini Helium high), logic giao OpenCode (DeepSeek 1214 low) và agy CLI (Sonnet 5.5 medium). Lệnh và chi tiết: `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md` (người dùng chốt 25/12/2026). Ngoại lệ **tới hết 31/12/2026**: Claude được viết code không đổi giao diện.
 - **Sonnet** điều phối, rà thường ngày (kể cả `kien-truc` rà PR đụng DB, auth, native). **Haiku** tìm/đọc, tóm tắt, việc máy móc. **Opus chỉ dùng cho bug kiến trúc khó** (người dùng chốt 25/12/2026), và một lượt `kien-truc` rà tổng trước khi phát hành (đăng nhập, dữ liệu người dùng, DB/migration, native Android, pháp lý).
 - **Agent** (model và effort ghi trong `.claude/agents/`): `kien-truc` (kiến trúc, bảo mật, DB, auth, lỗi khó, rà cuối), `lam-tinh-nang` (tính năng nhiều tệp), `sua-nho` (lỗi đã rõ, CI đỏ), `tai-lieu` (đọc code, tài liệu, ảnh). Agent viết code chỉ dùng khi Claude đang được phép viết.
 - Model rẻ làm 2 lần vẫn hỏng ⇒ chuyển lên model cao hơn. Việc đụng DB, auth, native Android hay pháp lý ⇒ `kien-truc` xem lại.
