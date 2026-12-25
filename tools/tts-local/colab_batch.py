@@ -35,7 +35,11 @@ def main():
     wav_dir = os.path.join(a.out, 'wav')
     os.makedirs(wav_dir, exist_ok=True)
     results = os.path.join(a.out, 'results.jsonl')
-    open(results, 'a', encoding='utf-8').close()
+    with open(results, 'a+b') as f:  # lần trước bị ngắt giữa dòng: xuống dòng trước khi ghi tiếp
+        if f.tell():
+            f.seek(-1, os.SEEK_END)
+            if f.read(1) != b'\n':
+                f.write(b'\n')
     by_key = {j['key']: j for j in jobs}
     done = set()
     if os.path.exists(results):
@@ -53,8 +57,12 @@ def main():
     print('backend:', engine.backend, flush=True)
     stt = WhisperModel('medium', device='cpu', compute_type='int8')  # giống server.py
     check = os.path.join(a.out, 'check.wav')
+    known = {vid for _, vid in engine.list_preset_voices()}  # như server.py
+    unknown = sorted({j['voice'] for j in jobs} - known)
+    if unknown:
+        raise SystemExit(f'giọng không có: {unknown}')
 
-    todo = [j for j in jobs if j['key'] not in done]
+    todo = [j for k, j in by_key.items() if k not in done]  # cùng khóa ở hai gói chỉ dựng một lần
     for n, job in enumerate(todo, 1):
         start = time.time()
         chunks = []
