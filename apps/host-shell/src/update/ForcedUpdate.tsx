@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ApkCard } from './channel';
-import { InstallPermission, UpdateAction, UpdateDialog, UpdateProgress } from './UpdateDialog';
+import { InstallPermission, UpdateAction, UpdateBusy, UpdateDialog, UpdateProgress } from './UpdateDialog';
 import { updateMessages, type UpdateErrorKey } from './updateI18n';
 
 const STALL_MS = 15_000;
@@ -49,7 +49,7 @@ export function ForcedUpdate({ onUpdate, errorKey, percent = null, applying = fa
       {percent !== null ? (
         <UpdateProgress percent={percent} label={downloading!} />
       ) : webApplying ? (
-        <progress className="mt-2 w-full" role="progressbar" aria-label={webApplying} style={{ accentColor: 'var(--ct-accent)' }} />
+        <UpdateBusy label={webApplying} />
       ) : null}
       {card?.kind === 'failed' && <p role="alert" className="text-danger">{t('apkFailed')}</p>}
       {errorKey && <p role="alert" className="text-danger">{t(errorKey)}</p>}

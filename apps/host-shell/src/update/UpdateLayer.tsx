@@ -31,7 +31,12 @@ export default function UpdateLayer() {
       ) : view.applying ? (
         <UpdatePrompt kind="applying" />
       ) : view.error ? (
-        <UpdatePrompt kind="error" errorKey={view.error} onLater={deferAnd(engine.dismissError)} />
+        <UpdatePrompt
+          kind="error"
+          errorKey={view.error}
+          onPrimary={view.error === 'webNotReady' ? () => void engine.runSoft() : undefined}
+          onLater={deferAnd(engine.dismissError)}
+        />
       ) : view.webReload ? (
         <UpdatePrompt kind="webReload" onPrimary={() => void engine.runSoft()} onLater={deferAnd(engine.dismissWebRefresh)} />
       ) : view.soft ? (

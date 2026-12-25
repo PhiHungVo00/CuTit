@@ -430,6 +430,24 @@ describe('web: bản mới do Service Worker báo', () => {
     expect(e.getView().error).toBe('webNotReady');
   });
 
+  it('deferIfBusy: đang bận ⇒ giữ lại, hiện thẻ tải lại khi rảnh; rảnh ⇒ false', async () => {
+    const h = harness({ channel: 'web' });
+    let results: (boolean | undefined)[] = [];
+    h.updater.softUpdate.mockImplementation(async (_r: unknown, hooks: UpdaterHooks) => {
+      results.push(hooks.deferIfBusy?.());
+      h.audio.set(true);
+      results.push(hooks.deferIfBusy?.());
+    });
+    const e = createEngine(h.deps);
+    begin(e);
+    await flush();
+    await e.runSoft();
+    expect(results).toEqual([false, true]);
+    expect(e.getView().webReload).toBe(false);
+    h.audio.set(false);
+    expect(e.getView().webReload).toBe(true);
+  });
+
   it('dismissError cũng đặt webReload = false', async () => {
     const h = harness({ channel: 'web' });
     h.updater.softUpdate.mockImplementation(async (_r: unknown, hooks: UpdaterHooks) => {

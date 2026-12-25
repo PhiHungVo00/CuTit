@@ -241,6 +241,19 @@ describe('web', () => {
     expect(onStaleTab).toHaveBeenCalledTimes(1);
   });
 
+  it('đang bận khi cài xong ⇒ hoãn: không gửi SKIP_WAITING, không reload', async () => {
+    const web = await loadWeb({ hadController: true });
+    const waiting = new FakeWorker('installed');
+    const post = vi.spyOn(waiting, 'postMessage');
+    await web.registerWeb({ onNeedRefresh: vi.fn(), onStaleTab: vi.fn() });
+    pwa.opts?.onRegisteredSW?.('/sw.js', { update: async () => undefined, waiting, installing: null });
+    const hooks = { ...mkHooks(), deferIfBusy: vi.fn(() => true) };
+    await web.updater.softUpdate(R, hooks);
+    expect(post).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    expect(hooks.setBusy).toHaveBeenLastCalledWith(false);
+  });
+
   it('redundant nhưng có waiting khác ⇒ chuyển sang kích hoạt waiting', async () => {
     const web = await loadWeb({ hadController: true });
     const installing = new FakeWorker('installing');
