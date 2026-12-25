@@ -23,6 +23,11 @@ describe('báo tài khoản bị khóa', () => {
     expect(screen.getByRole('status').textContent).toBe('/tai-khoan-bi-khoa');
   });
 
+  it('hộp khóa dùng hình Cu Tít buồn', () => {
+    at('/');
+    expect(screen.getByRole('dialog').querySelector('img')?.getAttribute('src')).toContain('cutit-buon');
+  });
+
   it('đang ở chính màn bị khóa thì không báo lặp lại', () => {
     at('/tai-khoan-bi-khoa');
     expect(screen.queryByRole('dialog')).toBeNull();
