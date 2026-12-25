@@ -7,7 +7,7 @@ import { readWavInfo, encodeWav, decodeWavPcm } from '@vietlearning/audio-dsp';
 import { AudioPackSchema } from '@vietlearning/contracts';
 import { GeminiTtsProvider, directorPrompt, ttsVoiceId } from '../dist/providers/tts.js';
 import { FileAudioStore } from '../dist/services/tts/audioStore.js';
-import { runPrebuild, matchesVerbatim, autoVerdict, approveReviewed } from '../dist/services/tts/prebuild.js';
+import { runPrebuild, prebuildAudioKey, matchesVerbatim, autoVerdict, approveReviewed } from '../dist/services/tts/prebuild.js';
 import { OpenAiCompatTtsProvider } from '../dist/providers/tts.js';
 import { OpenAiCompatSttProvider } from '../dist/providers/stt.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
@@ -202,7 +202,7 @@ test('runPrebuild: cụm tối đa hai chữ chỉ được đệm lặng trong 
   assert.deepEqual(submitted[1], Buffer.from(fakeWav()));
 });
 
-test('runPrebuild: ghép vế WAV, kiểm cả câu, bỏ qua khóa âm thanh cũ và giữ giới hạn gọi TTS', async (t) => {
+test('runPrebuild: kiểm từng vế, ghép WAV và tiếp tục sau khi chạm giới hạn TTS', async (t) => {
   const dir = await tmp();
   t.after(() => rm(dir, { recursive: true, force: true }));
   const store = new FileAudioStore(dir);
@@ -216,18 +216,21 @@ test('runPrebuild: ghép vế WAV, kiểm cả câu, bỏ qua khóa âm thanh c�
   const submitted = [];
   const stt = { async transcribe({ bytes }) {
     submitted.push(bytes);
-    return { text: 'Dạ chị ơi, giá 20 ngàn một quả! Chị lấy không?' };
+    return { text: ['Dạ chị ơi,', 'giá 20 ngàn một quả!', 'Chị lấy không?'][submitted.length - 1] };
   } };
 
   const limited = await runPrebuild({ ...opts, stt, limit: 2 });
   assert.equal(limited.stoppedBy, 'limit');
-  assert.deepEqual(f.calls.tts, []);
-  const done = await runPrebuild({ ...opts, stt, limit: 3 });
+  assert.deepEqual(f.calls.tts, parts.slice(0, 2));
+  assert.equal((await store.readJson('packs/u2-south.json')).items[text], undefined);
+  const done = await runPrebuild({ ...opts, stt, limit: 1 });
   assert.deepEqual(f.calls.tts, parts);
   assert.equal(done.ok, 1);
   assert.equal(done.synthesized, 1);
-  assert.equal(submitted.length, 1);
-  const { pcm, sampleRate } = decodeWavPcm(submitted[0]);
+  assert.deepEqual(submitted, parts.map(() => Buffer.from(fakeWav())));
+  const key = (await store.readJson('packs/u2-south.json')).items[text];
+  assert.equal(key, ttsCacheKey({ text, voiceId: ttsVoiceId(f.tts) + '/clauses-v1', speed: 1, dialect: 'south' }));
+  const { pcm, sampleRate } = decodeWavPcm(await store.read(key));
   assert.equal(sampleRate, 16000);
   assert.equal(pcm.length, 11200);
   for (const start of [0, 4800, 9600]) {
@@ -236,10 +239,95 @@ test('runPrebuild: ghép vế WAV, kiểm cả câu, bỏ qua khóa âm thanh c�
   for (const start of [1600, 6400]) {
     assert.ok(pcm.slice(start, start + 3200).every((sample) => sample === 0));
   }
-  const key = (await store.readJson('packs/u2-south.json')).items[text];
-  assert.notEqual(key, oldKey);
-  assert.deepEqual(await store.read(key), submitted[0]);
+  assert.equal((await store.readJson('state/u2-south.json'))[key].heard, 'Dạ chị ơi, giá 20 ngàn một quả! Chị lấy không?');
   assert.equal((await runPrebuild({ ...opts, stt })).synthesized, 0);
+});
+
+const twoParts = ['Cháu chào bà ạ,', 'cháu vừa đi học về.'];
+const twoPartText = twoParts.join(' ');
+const wrongPart = 'chào vừa đi học về.';
+
+test('runPrebuild: vế đọc sai một lần được tạo lại riêng', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const transcripts = [twoParts[0], wrongPart, twoParts[1]];
+  const stt = { async transcribe() { return { text: transcripts.shift() }; } };
+
+  const r = await runPrebuild({ pack: 'u1', dialect: 'central', texts: [twoPartText], tts: f.tts, stt, store });
+  assert.equal(r.ok, 1);
+  assert.equal(r.verified, 3);
+  assert.deepEqual(f.calls.tts, [...twoParts, twoParts[1]]);
+  const key = prebuildAudioKey(twoPartText, 'central', f.tts);
+  const state = await store.readJson('state/u1-central.json');
+  assert.deepEqual(state[key], { text: twoPartText, status: 'ok', heard: twoPartText, tries: 1, byPart: true });
+});
+
+test('runPrebuild: lần chạy sau dùng lại vế đạt khi câu bị loại', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes({ misread: { [twoParts[1]]: wrongPart } });
+  const opts = { pack: 'u1', dialect: 'central', texts: [twoPartText], tts: f.tts, stt: f.stt, store, maxTries: 2 };
+  const key = prebuildAudioKey(twoPartText, opts.dialect, f.tts);
+
+  const r1 = await runPrebuild(opts);
+  assert.deepEqual(r1.rejectedList, [{ text: twoPartText, heard: wrongPart }]);
+  assert.deepEqual(f.calls.tts, [...twoParts, twoParts[1]]);
+  const state = await store.readJson('state/u1-central.json');
+  const [partKey] = Object.entries(state).find(([, entry]) => entry.text === twoParts[0] && entry.status === 'ok');
+  assert.ok(await store.has(partKey));
+  assert.equal(await store.has(key), false);
+  assert.deepEqual((await store.readJson('packs/u1-central.json')).items, {});
+
+  f.calls.tts.length = 0;
+  const r2 = await runPrebuild(opts);
+  assert.equal(r2.rejected, 1);
+  assert.deepEqual(f.calls.tts, [twoParts[1], twoParts[1]]);
+  assert.equal(r2.verified, 2);
+  assert.equal((await store.readJson('state/u1-central.json'))[key].tries, 2);
+  assert.equal((await runPrebuild(opts)).verified, 0, 'câu đã hết lượt thử theo vế');
+});
+
+test('runPrebuild: câu cũ hết lượt được thử theo vế đúng một lượt nữa', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes({ misread: { [twoParts[1]]: wrongPart } });
+  const opts = { pack: 'u1', dialect: 'central', texts: [twoPartText], tts: f.tts, stt: f.stt, store, maxTries: 2 };
+  const key = prebuildAudioKey(twoPartText, opts.dialect, f.tts);
+  await store.write(key, fakeWav());
+  await store.writeJson('state/u1-central.json', {
+    [key]: { text: twoPartText, status: 'rejected', heard: `${twoParts[0]} ${wrongPart}`, tries: 2 },
+  });
+
+  const r = await runPrebuild(opts);
+  assert.equal(r.rejected, 1);
+  assert.deepEqual(f.calls.tts, [...twoParts, twoParts[1]]);
+  assert.deepEqual((await store.readJson('state/u1-central.json'))[key],
+    { text: twoPartText, status: 'rejected', heard: wrongPart, tries: 3, byPart: true });
+  assert.equal((await runPrebuild(opts)).verified, 0);
+});
+
+test('runPrebuild: giữ lượt thử và WAV chưa kiểm của vế khi dừng giữa câu', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes({ misread: { [twoParts[1]]: wrongPart }, sttFailAt: 3 });
+  const opts = { pack: 'u1', dialect: 'central', texts: [twoPartText], tts: f.tts, stt: f.stt, store, maxTries: 2 };
+
+  assert.equal((await runPrebuild({ ...opts, limit: 2 })).stoppedBy, 'limit');
+  assert.deepEqual(f.calls.tts, twoParts);
+  assert.equal((await runPrebuild(opts)).stoppedBy, 'stt-error');
+  assert.deepEqual(f.calls.tts, [...twoParts, twoParts[1]]);
+
+  const stt = { async transcribe() { return { text: wrongPart }; } };
+  const r = await runPrebuild({ ...opts, stt, limit: 0 });
+  assert.equal(r.stoppedBy, null);
+  assert.equal(r.verified, 1);
+  assert.deepEqual(r.rejectedList, [{ text: twoPartText, heard: wrongPart }]);
+  assert.deepEqual(f.calls.tts, [...twoParts, twoParts[1]]);
 });
 
 test('runPrebuild: câu ngắn có dấu phẩy và câu dài chỉ có dấu cuối vẫn tổng hợp nguyên câu', async (t) => {

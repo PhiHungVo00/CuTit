@@ -44,6 +44,12 @@ opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#low" "<vi
 - Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` khác thì hỏi trước lần dùng đầu. Không nạp tiền.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
 
+## Chạy ở đâu (25/12/2026)
+
+- Khâu nào chạy được trên máy ảo hoặc đám mây thì không chạy trên máy cá nhân; việc chuyển đổi giao CLI nghiên cứu (so vài giải pháp) rồi làm.
+- Chỉ dùng gói miễn phí, không nhập thẻ, khóa không vào repo. Repo công khai nên log, artifact và Release coi như công khai: chỉ dùng tài khoản thử, không đưa dữ liệu thật lên.
+- Máy ảo Azure đang chạy máy chủ app, không dùng để dựng.
+
 ## Gộp nhánh
 
 - PR **không đổi giao diện**: được tự gộp vào `main` khi CI xanh (chủ dự án cho phép 18/12/2026). Test thật bị đỏ hoặc bị bỏ qua thì không tính là xanh.
