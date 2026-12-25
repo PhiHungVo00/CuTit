@@ -6,13 +6,13 @@ description: Quy trình kiểm bắt buộc trước khi gộp một nhánh/PR v
 # Kiểm trước khi gộp
 
 Chỉ gộp khi **mọi bước** đạt. Bước nào đỏ thì phân biệt nhiễu (chạy lại 2–3 lần, so với main) và lỗi thật. Không nới **ngân sách hiệu năng** (LCP, TBT, gói đầu JS, thời gian phản hồi một lần chạm) hay timeout để cho qua.
-Ngân sách không ảnh hưởng hiệu năng thật (ví dụ vài trăm byte CSS vượt trần do máy Linux đo khác Windows) thì **được nâng bình thường** (người dùng chốt 23/11/2026): nâng vừa đủ, ghi lý do trong `.size-limit.cjs` và dòng nhật ký.
+Nâng bất kỳ trần ngân sách nào, kể cả vài trăm byte CSS, **phải được chủ dự án duyệt** (quy tắc 6 trong `docs/thiet-ke/QUY-TAC-CHU-DU-AN.md`); được duyệt thì ghi lý do trong `.size-limit.cjs` và nhật ký.
 
 1. **Cập nhật nhánh theo main** (`git fetch && git merge origin/main`). Gỡ xung đột:
    - Nhật ký `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md`: giữ cả hai dòng, đánh số lại, dòng mới nhất ở trên.
    - Migration trùng số (`apps/gateway/drizzle/`): xóa migration và snapshot của nhánh vào sau, lấy journal của main, chạy `pnpm --filter @vietlearning/gateway db:generate --name <ten>`, so SQL với bản gốc.
    - `.size-limit.cjs`, `app.ts`, `contracts/api/index.ts`: giữ mục của cả hai bên.
-2. `pnpm install`, rồi `pnpm build` (19/19). Ngay sau đó chạy **`git checkout -- AGENTS.md`**: turbo tự sửa tệp này (R13), không commit thay đổi đó.
+2. `pnpm install`, rồi `pnpm build` (19/19).
 2b. Đổi `packages/content/src/data/**` mà `packages/content/src/data/release.json` không đổi ⇒ **dừng**: chạy `pnpm content:snapshot --from-bundled` (hoặc `--from <gateway-url>` để lấy từ bản phát hành thật), rồi commit `release.json`. Bài `content-snapshot.test.mjs` ở `packages/contracts` sẽ đỏ nếu quên.
 3. `pnpm test` (35/35 task), `pnpm lint:boundaries` (0 vi phạm).
 4. `VITE_GATEWAY_URL=http://localhost:<cổng GW> pnpm --filter @vietlearning/host-shell build`, rồi `pnpm --filter @vietlearning/host-shell size`. Không mục nào "exceeded".
