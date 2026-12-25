@@ -17,7 +17,7 @@ vi.mock('@vietlearning/native', () => ({
 
 import { CameraScreen } from './CameraScreen';
 
-beforeAll(async () => { await import('@vietlearning/contracts/api'); });
+beforeAll(async () => { await import('@vietlearning/contracts/api/endpoints'); });
 
 beforeEach(() => {
   mediaDevicesDescriptor = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');

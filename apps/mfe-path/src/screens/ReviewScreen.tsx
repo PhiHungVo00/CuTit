@@ -26,7 +26,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [remembered, setRemembered] = useState(0);
-  const [xp, setXp] = useState<number | null>(null);
+  const [xp, setXp] = useState(0);
   const cur = queue[i];
   const frontRef = useRef<HTMLHeadingElement>(null);
   const backRef = useRef<HTMLParagraphElement>(null);
@@ -64,7 +64,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
         <CuCast pose="happy" size={112} />
         <h2 ref={doneRef} tabIndex={-1} className="m-0 text-xl font-black text-heading">
-          {t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}
+          {t('reviewDone', { n: remembered, total: queue.length, xp })}
         </h2>
         <Button style={fullWidth} onClick={onClose}>
           {t('done')}
@@ -217,7 +217,7 @@ export function ReviewScreen() {
           </>
         ) : (
           <>
-            <section role="region" aria-labelledby="ct-due" className="mock-section">
+            <section aria-labelledby="ct-due" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="repeat" />
                 <span>{t('kickDue')}</span>
@@ -238,7 +238,7 @@ export function ReviewScreen() {
               )}
             </section>
 
-            <section role="region" aria-labelledby="ct-mistakes" className="mock-section">
+            <section aria-labelledby="ct-mistakes" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="flag" />
                 <span>{t('kickMistakes')}</span>
@@ -253,7 +253,7 @@ export function ReviewScreen() {
               )}
             </section>
 
-            <section role="region" aria-labelledby="ct-tone" className="mock-section">
+            <section aria-labelledby="ct-tone" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="mic" />
                 <span>{t('kickTone')}</span>

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { lazy, Suspense, useState, type KeyboardEvent } from 'react';
 import { findLetter, rimeText, type ToneId } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { Icon } from '@vietlearning/ui';
@@ -10,6 +10,7 @@ import type { ExerciseItem, ExerciseResult } from '../types';
 
 type AssembleItem = Extract<ExerciseItem, { kind: 'assemble' }>;
 type Piece = { id: string; text: string; label?: string };
+const SyllableDetails = lazy(() => import('../teach/SyllableDetails'));
 
 function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }: {
   label: string;
@@ -52,7 +53,7 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
   );
 }
 
-export function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
+export default function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
   const t = useT();
   const language = useUiLanguage();
   const [onset, setOnset] = useState<string>();
@@ -75,7 +76,7 @@ export function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleI
     tones.find((piece) => piece.id === tone)?.text
   ];
   return (
-    <div>
+    <div className="ex-stack assemble">
       <button type="button" className="quiet" onClick={() => void playText(item.text, item.voice)}>
         <Icon name="loa" size={20} />
         {t('playSample')}
@@ -91,8 +92,14 @@ export function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleI
           <div className={`reaction ${correct ? 'praise' : 'coach'}`}>
             <FeedbackMascot correct={correct} />
             <div>
-              <strong>{correct ? `${t('right')}${item.text}` : t('wrong', { answer: item.text })}</strong>
+              <strong>{t(correct ? 'right' : 'assembleWrong')}</strong>
+              <strong lang="vi" className="ex-word">{item.text}</strong>
               {!correct && retryAtEnd !== undefined && solution.every(Boolean) && <span className="block">{solution.join(' + ')}</span>}
+              {onset && onset !== item.target.onset && (
+                <Suspense fallback={null}>
+                  <SyllableDetails syllableId={item.key.slice('assemble:'.length)} chosenOnset={onset} targetOnset={item.target.onset} />
+                </Suspense>
+              )}
               {!correct && retryAtEnd && <span className="mt-1 block font-bold">{t('retryAtEnd')}</span>}
             </div>
           </div>

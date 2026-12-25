@@ -51,13 +51,13 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
       assert.deepEqual(Object.keys(u.lessons), pack.unit.lessons.map((l) => l.id));
     }
     SharedPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.shared.hash)));
-    assert.equal(manifest.units.u0a.order, 0);
+    assert.deepEqual(Object.fromEntries(Object.entries(manifest.units).map(([id, { order }]) => [id, order])), {
+      u0a: 0, u0b: 1, u0c: 2, u0d: 3, u0e: 4, u0f: 5, u0g: 6, u1: 7, u2: 8, u3: 9,
+    });
     const intro = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0a.hash)));
     assert.equal(intro.unit.lessons[0].id, 'u0al1');
     assert.equal(intro.unit.lessons.length, 6);
     assert.equal(intro.unit.testOut.length, 8);
-    assert.equal(manifest.units.u0c.order, 1);
-    assert.equal(manifest.units.u1.order, 2);
     const consonants = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0c.hash)));
     assert.equal(consonants.unit.lessons.length, 10);
     assert.equal(consonants.unit.testOut.length, 12);
@@ -71,13 +71,12 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
     for await (const chunk of mediaPack.stream) chunks.push(chunk);
     assert.deepEqual(JSON.parse(Buffer.concat(chunks)).items,
       Object.fromEntries(BUNDLED.media.map(({ id, file }) => [id, file])));
-    assert.ok(!('u0b' in manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
   } finally {
     await s.close();
   }
 });
 
-test('tranh chỉ có bản nháp thì giữ câu và tiếng để học bằng âm thanh', async () => {
+test('chương nháp vẫn ẩn, tranh nháp giữ câu và tiếng để học bằng âm thanh', async () => {
   const s = await setup();
   try {
     const draft = {
@@ -87,12 +86,15 @@ test('tranh chỉ có bản nháp thì giữ câu và tiếng để học bằng
     const target = { kind: 'syllable', id: 'y9001' };
     const ref = { type: 'pickImage', target };
     const bundle = structuredClone(BUNDLED);
+    const draftUnit = bundle.course.units.find(({ id }) => id === 'u0b');
+    draftUnit.reviewed = false;
     bundle.media.push(draft);
     bundle.syllables.push({ id: target.id, text: 'dê', onset: 'l16', rime: 'l7', tone: 'ngang', image: draft.id, reviewed: true });
     bundle.course.units.find(({ id }) => id === 'u0c').lessons[0].exercises.push(ref);
     await seedFromBundled(s.db, { bundle, now: NOW });
     const out = await publish(s.db, s.blob, { actorUserId: null, now: NOW });
     assert.ok(out.ok);
+    assert.ok(!('u0b' in out.manifest.units), 'chủ đề Nhập môn chưa duyệt vẫn ẩn');
     const pack = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, out.manifest.units.u0c.hash)));
     assert.deepEqual(pack.unit.lessons[0].exercises.at(-1), ref);
     assert.equal(findSyllable(target.id)?.text, 'dê');
