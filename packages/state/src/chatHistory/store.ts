@@ -3,6 +3,7 @@
  * Dùng thư viện `idb` (Jake Archibald, giấy phép ISC, ~1 KB) bọc IndexedDB: https://github.com/jakearchibald/idb
  * Subpath riêng `@vietlearning/state/chat-history` — KHÔNG re-export từ index.ts; import lười để bundle đầu không tăng.
  */
+import type { AgentUIBlock, UiAction } from '@vietlearning/contracts/api';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 export { AI_PROVIDERS_VERSION } from '../consentVersions.js';
@@ -28,6 +29,9 @@ export interface ChatMessage {
   text: string;
   at: string;
   status: 'sent' | 'failed';
+  /** thẻ bấm được của tin Cu Tít và lựa chọn của người học; vắng ở bản ghi cũ (không cần nâng phiên bản DB) */
+  blocks?: AgentUIBlock[];
+  uiAction?: UiAction;
 }
 
 interface ChatDB extends DBSchema {
