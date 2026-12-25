@@ -20,13 +20,13 @@ const view = (canReview: boolean, mine: boolean) => {
 it.each([[false, false], [true, true]])('không cho phát hành khi thiếu quyền hoặc tự soạn (%s/%s)', async (review, mine) => {
   view(review, mine);
   await screen.findByText('Buổi học');
-  expect(screen.queryByRole('button', { name: 'Phát hành cho nhóm' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Phát hành cho mọi nhóm' })).toBeNull();
 });
 it('chỉ gửi sau khi người duyệt xác nhận; xem được đáp án trên bản xem trước quản trị', async () => {
   const api = view(true, false);
   fireEvent.click(await screen.findByText('Xem đề và đáp án'));
   expect(screen.getByText('✓ fish')).toBeTruthy();
-  fireEvent.click(screen.getByText('Phát hành cho nhóm'));
+  fireEvent.click(screen.getByText('Phát hành cho mọi nhóm'));
   expect(api.reviewPrivateEvent).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Xác nhận phát hành'));
   await waitFor(() => expect(api.reviewPrivateEvent).toHaveBeenCalledWith('one', 'publish'));
@@ -38,7 +38,7 @@ it.each([401, 403, 404, 409, 503])('không giữ đề cũ sau khi thao tác b�
   const error = new AdminRequestError(status === 503 ? 'disabled' : 'not-found', 'unavailable', status);
   api.reviewPrivateEvent.mockRejectedValueOnce(error);
   api.privateEvents.mockRejectedValueOnce(error);
-  fireEvent.click(screen.getByText('Phát hành cho nhóm'));
+  fireEvent.click(screen.getByText('Phát hành cho mọi nhóm'));
   fireEvent.click(screen.getByText('Xác nhận phát hành'));
   await screen.findByRole('alert');
   expect(screen.queryByText('Buổi học')).toBeNull();
