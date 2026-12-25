@@ -225,12 +225,18 @@ it('ghép tiếng không đưa mảnh nghe giống đáp án theo miền, vẫn 
       store.setPreferences({ dialect });
       for (const ref of introUnits.flatMap(introRefs)) {
         if (ref.type !== 'assemble') continue;
-        const { onset, tone } = getSyllables().find(({ id }) => id === ref.syllable)!;
+        const { onset, rime, tone } = getSyllables().find(({ id }) => id === ref.syllable)!;
         for (let seed = 1; seed <= 10; seed++) {
           const item = buildItem(ref, seed);
           if (item.kind !== 'assemble') throw new Error('Cần bài ghép tiếng');
           const group = merged[dialect].find((g) => (g as readonly string[]).includes(glyph(onset ?? '')));
           const same = item.pieces.onsets.filter((id) => id !== (onset ?? '') && (group as readonly string[] | undefined)?.includes(glyph(id)));
+          if (dialect !== 'north') {
+            // Vần cuối n/ng và t/c đọc như nhau ở miền Trung, Nam.
+            const sound = (id: string) => (rimeText(id) ?? id).replace(/ng$/, 'n').replace(/c$/, 't');
+            const vanGiong = item.pieces.rimes.filter((id) => id !== rime && sound(id) === sound(rime));
+            if (vanGiong.length) loi.push(`${dialect} ${item.key}: vần nghe giống ${vanGiong.map(rimeText)}`);
+          }
           if (same.length) loi.push(`${dialect} ${item.key}: âm đầu nghe giống ${same.map(glyph)}`);
           if (dialect !== 'north' && (tone === 'hoi' || tone === 'nga') && item.pieces.tones.includes(tone === 'hoi' ? 'nga' : 'hoi')) {
             loi.push(`${dialect} ${item.key}: hỏi/ngã`);
