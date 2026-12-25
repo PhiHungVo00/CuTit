@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readWavInfo, encodeWav } from '@vietlearning/audio-dsp';
+import { readWavInfo, encodeWav, decodeWavPcm } from '@vietlearning/audio-dsp';
 import { AudioPackSchema } from '@vietlearning/contracts';
 import { GeminiTtsProvider, directorPrompt, ttsVoiceId } from '../dist/providers/tts.js';
 import { FileAudioStore } from '../dist/services/tts/audioStore.js';
-import { runPrebuild, matchesVerbatim, approveReviewed } from '../dist/services/tts/prebuild.js';
+import { runPrebuild, matchesVerbatim, autoVerdict, approveReviewed } from '../dist/services/tts/prebuild.js';
 import { OpenAiCompatTtsProvider } from '../dist/providers/tts.js';
 import { OpenAiCompatSttProvider } from '../dist/providers/stt.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
@@ -65,6 +65,38 @@ test('matchesVerbatim: bỏ qua dấu câu/hoa thường, KHÔNG bỏ qua từ t
   assert.equal(matchesVerbatim('Chị muốn uống gì', 'Chị mua uống gì'), false);
   assert.equal(matchesVerbatim('Cho tôi hai ly cà phê', 'cho tôi 2 ly cà phê.'), true, 'STT viết số bằng chữ số');
   assert.equal(matchesVerbatim('Cho tôi hai ly cà phê', 'cho tôi 3 ly cà phê'), false);
+});
+
+test('autoVerdict: đổi số nguyên ở cả hai phía, vẫn loại số sai, thiếu và thừa từ', () => {
+  for (const [words, digits] of [
+    ['Hai mươi nghìn một quả, em ạ.', '20.000 1 quả em ạ'],
+    ['Hai mươi nghìn một quả, em ạ.', '20 nghìn một quả em ạ'],
+    ['Đắt quá! Mười lăm nghìn được không chị?', 'Đắt quá, 15 nghìn được không chị?'],
+    ['Dạ, năm mươi nghìn ạ.', 'Dạ 50 nghìn ạ'],
+    ['Em mới mười chín tuổi.', 'Em mới 19 tuổi.'],
+    ['Bạn hai mươi hai tuổi.', 'Bạn 22 tuổi.'],
+  ]) {
+    assert.equal(matchesVerbatim(words, digits), true, digits);
+    assert.equal(matchesVerbatim(digits, words), true, digits);
+  }
+  assert.equal(autoVerdict('Bạn 22 tuổi', 'Bạn 21 tuổi').ok, false);
+  assert.equal(autoVerdict('22', '21').ok, false);
+  assert.equal(autoVerdict('Dạ, năm mươi nghìn ạ.', 'Dạ 50 ạ').ok, false);
+  assert.equal(autoVerdict('Dạ, năm mươi nghìn ạ.', 'Dạ 50 nghìn nữa ạ').ok, false);
+  assert.equal(autoVerdict('Hai mươi nghìn một quả', '20.001 một quả').ok, false);
+  assert.equal(autoVerdict('Hai mươi một quả', '20,1 quả').ok, false);
+});
+
+test('autoVerdict: ngàn và nghìn chỉ tương đương trong giọng Nam', () => {
+  const text = 'Dạ, năm mươi nghìn ạ.';
+  assert.equal(matchesVerbatim(text, 'Dạ 50 ngàn ạ', 'south'), true);
+  assert.equal(autoVerdict(text, 'Dạ, 50 ngàn à.', 'south').ok, true);
+  for (const dialect of ['north', 'central']) {
+    assert.equal(autoVerdict(text, 'Dạ 50 ngàn ạ', dialect).ok, false);
+  }
+  assert.equal(autoVerdict(text, 'Dạ 15 ngàn ạ', 'south').ok, false);
+  assert.equal(autoVerdict(text, 'Dạ 50 ngàn nữa ạ', 'south').ok, false);
+  assert.equal(autoVerdict('Hai nghìn một trái', 'Hai ngan một trái', 'south').ok, false);
 });
 
 /** TTS/STT giả: STT nghe đúng nguyên văn, trừ các câu trong `misread` */
@@ -128,6 +160,96 @@ test('runPrebuild: tạo + kiểm lại; câu đọc thêm từ bị loại; man
   await runPrebuild({ pack: 'u1', dialect: 'south', texts, tts: f3.tts, stt: f3.stt, store, maxTries: 2 });
   assert.deepEqual(f3.calls.tts, [], 'đã hết số lần thử => không gọi TTS nữa');
   await rm(dir, { recursive: true, force: true });
+});
+
+test('runPrebuild: xét lại bản từng bị loại theo luật số và miền Nam, kể cả khi hết lượt thử', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const text = 'Dạ, năm mươi nghìn ạ.';
+  const key = ttsCacheKey({ text, voiceId: ttsVoiceId(f.tts), speed: 1, dialect: 'south' });
+  const entry = { text, status: 'rejected', heard: 'Dạ, 50 ngàn à.', tries: 2 };
+  await store.write(key, fakeWav());
+  await store.writeJson('state/u3-south.json', { [key]: entry });
+
+  const r = await runPrebuild({ pack: 'u3', dialect: 'south', texts: [text], tts: f.tts, stt: f.stt, store });
+  assert.equal(r.ok, 1);
+  assert.deepEqual(f.calls, { tts: [], stt: 0 });
+  assert.equal((await store.readJson('packs/u3-south.json')).items[text], key);
+});
+
+test('runPrebuild: cụm tối đa hai chữ chỉ được đệm lặng trong WAV gửi STT', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const texts = ['xin chào', 'xin chào chị'];
+  const submitted = [];
+  const stt = { async transcribe({ bytes }) { submitted.push(bytes); return { text: texts[submitted.length - 1] }; } };
+
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts, tts: f.tts, stt, store });
+  assert.equal(r.ok, 2);
+  const manifest = await store.readJson('packs/u1-north.json');
+  assert.deepEqual(await store.read(manifest.items[texts[0]]), Buffer.from(fakeWav()));
+  const { pcm, sampleRate } = decodeWavPcm(submitted[0]);
+  assert.equal(sampleRate, 16000);
+  assert.equal(pcm.length, 17600);
+  assert.ok(pcm.slice(0, 8000).every((sample) => sample === 0));
+  assert.ok(pcm.slice(8000, 9600).every((sample) => sample > 0));
+  assert.ok(pcm.slice(9600).every((sample) => sample === 0));
+  assert.deepEqual(submitted[1], Buffer.from(fakeWav()));
+});
+
+test('runPrebuild: ghép vế WAV, kiểm cả câu, bỏ qua khóa âm thanh cũ và giữ giới hạn gọi TTS', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const parts = ['Dạ chị ơi,', 'giá 20.000 một quả!', 'Chị lấy không?'];
+  const text = parts.join(' ');
+  const opts = { pack: 'u2', dialect: 'south', texts: [text], tts: f.tts, store };
+  const oldKey = ttsCacheKey({ text, voiceId: ttsVoiceId(f.tts), speed: 1, dialect: 'south' });
+  await store.write(oldKey, fakeWav());
+  await store.writeJson('state/u2-south.json', { [oldKey]: { text, status: 'ok', tries: 1 } });
+  const submitted = [];
+  const stt = { async transcribe({ bytes }) {
+    submitted.push(bytes);
+    return { text: 'Dạ chị ơi, giá 20 ngàn một quả! Chị lấy không?' };
+  } };
+
+  const limited = await runPrebuild({ ...opts, stt, limit: 2 });
+  assert.equal(limited.stoppedBy, 'limit');
+  assert.deepEqual(f.calls.tts, []);
+  const done = await runPrebuild({ ...opts, stt, limit: 3 });
+  assert.deepEqual(f.calls.tts, parts);
+  assert.equal(done.ok, 1);
+  assert.equal(done.synthesized, 1);
+  assert.equal(submitted.length, 1);
+  const { pcm, sampleRate } = decodeWavPcm(submitted[0]);
+  assert.equal(sampleRate, 16000);
+  assert.equal(pcm.length, 11200);
+  for (const start of [0, 4800, 9600]) {
+    assert.ok(pcm.slice(start, start + 1600).every((sample) => sample > 0));
+  }
+  for (const start of [1600, 6400]) {
+    assert.ok(pcm.slice(start, start + 3200).every((sample) => sample === 0));
+  }
+  const key = (await store.readJson('packs/u2-south.json')).items[text];
+  assert.notEqual(key, oldKey);
+  assert.deepEqual(await store.read(key), submitted[0]);
+  assert.equal((await runPrebuild({ ...opts, stt })).synthesized, 0);
+});
+
+test('runPrebuild: câu ngắn có dấu phẩy và câu dài chỉ có dấu cuối vẫn tổng hợp nguyên câu', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const texts = ['Chào chị, chị đi đâu đấy?', 'Hôm nay em đi học tiếng Việt ở trường.'];
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts, tts: f.tts, stt: f.stt, store });
+  assert.equal(r.ok, 2);
+  assert.deepEqual(f.calls.tts, texts);
 });
 
 test('runPrebuild: hết hạn mức TTS => dừng êm; STT lỗi => để unverified, lần sau chỉ kiểm lại', async () => {
