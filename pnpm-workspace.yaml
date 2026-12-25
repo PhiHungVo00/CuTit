@@ -4,7 +4,6 @@ packages:
 allowBuilds:
   esbuild: true
 overrides:
-  "@fastify/jwt>fast-jwt": ^6.3.4
   "@capacitor/cli>tar": ^8.0.2
   "exceljs>unzipper": ^0.12.5
   "exceljs>uuid": ^11.1.1
