@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -10,6 +11,10 @@ import { readAppVersion } from './scripts/version.mjs';
 
 // Số phiên bản (nguồn duy nhất: package.json) đưa vào bundle; build = x·1 000 000 + y·1 000 + z.
 const appVersion = readAppVersion();
+
+// react-router 7 chỉ xuất bản development qua `exports`; trỏ thẳng vào bản production (nhỏ hơn ~0,6 kB gzip)
+const requireFromRouterDom = createRequire(createRequire(import.meta.url).resolve('react-router-dom/package.json'));
+const routerProd = join(dirname(requireFromRouterDom.resolve('react-router/package.json')), 'dist/production');
 
 /**
  * Preload 4 file font (latin/vietnamese × 400/800) ngay trong HTML. Font khai báo font-display: optional
@@ -139,7 +144,11 @@ export default defineConfig({
   // Worker phân tích thanh điệu (mfe-speech-lab) dùng ES module import
   worker: { format: 'es' },
   resolve: {
-    dedupe: ['react', 'react-dom']
+    dedupe: ['react', 'react-dom'],
+    alias: [
+      { find: /^react-router$/, replacement: join(routerProd, 'index.mjs') },
+      { find: /^react-router\/dom$/, replacement: join(routerProd, 'dom-export.mjs') }
+    ]
   },
   // Vite 6 đổi mặc định JSON lớn thành JSON.parse("…"), làm gói dữ liệu khóa A1 phình quá ngân sách; giữ kiểu của Vite 5
   json: { stringify: false },
