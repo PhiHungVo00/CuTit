@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { createStackParser, createTransport, SDK_VERSION, type Event } from '@sentry/core';
 import { nodeStackLineParser, ServerRuntimeClient } from '@sentry/core/server';
 import { errorCause, errorKey, EventThrottle, safeEvent, scrubText, type RawEvent, type ThrottleState } from '@vietlearning/shared/monitoring';
+import { dbErrorCode, redactDbError } from '../../lib/dbErrorRedact.js';
 import type { GatewayConfig } from '../../config.js';
 
 /**
@@ -85,12 +86,13 @@ export function createErrorReporter(
     capture(err, tags) {
       // Báo lỗi không bao giờ được làm hỏng yêu cầu đang xử lý
       try {
+        const safe = redactDbError(err);
         // Việc nền: hai việc khác nhau cùng hỏng vì mạng là hai lỗi. Yêu cầu của người dùng thì gộp, kẻo một lần mất DB chiếm hết trần ngày
-        const key = `${tags?.method ? '' : (tags?.where ?? '')}|${errorKey(err)}`;
+        const key = `${tags?.method ? '' : (tags?.where ?? '')}|${errorKey(safe)}`;
         if (!throttle.allow(hash(key))) return;
         if (!persist() && FATAL.has(String(tags?.where))) return;
-        const error = err instanceof Error ? err : new Error(scrubText(err));
-        client.captureException(error, { captureContext: { tags: clean({ cause: errorCause(err), ...tags }) } });
+        const error = safe instanceof Error ? safe : new Error(scrubText(safe));
+        client.captureException(error, { captureContext: { tags: clean({ cause: errorCause(safe), ...tags }) } });
       } catch {
         /* bỏ qua */
       }
@@ -171,7 +173,7 @@ export function reportLoggedErrors(reporter: ErrorReporter) {
     const err = obj instanceof Error ? obj : (obj as { err?: unknown } | null | undefined)?.err;
     if (level >= WARN_LEVEL && msg !== REQUEST_ERROR_MSG && msg !== LISTEN_ERROR_MSG) {
       if (err instanceof Error) {
-        if (!isExpected(err)) reporter.capture(err, { where: typeof msg === 'string' ? msg : undefined, code: (err as { code?: string }).code });
+        if (!isExpected(err)) reporter.capture(err, { where: typeof msg === 'string' ? msg : undefined, code: dbErrorCode(err) });
       } else if (typeof msg === 'string' && (obj as { report?: unknown } | null | undefined)?.report === true) {
         reporter.capture(new Error(msg), { where: msg, code: errCode(obj) });
       }

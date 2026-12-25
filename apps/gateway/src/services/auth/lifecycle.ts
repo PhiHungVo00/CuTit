@@ -3,6 +3,7 @@ import { invalidateChatEligibility } from '../social/eligibility.js';
 import { and, eq, gt, isNotNull, isNull, lte } from 'drizzle-orm';
 import { ACCOUNT_DELETE_GRACE_DAYS } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { dbErrorCode } from '../../lib/dbErrorRedact.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { lockUserConversations, purgeUserChatTx, type ErasedGroup } from '../chat/accountPurge.js';
 import { lockUserSessions } from './tokens.js';
@@ -121,10 +122,7 @@ export interface EraseResult {
 }
 
 /** Postgres báo vòng chờ/tuần tự hóa: giao dịch đã rollback trọn, làm lại là an toàn */
-const retryable = (err: unknown): boolean => {
-  const e = err as { code?: string; cause?: { code?: string } };
-  return ['40P01', '40001'].includes(e?.cause?.code ?? e?.code ?? '');
-};
+const retryable = (err: unknown): boolean => ['40P01', '40001'].includes(dbErrorCode(err) ?? '');
 
 /**
  * ĐƯỜNG DUY NHẤT xóa cứng một tài khoản. Trong MỘT giao dịch: khóa cuộc trò chuyện rồi khóa user; ghi khóa tệp góp ý và avatar vào hàng
