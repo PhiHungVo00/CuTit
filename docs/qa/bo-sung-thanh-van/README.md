@@ -14,6 +14,7 @@ Bảng chọn chương, lộ trình bài 14 và Ghép tiếng chụp lại ngày
 
 | So sánh (trái: trước, phải: sau) | Tệp |
 |---|---|
-| Bảng chọn chương thiết kế lại | `so-sanh-chuong.webp` |
+| Bảng chọn chương ghi rõ "Chương N" (trái: bản 35093fbd) | `so-sanh-chuong.webp` |
+| Bảng chọn chương ở 320 px, tiếng Việt và tiếng Anh | `chuong-320-vi-en.webp` |
 | Chương 14 bài: mở màn Học thấy ngay bài đang học và nút Học tiếp | `so-sanh-bai14.webp` |
 | Ghép tiếng: nút Nghe mẫu và chữ trong ô đã chọn thẳng hàng | `so-sanh-ghep.webp` |
