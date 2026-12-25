@@ -24,7 +24,7 @@
    - Thời gian giữ: 30 ngày, do lifecycle rule của kho xóa. Cộng 14 ngày xóa mềm, dữ liệu của tài khoản đã xóa còn trong bản sao lưu tối đa khoảng 44 ngày. Khôi phục từ bản cũ thì phải làm lại việc xóa (§5).
    - Cấu hình trong `/etc/becutit/backup.env` (root:becutit, 640): `BACKUP_AZURE_CONTAINER_URL=https://<kho>.blob.core.windows.net/backup` và `BACKUP_PING_URL` (địa chỉ Sentry Cron; quá hạn không thấy tín hiệu thì Sentry gửi email).
    - Máy chủ cần `postgresql-client-17` (Neon chạy PG 17). Host `-pooler` của Neon được tự đổi sang host trực tiếp.
-   - Trạng thái 23/12/2026: mã và test đã có, **chưa cài trên máy chủ, chưa có bản sao lưu thật, chưa khôi phục thử**.
+   - Trạng thái 25/12/2026: đã cài trên `becutit-kr`, bản sao lưu thật đầu tiên đã lên Azure (DB 459 KiB, kho tệp 49.589 KiB), lịch đã bật. Chưa đặt `BACKUP_PING_URL` nên lỗi sẽ không tự báo. **Chưa khôi phục thử.**
 
 ### Backup chứa dữ liệu cá nhân
 
