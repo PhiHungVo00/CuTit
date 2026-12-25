@@ -57,5 +57,77 @@
       { "q": "Nam trả bao nhiêu tiền?", "qEn": "How much does Nam pay?", "answer": "năm mươi nghìn", "distractors": ["mười lăm nghìn", "hai mươi nghìn"] },
       { "q": "Muốn đến chợ thì đi thế nào?", "qEn": "How do you get to the market?", "answer": "Đi thẳng, rồi rẽ trái.", "distractors": ["Đi thẳng, rồi rẽ phải.", "Rẽ phải, rồi đi thẳng."] }
     ]
-  }
+  },
+ {
+  "id": "st4",
+  "unit": "u0d",
+  "title": "Bé Na và mèo",
+  "titleEn": "Na and the cat",
+  "reviewed": true,
+  "lines": [
+   {"speaker": "Mai", "text": "Nhà bé Na có mèo.", "en": "Little Na's family has a cat."},
+   {"speaker": "Mai", "text": "Mèo ăn cơm với cá.", "en": "The cat eats rice with fish."},
+   {"speaker": "Mai", "text": "Tối đến, mèo nằm ở sân.", "en": "In the evening, the cat lies in the yard."},
+   {"speaker": "Mai", "text": "Bé ôm mèo, mèo kêu meo meo.", "en": "Na hugs the cat, and it goes meow meow."}
+  ],
+  "questions": [
+   {"q": "Nhà bé Na có gì?", "qEn": "What does Na's family have?", "answer": "Có mèo.", "distractors": ["Có bò.", "Có gà."]},
+   {"q": "Mèo ăn cơm với gì?", "qEn": "What does the cat eat with rice?", "answer": "Với cá.", "distractors": ["Với tôm.", "Với rau."]},
+   {"q": "Tối đến, mèo nằm ở đâu?", "qEn": "Where does the cat lie in the evening?", "answer": "Ở sân.", "distractors": ["Ở bàn.", "Ở ao."]}
+  ]
+ },
+ {
+  "id": "st5",
+  "unit": "u0e",
+  "title": "Đi chợ",
+  "titleEn": "Going to the market",
+  "reviewed": true,
+  "lines": [
+   {"speaker": "Nam", "text": "Sáng nay, mẹ đi chợ.", "en": "This morning, Mum goes to the market."},
+   {"speaker": "Nam", "text": "Mẹ đem về rau xanh và cá.", "en": "Mum brings home green vegetables and fish."},
+   {"speaker": "Nam", "text": "Bé nhặt rau giúp mẹ.", "en": "The child picks the vegetables to help Mum."},
+   {"speaker": "Nam", "text": "Cả nhà ăn cơm thật ngon.", "en": "The whole family enjoys a tasty meal."}
+  ],
+  "questions": [
+   {"q": "Mẹ đi đâu?", "qEn": "Where does Mum go?", "answer": "Đi chợ.", "distractors": ["Đi học.", "Đi làm."]},
+   {"q": "Bé làm gì?", "qEn": "What does the child do?", "answer": "Bé nhặt rau.", "distractors": ["Bé đi tắm.", "Bé tập hát."]},
+   {"q": "Cả nhà làm gì?", "qEn": "What does the family do?", "answer": "Ăn cơm.", "distractors": ["Đọc sách.", "Đi bộ."]}
+  ]
+ },
+ {
+  "id": "st6",
+  "unit": "u0f",
+  "title": "Vườn của bà",
+  "titleEn": "Grandma's garden",
+  "reviewed": true,
+  "lines": [
+   {"speaker": "Mai", "text": "Bà em có một vườn nhỏ.", "en": "My grandma has a small garden."},
+   {"speaker": "Mai", "text": "Trong vườn có chuối, bưởi và dưa.", "en": "In the garden there are bananas, pomelos and melons."},
+   {"speaker": "Mai", "text": "Buổi chiều, bà tưới nước cho cây.", "en": "In the afternoon, Grandma waters the plants."},
+   {"speaker": "Mai", "text": "Em thích ngồi dưới gốc bưởi nghe chim hót.", "en": "I like sitting under the pomelo tree, listening to birds sing."}
+  ],
+  "questions": [
+   {"q": "Đó là vườn của ai?", "qEn": "Whose garden is it?", "answer": "Của bà.", "distractors": ["Của mẹ.", "Của chị."]},
+   {"q": "Buổi chiều, bà làm gì?", "qEn": "What does Grandma do in the afternoon?", "answer": "Bà tưới cây.", "distractors": ["Bà đi chợ.", "Bà nấu cơm."]},
+   {"q": "Em thích ngồi ở đâu?", "qEn": "Where do I like to sit?", "answer": "Dưới gốc bưởi.", "distractors": ["Trên giường.", "Trong bếp."]}
+  ]
+ },
+ {
+  "id": "st7",
+  "unit": "u0g",
+  "title": "Về quê",
+  "titleEn": "Back to the countryside",
+  "reviewed": true,
+  "lines": [
+   {"speaker": "Hoa", "text": "Nghỉ hè, Huy về quê thăm ngoại.", "en": "In the summer holidays, Huy goes to the countryside to visit his grandparents."},
+   {"speaker": "Hoa", "text": "Quê ngoại có nhiều hoa và cây xoài.", "en": "There are many flowers and mango trees there."},
+   {"speaker": "Hoa", "text": "Bà ngoại kể chuyện mỗi buổi tối.", "en": "Grandma tells stories every evening."},
+   {"speaker": "Hoa", "text": "Huy rất thích nghe bà kể chuyện.", "en": "Huy loves listening to her stories."}
+  ],
+  "questions": [
+   {"q": "Huy về đâu?", "qEn": "Where does Huy go back to?", "answer": "Về quê ngoại.", "distractors": ["Đi biển.", "Lên núi."]},
+   {"q": "Quê ngoại có gì?", "qEn": "What is there in the countryside?", "answer": "Có hoa và xoài.", "distractors": ["Có tàu hỏa.", "Có thuyền."]},
+   {"q": "Bà ngoại làm gì mỗi buổi tối?", "qEn": "What does Grandma do every evening?", "answer": "Kể chuyện.", "distractors": ["Vẽ hoa.", "Múa xòe."]}
+  ]
+ }
 ]
