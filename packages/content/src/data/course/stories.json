@@ -71,7 +71,7 @@
    {"speaker": "Mai", "text": "Bé ôm mèo, mèo kêu meo meo.", "en": "Na hugs the cat, and it goes meow meow."}
   ],
   "questions": [
-   {"q": "Nhà bé Na có gì?", "qEn": "What does Na's family have?", "answer": "Có mèo.", "distractors": ["Có bò.", "Có gà."]},
+   {"q": "Bé Na làm gì với mèo?", "qEn": "What does Na do with the cat?", "answer": "Bé ôm mèo.", "distractors": ["Bé tắm cho mèo.", "Bé bế mèo đi chợ."]},
    {"q": "Mèo ăn cơm với gì?", "qEn": "What does the cat eat with rice?", "answer": "Với cá.", "distractors": ["Với tôm.", "Với rau."]},
    {"q": "Tối đến, mèo nằm ở đâu?", "qEn": "Where does the cat lie in the evening?", "answer": "Ở sân.", "distractors": ["Ở bàn.", "Ở ao."]}
   ]
@@ -89,7 +89,7 @@
    {"speaker": "Nam", "text": "Cả nhà ăn cơm thật ngon.", "en": "The whole family enjoys a tasty meal."}
   ],
   "questions": [
-   {"q": "Mẹ đi đâu?", "qEn": "Where does Mum go?", "answer": "Đi chợ.", "distractors": ["Đi học.", "Đi làm."]},
+   {"q": "Mẹ đem về gì?", "qEn": "What does Mum bring home?", "answer": "Rau xanh và cá.", "distractors": ["Cam và bánh mì.", "Thịt và trứng."]},
    {"q": "Bé làm gì?", "qEn": "What does the child do?", "answer": "Bé nhặt rau.", "distractors": ["Bé đi tắm.", "Bé tập hát."]},
    {"q": "Cả nhà làm gì?", "qEn": "What does the family do?", "answer": "Ăn cơm.", "distractors": ["Đọc sách.", "Đi bộ."]}
   ]
@@ -107,7 +107,7 @@
    {"speaker": "Mai", "text": "Em thích ngồi dưới gốc bưởi nghe chim hót.", "en": "I like sitting under the pomelo tree, listening to birds sing."}
   ],
   "questions": [
-   {"q": "Đó là vườn của ai?", "qEn": "Whose garden is it?", "answer": "Của bà.", "distractors": ["Của mẹ.", "Của chị."]},
+   {"q": "Trong vườn có gì?", "qEn": "What is in the garden?", "answer": "Chuối, bưởi và dưa.", "distractors": ["Cam, táo và lê.", "Mít, ổi và mía."]},
    {"q": "Buổi chiều, bà làm gì?", "qEn": "What does Grandma do in the afternoon?", "answer": "Bà tưới cây.", "distractors": ["Bà đi chợ.", "Bà nấu cơm."]},
    {"q": "Em thích ngồi ở đâu?", "qEn": "Where do I like to sit?", "answer": "Dưới gốc bưởi.", "distractors": ["Trên giường.", "Trong bếp."]}
   ]
@@ -125,7 +125,7 @@
    {"speaker": "Hoa", "text": "Huy rất thích nghe bà kể chuyện.", "en": "Huy loves listening to her stories."}
   ],
   "questions": [
-   {"q": "Huy về đâu?", "qEn": "Where does Huy go back to?", "answer": "Về quê ngoại.", "distractors": ["Đi biển.", "Lên núi."]},
+   {"q": "Huy về quê lúc nào?", "qEn": "When does Huy go to the countryside?", "answer": "Nghỉ hè.", "distractors": ["Nghỉ Tết.", "Cuối tuần."]},
    {"q": "Quê ngoại có gì?", "qEn": "What is there in the countryside?", "answer": "Có hoa và xoài.", "distractors": ["Có tàu hỏa.", "Có thuyền."]},
    {"q": "Bà ngoại làm gì mỗi buổi tối?", "qEn": "What does Grandma do every evening?", "answer": "Kể chuyện.", "distractors": ["Vẽ hoa.", "Múa xòe."]}
   ]
