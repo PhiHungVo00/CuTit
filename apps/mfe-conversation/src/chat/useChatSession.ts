@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AgentUIBlock, ChatCorrection, ChatHistoryItem, NewWord } from '@vietlearning/contracts/api';
+import type { AgentUIBlock, UiAction, ChatCorrection, ChatHistoryItem, NewWord } from '@vietlearning/contracts/api';
 import { EventBus } from '@vietlearning/shared';
 import { learnerStore } from '@vietlearning/state';
 import { sanitizeAgentBlocks } from '@vietlearning/ui/agent-blocks';
@@ -28,6 +28,8 @@ export interface ChatMessage {
   canRetry?: boolean;
   correction?: ChatCorrection;
   blocks?: AgentUIBlock[];
+  /** tin người học sinh ra khi bấm thẻ; thẻ nào đã trả lời được suy ra từ đây */
+  uiAction?: UiAction;
   /** câu trả lời đang được stream */
   pending?: boolean;
   mock?: boolean;
@@ -40,7 +42,7 @@ const SUMMARY_HISTORY = 20;
 
 /** Nơi lưu bền cuộc trò chuyện (IndexedDB qua `@vietlearning/state/chat-history`); tiêm vào để hook không phụ thuộc kho */
 export interface ChatPersistence {
-  appendMessage(m: { role: 'user' | 'tutor'; kind: 'text' | 'voice' | 'image'; text: string; status: 'sent' | 'failed' }): Promise<unknown>;
+  appendMessage(m: { role: 'user' | 'tutor'; kind: 'text' | 'voice' | 'image'; text: string; status: 'sent' | 'failed'; blocks?: AgentUIBlock[]; uiAction?: UiAction }): Promise<unknown>;
   setSummary(summary: string): Promise<unknown>;
 }
 
@@ -69,6 +71,8 @@ export interface UseChatOptions {
   initialSummary?: string;
   initialTurnsSinceSummary?: number;
   store?: ChatPersistence;
+  /** chat tự do: nhận thẻ bấm được (nhập vai, gọi thoại thì không) */
+  interactive?: boolean;
 }
 
 export interface TurnDone {
@@ -86,7 +90,7 @@ export interface TurnDone {
  * Quản lý một buổi hội thoại: danh sách tin nhắn, trạng thái lượt (TurnStateMachine), luồng SSE.
  * Token được gộp theo khung hình (requestAnimationFrame) để không render lại mỗi từ.
  */
-export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialMessages, initialSummary, initialTurnsSinceSummary = 0, store }: UseChatOptions = {}) {
+export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialMessages, initialSummary, initialTurnsSinceSummary = 0, store, interactive }: UseChatOptions = {}) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages ?? []);
   const [turnState, setTurnState] = useState<TurnState>('IDLE');
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +136,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
 
   /** Chạy một lượt. `existingId` = gửi lại tin đã có (không thêm tin người dùng mới). */
   const run = useCallback(
-    async (rawText: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; existingId?: string }) => {
+    async (rawText: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; existingId?: string; uiAction?: UiAction }) => {
       const text = rawText.trim().slice(0, 500);
       const m = machine.current!;
       if (!text || m.isBusy()) return;
@@ -146,7 +150,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
       const history: ChatHistoryItem[] = prior.slice(-HISTORY_TURNS).map((x) => ({ role: x.role, text: x.text.slice(0, 500) }));
       const tutorId = nextId();
       setMessages((list): ChatMessage[] => {
-        const mine: ChatMessage = { id: userId, role: 'user', text, kind, image: opts.image, status: 'sent' };
+        const mine: ChatMessage = { id: userId, role: 'user', text, kind, image: opts.image, status: 'sent', uiAction: opts.uiAction };
         const base = opts.existingId ? list.map((x) => (x.id === userId ? { ...x, status: 'sent' as const, errorText: undefined, canRetry: undefined } : x)) : [...list, mine];
         return [...base, { id: tutorId, role: 'tutor', text: '', pending: true }];
       });
@@ -161,6 +165,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
       let buffer = '';
       let frame = 0;
       let correction: ChatCorrection | undefined;
+      let blocks: AgentUIBlock[] | undefined;
       const flush = () => {
         frame = 0;
         if (!buffer) return;
@@ -183,7 +188,9 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
             history,
             ...(summaryRef.current ? { summary: summaryRef.current } : {}),
             ...(opts.image ? { imageBase64: opts.image.base64 } : {}),
-            ...(mode ? { mode } : {})
+            ...(mode ? { mode } : {}),
+            interactive: interactive && !scenarioId,
+            uiAction: opts.uiAction
           },
           (e) => {
             m.transition('STREAMING');
@@ -196,7 +203,7 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
               setMessages((list) => list.map((x) => (x.id === userId ? { ...x, correction: e.correction } : x)));
             } else if (e.type === 'blocks') {
               // Lớp phòng thủ thứ hai (Nguyên tắc 6): làm sạch block trước khi dựng giao diện
-              const blocks = sanitizeAgentBlocks(e.blocks);
+              blocks = sanitizeAgentBlocks(e.blocks);
               setMessages((list) => list.map((x) => (x.id === tutorId ? { ...x, blocks } : x)));
             }
           },
@@ -209,14 +216,16 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         if (done.remaining) setRemaining(done.remaining);
         if (done.mock) setIsMock(true);
         m.transition('IDLE');
-        learnerStore.getState().recordAttempt('conversation', !correction);
+        // Trắc nghiệm tính đúng/sai thật; câu gợi ý do AI soạn sẵn thì không tính là người học tự nói
+        const a = opts.uiAction;
+        if (a?.blockType !== 'quick_replies') learnerStore.getState().recordAttempt('conversation', a ? a.chosenIndex === a.answerIndex : !correction);
 
         // Lưu bền (chỉ chữ) rồi cân nhắc tóm tắt; lỗi lưu không làm hỏng lượt
         const st = storeRef.current;
         if (st) {
           void st
-            .appendMessage({ role: 'user', kind, text, status: 'sent' })
-            .then(() => st.appendMessage({ role: 'tutor', kind: 'text', text: done.reply.slice(0, 500), status: 'sent' }))
+            .appendMessage({ role: 'user', kind, text, status: 'sent', uiAction: a })
+            .then(() => st.appendMessage({ role: 'tutor', kind: 'text', text: done.reply.slice(0, 500), status: 'sent', blocks: blocks?.filter((b) => b.type === 'quiz_choice') }))
             .catch(() => undefined);
         }
         turnsSinceRef.current += 1;
@@ -240,16 +249,16 @@ export function useChatSession({ scenarioId, dialect, mode, onTurnDone, initialM
         if (abortRef.current === controller) abortRef.current = null;
       }
     },
-    [scenarioId, dialect, mode, maybeSummarize]
+    [scenarioId, dialect, mode, interactive, maybeSummarize]
   );
 
-  const send = useCallback((text: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; retry?: boolean } = {}) => run(text, opts), [run]);
+  const send = useCallback((text: string, opts: { image?: ChatImage; kind?: 'text' | 'voice' | 'image'; retry?: boolean; uiAction?: UiAction } = {}) => run(text, opts), [run]);
 
   /** Gửi lại một tin chưa gửi được (giữ nguyên vị trí và ảnh) */
   const resend = useCallback(
     (id: string) => {
       const target = messagesRef.current.find((x) => x.id === id && x.role === 'user');
-      if (target) return run(target.text, { image: target.image, kind: target.kind, existingId: id });
+      if (target) return run(target.text, { image: target.image, kind: target.kind, existingId: id, uiAction: target.uiAction });
     },
     [run]
   );
