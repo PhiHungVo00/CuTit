@@ -48,3 +48,26 @@ test('chạm một gợi ý gửi câu đó; chạm đáp án trắc nghiệm hi
   await page.getByRole('dialog').getByRole('button', { name: /^Xin chào!/ }).first().click();
   await expect(quiz.getByRole('status')).toContainText('Chưa đúng.', { timeout: 20_000 });
 });
+
+test('đáp án ngắn nằm cùng hàng; chọn đúng hiện lời khen và giải thích cả khi giảm chuyển động', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/hoi-thoai');
+  await say(page, 'Đố vui thanh điệu nhé');
+  const quiz = page.getByRole('region', { name: 'Luyện tập nhanh' });
+  await expect(quiz.getByRole('heading', { name: 'Từ nào có dấu nặng?' })).toBeVisible({ timeout: 20_000 });
+  const tops = await quiz.getByRole('button').evaluateAll(buttons => buttons.map(b => b.getBoundingClientRect().top));
+  expect(tops).toHaveLength(3);
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
+  expect(await fits(page)).toEqual({ overflow: 0, small: [] });
+  await quiz.getByRole('button', { name: 'bạn', exact: true }).click();
+  const feedback = quiz.getByRole('status');
+  await expect(feedback).toContainText('Đúng rồi!');
+  await expect(feedback).toContainText('Dấu nặng là dấu chấm nằm dưới chữ a');
+  await expect(feedback.locator(':scope > div')).toHaveCSS('animation-name', 'none');
+  const splitWords = await quiz.locator('button [lang=vi]').evaluateAll(words => words.filter(word => {
+    const range = document.createRange();
+    range.selectNodeContents(word);
+    return range.getClientRects().length > 1;
+  }).map(word => word.textContent));
+  expect(splitWords).toEqual([]);
+});
