@@ -22,10 +22,12 @@ export function QuyenRiengTu() {
         : 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'}</p>}
       <SettingBlock title={t('consentHeading')} id="ct-consent">
         <Rows>
-          {(['voice', 'camera'] as const).map((key) => (
+          {(['voice', 'camera', 'live', 'liveVideo'] as const).filter((key) =>
+            key === 'voice' || key === 'camera' || consents[key] !== undefined
+          ).map((key) => (
             <SwitchRow
               key={key}
-              icon={key === 'voice' ? 'mic' : 'camera'}
+              icon={key === 'voice' || key === 'live' ? 'mic' : 'camera'}
               label={t(`consent.${key}`)}
               hint={consents[key] ? t('consentOn') : t('consentOff')}
               checked={Boolean(consents[key])}

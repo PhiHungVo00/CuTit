@@ -1,3 +1,4 @@
+import { errCode } from '../services/monitoring/errorReporter.js';
 import type { FastifyPluginAsync } from 'fastify';
 import { and, eq } from 'drizzle-orm';
 import {
@@ -127,10 +128,10 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     const msg = otpEmail(code, 'link');
     try {
       await mail.send(body.email, msg.subjectVi, msg.subjectEn, msg.body);
-    } catch {
+    } catch (err) {
       await refundMailQuota(d, now).catch(() => undefined);
       await counters.unhit(d, authKeys.mailUser(userId)).catch(() => undefined);
-      req.log.warn({ mail: mail.name }, 'gửi mã xác minh email thất bại');
+      req.log.warn({ mail: mail.name, code: errCode(err), report: true }, 'gửi mã xác minh email thất bại');
       audit.record('auth.email_code_failed', { outcome: 'failure', userId, metadata: { purpose: 'link', reason: 'send_failed' } });
       return reply.status(503).send({ error: 'provider_unavailable' });
     }

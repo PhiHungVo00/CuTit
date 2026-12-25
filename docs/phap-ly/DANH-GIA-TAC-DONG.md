@@ -69,6 +69,7 @@ Không thu thập: tên thật, email, số điện thoại, giấy tờ, vị t
 | 9 | Nội dung chat, câu hỏi văn hóa, yêu cầu giải thích | chỉ đi qua Gateway → Gemini, **không lưu** (ngoại lệ: lời giải thích bài tập được giữ trong bộ nhớ đệm RAM tối đa 500 mục, khóa = băm của câu hỏi + đáp án + câu trả lời, **không gắn mã người dùng**, mất khi khởi động lại) | Gia sư AI, giải thích | Cung cấp dịch vụ người dùng yêu cầu | Không lưu bền ở Gateway |
 | 10 | Ảnh Camera từ vựng (JPEG ≤ 640 px) | chỉ đi qua Gateway → Gemini, **không lưu** | Nhận diện đồ vật | **Đồng ý** khóa `camera` | Không lưu ở Gateway |
 | 11 | Bản ghi giọng nói (WAV 16 kHz) | chỉ đi qua Gateway → Gemini, **không lưu** | Chuyển giọng nói thành chữ, chấm phát âm | **Đồng ý** khóa `voice` | Không lưu ở Gateway |
+| 12 | Giọng nói, câu gõ thay nói và, nếu cấp quyền video, 1 ảnh JPEG/giây từ camera | Thiết bị → Google Gemini Live. Khi gác máy, phụ đề → Gateway Bé Cu Tít → nhà cung cấp LLM theo cấu hình để tìm từ mới | Gọi với gia sư, hiện phụ đề, tìm từ mới | **Đồng ý** riêng `live` và `liveVideo` | Bé Cu Tít không lưu nội dung cuộc gọi. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm và nhân viên Google có thể xem hoặc nghe lại. |
 
 Bảng có trong schema nhưng **Gateway hiện chưa ghi** (kiểm tra `insert(` ngày 19/11/2026): `sessions`, `messages`, `srs_reviews`, `usage_logs`, `audio_assets`, `content_items` (nội dung khóa học, không phải DLCN). Nếu sau này ghi `messages` (lịch sử chat) thì phải cập nhật hồ sơ, chính sách và Data safety.
 
@@ -89,6 +90,9 @@ Luồng: Điện thoại (localStorage/Preferences) ⇄ HTTPS ⇄ Gateway (Fasti
 | `voice` | 3 | v2 + bên nhận là Groq trước, Google Gemini khi Groq bận | 2026-12-19 |
 | `voice` | 4 | Google Gemini nhận trước, Groq dự phòng khi Google bận. Google có thể dùng bản ghi để cải thiện sản phẩm và người đánh giá có thể nghe lại. | 2026-12-23 |
 | `camera` | 1 | “Ảnh bạn chụp hoặc chọn được thu nhỏ rồi gửi qua máy chủ Bé Cu Tít tới dịch vụ AI Google Gemini để nhận diện đồ vật. Máy chủ Bé Cu Tít không lưu ảnh; máy chủ của Google có thể đặt ở ngoài Việt Nam. Tránh chụp mặt người hoặc giấy tờ cá nhân. Bạn rút lại đồng ý được bất cứ lúc nào trong Tùy chỉnh.” | 2026-11-19 |
+| `camera` | 2 | Ghi rõ Google Gemini có thể dùng ảnh để cải thiện sản phẩm và nhân viên Google có thể xem lại vì app dùng gói miễn phí. Giữ quyền và ghi bản 2 cho người đã đồng ý ảnh trong hộp `aiProviders.v3`. Các trường hợp còn lại xác nhận lại một lần khi dùng ảnh. | 2026-12-23 |
+| `live` | 1 | Giọng nói gửi thẳng tới Google Gemini Live. Micro mở suốt cuộc gọi, tắt khi gác máy hoặc rời màn. Phụ đề qua máy chủ Bé Cu Tít một lần khi gác máy để tìm từ mới. Bé Cu Tít không lưu. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm và nhân viên Google có thể nghe lại. Máy chủ Google có thể ngoài Việt Nam. Rút lại trong Tùy chỉnh. | 2026-12-23 |
+| `liveVideo` | 1 | Một ảnh/giây từ camera gửi thẳng tới Google Gemini Live cùng giọng nói. Bé Cu Tít không lưu. Gói miễn phí cho phép Google dùng nội dung để cải thiện sản phẩm và nhân viên Google có thể xem hoặc nghe lại. Tránh để người khác hoặc giấy tờ lọt vào hình. Đồng ý video ghi cả `live` và `liveVideo`. Rút `live` cũng rút `liveVideo`. | 2026-12-23 |
 
 Từ bản 3 (19/12/2026, chủ dự án chọn): người đã đồng ý `voice` bản 1 hoặc 2 được hỏi lại một lần; bản cũ trên máy chủ bị rút trước khi ghi bản 3.
 
@@ -138,13 +142,15 @@ Từ bản 4 (23/12/2026), ứng dụng hỏi lại một lần với người �
 | Loại dữ liệu | Bản ghi giọng nói (≤ 15 s/lượt ở trò chuyện/gọi thoại, ≤ 8 s ở bài luyện nói), ảnh JPEG ≤ 640 px, văn bản người dùng nhập (≤ 500 ký tự/lượt, kèm ≤ 6 lượt trước). Gửi kèm để gia sư điều chỉnh: trình độ (1–6), phương ngữ đích, ngôn ngữ giải thích (vi/en), mức sửa lỗi, nhân vật, mã kịch bản. **Không gửi** mã người dùng, IP người dùng, tên hiển thị, thẻ ôn hay lịch sử học |
 | Có DLCN nhạy cảm không | Không chủ đích. Rủi ro gián tiếp: người dùng tự đưa thông tin nhạy cảm vào ảnh/lời nói; câu hỏi mở 1 (giọng nói) ở mục 0.1 |
 | Số chủ thể dự kiến | `[CẦN ĐIỀN]` (ngưỡng 100.000 ảnh hưởng ân hạn) |
-| d. Đồng ý | Khóa `voice` (v2), `camera` (v1) — như A.d. Văn bản chat: thông báo trong chính sách + màn hình chat `[CẦN QUYẾT ĐỊNH: có cần hộp đồng ý riêng cho chat văn bản không — hiện coi là cung cấp dịch vụ người dùng chủ động yêu cầu]` |
+| d. Đồng ý | Khóa `voice` (v4), `camera` (v2), `live` (v1), `liveVideo` (v1). Xem Sổ đồng ý ở A.d. Văn bản chat: thông báo trong chính sách + màn hình chat `[CẦN QUYẾT ĐỊNH: có cần hộp đồng ý riêng cho chat văn bản không — hiện coi là cung cấp dịch vụ người dùng chủ động yêu cầu]` |
 | Lưu trữ, xóa | Gateway không lưu nội dung; phía Google theo điều khoản gói dịch vụ `[CẦN ĐIỀN]` |
 | đ. An toàn khi chuyển | TLS tới `generativelanguage.googleapis.com`; khóa API gửi qua header, chỉ ở server; timeout 8–10 s; lỗi nhà cung cấp không lộ ra client |
 | Đánh giá mức bảo vệ của bên nhận | Google công bố chứng nhận ISO/IEC 27001/27017/27018, SOC 2 cho Google Cloud `[CẦN ĐIỀN: dẫn chứng tài liệu Google tại thời điểm nộp]` |
 | Ảnh hưởng & rủi ro | xem A.g; thêm: dữ liệu chịu pháp luật nước nhận (Hoa Kỳ) |
 | Phương án sau khi chuyển | Không lưu bản sao ở Gateway; nếu phải dừng chuyển theo yêu cầu cơ quan chuyên trách (Luật Điều 20 k5): tắt Gemini bằng cấu hình (`GEMINI_API_KEY` trống ⇒ Gateway trả kết quả mẫu `mock: true`, app vẫn học được offline) |
 | Văn bản ràng buộc trách nhiệm (Điều 18 k2b) | `[CẦN ĐIỀN: bản sao điều khoản Gemini API + Data Processing Addendum]` |
+
+Trong cuộc gọi trực tiếp, ứng dụng dùng mã phiên ngắn hạn do Gateway cấp để gửi giọng nói, câu gõ và hình camera đã được đồng ý tới Google Gemini Live qua WebSocket mã hóa. Khi gác máy, ứng dụng gửi phụ đề một lần qua Gateway tới nhà cung cấp LLM theo cấu hình để tìm từ mới. Xem các khóa `live` và `liveVideo` trong Sổ đồng ý.
 | Ngày bắt đầu chuyển / hạn nộp | `[CẦN ĐIỀN]` / `[CẦN ĐIỀN: +60 ngày]` |
 | Nơi nộp | Cơ quan chuyên trách BVDLCN (Bộ Công an) — trực tuyến qua Cổng thông tin quốc gia về BVDLCN, trực tiếp hoặc bưu chính (Luật Điều 22 k3; NĐ Điều 18 k4). Thẩm định 15 ngày; nếu thiếu, có 30 ngày bổ sung |
 
@@ -156,6 +162,7 @@ Từ bản 4 (23/12/2026), ứng dụng hỏi lại một lần với người �
 | Mục | Thay đổi |
 |---|---|
 | Bên nhận | **Google (Gemini)** nhận trước tin nhắn chữ, ảnh, khung hình gọi video và bản ghi giọng nói (để chuyển thành chữ và chấm phát âm). **Groq, Inc.** dự phòng khi Google bận và khi đó nhận các loại dữ liệu trên `[CẦN ĐIỀN: địa chỉ pháp lý, điều khoản gói đang dùng]`. **OpenRouter** là dự phòng tiếp theo cho chữ và, khi nằm trong `VISION_CHAIN`, cho ảnh và khung hình gọi video. OpenRouter chuyển tiếp tới nhà vận hành mô hình khác `[CẦN ĐIỀN: bên nhận thứ hai]` |
+| Bên nhận báo lỗi (23/12/2026) | **Sentry** (Functional Software, Inc., máy chủ ở Mỹ) nhận báo lỗi kỹ thuật của app: loại lỗi, vị trí trong mã, phiên bản, tên hệ điều hành và trình duyệt. Đã lọc trước khi gửi, không có mã tài khoản, nội dung hay IP trong bản ghi; giữ 30 ngày. Chi tiết: `docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md` |
 | Loại dữ liệu | Thêm: **khung hình camera mỗi lượt nói khi gọi video** (JPEG ≤ 768 px, không phải video liên tục); tin nhắn kèm ≤ 10 lượt gần nhất và đoạn **tóm tắt ≤ 600 ký tự do AI tạo** từ cuộc trò chuyện; tin giọng nói ≤ 15 s |
 | Lưu trữ phía nhận | Gateway vẫn không lưu nội dung. Với gói miễn phí, Google có thể dùng nội dung được gửi để cải thiện sản phẩm và người của Google có thể xem hoặc nghe lại. `[CẦN ĐIỀN]` điều khoản từng gói |
 | Dữ liệu mới trên máy (không gửi đi) | Lịch sử chat chỉ chữ trong IndexedDB, ≤ 500 cuộc. **Chưa thấy mã xóa lịch sử khi “Xóa tài khoản”** (xóa nằm ở màn lịch sử chat và khi gỡ app) ⇒ việc cần làm, xem mục C.7 |

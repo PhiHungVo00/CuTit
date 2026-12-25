@@ -12,9 +12,9 @@ for (const version of [1, 2]) test(`Bản lưu ${version}: bỏ đồng ý giọ
   } }));
   const { learnerStore } = await import('../dist/index.js');
   await learnerStore.persist.rehydrate();
-  assert.equal(JSON.parse(data.get('becutit.learner')).version, 3);
+  assert.equal(JSON.parse(data.get('becutit.learner')).version, 4);
   const s = learnerStore.getState();
-  assert.deepEqual(s.consents, { camera: true, 'ai:v2': true });
+  assert.deepEqual(s.consents, { 'ai:v2': true });
   assert.equal(s.profile.level, 3);
   assert.equal(s.preferences.speed, 1.5);
   assert.equal(s.activity['2026-12-18'], 600);
@@ -24,3 +24,17 @@ for (const version of [1, 2]) test(`Bản lưu ${version}: bỏ đồng ý giọ
   await learnerStore.persist.rehydrate();
   assert.equal(learnerStore.getState().consents.voice, true, 'đồng ý lại rồi thì không hỏi nữa');
 });
+
+for (const [camera, providers] of [[true, false], [true, true], [false, true]]) {
+  test(`Bản lưu 3: camera=${camera}, aiProviders.v3=${providers}`, async () => {
+    const consents = { voice: true, ...(camera && { camera: true }), ...(providers && { 'aiProviders.v3': true }) };
+    data.set('becutit.learner', JSON.stringify({ version: 3, state: { consents } }));
+    const { learnerStore } = await import('../dist/index.js');
+    await learnerStore.persist.rehydrate();
+    assert.equal(learnerStore.getState().consents.voice, true, 'bản lưu 3 đã đồng ý voice 4');
+    assert.equal(learnerStore.getState().consents.camera, camera && providers ? true : undefined);
+    learnerStore.getState().giveConsent('camera');
+    await learnerStore.persist.rehydrate();
+    assert.equal(learnerStore.getState().consents.camera, true, 'chỉ hỏi lại một lần');
+  });
+}
