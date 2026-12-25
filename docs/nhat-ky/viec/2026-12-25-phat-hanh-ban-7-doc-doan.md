@@ -24,3 +24,8 @@ Phiên: Claude Code trên máy (nhận từ luồng dự án). Issue: #393.
 - Chụp lại `release.json` (CI `core` đỏ vì `contentHash` cũ). Test contracts, content, exercises, mfe-path xanh.
 - Ảnh trước/sau: `docs/nhat-ky/anh/2026-12-25-doc-doan/so-sanh-sua-loi.png` (ảnh `diCho`, `vanDe`, `veQue` là ảnh cũ trước khi sửa).
 - **Chưa gộp:** ngân sách "GĐ1 Dữ liệu khóa A1 (lazy)" đo 23 kB, trần 21,8 kB (vượt 1,2 kB do 4 đoạn mới). Chủ dự án đã dặn không nâng; bỏ `reviewed`/`license`/`credit` khi build chỉ bớt khoảng 0,4 kB (đo thử, chưa làm). Đang hỏi.
+
+## Gỡ vướng ngân sách gói (25/12, khuya)
+
+- Chủ dự án trả lời "nâng": trần gói "GĐ1 Dữ liệu khóa A1" 21,8 → 23,2 kB (đo 23 kB, gói lười), chỉ gói này. Sửa `apps/host-shell/.size-limit.cjs`, gộp `origin/main` vào nhánh.
+- Gộp vào `main` thì workflow Phát hành tự đăng web và APK. Kho bài trên máy chủ (nguồn bài khi có mạng) và Gateway chưa đổi; tiếng 3 miền chưa dựng.
