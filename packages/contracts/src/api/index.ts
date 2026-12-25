@@ -1,6 +1,7 @@
 /**
  * Chỉ các hợp đồng API (Zod), KHÔNG kèm schema Drizzle.
- * Client import từ '@vietlearning/contracts/api' để không kéo drizzle-orm vào bundle điện thoại.
+ * Client có thể dùng import tĩnh có tên từ '@vietlearning/contracts/api'.
+ * Khi import động, dùng subpath theo tệp để Rollup không giữ toàn bộ các export quản trị.
  */
 export * from './chat.js';
 export * from './assessment.js';

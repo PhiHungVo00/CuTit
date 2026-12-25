@@ -53,7 +53,7 @@ test('GĐ2b: đáp án lấy từ luật A6 (HonorificInterpreter), không có d
 });
 
 test('GĐ2b truyện: 1 truyện/unit, có cờ reviewed, câu ngắn NFC, 3 câu hỏi có đáp án không trùng nhiễu', () => {
-  assert.deepEqual(getStories().map((s) => s.unit), ['u1', 'u2', 'u3']);
+  assert.deepEqual(getStories().map((s) => s.unit), ['u1', 'u2', 'u3', 'u0d', 'u0e', 'u0f', 'u0g']);
   for (const s of getStories()) {
     assert.match(s.id, /^st\d+$/);
     assert.equal(typeof s.reviewed, 'boolean');
