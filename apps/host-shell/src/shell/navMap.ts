@@ -44,7 +44,10 @@ const TAB_BY_SEGMENT: Record<string, TabId> = {
   '/bat-dau': 'ho-so',
   '/gop-y': 'ho-so',
   '/dang-nhap': 'ho-so',
-  '/quyen-rieng-tu': 'ho-so'
+  '/quyen-rieng-tu': 'ho-so',
+  '/dieu-khoan': 'ho-so',
+  '/tinh-trang': 'ho-so',
+  '/tai-khoan-bi-khoa': 'ho-so'
 };
 
 export function tabOf(pathname: string): TabId | null {

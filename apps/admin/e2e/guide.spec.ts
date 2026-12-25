@@ -96,8 +96,12 @@ test('ghi nhớ Bỏ qua riêng theo tài khoản và bộ vai trò, vẫn mở 
   account.roles = ['support'];
   await page.reload();
   await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible();
-  await expect(openGuide(page)).toHaveCount(0);
-  await expect(page.locator('#ops-nav')).toHaveCount(0);
+  // Hỗ trợ nay có mục Góp ý (23/12) nên cũng được mời xem hướng dẫn, và chỉ thấy đúng mục được cấp.
+  await expect(skip(page)).toBeVisible();
+  await skip(page).click();
+  await expect(openGuide(page)).toBeVisible();
+  await expect(page.locator('#ops-nav').getByRole('button', { name: 'Góp ý bài học' })).toBeVisible();
+  await expect(page.locator('#ops-nav').getByRole('button', { name: /Báo cáo chat|Nhật ký|Kho nội dung|Phát hành/ })).toHaveCount(0);
 });
 
 test('rọi đúng điều khiển thật, không cho kích hoạt nền, bàn phím + thiếu đích + đổi kích thước', async ({ page, context }) => {

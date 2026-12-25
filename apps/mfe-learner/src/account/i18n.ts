@@ -5,6 +5,10 @@ export const { useT, t } = defineMessages(
   {
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
+    termsLink: 'Điều khoản sử dụng',
+    privacyLink: 'Quyền riêng tư',
+    errLocked: 'Tài khoản này đang bị khóa.',
+    lockedOpen: 'Xem việc còn làm được',
     authEyebrow: 'CỔNG VÀO XÓM',
     authBack: '← Quay lại',
     authIntro: 'Giữ tiến độ học của bạn và học tiếp trên máy khác.',
@@ -158,6 +162,10 @@ export const { useT, t } = defineMessages(
     guestAcctBody: 'Bạn đang học thử bằng tài khoản khách. Đăng nhập để giữ tiến độ và dùng trên máy khác.'
   },
   {
+    termsLink: 'Terms of use',
+    privacyLink: 'Privacy',
+    errLocked: 'This account is locked.',
+    lockedOpen: 'See what you can still do',
     authTitle: 'Sign in',
     authEyebrow: 'VILLAGE GATE',
     authBack: '← Back',
