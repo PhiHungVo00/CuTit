@@ -484,6 +484,8 @@ test.describe('Cập nhật web bằng service worker thật (issue #386)', () =
     );
     if (isLegacyWorkbox) {
       await expect.poll(() => hasV3IndexEntry(page), { timeout: 5_000 }).toBe(false);
+    } else {
+      expect(await hasV3IndexEntry(page)).toBe(true);
     }
 
     // 5. Thả tệp bị giữ, kích hoạt v3 rồi mở /cai-dat
@@ -505,12 +507,12 @@ test.describe('Cập nhật web bằng service worker thật (issue #386)', () =
     await expect(page.getByRole('heading', { name: 'Cài đặt', exact: true })).toBeVisible({ timeout: 15_000 });
   });
 
-  test('C: máy đang hỏng bởi SW Workbox cũ tự hồi phục khi chuyển sang dist/sw.js mà không cần bấm', async ({ page }) => {
+  test('C: máy đang hỏng bởi SW Workbox cũ tự hồi phục khi chuyển sang dist/sw.js mà không cần bấm', async ({ page, context }) => {
     state.swMode = 'legacy';
     await setupPage(page);
     await waitForControllingSw(page);
 
-    // Xóa mục index.html?__WB_REVISION__=... của SW cũ để mô phỏng máy đã hỏng
+    // Giữ nguyên tab đầu do SW cũ điều khiển suốt test để chỉ có skipWaiting mới hồi phục được
     const deleted = await page.evaluate(async () => {
       const cacheName = `workbox-precache-v2-${location.origin}/`;
       const cache = await caches.open(cacheName);
@@ -523,14 +525,17 @@ test.describe('Cập nhật web bằng service worker thật (issue #386)', () =
       return count;
     });
     expect(deleted).toBe(1);
-    await expect(page.goto(`${baseUrl}/cai-dat`, { timeout: 10_000 })).rejects.toThrow(/ERR_FAILED/);
+
+    const navPage = await context.newPage();
+    await setupPage(navPage);
+    await expect(navPage.goto(`${baseUrl}/cai-dat`, { timeout: 10_000 })).rejects.toThrow(/ERR_FAILED/);
 
     // Đổi server sang dist/sw.js thật; chỉ thử tải lại /cai-dat vài lần, không thao tác người dùng
     state.swMode = 'dist';
     await expect.poll(async () => {
       try {
-        await page.goto(`${baseUrl}/cai-dat`, { timeout: 10_000 });
-        await page.getByRole('heading', { name: 'Cài đặt', exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
+        await navPage.goto(`${baseUrl}/cai-dat`, { timeout: 10_000 });
+        await navPage.getByRole('heading', { name: 'Cài đặt', exact: true }).waitFor({ state: 'visible', timeout: 5_000 });
         return true;
       } catch {
         return false;
