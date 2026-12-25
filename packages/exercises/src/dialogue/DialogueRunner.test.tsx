@@ -45,6 +45,17 @@ const pick = (name: string) => fireEvent.click(screen.getByRole('button', { name
 const next = () => fireEvent.click(screen.getByRole('button', { name: 'Tiếp →' }));
 
 describe('DialogueRunner', () => {
+  it('chọn sai: tô xanh câu đúng, câu đã chọn đánh dấu sai', () => {
+    render(<DialogueRunner dialogue={d} onDone={vi.fn()} />);
+    pick('Tao chào mày');
+    const right = screen.getByRole('button', { name: 'Cháu chào bác ạ' });
+    expect(right.getAttribute('data-result')).toBe('right');
+    expect(right.style.borderColor).toBe('var(--green)');
+    const wrong = screen.getByRole('button', { name: 'Tao chào mày' });
+    expect(wrong.getAttribute('data-result')).toBe('wrong');
+    expect(wrong.getAttribute('style')).toBeNull();
+  });
+
   it('đi hết đường tốt: báo xưng hô, tới end-ok => onDone({passed:true}) và âm hoàn thành', () => {
     const onDone = vi.fn();
     render(<DialogueRunner dialogue={d} onDone={onDone} />);
