@@ -31,7 +31,7 @@ export class DbQuotaStore implements QuotaStore {
 
   async tryConsume(id: string, cap: Capability, units: number, limit: number, day = this.day()): Promise<{ ok: boolean; used: number }> {
     if (!UUID.test(id)) return this.anon.tryConsume(id, cap, units, limit, day);
-    if (units > limit) return { ok: false, used: await this.get(id, cap) };
+    if (units > limit) return { ok: false, used: await this.get(id, cap, day) };
     const t = schema.aiUsage;
     const db = await this.db.get();
     const rows = await db
@@ -44,7 +44,7 @@ export class DbQuotaStore implements QuotaStore {
       })
       .returning({ units: t.units });
     if (rows.length) return { ok: true, used: rows[0].units };
-    return { ok: false, used: await this.get(id, cap) };
+    return { ok: false, used: await this.get(id, cap, day) };
   }
 
   async add(id: string, cap: Capability, units: number): Promise<void> {
@@ -67,13 +67,13 @@ export class DbQuotaStore implements QuotaStore {
       .where(and(eq(t.userId, id), eq(t.usageDayUtc, day), eq(t.capability, cap)));
   }
 
-  async get(id: string, cap: Capability): Promise<number> {
-    if (!UUID.test(id)) return this.anon.get(id, cap);
+  async get(id: string, cap: Capability, day = this.day()): Promise<number> {
+    if (!UUID.test(id)) return this.anon.get(id, cap, day);
     const t = schema.aiUsage;
     const [row] = await (await this.db.get())
       .select({ units: t.units })
       .from(t)
-      .where(and(eq(t.userId, id), eq(t.usageDayUtc, this.day()), eq(t.capability, cap)));
+      .where(and(eq(t.userId, id), eq(t.usageDayUtc, day), eq(t.capability, cap)));
     return row?.units ?? 0;
   }
 
@@ -99,7 +99,7 @@ export class DbGlobalQuotaStore implements GlobalQuotaStore {
   }
 
   async tryConsume(cap: Capability, units: number, limit: number, day = this.day()): Promise<{ ok: boolean; used: number }> {
-    if (units > limit) return { ok: false, used: await this.get(cap) };
+    if (units > limit) return { ok: false, used: await this.get(cap, day) };
     const t = schema.aiGlobalUsage;
     const rows = await (await this.db.get())
       .insert(t)
@@ -111,7 +111,7 @@ export class DbGlobalQuotaStore implements GlobalQuotaStore {
       })
       .returning({ units: t.units });
     if (rows.length) return { ok: true, used: rows[0].units };
-    return { ok: false, used: await this.get(cap) };
+    return { ok: false, used: await this.get(cap, day) };
   }
 
   async refund(cap: Capability, units: number, day = this.day()): Promise<void> {
@@ -132,9 +132,9 @@ export class DbGlobalQuotaStore implements GlobalQuotaStore {
       .onConflictDoUpdate({ target: [t.usageDay, t.capability], set: { units: sql`${t.units} + ${units}`, updatedAt: sql`now()` } });
   }
 
-  async get(cap: Capability): Promise<number> {
+  async get(cap: Capability, day = this.day()): Promise<number> {
     const t = schema.aiGlobalUsage;
-    const [row] = await (await this.db.get()).select({ units: t.units }).from(t).where(and(eq(t.usageDay, this.day()), eq(t.capability, cap)));
+    const [row] = await (await this.db.get()).select({ units: t.units }).from(t).where(and(eq(t.usageDay, day), eq(t.capability, cap)));
     return row?.units ?? 0;
   }
 }
