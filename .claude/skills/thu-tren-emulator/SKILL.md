@@ -5,6 +5,9 @@ description: Build APK debug của Bé Cu Tít, chạy trên AVD BeCuTit_Pixel_A
 
 # Thử trên emulator
 
+**Chạy trên GitHub trước (quy tắc 25/12/2026):** workflow `thu-emulator.yml` dựng APK và kiểm tối thiểu trên giả lập Android 35: `gh workflow run thu-emulator.yml --ref <nhánh>`, ảnh nằm ở artifact `thu-emulator-android35`. Chỉ làm các bước trên máy dưới đây khi cần thử thêm màn hoặc thao tác mà workflow chưa có.
+
+
 e2e web không bắt được lỗi native (ví dụ proxy plugin Capacitor bị trả qua Promise làm `.then` bị dò và app treo). Vì vậy phải thử thật.
 
 Máy dev: JDK 21 ở `C:\Program Files\Microsoft\jdk-21*`, SDK ở `%LOCALAPPDATA%\Android\Sdk`. Đường dẫn repo có dấu tiếng Việt, nên phải build bằng script dùng ổ ảo `subst`.
