@@ -177,6 +177,12 @@ async function activate(hooks?: UpdaterHooks): Promise<void> {
     return;
   }
 
+  // Chờ cài có thể lâu: người dùng đã vào bài học/cuộc gọi thì không tải lại giữa chừng
+  if (hooks?.deferIfBusy?.()) {
+    initiated = false;
+    hooks.setBusy?.(false);
+    return;
+  }
   activateAndReload(sw, target);
 }
 

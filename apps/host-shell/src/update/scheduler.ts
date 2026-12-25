@@ -246,6 +246,11 @@ export function createEngine(deps: EngineDeps): Engine {
       applying = b;
       evaluate();
     },
+    deferIfBusy() {
+      if (!busy()) return false;
+      webReload = true;
+      return true;
+    },
     setReady(action) {
       ready = action;
       evaluate();
