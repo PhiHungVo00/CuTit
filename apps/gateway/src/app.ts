@@ -55,6 +55,7 @@ import { createDbProvider, type DbProvider } from './db/client.js';
 import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
+import { dbErrorCode, redactDbError, redactDbMessage, serializeDbError } from './lib/dbErrorRedact.js';
 import { redactSignedUrl } from './lib/logRedact.js';
 import { AdminAlerts } from './services/admin/alerts.js';
 import { purgeAdminData } from './services/admin/purge.js';
@@ -236,7 +237,9 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
                 host: req.host,
                 remoteAddress: req.ip,
                 remotePort: req.socket?.remotePort
-              })
+              }),
+              // Kiểu của Fastify đòi {type,message,stack}; chuỗi lỗi vẫn được giữ là chuỗi
+              err: serializeDbError as (e: unknown) => { type: string; message: string; stack: string }
             }
           },
     // Fastify 5 chuyển tùy chọn của router vào routerOptions (tránh FSTDEP022)
@@ -454,19 +457,26 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     };
     const status = err.statusCode ?? 500;
     const code = err.code;
+    const safe = redactDbError(error);
+    const safeMessage =
+      safe instanceof Error
+        ? safe.message
+        : typeof err.message === 'string'
+          ? redactDbMessage(err.message)
+          : undefined;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
     if (code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: err.providerCalls }, 'AI busy');
     else if (status >= 500) {
       request.log.error({ err: error }, REQUEST_ERROR_MSG);
       // Mẫu đường dẫn (/v1/x/:id), không phải địa chỉ thật
-      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code });
+      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: code ?? dbErrorCode(error) });
       dbHealth.suspect();
     }
     reply.status(status).send({
       error: status >= 500 && !code ? 'internal_error' : code ?? 'error',
       // GatewayError.details: trường máy đọc được (vd. quota_exceeded => capability, resetAt)
       ...err.details,
-      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : err.message
+      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : safeMessage
     });
   });
 

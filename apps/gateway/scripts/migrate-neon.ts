@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
+import { dbErrorCode, redactDbErrorText } from '../src/lib/dbErrorRedact.js';
 import { expectedMigrationCount, readEnvKey, resolveMigrationTarget } from '../src/services/deploy/migrateTarget.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -61,10 +62,11 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  // Thông báo lỗi có thể chứa chuỗi nối: chỉ in khi chắc chắn không có
-  const e = err as { code?: string; name?: string; message?: string };
-  const msg = e.message ?? '';
+  // Thông báo lỗi có thể chứa chuỗi nối hoặc tham số truy vấn: lọc trước khi in
+  const name = err instanceof Error ? err.name : 'Error';
+  const code = dbErrorCode(err);
+  const msg = redactDbErrorText(err);
   const safe = /postgres(ql)?:\/\/|password/i.test(msg) ? '(ẩn nội dung vì có thể chứa chuỗi nối)' : msg;
-  console.error(`Lỗi: ${e.name ?? 'Error'}${e.code ? ` (${e.code})` : ''} — ${safe}`);
+  console.error(`Lỗi: ${name}${code ? ` (${code})` : ''} — ${safe}`);
   process.exit(1);
 });
