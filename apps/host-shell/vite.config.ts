@@ -186,6 +186,7 @@ export default defineConfig({
     host: true
   },
   preview: {
-    port: 3000
+    port: 3000,
+    allowedHosts: ['bs-local.com']
   }
 });
