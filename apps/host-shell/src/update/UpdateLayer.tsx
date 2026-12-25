@@ -18,7 +18,7 @@ function deferAnd(close: () => void) {
 export default function UpdateLayer() {
   const view = useSyncExternalStore(engine.subscribe, engine.getView);
 
-  if (view.forced) return <ForcedUpdate onUpdate={() => void engine.runForced()} errorKey={view.error} percent={view.progress} card={view.card} />;
+  if (view.forced) return <ForcedUpdate onUpdate={() => void engine.runForced()} errorKey={view.error} percent={view.progress} applying={view.applying} card={view.card} />;
   return (
     <>
       {view.forcedOffline && <ForcedOfflineBanner />}
@@ -28,6 +28,8 @@ export default function UpdateLayer() {
         <UpdatePrompt kind="ready" onPrimary={() => void view.ready?.()} />
       ) : view.progress !== null ? (
         <UpdatePrompt kind="downloading" percent={view.progress} />
+      ) : view.applying ? (
+        <UpdatePrompt kind="applying" />
       ) : view.error ? (
         <UpdatePrompt kind="error" errorKey={view.error} onLater={deferAnd(engine.dismissError)} />
       ) : view.webReload ? (

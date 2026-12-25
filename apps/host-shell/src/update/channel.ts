@@ -28,6 +28,8 @@ export type ApkCard =
 export interface UpdaterHooks {
   /** 0–100 khi đang tải; null = hết/hủy */
   setProgress(percent: number | null): void;
+  /** Web: đang tải/kích hoạt bản mới (không biết %) */
+  setBusy?(busy: boolean): void;
   /** Tải xong: `action` thực hiện bước cuối (khởi động lại/cài). null = bỏ thẻ */
   setReady(action: (() => Promise<void>) | null): void;
   setError(key: UpdateErrorKey | null): void;

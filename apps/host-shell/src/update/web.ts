@@ -1,4 +1,4 @@
-import type { ChannelUpdater } from './channel';
+import type { ChannelUpdater, UpdaterHooks } from './channel';
 
 /**
  * Kênh web/PWA (spec 5.6): `registerType: 'prompt'` — SW mới đợi tới khi người dùng đồng ý.
@@ -6,14 +6,17 @@ import type { ChannelUpdater } from './channel';
  * - Review Focus 2: tab A bấm cập nhật ⇒ SW mới nhận quyền, precache cũ bị xóa ⇒ tab B (không bấm) nhận
  *   `controllerchange` và hiện thẻ tải lại thay vì gãy âm thầm vì thiếu chunk cũ.
  */
-type UpdateSW = (reloadPage?: boolean) => Promise<void>;
-
-let updateSW: UpdateSW | undefined;
 let registration: ServiceWorkerRegistration | undefined;
 /** Tab này tự chủ động cập nhật (sẽ tự tải lại) ⇒ không hiện thẻ "tải lại" */
 let initiated = false;
+/** SW điều khiển trang đã đổi kể từ lúc tải trang (khi ban đầu đã có controller) */
+let controllerChanged = false;
 
 const SIX_HOURS = 6 * 3600_000;
+const UPDATE_CHECK_TIMEOUT_MS = 10_000;
+const INSTALL_TIMEOUT_MS = 120_000;
+const RELOAD_FALLBACK_MS = 10_000;
+const READY_STATES = new Set<ServiceWorkerState>(['installed', 'activating', 'activated']);
 
 export interface WebHooks {
   onNeedRefresh(): void;
@@ -31,9 +34,10 @@ export async function registerWeb(hooks: WebHooks): Promise<void> {
   const { registerSW } = await import('virtual:pwa-register');
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) controllerChanged = true;
     if (hadController && !initiated) hooks.onStaleTab();
   });
-  updateSW = registerSW({
+  registerSW({
     immediate: true,
     onNeedRefresh: hooks.onNeedRefresh,
     onRegisteredSW(_url, reg) {
@@ -46,55 +50,137 @@ export async function registerWeb(hooks: WebHooks): Promise<void> {
   });
 }
 
-function waitInstalled(reg: ServiceWorkerRegistration, ms: number): Promise<ServiceWorker | null> {
-  const sw = reg.installing;
-  if (!sw) return Promise.resolve(reg.waiting);
+async function updateWithTimeout(reg: ServiceWorkerRegistration): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      reg.update().catch(() => undefined),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, UPDATE_CHECK_TIMEOUT_MS);
+      })
+    ]);
+  } catch {
+    /* offline giữa chừng hoặc lỗi kiểm SW: tiếp tục xem bản đang có */
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function waitReady(worker: ServiceWorker, ms: number): Promise<'ready' | 'redundant' | 'timeout'> {
+  if (READY_STATES.has(worker.state)) return Promise.resolve('ready');
+  if (worker.state === 'redundant') return Promise.resolve('redundant');
   return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(t);
-      sw.removeEventListener('statechange', onChange);
-      resolve(reg.waiting);
+    let settled = false;
+    const finish = (result: 'ready' | 'redundant' | 'timeout') => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.removeEventListener('statechange', onChange);
+      resolve(result);
     };
     const onChange = () => {
-      if (sw.state === 'installed' || sw.state === 'redundant') done();
+      if (READY_STATES.has(worker.state)) finish('ready');
+      else if (worker.state === 'redundant') finish('redundant');
     };
-    const t = setTimeout(done, ms);
-    sw.addEventListener('statechange', onChange);
+    const timer = setTimeout(() => finish('timeout'), ms);
+    worker.addEventListener('statechange', onChange);
   });
 }
 
-/** Kiểm tay: hỏi SW ngay, true = có bản đang chờ (chưa kích hoạt gì) */
+function fail(hooks?: UpdaterHooks): void {
+  initiated = false;
+  hooks?.setBusy?.(false);
+  hooks?.setError('webNotReady');
+}
+
+/** Tự nghe sự kiện đổi quyền / kích hoạt rồi mới gửi SKIP_WAITING; tải lại đúng một lần */
+function activateAndReload(sw: ServiceWorkerContainer, target: ServiceWorker): void {
+  if (target.state === 'activated') {
+    location.reload();
+    return;
+  }
+  let reloaded = false;
+  const reloadOnce = () => {
+    if (reloaded) return;
+    reloaded = true;
+    clearTimeout(timer);
+    sw.removeEventListener('controllerchange', reloadOnce);
+    target.removeEventListener('statechange', onStateChange);
+    location.reload();
+  };
+  const onStateChange = () => {
+    if (target.state === 'activated') reloadOnce();
+  };
+  // Gắn listener trước khi gửi để không lỡ sự kiện đến ngay
+  sw.addEventListener('controllerchange', reloadOnce);
+  target.addEventListener('statechange', onStateChange);
+  const timer = setTimeout(reloadOnce, RELOAD_FALLBACK_MS);
+  if (target.state !== 'activating') {
+    target.postMessage({ type: 'SKIP_WAITING' });
+  }
+}
+
+/** Kiểm tay: hỏi SW ngay, true = có bản đang chờ hoặc đang cài đè bản hiện tại (chưa kích hoạt gì) */
 export async function checkWaiting(): Promise<boolean> {
   const reg = registration;
   if (!reg) return false;
-  try {
-    await reg.update();
-  } catch {
-    /* offline giữa chừng: vẫn xem bản đã chờ sẵn */
-  }
-  return !!(reg.waiting ?? (await waitInstalled(reg, 8000)));
+  await updateWithTimeout(reg);
+  return !!(reg.waiting || (reg.installing && navigator.serviceWorker?.controller));
 }
 
-/** Hỏi SW có bản mới không; có ⇒ kích hoạt + tải lại; không ⇒ tải lại trang (lấy lại index.html mới nhất) */
-async function activate(): Promise<void> {
+/** Hỏi SW, chờ bản mới nhất cài xong rồi tự kích hoạt và tải lại đúng một lần */
+async function activate(hooks?: UpdaterHooks): Promise<void> {
   initiated = true;
-  const reg = registration;
-  if (reg && updateSW) {
-    try {
-      await reg.update();
-    } catch {
-      /* offline giữa chừng: rơi xuống tải lại */
-    }
-    const waiting = reg.waiting ?? (await waitInstalled(reg, 8000));
-    if (waiting) {
-      await updateSW(true);
+  hooks?.setError(null);
+  hooks?.setBusy?.(true);
+
+  const sw = navigator.serviceWorker;
+  if (!sw) {
+    location.reload();
+    return;
+  }
+  const reg = registration ?? (await sw.getRegistration().catch(() => undefined));
+  if (!reg) {
+    location.reload();
+    return;
+  }
+
+  await updateWithTimeout(reg);
+
+  const initialTarget = reg.installing ?? reg.waiting;
+  if (!initialTarget) {
+    if (controllerChanged || !sw.controller) {
+      location.reload();
       return;
     }
+    fail(hooks);
+    return;
   }
-  location.reload();
+
+  let target = initialTarget;
+  const tried = new Set<ServiceWorker>([target]);
+  const deadline = Date.now() + INSTALL_TIMEOUT_MS;
+  while (true) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      fail(hooks);
+      return;
+    }
+    const status = await waitReady(target, remaining);
+    if (status === 'ready') break;
+    if (status === 'redundant' && reg.waiting && !tried.has(reg.waiting)) {
+      target = reg.waiting;
+      tried.add(target);
+      continue;
+    }
+    fail(hooks);
+    return;
+  }
+
+  activateAndReload(sw, target);
 }
 
 export const updater: ChannelUpdater = {
-  softUpdate: activate,
-  forcedUpdate: activate
+  softUpdate: (_r, hooks) => activate(hooks),
+  forcedUpdate: (_r, hooks) => activate(hooks)
 };
