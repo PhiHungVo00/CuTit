@@ -35,7 +35,7 @@ export async function playGatewaySpeech(
   if (rememberUnavailable && providerUnavailable) throw providerUnavailable;
   const [{ request, GatewayRequestError }, { SynthesizeResponseSchema }] = await Promise.all([
     import('@vietlearning/api-client'),
-    import('@vietlearning/contracts/api')
+    import('@vietlearning/contracts/api/endpoints')
   ]);
   const { dialect, voiceId } = learnerStore.getState().preferences;
   const data = await request('/v1/speech/synthesize', {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const speak = vi.fn(async () => undefined);
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak, stop: async () => undefined }) }));
-vi.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
+vi.mock('@vietlearning/api-client/config', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
 
 import { isAudioBusy } from '@vietlearning/shared/audio/focus';
 import { _resetPacks, findAudioKey, playIntroPicture, playText, prefetchPack, SLOW_RATE, stopPlayback } from './coursePlayer';
