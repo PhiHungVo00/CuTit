@@ -30,6 +30,7 @@ jobs:
           key: dung-giong-model-v1
       - name: Dựng
         run: |
+          shopt -s nullglob # không có lô nào (vừa xóa tệp lô xong) thì thôi, không báo lỗi
           for f in tools/tts-local/lo/*.jobs.json; do
             ten=$(basename "$f" .jobs.json)
             mkdir -p "out/$ten"
