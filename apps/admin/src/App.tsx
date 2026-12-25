@@ -19,11 +19,12 @@ const PrivateEventsPage = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true'
   ? lazy(() => import('./content/PrivateEventsPage.js').then((m) => ({ default: m.PrivateEventsPage }))) : null;
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const UnitLessonPage = lazy(() => import('./content/UnitLessonPage.js').then((module) => ({ default: module.UnitLessonPage })));
+const UsersPage = lazy(() => import('./users/UsersPage.js').then((module) => ({ default: module.UsersPage })));
 const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) => ({ default: module.PublishPage })));
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'queue' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
+type View = 'queue' | 'users' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
 type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
 
 /**
@@ -109,10 +110,9 @@ export function App({ handle }: { handle: SessionHandle }) {
       ? [{ id: 'events', icon: 'calendar', label: t('navEvents'), desc: t('heroEventsDesc') }]
       : [];
     const operations: NavEntry[] = [];
-    if (can.viewQueue(roles)) operations.push(
-      { id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') },
-      { id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') },
-    );
+    if (can.viewQueue(roles)) operations.push({ id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') });
+    if (can.viewUsers(roles)) operations.push({ id: 'users', icon: 'users', label: t('navUsers'), desc: t('heroUsersDesc') });
+    if (can.viewChatReports(roles)) operations.push({ id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') });
     if (can.viewAudit(roles)) operations.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
     const groups = [
       { id: 'learning', label: t('navGroupLearning'), entries: learning },
@@ -212,6 +212,7 @@ export function App({ handle }: { handle: SessionHandle }) {
                 cur.id === 'events' && PrivateEventsPage ? <PrivateEventsPage client={client} canReview={mayReview} /> :
                 cur.id === 'release' ? <PublishPage api={releases} canRollback={roles.includes('owner')} openItem={openReleaseItem} /> :
                 cur.id === 'audit' ? <AuditPage client={client} /> :
+                cur.id === 'users' ? <UsersPage client={client} roles={roles} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
             </Suspense>
           </div>

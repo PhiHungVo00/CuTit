@@ -637,6 +637,31 @@ export function startSync(opts: SyncOptions): SyncEngine {
       notify();
       return true;
     },
+    /**
+     * Đăng xuất mà GIỮ tiến độ trên máy (tài khoản bị khóa: không gửi được hàng đợi, mà xóa thì không lấy lại được).
+     * `signOut` thường không dùng được: chờ gửi hết rồi mới xóa. Sau khi thu hồi phiên, dựng lại hàng đợi từ toàn bộ
+     * dữ liệu máy để phiên khách kế tiếp nhận đúng MỘT lần. `logout` lỗi thì không đổi gì.
+     */
+    async signOutKeepLocal(logout: () => Promise<unknown>) {
+      switching = true;
+      clearTimeout(timer);
+      try {
+        await inflight?.catch(() => undefined);
+        // Đăng xuất chờ mạng cũ mà còn sống thì sẽ XÓA dữ liệu ở lần gửi thành công kế tiếp
+        rec.signOutPending = false;
+        signOutLogout = undefined;
+        save();
+        await logout();
+        rec = { ...fresh(), shadow: shadowOf(learnerStore.getInitialState()) };
+        error = null;
+        backoff = 0;
+      } finally {
+        switching = false;
+        save();
+        notify();
+      }
+      scan();
+    },
     status,
     onStatus(cb: (s: SyncStatus) => void) {
       listeners.add(cb);

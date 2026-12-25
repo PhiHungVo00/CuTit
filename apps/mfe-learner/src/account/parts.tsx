@@ -219,6 +219,7 @@ export function authError(err: unknown, t: T, ctx: Ctx = 'auth'): string | null 
   if (code === 'rate_limited' || e?.kind === 'quota') return t('errRateLimited');
   if (code === 'merge_ticket_invalid') return t('errTicket');
   if (code === 'identity_in_use') return ctx === 'email' ? t('errEmailInUse') : t('errInUse');
+  if (code === 'account_locked') return t('errLocked');
   if (code === 'account_pending_deletion') return t('errPendingDeletion');
   if (code === 'otp_invalid' || code === 'otp_expired') return t('errOtp');
   if (code === 'otp_locked') return t('errOtpLocked');
