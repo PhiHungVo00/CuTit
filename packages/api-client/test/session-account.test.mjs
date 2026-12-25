@@ -581,3 +581,25 @@ test('Làm mới token đi qua khóa liên tab khi có locks (hai lần gọi kh
   await s.getToken();
   assert.deepEqual(names, ['becutit.auth.refresh']);
 });
+
+test('S4.1: exportData gửi Bearer tới /v1/me/export, trả nguyên văn tệp; 401 thì làm mới token và gửi lại một lần', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const file = '{"format":"becutit-account-export","tables":{}}';
+  const calls = fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1)), json(tokens(2))],
+    '/v1/me/export': [json({ error: 'invalid_token' }, 401), new Response(file, { status: 200 })]
+  });
+  const s = createAuthSession(opts(store));
+  assert.equal(await s.exportData(), file);
+  const sent = calls.filter((c) => c.path === '/v1/me/export');
+  assert.deepEqual(sent.map((c) => c.headers.Authorization), ['Bearer access-1-xxxxxxxx', 'Bearer access-2-xxxxxxxx']);
+});
+
+test('S4.1: exportData bị chặn vì tải quá nhiều => lỗi quota, mất mạng => offline', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({ '/v1/auth/refresh': () => json(tokens(1)), '/v1/me/export': () => json({ error: 'rate_limited' }, 429) });
+  const s = createAuthSession(opts(store));
+  await assert.rejects(s.exportData(), (e) => e.kind === 'quota');
+  globalThis.fetch = async () => { throw new TypeError('fail'); };
+  await assert.rejects(s.exportData(), (e) => e.kind === 'offline');
+});
