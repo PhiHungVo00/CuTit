@@ -7,7 +7,7 @@ export type ExplainFn = (req: ExplainRequest) => Promise<ExplainResponse>;
 
 /** POST /v1/practice/explain (tải api-client + contracts lúc bấm, không nằm trong chunk bài học) */
 export const explainOnGateway: ExplainFn = async (req) => {
-  const [{ request }, { ExplainResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { ExplainResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/speech')]);
   return request('/v1/practice/explain', { body: req, schema: ExplainResponseSchema });
 };
 

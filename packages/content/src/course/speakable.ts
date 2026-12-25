@@ -9,6 +9,7 @@ import { findSyllable, findTeachContent } from './intro.js';
 import { TONE_SETS } from '../pitch/toneSets.js';
 import { PitchReferenceFlyweight } from '../pitch/PitchReferenceFlyweight.js';
 import { findStory } from './stories.js';
+import { dialogueForUnit } from './dialogues.js';
 import { HONORIFIC_PAIRS_20, HonorificInterpreter, type ContextExpression } from '../honorifics/HonorificInterpreter.js';
 
 export const SPEECH_PREVIEW_TEXT = 'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!';
@@ -49,13 +50,13 @@ function commonTexts(): string[] {
     ...PitchReferenceFlyweight.all().map((tone) => tone.syllable),
     ...getCourseWords().flatMap((word) => localized(word.vi)),
     ...getAllSentences().flatMap((sentence) => [
-      sentence.translation,
       ...sentence.tokens.map((token) => token.text),
       ...sentence.accepted.flatMap((order) => {
         const text = order.map((index) => sentence.tokens[index].text).join(' ');
         return [text, ...localized(text)];
       })
     ]),
+    // Trả lời sai bài tình huống có thể lưu phần mô tả lên mặt trước thẻ ôn có nút nghe.
     ...getSituations().map((situation) => situation.scene),
     ...getStories().flatMap((story) => [
       ...story.lines.flatMap((line) => localized(line.text)),
@@ -65,7 +66,19 @@ function commonTexts(): string[] {
   ];
 }
 
-const unique = (texts: string[]) => [...new Set(texts.map((text) => text.normalize('NFC').trim()).filter(Boolean))];
+const VIETNAMESE_MARKS = /[đ\u0300\u0301\u0302\u0303\u0306\u0309\u031b\u0323]/i;
+const COMMON_ENGLISH = /\b(?:are|could|does|from|good|have|he|hello|his|how|i|is|my|please|she|thank|thanks|that|the|their|them|these|they|this|those|was|we|were|what|where|which|who|will|with|would|you|your)\b/i;
+
+/** Lọc câu có dấu hiệu rõ là tiếng Anh, giữ từ/âm tiết gốc không dấu của tiếng Việt. */
+export function isVietnameseSpeakable(text: string): boolean {
+  const words = text.match(/\p{L}+/gu) ?? [];
+  if (!text.trim()) return false;
+  if (VIETNAMESE_MARKS.test(text.normalize('NFD'))) return true;
+  if (words.length === 1) return !/^(?:hello|please)$/i.test(words[0]);
+  return !COMMON_ENGLISH.test(text);
+}
+
+const unique = (texts: string[]) => [...new Set(texts.map((text) => text.normalize('NFC').trim()).filter(isVietnameseSpeakable))];
 
 function textsOf(ref: ExerciseRef, dialect: Dialect): string[] {
   switch (ref.type) {
@@ -119,5 +132,13 @@ export function speakableTexts(pack: string, dialect: Dialect): string[] {
   const unit = getCourse().units.find((u) => u.id === pack);
   if (!unit || packDialect(unit, dialect) !== dialect) return [];
   const refs = [...unit.lessons.flatMap((l) => l.exercises), ...unit.testOut];
-  return unique(refs.flatMap((r) => textsOf(r, dialect)));
+  // Màn tình huống gọi playText đúng chuỗi localizeText này.
+  const dialogue = dialogueForUnit(unit.id, { includeUnreviewed: false });
+  const dialogueTexts = dialogue
+    ? dialogue.nodes.flatMap((node) => [
+        localizeText(node.cutit, dialect),
+        ...node.options.map((option) => localizeText(option.text, dialect))
+      ])
+    : [];
+  return unique([...refs.flatMap((r) => textsOf(r, dialect)), ...dialogueTexts]);
 }
