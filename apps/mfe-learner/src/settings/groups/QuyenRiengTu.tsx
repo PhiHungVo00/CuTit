@@ -1,8 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { sharingEnabled } from '../../events/gate';
 import { Link } from 'react-router-dom';
 import { learnerStore, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { Rows, SettingBlock, SwitchRow } from '../parts';
+
+// Nạp lười: nhóm Cài đặt đang sát ngân sách gói
+const DownloadData = lazy(() => import('../../account/DownloadData').then((m) => ({ default: m.DownloadData })));
 
 /** Rút lại đồng ý (Luật 91/2025 Điều 4, 10): có hiệu lực ngay trên máy, lên server ở lần đồng bộ kế. Chỉ rút, không cấp lại ở đây (app hỏi khi dùng tính năng). */
 export function QuyenRiengTu() {
@@ -39,6 +43,9 @@ export function QuyenRiengTu() {
       </SettingBlock>
       <div data-chat-push="revoke" hidden />
       <p className="note">{t('consentRevokeHint')}</p>
+      <Suspense fallback={null}>
+        <DownloadData />
+      </Suspense>
       {/* Trang chính sách nằm ở Host: chỉ link bằng URL (không import chéo) */}
       <Link to="/quyen-rieng-tu" className="quiet">
         {t('privacyPolicy')}
