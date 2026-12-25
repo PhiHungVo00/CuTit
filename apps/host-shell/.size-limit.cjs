@@ -46,7 +46,9 @@ module.exports = [
     // deviceSettings + ràng buộc giao diện/nhạc, bộ icon (paths), bong bóng Cu Tít (khung), chuyển cảnh. Đã giữ ngoài gói đầu:
     // điều phối âm thanh (nạp lười ở lần chạm đầu), CuTit/ListRow ở chunk riêng, "Tra cứu" của tab Học (lazy);
     // thêm "sideEffects": false cho @vietlearning/ui để Rollup bỏ phần không dùng.
-    limit: '67.5 kB', gzip: true
+    // 67.5 → 73.4 kB (chủ dự án chốt 25/12/2026, issue #400): react-router 7 (vá lỗi bảo mật) lớn hơn bản 6.
+    // Đo 67.34 → 73.15 kB, đã dùng bản production của router.
+    limit: '73.4 kB', gzip: true
   },
   // 7.5 → 7.8 kB (GĐ2, 2026-11-18): lớp Tailwind mới của nói lại câu / phòng tập thanh / thẻ miền (+13 B lúc đo)
   // 7.8 → 8.1 kB (dự án 1 đợt 1, 2026-11-20): token Cu Tít sáng/tối, bán kính/bóng/thời lượng chuyển động,
