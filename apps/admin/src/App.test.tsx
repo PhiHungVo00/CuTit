@@ -65,6 +65,17 @@ function gateway(over: Partial<Gw> = {}) {
       return json(200, cur);
     }
     if (p.endsWith('/url')) return json(200, { url: `http://gw.test/admin/v1/blob?k=${p.includes(FILE_IMG) ? 'img' : 'vid'}&n=${++g.fileCount}`, expiresAt: '2026-11-26T03:00:00.000Z' });
+    if (p === '/admin/v1/metrics') {
+      return json(200, {
+        generatedAt: '2026-12-25T10:00:00.000Z',
+        users: { total: 5, guests: 2, new7d: 1, locked: 0, pendingDeletion: 0, activeToday: 3, active7d: 4 },
+        ai: [{ capability: 'llm', today: 10, last7d: 50 }],
+        social: { friendships: 2, messages7d: 9, calls7d: 1, relaySeconds7d: 30, openChatReports: 0, activeRestrictions: 0 },
+        openFeedback: 3,
+        pushDevices: 4,
+        features: [{ key: 'chat', on: true }]
+      });
+    }
     if (p === '/admin/v1/audit') return json(200, { items: [{ id: 1, at: '2026-11-26T01:00:00.000Z', actorKind: 'user', actorUserIdShort: 'abcd1234', action: 'auth.login', targetType: 'user', targetId: 'abcd1234', meta: {} }], nextCursor: null });
     return json(404, { error: 'not_found' });
   };
@@ -299,8 +310,10 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 10 : 9);
+    expect(buttons).toHaveLength(eventsEnabled ? 11 : 10);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
+    const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
+    expect(within(opsGroup).getAllByRole('button')[0]?.textContent?.trim()).toBe('Số liệu');
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
@@ -308,6 +321,14 @@ describe('hàng chờ và chi tiết', () => {
       return svg?.innerHTML;
     });
     expect(new Set(shapes).size).toBe(buttons.length);
+  });
+
+  it('owner thấy và mở được trang Số liệu, trang mặc định vẫn là hàng chờ góp ý', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Số liệu' }));
+    await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
+    expect(await screen.findByText('Hội thoại AI (token)')).toBeTruthy();
   });
 
   it('owner thấy nhật ký quản trị', async () => {

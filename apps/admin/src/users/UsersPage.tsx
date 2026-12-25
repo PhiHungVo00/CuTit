@@ -142,7 +142,7 @@ export function UsersPage({ client, roles }: { client: AdminClient; roles: reado
   );
 }
 
-type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock';
+type Step = 'view' | 'reason' | 'confirmLock' | 'confirmUnlock' | 'confirmLiftChat';
 
 /** Chi tiết một tài khoản. Mỗi lần GET ghi một dòng nhật ký `user.view`: chỉ tải khi mở, đổi ngôn ngữ không tải lại. */
 function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id: string; roles: readonly StaffRoleValue[]; onUpdated: (d: AdminUserDetail) => void }) {
@@ -154,7 +154,7 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
   const [reasonBad, setReasonBad] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | null>(null);
+  const [done, setDone] = useState<'userLockedDone' | 'userUnlockedDone' | 'userChatLiftedDone' | 'userChatLiftNone' | null>(null);
   const sending = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
@@ -204,6 +204,25 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
       setDone(ok);
     } catch (e) {
       // Giữ nguyên bước và lý do đã nhập để thử lại
+      setActionError(errorText(tRef.current, e));
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const liftChat = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const r = await client.chatLift(id);
+      const next = await client.user(id);
+      setDetail(next);
+      onUpdated(next);
+      setStep('view');
+      setDone(r.lifted > 0 ? 'userChatLiftedDone' : 'userChatLiftNone');
+    } catch (e) {
       setActionError(errorText(tRef.current, e));
     } finally {
       sending.current = false;
@@ -270,9 +289,14 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
       {!can.lockUsers(roles) ? <p className="muted">{t('userOwnerOnly')}</p> : (
         <div ref={stepRef}>
           {step === 'view' ? (
-            d.lock
-              ? <Button variant="secondary" onClick={() => go('confirmUnlock')}>{t('userUnlockBtn')}</Button>
-              : <Button variant="secondary" onClick={() => go('reason')}>{t('userLockBtn')}</Button>
+            <div className="row gap">
+              {d.lock
+                ? <Button variant="secondary" onClick={() => go('confirmUnlock')}>{t('userUnlockBtn')}</Button>
+                : <Button variant="secondary" onClick={() => go('reason')}>{t('userLockBtn')}</Button>}
+              {d.chatRestricted
+                ? <Button variant="secondary" onClick={() => go('confirmLiftChat')}>{t('userLiftChatBtn')}</Button>
+                : null}
+            </div>
           ) : step === 'reason' ? (
             <form className="users-confirm" onSubmit={toConfirm} noValidate>
               <label htmlFor="user-reason">{t('userLockReasonLabel')}</label>
@@ -285,6 +309,16 @@ function UserDetail({ client, id, roles, onUpdated }: { client: AdminClient; id:
                 <Button type="button" variant="secondary" onClick={() => go('view')}>{t('userCancelBtn')}</Button>
               </p>
             </form>
+          ) : step === 'confirmLiftChat' ? (
+            <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
+              <h3 id="user-confirm-h">{t('userLiftChatConfirmTitle')}</h3>
+              <p>{t('userLiftChatConfirmBody', { name })}</p>
+              {actionError ? <p role="alert" className="error">{actionError}</p> : null}
+              <p className="row gap">
+                <Button variant="primary" disabled={busy} onClick={() => void liftChat()}>{t('userLiftChatConfirmBtn')}</Button>
+                <Button variant="secondary" disabled={busy} onClick={() => go('view')}>{t('userCancelBtn')}</Button>
+              </p>
+            </div>
           ) : (
             <div className="users-confirm" role="group" aria-labelledby="user-confirm-h">
               <h3 id="user-confirm-h">{step === 'confirmLock' ? t('userLockConfirmTitle') : t('userUnlockBtn')}</h3>

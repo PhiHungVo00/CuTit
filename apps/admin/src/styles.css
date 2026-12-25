@@ -451,3 +451,11 @@
 .users-search-row input { flex: 1 1 220px; min-width: 0; background: var(--ct-canvas); border-color: var(--ct-line); border-radius: 9px; font-size: 14px; }
 .users-confirm { padding: 12px; border: 1px solid var(--ops-rule); border-radius: 12px; background: var(--ct-canvas); display: grid; gap: 8px; }
 .users-confirm h3, .users-confirm p { margin: 0; overflow-wrap: anywhere; }
+
+/* Số liệu vận hành: lưới khối gọn, cột số căn phải */
+.metrics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.metrics-grid > .ops-block { margin: 0; }
+.metrics-wide { grid-column: 1 / -1; }
+.metrics-num { text-align: right; font-variant-numeric: tabular-nums; }
+.metrics-pad { margin: 0; padding: 12px 14px; }
+@media (max-width: 760px) { .metrics-grid { grid-template-columns: 1fr; } }
