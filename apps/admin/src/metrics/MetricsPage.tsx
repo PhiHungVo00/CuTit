@@ -24,7 +24,8 @@ const FEATURE_KEYS: Record<string, I18nKey> = {
   liveCall: 'feat_liveCall',
   privateEvents: 'feat_privateEvents',
   friendChallenges: 'feat_friendChallenges',
-  diligence: 'feat_diligence'
+  diligence: 'feat_diligence',
+  push: 'feat_push'
 };
 
 const capLabel = (t: T, capability: string) =>
