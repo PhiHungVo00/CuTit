@@ -24,6 +24,8 @@ const USER = 'chu.app.thu';
 const SENDER = 'nguoi.gop.y';
 const MODERATOR = 'chu.chat.thu';
 const SUPPORT = 'ho.tro.thu';
+const ACCOUNT_OWNER = 'chu.taikhoan.thu';
+const ACCOUNT_SUPPORT = 'hotro.taikhoan.thu';
 const EDITOR = 'bien.tap.thu';
 const IMPORT_EDITOR = 'nhap.bang.thu';
 const RELEASE_EDITOR = 'soan.bai.thu';
@@ -251,6 +253,8 @@ test.beforeAll(async () => {
   grant(USER, 'owner');
   grant(MODERATOR, 'owner');
   grant(SUPPORT, 'support');
+  grant(ACCOUNT_OWNER, 'owner');
+  grant(ACCOUNT_SUPPORT, 'support');
   grant(EDITOR, 'editor');
   grant(IMPORT_EDITOR, 'editor');
   grant(RELEASE_EDITOR, 'editor');
@@ -482,6 +486,38 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
   await page.getByLabel('Mật khẩu').fill(PW);
   await page.getByRole('button', { name: 'Tiếp tục' }).click();
   await expect(page.getByRole('alert')).toHaveText('Sai tên đăng nhập hoặc mật khẩu.');
+});
+
+test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở khóa; support chỉ xem, gọi thẳng lệnh khóa bị 403', async ({ page, browser }) => {
+  const learner = await fixture('/v1/auth/guest', 'POST', {});
+  await page.goto(ADMIN_ORIGIN + '/');
+  await enrollStaff(page, ACCOUNT_OWNER);
+  await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await page.getByRole('searchbox').fill(learner.userId.slice(0, 13));
+  await page.getByRole('button', { name: 'Tìm', exact: true }).click();
+  await page.getByRole('button', { name: new RegExp(`Khách ${learner.userId.slice(0, 8)}`) }).click();
+  await page.getByRole('button', { name: 'Khóa tài khoản', exact: true }).click();
+  await page.getByLabel(/^Lý do khóa/).fill('Thử khóa trong e2e');
+  await page.getByRole('button', { name: 'Tiếp tục' }).click();
+  await page.getByRole('button', { name: 'Khóa tài khoản này' }).click();
+  await expect(page.getByText('Đã khóa tài khoản.')).toBeVisible();
+  expect((await api('/v1/me/identities', 'GET', undefined, learner.accessToken)).status).toBe(403);
+  await page.getByRole('button', { name: 'Mở khóa tài khoản' }).click();
+  await page.getByRole('button', { name: 'Xác nhận mở khóa' }).click();
+  await expect(page.getByText('Đã mở khóa tài khoản.')).toBeVisible();
+
+  const other = await browser.newPage();
+  await other.goto(ADMIN_ORIGIN + '/');
+  const session = other.waitForResponse((r) => r.url() === GW + '/admin/v1/session' && r.request().method() === 'GET');
+  await enrollStaff(other, ACCOUNT_SUPPORT);
+  const auth = await (await session).request().headerValue('authorization');
+  await other.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();
+  await other.getByRole('button', { name: new RegExp(`Khách ${learner.userId.slice(0, 8)}`) }).click();
+  await expect(other.getByText('Chỉ chủ app khóa hoặc mở khóa được.')).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toHaveCount(0);
+  const refused = await api(`/admin/v1/users/${learner.userId}/lock`, 'POST', { reason: 'không được phép' }, auth!.slice(7));
+  expect(refused.status).toBe(403);
+  await other.close();
 });
 
 test('support xử lý góp ý được, nhưng không thấy và bị Gateway từ chối báo cáo chat, nhật ký', async ({ page }) => {
