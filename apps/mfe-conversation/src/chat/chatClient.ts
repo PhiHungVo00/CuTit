@@ -54,7 +54,7 @@ export function quotaMessage(resetAt: string): string {
 export async function sendTurn({ interactive, ...req }: TurnRequest, onEvent: (e: ChatEvent) => void, signal: AbortSignal): Promise<DoneEvent> {
   const [{ streamEvents, GatewayRequestError, describeGatewayError }, { ChatEventSchema, AgentUIBlockType }] = await Promise.all([
     import('@vietlearning/api-client'),
-    import('@vietlearning/contracts/api')
+    import('@vietlearning/contracts/api/chat')
   ]);
 
   const local = new AbortController();
