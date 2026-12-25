@@ -123,12 +123,16 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webp}'],
+        // globIgnores ghi đè mặc định nên phải giữ '**/node_modules/**/*'.
+        // Gọi trực tiếp cần mạng. Chỉ tải mã của chế độ thử khi người học chọn gọi.
+        globIgnores: ['google-callback.*', '**/LiveCall-*.js', '**/liveSession-*.js', '**/node_modules/**/*'],
         // Không skipWaiting/clientsClaim: bản mới chờ tới khi người dùng bấm "Tải lại" (registerType 'prompt');
         // tab khác thấy `controllerchange` thì hiện thẻ tải lại (src/update/web.ts). Xóa precache cũ khi kích hoạt.
         cleanupOutdatedCaches: true,
         navigateFallback: '/index.html',
         // Không bao giờ cache API của Gateway (dữ liệu cá nhân, có xác thực)
-        navigateFallbackDenylist: [/^\/v1\//, /^\/healthz/]
+        // Service worker không được trả index.html cho trang quay về của Google
+        navigateFallbackDenylist: [/^\/v1\//, /^\/healthz/, /^\/google-callback/]
       }
     })
   ],
@@ -146,6 +150,8 @@ export default defineConfig({
     modulePreload: {
       resolveDependencies(filename, deps, { hostType }) {
         if (hostType !== 'js') return deps;
+        // Bài tình huống chỉ mở từ LessonRoute, nơi đã tải sẵn các chunk dùng chung: chỉ tải trước phần còn thiếu.
+        if (filename.startsWith('assets/LessonDialogue-')) return deps.filter(p => p === filename || /^assets\/CuTit-/.test(p));
         const friendProof = filename.startsWith('assets/startDiligence-');
         const xpProof = filename.startsWith('assets/startVerifiedXp-');
         // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
@@ -176,6 +182,7 @@ export default defineConfig({
     host: true
   },
   preview: {
-    port: 3000
+    port: 3000,
+    allowedHosts: ['bs-local.com']
   }
 });

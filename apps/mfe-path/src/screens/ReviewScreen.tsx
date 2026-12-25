@@ -26,7 +26,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [remembered, setRemembered] = useState(0);
-  const [xp, setXp] = useState<number | null>(null);
+  const [xp, setXp] = useState(0);
   const cur = queue[i];
   const frontRef = useRef<HTMLHeadingElement>(null);
   const backRef = useRef<HTMLParagraphElement>(null);
@@ -64,7 +64,7 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
         <CuCast pose="happy" size={112} />
         <h2 ref={doneRef} tabIndex={-1} className="m-0 text-xl font-black text-heading">
-          {t('reviewDone', { n: remembered, total: queue.length, xp: xp ?? 0 })}
+          {t('reviewDone', { n: remembered, total: queue.length, xp })}
         </h2>
         <Button style={fullWidth} onClick={onClose}>
           {t('done')}
@@ -75,6 +75,8 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
       </Card>
     );
   }
+  // Thẻ ghép câu lưu bản dịch tiếng Anh làm mặt trước.
+  const lang = cur.itemRef.startsWith('sentence:') ? 'en-US' : 'vi-VN';
   return (
     <Card role="region" elevated style={cardStack} aria-labelledby="ct-card-front">
       <div className="flex flex-col gap-1">
@@ -90,10 +92,10 @@ function CardReview({ cards, onClose }: { cards: SrsCard[]; onClose(): void }) {
           <div className="h-full bg-accent" style={{ width: `${((i + 1) / queue.length) * 100}%` }} />
         </div>
       </div>
-      <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang="vi" className="m-0 break-words text-center text-2xl font-black text-heading">
+      <h2 ref={frontRef} tabIndex={-1} id="ct-card-front" lang={lang} className="m-0 break-words text-center text-2xl font-black text-heading">
         {cur.front}
       </h2>
-      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { rate: speechRate(0.85) }).catch(() => undefined)}>
+      <Button variant="secondary" style={fullWidth} aria-label={t('listenCard')} onClick={() => getDeviceSpeech().speak(cur.front, { lang, rate: speechRate(0.85) }).catch(() => undefined)}>
         <Icon name="loa" size={22} />
       </Button>
       {!flipped ? (
@@ -215,7 +217,7 @@ export function ReviewScreen() {
           </>
         ) : (
           <>
-            <section role="region" aria-labelledby="ct-due" className="mock-section">
+            <section aria-labelledby="ct-due" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="repeat" />
                 <span>{t('kickDue')}</span>
@@ -236,7 +238,7 @@ export function ReviewScreen() {
               )}
             </section>
 
-            <section role="region" aria-labelledby="ct-mistakes" className="mock-section">
+            <section aria-labelledby="ct-mistakes" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="flag" />
                 <span>{t('kickMistakes')}</span>
@@ -251,7 +253,7 @@ export function ReviewScreen() {
               )}
             </section>
 
-            <section role="region" aria-labelledby="ct-tone" className="mock-section">
+            <section aria-labelledby="ct-tone" className="mock-section">
               <div className="feature-tab">
                 <CuIcon id="mic" />
                 <span>{t('kickTone')}</span>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GatewayRequestError } from '../dist/index.js';
+import { GatewayRequestError, configureGateway } from '../dist/index.js';
 import { createAuthSession, AUTH_STORAGE_KEY } from '../dist/session.js';
 
 /** Dự án 3 / Task 6: phiên cho tài khoản thật (kind:'account'), Google, gộp, đăng xuất */
@@ -292,13 +292,26 @@ test('Google chưa cấu hình / người dùng hủy: lỗi có mã, app không
   const cancelled = createAuthSession(
     opts(store, {
       getGoogleIdToken: async () => {
-        throw new Error('cancelled');
+        throw Object.assign(new Error('cancelled'), { code: 'cancelled' });
       }
     })
   );
   fakeGateway({ '/v1/auth/nonce': () => json({ nonce: 'n'.repeat(24), expiresIn: 600 }) });
   await assert.rejects(cancelled.signInWithGoogle(), (e) => e instanceof GatewayRequestError && e.code === 'google_cancelled');
   assert.deepEqual(JSON.parse(store.m.get(AUTH_STORAGE_KEY)), GUEST);
+});
+
+test('Google native: phân loại lỗi theo mã (no_account, popup_blocked), còn lại failed', async () => {
+  fakeGateway({ '/v1/auth/nonce': () => json({ nonce: 'n'.repeat(24), expiresIn: 600 }) });
+  for (const [error, code] of [
+    [new Error('cancelled'), 'google_failed'],
+    [Object.assign(new Error('No credentials available'), { code: 'no_account' }), 'google_no_account'],
+    [Object.assign(new Error('Trình duyệt chặn cửa sổ'), { code: 'popup_blocked' }), 'google_popup_blocked'],
+    [Object.assign(new Error('failed'), { code: 'failed' }), 'google_failed']
+  ]) {
+    const s = createAuthSession(opts(memStore(), { getGoogleIdToken: async () => { throw error; } }));
+    await assert.rejects(s.signInWithGoogle(), { code });
+  }
 });
 
 test('logout: thu hồi refresh token ở server, xóa phiên, phát signed-out; offline => ném lỗi và GIỮ phiên', async () => {
@@ -567,4 +580,42 @@ test('Làm mới token đi qua khóa liên tab khi có locks (hai lần gọi kh
   const s = createAuthSession(opts(store, { locks }));
   await s.getToken();
   assert.deepEqual(names, ['becutit.auth.refresh']);
+});
+
+test('S4.1: exportData gửi Bearer tới /v1/me/export, trả nguyên văn tệp; 401 thì làm mới token và gửi lại một lần', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  const file = '{"format":"becutit-account-export","tables":{}}';
+  const calls = fakeGateway({
+    '/v1/auth/refresh': [json(tokens(1)), json(tokens(2))],
+    '/v1/me/export': [json({ error: 'invalid_token' }, 401), new Response(file, { status: 200 })]
+  });
+  const s = createAuthSession(opts(store));
+  assert.equal(await s.exportData(), file);
+  const sent = calls.filter((c) => c.path === '/v1/me/export');
+  assert.deepEqual(sent.map((c) => c.headers.Authorization), ['Bearer access-1-xxxxxxxx', 'Bearer access-2-xxxxxxxx']);
+});
+
+test('S4.1: exportData bị chặn vì tải quá nhiều => lỗi quota, mất mạng => offline', async () => {
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({ '/v1/auth/refresh': () => json(tokens(1)), '/v1/me/export': () => json({ error: 'rate_limited' }, 429) });
+  const s = createAuthSession(opts(store));
+  await assert.rejects(s.exportData(), (e) => e.kind === 'quota');
+  globalThis.fetch = async () => { throw new TypeError('fail'); };
+  await assert.rejects(s.exportData(), (e) => e.kind === 'offline');
+});
+
+test('403 account_locked từ /v1/me/* => báo onAccountLocked; 403 khác thì không', async () => {
+  let locked = 0;
+  configureGateway({ onAccountLocked: () => locked++ });
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({
+    '/v1/auth/refresh': () => json(tokens(1)),
+    '/v1/me/identities': [json({ error: 'account_pending_deletion' }, 403), json({ error: 'account_locked' }, 403)]
+  });
+  const s = createAuthSession(opts(store));
+  await assert.rejects(s.identities());
+  assert.equal(locked, 0);
+  await assert.rejects(s.identities(), (e) => e.code === 'account_locked');
+  assert.equal(locked, 1);
+  configureGateway({ onAccountLocked: undefined });
 });

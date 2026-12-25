@@ -11,7 +11,7 @@
 | 2 | **Chỉ làm theme sáng.** Theme tối làm sau cùng. |
 | 3 | Desktop dùng **khung 3 cột**. |
 | 4 | Màn toàn màn hình (bài học, nhập vai, kiểm tra, tin nhắn…) **vẫn giữ tab trái**, nội dung **giãn hết khung**. |
-| 5 | Màn gọi theo **kiểu iMessage**, **avatar người gọi ở giữa**. |
+| 5 | Màn gọi giữa người với người theo **kiểu iMessage**, **avatar người gọi ở giữa**. Màn gọi thoại và gọi video với Cu Tít theo **kiểu Gemini Live** (24/12/2026): Cu Tít ở giữa, thanh gọi dưới cùng, video phủ kín màn. |
 | 6 | **Không vượt ngân sách CSS.** Mỗi nhóm CSS lười giữ trần riêng của nhóm đó; 14.6 kB là trần của nhóm đầu tiên ("CSS lười theo nhóm màn"), không phải tổng của mọi CSS lười. Nâng bất kỳ trần nào cũng cần chủ dự án duyệt. |
 | 7 | Bố cục màn điện thoại theo [`QUY-TAC-MOBILE.md`](QUY-TAC-MOBILE.md) (18/12/2026). Câu nhắc chỉ hiện trong bong bóng Cu Tít khi vào app, không là dòng chữ tĩnh. |
 
@@ -20,40 +20,35 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 ## Giao việc viết code
 
-Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
+Claude rà soát, chạy kiểm thử và làm git; công cụ ngoài viết mã. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện.
 
-**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chuyển sang Gemini qua Antigravity CLI (chủ dự án nêu 23/12/2026), việc khác chuyển sang OpenCode.
+Chủ dự án chốt 25/12/2026 (thay các thứ tự công cụ trước đó):
 
-Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
-
-| Thứ tự | Công cụ | Model | Mức suy luận |
+| Việc | Công cụ | Model | Mức |
 |---|---|---|---|
-| Chính | Codex CLI | Sol 6.2 (`gpt-6.2-sol`) | `medium` |
-| Khi Codex hết quota | OpenCode CLI | DeepSeek V4.1 Flash bản miễn phí của chính OpenCode (`opencode/deepseek-v4.1-flash-free`), không qua OpenRouter (18/12/2026) | tối đa (`max`) |
+| Giao diện | agy CLI (Antigravity) | `gemini-helium-high` | high |
+| Logic (chính) | OpenCode | `opencode/deepseek-v4.1-flash-free` (bản 1214) | `low` |
+| Logic (thêm) | agy CLI | `claude-sonnet-5-5-medium` | medium |
 
 ```powershell
-codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace-write -C <thư-mục> "<việc>"
+& "$env:LOCALAPPDATA\agy\bin\agy.exe" --gemini_dir="C:/Users/ADMIN/.gemini-cutit" --mode accept-edits --model gemini-helium-high --output-format json -p "<việc>"
 ```
 
 ```powershell
-opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#max" "<việc>"
+opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#low" "<việc>"
 ```
 
-Dự phòng giao diện, Gemini qua Antigravity CLI (Git Bash, chạy trong worktree riêng):
-
-```bash
-~/AppData/Local/agy/bin/agy.exe --gemini_dir="C:/Users/ADMIN/.gemini-cutit" --mode accept-edits --model gemini-4-hydrogen-high \
-  --settings '{"useG1Credits":false,"permissions":{"allow":[],"deny":["command(*)","mcp(*)"]}}' \
-  --output-format json -p "<việc>" </dev/null
-```
-
-- Phải có `--gemini_dir` riêng: cấu hình chung của máy tải hàng chục MCP nên lệnh treo. Phần đăng nhập vẫn dùng chung.
-- Gemini chỉ đọc và sửa tệp, không chạy được lệnh. Bên giao việc phải chạy test, e2e và chụp ảnh. Nhắc nó tìm cả test e2e bị ảnh hưởng.
-- Đặt hạn chờ ít nhất 7 phút: việc nhỏ mất 49 đến 265 giây khi máy tải nặng. Tài khoản có trần tuần, xem bằng `agy.exe usage`.
-- Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
-- Lệnh OpenCode ở trên đã chạy được với mức `max` ngày 18/12/2026.
-- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Chủ dự án đã cho dùng DeepSeek miễn phí nói trên (18/12/2026); model `-free` khác thì hỏi trước lần dùng đầu.
+- Logic giao OpenCode trước, agy Sonnet 5.5 sau (cách phiên điều phối hiểu lời dặn).
+- agy phải có `--gemini_dir` riêng (thiếu thì treo vì nạp nhiều MCP), hạn chờ từ 7 phút. Kèm `--settings` chặn `command(*)` và `mcp(*)`; người giao tự chạy test và chụp ảnh.
+- Codex không còn trong bảng. Nếu được giao lại thì chạy **không sandbox** (25/12).
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` khác thì hỏi trước lần dùng đầu. Không nạp tiền.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
+
+## Chạy ở đâu (25/12/2026)
+
+- Khâu nào chạy được trên máy ảo hoặc đám mây thì không chạy trên máy cá nhân; việc chuyển đổi giao CLI nghiên cứu (so vài giải pháp) rồi làm.
+- Chỉ dùng gói miễn phí, không nhập thẻ, khóa không vào repo. Repo công khai nên log, artifact và Release coi như công khai: chỉ dùng tài khoản thử, không đưa dữ liệu thật lên.
+- Máy ảo Azure đang chạy máy chủ app, không dùng để dựng.
 
 ## Gộp nhánh
 

@@ -5,7 +5,7 @@ export type Sync = 'idle' | 'saving' | 'synced' | 'local';
 
 /** Đồng bộ lên Gateway (best-effort): luôn lưu trên máy trước, mạng lỗi thì giữ bản trên máy. */
 async function pushPreferences(p: Preferences): Promise<boolean> {
-  const [{ request }, { PreferencesSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { PreferencesSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   try {
     await request('/v1/preferences', { method: 'PUT', body: p, schema: PreferencesSchema });
     return true;
