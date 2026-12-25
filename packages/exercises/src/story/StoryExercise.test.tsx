@@ -101,4 +101,21 @@ describe('StoryExercise', () => {
     expect(screen.getByText('Chị ấy tên là gì?')).toBeTruthy();
     expect(screen.getByText('What is her name?')).toBeTruthy();
   });
+
+  it('ẩn tên speaker khi mọi câu cùng một người; hiện khi có từ hai người trở lên', () => {
+    const single: Extract<ExerciseItem, { kind: 'story' }> = {
+      ...item,
+      lines: [
+        { speaker: 'Lan', text: 'Hôm nay trời đẹp.', en: 'The weather is nice today.' },
+        { speaker: 'Lan', text: 'Tôi đi công viên.', en: 'I go to the park.' }
+      ]
+    };
+    const { unmount } = render(<StoryExercise item={single} onDone={vi.fn()} />);
+    expect(screen.queryByText('Lan')).toBeNull();
+    unmount();
+
+    render(<StoryExercise item={item} onDone={vi.fn()} />);
+    expect(screen.getByText('Lan')).toBeTruthy();
+    expect(screen.getByText('Nam')).toBeTruthy();
+  });
 });
