@@ -50,6 +50,9 @@ export function QuyenRiengTu() {
       <Link to="/quyen-rieng-tu" className="quiet">
         {t('privacyPolicy')}
       </Link>
+      <Link to="/dieu-khoan" className="quiet">
+        {vi ? 'Điều khoản sử dụng' : 'Terms of use'}
+      </Link>
     </>
   );
 }
