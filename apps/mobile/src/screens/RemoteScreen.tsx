@@ -1,10 +1,14 @@
 import { StyleSheet, Text, View } from 'react-native';
+import RemoteExerciseHost from '../remote/RemoteExerciseHost';
 import { theme } from '../theme';
 
 export function RemoteScreen() {
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Đang làm</Text>
+      <Text style={styles.title}>Bài tập nạp động</Text>
+      <View style={styles.host}>
+        <RemoteExerciseHost />
+      </View>
     </View>
   );
 }
@@ -12,14 +16,17 @@ export function RemoteScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: theme.colors.canvas,
-    padding: theme.spacing.lg,
+    paddingHorizontal: theme.spacing.lg,
+    paddingTop: theme.spacing.lg,
+    gap: theme.spacing.md,
   },
-  label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: theme.colors.inkMuted,
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: theme.colors.heading,
+  },
+  host: {
+    flex: 1,
   },
 });

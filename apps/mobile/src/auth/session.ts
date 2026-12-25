@@ -138,7 +138,7 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
 configureAuth();
 
 // locks: null — khóa liên tab của web (navigator.locks) không có trong React Native.
-const session = createAuthSession({ locks: null });
+export const session = createAuthSession({ locks: null });
 
 /** Đăng ký tài khoản (nếu đang là khách thì nâng cấp giữ nguyên userId). */
 export async function register(username: string, password: string): Promise<AuthRegisterResponse> {
