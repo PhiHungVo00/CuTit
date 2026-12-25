@@ -36,3 +36,4 @@ Ngày 25–26/12/2026. Phiên Claude điều phối và rà; agy CLI 1.6.4 (`gem
 
 ## Sửa sau CI (26/12)
 CI "Gateway trên Postgres" đỏ: drizzle 0.45 tự truyền `prepare: false` cho câu không đặt tên, đè mất việc giữ câu lệnh đã chuẩn bị (mỗi câu có tham số tốn thêm một lượt đi về tới DB). Sửa: đường của drizzle dùng `withPreparedStatements(client, { force: true })` (`apps/gateway/src/db/client.ts`), thêm test giả không cần Postgres; test cũ giữ nguyên. Đã chạy trên máy: build gateway, `db-client-options` 3 đạt / 1 bỏ qua (máy không có Postgres, CI kiểm phần này).
+- Test "bấm Google" (`mfe-learner`) chập chờn trên CI: phần dựng router của test (`account/testkit.tsx`) nay tắt `useTransitions` giống `main.tsx`; điều test kiểm, thời gian chờ và danh sách test giữ nguyên.
