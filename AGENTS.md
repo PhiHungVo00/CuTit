@@ -146,7 +146,7 @@ Các phiên agent dùng chung một tài khoản GitHub, nên "gán issue cho m�
 
 1. **Trước khi sửa:** chạy `node tools/ai-dang-giu/main.mjs <tệp hoặc từ khóa>` (công cụ chỉ đọc): dò issue đang mở, PR đang mở kể cả tệp PR đụng, nhánh remote mới đẩy (7 ngày, chưa vào `origin/main`), worktree trên máy có thay đổi chưa commit. Mã thoát: 0 = kiểm đủ, chưa ai giữ; 1 = có người giữ; 2 = thiếu tham số hoặc có nguồn KHÔNG kiểm được.
 2. **Có người giữ** (mã 1): **KHÔNG sửa**; báo lại ai đang giữ, nhánh/issue nào; hỏi chủ dự án chờ hay làm phần khác. Mã 2 (có nguồn KHÔNG kiểm được mà chưa thấy ai giữ) chưa phải là trống — kiểm lại cho đủ rồi mới sang bước 3.
-3. **Chưa ai giữ** (mã 0): **mở issue nhận việc TRƯỚC khi sửa** theo mẫu `.github/ISSUE_TEMPLATE/nhan-viec.md` (form chỉ hiện trên web; agent tạo bằng lệnh thì tự điền đủ các mục), rồi đọc lại danh sách issue. Thấy hai issue trùng việc thì **issue số NHỎ hơn được giữ**, người kia dừng.
+3. **Chưa ai giữ** (mã 0): **mở issue nhận việc TRƯỚC khi sửa** theo mẫu `.github/ISSUE_TEMPLATE/nhan-viec.md` (form chỉ hiện trên web; agent tạo bằng lệnh thì tự điền đủ các mục, mục "Nhánh" phải ghi đúng tên nhánh thật, nếu không lệnh dò không nhận ra issue của bạn), rồi đọc lại danh sách issue. Thấy hai issue trùng việc thì **issue số NHỎ hơn được giữ**, người kia dừng.
 
 Mẫu lệnh mở issue nhận việc:
 
