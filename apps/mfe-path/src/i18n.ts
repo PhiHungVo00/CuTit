@@ -8,6 +8,7 @@ export const { useT, t } = defineMessages(
   {
     // Bản đồ chặng (giao diện mới)
     chapterPicker: 'Chương {n}/{total}',
+    chapterNumber: 'Chương {n}',
     chapters: 'Chương',
     currentChapter: 'Đang học',
     backToLesson: 'Về bài đang học',
@@ -184,6 +185,7 @@ export const { useT, t } = defineMessages(
   },
   {
     chapterPicker: 'Chapter {n}/{total}',
+    chapterNumber: 'Chapter {n}',
     chapters: 'Chapters',
     currentChapter: 'In progress',
     backToLesson: 'Back to current lesson',

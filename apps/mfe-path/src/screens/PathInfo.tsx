@@ -75,6 +75,7 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
   const renderGroup = (list: readonly Unit[], gapTop = 0) => (
     <ul className="m-0 list-none p-0" style={gapTop ? { marginTop: gapTop } : undefined}>
       {list.map((unit, i) => {
+        const number = units.indexOf(unit) + 1;
         const { done, total } = unitProgress(unit, lessons);
         const passed = Boolean(testedOut[unit.id]);
         const isDone = passed || (total > 0 && done >= total);
@@ -89,8 +90,8 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          minHeight: 54,
-          padding: '7px 8px',
+          minHeight: 48,
+          padding: '3px 8px',
           borderRadius: isFocusedCard ? 'var(--r-ctl)' : 0,
           borderTop: edge,
           borderRight: edge,
@@ -102,8 +103,10 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
           scrollMarginBottom: 8
         };
         const badgeStyle: CSSProperties = {
+          position: 'relative',
           display: 'grid',
           placeItems: 'center',
+          boxSizing: 'border-box',
           flex: '0 0 36px',
           width: 36,
           height: 36,
@@ -116,6 +119,22 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
           color: isDone ? 'var(--btnt)' : isCurrent ? 'var(--green)' : 'var(--muted)',
           border: isDone ? '1.5px solid var(--green)' : isCurrent ? '2px solid var(--green)' : '1px solid var(--line)'
         };
+        // Đẩy chấm tích ra sát viền ngoài để không che số hai chữ số.
+        const checkStyle: CSSProperties = {
+          position: 'absolute',
+          right: -4,
+          bottom: -4,
+          display: 'grid',
+          placeItems: 'center',
+          boxSizing: 'border-box',
+          flex: 'none',
+          width: 16,
+          height: 16,
+          borderRadius: '50%',
+          background: 'var(--card)',
+          border: '1.5px solid var(--green)',
+          color: 'var(--green)'
+        };
         return (
           <li key={unit.id}>
             <button
@@ -127,28 +146,35 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
               onClick={() => onSelect(unit.id)}
             >
               <span aria-hidden="true" style={badgeStyle}>
-                {isDone ? (
-                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ width: 18, height: 18, color: 'inherit', strokeWidth: 2.8 }}>
-                    <path d="m5 12.5 4.5 4.5L19 7.5" />
-                  </svg>
-                ) : units.indexOf(unit) + 1}
+                {number}
+                {isDone && (
+                  <span aria-hidden="true" style={checkStyle}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ width: 10, height: 10, color: 'var(--green)', fill: 'none', stroke: 'currentColor', strokeWidth: 3.5, strokeLinecap: 'round', strokeLinejoin: 'round' }}>
+                      <path d="m5 12.5 4.5 4.5L19 7.5" />
+                    </svg>
+                  </span>
+                )}
               </span>
-              <span className="flex min-w-0 flex-col" style={{ flex: 1, gap: 3 }}>
-                <span className="flex flex-wrap items-center" style={{ flex: 'none', columnGap: 6, rowGap: 2 }}>
-                  <span style={{ flex: '1 1 auto', minWidth: 0, fontFamily: 'var(--display)', fontSize: 16, fontWeight: 800, lineHeight: 1.2, color: 'var(--ink)', overflowWrap: 'break-word' }}>
-                    {en ? unit.titleEn : unit.title}
+              {/* Đặt tên chương trước trong DOM để tên đọc được của nút bắt đầu bằng tên chương. */}
+              <span className="flex min-w-0 flex-col" style={{ flex: 1, gap: 1 }}>
+                <span style={{ order: 1, flex: 'none', minWidth: 0, fontFamily: 'var(--display)', fontSize: 15, fontWeight: 800, lineHeight: 1.2, color: 'var(--ink)', overflowWrap: 'break-word' }}>
+                  {en ? unit.titleEn : unit.title}
+                </span>
+                <span className="flex items-center gap-2" style={{ order: 0, flex: 'none', justifyContent: 'space-between', minWidth: 0 }}>
+                  <span style={{ flex: '1 1 auto', minWidth: 0, fontSize: 12, fontWeight: isCurrent ? 700 : 600, lineHeight: '16px', color: isCurrent ? 'var(--green)' : 'var(--muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {t('chapterNumber', { n: number })}
                   </span>
                   {isCurrent && (
-                    <span className="pill shrink-0" style={{ flex: 'none', minHeight: 20, padding: '2px 7px', fontSize: 12, lineHeight: '16px', background: 'var(--green)', color: 'var(--btnt)' }}>
+                    <span className="pill shrink-0" style={{ flex: 'none', minHeight: 18, padding: '1px 7px', border: 0, fontSize: 12, lineHeight: '16px', background: 'var(--green)', color: 'var(--btnt)', whiteSpace: 'nowrap' }}>
                       {t('currentChapter')}
                     </span>
                   )}
                 </span>
-                <span className="flex items-center gap-2" style={{ flex: 'none' }}>
+                <span className="flex items-center gap-2" style={{ order: 2, flex: 'none', marginTop: 1 }}>
                   <span className="meter" aria-hidden="true" style={{ flex: 1, height: 6, minWidth: 28, background: isCurrent ? 'var(--book-rim)' : 'var(--line)' }}>
                     <i style={{ width: `${pct}%` }} />
                   </span>
-                  <small style={{ flex: 'none', fontSize: 12, lineHeight: 1.25, color: passed ? 'var(--green)' : 'var(--muted)', fontWeight: passed ? 800 : 600, whiteSpace: 'nowrap' }}>
+                  <small style={{ flex: 'none', fontSize: 12, lineHeight: 1.2, color: passed ? 'var(--green)' : 'var(--muted)', fontWeight: passed ? 800 : 600, whiteSpace: 'nowrap' }}>
                     {passed ? t('unitPassed') : `${done} / ${total} ${t('stepsWord')}`}
                   </small>
                 </span>
@@ -166,7 +192,7 @@ function ChapterList({ units, viewedId, currentId, onSelect }: {
         <h3 className="eyebrow" style={{ margin: '0 0 4px', fontSize: 12, letterSpacing: '.08em', color: 'var(--muted)' }}>{t('introTitle')}</h3>
         {renderGroup(intro)}
       </>}
-      {rest.length > 0 && renderGroup(rest, intro.length > 0 ? 14 : 0)}
+      {rest.length > 0 && renderGroup(rest, intro.length > 0 ? 8 : 0)}
     </div>
   );
 }
