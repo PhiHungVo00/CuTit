@@ -113,8 +113,9 @@ test.describe('GĐ1 Lộ trình', () => {
     await page.keyboard.press('Enter');
     const chapters = page.getByRole('dialog', { name: 'Chương', exact: true });
     await expect(chapters.locator('button[aria-current="true"]')).toContainText('Đang học');
-    await expect(chapters.getByRole('listitem')).toHaveCount(5);
-    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Phụ âm');
+    await expect(chapters.getByRole('listitem')).toHaveCount(10);
+    await expect(chapters.getByRole('listitem').nth(1)).toContainText('Dấu thanh');
+    await expect(chapters.getByRole('listitem').nth(2)).toContainText('Phụ âm');
     await chapters.getByRole('button', { name: /^Số đếm/ }).click();
     await expect(other.getByRole('button', { name: /^Chương \d/ })).toBeFocused();
     await expect(other.locator('[data-lesson]')).toHaveCount(5);
@@ -185,6 +186,29 @@ test.describe('GĐ1 Lộ trình', () => {
       });
     }
   }
+
+  test('chương dài: mở Học thấy ngay bài đang học; mở lại từ tab khác cũng vậy', async ({ page }) => {
+    await page.addInitScript(() => {
+      const at = new Date().toISOString();
+      const done = Array.from({ length: 13 }, (_, n) => ['u0el' + (n + 1), { at, best: 1, times: 1 }]);
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+        preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: false }
+      } }));
+      localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
+        lessons: Object.fromEntries(done), testedOut: { u0a: at, u0b: at, u0c: at, u0d: at }, dailyGoal: 10
+      } }));
+    });
+    await page.goto('/');
+    const next = page.locator('#current-mission a');
+    await expect(next).toHaveAttribute('href', '/bai-hoc/u0el14');
+    await expect(next).toBeInViewport({ ratio: 1 });
+    const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+    await nav.getByRole('link', { name: 'Luyện tập', exact: true }).click();
+    await expect(next).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Học', exact: true }).click();
+    await expect(next).toBeInViewport({ ratio: 1 });
+  });
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     test(`thẻ Học tiếp thay đúng bài thứ tư; chấm và lối phụ có đủ chỗ ở ${width}px`, async ({ page }, testInfo) => {
@@ -263,7 +287,8 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     for (const language of ['vi', 'en'] as const) {
-      for (const [unit, cast] of [['u1', 'Bà Năm'], ['u2', 'Mai'], ['u3', 'Bà Năm']] as const) {
+      // Nhân vật theo số thứ tự chương (lẻ Bà Năm, chẵn Mai): 5 chương thanh, vần chèn trước u1 nên các chương sau đổi nhau
+      for (const [unit, cast] of [['u1', 'Mai'], ['u2', 'Bà Năm'], ['u3', 'Mai']] as const) {
         test(`bản đồ không đè bảng tên, nhà hoặc chữ · ${width}px · ${language} · ${cast}${unit === 'u3' ? ' (chương 3)' : ''}`, async ({ page }, testInfo) => {
           test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
           await page.setViewportSize({ width, height });

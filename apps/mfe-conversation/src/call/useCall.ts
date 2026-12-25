@@ -15,7 +15,7 @@ type SendWithImage = (text: string, opts?: { image?: { base64: string; previewUr
 
 /** Gọi /v1/speech/synthesize (Gateway quyết định nhà cung cấp TTS); 503 => kind 'unavailable' */
 async function synth(text: string): Promise<string | null> {
-  const [{ request }, { SynthesizeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { SynthesizeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const { preferences } = learnerStore.getState();
   const r = await request('/v1/speech/synthesize', {
     body: { text: text.slice(0, 500), voiceId: preferences.voiceId, speed: 1, dialect: preferences.dialect },
@@ -121,7 +121,7 @@ export function useCall(deps?: Partial<SpeakerDeps>, _opts: { video?: boolean } 
   useEffect(() => {
     void (async () => {
       try {
-        const [{ request }, { QuotaStatusSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+        const [{ request }, { QuotaStatusSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/chat')]);
         const q = await request('/v1/quota', { method: 'GET', schema: QuotaStatusSchema });
         setTurnsLeft((cur) => cur ?? Math.max(0, q.turns.limit - q.turns.used));
       } catch {

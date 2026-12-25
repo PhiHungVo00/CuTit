@@ -18,7 +18,7 @@ export interface Transcript {
 
 /** Gửi WAV (PCM16 16 kHz mono) lên Gateway dạng multipart; tải api-client/contracts lúc cần */
 async function transcribeWav(wav: ArrayBuffer, signal: AbortSignal): Promise<Transcript> {
-  const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { TranscribeResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const form = new FormData();
   form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav');
   if (learnerStore.getState().consents.voice === true) form.append('voiceConsent', String(VOICE_CONSENT_VERSION));
