@@ -20,23 +20,28 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 ## Giao việc viết code
 
-Claude rà soát và điều phối; Codex/OpenCode viết mã, chạy kiểm thử, đẩy và gộp nhánh. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện; giao diện vẫn giao Codex.
+Claude rà soát, chạy kiểm thử và làm git; công cụ ngoài viết mã. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện.
 
-| Việc | Công cụ, theo thứ tự | Mức suy luận |
-|---|---|---|
-| Giao diện | Codex CLI `gpt-6.2-sol`; hết hạn mức thì Gemini qua Antigravity CLI (23/12) | Codex `medium` |
-| Logic | Codex khi còn hạn mức; rồi `opencode/deepseek-v4.1-flash-free` → `orcarouter/deepseek/deepseek-v4.1-flash-1214-free` → `opencode/muse-ember-1.1-free` | DeepSeek `low` (24/12), Muse `max` |
+Chủ dự án chốt 25/12/2026 (thay các thứ tự công cụ trước đó):
+
+| Việc | Công cụ | Model | Mức |
+|---|---|---|---|
+| Giao diện | agy CLI (Antigravity) | `gemini-helium-high` | high |
+| Logic (chính) | OpenCode | `opencode/deepseek-v4.1-flash-free` (bản 1214) | `low` |
+| Logic (thêm) | agy CLI | `claude-sonnet-5-5-medium` | medium |
 
 ```powershell
-codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --dangerously-bypass-approvals-and-sandbox -C <thư-mục> "<việc>"
+& "$env:LOCALAPPDATA\agy\bin\agy.exe" --gemini_dir="C:/Users/ADMIN/.gemini-cutit" --mode accept-edits --model gemini-helium-high --output-format json -p "<việc>"
 ```
 
 ```powershell
 opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#low" "<việc>"
 ```
 
-- **Codex và OpenCode chạy không sandbox** (chủ dự án chốt 25/12/2026). Giao đề bài rõ thư mục làm việc và rà diff sau mỗi lượt.
-- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` ngoài danh sách trên thì hỏi trước lần dùng đầu. Không nạp tiền.
+- Logic giao OpenCode trước, agy Sonnet 5.5 sau (cách phiên điều phối hiểu lời dặn).
+- agy phải có `--gemini_dir` riêng (thiếu thì treo vì nạp nhiều MCP), hạn chờ từ 7 phút. Kèm `--settings` chặn `command(*)` và `mcp(*)`; người giao tự chạy test và chụp ảnh.
+- Codex không còn trong bảng. Nếu được giao lại thì chạy **không sandbox** (25/12).
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` khác thì hỏi trước lần dùng đầu. Không nạp tiền.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
 
 ## Gộp nhánh
