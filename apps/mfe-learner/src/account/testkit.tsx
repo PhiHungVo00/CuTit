@@ -60,6 +60,7 @@ export function makeDeps(over: { google?: boolean; mail?: boolean; progress?: bo
     session: async () => session,
     engine: async () => engine,
     googleAvailable: () => over.google ?? true,
+    beginGoogleSignIn: vi.fn(() => vi.fn()),
     mailReset: () => over.mail ?? false,
     hasLocalProgress: () => over.progress ?? false
   } as unknown as AuthDeps;

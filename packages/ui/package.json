@@ -48,7 +48,8 @@
       "default": "./dist/cu/PracticeFrame.js"
     },
     "./cu-social.css": "./src/cu/cu-social.css",
-    "./cu-call.css": "./src/cu/cu-call.css"
+    "./cu-call.css": "./src/cu/cu-call.css",
+    "./cu-live.css": "./src/cu/cu-live.css"
   },
   "scripts": {
     "build": "tsc -b && node scripts/copy-css.mjs",

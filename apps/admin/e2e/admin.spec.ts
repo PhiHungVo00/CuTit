@@ -500,8 +500,12 @@ test('support đăng nhập được nhưng Gateway từ chối xem và xử lý
   const auth = await (await session).request().headerValue('authorization');
   if (!auth?.startsWith('Bearer ')) throw new Error('Thiếu phiên quản trị trong request của support');
   const path = `/admin/v1/chat/reports/${chat.reportId}`;
+  // Chủ dự án chọn 23/12: Hỗ trợ xử lý góp ý và xem tài khoản; báo cáo chat và nhật ký vẫn chỉ owner.
+  for (const path of ['/admin/v1/queue?type=feedback', '/admin/v1/users']) {
+    expect((await api(path, 'GET', undefined, auth.slice(7))).status).toBe(200);
+  }
   for (const response of [
-    await api('/admin/v1/queue?type=feedback', 'GET', undefined, auth.slice(7)),
+    await api('/admin/v1/audit', 'GET', undefined, auth.slice(7)),
     await api('/admin/v1/queue?type=chat_report', 'GET', undefined, auth.slice(7)),
     await api(path, 'GET', undefined, auth.slice(7)),
     await api(`${path}/resolve`, 'POST', { action: 'dismiss' }, auth.slice(7)),

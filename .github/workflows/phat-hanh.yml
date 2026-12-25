@@ -1,6 +1,6 @@
 # Tự phát hành sau khi CI của main xanh: web app, trang giới thiệu, quản trị và APK có chữ ký.
 # Tắt cho tới khi chủ dự án đặt biến repo PHAT_HANH_BAT=true. Hướng dẫn: docs/van-hanh/TU-DONG-PHAT-HANH.md
-#   build     — dựng mã, KHÔNG có bí mật nào.
+#   build     — dựng mã, không có khóa ký hay token. Chỉ nhận cấu hình Firebase của app (nằm sẵn trong mọi APK đã phát).
 #   sign      — chỉ ký và kiểm APK; không cài thư viện npm. Bí mật lấy từ Environment `phat-hanh` (chỉ nhánh main).
 #   deploy    — đăng lên Cloudflare Pages bằng token chỉ có quyền Pages.
 name: Phát hành
@@ -22,6 +22,8 @@ env:
   PNPM_VERSION: 12.9.1
   NODE_VERSION: 24
   VITE_GATEWAY_URL: https://api-thu.becutit.me
+  # Mã client công khai, không phải bí mật. Phải trùng GOOGLE_WEB_CLIENT_ID của Gateway.
+  VITE_GOOGLE_WEB_CLIENT_ID: 309867048871-mltc5260etc708945b8b6d43gcl3lpti.apps.googleusercontent.com
   LANDING_SITE_ORIGIN: https://becutit.me
   LANDING_APP_ORIGIN: https://app.becutit.me
   APK_DOWNLOAD_HOSTS: becutit.me
@@ -29,6 +31,8 @@ env:
   VITE_CHAT_ENABLED: 'true'
   VITE_DILIGENCE_ENABLED: 'true'
   VITE_FRIEND_CHALLENGES_ENABLED: 'true'
+  # Báo lỗi web và APK (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md). DSN chỉ cho phép GỬI lỗi, nằm sẵn trong mọi bản app nên không phải bí mật
+  VITE_SENTRY_DSN: https://c6b2e00537fe09ad6fd8226efc6b1203@o4512587485806592.ingest.us.sentry.io/4512650905649152
   # Ký và kiểm bằng cùng một bản công cụ, đúng bản đã dùng cho 1.0.1
   BECUTIT_BUILD_TOOLS: 35.0.0
   # Vân tay công khai của chứng chỉ ký (docs/van-hanh/KY-APK.md), không phải bí mật
@@ -111,6 +115,11 @@ jobs:
         run: pnpm exec turbo run build --filter=@vietlearning/host-shell... --filter=@vietlearning/admin... --env-mode=loose
         env:
           NODE_ENV: production
+      # Thiếu cấu hình thì dừng: APK vẫn dựng được nhưng người dùng không nhận thông báo khi đóng app
+      - name: Đặt cấu hình thông báo đẩy
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: node apps/host-shell/scripts/google-services.mjs
       - name: Dựng APK chưa ký
         env:
           NODE_ENV: production
@@ -189,6 +198,9 @@ jobs:
           set -euo pipefail
           curl -fsS --retry 3 "$LANDING_SITE_ORIGIN/apk/app-versions.json" -o live.json
           node apps/host-shell/scripts/release-plan.mjs plan --live live.json
+          # APK phải mang cấu hình Firebase, nếu không thông báo đẩy không chạy
+          "$ANDROID_HOME/build-tools/$BECUTIT_BUILD_TOOLS/aapt" dump resources "ra/becutit-$VERSION.apk" > tai-nguyen.txt
+          grep -q 'string/google_app_id' tai-nguyen.txt
           node apps/host-shell/scripts/apk-manifest.mjs --apk "ra/becutit-$VERSION.apk" --url "$LANDING_SITE_ORIGIN/apk/becutit-$VERSION.apk" --out "$PWD/ra/apk-release.json"
           node apps/host-shell/scripts/release-plan.mjs metadata --live live.json --manifest ra/apk-release.json --out ra/app-versions.json
       - uses: actions/upload-artifact@v4
@@ -274,6 +286,8 @@ jobs:
             exit 1
           fi
           # Tải APK có ?t và no-cache; lệch sha256 thì tải lại vài lần (có thể CDN còn bản cũ)
+          # Nếu vẫn lệch và tệp trên mạng bị cụt (đã gặp ở 1.0.34): chạy lại job deploy KHÔNG chữa được, vì Pages
+          # không tải lại tệp trùng mã băm. Cần phát hành số bản mới (một thay đổi ở apps/packages hoặc tệp này).
           KHOP=0
           MONG=""
           THUC=""

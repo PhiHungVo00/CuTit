@@ -6,6 +6,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const hasChunk = (prefix) => {
+  const dir = path.join(__dirname, 'dist/assets');
+  return fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f.startsWith(prefix) && f.endsWith('.js'));
+};
+
 /** Mọi chunk phải tải để chạy `entry-*.js` (đi theo import TĨNH trong bản build); chưa build thì trả mẫu của entry. */
 function staticClosure(entry) {
   const dir = path.join(__dirname, 'dist/assets');
@@ -65,7 +70,7 @@ module.exports = [
   // 2026-12-10 (chủ dự án chốt trần chung 14.6 kB): bản gộp thử #128 + #133 + #135 + #139 + #140 đo 13.68 kB.
   // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
   // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css'], limit: '14.6 kB', gzip: true },
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css'], limit: '14.6 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true },
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
@@ -135,7 +140,12 @@ module.exports = [
   { name: 'GĐ1 Bài luyện thanh trong phiên học (lazy khi gặp)', path: 'dist/assets/ToneExercise-*.js', limit: '2.5 kB', gzip: true },
   // GĐ3 Hội thoại AI, đo 2026-11-18 (lazy). Phần chat dùng chung M1/M7/gọi thoại tách thành chunk riêng nên M1 còn ~0.7 kB
   // Task 7 (2026-11-21): +video (khung camera, chụp theo lượt, 14 chuỗi vi+en) nên nâng 5 → 6,5 kB; đo 6,14 kB
-  { name: 'GĐ3 Gọi thoại với Cu Tít (lazy)', path: 'dist/assets/CallRoute-*.js', limit: '6.5 kB', gzip: true },
+  // 24/12: màn gọi Cu Tít kiểu Gemini Live (thanh gọi, tắt micro, xem lại lời thoại). CSS tách khỏi nhóm chung, chỉ tải khi mở màn gọi.
+  { name: 'CSS lười màn gọi Cu Tít (cu-live)', path: 'dist/assets/CallRoute-*.css', limit: '2.4 kB', gzip: true },
+  // Gọi trực tiếp: CallRoute giữ bố cục dùng chung, kiểm tra trạng thái và chuyển cách gọi. Đo 7,958 kB, thêm giao diện kiểu Gemini Live thành 9,43 kB gzip (24/12).
+  { name: 'GĐ3 Gọi thoại với Cu Tít (lazy)', path: 'dist/assets/CallRoute-*.js', limit: '9.6 kB', gzip: true },
+  { name: 'GĐ3 Màn gọi trực tiếp và hộp đồng ý (lazy)', path: 'dist/assets/LiveCall-*.js', limit: '4.5 kB', gzip: true },
+  { name: 'GĐ3 Lõi gọi trực tiếp (lazy)', path: 'dist/assets/liveSession-*.js', limit: '4.5 kB', gzip: true },
   { name: 'GĐ3 Hội thoại dùng chung: phiên chat + nhập giọng (lazy)', path: 'dist/assets/useChatSession-*.js', limit: '12.46 kB', gzip: true }, // 23/12: +nhận biết tiếng nói hai giai đoạn trong gọi thoại, đo 12,36 kB; DA2-T5-6: gộp khung chat, ô soạn, lịch sử, hộp đồng ý AI (đo 11.17 kB; vẫn lazy)
   { name: 'GĐ3 Tổng kết + thêm ôn tập (lazy)', path: 'dist/assets/SessionSummary-*.js', limit: '1.5 kB', gzip: true },
   { name: 'Worker phân tích cao độ A1/A2', path: 'dist/assets/pitch.worker-*.js', limit: '5 kB', gzip: true },
@@ -168,4 +178,7 @@ module.exports = [
   // với lần mở đầu kể từ khi nối client thật.
   // Gộp Task 11 (tranh) và Task 12 (âm thanh): đo 58 004 B gzip sau build, vượt trần 58 kB 4 B; dùng trần 58,2 kB của nhánh Task 12.
   , { name: 'Dự án 4 Mở Tin nhắn lần đầu: gồm cả import tĩnh (lazy)', path: openCost('SocialRoute'), limit: '58.2 kB', gzip: true } // 57.8→58 (Task 11 ảnh: schema tranh vào chunk contracts dùng chung, đo 57,84 kB); trước đó: Trang Phát hành (Task 9) thêm schema vào chunk contracts dùng chung, đo 57,66 kB. Nâng lên 57.6 kB do tính năng nội dung đổi được của #137, đo 57496 B. Đo 57053 B, vượt trần cũ 57 kB. Lần nâng 56→57 (quản trị soạn bài Task 2: nguồn nội dung `source.ts` nằm chung chunk dùng chung, đo 56.26 kB); trước đó đo 2026-12-03: 53.85 kB (chunk contracts/zod ~25 kB dùng chung với Góp ý, Đăng nhập, Văn hóa…)
+  // S1.1 (23/12/2026): mục MỚI, không nâng trần nào. Chunk chỉ tải khi app gặp lỗi; CI (core) dựng với DSN giả để đo đúng cỡ thật;
+  // bản dựng không có DSN thì không có chunk này nên bỏ qua mục, nhưng có đặt DSN mà thiếu chunk thì vẫn báo lỗi.
+  , ...(process.env.VITE_SENTRY_DSN || hasChunk('sentry-') ? [{ name: 'Báo lỗi Sentry (lazy, chỉ khi có lỗi)', path: 'dist/assets/sentry-*.js', limit: '23 kB', gzip: true }] : [])
 ];

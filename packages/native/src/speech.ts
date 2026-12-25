@@ -7,7 +7,7 @@ import { acquireAudio } from '@vietlearning/shared/audio/focus';
  * - App Capacitor: TTS native của Android/iOS (WebView Android thường không có speechSynthesis)
  * - Trình duyệt: Web Speech API
  *
- * Chỉ dùng giọng tiếng Việt thật. Trên web, host có thể đăng ký nguồn âm thanh dự phòng.
+ * Dùng giọng đúng ngôn ngữ yêu cầu. Trên web, host có thể đăng ký nguồn dự phòng tiếng Việt.
  */
 
 export type SpeechErrorCode = 'unsupported' | 'no-vietnamese-voice' | 'interrupted' | 'failed';
@@ -33,7 +33,7 @@ export interface DeviceSpeech {
 }
 
 const VI = 'vi-VN';
-const isVietnamese = (lang: string) => lang.toLowerCase().replace('_', '-').startsWith('vi');
+const languageOf = (lang: string) => lang.toLowerCase().split(/[-_]/, 1)[0];
 
 /** Mỗi lượt đọc mang một token; kết quả của lượt cũ bị bỏ qua (sửa lỗi lượt cũ reset lượt mới). */
 class TurnGuard {
@@ -155,7 +155,7 @@ class WebSpeech implements DeviceSpeech {
     const voices = await this.loadVoices();
     return (
       voices.find((v) => v.lang.toLowerCase() === lang.toLowerCase()) ??
-      voices.find((v) => isVietnamese(v.lang))
+      voices.find((v) => languageOf(v.lang) === languageOf(lang))
     );
   }
 
@@ -173,13 +173,14 @@ class WebSpeech implements DeviceSpeech {
     const release = acquireAudio('speech');
     this.hold = release;
     const rate = options.rate ?? 1;
+    const lang = options.lang ?? VI;
     try {
       try {
         this.synth?.cancel();
-        await this.speakOnDevice(text, options.lang ?? VI, rate, signal);
+        await this.speakOnDevice(text, lang, rate, signal);
       } catch (err) {
         signal.throwIfAborted();
-        if (!speechFallback || (err instanceof SpeechError && err.code === 'interrupted')) throw err;
+        if (!speechFallback || languageOf(lang) !== 'vi' || (err instanceof SpeechError && err.code === 'interrupted')) throw err;
         await speechFallback(text, { rate, signal });
       }
       if (!this.guard.isCurrent(token)) throw new SpeechError('interrupted');
@@ -198,7 +199,10 @@ class WebSpeech implements DeviceSpeech {
     if (!synth || typeof SpeechSynthesisUtterance === 'undefined') throw new SpeechError('unsupported');
     const voice = await this.findVoice(lang);
     signal.throwIfAborted();
-    if (!voice) throw new SpeechError('no-vietnamese-voice', 'Trình duyệt không có giọng đọc tiếng Việt');
+    if (!voice) {
+      if (languageOf(lang) !== 'vi') throw new SpeechError('unsupported');
+      throw new SpeechError('no-vietnamese-voice', 'Trình duyệt không có giọng đọc tiếng Việt');
+    }
 
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = voice.lang;

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import * as schema from '@vietlearning/contracts/db';
+import type { Sql } from 'postgres';
 import type { GatewayConfig } from '../config.js';
 
 /**
@@ -27,6 +28,30 @@ const MIGRATIONS = join(here, '..', '..', 'drizzle');
  */
 export const PG_CLIENT_OPTIONS = { max: 10, idle_timeout: 60, onnotice: () => {} } as const;
 
+type Unsafe = Pick<Sql, 'unsafe'>;
+
+/**
+ * drizzle chạy mọi câu qua `client.unsafe()`, mà postgres-js mặc định không giữ câu lệnh đã chuẩn bị cho hàm này: mỗi câu có
+ * tham số tốn HAI lượt đi về và không gửi nối đuôi nhau được. DB ở vùng khác (~70 ms mỗi lượt) nên bật giữ lại, cả trong
+ * giao dịch. PgBouncer của Neon hỗ trợ câu lệnh chuẩn bị ở mức giao thức.
+ */
+export function withPreparedStatements<T extends Unsafe>(client: T): T {
+  const wrapScope = (scope: (...a: unknown[]) => unknown) => (...a: unknown[]) => {
+    const fn = a.pop() as (c: Unsafe) => unknown;
+    return scope(...a, (inner: Unsafe) => fn(withPreparedStatements(inner)));
+  };
+  return new Proxy(client, {
+    get(target, key) {
+      const value = Reflect.get(target, key) as unknown;
+      if (key === 'unsafe') {
+        const unsafe = value as (q: string, args?: unknown[], options?: object) => unknown;
+        return (q: string, args?: unknown[], options?: object) => unsafe(q, args, args?.length ? { prepare: true, ...options } : options);
+      }
+      return key === 'begin' || key === 'savepoint' ? wrapScope(value as (...a: unknown[]) => unknown) : value;
+    }
+  });
+}
+
 export interface DbProvider {
   get(): Promise<Db>;
   close(): Promise<void>;
@@ -43,7 +68,7 @@ export function createDbProvider(config: Pick<GatewayConfig, 'DATABASE_URL' | 'P
         import('drizzle-orm/postgres-js/migrator')
       ]);
       const client = postgres(config.DATABASE_URL, PG_CLIENT_OPTIONS);
-      const db = drizzle(client, { schema });
+      const db = drizzle(withPreparedStatements(client), { schema });
       await migrate(db, { migrationsFolder: MIGRATIONS });
       return { db: db as unknown as Db, close: () => client.end() };
     }
