@@ -30,8 +30,21 @@ corepack pnpm --filter @vietlearning/host-shell e2e:browserstack
 - Bài kiểm nằm ở `apps/host-shell/e2e-browserstack/smoke.spec.ts`: mở trang chủ, kiểm không có lỗi trang và không tràn ngang.
 - **Đổi máy thử:** sửa mục `platforms` trong `apps/host-shell/browserstack.yml`.
 
+### Chạy trên iPhone 15 (iOS 17, Safari)
+
+Safari trên iOS truy cập app và Gateway qua `http://bs-local.com`, địa chỉ BrowserStack Local trỏ về máy chạy kiểm thử. Sau khi đặt khóa và build monorepo như trên, build lại app với địa chỉ Gateway dành cho iPhone rồi chạy bài kiểm.
+
+```powershell
+$env:VITE_GATEWAY_URL="http://bs-local.com:4000"
+corepack pnpm --filter @vietlearning/host-shell build
+corepack pnpm --filter @vietlearning/host-shell e2e:browserstack:ios
+```
+
+Để quay lại Android, đặt `$env:VITE_GATEWAY_URL="http://localhost:4000"`, build lại app bằng `corepack pnpm --filter @vietlearning/host-shell build` rồi chạy `e2e:browserstack` như trên.
+
 ### Giới hạn
-- Mới chỉ Android. iPhone/iOS chưa cấu hình (chưa kiểm cách truy cập localhost trên iOS thật).
+- iPhone đã có cấu hình, **CHƯA chạy trên máy thật**.
+- `http://bs-local.com` không phải ngữ cảnh an toàn, nên cách chạy này không kiểm được chế độ offline (service worker) và micro trên iPhone.
 - Bộ e2e đầy đủ **không** chạy trên máy thật, vì dùng micro giả và nhiều trình duyệt cùng lúc.
 
 ## 2. Polypane (gói cá nhân): xem app ở nhiều cỡ màn hình

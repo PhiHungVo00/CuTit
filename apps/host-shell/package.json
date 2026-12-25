@@ -18,7 +18,8 @@
     "size": "size-limit",
     "analyze": "vite build -c vite.analyze.config.ts",
     "e2e": "playwright test",
-    "e2e:browserstack": "npx --yes browserstack-node-sdk@1.81.13 playwright test --config=./playwright.browserstack.config.ts",
+    "e2e:browserstack": "node scripts/browserstack.mjs android",
+    "e2e:browserstack:ios": "node scripts/browserstack.mjs ios",
     "perf": "node scripts/lighthouse.mjs",
     "android:release:win": "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-apk.ps1 -Release",
     "make-icons": "node scripts/make-icons.mjs"
