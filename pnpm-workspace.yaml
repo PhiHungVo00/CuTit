@@ -1,5 +1,7 @@
 packages:
   - "apps/*"
+  # apps/mobile (React Native) dùng npm + lockfile riêng, để React của nó không đổi phụ thuộc web
+  - "!apps/mobile"
   - "packages/*"
 allowBuilds:
   esbuild: true
