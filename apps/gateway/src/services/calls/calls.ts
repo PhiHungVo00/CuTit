@@ -10,6 +10,7 @@ import {
   type WsClientFrame
 } from '@vietlearning/contracts/api';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
+import { redactDbErrorText } from '../../lib/dbErrorRedact.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { activeMembers, assertDmReachable, getMembership, type Tx } from '../chat/conversations.js';
 import { assertEligible, type ChatEligibilityFn } from '../chat/eligibility.js';
@@ -348,7 +349,7 @@ export function createCalls(deps: CallsDeps): CallsService {
       .from(cp)
       .innerJoin(calls, eq(calls.id, cp.callId))
       .where(and(eq(cp.userId, userId), isNull(cp.leftAt), isNull(calls.endedAt)));
-    for (const { id } of open) await leaveOrDecline(userId, id).catch((e: unknown) => log.warn({ err: String(e) }, 'leaveAll: không rời được cuộc gọi'));
+    for (const { id } of open) await leaveOrDecline(userId, id).catch((e: unknown) => log.warn({ err: redactDbErrorText(e) }, 'leaveAll: không rời được cuộc gọi'));
   }
 
   async function leaveOrDecline(userId: string, callId: string): Promise<void> {

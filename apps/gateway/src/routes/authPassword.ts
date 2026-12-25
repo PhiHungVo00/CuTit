@@ -13,6 +13,7 @@ import {
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
 import { schema, type Db } from '../db/client.js';
+import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
@@ -269,7 +270,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
     const body = parseOr400(PasswordForgotRequestSchema, req.body, reply);
     if (!body) return reply;
     void sendResetCode(server, deps, otp, counters, body.usernameOrEmail, req.ip).catch((err: unknown) =>
-      server.log.warn({ err: (err as Error)?.message, code: errCode(err), report: true }, 'password/forgot background failed')
+      server.log.warn({ err: redactDbErrorText(err), code: errCode(err), report: true }, 'password/forgot background failed')
     );
     return reply.status(202).send({});
   });

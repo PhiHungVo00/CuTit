@@ -4,6 +4,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { ChatEventSchema, ChatSummarizeRequestSchema, ChatSummarizeResponseSchema, VoiceTurnRequestSchema, VoiceTurnResponseSchema, type ChatEvent } from '@vietlearning/contracts';
 import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
 import type { RouteDeps } from '../app.js';
+import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
@@ -124,7 +125,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
       try {
         produced = await produce();
       } catch (err) {
-        yield sse({ type: 'error', code: (err as { code?: string }).code ?? 'internal_error', message: (err as Error).message });
+        yield sse({ type: 'error', code: (err as { code?: string }).code ?? 'internal_error', message: redactDbErrorText(err) });
         return;
       }
       const { turn, audioUrl, remaining } = produced;
