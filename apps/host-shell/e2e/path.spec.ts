@@ -187,6 +187,29 @@ test.describe('GĐ1 Lộ trình', () => {
     }
   }
 
+  test('chương dài: mở Học thấy ngay bài đang học; mở lại từ tab khác cũng vậy', async ({ page }) => {
+    await page.addInitScript(() => {
+      const at = new Date().toISOString();
+      const done = Array.from({ length: 13 }, (_, n) => ['u0el' + (n + 1), { at, best: 1, times: 1 }]);
+      localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { seenBubbleIntro: true, reducedMotion: true } }));
+      localStorage.setItem('becutit.learner', JSON.stringify({ version: 1, state: {
+        preferences: { uiLanguage: 'vi' }, profile: { onboarded: true, level: 1, skipIntro: false }
+      } }));
+      localStorage.setItem('becutit.progress', JSON.stringify({ version: 1, state: {
+        lessons: Object.fromEntries(done), testedOut: { u0a: at, u0b: at, u0c: at, u0d: at }, dailyGoal: 10
+      } }));
+    });
+    await page.goto('/');
+    const next = page.locator('#current-mission a');
+    await expect(next).toHaveAttribute('href', '/bai-hoc/u0el14');
+    await expect(next).toBeInViewport({ ratio: 1 });
+    const nav = page.getByRole('navigation', { name: 'Điều hướng chính' });
+    await nav.getByRole('link', { name: 'Luyện tập', exact: true }).click();
+    await expect(next).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Học', exact: true }).click();
+    await expect(next).toBeInViewport({ ratio: 1 });
+  });
+
   for (const [width, height] of [[320, 640], [390, 844], [1280, 800]] as const) {
     test(`thẻ Học tiếp thay đúng bài thứ tư; chấm và lối phụ có đủ chỗ ở ${width}px`, async ({ page }, testInfo) => {
       test.skip((testInfo.project.name === 'android-nho-320') !== (width === 320), 'Mỗi kích thước chỉ kiểm một lần');
