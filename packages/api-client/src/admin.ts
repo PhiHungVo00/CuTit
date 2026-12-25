@@ -48,6 +48,8 @@ import {
   AdminSessionInfoSchema,
   AdminSessionSchema,
   AdminTotpConfirmResponseSchema,
+  AdminMetricsSchema,
+  ChatLiftResponseSchema,
   AdminUserDetailSchema,
   AdminUsersResponseSchema,
   AuditListResponseSchema,
@@ -60,6 +62,7 @@ import {
   type AdminLoginResponse,
   type AdminSessionInfo,
   type AdminStatusRequest,
+  type AdminMetrics,
   type AdminUserDetail,
   type AdminUsersQuery,
   type AdminUsersResponse,
@@ -133,6 +136,9 @@ export interface AdminClient {
   chatReport(id: string): Promise<AdminChatReportDetail>;
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
+  metrics(): Promise<AdminMetrics>;
+  /** Gỡ khóa chat của một người học (chủ app); trả số khóa đã gỡ */
+  chatLift(userId: string): Promise<{ lifted: number }>;
   users(query?: AdminUsersQuery): Promise<AdminUsersResponse>;
   user(id: string): Promise<AdminUserDetail>;
   lockUser(id: string, reason: string): Promise<AdminUserDetail>;
@@ -333,6 +339,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatReport: (id) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}`, 'GET', undefined, AdminChatReportDetailSchema),
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
+    metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
+    chatLift: (userId) => authed(`/admin/v1/chat/users/${encodeURIComponent(userId)}/lift`, 'POST', undefined, ChatLiftResponseSchema),
     users: (query = {}) => authed(`/admin/v1/users${qs(query)}`, 'GET', undefined, AdminUsersResponseSchema),
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
     lockUser: (id, reason) => authed(`/admin/v1/users/${encodeURIComponent(id)}/lock`, 'POST', { reason }, AdminUserDetailSchema),
