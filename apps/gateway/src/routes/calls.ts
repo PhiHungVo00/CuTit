@@ -22,8 +22,12 @@ export interface CallRouteDeps extends RouteDeps {
  */
 export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { settings, config, calls }) => {
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
-  server.addHook('preHandler', async (req: FastifyRequest) => {
+  const requireChatOn = async () => {
     if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+  };
+  // Tắt bằng env thì chặn mọi route; tạm tắt ở trang quản trị vẫn cho rời/từ chối cuộc gọi đang mở.
+  server.addHook('preHandler', async (req: FastifyRequest) => {
+    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     requireUserId(req);
   });
 
@@ -32,20 +36,20 @@ export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { se
     reply.header('cache-control', 'no-store');
   });
 
-  server.post('/calls', perRoute, async (req, reply) => {
+  server.post('/calls', { ...perRoute, preHandler: requireChatOn }, async (req, reply) => {
     const body = parseOr400(CallStartSchema, req.body, reply);
     if (!body) return reply;
     return respond(CallStartResponseSchema, await calls.start(requireUserId(req), body));
   });
 
   // credential TURN: chỉ khi đang ở trong cuộc gọi `:id` (không có đường chung cho mọi tài khoản)
-  server.get('/calls/:id/ice', perRoute, async (req, reply) => {
+  server.get('/calls/:id/ice', { ...perRoute, preHandler: requireChatOn }, async (req, reply) => {
     const p = parseOr400(CallIdParamsSchema, req.params, reply);
     if (!p) return reply;
     return respond(IceServersResponseSchema, await calls.iceServers(requireUserId(req), p.id));
   });
 
-  server.post('/calls/:id/join', perRoute, async (req, reply) => {
+  server.post('/calls/:id/join', { ...perRoute, preHandler: requireChatOn }, async (req, reply) => {
     const p = parseOr400(CallIdParamsSchema, req.params, reply);
     if (!p) return reply;
     return respond(CallJoinResponseSchema, await calls.join(requireUserId(req), p.id));
@@ -65,7 +69,7 @@ export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { se
     return reply.code(204).send();
   });
 
-  server.post('/calls/:id/stats', perRoute, async (req, reply) => {
+  server.post('/calls/:id/stats', { ...perRoute, preHandler: requireChatOn }, async (req, reply) => {
     const p = parseOr400(CallIdParamsSchema, req.params, reply);
     const body = parseOr400(CallStatsSchema, req.body, reply);
     if (!p || !body) return reply;

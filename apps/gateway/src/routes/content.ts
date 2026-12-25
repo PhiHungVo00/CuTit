@@ -12,7 +12,7 @@ import { PublishedCultureCardsSchema } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { answerCulture, labelImage } from '../services/ai/tasks.js';
-import { readPublishedLearnerContent } from '../services/content/publishedLearnerContent.js';
+import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
 
 const MB = 1024 * 1024;
 const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
@@ -64,8 +64,8 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pip
     const tokensEstimate = Math.ceil(body.question.length / 3) + 300;
     // Truy hồi thẻ (packages/content) rồi để LLM diễn giải CHỈ từ các thẻ đó (RAG). Không có thẻ khớp
     // => không gọi AI (tránh bịa). Không có AI => ghép thẻ theo mẫu, mock: true.
-    const published = await readPublishedLearnerContent(db, 'cultureCards', PublishedCultureCardsSchema, req.log);
-    const cards = searchCulture(body.question, 3, withPublished(CULTURE_CARDS, published));
+    const published = await readPublishedLearnerSection(db, 'cultureCards', PublishedCultureCardsSchema, req.log);
+    const cards = searchCulture(body.question, 3, withPublished(CULTURE_CARDS, published.items, published.deprecatedIds));
     if (llm && cards.length) {
       const { answer, sources, provider } = await pipeline.run(req, [['llm', tokensEstimate]], () => answerCulture(llm, body.question, cards, body.language));
       if (provider) reply.header('x-ai-provider', provider);

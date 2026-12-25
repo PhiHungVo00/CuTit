@@ -14,12 +14,13 @@ export interface ChatReportDeps extends RouteDeps {
  * Dự án 4, Task 17 — POST /v1/chat/reports, GET /v1/chat/warnings. Cùng hook với các route chat: cờ → xác thực → cổng điều kiện
  * (dưới 18, khách, bị khóa → từ chối TRƯỚC khi đọc body). Người báo cáo luôn là người trong token.
  */
-export const chatReportRoutes: FastifyPluginAsync<ChatReportDeps> = async (server, { settings, db, config, eligibility: gate, clock }) => {
+export const chatReportRoutes: FastifyPluginAsync<ChatReportDeps> = async (server, { db, config, eligibility: gate, clock }) => {
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
+  // Chỉ chặn khi tắt bằng biến môi trường; khi chủ app tạm tắt chat, người học vẫn phải báo cáo lạm dụng được.
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));
   });
 
