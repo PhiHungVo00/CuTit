@@ -23,7 +23,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l15" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l15" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y5" } },
-        { "type": "listenPick", "target": { "kind": "syllable", "id": "y5" } }
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y5" } },
+        { "type": "assemble", "syllable": "y4" },
+        { "type": "assemble", "syllable": "y5" },
+        { "type": "tone", "tone": "sac", "word": "kí" }
       ]
     },
     {
@@ -42,7 +45,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l18" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l18" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y8" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y8" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y8" } },
+        { "type": "assemble", "syllable": "y7" },
+        { "type": "assemble", "syllable": "y8" },
+        { "type": "tone", "tone": "sac", "word": "lá" }
       ]
     },
     {
@@ -61,7 +67,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l21" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l21" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y11" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y11" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y11" } },
+        { "type": "assemble", "syllable": "y10" },
+        { "type": "assemble", "syllable": "y11" },
+        { "type": "tone", "tone": "hoi", "word": "hổ" }
       ]
     },
     {
@@ -80,7 +89,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l24" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l24" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y14" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y14" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y14" } },
+        { "type": "assemble", "syllable": "y13" },
+        { "type": "assemble", "syllable": "y14" },
+        { "type": "tone", "tone": "huyen", "word": "nhà" }
       ]
     },
     {
@@ -95,7 +107,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l26" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l26" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y16" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y16" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y16" } },
+        { "type": "assemble", "syllable": "y15" },
+        { "type": "assemble", "syllable": "y16" },
+        { "type": "tone", "tone": "sac", "word": "nghé" }
       ]
     },
     {
@@ -116,7 +131,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l30" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l30" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y19" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y19" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y19" } },
+        { "type": "assemble", "syllable": "y18" },
+        { "type": "assemble", "syllable": "y19" },
+        { "type": "tone", "tone": "hoi", "word": "thỏ" }
       ]
     },
     {
@@ -135,7 +153,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l33" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l33" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y22" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y22" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y22" } },
+        { "type": "assemble", "syllable": "y21" },
+        { "type": "assemble", "syllable": "y22" },
+        { "type": "tone", "tone": "ngang", "word": "xe" }
       ]
     },
     {
@@ -154,7 +175,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l36" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l36" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y25" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y25" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y25" } },
+        { "type": "assemble", "syllable": "y24" },
+        { "type": "assemble", "syllable": "y25" },
+        { "type": "tone", "tone": "sac", "word": "khế" }
       ]
     },
     {
@@ -169,7 +193,10 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l38" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l38" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y27" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y27" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y27" } },
+        { "type": "assemble", "syllable": "y26" },
+        { "type": "assemble", "syllable": "y27" },
+        { "type": "tone", "tone": "ngang", "word": "tre" }
       ]
     },
     {
@@ -182,7 +209,9 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l40" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l40" } },
         { "type": "teach", "target": { "kind": "syllable", "id": "y28" } },
-        { "type": "pickImage", "target": { "kind": "syllable", "id": "y28" } }
+        { "type": "pickImage", "target": { "kind": "syllable", "id": "y28" } },
+        { "type": "assemble", "syllable": "y28" },
+        { "type": "tone", "tone": "huyen", "word": "quà" }
       ]
     }
   ],

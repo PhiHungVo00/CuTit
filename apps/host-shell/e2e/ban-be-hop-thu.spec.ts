@@ -29,7 +29,8 @@ test('hộp thư: tìm tên cục bộ, giữ đủ lối đi và cập nhật k
     await page.goto('/tin-nhan');
     await expect(page.getByText('Chưa có cuộc trò chuyện nào', { exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Tạo nhóm', exact: true })).toHaveAttribute('href', '/tin-nhan/moi');
-    await expect(page.getByRole('link', { name: 'Thêm bạn', exact: true })).toHaveAttribute('href', '/ban-be/tim');
+    await expect(page.locator('.inbox-actions').getByRole('link', { name: 'Thêm bạn', exact: true })).toHaveAttribute('href', '/ban-be/tim');
+    await expect(page.getByRole('status').filter({ hasText: 'Chưa có cuộc trò chuyện nào' }).getByRole('link', { name: 'Thêm bạn', exact: true })).toHaveAttribute('href', '/ban-be/tim');
     await expect(page.getByRole('searchbox')).toHaveCount(0);
     await expect(page.locator('.mock-hero')).toHaveCount(0);
     const f1 = await connectLearners(an, mai);
