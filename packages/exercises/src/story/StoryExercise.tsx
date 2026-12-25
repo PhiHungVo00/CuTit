@@ -59,6 +59,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
     void playText(text);
   };
 
+  const multiSpeaker = new Set(item.lines.map((l) => l.speaker)).size > 1;
   const lines = (
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
       {item.lines.map((l, i) => (
@@ -67,7 +68,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
             <Icon name="loa" size={20} />
           </button>
           <span className="flex flex-col">
-            <span className="text-xs font-bold text-ink-muted">{l.speaker}</span>
+            {multiSpeaker && <span className="text-xs font-bold text-ink-muted">{l.speaker}</span>}
             <span lang="vi" className="text-base font-bold text-ink">
               {l.text}
             </span>
@@ -99,7 +100,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
           )}
         </div>
         {lines}
-        <button type="button" onClick={() => setQi(0)} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink">
+        <button type="button" onClick={() => setQi(0)} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
           {t('storyStart')}
         </button>
       </div>
@@ -160,7 +161,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
               onClick={() => choose(o)}
               className={[
                 'min-h-14 break-words rounded-xl border-2 px-2 py-1 text-base font-bold',
-                state === 'right' ? 'border-accent bg-accent text-accent-ink' : state === 'wrong' ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink'
+                state === 'right' ? 'border-accent bg-accent text-accent-ink!' : state === 'wrong' ? 'border-danger bg-danger-soft text-danger-ink' : 'border-line bg-surface-2 text-ink'
               ].join(' ')}
             >
               {o}
@@ -176,7 +177,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
           </div>
           {last && <span className="block">{t('storyScore', { r: right, n: item.questions.length })}</span>}
           {last && retryAtEnd && !gradeStory(right, item.questions.length).correct && <span className="block">{t('retryAtEnd')}</span>}
-          <button type="button" onClick={next} className="mt-2 block min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink">
+          <button type="button" onClick={next} className="mt-2 block min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
             {t('next')}
           </button>
         </div>
