@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import {
   buildReport,
   isLockfile,
+  issueMatchesBranch,
   matchTarget,
   normalizeRepoPath,
   parseJqLines,
@@ -177,6 +178,7 @@ export async function run({
             title: it.title || '',
             url: it.url || '',
             matchedPaths: m.matchedPaths,
+            isSelf: issueMatchesBranch(it, currentBranch),
           });
         }
       }
