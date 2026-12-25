@@ -355,26 +355,34 @@ html[data-reduced-motion] .tab-icon::before {
 /* Thông báo một lần (vd. tài khoản bị xóa ở máy khác) */
 .notice-banner {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   align-items: center;
-  padding: calc(10px + var(--safe-top)) 16px 10px;
-  background: #1e3a8a;
-  color: #dbeafe;
+  margin: calc(8px + var(--safe-top)) 12px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ct-chip2-line);
+  border-radius: 16px;
+  background: var(--ct-chip2-bg);
+  color: var(--ct-ink);
   font-size: 15px;
 }
-.offline-banner + .notice-banner { padding-top: 10px; }
+.offline-banner + .notice-banner { margin-top: 8px; }
 .notice-banner span {
   flex: 1;
 }
 .notice-banner button {
   min-height: 44px;
   padding: 0 14px;
-  border: 1px solid currentColor;
-  border-radius: 10px;
-  background: transparent;
+  border: 1px solid var(--ct-line);
+  border-radius: 12px;
+  background: var(--ct-surface);
   color: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+.notice-banner button:not(:last-child) {
+  border-color: var(--ct-accent);
+  background: var(--ct-accent);
+  color: var(--ct-accent-ink);
 }
 
 /* ---------- Danh sách hàng (ListRow trong thẻ bo góc) ---------- */
