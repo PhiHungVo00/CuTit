@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { findMedia } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { Button, Icon } from '@vietlearning/ui';
@@ -7,10 +8,12 @@ import { MediaImage } from '../media/MediaImage';
 import type { ExerciseItem, ExerciseResult } from '../types';
 
 type TeachItem = Extract<ExerciseItem, { kind: 'teach' }>;
+const SyllableDetails = lazy(() => import('./SyllableDetails'));
 
 export function TeachCard({ item, onDone, headingId }: { item: TeachItem; onDone(r: ExerciseResult): void; headingId?: string }) {
   const t = useT();
-  const { sound } = item;
+  const [, kind, id] = item.key.split(':');
+  const { sound, note } = item;
   const media = item.image && findMedia(item.image);
   const language = useUiLanguage();
   const dialect = useLearner((s) => s.preferences.dialect);
@@ -30,10 +33,11 @@ export function TeachCard({ item, onDone, headingId }: { item: TeachItem; onDone
         )}
         <div className="teach-copy">
           <h2 id={headingId} lang="vi" className="teach-glyph">{item.text}</h2>
+          {kind === 'syllable' && id && <Suspense><SyllableDetails syllableId={id} /></Suspense>}
           {item.meaning && <p lang="en" className="teach-meaning">{item.meaning}</p>}
         </div>
       </div>
-      {item.note && <p className="m-0 text-sm text-ink-soft">{item.note}</p>}
+      {note && <p lang={language} className="m-0 text-sm text-ink-soft">{note}</p>}
       {listen && <div className="flex">{listen}</div>}
       <Button
         className="w-full"
