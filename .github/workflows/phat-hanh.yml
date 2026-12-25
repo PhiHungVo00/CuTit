@@ -24,6 +24,8 @@ env:
   VITE_GATEWAY_URL: https://api-thu.becutit.me
   # Mã client công khai, không phải bí mật. Phải trùng GOOGLE_WEB_CLIENT_ID của Gateway.
   VITE_GOOGLE_WEB_CLIENT_ID: 309867048871-mltc5260etc708945b8b6d43gcl3lpti.apps.googleusercontent.com
+  # Bật lấy lại mật khẩu qua email (máy chủ đã gửi được thư).
+  VITE_MAIL_RESET: '1'
   LANDING_SITE_ORIGIN: https://becutit.me
   LANDING_APP_ORIGIN: https://app.becutit.me
   APK_DOWNLOAD_HOSTS: becutit.me
