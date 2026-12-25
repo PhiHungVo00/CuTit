@@ -8,12 +8,12 @@ import { AudioPackSchema } from '@vietlearning/contracts';
 import { GeminiTtsProvider, directorPrompt, ttsVoiceId } from '../dist/providers/tts.js';
 import { FileAudioStore } from '../dist/services/tts/audioStore.js';
 import { runPrebuild, matchesVerbatim, autoVerdict, approveReviewed } from '../dist/services/tts/prebuild.js';
-import { OpenAiCompatTtsProvider } from '../dist/providers/tts.js';
+import { LocalTtsProvider, OpenAiCompatTtsProvider } from '../dist/providers/tts.js';
 import { OpenAiCompatSttProvider } from '../dist/providers/stt.js';
 import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
 import { ttsCacheKey } from '../dist/cache/TTSCacheProxy.js';
 import { loadConfig } from '../dist/config.js';
-import { createTtsProvider } from '../dist/providers/tts.js';
+import { createContentTtsProvider, createTtsProvider } from '../dist/providers/tts.js';
 import { rimeReading } from '../dist/services/tts/prebuildText.js';
 import { makeApp, guest } from './helpers.mjs';
 
@@ -338,6 +338,55 @@ test('OpenAiCompatTtsProvider: giọng theo miền, gửi /audio/speech, khóa c
   const fromCfg = createTtsProvider(cfg);
   assert.equal(fromCfg.voiceFor('south'), 'Adam');
   assert.equal(fromCfg.voiceFor('north'), 'Trúc Ly');
+});
+
+test('LocalTtsProvider (VieNeu trên máy): giọng theo miền, WAV, không gửi khóa/không cần khóa; lỗi dịch vụ mã rõ', async () => {
+  const sent = [];
+  const fetchOk = async (url, init) => {
+    sent.push({ url, body: JSON.parse(init.body), headers: init.headers });
+    return new Response(fakeWav(), { status: 200, headers: { 'content-type': 'audio/wav' } });
+  };
+  const voices = { north: 'Trúc Ly', central: 'Ngọc Trân', south: 'Thùy Dung' };
+  const p = new LocalTtsProvider('http://127.0.0.1:8765/v1/', 'vieneu-v3-turbo', voices, 1000, fetchOk);
+  assert.equal(p.name, 'vieneu-local');
+  assert.equal(p.promptVersion, 'local-v1');
+  assert.equal(p.voiceFor('south'), 'Thùy Dung');
+  assert.equal(ttsVoiceId(p, 'south'), 'vieneu-v3-turbo/Thùy Dung/local-v1');
+  assert.notEqual(ttsVoiceId(p, 'north'), ttsVoiceId(p, 'south'));
+
+  const { wav } = await p.synthesize({ text: 'Chào chị ạ', dialect: 'central' });
+  assert.equal(readWavInfo(wav).sampleRate, 16000);
+  assert.equal(sent[0].url, 'http://127.0.0.1:8765/v1/audio/speech');
+  assert.deepEqual(sent[0].body, { model: 'vieneu-v3-turbo', input: 'Chào chị ạ', voice: 'Ngọc Trân', response_format: 'wav' });
+  assert.ok(!JSON.stringify(sent[0].headers).toLowerCase().includes('authorization'), 'không gửi khóa vì máy chủ trên máy không cần');
+
+  const down = new LocalTtsProvider('http://127.0.0.1:8765/v1', 'm', voices, 1000, async () => { throw new Error('ECONNREFUSED'); });
+  await assert.rejects(down.synthesize({ text: 'a', dialect: 'north' }), (e) => e instanceof GatewayError && e.statusCode === 502 && e.code === 'tts_unavailable');
+  const busy = new LocalTtsProvider('http://127.0.0.1:8765/v1', 'm', voices, 1000, async () => new Response('{}', { status: 429 }));
+  await assert.rejects(busy.synthesize({ text: 'a', dialect: 'north' }), (e) => e instanceof GatewayError && e.code === 'tts_quota_exhausted');
+  const bad = new LocalTtsProvider('http://127.0.0.1:8765/v1', 'm', voices, 1000, async () => new Response('MP3 không phải WAV', { status: 200 }));
+  await assert.rejects(bad.synthesize({ text: 'a', dialect: 'north' }), (e) => e instanceof GatewayError && e.code === 'tts_bad_output');
+});
+
+test('Nút Tạo âm thanh: không có khóa Gemini => mặc định dùng VieNeu trên máy (không cần khóa); TTS người học vẫn tắt', () => {
+  const none = loadConfig({ NODE_ENV: 'test' });
+  assert.equal(none.CONTENT_TTS_PROVIDER, 'local');
+  assert.equal(createContentTtsProvider(none)?.name, 'vieneu-local');
+  assert.equal(createTtsProvider(none), null, 'TTS người học (/v1/speech/synthesize) vẫn tắt mặc định');
+
+  const learnerLocal = loadConfig({ NODE_ENV: 'test', TTS_PROVIDER: 'local' });
+  assert.equal(learnerLocal.TTS_PROVIDER, 'local');
+  assert.equal(createTtsProvider(learnerLocal)?.name, 'vieneu-local');
+
+  const withKey = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: 'AIza' + 'x'.repeat(35) });
+  assert.equal(withKey.CONTENT_TTS_PROVIDER, 'gemini');
+  assert.equal(createContentTtsProvider(withKey)?.name.startsWith('gemini'), true);
+
+  const keyButLocal = loadConfig({ NODE_ENV: 'test', GEMINI_API_KEY: 'AIza' + 'x'.repeat(35), CONTENT_TTS_PROVIDER: 'local' });
+  assert.equal(createContentTtsProvider(keyButLocal)?.name, 'vieneu-local');
+
+  assert.equal(createContentTtsProvider(loadConfig({ NODE_ENV: 'test', CONTENT_TTS_PROVIDER: 'gemini' })), null, 'gemini tường minh nhưng thiếu khóa => tắt');
+  assert.equal(createContentTtsProvider(loadConfig({ NODE_ENV: 'test', CONTENT_TTS_PROVIDER: 'none' })), null, 'none tắt hẳn dù có nguồn khác');
 });
 
 test('OpenAiCompatSttProvider: gửi multipart tới /audio/transcriptions, trả text', async () => {
