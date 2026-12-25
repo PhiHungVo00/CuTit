@@ -1,3 +1,4 @@
+import { errCode } from '../monitoring/errorReporter.js';
 import { eq } from 'drizzle-orm';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
@@ -67,9 +68,9 @@ export async function sendAdminAlert(
   try {
     await mail.send(row.email, m.subjectVi, m.subjectEn, m.body);
     return true;
-  } catch {
+  } catch (err) {
     await refundMailQuota(d, now).catch(() => undefined);
-    log?.warn({ mail: mail.name, kind }, 'gửi cảnh báo quản trị thất bại');
+    log?.warn({ mail: mail.name, kind, code: errCode(err), report: true }, 'gửi cảnh báo quản trị thất bại');
     return false;
   }
 }
@@ -88,7 +89,7 @@ export class AdminAlerts {
   /** Theo dõi một việc nền (gửi thư, ghi nhật ký đăng nhập sai) để `flush()` chờ được; lỗi chỉ thành cảnh báo */
   track(work: () => Promise<unknown>, what: string): void {
     const p: Promise<unknown> = work()
-      .catch((err: unknown) => this.log?.warn({ err: (err as Error)?.message, what }, 'admin background task failed'))
+      .catch((err: unknown) => this.log?.warn({ err: (err as Error)?.message, what, code: errCode(err), report: true }, 'admin background task failed'))
       .finally(() => this.pending.delete(p));
     this.pending.add(p);
   }

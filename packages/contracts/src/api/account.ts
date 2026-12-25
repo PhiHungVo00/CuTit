@@ -90,6 +90,8 @@ export const AuthErrorCode = {
   accountUpgraded: 'account_upgraded',
   /** 403: tài khoản đang chờ xóa (30 ngày) */
   accountPendingDeletion: 'account_pending_deletion',
+  /** 403: chủ app đã khóa tài khoản; chỉ còn tải dữ liệu của mình và xóa tài khoản */
+  accountLocked: 'account_locked',
   /** 503: nhà cung cấp (mail/Google) chưa cấu hình hoặc hết trần ngày => giao diện chỉ đường mã dự phòng */
   providerUnavailable: 'provider_unavailable',
   otpInvalid: 'otp_invalid',
