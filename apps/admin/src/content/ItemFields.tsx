@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import { CONTENT_KINDS, draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import { APP_PAGE_MESSAGES } from '@vietlearning/content';
+import { AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';
-import { toneLabels } from './labels';
+import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
 
 export type Doc = Record<string, unknown>;
@@ -13,10 +14,17 @@ type Field = {
   name: string;
   label: Key;
   optional?: boolean;
+  keepEmpty?: boolean;
   options?: readonly Option[];
   reference?: ContentKind | readonly ContentKind[];
   number?: boolean;
+  min?: number;
+  max?: number;
+  step?: number;
   nullable?: boolean;
+  multiline?: boolean;
+  maxLength?: number;
+  hint?: Key;
 };
 
 const noteFields: readonly Field[] = [
@@ -61,28 +69,95 @@ const templates = {
     { name: 'altVi', label: 'fieldAltVi' }, { name: 'altEn', label: 'fieldAltEn' },
     { name: 'fluentName', label: 'fieldFluentName', optional: true },
   ],
-} as const satisfies Partial<Record<ContentKind, readonly Field[]>>;
+  roleplay_scenario: [
+    { name: 'title', label: 'fieldTitle', maxLength: 160 },
+    { name: 'titleEn', label: 'fieldTitleEn', maxLength: 160 },
+    { name: 'location', label: 'fieldLocation', maxLength: 160 },
+    { name: 'locationEn', label: 'fieldLocationEn', maxLength: 160 },
+    { name: 'targetDialect', label: 'fieldTargetDialect', options: Object.entries(targetDialectLabels) },
+    { name: 'unit', label: 'fieldUnitOptional', reference: 'unit', optional: true, hint: 'fieldUnitHint' },
+  ],
+  culture_card: [
+    { name: 'title', label: 'fieldTitle', maxLength: 160 },
+    { name: 'titleEn', label: 'fieldTitleEn', maxLength: 160 },
+    { name: 'category', label: 'fieldCategory', maxLength: 160 },
+    { name: 'categoryEn', label: 'fieldCategoryEn', maxLength: 160 },
+    { name: 'content', label: 'fieldContentVi', multiline: true, maxLength: 3000 },
+    { name: 'contentEn', label: 'fieldContentEn', multiline: true, maxLength: 3000 },
+  ],
+  honorific_pair: [
+    { name: 'relation', label: 'fieldRelation', options: Object.entries(honorificRelationLabels) },
+    { name: 'category', label: 'fieldHonorificCategory', maxLength: 160, hint: 'fieldHonorificCategoryHint' },
+    { name: 'relationName', label: 'fieldRelationName', maxLength: 160 },
+    { name: 'relationNameEn', label: 'fieldRelationNameEn', optional: true, maxLength: 160 },
+    { name: 'speaker', label: 'fieldSpeaker', maxLength: 160 },
+    { name: 'listener', label: 'fieldListener', maxLength: 160 },
+    { name: 'speakerAge', label: 'fieldSpeakerAge', number: true, min: 0, max: 150, step: 1 },
+    { name: 'listenerAge', label: 'fieldListenerAge', number: true, min: 0, max: 150, step: 1 },
+    { name: 'speakerGender', label: 'fieldSpeakerGender', optional: true, options: Object.entries(speakerGenderLabels) },
+    { name: 'listenerGender', label: 'fieldListenerGender', optional: true, options: Object.entries(listenerGenderLabels) },
+    { name: 'politeParticle', label: 'fieldPoliteParticle', optional: true, keepEmpty: true, maxLength: 160, hint: 'fieldPoliteParticleHint' },
+    { name: 'ageRelationText', label: 'fieldAgeRelationText', maxLength: 160 },
+    { name: 'contextLevelText', label: 'fieldContextLevelText', maxLength: 160 },
+    { name: 'example', label: 'fieldExample', multiline: true, maxLength: 3000 },
+    { name: 'explanation', label: 'fieldExplanationVi', multiline: true, maxLength: 3000 },
+    { name: 'explanationEn', label: 'fieldExplanationEn', optional: true, multiline: true, maxLength: 3000 },
+    { name: 'wisdom', label: 'fieldWisdomVi', multiline: true, maxLength: 3000 },
+    { name: 'wisdomEn', label: 'fieldWisdomEn', optional: true, multiline: true, maxLength: 3000 },
+  ],
+  dialect_entry: [
+    { name: 'north', label: 'audioNorth', maxLength: 160 },
+    { name: 'central', label: 'unitsCentral', maxLength: 160 },
+    { name: 'south', label: 'unitsSouth', maxLength: 160 },
+    { name: 'meaning', label: 'fieldMeaning', maxLength: 160 },
+  ],
+  app_page: [],
+} as const satisfies Partial<Record<AuthoringContentKind, readonly Field[]>>;
 
 export type EditableKind = keyof typeof templates;
-export const editableKinds = CONTENT_KINDS.filter(isEditableKind);
+export const editableKinds = AUTHORING_CONTENT_KINDS.filter(isEditableKind);
+export const creatableKinds = editableKinds.filter((kind) => kind !== 'app_page');
 
-export function isEditableKind(kind: ContentKind): kind is EditableKind {
+export function isEditableKind(kind: AuthoringContentKind): kind is EditableKind {
   return Object.hasOwnProperty.call(templates, kind);
 }
 
-export function initialDoc(kind: ContentKind): Doc {
+export function initialDoc(kind: AuthoringContentKind): Doc {
   switch (kind) {
     case 'unit': return { level: 'A1', icon: '📗', lessons: [], testOut: [] };
     case 'letter': return { kind: 'vowel' };
     case 'syllable': return { onset: null, tone: 'ngang' };
     case 'media': return { kind: 'image', source: 'other' };
     case 'sentence': return { level: 1, tokens: [{ text: '', tag: '' }], accepted: [[0]] };
+    case 'roleplay_scenario': return { title: '', titleEn: '', location: '', locationEn: '', targetDialect: 'all', tasks: [''], tasksEn: [''] };
+    case 'culture_card': return { title: '', titleEn: '', category: '', categoryEn: '', content: '', contentEn: '' };
+    case 'honorific_pair': return {
+      relation: 'kin', category: 'kin', relationName: '',
+      speakerAge: 20, listenerAge: 50, speaker: '', listener: '',
+      politeParticle: '', ageRelationText: '', contextLevelText: '',
+      example: '', explanation: '', wisdom: '',
+    };
+    case 'dialect_entry': return { north: '', central: '', south: '', meaning: '' };
+    case 'app_page': return { id: 'page-terms', vi: {}, en: {} };
     default: return {};
   }
 }
 
-export function validateDoc(kind: ContentKind, doc: Doc, creating: boolean): Record<string, 'contentRequired' | 'contentBadField'> {
-  const errors: Record<string, 'contentRequired' | 'contentBadField'> = {};
+export type ValidationErrorKey =
+  | 'contentRequired'
+  | 'contentBadField'
+  | 'fieldLabelTooLong'
+  | 'fieldTaskTooLong'
+  | 'fieldContentTooLong'
+  | 'fieldTasksCount'
+  | 'fieldTasksMismatch'
+  | 'fieldAgeRange'
+  | 'fieldAppPageEmpty'
+  | 'fieldAppPageTooMany'
+  | 'fieldPageTextTooLong';
+
+export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: boolean): Record<string, ValidationErrorKey> {
+  const errors: Record<string, ValidationErrorKey> = {};
   const schema = creating ? draftSchemaFor(kind) : schemaFor(kind);
   const parsed = schema.safeParse(doc);
   if (!parsed.success) {
@@ -94,6 +169,56 @@ export function validateDoc(kind: ContentKind, doc: Doc, creating: boolean): Rec
       const value = doc[field.name];
       if (!field.optional && (value == null || (typeof value === 'string' && !value.trim()))) {
         errors[field.name] = 'contentRequired';
+      } else if (field.maxLength && typeof value === 'string' && value.trim().length > field.maxLength) {
+        errors[field.name] = field.multiline ? 'fieldContentTooLong' : 'fieldLabelTooLong';
+      }
+    }
+  }
+  if (kind === 'roleplay_scenario') {
+    const tasks = Array.isArray(doc.tasks) ? doc.tasks : [];
+    const tasksEn = Array.isArray(doc.tasksEn) ? doc.tasksEn : [];
+    if (tasks.length < 1 || tasks.length > 10 || tasksEn.length < 1 || tasksEn.length > 10) {
+      errors.tasks = 'fieldTasksCount';
+    }
+    if (tasks.length !== tasksEn.length) {
+      errors.tasksEn = 'fieldTasksMismatch';
+    }
+    const count = Math.max(tasks.length, tasksEn.length);
+    for (let index = 0; index < count; index++) {
+      for (const [name, list] of [['tasks', tasks], ['tasksEn', tasksEn]] as const) {
+        const value = list[index];
+        if (typeof value !== 'string' || !value.trim()) errors[`${name}.${index}`] = 'contentRequired';
+        else if (value.trim().length > 300) errors[`${name}.${index}`] = 'fieldTaskTooLong';
+      }
+    }
+    if (doc.unit !== undefined && doc.unit !== '' && (typeof doc.unit !== 'string' || !/^[A-Za-z0-9_-]{1,32}$/.test(doc.unit))) {
+      errors.unit = 'contentBadField';
+    }
+  }
+  if (kind === 'honorific_pair') {
+    for (const name of ['speakerAge', 'listenerAge'] as const) {
+      const value = doc[name];
+      if (typeof value === 'number' && (!Number.isInteger(value) || value < 0 || value > 150)) {
+        errors[name] = 'fieldAgeRange';
+      }
+    }
+  }
+  if (kind === 'app_page') {
+    for (const side of ['vi', 'en'] as const) {
+      const map = doc[side];
+      if (!map || typeof map !== 'object' || Array.isArray(map)) {
+        errors[side] = 'contentBadField';
+        continue;
+      }
+      const entries = Object.entries(map as Record<string, unknown>);
+      if (entries.length === 0) errors[side] = 'fieldAppPageEmpty';
+      else if (entries.length > 100) errors[side] = 'fieldAppPageTooMany';
+      for (const [key, value] of entries) {
+        if (typeof value !== 'string' || !value.trim()) {
+          errors[`${side}.${key}`] = 'contentRequired';
+        } else if (value.trim().length > 4000) {
+          errors[`${side}.${key}`] = 'fieldPageTextTooLong';
+        }
       }
     }
   }
@@ -132,36 +257,160 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
   const { t } = useI18n();
   const fields: readonly Field[] = templates[kind];
   return <>
-    <div className="content-fields">
+    {fields.length > 0 && <div className="content-fields">
       {fields.map((field) => {
         const setValue = (value: string | undefined) => set(field.name,
-          value ? (field.number ? Number(value) : value) : field.nullable ? null : undefined);
+          value ? (field.number ? Number(value) : value) : field.keepEmpty ? '' : field.nullable ? null : undefined);
         const label = t(field.label);
         if (field.reference) return <ReferenceInput key={field.name} api={api} kinds={field.reference}
-          label={label} value={doc[field.name] as string | null | undefined} required={!field.optional}
+          label={label} hint={field.hint ? t(field.hint) : undefined}
+          value={doc[field.name] as string | null | undefined} required={!field.optional}
           error={errors[field.name]} onChange={setValue} onPending={(value) => pending(field.name, value)} />;
         return <ValueField key={field.name} label={label} value={String(doc[field.name] ?? '')}
-          error={errors[field.name]} number={field.number} options={field.options} onChange={setValue} />;
+          error={errors[field.name]} number={field.number} min={field.min} max={field.max} step={field.step}
+          multiline={field.multiline} options={field.options}
+          hint={field.hint ? t(field.hint) : undefined} onChange={setValue} />;
       })}
-    </div>
+    </div>}
     {kind === 'sentence' && <SentenceFields doc={doc} set={set} errors={errors} />}
+    {kind === 'roleplay_scenario' && <RoleplayTasksField doc={doc} set={set} errors={errors} />}
+    {kind === 'app_page' && <AppPageFields doc={doc} set={set} errors={errors} />}
   </>;
 }
 
-function ValueField({ label, value, error, options, number, onChange }: {
+function ValueField({ label, value, error, options, number, min, max, step, multiline, rows, hint, wide, onChange }: {
   label: string; value: string; error?: string; options?: readonly Option[];
-  number?: boolean; onChange(value: string): void;
+  number?: boolean; min?: number; max?: number; step?: number;
+  multiline?: boolean; rows?: number; hint?: string; wide?: boolean;
+  onChange(value: string): void;
 }) {
   const { t } = useI18n();
   const id = useId();
-  const props = { id, value, 'aria-invalid': Boolean(error), 'aria-describedby': error ? id + '-error' : undefined };
-  return <div>
+  const describedBy = [hint ? id + '-hint' : undefined, error ? id + '-error' : undefined].filter(Boolean).join(' ') || undefined;
+  const props = { id, value, 'aria-invalid': Boolean(error), 'aria-describedby': describedBy };
+  return <div className={multiline || wide ? 'content-field-wide' : undefined}>
     <label htmlFor={id}>{label}</label>
+    {hint && <p id={id + '-hint'} className="small muted content-field-hint">{hint}</p>}
     {options ? <select {...props} onChange={(event) => onChange(event.target.value)}>
       {options.map(([value, name]) => <option key={value} value={value}>{name ? t(name) : value === 'ai' ? 'AI' : 'Fluent'}</option>)}
-    </select> : <input {...props} type={number ? 'number' : 'text'} onChange={(event) => onChange(event.target.value)} />}
+    </select> : multiline ? <textarea {...props} rows={rows ?? 6} onChange={(event) => onChange(event.target.value)} />
+      : <input {...props} type={number ? 'number' : 'text'} min={min} max={max} step={step} onChange={(event) => onChange(event.target.value)} />}
     {error && <p id={id + '-error'} className="content-field-error">{error}</p>}
   </div>;
+}
+
+function AppPageFields({ doc, set, errors }: {
+  doc: Doc; set(name: string, value: unknown): void; errors: Record<string, string>;
+}) {
+  const { t } = useI18n();
+  const pageId = typeof doc.id === 'string' && Object.prototype.hasOwnProperty.call(APP_PAGE_MESSAGES, doc.id)
+    ? doc.id as keyof typeof APP_PAGE_MESSAGES
+    : undefined;
+  const base = pageId ? APP_PAGE_MESSAGES[pageId] : undefined;
+  const viDoc = (doc.vi && typeof doc.vi === 'object' && !Array.isArray(doc.vi) ? doc.vi : {}) as Record<string, unknown>;
+  const enDoc = (doc.en && typeof doc.en === 'object' && !Array.isArray(doc.en) ? doc.en : {}) as Record<string, unknown>;
+  const keys = Array.from(new Set([
+    ...(base ? Object.keys(base.vi) : []),
+    ...(base ? Object.keys(base.en) : []),
+    ...Object.keys(viDoc),
+    ...Object.keys(enDoc),
+  ]));
+  const update = (side: 'vi' | 'en', key: string, value: string) => {
+    const next = { ...(side === 'vi' ? viDoc : enDoc) };
+    if (value === '') delete next[key];
+    else next[key] = value;
+    set(side, next);
+  };
+  return <fieldset className="content-group">
+    <legend>{t('fieldAppPageTexts')}</legend>
+    <p className="small muted content-section-hint">{t('fieldAppPageHint')}</p>
+    {errors.vi && <p className="content-field-error" role="alert">{t('fieldVi')}: {errors.vi}</p>}
+    {errors.en && <p className="content-field-error" role="alert">{t('fieldEn')}: {errors.en}</p>}
+    <ol className="content-order">
+      {keys.map((key) => {
+        const baseVi = base && Object.prototype.hasOwnProperty.call(base.vi, key) ? (base.vi as Record<string, string>)[key] : undefined;
+        const baseEn = base && Object.prototype.hasOwnProperty.call(base.en, key) ? (base.en as Record<string, string>)[key] : undefined;
+        const viValue = typeof viDoc[key] === 'string' ? viDoc[key] as string : '';
+        const enValue = typeof enDoc[key] === 'string' ? enDoc[key] as string : '';
+        const long = [baseVi, baseEn, viValue, enValue].some((text) => text !== undefined && (text.length > 80 || text.includes('\n')));
+        const rows = (text: string) => Math.min(8, Math.max(3, Math.ceil(Math.max(text.length, 1) / 80)));
+        return <li className="content-task-row" key={key}>
+          <div className="content-fields content-page-fields">
+            <ValueField label={`${t('fieldVi')}: ${baseVi ?? key}`} value={viValue}
+              error={errors[`vi.${key}`]} multiline={long} rows={rows(viValue || baseVi || '')} wide={long}
+              onChange={(value) => update('vi', key, value)} />
+            <ValueField label={`${t('fieldEn')}: ${baseEn ?? key}`} value={enValue}
+              error={errors[`en.${key}`]} multiline={long} rows={rows(enValue || baseEn || '')} wide={long}
+              onChange={(value) => update('en', key, value)} />
+          </div>
+        </li>;
+      })}
+    </ol>
+  </fieldset>;
+}
+
+function RoleplayTasksField({ doc, set, errors }: {
+  doc: Doc; set(name: string, value: unknown): void; errors: Record<string, string>;
+}) {
+  const { t } = useI18n();
+  const tasks = Array.isArray(doc.tasks) ? doc.tasks.map((item) => (typeof item === 'string' ? item : '')) : [];
+  const tasksEn = Array.isArray(doc.tasksEn) ? doc.tasksEn.map((item) => (typeof item === 'string' ? item : '')) : [];
+  const count = Math.max(tasks.length, tasksEn.length);
+  const viValues = Array.from({ length: count }, (_, i) => tasks[i] ?? '');
+  const enValues = Array.from({ length: count }, (_, i) => tasksEn[i] ?? '');
+  const commit = (nextVi: string[], nextEn: string[]) => {
+    set('tasks', nextVi);
+    set('tasksEn', nextEn);
+  };
+  const update = (index: number, side: 'vi' | 'en', value: string) => {
+    const nextVi = [...viValues];
+    const nextEn = [...enValues];
+    if (side === 'vi') nextVi[index] = value;
+    else nextEn[index] = value;
+    commit(nextVi, nextEn);
+  };
+  const move = (index: number, direction: -1 | 1) => {
+    const nextVi = [...viValues];
+    const nextEn = [...enValues];
+    [nextVi[index], nextVi[index + direction]] = [nextVi[index + direction], nextVi[index]];
+    [nextEn[index], nextEn[index + direction]] = [nextEn[index + direction], nextEn[index]];
+    commit(nextVi, nextEn);
+  };
+  const remove = (index: number) => {
+    commit(viValues.filter((_, i) => i !== index), enValues.filter((_, i) => i !== index));
+  };
+  const add = () => {
+    if (count >= 10) return;
+    commit([...viValues, ''], [...enValues, '']);
+  };
+  return <fieldset className="content-group">
+    <legend>{t('fieldTasks')}</legend>
+    <p className="small muted content-section-hint">{t('fieldTasksHint', { n: count, max: 10 })}</p>
+    {errors.tasks && <p className="content-field-error" role="alert">{errors.tasks}</p>}
+    {errors.tasksEn && <p className="content-field-error" role="alert">{errors.tasksEn}</p>}
+    <ol className="content-order">
+      {Array.from({ length: count }, (_, index) => {
+        const label = t('fieldTaskLabel', { n: index + 1 });
+        return <li className="content-task-row" key={index}>
+          <div className="content-task-head">
+            <span className="content-position" aria-hidden="true">{index + 1}</span>
+            <div className="row gap content-move">
+              <button type="button" className="copy-btn" aria-label={t('unitsMoveUp', { label })} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
+              <button type="button" className="copy-btn" aria-label={t('unitsMoveDown', { label })} disabled={index === count - 1} onClick={() => move(index, 1)}>↓</button>
+              <button type="button" className="copy-btn" aria-label={t('unitsRemove', { label })} disabled={count <= 1} onClick={() => remove(index)}>×</button>
+            </div>
+          </div>
+          <div className="content-fields">
+            <ValueField label={`${index + 1}. ${t('fieldTaskVi')}`} value={viValues[index]}
+              error={errors[`tasks.${index}`]} onChange={(value) => update(index, 'vi', value)} />
+            <ValueField label={`${index + 1}. ${t('fieldTaskEn')}`} value={enValues[index]}
+              error={errors[`tasksEn.${index}`]} onChange={(value) => update(index, 'en', value)} />
+          </div>
+        </li>;
+      })}
+    </ol>
+    <Button type="button" variant="secondary" disabled={count >= 10} onClick={add}>{t('fieldAddTask')}</Button>
+  </fieldset>;
 }
 
 type Token = { text: string; tag: string };

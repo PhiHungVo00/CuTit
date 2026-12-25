@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
-import { CONTENT_KINDS, type ContentKind } from '@vietlearning/contracts/course';
+import { AUTHORING_CONTENT_KINDS, type AuthoringContentKind } from '@vietlearning/contracts/course';
 import { ContentOriginSchema, ContentStatusSchema, type ContentEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n } from '../i18n';
 import { OpsGlyph } from '../ops';
 import { contentError, type ContentApi } from './api';
 import { ContentEmpty } from './ContentArtwork';
-import { editableKinds } from './ItemFields';
+import { creatableKinds } from './ItemFields';
 import { ItemEditor, statusClass } from './ItemEditor';
 import { MediaPicker } from './MediaPicker';
 import { kindLabels, originLabel, statusLabels } from './labels';
@@ -22,13 +22,13 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
   reviewRequest?: number;
 }) {
   const { t } = useI18n();
-  const [kind, setKind] = useState<ContentKind | ''>('');
+  const [kind, setKind] = useState<AuthoringContentKind | ''>('');
   const [status, setStatus] = useState<ContentEntry['status'] | ''>(reviewRequest ? 'in_review' : '');
   const [origin, setOrigin] = useState<ContentEntry['origin'] | ''>('');
   const [query, setQuery] = useState('');
   const [offset, setOffset] = useState(0);
   const [reload, setReload] = useState(0);
-  const [selection, setSelection] = useState<{ id: string; listScroll?: number } | { newKind: ContentKind } | undefined>(
+  const [selection, setSelection] = useState<{ id: string; listScroll?: number } | { newKind: AuthoringContentKind } | undefined>(
     initialItemId ? { id: initialItemId } : undefined,
   );
   const id = selection && 'id' in selection ? selection.id : undefined;
@@ -92,7 +92,7 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
         <div className="filters content-filters">
           <label>{t('contentKind')}<select value={kind} onChange={(event) => { setKind(event.target.value as typeof kind); setOffset(0); }}>
             <option value="">{t('contentAll')}</option>
-            {CONTENT_KINDS.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
+            {AUTHORING_CONTENT_KINDS.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
           </select></label>
           <label>{t('contentStatus')}<select ref={statusFilter} value={status} onChange={(event) => { setStatus(event.target.value as typeof status); setOffset(0); }}>
             <option value="">{t('contentAll')}</option>
@@ -133,10 +133,10 @@ export function ContentListPage({ api, roles, initialItemId, reviewRequest = 0 }
       </button>}
       <label className="content-create">{t('contentNew')}
         <select value={selection && 'newKind' in selection ? selection.newKind : ''} onChange={(event) => {
-          if (event.target.value) setSelection({ newKind: event.target.value as ContentKind });
+          if (event.target.value) setSelection({ newKind: event.target.value as AuthoringContentKind });
         }}>
           <option value="" disabled>{t('contentPickKind')}</option>
-          {editableKinds.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
+          {creatableKinds.map((value) => <option key={value} value={value}>{t(kindLabels[value])}</option>)}
         </select>
       </label>
       {selection && 'newKind' in selection && (selection.newKind === 'media'
