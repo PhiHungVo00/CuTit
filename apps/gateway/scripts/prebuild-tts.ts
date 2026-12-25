@@ -8,6 +8,7 @@
  *
  * Mọi miền: bản STT phải khớp nguyên văn hoặc khớp khi bỏ dấu thanh. Tùy chọn `--human-review` đưa tệp
  * vào trạng thái “chờ nghe” ở `review/index.html`; người nghe duyệt rồi chạy `--approve`.
+ * `--skip-stt-single`: từ đơn tin giọng mẫu, không gọi STT (chỉ kiểm WAV không rỗng/không im lặng); câu nhiều tiếng vẫn kiểm STT.
  * Chạy lại nhiều lần an toàn: bỏ qua tệp đạt/chờ nghe, chỉ kiểm lại tệp chưa kiểm.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -146,7 +147,7 @@ for (const pack of packs) {
     // mặc định duyệt tự động (quyết định 19/11); --human-review để bắt người nghe duyệt (cũ: miền Trung)
     const humanReview = flag('human-review');
     console.log(`\n== ${pack} · ${dialect} · ${texts.length} văn bản · TTS ${tts.model}/${tts.voiceFor?.(dialect) ?? tts.voice} · STT ${stt.name}${humanReview ? ' · chờ người nghe duyệt' : ''}`);
-    const r = await runPrebuild({ pack, dialect, texts, tts, stt, store, maxTries, limit, humanReview, log: (l) => console.log('  ' + l) });
+    const r = await runPrebuild({ pack, dialect, texts, tts, stt, store, maxTries, limit, humanReview, skipSingleWordStt: flag('skip-stt-single'), log: (l) => console.log('  ' + l) });
     console.log(
       `Kết quả ${pack}-${dialect}: đạt ${r.ok}/${r.total} · chờ nghe ${r.review} · loại ${r.rejected} · chưa kiểm ${r.unverified} · chưa tạo ${r.missing}` +
         ` · lần này tổng hợp ${r.synthesized}, kiểm ${r.verified}` +

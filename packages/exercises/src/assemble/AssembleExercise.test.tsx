@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { BUNDLED, setContentSource, type ToneId } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { ExerciseView } from '../ExerciseView';
 import type { ExerciseItem } from '../types';
@@ -14,7 +15,10 @@ const item: ExerciseItem = {
 };
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setContentSource(BUNDLED);
+});
 
 it.each([true, false])('chấm đủ 3 mảnh và hiện chữ đúng, kết quả %s', async (correct) => {
   const onDone = vi.fn();
@@ -26,6 +30,7 @@ it.each([true, false])('chấm đủ 3 mảnh và hiện chữ đúng, kết qu�
   fireEvent.click(screen.getByRole('radio', { name: 'thanh ngang' }));
   fireEvent.click(check);
   expect(screen.getByRole('status').textContent).toContain('ba');
+  expect(within(screen.getByRole('status')).getByText('ba')).toHaveProperty('lang', 'vi');
   if (!correct) expect(screen.getByRole('status').textContent).toContain('b + a + thanh ngang');
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tiếp →' }));
   fireEvent.click(screen.getByRole('button', { name: 'Tiếp →' }));
@@ -50,4 +55,31 @@ it('phím mũi tên đổi mảnh và chuyển tiêu điểm trong cùng hàng',
   expect(document.activeElement).toBe(second);
   expect(second.getAttribute('aria-checked')).toBe('true');
   expect(first.textContent).toBe('∅');
+});
+
+it.each([
+  { language: 'vi', expected: 'c', selected: 'k', rime: 'a', tone: 'thanh ngang', hint: true },
+  { language: 'vi', expected: 'q', selected: 'c', rime: 'o', tone: 'thanh ngang', hint: true },
+  { language: 'en', expected: 'gh', selected: 'g', rime: 'a', tone: 'falling tone', hint: true },
+  { language: 'vi', expected: 'ngh', selected: 'ng', rime: 'o', tone: 'thanh huyền', hint: true },
+  { language: 'en', expected: 'ngh', selected: 'b', rime: 'a', tone: 'level tone', hint: false },
+] as const)('luật chính tả cho $selected thay cho $expected ($language)', async ({ language, expected, selected, rime, tone, hint }) => {
+  const letters = BUNDLED.letters.map((letter) => letter.glyph === expected
+    ? { ...letter, spellingNote: 'Luật của âm đầu đúng.', spellingNoteEn: 'Rule for the correct initial.' }
+    : letter);
+  const correctOnset = letters.find((letter) => letter.glyph === expected)!;
+  const chosenOnset = letters.find((letter) => letter.glyph === selected)!;
+  const target = { onset: correctOnset.id, rime: 'l1', tone: 'ngang' as ToneId };
+  const text = `${expected}a`;
+  setContentSource({ ...BUNDLED, letters, syllables: [{ ...target, id: 'y900', text, reviewed: true }] });
+  learnerStore.getState().setPreferences({ uiLanguage: language });
+  render(<ExerciseView item={{ ...item, key: 'assemble:y900', text, target, pieces: { ...item.pieces, onsets: [correctOnset.id, chosenOnset.id] } }} onDone={vi.fn()} />);
+  const check = await screen.findByRole('button', { name: language === 'vi' ? 'Kiểm tra' : 'Check' });
+  fireEvent.click(screen.getByRole('radio', { name: selected }));
+  fireEvent.click(screen.getByRole('radio', { name: rime }));
+  fireEvent.click(screen.getByRole('radio', { name: tone }));
+  fireEvent.click(check);
+  const note = language === 'vi' ? correctOnset.spellingNote! : correctOnset.spellingNoteEn!;
+  if (hint) expect(await within(screen.getByRole('status')).findByText(note)).toHaveProperty('lang', language);
+  else expect(within(screen.getByRole('status')).queryByText(note)).toBeNull();
 });

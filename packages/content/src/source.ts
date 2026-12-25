@@ -6,7 +6,12 @@
  * KHÔNG phụ thuộc `@vietlearning/contracts` (contracts đã devDepend content). Kiểm Zod làm ở Gateway, test, tools.
  */
 import unit0a from './data/course/unit-0a.json' with { type: 'json' };
+import unit0b from './data/course/unit-0b.json' with { type: 'json' };
 import unit0c from './data/course/unit-0c.json' with { type: 'json' };
+import unit0d from './data/course/unit-0d.json' with { type: 'json' };
+import unit0e from './data/course/unit-0e.json' with { type: 'json' };
+import unit0f from './data/course/unit-0f.json' with { type: 'json' };
+import unit0g from './data/course/unit-0g.json' with { type: 'json' };
 import unit1 from './data/course/unit-1.json' with { type: 'json' };
 import unit2 from './data/course/unit-2.json' with { type: 'json' };
 import unit3 from './data/course/unit-3.json' with { type: 'json' };
@@ -45,7 +50,7 @@ export interface ContentBundle {
 }
 
 export const BUNDLED: ContentBundle = {
-  course: { id: 'vi-a1', units: [unit0a, unit0c, unit1, unit2, unit3] as Unit[] },
+  course: { id: 'vi-a1', units: [unit0a, unit0b, unit0c, unit0d, unit0e, unit0f, unit0g, unit1, unit2, unit3] as Unit[] },
   words: wordData as CourseWord[],
   sentences: [...(oldSentenceData as SentenceBank[]), ...(courseSentenceData as SentenceBank[])],
   letters: letterData as Letter[],

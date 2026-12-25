@@ -35,13 +35,43 @@ describe('pathModel', () => {
     expect(nextLesson(released, passedU1, {}).id).toBe('u2l1');
   });
 
-  it('xong Nguyên âm thì học Phụ âm, xong Phụ âm thì sang u1', () => {
+  it('đi tiếp qua Dấu thanh, Phụ âm và bốn chương vần trước u1', () => {
     const done = Object.fromEntries(released.units[0].lessons.map(({ id }) => [id, rec]));
-    expect(nextLesson(released, done, {}).id).toBe('u0cl1');
-    expect(lessonAfter(released, 'u0al6')?.id).toBe('u0cl1');
-    expect(lessonAfter(released, 'u0cl10')?.id).toBe('u1l1');
-    for (const { id } of released.units[1].lessons) done[id] = rec;
+    expect(nextLesson(released, done, {}).id).toBe('u0bl1');
+    expect(lessonAfter(released, 'u0al6')?.id).toBe('u0bl1');
+    expect(lessonAfter(released, 'u0bl5')?.id).toBe('u0cl1');
+    expect(lessonAfter(released, 'u0cl10')?.id).toBe('u0dl1');
+    expect(lessonAfter(released, 'u0gl6')?.id).toBe('u1l1');
+    for (const unit of released.units.filter(({ group }) => group === 'intro')) {
+      for (const { id } of unit.lessons) done[id] = rec;
+    }
     expect(nextLesson(released, done, {}).id).toBe('u1l1');
+  });
+
+  it.each(['u1', 'u2', 'u3'])('đang học %s thì Học tiếp ở chương đó khi có đủ bảy chương Nhập môn', (unitId) => {
+    const earlier = released.units.filter(({ id, group }) => group !== 'intro' && id < unitId);
+    const done = Object.fromEntries([
+      ...earlier.flatMap(({ lessons }) => lessons.map(({ id }) => [id, rec])),
+      [`${unitId}l1`, rec],
+    ]);
+    const statuses = lessonStatuses(released, done, {});
+    expect(nextLesson(released, done, {}).id).toBe(`${unitId}l2`);
+    expect(statuses[`${unitId}l1`]).toBe('done');
+    expect(statuses[`${unitId}l2`]).toBe('next');
+    for (const id of ['u0bl1', 'u0dl1', 'u0el1', 'u0fl1', 'u0gl1']) expect(statuses[id]).toBe('open');
+  });
+
+  it('giữ các bài Nguyên âm và Phụ âm đã xong, tiếp tục ở bài Dấu thanh chưa học', () => {
+    const oldIntro = released.units.filter(({ id }) => id === 'u0a' || id === 'u0c');
+    const doneIds = oldIntro.flatMap(({ lessons }) => lessons.map(({ id }) => id));
+    const done = Object.fromEntries(doneIds.map((id) => [id, rec]));
+    const statuses = lessonStatuses(released, done, {});
+    expect(nextLesson(released, done, {}).id).toBe('u0bl1');
+    expect(statuses.u0bl1).toBe('next');
+    expect(Object.keys(statuses).filter((id) => statuses[id] === 'done')).toEqual(doneIds);
+    expect(oldIntro.map((unit) => unitProgress(unit, done))).toEqual([
+      { done: 6, total: 6 }, { done: 10, total: 10 },
+    ]);
   });
 
   it('xong u1l1 => u1l2 là tiếp theo; học nhảy cóc vẫn chọn bài chưa xong đầu tiên', () => {

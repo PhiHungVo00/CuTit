@@ -2,22 +2,19 @@
  * Phần bổ sung riêng cho màn Học, dùng cùng token của giao diện mới (--paper, --card, --line...).
  * Phần chính (world/map/mission...) lấy từ cu-learn.css (trích từ prototype). Chỉ transform/opacity khi chuyển động.
  */
-.cu .ct-path {
+.cu .ct-path,
+.cu .ct-chapters {
   display: grid;
   gap: 16px;
 }
 .cu .ct-note {
-  margin: 0;
   padding: 10px 14px;
   border-radius: var(--r-ctl, 14px);
   background: var(--moss);
   font-size: 14px;
 }
-.cu .ct-chapters {
-  display: grid;
-  gap: 16px;
-}
 .cu .ct-world-meta { display: grid; justify-items: end; gap: 4px; }
+.cu .ct-note,
 .cu .ct-intro-title,
 .cu .ct-fine {
   margin: 0;
@@ -214,8 +211,10 @@
 .cu .ct-week-card .pill { font-size: 12px; }
 .cu .ct-early { padding: 16px; margin: auto; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--card); color: var(--ink); width: min(360px, calc(100% - 24px)); max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom)); overflow: auto; overscroll-behavior: contain; }
 .cu .ct-early::backdrop { background: #263e32a8; }
-.cu .ct-early h2 { margin: 0 0 8px; font-size: 23px; }
-.cu .ct-info-sheet > header { margin-bottom: 8px; }
+.cu .ct-early h2 { margin: 0; font-size: 23px; }
+.cu .ct-early > header { margin-bottom: 8px; }
+.cu .ct-info-sheet { padding-top: 0; }
+.cu .ct-info-sheet > header { position: sticky; top: 0; z-index: 2; align-items: center; margin: 0 -16px 8px; padding: 16px 16px 8px; background: var(--card); border-bottom: 1px solid var(--line); }
 .cu .ct-info-sheet .ct-fine { margin-top: 8px; }
 .cu .ct-early > p { margin: 0 0 16px; }
 .cu .ct-early .quiet { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
