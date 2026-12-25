@@ -92,7 +92,7 @@ export function LockedAccount({ deps = defaultDeps }: { deps?: AuthDeps }) {
             {t('lockedHome')}
           </Link>
         )}
-        <Link className="quiet" to="/dieu-khoan">
+        <Link className="quiet grid place-items-center text-center" to="/dieu-khoan">
           {t('terms')}
         </Link>
       </section>
