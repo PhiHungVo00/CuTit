@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 test('CSP: mở các màn chính không có gì bị chặn', async ({ page }) => {
   test.setTimeout(90_000);
-  for (const path of ['/', '/luyen-tap-chung', '/phong-thanh', '/ghep-cau', '/hoi-thoai', '/goi-thoai', '/van-hoa', '/xung-ho', '/ban-be', '/ho-so', '/ho-so/nhan-vat', '/dang-nhap', '/cai-dat', '/quyen-rieng-tu']) {
+  for (const path of ['/', '/luyen-tap-chung', '/phong-thanh', '/ghep-cau', '/hoi-thoai', '/goi-thoai', '/van-hoa', '/xung-ho', '/ban-be', '/ho-so', '/ho-so/nhan-vat', '/dang-nhap', '/cai-dat', '/quyen-rieng-tu', '/dieu-khoan', '/tinh-trang']) {
     const response = await page.goto(path);
     if (path === '/') expect(response?.headers()['content-security-policy']).toContain("default-src 'none'");
     await expect(page.locator('#root')).not.toBeEmpty();

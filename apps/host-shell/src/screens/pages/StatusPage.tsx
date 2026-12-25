@@ -42,7 +42,7 @@ export default function StatusPage() {
         {result && !result.status && <p className="note">{t('offline')}</p>}
         {result?.status && <p className="note">{t('checkedAt', { time: result.at.toLocaleTimeString() })}</p>}
       </div>
-      <button type="button" className="quiet" disabled={!result} onClick={() => void check()}>
+      <button type="button" className="quiet mt-3" disabled={!result} onClick={() => void check()}>
         {t('recheck')}
       </button>
     </CuFrame>
