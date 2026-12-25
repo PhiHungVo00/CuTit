@@ -30,6 +30,7 @@ const isOwner = (roles: readonly StaffRoleValue[]) => roles.includes('owner');
 const isOwnerOrSupport = (roles: readonly StaffRoleValue[]) => roles.includes('owner') || roles.includes('support');
 export const can = {
   viewMetrics: isOwner,
+  manageSettings: isOwner,
   viewQueue: isOwnerOrSupport,
   changeStatus: isOwnerOrSupport,
   viewFiles: isOwnerOrSupport,
