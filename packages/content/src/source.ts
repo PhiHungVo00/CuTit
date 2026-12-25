@@ -33,6 +33,8 @@ import type { SentenceBank } from './sentences/sentences.js';
 import type { Situation } from './course/situations.js';
 import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
+import { ROLEPLAY_SCENARIOS, type RoleplayScenario } from './scenarios/scenarios.js';
+import { CULTURE_CARDS, type CultureCard } from './culture/culture.js';
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
 export interface ContentBundle {
@@ -47,6 +49,8 @@ export interface ContentBundle {
   situations: Situation[];
   stories: Story[];
   dialogues: Dialogue[];
+  roleplayScenarios?: RoleplayScenario[];
+  cultureCards?: CultureCard[];
 }
 
 export const BUNDLED: ContentBundle = {
@@ -75,6 +79,14 @@ interface Index {
 }
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
+
+/** Giữ thứ tự bản gốc, thay theo mã, nối mục mới vào cuối. */
+export function withPublished<T extends { id: string }>(bundled: readonly T[], published?: readonly T[]): readonly T[] {
+  if (!published?.length) return bundled;
+  const items = byId(bundled);
+  for (const item of published) items.set(item.id, item);
+  return [...items.values()];
+}
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
 
@@ -128,6 +140,10 @@ export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.
 export const getStories = (): readonly Story[] => source.stories;
 export const getSituations = (): readonly Situation[] => source.situations;
 export const getDialogues = (): readonly Dialogue[] => source.dialogues;
+export const getRoleplayScenarios = (): readonly RoleplayScenario[] => withPublished(ROLEPLAY_SCENARIOS, source.roleplayScenarios);
+/** Kịch bản nhập vai khép lại một unit của lộ trình. */
+export const scenarioForUnit = (unitId: string): RoleplayScenario | undefined => getRoleplayScenarios().find((item) => item.unit === unitId);
+export const getCultureCards = (): readonly CultureCard[] => withPublished(CULTURE_CARDS, source.cultureCards);
 export const getLetters = (): readonly Letter[] => source.letters;
 export const getRimes = (): readonly Rime[] => source.rimes;
 export const getSyllables = (): readonly Syllable[] => source.syllables;
