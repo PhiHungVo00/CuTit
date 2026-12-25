@@ -109,6 +109,23 @@ android {
     }
 }
 
+// Build remote Module Federation (apps/mobile/remote) rồi chép container + chunk
+// vào android/app/src/main/assets để APK chạy hoàn toàn offline.
+def bundleRemote = tasks.register("bundleRemote", Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine "node", "scripts/bundle-remote.mjs"
+    inputs.dir(file("../../remote"))
+    inputs.files(
+        file("../../rspack.remote.config.mjs"),
+        file("../../scripts/bundle-remote.mjs")
+    )
+    outputs.dir(file("src/main/assets"))
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(bundleRemote)
+}
+
 dependencies {
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")

@@ -61,5 +61,26 @@ export default Repack.defineRspackConfig({
       ...Repack.getAssetTransformRules(),
     ],
   },
-  plugins: [new Repack.RepackPlugin()],
+  plugins: [
+    new Repack.RepackPlugin(),
+    new Repack.plugins.ModuleFederationPluginV2({
+      name: 'host',
+      remotes: {
+        // 'dynamic': URL do ScriptManager resolver trong src/remote/setupRemote.ts quyết định.
+        exercise: 'exercise@dynamic',
+      },
+      shared: {
+        react: {
+          singleton: true,
+          eager: true,
+        },
+        'react-native': {
+          singleton: true,
+          eager: true,
+        },
+      },
+      dts: false,
+      manifest: false,
+    }),
+  ],
 });
