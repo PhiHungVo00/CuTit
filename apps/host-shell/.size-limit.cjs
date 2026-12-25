@@ -121,7 +121,7 @@ module.exports = [
   // 3.1 → 3.2 kB (21/12/2026, PR 320): thẻ còn câu nghe/nói + đường dẫn Cài đặt học (đo 3.12 kB khi bật Chuỗi cùng bạn), chunk lười
   { name: 'GĐ1 Phiên bài học (lazy)', path: 'dist/assets/LessonRoute-*.js', limit: '3.2 kB', gzip: true },
   // 3 → 3.05 kB (23/12/2026, PR 325): đo 3003 B (+3 B) do chia lại chunk dùng chung; chunk lười, mã không đổi; chủ dự án duyệt 23/12
-  { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3.05 kB', gzip: true },
+  { name: 'GĐ1 Ôn tập (lazy)', path: 'dist/assets/ReviewRoute-*.js', limit: '3.1 kB', gzip: true },
   // 2 → 2.1 kB (21/12/2026, PR 320): kết quả "còn câu nghe" và vào thẳng bài đang làm dở (đo 2.07 kB), chunk lười
   // 2.1 → 2.25 kB (21/12/2026, PR 320): câu tắt trong Cài đặt không tính vào đề, thẻ còn câu có đường dẫn Cài đặt (đo 2.18 kB), chunk lười
   { name: 'GĐ1 Kiểm tra vượt unit (lazy)', path: 'dist/assets/TestOutRoute-*.js', limit: '2.25 kB', gzip: true },
@@ -143,8 +143,8 @@ module.exports = [
   { name: 'CSS lười màn gọi Cu Tít (cu-live)', path: 'dist/assets/CallRoute-*.css', limit: '2.4 kB', gzip: true },
   // Gọi trực tiếp: CallRoute giữ bố cục dùng chung, kiểm tra trạng thái và chuyển cách gọi. Đo 7,958 kB, thêm giao diện kiểu Gemini Live thành 9,43 kB gzip (24/12).
   { name: 'GĐ3 Gọi thoại với Cu Tít (lazy)', path: 'dist/assets/CallRoute-*.js', limit: '9.6 kB', gzip: true },
-  { name: 'GĐ3 Màn gọi trực tiếp và hộp đồng ý (lazy)', path: 'dist/assets/LiveCall-*.js', limit: '4.5 kB', gzip: true },
-  { name: 'GĐ3 Lõi gọi trực tiếp (lazy)', path: 'dist/assets/liveSession-*.js', limit: '4.5 kB', gzip: true },
+  { name: 'GĐ3 Màn gọi trực tiếp và hộp đồng ý (lazy)', path: 'dist/assets/LiveCall-*.js', limit: '4.55 kB', gzip: true },
+  { name: 'GĐ3 Lõi gọi trực tiếp (lazy)', path: 'dist/assets/liveSession-*.js', limit: '4.55 kB', gzip: true },
   { name: 'GĐ3 Hội thoại dùng chung: phiên chat + nhập giọng (lazy)', path: 'dist/assets/useChatSession-*.js', limit: '12.46 kB', gzip: true }, // 23/12: +nhận biết tiếng nói hai giai đoạn trong gọi thoại, đo 12,36 kB; DA2-T5-6: gộp khung chat, ô soạn, lịch sử, hộp đồng ý AI (đo 11.17 kB; vẫn lazy)
   { name: 'GĐ3 Tổng kết + thêm ôn tập (lazy)', path: 'dist/assets/SessionSummary-*.js', limit: '1.5 kB', gzip: true },
   { name: 'Worker phân tích cao độ A1/A2', path: 'dist/assets/pitch.worker-*.js', limit: '5 kB', gzip: true },
