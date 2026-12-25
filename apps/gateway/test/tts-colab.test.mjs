@@ -46,3 +46,25 @@ test('xuất việc -> nhập kết quả: ghép vế, duyệt, manifest; nhập
   const sample = await exportJobs({ sources, tts, store, maxTries: 4, sample: 5 });
   assert.equal(sample.jobs.length, 2);
 });
+
+test('vần trơ đọc dạng thêm sắc; gói khác không ghi đè tệp đã đạt; lô riêng không xóa câu cũ trong manifest', async () => {
+  const store = new FileAudioStore(await tmp());
+  const run = async (pack, list, heard) => {
+    const dir = await tmp();
+    const jobs = await exportJobs({ sources: [{ pack, dialect: 'north', texts: list }], tts, store, maxTries: 4 });
+    await writeFile(join(dir, 'jobs.json'), JSON.stringify(jobs));
+    await mkdir(join(dir, 'wav'));
+    for (const j of jobs.jobs) for (let i = 0; i < j.parts.length; i++) await writeFile(join(dir, 'wav', `${j.key}-${i}.wav`), fakeWav());
+    await writeFile(join(dir, 'results.jsonl'), jobs.jobs.map((j) => JSON.stringify({ key: j.key, heard, seconds: 1 })).join('\n'));
+    return { jobs: jobs.jobs, sum: await importResults({ dir, tts, store, texts: () => list }) };
+  };
+  assert.deepEqual((await exportJobs({ sources: [{ pack: 'u1', dialect: 'north', texts: ['ât'] }], tts, store, maxTries: 4 })).jobs[0].parts, ['ất']);
+
+  const first = await run('u1', ['con chào mẹ'], 'con chào mẹ');
+  const other = await run('u2', ['con chào mẹ'], 'con mèo');
+  assert.deepEqual([other.sum.rejected, other.sum.unchanged], [0, 1]);
+  assert.equal((await store.readJson('state/u2-north.json'))[first.jobs[0].key].status, 'ok');
+
+  await run('u1', ['bố ơi'], 'bố ơi');
+  assert.deepEqual(Object.keys((await store.readJson('packs/u1-north.json')).items).sort(), ['bố ơi', 'con chào mẹ']);
+});

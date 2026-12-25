@@ -2,7 +2,7 @@
  * Xuất / nhập lô dựng âm thanh chạy trên máy ảo GitHub Actions (xem .github/workflows/dung-giong.yml).
  *   pnpm --filter @vietlearning/gateway tts:colab export --out <thư mục> [--pack u1|all] [--dialect south|all] [--sample 10] [--max-tries 4] [--texts-file f.json]
  *   pnpm --filter @vietlearning/gateway tts:colab import --in <thư mục results đã giải nén>
- * `export` ghi jobs.json + colab_batch.py vào <thư mục> (nén thành colab-in.zip để tải lên). Kho đích đổi bằng TTS_AUDIO_DIR.
+ * `export` ghi jobs.json vào <thư mục>. Kho đích đổi bằng TTS_AUDIO_DIR.
  */
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
