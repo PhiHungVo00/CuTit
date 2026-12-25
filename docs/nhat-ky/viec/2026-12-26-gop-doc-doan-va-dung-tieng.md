@@ -10,13 +10,23 @@
 |---|---|---|---|
 | u0d | 71/74 | 73/74 | 71/74 |
 | u0e | 85/86 | 85/86 | 84/86 |
-| u0f | 54/56 | 53/56 | 53/56 |
-| u0g | 29/30 | 26/30 | 29/30 |
+| u0f | 55/56 | 53/56 | 55/56 |
+| u0g | 29/30 | 27/30 | 30/30 |
 
-- u0d, u0e: 3 lượt. u0f, u0g: 1 lượt. Câu bị loại thì app đọc bằng giọng của máy.
+- Mỗi gói đã chạy 3 lượt. Câu bị loại thì app đọc bằng giọng của máy.
 - Máy chủ đọc local bị tắt giữa chừng làm lượt đầu của u0d, u0e dừng; bật lại rồi chạy tiếp, sau đó đã tắt máy chủ do phiên này bật.
 
 ## Chưa làm
 - Chưa phát hành kho bài. Máy chủ thử đang ở bản 9, chưa có đoạn đọc; người dùng có mạng chưa thấy đoạn đọc. Khi phát hành phải dựng trên bản mới nhất, giữ `audioMap` của bản đó và chép tiếng mới lên máy chủ.
 - Chưa cập nhật Gateway. Chưa nghe bằng tai, chưa thử trên máy thật.
 - Chính tả và tô chữ (kế hoạch ở PR 391).
+
+## Câu trong đoạn đọc có tiếng dựng sẵn (đạt / số câu của đoạn)
+| Đoạn | Bắc | Trung | Nam |
+|---|---|---|---|
+| Bé Na và mèo (u0d) | 1/4 | 3/4 | 1/4 |
+| Đi chợ (u0e) | 3/4 | 3/4 | 2/4 |
+| Vườn của bà (u0f) | 3/4 | 1/4 | 3/4 |
+| Về quê (u0g) | 3/4 | 1/4 | 4/4 |
+
+Tổng 28/48 câu. Không hạ ngưỡng duyệt. Số trên tính câu kể, chưa tính câu hỏi.
