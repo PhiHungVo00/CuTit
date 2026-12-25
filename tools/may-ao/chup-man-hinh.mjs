@@ -121,9 +121,10 @@ function createLogBuffer() {
 async function waitForHttpOk(url, timeoutMs, label, proc, logs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (proc.exitCode !== null) {
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      const reason = proc.signalCode ?? `mã ${proc.exitCode}`;
       const detail = logs.text();
-      throw new Error(`${label} thoát sớm (mã ${proc.exitCode}).${detail ? `\n${detail}` : ''}`);
+      throw new Error(`${label} thoát sớm (${reason}).${detail ? `\n${detail}` : ''}`);
     }
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(5_000) });

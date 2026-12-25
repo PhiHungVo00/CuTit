@@ -12,14 +12,14 @@ Nâng bất kỳ trần ngân sách nào, kể cả vài trăm byte CSS, **phả
    - Nhật ký: mỗi việc một tệp `docs/nhat-ky/viec/YYYY-MM-DD-<ten>.md` nên không đụng nhau. Nếu nhánh cũ đã lỡ sửa tệp nhật ký cũ `docs/NHAT_KY_CHUYEN_DOI_MOBILE.md` và bị xung đột thì giữ cả hai dòng.
    - Migration trùng số (`apps/gateway/drizzle/`): xóa migration và snapshot của nhánh vào sau, lấy journal của main, chạy `pnpm --filter @vietlearning/gateway db:generate --name <ten>`, so SQL với bản gốc.
    - `apps/host-shell/.size-limit.cjs`, `app.ts`, `contracts/api/index.ts`: giữ mục của cả hai bên.
-**Bước 2–6 chạy trên GitHub (quy tắc 25/12/2026):** mở PR nháp rồi lấy CI xanh làm bằng chứng cho build, test, ranh giới, size và e2e; bước 6 dùng workflow `thu-emulator.yml`. Lệnh dưới đây chỉ chạy trên máy để tìm nguyên nhân khi CI đỏ, hoặc cho phần CI không có (bước 2b vẫn luôn kiểm).
+**Bước 2–6 chạy trên GitHub (quy tắc 25/12/2026):** mở PR nháp rồi lấy CI xanh làm bằng chứng cho build, test, ranh giới, size và e2e; bước 6 dùng workflow `thu-emulator.yml` cho các luồng workflow bao phủ. Lệnh dưới đây chạy trên máy để tìm nguyên nhân khi CI đỏ và để kiểm các phần ngoài phạm vi CI (bước 2b vẫn luôn kiểm).
 
 2. `pnpm install`, rồi `pnpm build` (22/22).
 2b. Đổi `packages/content/src/data/**` mà `packages/content/src/data/release.json` không đổi ⇒ **dừng**: chạy `pnpm content:snapshot --from-bundled` (hoặc `--from <gateway-url>` để lấy từ bản phát hành thật), rồi commit `release.json`. Bài `content-snapshot.test.mjs` ở `packages/contracts` sẽ đỏ nếu quên.
 3. `pnpm test` (35/35 task), `pnpm lint:boundaries` (0 vi phạm).
 4. `VITE_GATEWAY_URL=http://localhost:<cổng GW> pnpm --filter @vietlearning/host-shell build`, rồi `pnpm --filter @vietlearning/host-shell size`. Không mục nào "exceeded".
 5. e2e trong `apps/host-shell`: `E2E_PORT=<cổng UI> E2E_GATEWAY_PORT=<cổng GW> npx playwright test --reporter=line`. Mỗi phiên dùng **cổng riêng** để không đụng phiên khác.
-6. **Đụng native/khởi động/tài khoản/đồng bộ/camera/micro** ⇒ chạy skill `thu-tren-emulator`.
+6. **Đụng native/khởi động/tài khoản/đồng bộ/camera/micro** ⇒ kiểm trên giả lập Android. Workflow `thu-emulator.yml` chỉ đi qua màn Học, Tài khoản và Đăng nhập, với camera, micro và âm thanh đều tắt. **Bắt buộc chạy skill `thu-tren-emulator` trên máy** nếu thay đổi đụng đến camera, micro, âm thanh hoặc hành vi native khác ngoài phạm vi workflow.
 6b. **Plugin và công cụ**:
    - **`/code-review`** (lệnh có sẵn của Claude Code): chạy `/code-review high` (không kèm số PR: rà diff của nhánh đang đứng, dùng được trước khi mở PR); sau khi mở PR ở bước 7 có thể chạy lại dạng `/code-review high <số PR>` trước khi gộp. Chỉ sửa phát hiện có độ tin cậy cao (có thể thêm `--fix`); phát hiện còn nghi ngờ thì ghi vào PR. Mức `max` và `ultra` (đám mây, tính phí) chỉ chạy khi người dùng yêu cầu, ví dụ một lần trước khi phát hành.
    - **`/simplify`** (tùy chọn): PR lớn thì chạy một lượt dọn trùng lặp/đơn giản hóa trước khi mở PR; nó không tìm lỗi, việc đó là của `/code-review`.

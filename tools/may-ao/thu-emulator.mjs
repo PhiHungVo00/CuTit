@@ -11,8 +11,10 @@ const successful = new Set();
 const temp = process.env.RUNNER_TEMP;
 
 function adb(...args) {
+  const slowAdbCommand = args[0] === 'install' ||
+    (args[0] === 'shell' && args[1] === 'am' && args[2] === 'start');
   return execFileSync('adb', ['-s', 'emulator-5554', ...args], {
-    timeout: 30_000,
+    timeout: slowAdbCommand ? 120_000 : 30_000,
     stdio: ['ignore', 'pipe', 'pipe']
   });
 }
@@ -20,8 +22,12 @@ function adb(...args) {
 async function waitFor(check, timeout = 30_000) {
   const deadline = Date.now() + timeout;
   do {
-    const value = await check();
-    if (value) return value;
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch {
+      // ADB hoặc WebView có thể chưa sẵn sàng.
+    }
     await delay(250);
   } while (Date.now() < deadline);
   throw new Error('Hết thời gian chờ');
@@ -170,9 +176,14 @@ try {
   await waitFor(() => successful.has(guestPath));
   await waitFor(() => visible(codeSelector));
 
+  phase = 'Chờ lượt đồng bộ khi tạo tài khoản hoàn tất';
+  const syncLabels = ['Đồng bộ ngay', 'Sync now'];
+  await waitFor(() => successful.has(syncPath));
+  await waitFor(() => visible('button:enabled', ...syncLabels));
+
   phase = `Kiểm POST ${syncPath} sau khi bấm Đồng bộ ngay`;
   successful.delete(syncPath);
-  await click('button', 'Đồng bộ ngay', 'Sync now');
+  await click('button', ...syncLabels);
   await waitFor(() => successful.has(syncPath));
 
   phase = 'Mở trang đăng nhập từ Tài khoản';
@@ -186,8 +197,13 @@ try {
   await waitFor(() => visible('form input[autocomplete="new-password"]'));
   await screenshot('03-tao-tai-khoan', '/dang-nhap');
   console.log('Đạt kiểm tra tối thiểu trên Android 35.');
-} catch {
-  console.error(`Thử giả lập thất bại ở bước: ${phase}.`);
+} catch (error) {
+  const message = (error instanceof Error ? error.message : String(error))
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
+    .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED]')
+    .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[REDACTED]')
+    .replace(/\b(?:[0-9A-HJKMNP-TV-Z]{4}[- ]){3}[0-9A-HJKMNP-TV-Z]{4}\b|\b[0-9A-HJKMNP-TV-Z]{16}\b/gi, '[REDACTED]');
+  console.error(`Thử giả lập thất bại ở bước: ${phase}. ${message}`);
   for (const [path, status] of statuses) console.error(`POST ${path}: ${status || 'chưa nhận phản hồi'}`);
   process.exitCode = 1;
 } finally {
