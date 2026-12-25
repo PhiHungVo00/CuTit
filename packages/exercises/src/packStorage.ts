@@ -1,6 +1,6 @@
 /** Dùng chung đường dẫn Gateway và Cache Storage; bộ âm và bộ ảnh luôn có kho riêng. */
 export async function packBaseUrl(): Promise<string> {
-  const { gatewayBaseUrl } = await import('@vietlearning/api-client');
+  const { gatewayBaseUrl } = await import('@vietlearning/api-client/config');
   return gatewayBaseUrl();
 }
 

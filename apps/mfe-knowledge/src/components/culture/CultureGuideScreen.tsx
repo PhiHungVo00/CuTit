@@ -23,7 +23,7 @@ type AskState =
 async function ask(question: string, lang: UiLanguage): Promise<AskState> {
   const [{ request, GatewayRequestError, describeGatewayError }, { CultureAskResponseSchema }] = await Promise.all([
     import('@vietlearning/api-client'),
-    import('@vietlearning/contracts/api')
+    import('@vietlearning/contracts/api/endpoints')
   ]);
   try {
     const r = await request('/v1/culture/ask', { body: { question, language: lang }, schema: CultureAskResponseSchema });
