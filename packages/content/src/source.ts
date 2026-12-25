@@ -35,6 +35,9 @@ import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
 import { ROLEPLAY_SCENARIOS, type RoleplayScenario } from './scenarios/scenarios.js';
 import { CULTURE_CARDS, type CultureCard } from './culture/culture.js';
+import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
+import type { DialectEntry } from './dialects/dialectMap.js';
+import type { AppPage } from './pages/appPages.js';
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
 export interface ContentBundle {
@@ -51,6 +54,9 @@ export interface ContentBundle {
   dialogues: Dialogue[];
   roleplayScenarios?: RoleplayScenario[];
   cultureCards?: CultureCard[];
+  honorificPairs?: HonorificPairItem[];
+  dialectEntries?: DialectEntry[];
+  appPages?: AppPage[];
 }
 
 export const BUNDLED: ContentBundle = {

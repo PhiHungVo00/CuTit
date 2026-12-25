@@ -1,18 +1,43 @@
-import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
+import { AdminRequestError, type AdminClient, type AdminLearnerContentClient } from '@vietlearning/api-client/admin';
+import { LEARNER_CONTENT_KINDS, type AuthoringContentKind } from '@vietlearning/contracts/course';
 import type { T } from '../i18n';
 import { errorText } from '../session';
 
-export function contentApi(client: AdminClient) {
+type AdminContentClient = AdminClient & { learnerContent: AdminLearnerContentClient };
+type LearnerContentKind = (typeof LEARNER_CONTENT_KINDS)[number];
+type ContentListQuery = Omit<NonNullable<Parameters<AdminClient['contentItems']>[0]>, 'kind'> & { kind?: AuthoringContentKind };
+type ContentCreateInput = { kind: Exclude<AuthoringContentKind, 'course'>; doc: Record<string, unknown> };
+export type ItemListResponse = Awaited<ReturnType<AdminLearnerContentClient['list']>>;
+export type ItemSummary = ItemListResponse['items'][number];
+export type ItemDetail = Awaited<ReturnType<AdminLearnerContentClient['detail']>>;
+export type DeprecateResult = Awaited<ReturnType<AdminLearnerContentClient['deprecate']>>;
+
+const isLearnerKind = (kind: AuthoringContentKind | undefined): kind is LearnerContentKind =>
+  kind !== undefined && (LEARNER_CONTENT_KINDS as readonly string[]).includes(kind);
+
+export function contentApi(client: AdminContentClient) {
   return {
-    list: client.contentItems,
-    detail: client.contentDetail,
-    create: client.contentCreate,
+    list: async (q: ContentListQuery = {}): Promise<ItemListResponse> => {
+      const { kind, ...rest } = q;
+      return isLearnerKind(kind)
+        ? client.learnerContent.list({ ...rest, kind })
+        : client.contentItems({ ...rest, kind });
+    },
+    detail: (id: string): Promise<ItemDetail> => client.learnerContent.detail(id),
+    create: async (body: ContentCreateInput): Promise<ItemDetail> => {
+      const { kind, doc } = body;
+      return isLearnerKind(kind)
+        ? client.learnerContent.create({ kind, doc })
+        : client.contentCreate({ kind, doc });
+    },
     searchFluent: client.contentSearchFluent,
     createFluent: client.contentCreateFluent,
     uploadImage: client.contentUploadImage,
-    update: (id: string, doc: Record<string, unknown>, baseRev: number) => client.contentUpdate(id, { doc, baseRev }),
-    transition: client.contentTransition,
-    deprecate: client.contentDeprecate,
+    update: (id: string, doc: Record<string, unknown>, baseRev: number): Promise<ItemDetail> =>
+      client.learnerContent.update(id, { doc, baseRev }),
+    transition: (id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<ItemDetail> =>
+      client.learnerContent.transition(id, action, body),
+    deprecate: (id: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id),
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
@@ -24,8 +49,6 @@ export function contentApi(client: AdminClient) {
 
 export type ContentApi = ReturnType<typeof contentApi>;
 export type ContentAudioApi = ContentApi['audio'];
-export type ItemDetail = Awaited<ReturnType<ContentApi['detail']>>;
-export type ItemSummary = Awaited<ReturnType<ContentApi['list']>>['items'][number];
 
 export function releaseApi(client: AdminClient) {
   return {
