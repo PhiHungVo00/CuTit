@@ -193,19 +193,26 @@ export function Alert({ kind = 'error', children }: { kind?: 'error' | 'ok' | 'i
   );
 }
 
-type Ctx = 'auth' | 'backup' | 'password' | 'email' | 'reset';
+type Ctx = 'google' | 'auth' | 'backup' | 'password' | 'email' | 'reset';
 
 /**
  * Lỗi Gateway/client => câu cho người dùng. `null` = im lặng (người dùng tự hủy hộp Google).
  * `ctx` đổi nghĩa của `invalid_credentials`: ở /me/* là sai MẬT KHẨU HIỆN TẠI, ở reset-backup là sai tên/mã.
  */
 export function authError(err: unknown, t: T, ctx: Ctx = 'auth'): string | null {
-  const e = err as { kind?: string; code?: string } | null;
+  const e = err as { kind?: string; code?: string; status?: number } | null;
   const code = e?.code;
   if (code === 'google_cancelled') return null;
   // Đặt lại mật khẩu bằng mã email: mọi lỗi liên quan mã chỉ một câu (không lộ tài khoản có tồn tại / mã đã bị khóa)
   if (ctx === 'reset' && (code === 'otp_invalid' || code === 'otp_expired' || code === 'otp_locked' || code === 'invalid_credentials')) return t('errOtp');
   if (e?.kind === 'offline' || e?.kind === 'timeout') return t('errNetwork');
+  if (ctx === 'google') {
+    if (code === 'google_no_account') return t('errGoogleNoAccount');
+    if (code === 'google_popup_blocked') return t('errGooglePopup');
+    if (e?.status === 503 || code === 'provider_unavailable') return t('errGoogleUnavailable');
+    if (code === 'invalid_credentials') return t('errGoogleCredentials');
+    if (code === 'google_failed' || code === 'failed' || code === 'google_not_configured') return t('errGoogleFailed');
+  }
   if (code === 'invalid_credentials') return ctx === 'backup' ? t('errBackupBad') : ctx === 'auth' ? t('errCredentials') : t('errCurrentPassword');
   if (code === 'username_taken') return t('errUsernameTaken');
   if (code === 'weak_password') return t('errWeakPassword');
@@ -216,5 +223,5 @@ export function authError(err: unknown, t: T, ctx: Ctx = 'auth'): string | null 
   if (code === 'otp_invalid' || code === 'otp_expired') return t('errOtp');
   if (code === 'otp_locked') return t('errOtpLocked');
   if (code === 'provider_unavailable') return t('errProviderUnavailable');
-  return t('errGeneric');
+  return t(ctx === 'google' ? 'errGoogleFailed' : 'errGeneric');
 }

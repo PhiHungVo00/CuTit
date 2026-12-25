@@ -74,7 +74,7 @@ export const MOCK_NPC_NUDGE: Record<string, string[]> = {
   sc2: ['Chào cháu, cháu cần gì thế?', 'Hồ Gươm à? Cháu đi thẳng phố này, đến ngã tư thì rẽ trái là thấy.', 'Đúng rồi, rẽ trái rồi đi thêm năm phút nữa.', 'Không có gì, cháu đi cẩn thận nhé!'],
   sc3: ['Chào em, em ăn gì?', 'Phở bò tái chín một bát nhé. Em có ăn hành không?', 'Được rồi, không hành. Em đợi chút nhé!', 'Bát phở năm mươi nghìn em ạ. Cảm ơn em!'],
   sc4: ['Chào bạn! Mình là Minh, bạn tên gì?', 'Mình sinh năm 2004. Còn bạn bao nhiêu tuổi?', 'Mình học ngành Công nghệ thông tin. Bạn học ngành gì?', 'Hay quá! Chiều nay đi uống trà đá với mình nhé!'],
-  sc5: ['Ơ, chào cháu! Cô là hàng xóm mới ở phòng bên cạnh.', 'Chào cháu! Cô tên là Hoa. Cháu tên là gì?', 'Tên đẹp quá! Hôm nay cô hơi mệt một chút.', 'Cô khỏe rồi, cảm ơn cháu. Cô đi chợ đây, tạm biệt cháu nhé!'],
+  sc5: ['Ơ, chào cháu! Bác là hàng xóm mới ở phòng bên cạnh.', 'Chào cháu! Bác tên là Hoa. Cháu tên là gì?', 'Tên đẹp quá! Hôm nay bác hơi mệt một chút.', 'Bác khỏe rồi, cảm ơn cháu. Bác đi chợ đây, tạm biệt cháu nhé!'],
   sc6: ['Mời em vào xem trái cây! Hôm nay có dứa, xoài tươi lắm.', 'Chào em! Em muốn mua gì?', 'Dứa hai mươi nghìn một quả. Em lấy mấy quả?', 'Hai quả là bốn mươi nghìn em nhé. Cảm ơn em!'],
   sc7: ['Chào bạn, bạn ăn gì?', 'Có ngay! Món này ngon không bạn?', 'Cảm ơn bạn! Bạn có cần gì nữa không?', 'Sáu mươi nghìn bạn nhé. Bưu điện à? Bạn đi thẳng rồi rẽ trái là thấy.']
 };
