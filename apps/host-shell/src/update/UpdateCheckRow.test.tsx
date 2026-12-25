@@ -25,7 +25,7 @@ describe('UpdateCheckRow', () => {
     const button = screen.getByRole('button', { name: /Kiểm tra cập nhật/ });
     expect(button.getAttribute('type')).toBe('button');
     expect(button.className).toBe('checkpref link-row');
-    expect(button.querySelector('svg use')?.getAttribute('href')).toBe('#cu-repeat');
+    expect(button.querySelector('svg use')?.getAttribute('href')).toBe('#cu-update');
     expect(screen.getByRole('status').textContent).toBe('Phiên bản 2.3.4');
   });
 
