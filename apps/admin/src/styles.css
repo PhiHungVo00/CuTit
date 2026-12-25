@@ -177,6 +177,8 @@
 .content-task-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .content-lesson, .content-add { background: var(--ops-rail); border: 1px solid var(--ops-rule); border-radius: 12px; padding: 12px; margin-top: 16px; }
 .content-lesson-label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.content-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; font-size: 13px; font-weight: 600; cursor: pointer; }
+.content-check input { width: 18px; min-height: 18px; margin: 0; flex-shrink: 0; }
 .content-inline-empty { margin: 8px 0; padding: 12px; background: var(--ct-canvas); border-radius: 8px; }
 .audio-panel .audio-dialect { max-width: 220px; margin-bottom: 8px; }
 .audio-panel .audio-row { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ct-line); border-radius: 12px; background: var(--ct-surface); }

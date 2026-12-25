@@ -91,6 +91,7 @@ function gateway(over: Partial<Gw> = {}) {
       return json(200, { ceilings: vals, effective: vals, overrides: {}, appVersions: { file: channels, effective: channels, overrides: {} } });
     }
     if (p === '/admin/v1/audit') return json(200, { items: [{ id: 1, at: '2026-11-26T01:00:00.000Z', actorKind: 'user', actorUserIdShort: 'abcd1234', action: 'auth.login', targetType: 'user', targetId: 'abcd1234', meta: {} }], nextCursor: null });
+    if (p === '/admin/v1/jobs') return json(200, { items: [{ id: ID, kind: 'import', status: 'failed', format: 'csv', error: 'invalid_csv', createdByShort: 'abcd1234', createdAt: '2026-12-20T01:00:00.000Z', updatedAt: '2026-12-20T01:00:00.000Z' }], nextCursor: null });
     return json(404, { error: 'not_found' });
   };
   return { g, fn };
@@ -324,7 +325,7 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 12 : 11);
+    expect(buttons).toHaveLength(eventsEnabled ? 13 : 12);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
     expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);
@@ -357,7 +358,14 @@ describe('hàng chờ và chi tiết', () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký quản trị' }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị', level: 2 });
-    expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
+    expect(await screen.findByText('Phiên đăng nhập mới', { selector: 'h3' })).toBeTruthy();
+  });
+
+  it('owner thấy và mở được trang Việc nền', async () => {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Việc nền' }));
+    await screen.findByRole('heading', { name: 'Danh sách việc nền', level: 2 });
+    expect(await screen.findByText('invalid_csv')).toBeTruthy();
   });
 
   it('server trả dữ liệu sai schema: không hiển thị, báo lỗi', async () => {
