@@ -49,7 +49,13 @@ test('bị khóa: có báo, có màn riêng, đăng xuất vẫn giữ tiến đ
       body: JSON.stringify({ error: 'account_locked' })
     })
   );
-  await page.goto('/tai-khoan-bi-khoa');
+  // Đang học mà bị khóa: hộp thoại nhảy ra, bấm Xem tới màn riêng
+  await page.goto('/');
+  const notice = page.getByRole('dialog', { name: 'Tài khoản đang bị khóa' });
+  await expect(notice).toBeVisible({ timeout: 20_000 });
+  await noOverflow(page);
+  await notice.getByRole('button', { name: 'Xem' }).click();
+  await expect(page).toHaveURL(/\/tai-khoan-bi-khoa$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tài khoản đang bị khóa');
   await page.getByRole('button', { name: 'Kiểm tra lại' }).click();
   await expect(page.getByText('Tài khoản vẫn đang bị khóa.')).toBeVisible();
