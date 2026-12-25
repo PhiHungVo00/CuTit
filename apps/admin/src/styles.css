@@ -443,3 +443,11 @@
 .private-event-preview summary { cursor: pointer; padding: 8px 0; font-weight: 700; }
 .private-event-preview li { padding: 8px 0; border-top: 1px solid var(--ops-rule); }
 .private-event-preview li > b { display: block; color: var(--ops-mint); }
+
+/* Tài khoản người học: ô tìm + nút Tìm không tràn ngang, khối xác nhận khóa/mở khóa gọn */
+.users-search { display: grid; gap: 6px; margin-bottom: 12px; }
+.users-search label { font-size: 12px; font-weight: 800; color: var(--ct-ink-muted); margin-bottom: 0; }
+.users-search-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.users-search-row input { flex: 1 1 220px; min-width: 0; background: var(--ct-canvas); border-color: var(--ct-line); border-radius: 9px; font-size: 14px; }
+.users-confirm { padding: 12px; border: 1px solid var(--ops-rule); border-radius: 12px; background: var(--ct-canvas); display: grid; gap: 8px; }
+.users-confirm h3, .users-confirm p { margin: 0; overflow-wrap: anywhere; }
