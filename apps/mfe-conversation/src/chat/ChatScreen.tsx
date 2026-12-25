@@ -77,7 +77,7 @@ export function ChatScreen({ photoStudy }: { photoStudy?: PhotoStudy } = {}) {
         scenarioId: c.scenarioId,
         summary: c.summary,
         turnsSince: c.userTurnsSinceSummary,
-        messages: saved.map((m) => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status }))
+        messages: saved.map((m) => ({ id: m.id, role: m.role, kind: m.kind, text: m.text, status: m.status, uiAction: m.uiAction, blocks: m.blocks }))
       });
     })().catch(() => !off && setOpened(blank()));
     return () => {
@@ -123,7 +123,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     };
   }, [mod, opened.scenarioId]);
 
-  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence });
+  const session = useChatSession({ scenarioId: opened.scenarioId, initialMessages: opened.messages, initialSummary: opened.summary, initialTurnsSinceSummary: opened.turnsSince, store: persistence, interactive: true });
   const { messages, busy, remaining, isMock, send, resend, cancel } = session;
 
   // --- hộp đồng ý AI ---
@@ -155,7 +155,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
     onNewChat();
   };
 
-  const { tail, followOnSend } = useFollowReply(messages, true);
+  const { tail, follow, followOnSend } = useFollowReply(messages, true);
   // Thông báo câu trả lời MỘT lần khi xong, cả khi người học đang đọc tin trước.
   const lastDoneId = useRef<string | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -223,7 +223,7 @@ function ChatSession({ opened, mod, onNavigate, onNewChat, photoStudy }: { photo
               </>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.id} message={m} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
+              <MessageBubble key={m.id} message={m} chat={m.blocks?.length ? { messages, locked: busy || remaining?.turns === 0, shown: follow, send: (text, o) => { followOnSend(); void send(text, o); } } : undefined} tutorName={tutorName} avatar={avatar} onResend={(id) => { followOnSend(); void resend(id); }} />
             ))}
             <div ref={tail} />
           </div>
