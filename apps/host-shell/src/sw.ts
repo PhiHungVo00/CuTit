@@ -27,10 +27,19 @@ interface SwMessageEvent extends Event {
   readonly data: unknown;
 }
 
+interface SwLockManager {
+  request<T>(
+    name: string,
+    options: { mode?: 'exclusive' | 'shared'; ifAvailable?: boolean },
+    callback: (lock: object | null) => Promise<T> | T
+  ): Promise<T>;
+}
+
 interface SwGlobalScope {
   readonly location: Location;
   readonly registration: ServiceWorkerRegistration;
   readonly caches: CacheStorage;
+  readonly navigator?: { readonly locks?: SwLockManager };
   readonly __WB_MANIFEST: ReadonlyArray<ManifestEntry | string>;
   skipWaiting(): Promise<void>;
   addEventListener(type: 'install' | 'activate', listener: (event: SwExtendableEvent) => void): void;
@@ -43,11 +52,17 @@ declare const self: SwGlobalScope;
 
 // Tên cache không chứa "-precache-" để SW Workbox cũ không bao giờ xóa nhầm.
 const CACHE = 'becutit-shell-v1';
+const META_CACHE = 'becutit-meta';
 const LEGACY_CACHE_PREFIX = 'workbox-precache';
+const SHELL_LOCK = 'becutit-shell';
 const NAV_DENYLIST = [/^\/v1\//, /^\/healthz/, /^\/google-callback/];
 const INSTALL_CONCURRENCY = 6;
+const APP_SCRIPT_RE = /\/assets\/app-[A-Za-z0-9_-]+\.js(?=["'\s>?#]|$)/g;
 const INDEX_URL = `${self.location.origin}/index.html`;
 const ROOT_URL = `${self.location.origin}/`;
+const ACTIVE_INDEX_MARKER_URL = `${self.location.origin}/__active_index`;
+
+let repairedOnFirstNav = false;
 
 function buildManifest(raw: ReadonlyArray<ManifestEntry | string>): Map<string, PrecacheEntry> {
   const map = new Map<string, PrecacheEntry>();
@@ -90,17 +105,35 @@ function cleanResponse(res: Response): Response {
   });
 }
 
-function isValidResponse(res: Response, entry: PrecacheEntry): boolean {
+async function isValidResponse(res: Response, entry: PrecacheEntry): Promise<boolean> {
   if (!res.ok) return false;
-  if (entry.isHtml) return true;
-  // Pages trả index.html kèm 200 cho chunk cũ đã bị xóa — không bao giờ lưu vào cache.
-  const contentType = res.headers.get('content-type') ?? '';
-  return !contentType.toLowerCase().includes('text/html');
+  if (!entry.isHtml) {
+    // Pages trả index.html kèm 200 cho chunk cũ đã bị xóa — không bao giờ lưu vào cache.
+    const contentType = res.headers.get('content-type') ?? '';
+    return !contentType.toLowerCase().includes('text/html');
+  }
+  if (entry !== INDEX_ENTRY) return true;
+  // Chỉ lưu index.html khi mọi script entry /assets/app-<hash>.js đều thuộc manifest bản này.
+  const html = await res.clone().text();
+  const scripts = html.match(APP_SCRIPT_RE);
+  if (!scripts || scripts.length === 0) return false;
+  return scripts.every((path) => ENTRIES_BY_URL.has(`${self.location.origin}${path}`));
 }
 
-async function fetchEntry(entry: PrecacheEntry): Promise<Response> {
-  const init: RequestInit | undefined = entry.revision !== null ? { cache: 'reload' } : undefined;
+async function fetchEntry(entry: PrecacheEntry, forceReload = false): Promise<Response> {
+  const init: RequestInit | undefined =
+    forceReload || entry.revision !== null ? { cache: 'reload' } : undefined;
   return cleanResponse(await fetch(entry.fetchUrl, init));
+}
+
+async function fetchCheckedEntry(entry: PrecacheEntry): Promise<{ response: Response; valid: boolean }> {
+  const first = await fetchEntry(entry, false);
+  if (await isValidResponse(first, entry)) return { response: first, valid: true };
+  // Đã dùng cache: 'reload' ở lần đầu thì không cần tải lại lần hai.
+  if (entry.revision !== null) return { response: first, valid: false };
+  // Tài nguyên có hash có thể bị kẹt bản fallback HTML trong HTTP cache.
+  const retry = await fetchEntry(entry, true);
+  return { response: retry, valid: await isValidResponse(retry, entry) };
 }
 
 async function cacheMissingEntries(failOnError: boolean): Promise<void> {
@@ -118,11 +151,14 @@ async function cacheMissingEntries(failOnError: boolean): Promise<void> {
       if (failOnError && failed) return;
       const entry = missing[next++];
       try {
-        const res = await fetchEntry(entry);
-        if (!isValidResponse(res, entry)) {
-          throw new Error(`Phản hồi không hợp lệ cho ${entry.fetchUrl} (${res.status})`);
+        const { response, valid } = await fetchCheckedEntry(entry);
+        if (!valid) {
+          if (failOnError) {
+            throw new Error(`Phản hồi không hợp lệ cho ${entry.fetchUrl} (${response.status})`);
+          }
+          continue;
         }
-        await cache.put(entry.cacheKey, res);
+        await cache.put(entry.cacheKey, response);
       } catch (err) {
         if (failOnError) {
           failed = true;
@@ -141,18 +177,46 @@ async function cacheHasIndex(name: string): Promise<boolean> {
   return keys.some((req) => new URL(req.url).pathname === '/index.html');
 }
 
+async function readActiveMarker(): Promise<string | null> {
+  const names = await self.caches.keys();
+  if (!names.includes(META_CACHE)) return null;
+  const meta = await self.caches.open(META_CACHE);
+  const res = await meta.match(ACTIVE_INDEX_MARKER_URL);
+  if (!res) return null;
+  const key = (await res.text()).trim();
+  return key || null;
+}
+
+async function writeActiveMarker(): Promise<void> {
+  if (!INDEX_ENTRY) return;
+  const meta = await self.caches.open(META_CACHE);
+  await meta.put(
+    ACTIVE_INDEX_MARKER_URL,
+    new Response(INDEX_ENTRY.cacheKey, { headers: { 'content-type': 'text/plain; charset=utf-8' } })
+  );
+}
+
 async function hasBrokenPredecessor(): Promise<boolean> {
   if (!self.registration.active) return false;
-  const names = await self.caches.keys();
-  const legacyNames = names.filter((name) => name.includes(LEGACY_CACHE_PREFIX));
-  if (legacyNames.length > 0) {
-    for (const name of legacyNames) {
-      if (!(await cacheHasIndex(name))) return true;
-    }
-    return false;
+  const marker = await readActiveMarker();
+  if (marker !== null) {
+    const cache = await self.caches.open(CACHE);
+    return !(await cache.match(marker, { ignoreVary: true }));
   }
-  if (!names.includes(CACHE)) return true;
-  return !(await cacheHasIndex(CACHE));
+  // Không có dấu hiệu: bản đang chạy là Workbox cũ hoặc kho cache đã bị xóa sạch.
+  const names = await self.caches.keys();
+  for (const name of names) {
+    if (name.includes(LEGACY_CACHE_PREFIX) && (await cacheHasIndex(name))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function withSharedShellLock<T>(work: () => Promise<T>): Promise<T> {
+  const locks = self.navigator?.locks;
+  if (!locks) return work();
+  return locks.request(SHELL_LOCK, { mode: 'shared' }, () => work());
 }
 
 async function pruneOldEntries(): Promise<void> {
@@ -169,6 +233,24 @@ async function pruneOldEntries(): Promise<void> {
       .filter((name) => name.includes(LEGACY_CACHE_PREFIX))
       .map((name) => self.caches.delete(name))
   );
+}
+
+async function pruneIfIdle(): Promise<void> {
+  const run = async () => {
+    // Không dọn cache khi đã có SW mới đang cài hoặc chờ, tránh xóa nhầm entry của bản mới.
+    if (!self.registration.installing && !self.registration.waiting) {
+      await pruneOldEntries();
+    }
+  };
+  const locks = self.navigator?.locks;
+  if (!locks) {
+    await run();
+    return;
+  }
+  await locks.request(SHELL_LOCK, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    await run();
+  });
 }
 
 function stripTrackingParams(url: URL): string {
@@ -189,19 +271,38 @@ function findEntry(url: URL, isNavigate: boolean): PrecacheEntry | undefined {
   return isNavigate ? INDEX_ENTRY : undefined;
 }
 
+async function openCacheMatch(cacheKey: string): Promise<{ cache?: Cache; cached?: Response }> {
+  try {
+    const cache = await self.caches.open(CACHE);
+    const cached = await cache.match(cacheKey, { ignoreVary: true });
+    return { cache, cached };
+  } catch {
+    // Lỗi Cache Storage thì rơi về tải thẳng từ mạng.
+    return {};
+  }
+}
+
 async function respondFromCacheOrNetwork(
   entry: PrecacheEntry,
   isNavigate: boolean,
   event: SwFetchEvent
 ): Promise<Response> {
-  const cache = await self.caches.open(CACHE);
-  const cached = await cache.match(entry.cacheKey, { ignoreVary: true });
-  if (cached) return cached;
+  const firstNav = isNavigate && !repairedOnFirstNav;
+  if (firstNav) repairedOnFirstNav = true;
 
-  const response = await fetchEntry(entry);
-  const putPromise = isValidResponse(response, entry)
-    ? cache.put(entry.cacheKey, response.clone()).catch(() => undefined)
-    : Promise.resolve();
+  const { cache, cached } = await openCacheMatch(entry.cacheKey);
+  if (cached) {
+    if (firstNav) {
+      event.waitUntil(cacheMissingEntries(false).catch(() => undefined));
+    }
+    return cached;
+  }
+
+  const { response, valid } = await fetchCheckedEntry(entry);
+  const putPromise =
+    cache && valid
+      ? cache.put(entry.cacheKey, response.clone()).catch(() => undefined)
+      : Promise.resolve();
   if (isNavigate) {
     event.waitUntil(putPromise.then(() => cacheMissingEntries(false)).catch(() => undefined));
   } else {
@@ -214,7 +315,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const broken = await hasBrokenPredecessor();
-      await cacheMissingEntries(true);
+      await withSharedShellLock(() => cacheMissingEntries(true));
       // Chỉ tự skipWaiting khi bản đang hoạt động đã mất /index.html; bình thường giữ prompt.
       if (broken) await self.skipWaiting();
     })()
@@ -224,11 +325,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      // Không dọn cache khi đã có SW mới đang cài hoặc chờ, tránh xóa nhầm entry của bản mới.
-      if (!self.registration.installing && !self.registration.waiting) {
-        await pruneOldEntries().catch(() => undefined);
-      }
-      await cacheMissingEntries(false).catch(() => undefined);
+      await writeActiveMarker().catch(() => undefined);
+      await pruneIfIdle().catch(() => undefined);
     })()
   );
 });
