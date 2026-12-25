@@ -14,6 +14,7 @@ import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
 import { ttsCacheKey } from '../dist/cache/TTSCacheProxy.js';
 import { loadConfig } from '../dist/config.js';
 import { createContentTtsProvider, createTtsProvider } from '../dist/providers/tts.js';
+import { rimeReading } from '../dist/services/tts/prebuildText.js';
 import { makeApp, guest } from './helpers.mjs';
 
 const tmp = () => mkdtemp(join(tmpdir(), 'becutit-tts-'));
@@ -447,4 +448,102 @@ test('runPrebuild: tệp "review" cũ (đã tắt humanReview) được kiểm l
   assert.equal(r.ok, 2, '"cám ơn" chỉ lệch thanh => đạt');
   assert.equal(r.review, 0);
   await rm(dir, { recursive: true, force: true });
+});
+
+const toneWav = (level = 0.1) => new Uint8Array(encodeWav(new Float32Array(8000).fill(level), 16000));
+/** TTS giả luôn trả đúng `wav` (từ đơn: STT giả trả chuỗi rỗng, luật từ đơn vẫn tin giọng mẫu) */
+const withWav = (f, wav) => { f.tts.synthesize = async ({ text }) => { f.calls.tts.push(text); return { wav }; }; return f; };
+
+test('runPrebuild skipSingleWordStt: từ đơn có tiếng => ok, không gọi STT, có trong manifest', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = withWav(fakes(), toneWav());
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts: ['mẹ'], tts: f.tts, stt: f.stt, store, skipSingleWordStt: true });
+  assert.equal(r.ok, 1);
+  assert.equal(r.verified, 0);
+  assert.equal(f.calls.stt, 0);
+  const pack = AudioPackSchema.parse(await store.readJson('packs/u1-north.json'));
+  assert.deepEqual(Object.keys(pack.items), ['mẹ']);
+});
+
+test('runPrebuild skipSingleWordStt: câu nhiều tiếng vẫn gọi STT và bị loại khi sai chữ', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes({ misread: { 'Chào chị ạ': 'Chào chị ạ hôn' } });
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts: ['Chào chị ạ'], tts: f.tts, stt: f.stt, store, skipSingleWordStt: true });
+  assert.equal(f.calls.stt, 1);
+  assert.equal(r.rejected, 1);
+  assert.equal(r.ok, 0);
+  assert.deepEqual(AudioPackSchema.parse(await store.readJson('packs/u1-north.json')).items, {});
+});
+
+test('runPrebuild skipSingleWordStt: từ đơn với WAV im lặng => rejected, không vào manifest, lần sau tổng hợp lại', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const opts = { pack: 'u1', dialect: 'north', texts: ['mẹ'], store, skipSingleWordStt: true };
+  const f = withWav(fakes(), toneWav(0));
+  const r1 = await runPrebuild({ ...opts, tts: f.tts, stt: f.stt });
+  assert.equal(r1.rejected, 1);
+  assert.equal(r1.ok, 0);
+  assert.equal(f.calls.stt, 0);
+  assert.deepEqual(r1.rejectedList, [{ text: 'mẹ', heard: '' }]);
+  assert.deepEqual(AudioPackSchema.parse(await store.readJson('packs/u1-north.json')).items, {});
+
+  const g = withWav(fakes(), toneWav());
+  const r2 = await runPrebuild({ ...opts, tts: g.tts, stt: g.stt });
+  assert.deepEqual(g.calls.tts, ['mẹ'], 'bị loại => tổng hợp lại');
+  assert.equal(g.calls.stt, 0);
+  assert.equal(r2.ok, 1);
+  assert.deepEqual(Object.keys(AudioPackSchema.parse(await store.readJson('packs/u1-north.json')).items), ['mẹ']);
+});
+
+test('rimeReading: vần trần đuôi tắc thêm dấu sắc; vần khác hoặc đã có dấu thanh trả null', () => {
+  for (const [input, expected] of [
+    ['ât', 'ất'],
+    ['op', 'óp'],
+    ['ich', 'ích'],
+    ['uôc', 'uốc'],
+    ['ươc', 'ước'],
+    ['oăt', 'oắt'],
+    ['uêch', 'uếch'],
+    ['yêt', 'yết'],
+  ]) {
+    assert.equal(rimeReading(input), expected.normalize('NFC'), input);
+  }
+  for (const input of ['an', 'bút', 'át', 'mẹ', 'at an']) {
+    assert.equal(rimeReading(input), null, input);
+  }
+});
+
+test('runPrebuild: vần trần đuôi tắc đọc có dấu sắc, khóa riêng /rime-v1, text gốc giữ nguyên', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = fakes();
+  const texts = ['ât', 'mẹ'];
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts, tts: f.tts, stt: f.stt, store });
+  assert.equal(r.ok, 2);
+  assert.deepEqual(f.calls.tts, ['ất', 'mẹ']);
+  const pack = await store.readJson('packs/u1-north.json');
+  const oldKey = (text) => ttsCacheKey({ text, voiceId: ttsVoiceId(f.tts), speed: 1, dialect: 'north' });
+  const rimeKey = ttsCacheKey({ text: 'ât', voiceId: ttsVoiceId(f.tts) + '/rime-v1', speed: 1, dialect: 'north' });
+  assert.equal(pack.items['ât'], rimeKey);
+  assert.notEqual(pack.items['ât'], oldKey('ât'));
+  assert.equal(pack.items['mẹ'], oldKey('mẹ'));
+  const state = await store.readJson('state/u1-north.json');
+  assert.equal(state[rimeKey].text, 'ât');
+});
+
+test('runPrebuild không bật skipSingleWordStt: từ đơn vẫn gọi STT', async (t) => {
+  const dir = await tmp();
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new FileAudioStore(dir);
+  const f = withWav(fakes(), toneWav());
+  const r = await runPrebuild({ pack: 'u1', dialect: 'north', texts: ['mẹ'], tts: f.tts, stt: f.stt, store });
+  assert.equal(f.calls.stt, 1);
+  assert.equal(r.verified, 1);
+  assert.equal(r.ok, 1);
 });
