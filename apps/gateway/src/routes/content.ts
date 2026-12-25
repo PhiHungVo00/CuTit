@@ -21,7 +21,7 @@ const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
 export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, llm, vision, db }) => {
   // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Có AI => nhận diện thật; không => nhãn mẫu, mock: true
   server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (req, reply) => {
-    if (!(await settings.enabled('vision'))) {
+    if (await settings.paused('vision')) {
       return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
     }
     const body = parseOr400(VisionLabelRequestSchema, req.body, reply);
