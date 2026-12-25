@@ -9,6 +9,7 @@ import { findSyllable, findTeachContent } from './intro.js';
 import { TONE_SETS } from '../pitch/toneSets.js';
 import { PitchReferenceFlyweight } from '../pitch/PitchReferenceFlyweight.js';
 import { findStory } from './stories.js';
+import { dialogueForUnit } from './dialogues.js';
 import { HONORIFIC_PAIRS_20, HonorificInterpreter, type ContextExpression } from '../honorifics/HonorificInterpreter.js';
 
 export const SPEECH_PREVIEW_TEXT = 'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!';
@@ -131,5 +132,13 @@ export function speakableTexts(pack: string, dialect: Dialect): string[] {
   const unit = getCourse().units.find((u) => u.id === pack);
   if (!unit || packDialect(unit, dialect) !== dialect) return [];
   const refs = [...unit.lessons.flatMap((l) => l.exercises), ...unit.testOut];
-  return unique(refs.flatMap((r) => textsOf(r, dialect)));
+  // Màn tình huống gọi playText đúng chuỗi localizeText này.
+  const dialogue = dialogueForUnit(unit.id, { includeUnreviewed: false });
+  const dialogueTexts = dialogue
+    ? dialogue.nodes.flatMap((node) => [
+        localizeText(node.cutit, dialect),
+        ...node.options.map((option) => localizeText(option.text, dialect))
+      ])
+    : [];
+  return unique([...refs.flatMap((r) => textsOf(r, dialect)), ...dialogueTexts]);
 }
