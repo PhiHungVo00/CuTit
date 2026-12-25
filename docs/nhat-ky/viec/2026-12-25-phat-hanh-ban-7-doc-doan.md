@@ -13,5 +13,8 @@ Phiên: Claude Code trên máy (nhận từ luồng dự án). Issue: #393.
 - 4 truyện st4–st7, bài cuối `u0dl13`, `u0el15`, `u0fl12`, `u0gl7`; dùng dạng `story` có sẵn.
 - Test mới `packages/content/test/doc-doan.test.mjs`: chỉ chữ và vần đã học, cả 3 miền.
 - Gateway: bài nhập môn vẫn không tính XP kiểm chứng (một dòng trong `verifiedXpQuestions.ts`; có hiệu lực sau khi cập nhật Gateway).
-- Đã chạy: content 74/74, mfe-path, exercises, contracts course-bundle, gateway verified-xp 13/13, lint:boundaries. Chưa chạy: e2e, size-limit (để CI), xem trên app, trang quản trị.
+- Đã chạy: content 74/74, mfe-path, exercises, contracts course-bundle, gateway verified-xp 13/13, lint:boundaries. Chưa chạy: e2e, size-limit (để CI), xem trên app (đã làm sau, xem dưới), trang quản trị (đã làm sau).
 - Chưa dựng tiếng, chưa phát hành (cần duyệt riêng).
+- Đổi câu hỏi đầu của cả 4 đoạn (tiêu đề lộ đáp án).
+- Đã xem trên máy (Gateway bộ nhớ, khung 412×915), ảnh ở `docs/nhat-ky/anh/2026-12-25-doc-doan/`. Thấy nút "Trả lời câu hỏi" chữ tối trên nền xanh đậm, khó đọc (thành phần `StoryExercise` có sẵn, chưa sửa).
+- Quản trị: trình soạn bài thêm được dạng `story` và trình soạn truyện dùng schema chung, không giới hạn chương (đọc mã, chưa bấm thử).
