@@ -113,6 +113,12 @@ export const ContentEntrySchema = z.object({
 });
 export type ContentEntry = z.infer<typeof ContentEntrySchema>;
 
+export const ContentDeprecateResponseSchema = z.discriminatedUnion('removed', [
+  z.object({ removed: z.literal(true) }),
+  z.object({ removed: z.literal(false), entry: ContentEntrySchema })
+]);
+export type ContentDeprecateResponse = z.infer<typeof ContentDeprecateResponseSchema>;
+
 /** GET /items/:id — bản hiện tại, bản đã duyệt (nếu có) và mọi bản cũ (mới nhất trước). */
 export const ContentItemDetailSchema = z.object({
   current: ContentEntrySchema,

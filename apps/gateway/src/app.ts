@@ -39,6 +39,7 @@ import { liveRoutes } from './routes/live.js';
 import { GeminiLiveProvider, type LiveProvider } from './providers/live.js';
 import { friendsRoutes } from './routes/friends.js';
 import { learnerEventRoutes } from './routes/privateEvents.js';
+import { RuntimeSettings, runtimeCeilings } from './services/admin/runtimeSettings.js';
 import { eventsEnabled, sweepPrivateEvents } from './services/social/privateEvents.js';
 import { friendChallengeRoutes } from './routes/friendChallenges.js';
 import { challengeExpirySweep } from './services/social/friendChallenges.js';
@@ -135,6 +136,7 @@ export function isAdminPath(url: string): boolean {
 }
 
 export interface RouteDeps {
+  settings: RuntimeSettings;
   pipeline: RequestPipeline;
   ttsCache: TTSCacheProxy;
   config: GatewayConfig;
@@ -347,11 +349,16 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     await reporter.flush();
   });
 
-  const quota = opts.quotaStore ?? new DbQuotaStore(db, clock);
-  const pipeline = new RequestPipeline(config, quota, db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, clock)), clock);
   const live = config.LIVE_CALL_ENABLED && config.GEMINI_API_KEY
     ? opts.live ?? new GeminiLiveProvider(config.GEMINI_API_KEY, config.LIVE_MODEL, undefined, opts.liveFetch)
     : null;
+  const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
+  // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
+  const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
+  const settings = new RuntimeSettings(db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider)),
+    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime());
+  const quota = opts.quotaStore ?? new DbQuotaStore(db, clock);
+  const pipeline = new RequestPipeline(config, quota, db, audit, quotaWatch.watchStore(opts.globalQuotaStore ?? new DbGlobalQuotaStore(db, clock)), clock, settings);
   // Chuỗi dự phòng dựng từ LLM_CHAIN / VISION_CHAIN / STT_CHAIN (providers/registry.ts); test tiêm bản giả thì dùng bản giả
   const needChains = opts.llm === undefined || opts.stt === undefined || opts.vision === undefined;
   const chains = needChains ? createAiProviders(config, { log: app.log, fetchImpl: quotaWatch.watchFetch() }) : null;
@@ -377,20 +384,18 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ? createContentJobs({ db, blob, clock, log: app.log, llm: contentLlm })
     : undefined;
   if (contentJobs) app.decorate('contentJobs', contentJobs);
-  const deps: RouteDeps = { pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const deps: RouteDeps = { settings, pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
   accountTimer = setTimeout(() => {
     hourlyPurge();
     accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
   }, AUDIT_PURGE_FIRST_MS).unref();
   // Dự án 4 (Task 10): thông báo đẩy nối qua bus (sau commit, không chặn gửi tin). Chỉ chạy khi chat bật.
-  const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
-  // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
-  const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
   if (config.CHAT_ENABLED) {
     pushNotifier = startPushNotifier({
       db,
       bus: deps.bus,
       provider: pushProvider,
+      enabled: () => settings.enabled('push'),
       eligibility: opts.chatEligibility ?? chatEligibility,
       log: app.log,
       now: clock,
@@ -550,7 +555,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(diligenceRoutes, deps);
       await v1.register(verifiedXpRoutes, deps);
       await v1.register(quotaRoutes, deps);
-      await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm });
+      await v1.register(liveRoutes, { config, db, pipeline, quota, live, llm, settings });
       await v1.register(friendsRoutes, deps);
       if (eventsEnabled(config)) await v1.register(learnerEventRoutes, deps);
       if (challengesEnabled) await v1.register(friendChallengeRoutes, deps);
@@ -565,7 +570,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await v1.register(meAvatarRoutes, deps);
       await v1.register(meExportRoutes, deps);
       await v1.register(chatAttachmentRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
-      await v1.register(pushTokenRoutes, { ...deps, available: Boolean(pushProvider), eligibility: opts.chatEligibility ?? chatEligibility });
+      await v1.register(pushTokenRoutes, { ...deps, eligibility: opts.chatEligibility ?? chatEligibility });
     },
     { prefix: '/v1' }
   );
@@ -583,7 +588,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       // Tắt Gateway: đóng sạch bằng 1001 TRƯỚC bước đóng mặc định của @fastify/websocket (hook đăng ký trước chạy trước)
       wsScope.addHook('preClose', async () => hub.closeAll());
       await wsScope.register(websocket, { options: WS_SERVER_OPTIONS });
-      await wsScope.register(wsRoutes, { hub });
+      await wsScope.register(wsRoutes, { hub, settings });
     });
   }
 

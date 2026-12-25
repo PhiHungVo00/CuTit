@@ -197,6 +197,13 @@
       "when": 1798060000000,
       "tag": "0027_su_kien_moi_nhom",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798211305056,
+      "tag": "0028_admin_runtime_settings",
+      "breakpoints": true
     }
   ]
 }
