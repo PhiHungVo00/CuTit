@@ -27,7 +27,7 @@ describe('sanitizeAgentBlocks (SanitizerVisitor)', () => {
     );
     const [out] = sanitizeAgentBlocks([block({ payload })]);
     expect(Object.keys(out.payload).sort()).toEqual(['nested', 'tip']);
-    expect(out.payload.nested).toEqual({ keep: 1 });
+    expect(out.payload).toMatchObject({ nested: { keep: 1 } });
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
@@ -54,7 +54,7 @@ describe('sanitizeAgentBlocks (SanitizerVisitor)', () => {
       block({ title: 'Chào‮ bạn', payload: { long: 'a'.repeat(5000) } })
     ]);
     expect(out.title).toBe('Chào bạn');
-    expect((out.payload.long as string).length).toBe(2000);
+    expect(out.payload).toEqual({ long: 'a'.repeat(2000) });
   });
 
   it('giới hạn độ sâu lồng nhau và số block mỗi lượt', () => {
@@ -69,6 +69,32 @@ describe('sanitizeAgentBlocks (SanitizerVisitor)', () => {
   it('bỏ giá trị không phải JSON thuần (NaN, Infinity)', () => {
     const [out] = sanitizeAgentBlocks([block({ payload: { a: Number.NaN, b: Infinity, c: 3 } })]);
     expect(out.payload).toEqual({ c: 3 });
+  });
+
+  it('làm sạch và giữ cả hai loại block tương tác hợp lệ', () => {
+    const quick = block({ type: 'quick_replies', payload: { replies: [' Cha\u0300o\u0000 ', 'Tạm biệt'] } });
+    const quiz = block({
+      id: 'quiz',
+      type: 'quiz_choice',
+      payload: { prompt: 'Từ nào viết hoa?\u202E', options: ['cha\u0300o', 'Cha\u0300o'], answerIndex: 1, reason: 'Ở đầu câu.' }
+    });
+
+    expect(sanitizeAgentBlocks([quick, quiz])).toEqual([
+      { ...quick, payload: { replies: ['Chào', 'Tạm biệt'] } },
+      { ...quiz, payload: { ...quiz.payload, prompt: 'Từ nào viết hoa?', options: ['chào', 'Chào'] } }
+    ]);
+  });
+
+  it('bỏ riêng block có lựa chọn trùng hoặc rỗng sau khi làm sạch', () => {
+    const duplicate = block({ type: 'quick_replies', payload: { replies: ['Chào', ' CHÀO\u0000 '] } });
+    const empty = block({
+      type: 'quiz_choice',
+      payload: { prompt: 'Từ nào đúng?', options: ['chào', '\u0000 '], answerIndex: 1, reason: 'Có dấu.' }
+    });
+    const legacy = block();
+    const valid = block({ type: 'quick_replies', payload: { replies: ['Có', 'Không'] } });
+
+    expect(sanitizeAgentBlocks([duplicate, legacy, empty, valid])).toEqual([legacy, valid]);
   });
 });
 

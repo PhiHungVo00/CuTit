@@ -8,6 +8,8 @@ const base = {
   version: z.number().int().positive()
 };
 const id = z.string().uuid();
+// Số dòng bảng điểm tối đa (dùng chung V1/V2/V3)
+export const EVENT_BOARD_LIMIT = 100;
 const score = z.number().int().min(0).max(CHALLENGE_LENGTH);
 const index = z.number().int().min(0).lt(CHALLENGE_CHOICES);
 const question = z.object({ prompt: z.string(), options: z.array(z.string()).length(CHALLENGE_CHOICES) }).strict();
@@ -34,7 +36,7 @@ export const LearnerEventSchema = z.discriminatedUnion('state', [
   z.object({ ...base, id, state: z.literal('play'), questions: z.array(question).length(CHALLENGE_LENGTH) }).strict(),
   z.object({ ...base, id, state: z.literal('submitted') }).strict(),
   z.object({ ...base, id, state: z.literal('withdrawn') }).strict(),
-  z.object({ ...base, id, state: z.literal('finalized'), standings: z.array(eventRank).max(20) }).strict()
+  z.object({ ...base, id, state: z.literal('finalized'), standings: z.array(eventRank).max(EVENT_BOARD_LIMIT) }).strict()
 ]);
 export const LearnerEventsSchema = z.object({ events: z.array(LearnerEventSchema) }).strict();
 export type EventDraft = z.infer<typeof EventDraftSchema>;

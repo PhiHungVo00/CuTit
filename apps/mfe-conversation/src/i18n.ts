@@ -3,7 +3,6 @@ import { defineMessages } from '@vietlearning/state';
 /** Chuỗi giao diện M1/M7. Lời gia sư/nhân vật luôn là tiếng Việt (nội dung học), không dịch. */
 export const { useT, t } = defineMessages(
   {
-    chatTitle: 'Trò chuyện',
     roleplayLink: 'Nhập vai',
     chatEyebrow: 'GÓC TRÒ CHUYỆN',
     chatHero: 'Nói chuyện với {name}',
@@ -14,7 +13,6 @@ export const { useT, t } = defineMessages(
     samplePick: 'Chọn một câu để hỏi Cu Tít',
     sampleQ1: 'Chào người lớn thế nào?',
     sampleQ2: 'Đi chợ hỏi giá sao?',
-    sampleToggle: 'Hội thoại mẫu: hiện hoặc ẩn câu hỏi gợi ý',
     asideToday: 'NHỊP HỌC HÔM NAY',
     asideMinutes: '/ {goal} phút',
     asideHint: 'Bắt đầu một cuộc trò chuyện để ghi nhận nhịp học.',
@@ -57,7 +55,6 @@ export const { useT, t } = defineMessages(
     'voice.network': 'Không gửi được âm thanh. Kiểm tra kết nối mạng.',
     'voice.quota': 'Hôm nay bạn đã dùng hết thời lượng nhận giọng nói. Hãy gõ chữ nhé — mai lại nói được.',
     'voice.failed': 'Không nhận dạng được giọng nói. Thử lại hoặc gõ chữ.',
-    errGeneric: 'Có lỗi xảy ra. Vui lòng thử lại.',
     voicePrivacyTitle: 'Giọng nói của bạn đi đâu?',
     voicePrivacyShort: 'Bản ghi âm được gửi tới Google Gemini (hoặc Groq khi Google bận). Bé Cu Tít không lưu bản ghi. Ứng dụng dùng gói miễn phí nên Google có thể dùng bản ghi để cải thiện sản phẩm và người của Google có thể nghe lại.',
     consentDetails: 'Chi tiết',
@@ -71,7 +68,6 @@ export const { useT, t } = defineMessages(
     errIncomplete: 'Câu trả lời bị ngắt giữa chừng. Vui lòng thử lại.',
     quotaOut: 'Hôm nay bạn đã dùng hết lượt nói chuyện với AI. Lượt mới bắt đầu lúc {time}.',
 
-    cuTitIntro: 'Chat cùng Cu Tít',
     openHistory: 'Lịch sử trò chuyện',
     voiceCall: 'Gọi thường',
     videoCall: 'Gọi video',
@@ -110,7 +106,6 @@ export const { useT, t } = defineMessages(
     aiConsentOk: 'Đã hiểu, tiếp tục',
     aiConsentLater: 'Để sau',
 
-    callLink: 'Gọi Bé Cu Tít',
     callTitle: 'Gọi Cu Tít',
     callIntro: 'Nói chuyện bằng giọng với Bé Cu Tít. Cứ nói tự nhiên — khi bạn ngừng nói, Cu Tít sẽ trả lời. Cần kết nối mạng.',
     callStart: 'Bắt đầu gọi',
@@ -123,10 +118,7 @@ export const { useT, t } = defineMessages(
     youSaid: 'Bạn đã nói: “{text}”.',
     callAgain: 'Gọi lại',
     backHome: 'Về trang chủ',
-    callListening: 'Mình đang nghe… cứ nói nhé',
     callHearing: 'Đang nghe lại lời bạn…',
-    callThinking: 'Cu Tít đang nghĩ…',
-    callSpeaking: 'Cu Tít đang nói…',
     callTyping: 'Gõ câu của bạn rồi bấm Gửi.',
     callPaused: 'Chưa nghe thấy bạn nói.',
     callResume: 'Nói tiếp',
@@ -144,7 +136,6 @@ export const { useT, t } = defineMessages(
     roleplayKicker: 'SÂN KHẤU · CHỌN VAI',
     roleplayPick: 'Chọn một tình huống',
     roleplayLead: 'Vào vai người học và luyện một lượt hội thoại ngắn, có nhiệm vụ rõ ràng.',
-    roleplayFolio: 'Sân khấu',
     'dialect.all': 'Mọi miền',
     'dialect.north': 'Miền Bắc',
     'dialect.central': 'Miền Trung',
@@ -180,7 +171,6 @@ export const { useT, t } = defineMessages(
     'cta.dialect_switch': 'So sánh phương ngữ'
   },
   {
-    chatTitle: 'Chat',
     roleplayLink: 'Role-play',
     chatEyebrow: 'CHAT CORNER',
     chatHero: 'Chat with {name}',
@@ -191,7 +181,6 @@ export const { useT, t } = defineMessages(
     samplePick: 'Pick a question to ask Cu Tít',
     sampleQ1: 'How do I greet an elder?',
     sampleQ2: 'How do I ask a price at the market?',
-    sampleToggle: 'Sample chat: show or hide suggested questions',
     asideToday: 'TODAY’S STUDY RHYTHM',
     asideMinutes: '/ {goal} min',
     asideHint: 'Start a chat to log your study time.',
@@ -234,7 +223,6 @@ export const { useT, t } = defineMessages(
     'voice.network': 'Couldn’t send the audio. Check your connection.',
     'voice.quota': 'You’ve used today’s speech-recognition time. Please type instead — you can speak again tomorrow.',
     'voice.failed': 'Couldn’t recognise your speech. Try again or type.',
-    errGeneric: 'Something went wrong. Please try again.',
     voicePrivacyTitle: 'Where does your voice go?',
     voicePrivacyShort: 'Your recording goes to Google Gemini (or Groq when Google is busy). Bé Cu Tít does not keep it. The app uses Google’s free plan, so Google may use the recording to improve its products, and human reviewers may listen to it.',
     consentDetails: 'Details',
@@ -248,7 +236,6 @@ export const { useT, t } = defineMessages(
     errIncomplete: 'The reply was cut off. Please try again.',
     quotaOut: 'You’ve used all of today’s AI conversation turns. New turns start at {time}.',
 
-    cuTitIntro: 'Chat with Cu Tít',
     openHistory: 'Chat history',
     voiceCall: 'Voice call',
     videoCall: 'Video call',
@@ -287,7 +274,6 @@ export const { useT, t } = defineMessages(
     aiConsentOk: 'Got it, continue',
     aiConsentLater: 'Not now',
 
-    callLink: 'Call Bé Cu Tít',
     callTitle: 'Call Cu Tít',
     callIntro: 'Talk to Bé Cu Tít by voice. Just speak naturally — when you stop, Cu Tít replies. Needs an internet connection.',
     callStart: 'Start call',
@@ -300,10 +286,7 @@ export const { useT, t } = defineMessages(
     youSaid: 'You said: “{text}”.',
     callAgain: 'Call again',
     backHome: 'Back to home',
-    callListening: 'I’m listening… go ahead',
     callHearing: 'Working out what you said…',
-    callThinking: 'Cu Tít is thinking…',
-    callSpeaking: 'Cu Tít is talking…',
     callTyping: 'Type your sentence, then tap Send.',
     callPaused: 'I didn’t hear you.',
     callResume: 'Speak again',
@@ -321,7 +304,6 @@ export const { useT, t } = defineMessages(
     roleplayKicker: 'STAGE · CHOOSE A ROLE',
     roleplayPick: 'Choose a scenario',
     roleplayLead: 'Play the learner and practise a short conversation with clear tasks.',
-    roleplayFolio: 'Stage',
     'dialect.all': 'Any region',
     'dialect.north': 'Northern',
     'dialect.central': 'Central',
