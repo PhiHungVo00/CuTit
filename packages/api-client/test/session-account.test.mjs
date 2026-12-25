@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GatewayRequestError } from '../dist/index.js';
+import { GatewayRequestError, configureGateway } from '../dist/index.js';
 import { createAuthSession, AUTH_STORAGE_KEY } from '../dist/session.js';
 
 /** Dự án 3 / Task 6: phiên cho tài khoản thật (kind:'account'), Google, gộp, đăng xuất */
@@ -602,4 +602,20 @@ test('S4.1: exportData bị chặn vì tải quá nhiều => lỗi quota, mất 
   await assert.rejects(s.exportData(), (e) => e.kind === 'quota');
   globalThis.fetch = async () => { throw new TypeError('fail'); };
   await assert.rejects(s.exportData(), (e) => e.kind === 'offline');
+});
+
+test('403 account_locked từ /v1/me/* => báo onAccountLocked; 403 khác thì không', async () => {
+  let locked = 0;
+  configureGateway({ onAccountLocked: () => locked++ });
+  const store = memStore({ [AUTH_STORAGE_KEY]: stored(ACCOUNT) });
+  fakeGateway({
+    '/v1/auth/refresh': () => json(tokens(1)),
+    '/v1/me/identities': [json({ error: 'account_pending_deletion' }, 403), json({ error: 'account_locked' }, 403)]
+  });
+  const s = createAuthSession(opts(store));
+  await assert.rejects(s.identities());
+  assert.equal(locked, 0);
+  await assert.rejects(s.identities(), (e) => e.code === 'account_locked');
+  assert.equal(locked, 1);
+  configureGateway({ onAccountLocked: undefined });
 });
