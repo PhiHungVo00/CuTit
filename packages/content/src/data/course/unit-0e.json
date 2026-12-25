@@ -282,6 +282,14 @@
         { "type": "assemble", "syllable": "y116" },
         { "type": "tone", "tone": "sac", "word": "trứng" }
       ]
+    },
+    {
+      "id": "u0el15",
+      "title": "Đọc đoạn",
+      "titleEn": "Reading",
+      "exercises": [
+        { "type": "story", "story": "st5" }
+      ]
     }
   ],
   "testOut": [
