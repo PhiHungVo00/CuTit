@@ -41,7 +41,7 @@ test('CSS Bạn bè không rò sang Học (Chương/Thêm) và Văn hóa khi đ�
     expect(box!.x, 'hộp thoại không được dính mép trái').toBeGreaterThan(0);
     // Danh sách 10 chương cao hơn nửa màn, nên đo mép dưới; hộp Thêm vẫn phải gọn trong nửa dưới
     expect(viewport.height - box!.y - box!.height, 'hộp thoại phải bám mép dưới màn').toBeLessThanOrEqual(24);
-    expect(box!.y, 'hộp thoại phải chừa mép trên').toBeGreaterThan(viewport.height / 4);
+    expect(box!.y, 'hộp thoại phải chừa mép trên').toBeGreaterThan(viewport.height / 8);
     if (open === openMore) expect(box!.y, 'hộp Thêm phải nằm ở nửa dưới màn').toBeGreaterThanOrEqual(viewport.height / 2);
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);

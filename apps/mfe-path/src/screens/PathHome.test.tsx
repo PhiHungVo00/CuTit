@@ -371,4 +371,31 @@ describe('Trang Học (P1-1)', () => {
     expect(screen.getByRole('link', { current: 'step' }).getAttribute('href')).toBe('/bai-hoc/u0al1');
     expect(screen.queryByRole('button', { name: 'Về bài đang học' })).toBeNull();
   });
+
+  it.each([
+    ['dưới khung nhìn', true, 1],
+    ['trong khung nhìn', false, 0]
+  ] as const)('chỉ cuộn một lần tới bài đang học khi thẻ %s', async (_, below, calls) => {
+    const scrollIntoView = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.matches('#current-mission a') ? (below ? innerHeight + 100 : 100) : 0;
+      const height = this.matches('#current-mission a') ? 48 : 0;
+      return { top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+    });
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      show();
+      await Promise.resolve();
+      expect(scrollIntoView).toHaveBeenCalledTimes(calls);
+      if (calls) {
+        expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'instant' });
+        expect((scrollIntoView.mock.instances[0] as HTMLElement)?.id).toBe('current-mission');
+      }
+    } finally {
+      rectSpy.mockRestore();
+      if (original) HTMLElement.prototype.scrollIntoView = original;
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+    }
+  });
 });

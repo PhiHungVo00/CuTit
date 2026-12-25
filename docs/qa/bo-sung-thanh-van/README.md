@@ -10,7 +10,10 @@ Chụp ngày 24/12/2026 từ bản build của nhánh, Gateway chạy trên máy
 | Thẻ dạy thanh, vần, tiếng | `the-thanh-*`, `the-van-*`, `the-tieng-*` | Pixel 7, 1280 px |
 | Ghép tiếng: chưa chọn, đúng, sai luật q và k | `ghep-chuachon-*`, `ghep-dung-*`, `ghep-saick-*` | Pixel 7, 1280 px |
 
-Ảnh hiện tại là ảnh **trước khi sửa** hai lỗi giao diện dưới đây. Codex có lượt lại 13:28 ngày 27/12/2026, Gemini khoảng 30/12; sửa xong sẽ thêm ảnh sau khi sửa.
+Bảng chọn chương, lộ trình bài 14 và Ghép tiếng chụp lại ngày 25/12/2026, sau khi agy (Gemini Helium, high) sửa. Ảnh cũ có đầu tên `truoc-`.
 
-1. Chương 14 bài: bài đang học và nút Học tiếp nằm dưới màn đầu, phải cuộn mới thấy (`lotrinh-bai14-p7-vi`).
-2. Ghép tiếng: biểu tượng và chữ của nút Nghe mẫu, chữ trong ô đã chọn bị lệch (`ghep-chuachon-p7-vi`).
+| So sánh (trái: trước, phải: sau) | Tệp |
+|---|---|
+| Bảng chọn chương thiết kế lại | `so-sanh-chuong.webp` |
+| Chương 14 bài: mở màn Học thấy ngay bài đang học và nút Học tiếp | `so-sanh-bai14.webp` |
+| Ghép tiếng: nút Nghe mẫu và chữ trong ô đã chọn thẳng hàng | `so-sanh-ghep.webp` |
