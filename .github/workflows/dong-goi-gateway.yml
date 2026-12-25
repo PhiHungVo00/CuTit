@@ -75,10 +75,14 @@ jobs:
 
           MERGE_OUT="$RUNNER_TEMP/merge-tree.out"
           MERGE_ERR="$RUNNER_TEMP/merge-tree.err"
-          if ! git merge-tree --write-tree "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"; then
+          # Xung đột chỉ ở docs/ thì vẫn đóng gói (tài liệu không vào gói); xung đột ở mã thì dừng.
+          set +e
+          git merge-tree --write-tree --name-only --no-messages "$BASE_SHA" "$PR_SHA" >"$MERGE_OUT" 2>"$MERGE_ERR"
+          MERGE_CODE=$?
+          set -e
+          if [ "$MERGE_CODE" -gt 1 ] || tail -n +2 "$MERGE_OUT" | grep -v '^docs/' | grep -q .; then
             echo "::error::Xung đột hoặc lỗi khi ghép $BASE_SHA với $PR_119_BRANCH ($PR_SHA)" >&2
-            cat "$MERGE_OUT" >&2 || true
-            cat "$MERGE_ERR" >&2 || true
+            cat "$MERGE_OUT" "$MERGE_ERR" >&2 || true
             exit 1
           fi
           TREE_OID="$(head -n 1 "$MERGE_OUT" | tr -d '\r\n')"

@@ -486,6 +486,10 @@ async function main() {
     }
 
     console.log(`Hoàn tất: đã chụp ${results.length} ảnh.`);
+    const blank = results.filter((r) => !r.headingVisible);
+    if (blank.length) {
+      throw new Error(`Màn thiếu tiêu đề h1 (ảnh có thể trống): ${blank.map((r) => `${r.size} ${r.route}`).join(', ')}`);
+    }
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
