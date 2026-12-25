@@ -1,0 +1,205 @@
+/**
+ * Dựng âm thanh theo lô trên GPU ở nơi khác (Google Colab): xuất danh sách việc -> chạy
+ * `tools/tts-local/colab_batch.py` -> nhập kết quả vào kho. Khóa tệp, chia vế, ghép WAV và luật duyệt
+ * dùng lại đúng mã của dựng tại máy; phía Python chỉ tổng hợp và chép lời.
+ */
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
+import { syllables } from '../assessment/text.js';
+import type { FileAudioStore } from './audioStore.js';
+import { autoVerdict, prebuildAudioKey, runPrebuild, type StateEntry } from './prebuild.js';
+import { synthesisParts } from './prebuildText.js';
+import { joinWavs } from './prebuildWav.js';
+
+export interface ColabJob {
+  key: string;
+  pack: string;
+  dialect: Dialect;
+  voice: string;
+  text: string;
+  parts: string[];
+  /** đệm thêm lặng trước khi chép lời (câu rất ngắn, giống prebuild.ts) */
+  pad: boolean;
+}
+
+export interface ColabJobs {
+  version: 1;
+  model: string;
+  jobs: ColabJob[];
+}
+
+export interface ColabSource {
+  pack: string;
+  dialect: Dialect;
+  texts: readonly string[];
+}
+
+export interface ExportOptions {
+  sources: readonly ColabSource[];
+  tts: TtsProvider;
+  store: FileAudioStore;
+  maxTries: number;
+  /** chạy thử: lấy N câu ĐÃ đạt tại máy cho mỗi miền để so hai bên */
+  sample?: number;
+}
+
+const voiceOf = (tts: TtsProvider, dialect: Dialect) => tts.voiceFor?.(dialect) ?? tts.voice;
+
+function toJob(text: string, pack: string, dialect: Dialect, tts: TtsProvider): ColabJob {
+  return {
+    key: prebuildAudioKey(text, dialect, tts),
+    pack,
+    dialect,
+    voice: voiceOf(tts, dialect),
+    text,
+    parts: synthesisParts(text),
+    pad: syllables(text).length <= 2,
+  };
+}
+
+/** Lấy xen kẽ từ đơn / câu một vế / câu nhiều vế, rải đều trong danh sách (chạy lại ra y hệt). */
+function pickSample(jobs: ColabJob[], n: number): ColabJob[] {
+  const kinds = [
+    jobs.filter((j) => syllables(j.text).length === 1),
+    jobs.filter((j) => syllables(j.text).length > 1 && j.parts.length === 1),
+    jobs.filter((j) => j.parts.length > 1),
+  ].filter((k) => k.length);
+  const want = Math.ceil(n / Math.max(kinds.length, 1));
+  const spread = kinds.map((k) => {
+    const step = Math.max(1, Math.floor(k.length / want));
+    return k.filter((_, i) => i % step === 0);
+  });
+  const out: ColabJob[] = [];
+  for (let i = 0; out.length < n && spread.some((k) => i < k.length); i++)
+    for (const k of spread) if (i < k.length && out.length < n) out.push(k[i]);
+  return out;
+}
+
+export async function exportJobs(o: ExportOptions): Promise<ColabJobs> {
+  const jobs: ColabJob[] = [];
+  const done: ColabJob[] = [];
+  for (const { pack, dialect, texts } of o.sources) {
+    const state = (await o.store.readJson<Record<string, StateEntry>>(`state/${pack}-${dialect}.json`)) ?? {};
+    const seen = new Set<string>();
+    for (const raw of texts) {
+      const job = toJob(raw.normalize('NFC').trim(), pack, dialect, o.tts);
+      if (seen.has(job.key)) continue;
+      seen.add(job.key);
+      const st = state[job.key];
+      if (st?.status === 'ok' && (await o.store.has(job.key))) done.push(job);
+      else if (!(st?.status === 'rejected' && st.tries >= o.maxTries)) jobs.push(job);
+    }
+  }
+  const picked = o.sample
+    ? [...new Set(done.map((j) => j.dialect))].flatMap((d) => pickSample(done.filter((j) => j.dialect === d), o.sample!))
+    : jobs;
+  return { version: 1, model: o.tts.model, jobs: picked };
+}
+
+export interface ImportSummary {
+  ok: number;
+  rejected: number;
+  /** đã nhập từ lần trước */
+  unchanged: number;
+  missing: number;
+  averageSeconds: number;
+}
+
+export async function importResults(o: {
+  dir: string;
+  tts: TtsProvider;
+  store: FileAudioStore;
+  texts: (pack: string, dialect: Dialect) => readonly string[];
+}): Promise<ImportSummary> {
+  const { jobs } = JSON.parse(await readFile(join(o.dir, 'jobs.json'), 'utf8')) as ColabJobs;
+  const results = new Map<string, { heard: string; seconds: number }>();
+  for (const line of (await readFile(join(o.dir, 'results.jsonl'), 'utf8')).split('\n')) {
+    if (!line.trim()) continue;
+    // Colab ngắt giữa chừng có thể để lại dòng cụt: bỏ qua, câu đó tính là thiếu.
+    try {
+      const r = JSON.parse(line) as { key: string; heard: string; seconds: number };
+      results.set(r.key, r);
+    } catch {
+      continue;
+    }
+  }
+
+  const sum: ImportSummary = { ok: 0, rejected: 0, unchanged: 0, missing: 0, averageSeconds: 0 };
+  let seconds = 0;
+  let timed = 0;
+  const touched = new Map<string, { pack: string; dialect: Dialect }>();
+
+  for (const job of jobs) {
+    // Khóa phải khớp giọng/cách chia vế hiện tại, nếu không thì tệp thuộc bản cũ.
+    if (job.key !== prebuildAudioKey(job.text, job.dialect, o.tts))
+      throw new Error(`Khóa không khớp cấu hình giọng hiện tại (${ttsVoiceId(o.tts, job.dialect)}): “${job.text}”`);
+    const result = results.get(job.key);
+    const chunks: Uint8Array[] = [];
+    if (result) {
+      try {
+        for (let i = 0; i < job.parts.length; i++) chunks.push(await readFile(join(o.dir, 'wav', `${job.key}-${i}.wav`)));
+      } catch {
+        chunks.length = 0;
+      }
+    }
+    if (!result || chunks.length !== job.parts.length) {
+      sum.missing++;
+      continue;
+    }
+    seconds += result.seconds;
+    timed++;
+    touched.set(`${job.pack}-${job.dialect}`, { pack: job.pack, dialect: job.dialect });
+
+    const wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
+    const stateName = `state/${job.pack}-${job.dialect}.json`;
+    const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
+    const old = await o.store.read(job.key);
+    if (state[job.key] && old?.equals(wav)) {
+      sum.unchanged++;
+      continue;
+    }
+    // Bản đã đạt không bị lô mới ghi đè.
+    if (state[job.key]?.status === 'ok' && old) {
+      sum.unchanged++;
+      continue;
+    }
+    const ok = autoVerdict(job.text, result.heard, job.dialect).ok;
+    await o.store.write(job.key, wav);
+    state[job.key] = {
+      text: job.text,
+      status: ok ? 'ok' : 'rejected',
+      heard: result.heard,
+      tries: (state[job.key]?.tries ?? 0) + 1,
+    };
+    await o.store.writeJson(stateName, state);
+    if (ok) sum.ok++;
+    else sum.rejected++;
+  }
+
+  // Ghi lại manifest bằng chính runPrebuild, không cho gọi TTS/STT (limit 0; STT ném lỗi là dừng êm).
+  const refuse = async (): Promise<never> => {
+    throw new Error('nhập lô Colab không gọi TTS/STT');
+  };
+  for (const { pack, dialect } of touched.values())
+    await runPrebuild({
+      pack,
+      dialect,
+      texts: o.texts(pack, dialect),
+      tts: {
+        name: o.tts.name,
+        model: o.tts.model,
+        voice: o.tts.voice,
+        promptVersion: o.tts.promptVersion,
+        voiceFor: o.tts.voiceFor?.bind(o.tts),
+        synthesize: refuse,
+      },
+      stt: { name: 'none', transcribe: refuse },
+      store: o.store,
+      limit: 0,
+      maxTries: Number.MAX_SAFE_INTEGER,
+    });
+
+  sum.averageSeconds = timed ? seconds / timed : 0;
+  return sum;
+}
