@@ -32,7 +32,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, tutor, llm, db }) => {
   server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
-    if (!(await settings.enabled('tutor'))) {
+    if (await settings.paused('tutor')) {
       return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
     }
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
@@ -52,7 +52,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
     // Ảnh: chỉ nhận JPEG/PNG thật (chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
     let image: { mimeType: 'image/jpeg' | 'image/png'; base64: string } | undefined;
     if (body.imageBase64) {
-      if (!(await settings.enabled('vision'))) {
+      if (await settings.paused('vision')) {
         return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
       }
       const head = Buffer.from(body.imageBase64.slice(0, 16), 'base64');
@@ -168,7 +168,7 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settin
    * Chưa cấu hình AI => 503 (không bịa bản tóm tắt).
    */
   server.post('/chat/summarize', async (request, reply) => {
-    if (!(await settings.enabled('tutor'))) {
+    if (await settings.paused('tutor')) {
       return reply.status(503).send({ error: 'tutor_disabled', message: 'Gia sư AI đang tạm ngưng' });
     }
     const body = parseOr400(ChatSummarizeRequestSchema, request.body, reply);
