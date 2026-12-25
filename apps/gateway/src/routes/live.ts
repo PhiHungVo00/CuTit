@@ -39,7 +39,7 @@ const WORDS_JSON_SCHEMA = {
 } as const;
 
 type EndResult = z.infer<typeof LiveEndResponseSchema>;
-type LiveDeps = Pick<RouteDeps, 'config' | 'db' | 'pipeline' | 'llm'> & { live: LiveProvider | null; quota: QuotaStore };
+type LiveDeps = Pick<RouteDeps, 'config' | 'db' | 'pipeline' | 'llm' | 'settings'> & { live: LiveProvider | null; quota: QuotaStore };
 
 interface Session {
   id: string;
@@ -62,7 +62,7 @@ function containsWord(text: string, word: string): boolean {
   return new RegExp('(?<![\\p{L}\\p{M}\\p{N}_])' + escaped + '(?![\\p{L}\\p{M}\\p{N}_])', 'iu').test(text.normalize('NFC'));
 }
 
-export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config, db, pipeline, llm, live, quota }) => {
+export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config, db, pipeline, llm, live, quota, settings }) => {
   const sessions = new Map<string, Session>();
   const active = new Map<string, Session>();
   const starts = new Map<string, Promise<void>>();
@@ -134,8 +134,9 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
 
   server.get('/live/status', async (request) => {
     requireUserId(request);
-    const remainingSeconds = live ? Math.max(0, await pipeline.limitFor(request, 'live') - await pipeline.used(request, 'live')) : 0;
-    return respond(LiveStatusResponseSchema, { enabled: live !== null, remainingSeconds, maxCallSeconds: config.LIVE_MAX_CALL_SECONDS });
+    const { effective } = await settings.read();
+    const remainingSeconds = effective.liveCall ? Math.max(0, await pipeline.limitFor(request, 'live') - await pipeline.used(request, 'live')) : 0;
+    return respond(LiveStatusResponseSchema, { enabled: effective.liveCall, remainingSeconds, maxCallSeconds: effective.LIVE_MAX_CALL_SECONDS });
   });
 
   server.post('/live/session', async (request, reply) => {
@@ -143,6 +144,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
     if (!live) throw new GatewayError(404, 'live_disabled');
 
     return serializeStart(userId, async () => {
+      if (!(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
       const consents = schema.consents;
       const connection = await db.get();
       async function requireConsent(key: 'live' | 'liveVideo') {
@@ -164,7 +166,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
       const day = quotaDay(now);
       const limit = await pipeline.limitFor(request, 'live');
       const remaining = Math.max(0, limit - await pipeline.used(request, 'live', day));
-      const reserved = Math.min(config.LIVE_MAX_CALL_SECONDS, remaining);
+      const reserved = Math.min((await settings.read()).effective.LIVE_MAX_CALL_SECONDS, remaining);
       if (reserved < MIN_RESERVATION_SECONDS) {
         throw new GatewayError(429, 'quota_exceeded', 'Đã hết hạn mức live hôm nay', { capability: 'live', resetAt: quotaResetAt(now) });
       }
@@ -238,6 +240,7 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
 
   server.post('/live/words', async (request, reply) => {
     requireUserId(request);
+    if (live && !(await settings.enabled('liveCall'))) throw new GatewayError(404, 'live_disabled');
     const body = parseOr400(LiveWordsRequestSchema, request.body, reply);
     if (!body) return reply;
     if (!llm) throw unavailable();

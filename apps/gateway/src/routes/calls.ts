@@ -20,10 +20,10 @@ export interface CallRouteDeps extends RouteDeps {
  * Dự án 4, Task 13 — /v1/calls/*. Cờ CHAT_ENABLED → xác thực (userId luôn từ token). Cổng điều kiện (đủ 18, không khách, không khóa)
  * kiểm trong service ở `start`/`join`/`ice` — KHÔNG ở hook chung để người mất điều kiện vẫn rời/từ chối được cuộc gọi đang có.
  */
-export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { config, calls }) => {
+export const callRoutes: FastifyPluginAsync<CallRouteDeps> = async (server, { settings, config, calls }) => {
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     requireUserId(req);
   });
 

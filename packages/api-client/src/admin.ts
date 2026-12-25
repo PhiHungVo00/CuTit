@@ -22,6 +22,8 @@ import {
   ChatReportQueueResponseSchema,
   CONTENT_TTS_MAX_PROVIDER_MS,
   ContentItemDetailSchema,
+  ContentDeprecateResponseSchema,
+  type ContentDeprecateResponse,
   ContentItemsResponseSchema,
   ContentAudioEntrySchema,
   ContentAudioListSchema,
@@ -49,6 +51,7 @@ import {
   AdminSessionSchema,
   AdminTotpConfirmResponseSchema,
   AdminMetricsSchema,
+  AdminSettingsSchema,
   ChatLiftResponseSchema,
   AdminUserDetailSchema,
   AdminUsersResponseSchema,
@@ -63,6 +66,8 @@ import {
   type AdminSessionInfo,
   type AdminStatusRequest,
   type AdminMetrics,
+  type AdminSettings,
+  type AdminSettingsUpdate,
   type AdminUserDetail,
   type AdminUsersQuery,
   type AdminUsersResponse,
@@ -137,6 +142,8 @@ export interface AdminClient {
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   metrics(): Promise<AdminMetrics>;
+  settings(): Promise<AdminSettings>;
+  updateSettings(body: AdminSettingsUpdate): Promise<AdminSettings>;
   /** Gỡ khóa chat của một người học (chủ app); trả số khóa đã gỡ */
   chatLift(userId: string): Promise<{ lifted: number }>;
   users(query?: AdminUsersQuery): Promise<AdminUsersResponse>;
@@ -152,6 +159,7 @@ export interface AdminClient {
   contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentDeprecate(id: string): Promise<ContentDeprecateResponse>;
   contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
   contentAudioReview(id: string, decision: 'approve' | 'reject', body?: { reason: string }): Promise<ContentAudioEntry>;
@@ -340,6 +348,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
+    settings: () => authed('/admin/v1/settings', 'GET', undefined, AdminSettingsSchema),
+    updateSettings: (body) => authed('/admin/v1/settings', 'PUT', body, AdminSettingsSchema),
     chatLift: (userId) => authed(`/admin/v1/chat/users/${encodeURIComponent(userId)}/lift`, 'POST', undefined, ChatLiftResponseSchema),
     users: (query = {}) => authed(`/admin/v1/users${qs(query)}`, 'GET', undefined, AdminUsersResponseSchema),
     user: (id) => authed(`/admin/v1/users/${encodeURIComponent(id)}`, 'GET', undefined, AdminUserDetailSchema),
@@ -360,6 +370,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
+    contentDeprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, ContentDeprecateResponseSchema),
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
     contentAudioUpload: (input, wav) => {
       const form = new FormData();
