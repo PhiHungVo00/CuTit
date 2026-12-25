@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BUNDLED, PitchReferenceFlyweight, setContentSource, type Syllable, type Unit } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
+import { buildItem } from '../build';
 import { ExerciseView } from '../ExerciseView';
 import type { ExerciseItem } from '../types';
 
@@ -99,12 +100,14 @@ it.each([false, true])('chỉ hiện mô tả thanh cho mẫu a với m/l/c đư
   expect(screen.queryByRole('img')).toBeNull();
 });
 
-it('thẻ vần dùng chữ lớn, nghe được khi chỉ có chữ và hiện ghi chú của bài', () => {
-  const note = 'In the South, an sounds close to ang.';
-  render(<ExerciseView item={{ kind: 'teach', key: 'teach:rime:r900', text: 'an', note }} onDone={vi.fn()} />);
-  expect(screen.getByRole('heading', { name: 'an' }).classList.contains('teach-glyph')).toBe(true);
+it.each(['vi', 'en'] as const)('thẻ vần dựng từ dữ liệu thật: chữ lớn, nghe được và hiện ghi chú miền (%s)', (language) => {
+  learnerStore.getState().setPreferences({ uiLanguage: language });
+  const rime = BUNDLED.rimes.find((entry) => entry.regionNote && entry.regionNoteEn)!;
+  const card = buildItem({ type: 'teach', target: { kind: 'rime', id: rime.id } }, 1);
+  render(<ExerciseView item={card} onDone={vi.fn()} />);
+  expect(screen.getByRole('heading', { name: rime.text }).classList.contains('teach-glyph')).toBe(true);
   expect(screen.queryByRole('img')).toBeNull();
-  expect(screen.getByText(note)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Listen' }));
-  expect(playText).toHaveBeenCalledWith('an', 'south');
+  expect(screen.getByText((language === 'vi' ? rime.regionNote : rime.regionNoteEn)!)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: language === 'vi' ? 'Nghe' : 'Listen' }));
+  expect(playText).toHaveBeenCalledWith(rime.text, 'south');
 });
