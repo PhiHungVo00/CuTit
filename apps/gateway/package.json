@@ -10,6 +10,7 @@
     "test": "node --test \"test/**/*.test.mjs\"",
     "db:generate": "drizzle-kit generate",
     "tts:prebuild": "tsx scripts/prebuild-tts.ts",
+    "tts:colab": "tsx scripts/tts-colab.ts",
     "content:seed": "tsx scripts/content-seed.ts",
     "content:seed:learner": "tsx scripts/content-seed.ts --learner-content",
     "db:backup": "tsx scripts/backup-db.ts",
