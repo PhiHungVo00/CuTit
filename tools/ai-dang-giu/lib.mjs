@@ -96,6 +96,37 @@ export function matchTarget(target, args) {
   };
 }
 
+// Ký tự có thể là một phần tên nhánh (dùng làm ranh giới token khi dò tên nhánh trong nội dung issue).
+const BRANCH_CHAR_RE = /[\p{L}\p{N}_/-]/u;
+
+// Nội dung có chứa đúng tên nhánh hiện tại theo ranh giới token không.
+// Không bao giờ khớp khi nhánh rỗng hoặc là main.
+export function contentContainsBranch(content, branch) {
+  const needle = String(branch ?? '').trim();
+  if (!needle || needle === 'main') return false;
+  const text = String(content ?? '');
+  let from = 0;
+  while (from <= text.length) {
+    const idx = text.indexOf(needle, from);
+    if (idx < 0) return false;
+    const before = idx > 0 ? text[idx - 1] : '';
+    const end = idx + needle.length;
+    const after = end < text.length ? text[end] : '';
+    const beforeOk = !before || !BRANCH_CHAR_RE.test(before);
+    const afterOk = !after || !BRANCH_CHAR_RE.test(after);
+    if (beforeOk && afterOk) return true;
+    from = idx + 1;
+  }
+  return false;
+}
+
+export function issueMatchesBranch(issue, branch) {
+  return (
+    contentContainsBranch(issue?.title, branch) ||
+    contentContainsBranch(issue?.body, branch)
+  );
+}
+
 // git status --porcelain -z: mục cách nhau bởi NUL; đổi tên/copy có thêm đường dẫn cũ ở mục kế.
 export function parseStatusPorcelainZ(output) {
   const tokens = String(output ?? '').split('\0');
@@ -202,8 +233,10 @@ export function buildReport(state) {
   if (issues?.items?.length) {
     lines.push(`Issue đang mở khớp (${issues.items.length}):`);
     for (const it of issues.items) {
-      lines.push(`- #${it.number} ${sanitizeInline(it.title)} — ${sanitizeInline(it.url)}`);
-      holders += 1;
+      lines.push(
+        `- #${it.number} ${sanitizeInline(it.title)}${it.isSelf ? ' (của bạn)' : ''} — ${sanitizeInline(it.url)}`,
+      );
+      if (!it.isSelf) holders += 1;
     }
     lines.push('');
   }
