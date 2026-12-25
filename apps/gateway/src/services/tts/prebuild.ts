@@ -30,8 +30,12 @@ export interface StateEntry {
   status: EntryStatus;
   /** lời STT chép được ở lần kiểm gần nhất */
   heard?: string;
-  /** số lần đã tổng hợp */
+  /** số lần đã tổng hợp (với vế: trong lượt dựng hiện tại) */
   tries: number;
+  /** câu đã qua một lượt dựng theo vế */
+  byPart?: true;
+  /** lượt dựng của câu chứa vế */
+  partRound?: number;
 }
 
 export interface PrebuildOptions {
@@ -139,7 +143,21 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
   let verified = 0;
   let stoppedBy: PrebuildSummary['stoppedBy'] = null;
 
-  for (const raw of o.texts) {
+  const transcribe = async (text: string, wav: Uint8Array | null) => {
+    if (!wav) throw new Error('Không tìm thấy WAV để kiểm');
+    const input = syllables(text).length <= 2 ? joinWavs([wav], 0, 0.5) : wav;
+    return (await o.stt.transcribe({ bytes: Buffer.from(input), mimetype: 'audio/wav' })).text;
+  };
+  const stopTts = (text: string, err: unknown) => {
+    stoppedBy = err instanceof GatewayError && err.code === 'tts_quota_exhausted' ? 'tts-quota' : 'tts-error';
+    log(`DỪNG (${stoppedBy}) ở “${text}”: ${(err as Error).message}`);
+  };
+  const stopStt = (text: string, err: unknown) => {
+    stoppedBy = 'stt-error';
+    log(`DỪNG (stt-error) khi kiểm “${text}”: ${(err as Error).message} — để lại unverified`);
+  };
+
+  sentences: for (const raw of o.texts) {
     const text = raw.normalize('NFC').trim();
     const spoken = rimeReading(text) ?? text;
     const parts = synthesisParts(spoken);
@@ -148,6 +166,80 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
     const onDisk = await o.store.has(key);
     if (st?.status === 'ok' && onDisk) continue;
     if (st?.status === 'review' && onDisk && o.humanReview) continue;
+    if (parts.length > 1 && !o.humanReview) {
+      // Cho câu bị loại theo cách cũ thêm một lượt dựng theo vế.
+      if (st?.status === 'rejected' && st.byPart && st.tries >= maxTries) continue;
+      const chunks: Uint8Array[] = [];
+      const heardParts: string[] = [];
+      let rejectedHeard: string | undefined;
+      const callsBefore = ttsCalls;
+      const round = (st?.tries ?? 0) + 1;
+      const partVoiceId = `${ttsVoiceId(o.tts, o.dialect)}/clause-v1/${key}`;
+      for (const part of parts) {
+        const partKey = ttsCacheKey({ text: part, voiceId: partVoiceId, speed: 1, dialect: o.dialect });
+        let entry = state[partKey];
+        let attempts = entry?.partRound === round ? entry.tries : 0;
+        const pending = entry?.status === 'unverified' && entry.partRound === round;
+        let wav: Uint8Array | null = entry?.status === 'ok' || pending
+          ? await o.store.read(partKey) : null;
+        // Giữ số lần thử khi dừng giữa lượt vì giới hạn TTS hoặc lỗi nhà cung cấp.
+        while (!(entry?.status === 'ok' && wav) && (wav || attempts < maxTries)) {
+          if (!wav) {
+            if (o.limit !== undefined && ttsCalls >= o.limit) {
+              stoppedBy = 'limit';
+              break sentences;
+            }
+            try {
+              ttsCalls++;
+              wav = (await o.tts.synthesize({ text: part, dialect: o.dialect })).wav;
+            } catch (err) {
+              stopTts(part, err);
+              break sentences;
+            }
+            // Lưu WAV trước khi kiểm để lần sau tiếp tục nếu STT lỗi.
+            await o.store.write(partKey, wav);
+            state[partKey] = entry = { text: part, status: 'unverified', tries: ++attempts, partRound: round };
+            await save();
+          }
+          let heard: string;
+          try {
+            heard = await transcribe(part, wav);
+            verified++;
+          } catch (err) {
+            stopStt(part, err);
+            break sentences;
+          }
+          const v = autoVerdict(part, heard, o.dialect);
+          state[partKey] = entry = { ...entry, status: v.ok ? 'ok' : 'rejected', heard };
+          await save();
+          log(`${v.ok ? 'ĐẠT ' : 'LOẠI'} vế “${part}” (${v.why})${v.ok ? '' : ` — nghe ra “${heard}”`}`);
+          if (!v.ok) wav = null;
+        }
+        if (wav && entry?.status === 'ok') {
+          chunks.push(wav);
+          heardParts.push(entry.heard ?? '');
+        } else {
+          rejectedHeard ??= entry?.heard ?? '';
+        }
+      }
+      if (rejectedHeard === undefined) {
+        let wav: Uint8Array;
+        try {
+          wav = joinWavs(chunks, 0.2);
+        } catch (err) {
+          stopTts(text, err);
+          break;
+        }
+        await o.store.write(key, wav);
+      }
+      if (ttsCalls > callsBefore) synthesized++;
+      state[key] = {
+        text, status: rejectedHeard === undefined ? 'ok' : 'rejected',
+        heard: rejectedHeard ?? heardParts.join(' '), tries: round, byPart: true,
+      };
+      await save();
+      continue;
+    }
     // Có thể cứu bản bị loại bởi luật so cũ mà không cần gọi lại TTS/STT.
     if (!o.humanReview && st?.status === 'rejected' && st.tries > 0 && st.heard && onDisk &&
         autoVerdict(text, st.heard, o.dialect).ok) {
@@ -172,8 +264,7 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
         }
         wav = chunks.length > 1 ? joinWavs(chunks, 0.2) : chunks[0];
       } catch (err) {
-        stoppedBy = err instanceof GatewayError && err.code === 'tts_quota_exhausted' ? 'tts-quota' : 'tts-error';
-        log(`DỪNG (${stoppedBy}) ở “${text}”: ${(err as Error).message}`);
+        stopTts(text, err);
         break;
       }
       synthesized++;
@@ -184,16 +275,10 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
       wav = await o.store.read(key);
     }
 
-    const transcribe = async () => {
-      if (!wav) throw new Error('Không tìm thấy WAV để kiểm');
-      const input = syllables(text).length <= 2 ? joinWavs([wav], 0, 0.5) : wav;
-      return (await o.stt.transcribe({ bytes: Buffer.from(input), mimetype: 'audio/wav' })).text;
-    };
-
     if (o.humanReview) {
       let heard: string | undefined;
       try {
-        heard = await transcribe();
+        heard = await transcribe(text, wav);
       } catch {
         /* chỉ để tham khảo */
       }
@@ -212,14 +297,13 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
     }
 
     try {
-      const heard = await transcribe();
+      const heard = await transcribe(text, wav);
       verified++;
       const v = autoVerdict(text, heard, o.dialect);
       state[key] = { ...state[key], text, status: v.ok ? 'ok' : 'rejected', heard };
       log(`${v.ok ? 'ĐẠT ' : 'LOẠI'} “${text}” (${v.why})${v.ok ? '' : ` — nghe ra “${heard}”`}`);
     } catch (err) {
-      stoppedBy = 'stt-error';
-      log(`DỪNG (stt-error) khi kiểm “${text}”: ${(err as Error).message} — để lại unverified`);
+      stopStt(text, err);
       await save();
       break;
     }
