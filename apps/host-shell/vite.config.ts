@@ -150,6 +150,8 @@ export default defineConfig({
     modulePreload: {
       resolveDependencies(filename, deps, { hostType }) {
         if (hostType !== 'js') return deps;
+        // Bài tình huống chỉ mở từ LessonRoute, nơi đã tải sẵn các chunk dùng chung: chỉ tải trước phần còn thiếu.
+        if (filename.startsWith('assets/LessonDialogue-')) return deps.filter(p => p === filename || /^assets\/CuTit-/.test(p));
         const friendProof = filename.startsWith('assets/startDiligence-');
         const xpProof = filename.startsWith('assets/startVerifiedXp-');
         // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
