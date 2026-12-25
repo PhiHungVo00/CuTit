@@ -79,10 +79,16 @@ function gateway(over: Partial<Gw> = {}) {
     if (p === '/admin/v1/settings') {
       const vals = {
         chat: true, liveCall: true, privateEvents: false, friendChallenges: true, diligence: true, push: false,
+        tutor: true, stt: true, tts: false, vision: true, aiImport: false, privateEventSharing: false,
         GLOBAL_MAX_TURNS_PER_DAY: 1000, GLOBAL_MAX_LLM_TOKENS_PER_DAY: 500000, GLOBAL_MAX_STT_SECONDS_PER_DAY: 3600,
         GLOBAL_MAX_VISION_PER_DAY: 500, GLOBAL_MAX_LIVE_SECONDS_PER_DAY: 1800, LIVE_MAX_CALL_SECONDS: 300, LIVE_MAX_SECONDS_PER_DAY: 600
       };
-      return json(200, { ceilings: vals, effective: vals, overrides: {} });
+      const channels = {
+        web: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+        play: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+        apk: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null }
+      };
+      return json(200, { ceilings: vals, effective: vals, overrides: {}, appVersions: { file: channels, effective: channels, overrides: {} } });
     }
     if (p === '/admin/v1/audit') return json(200, { items: [{ id: 1, at: '2026-11-26T01:00:00.000Z', actorKind: 'user', actorUserIdShort: 'abcd1234', action: 'auth.login', targetType: 'user', targetId: 'abcd1234', meta: {} }], nextCursor: null });
     return json(404, { error: 'not_found' });

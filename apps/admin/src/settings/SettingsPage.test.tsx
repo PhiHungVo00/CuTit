@@ -7,6 +7,12 @@ import { SettingsPage } from './SettingsPage.js';
 
 afterEach(cleanup);
 
+const defaultAppFile = (): AdminSettings['appVersions']['file'] => ({
+  web: { latestBuild: 10, latestVersion: '1.2.0', minBuild: 2, notes: { vi: 'Ghi chú gốc', en: 'Original note' } },
+  play: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+  apk: { latestBuild: 5, latestVersion: '1.0.5', minBuild: 1, notes: null }
+});
+
 const base = (over: Partial<AdminSettings> = {}): AdminSettings => {
   const ceilings: AdminSettings['ceilings'] = {
     chat: true,
@@ -15,6 +21,12 @@ const base = (over: Partial<AdminSettings> = {}): AdminSettings => {
     friendChallenges: true,
     diligence: true,
     push: false,
+    tutor: true,
+    stt: true,
+    tts: false,
+    vision: true,
+    aiImport: false,
+    privateEventSharing: false,
     GLOBAL_MAX_TURNS_PER_DAY: 1000,
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: 500000,
     GLOBAL_MAX_STT_SECONDS_PER_DAY: 3600,
@@ -32,6 +44,12 @@ const base = (over: Partial<AdminSettings> = {}): AdminSettings => {
     friendChallenges: ceilings.friendChallenges && overrides.friendChallenges !== false,
     diligence: ceilings.diligence && overrides.diligence !== false,
     push: ceilings.push && overrides.push !== false,
+    tutor: ceilings.tutor && overrides.tutor !== false,
+    stt: ceilings.stt && overrides.stt !== false,
+    tts: ceilings.tts && overrides.tts !== false,
+    vision: ceilings.vision && overrides.vision !== false,
+    aiImport: ceilings.aiImport && overrides.aiImport !== false,
+    privateEventSharing: ceilings.privateEventSharing && overrides.privateEventSharing !== false,
     GLOBAL_MAX_TURNS_PER_DAY: Math.min(ceilings.GLOBAL_MAX_TURNS_PER_DAY, overrides.GLOBAL_MAX_TURNS_PER_DAY ?? ceilings.GLOBAL_MAX_TURNS_PER_DAY),
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: Math.min(ceilings.GLOBAL_MAX_LLM_TOKENS_PER_DAY, overrides.GLOBAL_MAX_LLM_TOKENS_PER_DAY ?? ceilings.GLOBAL_MAX_LLM_TOKENS_PER_DAY),
     GLOBAL_MAX_STT_SECONDS_PER_DAY: Math.min(ceilings.GLOBAL_MAX_STT_SECONDS_PER_DAY, overrides.GLOBAL_MAX_STT_SECONDS_PER_DAY ?? ceilings.GLOBAL_MAX_STT_SECONDS_PER_DAY),
@@ -41,7 +59,19 @@ const base = (over: Partial<AdminSettings> = {}): AdminSettings => {
     LIVE_MAX_SECONDS_PER_DAY: Math.min(ceilings.LIVE_MAX_SECONDS_PER_DAY, overrides.LIVE_MAX_SECONDS_PER_DAY ?? ceilings.LIVE_MAX_SECONDS_PER_DAY),
     ...over.effective
   };
-  return { ceilings, effective, overrides };
+  const file = over.appVersions?.file ?? defaultAppFile();
+  const vOver = over.appVersions?.overrides ?? {};
+  const effCh = (ch: 'web' | 'play' | 'apk') => ({
+    ...file[ch],
+    minBuild: vOver[ch]?.minBuild === undefined ? file[ch].minBuild : Math.min(file[ch].latestBuild, Math.max(file[ch].minBuild, vOver[ch]!.minBuild!)),
+    notes: vOver[ch]?.notes ?? file[ch].notes
+  });
+  const appVersions: AdminSettings['appVersions'] = over.appVersions ?? {
+    file,
+    effective: { web: effCh('web'), play: effCh('play'), apk: effCh('apk') },
+    overrides: vOver
+  };
+  return { ceilings, effective, overrides, appVersions };
 };
 
 function Toggle() {
@@ -75,14 +105,27 @@ describe('SettingsPage', () => {
     expect(chat.checked).toBe(true);
     expect(chat.disabled).toBe(false);
 
+    const tutor = screen.getByRole('switch', { name: 'Gia sư AI' }) as HTMLInputElement;
+    expect(tutor.checked).toBe(true);
+    expect(tutor.disabled).toBe(false);
+
+    const stt = screen.getByRole('switch', { name: 'Nhận diện giọng nói (STT)' }) as HTMLInputElement;
+    expect(stt.checked).toBe(true);
+    expect(stt.disabled).toBe(false);
+
+    const vision = screen.getByRole('switch', { name: 'Nhận diện hình ảnh (Vision)' }) as HTMLInputElement;
+    expect(vision.checked).toBe(true);
+    expect(vision.disabled).toBe(false);
+
     const events = screen.getByRole('switch', { name: 'Sự kiện nhóm' }) as HTMLInputElement;
     expect(events.checked).toBe(false);
     expect(events.disabled).toBe(true);
 
     const push = screen.getByRole('switch', { name: 'Thông báo đẩy' }) as HTMLInputElement;
     expect(push.disabled).toBe(true);
-    expect(screen.getAllByText('Máy chủ chưa bật tính năng này')).toHaveLength(2);
-    expect(screen.getAllByText(/công tắc đang bị khóa/)).toHaveLength(2);
+    expect(screen.getAllByText('Máy chủ chưa bật tính năng này')).toHaveLength(5);
+    expect(screen.getAllByText(/công tắc đang bị khóa/)).toHaveLength(5);
+    expect(screen.getByText(/Thư mã OTP không thể tắt ở đây/)).toBeTruthy();
 
     const turns = screen.getByLabelText('Số lượt trò chuyện AI mỗi ngày (toàn app)') as HTMLInputElement;
     expect(turns.value).toBe('');
@@ -92,6 +135,11 @@ describe('SettingsPage', () => {
     const perLearnerLive = screen.getByLabelText('Số giây gọi AI mỗi ngày cho mỗi người học') as HTMLInputElement;
     expect(perLearnerLive.disabled).toBe(true);
     expect(screen.getByText('Mặc định của máy chủ là 0 nên chưa thể đặt mức thấp hơn.')).toBeTruthy();
+
+    // Kênh play chưa có bản mới hơn (0/0) => khóa ô minBuild
+    const playMin = screen.getByLabelText('Build tối thiểu (Google Play)') as HTMLInputElement;
+    expect(playMin.disabled).toBe(true);
+    expect(screen.getByText('Chưa có bản mới hơn trong tệp phát hành nên chưa thể nâng build tối thiểu.')).toBeTruthy();
   });
 
   it('xác nhận liệt kê đúng thay đổi và chỉ gửi các khóa thay đổi (false để tạm tắt, null để dùng mặc định)', async () => {
@@ -151,6 +199,75 @@ describe('SettingsPage', () => {
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
+  it('ép cập nhật app: kiểm khoảng minBuild, bắt nhập đủ ghi chú vi/en, cảnh báo trước khi xác nhận và cho xóa ghi chú về mặc định', async () => {
+    const initial = base({
+      appVersions: {
+        file: defaultAppFile(),
+        effective: {
+          web: { latestBuild: 10, latestVersion: '1.2.0', minBuild: 2, notes: { vi: 'Ghi chú gốc', en: 'Original note' } },
+          play: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+          apk: { latestBuild: 5, latestVersion: '1.0.5', minBuild: 1, notes: { vi: 'Cũ', en: 'Old' } }
+        },
+        overrides: { apk: { notes: { vi: 'Cũ', en: 'Old' } } }
+      }
+    });
+    const settings = vi.fn(async () => initial);
+    const updateSettings = vi.fn(async () => initial);
+    renderPage(settings, updateSettings);
+
+    const webMin = await screen.findByLabelText('Build tối thiểu (Web)');
+    const saveBtn = screen.getByRole('button', { name: 'Lưu thay đổi' }) as HTMLButtonElement;
+
+    // Ngoài khoảng [2, 10]
+    fireEvent.change(webMin, { target: { value: '1' } });
+    expect(screen.getByText(/trong khoảng từ 2 đến 10/)).toBeTruthy();
+    expect(saveBtn.disabled).toBe(true);
+
+    fireEvent.change(webMin, { target: { value: '11' } });
+    expect(screen.getByText(/trong khoảng từ 2 đến 10/)).toBeTruthy();
+    expect(saveBtn.disabled).toBe(true);
+
+    // Hợp lệ + cảnh báo ép ngay
+    fireEvent.change(webMin, { target: { value: '6' } });
+    expect(screen.getByText(/Sẽ ép cập nhật ngay lập tức/)).toBeTruthy();
+
+    // Chỉ nhập ghi chú tiếng Việt -> báo lỗi cần cả hai ngôn ngữ
+    const webVi = screen.getByLabelText('Ghi chú tiếng Việt (Web)');
+    const webEn = screen.getByLabelText('Ghi chú tiếng Anh (Web)');
+    fireEvent.change(webVi, { target: { value: 'Cập nhật gấp' } });
+    expect(screen.getByText(/Hãy nhập cả ghi chú tiếng Việt và tiếng Anh/)).toBeTruthy();
+    expect(saveBtn.disabled).toBe(true);
+
+    fireEvent.change(webEn, { target: { value: 'Update now' } });
+    expect(saveBtn.disabled).toBe(false);
+
+    // Xóa ghi chú APK về mặc định
+    const apkGroup = screen.getByRole('group', { name: 'APK' });
+    fireEvent.click(within(apkGroup).getByRole('button', { name: 'Dùng ghi chú mặc định' }));
+
+    fireEvent.click(saveBtn);
+    const dialog = screen.getByRole('dialog', { name: 'Xác nhận thay đổi?' });
+    expect(within(dialog).getByRole('note').textContent).toContain('Cảnh báo ép cập nhật');
+    expect(within(dialog).getByRole('note').textContent).toContain('Web');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận lưu' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({
+      appVersions: {
+        web: { minBuild: 6, notes: { vi: 'Cập nhật gấp', en: 'Update now' } },
+        apk: { notes: null }
+      }
+    }));
+  });
+
+  it('tạm tắt sự kiện nhóm làm hiện chú thích tạm tắt theo sự kiện nhóm cho chia sẻ bảng điểm', async () => {
+    const settings = vi.fn(async () => base({ ceilings: { ...base().ceilings, privateEvents: true, privateEventSharing: true } }));
+    renderPage(settings);
+
+    const events = await screen.findByRole('switch', { name: 'Sự kiện nhóm' });
+    fireEvent.click(events);
+    expect(screen.getByText(/Tạm tắt theo Sự kiện nhóm/)).toBeTruthy();
+  });
+
   it('lỗi khi lưu: giữ nguyên giá trị đang nhập và hiện thông báo lỗi', async () => {
     const settings = vi.fn(async () => base());
     const updateSettings = vi.fn().mockRejectedValueOnce(new AdminRequestError('offline', 'network'));
@@ -185,7 +302,9 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'đổi' }));
     await screen.findByRole('heading', { name: 'Features & limits' });
     expect(screen.getByRole('switch', { name: 'Chat' })).toBeTruthy();
-    expect(screen.getAllByText('Not enabled on server')).toHaveLength(2);
+    expect(screen.getByRole('switch', { name: 'AI tutor' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Force app update' })).toBeTruthy();
+    expect(screen.getAllByText('Not enabled on server')).toHaveLength(5);
     expect(settings).toHaveBeenCalledTimes(2);
   });
 });
