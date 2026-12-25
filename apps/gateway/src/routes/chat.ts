@@ -6,6 +6,7 @@ import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
+import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
 import { summarizeConversation } from '../services/chat/summary.js';
 
 const MB = 1024 * 1024;
@@ -46,8 +47,16 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
       if (!isJpeg && !isPng) return reply.status(415).send({ error: 'unsupported_image', message: 'Chỉ nhận ảnh JPEG hoặc PNG' });
       image = { mimeType: isJpeg ? 'image/jpeg' : 'image/png', base64: body.imageBase64 };
     }
+    const freeChat = !scenario && body.mode !== 'call';
+    const actionChars = freeChat && body.uiAction ? uiActionContext(body.uiAction).length : 0;
+    const interactiveTokens =
+      freeChat && body.supportedBlocks?.some((b) => b === 'quick_replies' || b === 'quiz_choice') ? 150 : 0;
     const historyChars = body.history.reduce((a, h) => a + h.text.length, 0);
-    const estimatedTokens = Math.ceil(((body.userText?.length ?? 200) + historyChars + (body.summary?.length ?? 0)) / 3) + 300 + (image ? 300 : 0);
+    const estimatedTokens =
+      Math.ceil(((body.userText?.length ?? 200) + historyChars + (body.summary?.length ?? 0) + actionChars) / 3) +
+      300 +
+      (image ? 300 : 0) +
+      interactiveTokens;
     // Ảnh trong chat / lượt gọi video = 1 turns + 1 visionImages; AI lỗi => hoàn cả hai (hold.refund)
     const hold = await pipeline.reserve(request, [
       ['turn', 1],
@@ -73,13 +82,18 @@ export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeli
           explanationLanguage: body.explanationLanguage,
           mode: body.mode,
           summary: body.summary,
-          image
+          image,
+          supportedBlocks: body.supportedBlocks,
+          uiAction: body.uiAction,
+          turnId
         });
       } catch (err) {
         await hold.refund(err);
         throw err;
       }
       if (turn.tokens > estimatedTokens) await pipeline.addUsage(request, 'llm', turn.tokens - estimatedTokens).catch(() => undefined);
+      const interactive = interactiveLog(turn.blocks, body.uiAction);
+      if (interactive) request.log.info(interactive, 'chat interactive');
       // Đọc SAU khi bù token thật để llmTokens còn lại không bị ước cao
       const remaining = await pipeline.remaining(request).catch(() => undefined);
       // GĐ3: KHÔNG tổng hợp giọng ở đây — chờ TTS làm chậm cả lượt (dưới watchdog 15 s của client) và đốt hạn mức
