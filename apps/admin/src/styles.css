@@ -459,3 +459,28 @@
 .metrics-num { text-align: right; font-variant-numeric: tabular-nums; }
 .metrics-pad { margin: 0; padding: 12px 14px; }
 @media (max-width: 760px) { .metrics-grid { grid-template-columns: 1fr; } }
+
+/* Bật/tắt và giới hạn: hàng ngăn kẻ mảnh, công tắc tối giản ≥ 44px */
+.settings-hint { margin: 0; padding: 10px 14px 0; }
+.settings-list { list-style: none; margin: 0; padding: 6px 14px 10px; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ct-line); }
+.settings-row:last-child { border-bottom: 0; }
+.settings-row-copy { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.settings-row-copy p { margin: 0; }
+.settings-row-label { margin: 0; font-size: 14px; font-weight: 700; color: var(--ct-ink); cursor: pointer; }
+.settings-switch-control { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.settings-switch { appearance: none; position: relative; width: 48px; min-height: 44px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; flex-shrink: 0; }
+.settings-switch::before { content: ''; position: absolute; inset: 8px 0; border-radius: 999px; background: var(--ct-line-strong); border: 1px solid var(--ct-line-strong); transition: background var(--ct-motion-fast); }
+.settings-switch::after { content: ''; position: absolute; top: 11px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ct-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); transition: transform var(--ct-motion-fast); }
+.settings-switch:checked::before { background: var(--ops-mint); border-color: var(--ops-mint); }
+.settings-switch:checked::after { transform: translateX(20px); }
+.settings-switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.settings-limit-input { width: 156px; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; background: var(--ct-surface); }
+.settings-feedback { margin-top: 12px; }
+.settings-confirm-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.settings-confirm-list li { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--ct-line); border-radius: 10px; background: var(--ct-canvas); overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .settings-row-limit { flex-direction: column; align-items: stretch; }
+  .settings-limit-input { width: 100%; text-align: left; }
+  .settings-switch-control { flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
+}
