@@ -13,7 +13,7 @@ const Board = sharingEnabled ? lazy(() => import('../events/EventBoard')) : null
 
 const { useT } = defineMessages({
   group: 'Sự kiện nhóm', vocabulary: 'Thử thách từ vựng', begin: 'Bắt đầu', end: 'Kết thúc',
-  consent: 'Tôi đồng ý chia sẻ điểm bằng bí danh với thành viên cùng thi.',
+  consent: 'Tôi đồng ý chia sẻ điểm bằng bí danh với người cùng thi trong các nhóm chat của tôi.',
   rules: '5 câu, 1 lượt, không cộng XP. Chỉ người đã nộp xem được bảng điểm sau khi kết thúc, trong 24 giờ.',
   join: 'Tham gia', update: 'Cập nhật', waiting: 'Đã tham gia. Chờ giờ mở đề.',
   submitted: 'Đã nộp. Đợi kết thúc để xem điểm.', withdrawn: 'Bạn đã rút khỏi sự kiện.',
@@ -21,7 +21,7 @@ const { useT } = defineMessages({
   cancel: 'Hủy', error: 'Chưa thể cập nhật sự kiện. Thử lại nhé.'
 }, {
   group: 'Group events', vocabulary: 'Vocabulary challenge', begin: 'Starts', end: 'Ends',
-  consent: 'I agree to share my score under an alias with other participants.',
+  consent: 'I agree to share my score under an alias with other participants in my chat groups.',
   rules: '5 questions, one attempt, no XP. Only those who submit can see standings for 24 hours after the event ends.',
   join: 'Join event', update: 'Refresh', waiting: 'You joined. Waiting for the start.',
   submitted: 'Submitted. Scores will be available when the event ends.', withdrawn: 'You withdrew from the event.',

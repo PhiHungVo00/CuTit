@@ -190,7 +190,6 @@ const EnvSchema = z
     CHAT_ENABLED: boolFromEnv.optional(),
     PRIVATE_EVENTS_ENABLED: boolFromEnv.optional(),
     PRIVATE_EVENT_SHARING_ENABLED: boolFromEnv.optional(),
-    PRIVATE_EVENTS_GROUP_ID: z.string().uuid().optional(),
     FRIEND_CHALLENGES_ENABLED: boolFromEnv.optional(),
     /** Giới hạn bắt tay GET /ws theo IP (số lần nối/phút); sau khi nối còn giới hạn khung/giây theo kết nối */
     WS_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(30),
