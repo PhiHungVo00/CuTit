@@ -9,7 +9,7 @@ const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: strin
   </svg>
 );
 
-export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history' | 'calendar' | 'users' | 'chart' | 'sliders';
+export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history' | 'calendar' | 'users' | 'chart' | 'sliders' | 'jobs';
 
 export function OpsGlyph({ name }: { name: OpsIcon }) {
   switch (name) {
@@ -134,6 +134,16 @@ export function OpsGlyph({ name }: { name: OpsIcon }) {
           <circle cx="9" cy="7.5" r="2.2" fill="#bfdecd" />
           <circle cx="15" cy="12" r="2.2" fill="#f6dfaa" />
           <circle cx="10.5" cy="16.5" r="2.2" fill="#ded8ef" />
+        </Svg>
+      );
+    case 'jobs':
+      return (
+        <Svg>
+          <rect x="4" y="4.5" width="16" height="6" rx="2" fill="#d1eaea" />
+          <rect x="4" y="13.5" width="16" height="6" rx="2" fill="#f6dfaa" />
+          <circle cx="8" cy="7.5" r="1.2" fill="#245e48" stroke="none" />
+          <circle cx="8" cy="16.5" r="1.2" fill="#805014" stroke="none" />
+          <path d="M11.5 7.5h5M11.5 16.5h5" />
         </Svg>
       );
   }

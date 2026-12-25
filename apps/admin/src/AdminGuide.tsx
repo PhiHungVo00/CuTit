@@ -5,7 +5,7 @@ import { useI18n } from './i18n.js';
 import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
 import './admin-guide.css';
 
-type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'content' | 'units' | 'release' | 'import' | 'events';
+type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
 type Entry = { id: Topic; label: string };
 
 const copy = {
@@ -31,6 +31,7 @@ const copy = {
       events: 'Đặt lịch thi từ vựng cho mọi nhóm chat có 2–20 người. Một người khác phải duyệt đề trước khi phát hành.',
       release: 'Xem mục đã duyệt và kiểm tra lỗi trước khi phát hành cho người học.',
       audit: 'Xem nhật ký thao tác quản trị và thời điểm thực hiện. Dùng Tải thêm để xem các mục cũ.',
+      jobs: 'Theo dõi các việc nền nhập nội dung và lịch sử sinh âm thanh ở chế độ chỉ đọc.',
     },
     review: 'Có thể duyệt hoặc trả lại nội dung chờ duyệt.',
     rollback: 'Chủ app có thể quay về bản phát hành trước.',
@@ -57,6 +58,7 @@ const copy = {
       events: 'Schedule a vocabulary quiz for every chat group with 2–20 people. Another person must review it before publication.',
       release: 'Review approved material and check for errors before publishing it to learners.',
       audit: 'See which admin actions were recorded and when. Use Load more to view older entries.',
+      jobs: 'Monitor content import jobs and audio generation history in read-only mode.',
     },
     review: 'You can also approve or return content awaiting review.',
     rollback: 'The app owner can roll back to a previous release.',
@@ -98,6 +100,9 @@ const contextual: Record<Topic, { selector: string; vi: string; en: string; text
   audit: { selector: '#audit-h', vi: 'Nhật ký thao tác', en: 'Action history',
     textVi: 'Mỗi dòng bên dưới ghi thao tác và thời điểm. Nếu còn dữ liệu cũ, nút Tải thêm nằm bên dưới danh sách.',
     textEn: 'Each row below shows the action and time. If more history is available, Load more is below the list.' },
+  jobs: { selector: '#jobs-h', vi: 'Việc nền nội dung', en: 'Background jobs',
+    textVi: 'Lọc theo loại và trạng thái để theo dõi việc nhập liệu hoặc lịch sử sinh âm thanh. Trang này chỉ đọc.',
+    textEn: 'Filter by type and status to inspect import jobs and audio generation history. This page is read-only.' },
 };
 
 export function guideScope(info: AdminSessionInfo) {
