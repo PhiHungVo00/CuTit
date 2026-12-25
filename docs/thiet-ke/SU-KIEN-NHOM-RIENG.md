@@ -1,33 +1,42 @@
-# Sự kiện từ vựng nhóm riêng (bản thử)
+# Sự kiện từ vựng cho mọi nhóm chat
 
-**Không mở cho người dùng thật.** Đây là một đường thử khác với lời mời 1–1, bảng Chăm chỉ hay XP bài học. Không phát hành toàn hệ thống, không thêm mã mời có thể chuyển tiếp. Chỉ mở trên cơ sở dữ liệu dùng thử cho đúng một nhóm chat được cấu hình sẵn, 2–20 thành viên còn trong nhóm. Phải bật cả API quản trị, chat và `PRIVATE_EVENTS_ENABLED=true`, đặt `PRIVATE_EVENTS_GROUP_ID` là UUID nhóm, rồi bật `VITE_PRIVATE_EVENTS_ENABLED=true` khi build hai giao diện (app học cần thêm chat). Mặc định không đăng ký các API, không tải thẻ.
+**Trạng thái 24/12/2026:** chủ dự án chốt ngày 23/12/2026 là mở cho **mọi nhóm chat**, không chọn nhóm. Mã nằm ở PR #335, chưa gộp và chưa lên máy chủ. Khi máy chủ còn tắt, app học ẩn thẻ này, còn trang quản trị có mục Sự kiện nhóm nhưng báo lỗi khi mở. Vì vậy cập nhật và bật máy chủ trước, phát hành giao diện sau.
 
-## Quyền và các bước
+Đường này tách khỏi lời mời 1–1, bảng Chăm chỉ và XP bài học. Không có mã mời hay liên kết công khai.
 
-1. Người soạn xem số phiên bản mới nhất, chọn kho từ vựng đã phát hành, đặt tên và giờ bắt đầu/kết thúc. Thời lượng tối đa 24 giờ; giờ kết thúc không xa hơn 7 ngày. Gateway trộn một lần năm câu đã duyệt, mỗi câu bốn lựa chọn. Lưu ảnh chụp đề chỉ trên máy chủ. Người soạn xem trước rồi gửi duyệt. Đề sai thì bỏ bản nháp và tạo bản mới.
-2. Tài khoản nhân viên không được tham gia thi. Người duyệt khác người soạn đọc bản xem trước, phê duyệt rồi phát hành trước giờ bắt đầu. Dùng quyền hiện có: người duyệt có thể phát hành, chủ hệ thống thừa hưởng quyền, không ai tự duyệt/phát hành đề của mình. Ghi nhật ký quản trị cùng giao dịch, không đưa nội dung câu hỏi hoặc người học vào nhật ký. Không có đường sửa đề/điểm.
-3. Trong **Bạn bè**, chỉ tài khoản đủ điều kiện chat đã tham gia nhóm trước khi phát hành và còn đủ quyền mới thấy lời mời. Không ai biết điểm qua mã hay liên kết công khai. Người chơi đồng ý chia sẻ điểm trong sự kiện rồi làm trong khoảng từ giờ mở đến ngay trước giờ kết thúc. Nộp một lần; gửi lại không đổi điểm. Rút lui bỏ điểm và không cho làm lại. Không lưu lựa chọn từng câu.
-4. Đến giờ kết thúc tự chốt theo đồng hồ Gateway, không cần nút quản trị. Chỉ người đã nộp và còn đủ quyền xem bảng điểm theo bí danh riêng của sự kiện, đồng điểm cùng hạng. Lọc lại điều kiện nhóm, thời điểm gia nhập, chặn hai chiều, quyền chat và đồng ý. Xóa tài khoản hoặc giải tán nhóm xóa dữ liệu liên quan. Hết 24 giờ sau giờ kết thúc, không hiển thị nữa; dọn vật lý theo lượt quét mỗi giờ của Gateway (khi chạy ổn định, trong 25 giờ sau giờ kết thúc). Nếu máy dừng, dọn vào lần quét thành công sau khởi động. Hạn này không thay đổi chính sách của bản sao lưu hoặc nhật ký quản trị.
+**Bật:** `CHAT_ENABLED`, `ADMIN_API_ENABLED`, `PRIVATE_EVENTS_ENABLED` bằng `true` cùng khóa MFA và JWT quản trị ở Gateway; `VITE_PRIVATE_EVENTS_ENABLED=true` khi build hai giao diện. Không còn `PRIVATE_EVENTS_GROUP_ID`. Mặc định tắt: API không đăng ký, thẻ không tải.
 
-## Ba điều kiện cần giữ
+## Ai thấy gì
 
-- Nhóm tạo qua luồng chat có tin hệ thống số 1. Khi thêm người, dịch vụ ghi tin mới và lưu số thứ tự **trước** lượt thêm vào `joinedSeq`. Chỉ nhận thành viên có `joinedSeq` **nhỏ hơn** số thứ tự khi phát hành, kể cả khi thao tác nhập nhóm lấy giờ sớm nhưng hoàn tất muộn. Không tăng số đếm tin vì sự kiện.
-- API quản trị cấp cả đáp án cho trình duyệt, kể cả lúc chưa mở khung xem trước. Tác giả không được thi. Với nhân viên khác, ngay trước khi trả đáp án, Gateway ghi dấu gồm mã sự kiện và mã tài khoản trong `private_event_previews` (0018). Không có tên, đáp án hay điểm trong dấu này. Mỗi cặp một dòng, không tạo lượt chơi. Kể cả sau khi mất vai trò, người đã được cấp đáp án không thể thi hoặc xuất hiện trên bảng. Xóa dấu cùng sự kiện hay tài khoản.
-- Khi giải tán, xóa sự kiện, lượt chơi và dấu xem ngay cả khi phải giữ hội thoại để lưu bằng chứng của báo cáo chat. Không thêm dữ liệu thi vào báo cáo.
+1. Mỗi sự kiện chung cho toàn hệ thống. Mỗi người chơi một lượt, dù ở nhiều nhóm.
+2. **Nhóm hợp lệ** với một người và một sự kiện: hội thoại loại nhóm, đang có 2–20 thành viên, người đó còn trong nhóm và vào nhóm không muộn hơn giờ phát hành (`joined_at <= published_at`).
+3. Người học thấy và chơi được khi có ít nhất một nhóm hợp lệ, đủ quyền chat, không có vai trò quản trị, không phải người soạn và chưa xem đáp án.
+4. **Bảng điểm chỉ gồm người xem và những người cùng hợp lệ với họ trong chính một nhóm chung.** Hợp lệ nhờ hai nhóm khác nhau không tính. Không lộ điểm, bí danh hay số lượng của người ngoài. Vì vậy hai người chơi cùng sự kiện có thể thấy hai bảng khác nhau, và hạng tính trong bảng mà người xem thấy.
+5. Bảng trả tối đa 100 dòng, luôn có dòng của người xem. Hạng tính trước khi cắt.
+6. Rời nhóm hoặc nhóm giải tán: mất ngay quyền xem những người không còn chung nhóm, và quyền chia sẻ tên của người rời bị thu ở **mọi** sự kiện chung. Còn nhóm chung khác thì vẫn thấy nhau nhưng phải bật lại chia sẻ tên.
 
-**Dữ liệu thử:** tạo mới ở 0018. Migration 0017 giữ nguyên; nếu còn bản thử cũ, 0018 không dựng lại lịch sử ai đã xem đáp án trước khi có dấu. Không dùng lại các vòng đó cho người học thật.
+Điều kiện nhóm chỉ viết một lần, ở `apps/gateway/src/services/social/eventGroups.ts`. Cả ba phiên bản bảng điểm dùng chung mảnh này. Không chép điều kiện sang nơi khác.
 
-## Kiểm tra trước khi cân nhắc triển khai
+## Các bước
 
-- Không cờ, sai nhóm, nhóm riêng tư không hợp lệ: không lộ dữ liệu và không ghi lệnh quản trị/người chơi. Thử cả khi đã có dữ liệu.
-- Soạn → gửi → duyệt → phát hành bằng hai tài khoản quản trị MFA khác nhau; từ chối tự duyệt, phát hành sai bước, yêu cầu ngoài vai trò; xác nhận khóa phiên bản và nhật ký.
-- Hai người chơi đồng ý, làm đúng cùng đề kể cả sau phát hành kho mới, gửi đồng thời / thử lại, không XP, không rò đáp án; kiểm cạnh thời gian, chặn, rời/nhập lại, rút lui, xóa tài khoản, đồng hạng, hết hạn và dọn cả khi tắt.
-- Kiểm PGlite và PostgreSQL 16 tạm, migration mới và nâng cấp, kiểm ứng dụng trên Chromium và trần gói không thay đổi. Không suy từ ca thử sang Android thật, nhóm thật hoặc hạ tầng thật.
+1. Người soạn chọn bản từ vựng đã phát hành, đặt tên và giờ. Tối đa 24 giờ, kết thúc trong 7 ngày tới. Gateway trộn một lần năm câu, mỗi câu bốn lựa chọn, và giữ đề trên máy chủ. Đề sai thì bỏ bản nháp, tạo bản mới.
+2. Người duyệt khác người soạn đọc đề, duyệt rồi phát hành trước giờ bắt đầu. Không ai tự duyệt hay phát hành đề của mình, kể cả chủ hệ thống. Nhật ký quản trị ghi cùng giao dịch, không chứa đề hay người học. Soạn và phát hành không xét nhóm.
+3. Người chơi đồng ý chia sẻ điểm bằng bí danh, rồi làm bài trong khung giờ. Nộp một lần, gửi lại không đổi điểm. Rút lui thì bỏ điểm và không làm lại. Không lưu lựa chọn từng câu.
+4. Hết giờ tự chốt theo đồng hồ Gateway. Chỉ người đã nộp và còn đủ quyền xem được bảng. Đồng điểm cùng hạng. Bảng ẩn 24 giờ sau khi kết thúc, dữ liệu xóa ở lượt dọn mỗi giờ kế tiếp.
 
-## Đối chiếu khi triển khai có kiểm soát
+## Điều cần giữ
 
-1. Không tái sử dụng tài khoản, dữ liệu hay cấu hình của bộ thử. Chỉ xét mở cho **một** nhóm đã xác nhận, có 2–20 người đủ điều kiện, kho từ có bản đã phát hành và hai tài khoản nhân viên độc lập đã thiết lập MFA (người soạn, người duyệt). Không suy ra đồng ý chia sẻ điểm từ việc đã là bạn hay đã vào nhóm.
-2. Sao lưu và kiểm khả năng khôi phục trước khi chạy migration theo nhật ký (0016 → 0017 → 0018). Giữ cờ tắt trong bước nâng cấu trúc. Nếu từng chạy 0017 trước khi ghi nhận lượt xem đáp án, **không mở lại** các vòng cũ; dùng nhóm và vòng mới. Không cài dữ liệu thử hay mã MFA trong bản triển khai.
-3. Kiểm API quản trị, MFA, kho từ, chat, quyền và nhóm trước; cấu hình phía Gateway như trên, kiểm cả đường đọc và ghi bằng tài khoản được phép rồi mới phát hành hai giao diện đã build đúng cờ và cùng địa chỉ Gateway. Thử lại quy trình nhận lời, rút điểm, chặn, hẹn giờ và hai người duyệt độc lập. Chặn phát hành nếu API hoặc tài khoản lệch quyền, có dữ liệu không thuộc nhóm, hay máy chủ chưa sẵn sàng.
-4. Khi phải dừng: tắt PRIVATE_EVENTS_ENABLED ở Gateway và khởi động lại đủ bản sao trước, kiểm GET/POST 404; phát hành lại bản giao diện đã tắt VITE_PRIVATE_EVENTS_ENABLED. Không hạ bảng dữ liệu hay kéo theo tắt chat. Giữ lịch dọn và kiểm tra hết hạn. Phía người học kiểm lại khi đổi thẻ, khi tới giờ và mỗi 30 giây lúc đang xem hạng; không hứa thu hồi tức thời trên máy mất mạng. Màn quản trị loại bỏ đề cũ khi thao tác bị từ chối và không tự gửi lại lệnh.
-5. Bật lại không gia hạn giờ thi hay tạo lượt mới. Xác minh lại nhóm và điều kiện từng người, thời hạn, điểm và nhật ký trước khi mở lại. Không đổi nhóm chỉ để tiếp tục vòng cũ. Bật/tắt sự kiện không thay thế cặp cờ riêng cho 1–1 hay Chăm chỉ.
+- Ai đã được cấp đáp án (`private_event_previews`) thì không thi và không lên bảng, kể cả sau khi mất vai trò.
+- Sự kiện cũ có `group_id` vẫn chỉ mở cho đúng nhóm đó và bị xóa khi nhóm giải tán. Sự kiện mới lưu `group_id = NULL`, không bị xóa theo nhóm.
+- `published_seq` của sự kiện mới luôn là `0`, chỉ để thỏa ràng buộc cũ. Không dùng để xét quyền.
+- Người được thêm vào nhóm đúng lúc phát hành: giờ vào nhóm lấy lúc bắt đầu yêu cầu thêm. Nếu yêu cầu bắt đầu trước giờ phát hành nhưng ghi xong sau đó một chút, người ấy vẫn được tính là vào trước.
+
+## Kiểm tra
+
+- Test: `private-events`, `private-event-sharing`, `private-events-groups`, `private-events-migration` trong `apps/gateway/test/`. Chạy trên PGlite, và trên PostgreSQL 16 ở CI.
+- Trước khi mở cho người dùng: sao lưu, chạy migration khi cờ còn tắt, bật Gateway, thử bằng hai tài khoản quản trị và ít nhất ba người học ở hai nhóm giao nhau, rồi mới phát hành giao diện.
+- **Thứ tự migration:** `0026` thuộc PR #334 và `0027` thuộc việc này. Phải gộp và chạy `0026` trước. Drizzle bỏ qua migration có mốc giờ cũ hơn bản đã chạy, nên nếu `0027` chạy trước thì `0026` sẽ không bao giờ chạy.
+
+## Khi phải dừng
+
+Tắt `PRIVATE_EVENTS_ENABLED` ở Gateway và khởi động lại trước, kiểm GET và POST trả 404; sau đó phát hành lại giao diện đã tắt cờ. Không hạ bảng dữ liệu, không tắt chat. Lượt dọn vẫn chạy tới khi hết dữ liệu cũ. Bật lại không gia hạn giờ thi hay tạo lượt mới.
