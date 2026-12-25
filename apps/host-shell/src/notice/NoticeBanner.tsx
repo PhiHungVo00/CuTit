@@ -43,7 +43,7 @@ export default function NoticeBanner({ notice }: { notice: NoticeKey }) {
     if (pathname === '/tai-khoan-bi-khoa') return null;
     // Hộp thoại giữa màn như báo cập nhật (chủ dự án chọn 25/12)
     return (
-      <UpdateDialog stage="locked" title={t('lockedTitle')} description={t('accountLocked')} dismiss={clearNotice}
+      <UpdateDialog mood="buon" stage="locked" title={t('lockedTitle')} description={t('accountLocked')} dismiss={clearNotice}
         actions={<>
           <UpdateAction secondary label={t('dismiss')} run={clearNotice} />
           <UpdateAction label={t('view')} run={() => { clearNotice(); navigate('/tai-khoan-bi-khoa'); }} />
