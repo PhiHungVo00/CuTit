@@ -118,6 +118,8 @@ jobs:
           set -euo pipefail
           node --version
           corepack --version
+          # turbo tự gọi lệnh pnpm nên pnpm phải có trên PATH.
+          corepack enable pnpm
           corepack pnpm --version
           corepack pnpm install --frozen-lockfile
           node apps/gateway/scripts/pack-release.mjs "$TAG"
