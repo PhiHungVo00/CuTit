@@ -24,13 +24,18 @@ export function createSessionHandle(baseUrl: string = GATEWAY_URL): SessionHandl
   };
 }
 
-// Hai hàng chờ, tệp/kết quả xử lý và nhật ký đều dành cho owner. Gateway vẫn kiểm từng request.
+// Hàng chờ góp ý, tệp đính kèm, đổi trạng thái góp ý và xem tài khoản người học cho owner + support;
+// báo cáo chat, nhật ký và khóa/mở khóa tài khoản chỉ dành cho owner. Gateway vẫn kiểm từng request.
 const isOwner = (roles: readonly StaffRoleValue[]) => roles.includes('owner');
+const isOwnerOrSupport = (roles: readonly StaffRoleValue[]) => roles.includes('owner') || roles.includes('support');
 export const can = {
-  viewQueue: isOwner,
-  changeStatus: isOwner,
-  viewFiles: isOwner,
-  viewAudit: isOwner
+  viewQueue: isOwnerOrSupport,
+  changeStatus: isOwnerOrSupport,
+  viewFiles: isOwnerOrSupport,
+  viewUsers: isOwnerOrSupport,
+  viewChatReports: isOwner,
+  viewAudit: isOwner,
+  lockUsers: isOwner
 };
 
 /** Đổi lỗi của client thành câu tiếng người (không lộ chi tiết kỹ thuật) */

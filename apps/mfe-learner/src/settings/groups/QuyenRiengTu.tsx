@@ -1,8 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { sharingEnabled } from '../../events/gate';
 import { Link } from 'react-router-dom';
 import { learnerStore, useLearner } from '@vietlearning/state';
 import { useT } from '../../i18n';
 import { Rows, SettingBlock, SwitchRow } from '../parts';
+
+// Nạp lười: nhóm Cài đặt đang sát ngân sách gói
+const DownloadData = lazy(() => import('../../account/DownloadData').then((m) => ({ default: m.DownloadData })));
 
 /** Rút lại đồng ý (Luật 91/2025 Điều 4, 10): có hiệu lực ngay trên máy, lên server ở lần đồng bộ kế. Chỉ rút, không cấp lại ở đây (app hỏi khi dùng tính năng). */
 export function QuyenRiengTu() {
@@ -22,10 +26,12 @@ export function QuyenRiengTu() {
         : 'When you turn on sharing in Study habits and have agreed to send your voice, tone practice recordings go to the Bé Cu Tít server for scoring. They are deleted right after scoring and never sent to AI; the server only keeps whether each answer was right.'}</p>}
       <SettingBlock title={t('consentHeading')} id="ct-consent">
         <Rows>
-          {(['voice', 'camera'] as const).map((key) => (
+          {(['voice', 'camera', 'live', 'liveVideo'] as const).filter((key) =>
+            key === 'voice' || key === 'camera' || consents[key] !== undefined
+          ).map((key) => (
             <SwitchRow
               key={key}
-              icon={key === 'voice' ? 'mic' : 'camera'}
+              icon={key === 'voice' || key === 'live' ? 'mic' : 'camera'}
               label={t(`consent.${key}`)}
               hint={consents[key] ? t('consentOn') : t('consentOff')}
               checked={Boolean(consents[key])}
@@ -37,9 +43,15 @@ export function QuyenRiengTu() {
       </SettingBlock>
       <div data-chat-push="revoke" hidden />
       <p className="note">{t('consentRevokeHint')}</p>
+      <Suspense fallback={null}>
+        <DownloadData />
+      </Suspense>
       {/* Trang chính sách nằm ở Host: chỉ link bằng URL (không import chéo) */}
       <Link to="/quyen-rieng-tu" className="quiet">
         {t('privacyPolicy')}
+      </Link>
+      <Link to="/dieu-khoan" className="quiet">
+        {vi ? 'Điều khoản sử dụng' : 'Terms of use'}
       </Link>
     </>
   );

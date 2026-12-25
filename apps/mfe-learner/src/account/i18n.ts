@@ -5,6 +5,10 @@ export const { useT, t } = defineMessages(
   {
     // Màn đăng nhập
     authTitle: 'Đăng nhập',
+    termsLink: 'Điều khoản sử dụng',
+    privacyLink: 'Quyền riêng tư',
+    errLocked: 'Tài khoản này đang bị khóa.',
+    lockedOpen: 'Xem việc còn làm được',
     authEyebrow: 'CỔNG VÀO XÓM',
     authBack: '← Quay lại',
     authIntro: 'Giữ tiến độ học của bạn và học tiếp trên máy khác.',
@@ -14,6 +18,11 @@ export const { useT, t } = defineMessages(
     tabRegister: 'Tạo tài khoản',
     google: 'Tiếp tục với Google',
     googleBusy: 'Đang mở Google…',
+    errGooglePopup: 'Trình duyệt đang chặn cửa sổ Google. Hãy cho phép cửa sổ bật lên rồi bấm lại, hoặc dùng tên đăng nhập.',
+    errGoogleNoAccount: 'Máy này chưa có tài khoản Google. Hãy thêm tài khoản trong Cài đặt rồi thử lại, hoặc dùng tên đăng nhập.',
+    errGoogleUnavailable: 'Đăng nhập Google đang tạm nghỉ. Bạn dùng tên đăng nhập và mật khẩu, hoặc thử lại sau nhé.',
+    errGoogleCredentials: 'Google chưa xác nhận được đăng nhập. Bạn thử lại nhé.',
+    errGoogleFailed: 'Chưa đăng nhập được bằng Google. Bạn thử lại hoặc dùng tên đăng nhập nhé.',
     or: 'hoặc',
     username: 'Tên đăng nhập',
     usernameHint: '3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.',
@@ -67,7 +76,7 @@ export const { useT, t } = defineMessages(
 
     // Quên mật khẩu
     forgotTitle: 'Quên mật khẩu',
-    forgotIntro: 'Đặt lại mật khẩu bằng mã dự phòng đã lưu khi tạo tài khoản.',
+    forgotIntro: 'Đặt lại mật khẩu bằng mã dự phòng đã lưu, hoặc bằng mã gửi tới email đã gắn vào tài khoản.',
     forgotNoMail: 'Tài khoản Google thì hãy đăng nhập bằng Google. Chưa có mã dự phòng thì hiện chưa lấy lại được mật khẩu.',
     forgotMethods: 'Cách lấy lại mật khẩu',
     methodBackup: 'Mã dự phòng',
@@ -153,6 +162,10 @@ export const { useT, t } = defineMessages(
     guestAcctBody: 'Bạn đang học thử bằng tài khoản khách. Đăng nhập để giữ tiến độ và dùng trên máy khác.'
   },
   {
+    termsLink: 'Terms of use',
+    privacyLink: 'Privacy',
+    errLocked: 'This account is locked.',
+    lockedOpen: 'See what you can still do',
     authTitle: 'Sign in',
     authEyebrow: 'VILLAGE GATE',
     authBack: '← Back',
@@ -163,6 +176,11 @@ export const { useT, t } = defineMessages(
     tabRegister: 'Create account',
     google: 'Continue with Google',
     googleBusy: 'Opening Google…',
+    errGooglePopup: 'Your browser blocked the Google window. Allow pop-ups and try again, or sign in with your username.',
+    errGoogleNoAccount: 'There’s no Google account on this device. Add one in Settings and try again, or sign in with your username.',
+    errGoogleUnavailable: 'Google sign-in is temporarily unavailable. Use your username and password or try again later.',
+    errGoogleCredentials: 'Google couldn’t confirm your sign-in. Please try again.',
+    errGoogleFailed: 'Couldn’t sign in with Google. Try again or use your username.',
     or: 'or',
     username: 'Username',
     usernameHint: '3–24 characters: letters (no accents), digits, dot, underscore.',
@@ -214,7 +232,7 @@ export const { useT, t } = defineMessages(
     backupNewBody: 'The old code no longer works. Save this new one; it is shown only once.',
 
     forgotTitle: 'Forgot password',
-    forgotIntro: 'Reset your password with the backup code you saved when you created the account.',
+    forgotIntro: 'Reset your password with your saved backup code, or a code sent to the email added to your account.',
     forgotNoMail: 'If you use Google, just sign in with Google. Without a backup code, the password cannot be recovered for now.',
     forgotMethods: 'How to recover your password',
     methodBackup: 'Backup code',

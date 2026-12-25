@@ -17,14 +17,20 @@ export function UpdateProgress({ percent, label }: { percent: number; label: str
   return <progress className="mt-2 w-full" role="progressbar" value={percent} max={100} aria-label={label} style={{ accentColor: 'var(--ct-accent)' }} />;
 }
 
+export function UpdateBusy({ label }: { label: string }) {
+  return <div className="mt-2 h-2 w-full animate-pulse rounded-full bg-accent motion-reduce:animate-none" role="progressbar" aria-label={label} />;
+}
+
 export function UpdateAction({ label, run, secondary, disabled }: {
   label: string; run: () => unknown; secondary?: boolean; disabled?: boolean;
 }) {
   return <Button variant={secondary ? 'ghost' : 'primary'} style={updateTap} disabled={disabled} onClick={() => void run()}>{label}</Button>;
 }
 
-export function UpdateDialog({ required = false, stage, title, description, children, actions, dismiss }: {
+export function UpdateDialog({ required = false, mood, stage, title, description, children, actions, dismiss }: {
   required?: boolean;
+  /** Hộp báo tin xấu (tài khoản bị khóa) đổi tư thế Cu Tít */
+  mood?: 'buon';
   stage: string;
   title: string;
   description?: ReactNode;
@@ -80,7 +86,7 @@ export function UpdateDialog({ required = false, stage, title, description, chil
         }
       }}
     >
-      <CuTit mood={required ? 'dong-vien' : 'chao'} size={56} animate={false} alt="" />
+      <CuTit mood={mood ?? (required ? 'dong-vien' : 'chao')} size={56} animate={false} alt="" />
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1} style={{ outline: 0 }}>{title}</h2>
       {description && <div id={`${id}-body`} className="mt-2 text-ink-soft">{description}</div>}
       {children}
