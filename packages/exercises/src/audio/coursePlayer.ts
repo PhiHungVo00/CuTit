@@ -164,8 +164,7 @@ export async function playIntroPicture(
   signal: AbortSignal,
   dialect: Dialect = learnerStore.getState().preferences.dialect,
 ): Promise<boolean> {
-  const normalized = normalizeText(text);
-  const key = packs.get(`u0a-${dialect}`)?.items[normalized] ?? packs.get(`u0c-${dialect}`)?.items[normalized];
+  const key = findAudioKey(text, dialect);
   return !!key && playFile(key, 1, signal);
 }
 

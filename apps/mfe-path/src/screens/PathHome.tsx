@@ -75,6 +75,15 @@ export function PathHome() {
   }, [viewedId, viewedUnit]);
   const firstIntro = visibleCourse.units.find(isIntroUnit);
   const next = nextLesson(visibleCourse, lessons, testedOut, defaultVisible, skipIntro);
+  // Mở màn: cuộn ngay tới bài đang học nếu nút bị che bởi khung nhìn hoặc thanh tab dưới.
+  // Dời sang microtask vì App kéo màn về đầu trong effect chạy sau effect này.
+  useEffect(() => {
+    if (!hash) queueMicrotask(() => {
+      const card = document.getElementById('current-mission');
+      const r = card?.querySelector('a')?.getBoundingClientRect();
+      if (r && r.bottom > innerHeight - 80) card?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+    });
+  }, []);
   if (!next) return <>
     <p role="status" className="ct-note">{t(hasUnsupportedLessons(course.units) ? 'updateForLessons' : 'notFound')}</p>
   </>;

@@ -34,6 +34,19 @@ function readInteger(token: string): string {
 // Nhận số nguyên đứng riêng và dấu chấm phân nhóm kiểu Việt Nam. Giữ nguyên số thập phân.
 const NUMBER = /(?<![\p{L}\p{N}]|\d[.,])(?:\d{1,3}(?:\.\d{3})+|\d+)(?![\p{L}\p{N}]|[.,]\d)/gu;
 
+// Vần trần kết thúc bằng p/t/c/ch luôn mang thanh sắc khi đọc (ât → ất, uôc → uốc).
+const RIME_CLOSED = /^([aăâeêioôơuưy]+)(?:ch|[ptc])$/iu;
+
+/** Trả bản có dấu sắc cho vần trần đuôi tắc; không khớp thì null. */
+export function rimeReading(text: string): string | null {
+  const s = text.normalize('NFC').trim();
+  const m = RIME_CLOSED.exec(s);
+  if (!m) return null;
+  const at = m[1].length - 1; // vị trí nguyên âm cuối trước phụ âm cuối
+  return (s.slice(0, at + 1).normalize('NFD') + '\u0301' + s.slice(at + 1).normalize('NFD'))
+    .normalize('NFC');
+}
+
 export function spokenWords(text: string): string[] {
   return syllables(text.normalize('NFC').replace(NUMBER, readInteger));
 }

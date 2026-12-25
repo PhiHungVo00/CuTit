@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { MEDIA_CACHE, mediaUrl, prefetchMediaPack } from './mediaPacks';
 
-vi.mock('@vietlearning/api-client', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
+vi.mock('@vietlearning/api-client/config', () => ({ gatewayBaseUrl: () => 'http://gw.test' }));
 
 const fileName = `${'a'.repeat(64)}.svg`;
 const fileUrl = `http://gw.test/media/${fileName}`;
