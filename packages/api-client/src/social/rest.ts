@@ -5,19 +5,14 @@
  * Không giữ khóa bí mật nào.
  */
 import type { ZodTypeAny, z } from 'zod';
+import { AgeDeclareRequestSchema, AgeDeclareResponseSchema, type AgeDeclareResponse } from '@vietlearning/contracts/api/account';
 import {
-  AgeDeclareRequestSchema,
-  AgeDeclareResponseSchema,
   AttachmentUploadResponseSchema,
   AttachmentUrlResponseSchema,
   CHAT_LIMITS,
   ConversationIdParamsSchema,
   ConversationListSchema,
   ConversationSchema,
-  FriendRequestCreateSchema,
-  FriendRequestListSchema,
-  FriendQuestSchema,
-  FriendsResponseSchema,
   GroupCreateSchema,
   GroupLeaveRequestSchema,
   GroupMemberChangeSchema,
@@ -38,20 +33,27 @@ import {
   SocialMeSchema,
   SocialSettingsSchema,
   SocialSettingsUpdateSchema,
-  CallStartSchema,
-  CallStartResponseSchema,
-  CallJoinResponseSchema,
-  CallStatsSchema,
-  IceServersResponseSchema,
-  type AgeDeclareResponse,
-  type CallStart,
   type Conversation,
   type MessagePage,
   type PushToken,
   type ReportCreate,
   type SendMessageRequest,
   type SocialSettings
-} from '@vietlearning/contracts/api';
+} from '@vietlearning/contracts/api/chat-social';
+import {
+  CallStartSchema,
+  CallStartResponseSchema,
+  CallJoinResponseSchema,
+  CallStatsSchema,
+  IceServersResponseSchema,
+  type CallStart
+} from '@vietlearning/contracts/api/calls';
+import {
+  FriendRequestCreateSchema,
+  FriendRequestListSchema,
+  FriendQuestSchema,
+  FriendsResponseSchema
+} from '@vietlearning/contracts/api/friends';
 import { GatewayRequestError, request, send, type RequestTokenProvider } from '../index.js';
 
 export type SendMessageResponse = z.infer<typeof SendMessageResponseSchema>;
