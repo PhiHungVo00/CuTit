@@ -34,7 +34,8 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   const data = bundle.data;
   const units = data.course.units.filter(u => kind === 'test' ? u.id === target : u.lessons.some(l => l.id === target));
   const unit = units[0];
-  if (units.length !== 1 || !unit?.reviewed) return null;
+  // Nhập môn không tính XP kiểm chứng, kể cả bài đọc đoạn (dạng story vốn chấm được).
+  if (units.length !== 1 || !unit?.reviewed || unit.group === 'intro') return null;
   const pack = manifest.data.units[unit.id];
   const packs = splitPacks(data);
   const selected = packs.units.get(unit.id);

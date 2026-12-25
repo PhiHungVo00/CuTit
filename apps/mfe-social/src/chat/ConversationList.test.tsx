@@ -200,13 +200,32 @@ describe('Danh sách cuộc trò chuyện', () => {
       ['Tạo nhóm', '/tin-nhan/moi'],
       ['Thêm bạn', '/ban-be/tim']
     ]) {
-      const link = screen.getByRole('link', { name: label });
+      const link = screen.getAllByRole('link', { name: label }).find((el) => el.textContent === '')!;
+      expect(link).toBeTruthy();
       expect(link.getAttribute('href')).toBe(href);
       expect(link.getAttribute('aria-label')).toBe(label);
       expect(link.getAttribute('title')).toBe(label);
-      expect(link.textContent).toBe('');
     }
+    const addLinks = screen.getAllByRole('link', { name: 'Thêm bạn' });
+    expect(addLinks).toHaveLength(2);
+    const cta = addLinks.find((el) => el.textContent === 'Thêm bạn')!;
+    expect(cta).toBeTruthy();
+    expect(cta.getAttribute('href')).toBe('/ban-be/tim');
+    expect(cta.classList.contains('cta')).toBe(true);
     expect(screen.getByRole('link', { name: 'Lời mời kết bạn' }).textContent).toBe('Lời mời kết bạn');
+  });
+
+  it('có cuộc trò chuyện ⇒ không hiện nút Thêm bạn ở trạng thái rỗng', async () => {
+    show(fakeClient({
+      me: async () => eligibleMe as never,
+      listConversations: async () => ({ conversations: [conv({ id: ids.c1 })], nextCursor: null })
+    }));
+    await screen.findByRole('listitem');
+    expect(screen.queryByText('Chưa có cuộc trò chuyện nào')).toBeNull();
+    const addLinks = screen.getAllByRole('link', { name: 'Thêm bạn' });
+    expect(addLinks).toHaveLength(1);
+    expect(addLinks[0]!.textContent).toBe('');
+    expect(addLinks[0]!.classList.contains('cta')).toBe(false);
   });
 
   it('lỗi mạng ⇒ thông báo + Thử lại, tải lại được', async () => {
