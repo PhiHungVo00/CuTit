@@ -42,6 +42,17 @@ describe('SettingsIndex', () => {
     const hrefs = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs.filter((h) => h?.startsWith('/cai-dat/'))).toEqual(['giao-dien', 'ngon-ngu', 'hoc', 'am-thanh', 'chuyen-dong', 'quyen-rieng-tu', 'tai-khoan'].map((g) => `/cai-dat/${g}`));
   });
+
+  it('extraRow render cuối danh sách, sau hàng Hướng dẫn', () => {
+    render(
+      <MemoryRouter>
+        <SettingsIndex extraRow={<button type="button">Kiểm tra cập nhật</button>} />
+      </MemoryRouter>
+    );
+    const items = Array.from(screen.getByRole('group').children);
+    expect(items.at(-2)?.getAttribute('href')).toBe('/huong-dan');
+    expect(items.at(-1)?.textContent).toBe('Kiểm tra cập nhật');
+  });
 });
 
 describe('SettingsGroup', () => {
