@@ -20,28 +20,28 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 ## Giao việc viết code
 
-Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
+Claude rà soát, chạy kiểm thử và làm git; công cụ ngoài viết mã. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện.
 
-**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chờ, việc khác chuyển sang OpenCode.
+Chủ dự án chốt 25/12/2026 (thay các thứ tự công cụ trước đó):
 
-Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
-
-| Thứ tự | Công cụ | Model | Mức suy luận |
+| Việc | Công cụ | Model | Mức |
 |---|---|---|---|
-| Chính | Codex CLI | Sol 6.2 (`gpt-6.2-sol`) | `medium` |
-| Khi Codex hết quota | OpenCode CLI | DeepSeek V4.1 Flash bản miễn phí của chính OpenCode (`opencode/deepseek-v4.1-flash-free`), không qua OpenRouter (18/12/2026) | tối đa (`max`) |
+| Giao diện | agy CLI (Antigravity) | `gemini-helium-high` | high |
+| Logic (chính) | OpenCode | `opencode/deepseek-v4.1-flash-free` (bản 1214) | `low` |
+| Logic (thêm) | agy CLI | `claude-sonnet-5-5-medium` | medium |
 
 ```powershell
-codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace-write -C <thư-mục> "<việc>"
+& "$env:LOCALAPPDATA\agy\bin\agy.exe" --gemini_dir="C:/Users/ADMIN/.gemini-cutit" --mode accept-edits --model gemini-helium-high --output-format json -p "<việc>"
 ```
 
 ```powershell
-opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#max" "<việc>"
+opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#low" "<việc>"
 ```
 
-- Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
-- Lệnh OpenCode ở trên đã chạy được với mức `max` ngày 18/12/2026.
-- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Chủ dự án đã cho dùng DeepSeek miễn phí nói trên (18/12/2026); model `-free` khác thì hỏi trước lần dùng đầu.
+- Logic giao OpenCode trước, agy Sonnet 5.5 sau (cách phiên điều phối hiểu lời dặn).
+- agy phải có `--gemini_dir` riêng (thiếu thì treo vì nạp nhiều MCP), hạn chờ từ 7 phút. Kèm `--settings` chặn `command(*)` và `mcp(*)`; người giao tự chạy test và chụp ảnh.
+- Codex không còn trong bảng. Nếu được giao lại thì chạy **không sandbox** (25/12).
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` khác thì hỏi trước lần dùng đầu. Không nạp tiền.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
 
 ## Gộp nhánh

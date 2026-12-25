@@ -423,3 +423,41 @@ test('Mở lại app khi đang chờ đăng xuất: lần gửi thành công TR�
   assert.equal(logouts, 1);
   assert.equal(resets, 1);
 });
+
+test('signOutKeepLocal: đăng xuất khi bị khóa giữ tiến độ máy, không kẹt chờ mạng, khách mới nhận dữ liệu đúng một lần', async () => {
+  const server = fakeServer();
+  const engine = start(server);
+  p().addXp(30, NOW);
+  await engine.flush();
+  p().addXp(5, NOW); // chưa gửi được thì bị khóa
+  server.push = ((real) => async (events) => {
+    if (server.current === GUEST) throw Object.assign(new Error('locked'), { kind: 'unauthorized', code: 'account_locked' });
+    return real.call(server, events);
+  })(server.push);
+  assert.equal(await engine.signOut(async () => {}), 'waiting-network', 'đường đăng xuất thường bị kẹt');
+
+  let loggedOut = 0;
+  await engine.signOutKeepLocal(async () => {
+    loggedOut++;
+    server.users.fresh = userState();
+    server.current = 'fresh';
+  });
+  assert.equal(loggedOut, 1);
+  assert.equal(engine.status().signOutPending, false);
+  assert.equal(p().xpByDay[TODAY], 35, 'tiến độ trên máy còn nguyên');
+  await engine.flush({ pull: true });
+  await engine.flush({ pull: true });
+  assert.equal(server.users.fresh.byDay[TODAY], 35, 'khách mới nhận đúng một lần');
+  assert.equal(p().xpByDay[TODAY], 35);
+  engine.stop();
+});
+
+test('signOutKeepLocal: đăng xuất lỗi mạng thì không đổi gì', async () => {
+  const server = fakeServer();
+  const engine = start(server);
+  p().addXp(10, NOW);
+  await assert.rejects(engine.signOutKeepLocal(async () => { throw Object.assign(new Error('offline'), { kind: 'offline' }); }));
+  assert.equal(engine.status().pending > 0, true);
+  assert.equal(p().xpByDay[TODAY], 10);
+  engine.stop();
+});

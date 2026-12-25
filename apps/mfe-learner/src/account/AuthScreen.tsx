@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { PASSWORD_MIN, UsernameSchema, passwordProblem } from '@vietlearning/contracts/api';
 import { CuFrame } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
@@ -359,6 +359,12 @@ export function AuthScreen({ deps = defaultDeps, onDone }: { deps?: AuthDeps; on
               <BusyLabel busy={busy === 'form'} label={isRegister ? t('submitRegister') : t('submitLogin')} busyLabel={t('working')} />
             </button>
           </form>
+
+          {isRegister && (
+            <p className="m-0 text-center text-sm text-ink-muted">
+              <Link to="/dieu-khoan">{t('termsLink')}</Link> · <Link to="/quyen-rieng-tu">{t('privacyLink')}</Link>
+            </p>
+          )}
 
           {!isRegister && (
             <button type="button" className={secondaryBtn} disabled={busy !== null} onClick={() => setView({ name: 'forgot' })}>
