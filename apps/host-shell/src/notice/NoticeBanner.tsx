@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { defineMessages } from '@vietlearning/state';
 import { type NoticeKey } from './notice';
 import { clearNotice } from './noticeActions';
@@ -34,6 +34,9 @@ export default function NoticeBanner({ notice }: { notice: NoticeKey }) {
   const t = useT();
   const navigate = useNavigate();
   const needsSignIn = notice === 'signedOut' || notice === 'mergedElsewhere';
+  const { pathname } = useLocation();
+  // Màn bị khóa đã nói điều này rồi
+  if (notice === 'accountLocked' && pathname === '/tai-khoan-bi-khoa') return null;
   return (
     <div className="notice-banner" role="alert">
       <span>{t(notice)}</span>

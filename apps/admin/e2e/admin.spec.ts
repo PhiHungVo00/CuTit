@@ -489,7 +489,7 @@ test('người lạ: đăng nhập tài khoản không có vai trò bị từ ch
 });
 
 test('tài khoản người học: chủ app tìm, khóa có lý do rồi mở khóa; support chỉ xem, gọi thẳng lệnh khóa bị 403', async ({ page, browser }) => {
-  const learner = await fixture('/v1/auth/guest', 'POST', {});
+  const learner = (await fixture('/v1/auth/guest', 'POST', {})) as { userId: string; accessToken: string };
   await page.goto(ADMIN_ORIGIN + '/');
   await enrollStaff(page, ACCOUNT_OWNER);
   await page.getByRole('navigation').getByRole('button', { name: 'Tài khoản' }).click();

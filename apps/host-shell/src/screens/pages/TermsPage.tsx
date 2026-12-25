@@ -19,7 +19,7 @@ export default function TermsPage() {
   return (
     <CuFrame zone="passport" eyebrow={t('termsEyebrow')} title={t('termsTitle')}>
       <CuMockCard eyebrow={t('termsEyebrow')} title={t('termsTitle')} copy={t('termsHero')} prop="card-book"
-        actions={<Link className="quiet" to="/quyen-rieng-tu">{t('privacy')}</Link>}>
+        actions={<Link className="quiet grid place-items-center text-center" to="/quyen-rieng-tu">{t('privacy')}</Link>}>
         {SECTIONS.map((s) => (
           <details key={s.title} className="sample-expand" open>
             <summary>
