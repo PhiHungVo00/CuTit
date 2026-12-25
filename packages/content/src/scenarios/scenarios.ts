@@ -2,6 +2,7 @@
  * Bản gốc kịch bản nhập vai M7, dùng chung cho client và Gateway khi chưa có bản phát hành.
  * targetDialect "all" = dùng phương ngữ người học chọn.
  */
+import { getContentSource, withPublished } from '../source.js';
 import scenarioData from '../data/scenarios.json' with { type: 'json' };
 
 export interface RoleplayScenario {
@@ -21,3 +22,11 @@ export interface RoleplayScenario {
 }
 
 export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = scenarioData as RoleplayScenario[];
+
+// Đặt ở đây (không ở source.ts) để dữ liệu kịch bản không vào gói dữ liệu khóa học.
+export const getRoleplayScenarios = (): readonly RoleplayScenario[] => {
+  const source = getContentSource();
+  return withPublished(ROLEPLAY_SCENARIOS, source.roleplayScenarios, source.deprecatedLearnerIds?.roleplayScenarios);
+};
+/** Kịch bản nhập vai khép lại một unit của lộ trình. */
+export const scenarioForUnit = (unitId: string): RoleplayScenario | undefined => getRoleplayScenarios().find((item) => item.unit === unitId);
