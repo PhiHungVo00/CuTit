@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { findMedia, findRime } from '@vietlearning/content';
+import { findMedia } from '@vietlearning/content';
 import { useLearner, useUiLanguage } from '@vietlearning/state';
 import { Button, Icon } from '@vietlearning/ui';
 import { playText } from '../audio/coursePlayer';
@@ -13,12 +13,9 @@ const SyllableDetails = lazy(() => import('./SyllableDetails'));
 export function TeachCard({ item, onDone, headingId }: { item: TeachItem; onDone(r: ExerciseResult): void; headingId?: string }) {
   const t = useT();
   const [, kind, id] = item.key.split(':');
-  const isRime = kind === 'rime';
-  const sound = item.sound ?? (isRime ? item.text : undefined);
+  const { sound, note } = item;
   const media = item.image && findMedia(item.image);
   const language = useUiLanguage();
-  const rime = isRime && id ? findRime(id) : undefined;
-  const note = item.note ?? (language === 'en' ? rime?.regionNoteEn : rime?.regionNote);
   const dialect = useLearner((s) => s.preferences.dialect);
   const listen = sound && (
     <Button variant="secondary" className="shrink-0" onClick={() => void playText(sound, item.voice ?? dialect)}>
@@ -36,7 +33,7 @@ export function TeachCard({ item, onDone, headingId }: { item: TeachItem; onDone
         )}
         <div className="teach-copy">
           <h2 id={headingId} lang="vi" className="teach-glyph">{item.text}</h2>
-          {kind === 'syllable' && id && <Suspense fallback={null}><SyllableDetails syllableId={id} /></Suspense>}
+          {kind === 'syllable' && id && <Suspense><SyllableDetails syllableId={id} /></Suspense>}
           {item.meaning && <p lang="en" className="teach-meaning">{item.meaning}</p>}
         </div>
       </div>
