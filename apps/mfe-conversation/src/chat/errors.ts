@@ -11,6 +11,7 @@ export interface ChatErrorLike {
 const TEXT = {
   vi: {
     busy: 'Cu Tít đang bận, thử lại sau ít giây',
+    unavailable: 'Tính năng AI đang tạm ngưng. Vui lòng thử lại sau.',
     quota: 'Hết lượt hôm nay, có lượt mới lúc 0 giờ',
     globalQuota: 'Hôm nay nhiều bạn học quá, Cu Tít nghỉ một chút',
     rate: 'Bạn gửi hơi nhanh. Chờ vài giây rồi thử lại nhé.',
@@ -22,6 +23,7 @@ const TEXT = {
   },
   en: {
     busy: 'Cu Tít is busy, try again in a few seconds',
+    unavailable: 'The AI feature is temporarily unavailable. Please try again later.',
     quota: 'No turns left today — new turns arrive at midnight',
     globalQuota: 'So many learners today — Cu Tít is taking a short rest',
     rate: 'You’re sending a bit fast. Wait a few seconds and try again.',
@@ -36,6 +38,7 @@ const TEXT = {
 export function messageForError(e: ChatErrorLike, lang: 'vi' | 'en'): { text: string; retry: boolean } {
   const s = TEXT[lang] ?? TEXT.vi;
   if (e.code === 'llm_busy') return { text: s.busy, retry: true };
+  if (e.kind === 'unavailable') return { text: s.unavailable, retry: false };
   if (e.kind === 'quota' || e.code === 'quota_exceeded') {
     if (e.code && e.code !== 'quota_exceeded') return { text: s.rate, retry: true };
     return { text: e.details?.scope === 'global' ? s.globalQuota : s.quota, retry: false };
