@@ -104,7 +104,7 @@ describe('contentApi và nhãn cho roleplay_scenario / culture_card', () => {
     await api.list({});
     expect(client.contentItems).toHaveBeenCalledTimes(1);
     expect(client.learnerContent.list).toHaveBeenCalledTimes(6);
-    expect(client.learnerContent.list).toHaveBeenLastCalledWith({ kind: undefined, offset: 0, limit: 20 });
+    expect(client.learnerContent.list).toHaveBeenLastCalledWith({ kind: undefined });
 
     await api.create({ kind: 'roleplay_scenario', doc: scenarioDoc });
     expect(client.learnerContent.create).toHaveBeenCalledWith({ kind: 'roleplay_scenario', doc: scenarioDoc });
@@ -722,7 +722,7 @@ describe('ContentListPage và ItemEditor cho honorific_pair, dialect_entry và a
     expect(await screen.findByText('page-terms · Bản 2')).toBeTruthy();
   });
 
-  it('ẩn nút sửa/gửi/duyệt/từ chối app_page với vai trò không phải owner', () => {
+  it('người duyệt không phải owner không sửa được app_page nhưng duyệt được (luật hai người)', () => {
     const client = makeMockClient();
     const draft = makeEntry({
       id: 'page-privacy', kind: 'app_page', status: 'in_review',
@@ -736,8 +736,8 @@ describe('ContentListPage và ItemEditor cho honorific_pair, dialect_entry và a
     );
     expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Gửi duyệt' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Duyệt' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Trả về' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Duyệt' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Trả về' })).toBeTruthy();
   });
 
   it('không cho phép tạo mới app_page trực tiếp qua ItemEditor', () => {

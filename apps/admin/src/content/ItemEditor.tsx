@@ -42,7 +42,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const isMedia = kind === 'media';
   const ownerOnly = kind === 'app_page';
   const mayEdit = canEditContent(roles) && (!ownerOnly || isOwner(roles));
-  const mayReview = canReviewContent(roles) && (!ownerOnly || isOwner(roles));
+  const mayReview = canReviewContent(roles);
   const editable = (form || Boolean(children)) && !cannotCreate && mayEdit && !current?.deprecated &&
     (isMedia || current?.status !== 'in_review') && current?.status !== 'superseded';
   const errors = validateDoc(kind, doc, creating);
@@ -50,7 +50,7 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
   const searching = Object.values(pending).some(Boolean);
   const review = !isMedia && current?.status === 'in_review' && mayReview;
   const canDeprecate = Boolean(current && current.status === 'approved' && !current.deprecated && kind !== 'course' && kind !== 'app_page' && mayReview);
-  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && mayEdit;
+  const submitting = !isMedia && current?.status === 'draft' && !current.deprecated && canEditContent(roles);
   const needsApproval = isMedia && current && current.status !== 'approved';
   const blockedSave = busy || !editable || (!changed && !creating && !needsApproval) || Object.keys(errors).length > 0 || searching;
   const media = isMedia ? MediaAssetSchema.safeParse(doc).data : undefined;

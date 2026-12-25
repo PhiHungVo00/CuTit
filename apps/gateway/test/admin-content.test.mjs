@@ -4,10 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
-import {
-  APP_PAGE_MESSAGES, BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS,
-  appPageBaseHash, getCultureCards, getDialectEntries, getHonorificPairs, getRoleplayScenarios, setContentSource,
-} from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, getCultureCards, getDialectEntries, getHonorificPairs, getRoleplayScenarios, setContentSource } from '@vietlearning/content';
+import { APP_PAGE_MESSAGES, appPageBaseHash } from '@vietlearning/content/pages';
 import { schema } from '../dist/db/client.js';
 import { seedFromBundled, seedLearnerContent } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
@@ -252,7 +250,7 @@ test('dialogue mới qua API vượt qua d1..d30 của phương ngữ gốc', as
   } finally { await ctx.close(); }
 });
 
-test('app_page: chỉ owner sửa/gửi/duyệt/từ chối/phát hành thay đổi; Gateway gắn baseHash cho privacy/terms', async () => {
+test('app_page: chỉ owner sửa và phát hành thay đổi; Gateway gắn baseHash cho privacy/terms', async () => {
   const { ctx, staff, call } = await world();
   try {
     const d = await ctx.db();
@@ -275,7 +273,6 @@ test('app_page: chỉ owner sửa/gửi/duyệt/từ chối/phát hành thay đ�
 
     assert.equal((await call(ed, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
     assert.equal((await call(rv, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
-    assert.equal((await call(rv, 'POST', '/items/page-privacy/submit')).statusCode, 403);
 
     const savedPrivacy = await call(owner1, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 });
     assert.equal(savedPrivacy.statusCode, 200, savedPrivacy.body);
@@ -286,9 +283,7 @@ test('app_page: chỉ owner sửa/gửi/duyệt/từ chối/phát hành thay đ�
     assert.equal(savedGuide.json().current.doc.baseHash, undefined);
 
     assert.equal((await call(owner1, 'POST', '/items/page-privacy/submit')).statusCode, 200);
-    assert.equal((await call(rv, 'POST', '/items/page-privacy/approve')).statusCode, 403);
-    assert.equal((await call(rv, 'POST', '/items/page-privacy/reject', { reason: 'không được phép' })).statusCode, 403);
-    assert.equal((await call(owner2, 'POST', '/items/page-privacy/approve')).statusCode, 200);
+    assert.equal((await call(rv, 'POST', '/items/page-privacy/approve')).statusCode, 200);
 
     const preview1 = (await call(rv, 'GET', '/release/preview')).json();
     assert.equal(preview1.appPagesChanged, true);

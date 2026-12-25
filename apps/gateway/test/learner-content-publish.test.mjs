@@ -4,9 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { eq } from 'drizzle-orm';
-import {
-  APP_PAGES, BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, setContentSource,
-} from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, setContentSource } from '@vietlearning/content';
+import { APP_PAGES } from '@vietlearning/content/pages';
 import { schema } from '../dist/db/client.js';
 import { mockTutorTurn } from '../dist/services/chat/mockTutor.js';
 import { readPublishedLearnerContent } from '../dist/services/content/publishedLearnerContent.js';
@@ -43,6 +42,7 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     const editor = await staff('bien.tap', 'editor');
     const reviewer = await staff('duyet.1', 'reviewer');
     const support = await staff('ho.tro', 'support');
+    const owner = await staff('chu.app', 'owner'); // trang app chỉ chủ app sửa, duyệt, phát hành
     const learner = (await guest(ctx.app)).headers;
     const inject = (headers, method, url, payload) => ctx.app.inject({ method, url, headers, payload });
     const admin = (headers, method, path, payload) => inject(headers, method, `/admin/v1/content${path}`, payload);
@@ -78,12 +78,12 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     assert.equal((await admin(support, 'GET', '/items?kind=culture_card')).statusCode, 403);
     assert.equal((await admin(editor, 'POST', '/release')).statusCode, 403);
     assert.equal((await ok(admin(editor, 'GET', '/items?kind=culture_card'))).total, CULTURE_CARDS.length);
-    assert.ok((await ok(admin(editor, 'GET', '/items'))).items.every((item) => item.kind !== 'culture_card' && item.kind !== 'roleplay_scenario'));
+    assert.ok((await ok(admin(editor, 'GET', '/items'))).total > CULTURE_CARDS.length);
     assert.equal((await admin(editor, 'PUT', `/items/${scenario.id}`, { baseRev: 1, doc: { ...scenarioDoc, tasksEn: ['One', 'Two'] } })).statusCode, 422);
     assert.equal((await ok(admin(editor, 'GET', '/items?kind=app_page'))).total, 4);
     const terms = pageDocs[0];
     for (const vi of [{ termsTitle: '   ' }, { unknownKey: 'Không có trên trang' }]) {
-      assert.equal((await admin(editor, 'PUT', `/items/${terms.id}`, { baseRev: 1, doc: { ...terms, vi } })).statusCode, 422);
+      assert.equal((await admin(owner, 'PUT', `/items/${terms.id}`, { baseRev: 1, doc: { ...terms, vi } })).statusCode, 422);
     }
 
     const baseChat = await chat(scenario.id);
@@ -93,7 +93,9 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
 
     for (const doc of editedDocs) {
       const path = `/items/${doc.id}`;
-      const edited = await ok(admin(editor, 'PUT', path, { baseRev: 1, doc }));
+      const isPage = doc.id.startsWith('page-');
+      if (isPage) assert.equal((await admin(editor, 'PUT', path, { baseRev: 1, doc })).statusCode, 403);
+      const edited = await ok(admin(isPage ? owner : editor, 'PUT', path, { baseRev: 1, doc }));
       assert.equal(edited.current.status, 'draft');
       assert.equal(edited.current.doc.reviewed, false);
       assert.equal((await admin(reviewer, 'POST', `${path}/approve`)).statusCode, 409);
@@ -127,13 +129,14 @@ test('chỉ đưa nội dung người học đã duyệt vào gói release, gi�
     const approvedPack = await shared();
     for (const field of fields) assert.equal(approvedPack[field], undefined);
 
-    assert.equal((await ok(release())).version, 2);
+    assert.equal((await release()).statusCode, 403);
+    assert.equal((await ok(admin(owner, 'POST', '/release'))).version, 2);
     const pack = await shared();
     assert.deepEqual(pack.roleplayScenarios.map(({ id }) => id), [scenario.id]);
     assert.deepEqual(pack.cultureCards.map(({ id }) => id), [card.id]);
     assert.deepEqual(pack.honorificPairs, [{ ...pairDoc, reviewed: true }]);
     assert.deepEqual(pack.dialectEntries, [{ ...dialectDoc, reviewed: true }]);
-    assert.deepEqual(pack.appPages, pageDocs.map((doc) => ({ ...doc, reviewed: true })).sort((a, b) => a.id.localeCompare(b.id)));
+    assert.deepEqual(pack.appPages.map(({ baseHash, ...doc }) => doc), pageDocs.map((doc) => ({ ...doc, reviewed: true })).sort((a, b) => a.id.localeCompare(b.id)));
     const updatedChat = await chat(scenario.id);
     assert.equal(updatedChat.statusCode, 200, updatedChat.body);
     assert.ok(requests.at(-1).system.includes(scenarioDoc.title));

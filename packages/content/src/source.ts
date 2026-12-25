@@ -33,8 +33,8 @@ import type { SentenceBank } from './sentences/sentences.js';
 import type { Situation } from './course/situations.js';
 import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
-import { ROLEPLAY_SCENARIOS, type RoleplayScenario } from './scenarios/scenarios.js';
-import { CULTURE_CARDS, type CultureCard } from './culture/culture.js';
+import type { RoleplayScenario } from './scenarios/scenarios.js';
+import type { CultureCard } from './culture/culture.js';
 import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
 import type { DialectEntry } from './dialects/dialectMap.js';
 import type { AppPage } from './pages/appPages.js';
@@ -164,12 +164,6 @@ export const getSentenceItems = (): readonly SentenceBank[] => source.sentences.
 export const getStories = (): readonly Story[] => source.stories;
 export const getSituations = (): readonly Situation[] => source.situations;
 export const getDialogues = (): readonly Dialogue[] => source.dialogues;
-export const getRoleplayScenarios = (): readonly RoleplayScenario[] =>
-  withPublished(ROLEPLAY_SCENARIOS, source.roleplayScenarios, source.deprecatedLearnerIds?.roleplayScenarios);
-/** Kịch bản nhập vai khép lại một unit của lộ trình. */
-export const scenarioForUnit = (unitId: string): RoleplayScenario | undefined => getRoleplayScenarios().find((item) => item.unit === unitId);
-export const getCultureCards = (): readonly CultureCard[] =>
-  withPublished(CULTURE_CARDS, source.cultureCards, source.deprecatedLearnerIds?.cultureCards);
 export const getLetters = (): readonly Letter[] => source.letters;
 export const getRimes = (): readonly Rime[] => source.rimes;
 export const getSyllables = (): readonly Syllable[] => source.syllables;
