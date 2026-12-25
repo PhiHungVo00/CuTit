@@ -14,7 +14,7 @@ description: Chạy bản web của Bé Cu Tít với Gateway thật trên máy 
 3. **UI:** trong `apps/host-shell` chạy `npx vite preview --port 4195 --strictPort`. Ghi PID cả hai tiến trình.
 4. **Chụp** bằng script Playwright (`@playwright/test` có sẵn, `channel: 'chrome'`, viewport 412×915, `locale: 'vi-VN'` hoặc `'en-US'`).
    - Muốn ảnh có dữ liệu thật (XP, chuỗi ngày, huy hiệu) thì học vài bài trước. Dùng lại các helper trong `apps/host-shell/e2e/lesson-helpers.ts`.
-   - Giao diện sáng: đặt `localStorage['becutit.theme'] = 'light'` qua `addInitScript`.
+   - Giao diện sáng: đặt `localStorage.setItem('becutit.device', JSON.stringify({ version: 1, state: { theme: 'light', seenBubbleIntro: true } }))` qua `addInitScript`, như `e2e/a11y.spec.ts`.
    - Route chính nằm trong `apps/host-shell/src/routes.tsx`.
 5. **Xem nhanh một màn** thì có thể dùng trình duyệt tích hợp của app (`mcp__Claude_Browser__*`) với chế độ mobile, thay cho script.
 6. Lưu ảnh vào thư mục tài liệu tương ứng (ví dụ `docs/slide-tinh-nang/anh/`). Dừng tiến trình theo đúng PID.
