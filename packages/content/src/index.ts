@@ -12,7 +12,8 @@ export type {
 } from './honorifics/HonorificInterpreter.js';
 
 export * from './dialects/dialectMap.js';
-export * from './pages/appPages.js';
+// Chữ các trang app nặng ~6 kB gzip: nhập từ '@vietlearning/content/pages' để không vào gói dữ liệu khóa.
+export type * from './pages/appPages.js';
 export * from './pitch/PitchReferenceFlyweight.js';
 export * from './culture/culture.js';
 export * from './sentences/sentences.js';
