@@ -130,8 +130,8 @@ const EnvSchema = z
     /** Ngôn ngữ gợi ý cho STT kiểu Whisper */
     STT_LANGUAGE: z.string().regex(/^[a-z]{2,3}$/).default('vi'),
     // GĐ2 — TTS theo miền (D9). Mặc định TẮT kể cả khi có khóa: chỉ bật rõ ràng (vd. lúc chạy script dựng sẵn)
-    // 'openai-compatible' = máy chủ kiểu OpenAI /v1/audio/speech (vd. tools/tts-local chạy VieNeu-TTS trên máy, miễn phí)
-    TTS_PROVIDER: z.enum(['none', 'gemini', 'openai-compatible']).default('none'),
+    // 'local' = VieNeu-TTS chạy trên máy qua tools/tts-local (không khóa); 'openai-compatible' = máy chủ kiểu OpenAI /v1/audio/speech
+    TTS_PROVIDER: z.enum(['none', 'gemini', 'openai-compatible', 'local']).default('none'),
     GEMINI_TTS_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default('gemini-3.8-flash-tts'),
     GEMINI_TTS_VOICE: z.string().regex(/^[A-Za-z]{2,30}$/).default('Kore'),
     /** Gốc API kiểu OpenAI (có /v1). Cùng máy chủ cung cấp /audio/transcriptions để script dựng sẵn kiểm lời đọc */
@@ -233,10 +233,10 @@ const EnvSchema = z
     CONTENT_BLOB_CAP_MB: z.coerce.number().positive().default(2000),
     /**
      * Nút "Tạo âm thanh" trong trang soạn (Task 14 làm lại), RIÊNG với TTS_PROVIDER của người học (/v1/speech/synthesize
-     * vẫn tắt mặc định). Không đặt => `gemini` nếu có GEMINI_API_KEY, ngược lại tắt. Tắt hẳn: CONTENT_TTS_PROVIDER=none.
-     * `same` = dùng đúng TTS_PROVIDER (vd. VieNeu trên máy qua openai-compatible).
+     * vẫn tắt mặc định). Không đặt => `gemini` nếu có GEMINI_API_KEY, ngược lại `local` (VieNeu-TTS chạy trên máy, không
+     * cần khóa). Tắt hẳn: CONTENT_TTS_PROVIDER=none. `same` = dùng đúng TTS_PROVIDER.
      */
-    CONTENT_TTS_PROVIDER: z.enum(['none', 'gemini', 'same']).optional(),
+    CONTENT_TTS_PROVIDER: z.enum(['none', 'gemini', 'same', 'local']).optional(),
     /**
      * Task 15: nhập .docx/.pdf/văn bản dán qua LLM. Không đặt => BẬT khi có nguồn LLM thật (LLM_CHAIN hoặc
      * GEMINI_API_KEY), tắt khi chỉ có bộ giả lập. Tắt hẳn: CONTENT_AI_IMPORT_ENABLED=false (503 ai_import_disabled).
@@ -327,8 +327,9 @@ const EnvSchema = z
     CHAT_BLOB_URL_SECRET: env.CHAT_BLOB_URL_SECRET ?? (env.NODE_ENV === 'production' ? undefined : randomBytes(32).toString('hex')),
     MAIL_DAILY_CAP: env.MAIL_DAILY_CAP ?? (env.MAIL_PROVIDER === 'resend' ? 90 : 450),
     PUSH_PROVIDER: env.PUSH_PROVIDER ?? (env.NODE_ENV === 'production' ? ('none' as const) : ('log' as const)),
-    // Người dùng chọn (2026-12-13): hai tính năng soạn bài bật mặc định trên máy chủ khi đã có khóa thật.
-    CONTENT_TTS_PROVIDER: env.CONTENT_TTS_PROVIDER ?? (env.GEMINI_API_KEY ? ('gemini' as const) : ('none' as const)),
+    // Người dùng chọn (2026-12-13; cập nhật 2026-12-25): hai tính năng soạn bài bật mặc định trên máy chủ khi đã có khóa thật.
+    // Không có GEMINI_API_KEY => nút "Tạo âm thanh" dùng VieNeu-TTS trên máy (miễn phí, không khóa); TTS người học vẫn tắt.
+    CONTENT_TTS_PROVIDER: env.CONTENT_TTS_PROVIDER ?? (env.GEMINI_API_KEY ? ('gemini' as const) : ('local' as const)),
     CONTENT_AI_IMPORT_ENABLED: env.CONTENT_AI_IMPORT_ENABLED ?? Boolean(env.LLM_CHAIN || env.GEMINI_API_KEY),
     apkDownloadHosts: env.APK_DOWNLOAD_HOSTS.split(',')
       .map((h) => h.trim().toLowerCase())
