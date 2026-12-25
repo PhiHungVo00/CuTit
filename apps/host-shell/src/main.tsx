@@ -81,7 +81,8 @@ void readyToRender.then(() => {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <ThemeProvider>
-        <BrowserRouter>
+        {/* Giữ hành vi v6: tắt startTransition để fallback Suspense hiện ngay khi tải chunk lười */}
+        <BrowserRouter useTransitions={false}>
           <App />
         </BrowserRouter>
       </ThemeProvider>
