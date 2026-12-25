@@ -1,7 +1,8 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { ContentBundle } from '@vietlearning/content';
-import { ID_PREFIX, type ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
+import { ID_PREFIX, type AuthoringContentKind as ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
+import { BUNDLE_FIELDS } from './refs.js';
 
 const { contentEntries, contentIdSeq } = schema;
 export type EntryRow = typeof contentEntries.$inferSelect;
@@ -38,18 +39,6 @@ export interface ApprovedState {
   missingUnits: string[];
 }
 
-const FIELD: Record<Exclude<ContentKind, 'course' | 'unit'>, keyof Omit<ContentBundle, 'course'>> = {
-  word: 'words',
-  sentence: 'sentences',
-  letter: 'letters',
-  rime: 'rimes',
-  syllable: 'syllables',
-  media: 'media',
-  situation: 'situations',
-  story: 'stories',
-  dialogue: 'dialogues'
-};
-
 /**
  * Bundle từ các bản ĐÃ DUYỆT (bỏ mục `deprecated`). Thứ tự unit theo `unitIds` của mục `course` đã duyệt.
  * Mỗi mảng sắp theo mã (số học) để kết quả ổn định giữa các lần chạy.
@@ -77,7 +66,7 @@ function assembleBundle(rows: EntryRow[]): ApprovedState {
   for (const r of rows) {
     if (r.kind === 'course') order = r.doc as CourseOrder;
     else if (r.kind === 'unit') units.set(r.id, r.doc as never);
-    else (bundle[FIELD[r.kind as keyof typeof FIELD]] as unknown[]).push(r.doc);
+    else (bundle[BUNDLE_FIELDS[r.kind as keyof typeof BUNDLE_FIELDS]] ??= []).push(r.doc as never);
   }
   const unitIds = order?.unitIds ?? [];
   const missingUnits: string[] = [];

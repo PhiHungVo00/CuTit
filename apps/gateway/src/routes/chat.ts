@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { FastifyPluginAsync } from 'fastify';
 import { ChatEventSchema, ChatSummarizeRequestSchema, ChatSummarizeResponseSchema, VoiceTurnRequestSchema, VoiceTurnResponseSchema, type ChatEvent } from '@vietlearning/contracts';
-import { ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { ROLEPLAY_SCENARIOS, withPublished } from '@vietlearning/content';
+import { PublishedRoleplayScenariosSchema } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { interactiveLog, uiActionContext } from '../services/chat/interactiveBlocks.js';
 import { summarizeConversation } from '../services/chat/summary.js';
+import { readPublishedLearnerContent } from '../services/content/publishedLearnerContent.js';
 
 const MB = 1024 * 1024;
 
@@ -28,11 +30,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * - Khác => JSON một lần (giữ tương thích bản cũ)
  * Kiểm tra request và trừ quota TRƯỚC khi mở luồng, để lỗi 400/429 vẫn là JSON bình thường.
  */
-export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm }) => {
+export const chatRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, tutor, llm, db }) => {
   server.post('/chat/turn', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (request, reply) => {
     const body = parseOr400(VoiceTurnRequestSchema, request.body, reply);
     if (!body) return reply;
-    const scenario = body.scenarioId ? ROLEPLAY_SCENARIOS.find((s) => s.id === body.scenarioId) : undefined;
+    const scenario = body.scenarioId
+      ? withPublished(ROLEPLAY_SCENARIOS, await readPublishedLearnerContent(db, 'roleplayScenarios', PublishedRoleplayScenariosSchema, request.log))
+        .find((s) => s.id === body.scenarioId)
+      : undefined;
     if (body.scenarioId && !scenario) return reply.status(404).send({ error: 'unknown_scenario' });
 
     // GĐ3: một lượt hội thoại AI (đơn vị người học hiểu được, báo "hết lượt" rõ ràng); lưu DB theo ngày giờ Việt Nam.

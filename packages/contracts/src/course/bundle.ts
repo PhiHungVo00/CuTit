@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CultureCardSchema, RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks } from './learner-content.js';
 import {
   CourseSchema,
   CourseWordSchema,
@@ -29,8 +30,15 @@ export const CONTENT_KINDS = [
 ] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
+export const LEARNER_CONTENT_KINDS = [
+  'roleplay_scenario',
+  'culture_card',
+] as const;
+export const AUTHORING_CONTENT_KINDS = [...CONTENT_KINDS, ...LEARNER_CONTENT_KINDS] as const;
+export type AuthoringContentKind = (typeof AUTHORING_CONTENT_KINDS)[number];
+
 /** Tiền tố mã cấp mới. `course` chỉ có một mục `vi-a1`, không cấp mã. Câu cũ `s*` giữ mã cũ; câu mới luôn `cs*`. */
-export const ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string> = {
+export const ID_PREFIX: Record<Exclude<AuthoringContentKind, 'course'>, string> = {
   unit: 'u',
   word: 'w',
   sentence: 'cs',
@@ -41,6 +49,8 @@ export const ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string> = {
   situation: 'hs',
   story: 'st',
   dialogue: 'd',
+  roleplay_scenario: 'sc-',
+  culture_card: 'cc-',
 };
 
 /** Thứ tự unit được lưu bền thành một mục `course` (sửa, duyệt, phát hành như mọi mục khác). */
@@ -62,18 +72,23 @@ const SCHEMAS = {
   situation: SituationSchema,
   story: StorySchema,
   dialogue: DialogueSchema,
-} as const satisfies Record<ContentKind, z.AnyZodObject>;
+  roleplay_scenario: RoleplayScenarioFieldsSchema,
+  culture_card: CultureCardSchema,
+} as const satisfies Record<AuthoringContentKind, z.AnyZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
-export function schemaFor(kind: ContentKind): z.AnyZodObject {
+export function schemaFor(kind: AuthoringContentKind): z.AnyZodObject {
   return SCHEMAS[kind];
 }
 
 /** Như `schemaFor` nhưng bỏ `id` và `reviewed`: máy chủ luôn tự đặt hai trường này (mục mới, dòng nhập không có mã). */
-export function draftSchemaFor(kind: ContentKind): z.ZodTypeAny {
+export function draftSchemaFor(kind: AuthoringContentKind): z.ZodTypeAny {
   const schema: z.AnyZodObject = SCHEMAS[kind];
   const mask: Record<string, true> = { id: true };
   if ('reviewed' in schema.shape) mask.reviewed = true;
+  if (kind === 'roleplay_scenario') {
+    return RoleplayScenarioFieldsSchema.omit({ id: true, reviewed: true }).refine(matchingTasks.check, matchingTasks.issue);
+  }
   return schema.omit(mask);
 }
 
@@ -88,6 +103,8 @@ export const ContentBundleSchema = z.object({
   situations: z.array(SituationSchema),
   stories: z.array(StorySchema),
   dialogues: z.array(DialogueSchema),
+  roleplayScenarios: z.array(RoleplayScenarioSchema).optional(),
+  cultureCards: z.array(CultureCardSchema).optional(),
 });
 export type ContentBundle = z.infer<typeof ContentBundleSchema>;
 
