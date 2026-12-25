@@ -22,3 +22,8 @@ Nhánh: `claude/project-thread-pww4fp`.
 - Toàn bộ trên máy: `lint:boundaries` 0 vi phạm, `size` không mục nào vượt, e2e 532 xanh / 111 bỏ qua / 1 đỏ (`ban-be-nhom`, quá 90 giây; đỏ cả khi dùng service worker cũ, CI của `main` xanh ca này).
 - `pnpm test` trên máy: `gateway#test` đỏ (thiếu `pg_dump` và vài bài 401/403); nhánh không đụng Gateway, chờ CI kết luận.
 - Chưa kiểm: trên app.becutit.me sau phát hành.
+
+## Vá sau `/code-review high` (PR 403)
+- Không ghi `index.html` của bản khác vào cache của bản này; tải lại khi trình duyệt giữ nhầm HTML cho tệp mã; `activate` không chờ tải bù; xét đúng bản đang chạy trước khi tự nhận quyền; khóa (Web Locks) giữa dọn và cài; Cache Storage lỗi thì lấy từ mạng.
+- Kiểm: `update-sw`, `update`, `csp` 14/14; `update-sw` chạy lặp 8/8.
+- Chưa có test riêng cho ba đường: `index.html` của bản khác, HTML kẹt trong HTTP cache, Cache Storage lỗi.
