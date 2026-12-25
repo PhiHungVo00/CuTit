@@ -163,6 +163,7 @@ export async function send(
         }
       }
       const code = typeof details?.error === 'string' ? details.error : undefined;
+      if (code === 'account_locked') gatewayConfig().onAccountLocked?.();
       throw new GatewayRequestError(kindForStatus(res.status), `Gateway trả ${res.status}`, res.status, code, details);
     }
     return res;
