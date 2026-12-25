@@ -8,7 +8,6 @@ description: Chạy bản web của Bé Cu Tít với Gateway thật trên máy 
 1. **Build** (cổng riêng cho mỗi phiên, ví dụ Gateway 4024 và UI 4195):
    - `pnpm install && pnpm --filter @vietlearning/gateway... build`
    - `VITE_GATEWAY_URL=http://localhost:4024 pnpm --filter @vietlearning/host-shell build`
-   - Sau đó chạy `git checkout -- AGENTS.md`.
 2. **Gateway:** `node apps/gateway/dist/index.js` với `PORT=4024 HOST=localhost PGLITE_DIR=memory:// CORS_ORIGIN=http://localhost:4195 NODE_ENV=development`.
    - Không đặt `BECUTIT_ENV_FILE`: Gateway tự đọc khóa Gemini ở `%USERPROFILE%\.becutit\gateway.env`, nên AI có kết quả thật. Gói miễn phí có hạn mức, dùng ít lượt.
    - Muốn tắt AI thì đặt `GEMINI_API_KEY=` và `BECUTIT_ENV_FILE=e2e-khong-co-tep.env`.

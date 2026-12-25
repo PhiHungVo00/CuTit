@@ -20,28 +20,23 @@ Báo cáo thay đổi nhìn thấy được bằng bảng hoặc ảnh so sánh:
 
 ## Giao việc viết code
 
-Claude chỉ rà soát thay đổi. Codex hoặc OpenCode chịu trách nhiệm viết mã, chạy kiểm thử, đẩy và gộp nhánh.
+Claude rà soát và điều phối; Codex/OpenCode viết mã, chạy kiểm thử, đẩy và gộp nhánh. **Ngoại lệ tới hết 31/12/2026** (23/12): Claude được viết code không đổi giao diện; giao diện vẫn giao Codex.
 
-**Việc giao diện ưu tiên giao Codex** (18/12/2026); Codex hết hạn mức thì việc giao diện chờ, việc khác chuyển sang OpenCode.
-
-Khi Codex hết hạn mức, dùng tạm OpenCode. Chủ dự án chấp thuận chạy OpenCode không cần sandbox. Phải kiểm tra định kỳ hạn mức Codex và chuyển phần việc chưa xong về Codex ngay khi hạn mức được khôi phục.
-
-| Thứ tự | Công cụ | Model | Mức suy luận |
-|---|---|---|---|
-| Chính | Codex CLI | Sol 6.2 (`gpt-6.2-sol`) | `medium` |
-| Khi Codex hết quota | OpenCode CLI | DeepSeek V4.1 Flash bản miễn phí của chính OpenCode (`opencode/deepseek-v4.1-flash-free`), không qua OpenRouter (18/12/2026) | tối đa (`max`) |
+| Việc | Công cụ, theo thứ tự | Mức suy luận |
+|---|---|---|
+| Giao diện | Codex CLI `gpt-6.2-sol`; hết hạn mức thì Gemini qua Antigravity CLI (23/12) | Codex `medium` |
+| Logic | Codex khi còn hạn mức; rồi `opencode/deepseek-v4.1-flash-free` → `orcarouter/deepseek/deepseek-v4.1-flash-1214-free` → `opencode/muse-ember-1.1-free` | DeepSeek `low` (24/12), Muse `max` |
 
 ```powershell
-codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --sandbox workspace-write -C <thư-mục> "<việc>"
+codex exec -m gpt-6.2-sol -c model_reasoning_effort="medium" --dangerously-bypass-approvals-and-sandbox -C <thư-mục> "<việc>"
 ```
 
 ```powershell
-opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#max" "<việc>"
+opencode run --standalone --auto -m "opencode/deepseek-v4.1-flash-free#low" "<việc>"
 ```
 
-- Không chạy Codex với `--dangerously-bypass-approvals-and-sandbox`.
-- Lệnh OpenCode ở trên đã chạy được với mức `max` ngày 18/12/2026.
-- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Chủ dự án đã cho dùng DeepSeek miễn phí nói trên (18/12/2026); model `-free` khác thì hỏi trước lần dùng đầu.
+- **Codex và OpenCode chạy không sandbox** (chủ dự án chốt 25/12/2026). Giao đề bài rõ thư mục làm việc và rà diff sau mỗi lượt.
+- Model có đuôi `-free` có thể cho nhà cung cấp giữ dữ liệu gửi lên (chưa kiểm). Model `-free` ngoài danh sách trên thì hỏi trước lần dùng đầu. Không nạp tiền.
 - Không gửi khóa, token hay dữ liệu người dùng cho công cụ nào.
 
 ## Gộp nhánh
