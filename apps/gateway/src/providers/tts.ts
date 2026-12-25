@@ -149,17 +149,71 @@ export class OpenAiCompatTtsProvider implements TtsProvider {
 }
 
 /**
+ * TTS miễn phí chạy trên máy (VieNeu-TTS v3 Turbo, Apache-2.0 — `tools/tts-local/server.py`), KHÔNG cần khóa.
+ * Dùng lại máy chủ kiểu OpenAI trả WAV (`response_format: 'wav'`, 24 kHz PCM16) — không cần gói giải mã MP3.
+ * Đây là nguồn mặc định của nút "Tạo âm thanh" khi máy chủ không có GEMINI_API_KEY (xem spec 2026-12-25-tts-mien-phi).
+ */
+export class LocalTtsProvider implements TtsProvider {
+  readonly name = 'vieneu-local';
+  readonly promptVersion = 'local-v1';
+  private readonly inner: OpenAiCompatTtsProvider;
+
+  constructor(
+    baseUrl: string,
+    model: string,
+    voices: Record<Dialect, string>,
+    timeoutMs: number = CONTENT_TTS_MAX_PROVIDER_MS,
+    fetchImpl: typeof fetch = fetch
+  ) {
+    this.inner = new OpenAiCompatTtsProvider(baseUrl, model, voices, timeoutMs, fetchImpl);
+  }
+
+  get model(): string {
+    return this.inner.model;
+  }
+
+  get voice(): string {
+    return this.inner.voice;
+  }
+
+  voiceFor(dialect: Dialect): string {
+    return this.inner.voiceFor(dialect);
+  }
+
+  async synthesize(req: { text: string; dialect: Dialect }): Promise<{ wav: Uint8Array }> {
+    try {
+      return await this.inner.synthesize(req);
+    } catch (error) {
+      if (error instanceof GatewayError && error.code === 'tts_unavailable' && error.message === 'Không kết nối được dịch vụ đọc') {
+        throw new GatewayError(502, 'tts_unavailable', 'Không kết nối được dịch vụ đọc trên máy — hãy chạy tools/tts-local/server.py (cổng 8765) rồi thử lại');
+      }
+      throw error;
+    }
+  }
+}
+
+/**
  * TTS chỉ bật khi cấu hình RÕ RÀNG `TTS_PROVIDER=gemini` (không suy ra từ việc có khóa): máy dev có khóa Gemini,
  * nếu tự bật thì mọi lần gọi /speech/synthesize sẽ tiêu hạn mức 10 lần/ngày.
  */
+function createLocalTtsProvider(config: GatewayConfig): LocalTtsProvider {
+  return new LocalTtsProvider(config.TTS_BASE_URL, config.TTS_MODEL, {
+    north: config.TTS_VOICE_NORTH,
+    central: config.TTS_VOICE_CENTRAL,
+    south: config.TTS_VOICE_SOUTH
+  });
+}
+
 /** TTS cho nút "Tạo âm thanh" của người soạn (CONTENT_TTS_PROVIDER), độc lập với TTS của người học */
 export function createContentTtsProvider(config: GatewayConfig): TtsProvider | null {
   if (config.CONTENT_TTS_PROVIDER === 'same') return createTtsProvider(config);
+  if (config.CONTENT_TTS_PROVIDER === 'local') return createLocalTtsProvider(config);
   if (config.CONTENT_TTS_PROVIDER !== 'gemini' || !config.GEMINI_API_KEY) return null;
   return new GeminiTtsProvider(config.GEMINI_API_KEY, config.GEMINI_TTS_MODEL, config.GEMINI_TTS_VOICE);
 }
 
 export function createTtsProvider(config: GatewayConfig): TtsProvider | null {
+  if (config.TTS_PROVIDER === 'local') return createLocalTtsProvider(config);
   if (config.TTS_PROVIDER === 'openai-compatible') {
     return new OpenAiCompatTtsProvider(config.TTS_BASE_URL, config.TTS_MODEL, {
       north: config.TTS_VOICE_NORTH,

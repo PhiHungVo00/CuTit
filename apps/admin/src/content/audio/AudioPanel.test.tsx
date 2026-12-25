@@ -70,6 +70,16 @@ it('tải tệp lên: giải mã ở trình duyệt rồi gửi WAV kèm văn b�
   expect(wav).toBeInstanceOf(Blob);
 });
 
+it('lỗi dịch vụ đọc không trả lời: báo rõ cách bật VieNeu trên máy hoặc thu âm/tải tệp, vẫn còn nút tải tệp', async () => {
+  const api = setup([], ['editor']);
+  await screen.findByText('Chưa có bản ghi cho chữ này.');
+  const { AdminRequestError } = await import('@vietlearning/api-client/admin');
+  api.synthesize.mockRejectedValueOnce(new AdminRequestError('server', 'tts_unavailable', 502, 'tts_unavailable'));
+  fireEvent.click(screen.getByRole('button', { name: 'Tạo âm thanh' }));
+  expect(await screen.findByText(/VieNeu/)).toBeTruthy();
+  expect(screen.getByLabelText('Tải tệp âm thanh lên')).toBeTruthy();
+});
+
 it('máy chủ chưa bật tạo âm thanh thì báo rõ, vẫn còn đường tải tệp', async () => {
   const api = setup([], ['editor']);
   await screen.findByText('Chưa có bản ghi cho chữ này.');
