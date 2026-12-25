@@ -642,8 +642,8 @@ test('owner xem snapshot, xác nhận khóa chat và thấy nhật ký xử lý'
   await closeCase(page);
   await page.getByRole('button', { name: 'Nhật ký quản trị' }).click();
   await expect(page.getByRole('heading', { name: 'Nhật ký quản trị', level: 2 })).toBeVisible();
-  await expect(page.getByText('Xử lý báo cáo chat', { exact: true })).toBeVisible();
-  await expect(page.getByText('Xem báo cáo chat', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xử lý báo cáo chat', level: 3 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Xem báo cáo chat', level: 3 }).first()).toBeVisible();
 });
 
 async function requestImportPreview(page: Page) {

@@ -164,6 +164,11 @@ export class RuntimeSettings {
     return this.ceilings[key] && (await this.read()).effective[key];
   }
 
+  /** Chỉ true khi chủ app đã tạm tắt một năng lực máy chủ đang có; máy chủ chưa cấu hình thì route giữ hành vi cũ. */
+  async paused(key: AdminFeatureKey): Promise<boolean> {
+    return this.ceilings[key] && !(await this.read()).effective[key];
+  }
+
   invalidKey(update: AdminSettingsUpdate): string | undefined {
     const featureOrLimit = AdminFeatureKeySchema.options.find((key) => update[key] === false && !this.ceilings[key]) ??
       AdminRuntimeLimitKeySchema.options.find((key) => {
