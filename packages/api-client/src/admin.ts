@@ -21,6 +21,10 @@ import {
   AdminEnrollResponseSchema,
   ChatReportQueueResponseSchema,
   CONTENT_TTS_MAX_PROVIDER_MS,
+  AuthoringContentItemDetailSchema,
+  AuthoringContentItemsResponseSchema,
+  AuthoringContentDeprecateResponseSchema,
+  type LearnerContentKindSchema,
   ContentItemDetailSchema,
   ContentDeprecateResponseSchema,
   type ContentDeprecateResponse,
@@ -113,6 +117,18 @@ export interface AdminClientOptions {
   onSessionExpired?: () => void;
 }
 
+type LearnerContentKind = z.infer<typeof LearnerContentKindSchema>;
+type AuthoringDetail = z.infer<typeof AuthoringContentItemDetailSchema>;
+
+export interface AdminLearnerContentClient {
+  list(q: Omit<Partial<z.input<typeof ContentItemsQuerySchema>>, 'kind'> & { kind: LearnerContentKind }): Promise<z.infer<typeof AuthoringContentItemsResponseSchema>>;
+  detail(id: string): Promise<AuthoringDetail>;
+  create(body: { kind: LearnerContentKind; doc: Record<string, unknown> }): Promise<AuthoringDetail>;
+  update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
+  transition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<AuthoringDetail>;
+  deprecate(id: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
+}
+
 export interface AdminClient {
   contentImport(file: File): Promise<{ jobId: string }>;
   contentImportJob(jobId: string): Promise<ContentImportJob>;
@@ -203,7 +219,7 @@ function kindOf(status: number, code: string | undefined): AdminErrorKind {
   return 'server';
 }
 
-export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}): AdminClient {
+export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}): AdminClient & { learnerContent: AdminLearnerContentClient } {
   const root = baseUrl.replace(/\/+$/, '');
   const doFetch: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init));
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -371,6 +387,14 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
     contentDeprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, ContentDeprecateResponseSchema),
+    learnerContent: {
+      list: (q) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, AuthoringContentItemsResponseSchema),
+      detail: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'GET', undefined, AuthoringContentItemDetailSchema),
+      create: (body) => authed('/admin/v1/content/items', 'POST', body, AuthoringContentItemDetailSchema),
+      update: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, AuthoringContentItemDetailSchema),
+      transition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, AuthoringContentItemDetailSchema),
+      deprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, AuthoringContentDeprecateResponseSchema),
+    },
     contentAudio: (query) => authed(`/admin/v1/content/audio${qs(query)}`, 'GET', undefined, ContentAudioListSchema),
     contentAudioUpload: (input, wav) => {
       const form = new FormData();

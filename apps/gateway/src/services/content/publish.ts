@@ -6,14 +6,14 @@ import {
 } from '@vietlearning/content';
 import {
   ContentBundleSchema, lessonMinAppBuild, refsMinAppBuild,
-  type ContentKind, type ContentManifest, type SharedPack, type UnitPack
+  type AuthoringContentKind as ContentKind, type ContentManifest, type SharedPack, type UnitPack
 } from '@vietlearning/contracts/course';
 import type { PublishFailure, PublishResult, ReleasePreview } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { insertAdminAudit, type AdminAuditEntry } from '../admin/audit.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { loadApproved } from './repo.js';
-import { bundleEntries, collectRefs, exerciseRefs } from './refs.js';
+import { BUNDLE_FIELDS as FIELD, bundleEntries, collectRefs, exerciseRefs } from './refs.js';
 import { labelOf } from './workflow.js';
 import { buildAudioMap, writeReleasePacks, type AudioMap } from './audioPacks.js';
 
@@ -57,11 +57,6 @@ async function putPack(blob: BlobStore, json: string): Promise<string> {
 
 type Entry = { kind: ContentKind; id: string; doc: unknown };
 const key = (kind: ContentKind, id: string) => `${kind}:${id}`;
-
-const FIELD = {
-  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
-  situation: 'situations', story: 'stories', dialogue: 'dialogues'
-} as const;
 
 /** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
 function mediaPacks(bundle: ContentBundle) {
@@ -149,7 +144,7 @@ function filterUnapproved(
     const ok = usable();
     // mục không phải bài: bỏ nếu trỏ tới mục có trong kho nhưng chưa duyệt
     for (const [kind, field] of Object.entries(FIELD) as [keyof typeof FIELD, (typeof FIELD)[keyof typeof FIELD]][]) {
-      const list = cand[field] as { id: string }[];
+      const list = cand[field] ?? [];
       const kept = list.filter((doc) => {
         if (!blocked(collectRefs(kind, doc), ok)) return true;
         excluded.push({ itemId: doc.id, reason: 'unapproved_ref' });
@@ -205,7 +200,7 @@ function restoreFromPrev(cand: ContentBundle, prev: ContentBundle, wantUnitOrder
       const e = prevEntries.get(k);
       if (!e || e.kind === 'unit' || e.kind === 'course') continue;
       have.add(k);
-      (cand[FIELD[e.kind as keyof typeof FIELD]] as unknown[]).push(e.doc);
+      (cand[FIELD[e.kind]] ??= []).push(e.doc as never);
       stack.push(...collectRefs(e.kind, e.doc));
     }
   };

@@ -1,12 +1,14 @@
 import type { ContentExportQuery } from '@vietlearning/contracts/api/content-import';
-import { ContentBundleSchema, UnitPackSchema, UnitSchema, type SharedPack } from '@vietlearning/contracts/course';
+import { ContentBundleSchema, UnitPackSchema, UnitSchema, type AuthoringContentKind, type SharedPack } from '@vietlearning/contracts/course';
 import type { Db } from '../../../db/client.js';
 import { allApproved, getApproved, listCurrent, loadCurrentBundle } from '../repo.js';
 import { bundleEntries, collectRefs, type Ref } from '../refs.js';
 import { bundleFields } from './json.js';
 
+const CourseExportSchema = ContentBundleSchema.omit({ roleplayScenarios: true, cultureCards: true });
+
 export async function exportContent(db: Db, { unit: id, state }: ContentExportQuery) {
-  const bundle = ContentBundleSchema.parse(await (state === 'approved' ? allApproved(db) : loadCurrentBundle(db)));
+  const bundle = CourseExportSchema.parse(await (state === 'approved' ? allApproved(db) : loadCurrentBundle(db)));
   if (id === 'all') return bundle;
   let unit = bundle.course.units.find((item) => item.id === id);
   if (!unit) {
@@ -15,7 +17,7 @@ export async function exportContent(db: Db, { unit: id, state }: ContentExportQu
   }
   if (!unit) return undefined;
 
-  const key = ({ kind, id }: Ref) => `${kind}:${id}`;
+  const key = ({ kind, id }: { kind: AuthoringContentKind; id: string }) => `${kind}:${id}`;
   const entries = new Map(bundleEntries(bundle).map((entry) => [key(entry), entry]));
   const pending: Ref[] = [
     ...collectRefs('unit', unit),
