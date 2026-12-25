@@ -7,8 +7,11 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { eventsEnabled, listEvents, playEvent } from '../services/social/privateEvents.js';
 
-export const learnerEventRoutes: FastifyPluginAsync<RouteDeps> = async (server, { config, db, clock }) => {
+export const learnerEventRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, config, db, clock }) => {
   if (!eventsEnabled(config)) return;
+  server.addHook('onRequest', async (_req, reply) => {
+    if (!(await settings.enabled('privateEvents'))) return reply.callNotFound();
+  });
   server.get('/private-events', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const user = requireUserId(req);

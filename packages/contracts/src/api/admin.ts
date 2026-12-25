@@ -237,6 +237,50 @@ export const ChatLiftResponseSchema = z.object({ lifted: z.number().int().min(0)
 // ---------- Số liệu vận hành ----------
 
 const Count = z.number().int().min(0);
+export const AdminFeatureKeySchema = z.enum(['chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence', 'push']);
+export type AdminFeatureKey = z.infer<typeof AdminFeatureKeySchema>;
+
+const RuntimeLimitsSchema = z.object({
+  GLOBAL_MAX_TURNS_PER_DAY: Count,
+  GLOBAL_MAX_LLM_TOKENS_PER_DAY: Count,
+  GLOBAL_MAX_STT_SECONDS_PER_DAY: Count,
+  GLOBAL_MAX_VISION_PER_DAY: Count,
+  GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count,
+  LIVE_MAX_CALL_SECONDS: Count,
+  LIVE_MAX_SECONDS_PER_DAY: Count
+}).strict();
+export const AdminRuntimeLimitKeySchema = RuntimeLimitsSchema.keyof();
+export type AdminRuntimeLimitKey = z.infer<typeof AdminRuntimeLimitKeySchema>;
+
+const FeaturesSchema = z.object({
+  chat: z.boolean(), liveCall: z.boolean(), privateEvents: z.boolean(),
+  friendChallenges: z.boolean(), diligence: z.boolean(), push: z.boolean()
+}).strict();
+const RuntimeValuesSchema = FeaturesSchema.merge(RuntimeLimitsSchema);
+const Off = z.literal(false);
+const OverridesSchema = RuntimeLimitsSchema.extend({
+  chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off
+}).partial();
+
+/** PUT applies only the supplied keys. Null removes the override and restores the environment default. */
+export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
+  chat: Off.nullish(), liveCall: Off.nullish(), privateEvents: Off.nullish(),
+  friendChallenges: Off.nullish(), diligence: Off.nullish(), push: Off.nullish(),
+  GLOBAL_MAX_TURNS_PER_DAY: Count.nullish(),
+  GLOBAL_MAX_LLM_TOKENS_PER_DAY: Count.nullish(),
+  GLOBAL_MAX_STT_SECONDS_PER_DAY: Count.nullish(),
+  GLOBAL_MAX_VISION_PER_DAY: Count.nullish(),
+  GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count.nullish(),
+  LIVE_MAX_CALL_SECONDS: Count.nullish(),
+  LIVE_MAX_SECONDS_PER_DAY: Count.nullish()
+}).refine((body) => Object.keys(body).length > 0);
+export const AdminSettingsSchema = z.object({
+  ceilings: RuntimeValuesSchema,
+  effective: RuntimeValuesSchema,
+  overrides: OverridesSchema
+});
+export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
+export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
 /** `GET /admin/v1/metrics` (chỉ chủ app): CHỈ số đếm gộp toàn app, không định danh và không nội dung của người học */
 export const AdminMetricsSchema = z.object({
   generatedAt: IsoDate,
@@ -246,7 +290,7 @@ export const AdminMetricsSchema = z.object({
   social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
   openFeedback: Count,
   pushDevices: Count,
-  features: z.array(z.object({ key: z.enum(['chat', 'liveCall', 'privateEvents', 'friendChallenges', 'diligence']), on: z.boolean() }))
+  features: z.array(z.object({ key: AdminFeatureKeySchema, on: z.boolean() }))
 });
 export type AdminMetrics = z.infer<typeof AdminMetricsSchema>;
 
@@ -366,6 +410,7 @@ export const AUDIT_ACTIONS = [
   'content.approve',
   'content.reject',
   'content.deprecate',
+  'settings.update',
   'content.import.queue',
   'content.import.accept',
   'event.create', 'event.submit', 'event.approve', 'event.publish',

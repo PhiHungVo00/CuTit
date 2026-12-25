@@ -21,7 +21,7 @@ const MB = 1024 * 1024;
 /** App chỉ đi chuỗi STT đồng ý bản 4 khi đã hỏi lại và gửi voiceConsent từ phiên bản này */
 export const VOICE_CONSENT_TRANSCRIBE_MIN_VERSION = 4;
 
-export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
+export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
   const sttForConsent = (voiceConsent: number | undefined) =>
     voiceConsent !== undefined && voiceConsent >= VOICE_CONSENT_TRANSCRIBE_MIN_VERSION && sttConsent4 ? sttConsent4 : stt;
@@ -98,7 +98,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     if (activeStt) transcript = (await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
     else await pipeline.consume(request, 'stt', seconds);
     const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
-    if (config.CHAT_ENABLED && config.DILIGENCE_ENABLED && !assessment.mock) {
+    if (!assessment.mock && await settings.enabled('diligence')) {
       const slot = XpSpeechSlot.safeParse({ run: upload.fields.run, slot: upload.fields.slot });
       if (slot.success) {
         try {
