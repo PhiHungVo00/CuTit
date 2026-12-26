@@ -18,6 +18,7 @@ export const chatReportRoutes: FastifyPluginAsync<ChatReportDeps> = async (serve
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
+  // Chỉ chặn khi tắt bằng biến môi trường; khi chủ app tạm tắt chat, người học vẫn phải báo cáo lạm dụng được.
   server.addHook('preHandler', async (req: FastifyRequest) => {
     if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));

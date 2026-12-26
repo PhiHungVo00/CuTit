@@ -1,5 +1,5 @@
 import type { ContentBundle } from '@vietlearning/content';
-import type { ContentKind, ExerciseRef } from '@vietlearning/contracts/course';
+import type { AuthoringContentKind, ContentKind, ExerciseRef } from '@vietlearning/contracts/course';
 
 export interface Ref {
   kind: ContentKind;
@@ -47,7 +47,7 @@ export function exerciseRefs(ref: ExerciseRef): Ref[] {
 }
 
 /** Liệt kê mọi tham chiếu của một mục (đi qua mọi trường mang mã của loại đó). */
-export function collectRefs(kind: ContentKind, doc: unknown): Ref[] {
+export function collectRefs(kind: AuthoringContentKind, doc: unknown): Ref[] {
   const d = doc as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   switch (kind) {
     case 'course':
@@ -68,6 +68,12 @@ export function collectRefs(kind: ContentKind, doc: unknown): Ref[] {
     case 'story':
     case 'dialogue':
       return [{ kind: 'unit', id: d.unit }];
+    case 'roleplay_scenario':
+      return d.unit ? [{ kind: 'unit', id: d.unit }] : [];
+    case 'culture_card':
+    case 'honorific_pair':
+    case 'dialect_entry':
+    case 'app_page':
     case 'sentence':
     case 'letter':
     case 'rime':
@@ -77,8 +83,7 @@ export function collectRefs(kind: ContentKind, doc: unknown): Ref[] {
   }
 }
 
-const KIND_FIELDS: Record<Exclude<ContentKind, 'course'>, keyof Omit<ContentBundle, 'course'> | 'units'> = {
-  unit: 'units',
+export const BUNDLE_FIELDS = {
   word: 'words',
   sentence: 'sentences',
   letter: 'letters',
@@ -87,17 +92,22 @@ const KIND_FIELDS: Record<Exclude<ContentKind, 'course'>, keyof Omit<ContentBund
   media: 'media',
   situation: 'situations',
   story: 'stories',
-  dialogue: 'dialogues'
-};
+  dialogue: 'dialogues',
+  roleplay_scenario: 'roleplayScenarios',
+  culture_card: 'cultureCards',
+  honorific_pair: 'honorificPairs',
+  dialect_entry: 'dialectEntries',
+  app_page: 'appPages',
+} as const satisfies Record<Exclude<AuthoringContentKind, 'course' | 'unit'>, keyof Omit<ContentBundle, 'course'>>;
 
 /** Mọi mục của bundle theo loại (course là một mục duy nhất, dựng từ thứ tự unit). */
-export function bundleEntries(bundle: ContentBundle): { kind: ContentKind; id: string; doc: unknown }[] {
-  const out: { kind: ContentKind; id: string; doc: unknown }[] = [
+export function bundleEntries(bundle: ContentBundle): { kind: AuthoringContentKind; id: string; doc: unknown }[] {
+  const out: { kind: AuthoringContentKind; id: string; doc: unknown }[] = [
     { kind: 'course', id: bundle.course.id, doc: { id: bundle.course.id, unitIds: bundle.course.units.map((u) => u.id) } }
   ];
-  for (const [kind, field] of Object.entries(KIND_FIELDS)) {
-    const list = field === 'units' ? bundle.course.units : (bundle[field] as { id: string }[]);
-    for (const doc of list) out.push({ kind: kind as ContentKind, id: doc.id, doc });
+  for (const doc of bundle.course.units) out.push({ kind: 'unit', id: doc.id, doc });
+  for (const [kind, field] of Object.entries(BUNDLE_FIELDS)) {
+    for (const doc of bundle[field] ?? []) out.push({ kind: kind as AuthoringContentKind, id: doc.id, doc });
   }
   return out;
 }
