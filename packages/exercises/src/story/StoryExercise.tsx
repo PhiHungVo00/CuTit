@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { learnerStore } from '@vietlearning/state';
 import { playText, stopPlayback } from '../audio/coursePlayer';
 import { Icon, scrollExerciseFeedback } from '@vietlearning/ui';
@@ -31,32 +31,32 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
   const [qi, setQi] = useState(-1); // -1 = đang nghe truyện
   const [chosen, setChosen] = useState<string | null>(null);
   const [results, setResults] = useState<boolean[]>([]);
-  const run = useRef(0);
+  const playback = useRef<AbortController>();
   const firstAnswers = useRef<string[]>([]);
   const feedbackRef = useRef<HTMLDivElement>(null);
 
-  // rời bài giữa chừng: dừng đọc
-  useEffect(
-    () => () => {
-      run.current++;
-      stopPlayback();
-    },
-    []
-  );
+  const stopReading = useCallback(() => {
+    playback.current?.abort();
+    playback.current = undefined;
+    stopPlayback();
+  }, []);
+  useEffect(() => stopReading, [stopReading]);
   useEffect(() => {
     if (chosen !== null) scrollExerciseFeedback(feedbackRef.current);
   }, [chosen]);
 
   const playAll = async () => {
-    const id = ++run.current;
+    playback.current?.abort();
+    const { signal } = (playback.current = new AbortController());
     for (const l of item.lines) {
-      if (run.current !== id) return;
-      await playText(l.text);
+      if (signal.aborted) return;
+      await playText(l.text, undefined, { signal });
     }
   };
   const playOne = (text: string) => {
-    run.current++;
-    void playText(text);
+    playback.current?.abort();
+    const { signal } = (playback.current = new AbortController());
+    void playText(text, undefined, { signal });
   };
 
   const multiSpeaker = new Set(item.lines.map((l) => l.speaker)).size > 1;
@@ -100,7 +100,7 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
           )}
         </div>
         {lines}
-        <button type="button" onClick={() => setQi(0)} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
+        <button type="button" onClick={() => { stopReading(); setQi(0); }} className="min-h-12 w-full rounded-xl bg-accent font-extrabold text-accent-ink!">
           {t('storyStart')}
         </button>
       </div>
@@ -122,9 +122,10 @@ export default function StoryExercise({ item, retryAtEnd, onDone, onSkip }: { it
     const missed = item.questions.find((_, i) => !results[i]);
     onDone({
       key: item.key,
-      correct: g.correct,
+      correct: right === item.questions.length,
       skipped: false,
       selectedStory: [...firstAnswers.current],
+      storyScore: { correct: right, total: item.questions.length, passed: g.correct },
       quality: g.quality,
       answer: missed ? missed.answer : item.title,
       front: missed ? `${item.title} — ${missed.question}` : undefined
