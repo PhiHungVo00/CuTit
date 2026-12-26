@@ -193,7 +193,13 @@ describe('learningStore – sessions, XP, freezes, drafts, testOut', () => {
   it('completeLesson updates records, adds XP, removes draft, awards freezes capped at 2', async () => {
     const store = await loadHydratedStore();
     const refs: ExerciseRef[] = [{ type: 'meaning', word: 'w1', dir: 'vi-en' }];
+    let notifications = 0;
+    const unsubscribe = store.subscribeLearningChanges(() => {
+      notifications += 1;
+    });
     store.saveLessonDraft('u1l1', startSession(refs));
+    unsubscribe();
+    expect(notifications).toBe(1);
     expect(await store.loadLessonDraft('u1l1')).toBeDefined();
 
     const t1 = new Date(2026, 11, 26, 10, 0);
@@ -268,20 +274,22 @@ describe('learningStore – sessions, XP, freezes, drafts, testOut', () => {
     expect(store.getLearningState().badges).toContain('testout');
     expect(store.getLearningState().badges).toContain('unit:u1');
 
-    // Second pass on same unit gives 0 XP in mobile (web progressStore.passTestOut always adds 30)
+    // Second pass on same unit gives 0 XP (matches web EarnedMoment.finishTestOut)
     expect(store.finishTestOut('u1', true, now)).toBe(0);
     expect(store.getLearningState().xpByDay[store.dayKey(now)]).toBe(30);
   });
 
-  it('addXp ignores non-positive amounts and accumulates positive amounts', async () => {
+  it('addXp ignores non-positive/non-finite amounts, rounds decimals, and accumulates', async () => {
     const store = await loadHydratedStore();
     const now = new Date(2026, 11, 26, 11, 0);
     store.addXp(0, now);
     store.addXp(-10, now);
+    store.addXp(Number.NaN, now);
+    store.addXp(Number.POSITIVE_INFINITY, now);
     expect(store.getLearningState().xpByDay).toEqual({});
 
-    store.addXp(5, now);
-    store.addXp(12, now);
+    store.addXp(5.4, now);
+    store.addXp(11.6, now);
     expect(store.getLearningState().xpByDay['2026-12-26']).toBe(17);
   });
 
@@ -313,20 +321,44 @@ describe('learningStore – sessions, XP, freezes, drafts, testOut', () => {
     });
   });
 
-  it('LỆCH VỚI WEB: mobile earns freezes but getCurrentStreak ignores freezes (no frozenDays)', async () => {
+  it('applies streak freezes for missed days when sufficient and preserves streak', async () => {
     const store = await loadHydratedStore();
     const day1 = new Date(2026, 11, 24, 12, 0);
     for (let i = 1; i <= 5; i++) {
       store.completeLesson(`l${i}`, { total: 1, firstTryCorrect: 1 }, day1);
     }
     expect(store.getLearningState().freezes).toBe(1);
-    // Missed 2026-12-25; checking on 2026-12-26 returns 0 because mobile has no applyStreakFreezes
+
+    // Missed 2026-12-25; settleFreezes on 2026-12-26 spends 1 freeze
+    const today = new Date(2026, 11, 26, 12, 0);
+    expect(store.settleFreezes(today)).toBe(1);
+    expect(store.getLearningState().freezes).toBe(0);
+    expect(store.getLearningState().frozenDays).toEqual(['2026-12-25']);
     expect(
       store.getCurrentStreak(
         store.getLearningState().xpByDay,
+        today,
+        store.getLearningState().frozenDays,
+      ),
+    ).toBe(2);
+    expect(
+      store.streakWithFreezes(
+        store.getLearningState().xpByDay,
+        store.getLearningState().frozenDays,
+        today,
+      ),
+    ).toBe(2);
+
+    // Idempotent when called again on same day
+    expect(store.settleFreezes(today)).toBe(0);
+
+    // Gap longer than available freezes does not consume freezes
+    expect(
+      store.applyStreakFreezes(
+        { learned: { '2026-12-20': 1 }, frozenDays: [], freezes: 1 },
         new Date(2026, 11, 26, 12, 0),
       ),
-    ).toBe(0);
+    ).toEqual({ frozenDays: [], freezes: 1, used: 0 });
   });
 });
 
@@ -404,19 +436,20 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
     expect(list[0].key).toBe('meaning:w6:vi-en');
     expect(list[29].key).toBe('meaning:w35:vi-en');
 
-    // Note discrepancy vs web: mobile recordMistake does NOT deduplicate existing key
-    store.recordMistake('meaning:w35:vi-en');
-    expect(
-      store.getLearningState().mistakes.filter(m => m.key === 'meaning:w35:vi-en'),
-    ).toHaveLength(2);
+    // Deduplicates existing key and moves it to the end (matches web progress.ts)
+    store.recordMistake('meaning:w10:vi-en');
+    const deduped = store.getLearningState().mistakes;
+    expect(deduped).toHaveLength(30);
+    expect(deduped.filter(m => m.key === 'meaning:w10:vi-en')).toHaveLength(1);
+    expect(deduped[29].key).toBe('meaning:w10:vi-en');
 
-    store.clearMistake('meaning:w35:vi-en');
+    store.clearMistake('meaning:w10:vi-en');
     expect(
-      store.getLearningState().mistakes.filter(m => m.key === 'meaning:w35:vi-en'),
+      store.getLearningState().mistakes.filter(m => m.key === 'meaning:w10:vi-en'),
     ).toHaveLength(0);
   });
 
-  it('recordLearningAttempt creates SM-2 card only on wrong answer, updates existing card, deduplicates mistake, caps attempts at 500', async () => {
+  it('recordLearningAttempt creates SM-2 card only on wrong answer, updates existing card, deduplicates mistake, rounds tone, caps attempts at 1000', async () => {
     const store = await loadHydratedStore();
 
     // First correct answer: no SRS card created
@@ -475,7 +508,7 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
       correct: true,
       quality: 4,
       tone: 'hoi',
-      score: 88,
+      score: 87.6,
     });
     expect(
       store.getLearningState().srs['path:meaning:w2:vi-en'].repetitions,
@@ -483,8 +516,11 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
     expect(store.getLearningState().mistakes).toEqual([]);
     expect(store.getLearningState().toneStats.hoi).toEqual({ n: 1, sum: 88 });
 
-    // Attempts cap at MAX_ATTEMPTS = 500 (web learnerStore uses 1000)
-    for (let i = 0; i < 505; i++) {
+    store.recordTone('hoi', 70.4);
+    expect(store.getLearningState().toneStats.hoi).toEqual({ n: 2, sum: 158 });
+
+    // Attempts cap at MAX_ATTEMPTS = 1000 (matches web learnerStore)
+    for (let i = 0; i < 1005; i++) {
       store.recordLearningAttempt({
         skill: 'meaning',
         itemRef: 'path:meaning:w1:vi-en',
@@ -494,58 +530,123 @@ describe('learningStore – SM-2 cards, mistakes, toneStats, recordLearningAttem
         quality: 5,
       });
     }
-    expect(store.getLearningState().attempts).toHaveLength(500);
+    expect(store.getLearningState().attempts).toHaveLength(1000);
   });
 
-  it('recordLearningAttempt defers until hydration completes so loaded state is preserved', async () => {
+  it('queues all writes made before hydration finishes so loaded state is never overwritten and timestamps are preserved', async () => {
     let releaseRead!: (value: string | null) => void;
     mockGetItemImpl = () =>
       new Promise<string | null>(resolve => {
         releaseRead = resolve;
       });
     const store = loadStore();
+    const tCall = new Date('2026-12-26T09:15:00.000Z');
+    const draft = startSession([{ type: 'meaning', word: 'w1', dir: 'vi-en' }]);
 
-    store.recordLearningAttempt({
-      skill: 'meaning',
-      itemRef: 'path:meaning:w2:vi-en',
-      mistakeKey: 'meaning:w2:vi-en',
-      front: 'cảm ơn',
-      back: 'thank you',
-      correct: false,
-      quality: 1,
-    });
+    store.addXp(10.6, tCall);
+    store.addStudySeconds(40, '2026-12-26');
+    store.completeLesson('u1l5', { total: 2, firstTryCorrect: 2 }, tCall);
+    store.finishTestOut('u2', true, tCall);
+    store.recordMistake('meaning:w3:vi-en', tCall);
+    store.recordTone('sac', 82.6);
+    store.addCard(
+      { itemRef: 'c-pre', front: 'bạn', back: 'friend', source: 'meaning' },
+      tCall,
+    );
+    store.reviewCard('c-pre', 5, tCall);
+    store.saveLessonDraft('u1l6', draft);
+    store.completeReviewQuest('2026-12-26');
+    store.recordLearningAttempt(
+      {
+        skill: 'meaning',
+        itemRef: 'path:meaning:w2:vi-en',
+        mistakeKey: 'meaning:w2:vi-en',
+        front: 'cảm ơn',
+        back: 'thank you',
+        correct: false,
+        quality: 1,
+      },
+      tCall,
+    );
     // Not applied synchronously before hydration finishes
     expect(store.getLearningState().attempts).toHaveLength(0);
+    expect(store.getLearningState().lessonsDone).toBe(0);
 
     releaseRead(
       JSON.stringify({
         xpByDay: { '2026-12-25': 20 },
-        lessonsDone: 3,
+        studySecondsByDay: { '2026-12-25': 120 },
+        lessonsDone: 4,
+        freezes: 0,
+        frozenDays: ['2026-12-23'],
+        lessons: { u1l1: { best: 1, times: 1, at: '2026-12-25T10:00:00.000Z' } },
       }),
     );
     await flush();
 
-    expect(store.getLearningState().lessonsDone).toBe(3);
-    expect(store.getLearningState().xpByDay['2026-12-25']).toBe(20);
-    expect(store.getLearningState().attempts).toHaveLength(1);
-    expect(store.getLearningState().srs['path:meaning:w2:vi-en']).toBeDefined();
+    const s = store.getLearningState();
+    // Loaded data preserved
+    expect(s.xpByDay['2026-12-25']).toBe(20);
+    expect(s.studySecondsByDay['2026-12-25']).toBe(120);
+    expect(s.lessons.u1l1).toBeDefined();
+    expect(s.frozenDays).toEqual(['2026-12-23']);
+    // Pre-hydrate mutations applied on top in FIFO order
+    expect(s.lessonsDone).toBe(5);
+    expect(s.freezes).toBe(1);
+    expect(s.lessons.u1l5).toBeDefined();
+    expect(s.testedOut.u2).toBe(tCall.toISOString());
+    expect(s.xpByDay['2026-12-26']).toBe(11 + 25 + 30);
+    expect(s.studySecondsByDay['2026-12-26']).toBe(40);
+    expect(s.mistakes.map(m => m.key)).toEqual([
+      'meaning:w3:vi-en',
+      'meaning:w2:vi-en',
+    ]);
+    expect(s.toneStats.sac).toEqual({ n: 1, sum: 83 });
+    expect(s.srs['c-pre'].repetitions).toBe(1);
+    expect(s.drafts.u1l6).toBeDefined();
+    expect(s.reviewedQuestDay).toBe('2026-12-26');
+    expect(s.attempts).toHaveLength(1);
+    expect(s.attempts[0].at).toBe(tCall.toISOString());
+    expect(s.srs['path:meaning:w2:vi-en'].dueAt).toBeDefined();
+
+    // Persisted merged snapshot to AsyncStorage
+    const saved = JSON.parse(mockStorageData.get(STORAGE_KEY)!) as LearningStoreModule.LearningState;
+    expect(saved.lessonsDone).toBe(5);
+    expect(saved.xpByDay['2026-12-25']).toBe(20);
   });
 
-  it('hydrate truncates oversized mistakes/attempts and recovers from corrupt JSON', async () => {
-    const store = await loadHydratedStore({
-      mistakes: Array.from({ length: 40 }, (_, i) => ({
-        key: `m${i}`,
-        at: '2026-12-26T00:00:00.000Z',
-      })),
-      attempts: Array.from({ length: 520 }, (_, i) => ({
-        skill: 'meaning',
-        itemRef: `r${i}`,
-        correct: true,
-        at: '2026-12-26T00:00:00.000Z',
-      })),
-    });
+  it('hydrate truncates oversized mistakes/attempts, clamps freezes/lessonsDone, filters invalid entries, and recovers from corrupt JSON', async () => {
+    mockStorageData.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        freezes: 9,
+        lessonsDone: -3,
+        xpByDay: { '2026-12-25': 15, bad: 'nope', nan: null },
+        frozenDays: ['2026-12-24', 123],
+        mistakes: [
+          null,
+          { wrong: true },
+          ...Array.from({ length: 40 }, (_, i) => ({
+            key: `m${i}`,
+            at: '2026-12-26T00:00:00.000Z',
+          })),
+        ],
+        attempts: Array.from({ length: 1020 }, (_, i) => ({
+          skill: 'meaning',
+          itemRef: `r${i}`,
+          correct: true,
+          at: '2026-12-26T00:00:00.000Z',
+        })),
+      }),
+    );
+    const store = loadStore();
+    await store.loadLessonDraft('__bootstrap__');
+    expect(store.getLearningState().freezes).toBe(2);
+    expect(store.getLearningState().lessonsDone).toBe(0);
+    expect(store.getLearningState().xpByDay).toEqual({ '2026-12-25': 15 });
+    expect(store.getLearningState().frozenDays).toEqual(['2026-12-24']);
     expect(store.getLearningState().mistakes).toHaveLength(30);
-    expect(store.getLearningState().attempts).toHaveLength(500);
+    expect(store.getLearningState().attempts).toHaveLength(1000);
 
     mockStorageData.set(STORAGE_KEY, '{not valid json');
     const broken = loadStore();

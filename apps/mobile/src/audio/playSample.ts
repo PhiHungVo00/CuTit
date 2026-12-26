@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { gatewayBaseUrl, request } from '@vietlearning/api-client';
+import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-client';
 import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { Alert, NativeModules } from 'react-native';
@@ -43,6 +43,7 @@ const speechChangeListeners = new Set<() => void>();
 const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
 let active: AbortController | undefined;
 const packs = new Map<string, Promise<Record<string, string>>>();
+let providerUnavailable: Error | undefined;
 let releaseAudio: (() => void) | undefined;
 const keyPattern = /^[a-f0-9]{64}$/;
 
@@ -137,6 +138,7 @@ export async function playSample(input: string | readonly string[], options: Opt
   releaseAudio = release;
   const live = () => !turn.signal.aborted;
   try {
+    if (!native) throw new Error('playback-unavailable');
     const base = gatewayBaseUrl();
     const prefs = await getSpeechPreferences();
     const dialect = options.dialect ?? prefs.dialect;
@@ -159,12 +161,31 @@ export async function playSample(input: string | readonly string[], options: Opt
       // Bài học ưu tiên bản thu trong gói unit. Nút đọc văn bản thử giọng máy trước.
       if (options.pack && await playPack(options.pack, dialect, rate)) continue;
       if (!live()) return;
-      if (native && await native.speak(text, speechRate).then(() => true, () => false)) continue;
+      if (await native.speak(text, speechRate).then(() => true, () => false)) continue;
       if (!live()) return;
+      if (!options.pack) {
+        const prefix = `${base}/audio/packs/`;
+        const suffix = `-${dialect}.json`;
+        let playedLoaded = false;
+        for (const [url, pending] of packs) {
+          if (!url.startsWith(prefix) || !url.endsWith(suffix) || url === `${prefix}chung${suffix}`) continue;
+          const items = await pending;
+          const key = Object.hasOwn(items, text) ? items[text] : undefined;
+          if (!live()) return;
+          if (!key || tried.has(key)) continue;
+          tried.add(key);
+          if (await native.play(`${base}/audio/${key}.wav`, speechRate).then(() => true, () => false)) {
+            playedLoaded = true;
+            break;
+          }
+        }
+        if (playedLoaded) continue;
+        if (!live()) return;
+      }
       if (await playPack('chung', dialect, speechRate)) continue;
       if (dialect !== 'north' && await playPack('chung', 'north', speechRate)) continue;
       if (!live()) return;
-      if (!native) throw new Error('playback-unavailable');
+      if (providerUnavailable) throw providerUnavailable;
 
       const owner = (await session.info()) ?? ((await session.getToken()) && (await session.info()));
       if (!owner || !live()) return;
@@ -177,6 +198,15 @@ export async function playSample(input: string | readonly string[], options: Opt
           schema: SynthesizeResponseSchema,
           signal: turn.signal,
           getToken: rejected => session.getUserToken(owner, rejected),
+        }).catch((error: unknown) => {
+          if (
+            error instanceof GatewayRequestError &&
+            error.status === 503 &&
+            error.code === 'tts_provider_not_configured'
+          ) {
+            providerUnavailable = error;
+          }
+          throw error;
         });
         if (live()) await native.play(response.audioUrl, speechRate);
         remaining = remaining.slice(length).trimStart();
