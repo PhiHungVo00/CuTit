@@ -33,16 +33,18 @@ export function contentApi(client: AdminContentClient) {
     searchFluent: client.contentSearchFluent,
     createFluent: client.contentCreateFluent,
     uploadImage: client.contentUploadImage,
-    update: (id: string, doc: Record<string, unknown>, baseRev: number): Promise<ItemDetail> =>
-      client.learnerContent.update(id, { doc, baseRev }),
-    transition: (id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<ItemDetail> =>
+    update: (id: string, doc: Record<string, unknown>, baseRev: number, baseHash: string): Promise<ItemDetail> =>
+      client.learnerContent.update(id, { doc, baseRev, baseHash }),
+    transition: (id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<ItemDetail> =>
       client.learnerContent.transition(id, action, body),
+    previewMedia: client.contentMediaPreview,
     deprecate: (id: string): Promise<DeprecateResult> => client.learnerContent.deprecate(id),
     audio: {
       list: client.contentAudio,
       upload: client.contentAudioUpload,
       review: client.contentAudioReview,
       synthesize: client.contentAudioSynthesize,
+      preview: client.contentAudioPreview,
     },
   };
 }

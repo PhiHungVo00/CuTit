@@ -5,8 +5,9 @@ import type { ContentEntry, StaffRoleValue } from '@vietlearning/contracts/api';
 import { ItemEditor } from './ItemEditor';
 import type { ContentApi } from './api';
 
+const HASH = 'a'.repeat(64);
 const entry: ContentEntry = {
-  id: 'w800', kind: 'word', rev: 2, status: 'draft', origin: 'manual',
+  id: 'w800', kind: 'word', rev: 2, status: 'draft', origin: 'manual', hash: HASH,
   doc: { id: 'w800', vi: 'cà', en: 'eggplant', reviewed: false },
   editedAt: '2026-12-12T00:00:00.000Z', editedByShort: 'editor',
   reviewedAt: null, reviewedByShort: null, rejectReason: null, deprecated: false,
@@ -18,7 +19,8 @@ const makeApi = (deprecate: ContentApi['deprecate'] = vi.fn()) => ({
   })),
   detail: vi.fn(), create: vi.fn(), update: save, transition: vi.fn(), deprecate,
   searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
-  audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
+  previewMedia: vi.fn(async () => new Blob(['img'], { type: 'image/webp' })),
+  audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })) },
 });
 const api = makeApi();
 const open = (status: ContentEntry['status'] = 'draft', roles: readonly StaffRoleValue[] = ['editor'], over: Partial<ContentEntry> = {}, customApi = api, onSaved = vi.fn(), onRemoved = vi.fn()) => {
@@ -49,7 +51,7 @@ it('chỉ lưu tranh được chọn từ kết quả tìm', async () => {
   expect((screen.getByRole('button', { name: 'Lưu' }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.click(await screen.findByRole('button', { name: /Quả cà/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
-  expect(save).toHaveBeenCalledWith('w800', { ...entry.doc as object, image: 'm800' }, 2);
+  expect(save).toHaveBeenCalledWith('w800', { ...entry.doc as object, image: 'm800' }, 2, HASH);
 });
 
 it('chỉ người có quyền duyệt mới thấy nút Ngừng dùng ở mục đã duyệt chưa ngừng dùng', () => {

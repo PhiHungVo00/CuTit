@@ -6,7 +6,6 @@ import { learnerStore } from '@vietlearning/state';
 import { ContentBundleSchema, schemaFor, type ContentKind, type Lesson, type Unit } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { CaseDialog } from '../ops';
-import { GATEWAY_URL } from '../session';
 import { contentError, type ContentApi } from './api';
 import { ContentArtwork } from './ContentArtwork';
 import { linkedContent } from './ExerciseForm';
@@ -18,7 +17,7 @@ const fields = {
 } as const satisfies Partial<Record<ContentKind, keyof ContentBundle>>;
 type LinkedKind = keyof typeof fields;
 
-async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Promise<{ bundle: ContentBundle; media: Map<string, string> }> {
+async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Promise<{ bundle: ContentBundle; media: Map<string, Blob> }> {
   const docs = new Map<string, Promise<{ kind: LinkedKind; id: string; doc: { id: string; image?: string; onset?: string | null; rime?: string } }>>();
   function load(kind: LinkedKind, id: string) {
     let request = docs.get(id);
@@ -59,8 +58,11 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
     ...Object.fromEntries(Object.entries(overlays).map(([field, items]) => [field, [...items.values()]])),
     course: { ...BUNDLED.course, units: [unit, ...BUNDLED.course.units.filter((item) => item.id !== unit.id)] },
   });
-  const media = new Map(bundle.media.flatMap((item) =>
-    overlays.media?.has(item.id) && item.file ? [[item.id, `${GATEWAY_URL.replace(/\/$/, '')}/media/${item.file}`] as const] : []));
+  const mediaEntries = await Promise.all(bundle.media.flatMap((item) =>
+    overlays.media?.has(item.id) && item.file
+      ? [api.previewMedia(item.file).then((blob) => [item.id, blob] as const, () => null)]
+      : []));
+  const media = new Map(mediaEntries.filter((entry): entry is readonly [string, Blob] => entry !== null));
   return { bundle, media };
 }
 
@@ -81,7 +83,9 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
     const { uiLanguage } = learnerStore.getState().preferences;
     setContentSource(data.bundle);
     learnerStore.getState().setPreferences({ uiLanguage: lang });
-    const clearMedia = registerPreviewMedia(titleId, data.media);
+    const urls = new Map<string, string>();
+    for (const [id, blob] of data.media) urls.set(id, URL.createObjectURL(blob));
+    const clearMedia = registerPreviewMedia(titleId, urls);
     setItems(lesson.exercises.map((ref, index) => {
       try { return buildItem(ref, index + 1); }
       catch { return null; }
@@ -89,6 +93,7 @@ export function LessonPreview({ api, lesson, unit, onClose }: {
     return () => {
       stopPlayback();
       clearMedia();
+      for (const url of urls.values()) URL.revokeObjectURL(url);
       setContentSource(previous);
       learnerStore.getState().setPreferences({ uiLanguage });
     };

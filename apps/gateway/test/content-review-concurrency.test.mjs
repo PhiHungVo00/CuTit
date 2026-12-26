@@ -35,6 +35,7 @@ after(async () => {
 });
 
 const call = (who, method, path, payload) => ctx.app.inject({ method, url: '/admin/v1/content' + path, headers: who.headers, payload });
+const hashOf = async (who, id) => (await call(who, 'GET', `/items/${id}`)).json().current.hash;
 const rowsOf = async (id) => (await ctx.db()).select().from(schema.contentEntries).where(eq(schema.contentEntries.id, id));
 const audited = async (id, actions) =>
   (await ctx.db()).select().from(schema.adminAuditLog)
@@ -44,7 +45,7 @@ async function inReview(vi) {
   const created = await call(editor, 'POST', '/items', { kind: 'word', doc: { vi, en: `${vi} (race)` } });
   assert.equal(created.statusCode, 200, created.body);
   const { id } = created.json().current;
-  assert.equal((await call(editor, 'POST', `/items/${id}/submit`)).statusCode, 200);
+  assert.equal((await call(editor, 'POST', `/items/${id}/submit`, { baseHash: created.json().current.hash })).statusCode, 200);
   return id;
 }
 
@@ -70,7 +71,8 @@ const codes = (results) => results.map((r) => r.statusCode).sort();
 
 test(`[${PG ? 'Postgres' : 'PGlite'}] hai người cùng duyệt: một người thắng, người kia 409`, async () => {
   const id = await inReview('quả vải');
-  const results = await race(id, () => call(first, 'POST', `/items/${id}/approve`), () => call(second, 'POST', `/items/${id}/approve`));
+  const baseHash = await hashOf(first, id);
+  const results = await race(id, () => call(first, 'POST', `/items/${id}/approve`, { baseHash }), () => call(second, 'POST', `/items/${id}/approve`, { baseHash }));
   assert.deepEqual(codes(results), [200, 409], results.map((r) => r.body).join('\n'));
   assert.equal(results.find((r) => r.statusCode === 409).json().error, 'bad_state');
   const [row] = await rowsOf(id);
@@ -82,9 +84,10 @@ test(`[${PG ? 'Postgres' : 'PGlite'}] hai người cùng duyệt: một người
 
 test(`[${PG ? 'Postgres' : 'PGlite'}] một người duyệt lúc người kia trả về: trạng thái cuối theo người thắng`, async () => {
   const id = await inReview('quả nhãn');
+  const baseHash = await hashOf(first, id);
   const results = await race(id,
-    () => call(first, 'POST', `/items/${id}/approve`),
-    () => call(second, 'POST', `/items/${id}/reject`, { reason: 'thiếu dấu' }));
+    () => call(first, 'POST', `/items/${id}/approve`, { baseHash }),
+    () => call(second, 'POST', `/items/${id}/reject`, { baseHash, reason: 'thiếu dấu' }));
   assert.deepEqual(codes(results), [200, 409], results.map((r) => r.body).join('\n'));
   const approved = results[0].statusCode === 200;
   const [row] = await rowsOf(id);
@@ -95,8 +98,9 @@ test(`[${PG ? 'Postgres' : 'PGlite'}] một người duyệt lúc người kia t
 
 test(`[${PG ? 'Postgres' : 'PGlite'}] hai người cùng sửa một bản đã duyệt: chỉ một bản nháp mới, người kia 409 stale`, async () => {
   const id = await inReview('quả chôm chôm');
-  assert.equal((await call(first, 'POST', `/items/${id}/approve`)).statusCode, 200);
-  const edit = (who, en) => () => call(who, 'PUT', `/items/${id}`, { doc: { vi: 'quả chôm chôm', en }, baseRev: 1 });
+  assert.equal((await call(first, 'POST', `/items/${id}/approve`, { baseHash: await hashOf(first, id) })).statusCode, 200);
+  const baseHash = await hashOf(first, id);
+  const edit = (who, en) => () => call(who, 'PUT', `/items/${id}`, { doc: { vi: 'quả chôm chôm', en }, baseRev: 1, baseHash });
   const results = await race(id, edit(first, 'rambutan A'), edit(second, 'rambutan B'));
   assert.deepEqual(codes(results), [200, 409], results.map((r) => r.body).join('\n'));
   assert.equal(results.find((r) => r.statusCode === 409).json().error, 'stale');

@@ -131,7 +131,7 @@ export interface AdminLearnerContentClient {
   detail(id: string): Promise<AuthoringDetail>;
   create(body: { kind: LearnerContentKind; doc: Record<string, unknown> }): Promise<AuthoringDetail>;
   update(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<AuthoringDetail>;
-  transition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<AuthoringDetail>;
+  transition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<AuthoringDetail>;
   deprecate(id: string): Promise<z.infer<typeof AuthoringContentDeprecateResponseSchema>>;
 }
 
@@ -181,7 +181,11 @@ export interface AdminClient {
   contentCreateFluent(body: FluentMediaRequest): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUploadImage(file: File, fields: UploadMediaFields): Promise<z.infer<typeof ContentItemDetailSchema>>;
   contentUpdate(id: string, body: z.infer<typeof ContentUpdateRequestSchema>): Promise<z.infer<typeof ContentItemDetailSchema>>;
-  contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body?: { reason: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  contentTransition(id: string, action: 'submit' | 'approve' | 'reject', body: { baseHash: string; reason?: string }): Promise<z.infer<typeof ContentItemDetailSchema>>;
+  /** Xem trước tranh (kể cả chưa phát hành) qua phiên quản trị, trả Blob để tạo object URL. */
+  contentMediaPreview(file: string): Promise<Blob>;
+  /** Xem trước WAV (kể cả bản chờ duyệt) qua phiên quản trị, trả Blob để tạo object URL. */
+  contentAudioPreview(key: string): Promise<Blob>;
   contentDeprecate(id: string): Promise<ContentDeprecateResponse>;
   contentAudio(query: ContentAudioQuery): Promise<{ items: ContentAudioEntry[] }>;
   contentAudioUpload(input: ContentAudioUpload, wav: Blob): Promise<ContentAudioEntry>;
@@ -394,6 +398,10 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     },
     contentUpdate: (id, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}`, 'PUT', body, ContentItemDetailSchema),
     contentTransition: (id, action, body) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/${action}`, 'POST', body, ContentItemDetailSchema),
+    contentMediaPreview: async (file) =>
+      (await authedResponse(`/admin/v1/content/media/${encodeURIComponent(file)}`, 'GET')).blob(),
+    contentAudioPreview: async (key) =>
+      (await authedResponse(`/admin/v1/content/audio/${encodeURIComponent(key)}.wav`, 'GET')).blob(),
     contentDeprecate: (id) => authed(`/admin/v1/content/items/${encodeURIComponent(id)}/deprecate`, 'POST', undefined, ContentDeprecateResponseSchema),
     learnerContent: {
       list: (q = {}) => authed(`/admin/v1/content/items${qs(q)}`, 'GET', undefined, AuthoringContentItemsResponseSchema),

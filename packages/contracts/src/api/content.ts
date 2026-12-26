@@ -101,12 +101,16 @@ export const ContentItemSummarySchema = z.object({
 });
 export const ContentItemsResponseSchema = z.object({ items: z.array(ContentItemSummarySchema), total: z.number().int().min(0) });
 
+export const ContentHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+
 export const ContentEntrySchema = z.object({
   id: z.string(),
   kind: ContentKindSchema,
   rev: z.number().int().min(1),
   status: ContentStatusSchema,
   origin: ContentOriginSchema,
+  /** Băm ổn định của bản ghi (id, rev, trạng thái, nội dung) — gửi kèm khi sửa/duyệt để chặn bản đã cũ. */
+  hash: ContentHashSchema,
   doc: z.unknown(),
   editedByShort: z.string().nullable(),
   editedAt: z.string(),
@@ -148,8 +152,17 @@ export const AuthoringContentDeprecateResponseSchema = z.discriminatedUnion('rem
   z.object({ removed: z.literal(true) }),
   z.object({ removed: z.literal(false), entry: AuthoringContentEntrySchema }),
 ]);
-export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentUpdateRequestSchema = z.object({
+  doc: z.record(z.unknown()),
+  baseRev: z.number().int().min(1),
+  baseHash: ContentHashSchema,
+});
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
+export const ContentBaseHashRequestSchema = z.object({ baseHash: ContentHashSchema });
+export const ContentItemRejectRequestSchema = z.object({
+  baseHash: ContentHashSchema,
+  reason: z.string().trim().min(1).max(500),
+});
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
 export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
@@ -170,7 +183,11 @@ export type UploadMediaFields = z.infer<typeof UploadMediaFieldsSchema>;
 
 export const ContentWriteErrorSchema = z.object({
   error: z.enum(['invalid_request', 'not_found', 'stale', 'self_review', 'bad_state', 'schema', 'broken_ref', 'in_use', 'forbidden',
-    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect']),
+    'image_too_large', 'unsupported_image', 'invalid_image', 'invalid_image_fields', 'content_storage_full', 'intro_dialect',
+    'missing_file']),
   issues: z.array(z.unknown()).optional(),
-  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional()
+  refs: z.array(z.object({ from: z.string(), to: z.string() })).optional(),
+  file: z.string().optional(),
+  currentRev: z.number().int().min(1).optional(),
+  currentHash: ContentHashSchema.optional(),
 });

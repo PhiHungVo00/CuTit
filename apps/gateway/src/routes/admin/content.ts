@@ -5,7 +5,8 @@ import {
   AuthoringContentItemDetailSchema as ContentItemDetailSchema,
   AuthoringContentItemsQuerySchema as ContentItemsQuerySchema,
   AuthoringContentItemsResponseSchema as ContentItemsResponseSchema,
-  ContentRejectRequestSchema,
+  ContentBaseHashRequestSchema,
+  ContentItemRejectRequestSchema,
   ContentUpdateRequestSchema,
   FluentMediaRequestSchema,
   FluentSearchQuerySchema,
@@ -26,7 +27,7 @@ import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
 import { previewRelease, publish, rollback } from '../../services/content/publish.js';
 import { lockContentStorage } from '../../services/content/limits.js';
-import { fluentImage, normalizeImage, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
+import { IMAGE_FILE_RE, fluentImage, normalizeImage, readMediaFile, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
@@ -35,7 +36,7 @@ import { hasRole } from '../../services/admin/roles.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema } from '../../db/client.js';
 import {
-  WorkflowError, approveItem, createItem, deprecateItem, labelOf, matches, rejectItem, revisions, submitItem, updateItem
+  WorkflowError, approveItem, createItem, deprecateItem, entryHash, labelOf, matches, rejectItem, revisions, submitItem, updateItem
 } from '../../services/content/workflow.js';
 import type { Guard } from './feedback.js';
 import { adminContentAudioRoutes } from './contentAudio.js';
@@ -50,6 +51,7 @@ function toEntry(r: EntryRow): ContentEntry {
     rev: r.rev,
     status: r.status,
     origin: r.origin,
+    hash: entryHash(r),
     doc: r.doc,
     editedByShort: short(r.editedBy),
     editedAt: r.editedAt.toISOString(),
@@ -132,6 +134,22 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     }
   });
 
+  // Xem trước tranh cần phiên quản trị (tranh chưa phát hành không tải được qua /media/:file công khai).
+  server.get('/media/:file', { preHandler: EDIT }, async (req, reply) => {
+    const file = (req.params as { file?: string }).file ?? '';
+    if (!IMAGE_FILE_RE.test(file)) return reply.status(404).send({ error: 'not_found' });
+    const object = await blob.get(`content/media/${file}`);
+    const bytes = object?.stream ?? await readMediaFile(config.MEDIA_DIR, file);
+    if (!bytes) return reply.status(404).send({ error: 'not_found' });
+    if (file.endsWith('.svg')) reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
+    if (object) reply.header('content-length', object.bytes);
+    return reply
+      .type(file.endsWith('.svg') ? 'image/svg+xml' : 'image/webp')
+      .header('cross-origin-resource-policy', 'cross-origin')
+      .header('cache-control', 'no-store')
+      .send(bytes);
+  });
+
   async function saveImage(req: FastifyRequest, bytes: Buffer, ext: 'svg' | 'webp', doc: ImageDraft) {
     const d = await db.get();
     const row = await d.transaction(async (tx) => {
@@ -141,6 +159,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       const file = await storeImage(blob, bytes, ext, config.CONTENT_BLOB_CAP_MB * 1024 * 1024);
       const created = await createItem(tx as never, {
         kind: 'media', doc: { ...doc, file }, actorUserId: req.admin!.userId, now: clock(),
+        blob, mediaDir: config.MEDIA_DIR,
       });
       await audit_(tx, req, 'content.create', 'media', created.id, { rev: created.rev, status: created.status, source: doc.source });
       return created;
@@ -150,13 +169,14 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
   }
 
   server.get('/release/preview', { preHandler: REVIEW }, async () =>
-    respond(ReleasePreviewSchema, await previewRelease(await db.get())));
+    respond(ReleasePreviewSchema, await previewRelease(await db.get(), { blob, mediaDir: config.MEDIA_DIR })));
 
   server.post('/release', { preHandler: REVIEW }, async (req, reply) => {
     const context = actor(req);
     const result = await publish(await db.get(), blob, {
       actorUserId: context.actorUserId, now: clock(),
       canPublishAppPages: hasRole(req.admin!.roles, 'owner'),
+      mediaDir: config.MEDIA_DIR,
       audit: { ...context, action: 'content.publish', targetType: 'content_release' }
     });
     if (!result.ok) {
@@ -239,7 +259,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     try {
       // cấp mã + ghi nhật ký cùng transaction: lỗi ở đâu cũng không còn dòng thừa
       const row = await d.transaction(async (tx) => {
-        const created = await createItem(tx as never, { kind: body.kind, doc: body.doc, actorUserId: req.admin!.userId, now: clock() });
+        const created = await createItem(tx as never, { kind: body.kind, doc: body.doc, actorUserId: req.admin!.userId, now: clock(), blob, mediaDir: config.MEDIA_DIR });
         await audit_(tx, req, 'content.create', body.kind, created.id, { rev: created.rev, status: created.status });
         return created;
       });
@@ -254,26 +274,31 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const p = params(req, reply);
     const body = p && parseOr400(ContentUpdateRequestSchema, req.body, reply);
     if (!p || !body) return reply;
-    return write(req, reply, 'content.update', p.id, (tx) => updateItem(tx, p.id, { doc: body.doc, baseRev: body.baseRev, actorUserId: req.admin!.userId, now: clock() }));
+    return write(req, reply, 'content.update', p.id, (tx) => updateItem(tx, p.id, {
+      doc: body.doc, baseRev: body.baseRev, baseHash: body.baseHash, actorUserId: req.admin!.userId, now: clock(),
+      blob, mediaDir: config.MEDIA_DIR,
+    }));
   });
 
   server.post('/items/:id/submit', { preHandler: EDIT }, async (req, reply) => {
     const p = params(req, reply);
-    if (!p) return reply;
-    return write(req, reply, 'content.submit', p.id, (tx) => submitItem(tx, p.id, req.admin!.userId, clock()));
+    const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return write(req, reply, 'content.submit', p.id, (tx) => submitItem(tx, p.id, req.admin!.userId, clock(), body.baseHash));
   });
 
   server.post('/items/:id/approve', { preHandler: REVIEW }, async (req, reply) => {
     const p = params(req, reply);
-    if (!p) return reply;
-    return write(req, reply, 'content.approve', p.id, (tx) => approveItem(tx, p.id, req.admin!.userId, clock()));
+    const body = p && parseOr400(ContentBaseHashRequestSchema, req.body, reply);
+    if (!p || !body) return reply;
+    return write(req, reply, 'content.approve', p.id, (tx) => approveItem(tx, p.id, req.admin!.userId, clock(), body.baseHash, { blob, mediaDir: config.MEDIA_DIR }));
   });
 
   server.post('/items/:id/reject', { preHandler: REVIEW }, async (req, reply) => {
     const p = params(req, reply);
-    const body = p && parseOr400(ContentRejectRequestSchema, req.body, reply);
+    const body = p && parseOr400(ContentItemRejectRequestSchema, req.body, reply);
     if (!p || !body) return reply;
-    return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock()), { reason: body.reason });
+    return write(req, reply, 'content.reject', p.id, (tx) => rejectItem(tx, p.id, req.admin!.userId, body.reason, clock(), body.baseHash), { reason: body.reason });
   });
 
   server.post('/items/:id/deprecate', { preHandler: REVIEW }, async (req, reply) => {

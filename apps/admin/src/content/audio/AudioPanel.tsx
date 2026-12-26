@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { DialectSchema, type ContentAudioEntry, type StaffRoleValue } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../../i18n';
-import { GATEWAY_URL } from '../../session';
 import { contentError, type ContentAudioApi } from '../api';
 import { statusLabels } from '../labels';
 import { canEditContent, canReviewContent } from '../permissions';
@@ -26,6 +25,25 @@ function audioErrorText(t: T, error: unknown): string {
   if (error instanceof Error && error.message === 'too_long') return t('audioTooLong');
   if (error instanceof Error && error.message === 'bad_file') return t('audioBadFile');
   return contentError(t, error);
+}
+
+function AudioPlayer({ api, audioKey, label }: { api: ContentAudioApi; audioKey: string; label: string }) {
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    let alive = true;
+    let url: string | undefined;
+    setSrc(undefined);
+    void Promise.resolve().then(() => api.preview(audioKey)).then((blob) => {
+      if (!alive) return;
+      url = URL.createObjectURL(blob);
+      setSrc(url);
+    }, () => { /* không tải được bản nghe: giữ trình phát rỗng */ });
+    return () => {
+      alive = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [api, audioKey]);
+  return <audio controls preload="none" aria-label={label} src={src} />;
 }
 
 /**
@@ -171,8 +189,7 @@ export function AudioPanel({ api, roles, text }: {
           <span className="small muted">{t(originLabels[entry.origin])}</span>
           <time className="small muted" dateTime={entry.createdAt}>{new Date(entry.createdAt).toLocaleDateString()}</time>
         </div>
-        <audio controls preload="none" aria-label={t('audioListen')}
-          src={`${GATEWAY_URL.replace(/\/$/, '')}/audio/${entry.key}.wav`} />
+        <AudioPlayer api={api} audioKey={entry.key} label={t('audioListen')} />
         {entry.rejectReason && <p className="small"><strong>{t('contentReason')}</strong> {entry.rejectReason}</p>}
         {reviewer && entry.canReview && <div className="row gap">
           <Button type="button" disabled={working !== undefined} onClick={() => void review(entry, 'approve')}>{t('contentApprove')}</Button>

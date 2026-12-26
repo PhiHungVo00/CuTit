@@ -8,10 +8,11 @@ it('dùng phiên admin khi lưu và báo xung đột bản sửa', async () => {
     .mockResolvedValueOnce(Response.json({ accessToken: 'test-token', expiresIn: 600 }))
     .mockResolvedValueOnce(Response.json({ error: 'stale' }, { status: 409 }));
   const api = contentApi(createAdminClient('http://gw.test', { fetch: fetcher }));
-  const error = await api.update('w801', { vi: 'cà' }, 2).catch((error: unknown) => error);
+  const baseHash = 'a'.repeat(64);
+  const error = await api.update('w801', { vi: 'cà' }, 2, baseHash).catch((error: unknown) => error);
   expect(fetcher).toHaveBeenNthCalledWith(2, 'http://gw.test/admin/v1/content/items/w801', expect.objectContaining({
     method: 'PUT', headers: expect.objectContaining({ Authorization: 'Bearer test-token' }),
-    body: JSON.stringify({ doc: { vi: 'cà' }, baseRev: 2 }),
+    body: JSON.stringify({ doc: { vi: 'cà' }, baseRev: 2, baseHash }),
   }));
   expect(contentError(makeT('vi'), error)).toContain('Tải bản mới nhất');
 });
