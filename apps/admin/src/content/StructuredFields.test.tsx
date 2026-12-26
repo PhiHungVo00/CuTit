@@ -32,6 +32,7 @@ function makeApi() {
         rev: 1,
         status: 'draft',
         origin: 'manual',
+        hash: 'a'.repeat(64),
         doc: { ...doc, id: kind === 'situation' ? 'hs99' : kind === 'story' ? 'st99' : 'd99', reviewed: false },
         editedByShort: 'editor01',
         editedAt: NOW,
@@ -48,7 +49,8 @@ function makeApi() {
     searchFluent: vi.fn(),
     createFluent: vi.fn(),
     uploadImage: vi.fn(),
-    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
+    previewMedia: vi.fn(async () => new Blob(['img'], { type: 'image/webp' })),
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })) },
   } satisfies ContentApi;
 }
 
