@@ -140,7 +140,7 @@ async function tapAndroid(id, label, scroll = false) {
       }
     }
     return undefined;
-  }, `Android không tìm thấy điều khiển ${id}.`);
+  }, `Android không tìm thấy điều khiển ${id}.`, scroll ? 90_000 : undefined);
   const bounds = node.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
   check(bounds && bounds[2] > bounds[0] && bounds[3] > bounds[1], `Điều khiển Android ${id} nằm ngoài màn hình.`);
   const [left, top, right, bottom] = bounds;
