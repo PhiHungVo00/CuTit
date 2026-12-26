@@ -415,6 +415,7 @@ test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gó
     await s.db.insert(audio).values(audioRow(second));
     const media = BUNDLED.media[0];
     const updatedFile = `${'d'.repeat(64)}.svg`;
+    await s.blob.put(`content/media/${updatedFile}`, Readable.from(['<svg/>']), { contentType: 'image/svg+xml', maxBytes: 16 });
     await s.db.update(contentEntries).set({ doc: { ...media, file: updatedFile } })
       .where(and(eq(contentEntries.id, media.id), eq(contentEntries.status, 'approved')));
     assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 2);
