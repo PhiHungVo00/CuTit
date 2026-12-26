@@ -1,0 +1,1058 @@
+import { recordLearningAttempt } from '../lesson/learningStore';
+import { playSample } from '../audio/playSample';
+/**
+ * Màn Luyện tập theo câu (`/luyen-tap`) — dựng theo web `DrillScreen.tsx` + `generateDrills.ts`
+ * (`apps/mfe-practice/src/drills/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`)
+ * và ảnh mẫu `_ref/05-luyen-tap.png`.
+ */
+import { useMemo, useRef, useState } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Svg, { Path } from 'react-native-svg';
+import { theme } from '../theme';
+import { practiceMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
+import { MoreBackButton, MoreStreakPill, MoreZoneHeader } from './MoreParts';
+import {
+  DIALECT_DICTIONARY,
+  HONORIFIC_PAIRS_20,
+  SENTENCE_BANK,
+  type DialectRegion,
+} from './practiceData';
+import type { SubRouteProps } from './index';
+
+const cutitPraise = require('../assets/cutit/cutit-dong-vien.webp');
+const cutitCoach = require('../assets/cutit/cutit-suy-nghi.webp');
+const cutitCelebrate = require('../assets/cutit/cutit-an-mung.webp');
+
+type DrillType = 'quiz' | 'fill' | 'listen' | 'match' | 'repeat';
+
+interface DrillBase {
+  key: string;
+  type: DrillType;
+  prompt: string;
+}
+interface ChoiceDrill extends DrillBase {
+  type: 'quiz' | 'fill' | 'listen';
+  speak?: string;
+  options: string[];
+  answer: string;
+  explanation: string;
+}
+interface MatchDrill extends DrillBase {
+  type: 'match';
+  pairs: { left: string; right: string }[];
+}
+interface RepeatDrill extends DrillBase {
+  type: 'repeat';
+  text: string;
+  translation: string;
+}
+type Drill = ChoiceDrill | MatchDrill | RepeatDrill;
+
+const TYPE_LABEL: Record<DrillType, string> = {
+  quiz: 'Trắc nghiệm',
+  fill: 'Điền từ',
+  listen: 'Nghe chọn',
+  match: 'Ghép từ',
+  repeat: 'Đọc lại',
+};
+
+const REGION_LABEL: Record<DialectRegion, string> = {
+  north: 'Bắc',
+  central: 'Trung',
+  south: 'Nam',
+};
+
+function rng(seed: number) {
+  let s = Math.abs(Math.floor(seed)) % 2147483646 || 1;
+  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+function shuffle<T>(arr: readonly T[], r: () => number): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function pick<T>(arr: readonly T[], r: () => number): T {
+  return arr[Math.floor(r() * arr.length)];
+}
+
+function makeOptions(
+  answer: string,
+  pool: string[],
+  n: number,
+  r: () => number,
+): string[] {
+  const distractors = shuffle(
+    [...new Set(pool.filter(p => p !== answer))],
+    r,
+  ).slice(0, n - 1);
+  return shuffle([answer, ...distractors], r);
+}
+
+type TranslateFn = ReturnType<typeof practiceMessages.useT>;
+
+function meaningFor(meaning: string, lang: 'vi' | 'en'): string {
+  if (lang === 'vi') return meaning;
+  const m = /\(([^()]+)\)\s*$/.exec(meaning);
+  return m ? m[1] : meaning;
+}
+
+function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+  const differing = DIALECT_DICTIONARY.filter(e => e.north !== e.south);
+  const e = pick(differing, r);
+  const regions = (['south', 'central'] as const).filter(d => e[d] !== e.north);
+  const target: DialectRegion = pick(regions, r);
+  const answer = e[target];
+  return {
+    key: `dialect:${e.id}:${target}`,
+    type: 'quiz',
+    prompt: lang === 'en'
+      ? t('qDialect', { region: t(`region.${target}`), word: e.north })
+      : `Người miền ${REGION_LABEL[target]} gọi “${e.north}” là gì?`,
+    options: makeOptions(
+      answer,
+      DIALECT_DICTIONARY.map(x => x[target]).concat(
+        DIALECT_DICTIONARY.map(x => x.north),
+      ),
+      n,
+      r,
+    ),
+    answer,
+    explanation: lang === 'en'
+      ? t('qDialectExplain', { meaning: meaningFor(e.meaning, lang), north: e.north, central: e.central, south: e.south })
+      : `${e.meaning}: Bắc “${e.north}”, Trung “${e.central}”, Nam “${e.south}”.`,
+  };
+}
+
+function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+  const p = pick(HONORIFIC_PAIRS_20, r);
+  return {
+    key: `honorific:${p.id}`,
+    type: 'quiz',
+    prompt: lang === 'en'
+      ? t('qHonorific', { relation: p.relationNameEn || p.relationName, listener: p.listener })
+      : `${p.relationName}: người nói xưng là gì và gọi người nghe là “${p.listener}”?`,
+    options: makeOptions(
+      p.speaker,
+      HONORIFIC_PAIRS_20.map(x => x.speaker),
+      n,
+      r,
+    ),
+    answer: p.speaker,
+    explanation: `${p.example} — ${lang === 'en' ? p.explanationEn || p.explanation : p.explanation}`,
+  };
+}
+
+function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+  const items = SENTENCE_BANK.filter(
+    s => s.level <= maxLevel && s.tokens.length >= 3,
+  );
+  const s = pick(items, r);
+  const candidates = s.tokens
+    .map((tok, i) => ({ tok, i }))
+    .filter(({ tok }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(tok.tag));
+  const { tok: pickedTok, i } = pick(
+    candidates.length ? candidates : s.tokens.map((tok, idx) => ({ tok, i: idx })),
+    r,
+  );
+  const order = s.accepted[0];
+  const shown = order
+    .map(idx => (idx === i ? '____' : s.tokens[idx].text))
+    .join(' ');
+  const sameTag = SENTENCE_BANK.flatMap(x =>
+    x.tokens.filter(k => k.tag === pickedTok.tag).map(k => k.text),
+  );
+  const sentence = order.map(idx => s.tokens[idx].text).join(' ');
+  return {
+    key: `fill:${s.id}:${i}`,
+    type: 'fill',
+    prompt: lang === 'en'
+      ? t('qFill', { shown, translation: s.translation })
+      : `Điền từ thích hợp: “${shown}” (${s.translation})`,
+    options: makeOptions(pickedTok.text, sameTag, n, r),
+    answer: pickedTok.text,
+    explanation: lang === 'en'
+      ? t('qFillExplain', { sentence })
+      : `Câu đúng: “${sentence}”.`,
+  };
+}
+
+function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
+  const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
+  if (r() < 0.5) {
+    const answer = pick(tones, r);
+    return {
+      key: `listen:tone:${answer}`,
+      type: 'listen',
+      prompt: lang === 'en' ? t('qTone') : 'Nghe và chọn âm tiết bạn nghe được',
+      speak: answer,
+      options: makeOptions(answer, tones, n, r),
+      answer,
+      explanation: lang === 'en'
+        ? t('qToneExplain')
+        : 'Sáu thanh: ma (ngang), mà (huyền), má (sắc), mả (hỏi), mã (ngã), mạ (nặng).',
+    };
+  }
+  const e = pick(DIALECT_DICTIONARY, r);
+  return {
+    key: `listen:word:${e.id}`,
+    type: 'listen',
+    prompt: lang === 'en' ? t('qWord') : 'Nghe và chọn từ bạn nghe được',
+    speak: e.north,
+    options: makeOptions(
+      e.north,
+      DIALECT_DICTIONARY.map(x => x.north),
+      n,
+      r,
+    ),
+    answer: e.north,
+    explanation: `“${e.north}”: ${meaningFor(e.meaning, lang)}.`,
+  };
+}
+
+function makeMatch(r: () => number): MatchDrill {
+  const chosen = shuffle(
+    DIALECT_DICTIONARY.filter(e => e.north !== e.south),
+    r,
+  ).slice(0, 4);
+  return {
+    key: `match:${chosen
+      .map(e => e.id)
+      .sort()
+      .join('-')}`,
+    type: 'match',
+    prompt: 'Ghép từ miền Bắc với từ miền Nam cùng nghĩa',
+    pairs: chosen.map(e => ({ left: e.north, right: e.south })),
+  };
+}
+
+function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
+  const s = pick(
+    SENTENCE_BANK.filter(x => x.level <= maxLevel),
+    r,
+  );
+  return {
+    key: `repeat:${s.id}`,
+    type: 'repeat',
+    prompt: 'Nghe rồi đọc to câu sau, sau đó tự đánh giá',
+    text: s.accepted[0].map(i => s.tokens[i].text).join(' '),
+    translation: s.translation,
+  };
+}
+
+function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en'): Drill[] {
+  const r = rng(seed);
+  const n = level <= 1 ? 3 : 4;
+  const maxLevel = Math.max(1, level + 1);
+  const out: Drill[] = [];
+  const keys = new Set<string>();
+  const push = (d: Drill) => {
+    if (!keys.has(d.key) && out.length < size) {
+      keys.add(d.key);
+      out.push(d);
+    }
+  };
+  const makers: (() => Drill)[] = [
+    () => makeDialectQuiz(r, n, t, lang),
+    () => makeFill(r, n, maxLevel, t, lang),
+    () => makeListen(r, n, t, lang),
+    () => makeMatch(r),
+    () => makeHonorificQuiz(r, n, t, lang),
+    () => makeRepeat(r, maxLevel),
+  ];
+  for (let i = 0, guard = 0; out.length < size && guard < 200; i++, guard++) {
+    push(makers[i % makers.length]());
+  }
+  return out;
+}
+
+function SpeakerIcon({ color = theme.colors.ink }: { color?: string }) {
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24">
+      <Path
+        d="M11 5 6 9H3v6h3l5 4V5Z"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
+        fill="none"
+        stroke={color}
+        strokeWidth={1.9}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+function ChoiceView({
+  drill,
+  onDone,
+}: {
+  drill: ChoiceDrill;
+  onDone: (correct: boolean, quality?: number) => void;
+}) {
+  const t = practiceMessages.useT();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const correct = chosen === drill.answer;
+
+  return (
+    <View style={styles.drillBody}>
+      {drill.speak ? (
+        <View style={styles.replies}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void playSample(drill.speak!)}
+            style={({ pressed }) => [
+              styles.quietBtn,
+              pressed && styles.pressedSoft,
+            ]}
+          >
+            <SpeakerIcon />
+            <Text style={styles.quietBtnText}>{t('replay')}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void playSample(drill.speak!, { slow: true })}
+            style={({ pressed }) => [
+              styles.quietBtn,
+              pressed && styles.pressedSoft,
+            ]}
+          >
+            <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View accessibilityLabel={t('choices')} style={styles.choices}>
+        {drill.options.map((opt, idx) => {
+          const isRight = chosen !== null && opt === drill.answer;
+          const isWrong = chosen !== null && opt === chosen && opt !== drill.answer;
+          const letter = String.fromCharCode(65 + idx);
+          return (
+            <Pressable
+              key={opt}
+              testID={`drill-choice-${idx}`}
+              accessibilityRole="button"
+              accessibilityState={{
+                selected: chosen === opt,
+                disabled: chosen !== null,
+              }}
+              disabled={chosen !== null}
+              onPress={() => setChosen(opt)}
+              style={({ pressed }) => [
+                styles.choice,
+                isRight && styles.choiceRight,
+                isWrong && styles.choiceWrong,
+                pressed && chosen === null && styles.pressedSoft,
+              ]}
+            >
+              <View
+                style={[
+                  styles.choiceBadge,
+                  isRight && styles.choiceBadgeRight,
+                  isWrong && styles.choiceBadgeWrong,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.choiceLetter,
+                    isWrong && styles.choiceLetterWrong,
+                  ]}
+                >
+                  {letter}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.choiceText,
+                  (isRight || isWrong) && styles.choiceTextBold,
+                  isWrong && styles.choiceTextWrong,
+                ]}
+              >
+                {opt}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {chosen !== null ? (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[styles.feedback, !correct && styles.feedbackWrong]}
+        >
+          <View style={styles.reaction}>
+            <View style={styles.mascotCue}>
+              <Image
+                source={correct ? cutitPraise : cutitCoach}
+                style={styles.reactionCast}
+                resizeMode="contain"
+              />
+              {correct ? <Text style={styles.sparkleMark}>✦</Text> : null}
+            </View>
+            <View style={styles.reactionCopy}>
+              <Text
+                style={[
+                  styles.feedbackStrong,
+                  !correct && styles.feedbackWrongText,
+                ]}
+              >
+                {correct ? t('right').trimEnd() : t('wrong', { answer: drill.answer }).trimEnd()}
+              </Text>
+              <Text
+                style={[
+                  styles.feedbackDesc,
+                  !correct && styles.feedbackWrongText,
+                ]}
+              >
+                {drill.explanation}
+              </Text>
+            </View>
+          </View>
+          <Pressable
+            testID="drill-next"
+            accessibilityRole="button"
+            onPress={() => onDone(correct)}
+            style={({ pressed }) => [
+              styles.ctaBtn,
+              styles.ctaFull,
+              pressed && styles.ctaBtnPressed,
+            ]}
+          >
+            <Text style={styles.ctaText}>{t('next')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function MatchView({
+  drill,
+  onDone,
+}: {
+  drill: MatchDrill;
+  onDone: (correct: boolean, quality?: number) => void;
+}) {
+  const t = practiceMessages.useT();
+  const rights = useMemo(
+    () =>
+      [...drill.pairs.map(p => p.right)].sort((a, b) =>
+        a.localeCompare(b, 'vi'),
+      ),
+    [drill],
+  );
+  const [left, setLeft] = useState<string | null>(null);
+  const [matched, setMatched] = useState<string[]>([]);
+  const [mistakes, setMistakes] = useState(0);
+  const finished = matched.length === drill.pairs.length;
+
+  const tryRight = (r: string) => {
+    if (!left) return;
+    const pair = drill.pairs.find(p => p.left === left);
+    if (!pair) return;
+    if (pair.right === r) {
+      setMatched(prev => [...prev, left]);
+    } else {
+      setMistakes(prev => prev + 1);
+    }
+    setLeft(null);
+  };
+
+  return (
+    <View style={styles.drillBody}>
+      <Text style={styles.caption}>
+        {t('matchHint')}
+      </Text>
+      <View style={styles.matchGrid}>
+        <View style={styles.matchCol} accessibilityLabel={t('north')}>
+          {drill.pairs.map(p => {
+            const isMatched = matched.includes(p.left);
+            const isSelected = left === p.left;
+            return (
+              <Pressable
+                key={p.left}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected, disabled: isMatched }}
+                disabled={isMatched}
+                onPress={() => setLeft(p.left)}
+                style={[
+                  styles.choice,
+                  isSelected && styles.choiceRight,
+                  isMatched && styles.choiceMatched,
+                ]}
+              >
+                <Text style={styles.choiceText}>{p.left}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={styles.matchCol} accessibilityLabel={t('south')}>
+          {rights.map(r => {
+            const isMatched = drill.pairs.some(
+              p => p.right === r && matched.includes(p.left),
+            );
+            return (
+              <Pressable
+                key={r}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: isMatched || !left }}
+                disabled={isMatched || !left}
+                onPress={() => tryRight(r)}
+                style={[
+                  styles.choice,
+                  isMatched && styles.choiceMatched,
+                ]}
+              >
+                <Text style={styles.choiceText}>{r}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {mistakes > 0 ? (
+        <View style={[styles.feedback, styles.feedbackWrong]}>
+          <Text style={styles.feedbackWrongText}>
+            {t('matchMistakes', { n: mistakes })}
+          </Text>
+        </View>
+      ) : null}
+      {finished ? (
+        <Pressable
+          testID="drill-next"
+          accessibilityRole="button"
+          onPress={() => onDone(mistakes === 0)}
+          style={({ pressed }) => [
+            styles.ctaBtn,
+            styles.ctaFull,
+            pressed && styles.ctaBtnPressed,
+          ]}
+        >
+          <Text style={styles.ctaText}>{t('next')}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function RepeatView({
+  drill,
+  onDone,
+}: {
+  drill: RepeatDrill;
+  onDone: (correct: boolean, quality?: number) => void;
+}) {
+  const t = practiceMessages.useT();
+  return (
+    <View style={styles.drillBody}>
+      <Text style={styles.repeatPhrase}>“{drill.text}”</Text>
+      <Text style={styles.caption}>{drill.translation}</Text>
+      <View style={styles.replies}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void playSample(drill.text)}
+          style={({ pressed }) => [
+            styles.quietBtn,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <SpeakerIcon />
+          <Text style={styles.quietBtnText}>{t('playSample')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void playSample(drill.text, { slow: true })}
+          style={({ pressed }) => [
+            styles.quietBtn,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
+        </Pressable>
+      </View>
+      <Text style={styles.caption}>
+        {t('repeatHint')}
+      </Text>
+      <View style={styles.replies} accessibilityLabel={t('selfRate')}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onDone(false)}
+          style={({ pressed }) => [
+            styles.quietBtn,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <Text style={styles.quietBtnText}>{t('hard')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onDone(true, 3)}
+          style={({ pressed }) => [
+            styles.quietBtn,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <Text style={styles.quietBtnText}>{t('ok')}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onDone(true)}
+          style={({ pressed }) => [
+            styles.ctaBtn,
+            pressed && styles.ctaBtnPressed,
+          ]}
+        >
+          <Text style={styles.ctaText}>{t('easy')}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export function DrillSubScreen({ onBack }: SubRouteProps) {
+  const t = practiceMessages.useT();
+  const lang = useUiLanguage();
+  const [seed, setSeed] = useState(() => Date.now() % 100000);
+  const [index, setIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const answered = useRef<string | null>(null);
+
+  const session = useMemo(() => generateSession(seed, 1, 8, t, lang), [seed, t, lang]);
+  const drill = session[index];
+  const finished = index >= session.length;
+  const shown = Math.min(index, session.length);
+  const progressPct = (shown / session.length) * 100;
+
+  const handleDone = (correct: boolean, quality = correct ? 5 : 1) => {
+    const slot = `${seed}:${index}`;
+    if (!drill || answered.current === slot) return;
+    answered.current = slot;
+    const back = drill.type === 'match' ? drill.pairs.map(p => `${p.left} – ${p.right}`).join(', ')
+      : drill.type === 'repeat' ? drill.text : drill.answer;
+    recordLearningAttempt({
+      skill: 'drill', itemRef: `drill:${drill.key}`, front: drill.prompt, back, correct, quality,
+    });
+    if (correct) setScore(s => s + 1);
+    setIndex(i => i + 1);
+  };
+
+  return (
+    <ScrollView
+      testID="drill-scroll"
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Web DrillRoute không nạp cu-know.css nên nền đầu trang giữ màu zoneTrail (#e6efe0) như _ref/05-luyen-tap.png */}
+      <MoreZoneHeader
+        zone="trail"
+        eyebrow={t('drillEyebrow')}
+        title={t('drillTitle')}
+        right={<MoreStreakPill days={0} />}
+        marginBottom={12}
+      />
+
+      <View style={styles.backWrap}>
+        <MoreBackButton
+          testID="drill-back"
+          label={t('practiceLink')}
+          onPress={onBack}
+        />
+      </View>
+
+      {!finished && drill ? (
+        <View key={`${seed}-${index}`} style={styles.qCard}>
+          <View style={styles.qTop}>
+            <View
+              style={styles.meter}
+              accessibilityRole="progressbar"
+              accessibilityLabel={t('sessionProgress')}
+              accessibilityValue={{ min: 0, max: session.length, now: shown }}
+            >
+              <View style={[styles.meterGain, { width: `${progressPct}%` }]} />
+            </View>
+            <Text style={styles.qCounter}>
+              {index + 1} / {session.length}
+            </Text>
+          </View>
+
+          <Text style={styles.eyebrow}>
+            {t('itemOf', { type: t(`type.${drill.type}`), i: index + 1, n: session.length }).toUpperCase()}
+          </Text>
+          <Text style={styles.question}>{lang === 'en' && drill.type === 'match' ? t('qMatch') : lang === 'en' && drill.type === 'repeat' ? t('qRepeat') : drill.prompt}</Text>
+
+          {(drill.type === 'quiz' ||
+            drill.type === 'fill' ||
+            drill.type === 'listen') && (
+            <ChoiceView drill={drill} onDone={handleDone} />
+          )}
+          {drill.type === 'match' && (
+            <MatchView drill={drill} onDone={handleDone} />
+          )}
+          {drill.type === 'repeat' && (
+            <RepeatView drill={drill} onDone={handleDone} />
+          )}
+        </View>
+      ) : null}
+
+      {finished ? (
+        <View style={styles.celebrate}>
+          <Image
+            source={cutitCelebrate}
+            style={styles.celebrateCast}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+          />
+          <Text style={styles.celebrateTitle}>
+            {t('sessionDone', { score, n: session.length })}
+          </Text>
+          <Text style={styles.celebrateDesc}>
+            {t('sessionDoneHint')}
+          </Text>
+          <Pressable
+            testID="drill-new-session"
+            accessibilityRole="button"
+            onPress={() => {
+              setSeed(s => s + 1);
+              setIndex(0);
+              setScore(0);
+            }}
+            style={({ pressed }) => [
+              styles.ctaBtn,
+              styles.ctaFull,
+              pressed && styles.ctaBtnPressed,
+            ]}
+          >
+            <Text style={styles.ctaText}>{t('newSession')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  content: {
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  backWrap: {
+    marginBottom: 8,
+  },
+  qCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 13,
+  },
+  qTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 21,
+  },
+  meter: {
+    flex: 1,
+    height: 10,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    backgroundColor: theme.colors.line,
+    overflow: 'hidden',
+  },
+  meterGain: {
+    height: '100%',
+    borderRadius: 20,
+    backgroundColor: theme.colors.accentText,
+  },
+  qCounter: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  eyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 1.3,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  question: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 31.6,
+    letterSpacing: -0.98,
+    color: theme.colors.ink,
+    marginTop: 5,
+    marginBottom: 12,
+    includeFontPadding: false,
+  },
+  drillBody: {
+    gap: 12,
+  },
+  replies: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  choices: {
+    gap: 10,
+  },
+  choice: {
+    minHeight: 49,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  choiceRight: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+    borderLeftWidth: 2,
+  },
+  choiceMatched: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+    opacity: 0.72,
+  },
+  choiceWrong: {
+    backgroundColor: theme.colors.dangerSoft,
+    borderColor: theme.colors.dangerInk,
+    borderLeftWidth: 2,
+  },
+  choiceBadge: {
+    minWidth: 27,
+    paddingHorizontal: 4,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceBadgeRight: {
+    borderColor: theme.colors.accentText,
+  },
+  choiceBadgeWrong: {
+    borderColor: theme.colors.dangerInk,
+  },
+  choiceLetter: {
+    fontFamily: theme.fonts.bodyMedium,
+    fontSize: 11,
+    lineHeight: 14,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  choiceLetterWrong: {
+    color: theme.colors.dangerInk,
+  },
+  choiceText: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  choiceTextBold: {
+    fontFamily: theme.fonts.bodyExtraBold,
+  },
+  choiceTextWrong: {
+    color: theme.colors.dangerInk,
+  },
+  pressedSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+  quietBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  quietBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 18,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  caption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  repeatPhrase: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 26.4,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  matchGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  matchCol: {
+    flex: 1,
+    gap: 10,
+  },
+  feedback: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  feedbackWrong: {
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  reaction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+  },
+  mascotCue: {
+    position: 'relative',
+    width: 57,
+    height: 62,
+    flexShrink: 0,
+  },
+  reactionCast: {
+    width: 57,
+    height: 62,
+  },
+  sparkleMark: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    fontSize: 18,
+    lineHeight: 18,
+    color: '#8c611d',
+  },
+  reactionCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  feedbackStrong: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  feedbackDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkSoft,
+    includeFontPadding: false,
+  },
+  feedbackWrongText: {
+    color: theme.colors.dangerInk,
+  },
+  ctaBtn: {
+    minHeight: 46,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 3,
+  },
+  ctaFull: {
+    width: '100%',
+  },
+  ctaBtnPressed: {
+    transform: [{ translateY: 2 }],
+    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
+  },
+  ctaText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 20,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  celebrate: {
+    backgroundColor: theme.colors.zoneTrail,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 14,
+    paddingTop: 18,
+    paddingBottom: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 230,
+  },
+  celebrateCast: {
+    width: 103,
+    height: 103,
+  },
+  celebrateTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 32,
+    lineHeight: 35,
+    letterSpacing: -0.9,
+    color: theme.colors.ink,
+    textAlign: 'center',
+    includeFontPadding: false,
+  },
+  celebrateDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+    marginBottom: 8,
+    includeFontPadding: false,
+  },
+});

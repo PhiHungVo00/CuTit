@@ -1,0 +1,1408 @@
+/**
+ * Các dạng bài tập trong phiên học — khớp giao diện web:
+ * - `TeachCardView`: `packages/exercises/src/teach/TeachCard.tsx` (`_ref/01-bai-hoc-u0al1.png`)
+ * - `ChoiceExerciseView`: `packages/exercises/src/choice/ChoiceExercise.tsx`
+ * - `ToneExerciseView`: `packages/exercises/src/tone/ToneExercise.tsx`
+ * - `BuildExerciseView` / `AssembleExerciseView`: dạng hỗ trợ cho các bài khác.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { gatewayBaseUrl, request } from '@vietlearning/api-client';
+import { AssessResponseSchema } from '@vietlearning/contracts/api/speech';
+import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
+import type { ToneAnalysisResult } from '../../../../packages/audio-dsp/src/pitch/analyze';
+import { SPEAK_PASS, toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
+import { playSample, stopSample } from '../audio/playSample';
+import { session } from '../auth/session';
+import {
+  Alert,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { usePcmRecorder } from '../record/usePcmRecorder';
+import { analyzeRecording } from '../record/analyzeRecording';
+import { exerciseMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
+import { theme } from '../theme';
+import {
+  displayPiece,
+  rng,
+  toneName,
+  type ExerciseItem,
+  type ExerciseResult,
+} from './buildExercise';
+import { ContourChart } from './ContourChart';
+import { findMedia, getTone, sentenceText, type ToneId } from './contentData';
+import { SpeakerIcon } from './LessonIcons';
+
+const cutitPraise = require('../assets/cutit/cutit-khen.webp');
+const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
+
+function LessonImage({ id, onError }: { id: string; onError?(): void }) {
+  const image = findMedia(id);
+  if (!image?.file) return null;
+  return (
+    <Image
+      accessibilityLabel={image.altVi}
+      source={{ uri: `${gatewayBaseUrl()}/media/${encodeURIComponent(image.file)}` }}
+      resizeMode="contain"
+      style={styles.lessonImage}
+      onError={onError}
+    />
+  );
+}
+
+function PrimaryButton({
+  label,
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  label: string;
+  onPress(): void;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={styles.ctaOuter}
+    >
+      {({ pressed }) => (
+        <View style={[styles.ctaEdge, disabled && styles.ctaEdgeDisabled]}>
+          <View
+            style={[
+              styles.ctaInner,
+              disabled && styles.ctaInnerDisabled,
+              pressed && !disabled && styles.ctaPressed,
+            ]}
+          >
+            <Text
+              style={[
+                styles.ctaText,
+                disabled && styles.ctaTextDisabled,
+              ]}
+            >
+              {label}
+            </Text>
+          </View>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+function QuietButton({
+  label,
+  onPress,
+  icon,
+  soft = false,
+  fullWidth = false,
+  disabled = false,
+  muted = false,
+}: {
+  label: string;
+  onPress(): void;
+  icon?: boolean;
+  soft?: boolean;
+  fullWidth?: boolean;
+  disabled?: boolean;
+  muted?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.quietBtn,
+        soft && styles.quietBtnSoft,
+        fullWidth && styles.fullWidth,
+        disabled && styles.disabledBtn,
+        pressed && !disabled && styles.quietBtnPressed,
+      ]}
+    >
+      {icon && <SpeakerIcon size={20} color={theme.colors.ink} />}
+      <Text
+        style={[
+          styles.quietText,
+          muted && styles.quietTextMuted,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function FeedbackBox({
+  correct,
+  title,
+  body,
+  extra,
+  nextLabel,
+  onNext,
+}: {
+  correct: boolean;
+  title: string;
+  body?: string;
+  extra?: string;
+  nextLabel?: string;
+  onNext(): void;
+}) {
+  const t = exerciseMessages.useT();
+  return (
+    <View
+      accessibilityRole="alert"
+      accessibilityLiveRegion="polite"
+      style={[styles.feedback, !correct && styles.feedbackWrong]}
+    >
+      <View style={styles.reaction}>
+        <Image
+          source={correct ? cutitPraise : cutitCoach}
+          style={styles.reactionMascot}
+          resizeMode="contain"
+          accessibilityLabel={
+            correct ? t('mascotPraise') : t('mascotCoach')
+          }
+        />
+        <View style={styles.reactionBody}>
+          <Text
+            style={[
+              styles.feedbackTitle,
+              !correct && styles.feedbackWrongText,
+            ]}
+          >
+            {title}
+          </Text>
+          {body ? (
+            <Text
+              style={[
+                styles.feedbackText,
+                !correct && styles.feedbackWrongText,
+              ]}
+            >
+              {body}
+            </Text>
+          ) : null}
+          {extra ? (
+            <Text
+              style={[
+                styles.feedbackExtra,
+                !correct && styles.feedbackWrongText,
+              ]}
+            >
+              {extra}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      <View style={styles.feedbackBtnWrap}>
+        <PrimaryButton
+          testID="lesson-next"
+          label={nextLabel ?? t('next')}
+          onPress={onNext}
+        />
+      </View>
+    </View>
+  );
+}
+
+export function TeachCardView({
+  item,
+  pack,
+  onDone,
+}: {
+  pack?: string;
+  item: Extract<ExerciseItem, { kind: 'teach' }>;
+  onDone(r: ExerciseResult): void;
+}) {
+  const t = exerciseMessages.useT();
+
+  return (
+    <View style={styles.exBody}>
+      <View style={styles.teachScene}>
+        <View style={styles.teachCopy}>
+          <Text
+            testID="lesson-teach-glyph"
+            accessibilityRole="header"
+            style={styles.teachGlyph}
+          >
+            {item.text}
+          </Text>
+          {item.syllableInfo ? (
+            <Text style={styles.teachSyllable}>{item.syllableInfo}</Text>
+          ) : null}
+          {item.meaning ? (
+            <Text style={styles.teachMeaning}>{item.meaning}</Text>
+          ) : null}
+        </View>
+      </View>
+
+      {item.image ? <LessonImage id={item.image} /> : null}
+      {item.note ? <Text style={styles.teachNote}>{item.note}</Text> : null}
+
+      {item.sound ? (
+        <View style={styles.audioRow}>
+          <QuietButton
+            label={t('teachListen')}
+            icon
+            soft
+            onPress={() => void playSample(item.sound!, { pack })}
+          />
+        </View>
+      ) : null}
+
+      <PrimaryButton
+        testID="lesson-teach-continue"
+        label={t('teachContinue')}
+        onPress={() =>
+          onDone({
+            key: item.key,
+            correct: true,
+            skipped: false,
+            quality: 5,
+            answer: item.text,
+          })
+        }
+      />
+    </View>
+  );
+}
+
+export function ChoiceExerciseView({
+  item,
+  pack,
+  retryAtEnd,
+  onDone,
+  onSkip,
+  onListenFallback,
+}: {
+  pack?: string;
+  item: Extract<ExerciseItem, { kind: 'choice' }>;
+  retryAtEnd?: boolean;
+  onDone(r: ExerciseResult): void;
+  onSkip?(): void;
+  onListenFallback?(fallback: boolean): void;
+}) {
+  const t = exerciseMessages.useT();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [imageFailed, setImageFailed] = useState(false);
+  const hasImage = Boolean(item.image && findMedia(item.image)?.file && !imageFailed);
+  const intro = item.variant === 'pickImage' || item.variant === 'listenPick';
+  const listen = item.variant === 'listen' || intro;
+  const correct = chosen === item.answer;
+  useEffect(() => {
+    if (item.variant === 'pickImage') onListenFallback?.(!hasImage);
+  }, [item.variant, hasImage, onListenFallback]);
+
+  return (
+    <View style={styles.exBody}>
+      <Text accessibilityRole="header" style={styles.question}>
+        {item.variant === 'pickImage' && !hasImage ? t('listenPickPrompt') : item.prompt}
+      </Text>
+      {hasImage && item.image ? <LessonImage id={item.image} onError={() => setImageFailed(true)} /> : null}
+
+      {item.display ? (
+        <View style={styles.displayBox}>
+          <Text style={styles.displayText}>{item.display}</Text>
+        </View>
+      ) : null}
+
+      {item.hint ? <Text style={styles.hintText}>{item.hint}</Text> : null}
+
+      {item.speak && !hasImage ? (
+        <View style={styles.wrapRow}>
+          <QuietButton
+            label={intro ? t('teachListen') : t('replay')}
+            icon
+            soft
+            onPress={() => void playSample(item.speak!, { pack })}
+          />
+          <QuietButton
+            label={t('listenSlow')}
+            icon
+            onPress={() => void playSample(item.speak!, { pack, slow: true })}
+          />
+          {listen && onSkip && chosen === null ? (
+            <QuietButton
+              label={t('cantListen')}
+              muted
+              onPress={onSkip}
+            />
+          ) : null}
+        </View>
+      ) : null}
+
+      <View
+        style={styles.choices}
+        accessibilityLabel={t('choices')}
+      >
+        {item.options.map((opt, idx) => {
+          const isPicked = chosen === opt;
+          const isRight = chosen !== null && opt === item.answer;
+          const isWrong = chosen !== null && isPicked && opt !== item.answer;
+          return (
+            <Pressable
+              key={`${opt}-${idx}`}
+              testID={`lesson-choice-${idx}`}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: chosen !== null,
+                selected: isPicked,
+              }}
+              disabled={chosen !== null}
+              onPress={() => setChosen(opt)}
+              style={[
+                styles.choice,
+                isRight && styles.choiceRight,
+                isWrong && styles.choiceWrong,
+              ]}
+            >
+              <View
+                style={[
+                  styles.choiceBadge,
+                  isRight && styles.choiceBadgeRight,
+                  isWrong && styles.choiceBadgeWrong,
+                ]}
+              >
+                <Text style={styles.choiceBadgeText}>
+                  {String.fromCharCode(65 + idx)}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.choiceLabel,
+                  isRight && styles.choiceLabelBold,
+                  isWrong && styles.choiceLabelWrong,
+                ]}
+              >
+                {opt}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {chosen !== null ? (
+        <FeedbackBox
+          correct={correct}
+          title={
+            correct
+              ? t('right').trimEnd()
+              : t('wrong', { answer: item.answer }).trimEnd()
+          }
+          body={item.explanation}
+          extra={
+            !correct && retryAtEnd
+              ? t('retryAtEnd')
+              : undefined
+          }
+          onNext={() =>
+            onDone({
+              key: item.key,
+              selected: chosen,
+              correct,
+              skipped: false,
+              quality: correct ? 5 : 1,
+              answer: item.answer,
+            })
+          }
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function ToneExerciseView({
+  item,
+  pack,
+  onDone,
+  onSkip,
+}: {
+  pack?: string;
+  item: Extract<ExerciseItem, { kind: 'tone' }>;
+  onDone(r: ExerciseResult): void;
+  onSkip?(): void;
+}) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const tone = getTone(item.tone);
+  const recorder = usePcmRecorder({ discardAfterUse: true });
+  const recording = recorder.state === 'recording';
+
+  const [analysis, setAnalysis] = useState<ToneAnalysisResult | null>(null);
+  const [analysisError, setAnalysisError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const result = analysis?.ok ? analysis : null;
+  const verdict = result ? toneVerdict(result.targetScore.score, result.bestMatch === item.tone) : null;
+
+  useEffect(() => {
+    if (!recorder.result) return;
+    let current = true;
+    setBusy(true);
+    setAnalysisError(false);
+    void analyzeRecording(recorder.result, item.tone).then(value => {
+      if (current) setAnalysis(value);
+    }).catch(() => {
+      if (current) setAnalysisError(true);
+    }).finally(() => {
+      if (current) setBusy(false);
+    });
+    return () => { current = false; };
+  }, [recorder.result, item.tone]);
+
+  const statusText = recording ? (lang === 'en' ? 'Listening… (tap to stop)' : 'Đang nghe… (bấm để dừng)')
+    : busy ? t('status.analyzing')
+    : recorder.error ?? (analysisError || analysis?.ok === false
+      ? (lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.')
+      : t('status.idle'));
+
+  return (
+    <View style={styles.exBody}>
+      <Text accessibilityRole="header" style={styles.question}>
+        {item.prompt}
+      </Text>
+
+      <View style={styles.toneHead}>
+        <Text style={styles.toneWord}>{item.word}</Text>
+        <View style={styles.wrapRow}>
+          <QuietButton
+            label={t('playSample')}
+            icon
+            onPress={() => void playSample(item.word, { pack })}
+            disabled={recording}
+          />
+          <QuietButton
+            label={t('listenSlow')}
+            icon
+            onPress={() => void playSample(item.word, { pack, slow: true })}
+            disabled={recording}
+          />
+        </View>
+      </View>
+
+      {tone ? (
+        <>
+          <Text style={styles.caption}>{tone.description}</Text>
+          <ContourChart
+            reference={tone.contour}
+            learner={result?.contour ?? null}
+            label={t('chartLabel', { tone: tone.name.toLowerCase() })}
+          />
+        </>
+      ) : null}
+
+      <View style={styles.micBox}>
+        <Pressable
+          testID="lesson-tone-mic"
+          accessibilityRole="button"
+          accessibilityLabel={t(recording ? 'stopRec' : 'startRec')}
+          accessibilityState={{ selected: recording, disabled: busy }}
+          disabled={busy}
+          onPress={() => {
+            if (recording) {
+              void recorder.stop();
+            } else {
+              stopSample();
+              setAnalysis(null);
+              setAnalysisError(false);
+              void recorder.start();
+            }
+          }}
+          style={({ pressed }) => [
+            styles.micEdge,
+            recording && styles.micEdgeRecording,
+            pressed && styles.micPressed,
+          ]}
+        >
+          <View
+            style={[
+              styles.micBtn,
+              recording && styles.micBtnRecording,
+            ]}
+          >
+            <Text style={styles.micIcon}>{recording ? '⏹️' : '🎙️'}</Text>
+          </View>
+        </Pressable>
+        <Text style={styles.micState}>{statusText}</Text>
+      </View>
+
+      {result && verdict ? (
+        <FeedbackBox
+          correct={verdict !== 'bad'}
+          title={verdict === 'good' ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : verdict === 'ok' ? (lang === 'en' ? t('verdict.ok') : 'Gần đúng rồi!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
+          body={`${lang === 'en' ? 'Tone score' : 'Điểm thanh điệu'}: ${t('toneScore', { score: result.targetScore.score })}`}
+          onNext={() => onDone({
+            key: item.key, correct: verdict !== 'bad', skipped: false,
+            quality: verdict === 'good' ? 5 : verdict === 'ok' ? 3 : 1,
+            answer: item.word, tone: item.tone, score: result.targetScore.score,
+          })}
+        />
+      ) : onSkip ? (
+        <QuietButton label={t('cantSpeak')} fullWidth muted disabled={recording || busy} onPress={onSkip} />
+      ) : null}
+
+    </View>
+  );
+}
+
+export function AssembleExerciseView({
+  item,
+  pack,
+  retryAtEnd,
+  onDone,
+}: {
+  item: Extract<ExerciseItem, { kind: 'assemble' }>;
+  pack?: string;
+  retryAtEnd?: boolean;
+  onDone(r: ExerciseResult): void;
+}) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const [onset, setOnset] = useState<string | null>(null);
+  const [rime, setRime] = useState<string | null>(null);
+  const [tone, setTone] = useState<ToneId | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  const ready = onset !== null && rime !== null && tone !== null;
+  const correct =
+    checked &&
+    onset === (item.onset ?? '') &&
+    rime === item.rime &&
+    tone === item.tone;
+
+  return (
+    <View style={styles.exBody}>
+      <Text accessibilityRole="header" style={styles.question}>
+        {item.prompt}
+      </Text>
+      <View style={styles.displayBox}>
+        <Text style={styles.displayText}>{item.text}</Text>
+      </View>
+
+      {item.image ? <LessonImage id={item.image} /> : null}
+      <QuietButton label={t('teachListen')} icon onPress={() => void playSample(item.text, { pack })} />
+      <Text style={styles.groupLabel}>{t('assembleOnset')}</Text>
+      <View style={styles.chipRow}>
+        {item.onsets.map(id => (
+          <Pressable
+            key={`o-${id}`}
+            disabled={checked}
+            onPress={() => setOnset(id)}
+            style={[
+              styles.chipBtn,
+              onset === id && styles.chipBtnActive,
+            ]}
+          >
+            <Text style={styles.chipText}>
+              {id ? displayPiece('onset', id) : (lang === 'en' ? t('assembleNoOnset') : 'Không có')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={styles.groupLabel}>{t('assembleRime')}</Text>
+      <View style={styles.chipRow}>
+        {item.rimes.map(id => (
+          <Pressable
+            key={`r-${id}`}
+            disabled={checked}
+            onPress={() => setRime(id)}
+            style={[
+              styles.chipBtn,
+              rime === id && styles.chipBtnActive,
+            ]}
+          >
+            <Text style={styles.chipText}>{displayPiece('rime', id)}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={styles.groupLabel}>{t('assembleTone')}</Text>
+      <View style={styles.chipRow}>
+        {item.tones.map(id => (
+          <Pressable
+            key={`t-${id}`}
+            disabled={checked}
+            onPress={() => setTone(id)}
+            style={[
+              styles.chipBtn,
+              tone === id && styles.chipBtnActive,
+            ]}
+          >
+            <Text style={styles.chipText}>
+              {toneName(id).replace(/^thanh /, '')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {!checked ? (
+        <PrimaryButton
+          label={t('assembleCheck')}
+          disabled={!ready}
+          onPress={() => setChecked(true)}
+        />
+      ) : (
+        <FeedbackBox
+          correct={correct}
+          title={
+            correct ? t('right').trimEnd() : `${t('assembleWrong')}: ${item.text}`
+          }
+          body={`${displayPiece('onset', item.onset ?? '')} + ${displayPiece('rime', item.rime)} + ${toneName(item.tone).replace(/^thanh /, '')}`}
+          extra={
+            !correct && retryAtEnd
+              ? t('retryAtEnd')
+              : undefined
+          }
+          onNext={() =>
+            onDone({
+              key: item.key,
+              correct,
+              skipped: false,
+              quality: correct ? 5 : 1,
+              answer: item.text,
+            })
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+export function BuildExerciseView({
+  item,
+  seed,
+  retryAtEnd,
+  onDone,
+}: {
+  item: Extract<ExerciseItem, { kind: 'build' }>;
+  seed: number;
+  retryAtEnd?: boolean;
+  onDone(r: ExerciseResult): void;
+}) {
+  const t = exerciseMessages.useT();
+  const [orderIndices] = useState<number[]>(() => {
+    const r = rng(seed);
+    const arr = item.sentence.tokens.map((_, i) => i);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(r() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  });
+  const [picked, setPicked] = useState<number[]>([]);
+  const [checked, setChecked] = useState(false);
+
+  const expected = sentenceText(item.sentence);
+  const correct =
+    checked &&
+    checkSentenceOrder(
+      item.sentence as unknown as SentenceItem,
+      picked.map(i => item.sentence.tokens[i].text),
+      'vi',
+    ).valid;
+
+  return (
+    <View style={styles.exBody}>
+      <Text accessibilityRole="header" style={styles.question}>
+        {item.prompt}
+      </Text>
+
+      <Text style={styles.groupLabel}>
+        {t('yourSentence')} ({t('phraseCount', { n: picked.length, m: item.sentence.tokens.length })})
+      </Text>
+      <View style={styles.phraseTray}>
+        {picked.length === 0 ? (
+          <Text style={styles.caption}>
+            {t('tapWords')}
+          </Text>
+        ) : (
+          picked.map(tokIdx => (
+            <Pressable
+              key={`p-${tokIdx}`}
+              disabled={checked}
+              onPress={() => setPicked(prev => prev.filter(i => i !== tokIdx))}
+              style={styles.wordTile}
+            >
+              <Text style={styles.wordTileText}>
+                {item.sentence.tokens[tokIdx].text}
+              </Text>
+            </Pressable>
+          ))
+        )}
+      </View>
+
+      <View style={styles.chipRow}>
+        {orderIndices.map(tokIdx => {
+          const used = picked.includes(tokIdx);
+          return (
+            <Pressable
+              key={`b-${tokIdx}`}
+              disabled={checked || used}
+              onPress={() => setPicked(prev => [...prev, tokIdx])}
+              style={[styles.wordTile, used && styles.wordTileUsed]}
+            >
+              <Text style={styles.wordTileText}>
+                {item.sentence.tokens[tokIdx].text}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {!checked ? (
+        <View style={styles.twoRow}>
+          <QuietButton
+            label={t('undo')}
+            disabled={picked.length === 0}
+            onPress={() => setPicked(prev => prev.slice(0, -1))}
+          />
+          <View style={styles.flex1}>
+            <PrimaryButton
+              label={t('check')}
+              disabled={picked.length === 0}
+              onPress={() => setChecked(true)}
+            />
+          </View>
+        </View>
+      ) : (
+        <FeedbackBox
+          correct={correct}
+          title={
+            correct
+              ? t('correct', { sentence: expected })
+              : t('correctOrder', { sentence: expected })
+          }
+          body={item.sentence.grammar}
+          extra={
+            !correct && retryAtEnd
+              ? t('retryAtEnd')
+              : undefined
+          }
+          onNext={() =>
+            onDone({
+              key: item.key,
+              correct,
+              skipped: false,
+              quality: correct ? 5 : 1,
+              answer: expected,
+            })
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+export function SpeakExerciseView({
+  item,
+  pack,
+  onDone,
+  onSkip,
+}: {
+  item: Extract<ExerciseItem, { kind: 'speak' }>;
+  pack?: string;
+  onDone(result: ExerciseResult): void;
+  onSkip(why?: 'unavailable'): void;
+}) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const recorder = usePcmRecorder({ discardAfterUse: true });
+  const [result, setResult] = useState<ExerciseResult>();
+  const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const consent = useRef(false);
+  const recording = recorder.state === 'recording';
+
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setTimeout(() => void recorder.stop(), 8000);
+    return () => clearTimeout(timer);
+  }, [recording, recorder.stop]);
+
+  useEffect(() => {
+    const clip = recorder.result;
+    if (!clip || !consent.current) return;
+    if (clip.durationMs < 500) {
+      setMessage(lang === 'en' ? t('err.too-short') : 'Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
+      return;
+    }
+    const abort = new AbortController();
+    const assess = async () => {
+      setSending(true);
+      const owner = (await session.info()) ?? ((await session.getToken()) && (await session.info()));
+      if (!owner || abort.signal.aborted) throw new Error('session');
+      const body = new FormData();
+      body.append('audio', { uri: `file://${clip.path}`, name: 'sentence.wav', type: 'audio/wav' });
+      body.append('expectedText', item.text);
+      body.append('voiceConsent', '4');
+      const data = await request('/v1/speech/assess', {
+        body, schema: AssessResponseSchema, signal: abort.signal,
+        getToken: rejected => session.getUserToken(owner, rejected),
+      });
+      if (abort.signal.aborted) return;
+      if (data.mock) {
+        setUnavailable(true);
+        setMessage(lang === 'en' ? t('speakMock') : 'Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
+        return;
+      }
+      const score = Math.round(data.score);
+      setResult({
+        key: item.key, correct: score >= SPEAK_PASS, skipped: false,
+        quality: score >= 90 ? 5 : score >= 80 ? 4 : score >= SPEAK_PASS ? 3 : 1,
+        answer: item.text, score,
+      });
+    };
+    void assess().catch(() => {
+      if (!abort.signal.aborted) setMessage(lang === 'en' ? t('speak.err.network') : 'Chưa chấm được câu nói. Hãy kiểm tra kết nối rồi thử lại.');
+    }).finally(() => {
+      if (!abort.signal.aborted) setSending(false);
+    });
+    return () => abort.abort();
+  }, [recorder.result, item.key, item.text, lang, t]);
+
+  const toggle = () => {
+    if (recording) {
+      void recorder.stop();
+      return;
+    }
+    const start = () => {
+      consent.current = true;
+      stopSample();
+      setResult(undefined);
+      setMessage('');
+      setUnavailable(false);
+      void recorder.start();
+    };
+    if (consent.current) start();
+    else Alert.alert(
+      lang === 'en' ? t('consentTitle') : 'Đồng ý gửi bản ghi để chấm phát âm',
+      lang === 'en' ? t('consentBody') : 'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
+      [{ text: lang === 'en' ? t('consentNo') : 'Hủy', style: 'cancel' }, { text: lang === 'en' ? t('consentAgree') : 'Đồng ý', onPress: start }],
+    );
+  };
+
+  return (
+    <View style={styles.exBody}>
+      <Text style={styles.question} accessibilityRole="header">{item.prompt}</Text>
+      <View style={styles.displayBox}><Text style={styles.displayText}>{item.text}</Text></View>
+      <Text style={styles.hintText}>{item.translation}</Text>
+      <View style={styles.wrapRow}>
+        <QuietButton label={t('playSample')} icon onPress={() => void playSample(item.text, { pack })} disabled={recording} />
+        <QuietButton label={t('listenSlow')} icon onPress={() => void playSample(item.text, { pack, slow: true })} disabled={recording} />
+      </View>
+      <PrimaryButton label={recording ? t('speakStop') : (lang === 'en' ? 'Record' : 'Ghi âm')} onPress={toggle} disabled={sending} />
+      <Text style={styles.micState} accessibilityLiveRegion="polite">
+        {sending ? (lang === 'en' ? t('speak.sending') : 'Đang chấm phát âm…') : recorder.error ?? message}
+      </Text>
+      {result ? (
+        <FeedbackBox correct={result.correct} title={result.correct ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
+          body={`${lang === 'en' ? 'Pronunciation score' : 'Điểm phát âm'}: ${t('speakScore', { score: result.score ?? 0 })}`} onNext={() => onDone(result)} />
+      ) : (
+        <QuietButton label={unavailable ? (lang === 'en' ? 'Skip' : 'Bỏ qua') : t('cantSpeak')} fullWidth muted
+          disabled={recording || sending} onPress={() => onSkip(unavailable ? 'unavailable' : undefined)} />
+      )}
+    </View>
+  );
+}
+
+export function StoryExerciseView({
+  item,
+  pack,
+  onDone,
+  onSkip,
+}: {
+  item: Extract<ExerciseItem, { kind: 'story' }>;
+  pack?: string;
+  onDone(result: ExerciseResult): void;
+  onSkip(): void;
+}) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
+  const [index, setIndex] = useState(-1);
+  const [translations, setTranslations] = useState(false);
+  const [showStory, setShowStory] = useState(false);
+  const [answers, setAnswers] = useState<string[]>([]);
+  const q = item.questions[index];
+  const chosen = answers[index];
+
+  const next = () => {
+    if (index + 1 < item.questions.length) {
+      setIndex(index + 1);
+      return;
+    }
+    const right = item.questions.filter((question, i) => question.answer === answers[i]).length;
+    const correct = right >= Math.ceil(item.questions.length * 2 / 3);
+    const missed = item.questions.find((question, i) => question.answer !== answers[i]);
+    onDone({
+      key: item.key, correct, skipped: false,
+      quality: right === item.questions.length ? 5 : correct ? 3 : 1,
+      answer: missed?.answer ?? item.title,
+      front: missed && `${item.title} — ${missed.question}`,
+    });
+  };
+
+  return (
+    <View style={styles.exBody}>
+      <Text style={styles.question} accessibilityRole="header">{q ? q.question : item.title}</Text>
+      {q ? (
+        <QuietButton label={showStory ? (lang === 'en' ? 'Hide story' : 'Ẩn truyện') : (lang === 'en' ? t('storyReread') : 'Đọc lại truyện')} onPress={() => setShowStory(value => !value)} />
+      ) : null}
+      {!q || showStory ? (
+        <>
+          <View style={styles.wrapRow}>
+            <QuietButton label={lang === 'en' ? t('storyPlayAll').replace(/^▶\s*/, '') : 'Nghe cả truyện'} icon onPress={() => void playSample(item.lines.map(l => l.text), { pack })} />
+            <QuietButton label={t(translations ? 'storyHideEn' : 'storyShowEn')} onPress={() => setTranslations(value => !value)} />
+            {!q ? <QuietButton label={t('cantListen')} onPress={onSkip} muted /> : null}
+          </View>
+          {item.lines.map((line, i) => (
+            <View key={i} style={styles.displayBox}>
+              <Text style={styles.caption}>{line.speaker}</Text>
+              <Text style={styles.hintText}>{line.text}</Text>
+              {translations ? <Text style={styles.caption}>{line.en}</Text> : null}
+              <QuietButton label={t('storyLine', { i: i + 1 })} icon onPress={() => void playSample(line.text, { pack })} />
+            </View>
+          ))}
+        </>
+      ) : null}
+      {q ? (
+        <>
+          <View style={styles.choices}>
+            {q.options.map(option => (
+              <QuietButton key={option} label={option} disabled={chosen !== undefined}
+                onPress={() => setAnswers(previous => previous.length === index ? [...previous, option] : previous)} />
+            ))}
+          </View>
+          {chosen !== undefined ? (
+            <FeedbackBox correct={chosen === q.answer} title={chosen === q.answer ? t('right').trimEnd() : (lang === 'en' ? t('wrong', { answer: q.answer }).trimEnd() : `Đáp án đúng: ${q.answer}`)}
+              onNext={next} />
+          ) : null}
+        </>
+      ) : (
+        <PrimaryButton label={lang === 'en' ? t('storyStart').replace(/\s*→$/, '') : 'Trả lời câu hỏi'} onPress={() => { stopSample(); setIndex(0); }} />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  lessonImage: { width: '100%', height: 165 },
+  exBody: {
+    gap: 12,
+  },
+  // Thẻ dạy chữ/tiếng (khớp _ref/01-bai-hoc-u0al1.png)
+  teachScene: {
+    backgroundColor: theme.colors.surface2,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.bookRim,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 82,
+    justifyContent: 'center',
+  },
+  teachCopy: {
+    paddingHorizontal: 8,
+    gap: 4,
+  },
+  teachGlyph: {
+    fontFamily: theme.fonts.display,
+    fontSize: 60,
+    lineHeight: 68,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  teachSyllable: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkSoft,
+  },
+  teachMeaning: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: theme.colors.ink,
+  },
+  teachNote: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkSoft,
+  },
+  audioRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  wrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  // Câu hỏi & ô hiển thị
+  question: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.35,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  displayBox: {
+    backgroundColor: theme.colors.sunken,
+    borderRadius: 12,
+    padding: 12,
+  },
+  displayText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 20,
+    lineHeight: 28,
+    color: theme.colors.ink,
+  },
+  hintText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkSoft,
+  },
+  caption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkMuted,
+  },
+  // Lựa chọn trắc nghiệm
+  choices: {
+    gap: 10,
+    marginTop: 4,
+  },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 49,
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  choiceRight: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+    borderLeftWidth: 2.5,
+  },
+  choiceWrong: {
+    backgroundColor: theme.colors.dangerSoft,
+    borderColor: theme.colors.dangerInk,
+    borderLeftWidth: 2.5,
+  },
+  choiceBadge: {
+    minWidth: 27,
+    paddingVertical: 3,
+    paddingHorizontal: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  choiceBadgeRight: {
+    borderColor: theme.colors.accentText,
+  },
+  choiceBadgeWrong: {
+    borderColor: theme.colors.dangerInk,
+    backgroundColor: theme.colors.surface,
+  },
+  choiceBadgeText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 11,
+    lineHeight: 14,
+    color: theme.colors.ink,
+  },
+  choiceLabel: {
+    flex: 1,
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+  choiceLabelBold: {
+    fontFamily: theme.fonts.bodyExtraBold,
+  },
+  choiceLabelWrong: {
+    color: theme.colors.dangerInk,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  // Phản hồi đúng/sai
+  feedback: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 11,
+    padding: 12,
+    marginTop: 4,
+  },
+  feedbackWrong: {
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  reaction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+  },
+  reactionMascot: {
+    width: 57,
+    height: 57,
+    flexShrink: 0,
+  },
+  reactionBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  feedbackTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.ink,
+  },
+  feedbackText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.ink,
+  },
+  feedbackExtra: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.ink,
+    marginTop: 2,
+  },
+  feedbackWrongText: {
+    color: theme.colors.dangerInk,
+  },
+  feedbackBtnWrap: {
+    marginTop: 10,
+  },
+  // Luyện thanh
+  toneHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  toneWord: {
+    fontFamily: theme.fonts.display,
+    fontSize: 32,
+    lineHeight: 38,
+    color: theme.colors.ink,
+  },
+  micBox: {
+    alignItems: 'center',
+    gap: 8,
+    marginVertical: 6,
+  },
+  micEdge: {
+    width: 64,
+    height: 68,
+    borderRadius: 32,
+    backgroundColor: theme.colors.btnEdge,
+    paddingBottom: 4,
+  },
+  micEdgeRecording: {
+    backgroundColor: theme.colors.dangerInk,
+  },
+  micPressed: {
+    transform: [{ translateY: 2 }],
+  },
+  micBtn: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: theme.colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  micBtnRecording: {
+    backgroundColor: theme.colors.dangerInk,
+  },
+  micIcon: {
+    fontSize: 24,
+  },
+  micState: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+  },
+  // Chip ghép tiếng & ghép câu
+  groupLabel: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chipBtn: {
+    minWidth: 56,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipBtnActive: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+    borderBottomWidth: 3,
+  },
+  chipText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16,
+    color: theme.colors.ink,
+  },
+  phraseTray: {
+    minHeight: 92,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.accentText,
+    borderRadius: 10,
+    backgroundColor: theme.colors.canvas,
+    padding: 8,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  wordTile: {
+    minHeight: 44,
+    minWidth: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderBottomWidth: 2,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wordTileUsed: {
+    opacity: 0.4,
+  },
+  wordTileText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  twoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  flex1: {
+    flex: 1,
+  },
+  // Nút chung (.cta / .quiet)
+  ctaOuter: {
+    width: '100%',
+  },
+  ctaEdge: {
+    backgroundColor: theme.colors.btnEdge,
+    borderRadius: theme.radius.md,
+    paddingBottom: 3,
+  },
+  ctaEdgeDisabled: {
+    backgroundColor: 'transparent',
+    paddingBottom: 0,
+  },
+  ctaInner: {
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaInnerDisabled: {
+    backgroundColor: theme.colors.line,
+    borderColor: theme.colors.line,
+  },
+  ctaPressed: {
+    transform: [{ translateY: 2 }],
+  },
+  ctaText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 21,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  ctaTextDisabled: {
+    color: theme.colors.inkMuted,
+  },
+  quietBtn: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  quietBtnSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+  quietBtnPressed: {
+    opacity: 0.8,
+  },
+  disabledBtn: {
+    opacity: 0.5,
+  },
+  fullWidth: {
+    width: '100%',
+  },
+  quietText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    lineHeight: 19,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  quietTextMuted: {
+    color: theme.colors.inkMuted,
+  },
+});

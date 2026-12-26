@@ -1,0 +1,240 @@
+import { isRemoteAudioUrl } from '../networkUrls';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-client';
+import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
+import { Alert, NativeModules } from 'react-native';
+import { session } from '../auth/session';
+
+export type Dialect = 'north' | 'central' | 'south';
+
+type Options = {
+  dialect?: Dialect;
+  pack?: string;
+  slow?: boolean;
+  baseRate?: number;
+};
+
+type Playback = {
+  stop(): Promise<void>;
+  play(url: string, rate: number): Promise<void>;
+  speak(text: string, rate: number): Promise<void>;
+};
+
+const native = NativeModules.CuTitPlayback as Playback | undefined;
+const preferenceKey = 'cutit_rn_speech_preferences';
+export const speechVoices = {
+  north: [
+    { id: 'vi-VN-Standard-A', name: 'Giọng nữ Bắc (Hà Nội)' },
+    { id: 'vi-VN-Standard-B', name: 'Giọng nam Bắc (Hà Nội)' },
+  ],
+  central: [{ id: 'vi-VN-Standard-D', name: 'Giọng nữ Trung (Huế)' }],
+  south: [{ id: 'vi-VN-Standard-C', name: 'Giọng nữ Nam (Sài Gòn)' }],
+};
+
+export interface SpeechPreferences {
+  dialect: Dialect;
+  speed: number;
+  voiceId: string;
+}
+
+let preference: Promise<SpeechPreferences> | undefined;
+let cachedPreferences: SpeechPreferences | undefined;
+let preferenceWrites: Promise<void> = Promise.resolve();
+const speechChangeListeners = new Set<() => void>();
+const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
+let active: AbortController | undefined;
+const packs = new Map<string, Promise<Record<string, string>>>();
+let providerUnavailable: Error | undefined;
+let releaseAudio: (() => void) | undefined;
+const keyPattern = /^[a-f0-9]{64}$/;
+
+export function subscribeSpeechPreferences(listener: () => void) {
+  speechChangeListeners.add(listener);
+  return () => {
+    speechChangeListeners.delete(listener);
+  };
+}
+
+export function getCachedSpeechPreferences(): SpeechPreferences {
+  return cachedPreferences ?? defaults;
+}
+
+export function getSpeechPreferences(): Promise<SpeechPreferences> {
+  preference ??= AsyncStorage.getItem(preferenceKey).then(value => {
+    const resolved = value ? { ...defaults, ...JSON.parse(value) } : defaults;
+    cachedPreferences = resolved;
+    return resolved;
+  }).catch(() => {
+    cachedPreferences = defaults;
+    return defaults;
+  });
+  return preference;
+}
+
+export function setSpeechPreferences(value: SpeechPreferences, notifySync = true): void {
+  cachedPreferences = value;
+  preference = Promise.resolve(value);
+  const write = AsyncStorage.setItem(preferenceKey, JSON.stringify(value));
+  preferenceWrites = Promise.allSettled([preferenceWrites, write]).then(() => undefined);
+  if (notifySync) {
+    for (const listener of speechChangeListeners) listener();
+  }
+}
+
+export async function resetSpeechPreferences(): Promise<void> {
+  stopSample();
+  await preference;
+  cachedPreferences = defaults;
+  preference = Promise.resolve(defaults);
+  preferenceWrites = preferenceWrites.catch(() => undefined).then(() => AsyncStorage.removeItem(preferenceKey));
+  await preferenceWrites;
+}
+
+function readPack(base: string, pack: string, dialect: Dialect) {
+  const url = `${base}/audio/packs/${pack}-${dialect}.json`;
+  let pending = packs.get(url);
+  if (!pending) {
+    pending = (async () => {
+      const timeout = new AbortController();
+      const timer = setTimeout(() => timeout.abort(), 2500);
+      try {
+        const response = await fetch(url, { signal: timeout.signal });
+        if (response.status === 404) return {};
+        if (!response.ok) throw new Error('audio-pack');
+        const { items } = await response.json();
+        return Object.fromEntries(
+          Object.entries(items ?? {})
+            .filter((entry): entry is [string, string] =>
+              typeof entry[1] === 'string' && keyPattern.test(entry[1]),
+            )
+            .map(([text, key]) => [text.normalize('NFC').trim(), key]),
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    })().catch(() => {
+      packs.delete(url);
+      return {};
+    });
+    packs.set(url, pending);
+  }
+  return pending;
+}
+
+export function stopSample(): void {
+  active?.abort();
+  active = undefined;
+  releaseAudio?.();
+  releaseAudio = undefined;
+  void native?.stop().catch(() => undefined);
+}
+
+export async function playRemoteAudio(url: string): Promise<void> {
+  if (!isRemoteAudioUrl(url)) throw new Error('invalid-audio-url');
+  if (!native) throw new Error('playback-unavailable');
+  stopSample();
+  const release = acquireAudio('lesson-audio');
+  releaseAudio = release;
+  try { await native.play(url, 1); }
+  finally {
+    release();
+    if (releaseAudio === release) releaseAudio = undefined;
+  }
+}
+
+export async function playSample(input: string | readonly string[], options: Options = {}): Promise<void> {
+  stopSample();
+  const turn = new AbortController();
+  active = turn;
+  const release = acquireAudio('lesson-audio');
+  releaseAudio = release;
+  const live = () => !turn.signal.aborted;
+  try {
+    if (!native) throw new Error('playback-unavailable');
+    const base = gatewayBaseUrl();
+    const prefs = await getSpeechPreferences();
+    const dialect = options.dialect ?? prefs.dialect;
+    const voiceId = dialect === prefs.dialect ? prefs.voiceId : speechVoices[dialect][0].id;
+    const rate = options.slow ? 0.75 : 1;
+    const speechRate = Math.max(0.3, Math.min(2.5, prefs.speed * (options.baseRate ?? 0.85) * rate));
+    for (const value of typeof input === 'string' ? [input] : input) {
+      if (!live()) return;
+      const text = value.normalize('NFC').trim();
+      if (!text) continue;
+      const tried = new Set<string>();
+      const playPack = async (pack: string, voice: Dialect, speed: number) => {
+        const items = await readPack(base, pack, voice);
+        const key = Object.hasOwn(items, text) ? items[text] : undefined;
+        if (!live() || !key || tried.has(key) || !native) return false;
+        tried.add(key);
+        return native.play(`${base}/audio/${key}.wav`, speed).then(() => true, () => false);
+      };
+
+      // Bài học ưu tiên bản thu trong gói unit. Nút đọc văn bản thử giọng máy trước.
+      if (options.pack && await playPack(options.pack, dialect, rate)) continue;
+      if (!live()) return;
+      if (await native.speak(text, speechRate).then(() => true, () => false)) continue;
+      if (!live()) return;
+      if (!options.pack) {
+        const prefix = `${base}/audio/packs/`;
+        const suffix = `-${dialect}.json`;
+        let playedLoaded = false;
+        for (const [url, pending] of packs) {
+          if (!url.startsWith(prefix) || !url.endsWith(suffix) || url === `${prefix}chung${suffix}`) continue;
+          const items = await pending;
+          const key = Object.hasOwn(items, text) ? items[text] : undefined;
+          if (!live()) return;
+          if (!key || tried.has(key)) continue;
+          tried.add(key);
+          if (await native.play(`${base}/audio/${key}.wav`, speechRate).then(() => true, () => false)) {
+            playedLoaded = true;
+            break;
+          }
+        }
+        if (playedLoaded) continue;
+        if (!live()) return;
+      }
+      if (await playPack('chung', dialect, speechRate)) continue;
+      if (dialect !== 'north' && await playPack('chung', 'north', speechRate)) continue;
+      if (!live()) return;
+      if (providerUnavailable) throw providerUnavailable;
+
+      const owner = (await session.info()) ?? ((await session.getToken()) && (await session.info()));
+      if (!owner || !live()) return;
+      let remaining = text;
+      while (remaining && live()) {
+        const boundary = remaining.length > 500 ? remaining.lastIndexOf(' ', 500) : -1;
+        const length = boundary > 0 ? boundary : Math.min(500, remaining.length);
+        const response = await request('/v1/speech/synthesize', {
+          body: { text: remaining.slice(0, length), dialect, voiceId, speed: 1 },
+          schema: SynthesizeResponseSchema,
+          signal: turn.signal,
+          getToken: rejected => session.getUserToken(owner, rejected),
+        }).catch((error: unknown) => {
+          if (
+            error instanceof GatewayRequestError &&
+            error.status === 503 &&
+            error.code === 'tts_provider_not_configured'
+          ) {
+            providerUnavailable = error;
+          }
+          throw error;
+        });
+        if (live()) {
+          if (!isRemoteAudioUrl(response.audioUrl)) throw new Error('invalid-audio-url');
+          await native.play(response.audioUrl, speechRate);
+        }
+        remaining = remaining.slice(length).trimStart();
+      }
+    }
+  } catch {
+    if (live()) Alert.alert('Chưa phát được âm thanh', 'Hãy thử lại hoặc kiểm tra giọng tiếng Việt trên thiết bị.');
+  } finally {
+    if (active === turn) {
+      active = undefined;
+      releaseAudio = undefined;
+      release();
+    }
+  }
+}

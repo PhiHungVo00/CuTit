@@ -1,0 +1,306 @@
+name: APK React Native và smoke Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-rn-apk.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: mobile-rn-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Dựng API client và Gateway
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
+
+      - name: Cài thư viện RN và kiểm kiểu
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          node --check scripts/emulator-smoke.mjs
+
+      - name: Dựng APK debug x86_64
+        working-directory: apps/mobile/android
+        run: |
+          # compileSdk 37 / NDK: để Android Gradle plugin tự tải (giấy phép đã nhận sẵn trên runner).
+          chmod +x gradlew
+          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+
+      - name: Tải APK debug
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-debug-x86_64
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Khởi động Gateway thử trên cổng 4030
+        env:
+          NODE_ENV: development
+          HOST: 127.0.0.1
+          PORT: '4030'
+          PGLITE_DIR: memory://
+          AUTH_REQUIRED: 'true'
+          CORS_ORIGIN: https://localhost,http://localhost,capacitor://localhost,http://localhost:3000
+          CHAT_ENABLED: 'true'
+          GEMINI_API_KEY: ''
+          PUSH_PROVIDER: none
+          TURN_PROVIDER: none
+          BECUTIT_ENV_FILE: ${{ runner.temp }}/cutit-rn-no-env-file
+          BLOB_DIR: ${{ runner.temp }}/cutit-rn-blobs
+        run: |
+          node --input-type=module >/dev/null 2>&1 <<'JS' &
+          import { loadConfig } from './apps/gateway/dist/config.js';
+          import { buildApp } from './apps/gateway/dist/app.js';
+          const config = loadConfig();
+          const gateway = await buildApp(config, { logger: false });
+          await gateway.listen({ host: config.HOST, port: config.PORT });
+          JS
+          gateway_pid=$!
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$gateway_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          echo 'Gateway thử chưa sẵn sàng trên cổng 4030.' >&2
+          exit 1
+
+      - name: Thiết bị âm thanh ảo cho máy ảo
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=cutit
+          pactl set-default-sink cutit
+          pactl set-default-source cutit.monitor
+          pactl set-source-mute cutit.monitor 0
+          pactl set-source-volume cutit.monitor 100%
+          # Phát một âm đều vào loa ảo để micro ảo (monitor) có tín hiệu.
+          pactl load-module module-sine sink=cutit frequency=440
+          echo '--- pactl info ---'
+          pactl info | grep -E '^(Server String|Default Sink|Default Source):' || true
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          # Đối chứng phía host: đọc 0.5 s PCM từ cutit.monitor xem chính nguồn ảo có tiếng hay không.
+          if command -v parec >/dev/null 2>&1; then
+            host_pcm="$RUNNER_TEMP/cutit-host-mic.pcm"
+            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+            node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor: samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+            " "$host_pcm" || true
+            rm -f "$host_pcm"
+          else
+            echo 'parec không có sẵn.'
+          fi
+
+      - name: Khởi động AVD Android 35
+        id: avd
+        timeout-minutes: 15
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cutit-rn-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          avdmanager create avd --name cutit-rn-smoke --device pixel_7 --package "$image" <<< no
+          avd_config="$ANDROID_AVD_HOME/cutit-rn-smoke.avd/config.ini"
+          if grep -q '^hw.audioInput=' "$avd_config"; then
+            sed -i 's/^hw.audioInput=.*/hw.audioInput=yes/' "$avd_config"
+          else
+            echo 'hw.audioInput=yes' >> "$avd_config"
+          fi
+          emulator -accel-check
+          echo '--- emulator audio help ---'
+          emulator -version | head -n 3 || true
+          emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
+          adb start-server
+          # Giữ thiết bị âm thanh ảo để AudioRecord chạy; trỏ rõ QEMU/PulseAudio tới cutit.monitor.
+          echo 'Khởi động emulator với QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor'
+          QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
+          PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor \
+          emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software -no-window \
+            -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics \
+            >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
+          emulator_pid=$!
+          boot_deadline=$((SECONDS + 300))
+          while ((SECONDS < boot_deadline)); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              break
+            fi
+            if [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+               timeout 5s adb shell pm path android >/dev/null 2>&1; then
+              # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
+              # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
+              hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
+              echo "hostmicon: $hostmic"
+              if [[ "$hostmic" != OK* ]]; then
+                echo "Không bật được host microphone: $hostmic" >&2
+                exit 1
+              fi
+              printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Android 35 chưa khởi động xong.' >&2
+          tail -n 50 "$RUNNER_TEMP/cutit-rn-emulator.log"
+          exit 1
+
+      - name: Smoke React Native
+        timeout-minutes: 25
+        run: |
+          probe_log="$RUNNER_TEMP/cutit-rn-audio-probe.log"
+          : > "$probe_log"
+          # Theo dõi luồng thu âm trên host (PulseAudio) và phía Android trong lúc smoke chạy.
+          (
+            prev=""
+            while true; do
+              so="$(pactl list short source-outputs 2>/dev/null || true)"
+              flinger="$(timeout 3s adb -s emulator-5554 shell dumpsys media.audio_flinger 2>/dev/null | grep -E 'Input thread|RecordThread|AudioRecord|source|vn\.edu\.uit\.becutit\.rn' | head -n 12 || true)"
+              cur="source-outputs: ${so:-<none>}"
+              if [[ -n "$so" || -n "$flinger" || "$cur" != "$prev" ]]; then
+                printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$cur" >> "$probe_log"
+                if [[ -n "$so" ]]; then
+                  pactl list source-outputs 2>/dev/null | grep -E '^(Source Output #|	Source:|	Mute:|	Volume:|		application\.name|		media\.name|		application\.process\.binary)' >> "$probe_log" || true
+                fi
+                if [[ -n "$flinger" ]]; then
+                  printf '  android: %s\n' "$(printf '%s' "$flinger" | tr '\n' ' | ' | cut -c1-400)" >> "$probe_log"
+                fi
+                prev="$cur"
+              fi
+              sleep 1
+            done
+          ) &
+          probe_pid=$!
+          set +e
+          node apps/mobile/scripts/emulator-smoke.mjs
+          smoke_exit=$?
+          set -e
+          kill "$probe_pid" 2>/dev/null || true
+          wait "$probe_pid" 2>/dev/null || true
+          exit "$smoke_exit"
+
+      - name: Chẩn đoán âm thanh máy ảo
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        run: |
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          echo '--- pactl list short source-outputs ---'
+          pactl list short source-outputs || true
+          echo '--- pactl list sources (summary) ---'
+          pactl list sources | grep -E '^(Source #|	State:|	Name:|	Description:|	Mute:|	Volume:)' || true
+          echo '--- Biến môi trường tiến trình qemu ---'
+          emu_pid="$(pgrep -f 'qemu-system' | head -n 1 || true)"
+          if [[ -n "$emu_pid" && -r "/proc/$emu_pid/environ" ]]; then
+            tr '\0' '\n' < "/proc/$emu_pid/environ" | grep -E '^(QEMU_|PULSE_|XDG_RUNTIME_DIR|ANDROID_)' | sort || true
+          else
+            echo 'Không tìm thấy tiến trình qemu-system đang chạy.'
+          fi
+          echo '--- Snapshot lúc smoke chạy (cutit-rn-audio-probe.log) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-audio-probe.log" ]]; then
+            tail -n 120 "$RUNNER_TEMP/cutit-rn-audio-probe.log" || true
+          else
+            echo 'Không có file probe.'
+          fi
+          echo '--- Emulator log (audio/mic/pulse/qemu) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-emulator.log" ]]; then
+            grep -iE 'audio|sound|mic|pulse|qemu|hostmic|warn|err' "$RUNNER_TEMP/cutit-rn-emulator.log" | tail -n 60 || true
+            echo '--- Emulator log (40 dòng cuối) ---'
+            tail -n 40 "$RUNNER_TEMP/cutit-rn-emulator.log" || true
+          fi
+          echo '--- Đối chứng lại cutit.monitor sau smoke ---'
+          if command -v parec >/dev/null 2>&1; then
+            host_pcm="$RUNNER_TEMP/cutit-host-mic-after.pcm"
+            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+            node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor (after): samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+            " "$host_pcm" || true
+            rm -f "$host_pcm"
+          fi
+
+      - name: Smoke gọi thoại
+        if: ${{ always() && steps.avd.outcome == 'success' && hashFiles('apps/mobile/scripts/call-smoke.mjs') != '' }}
+        timeout-minutes: 10
+        run: node apps/mobile/scripts/call-smoke.mjs
+
+      - name: Tải ảnh màn hình thử nghiệm
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-screenshots
+          path: ${{ runner.temp }}/cutit-rn-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7

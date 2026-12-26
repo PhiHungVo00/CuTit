@@ -1,0 +1,45 @@
+package vn.edu.uit.becutit.rn
+
+import android.app.Application
+import com.facebook.react.PackageList
+import com.facebook.react.ReactApplication
+import com.facebook.react.ReactHost
+import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
+import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import vn.edu.uit.becutit.rn.account.AccountExportPackage
+import vn.edu.uit.becutit.rn.auth.SecureStoragePackage
+import vn.edu.uit.becutit.rn.audio.AudioEffectsPackage
+import vn.edu.uit.becutit.rn.avatar.ChibiAvatarPackage
+import vn.edu.uit.becutit.rn.audio.PlaybackPackage
+import vn.edu.uit.becutit.rn.live.LiveMediaPackage
+import vn.edu.uit.becutit.rn.media.MediaPickerPackage
+import vn.edu.uit.becutit.rn.record.PcmRecordPackage
+import vn.edu.uit.becutit.rn.study.StudyRemindersPackage
+
+class MainApplication : Application(), ReactApplication {
+
+  override val reactHost: ReactHost by lazy {
+    getDefaultReactHost(
+      context = applicationContext,
+      packageList =
+        PackageList(this).packages.apply {
+          add(SecureStoragePackage())
+          add(AccountExportPackage())
+          add(StudyRemindersPackage())
+          add(PcmRecordPackage())
+          add(PlaybackPackage())
+          add(AudioEffectsPackage())
+          add(ChibiAvatarPackage())
+          add(MediaPickerPackage())
+          add(LiveMediaPackage())
+          // Packages that cannot be autolinked yet can be added manually here, for example:
+          // add(MyReactNativePackage())
+        },
+    )
+  }
+
+  override fun onCreate() {
+    super.onCreate()
+    loadReactNative(this)
+  }
+}
