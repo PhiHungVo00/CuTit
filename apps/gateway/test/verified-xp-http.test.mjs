@@ -133,6 +133,24 @@ test('12 ordinary and 3 test-outs in each dialect through real Gateway routes, f
   }
   assert.deepEqual(readdirSync(root, { recursive: true }), baseline);
 });
+test('verified lesson XP counts each story question even when the story passes', async () => {
+  const dialect = 'north';
+  const u = await make('StoryXp');
+  await db.insert(schema.consents).values({ userId: u.userId, key: 'voice', version: 'fixture', grantedAt: clock.now });
+  const rev = await choose(u);
+  const lesson = BUNDLED.course.units.filter(unit => ['u1', 'u2', 'u3'].includes(unit.id))
+    .flatMap(unit => unit.lessons).find(l => l.exercises.some(ref => ref.type === 'story'));
+  const refs = lesson.exercises.filter(ref => ref.type !== 'teach' && ref.type !== 'trace');
+  const run = await start(u, rev, 'lesson', lesson.id, dialect, lesson.exercises);
+  const answers = await solve(u, dialect, run, refs);
+  const slot = refs.findIndex(ref => ref.type === 'story');
+  const story = BUNDLED.stories.find(s => s.id === refs[slot].story);
+  answers[slot].story[0] = localizeText(story.questions[0].distractors[0], dialect);
+  const total = answers.reduce((n, a) => n + (a?.story?.length ?? 1), 0);
+  const tonesWrong = Object.values((await lastRun(run.run)).speech).filter(score => !score).length;
+  assert.deepEqual(json(await post(u, 'finish', { ...run, answers })), { xp: 10 + Math.round(10 * (total - 1 - tonesWrong) / total) });
+});
+
 test('tone flag OFF absent; no consent, wrong owner, wrong slot, duplicates, post-finish cannot write', async () => {
   const u = await make('Consent');
   const rev = await choose(u);

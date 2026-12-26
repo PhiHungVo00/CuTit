@@ -2,14 +2,11 @@ import { createHash } from 'node:crypto';
 import { desc, eq, lte } from 'drizzle-orm';
 import { verifiedXpDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, lessonDialectEntry, lessonHonorificPair, localizeText, sentenceText, withPublished } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
-import type { FinishRun } from '@vietlearning/contracts/api/verifiedXp';
-import type { XpQuestion } from './verifiedXpPlan.js';
+import type { Grade, XpQuestion } from './verifiedXpPlan.js';
 import { ContentBundleSchema, ContentManifestSchema } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
 import { splitPacks, stableStringify } from '../content/publish.js';
 
-type Answer = FinishRun['answers'][number];
-type Grade = (answer: NonNullable<Answer>) => boolean | undefined;
 const RECENT_RELEASE_LIMIT = 10;
 const firstTerm = (s: string) => s.split('/')[0].trim();
 const pairLabel = (p: { speaker: string; listener: string }) => firstTerm(p.speaker) + ' – ' + firstTerm(p.listener);
@@ -52,6 +49,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   const questions: XpQuestion[] = [];
   for (const ref of refs) {
     let q: Grade | null = null;
+    let weight: number | undefined;
     if (ref.type === 'meaning' || ref.type === 'listen') {
       const label = (w: typeof data.words[number]) => ref.type === 'meaning' && ref.dir === 'vi-en' ? w.en : loc(w.vi);
       const w = data.words.find(w => w.id === ref.word && w.reviewed);
@@ -81,6 +79,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
       if (item) q = choice(pairLabel(item.a6), [pairLabel(item.a6), ...[...HONORIFIC_PAIRS_20, ...honorificPairs].map(pairLabel)]);
     } else if (ref.type === 'story') {
       const item = data.stories.find(x => x.id === ref.story && x.reviewed);
+      if (kind === 'lesson') weight = item?.questions.length;
       if (item?.questions.length) q = a => {
         if (typeof a !== 'object' || !('story' in a) || a.story.length !== item.questions.length) return undefined;
         let correct = 0;
@@ -89,7 +88,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
           if (a.story[i] === answer) correct++;
           else if (!question.distractors.map(loc).includes(a.story[i]!)) return undefined;
         }
-        return correct >= Math.ceil(item.questions.length * 2 / 3);
+        return kind === 'lesson' ? correct : correct >= Math.ceil(item.questions.length * 2 / 3);
       };
     } else if (ref.type === 'speak') {
       const item = data.sentences.find(x => x.id === ref.sentence && x.reviewed);
@@ -101,7 +100,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
       continue;
     }
     if (!q) return null;
-    questions.push({ kind: 'objective', grade: q });
+    questions.push({ kind: 'objective', grade: q, weight });
   }
   return { version: row.version, questions, contentHash: await verifiedXpDigest(refs, dialect, data) };
 }
