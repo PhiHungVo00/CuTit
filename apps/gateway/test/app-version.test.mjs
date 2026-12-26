@@ -54,6 +54,8 @@ test('tệp cấu hình mặc định trong repo hợp lệ và không ai bị n
   assert.equal(res.statusCode, 200);
   assert.equal(res.json().status, 'up_to_date');
   assert.equal(res.json().minBuild, 0);
+  assert.equal(res.json().maintenance, null);
+  assert.equal(res.json().aiPaused, false);
 });
 
 test('GET /v1/app/version công khai: play không nhận apkFile/downloadUrl, apk nhận đúng apkFile', async () => {

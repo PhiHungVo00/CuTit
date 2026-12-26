@@ -11,7 +11,11 @@ export async function loadMetrics(db: Db, effective: AdminSettings['effective'],
   const since = new Date(now.getTime() - 7 * DAY_MS);
   const today = quotaDay(now);
   const firstDay = quotaDay(new Date(now.getTime() - 6 * DAY_MS));
-  const { users, dailyActivity, aiGlobalUsage, friendships, chatMessages, calls, callParticipants, chatReports, chatRestrictions, feedbackReports, pushTokens } = schema;
+  const {
+    users, dailyActivity, aiGlobalUsage, friendships, chatMessages, calls, callParticipants,
+    chatReports, chatRestrictions, feedbackReports, feedbackFiles, chatAttachments, audioAssets,
+    blobDeletions, pushTokens, contentEntries, contentAudio, contentJobs, contentReleases
+  } = schema;
 
   const [u] = await db
     .select({
@@ -24,7 +28,14 @@ export async function loadMetrics(db: Db, effective: AdminSettings['effective'],
     .from(users);
   const [activeToday] = await db.select({ n: countDistinct(dailyActivity.userId) }).from(dailyActivity).where(eq(dailyActivity.day, today));
   const [active7d] = await db.select({ n: countDistinct(dailyActivity.userId) }).from(dailyActivity).where(gte(dailyActivity.day, firstDay));
-  const ai = await db
+  const dailyLimits: Partial<Record<string, number>> = {
+    turn: effective.GLOBAL_MAX_TURNS_PER_DAY,
+    llm: effective.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
+    stt: effective.GLOBAL_MAX_STT_SECONDS_PER_DAY,
+    vision: effective.GLOBAL_MAX_VISION_PER_DAY,
+    live: effective.GLOBAL_MAX_LIVE_SECONDS_PER_DAY
+  };
+  const aiRows = await db
     .select({
       capability: aiGlobalUsage.capability,
       today: sql<number>`coalesce(sum(${aiGlobalUsage.units}) filter (where ${eq(aiGlobalUsage.usageDay, today)}), 0)::int`,
@@ -34,6 +45,15 @@ export async function loadMetrics(db: Db, effective: AdminSettings['effective'],
     .where(gte(aiGlobalUsage.usageDay, firstDay))
     .groupBy(aiGlobalUsage.capability)
     .orderBy(aiGlobalUsage.capability);
+  const ai = aiRows.map((row) => {
+    const dailyLimit = Object.prototype.hasOwnProperty.call(dailyLimits, row.capability)
+      ? (dailyLimits[row.capability] ?? null)
+      : null;
+    const todayPct = dailyLimit !== null && dailyLimit > 0
+      ? Math.round((row.today / dailyLimit) * 1000) / 10
+      : null;
+    return { ...row, dailyLimit, todayPct };
+  });
   const [friends] = await db.select({ n: count() }).from(friendships);
   const [messages] = await db.select({ n: count() }).from(chatMessages).where(gte(chatMessages.createdAt, since));
   const [calls7d] = await db.select({ n: count() }).from(calls).where(gte(calls.startedAt, since));
@@ -48,6 +68,54 @@ export async function loadMetrics(db: Db, effective: AdminSettings['effective'],
     .where(and(isNull(chatRestrictions.liftedAt), or(isNull(chatRestrictions.until), gt(chatRestrictions.until, now))));
   const [feedback] = await db.select({ n: count() }).from(feedbackReports).where(ne(feedbackReports.status, 'done'));
   const [push] = await db.select({ n: count() }).from(pushTokens).where(isNull(pushTokens.disabledAt));
+  const [fbStorage] = await db
+    .select({
+      files: count(),
+      bytes: sql<string>`coalesce(sum(${feedbackFiles.bytes}), 0)::text`
+    })
+    .from(feedbackFiles)
+    .where(isNull(feedbackFiles.purgedAt));
+  const [chatStorage] = await db
+    .select({
+      files: count(),
+      bytes: sql<string>`coalesce(sum(${chatAttachments.bytes}), 0)::text`
+    })
+    .from(chatAttachments)
+    .where(isNull(chatAttachments.purgedAt));
+  const [audioAssetRow] = await db.select({ n: count() }).from(audioAssets);
+  const [pendingBlobRow] = await db.select({ n: count() }).from(blobDeletions);
+  const [releaseRow] = await db
+    .select({ latest: sql<number | null>`max(${contentReleases.version})::int` })
+    .from(contentReleases);
+  const [entryCounts] = await db
+    .select({
+      draft: sql<number>`count(*) filter (where ${eq(contentEntries.status, 'draft')})::int`,
+      in_review: sql<number>`count(*) filter (where ${eq(contentEntries.status, 'in_review')})::int`,
+      approved: sql<number>`count(*) filter (where ${eq(contentEntries.status, 'approved')})::int`,
+      rejected: sql<number>`count(*) filter (where ${eq(contentEntries.status, 'rejected')})::int`,
+      superseded: sql<number>`count(*) filter (where ${eq(contentEntries.status, 'superseded')})::int`,
+      deprecated: sql<number>`count(*) filter (where ${contentEntries.deprecated})::int`
+    })
+    .from(contentEntries);
+  const [audioCounts] = await db
+    .select({
+      draft: sql<number>`count(*) filter (where ${eq(contentAudio.status, 'draft')})::int`,
+      in_review: sql<number>`count(*) filter (where ${eq(contentAudio.status, 'in_review')})::int`,
+      approved: sql<number>`count(*) filter (where ${eq(contentAudio.status, 'approved')})::int`,
+      rejected: sql<number>`count(*) filter (where ${eq(contentAudio.status, 'rejected')})::int`,
+      superseded: sql<number>`count(*) filter (where ${eq(contentAudio.status, 'superseded')})::int`,
+      needsHuman: sql<number>`count(*) filter (where ${contentAudio.needsHuman})::int`
+    })
+    .from(contentAudio);
+  const [jobCounts] = await db
+    .select({
+      queued: sql<number>`count(*) filter (where ${eq(contentJobs.status, 'queued')})::int`,
+      running: sql<number>`count(*) filter (where ${eq(contentJobs.status, 'running')})::int`,
+      ready: sql<number>`count(*) filter (where ${eq(contentJobs.status, 'ready')})::int`,
+      failed: sql<number>`count(*) filter (where ${eq(contentJobs.status, 'failed')})::int`,
+      accepted: sql<number>`count(*) filter (where ${eq(contentJobs.status, 'accepted')})::int`
+    })
+    .from(contentJobs);
 
   return respond(AdminMetricsSchema, {
     generatedAt: now.toISOString(),
@@ -63,6 +131,40 @@ export async function loadMetrics(db: Db, effective: AdminSettings['effective'],
     },
     openFeedback: feedback!.n,
     pushDevices: push!.n,
+    storage: {
+      feedbackFiles: fbStorage!.files,
+      feedbackBytes: Number(fbStorage!.bytes),
+      chatFiles: chatStorage!.files,
+      chatBytes: Number(chatStorage!.bytes),
+      audioAssets: audioAssetRow!.n,
+      pendingBlobDeletions: pendingBlobRow!.n
+    },
+    content: {
+      latestReleaseVersion: releaseRow?.latest ?? null,
+      entries: {
+        draft: entryCounts!.draft,
+        in_review: entryCounts!.in_review,
+        approved: entryCounts!.approved,
+        rejected: entryCounts!.rejected,
+        superseded: entryCounts!.superseded,
+        deprecated: entryCounts!.deprecated
+      },
+      audio: {
+        draft: audioCounts!.draft,
+        in_review: audioCounts!.in_review,
+        approved: audioCounts!.approved,
+        rejected: audioCounts!.rejected,
+        superseded: audioCounts!.superseded,
+        needsHuman: audioCounts!.needsHuman
+      },
+      jobs: {
+        queued: jobCounts!.queued,
+        running: jobCounts!.running,
+        ready: jobCounts!.ready,
+        failed: jobCounts!.failed,
+        accepted: jobCounts!.accepted
+      }
+    },
     features: AdminFeatureKeySchema.options.map((key) => ({ key, on: effective[key] }))
   });
 }

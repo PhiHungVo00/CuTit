@@ -344,6 +344,45 @@ test('owner settings affect each learner feature and quota at runtime', { timeou
     await update({ aiImport: null });
     await check(uploadAi(), 202);
 
+    // /v1/app/version phản ánh aiPaused khi tạm tắt tutor/stt/tts/vision, không bật khi chỉ tắt tính năng khác
+    const versionInfo = async () => (await check(req('GET', '/v1/app/version?channel=web&build=1'), 200)).json();
+    assert.equal((await versionInfo()).aiPaused, false);
+    for (const aiKey of ['tutor', 'stt', 'tts', 'vision']) {
+      await update({ [aiKey]: false });
+      assert.equal((await versionInfo()).aiPaused, true, `aiPaused khi tắt ${aiKey}`);
+      await update({ [aiKey]: null });
+      assert.equal((await versionInfo()).aiPaused, false, `aiPaused sau khi bật lại ${aiKey}`);
+    }
+
+    // maintenance: kiểm validate, lưu JSON overrides, ghi nhật ký settings.update và trả qua /v1/app/version
+    const nowMs = ctx.clock().getTime();
+    const startIso = new Date(nowMs - 60_000).toISOString();
+    const endIso = new Date(nowMs + 3_600_000).toISOString();
+    const pastStart = new Date(nowMs - 7_200_000).toISOString();
+    const pastEnd = new Date(nowMs - 3_600_000).toISOString();
+    for (const bad of [
+      { maintenance: { enabled: true, vi: '   ', en: 'Ok', startsAt: startIso, endsAt: endIso } },
+      { maintenance: { enabled: true, vi: 'Ok', en: 'a'.repeat(281), startsAt: startIso, endsAt: endIso } },
+      { maintenance: { enabled: true, vi: 'Ok', en: 'Ok', startsAt: endIso, endsAt: startIso } }
+    ]) {
+      await check(put(bad), 400, 'invalid_request');
+    }
+    const maint = { enabled: true, vi: 'Bảo trì định kỳ', en: 'Scheduled maintenance', startsAt: startIso, endsAt: endIso };
+    await update({ maintenance: maint });
+    assert.deepEqual((await versionInfo()).maintenance, {
+      message: { vi: 'Bảo trì định kỳ', en: 'Scheduled maintenance' },
+      startsAt: startIso,
+      endsAt: endIso
+    });
+    const auditAfterMaint = (await check(req('GET', '/admin/v1/audit', owner), 200)).json().items;
+    assert.ok(auditAfterMaint.some(({ action, meta }) => action === 'settings.update' && meta.maintenance?.vi === 'Bảo trì định kỳ'));
+    await update({ maintenance: { ...maint, enabled: false } });
+    assert.equal((await versionInfo()).maintenance, null);
+    await update({ maintenance: { ...maint, startsAt: pastStart, endsAt: pastEnd } });
+    assert.equal((await versionInfo()).maintenance, null);
+    await update({ maintenance: null });
+    assert.equal((await check(get(owner), 200)).json().overrides.maintenance, undefined);
+
     // privateEventSharing (404 on all 6 sharing routes; V1 leaderboard list still 200)
     const eventId = randomUUID();
     await check(send('GET', '/v1/private-events/sharing'), 200);
