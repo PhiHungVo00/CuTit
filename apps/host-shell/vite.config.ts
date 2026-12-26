@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -139,9 +140,11 @@ export default defineConfig({
   ],
   // Worker phân tích thanh điệu (mfe-speech-lab) dùng ES module import
   worker: { format: 'es' },
+  optimizeDeps: { exclude: ['zod'] },
   resolve: {
     dedupe: ['react', 'react-dom'],
     alias: [
+      { find: /^zod$/, replacement: fileURLToPath(new URL('../../packages/contracts/zod-browser.mjs', import.meta.url)) },
       { find: /^react-router$/, replacement: join(routerProd, 'index.mjs') },
       { find: /^react-router\/dom$/, replacement: join(routerProd, 'dom-export.mjs') }
     ]

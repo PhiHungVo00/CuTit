@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -50,7 +51,11 @@ export default defineConfig(({ mode }) => {
   });
   return {
     plugins: [react(), tailwindcss(), cspMeta()],
-    resolve: { dedupe: ['react', 'react-dom'] },
+    optimizeDeps: { exclude: ['zod'] },
+    resolve: {
+      dedupe: ['react', 'react-dom'],
+      alias: [{ find: /^zod$/, replacement: fileURLToPath(new URL('../../packages/contracts/zod-browser.mjs', import.meta.url)) }]
+    },
     build: { assetsInlineLimit: 0, target: 'es2020', sourcemap: false, rollupOptions: { output: { entryFileNames: 'assets/admin-[hash].js' } } },
     server: { port, strictPort: true, host: 'localhost', headers: { ...headers, 'Content-Security-Policy': "frame-ancestors 'none'" } },
     preview: { port, strictPort: true, host: 'localhost', headers }
