@@ -233,10 +233,16 @@ function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseIt
   const { onsets, rimes } = introPieceIds(syllable);
   const onset = syllable.onset ?? '';
   const tones = PitchReferenceFlyweight.all().map(({ id }) => id);
+  // Người học chỉ nghe: bỏ mảnh mà giọng miền này đọc giống đáp án. c/k/q, g/gh, ng/ngh giữ lại vì vần quyết định cách viết.
+  const dialect = learnerDialect();
+  const twins = introSpellingTwins(onset);
+  const onsetSound = (id: string) => soundOf(findLetter(id)?.glyph ?? id, dialect);
+  const rimeSoundOf = (id: string) => rimeSound(rimeText(id) ?? id, dialect);
+  const toneSound = (id: string) => (dialect !== 'north' && id === 'nga' ? 'hoi' : id);
   return {
-    onsets: choose(onset, onsets, introSpellingTwins(onset)),
-    rimes: choose(syllable.rime, rimes),
-    tones: choose(syllable.tone, tones),
+    onsets: choose(onset, onsets.filter((id) => twins.includes(id) || onsetSound(id) !== onsetSound(onset)), twins),
+    rimes: choose(syllable.rime, rimes.filter((id) => rimeSoundOf(id) !== rimeSoundOf(syllable.rime))),
+    tones: choose(syllable.tone, tones.filter((id) => toneSound(id) !== toneSound(syllable.tone))),
   };
 }
 

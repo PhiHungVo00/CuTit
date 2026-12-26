@@ -290,6 +290,19 @@
       "exercises": [
         { "type": "story", "story": "st5" }
       ]
+    },
+    {
+      "id": "u0el16",
+      "title": "Chính tả",
+      "titleEn": "Dictation",
+      "exercises": [
+        { "type": "assemble", "syllable": "y76" },
+        { "type": "assemble", "syllable": "y79" },
+        { "type": "assemble", "syllable": "y103" },
+        { "type": "assemble", "syllable": "y106" },
+        { "type": "assemble", "syllable": "y107" },
+        { "type": "assemble", "syllable": "y111" }
+      ]
     }
   ],
   "testOut": [
