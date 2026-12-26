@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { ScrollView } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, ScrollView } from 'react-native';
 import { dailyQuestMessages, pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailPage, DetailText } from '../more/DetailParts';
 import type { SubRouteProps } from '../more';
+import { SettingPaper, PrimaryButton } from '../more/WebControls';
 import { COURSE, type ExerciseRef } from './contentData';
 import { completeReviewQuest, dayKey, getDueCards, useLearningState, type SrsCard } from './learningStore';
 import { refKey } from './lessonSession';
@@ -49,4 +50,51 @@ export function DailyQuestReview({ onBack }: SubRouteProps) {
         onPress={() => start(cards.length ? cards : 'practice')} />}
     </DetailCard>
   </DetailPage>;
+}
+
+export function DailyQuestPanel({ open }: Pick<SubRouteProps, 'open'>) {
+  const t = dailyQuestMessages.useT();
+  const learning = useLearningState();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const date = new Date();
+      const midnight = new Date(date);
+      midnight.setHours(24, 0, 0, 25);
+      setNow(date);
+      timer = setTimeout(refresh, +midnight - +date);
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+  }, []);
+  const today = dayKey(now);
+  const reviewed = learning.reviewedQuestDay === today;
+  const finished = COURSE.units.filter(unit => unit.reviewed && unit.group !== 'intro').every(unit =>
+    Boolean(learning.testedOut[unit.id]) || unit.lessons.every(lesson => Boolean(learning.lessons[lesson.id])),
+  );
+  const entries = [
+    { label: 'lesson', done: Object.values(learning.lessons).some(lesson => dayKey(new Date(lesson.at)) === today), route: '/', action: 'learn' },
+    { label: reviewed ? 'reviewed' : getDueCards(learning.srs, now).length ? 'review' : 'practice', done: reviewed, route: '/on-tap/nhiem-vu', action: 'revise' },
+    { label: finished ? 'reinforce' : 'path', done: learning.advancedQuestDay === today || finished && reviewed,
+      route: finished ? '/on-tap/nhiem-vu' : '/', action: finished ? 'revise' : 'learn' },
+  ] as const;
+  const next = entries.find(item => !item.done);
+  return (
+    <SettingPaper>
+      <DetailText title>{t('title')}</DetailText>
+      <DetailText>{t('status', { n: entries.filter(item => item.done).length })}</DetailText>
+      {entries.map(item => <DetailText key={item.label}>{t(item.label)} · {t(item.done ? 'done' : 'todo')}</DetailText>)}
+      {next ? <PrimaryButton fullWidth label={t(next.action)} onPress={() => open(next.route)} /> :
+        <DetailText>{t('win')}</DetailText>}
+      <DetailText>{t('local')}</DetailText>
+    </SettingPaper>
+  );
 }

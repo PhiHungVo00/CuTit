@@ -15,13 +15,13 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { useLearningState } from '../lesson/learningStore';
+import { dayKey, useLearningState } from '../lesson/learningStore';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
-import { useReduceMotion } from '../more/deviceSettings';
+import { useDeviceSettings, useReduceMotion } from '../more/deviceSettings';
 import { CuIcon } from '../ui/CuIcon';
 
 export type SubScreen = 'login' | 'remote' | 'record' | 'call';
@@ -275,6 +275,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
     return isMission ? (x > 50 ? 84 : 16) : x;
   };
 
+  const { dailyGoal } = useDeviceSettings();
+  const goalPercent = (learning.studySecondsByDay[dayKey()] ?? 0) / (dailyGoal * 60) * 100;
   const activeLesson: CourseLesson = stops[activeIdx];
   const dotWidth = stops.length >= 10 ? 7 : stops.length >= 7 ? 10 : 15;
   const dotGap = stops.length >= 10 ? 2 : 4;
@@ -303,7 +305,10 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
               </View>
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
-            <GoalRing ratio={0} label={tp('goalLabel')} />
+            <Pressable accessibilityRole="button" accessibilityLabel={tp('goalLabel')}
+              onPress={() => onOpenRoute?.('/muc-tieu')} style={styles.goalButton}>
+              <GoalRing ratio={goalPercent} label={tp('goalLabel')} />
+            </Pressable>
           </View>
         </View>
 
@@ -655,7 +660,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={tp('more')}
-                      onPress={() => setPickerOpen(true)}
+                      onPress={() => onOpenRoute?.('/hoc/them')}
                       style={({ pressed }) => [
                         styles.shortcutBtn,
                         pressed && styles.pressedSoft,
@@ -834,6 +839,7 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
     color: theme.colors.ink,
   },
+  goalButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   goalRing: {
     width: 30,
     height: 30,

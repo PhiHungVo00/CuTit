@@ -8,9 +8,13 @@ const KEY = 'cutit_rn_device_settings';
 export type UiLanguage = 'vi' | 'en';
 export type ThemeChoice = 'light' | 'dark' | 'system';
 export type { MusicChoice };
+export const dailyGoalOptions = [5, 10, 15, 20] as const;
+export type DailyGoal = (typeof dailyGoalOptions)[number];
 
 export interface DeviceSettings {
   theme: ThemeChoice;
+  dailyGoal: DailyGoal;
+  studyReminder: number | null;
   listening: boolean;
   speaking: boolean;
   sfx: boolean;
@@ -30,6 +34,8 @@ export interface DeviceSettings {
 
 const defaults: DeviceSettings = {
   theme: 'light',
+  dailyGoal: 10,
+  studyReminder: null,
   listening: true,
   speaking: true,
   sfx: true,
@@ -59,6 +65,9 @@ const ready = AsyncStorage.getItem(KEY)
       value = {
         ...defaults,
         ...parsed,
+        dailyGoal: parsed.dailyGoal && dailyGoalOptions.includes(parsed.dailyGoal) ? parsed.dailyGoal : defaults.dailyGoal,
+        studyReminder: typeof parsed.studyReminder === 'number' && Number.isInteger(parsed.studyReminder) &&
+          parsed.studyReminder >= 420 && parsed.studyReminder < 1320 ? parsed.studyReminder : null,
         musicVolume:
           typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
             ? Math.max(0, Math.min(1, parsed.musicVolume))
@@ -159,4 +168,13 @@ export function trackForHour(hour: number): 'sang-lang' | 'chieu-dong' | 'trau-v
   if (hour >= 5 && hour < 12) return 'sang-lang';
   if (hour >= 12 && hour < 18) return 'chieu-dong';
   return 'trau-ve';
+}
+
+export async function resetDeviceSettings(): Promise<void> {
+  await ready;
+  value = { ...defaults, uiLanguage: value.uiLanguage };
+  emit('remote');
+  const snapshot = JSON.stringify(value);
+  writes = writes.catch(() => undefined).then(() => AsyncStorage.setItem(KEY, snapshot));
+  await writes;
 }
