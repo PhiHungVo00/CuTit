@@ -64,7 +64,8 @@ public class IncomingCallMessagingService extends MessagingService {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent action = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, "messages")
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_stat_message)
+                .setColor(getColor(R.color.call_answer))
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(message.getData().get("body"))
                 .setContentIntent(action)
