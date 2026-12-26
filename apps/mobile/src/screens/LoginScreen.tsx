@@ -306,14 +306,6 @@ export function LoginScreen() {
         </>
       ) : (
         <>
-          {/* Trạng thái phiên cho trợ năng và smoke, không chiếm chỗ trong bố cục mẫu. */}
-          <Text
-            testID="login-status"
-            importantForAccessibility="yes"
-            style={styles.signedOutStatus}
-          >
-            Chưa đăng nhập
-          </Text>
           <AuthHero
             title={labels[tab]}
             intro="Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ."
@@ -464,13 +456,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.sansBold,
     fontSize: 15,
     color: theme.colors.inkSoft,
-  },
-  signedOutStatus: {
-    position: 'absolute',
-    left: 13,
-    top: 0,
-    color: 'transparent',
-    fontSize: 12,
   },
   policy: { textAlign: 'center' },
   link: { textDecorationLine: 'underline' },

@@ -130,7 +130,7 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager --install emulator "$image"
-          avdmanager create avd --name cutit-rn-smoke --package "$image" <<< no
+          avdmanager create avd --name cutit-rn-smoke --device pixel_7 --package "$image" <<< no
           avd_config="$ANDROID_AVD_HOME/cutit-rn-smoke.avd/config.ini"
           if grep -q '^hw.audioInput=' "$avd_config"; then
             sed -i 's/^hw.audioInput=.*/hw.audioInput=yes/' "$avd_config"
