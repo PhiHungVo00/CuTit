@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { PASSWORD_MAX, USERNAME_MAX } from './account.js';
 import {
   FEEDBACK_LIMITS,
@@ -40,7 +41,7 @@ export const AdminErrorCode = {
 } as const;
 export type AdminErrorCodeValue = (typeof AdminErrorCode)[keyof typeof AdminErrorCode];
 
-const IsoDate = z.string().datetime();
+const IsoDate = IsoDateTimeSchema;
 /** Vé là JWT ký (~350 ký tự): trần 512 để chừa chỗ */
 const Ticket = z.string().min(16).max(512);
 
@@ -133,7 +134,7 @@ export type QueueQuery = z.infer<typeof QueueQuerySchema>;
 
 export const QueueItemSchema = z.object({
   type: z.literal('feedback'),
-  id: z.guid(),
+  id: UuidSchema,
   kind: FeedbackKindSchema,
   /** đoạn đầu nội dung */
   excerpt: z.string().max(120),
@@ -160,7 +161,7 @@ export type QueueResponse = z.infer<typeof QueueResponseSchema>;
 /** Mục hàng chờ báo cáo: KHÔNG có nội dung tin (chỉ xem trong chi tiết, có ghi nhật ký) và không có email */
 export const ChatReportQueueItemSchema = z.object({
   type: z.literal('chat_report'),
-  id: z.guid(),
+  id: UuidSchema,
   reason: ReportReasonSchema,
   status: ReportStatusSchema,
   reportedUserIdShort: z.string().min(1).max(16).nullable(),
@@ -192,7 +193,7 @@ export const ChatReportSnapshotItemSchema = z.object({
   deleted: z.boolean(),
   attachment: z
     .object({
-      id: z.guid(),
+      id: UuidSchema,
       media: z.enum(['image', 'voice']),
       contentType: z.string().max(60),
       durationMs: z.number().int().min(0).nullable(),
@@ -204,7 +205,7 @@ export const ChatReportSnapshotItemSchema = z.object({
 export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema>;
 
 export const AdminChatReportDetailSchema = z.object({
-  id: z.guid(),
+  id: UuidSchema,
   reason: ReportReasonSchema,
   note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
   status: ReportStatusSchema,
@@ -225,7 +226,7 @@ export const ChatReportResolveRequestSchema = z
   .object({
     action: ReportActionSchema,
     note: z.string().trim().max(CHAT_LIMITS.reportNoteMax).optional(),
-    until: z.string().datetime().nullable().optional()
+    until: IsoDateTimeSchema.nullable().optional()
   })
   .strict()
   .refine((v) => v.action === 'restrict' || v.until === undefined || v.until === null, { message: 'until chỉ dùng cho restrict', path: ['until'] });
@@ -244,7 +245,7 @@ export const AdminFeedbackDetailSchema = MyFeedbackSchema.omit({ files: true, un
   doneAt: IsoDate.nullable(),
   files: z.array(
     z.object({
-      id: z.guid(),
+      id: UuidSchema,
       media: FeedbackMediaSchema,
       contentType: FeedbackFileTypeSchema,
       bytes: z.number().int().min(0),
@@ -285,7 +286,7 @@ export const AdminUsersQuerySchema = z
 export type AdminUsersQuery = z.input<typeof AdminUsersQuerySchema>;
 
 export const AdminUserItemSchema = z.object({
-  id: z.guid(),
+  id: UuidSchema,
   kind: z.enum(['guest', 'account']),
   status: UserStatusSchema,
   username: z.string().nullable(),

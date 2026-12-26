@@ -1,13 +1,14 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { CHALLENGE_CHOICES, CHALLENGE_LENGTH } from './friendChallenge.js';
 
 const base = {
   title: z.string().trim().min(1).max(60),
-  startsAt: z.string().datetime(),
-  endsAt: z.string().datetime(),
+  startsAt: IsoDateTimeSchema,
+  endsAt: IsoDateTimeSchema,
   version: z.number().int().positive()
 };
-const id = z.guid();
+const id = UuidSchema;
 // Số dòng bảng điểm tối đa (dùng chung V1/V2/V3)
 export const EVENT_BOARD_LIMIT = 100;
 const score = z.number().int().min(0).max(CHALLENGE_LENGTH);

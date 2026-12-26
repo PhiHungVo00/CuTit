@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { DialectSchema } from './speech.js';
 
 /** Thời gian chờ tối đa của nhà cung cấp, chưa gồm lưu âm thanh và trả kết quả. */
@@ -10,15 +11,15 @@ export const ContentAudioQuerySchema = DialectTextSchema;
 /** Tạo âm thanh ngay từ trang soạn bằng nhà cung cấp TTS của Gateway. */
 export const ContentAudioSynthesizeSchema = DialectTextSchema;
 export const ContentAudioUploadSchema = DialectTextSchema.extend({ origin: z.enum(['upload', 'record']) });
-export const ContentAudioIdSchema = z.object({ id: z.guid() });
+export const ContentAudioIdSchema = z.object({ id: UuidSchema });
 export const ContentAudioEntrySchema = z.object({
-  id: z.guid(),
+  id: UuidSchema,
   text: AudioTextSchema,
   dialect: DialectSchema,
   key: z.string().regex(/^[a-f0-9]{64}$/),
   status: z.enum(['draft', 'in_review', 'approved', 'rejected', 'superseded']),
   origin: z.enum(['seed', 'upload', 'record', 'worker']),
-  createdAt: z.string().datetime(),
+  createdAt: IsoDateTimeSchema,
   needsHuman: z.boolean(),
   canReview: z.boolean(),
   rejectReason: z.string().nullable(),

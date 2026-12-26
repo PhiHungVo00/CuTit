@@ -1,5 +1,6 @@
 import type { FastifyReply } from 'fastify';
 import type { ZodType, z } from 'zod';
+import { validationIssues } from './validationIssues.js';
 
 /**
  * Xác thực body/params bằng Zod. Trả về dữ liệu đã parse, hoặc gửi 400 và trả về null.
@@ -9,9 +10,9 @@ export function parseOr400<S extends ZodType>(
   input: unknown,
   reply: FastifyReply
 ): z.infer<S> | null {
-  const result = schema.safeParse(input);
+  const result = schema.safeParse(input, { reportInput: true });
   if (!result.success) {
-    reply.status(400).send({ error: 'invalid_request', issues: result.error.issues });
+    reply.status(400).send({ error: 'invalid_request', issues: validationIssues(result.error) });
     return null;
   }
   return result.data;

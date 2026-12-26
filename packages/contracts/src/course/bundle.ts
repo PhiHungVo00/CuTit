@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from '../api/wire-formats.js';
 import {
   CourseSchema,
   CourseWordSchema,
@@ -106,7 +107,7 @@ const sha256Hex = z.string().regex(/^[a-f0-9]{64}$/);
 
 export const ContentManifestSchema = z.object({
   version: z.number().int().min(1),
-  publishedAt: z.string().datetime(),
+  publishedAt: IsoDateTimeSchema,
   units: z.record(
     z.string(),
     z.object({

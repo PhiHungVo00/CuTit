@@ -55,6 +55,9 @@ export function decodeKey32(v: string): Buffer | null {
   return null;
 }
 
+// Giữ nguyên chuỗi URL cấu hình sau khi kiểm, như Zod 3.
+const untrimmedUrl = z.stringFormat('url', (value) => URL.canParse(value), { error: 'Invalid url' });
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -75,7 +78,7 @@ const EnvSchema = z
     /** GĐ4c: tạo / nhập mã mời bạn học — mỗi route, mỗi người, mỗi phút (chống dò mã) */
     FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
     /** Production: Postgres (Neon/Supabase). Không đặt => PGlite nhúng */
-    DATABASE_URL: z.string().url().optional(),
+    DATABASE_URL: untrimmedUrl.optional(),
     /** Thư mục dữ liệu PGlite, hoặc `memory://` (mặc định khi NODE_ENV=test) */
     PGLITE_DIR: z.string().optional(),
     MAX_TTS_CHARS_PER_DAY: z.coerce.number().int().positive().default(15000),
@@ -136,7 +139,7 @@ const EnvSchema = z
     GEMINI_TTS_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default('gemini-3.8-flash-tts'),
     GEMINI_TTS_VOICE: z.string().regex(/^[A-Za-z]{2,30}$/).default('Kore'),
     /** Gốc API kiểu OpenAI (có /v1). Cùng máy chủ cung cấp /audio/transcriptions để script dựng sẵn kiểm lời đọc */
-    TTS_BASE_URL: z.string().url().default('http://127.0.0.1:8765/v1'),
+    TTS_BASE_URL: untrimmedUrl.prefault('http://127.0.0.1:8765/v1'),
     TTS_MODEL: z.string().regex(/^[\w.-]{1,60}$/).default('vieneu-v3-turbo'),
     /** Giọng theo miền (tên giọng mẫu có dấu tiếng Việt, vd. “Thùy Dung”) */
     TTS_VOICE_NORTH: z.string().min(1).max(60).default('Trúc Ly'),
@@ -147,7 +150,7 @@ const EnvSchema = z
     /** Thư mục tranh bài học dựng sẵn (<hash>.svg/.webp, packs/) */
     MEDIA_DIR: z.string().min(1).optional(),
     /** Gốc URL công khai của Gateway để trả audioUrl tuyệt đối (sau proxy). Không đặt => lấy từ Host của request */
-    PUBLIC_BASE_URL: z.string().url().optional(),
+    PUBLIC_BASE_URL: untrimmedUrl.optional(),
     // ---- Dự án 3: mật khẩu, OTP email, gửi mail (spec docs/superpowers/specs/2026-11-21-dang-nhap-design.md) ----
     /**
      * Muối HMAC cho mã OTP email + khóa bộ đếm giới hạn (IP, tên đăng nhập, email). Production bắt buộc (≥ 32 ký tự).
@@ -198,12 +201,11 @@ const EnvSchema = z
     /** Bật khối /admin/v1. Mặc định: TẮT ở production, BẬT ở dev/test. Tắt => các đường dẫn /admin/v1 trả 404 (không đăng ký) */
     ADMIN_API_ENABLED: boolFromEnv.optional(),
     /** Nguồn CORS DUY NHẤT của /admin/v1 (có credentials); /v1 không bao giờ nhận nguồn này. Chỉ gồm giao thức + máy chủ + cổng */
-    ADMIN_ORIGIN: z
-      .string()
-      .url()
-      .refine((v) => /^https?:$/.test(new URL(v).protocol), 'ADMIN_ORIGIN phải là http(s)')
-      .refine((v) => new URL(v).pathname === '/' && !new URL(v).search && !new URL(v).hash, 'ADMIN_ORIGIN chỉ gồm giao thức + máy chủ + cổng')
-      .transform((v) => new URL(v).origin)
+    ADMIN_ORIGIN: untrimmedUrl
+      .transform((v) => new URL(v))
+      .refine((v) => /^https?:$/.test(v.protocol), 'ADMIN_ORIGIN phải là http(s)')
+      .refine((v) => v.pathname === '/' && !v.search && !v.hash, 'ADMIN_ORIGIN chỉ gồm giao thức + máy chủ + cổng')
+      .transform((v) => v.origin)
       .prefault('http://localhost:5180'),
     /**
      * Khóa AES-256-GCM mã hóa bí mật TOTP: ĐÚNG 32 byte, viết dạng hex (64 ký tự) hoặc base64 (44 ký tự).
@@ -286,7 +288,7 @@ const EnvSchema = z
     CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(6).default(6),
     // ---- Kế hoạch SaaS S1.1 + S1.2: báo lỗi và theo dõi hạn mức (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md) ----
     /** DSN của project Sentry `becutit-gateway`. Không đặt => không gửi gì ra ngoài */
-    SENTRY_DSN: z.string().url().optional(),
+    SENTRY_DSN: untrimmedUrl.optional(),
     SENTRY_ENVIRONMENT: z.string().regex(/^[\w.-]{1,40}$/).default('production'),
     /** Phiên bản đang chạy (vd. mã commit), hiện trên Sentry */
     SENTRY_RELEASE: z.string().regex(/^[\w.@+-]{1,100}$/).optional(),

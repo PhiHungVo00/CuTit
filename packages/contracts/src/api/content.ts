@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from './wire-formats.js';
 import { ContentManifestSchema, CONTENT_KINDS } from '../course/bundle.js';
 
 /**
@@ -52,7 +53,7 @@ export const ReleasePreviewSchema = z.object({
 export const ReleaseHistorySchema = z.object({
   items: z.array(z.object({
     version: ReleaseVersionSchema,
-    publishedAt: z.string().datetime(),
+    publishedAt: IsoDateTimeSchema,
     publishedByShort: z.string().nullable(),
     rolledBackFrom: ReleaseVersionSchema.nullable(),
   })),
@@ -103,7 +104,7 @@ export const ContentEntrySchema = z.object({
   rev: z.number().int().min(1),
   status: ContentStatusSchema,
   origin: ContentOriginSchema,
-  doc: z.unknown(),
+  doc: z.unknown().optional(),
   editedByShort: z.string().nullable(),
   editedAt: z.string(),
   reviewedByShort: z.string().nullable(),
@@ -126,7 +127,7 @@ export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.string(), z
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
-export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
+export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).prefault('') }).strict();
 const FluentNameSchema = z.string().min(1).max(120);
 export const FluentNameParamsSchema = z.object({ fluentName: FluentNameSchema }).strict();
 export const FluentSearchResponseSchema = z.object({

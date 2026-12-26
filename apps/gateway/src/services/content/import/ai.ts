@@ -3,6 +3,7 @@ import {
 } from '@vietlearning/contracts/api/content-import';
 import type { ContentKind } from '@vietlearning/contracts/course';
 import { CONTENT_IMPORT_PROMPT } from '@vietlearning/prompts';
+import { validationIssues } from '../../../lib/validationIssues.js';
 import type { LlmProvider } from '../../../providers/llm.js';
 import { CONTENT_LIMITS } from '../limits.js';
 import { extractDocx } from './docx.js';
@@ -118,13 +119,10 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
         maxOutputTokens: 8192,
         temperature: 0.2,
         outputIssues: (value) => {
-          const parsed = ContentImportModelOutputSchema.safeParse(value);
+          const parsed = ContentImportModelOutputSchema.safeParse(value, { reportInput: true });
           return parsed.success
             ? []
-            : parsed.error.issues.slice(0, 10).map(({ path, code }) => ({
-                path: path.filter((p): p is string | number => typeof p !== 'symbol'),
-                code,
-              }));
+            : validationIssues(parsed.error).slice(0, 10).map(({ path, code }) => ({ path, code }));
         },
       }));
     } catch (err) {

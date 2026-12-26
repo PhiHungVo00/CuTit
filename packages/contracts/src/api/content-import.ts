@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UuidSchema } from './wire-formats.js';
 import { ContentBundleSchema, UnitPackSchema } from '../course/bundle.js';
 import { CourseWordSchema, ExerciseRefSchema, SentenceBankSchema } from '../course/schema.js';
 import { ContentKindSchema } from './content.js';
@@ -32,11 +33,11 @@ export const ContentImportResultSchema = z.object({
   images: z.array(RowNumber).optional(),
   audio: z.array(z.object({ row: RowNumber, text: z.string() })).optional(),
 });
-export const ContentImportJobIdSchema = z.object({ jobId: z.guid() });
+export const ContentImportJobIdSchema = z.object({ jobId: UuidSchema });
 export const ContentImportAcceptedSchema = z.object({
   drafts: z.array(z.string()),
   approvedMedia: z.array(z.string()).optional(),
-  audio: z.array(z.object({ id: z.guid(), text: z.string() })).optional(),
+  audio: z.array(z.object({ id: UuidSchema, text: z.string() })).optional(),
 });
 export const ContentImportJobSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('queued') }),

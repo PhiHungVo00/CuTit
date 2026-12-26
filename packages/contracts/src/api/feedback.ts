@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 
 /**
  * Dự án 5a — Góp ý / Báo lỗi (phía người dùng). Spec: docs/superpowers/specs/2026-11-21-gop-y-bao-loi-design.md §5.1–5.2.
@@ -55,7 +56,7 @@ export type FeedbackKind = z.infer<typeof FeedbackKindSchema>;
 export const FeedbackStatusSchema = z.enum(['received', 'in_progress', 'done']);
 export type FeedbackStatus = z.infer<typeof FeedbackStatusSchema>;
 
-const IsoDate = z.string().datetime();
+const IsoDate = IsoDateTimeSchema;
 
 /** Đường dẫn trong app: bắt đầu '/', KHÔNG có '?' (tham số truy vấn) hay '#', không khoảng trắng — chỉ path */
 export const FeedbackRouteSchema = z
@@ -97,7 +98,7 @@ export const FeedbackCreateMetaSchema = z
   .strict();
 export type FeedbackCreateMeta = z.infer<typeof FeedbackCreateMetaSchema>;
 
-export const FeedbackCreateResponseSchema = z.object({ id: z.guid() });
+export const FeedbackCreateResponseSchema = z.object({ id: UuidSchema });
 export type FeedbackCreateResponse = z.infer<typeof FeedbackCreateResponseSchema>;
 
 /** Một lời nhắn/đổi trạng thái của chủ app (dòng thời gian) */
@@ -110,7 +111,7 @@ export type FeedbackEvent = z.infer<typeof FeedbackEventSchema>;
 
 /** `GET /v1/feedback/mine` — tệp chỉ báo loại + đã dọn chưa, KHÔNG có khóa/URL */
 export const MyFeedbackSchema = z.object({
-  id: z.guid(),
+  id: UuidSchema,
   kind: FeedbackKindSchema,
   body: z.string(),
   status: FeedbackStatusSchema,

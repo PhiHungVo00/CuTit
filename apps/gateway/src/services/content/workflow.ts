@@ -6,6 +6,7 @@ import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
 import { collectRefs } from './refs.js';
+import { validationIssues } from '../../lib/validationIssues.js';
 
 const { contentEntries, contentReleases } = schema;
 type Origin = EntryRow['origin'];
@@ -63,12 +64,12 @@ async function assertRefs(db: Db | Tx, kind: ContentKind, id: string, doc: unkno
 
 /** Máy chủ đặt `id` và `reviewed` trước khi kiểm lại bằng schema đầy đủ. */
 function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<string, unknown> {
-  const draft = draftSchemaFor(kind).safeParse(input);
-  if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
+  const draft = draftSchemaFor(kind).safeParse(input, { reportInput: true });
+  if (!draft.success) throw new WorkflowError(422, 'schema', { issues: validationIssues(draft.error) });
   const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
   if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
-  const full = schemaFor(kind).safeParse(doc);
-  if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  const full = schemaFor(kind).safeParse(doc, { reportInput: true });
+  if (!full.success) throw new WorkflowError(422, 'schema', { issues: validationIssues(full.error) });
   return full.data as Record<string, unknown>;
 }
 

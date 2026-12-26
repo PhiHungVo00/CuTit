@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UuidSchema } from './wire-formats.js';
 import { HandleSchema } from './account.js';
 import { CallClientFrameSchemas, CallServerFrameSchemas } from './calls.js';
 
@@ -90,8 +91,8 @@ export const ChatErrorCode = {
 export type ChatErrorCodeValue = (typeof ChatErrorCode)[keyof typeof ChatErrorCode];
 
 // ---------- Phần dùng chung ----------
-const Uuid = z.guid();
-const Iso = z.string().datetime();
+const Uuid = UuidSchema;
+const Iso = IsoDateTimeSchema;
 
 export const ConversationKindSchema = z.enum(['dm', 'group']);
 export const MessageKindSchema = z.enum(['text', 'image', 'voice', 'system']);
@@ -213,14 +214,16 @@ export const SendMessageResponseSchema = z.object({
 });
 
 // GET /v1/chat/conversations/:id/messages?beforeSeq=&afterSeq=&limit=
-const SeqQuery = z.coerce.number().int().positive();
-export const MessagesQuerySchema = z
-  .object({
-    beforeSeq: SeqQuery.optional(),
-    afterSeq: z.coerce.number().int().min(0).optional(), // 0 = bù từ đầu
-    limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
-  })
-  .refine((q) => !(q.beforeSeq !== undefined && q.afterSeq !== undefined), 'Chỉ một trong beforeSeq/afterSeq');
+// Giữ schema truy vấn cho phía máy chủ và cho phép Rollup bỏ cả khối dựng schema.
+export const MessagesQuerySchema = /* @__PURE__ */ (() =>
+  z
+    .object({
+      beforeSeq: z.coerce.number().int().positive().optional(),
+      afterSeq: z.coerce.number().int().min(0).optional(), // 0 = bù từ đầu
+      limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
+    })
+    .refine((q) => !(q.beforeSeq !== undefined && q.afterSeq !== undefined), 'Chỉ một trong beforeSeq/afterSeq')
+)();
 export const MessagePageSchema = z.object({
   messages: z.array(MessageSchema).max(CHAT_LIMITS.pageMax),
   hasMore: z.boolean()
@@ -228,7 +231,7 @@ export const MessagePageSchema = z.object({
 export type MessagePage = z.infer<typeof MessagePageSchema>;
 
 export const ReadRequestSchema = z.object({ seq: z.number().int().positive() }).strict();
-export const MessageIdParamsSchema = z.object({ id: Uuid });
+export const MessageIdParamsSchema = /* @__PURE__ */ z.object({ id: Uuid });
 export const ConversationIdParamsSchema = z.object({ id: Uuid });
 export const MuteRequestSchema = z.object({ mutedUntil: Iso.nullable() }).strict();
 
@@ -250,10 +253,12 @@ export const ConversationSchema = z.object({
 });
 export type Conversation = z.infer<typeof ConversationSchema>;
 
-export const ConversationsQuerySchema = z.object({
-  cursor: z.string().max(200).optional(),
-  limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
-});
+export const ConversationsQuerySchema = /* @__PURE__ */ (() =>
+  z.object({
+    cursor: z.string().max(200).optional(),
+    limit: z.coerce.number().int().min(1).max(CHAT_LIMITS.pageMax).default(CHAT_LIMITS.pageDefault)
+  })
+)();
 export const ConversationListSchema = z.object({
   conversations: z.array(ConversationSchema).max(CHAT_LIMITS.pageMax),
   nextCursor: z.string().max(200).nullable()
@@ -396,6 +401,6 @@ export const WsClientFrameSchema = z.discriminatedUnion('t', [
 export type WsClientFrame = z.infer<typeof WsClientFrameSchema>;
 
 // ---------- Dự án 4 Task 3: chặn người dùng (PUT/DELETE /v1/chat/blocks/:userId) ----------
-export const BlockUserParamsSchema = z.object({ userId: z.guid() });
+export const BlockUserParamsSchema = /* @__PURE__ */ z.object({ userId: UuidSchema });
 /** `blocked` = trạng thái SAU lệnh (PUT => true, DELETE => false); cả hai idempotent */
 export const BlockResponseSchema = z.object({ blocked: z.boolean() });
