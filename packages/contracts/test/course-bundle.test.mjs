@@ -26,8 +26,8 @@ test('toàn bộ nội dung viết tay qua ContentBundleSchema', () => {
   assert.ok(r.success, JSON.stringify(r.error?.issues.slice(0, 5)));
 });
 
-test('mọi bài hiện có chạy ở mọi bản app (minAppBuild = 0)', () => {
-  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), 0);
+test('chỉ bài tô chữ cần bản app mới (1000048), bài khác chạy ở mọi bản app', () => {
+  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), lesson.exercises.some((e) => e.type === 'trace') ? 1_000_048 : 0, lesson.id);
 });
 
 test('dạng bài lạ làm lessonMinAppBuild ném lỗi', () => {
