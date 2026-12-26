@@ -31,7 +31,10 @@ export const updateMessages = defineMessages(
     apkNoLink: 'Hãy tải bản mới từ trang giới thiệu Bé Cu Tít.',
     openStoreFailed: 'Không mở được cửa hàng. Hãy mở Google Play và tìm "Bé Cu Tít".',
     webReloadTitle: 'Có bản mới — tải lại?',
-    webReloadAction: 'Tải lại'
+    webReloadAction: 'Tải lại',
+    webApplying: 'Đang tải bản mới…',
+    webApplyingBody: 'Xong sẽ tự mở lại. Tiến độ được giữ nguyên.',
+    webNotReady: 'Chưa tải được bản mới. Kiểm tra mạng rồi thử lại sau ít phút.'
   },
   {
     softTitle: 'A new version is available',
@@ -59,10 +62,13 @@ export const updateMessages = defineMessages(
     apkNoLink: 'Please download the new version from the Bé Cu Tít website.',
     openStoreFailed: "Couldn't open the store. Open Google Play and search for \"Bé Cu Tít\".",
     webReloadTitle: 'New version — reload?',
-    webReloadAction: 'Reload'
+    webReloadAction: 'Reload',
+    webApplying: 'Downloading the update…',
+    webApplyingBody: 'It reopens when ready. Your progress is saved.',
+    webNotReady: "Couldn't get the new version yet. Check your connection and try again in a few minutes."
   }
 );
 
 export type UpdateMessageKey = Parameters<ReturnType<typeof updateMessages.useT>>[0];
 /** Khóa lỗi hiển thị được ở thẻ nhắc */
-export type UpdateErrorKey = 'openStoreFailed' | 'apkNoLink' | 'apkFailed';
+export type UpdateErrorKey = 'openStoreFailed' | 'apkNoLink' | 'apkFailed' | 'webNotReady';
