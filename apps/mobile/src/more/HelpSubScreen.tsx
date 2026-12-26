@@ -4,27 +4,28 @@
  * và ảnh mẫu `_ref/08-tro-giup.png`.
  */
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { helpMessages } from '../i18n/help';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 
 interface HelpRowItem {
-  key: string;
+  key: 'guide' | 'replay' | 'feedback' | 'status' | 'terms';
   icon: CuIconId;
-  label: string;
   route: string;
 }
 
 const HELP_ROWS: readonly HelpRowItem[] = [
-  { key: 'guide', icon: 'book', label: 'Hướng dẫn sử dụng', route: '/huong-dan' },
-  { key: 'replay', icon: 'repeat', label: 'Xem lại giới thiệu', route: '/?learnerTour=1' },
-  { key: 'feedback', icon: 'chat', label: 'Góp ý', route: '/gop-y' },
-  { key: 'status', icon: 'repeat', label: 'Tình trạng dịch vụ', route: '/tinh-trang' },
-  { key: 'terms', icon: 'book', label: 'Điều khoản sử dụng', route: '/dieu-khoan' },
+  { key: 'guide', icon: 'book', route: '/huong-dan' },
+  { key: 'replay', icon: 'repeat', route: '/?learnerTour=1' },
+  { key: 'feedback', icon: 'chat', route: '/gop-y' },
+  { key: 'status', icon: 'repeat', route: '/tinh-trang' },
+  { key: 'terms', icon: 'book', route: '/dieu-khoan' },
 ];
 
 export function HelpSubScreen({ onBack, open }: SubRouteProps) {
+  const t = helpMessages.useT();
   return (
     <ScrollView
       testID="help-scroll"
@@ -34,15 +35,15 @@ export function HelpSubScreen({ onBack, open }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="passport"
-        eyebrow="HỘ CHIẾU"
-        title="Trợ giúp & góp ý"
+        eyebrow={t('eyebrow')}
+        title={t('title')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="help-back"
-          label="Hồ sơ"
+          label={t('back')}
           withArrowIcon
           onPress={onBack}
         />
@@ -51,12 +52,13 @@ export function HelpSubScreen({ onBack, open }: SubRouteProps) {
       <View style={styles.card}>
         {HELP_ROWS.map((row, idx) => {
           const isLast = idx === HELP_ROWS.length - 1;
+          const label = t(row.key);
           return (
             <Pressable
               key={row.key}
               testID={`help-row-${row.key}`}
               accessibilityRole="button"
-              accessibilityLabel={row.label}
+              accessibilityLabel={label}
               onPress={() => open(row.route)}
               style={({ pressed }) => [
                 styles.row,
@@ -67,7 +69,7 @@ export function HelpSubScreen({ onBack, open }: SubRouteProps) {
               <View style={styles.rowIcon}>
                 <CuIcon id={row.icon} size={25} />
               </View>
-              <Text style={styles.rowTitle}>{row.label}</Text>
+              <Text style={styles.rowTitle}>{label}</Text>
               <View style={styles.arrowWrap} pointerEvents="none">
                 <MoreIcon
                   id="arrow-right"

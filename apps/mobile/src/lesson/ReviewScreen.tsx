@@ -12,6 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { pathFullMessages } from '../i18n/lesson';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { mistakeRefs, toneDrill } from './buildExercise';
@@ -35,9 +36,9 @@ const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
 const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
 
 const GRADES = [
-  { q: 1, label: 'Quên', danger: true },
-  { q: 3, label: 'Khó', danger: false },
-  { q: 5, label: 'Nhớ', danger: false },
+  { q: 1, key: 'grade.1', danger: true },
+  { q: 3, key: 'grade.3', danger: false },
+  { q: 5, key: 'grade.5', danger: false },
 ] as const;
 
 type ReviewMode =
@@ -63,6 +64,7 @@ function CardReview({
   onGoHome(): void;
   onReviewed?(): void;
 }) {
+  const t = pathFullMessages.useT();
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [remembered, setRemembered] = useState(0);
@@ -95,7 +97,9 @@ function CardReview({
           resizeMode="contain"
         />
         <Text style={styles.doneTitle}>
-          Xong! Nhớ được {remembered}/{cards.length} thẻ{onReviewed ? '' : ` (+${xp} XP)`}
+          {onReviewed
+            ? t('reviewDone', { n: remembered, total: cards.length, xp: 0 }).replace(/ \(\+0 XP\)$/, '')
+            : t('reviewDone', { n: remembered, total: cards.length, xp })}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -104,7 +108,7 @@ function CardReview({
         >
           <View style={styles.ctaEdge}>
             <View style={styles.ctaInner}>
-              <Text style={styles.ctaText}>Xong</Text>
+              <Text style={styles.ctaText}>{t('done')}</Text>
             </View>
           </View>
         </Pressable>
@@ -113,7 +117,7 @@ function CardReview({
           onPress={onGoHome}
           style={styles.quietFull}
         >
-          <Text style={styles.quietText}>Về lộ trình</Text>
+          <Text style={styles.quietText}>{t('backToPath')}</Text>
         </Pressable>
       </View>
     );
@@ -125,11 +129,11 @@ function CardReview({
     <View style={styles.reviewCardBox}>
       <View style={styles.cardProgressWrap}>
         <Text style={styles.cardProgressLabel}>
-          Thẻ {index + 1}/{cards.length}
+          {t('cardOf', { i: index + 1, n: cards.length })}
         </Text>
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel="Tiến độ ôn thẻ"
+          accessibilityLabel={t('reviewProgress')}
           accessibilityValue={{ min: 0, max: cards.length, now: index + 1 }}
           style={styles.cardMeter}
         >
@@ -141,12 +145,12 @@ function CardReview({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Nghe mặt trước thẻ"
+        accessibilityLabel={t('listenCard')}
         onPress={() => void playSample(cur.front)}
         style={styles.quietFull}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />
-        <Text style={styles.quietText}>Nghe</Text>
+        <Text style={styles.quietText}>{t('listenCard').split(' ')[0] === 'Listen' ? 'Listen' : 'Nghe'}</Text>
       </Pressable>
 
       {!flipped ? (
@@ -157,7 +161,7 @@ function CardReview({
         >
           <View style={styles.ctaEdge}>
             <View style={styles.ctaInner}>
-              <Text style={styles.ctaText}>Lật thẻ</Text>
+              <Text style={styles.ctaText}>{t('flip')}</Text>
             </View>
           </View>
         </Pressable>
@@ -166,7 +170,7 @@ function CardReview({
           <View style={styles.cardBackBox}>
             <Text style={styles.cardBackText}>{cur.back}</Text>
           </View>
-          <View style={styles.gradeRow} accessibilityLabel="Bạn nhớ thẻ này thế nào?">
+          <View style={styles.gradeRow} accessibilityLabel={t('gradeQ')}>
             {GRADES.map(g => (
               <Pressable
                 key={g.q}
@@ -180,7 +184,7 @@ function CardReview({
                     g.danger && styles.gradeDangerText,
                   ]}
                 >
-                  {g.label}
+                  {t(g.key)}
                 </Text>
               </Pressable>
             ))}
@@ -198,6 +202,7 @@ export function ReviewScreen({
   onBack,
   onOpen,
 }: ReviewScreenProps) {
+  const t = pathFullMessages.useT();
   const learning = useLearningState();
   const [mode, setMode] = useState<ReviewMode>({ kind: 'menu' });
 
@@ -243,7 +248,7 @@ export function ReviewScreen({
           review
           refs={mode.refs}
           seedKey={mode.seedKey}
-          title="Ôn tập"
+          title={t('reviewTitle')}
           onClose={() => setMode({ kind: 'menu' })}
           onFinish={outcome => {
             const xp = lessonXp(outcome);
@@ -267,10 +272,10 @@ export function ReviewScreen({
         <View style={styles.head}>
           <View style={styles.eyebrowRow}>
             <View style={styles.eyebrowMark} />
-            <Text style={styles.eyebrowText}>HỘP THẺ ÔN</Text>
+            <Text style={styles.eyebrowText}>{t('reviewEyebrow')}</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            Ôn tập
+            {t('reviewTitle')}
           </Text>
         </View>
       </View>
@@ -279,14 +284,14 @@ export function ReviewScreen({
       <Pressable
         testID="review-back"
         accessibilityRole="button"
-        accessibilityLabel="Luyện tập"
+        accessibilityLabel={t('practiceBack').replace(/^←\s*/, '')}
         onPress={onBack}
         style={({ pressed }) => [
           styles.detailBack,
           pressed && styles.pressedSoft,
         ]}
       >
-        <Text style={styles.detailBackText}>← Luyện tập</Text>
+        <Text style={styles.detailBackText}>{t('practiceBack')}</Text>
       </Pressable>
 
       {mode.kind === 'practiceDone' ? (
@@ -297,7 +302,7 @@ export function ReviewScreen({
             resizeMode="contain"
           />
           <Text style={styles.bannerText}>
-            Xong phần luyện tập (+{mode.xp} XP)
+            {t('practiceDone', { xp: mode.xp })}
           </Text>
         </View>
       ) : null}
@@ -308,11 +313,10 @@ export function ReviewScreen({
           {/* Hero tím có nét đứt đáy (.mock-hero) */}
           <View style={styles.mockHero}>
             <View style={styles.mockHeroCopy}>
-              <Text style={styles.heroEyebrow}>HỘP THẺ ÔN</Text>
-              <Text style={styles.heroTitle}>Ôn gì hôm nay?</Text>
+              <Text style={styles.heroEyebrow}>{t('reviewEyebrow')}</Text>
+              <Text style={styles.heroTitle}>{t('reviewHeroTitle')}</Text>
               <Text style={styles.heroDesc}>
-                Làm lại câu sai gần đây, ôn thẻ đến hạn hoặc luyện thanh còn
-                yếu.
+                {t('reviewIntro')}
               </Text>
             </View>
 
@@ -340,12 +344,10 @@ export function ReviewScreen({
                   accessibilityIgnoresInvertColors
                 />
                 <Text style={styles.emptyTitle}>
-                  {hasSrs ? 'Hôm nay ôn xong rồi!' : 'Chưa có gì để ôn'}
+                  {t(hasSrs ? 'reviewAllDoneTitle' : 'reviewEmptyTitle')}
                 </Text>
                 <Text style={styles.emptyBody}>
-                  {hasSrs
-                    ? 'Giỏi quá! Quay lại sau để ôn những thẻ mới đến hạn.'
-                    : 'Làm bài đầu tiên rồi quay lại: câu sai sẽ vào đây để bạn ôn đúng lúc sắp quên.'}
+                  {t(hasSrs ? 'reviewAllDoneBody' : 'reviewEmptyBody')}
                 </Text>
               </View>
 
@@ -363,7 +365,7 @@ export function ReviewScreen({
                           pressed && styles.ctaPressed,
                         ]}
                       >
-                        <Text style={styles.ctaText}>Về lộ trình</Text>
+                        <Text style={styles.ctaText}>{t('backToPath')}</Text>
                       </View>
                     </View>
                   )}
@@ -378,7 +380,7 @@ export function ReviewScreen({
                     pressed && styles.pressedSoft,
                   ]}
                 >
-                  <Text style={styles.quietText}>Mở Phòng phát âm</Text>
+                  <Text style={styles.quietText}>{t('toneLab')}</Text>
                 </Pressable>
               </View>
             </>
@@ -390,16 +392,16 @@ export function ReviewScreen({
                   <View style={styles.featureIcon}>
                     <CuIcon id="repeat" size={20} />
                   </View>
-                  <Text style={styles.featureTabText}>ÔN LẠI</Text>
+                  <Text style={styles.featureTabText}>{t('kickDue')}</Text>
                 </View>
                 <Text style={styles.sectionTitle}>
-                  Thẻ đến hạn ({due.length})
+                  {t('dueTitle')} ({due.length})
                 </Text>
                 {due.length > 0 ? (
                   <>
                     <View style={styles.sampleDeck}>
                       <Text style={styles.sampleDeckLabel}>
-                        Thẻ 1/{due.length}
+                        {t('cardOf', { i: 1, n: due.length })}
                       </Text>
                       <Text style={styles.sampleDeckFront}>{due[0].front}</Text>
                     </View>
@@ -419,7 +421,7 @@ export function ReviewScreen({
                               ]}
                             >
                               <Text style={styles.ctaText}>
-                                Ôn {due.length} thẻ →
+                                {t('dueStart', { n: due.length })} →
                               </Text>
                             </View>
                           </View>
@@ -428,7 +430,7 @@ export function ReviewScreen({
                     </View>
                   </>
                 ) : (
-                  <Text style={styles.sectionDesc}>Chưa có thẻ đến hạn.</Text>
+                  <Text style={styles.sectionDesc}>{t('dueEmpty')}</Text>
                 )}
               </View>
 
@@ -438,10 +440,10 @@ export function ReviewScreen({
                   <View style={styles.featureIcon}>
                     <CuIcon id="flag" size={20} />
                   </View>
-                  <Text style={styles.featureTabText}>LỖI GẦN ĐÂY</Text>
+                  <Text style={styles.featureTabText}>{t('kickMistakes')}</Text>
                 </View>
                 <Text style={styles.sectionTitle}>
-                  Lỗi gần đây ({recent.length})
+                  {t('mistakesTitle')} ({recent.length})
                 </Text>
                 {recent.length > 0 ? (
                   <View style={styles.sectionActions}>
@@ -461,14 +463,14 @@ export function ReviewScreen({
                     >
                       <Text style={styles.quietText}>
                         {recent.length === 1
-                          ? 'Làm lại 1 câu'
-                          : `Làm lại ${recent.length} câu`}
+                          ? t('mistakesStartOne')
+                          : t('mistakesStart', { n: recent.length })}
                       </Text>
                     </Pressable>
                   </View>
                 ) : (
                   <Text style={styles.sectionDesc}>
-                    Chưa có câu sai nào gần đây.
+                    {t('mistakesEmpty')}
                   </Text>
                 )}
               </View>
@@ -479,14 +481,13 @@ export function ReviewScreen({
                   <View style={styles.featureIcon}>
                     <CuIcon id="mic" size={20} />
                   </View>
-                  <Text style={styles.featureTabText}>THANH ĐIỆU</Text>
+                  <Text style={styles.featureTabText}>{t('kickTone')}</Text>
                 </View>
-                <Text style={styles.sectionTitle}>Thanh điệu yếu nhất</Text>
+                <Text style={styles.sectionTitle}>{t('toneTitle')}</Text>
                 {weak ? (
                   <>
                     <Text style={styles.sectionDesc}>
-                      Thanh yếu nhất của bạn: {weakName} (điểm trung bình{' '}
-                      {weakAvg}).
+                      {t('toneWeak', { tone: weakName, avg: weakAvg })}
                     </Text>
                     <View style={styles.sectionActions}>
                       <Pressable
@@ -503,15 +504,14 @@ export function ReviewScreen({
                           pressed && styles.pressedSoft,
                         ]}
                       >
-                        <Text style={styles.quietText}>Luyện {weakName}</Text>
+                        <Text style={styles.quietText}>{t('toneStart', { tone: weakName })}</Text>
                       </Pressable>
                     </View>
                   </>
                 ) : (
                   <>
                     <Text style={styles.sectionDesc}>
-                      Chưa có điểm thanh điệu. Làm bài luyện thanh trong lộ
-                      trình hoặc ở Phòng phát âm.
+                      {t('toneEmpty')}
                     </Text>
                     <View style={styles.sectionActions}>
                       <Pressable
@@ -522,7 +522,7 @@ export function ReviewScreen({
                           pressed && styles.pressedSoft,
                         ]}
                       >
-                        <Text style={styles.quietText}>Mở Phòng phát âm</Text>
+                        <Text style={styles.quietText}>{t('toneLab')}</Text>
                       </Pressable>
                     </View>
                   </>

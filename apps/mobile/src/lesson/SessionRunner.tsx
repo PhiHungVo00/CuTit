@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useDeviceSettings, useDeviceSettingsReady } from '../more/deviceSettings';
 import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
+import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
 import { theme } from '../theme';
 import {
   KIND_LABELS,
@@ -79,6 +80,8 @@ export function SessionRunner({
   onClose,
   onFinish,
 }: SessionRunnerProps) {
+  const tp = pathFullMessages.useT();
+  const te = exerciseMessages.useT();
   const [state, setState] = useState<SessionState>(
     () => initialState ?? startSession(refs, maxRetries),
   );
@@ -181,11 +184,12 @@ export function SessionRunner({
   const label =
     entry?.ref.type === 'teach'
       ? title
-      : `${title} · Câu ${number}/${firstCount}`;
+      : `${title} · ${tp('itemOf', { i: number, n: firstCount })}`;
+  const kindKey = `kind.${itemKind}` as Parameters<typeof te>[0];
   const eyebrowText = (
     introChoice
       ? label
-      : [KIND_LABELS[itemKind] ?? itemKind, label].filter(Boolean).join(' · ')
+      : [te(kindKey) ?? KIND_LABELS[itemKind] ?? itemKind, label].filter(Boolean).join(' · ')
   ).toUpperCase();
 
   return (
@@ -194,7 +198,7 @@ export function SessionRunner({
         <Pressable
           testID="lesson-close"
           accessibilityRole="button"
-          accessibilityLabel="Đóng bài học"
+          accessibilityLabel={tp('close')}
           onPress={onClose}
           style={({ pressed }) => [
             styles.closeBtn,
@@ -206,7 +210,7 @@ export function SessionRunner({
 
         <View
           accessibilityRole="progressbar"
-          accessibilityLabel="Tiến độ bài học"
+          accessibilityLabel={tp('progress')}
           accessibilityValue={{
             min: 0,
             max: state.queue.length,
@@ -223,7 +227,7 @@ export function SessionRunner({
         </View>
 
         <Text style={styles.counter}>
-          {retry ? 'Làm lại' : `${number} / ${Math.max(1, firstCount)}`}
+          {retry ? tp('retry') : `${number} / ${Math.max(1, firstCount)}`}
         </Text>
       </View>
 

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { pathFullMessages } from '../i18n/lesson';
+import { settingsFullMessages } from '../i18n/learner';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { COURSE } from './contentData';
@@ -22,6 +25,9 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   onBack(): void;
   onOpen(path: string): void;
 }) {
+  const t = pathFullMessages.useT();
+  const ts = settingsFullMessages.useT();
+  const lang = useUiLanguage();
   const unit = COURSE.units.find(item => item.id === unitId);
   const count = unit?.testOut.filter(ref => ref.type !== 'teach').length ?? 0;
   const visible = Boolean(unit && count && (unit.group !== 'intro' || unit.reviewed));
@@ -47,8 +53,8 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
 
   if (!unit || !visible) {
     return <ScrollView contentContainerStyle={styles.page}>
-      <Text style={styles.title}>Không tìm thấy bài học này.</Text>
-      <Action label="Về lộ trình" onPress={onBack} />
+      <Text style={styles.title}>{t('notFound')}</Text>
+      <Action label={t('backToPath')} onPress={onBack} />
     </ScrollView>;
   }
   if (phase.kind === 'loading') return null;
@@ -79,41 +85,43 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
             <CuIcon id="home-scene" width={260} height={168} />
             <Image source={coach} style={styles.sceneMascot} />
           </View>
-          <Text style={styles.kicker}>KIỂM TRA VƯỢT</Text>
+          <Text style={styles.kicker}>{t('testOutKicker').toUpperCase()}</Text>
           <Text accessibilityRole="header" style={styles.title}>{unit.title}</Text>
         </View>
         <View style={styles.body}>
           <View style={styles.stats}>
-            <View style={styles.stat}><Text style={styles.label}>Số câu hỏi</Text><Text style={styles.value}>{count}</Text></View>
-            <View style={[styles.stat, styles.divider]}><Text style={styles.label}>Đúng tối thiểu</Text><Text style={styles.value}>{PASS * 100}%</Text></View>
+            <View style={styles.stat}><Text style={styles.label}>{t('testOutCount')}</Text><Text style={styles.value}>{count}</Text></View>
+            <View style={[styles.stat, styles.divider]}><Text style={styles.label}>{t('testOutPass')}</Text><Text style={styles.value}>{PASS * 100}%</Text></View>
           </View>
-          <Text style={styles.rules}>Trả lời đủ các câu, mỗi câu một lần. Nếu đạt, bạn được đi tiếp; vẫn có thể mở các bài đã bỏ qua.</Text>
-          <Action primary play label="Bắt đầu kiểm tra" onPress={() => setPhase({ kind: 'run' })} />
-          <Action label="Về lộ trình" onPress={onBack} />
+          <Text style={styles.rules}>{t('testOutRules')}</Text>
+          <Action primary play label={t('testOutStart')} onPress={() => setPhase({ kind: 'run' })} />
+          <Action label={t('backToPath')} onPress={onBack} />
         </View>
       </View>
     </ScrollView>;
   }
   const pending = phase.kind === 'pending' ? summarizeSession(phase.draft) : null;
-  const skill = pending?.pendingSpeak === 0 ? 'nghe' :
-    pending?.pendingSpeak === pending?.pending ? 'nói' : 'nghe và nói';
+  const whatKey = pending?.pendingSpeak === 0 ? 'pendingWhat.listen' :
+    pending?.pendingSpeak === pending?.pending ? 'pendingWhat.speak' : 'pendingWhat.both';
+  const canKey = pending?.pendingSpeak === 0 ? 'pendingCan.listen' :
+    pending?.pendingSpeak === pending?.pending ? 'pendingCan.speak' : 'pendingCan.both';
   const message = phase.kind === 'result'
-    ? !phase.complete ? 'Chưa trả lời đủ câu nên chưa vượt cấp. Bạn có thể thử lại.'
-      : !phase.passed ? `Lần này đúng ${phase.pct}%. Các bài trong unit vẫn mở để bạn học dần, thử lại lúc nào cũng được.`
-      : phase.xp ? `Đạt ${phase.pct}%! Bạn đã vượt unit này (+${phase.xp} XP).`
-      : `Đạt ${phase.pct}%! Bạn đã nhận XP cho chủ đề này ở lần vượt trước.`
-    : `Còn ${pending?.pending} câu ${skill} chưa làm. Câu bỏ qua không tính sai, nhưng bài kiểm tra chưa có kết quả. Lúc ${skill} được, vào lại để làm nốt.`;
+    ? !phase.complete ? t('testOutIncomplete')
+      : !phase.passed ? t('testOutFailed', { pct: phase.pct })
+      : phase.xp ? t('testOutPassed', { pct: phase.pct, xp: phase.xp })
+      : t('testOutRepeatPassed', { pct: phase.pct })
+    : t('testOutPending', { n: pending?.pending ?? 0, what: t(whatKey), can: t(canKey) });
   return <ScrollView contentContainerStyle={styles.page}>
-    <Text accessibilityRole="header" style={styles.title}>Kiểm tra vượt “{unit.title}”</Text>
-    {!pending && <Text style={styles.rules}>{count} câu, không làm lại câu sai. Đúng từ {PASS * 100}% trở lên là vượt unit: mọi bài trong unit được tính là đã xong.</Text>}
+    <Text accessibilityRole="header" style={styles.title}>{t('testOutTitle', { unit: unit.title })}</Text>
+    {!pending && <Text style={styles.rules}>{t('testOutIntro', { n: count, pct: PASS * 100 })}</Text>}
     <View style={[styles.panel, styles.result]}>
       <Image source={phase.kind === 'result' && phase.passed ? happy : coach} style={styles.mascot} />
       <Text accessibilityLiveRegion="polite" style={styles.resultText}>{message}</Text>
-      {pending && <Text style={styles.rules}>Nếu không dùng loa hoặc micro, bạn có thể tắt dạng bài trong <Text style={styles.link} onPress={() => onOpen('/cai-dat/hoc')}>Cài đặt › Học</Text>.</Text>}
+      {pending && <Text style={styles.rules}>{lang === 'en' ? 'If you have no speaker or mic, turn off those exercises in ' : 'Nếu không dùng loa hoặc micro, bạn có thể tắt dạng bài trong '}<Text style={styles.link} onPress={() => onOpen('/cai-dat/hoc')}>{ts('settingsTitle')} › {ts('group.hoc')}</Text>.</Text>}
     </View>
-    {phase.kind === 'pending' && <Action primary label="Làm nốt ngay" onPress={() => setPhase({ kind: 'run', draft: resumePending(phase.draft) })} />}
-    {phase.kind === 'result' && !phase.passed && <Action primary label="Thử lại" onPress={() => setPhase({ kind: 'run' })} />}
-    <Action label={pending ? 'Để sau' : 'Về lộ trình'} onPress={onBack} />
+    {phase.kind === 'pending' && <Action primary label={t('pendingResume')} onPress={() => setPhase({ kind: 'run', draft: resumePending(phase.draft) })} />}
+    {phase.kind === 'result' && !phase.passed && <Action primary label={t('testOutAgain')} onPress={() => setPhase({ kind: 'run' })} />}
+    <Action label={pending ? t('pendingLater') : t('backToPath')} onPress={onBack} />
   </ScrollView>;
 }
 

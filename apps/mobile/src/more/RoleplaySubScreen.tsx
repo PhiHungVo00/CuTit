@@ -35,6 +35,8 @@ import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { useChatVoice } from '../chat/useChatVoice';
 import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
+import { conversationMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -96,12 +98,13 @@ function streamRoleplayTurn(
     history: ChatHistoryItem[];
   },
   token: string,
+  lang: 'vi' | 'en',
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
 ): Promise<DoneEvent> {
   const parsed = VoiceTurnRequestSchema.safeParse({
     ...payload,
-    explanationLanguage: 'vi',
+    explanationLanguage: lang,
   });
   if (!parsed.success) {
     return Promise.reject(
@@ -243,6 +246,8 @@ function RoleplaySession({
   onExit: () => void;
   lessonId?: string;
 }) {
+  const t = conversationMessages.useT();
+  const lang = useUiLanguage();
   const { srs } = useLearningState();
   const reduceMotion = useReduceMotion();
   const [sessionId] = useState(makeUuid);
@@ -309,6 +314,7 @@ function RoleplaySession({
             history,
           },
           tok,
+          lang,
           event => {
             if (event.type === 'token') {
               setMessages(prev =>
@@ -363,7 +369,7 @@ function RoleplaySession({
       }
     } catch (err) {
       const info = controller.signal.aborted
-        ? { text: 'Đã dừng.' }
+        ? { text: lang === 'en' ? 'Stopped.' : 'Đã dừng.' }
         : chatFailure(err);
       setMessages(prev =>
         prev
@@ -377,18 +383,22 @@ function RoleplaySession({
     }
   };
 
+  const scenarioTitle = lang === 'en' ? scenario.titleEn || scenario.title : scenario.title;
+  const scenarioLocation = lang === 'en' ? scenario.locationEn || scenario.location : scenario.location;
+  const scenarioTasks = lang === 'en' && scenario.tasksEn?.length ? scenario.tasksEn : scenario.tasks;
+
   if (ended) {
     const nothingToReview = corrections.length === 0 && words.length === 0;
     return (
       <View accessibilityLiveRegion="polite" style={styles.card}>
         <Text style={styles.summaryTitle}>
-          Tổng kết: {done.length}/{scenario.tasks.length} nhiệm vụ
+          {t('summary', { done: done.length, total: scenarioTasks.length })}
         </Text>
         {lessonId ? (
-          <Text style={styles.caption}>{xp === undefined ? 'Hoàn thành một lượt hội thoại để tính bài học.' : `Xong bài · +${xp} XP`}</Text>
+          <Text style={styles.caption}>{xp === undefined ? (lang === 'en' ? t('lessonNotCounted') : 'Hoàn thành một lượt hội thoại để tính bài học.') : (lang === 'en' ? `Lesson done · +${xp} XP` : `Xong bài · +${xp} XP`)}</Text>
         ) : null}
         <View style={styles.tasksList}>
-          {scenario.tasks.map((task, i) => (
+          {scenarioTasks.map((task, i) => (
             <View key={task} style={styles.taskRow}>
               <TaskMark done={done.includes(i)} />
               <Text style={styles.taskText}>{task}</Text>
@@ -398,14 +408,14 @@ function RoleplaySession({
 
         {nothingToReview ? (
           <Text style={styles.caption}>
-            Không có lỗi hay từ mới nào cần ôn. Giỏi lắm!
+            {t('nothingToReview')}
           </Text>
         ) : (
           <View style={styles.summarySections}>
             {corrections.length > 0 ? (
               <View style={styles.summaryGroup}>
                 <Text style={styles.summaryHeading}>
-                  Lỗi cần nhớ ({corrections.length})
+                  {t('mistakes', { n: corrections.length })}
                 </Text>
                 {corrections.map((c, idx) => {
                   const key = `corr:${c.original}`;
@@ -429,7 +439,7 @@ function RoleplaySession({
                         style={[styles.quietBtn, saved && styles.disabledBtn]}
                       >
                         <Text style={styles.quietText}>
-                          {saved ? '✓ Đã có trong ôn tập' : '＋ Thêm vào ôn tập'}
+                          {t(saved ? 'added' : 'addToReview')}
                         </Text>
                       </Pressable>
                     </View>
@@ -441,7 +451,7 @@ function RoleplaySession({
             {words.length > 0 ? (
               <View style={styles.summaryGroup}>
                 <Text style={styles.summaryHeading}>
-                  Từ mới ({words.length})
+                  {t('newWordsTitle', { n: words.length })}
                 </Text>
                 {words.map((w, idx) => {
                   const key = `word:${w.vi}`;
@@ -465,7 +475,7 @@ function RoleplaySession({
                         style={[styles.quietBtn, saved && styles.disabledBtn]}
                       >
                         <Text style={styles.quietText}>
-                          {saved ? '✓ Đã có trong ôn tập' : '＋ Thêm vào ôn tập'}
+                          {t(saved ? 'added' : 'addToReview')}
                         </Text>
                       </Pressable>
                     </View>
@@ -485,7 +495,7 @@ function RoleplaySession({
             pressed && styles.ctaBtnPressed,
           ]}
         >
-          <Text style={styles.ctaText}>{lessonId ? 'Về lộ trình' : 'Chọn kịch bản khác'}</Text>
+          <Text style={styles.ctaText}>{t(lessonId ? 'backToPath' : 'otherScenario')}</Text>
         </Pressable>
       </View>
     );
@@ -496,10 +506,10 @@ function RoleplaySession({
       {/* Thẻ nhiệm vụ */}
       <View style={styles.card}>
         <Text style={styles.sessionTitle}>
-          {scenario.title} · {scenario.location}
+          {scenarioTitle} · {scenarioLocation}
         </Text>
-        <View accessibilityLabel="Nhiệm vụ" style={styles.tasksList}>
-          {scenario.tasks.map((task, i) => {
+        <View accessibilityLabel={t('tasks')} style={styles.tasksList}>
+          {scenarioTasks.map((task, i) => {
             const isDone = done.includes(i);
             return (
               <View key={task} style={styles.taskRow}>
@@ -513,7 +523,7 @@ function RoleplaySession({
         </View>
         {scenario.reviewed === false ? (
           <Text style={styles.draftScenario}>
-            Kịch bản bản nháp, đang chờ người bản ngữ duyệt.
+            {t('draftScenario')}
           </Text>
         ) : null}
       </View>
@@ -528,8 +538,7 @@ function RoleplaySession({
         >
           {messages.length === 0 ? (
             <Text style={styles.emptyHint}>
-              Bạn đang ở {scenario.location}. Hãy bắt đầu bằng nhiệm vụ đầu tiên: “
-              {scenario.tasks[0]}”.
+              {t('rpEmpty', { place: scenarioLocation, task: scenarioTasks[0] })}
             </Text>
           ) : (
             messages.map(m => (
@@ -541,26 +550,26 @@ function RoleplaySession({
                 ]}
               >
                 <Text style={styles.bubbleRole}>
-                  {m.role === 'user' ? 'Bạn' : 'Nhân vật'}
-                  {m.mock ? ' · trả lời mẫu (chưa nối AI)' : ''}
+                  {t(m.role === 'user' ? 'you' : 'npc')}
+                  {m.mock ? t('mockLabel') : ''}
                 </Text>
                 <Text style={styles.bubbleText}>
-                  {m.pending && !m.text ? 'Đang trả lời…' : m.text}
+                  {m.pending && !m.text ? t('state.STREAMING') : m.text}
                 </Text>
                 {m.role !== 'user' && !m.pending && !m.error && m.text ? (
                   <View style={{ flexDirection: 'row', gap: 12 }}>
                     <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect })}>
-                      <Text style={styles.correctionTitle}>Nghe</Text>
+                      <Text style={styles.correctionTitle}>{t('listen')}</Text>
                     </Pressable>
                     <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect, slow: true })}>
-                      <Text style={styles.correctionTitle}>Nghe chậm</Text>
+                      <Text style={styles.correctionTitle}>{t('listenSlow')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
                 {m.correction ? (
                   <View style={styles.correctionBox}>
                     <Text style={styles.correctionTitle}>
-                      Nên viết: {m.correction.corrected}
+                      {t('shouldWrite')} {m.correction.corrected}
                     </Text>
                     <Text style={styles.correctionDesc}>
                       {m.correction.explanation}
@@ -582,7 +591,7 @@ function RoleplaySession({
         <View style={styles.composerRow}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={voice.recording ? 'Dừng ghi âm' : 'Nói bằng giọng'}
+            accessibilityLabel={t(voice.recording ? 'stopRec' : 'speak')}
             onPress={voice.toggle}
             style={[
               styles.micBtn,
@@ -593,10 +602,10 @@ function RoleplaySession({
           </Pressable>
           <TextInput
             testID="roleplay-input"
-            accessibilityLabel="Tin nhắn"
+            accessibilityLabel={t('messageLabel')}
             value={draft}
             onChangeText={setDraft}
-            placeholder="Nói gì đó với nhân vật…"
+            placeholder={t('npcPlaceholder')}
             placeholderTextColor={theme.colors.inkMuted}
             returnKeyType="send"
             onSubmitEditing={() => void sendMessage()}
@@ -605,7 +614,7 @@ function RoleplaySession({
           <Pressable
             testID="roleplay-send"
             accessibilityRole="button"
-            accessibilityLabel="Gửi"
+            accessibilityLabel={t('send')}
             disabled={busy || !draft.trim()}
             onPress={() => void sendMessage()}
             style={[
@@ -637,7 +646,7 @@ function RoleplaySession({
         ]}
       >
         <Text style={allDone ? styles.ctaText : styles.quietText}>
-          {allDone ? 'Hoàn thành! Xem tổng kết' : 'Kết thúc và xem tổng kết'}
+          {t(allDone ? 'finishAll' : 'finish')}
         </Text>
       </Pressable>
     </View>
@@ -648,6 +657,8 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
   scenarioId?: string;
   lessonId?: string;
 }) {
+  const t = conversationMessages.useT();
+  const lang = useUiLanguage();
   const [scenario, setScenario] = useState<RoleplayScenario | null>(
     () => ROLEPLAY_SCENARIOS.find(item => item.id === scenarioId) ?? null,
   );
@@ -662,8 +673,8 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
     >
       <MoreZoneHeader
         zone="story"
-        eyebrow="SÂN KHẤU TÌNH HUỐNG"
-        title="Nhập vai"
+        eyebrow={t('roleplayEyebrow')}
+        title={t('roleplayTitle')}
         marginBottom={12}
       />
 
@@ -672,7 +683,7 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
         <Pressable
           testID="roleplay-back"
           accessibilityRole="button"
-          accessibilityLabel={lessonId ? 'Về lộ trình' : 'Trò chuyện'}
+          accessibilityLabel={t(lessonId ? 'backToPath' : 'chatLink')}
           onPress={lessonId ? onBack : () => open('/cu-tit')}
           style={({ pressed }) => [
             styles.backBtn,
@@ -680,7 +691,7 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
           ]}
         >
           <MoreIcon id="chat-outline" size={18} color={theme.colors.ink} />
-          <Text style={styles.backText}>{lessonId ? 'Về lộ trình' : 'Trò chuyện'}</Text>
+          <Text style={styles.backText}>{t(lessonId ? 'backToPath' : 'chatLink')}</Text>
         </Pressable>
       </View>
 
@@ -698,10 +709,10 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
             <View style={styles.heroCard}>
               <View style={styles.mockHero}>
                 <View style={styles.mockHeroCopy}>
-                  <Text style={styles.heroEyebrow}>SÂN KHẤU · CHỌN VAI</Text>
-                  <Text style={styles.heroTitle}>Chọn một tình huống</Text>
+                  <Text style={styles.heroEyebrow}>{t('roleplayKicker')}</Text>
+                  <Text style={styles.heroTitle}>{t('roleplayPick')}</Text>
                   <Text style={styles.heroDesc}>
-                    Vào vai người học và luyện một lượt hội thoại ngắn, có nhiệm vụ rõ ràng.
+                    {t('roleplayLead')}
                   </Text>
                 </View>
                 <View style={styles.mockArt} pointerEvents="none">
@@ -747,12 +758,12 @@ export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRou
                   />
                 </View>
                 <View style={styles.scenarioCopy}>
-                  <Text style={styles.scenarioTitle}>{s.title}</Text>
+                  <Text style={styles.scenarioTitle}>{lang === 'en' ? s.titleEn || s.title : s.title}</Text>
                   <Text style={styles.scenarioMeta}>
-                    {`${s.location} · ${DIALECT_LABEL[s.targetDialect]} · ${s.tasks.length} nhiệm vụ`}
+                    {`${lang === 'en' ? s.locationEn || s.location : s.location} · ${t(`dialect.${s.targetDialect}`)} · ${t('taskCount', { n: s.tasks.length })}`}
                   </Text>
                   <Text style={styles.scenarioStart}>
-                    Bắt đầu bằng: {s.tasks[0]}
+                    {t('startWithTask', { task: lang === 'en' && s.tasksEn?.length ? s.tasksEn[0] : s.tasks[0] })}
                   </Text>
                 </View>
                 <MoreIcon

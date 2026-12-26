@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
+import { friendsMessages } from '../i18n/social';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
 import {
@@ -23,7 +25,6 @@ import {
   LetterNoteIcon,
 } from './FriendParts';
 import { QuestCard } from './QuestCard';
-import { formatFriendsError, FRIENDS_TEXT } from './strings';
 
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
 
@@ -40,6 +41,21 @@ export function FriendsPanel({
   onOpenProfile,
   onMessageFriend,
 }: FriendsPanelProps) {
+  const t = friendsMessages.useT();
+  const lang = useUiLanguage();
+  const formatErr = useCallback((err: unknown): string => {
+    const x = err as { kind?: string; code?: string; status?: number } | null;
+    if (x?.kind === 'offline' || x?.kind === 'timeout') return t('offline');
+    if (x?.status === 429) return t('err.rate');
+    switch (x?.code) {
+      case 'invite_invalid': return t('err.invite_invalid');
+      case 'self_invite': return t('err.self_invite');
+      case 'already_friends': return t('err.already_friends');
+      case 'friend_limit': return t('err.friend_limit');
+      case 'display_name_required': return t('err.display_name_required');
+      default: return t('err.other');
+    }
+  }, [t]);
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
   const [loadErr, setLoadErr] = useState('');
@@ -61,12 +77,12 @@ export function FriendsPanel({
       setLoad('ok');
     } catch (e) {
       if (!alive.current || reqId !== reqIdRef.current) return;
-      const text = formatFriendsError(e);
-      setLoadErr(text === FRIENDS_TEXT.err.other ? FRIENDS_TEXT.failed : text);
-      setLoadOffline(text === FRIENDS_TEXT.offline);
+      const text = formatErr(e);
+      setLoadErr(text === t('err.other') ? t('failed') : text);
+      setLoadOffline(text === t('offline'));
       setLoad('error');
     }
-  }, [api]);
+  }, [api, formatErr, t]);
 
   useEffect(() => {
     alive.current = true;
@@ -95,7 +111,7 @@ export function FriendsPanel({
       const nextMsg = await fn();
       if (alive.current) setMsg(nextMsg);
     } catch (e) {
-      if (alive.current) setMsg({ kind: 'error', text: formatFriendsError(e) });
+      if (alive.current) setMsg({ kind: 'error', text: formatErr(e) });
     } finally {
       await refresh();
       busyRef.current = false;
@@ -105,7 +121,7 @@ export function FriendsPanel({
 
   if (load === 'loading') {
     return (
-      <FriendsEmptyState mood="suy-nghi" size={80} title={FRIENDS_TEXT.loading} />
+      <FriendsEmptyState mood="suy-nghi" size={80} title={t('loading')} />
     );
   }
 
@@ -119,7 +135,7 @@ export function FriendsPanel({
         action={
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={FRIENDS_TEXT.retry}
+            accessibilityLabel={t('retry')}
             onPress={() => {
               setLoad('loading');
               void refresh();
@@ -129,7 +145,7 @@ export function FriendsPanel({
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>{FRIENDS_TEXT.retry}</Text>
+            <Text style={styles.quietBtnText}>{t('retry')}</Text>
           </Pressable>
         }
       />
@@ -139,18 +155,18 @@ export function FriendsPanel({
   if (!data.displayName) {
     return (
       <View style={styles.card}>
-        <Text style={styles.note}>{FRIENDS_TEXT.nameSetup}</Text>
+        <Text style={styles.note}>{t('nameSetup')}</Text>
         <Pressable
           testID="friends-open-profile"
           accessibilityRole="button"
-          accessibilityLabel={FRIENDS_TEXT.nameSetupLink}
+          accessibilityLabel={t('nameSetupLink')}
           onPress={onOpenProfile}
           style={({ pressed }) => [
             styles.ctaBlock,
             pressed && styles.ctaPressed,
           ]}
         >
-          <Text style={styles.ctaText}>{FRIENDS_TEXT.nameSetupLink}</Text>
+          <Text style={styles.ctaText}>{t('nameSetupLink')}</Text>
         </Pressable>
       </View>
     );
@@ -177,7 +193,7 @@ export function FriendsPanel({
     void run('accept', async () => {
       const added = await api.accept(code.trim(), dayKey());
       setCode('');
-      return { kind: 'ok', text: FRIENDS_TEXT.acceptOk(added.displayName) };
+      return { kind: 'ok', text: t('acceptOk', { name: added.displayName }) };
     });
   };
 
@@ -186,16 +202,16 @@ export function FriendsPanel({
       {/* Bảng tên của tôi (.card.friend-event.notice-board) */}
       <View
         style={styles.noticeBoard}
-        accessibilityLabel={FRIENDS_TEXT.profileEyebrow}
+        accessibilityLabel={t('profileEyebrow')}
       >
         <View style={styles.paperPin} pointerEvents="none" />
         <AvatarCircle name={displayName} />
         <View style={styles.noticeCopy}>
           <Text style={styles.eyebrow}>
-            {FRIENDS_TEXT.profileEyebrow.toUpperCase()}
+            {t('profileEyebrow').toUpperCase()}
           </Text>
           <Text style={styles.noticeTitle}>
-            {FRIENDS_TEXT.youAre(displayName)}
+            {t('youAre', { name: displayName })}
           </Text>
         </View>
       </View>
@@ -204,7 +220,7 @@ export function FriendsPanel({
         <FriendsEmptyState
           mood="chao"
           size={112}
-          title={FRIENDS_TEXT.empty}
+          title={t('empty')}
         />
       ) : (
         friends.map(friend => (
@@ -253,7 +269,7 @@ export function FriendsPanel({
 
       {full ? (
         <View style={styles.card}>
-          <Text style={styles.note}>{FRIENDS_TEXT.full(data.maxFriends)}</Text>
+          <Text style={styles.note}>{t('full', { n: data.maxFriends })}</Text>
         </View>
       ) : (
         <>
@@ -262,10 +278,10 @@ export function FriendsPanel({
             <View style={styles.insetHead}>
               <View style={styles.insetCopy}>
                 <Text style={styles.eyebrow}>
-                  {FRIENDS_TEXT.inviteEyebrow.toUpperCase()}
+                  {t('inviteEyebrow').toUpperCase()}
                 </Text>
                 <Text style={styles.inviteTitle}>
-                  {FRIENDS_TEXT.inviteTitle}
+                  {t('inviteTitle')}
                 </Text>
               </View>
               <View style={styles.miniDetail} pointerEvents="none">
@@ -275,7 +291,7 @@ export function FriendsPanel({
 
             {data.invite ? (
               <View style={styles.stack}>
-                <Text style={styles.lbl}>{FRIENDS_TEXT.inviteCode}</Text>
+                <Text style={styles.lbl}>{t('inviteCode')}</Text>
                 <View style={styles.inviteCodeBox}>
                   <Text
                     testID="friend-invite-code"
@@ -286,16 +302,16 @@ export function FriendsPanel({
                   </Text>
                 </View>
                 <Text style={styles.note}>
-                  {FRIENDS_TEXT.inviteExpires(
-                    new Date(data.invite.expiresAt).toLocaleString('vi-VN', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    }),
-                  )}
+                  {t('inviteExpires', {
+                    when: new Date(data.invite.expiresAt).toLocaleString(
+                      lang === 'en' ? 'en-GB' : 'vi-VN',
+                      { dateStyle: 'short', timeStyle: 'short' },
+                    ),
+                  })}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={shared ? FRIENDS_TEXT.copied : FRIENDS_TEXT.copy}
+                  accessibilityLabel={shared ? t('copied') : t('copy')}
                   onPress={() => void handleShareCode(data.invite!.code)}
                   style={({ pressed }) => [
                     styles.quietBlock,
@@ -303,7 +319,7 @@ export function FriendsPanel({
                   ]}
                 >
                   <Text style={styles.quietBtnText}>
-                    {shared ? FRIENDS_TEXT.copied : FRIENDS_TEXT.copy}
+                    {shared ? t('copied') : t('copy')}
                   </Text>
                 </Pressable>
               </View>
@@ -332,10 +348,10 @@ export function FriendsPanel({
                 busy={busy === 'invite'}
                 label={
                   data.invite
-                    ? FRIENDS_TEXT.inviteNew
-                    : FRIENDS_TEXT.inviteCreate
+                    ? t('inviteNew')
+                    : t('inviteCreate')
                 }
-                busyLabel={FRIENDS_TEXT.working}
+                busyLabel={t('working')}
                 color={
                   data.invite
                     ? theme.colors.ink
@@ -354,10 +370,10 @@ export function FriendsPanel({
 
           {/* Form nhập mã mời */}
           <View style={styles.card}>
-            <Text style={styles.lbl}>{FRIENDS_TEXT.acceptLabel}</Text>
+            <Text style={styles.lbl}>{t('acceptLabel')}</Text>
             <TextInput
               testID="friend-code-input"
-              accessibilityLabel={FRIENDS_TEXT.acceptLabel}
+              accessibilityLabel={t('acceptLabel')}
               style={styles.codeInput}
               value={code}
               maxLength={20}
@@ -385,8 +401,8 @@ export function FriendsPanel({
             >
               <BusyLabel
                 busy={busy === 'accept'}
-                label={FRIENDS_TEXT.acceptBtn}
-                busyLabel={FRIENDS_TEXT.working}
+                label={t('acceptBtn')}
+                busyLabel={t('working')}
                 color={
                   acceptDisabled
                     ? theme.colors.inkMuted

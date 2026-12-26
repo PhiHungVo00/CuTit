@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { request, type RequestTokenProvider } from '@vietlearning/api-client';
 import { DisplayNameSchema, FriendProfileResponseSchema } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
+import { displayNameMessages } from '../i18n/account';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import type { SubRouteProps } from '../more';
 
 export function DisplayNameScreen({ onBack }: SubRouteProps) {
+  const t = displayNameMessages.useT();
   const [name, setName] = useState('');
-  const [error, setError] = useState('');
+  const [errorKey, setErrorKey] = useState<'failed' | 'bad' | 'saveFailed' | ''>('');
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -27,7 +29,7 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
         setReady(true);
       }
     };
-    void load().catch(() => { if (!signal.aborted) setError('Chưa tải được tên hiển thị. Kiểm tra mạng rồi thử lại.'); });
+    void load().catch(() => { if (!signal.aborted) setErrorKey('failed'); });
     return () => { binding.current = null; controller.abort(); };
   }, [revision]);
 
@@ -36,33 +38,33 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
     const options = binding.current;
     if (!options || saving) return;
     if (!input.success) {
-      setError("Tên chưa hợp lệ. Dùng 2–24 ký tự: chữ, số, khoảng trắng và . _ - '.");
+      setErrorKey('bad');
       return;
     }
     setSaving(true);
-    setError('');
+    setErrorKey('');
     try {
       await request('/v1/friends/profile', { ...options, method: 'PUT', body: { displayName: input.data }, schema: FriendProfileResponseSchema });
       if (!options.signal.aborted) onBack();
     } catch {
-      if (!options.signal.aborted) setError('Chưa lưu được tên. Kiểm tra mạng rồi thử lại.');
+      if (!options.signal.aborted) setErrorKey('saveFailed');
     } finally {
       if (!options.signal.aborted) setSaving(false);
     }
   };
 
-  return <DetailPage title="Tên hiển thị" eyebrow="Hồ sơ" onBack={onBack}>
+  return <DetailPage title={t('title')} eyebrow={t('profile')} onBack={onBack}>
     <DetailCard>
       {ready ? <>
-        <DetailText>Bạn bè thấy tên này khi học cùng hoặc nhắn tin, nhưng không thấy điểm hay chi tiết bài học. Tên đăng nhập và @tên tìm kiếm không đổi.</DetailText>
-        <DetailText title>Tên hiển thị cho bạn bè</DetailText>
-        <DetailField accessibilityLabel="Tên hiển thị cho bạn bè" value={name} maxLength={40}
-          editable={!saving} onChangeText={value => { setName(value); setError(''); }} />
-        <DetailText>2–24 ký tự: chữ, số, khoảng trắng và . _ - '. Không cần tên thật.</DetailText>
-        <DetailButton primary label={saving ? 'Đang lưu…' : 'Lưu tên'} disabled={saving || name.trim().length < 2} onPress={() => void save()} />
-      </> : error ? <DetailButton label="Thử lại" onPress={() => { setError(''); setRevision(n => n + 1); }} />
-        : <DetailText>Đang tải tên hiển thị…</DetailText>}
-      {error && <DetailText>{error}</DetailText>}
+        <DetailText>{t('explain')}</DetailText>
+        <DetailText title>{t('label')}</DetailText>
+        <DetailField accessibilityLabel={t('label')} value={name} maxLength={40}
+          editable={!saving} onChangeText={value => { setName(value); setErrorKey(''); }} />
+        <DetailText>{t('hint')}</DetailText>
+        <DetailButton primary label={t(saving ? 'busy' : 'save')} disabled={saving || name.trim().length < 2} onPress={() => void save()} />
+      </> : errorKey ? <DetailButton label={t('retry')} onPress={() => { setErrorKey(''); setRevision(n => n + 1); }} />
+        : <DetailText>{t('loading')}</DetailText>}
+      {errorKey ? <DetailText>{t(errorKey)}</DetailText> : null}
     </DetailCard>
   </DetailPage>;
 }

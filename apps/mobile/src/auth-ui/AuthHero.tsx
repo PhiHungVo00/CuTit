@@ -1,16 +1,18 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { accountMessages } from '../i18n/account';
 import { theme } from '../theme';
 import { authColors, fonts } from './AuthParts';
 
 export function AuthHero({ title, intro }: { title: string; intro?: string }) {
+  const t = accountMessages.useT();
   return (
     <View style={intro ? styles.shadow : undefined}>
       <View style={[styles.hero, !intro && styles.simpleHero]}>
         <View style={styles.copy}>
           <View style={styles.eyebrow}>
             <View style={styles.mark} />
-            <Text style={styles.eyebrowText}>CỔNG VÀO XÓM</Text>
+            <Text style={styles.eyebrowText}>{t('authEyebrow')}</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
             {title}

@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polyline, Text as SvgText } from 'react-native-svg';
+import { exerciseMessages } from '../i18n/lesson';
 import { theme } from '../theme';
 
 const Y_MIN = -10;
@@ -26,6 +27,7 @@ export function ContourChart({
   learner = null,
   label,
 }: ContourChartProps) {
+  const t = exerciseMessages.useT();
   const [width, setWidth] = useState(300);
   const height = 176;
   const pad = { l: 34, r: 8, t: 10, b: 10 };
@@ -116,14 +118,14 @@ export function ContourChart({
       <View style={styles.legend}>
         <View style={styles.legendItem}>
           <View style={styles.dashSwatch} />
-          <Text style={styles.legendText}>Mẫu</Text>
+          <Text style={styles.legendText}>{t('legendSample')}</Text>
         </View>
         <View style={styles.legendItem}>
           <View style={styles.solidSwatch} />
-          <Text style={styles.legendText}>Giọng của bạn</Text>
+          <Text style={styles.legendText}>{t('legendYou')}</Text>
         </View>
         <Text style={styles.axisText}>
-          Trục dọc: nửa cung (semitone) so với giọng thường của bạn
+          {t('yAxis')}
         </Text>
       </View>
     </View>

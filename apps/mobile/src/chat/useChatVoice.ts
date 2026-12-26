@@ -4,8 +4,11 @@ import { GatewayRequestError } from '@vietlearning/api-client';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { transcribe } from './chatGateway';
 import { updateDeviceSettings, useDeviceSettings } from '../more/deviceSettings';
+import { conversationMessages } from '../i18n/tools';
+import { getUiLanguage } from '../i18n';
 
 export function useChatVoice(onTranscript: (text: string) => void) {
+  const t = conversationMessages.useT();
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const { start, stop, result, state, error } = recorder;
   const [note, setNote] = useState('');
@@ -24,7 +27,7 @@ export function useChatVoice(onTranscript: (text: string) => void) {
   useEffect(() => {
     if (!result) return;
     if (result.durationMs < 500) {
-      setNote('Bấm nút micro, nói hết câu rồi bấm lại để dừng.');
+      setNote(conversationMessages.t('voice.too-short'));
       return;
     }
 
@@ -37,11 +40,9 @@ export function useChatVoice(onTranscript: (text: string) => void) {
         if (controller.signal.aborted) return;
         if (text && !mock) receive.current(text);
         setNote(
-          mock
-            ? 'Chữ mẫu: dịch vụ nhận dạng giọng nói chưa được nối.'
-            : text
-            ? 'Kiểm tra chữ nghe được rồi bấm Gửi.'
-            : 'Chưa nghe rõ lời nói. Hãy nói to, gần micro hơn.',
+          conversationMessages.t(
+            mock ? 'voiceMock' : text ? 'voiceCheck' : 'voice.no-speech',
+          ),
         );
       })
       .catch((cause: unknown) => {
@@ -49,11 +50,13 @@ export function useChatVoice(onTranscript: (text: string) => void) {
         const kind =
           cause instanceof GatewayRequestError ? cause.kind : undefined;
         setNote(
-          kind === 'quota'
-            ? 'Hôm nay bạn đã dùng hết thời lượng nhận giọng nói. Hãy gõ chữ nhé — mai lại nói được.'
-            : kind === 'offline' || kind === 'timeout'
-            ? 'Không gửi được âm thanh. Kiểm tra kết nối mạng.'
-            : 'Không nhận dạng được giọng nói. Thử lại hoặc gõ chữ.',
+          conversationMessages.t(
+            kind === 'quota'
+              ? 'voice.quota'
+              : kind === 'offline' || kind === 'timeout'
+              ? 'voice.network'
+              : 'voice.failed',
+          ),
         );
       })
       .finally(() => {
@@ -72,7 +75,7 @@ export function useChatVoice(onTranscript: (text: string) => void) {
     }
     setNote('');
     if (Platform.OS !== 'android') {
-      setNote('Thiết bị này không thu âm được trong ứng dụng. Hãy gõ chữ.');
+      setNote(t('voice.unsupported'));
       return;
     }
     if (voiceConsent) {
@@ -80,15 +83,15 @@ export function useChatVoice(onTranscript: (text: string) => void) {
       return;
     }
     Alert.alert(
-      'Giọng nói của bạn đi đâu?',
-      'Bản ghi âm được gửi tới Google Gemini (hoặc Groq khi Google bận). Bé Cu Tít không lưu bản ghi. Ứng dụng dùng gói miễn phí nên Google có thể dùng bản ghi để cải thiện sản phẩm và người của Google có thể nghe lại.',
+      t('voicePrivacyTitle'),
+      t('voicePrivacyShort'),
       [
-        { text: 'Để sau', style: 'cancel' },
+        { text: t('notNow'), style: 'cancel' },
         {
-          text: 'Đồng ý, ghi âm',
+          text: t('agreeRecord'),
           onPress: () => {
             void updateDeviceSettings({ voiceConsent: true }).then(start)
-              .catch(() => setNote('Chưa lưu được cài đặt. Hãy thử lại.'));
+              .catch(() => setNote(getUiLanguage() === 'en' ? 'Could not save settings. Please try again.' : 'Chưa lưu được cài đặt. Hãy thử lại.'));
           },
         },
       ],

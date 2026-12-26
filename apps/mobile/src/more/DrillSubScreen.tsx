@@ -16,6 +16,8 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { theme } from '../theme';
+import { practiceMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreStreakPill, MoreZoneHeader } from './MoreParts';
 import {
   DIALECT_DICTIONARY,
@@ -99,7 +101,15 @@ function makeOptions(
   return shuffle([answer, ...distractors], r);
 }
 
-function makeDialectQuiz(r: () => number, n: number): ChoiceDrill {
+type TranslateFn = ReturnType<typeof practiceMessages.useT>;
+
+function meaningFor(meaning: string, lang: 'vi' | 'en'): string {
+  if (lang === 'vi') return meaning;
+  const m = /\(([^()]+)\)\s*$/.exec(meaning);
+  return m ? m[1] : meaning;
+}
+
+function makeDialectQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
   const differing = DIALECT_DICTIONARY.filter(e => e.north !== e.south);
   const e = pick(differing, r);
   const regions = (['south', 'central'] as const).filter(d => e[d] !== e.north);
@@ -108,7 +118,9 @@ function makeDialectQuiz(r: () => number, n: number): ChoiceDrill {
   return {
     key: `dialect:${e.id}:${target}`,
     type: 'quiz',
-    prompt: `Người miền ${REGION_LABEL[target]} gọi “${e.north}” là gì?`,
+    prompt: lang === 'en'
+      ? t('qDialect', { region: t(`region.${target}`), word: e.north })
+      : `Người miền ${REGION_LABEL[target]} gọi “${e.north}” là gì?`,
     options: makeOptions(
       answer,
       DIALECT_DICTIONARY.map(x => x[target]).concat(
@@ -118,16 +130,20 @@ function makeDialectQuiz(r: () => number, n: number): ChoiceDrill {
       r,
     ),
     answer,
-    explanation: `${e.meaning}: Bắc “${e.north}”, Trung “${e.central}”, Nam “${e.south}”.`,
+    explanation: lang === 'en'
+      ? t('qDialectExplain', { meaning: meaningFor(e.meaning, lang), north: e.north, central: e.central, south: e.south })
+      : `${e.meaning}: Bắc “${e.north}”, Trung “${e.central}”, Nam “${e.south}”.`,
   };
 }
 
-function makeHonorificQuiz(r: () => number, n: number): ChoiceDrill {
+function makeHonorificQuiz(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
   const p = pick(HONORIFIC_PAIRS_20, r);
   return {
     key: `honorific:${p.id}`,
     type: 'quiz',
-    prompt: `${p.relationName}: người nói xưng là gì và gọi người nghe là “${p.listener}”?`,
+    prompt: lang === 'en'
+      ? t('qHonorific', { relation: p.relationNameEn || p.relationName, listener: p.listener })
+      : `${p.relationName}: người nói xưng là gì và gọi người nghe là “${p.listener}”?`,
     options: makeOptions(
       p.speaker,
       HONORIFIC_PAIRS_20.map(x => x.speaker),
@@ -135,20 +151,20 @@ function makeHonorificQuiz(r: () => number, n: number): ChoiceDrill {
       r,
     ),
     answer: p.speaker,
-    explanation: `${p.example} — ${p.explanation}`,
+    explanation: `${p.example} — ${lang === 'en' ? p.explanationEn || p.explanation : p.explanation}`,
   };
 }
 
-function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
+function makeFill(r: () => number, n: number, maxLevel: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
   const items = SENTENCE_BANK.filter(
     s => s.level <= maxLevel && s.tokens.length >= 3,
   );
   const s = pick(items, r);
   const candidates = s.tokens
-    .map((t, i) => ({ t, i }))
-    .filter(({ t }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(t.tag));
-  const { t, i } = pick(
-    candidates.length ? candidates : s.tokens.map((tok, idx) => ({ t: tok, i: idx })),
+    .map((tok, i) => ({ tok, i }))
+    .filter(({ tok }) => ['V', 'O', 'N', 'ADJ', 'MOD', 'QW'].includes(tok.tag));
+  const { tok: pickedTok, i } = pick(
+    candidates.length ? candidates : s.tokens.map((tok, idx) => ({ tok, i: idx })),
     r,
   );
   const order = s.accepted[0];
@@ -156,38 +172,44 @@ function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
     .map(idx => (idx === i ? '____' : s.tokens[idx].text))
     .join(' ');
   const sameTag = SENTENCE_BANK.flatMap(x =>
-    x.tokens.filter(k => k.tag === t.tag).map(k => k.text),
+    x.tokens.filter(k => k.tag === pickedTok.tag).map(k => k.text),
   );
+  const sentence = order.map(idx => s.tokens[idx].text).join(' ');
   return {
     key: `fill:${s.id}:${i}`,
     type: 'fill',
-    prompt: `Điền từ thích hợp: “${shown}” (${s.translation})`,
-    options: makeOptions(t.text, sameTag, n, r),
-    answer: t.text,
-    explanation: `Câu đúng: “${order.map(idx => s.tokens[idx].text).join(' ')}”.`,
+    prompt: lang === 'en'
+      ? t('qFill', { shown, translation: s.translation })
+      : `Điền từ thích hợp: “${shown}” (${s.translation})`,
+    options: makeOptions(pickedTok.text, sameTag, n, r),
+    answer: pickedTok.text,
+    explanation: lang === 'en'
+      ? t('qFillExplain', { sentence })
+      : `Câu đúng: “${sentence}”.`,
   };
 }
 
-function makeListen(r: () => number, n: number): ChoiceDrill {
+function makeListen(r: () => number, n: number, t: TranslateFn, lang: 'vi' | 'en'): ChoiceDrill {
   const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
   if (r() < 0.5) {
     const answer = pick(tones, r);
     return {
       key: `listen:tone:${answer}`,
       type: 'listen',
-      prompt: 'Nghe và chọn âm tiết bạn nghe được',
+      prompt: lang === 'en' ? t('qTone') : 'Nghe và chọn âm tiết bạn nghe được',
       speak: answer,
       options: makeOptions(answer, tones, n, r),
       answer,
-      explanation:
-        'Sáu thanh: ma (ngang), mà (huyền), má (sắc), mả (hỏi), mã (ngã), mạ (nặng).',
+      explanation: lang === 'en'
+        ? t('qToneExplain')
+        : 'Sáu thanh: ma (ngang), mà (huyền), má (sắc), mả (hỏi), mã (ngã), mạ (nặng).',
     };
   }
   const e = pick(DIALECT_DICTIONARY, r);
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
-    prompt: 'Nghe và chọn từ bạn nghe được',
+    prompt: lang === 'en' ? t('qWord') : 'Nghe và chọn từ bạn nghe được',
     speak: e.north,
     options: makeOptions(
       e.north,
@@ -196,7 +218,7 @@ function makeListen(r: () => number, n: number): ChoiceDrill {
       r,
     ),
     answer: e.north,
-    explanation: `“${e.north}”: ${e.meaning}.`,
+    explanation: `“${e.north}”: ${meaningFor(e.meaning, lang)}.`,
   };
 }
 
@@ -230,7 +252,7 @@ function makeRepeat(r: () => number, maxLevel: number): RepeatDrill {
   };
 }
 
-function generateSession(seed: number, level = 1, size = 8): Drill[] {
+function generateSession(seed: number, level: number, size: number, t: TranslateFn, lang: 'vi' | 'en'): Drill[] {
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
   const maxLevel = Math.max(1, level + 1);
@@ -243,11 +265,11 @@ function generateSession(seed: number, level = 1, size = 8): Drill[] {
     }
   };
   const makers: (() => Drill)[] = [
-    () => makeDialectQuiz(r, n),
-    () => makeFill(r, n, maxLevel),
-    () => makeListen(r, n),
+    () => makeDialectQuiz(r, n, t, lang),
+    () => makeFill(r, n, maxLevel, t, lang),
+    () => makeListen(r, n, t, lang),
     () => makeMatch(r),
-    () => makeHonorificQuiz(r, n),
+    () => makeHonorificQuiz(r, n, t, lang),
     () => makeRepeat(r, maxLevel),
   ];
   for (let i = 0, guard = 0; out.length < size && guard < 200; i++, guard++) {
@@ -285,6 +307,7 @@ function ChoiceView({
   drill: ChoiceDrill;
   onDone: (correct: boolean, quality?: number) => void;
 }) {
+  const t = practiceMessages.useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const correct = chosen === drill.answer;
 
@@ -301,7 +324,7 @@ function ChoiceView({
             ]}
           >
             <SpeakerIcon />
-            <Text style={styles.quietBtnText}>Nghe lại</Text>
+            <Text style={styles.quietBtnText}>{t('replay')}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -311,12 +334,12 @@ function ChoiceView({
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>Nghe chậm</Text>
+            <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
           </Pressable>
         </View>
       ) : null}
 
-      <View accessibilityLabel="Lựa chọn" style={styles.choices}>
+      <View accessibilityLabel={t('choices')} style={styles.choices}>
         {drill.options.map((opt, idx) => {
           const isRight = chosen !== null && opt === drill.answer;
           const isWrong = chosen !== null && opt === chosen && opt !== drill.answer;
@@ -390,7 +413,7 @@ function ChoiceView({
                   !correct && styles.feedbackWrongText,
                 ]}
               >
-                {correct ? 'Đúng rồi!' : `Chưa đúng. Đáp án: “${drill.answer}”.`}
+                {correct ? t('right').trimEnd() : t('wrong', { answer: drill.answer }).trimEnd()}
               </Text>
               <Text
                 style={[
@@ -412,7 +435,7 @@ function ChoiceView({
               pressed && styles.ctaBtnPressed,
             ]}
           >
-            <Text style={styles.ctaText}>Tiếp →</Text>
+            <Text style={styles.ctaText}>{t('next')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -427,6 +450,7 @@ function MatchView({
   drill: MatchDrill;
   onDone: (correct: boolean, quality?: number) => void;
 }) {
+  const t = practiceMessages.useT();
   const rights = useMemo(
     () =>
       [...drill.pairs.map(p => p.right)].sort((a, b) =>
@@ -454,10 +478,10 @@ function MatchView({
   return (
     <View style={styles.drillBody}>
       <Text style={styles.caption}>
-        Chạm một từ miền Bắc, rồi chạm từ miền Nam cùng nghĩa.
+        {t('matchHint')}
       </Text>
       <View style={styles.matchGrid}>
-        <View style={styles.matchCol} accessibilityLabel="Miền Bắc">
+        <View style={styles.matchCol} accessibilityLabel={t('north')}>
           {drill.pairs.map(p => {
             const isMatched = matched.includes(p.left);
             const isSelected = left === p.left;
@@ -479,7 +503,7 @@ function MatchView({
             );
           })}
         </View>
-        <View style={styles.matchCol} accessibilityLabel="Miền Nam">
+        <View style={styles.matchCol} accessibilityLabel={t('south')}>
           {rights.map(r => {
             const isMatched = drill.pairs.some(
               p => p.right === r && matched.includes(p.left),
@@ -505,7 +529,7 @@ function MatchView({
       {mistakes > 0 ? (
         <View style={[styles.feedback, styles.feedbackWrong]}>
           <Text style={styles.feedbackWrongText}>
-            Ghép sai {mistakes} lần
+            {t('matchMistakes', { n: mistakes })}
           </Text>
         </View>
       ) : null}
@@ -520,7 +544,7 @@ function MatchView({
             pressed && styles.ctaBtnPressed,
           ]}
         >
-          <Text style={styles.ctaText}>Tiếp →</Text>
+          <Text style={styles.ctaText}>{t('next')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -534,6 +558,7 @@ function RepeatView({
   drill: RepeatDrill;
   onDone: (correct: boolean, quality?: number) => void;
 }) {
+  const t = practiceMessages.useT();
   return (
     <View style={styles.drillBody}>
       <Text style={styles.repeatPhrase}>“{drill.text}”</Text>
@@ -548,7 +573,7 @@ function RepeatView({
           ]}
         >
           <SpeakerIcon />
-          <Text style={styles.quietBtnText}>Nghe mẫu</Text>
+          <Text style={styles.quietBtnText}>{t('playSample')}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -558,13 +583,13 @@ function RepeatView({
             pressed && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>Nghe chậm</Text>
+          <Text style={styles.quietBtnText}>{t('listenSlow')}</Text>
         </Pressable>
       </View>
       <Text style={styles.caption}>
-        Đọc to theo mẫu rồi tự đánh giá (chấm thanh điệu tự động có ở mục Phát âm).
+        {t('repeatHint')}
       </Text>
-      <View style={styles.replies} accessibilityLabel="Tự đánh giá">
+      <View style={styles.replies} accessibilityLabel={t('selfRate')}>
         <Pressable
           accessibilityRole="button"
           onPress={() => onDone(false)}
@@ -573,7 +598,7 @@ function RepeatView({
             pressed && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>Khó</Text>
+          <Text style={styles.quietBtnText}>{t('hard')}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -583,7 +608,7 @@ function RepeatView({
             pressed && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>Được</Text>
+          <Text style={styles.quietBtnText}>{t('ok')}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -593,7 +618,7 @@ function RepeatView({
             pressed && styles.ctaBtnPressed,
           ]}
         >
-          <Text style={styles.ctaText}>Dễ</Text>
+          <Text style={styles.ctaText}>{t('easy')}</Text>
         </Pressable>
       </View>
     </View>
@@ -601,12 +626,14 @@ function RepeatView({
 }
 
 export function DrillSubScreen({ onBack }: SubRouteProps) {
+  const t = practiceMessages.useT();
+  const lang = useUiLanguage();
   const [seed, setSeed] = useState(() => Date.now() % 100000);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
   const answered = useRef<string | null>(null);
 
-  const session = useMemo(() => generateSession(seed, 1, 8), [seed]);
+  const session = useMemo(() => generateSession(seed, 1, 8, t, lang), [seed, t, lang]);
   const drill = session[index];
   const finished = index >= session.length;
   const shown = Math.min(index, session.length);
@@ -635,8 +662,8 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
       {/* Web DrillRoute không nạp cu-know.css nên nền đầu trang giữ màu zoneTrail (#e6efe0) như _ref/05-luyen-tap.png */}
       <MoreZoneHeader
         zone="trail"
-        eyebrow="SỔ LUYỆN NHANH"
-        title="Luyện tập theo câu"
+        eyebrow={t('drillEyebrow')}
+        title={t('drillTitle')}
         right={<MoreStreakPill days={0} />}
         marginBottom={12}
       />
@@ -644,7 +671,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="drill-back"
-          label="← Luyện tập"
+          label={t('practiceLink')}
           onPress={onBack}
         />
       </View>
@@ -655,7 +682,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
             <View
               style={styles.meter}
               accessibilityRole="progressbar"
-              accessibilityLabel="Tiến độ phiên"
+              accessibilityLabel={t('sessionProgress')}
               accessibilityValue={{ min: 0, max: session.length, now: shown }}
             >
               <View style={[styles.meterGain, { width: `${progressPct}%` }]} />
@@ -666,9 +693,9 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
           </View>
 
           <Text style={styles.eyebrow}>
-            {`${TYPE_LABEL[drill.type].toUpperCase()} · BÀI ${index + 1}/${session.length}`}
+            {t('itemOf', { type: t(`type.${drill.type}`), i: index + 1, n: session.length }).toUpperCase()}
           </Text>
-          <Text style={styles.question}>{drill.prompt}</Text>
+          <Text style={styles.question}>{lang === 'en' && drill.type === 'match' ? t('qMatch') : lang === 'en' && drill.type === 'repeat' ? t('qRepeat') : drill.prompt}</Text>
 
           {(drill.type === 'quiz' ||
             drill.type === 'fill' ||
@@ -693,10 +720,10 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
             accessibilityIgnoresInvertColors
           />
           <Text style={styles.celebrateTitle}>
-            Xong phiên! {score}/{session.length} bài đúng
+            {t('sessionDone', { score, n: session.length })}
           </Text>
           <Text style={styles.celebrateDesc}>
-            Bài sai đã được lưu để ôn lại theo lịch SM-2.
+            {t('sessionDoneHint')}
           </Text>
           <Pressable
             testID="drill-new-session"
@@ -712,7 +739,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
               pressed && styles.ctaBtnPressed,
             ]}
           >
-            <Text style={styles.ctaText}>Phiên mới</Text>
+            <Text style={styles.ctaText}>{t('newSession')}</Text>
           </Pressable>
         </View>
       ) : null}

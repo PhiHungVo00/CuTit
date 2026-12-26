@@ -52,6 +52,9 @@ import { RemoteScreen } from './src/screens/RemoteScreen';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
+import { socialCallMessages } from './src/i18n/social';
+import { spotlightMessages } from './src/i18n/shell';
+import { useUiLanguage } from './src/i18n';
 import { theme } from './src/theme';
 
 const WELCOME_KEY = 'cutit_rn_welcome_seen';
@@ -112,6 +115,9 @@ function App() {
 
 function AppContent() {
   const safeAreaInsets = useSafeAreaInsets();
+  const tsp = spotlightMessages.useT();
+  const tc = socialCallMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
   const learningReady = useLearningReady();
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
@@ -462,7 +468,7 @@ function AppContent() {
           <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Quay lại"
+              accessibilityLabel={tsp('back')}
               testID="nav-back"
               onPress={() => setSubScreen(null)}
               style={({ pressed }) => [
@@ -470,10 +476,10 @@ function AppContent() {
                 pressed && styles.backButtonPressed,
               ]}
             >
-              <Text style={styles.backText}>‹ Quay lại</Text>
+              <Text style={styles.backText}>‹ {tsp('back')}</Text>
             </Pressable>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {SCREEN_TITLES[subScreen]}
+              {lang === 'en' && subScreen === 'call' ? tc('call.title') : SCREEN_TITLES[subScreen]}
             </Text>
             <View style={styles.headerSpacer} />
           </View>
@@ -515,14 +521,14 @@ function AppContent() {
       <View style={styles.incomingScrim}>
         <DetailCard>
           <DetailText title>{incoming.invite.from.displayName}</DetailText>
-          <DetailText>{incoming.invite.kind === 'video' ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến'}</DetailText>
-          <DetailButton primary label="Nghe" onPress={() => {
+          <DetailText>{incoming.invite.kind === 'video' ? tc('call.incomingKindVideo') : tc('call.incomingKindVoice')}</DetailText>
+          <DetailButton primary label={tc('call.accept')} onPress={() => {
             const invite = incoming.invite;
             if (!invite) return;
             incoming.clear();
             openRoute(`/goi/${invite.callId}?video=${invite.kind === 'video' ? 1 : 0}&accept=1`);
           }} />
-          <DetailButton label="Từ chối" onPress={() => {
+          <DetailButton label={tc('call.decline')} onPress={() => {
             const invite = incoming.invite;
             incoming.clear();
             if (invite) void social.declineCall(invite.callId).catch(() => undefined);

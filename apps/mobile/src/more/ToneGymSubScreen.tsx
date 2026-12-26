@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { SpeakerIcon } from '../lesson/LessonIcons';
 import { useLearningState } from '../lesson/learningStore';
+import { toneGymMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import {
   CAST_IMAGES,
@@ -43,9 +45,15 @@ const TAB_LABELS: { id: Tab; label: string }[] = [
   { id: 'progress', label: 'Tiến bộ' },
 ];
 
-const toneName = (id: ToneId) => getToneReference(id).name.toLowerCase();
+const toneNameFor = (id: ToneId, lang: 'vi' | 'en') => {
+  const ref = getToneReference(id);
+  return (lang === 'en' ? ref.nameEn : ref.name).toLowerCase();
+};
 
 function MinimalPairs({ seed }: { seed: number }) {
+  const t = toneGymMessages.useT();
+  const lang = useUiLanguage();
+  const toneName = (id: ToneId) => toneNameFor(id, lang);
   const [i, setI] = useState(0);
   const q = useMemo(() => minimalPairQuestion(seed + i), [seed, i]);
   const [chosen, setChosen] = useState<ToneId | null>(null);
@@ -61,7 +69,7 @@ function MinimalPairs({ seed }: { seed: number }) {
   return (
     <View style={styles.stack}>
       <View style={styles.gymAsk}>
-        <Text style={styles.gymQ}>Bạn nghe thấy từ nào?</Text>
+        <Text style={styles.gymQ}>{t('pairsQ')}</Text>
         <Pressable
           testID="gym-pairs-listen"
           accessibilityRole="button"
@@ -72,12 +80,12 @@ function MinimalPairs({ seed }: { seed: number }) {
           ]}
         >
           <SpeakerIcon size={18} color={theme.colors.ink} />
-          <Text style={styles.listenBtnText}>Nghe</Text>
+          <Text style={styles.listenBtnText}>{t('listen')}</Text>
         </Pressable>
       </View>
 
       <View
-        accessibilityLabel="Lựa chọn"
+        accessibilityLabel={t('options')}
         style={styles.gridThree}
       >
         {q.options.map((o, idx) => {
@@ -114,7 +122,7 @@ function MinimalPairs({ seed }: { seed: number }) {
       </View>
 
       <Text style={styles.caption}>
-        Máy chưa đọc được âm thanh? Bạn vẫn có thể chọn và xem đáp án.
+        {t('noAudio')}
       </Text>
 
       {chosen !== null ? (
@@ -128,14 +136,14 @@ function MinimalPairs({ seed }: { seed: number }) {
             />
             <Text style={styles.feedbackStrong}>
               {isRight
-                ? 'Đúng rồi!'
-                : `Chưa đúng — từ được đọc là “${q.word}”.`}
+                ? t('right')
+                : t('wrong', { word: q.word })}
             </Text>
           </View>
           <View style={styles.gymList}>
             {q.options.map(o => (
               <Text key={o.tone} style={styles.gymListItem}>
-                {`“${o.vi}” (${toneName(o.tone)}): ${set.forms[o.tone]?.en ?? ''}`}
+                {t('meaning', { word: o.vi, tone: toneName(o.tone), en: set.forms[o.tone]?.en ?? '' })}
               </Text>
             ))}
           </View>
@@ -151,7 +159,7 @@ function MinimalPairs({ seed }: { seed: number }) {
               pressed && styles.ctaBtnPressed,
             ]}
           >
-            <Text style={styles.ctaText}>Câu tiếp →</Text>
+            <Text style={styles.ctaText}>{t('nextQ')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -162,6 +170,9 @@ function MinimalPairs({ seed }: { seed: number }) {
 const ROUND = 10;
 
 function CatchTone({ seed }: { seed: number }) {
+  const t = toneGymMessages.useT();
+  const lang = useUiLanguage();
+  const toneName = (id: ToneId) => toneNameFor(id, lang);
   const [game, setGame] = useState(0);
   const round = useMemo(
     () => catchToneRound(seed + 1000 * game, ROUND),
@@ -214,12 +225,12 @@ function CatchTone({ seed }: { seed: number }) {
     return (
       <View style={styles.stack}>
         <Text style={styles.captionLead}>
-          Nghe một âm tiết và chọn đúng thanh trước khi hết giờ. Đúng liên tiếp thì thời gian ngắn dần.
+          {t('catchIntro')}
         </Text>
         {done ? (
           <View accessibilityLiveRegion="polite" style={styles.msgBox}>
             <Text style={styles.msgText}>
-              {`Xong lượt: đúng ${correct}/${ROUND} · tốc độ cuối ${(limit / 1000).toFixed(1)} giây/câu`}
+              {t('catchDone', { c: correct, n: ROUND, s: (limit / 1000).toFixed(1) })}
             </Text>
           </View>
         ) : null}
@@ -240,7 +251,7 @@ function CatchTone({ seed }: { seed: number }) {
           ]}
         >
           <Text style={styles.ctaText}>
-            {done ? 'Chơi lại' : 'Bắt đầu (10 câu)'}
+            {t(done ? 'again' : 'catchStart')}
           </Text>
         </Pressable>
       </View>
@@ -253,7 +264,7 @@ function CatchTone({ seed }: { seed: number }) {
     <View style={styles.stack}>
       <View style={styles.gymAsk}>
         <Text style={styles.gymQ}>
-          Câu {i + 1}/{ROUND} — thanh gì?
+          {t('catchQ', { i: i + 1, n: ROUND })}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -264,20 +275,20 @@ function CatchTone({ seed }: { seed: number }) {
           ]}
         >
           <SpeakerIcon size={18} color={theme.colors.ink} />
-          <Text style={styles.listenBtnText}>Nghe</Text>
+          <Text style={styles.listenBtnText}>{t('listen')}</Text>
         </Pressable>
       </View>
 
       <View
         style={styles.meter}
         accessibilityRole="progressbar"
-        accessibilityLabel="Thời gian còn lại"
+        accessibilityLabel={t('timeLeft')}
         accessibilityValue={{ min: 0, max: limit, now: Math.round(answer ? 0 : left) }}
       >
         <View style={[styles.meterFill, { width: `${pct}%` }]} />
       </View>
 
-      <View accessibilityLabel="Sáu thanh" style={styles.toneGrid}>
+      <View accessibilityLabel={t('tonesGroup')} style={styles.toneGrid}>
         {[0, 2, 4].map(startIdx => (
           <View key={startIdx} style={styles.toneGridRow}>
             {TONES.slice(startIdx, startIdx + 2).map(tone => {
@@ -313,10 +324,10 @@ function CatchTone({ seed }: { seed: number }) {
             />
             <Text style={styles.feedbackStrong}>
               {answer.tone === null
-                ? `Hết giờ! “${item.word}” mang ${toneName(item.tone)}.`
+                ? t('timeout', { word: item.word, tone: toneName(item.tone) })
                 : answer.ok
-                ? `Đúng: “${item.word}” — ${toneName(item.tone)}.`
-                : `Chưa đúng: “${item.word}” mang ${toneName(item.tone)}.`}
+                ? t('catchRight', { word: item.word, tone: toneName(item.tone) })
+                : t('catchWrong', { word: item.word, tone: toneName(item.tone) })}
             </Text>
           </View>
           <Pressable
@@ -330,7 +341,7 @@ function CatchTone({ seed }: { seed: number }) {
               pressed && styles.ctaBtnPressed,
             ]}
           >
-            <Text style={styles.ctaText}>Câu tiếp →</Text>
+            <Text style={styles.ctaText}>{t('nextQ')}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -339,34 +350,37 @@ function CatchTone({ seed }: { seed: number }) {
 }
 
 function ToneProgress() {
+  const t = toneGymMessages.useT();
+  const lang = useUiLanguage();
+  const toneName = (id: ToneId) => toneNameFor(id, lang);
   const { toneStats } = useLearningState();
   const byDay = useGymByDay();
   const rows = toneProgress(toneStats, byDay);
   const pct = (x: number | null) =>
-    x === null ? 'chưa có' : `${Math.round(x * 100)}%`;
+    x === null ? t('none') : `${Math.round(x * 100)}%`;
 
   return (
     <View style={styles.stack}>
       <Text style={styles.captionLead}>
-        Điểm nói lấy từ các bài luyện thanh trong lộ trình; nghe đúng lấy từ phòng tập này.
+        {t('progressLead')}
       </Text>
-      <View accessibilityLabel="Tiến bộ từng thanh" style={styles.progressList}>
+      <View accessibilityLabel={t('progressTable')} style={styles.progressList}>
         {rows.map(r => (
           <View key={r.tone} style={styles.toneCard}>
             <Text style={styles.toneCardTitle}>{toneName(r.tone)}</Text>
             <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Nói</Text>
+              <Text style={styles.progressLabel}>{t('speak')}</Text>
               <View style={styles.meter}>
                 <View
                   style={[styles.meterFill, { width: `${r.speakAvg ?? 0}%` }]}
                 />
               </View>
               <Text style={styles.progressValue}>
-                {r.speakAvg === null ? 'chưa có' : `${r.speakAvg}/100`}
+                {r.speakAvg === null ? t('none') : `${r.speakAvg}/100`}
               </Text>
             </View>
             <View style={styles.progressRow}>
-              <Text style={styles.progressLabel}>Nghe đúng</Text>
+              <Text style={styles.progressLabel}>{t('hear')}</Text>
               <View style={styles.meter}>
                 <View
                   style={[
@@ -397,6 +411,7 @@ function ToneProgress() {
 }
 
 export function ToneGymSubScreen({ onBack }: SubRouteProps) {
+  const t = toneGymMessages.useT();
   const [tab, setTab] = useState<Tab>('pairs');
   const [seed] = useState(() => Date.now() % 2147483646);
 
@@ -409,15 +424,15 @@ export function ToneGymSubScreen({ onBack }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="practice"
-        eyebrow="PHÒNG THANH ĐIỆU"
-        title="Phòng thanh điệu"
+        eyebrow={t('room')}
+        title={t('title')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="tone-gym-back"
-          label="← Luyện tập"
+          label={t('back')}
           onPress={onBack}
         />
       </View>
@@ -425,9 +440,9 @@ export function ToneGymSubScreen({ onBack }: SubRouteProps) {
       <View style={styles.card}>
         <View style={styles.insetHead}>
           <View style={styles.insetCopy}>
-            <Text style={styles.eyebrow}>CÁC BÀI LUYỆN</Text>
+            <Text style={styles.eyebrow}>{t('tabs').toUpperCase()}</Text>
             <Text style={styles.insetLead}>
-              Luyện tai trước, luyện miệng sau: nghe phân biệt từng cặp thanh, rồi thử bắt thanh thật nhanh.
+              {t('lead')}
             </Text>
           </View>
           <View style={styles.miniDetail}>
@@ -447,7 +462,7 @@ export function ToneGymSubScreen({ onBack }: SubRouteProps) {
                 onPress={() => setTab(item.id)}
                 style={[styles.gymTabBtn, active && styles.gymTabBtnActive]}
               >
-                <Text style={styles.gymTabText}>{item.label}</Text>
+                <Text style={styles.gymTabText}>{t(`tab.${item.id}`)}</Text>
               </Pressable>
             );
           })}

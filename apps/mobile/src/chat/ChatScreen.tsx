@@ -17,6 +17,8 @@ import type {
   UiAction,
 } from '@vietlearning/contracts/api/chat';
 import { CuIcon } from '../ui/CuIcon';
+import { conversationMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { ChatIcon, type ChatIconName } from './ChatIcon';
 import { styles } from './styles';
 import {
@@ -27,10 +29,6 @@ import {
 import { useChatVoice } from './useChatVoice';
 
 const wave = require('../assets/cutit/cutit-chao.webp');
-const questions = ['Chào người lớn thế nào?', 'Đi chợ hỏi giá sao?'];
-const noPhotoText = 'Hôm nay hết lượt gửi ảnh. Bạn vẫn chat chữ được.';
-const noSpeechText =
-  'Hôm nay hết thời lượng nhận giọng nói. Bạn vẫn gõ chữ được.';
 
 export type ChatScreenProps = {
   onRoleplay?: () => void;
@@ -185,12 +183,13 @@ function Bubble({
   send: (text: string, uiAction: UiAction) => void;
   onListen?: ChatScreenProps['onListen'];
 }) {
+  const t = conversationMessages.useT();
   if (message.role === 'user') {
     return (
       <View style={styles.user}>
         {message.image && (
           <Image
-            accessibilityLabel="Ảnh"
+            accessibilityLabel={t('imageSent')}
             source={{ uri: message.image.uri }}
             style={styles.image}
             resizeMode="cover"
@@ -202,12 +201,12 @@ function Bubble({
         {message.failure && (
           <View style={styles.failure}>
             <Text accessibilityLiveRegion="polite" style={styles.failureText}>
-              <Text style={styles.bold}>Chưa gửi được</Text>
+              <Text style={styles.bold}>{t('notSent')}</Text>
               {message.failure.text ? ` · ${message.failure.text}` : ''}
             </Text>
             {message.failure.retry && (
               <Chip shortcut disabled={busy} onPress={resend}>
-                <Text style={styles.shortcutText}>Gửi lại</Text>
+                <Text style={styles.shortcutText}>{t('resend')}</Text>
               </Chip>
             )}
           </View>
@@ -215,7 +214,7 @@ function Bubble({
         {message.correction && (
           <View style={styles.tutorBubble}>
             <Text style={styles.copy}>
-              Nên viết:{' '}
+              {t('shouldWrite')}{' '}
               <Text style={styles.bold}>{message.correction.corrected}</Text>
             </Text>
             <Text style={styles.note}>{message.correction.explanation}</Text>
@@ -235,7 +234,7 @@ function Bubble({
       <View style={styles.tutorBody}>
         <View style={styles.tutorBubble}>
           <Text style={styles.overline}>
-            BÉ CU TÍT{message.mock ? ' · TRẢ LỜI MẪU (CHƯA NỐI AI)' : ''}
+            BÉ CU TÍT{message.mock ? t('mockLabel').toUpperCase() : ''}
           </Text>
           <Text
             accessibilityLiveRegion={message.pending ? 'none' : 'polite'}
@@ -247,10 +246,10 @@ function Bubble({
         {!message.pending && !!message.text && onListen && (
           <View style={styles.listen}>
             <Chip shortcut onPress={() => onListen(message.text, false)}>
-              <Text style={styles.shortcutText}>Nghe</Text>
+              <Text style={styles.shortcutText}>{t('listen')}</Text>
             </Chip>
             <Chip shortcut onPress={() => onListen(message.text, true)}>
-              <Text style={styles.shortcutText}>Nghe chậm</Text>
+              <Text style={styles.shortcutText}>{t('listenSlow')}</Text>
             </Chip>
           </View>
         )}
@@ -276,9 +275,14 @@ export function ChatScreen({
   onPhotoStudy,
   onListen = (text, slow) => void playSample(text, { slow, baseRate: 1 }),
 }: ChatScreenProps = {}) {
+  const t = conversationMessages.useT();
+  const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
   const { width } = useWindowDimensions();
   const narrow = width <= 380;
+  const questions = [t('sampleQ1'), t('sampleQ2')];
+  const noPhotoText = t('noPhotoLeft');
+  const noSpeechText = t('noSpeechLeft');
   const [draft, setDraft] = useState('');
   const [samples, setSamples] = useState(true);
   const [history, setHistory] = useState(false);
@@ -327,13 +331,13 @@ export function ChatScreen({
       const image = await capturePhoto();
       if (
         image &&
-        followSend(draft.trim() || 'Đây là hình mình chụp.', { image })
+        followSend(draft.trim() || t('imageDefault'), { image })
       ) {
         setDraft('');
         voice.clearNote();
       }
     } catch {
-      setPhotoError('Không chụp được ảnh. Thử lại nhé.');
+      setPhotoError(t('camera.failed'));
     } finally {
       photoPending.current = false;
     }
@@ -345,7 +349,7 @@ export function ChatScreen({
         <View style={styles.hero}>
           <View style={styles.eyebrow}>
             <View style={styles.dot} />
-            <Text style={styles.eyebrowText}>GÓC TRÒ CHUYỆN</Text>
+            <Text style={styles.eyebrowText}>{t('chatEyebrow')}</Text>
           </View>
           <Text
             accessibilityRole="header"
@@ -358,14 +362,14 @@ export function ChatScreen({
               },
             ]}
           >
-            Nói chuyện với Bé Cu Tít
+            {t('chatHero', { name: 'Bé Cu Tít' })}
           </Text>
         </View>
       </View>
       <View style={styles.card}>
         {messages.some(message => message.mock) && (
           <Text style={[styles.note, styles.mock]}>
-            Đang chạy chế độ giả lập: câu trả lời là câu mẫu, chưa nối AI.
+            {t('mockBanner')}
           </Text>
         )}
         <View style={styles.strip}>
@@ -387,8 +391,7 @@ export function ChatScreen({
                   chat.remaining.turns <= 5 && styles.warning,
                 ]}
               >
-                Còn {chat.remaining.turns} lượt hôm nay · Miễn phí trong thời
-                gian đầu
+                {t('remainingToday', { n: chat.remaining.turns })}
               </Text>
             )}
             {noPhoto && <Text style={styles.note}>{noPhotoText}</Text>}
@@ -396,19 +399,19 @@ export function ChatScreen({
           <View style={[styles.tools, narrow && { gap: 4 }]}>
             <IconButton
               icon="history"
-              label="Lịch sử trò chuyện"
+              label={t('openHistory')}
               narrow={narrow}
               onPress={() => setHistory(true)}
             />
             <IconButton
               icon="phone"
-              label="Gọi thường"
+              label={t('voiceCall')}
               narrow={narrow}
               onPress={onCall && (() => onCall(false))}
             />
             <IconButton
               icon="video"
-              label="Gọi video"
+              label={t('videoCall')}
               narrow={narrow}
               disabled={noPhoto}
               onPress={onCall && (() => onCall(true))}
@@ -437,17 +440,17 @@ export function ChatScreen({
         >
           <View style={styles.shortcuts}>
             <Chip shortcut onPress={onRoleplay}>
-              <Text style={styles.shortcutText}>Nhập vai</Text>
+              <Text style={styles.shortcutText}>{t('roleplayLink')}</Text>
             </Chip>
             <Chip shortcut onPress={onCall && (() => onCall(false))}>
-              <Text style={styles.shortcutText}>Gọi thoại</Text>
+              <Text style={styles.shortcutText}>{lang === 'en' ? 'Voice call' : 'Gọi thoại'}</Text>
             </Chip>
             <Chip
               shortcut
               disabled={busy || noPhoto}
               onPress={capturePhoto && takePhoto}
             >
-              <Text style={styles.shortcutText}>Gửi ảnh</Text>
+              <Text style={styles.shortcutText}>{lang === 'en' ? 'Send photo' : 'Gửi ảnh'}</Text>
             </Chip>
           </View>
 
@@ -464,8 +467,8 @@ export function ChatScreen({
               >
                 <CuIcon id="chat" size={29} />
                 <View style={styles.sampleLabel}>
-                  <Text style={styles.overline}>HỘI THOẠI MẪU</Text>
-                  <Text style={styles.sampleTitle}>Góc kể chuyện đầu ngõ</Text>
+                  <Text style={styles.overline}>{t('sampleEyebrow')}</Text>
+                  <Text style={styles.sampleTitle}>{t('sampleTitle')}</Text>
                 </View>
                 <ChatIcon name="chevron" expanded={samples} />
               </Pressable>
@@ -480,12 +483,12 @@ export function ChatScreen({
                     <View style={styles.greetingWords}>
                       <Text style={styles.overline}>CU TÍT</Text>
                       <Text style={styles.copy}>
-                        Chào bạn! Thử nói một câu tiếng Việt cùng mình nhé.
+                        {t('sampleHello')}
                       </Text>
                     </View>
                   </View>
                   <Text style={[styles.overline, styles.pick]}>
-                    CHỌN MỘT CÂU ĐỂ HỎI CU TÍT
+                    {t('samplePick').toUpperCase()}
                   </Text>
                   <View style={styles.suggestions}>
                     {questions.map(question => (
@@ -511,9 +514,7 @@ export function ChatScreen({
                     ]}
                   >
                     <Text style={styles.copy}>
-                      Bé Cu Tít sẵn sàng trò chuyện. Hãy chào một câu bằng tiếng
-                      Việt (nói hoặc gõ) — gõ thiếu dấu cũng được, mình sẽ chỉ
-                      cách viết đúng. Cần kết nối mạng.
+                      {t('chatEmpty', { name: 'Bé Cu Tít' })}
                     </Text>
                   </View>
                 </View>
@@ -538,19 +539,19 @@ export function ChatScreen({
           <View style={styles.form}>
             <IconButton
               icon="camera"
-              label="Chụp ảnh gửi Cu Tít"
+              label={t('takePhoto')}
               narrow={narrow}
               disabled={busy || noPhoto}
               onPress={capturePhoto && takePhoto}
             />
             <TextInput
               ref={input}
-              accessibilityLabel="Tin nhắn"
+              accessibilityLabel={t('messageLabel')}
               autoComplete="off"
               maxLength={500}
               onChangeText={setDraft}
               onSubmitEditing={submit}
-              placeholder={voice.recording ? 'Đang nghe…' : 'Nhắn…'}
+              placeholder={voice.recording ? t('listening') : t('composerPlaceholder')}
               placeholderTextColor="#979F99"
               returnKeyType="send"
               style={styles.input}
@@ -558,7 +559,7 @@ export function ChatScreen({
             />
             <IconButton
               icon="mic"
-              label={voice.recording ? 'Dừng ghi âm' : 'Nói bằng giọng'}
+              label={t(voice.recording ? 'stopRec' : 'speak')}
               narrow={narrow}
               disabled={busy || noSpeech || voice.uploading}
               selected={voice.recording}
@@ -566,12 +567,12 @@ export function ChatScreen({
             />
             {busy ? (
               <Chip shortcut onPress={chat.cancel}>
-                <Text style={styles.shortcutText}>Dừng</Text>
+                <Text style={styles.shortcutText}>{t('stop')}</Text>
               </Chip>
             ) : (
               <IconButton
                 icon="send"
-                label="Gửi"
+                label={t('send')}
                 narrow={narrow}
                 disabled={!draft.trim()}
                 onPress={submit}
@@ -586,19 +587,19 @@ export function ChatScreen({
             style={styles.photoStudy}
           >
             <Text style={[styles.copy, styles.studyLabel]}>
-              Học từ trong ảnh
+              {lang === 'en' ? 'Learn words from a photo' : 'Học từ trong ảnh'}
             </Text>
           </Pressable>
           {busy && (
             <Text accessibilityLiveRegion="polite" style={styles.note}>
-              {chat.phase === 'sending' ? 'Đang gửi…' : 'Đang trả lời…'}
+              {t(chat.phase === 'sending' ? 'state.UPLOADING' : 'state.STREAMING')}
             </Text>
           )}
           {voice.recording && (
-            <Text style={[styles.note, styles.warning]}>Đang nghe…</Text>
+            <Text style={[styles.note, styles.warning]}>{t('listening')}</Text>
           )}
           {voice.uploading && (
-            <Text style={styles.note}>Đang chuyển giọng nói thành chữ…</Text>
+            <Text style={styles.note}>{t('transcribing')}</Text>
           )}
           {!!voice.note && <Text style={styles.note}>{voice.note}</Text>}
           {noSpeech && <Text style={styles.note}>{noSpeechText}</Text>}
@@ -624,10 +625,10 @@ export function ChatScreen({
             <View style={styles.sheet} accessibilityViewIsModal>
               <View style={styles.sheetHeader}>
                 <Text accessibilityRole="header" style={styles.name}>
-                  Lịch sử trò chuyện
+                  {t('historyTitle')}
                 </Text>
                 <Chip shortcut onPress={() => setHistory(false)}>
-                  <Text style={styles.shortcutText}>Đóng</Text>
+                  <Text style={styles.shortcutText}>{t('historyClose')}</Text>
                 </Chip>
               </View>
               <Chip
@@ -638,11 +639,11 @@ export function ChatScreen({
                   setHistory(false);
                 }}
               >
-                <Text style={styles.shortcutText}>Cuộc trò chuyện mới</Text>
+                <Text style={styles.shortcutText}>{t('newChat')}</Text>
               </Chip>
               <ScrollView contentContainerStyle={styles.sheetRows}>
                 {chat.list().length === 0 && (
-                  <Text style={styles.copy}>Chưa có cuộc trò chuyện nào.</Text>
+                  <Text style={styles.copy}>{t('historyEmpty')}</Text>
                 )}
                 {chat.list().map(thread => (
                   <Chip
@@ -656,7 +657,7 @@ export function ChatScreen({
                     }}
                   >
                     <Text style={styles.question} numberOfLines={1}>
-                      {thread.messages[0]?.text || 'Cuộc trò chuyện'}
+                      {thread.messages[0]?.text || t('untitledChat')}
                     </Text>
                   </Chip>
                 ))}

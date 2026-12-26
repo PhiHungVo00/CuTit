@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { RoleplaySubScreen } from '../more/RoleplaySubScreen';
+import { pathFullMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -91,26 +93,21 @@ function PendingCard({
   onResume(): void;
   onLater(): void;
 }) {
-  const what =
-    speak === 0 ? 'nghe' : speak === pending ? 'nói' : 'nghe và nói';
-  const can =
-    speak === 0
-      ? 'nghe được'
-      : speak === pending
-        ? 'nói được'
-        : 'nghe và nói được';
+  const t = pathFullMessages.useT();
+  const whatKey = speak === 0 ? 'pendingWhat.listen' : speak === pending ? 'pendingWhat.speak' : 'pendingWhat.both';
+  const canKey = speak === 0 ? 'pendingCan.listen' : speak === pending ? 'pendingCan.speak' : 'pendingCan.both';
+  const what = t(whatKey);
+  const can = t(canKey);
 
   return (
     <View style={styles.summaryCard}>
       <View style={styles.celebrate}>
         <LessonScene pose="coach" />
         <Text style={styles.sumTitle}>
-          Còn {pending} câu {what} chưa làm
+          {t('pendingTitle', { n: pending, what })}
         </Text>
         <Text style={styles.sumBody}>
-          Câu {what} bạn bỏ qua không tính sai, nhưng bài “{lessonTitle}” chưa
-          tính là xong. Lúc {can}, vào lại bài này để làm nốt đúng {pending} câu
-          đó.
+          {t('pendingBody', { what, lesson: lessonTitle, can, n: pending })}
         </Text>
       </View>
 
@@ -123,7 +120,7 @@ function PendingCard({
           {({ pressed }) => (
             <View style={styles.ctaEdge}>
               <View style={[styles.ctaInner, pressed && styles.pressed]}>
-                <Text style={styles.ctaText}>Làm nốt ngay</Text>
+                <Text style={styles.ctaText}>{t('pendingResume')}</Text>
               </View>
             </View>
           )}
@@ -136,7 +133,7 @@ function PendingCard({
             pressed && styles.quietPressed,
           ]}
         >
-          <Text style={styles.quietText}>Để sau</Text>
+          <Text style={styles.quietText}>{t('pendingLater')}</Text>
         </Pressable>
       </View>
     </View>
@@ -150,6 +147,8 @@ export function LessonScreen({
   onBack,
   onOpen,
 }: LessonScreenProps) {
+  const t = pathFullMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
   const found = findLesson(lessonId);
   const [result, setResult] = useState<Finished | null>(null);
@@ -192,14 +191,14 @@ export function LessonScreen({
         ]}
       >
         <View style={styles.summaryCard}>
-          <Text style={styles.sumTitle}>Không tìm thấy bài học này.</Text>
+          <Text style={styles.sumTitle}>{t('notFound')}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={onBack}
             style={styles.ctaEdge}
           >
             <View style={styles.ctaInner}>
-              <Text style={styles.ctaText}>Về lộ trình</Text>
+              <Text style={styles.ctaText}>{t('backToPath')}</Text>
             </View>
           </Pressable>
         </View>
@@ -330,17 +329,17 @@ export function LessonScreen({
         <View style={styles.celebrate}>
           <LessonScene pose={result.firstTryCorrect ? 'happy' : 'coach'} />
           <Text accessibilityRole="header" style={styles.sumTitle}>
-            Xong bài “{lesson.title}”
+            {t('summaryTitle', { lesson: lesson.title })}
           </Text>
           {result.firstTryCorrect >= 1 ? (
-            <Text style={styles.sumBody}>Đúng ngay lần đầu: {pct}%</Text>
+            <Text style={styles.sumBody}>{t('summaryAccuracy', { pct })}</Text>
           ) : null}
         </View>
 
         <View style={styles.ticket}>
           <View style={[styles.ticketNotch, styles.ticketNotchLeft]} />
           <Text testID="xp-final" style={styles.ticketXp}>
-            +{result.xp} XP
+            {t('summaryXp', { n: result.xp })}
           </Text>
           <View style={[styles.ticketNotch, styles.ticketNotchRight]} />
         </View>
@@ -348,26 +347,26 @@ export function LessonScreen({
         <View style={styles.sumNotes}>
           {result.skipped > 0 ? (
             <Text style={styles.caption}>
-              Bỏ qua {result.skipped} câu nghe/nói (không tính sai).
+              {t('summarySkipped', { n: result.skipped })}
             </Text>
           ) : null}
           {result.freezeEarned ? (
             <View style={styles.unlocked}>
               <Text style={styles.unlockedText}>
-                Bạn vừa kiếm thêm 1 lần đóng băng chuỗi ❄️
+                {t('summaryFreeze')}
               </Text>
             </View>
           ) : null}
           {mistakes > 0 && result.firstTryCorrect >= 1 ? (
             <Text style={styles.caption}>
-              Câu sai đã được lưu vào khu Ôn tập.
+              {t('summaryMistakes')}
             </Text>
           ) : null}
           {mistakes > 0 && result.firstTryCorrect < 1 ? (
             <>
               <View style={styles.unlocked}>
                 <Text style={styles.unlockedText}>
-                  Ôn lại {mistakes} câu để nhớ lâu
+                  {t('summaryReview', { n: mistakes })}
                 </Text>
               </View>
               <Pressable
@@ -378,7 +377,7 @@ export function LessonScreen({
                   pressed && styles.quietPressed,
                 ]}
               >
-                <Text style={styles.quietText}>Ôn ngay</Text>
+                <Text style={styles.quietText}>{t('summaryReviewBtn')}</Text>
               </Pressable>
             </>
           ) : null}
@@ -386,7 +385,7 @@ export function LessonScreen({
 
         {words.length > 0 ? (
           <View style={styles.sumBlock}>
-            <Text style={styles.sumBlockTitle}>Từ trong bài</Text>
+            <Text style={styles.sumBlockTitle}>{t('summaryWords')}</Text>
             <View style={styles.wordPills}>
               {words.map(w => (
                 <View key={w} style={styles.pill}>
@@ -399,7 +398,7 @@ export function LessonScreen({
 
         {result.weakTones.length > 0 ? (
           <View style={styles.sumBlock}>
-            <Text style={styles.sumBlockTitle}>Thanh cần luyện thêm</Text>
+            <Text style={styles.sumBlockTitle}>{t('summaryTones')}</Text>
             <Text style={styles.sumBody}>
               {result.weakTones.map(id => toneName(id as ToneId)).join(' · ')}
             </Text>
@@ -417,7 +416,7 @@ export function LessonScreen({
                 <View style={styles.ctaEdge}>
                   <View style={[styles.ctaInner, pressed && styles.pressed]}>
                     <Text style={styles.ctaText}>
-                      Học tiếp: {next.title}
+                      {t('nextLesson', { lesson: next.title })}
                     </Text>
                   </View>
                 </View>
@@ -434,12 +433,12 @@ export function LessonScreen({
                 <View
                   style={[styles.quietBtn, pressed && styles.quietPressed]}
                 >
-                  <Text style={styles.quietText}>Về lộ trình</Text>
+                  <Text style={styles.quietText}>{t('backToPath')}</Text>
                 </View>
               ) : (
                 <View style={styles.ctaEdge}>
                   <View style={[styles.ctaInner, pressed && styles.pressed]}>
-                    <Text style={styles.ctaText}>Về lộ trình</Text>
+                    <Text style={styles.ctaText}>{t('backToPath')}</Text>
                   </View>
                 </View>
               )

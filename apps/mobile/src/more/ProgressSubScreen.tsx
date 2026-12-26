@@ -6,13 +6,14 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { theme } from '../theme';
 import { dayKey, getCurrentStreak, getDueCards, useLearningState } from '../lesson/learningStore';
+import { learnerFullMessages } from '../i18n/learner';
+import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
-
-const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
 
 const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const skillLabels: Record<string, string> = {
@@ -21,18 +22,6 @@ const skillLabels: Record<string, string> = {
   situation: 'Tình huống', story: 'Nghe truyện', pickImage: 'Chọn hình',
   listenPick: 'Nghe và chọn', assemble: 'Ghép tiếng',
 };
-
-function buildDayLabels() {
-  const now = new Date();
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 6);
-    return {
-      key: dayKey(d),
-      label: WEEKDAY_SHORT[d.getDay()],
-      isToday: i === 6,
-    };
-  });
-}
 
 function MetricTile({ value, label }: { value: string; label: string }) {
   return (
@@ -44,8 +33,21 @@ function MetricTile({ value, label }: { value: string; label: string }) {
 }
 
 export function ProgressSubScreen({ open }: SubRouteProps) {
+  const t = learnerFullMessages.useT();
+  const tp = pathFullMessages.useT();
+  const te = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
-  const days = buildDayLabels();
+  const now = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 6);
+    const wdKey = `wd.${d.getDay()}` as Parameters<typeof tp>[0];
+    return {
+      key: dayKey(d),
+      label: tp(wdKey),
+      isToday: i === 6,
+    };
+  });
   const dailySeconds = days.map(day => learning.studySecondsByDay[day.key] ?? 0);
   const stats = {
     streakDays: getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays),
@@ -57,7 +59,8 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
   };
   const skills = new Map<string, { correct: number; total: number }>();
   for (const attempt of learning.attempts) {
-    const label = skillLabels[attempt.skill] ?? attempt.skill;
+    const kindKey = `kind.${attempt.skill}` as Parameters<typeof te>[0];
+    const label = lang === 'en' ? (te(kindKey) ?? attempt.skill) : (skillLabels[attempt.skill] ?? attempt.skill);
     const entry = skills.get(label) ?? { correct: 0, total: 0 };
     entry.total++;
     if (attempt.correct) entry.correct++;
@@ -74,8 +77,8 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="passport"
-        eyebrow="NHẬT KÝ HỌC"
-        title="Tiến độ học"
+        eyebrow={t('progressEyebrow')}
+        title={t('progressTitle')}
         marginBottom={12}
       />
 
@@ -85,10 +88,10 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
           <View style={styles.mockCard}>
             <View style={styles.mockHero}>
               <View style={styles.mockHeroCopy}>
-                <Text style={styles.heroEyebrow}>NHẬT KÝ HỌC</Text>
-                <Text style={styles.heroTitle}>Nhịp học của bạn</Text>
+                <Text style={styles.heroEyebrow}>{t('progressEyebrow')}</Text>
+                <Text style={styles.heroTitle}>{t('progressHeroTitle')}</Text>
                 <Text style={styles.heroDesc}>
-                  Chuỗi ngày, phút học, độ chính xác và thẻ cần ôn, tính ngay trên máy.
+                  {t('progressHeroCopy')}
                 </Text>
               </View>
 
@@ -108,12 +111,12 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
 
             <View style={styles.metricsWrap}>
               <View style={styles.metricsRow}>
-                <MetricTile value={`${stats.streakDays} ngày`} label="Chuỗi ngày học" />
-                <MetricTile value={`${stats.weekMinutes} phút`} label="Học trong 7 ngày" />
+                <MetricTile value={t(stats.streakDays === 1 ? 'dayOne' : 'days', { n: stats.streakDays })} label={t('streak')} />
+                <MetricTile value={t('minutes', { n: stats.weekMinutes })} label={t('week')} />
               </View>
               <View style={styles.metricsRow}>
-                <MetricTile value={stats.levelLabel} label="Trình độ" />
-                <MetricTile value={String(stats.dueCount)} label="Thẻ cần ôn" />
+                <MetricTile value={stats.levelLabel} label={t('level')} />
+                <MetricTile value={String(stats.dueCount)} label={t('dueTile')} />
               </View>
             </View>
           </View>
@@ -122,23 +125,24 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
         {/* Thẻ Ôn tập ngắt quãng */}
         <View style={styles.mockCardEdge}>
           <View style={[styles.mockCard, styles.mockSection]}>
-            <Text style={styles.sectionTitle}>Ôn tập ngắt quãng</Text>
+            <Text style={styles.sectionTitle}>{t('srsTitle')}</Text>
             <Text style={styles.sectionDesc}>
-              {stats.totalCards ? `${stats.dueCount} thẻ đến hạn · ${stats.totalCards} thẻ đã lưu`
-                : 'Chưa có thẻ nào. Bài làm sai và từ bạn lưu sẽ vào đây để ôn đúng lúc sắp quên.'}
+              {stats.totalCards
+                ? (lang === 'en' ? t('dueToday', { due: stats.dueCount, total: stats.totalCards }) : `${stats.dueCount} thẻ đến hạn · ${stats.totalCards} thẻ đã lưu`)
+                : t('srsEmpty')}
             </Text>
             <View style={styles.sectionActions}>
               <Pressable
                 testID="progress-go-practice"
                 accessibilityRole="button"
-                accessibilityLabel={stats.totalCards ? 'Ôn tập' : 'Đi luyện tập'}
+                accessibilityLabel={stats.totalCards ? tp('reviewTitle') : t('practiceLink')}
                 onPress={() => open(stats.totalCards ? '/on-tap' : '/luyen-tap')}
                 style={({ pressed }) => [
                   styles.quietBtn,
                   pressed && styles.pressedSoft,
                 ]}
               >
-                <Text style={styles.quietBtnText}>{stats.totalCards ? 'Ôn tập' : 'Đi luyện tập'}</Text>
+                <Text style={styles.quietBtnText}>{stats.totalCards ? tp('reviewTitle') : t('practiceLink')}</Text>
               </Pressable>
             </View>
           </View>
@@ -147,7 +151,7 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
         {/* Thẻ Phút học 7 ngày qua */}
         <View style={styles.mockCardEdge}>
           <View style={[styles.mockCard, styles.mockSection]}>
-            <Text style={styles.sectionTitle}>Phút học 7 ngày qua</Text>
+            <Text style={styles.sectionTitle}>{t('weekTitle')}</Text>
             {stats.weekMinutes === 0 ? (
               <View style={styles.emptyWrap}>
                 <Image
@@ -156,21 +160,21 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
                   resizeMode="contain"
                   accessibilityIgnoresInvertColors
                 />
-                <Text style={styles.emptyTitle}>Chưa có phút học nào</Text>
+                <Text style={styles.emptyTitle}>{t('weekEmptyTitle')}</Text>
                 <Text style={styles.emptyDesc}>
-                  Học một bài ngắn, biểu đồ 7 ngày sẽ hiện ở đây.
+                  {t('weekEmptyBody')}
                 </Text>
                 <Pressable
                   testID="progress-start-now"
                   accessibilityRole="button"
-                  accessibilityLabel="Học ngay"
+                  accessibilityLabel={t('startNow')}
                   onPress={() => open('/')}
                   style={({ pressed }) => [
                     styles.ctaBtn,
                     pressed && styles.ctaBtnPressed,
                   ]}
                 >
-                  <Text style={styles.ctaText}>Học ngay</Text>
+                  <Text style={styles.ctaText}>{t('startNow')}</Text>
                 </Pressable>
               </View>
             ) : (
@@ -215,11 +219,11 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
         {/* Thẻ Độ chính xác theo kỹ năng */}
         <View style={styles.mockCardEdge}>
           <View style={[styles.mockCard, styles.mockSection]}>
-            <Text style={styles.sectionTitle}>Độ chính xác theo kỹ năng</Text>
+            <Text style={styles.sectionTitle}>{t('accTitle')}</Text>
             {skills.size ? [...skills].map(([label, result]) => <Text key={label} style={styles.sectionDesc}>
               {label} · {Math.round(100 * result.correct / result.total)}% ({result.correct}/{result.total})
             </Text>) : <Text style={styles.sectionDesc}>
-              Làm vài bài luyện tập để xem thống kê.
+              {t('accEmpty')}
             </Text>}
           </View>
         </View>
@@ -229,14 +233,14 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
           <Pressable
             testID="progress-placement"
             accessibilityRole="button"
-            accessibilityLabel="Làm quen & xếp lớp"
+            accessibilityLabel={t('doPlacement')}
             onPress={() => open('/bat-dau')}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>Làm quen & xếp lớp</Text>
+            <Text style={styles.quietBtnText}>{t('doPlacement')}</Text>
           </Pressable>
         </View>
       </View>

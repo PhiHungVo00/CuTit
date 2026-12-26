@@ -1,14 +1,18 @@
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { spotlightMessages } from '../i18n/shell';
+import { pagesMessages } from '../i18n/help';
 import { theme } from '../theme';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
 
-export function DetailPage({ title, eyebrow = 'HỘ CHIẾU', back = 'Quay lại', onBack, children, zone = 'passport' }: {
+export function DetailPage({ title, eyebrow, back, onBack, children, zone = 'passport' }: {
   title: string; eyebrow?: string; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail';
 }) {
+  const tp = pagesMessages.useT();
+  const ts = spotlightMessages.useT();
   return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-    <MoreZoneHeader zone={zone} eyebrow={eyebrow} title={title} />
-    <MoreBackButton label={back} onPress={onBack} withArrowIcon />
+    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} />
+    <MoreBackButton label={back ?? ts('back')} onPress={onBack} withArrowIcon />
     {children}
   </ScrollView>;
 }

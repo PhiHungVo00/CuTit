@@ -5,6 +5,8 @@ import { LiveTutorCall } from '../call/LiveTutorCall';
 import { useChatVoice } from '../chat/useChatVoice';
 import { useConversation } from '../chat/useConversation';
 import { liveCallMessages } from '../i18n/messages';
+import { convCallMessages, conversationMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailField } from '../more/DetailParts';
 import { theme } from '../theme';
 
@@ -22,6 +24,9 @@ export function TutorCallScreen({ video, onBack }: { video: boolean; onBack(): v
 /** Chế độ gọi theo lượt: một bản ghi gửi STT, một lượt hội thoại, rồi đọc câu trả lời. */
 function TurnBasedTutorCall({ video, onBack }: { video: boolean; onBack(): void }) {
   const t = liveCallMessages.useT();
+  const tcc = convCallMessages.useT();
+  const tcv = conversationMessages.useT();
+  const lang = useUiLanguage();
   const chat = useConversation();
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
@@ -48,13 +53,13 @@ function TurnBasedTutorCall({ video, onBack }: { video: boolean; onBack(): void 
   return <View style={styles.screen}>
     <View style={styles.header}>
       <DetailButton label={t('backToChat')} onPress={onBack} />
-      {chat.remaining && <Text style={styles.caption}>Còn {chat.remaining.turns} lượt hôm nay</Text>}
+      {chat.remaining && <Text style={styles.caption}>{tcc('turnsRemaining', { n: chat.remaining.turns })}</Text>}
     </View>
     <View style={styles.stage}>
       <Image source={mascot} style={styles.mascot} />
       <Text style={styles.title}>{t('turnBasedTitle')}</Text>
       <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>
-      {video && <Text style={styles.caption}>Cuộc gọi tiếp tục bằng giọng nói.</Text>}
+      {video && <Text style={styles.caption}>{lang === 'en' ? 'The call continues with voice.' : 'Cuộc gọi tiếp tục bằng giọng nói.'}</Text>}
       {(failed?.text || reply?.text || (typing ? '' : voice.note)) ? <Text style={styles.reply} numberOfLines={6}>
         {failed?.text || reply?.text || voice.note}
       </Text> : null}
@@ -64,7 +69,7 @@ function TurnBasedTutorCall({ video, onBack }: { video: boolean; onBack(): void 
       onSubmitEditing={() => { if (chat.send(text)) setText(''); }} />}
     <View style={styles.controls}>
       <DetailButton label={typing ? t('hideKeyboard') : t('typeToTutor')} onPress={() => setTyping(!typing)} />
-      <DetailButton primary label={voice.recording ? 'Dừng' : 'Micro'} disabled={busy} onPress={voice.toggle} />
+      <DetailButton primary label={voice.recording ? tcv('stop') : lang === 'en' ? 'Mic' : 'Micro'} disabled={busy} onPress={voice.toggle} />
       <DetailButton label={t('hangUp')} onPress={onBack} />
     </View>
   </View>;

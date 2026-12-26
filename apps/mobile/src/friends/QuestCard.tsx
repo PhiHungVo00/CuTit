@@ -16,7 +16,7 @@ import { QUEST_GOAL_OPTIONS, type FriendQuest } from '@vietlearning/contracts/ap
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import { AvatarCircle, BusyLabel } from './FriendParts';
-import { FRIENDS_TEXT } from './strings';
+import { friendsMessages } from '../i18n/social';
 
 interface QuestMember {
   me: boolean;
@@ -43,6 +43,7 @@ export function QuestCard({
   onRemove,
   onMessage,
 }: QuestCardProps) {
+  const t = friendsMessages.useT();
   const reduceMotion = useReduceMotion();
   const [confirm, setConfirm] = useState(false);
   const [goalPickerOpen, setGoalPickerOpen] = useState(false);
@@ -53,12 +54,12 @@ export function QuestCard({
   return (
     <View
       style={styles.card}
-      accessibilityLabel={FRIENDS_TEXT.questTitle(friend.displayName)}
+      accessibilityLabel={t('questTitle', { name: friend.displayName })}
     >
       <View style={styles.eyebrowRow}>
         <CuIcon id="people" size={16} />
         <Text style={styles.eyebrowText}>
-          {FRIENDS_TEXT.friendEyebrow.toUpperCase()}
+          {t('friendEyebrow').toUpperCase()}
         </Text>
       </View>
 
@@ -67,21 +68,21 @@ export function QuestCard({
           <AvatarCircle name={friend.displayName} />
           <View style={styles.metaText}>
             <Text style={styles.questHeading}>
-              {FRIENDS_TEXT.questTitle(friend.displayName)}
+              {t('questTitle', { name: friend.displayName })}
             </Text>
             <Text style={styles.rowDesc}>
-              {FRIENDS_TEXT.questWe(q.totalMinutes, q.goalMinutes)}
+              {t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
             </Text>
           </View>
         </View>
         {messagingEnabled ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={FRIENDS_TEXT.messageFriend(friend.displayName)}
+            accessibilityLabel={t('messageFriend', { name: friend.displayName })}
             onPress={() => onMessage?.(friend.id)}
             style={({ pressed }) => [styles.quietBtn, pressed && styles.pressedSoft]}
           >
-            <Text style={styles.quietBtnText}>{FRIENDS_TEXT.messageShort}</Text>
+            <Text style={styles.quietBtnText}>{t('messageShort')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -90,7 +91,7 @@ export function QuestCard({
       <View
         style={styles.qbar}
         accessibilityRole="progressbar"
-        accessibilityLabel={FRIENDS_TEXT.questWe(q.totalMinutes, q.goalMinutes)}
+        accessibilityLabel={t('questWe', { total: q.totalMinutes, goal: q.goalMinutes })}
         accessibilityValue={{ min: 0, max: q.goalMinutes, now: q.totalMinutes }}
       >
         <View style={[styles.qbarFill, { width: `${pct}%` }]} />
@@ -99,28 +100,28 @@ export function QuestCard({
       <View style={styles.questDetail}>
         <Text style={styles.detailText}>
           {q.completed
-            ? FRIENDS_TEXT.questDone
-            : FRIENDS_TEXT.questLeft(q.goalMinutes - q.totalMinutes)}
+            ? t('questDone')
+            : t('questLeft', { n: q.goalMinutes - q.totalMinutes })}
         </Text>
         {q.streakWeeks > 0 ? (
           <Text style={styles.detailText}>
-            {FRIENDS_TEXT.streak(q.streakWeeks)}
+            {t('streak', { n: q.streakWeeks })}
           </Text>
         ) : null}
         <View style={styles.membersList}>
           {members.map(m => (
             <Text key={m.me ? 'me' : 'friend'} style={styles.detailText}>
-              {`${m.me ? FRIENDS_TEXT.you : m.displayName}: ${FRIENDS_TEXT.mins(m.minutes)}`}
+              {`${m.me ? t('you') : m.displayName}: ${t('mins', { n: m.minutes })}`}
             </Text>
           ))}
         </View>
       </View>
 
       <View style={styles.goalRow}>
-        <Text style={styles.lbl}>{FRIENDS_TEXT.goalLabel}</Text>
+        <Text style={styles.lbl}>{t('goalLabel')}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${FRIENDS_TEXT.goalLabel}: ${FRIENDS_TEXT.goalOpt(q.goalMinutes)}`}
+          accessibilityLabel={`${t('goalLabel')}: ${t('goalOpt', { n: q.goalMinutes })}`}
           accessibilityState={{ disabled: busy, busy: pending === 'goal' }}
           disabled={busy}
           onPress={() => setGoalPickerOpen(true)}
@@ -131,7 +132,7 @@ export function QuestCard({
           ]}
         >
           <Text style={styles.goalFieldText}>
-            {FRIENDS_TEXT.goalOpt(q.goalMinutes)}
+            {t('goalOpt', { n: q.goalMinutes })}
           </Text>
           <CuIcon id="chevron-down" size={16} color={theme.colors.inkMuted} />
         </Pressable>
@@ -140,14 +141,14 @@ export function QuestCard({
       {pending === 'goal' ? (
         <View style={styles.statusRow} accessibilityLiveRegion="polite">
           <ActivityIndicator size="small" color={theme.colors.accentText} />
-          <Text style={styles.note}>{FRIENDS_TEXT.working}</Text>
+          <Text style={styles.note}>{t('working')}</Text>
         </View>
       ) : null}
 
       {confirm ? (
         <View style={styles.stack}>
           <Text style={styles.confirmText}>
-            {FRIENDS_TEXT.removeConfirm(friend.displayName)}
+            {t('removeConfirm', { name: friend.displayName })}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -162,8 +163,8 @@ export function QuestCard({
           >
             <BusyLabel
               busy={pending === 'remove'}
-              label={FRIENDS_TEXT.removeYes}
-              busyLabel={FRIENDS_TEXT.working}
+              label={t('removeYes')}
+              busyLabel={t('working')}
               color={busy ? theme.colors.inkMuted : theme.colors.accentInk}
               textStyle={[styles.ctaText, busy && styles.ctaTextDisabled]}
             />
@@ -178,7 +179,7 @@ export function QuestCard({
               pressed && !busy && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietBtnText}>{FRIENDS_TEXT.cancel}</Text>
+            <Text style={styles.quietBtnText}>{t('cancel')}</Text>
           </Pressable>
         </View>
       ) : (
@@ -192,7 +193,7 @@ export function QuestCard({
             pressed && !busy && styles.pressedSoft,
           ]}
         >
-          <Text style={styles.quietBtnText}>{FRIENDS_TEXT.remove}</Text>
+          <Text style={styles.quietBtnText}>{t('remove')}</Text>
         </Pressable>
       )}
 
@@ -207,7 +208,7 @@ export function QuestCard({
           onPress={() => setGoalPickerOpen(false)}
         >
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{FRIENDS_TEXT.goalLabel}</Text>
+            <Text style={styles.modalTitle}>{t('goalLabel')}</Text>
             {(QUEST_GOAL_OPTIONS as readonly number[]).map(n => {
               const selected = n === q.goalMinutes;
               return (
@@ -231,7 +232,7 @@ export function QuestCard({
                       selected && styles.modalOptionTextSelected,
                     ]}
                   >
-                    {FRIENDS_TEXT.goalOpt(n)}
+                    {t('goalOpt', { n })}
                   </Text>
                 </Pressable>
               );
@@ -241,7 +242,7 @@ export function QuestCard({
               onPress={() => setGoalPickerOpen(false)}
               style={({ pressed }) => [styles.quietBlock, pressed && styles.pressedSoft]}
             >
-              <Text style={styles.quietBtnText}>{FRIENDS_TEXT.cancel}</Text>
+              <Text style={styles.quietBtnText}>{t('cancel')}</Text>
             </Pressable>
           </View>
         </Pressable>

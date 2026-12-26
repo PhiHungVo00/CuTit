@@ -8,22 +8,13 @@ import {
 } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import { useTrialCall, type CallTarget } from '../call/useTrialCall';
+import { socialCallMessages } from '../i18n/social';
+import { shellFullMessages, spotlightMessages } from '../i18n/shell';
+import { useUiLanguage } from '../i18n';
 import { DetailButton } from '../more/DetailParts';
 import { theme } from '../theme';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
-
-const STATUS_LABELS: Record<CallStatus, string> = {
-  'signed-out': 'Chưa đăng nhập',
-  loading: 'Đang tải danh sách bạn…',
-  ready: 'Sẵn sàng gọi',
-  calling: 'Đang gọi…',
-  ringing: 'Cuộc gọi đến',
-  connecting: 'Đang kết nối…',
-  connected: 'Đang trong cuộc gọi',
-  ended: 'Cuộc gọi đã kết thúc',
-  error: 'Có lỗi cuộc gọi',
-};
 
 const ACTIVE_STATUSES: readonly CallStatus[] = [
   'calling',
@@ -43,6 +34,21 @@ function avatarLetter(name: string | null | undefined): string {
 }
 
 export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?(): void } = {}) {
+  const tc = socialCallMessages.useT();
+  const ts = shellFullMessages.useT();
+  const tsp = spotlightMessages.useT();
+  const lang = useUiLanguage();
+  const STATUS_LABELS: Record<CallStatus, string> = {
+    'signed-out': lang === 'en' ? 'Not signed in' : 'Chưa đăng nhập',
+    loading: lang === 'en' ? 'Loading friends…' : 'Đang tải danh sách bạn…',
+    ready: lang === 'en' ? 'Ready to call' : 'Sẵn sàng gọi',
+    calling: lang === 'en' ? 'Calling…' : 'Đang gọi…',
+    ringing: tc('call.incoming'),
+    connecting: tc('call.connecting'),
+    connected: tc('call.active'),
+    ended: tc('call.endedHangup'),
+    error: tc('call.endedError'),
+  };
   const {
     status,
     detail,
@@ -63,7 +69,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
   const isActiveCall = ACTIVE_STATUSES.includes(status);
 
   if (isActiveCall) {
-    const displayName = peerName?.trim() || 'Bạn bè';
+    const displayName = peerName?.trim() || (lang === 'en' ? 'Friends' : 'Bạn bè');
     const isIncoming = status === 'ringing';
 
     return (
@@ -92,7 +98,9 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
           </Text>
           <Text testID="call-stats" style={styles.statsLine}>
             {stats
-              ? `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`
+              ? lang === 'en'
+                ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
+                : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`
               : ''}
           </Text>
         </View>
@@ -103,7 +111,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
               <View style={styles.controlItem}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Từ chối cuộc gọi"
+                  accessibilityLabel={tc('call.decline')}
                   onPress={decline}
                   style={({ pressed }) => [
                     styles.roundBtn,
@@ -111,14 +119,14 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                     pressed && styles.roundBtnPressed,
                   ]}
                 >
-                  <Text style={styles.roundBtnTextLight}>Từ chối</Text>
+                  <Text style={styles.roundBtnTextLight}>{tc('call.decline')}</Text>
                 </Pressable>
               </View>
               <View style={styles.controlItem}>
                 <Pressable
                   testID="call-accept"
                   accessibilityRole="button"
-                  accessibilityLabel="Nghe cuộc gọi"
+                  accessibilityLabel={tc('call.accept')}
                   onPress={accept}
                   style={({ pressed }) => [
                     styles.roundBtn,
@@ -126,7 +134,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                     pressed && styles.roundBtnPressed,
                   ]}
                 >
-                  <Text style={styles.roundBtnTextLight}>Nghe</Text>
+                  <Text style={styles.roundBtnTextLight}>{tc('call.accept')}</Text>
                 </Pressable>
               </View>
             </>
@@ -135,7 +143,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
               <View style={styles.controlItem}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={muted ? 'Bật micro' : 'Tắt micro'}
+                  accessibilityLabel={tc(muted ? 'call.unmute' : 'call.mute')}
                   accessibilityState={{ selected: muted }}
                   onPress={toggleMute}
                   style={({ pressed }) => [
@@ -151,7 +159,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                         : styles.roundBtnTextDark
                     }
                   >
-                    {muted ? 'Bật mic' : 'Tắt mic'}
+                    {tc(muted ? 'call.unmute' : 'call.mute')}
                   </Text>
                 </Pressable>
               </View>
@@ -159,7 +167,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                 <Pressable
                   testID="call-hangup"
                   accessibilityRole="button"
-                  accessibilityLabel="Kết thúc cuộc gọi"
+                  accessibilityLabel={tc('call.hangup')}
                   onPress={hangUp}
                   style={({ pressed }) => [
                     styles.roundBtn,
@@ -167,7 +175,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
                     pressed && styles.roundBtnPressed,
                   ]}
                 >
-                  <Text style={styles.roundBtnTextLight}>Kết thúc</Text>
+                  <Text style={styles.roundBtnTextLight}>{tc('call.endShort')}</Text>
                 </Pressable>
               </View>
             </>
@@ -183,7 +191,7 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      {onBack && <DetailButton label="Quay lại" onPress={onBack} />}
+      {onBack && <DetailButton label={tsp('back')} onPress={onBack} />}
       <View
         style={[
           styles.statusBanner,
@@ -215,14 +223,14 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
         {status !== 'loading' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Làm mới danh sách"
+            accessibilityLabel={lang === 'en' ? 'Refresh list' : 'Làm mới danh sách'}
             onPress={refresh}
             style={({ pressed }) => [
               styles.refreshButton,
               pressed && styles.refreshButtonPressed,
             ]}
           >
-            <Text style={styles.refreshButtonText}>Làm mới</Text>
+            <Text style={styles.refreshButtonText}>{lang === 'en' ? 'Refresh' : 'Làm mới'}</Text>
           </Pressable>
         ) : (
           <ActivityIndicator size="small" color={theme.colors.accent} />
@@ -231,9 +239,11 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
 
       {stats ? (
         <View style={styles.statsCard}>
-          <Text style={styles.statsCardLabel}>Lưu lượng cuộc gọi vừa rồi</Text>
+          <Text style={styles.statsCardLabel}>{lang === 'en' ? 'Last call data usage' : 'Lưu lượng cuộc gọi vừa rồi'}</Text>
           <Text testID="call-stats" style={styles.statsCardValue}>
-            Gửi: {stats.bytesSent} B · Nhận: {stats.bytesReceived} B
+            {lang === 'en'
+              ? `Sent: ${stats.bytesSent} B · Received: ${stats.bytesReceived} B`
+              : `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`}
           </Text>
         </View>
       ) : null}
@@ -241,16 +251,16 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
       {status === 'signed-out' ? (
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>
-            Vui lòng đăng nhập ở mục Đăng nhập để tải danh sách bạn và gọi thử.
+            {lang === 'en' ? 'Please sign in first to load your friends and make a call.' : 'Vui lòng đăng nhập ở mục Đăng nhập để tải danh sách bạn và gọi thử.'}
           </Text>
         </View>
       ) : status === 'loading' && friends.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>Đang tải danh sách bạn…</Text>
+          <Text style={styles.emptyText}>{lang === 'en' ? 'Loading friends…' : 'Đang tải danh sách bạn…'}</Text>
         </View>
       ) : friends.length > 0 ? (
         <View style={styles.friendsCard}>
-          <Text style={styles.sectionTitle}>Bạn bè</Text>
+          <Text style={styles.sectionTitle}>{ts('tabFriends')}</Text>
           {friends.map((friend, index) => (
             <View
               key={friend.id}
@@ -267,21 +277,21 @@ export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?():
               <Pressable
                 testID={`call-friend-${friend.id}`}
                 accessibilityRole="button"
-                accessibilityLabel={`Gọi ${friend.name}`}
+                accessibilityLabel={lang === 'en' ? `Call ${friend.name}` : `Gọi ${friend.name}`}
                 onPress={() => startCall(friend.id)}
                 style={({ pressed }) => [
                   styles.callFriendBtn,
                   pressed && styles.callFriendBtnPressed,
                 ]}
               >
-                <Text style={styles.callFriendBtnText}>Gọi</Text>
+                <Text style={styles.callFriendBtnText}>{lang === 'en' ? 'Call' : 'Gọi'}</Text>
               </Pressable>
             </View>
           ))}
         </View>
       ) : (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>Chưa có bạn bè để gọi.</Text>
+          <Text style={styles.emptyText}>{lang === 'en' ? 'No friends to call yet.' : 'Chưa có bạn bè để gọi.'}</Text>
         </View>
       )}
     </ScrollView>

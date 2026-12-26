@@ -3,6 +3,9 @@ import { Image, StyleSheet, View } from 'react-native';
 import { send } from '@vietlearning/api-client';
 import { AVATAR_NO_CONTENT, AvatarPutBodySchema, ME_AVATAR_PATH } from '@vietlearning/contracts/api/avatar';
 import { authErrorMessage, session, type AuthUser } from '../auth/session';
+import { avatarMessages } from '../i18n/account';
+import { settingsFullMessages } from '../i18n/learner';
+import { knowledgeMessages } from '../i18n/tools';
 import { DetailButton, DetailCard, DetailPage, DetailText } from '../more/DetailParts';
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
@@ -26,6 +29,9 @@ export function ownAvatar(owner: AuthUser, signal: AbortSignal): Promise<string 
 }
 
 export function AvatarPage({ onBack }: SubRouteProps) {
+  const t = avatarMessages.useT();
+  const ts = settingsFullMessages.useT();
+  const tk = knowledgeMessages.useT();
   const [owner, setOwner] = useState<AuthUser | null>();
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -59,20 +65,23 @@ export function AvatarPage({ onBack }: SubRouteProps) {
     finally { setBusy(false); }
   };
 
-  return <DetailPage title="Tạo nhân vật" eyebrow="XƯỞNG CHIBI · XÓM CU TÍT" back="Về Hồ sơ" onBack={onBack}>
+  return <DetailPage title={t('name')} eyebrow={t('intro')} back={t('back')} onBack={onBack}>
     <DetailCard>
       <View style={styles.stage}>
-        <Image accessibilityLabel="Xem trước nhân vật" source={{ uri: 'data:image/webp;base64,' + presets[index].image }}
+        <Image accessibilityLabel={t('preview')} source={{ uri: 'data:image/webp;base64,' + presets[index].image }}
           style={styles.avatar} resizeMode="contain" />
       </View>
-      <DetailText title>Mẫu</DetailText>
+      <DetailText title>{t('preset')}</DetailText>
       <View style={styles.picks}>
-        {presets.map((item, i) => <DetailButton key={item.label} label={item.label} selected={index === i} disabled={busy} onPress={() => setIndex(i)} />)}
+        {presets.map((item, i) => {
+          const label = item.label === 'Nam' ? tk('gender.male') : item.label === 'Nữ' ? tk('gender.female') : item.label;
+          return <DetailButton key={item.label} label={label} selected={index === i} disabled={busy} onPress={() => setIndex(i)} />;
+        })}
       </View>
       {owner?.kind === 'account' ? <>
-        <DetailButton primary label={busy ? 'Đang lưu…' : 'Lưu làm ảnh đại diện'} disabled={busy} onPress={() => void save()} />
-        {hasAvatar && <DetailButton label="Xóa ảnh" disabled={busy} onPress={() => void save(true)} />}
-      </> : <DetailText>Bạn có thể thử mọi kiểu. Đăng nhập để lưu làm ảnh đại diện.</DetailText>}
+        <DetailButton primary label={t(busy ? 'saving' : 'save')} disabled={busy} onPress={() => void save()} />
+        {hasAvatar && <DetailButton label={ts('avatarRemove')} disabled={busy} onPress={() => void save(true)} />}
+      </> : <DetailText>{t('guest')}</DetailText>}
       {error && <DetailText>{error}</DetailText>}
     </DetailCard>
   </DetailPage>;

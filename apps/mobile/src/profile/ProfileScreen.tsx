@@ -18,6 +18,7 @@ import { request } from '@vietlearning/api-client';
 import { FriendProfileResponseSchema } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
+import { useUiLanguage } from '../i18n';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
@@ -117,6 +118,7 @@ export interface ProfileScreenProps {
 
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const t = settingsMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
@@ -411,14 +413,27 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
 
       {/* Mục Thử nghiệm ở cuối trang — giữ nguyên testID cho emulator-smoke */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Thử nghiệm</Text>
+        <Text style={styles.sectionTitle}>{lang === 'en' ? 'Experiments' : 'Thử nghiệm'}</Text>
         <View style={styles.testList}>
-          {TEST_ITEMS.map(item => (
+          {TEST_ITEMS.map(item => {
+            const title = lang === 'en' ? ({
+              login: 'Sign in',
+              remote: 'Dynamic exercise',
+              record: 'Record audio',
+              call: 'Test call',
+            }[item.key]) : item.title;
+            const subtitle = lang === 'en' ? ({
+              login: 'Guest account and session',
+              remote: 'Try loading a remote exercise screen',
+              record: 'Try recording voice on this device',
+              call: 'Try calling with Bé Cu Tít',
+            }[item.key]) : item.subtitle;
+            return (
             <Pressable
               key={item.key}
               testID={item.testID}
               accessibilityRole="button"
-              accessibilityLabel={item.title}
+              accessibilityLabel={title}
               onPress={() => onOpen(item.key)}
               style={({ pressed }) => [
                 styles.testCard,
@@ -429,14 +444,15 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
                 <Text style={styles.markerText}>{item.marker}</Text>
               </View>
               <View style={styles.testCardBody}>
-                <Text style={styles.testCardTitle}>{item.title}</Text>
-                <Text style={styles.testCardSubtitle}>{item.subtitle}</Text>
+                <Text style={styles.testCardTitle}>{title}</Text>
+                <Text style={styles.testCardSubtitle}>{subtitle}</Text>
               </View>
               <Text style={styles.testChevron} accessible={false}>
                 ›
               </Text>
             </Pressable>
-          ))}
+            );
+          })}
         </View>
       </View>
     </ScrollView>
