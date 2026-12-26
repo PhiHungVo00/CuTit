@@ -28,7 +28,7 @@ export async function readMediaFile(dir: string, name: string): Promise<Buffer |
   }
 }
 
-export async function hasMediaFile(dir: string, name: string): Promise<boolean> {
+async function hasMediaFile(dir: string, name: string): Promise<boolean> {
   const file = await insideDir(dir, name);
   if (!file) return false;
   try {
@@ -39,7 +39,7 @@ export async function hasMediaFile(dir: string, name: string): Promise<boolean> 
 }
 
 /** Danh sách tệp `*.json` trong `dir/packs`, trả rỗng nếu `packs` không tồn tại hoặc là liên kết trỏ ra ngoài `dir`. */
-export async function listSafePackNames(dir: string): Promise<string[]> {
+async function listSafePackNames(dir: string): Promise<string[]> {
   const packsDir = await insideDir(dir, 'packs');
   if (!packsDir) return [];
   try {
@@ -49,23 +49,17 @@ export async function listSafePackNames(dir: string): Promise<string[]> {
   }
 }
 
-/** Tệp tranh mang sẵn được xác định: được gói `packs/*.json` trên đĩa trỏ tới (bỏ qua gói hỏng hoặc thư mục trỏ ra ngoài). */
-export async function bundledMediaFiles(dir: string): Promise<Set<string>> {
-  const files = new Set<string>();
+/** Đọc lần lượt để dừng ngay khi tìm thấy tệp trong gói âm thanh hoặc tranh. */
+export async function* readBundledPacks(dir: string): AsyncGenerator<unknown> {
   for (const name of await listSafePackNames(dir)) {
     const data = await readMediaFile(dir, join('packs', name));
     if (!data) continue;
     try {
-      const parsed = JSON.parse(data.toString('utf8')) as { items?: Record<string, unknown> };
-      if (!parsed || typeof parsed.items !== 'object' || parsed.items === null) continue;
-      for (const file of Object.values(parsed.items)) {
-        if (typeof file === 'string' && IMAGE_FILE_RE.test(file)) files.add(file);
-      }
+      yield JSON.parse(data.toString('utf8'));
     } catch {
-      /* gói hỏng: bỏ qua */
+      /* Bỏ qua gói hỏng. */
     }
   }
-  return files;
 }
 
 const BUNDLED_MEDIA_FILES = new Set(BUNDLED.media.map((item) => item.file).filter((file): file is string => typeof file === 'string'));
