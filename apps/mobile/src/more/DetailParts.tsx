@@ -3,10 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInpu
 import { spotlightMessages } from '../i18n/shell';
 import { pagesMessages } from '../i18n/help';
 import { theme } from '../theme';
-import { MoreBackButton, MoreZoneHeader } from './MoreParts';
+import { MoreBackButton, MoreZoneHeader, type MoreHeaderZone } from './MoreParts';
 
 export function DetailPage({ title, eyebrow, subtitle, headerRight, back, onBack, children, zone = 'passport', hideBack = false, withArrowIcon = true, backTestID }: {
-  title: string; eyebrow?: string; subtitle?: string; headerRight?: ReactNode; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail'; hideBack?: boolean; withArrowIcon?: boolean; backTestID?: string;
+  title: string; eyebrow?: string; subtitle?: string; headerRight?: ReactNode; back?: string; onBack(): void; children: ReactNode; zone?: MoreHeaderZone; hideBack?: boolean; withArrowIcon?: boolean; backTestID?: string;
 }) {
   const tp = pagesMessages.useT();
   const ts = spotlightMessages.useT();
