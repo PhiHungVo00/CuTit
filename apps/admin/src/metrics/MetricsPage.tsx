@@ -70,6 +70,13 @@ export function MetricsPage({ client }: { client: AdminClient }) {
   }, [load]);
 
   const fmt = (n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
+  const fmtPct = (n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 1 });
+  const fmtBytes = (bytes: number) => {
+    if (bytes < 1024) return `${fmt(bytes)} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 1 })} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 1 })} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US', { maximumFractionDigits: 2 })} GB`;
+  };
   const row = (label: string, value: string) => (
     <>
       <dt>{label}</dt>
@@ -163,6 +170,22 @@ export function MetricsPage({ client }: { client: AdminClient }) {
               </dl>
             </section>
 
+            <section className="ops-block" aria-labelledby="metrics-storage-h">
+              <h3 id="metrics-storage-h"><OpsGlyph name="book" />{t('metricsSectionStorage')}</h3>
+              <dl className="ctx">
+                {row(
+                  t('metricsStorageFeedback'),
+                  t('metricsStorageFilesBytes', { files: fmt(data.storage.feedbackFiles), size: fmtBytes(data.storage.feedbackBytes) })
+                )}
+                {row(
+                  t('metricsStorageChat'),
+                  t('metricsStorageFilesBytes', { files: fmt(data.storage.chatFiles), size: fmtBytes(data.storage.chatBytes) })
+                )}
+                {row(t('metricsStorageAudioAssets'), fmt(data.storage.audioAssets))}
+                {row(t('metricsStoragePendingDeletes'), fmt(data.storage.pendingBlobDeletions))}
+              </dl>
+            </section>
+
             <section className="ops-block metrics-wide" aria-labelledby="metrics-ai-h">
               <h3 id="metrics-ai-h"><OpsGlyph name="chart" />{t('metricsSectionAi')}</h3>
               {data.ai.length === 0 ? (
@@ -174,21 +197,87 @@ export function MetricsPage({ client }: { client: AdminClient }) {
                       <tr>
                         <th scope="col">{t('metricsAiCapability')}</th>
                         <th scope="col" className="metrics-num">{t('metricsAiToday')}</th>
+                        <th scope="col" className="metrics-num">{t('metricsAiDailyLimit')}</th>
+                        <th scope="col" className="metrics-num">{t('metricsAiPct')}</th>
                         <th scope="col" className="metrics-num">{t('metricsAiLast7d')}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {data.ai.map((item) => (
-                        <tr key={item.capability}>
-                          <td>{capLabel(t, item.capability)}</td>
-                          <td className="metrics-num">{fmt(item.today)}</td>
-                          <td className="metrics-num">{fmt(item.last7d)}</td>
-                        </tr>
-                      ))}
+                      {data.ai.map((item) => {
+                        const pct = item.todayPct ?? null;
+                        const pctClass = pct !== null && pct >= 100 ? 'chip st-warn' : pct !== null && pct >= 80 ? 'chip st-in_progress' : '';
+                        return (
+                          <tr key={item.capability}>
+                            <td>{capLabel(t, item.capability)}</td>
+                            <td className="metrics-num">{fmt(item.today)}</td>
+                            <td className="metrics-num">{item.dailyLimit != null ? fmt(item.dailyLimit) : t('metricsDash')}</td>
+                            <td className="metrics-num">
+                              {pct !== null ? (
+                                pctClass ? <span className={pctClass}>{`${fmtPct(pct)}%`}</span> : `${fmtPct(pct)}%`
+                              ) : (
+                                t('metricsDash')
+                              )}
+                            </td>
+                            <td className="metrics-num">{fmt(item.last7d)}</td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
               )}
+            </section>
+
+            <section className="ops-block metrics-wide" aria-labelledby="metrics-content-h">
+              <h3 id="metrics-content-h"><OpsGlyph name="stamp" />{t('metricsSectionContent')}</h3>
+              <dl className="ctx">
+                {row(
+                  t('metricsContentLatestRelease'),
+                  data.content.latestReleaseVersion !== null
+                    ? t('metricsContentReleaseValue', { n: fmt(data.content.latestReleaseVersion) })
+                    : t('metricsContentNone')
+                )}
+              </dl>
+              <div className="scroll-x">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('metricsContentGroup')}</th>
+                      <th scope="col" className="metrics-num">{t('metricsContentStatus_draft')}</th>
+                      <th scope="col" className="metrics-num">{t('metricsContentStatus_in_review')}</th>
+                      <th scope="col" className="metrics-num">{t('metricsContentStatus_approved')}</th>
+                      <th scope="col" className="metrics-num">{t('metricsContentStatus_rejected')}</th>
+                      <th scope="col" className="metrics-num">{t('metricsContentStatus_superseded')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>{t('metricsContentEntries')}</td>
+                      <td className="metrics-num">{fmt(data.content.entries.draft)}</td>
+                      <td className="metrics-num">{fmt(data.content.entries.in_review)}</td>
+                      <td className="metrics-num">{fmt(data.content.entries.approved)}</td>
+                      <td className="metrics-num">{fmt(data.content.entries.rejected)}</td>
+                      <td className="metrics-num">{fmt(data.content.entries.superseded)}</td>
+                    </tr>
+                    <tr>
+                      <td>{t('metricsContentAudio')}</td>
+                      <td className="metrics-num">{fmt(data.content.audio.draft)}</td>
+                      <td className="metrics-num">{fmt(data.content.audio.in_review)}</td>
+                      <td className="metrics-num">{fmt(data.content.audio.approved)}</td>
+                      <td className="metrics-num">{fmt(data.content.audio.rejected)}</td>
+                      <td className="metrics-num">{fmt(data.content.audio.superseded)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <dl className="ctx">
+                {row(t('metricsContentDeprecated'), fmt(data.content.entries.deprecated))}
+                {row(t('metricsContentNeedsHuman'), fmt(data.content.audio.needsHuman))}
+                {row(
+                  t('metricsContentJobs'),
+                  `${t('jobStatus_queued')}: ${fmt(data.content.jobs.queued)} · ${t('jobStatus_running')}: ${fmt(data.content.jobs.running)} · ${t('jobStatus_ready')}: ${fmt(data.content.jobs.ready)} · ${t('jobStatus_failed')}: ${fmt(data.content.jobs.failed)} · ${t('jobStatus_accepted')}: ${fmt(data.content.jobs.accepted)}`
+                )}
+              </dl>
             </section>
 
             <section className="ops-block metrics-wide" aria-labelledby="metrics-features-h">
