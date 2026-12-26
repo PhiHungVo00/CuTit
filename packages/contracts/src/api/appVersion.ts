@@ -16,7 +16,7 @@ export const AppVersionQuerySchema = z.object({
 });
 export type AppVersionQuery = z.infer<typeof AppVersionQuerySchema>;
 
-const NotesSchema = z.object({ vi: z.string().min(1).max(280), en: z.string().min(1).max(280) });
+export const AppVersionNotesSchema = z.object({ vi: z.string().min(1).max(280), en: z.string().min(1).max(280) });
 const HttpsUrlSchema = UrlSchema.startsWith('https://');
 const ApkFileSchema = z.object({
   url: HttpsUrlSchema,
@@ -31,7 +31,7 @@ export const AppVersionResponseSchema = z.object({
   latestVersion: VersionStringSchema,
   minBuild: z.number().int().min(0),
   status: z.enum(['up_to_date', 'update_available', 'update_required']),
-  notes: NotesSchema.nullable(),
+  notes: AppVersionNotesSchema.nullable(),
   /** Chỉ kênh apk: tệp để app tự tải và cài; null nếu chưa có */
   apkFile: ApkFileSchema.nullable(),
   /** Chỉ kênh apk: trang tải dự phòng (mở bằng trình duyệt khi tự cài lỗi); null nếu chưa có */
@@ -60,7 +60,7 @@ const ChannelConfigSchema = z
     minBuild: z.number().int().min(0),
     /** Hạn chót trả 426 (ISO 8601 có múi giờ); null = chặn ngay (chỉ sự cố khẩn) */
     minBuildEnforceAt: OffsetDateTimeSchema.nullable(),
-    notes: NotesSchema.nullable(),
+    notes: AppVersionNotesSchema.nullable(),
     downloadUrl: HttpsUrlSchema.nullable(),
     apkFile: ApkFileSchema.nullable()
   })

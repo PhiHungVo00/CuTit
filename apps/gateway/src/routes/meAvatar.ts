@@ -21,7 +21,7 @@ function sniff(b: Buffer): keyof typeof avatarFormats | null {
  * Ảnh đại diện (một ảnh/người). PUT/DELETE chỉ tác động tới CHÍNH mình (userId từ token). GET chỉ trả cho chính chủ hoặc
  * người đã là bạn (quan hệ bạn bè hai chiều); người lạ và người chưa có ảnh cùng nhận 404 (không dò được ai có ảnh).
  */
-export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, blob, config, clock }) => {
+export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, blob, clock }) => {
   const limit = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
   // Dùng cùng khóa với đồng ý chia sẻ và xóa tài khoản, kể cả lần lưu đầu chưa có công thức.
@@ -103,7 +103,7 @@ export const meAvatarRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     const me = requireUserId(req);
     const p = parseOr400(DiligenceAvatarParamsSchema, req.params, reply);
     if (!p) return reply;
-    if (!config.CHAT_ENABLED || !config.DILIGENCE_ENABLED) return notFound(reply);
+    if (!(await settings.enabled('diligence'))) return notFound(reply);
     const owner = await diligenceAvatarOwner(await db.get(), me, p.id, p.side, clock);
     return owner ? serve(reply, owner) : notFound(reply);
   });

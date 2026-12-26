@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm';
 import { UnitPackSchema } from '@vietlearning/contracts/course';
 import { schema } from '../dist/db/client.js';
 import { createBlobStore } from '../dist/services/blob/index.js';
-import { seedFromBundled } from '../dist/services/content/seed.js';
+import { seedFromBundled, seedLearnerContent } from '../dist/services/content/seed.js';
 import { bearer, enrollFully, grant, makeAdminApp, registerUser } from './admin-helpers.mjs';
 
 async function importContext(t, env = {}) {
@@ -217,6 +217,39 @@ test('nhập CSV, XLSX và tải tệp mẫu', async (t) => {
     }
   }
   assert.equal((await call('GET', '/import/template/word.csv', undefined, support)).statusCode, 403);
+});
+
+test('nhập dialogue mới sau khi seed nội dung người học cấp mã vượt qua d1..d30', async (t) => {
+  const { call, preview, db } = await importContext(t);
+  await seedLearnerContent(db);
+  const job = await preview([{
+    kind: 'dialogue',
+    doc: {
+      unit: 'u1',
+      aiScenarioId: 'sc5',
+      title: 'Hội thoại nhập',
+      titleEn: 'Imported dialogue',
+      start: 'n1',
+      nodes: [{
+        id: 'n1',
+        cutit: 'Chào bạn!',
+        cutitEn: 'Hello!',
+        options: [
+          { text: 'Chào ạ', textEn: 'Hi', next: 'end-ok' },
+          { text: 'Không', textEn: 'No', next: 'end-retry' },
+        ],
+      }],
+    },
+  }]);
+  assert.equal(job.status, 'ready', job.error);
+  assert.deepEqual(job.result.errors, []);
+  const saved = await call('POST', job.path + '/accept', { rows: [1] });
+  assert.equal(saved.statusCode, 200, saved.body);
+  const id = saved.json().drafts[0];
+  assert.match(id, /^d\d+$/);
+  assert.ok(Number(id.slice(1)) > 30, `expected > d30, got ${id}`);
+  const [d1] = await db.select().from(schema.contentEntries).where(eq(schema.contentEntries.id, 'd1'));
+  assert.equal(d1.kind, 'dialect_entry');
 });
 
 test('nhập ZIP có tranh và WAV, chỉ lưu khi chấp nhận', async (t) => {
