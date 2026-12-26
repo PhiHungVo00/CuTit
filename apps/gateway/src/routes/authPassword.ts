@@ -17,6 +17,7 @@ import { redactDbErrorText } from '../lib/dbErrorRedact.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { GatewayError } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { accessSession, forgetAccessSessions, liveFamily } from '../services/auth/accessSession.js';
 import {
   findPasswordAccount,
   findRecoveryTarget,
@@ -98,12 +99,12 @@ const RATE_LIMITED = { error: 'rate_limited' } as const;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Bearer khách tùy chọn ở /register (scope /v1/auth không có hook xác thực) */
-async function bearerUserId(req: FastifyRequest): Promise<string | null | 'invalid'> {
+async function bearerSession(req: FastifyRequest) {
   if (!req.headers.authorization) return null;
   if (!req.headers.authorization.startsWith('Bearer ')) return 'invalid';
   try {
-    const payload = await req.jwtVerify<{ sub?: string; typ?: string }>();
-    return payload.sub && payload.typ === 'access' ? payload.sub : 'invalid';
+    const payload = await req.jwtVerify<{ sub?: unknown; typ?: unknown; fam?: unknown }>();
+    return accessSession(payload) ?? 'invalid';
   } catch {
     return 'invalid';
   }
@@ -142,8 +143,9 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
 
   // ---------- POST /v1/auth/register ----------
   server.post('/register', async (req, reply) => {
-    const bearer = await bearerUserId(req);
-    if (bearer === 'invalid') return reply.status(401).send({ error: 'invalid_token' });
+    const session = await bearerSession(req);
+    if (session === 'invalid') return reply.status(401).send({ error: 'invalid_token' });
+    const bearer = session?.userId;
     const body = parseOr400(AuthRegisterRequestSchema, req.body, reply);
     if (!body) return reply;
     const { username, password } = body;
@@ -163,15 +165,16 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       userId = await d.transaction(async (tx) => {
         let id: string;
         let oldRecoveryHash: string | null = null;
-        if (bearer) {
+        if (session) {
           const [user] = await tx
             .select({ id: schema.users.id, isGuest: schema.users.isGuest, recoveryCodeHash: schema.users.recoveryCodeHash, deleteAt: schema.users.deleteAt })
             .from(schema.users)
-            .where(and(eq(schema.users.id, bearer), isNull(schema.users.deletedAt)))
+            .where(and(eq(schema.users.id, session.userId), isNull(schema.users.deletedAt)))
             .for('update');
           if (!user) throw new GatewayError(401, 'account_deleted');
           // Khách đang chờ xóa (30 ngày) không được nâng cấp thành tài khoản; quá hạn = đã xóa
           if (user.deleteAt) throw user.deleteAt.getTime() <= now.getTime() ? new GatewayError(401, 'account_deleted') : new GatewayError(403, 'account_pending_deletion');
+          if (!(await liveFamily(tx, session, clock()))) throw new GatewayError(401, 'invalid_token');
           if (!user.isGuest) throw new GatewayError(409, 'account_upgraded', 'Phiên này đã là tài khoản');
           id = user.id;
           oldRecoveryHash = user.recoveryCodeHash;
@@ -317,6 +320,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, target.userId));
       await revokeAllRefreshTokens(tx as unknown as Db, target.userId, now);
     });
+    forgetAccessSessions(d, target.userId);
     await counters.clear(d, pairKey);
     await server.sessions.revokedAll(target.userId);
     audit.record('auth.password_reset', { outcome: 'success', userId: target.userId, ctx, metadata: { method: 'email' } });
@@ -363,6 +367,7 @@ export const passwordAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
       return true;
     });
     if (!swapped) return fail();
+    forgetAccessSessions(d, account.userId);
     await server.sessions.revokedAll(account.userId);
     await loginSucceeded(d, req.ip, body.username);
     audit.record('auth.password_reset', { outcome: 'success', userId: account.userId, ctx, metadata: { method: 'backup' } });
