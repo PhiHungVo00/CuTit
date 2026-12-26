@@ -832,6 +832,16 @@ export const adminAuditLog = pgTable(
   ]
 );
 
+/** Singleton containing only the allowlisted runtime overrides. */
+export const adminRuntimeSettings = pgTable(
+  'admin_runtime_settings',
+  {
+    id: integer('id').primaryKey(),
+    overrides: jsonb('overrides').$type<Record<string, unknown>>().notNull()
+  },
+  (t) => [check('admin_runtime_settings_singleton_ck', sql`${t.id} = 1`)]
+);
+
 /* ======================================================================================================
  * Dự án 4 — Bạn bè: chat, nhóm, gọi, báo cáo, thông báo đẩy. Spec 2026-11-25-ban-be-design.md mục 5.3.
  * Tên bảng tránh trùng bảng chat AI `messages`/`sessions`. Mọi khóa ngoại tới users có ON DELETE rõ ràng
@@ -1211,7 +1221,7 @@ export const contentEntries = pgTable(
     check('content_entries_status_ck', sql`${t.status} in ${CONTENT_STATUS_SQL}`),
     check(
       'content_entries_kind_ck',
-      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue')`
+      sql`${t.kind} in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page')`
     ),
     check(
       'content_entries_origin_ck',

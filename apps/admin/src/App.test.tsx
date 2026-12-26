@@ -65,7 +65,33 @@ function gateway(over: Partial<Gw> = {}) {
       return json(200, cur);
     }
     if (p.endsWith('/url')) return json(200, { url: `http://gw.test/admin/v1/blob?k=${p.includes(FILE_IMG) ? 'img' : 'vid'}&n=${++g.fileCount}`, expiresAt: '2026-11-26T03:00:00.000Z' });
+    if (p === '/admin/v1/metrics') {
+      return json(200, {
+        generatedAt: '2026-12-25T10:00:00.000Z',
+        users: { total: 5, guests: 2, new7d: 1, locked: 0, pendingDeletion: 0, activeToday: 3, active7d: 4 },
+        ai: [{ capability: 'llm', today: 10, last7d: 50 }],
+        social: { friendships: 2, messages7d: 9, calls7d: 1, relaySeconds7d: 30, openChatReports: 0, activeRestrictions: 0 },
+        openFeedback: 3,
+        pushDevices: 4,
+        features: [{ key: 'chat', on: true }]
+      });
+    }
+    if (p === '/admin/v1/settings') {
+      const vals = {
+        chat: true, liveCall: true, privateEvents: false, friendChallenges: true, diligence: true, push: false,
+        tutor: true, stt: true, tts: false, vision: true, aiImport: false, privateEventSharing: false,
+        GLOBAL_MAX_TURNS_PER_DAY: 1000, GLOBAL_MAX_LLM_TOKENS_PER_DAY: 500000, GLOBAL_MAX_STT_SECONDS_PER_DAY: 3600,
+        GLOBAL_MAX_VISION_PER_DAY: 500, GLOBAL_MAX_LIVE_SECONDS_PER_DAY: 1800, LIVE_MAX_CALL_SECONDS: 300, LIVE_MAX_SECONDS_PER_DAY: 600
+      };
+      const channels = {
+        web: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+        play: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null },
+        apk: { latestBuild: 0, latestVersion: '0.0.0', minBuild: 0, notes: null }
+      };
+      return json(200, { ceilings: vals, effective: vals, overrides: {}, appVersions: { file: channels, effective: channels, overrides: {} } });
+    }
     if (p === '/admin/v1/audit') return json(200, { items: [{ id: 1, at: '2026-11-26T01:00:00.000Z', actorKind: 'user', actorUserIdShort: 'abcd1234', action: 'auth.login', targetType: 'user', targetId: 'abcd1234', meta: {} }], nextCursor: null });
+    if (p === '/admin/v1/jobs') return json(200, { items: [{ id: ID, kind: 'import', status: 'failed', format: 'csv', error: 'invalid_csv', createdByShort: 'abcd1234', createdAt: '2026-12-20T01:00:00.000Z', updatedAt: '2026-12-20T01:00:00.000Z' }], nextCursor: null });
     return json(404, { error: 'not_found' });
   };
   return { g, fn };
@@ -299,8 +325,10 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 10 : 9);
+    expect(buttons).toHaveLength(eventsEnabled ? 13 : 12);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
+    const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
+    expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);
     const shapes = buttons.map((button) => {
       const svg = button.querySelector('svg');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
@@ -310,11 +338,34 @@ describe('hàng chờ và chi tiết', () => {
     expect(new Set(shapes).size).toBe(buttons.length);
   });
 
+  it('owner thấy và mở được trang Số liệu, trang mặc định vẫn là hàng chờ góp ý', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Số liệu' }));
+    await screen.findByRole('heading', { name: 'Số liệu vận hành', level: 2 });
+    expect(await screen.findByText('Hội thoại AI (token)')).toBeTruthy();
+  });
+
+  it('owner thấy và mở được trang Bật/tắt và giới hạn', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Góp ý chờ xử lý' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Bật/tắt và giới hạn' }));
+    await screen.findByRole('heading', { name: 'Bật/tắt và giới hạn', level: 2 });
+    expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
+  });
+
   it('owner thấy nhật ký quản trị', async () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: 'Nhật ký quản trị' }));
     await screen.findByRole('heading', { name: 'Nhật ký quản trị', level: 2 });
-    expect(await screen.findByText('Phiên đăng nhập mới')).toBeTruthy();
+    expect(await screen.findByText('Phiên đăng nhập mới', { selector: 'h3' })).toBeTruthy();
+  });
+
+  it('owner thấy và mở được trang Việc nền', async () => {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: 'Việc nền' }));
+    await screen.findByRole('heading', { name: 'Danh sách việc nền', level: 2 });
+    expect(await screen.findByText('invalid_csv')).toBeTruthy();
   });
 
   it('server trả dữ liệu sai schema: không hiển thị, báo lỗi', async () => {

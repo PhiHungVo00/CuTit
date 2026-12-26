@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import type { ContentBundle } from '@vietlearning/content';
-import { ID_PREFIX, type ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
+import { ID_PREFIX, type AuthoringContentKind as ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
+import { BUNDLE_FIELDS } from './refs.js';
 
 const { contentEntries, contentIdSeq } = schema;
 export type EntryRow = typeof contentEntries.$inferSelect;
@@ -38,28 +39,51 @@ export interface ApprovedState {
   missingUnits: string[];
 }
 
-const FIELD: Record<Exclude<ContentKind, 'course' | 'unit'>, keyof Omit<ContentBundle, 'course'>> = {
-  word: 'words',
-  sentence: 'sentences',
-  letter: 'letters',
-  rime: 'rimes',
-  syllable: 'syllables',
-  media: 'media',
-  situation: 'situations',
-  story: 'stories',
-  dialogue: 'dialogues'
-};
+const DEPRECATED_LEARNER_FIELDS = {
+  roleplay_scenario: 'roleplayScenarios',
+  culture_card: 'cultureCards',
+  honorific_pair: 'honorificPairs',
+  dialect_entry: 'dialectEntries',
+} as const;
+
+const MAX_SEQ_ID = 2_147_483_647;
+
+/** Số lớn nhất của mã `<tiền tố><số>` trong danh sách mã bất kỳ loại nào (mã không khớp, ví dụ `d-u1`, bị bỏ qua). */
+export function maxNumericId(kind: Exclude<ContentKind, 'course'>, ids: Iterable<string>): number {
+  const prefix = ID_PREFIX[kind];
+  const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\d+)$`);
+  let max = 0;
+  for (const id of ids) {
+    const m = re.exec(id);
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (Number.isSafeInteger(n) && n < MAX_SEQ_ID && n > max) max = n;
+  }
+  return max;
+}
 
 /**
- * Bundle từ các bản ĐÃ DUYỆT (bỏ mục `deprecated`). Thứ tự unit theo `unitIds` của mục `course` đã duyệt.
- * Mỗi mảng sắp theo mã (số học) để kết quả ổn định giữa các lần chạy.
+ * Bundle từ các bản ĐÃ DUYỆT (bỏ mục `deprecated`, nhưng giữ danh sách mã người học bị ngừng dùng để `withPublished`
+ * gỡ cả bản đóng gói). Thứ tự unit theo `unitIds` của mục `course` đã duyệt. Mỗi mảng sắp theo mã (số học).
  */
 export async function loadApproved(db: Db): Promise<ApprovedState> {
   const rows = await db
     .select()
     .from(contentEntries)
-    .where(and(eq(contentEntries.status, 'approved'), eq(contentEntries.deprecated, false)));
-  return assembleBundle(rows);
+    .where(eq(contentEntries.status, 'approved'));
+  const active = rows.filter((r) => !r.deprecated);
+  const state = assembleBundle(active);
+  const deprecated: Record<string, string[]> = {};
+  for (const r of rows) {
+    if (!r.deprecated) continue;
+    const field = DEPRECATED_LEARNER_FIELDS[r.kind as keyof typeof DEPRECATED_LEARNER_FIELDS];
+    if (field) (deprecated[field] ??= []).push(r.id);
+  }
+  for (const ids of Object.values(deprecated)) ids.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  if (Object.keys(deprecated).length) {
+    state.bundle.deprecatedLearnerIds = deprecated as ContentBundle['deprecatedLearnerIds'];
+  }
+  return state;
 }
 
 export async function loadCurrentBundle(db: Db): Promise<ContentBundle> {
@@ -77,7 +101,7 @@ function assembleBundle(rows: EntryRow[]): ApprovedState {
   for (const r of rows) {
     if (r.kind === 'course') order = r.doc as CourseOrder;
     else if (r.kind === 'unit') units.set(r.id, r.doc as never);
-    else (bundle[FIELD[r.kind as keyof typeof FIELD]] as unknown[]).push(r.doc);
+    else (bundle[BUNDLE_FIELDS[r.kind as keyof typeof BUNDLE_FIELDS]] ??= []).push(r.doc as never);
   }
   const unitIds = order?.unitIds ?? [];
   const missingUnits: string[] = [];
@@ -95,12 +119,21 @@ export async function allApproved(db: Db): Promise<ContentBundle> {
   return (await loadApproved(db)).bundle;
 }
 
-/** Cấp mã mới: tăng `content_id_seq` trong một câu lệnh nguyên tử, không bao giờ dùng lại. */
+/** Cấp mã mới: vượt qua mọi mã `<tiền tố><số>` đã bị chiếm bởi bất kỳ loại nào, tăng `content_id_seq` nguyên tử. */
 export async function allocateId(db: Db, kind: Exclude<ContentKind, 'course'>): Promise<string> {
+  const prefix = ID_PREFIX[kind];
+  const rows = await db
+    .selectDistinct({ id: contentEntries.id })
+    .from(contentEntries)
+    .where(like(contentEntries.id, `${prefix}%`));
+  const floor = maxNumericId(kind, rows.map((row) => row.id)) + 1;
   const [r] = await db
     .insert(contentIdSeq)
-    .values({ kind, next: 2 })
-    .onConflictDoUpdate({ target: contentIdSeq.kind, set: { next: sql`${contentIdSeq.next} + 1` } })
+    .values({ kind, next: floor + 1 })
+    .onConflictDoUpdate({
+      target: contentIdSeq.kind,
+      set: { next: sql`greatest(${contentIdSeq.next}, ${floor}::int) + 1` },
+    })
     .returning({ next: contentIdSeq.next });
-  return `${ID_PREFIX[kind]}${r.next - 1}`;
+  return `${prefix}${r.next - 1}`;
 }
