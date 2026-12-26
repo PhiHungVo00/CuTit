@@ -9,7 +9,7 @@
  * hoặc máy chủ chưa chấm được giọng) thì như Duolingo: không hiện, không tính, không chặn bài.
  */
 import type { ExerciseRef } from '@vietlearning/content';
-import { refKey } from '@vietlearning/exercises';
+import { refKey, type ExerciseResult } from '@vietlearning/exercises';
 
 export const MAX_RETRIES = 2;
 
@@ -28,8 +28,8 @@ export type HoldKind = 'listen' | 'speak';
 export interface SessionState {
   queue: QueueEntry[];
   pos: number;
-  /** slot => đúng ngay lần đầu? */
-  firstTry: Record<number, boolean>;
+  /** Slot => đúng ngay lần đầu, hoặc điểm từng câu của truyện. Phiên đã lưu có thể dùng boolean cho truyện. */
+  firstTry: Record<number, boolean | NonNullable<ExerciseResult['storyScore']>>;
   skipped: number[];
   /** slot câu nghe/nói đã bỏ qua, còn phải làm nốt thì bài mới xong */
   pending: number[];
@@ -52,11 +52,16 @@ export function current(s: SessionState): QueueEntry | undefined {
 /** Thẻ dạy và thẻ tô chữ: không chấm điểm, không tính vào số câu. */
 export const isCard = (ref: ExerciseRef) => ref.type === 'teach' || ref.type === 'trace';
 
-export function answer(s: SessionState, r: { key: string; correct: boolean; skipped: boolean; hold?: HoldKind }): SessionState {
+export function answer(s: SessionState, r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped' | 'storyScore'> & { hold?: HoldKind }): SessionState {
   const cur = current(s);
   if (!cur || cur.key !== r.key) return s;
   const pos = s.pos + 1;
-  if (isCard(cur.ref)) return { ...s, pos, done: pos >= s.queue.length };
+  // Bài vượt unit đếm theo số mục chấm điểm trong đề.
+  const testOut = s.maxRetries === 0;
+  if (isCard(cur.ref)) {
+    const skipped = !testOut && cur.ref.type === 'trace' && r.skipped ? [...s.skipped, cur.slot] : s.skipped;
+    return { ...s, pos, skipped, done: pos >= s.queue.length };
+  }
 
   const firstTry = { ...s.firstTry };
   const skipped = [...s.skipped];
@@ -70,8 +75,10 @@ export function answer(s: SessionState, r: { key: string; correct: boolean; skip
   } else if (r.skipped) {
     if (cur.attempt === 1) skipped.push(cur.slot);
   } else {
-    if (cur.attempt === 1) firstTry[cur.slot] = r.correct;
-    if (!r.correct && cur.attempt <= s.maxRetries) queue.push({ ...cur, attempt: cur.attempt + 1 });
+    const storyScore = cur.ref.type === 'story' ? r.storyScore : undefined;
+    const passed = storyScore?.passed ?? r.correct;
+    if (cur.attempt === 1) firstTry[cur.slot] = testOut ? passed : storyScore ?? r.correct;
+    if (!passed && cur.attempt <= s.maxRetries) queue.push({ ...cur, attempt: cur.attempt + 1 });
   }
   return { ...s, queue, pos, firstTry, skipped, pending, off, done: pos >= queue.length };
 }
@@ -97,9 +104,18 @@ export function resumePending(s: SessionState): SessionState {
 export const isSpeakRef = (ref: ExerciseRef) => ref.type === 'speak' || ref.type === 'tone';
 
 export function summarize(s: SessionState): { total: number; firstTryCorrect: number; accuracy: number; mistakes: string[]; skipped: number; pending: number; pendingSpeak: number } {
-  const slots = Object.keys(s.firstTry).map(Number);
-  const firstTryCorrect = slots.filter((k) => s.firstTry[k]).length;
-  const mistakes = [...new Set(s.queue.filter((q) => s.firstTry[q.slot] === false).map((q) => q.key))];
-  return { total: slots.length, firstTryCorrect, accuracy: slots.length ? firstTryCorrect / slots.length : 0, mistakes, skipped: s.skipped.length, pending: s.pending.length,
+  let total = 0;
+  let firstTryCorrect = 0;
+  const mistakes = new Set<string>();
+  for (const [slot, score] of Object.entries(s.firstTry)) {
+    const count = typeof score === 'boolean' ? 1 : score.total;
+    const right = typeof score === 'boolean' ? Number(score) : score.correct;
+    total += count;
+    firstTryCorrect += right;
+    if (right < count) mistakes.add(s.queue[Number(slot)]!.key);
+  }
+  const traced = s.queue.some((q, i) => i < s.pos && q.ref.type === 'trace' && !s.skipped.includes(q.slot));
+  const skipped = traced ? s.skipped.filter((slot) => s.queue[slot]?.ref.type !== 'trace').length : s.skipped.length;
+  return { total, firstTryCorrect, accuracy: total ? firstTryCorrect / total : 0, mistakes: [...mistakes], skipped, pending: s.pending.length,
     pendingSpeak: s.pending.filter((slot) => { const q = s.queue.find((e) => e.slot === slot); return q ? isSpeakRef(q.ref) : false; }).length };
 }
