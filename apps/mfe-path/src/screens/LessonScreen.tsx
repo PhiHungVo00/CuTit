@@ -157,7 +157,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
         {result.weakTones.length > 0 && (
           <section aria-labelledby="ct-sum-tones" className="ct-sum-block">
             <h2 id="ct-sum-tones" className="tray-label">{t('summaryTones')}</h2>
-            <p>{result.weakTones.map((id) => (en ? PitchReferenceFlyweight.get(id as ToneId).nameEn : PitchReferenceFlyweight.get(id as ToneId).name)).join(' · ')}</p>
+            <p>{result.weakTones.map((id) => PitchReferenceFlyweight.get(id as ToneId)[en ? 'nameEn' : 'name']).join(' · ')}</p>
           </section>
         )}
 
@@ -223,15 +223,17 @@ function SummaryCard({ result, lessonTitle, pct, children }: { result: Finished;
       <div className="ct-sum-notes">
         {result.skipped > 0 && <p className="caption">{t('summarySkipped', { n: result.skipped })}</p>}
         {result.freezeEarned && <p className="unlocked"><strong>{t('summaryFreeze')}</strong></p>}
-        {mistakes > 0 && result.firstTryCorrect >= 1 && <p className="caption">{t('summaryMistakes')}</p>}
-        {mistakes > 0 && result.firstTryCorrect < 1 && (
-          <>
-            <p className="unlocked"><strong>{t('summaryReview', { n: mistakes })}</strong></p>
-            <Link to="/on-tap" className="quiet ct-sum-review">
-              {t('summaryReviewBtn')}
-            </Link>
-          </>
-        )}
+        {mistakes > 0 &&
+          (result.firstTryCorrect ? (
+            <p className="caption">{t('summaryMistakes')}</p>
+          ) : (
+            <>
+              <p className="unlocked"><strong>{t('summaryReview', { n: mistakes })}</strong></p>
+              <Link to="/on-tap" className="quiet ct-sum-review">
+                {t('summaryReviewBtn')}
+              </Link>
+            </>
+          ))}
       </div>
       {children}
     </section>
