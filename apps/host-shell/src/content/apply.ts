@@ -1,7 +1,7 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
 import {
   DeprecatedLearnerIdsSchema, PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
-  PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, type ContentManifest,
+  PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, PublishedToneSetsSchema, type ContentManifest,
 } from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
 
@@ -12,6 +12,7 @@ const EXTRA_SCHEMAS = {
   honorificPairs: PublishedHonorificPairsSchema,
   dialectEntries: PublishedDialectEntriesSchema,
   appPages: PublishedAppPagesSchema,
+  toneSets: PublishedToneSetsSchema,
 };
 type Pack = { unit?: ContentBundle['course']['units'][number]; items?: Partial<Record<(typeof FIELDS)[number], { id: string }[]>> } & Partial<Record<(typeof FIELDS)[number], { id: string }[]>>;
 

@@ -2,12 +2,13 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, type ContentBundle } from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS, type ContentBundle } from '@vietlearning/content';
+import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
 import { AudioPackSchema } from '@vietlearning/contracts/api';
 import {
   AppPageSchema, AUTHORING_CONTENT_KINDS, CONTENT_KINDS, CultureCardSchema, DialectEntrySchema,
-  HonorificPairSchema, RoleplayScenarioSchema, type AuthoringContentKind,
+  HonorificPairSchema, PlacementBankQuestionSchema, RoleplayScenarioSchema, ToneSetFieldsSchema, type AuthoringContentKind,
 } from '@vietlearning/contracts/course';
 import { inArray, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
@@ -32,6 +33,8 @@ export async function seedLearnerContent(db: Db, now = new Date()): Promise<numb
     ...CULTURE_CARDS.map((item) => ({ kind: 'culture_card', doc: CultureCardSchema.parse({ ...item, reviewed: false }) })),
     ...HONORIFIC_PAIRS_20.map((item) => ({ kind: 'honorific_pair', doc: HonorificPairSchema.parse({ ...item, reviewed: false }) })),
     ...DIALECT_DICTIONARY.map((item) => ({ kind: 'dialect_entry', doc: DialectEntrySchema.parse({ ...item, reviewed: false }) })),
+    ...PLACEMENT_QUESTIONS.map((item) => ({ kind: 'placement_question', doc: PlacementBankQuestionSchema.parse({ ...item, reviewed: false }) })),
+    ...TONE_SETS.map((item) => ({ kind: 'tone_set', doc: ToneSetFieldsSchema.parse({ ...item, reviewed: false }) })),
     ...APP_PAGES.map((item) => ({
       kind: 'app_page',
       doc: AppPageSchema.parse({

@@ -26,7 +26,8 @@ export const PublishExcludedSchema = z.object({
 export const PublishErrorSchema = z.object({
   from: z.string(),
   to: z.string(),
-  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file']),
+  reason: z.enum(['broken_ref', 'schema', 'orphan_unit', 'unknown_exercise_type', 'missing_file', 'placement_pool_too_small']),
+  minimum: z.number().int().positive().optional(),
   itemId: z.string().optional(),
   label: z.string().optional(),
 });
