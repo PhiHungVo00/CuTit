@@ -9,12 +9,12 @@ import {
 } from '@vietlearning/contracts/api/content-import';
 import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
-import { expireZipPreviews } from '../../jobs/contentJobs.js';
+import { expireZipPreviews, importQueueFull } from '../../jobs/contentJobs.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { BlobError, BlobTooLargeError } from '../../services/blob/BlobStore.js';
-import { CONTENT_LIMITS } from '../../services/content/limits.js';
+import { CONTENT_LIMITS, contentBytesRemaining, lockContentStorage } from '../../services/content/limits.js';
 import { acceptImport, ImportAcceptError } from '../../services/content/import/accept.js';
 import { exportContent } from '../../services/content/import/export.js';
 import { importTemplate } from '../../services/content/import/templates.js';
@@ -58,8 +58,10 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     if (!req.isMultipart()) return reply.status(415).send({ error: 'unsupported_media_type' });
     const id = randomUUID();
     const userId = req.admin!.userId;
-    let stored: { name: string; format: ContentImportFormat; key: string } | undefined;
+    let input: import('node:stream').Readable | undefined;
+    let sourceKey: string | undefined;
     let queued = false;
+    const capBytes = config.CONTENT_BLOB_CAP_MB * 1024 ** 2;
     try {
       const parts = req.parts({
         throwFileSizeLimit: false,
@@ -70,12 +72,14 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           if (part.type === 'file') part.file.resume();
           return reply.status(400).send({ error: 'invalid_request' });
         }
+        input = part.file;
         const format = ContentImportFormatSchema.safeParse(extname(part.filename).slice(1).toLowerCase());
         if (!format.success) {
           part.file.resume();
           return reply.status(415).send({ error: 'import_unsupported_format' });
         }
-        if (ContentImportAiFormatSchema.safeParse(format.data).success) {
+        const ai = ContentImportAiFormatSchema.safeParse(format.data).success;
+        if (ai) {
           if (!config.CONTENT_AI_IMPORT_ENABLED || !(await settings.enabled('aiImport'))) {
             part.file.resume();
             return reply.status(503).send({ error: 'ai_import_disabled' });
@@ -85,47 +89,64 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
             return reply.status(429).send({ error: ContentImportAiQuotaError });
           }
         }
-        const maxBytes = importByteLimit(format.data);
-        const key = importBlobKey(id, format.data);
-        await blob.put(key, part.file, { contentType: contentTypes[format.data], maxBytes });
-        // Busboy có thể đọc tên multipart theo Latin-1; bảng vẫn suy ra loại qua tiêu đề.
-        stored = { name: part.filename, format: format.data, key };
-        if (part.file.truncated) throw new BlobTooLargeError(maxBytes);
+        const d = await db.get();
+        const admission = await d.transaction(async (tx) => {
+          await lockContentStorage(tx);
+          const now = clock();
+          if (ai && await aiImportQuotaReached(tx, userId, now)) return ContentImportAiQuotaError;
+          if (await importQueueFull(tx, userId)) return 'import_queue_full';
+          const remaining = await contentBytesRemaining(blob, capBytes);
+          if (!remaining) throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
+          const fileLimit = importByteLimit(format.data);
+          const key = importBlobKey(id, format.data);
+          sourceKey = key;
+          try {
+            await blob.put(key, part.file, { contentType: contentTypes[format.data], maxBytes: Math.min(remaining, fileLimit) });
+          } catch (error) {
+            if (error instanceof BlobTooLargeError && remaining < fileLimit) {
+              throw new BlobError(507, 'content_storage_full', 'Kho tệp nội dung đã đầy');
+            }
+            throw error;
+          }
+          if (part.file.truncated) throw new BlobTooLargeError(fileLimit);
+          // Đọc hết multipart trước khi tạo việc để phát hiện tệp hoặc trường dư.
+          if (!(await parts.next()).done) throw new BlobError(400, 'invalid_request', 'Tệp nhập không hợp lệ');
+          await tx.insert(jobs).values({
+            id, kind: 'import', status: 'queued', payload: { format: format.data, name: part.filename },
+            createdBy: userId, createdAt: now, updatedAt: now,
+          });
+          await insertAdminAudit(tx, { ...auditContext(req, id), action: 'content.import.queue' });
+          return null;
+        }, { isolationLevel: 'read committed' });
+        if (admission) {
+          part.file.resume();
+          return reply.status(429).send({ error: admission });
+        }
+        queued = true;
+        contentJobs?.wake();
+        return reply.status(202).send(respond(ContentImportJobIdSchema, { jobId: id }));
       }
-      if (!stored) return reply.status(400).send({ error: 'invalid_request' });
-      const { name, format } = stored;
-
-      queued = await (await db.get()).transaction(async (tx) => {
-        const ai = ContentImportAiFormatSchema.safeParse(format).success;
-        // Khóa theo người soạn. READ COMMITTED cho phép lần đếm sau khi lấy khóa thấy job vừa commit.
-        if (ai) await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'content-ai-import:' + userId}, 0))`);
-        const now = clock();
-        if (ai && await aiImportQuotaReached(tx, userId, now)) return false;
-        await tx.insert(jobs).values({
-          id, kind: 'import', status: 'queued', payload: { format, name },
-          createdBy: userId, createdAt: now, updatedAt: now,
-        });
-        await insertAdminAudit(tx, { ...auditContext(req, id), action: 'content.import.queue' });
-        return true;
-      }, { isolationLevel: 'read committed' });
-      if (!queued) {
-        reply.status(429);
-        return { error: ContentImportAiQuotaError };
-      }
-      return reply.status(202).send(respond(ContentImportJobIdSchema, { jobId: id }));
+      return reply.status(400).send({ error: 'invalid_request' });
     } catch (err) {
       const code = (err as { code?: string })?.code;
-      if (err instanceof BlobTooLargeError || code === 'FST_REQ_FILE_TOO_LARGE') {
-        return reply.status(413).send({ error: 'file_too_large' });
-      }
+      if (code === 'FST_REQ_FILE_TOO_LARGE') return reply.status(413).send({ error: 'file_too_large' });
+      if (err instanceof BlobError) return reply.status(err.statusCode).send({ error: err.code });
       if (code && ['FST_PARTS_LIMIT', 'FST_FILES_LIMIT', 'FST_FIELDS_LIMIT'].includes(code)) {
         return reply.status(400).send({ error: 'invalid_request' });
       }
       throw err;
     } finally {
-      if (stored) {
-        contentJobs?.wake();
-        if (!queued) await blob.delete(stored.key).catch(() => req.log.warn({ jobId: id }, 'content import source cleanup failed'));
+      input?.resume();
+      if (sourceKey && !queued) {
+        const key = sourceKey;
+        try {
+          const d = await db.get();
+          const [committed] = await d.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, id));
+          if (!committed) await blob.delete(key);
+          else contentJobs?.wake();
+        } catch {
+          req.log.warn({ jobId: id }, 'content import source cleanup failed');
+        }
       }
     }
   });
