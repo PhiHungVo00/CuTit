@@ -3,35 +3,35 @@
  * Khớp `apps/mfe-learner/src/profile/ProfileInsights.tsx` và `cu-profile.css`.
  */
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { settingsFullMessages } from '../i18n/learner';
+import { pathFullMessages } from '../i18n/lesson';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
 interface BadgeItem {
   id: string;
   icon: CuIconId;
-  label: string;
+  key: 'badgeTones' | 'badgeCards25' | 'badgeCards100' | 'badgeChapter' | 'badgeRoleplay' | 'badgeTestout';
+  n?: number;
 }
 
 const BADGES: readonly BadgeItem[] = [
-  { id: 'tones80', icon: 'mic', label: 'Sáu thanh vững' },
-  { id: 'cards25', icon: 'book', label: 'Trí nhớ bền' },
-  { id: 'cards100', icon: 'book', label: 'Kho từ vững chắc' },
-  { id: 'unit:u1', icon: 'stamp', label: 'Hoàn thành chương 1' },
-  { id: 'unit:u2', icon: 'stamp', label: 'Hoàn thành chương 2' },
-  { id: 'unit:u3', icon: 'stamp', label: 'Hoàn thành chương 3' },
-  { id: 'roleplay', icon: 'chat', label: 'Nói được tình huống' },
-  { id: 'testout', icon: 'flag', label: 'Vượt rào' },
+  { id: 'tones80', icon: 'mic', key: 'badgeTones' },
+  { id: 'cards25', icon: 'book', key: 'badgeCards25' },
+  { id: 'cards100', icon: 'book', key: 'badgeCards100' },
+  { id: 'unit:u1', icon: 'stamp', key: 'badgeChapter', n: 1 },
+  { id: 'unit:u2', icon: 'stamp', key: 'badgeChapter', n: 2 },
+  { id: 'unit:u3', icon: 'stamp', key: 'badgeChapter', n: 3 },
+  { id: 'roleplay', icon: 'chat', key: 'badgeRoleplay' },
+  { id: 'testout', icon: 'flag', key: 'badgeTestout' },
 ];
-
-const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
 
 function buildWeekDays(xpByDay: Record<string, number>) {
   const now = new Date();
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i - 6);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const label = WEEKDAY_SHORT[d.getDay()];
-    return { key, label, xp: xpByDay[key] ?? 0 };
+    return { key, wd: d.getDay(), xp: xpByDay[key] ?? 0 };
   });
 }
 
@@ -41,6 +41,8 @@ export interface ProfileInsightsProps {
 }
 
 export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsProps) {
+  const ts = settingsFullMessages.useT();
+  const tp = pathFullMessages.useT();
   const days = buildWeekDays(xpByDay);
   const max = Math.max(1, ...days.map(d => d.xp));
 
@@ -48,7 +50,7 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
     <>
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
-          Sổ huy hiệu
+          {ts('badgeCollection')}
         </Text>
         <ScrollView
           horizontal
@@ -57,6 +59,7 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
         >
           {BADGES.map(badge => {
             const earned = badges.includes(badge.id);
+            const label = badge.n !== undefined ? ts(badge.key, { n: badge.n }) : ts(badge.key);
             return (
             <View
               key={badge.id}
@@ -72,7 +75,7 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
                   earned && styles.badgeEarnedText,
                 ]}
               >
-                {badge.label}
+                {label}
               </Text>
               <Text
                 style={[
@@ -80,7 +83,7 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
                   earned && styles.badgeEarnedText,
                 ]}
               >
-                {earned ? 'Đã mở' : 'Còn khóa'}
+                {ts(earned ? 'badgeEarned' : 'badgeLocked')}
               </Text>
             </View>
             );
@@ -90,17 +93,18 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
 
       <View style={styles.card}>
         <Text accessibilityRole="header" style={styles.heading}>
-          XP trong 7 ngày qua
+          {ts('weeklyXp')}
         </Text>
         <View style={styles.xpRow}>
           {days.map(day => {
             const barPct = (day.xp / max) * 100;
+            const wdLabel = tp(`wd.${day.wd}` as Parameters<typeof tp>[0]);
             return (
               <View
                 key={day.key}
                 style={styles.xpCol}
                 accessible
-                accessibilityLabel={`${day.label}: ${day.xp} XP`}
+                accessibilityLabel={ts('xpOnDay', { day: wdLabel, n: day.xp })}
               >
                 <Text style={styles.xpValue}>{day.xp}</Text>
                 <View style={styles.xpTrack}>
@@ -113,7 +117,7 @@ export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsPr
                     />
                   ) : null}
                 </View>
-                <Text style={styles.xpLabel}>{day.label}</Text>
+                <Text style={styles.xpLabel}>{wdLabel}</Text>
               </View>
             );
           })}

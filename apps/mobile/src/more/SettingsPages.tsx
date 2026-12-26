@@ -3,6 +3,8 @@ import { AccessibilityInfo, Clipboard, Linking, Share, Switch, View } from 'reac
 import { authErrorMessage, logout, session, type AuthUser } from '../auth/session';
 import { setUiLanguage, useUiLanguage } from '../i18n';
 import { learnerMessages, settingsMessages } from '../i18n/messages';
+import { accountMessages, dataMessages } from '../i18n/account';
+import { pagesMessages } from '../i18n/help';
 import { pullAndReplace, syncNow, useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -27,14 +29,16 @@ export function SettingSwitch({ label, hint, icon, value, disabled, onChange }: 
 
 export function ExerciseSettings() {
   const ts = settingsMessages.useT();
+  const lang = useUiLanguage();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
+  const saveErr = lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.';
   return <>
     <DetailText title>{ts('exercisesSection')}</DetailText>
     <SettingSwitch icon={'chat'} label={ts('listeningExercises')} hint={ts('listeningExercisesHint')}
-      value={settings.listening} onChange={listening => void updateDeviceSettings({ listening }).catch(() => setError('Chưa lưu được cài đặt.'))} />
+      value={settings.listening} onChange={listening => void updateDeviceSettings({ listening }).catch(() => setError(saveErr))} />
     <SettingSwitch icon={'mic'} label={ts('speakingExercises')} hint={ts('speakingExercisesHint')}
-      value={settings.speaking} onChange={speaking => void updateDeviceSettings({ speaking }).catch(() => setError('Chưa lưu được cài đặt.'))} />
+      value={settings.speaking} onChange={speaking => void updateDeviceSettings({ speaking }).catch(() => setError(saveErr))} />
     <DetailText>{ts('deviceOnly')}</DetailText>
     {error && <DetailText>{error}</DetailText>}
   </>;
@@ -56,7 +60,7 @@ export function LanguagePage({ onBack }: SubRouteProps) {
   const [error, setError] = useState('');
   const choose = (next: 'en' | 'vi') => {
     setError('');
-    void setUiLanguage(next).catch(() => setError('Chưa lưu được cài đặt.'));
+    void setUiLanguage(next).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'));
   };
   return <DetailPage title={ts('group.ngon-ngu')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}>
     <DetailCard>
@@ -72,11 +76,12 @@ export function LanguagePage({ onBack }: SubRouteProps) {
 
 export function SoundPage({ onBack }: SubRouteProps) {
   const ts = settingsMessages.useT();
+  const lang = useUiLanguage();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
   const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
     setError('');
-    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+    void updateDeviceSettings(patch).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'));
   };
   return <DetailPage title={ts('group.am-thanh')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}>
     <DetailCard>
@@ -120,6 +125,7 @@ export function SoundPage({ onBack }: SubRouteProps) {
 
 export function MotionPage({ onBack }: SubRouteProps) {
   const ts = settingsMessages.useT();
+  const lang = useUiLanguage();
   const settings = useDeviceSettings();
   const [system, setSystem] = useState(false);
   const [error, setError] = useState('');
@@ -133,7 +139,7 @@ export function MotionPage({ onBack }: SubRouteProps) {
     <SettingSwitch icon="repeat" label={ts('reducedMotion')}
       hint={ts('reducedMotionHint')}
       value={system || settings.reducedMotion} disabled={system}
-      onChange={reducedMotion => void updateDeviceSettings({ reducedMotion }).catch(() => setError('Chưa lưu được cài đặt.'))} />
+      onChange={reducedMotion => void updateDeviceSettings({ reducedMotion }).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'))} />
     <DetailText>{ts('deviceOnly')}</DetailText>
     {error && <DetailText>{error}</DetailText>}
   </DetailCard></DetailPage>;
@@ -142,11 +148,13 @@ export function MotionPage({ onBack }: SubRouteProps) {
 export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
   const ts = settingsMessages.useT();
   const tl = learnerMessages.useT();
+  const tp = pagesMessages.useT();
+  const lang = useUiLanguage();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
-    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+    void updateDeviceSettings(patch).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'));
   };
   return <DetailPage title={ts('group.quyen-rieng-tu')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}><DetailCard>
     <DetailText title>{tl('consentHeading')}</DetailText>
@@ -159,15 +167,18 @@ export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
     <SettingSwitch icon="lock" label={tl('consent.liveVideo')} value={settings.liveVideoConsent} disabled={!settings.liveVideoConsent}
       onChange={() => revoke({ liveVideoConsent: false })} />
     {error && <DetailText>{error}</DetailText>}
-    <DetailButton label={'Quản lý quyền micro và camera'} onPress={() => { void Linking.openSettings().catch(() => undefined); }} />
+    <DetailButton label={lang === 'en' ? 'Manage mic & camera permissions' : 'Quản lý quyền micro và camera'} onPress={() => { void Linking.openSettings().catch(() => undefined); }} />
     <DetailButton label={tl('privacyPolicy')} onPress={() => open('/quyen-rieng-tu')} />
-    <DetailButton label={'Điều khoản sử dụng'} onPress={() => open('/dieu-khoan')} />
+    <DetailButton label={tp('termsTitle')} onPress={() => open('/dieu-khoan')} />
   </DetailCard></DetailPage>;
 }
 
 export function AccountPage({ onBack, open }: SubRouteProps) {
   const ts = settingsMessages.useT();
   const tl = learnerMessages.useT();
+  const ta = accountMessages.useT();
+  const td = dataMessages.useT();
+  const lang = useUiLanguage();
   const sync = useSyncStatus();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [code, setCode] = useState('');
@@ -216,12 +227,12 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     {user?.kind === 'account' ? <>
       <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} />
       <DetailCard>
-      <DetailButton label={'Đăng xuất'} disabled={busy} onPress={() => void run(() => logout())} />
-      <DetailButton label={'Đăng xuất trên mọi thiết bị'} disabled={busy} onPress={() => void run(() => logout(true))} />
+      <DetailButton label={ta('logoutBtn')} disabled={busy} onPress={() => void run(() => logout())} />
+      <DetailButton label={lang === 'en' ? ta('logoutEverywhere') : 'Đăng xuất trên mọi thiết bị'} disabled={busy} onPress={() => void run(() => logout(true))} />
       </DetailCard>
     </> : <>
-      <DetailCard><DetailButton primary label={'Đăng nhập'} onPress={() => open('/dang-nhap')} />
-        <DetailButton label={'Đăng ký'} onPress={() => open('/dang-nhap?tab=dang-ky')} /></DetailCard>
+      <DetailCard><DetailButton primary label={ts('profileSignIn')} onPress={() => open('/dang-nhap')} />
+        <DetailButton label={ts('profileRegister')} onPress={() => open('/dang-nhap?tab=dang-ky')} /></DetailCard>
       <DetailCard>
         <DetailText title={true}>{tl('recoveryLabel')}</DetailText>
         {user?.recoveryCode ? <>
@@ -229,22 +240,25 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
           <DetailButton label={copied ? tl('copied') : tl('copy')} onPress={() => {
             Clipboard.setString(user.recoveryCode ?? ''); setCopied(true);
           }} />
-        </> : <DetailButton label={'Lấy mã khôi phục'} disabled={busy} onPress={() => void run(() => session.getToken())} />}
-        <DetailField accessibilityLabel={'Mã khôi phục'} placeholder={'Nhập mã khôi phục'} autoCapitalize={'characters'}
+        </> : <DetailButton label={lang === 'en' ? 'Get recovery code' : 'Lấy mã khôi phục'} disabled={busy} onPress={() => void run(() => session.getToken())} />}
+        <DetailField accessibilityLabel={lang === 'en' ? 'Recovery code' : 'Mã khôi phục'} placeholder={lang === 'en' ? 'Enter recovery code' : 'Nhập mã khôi phục'} autoCapitalize={'characters'}
           autoCorrect={false} value={code} editable={!busy} onChangeText={setCode} />
         <DetailButton label={tl('recoverBtn')} disabled={busy || !code.trim()}
           onPress={() => void run(() => pullAndReplace(() => session.recover(code.trim())))} />
       </DetailCard>
     </>}
     {error && <DetailText>{error}</DetailText>}
-    {user && <DetailButton label="Tải dữ liệu của tôi" disabled={busy} onPress={() => void run(async () => {
-      await Share.share({ title: 'Dữ liệu Bé Cu Tít', message: await session.exportData() });
+    {user && <DetailButton label={td('dataButton')} disabled={busy} onPress={() => void run(async () => {
+      await Share.share({ title: lang === 'en' ? 'Bé Cu Tít data' : 'Dữ liệu Bé Cu Tít', message: await session.exportData() });
     })} />}
     <DetailButton label={tl('dataSection')} onPress={() => open('/xoa-tai-khoan')} />
   </DetailPage>;
 }
 
 export function LockedAccountPage({ onBack, open }: SubRouteProps) {
+  const td = dataMessages.useT();
+  const tp = pagesMessages.useT();
+  const lang = useUiLanguage();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const run = async (action: () => Promise<void>) => {
@@ -255,25 +269,25 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
     catch (error) { setNotice(authErrorMessage(error)); }
     finally { setBusy(false); }
   };
-  return <DetailPage title="Tài khoản bị khóa" onBack={onBack}>
+  return <DetailPage title={lang === 'en' ? tp('lockedTitle') : 'Tài khoản bị khóa'} onBack={onBack}>
     <DetailCard>
-      <DetailText>Chủ ứng dụng đã khóa tài khoản này nên bạn không đồng bộ, nhắn tin hay gọi được. Tiến độ trên máy vẫn còn.</DetailText>
-      <DetailText>Muốn hỏi lý do hoặc xin mở lại: phvformail@gmail.com.</DetailText>
-      <DetailButton label="Kiểm tra lại" disabled={busy} onPress={() => void run(async () => {
+      <DetailText>{td('lockedBody')}</DetailText>
+      <DetailText>{td('lockedContact')}</DetailText>
+      <DetailButton label={td('lockedCheck')} disabled={busy} onPress={() => void run(async () => {
         await session.identities();
-        setNotice('Tài khoản đã mở lại.');
+        setNotice(td('lockedOpened'));
       })} />
-      <DetailButton label="Điều khoản sử dụng" onPress={() => open('/dieu-khoan')} />
+      <DetailButton label={td('terms')} onPress={() => open('/dieu-khoan')} />
       {notice && <DetailText>{notice}</DetailText>}
     </DetailCard>
     <DetailCard>
-      <DetailButton label="Tải dữ liệu của tôi" disabled={busy} onPress={() => void run(async () => {
-        await Share.share({ title: 'Dữ liệu Bé Cu Tít', message: await session.exportData() });
+      <DetailButton label={td('dataButton')} disabled={busy} onPress={() => void run(async () => {
+        await Share.share({ title: lang === 'en' ? 'Bé Cu Tít data' : 'Dữ liệu Bé Cu Tít', message: await session.exportData() });
       })} />
-      <DetailText>Tiến độ vẫn ở máy này, ai dùng máy này cũng thấy.</DetailText>
-      <DetailButton label="Đăng xuất, giữ tiến độ trên máy" disabled={busy}
+      <DetailText>{td('lockedLogoutAsk')}</DetailText>
+      <DetailButton label={td('lockedLogout')} disabled={busy}
         onPress={() => void run(async () => { await logout(); open('/'); })} />
-      <DetailButton label="Xóa tài khoản" onPress={() => open('/xoa-tai-khoan')} />
+      <DetailButton label={td('lockedDelete')} onPress={() => open('/xoa-tai-khoan')} />
     </DetailCard>
   </DetailPage>;
 }

@@ -14,6 +14,7 @@ import {
   type SpeechPreferences,
 } from '../audio/playSample';
 import { learnerMessages, settingsMessages } from '../i18n/messages';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -54,8 +55,14 @@ const SETTING_ROWS: readonly SettingRowItem[] = [
 
 export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
   const t = settingsMessages.useT();
+  const lang = useUiLanguage();
   const [checking, setChecking] = useState(false);
-  const [updateHint, setUpdateHint] = useState(`Phiên bản ${APP_VERSION}`);
+  const [updateState, setUpdateState] = useState<{ kind: 'idle' } | { kind: 'found'; version: string } | { kind: 'error' }>({ kind: 'idle' });
+  const updateHint = updateState.kind === 'found'
+    ? (lang === 'en' ? `Public APK: ${updateState.version}` : `Bản APK công khai: ${updateState.version}`)
+    : updateState.kind === 'error'
+      ? (lang === 'en' ? 'Could not check for updates. Please try again.' : 'Chưa kiểm tra được cập nhật. Thử lại nhé.')
+      : (lang === 'en' ? `Version ${APP_VERSION}` : `Phiên bản ${APP_VERSION}`);
 
   const handleCheckUpdate = async () => {
     if (checking) return;
@@ -64,9 +71,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
       const release = await request('/v1/app/version?channel=apk&build=1', {
         schema: AppVersionResponseSchema, getToken: async () => '',
       });
-      setUpdateHint(`Bản APK công khai: ${release.latestVersion}`);
+      setUpdateState({ kind: 'found', version: release.latestVersion });
     } catch {
-      setUpdateHint('Chưa kiểm tra được cập nhật. Thử lại nhé.');
+      setUpdateState({ kind: 'error' });
     } finally {
       setChecking(false);
     }
@@ -173,12 +180,13 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
 export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
   const ts = settingsMessages.useT();
   const tl = learnerMessages.useT();
+  const lang = useUiLanguage();
   const [prefs, setPrefs] = useState<SpeechPreferences>();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
   const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
     setError('');
-    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+    void updateDeviceSettings(patch).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'));
   };
   useEffect(() => { void getSpeechPreferences().then(setPrefs); }, []);
 

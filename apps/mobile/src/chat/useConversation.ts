@@ -6,6 +6,7 @@ import type {
   Remaining,
   UiAction,
 } from '@vietlearning/contracts/api/chat';
+import { getUiLanguage } from '../i18n';
 import { chatFailure } from './chatFailure';
 import { chatOwner, sendTurn, summarize } from './chatGateway';
 
@@ -217,7 +218,7 @@ export function useConversation() {
               sessionId: completed.id,
               history: context(completed.messages, 20),
               previousSummary: completed.summary,
-              explanationLanguage: 'vi',
+              explanationLanguage: getUiLanguage(),
             },
             task.signal,
           )

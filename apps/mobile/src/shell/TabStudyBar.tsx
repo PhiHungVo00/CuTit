@@ -3,6 +3,7 @@
  * Khớp `apps/host-shell/src/shell/TabStudyBar.tsx`.
  */
 import { StyleSheet, Text, View } from 'react-native';
+import { tabStudyBarMessages } from '../i18n/shell';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 
@@ -17,16 +18,18 @@ export function TabStudyBar({
   xp = 0,
   topInset = 0,
 }: TabStudyBarProps) {
+  const t = tabStudyBarMessages.useT();
+  const unit = t(streak === 1 ? 'one' : 'many');
   return (
     <View style={[styles.bar, { paddingTop: topInset }]}>
       <View style={styles.inner}>
         <View
           style={styles.streak}
           accessible
-          accessibilityLabel={`Xem tiến độ: ${streak} ngày`}
+          accessibilityLabel={`${t('progress')}: ${streak} ${unit}`}
         >
           <CuIcon id="flag" size={20} />
-          <Text style={styles.streakText}>{streak} ngày</Text>
+          <Text style={styles.streakText}>{streak} {unit}</Text>
         </View>
         <View style={styles.xpPill}>
           <Text style={styles.xpText}>{xp} XP</Text>

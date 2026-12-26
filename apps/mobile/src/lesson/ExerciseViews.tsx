@@ -23,6 +23,8 @@ import {
 } from 'react-native';
 import { usePcmRecorder } from '../record/usePcmRecorder';
 import { analyzeRecording } from '../record/analyzeRecording';
+import { exerciseMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import {
   displayPiece,
@@ -146,7 +148,7 @@ function FeedbackBox({
   title,
   body,
   extra,
-  nextLabel = 'Tiếp →',
+  nextLabel,
   onNext,
 }: {
   correct: boolean;
@@ -156,6 +158,7 @@ function FeedbackBox({
   nextLabel?: string;
   onNext(): void;
 }) {
+  const t = exerciseMessages.useT();
   return (
     <View
       accessibilityRole="alert"
@@ -168,7 +171,7 @@ function FeedbackBox({
           style={styles.reactionMascot}
           resizeMode="contain"
           accessibilityLabel={
-            correct ? 'Bé Cu Tít đang khen bạn' : 'Bé Cu Tít đang động viên bạn'
+            correct ? t('mascotPraise') : t('mascotCoach')
           }
         />
         <View style={styles.reactionBody}>
@@ -205,7 +208,7 @@ function FeedbackBox({
       <View style={styles.feedbackBtnWrap}>
         <PrimaryButton
           testID="lesson-next"
-          label={nextLabel}
+          label={nextLabel ?? t('next')}
           onPress={onNext}
         />
       </View>
@@ -222,6 +225,7 @@ export function TeachCardView({
   item: Extract<ExerciseItem, { kind: 'teach' }>;
   onDone(r: ExerciseResult): void;
 }) {
+  const t = exerciseMessages.useT();
 
   return (
     <View style={styles.exBody}>
@@ -249,7 +253,7 @@ export function TeachCardView({
       {item.sound ? (
         <View style={styles.audioRow}>
           <QuietButton
-            label="Nghe"
+            label={t('teachListen')}
             icon
             soft
             onPress={() => void playSample(item.sound!, { pack })}
@@ -259,7 +263,7 @@ export function TeachCardView({
 
       <PrimaryButton
         testID="lesson-teach-continue"
-        label="Tiếp tục"
+        label={t('teachContinue')}
         onPress={() =>
           onDone({
             key: item.key,
@@ -289,6 +293,7 @@ export function ChoiceExerciseView({
   onSkip?(): void;
   onListenFallback?(fallback: boolean): void;
 }) {
+  const t = exerciseMessages.useT();
   const [chosen, setChosen] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const hasImage = Boolean(item.image && findMedia(item.image)?.file && !imageFailed);
@@ -302,7 +307,7 @@ export function ChoiceExerciseView({
   return (
     <View style={styles.exBody}>
       <Text accessibilityRole="header" style={styles.question}>
-        {item.variant === 'pickImage' && !hasImage ? 'Nghe và chọn' : item.prompt}
+        {item.variant === 'pickImage' && !hasImage ? t('listenPickPrompt') : item.prompt}
       </Text>
       {hasImage && item.image ? <LessonImage id={item.image} onError={() => setImageFailed(true)} /> : null}
 
@@ -317,19 +322,19 @@ export function ChoiceExerciseView({
       {item.speak && !hasImage ? (
         <View style={styles.wrapRow}>
           <QuietButton
-            label={intro ? 'Nghe' : 'Nghe lại'}
+            label={intro ? t('teachListen') : t('replay')}
             icon
             soft
             onPress={() => void playSample(item.speak!, { pack })}
           />
           <QuietButton
-            label="Nghe chậm"
+            label={t('listenSlow')}
             icon
             onPress={() => void playSample(item.speak!, { pack, slow: true })}
           />
           {listen && onSkip && chosen === null ? (
             <QuietButton
-              label="🔇 Không nghe được lúc này"
+              label={t('cantListen')}
               muted
               onPress={onSkip}
             />
@@ -339,7 +344,7 @@ export function ChoiceExerciseView({
 
       <View
         style={styles.choices}
-        accessibilityLabel="Lựa chọn"
+        accessibilityLabel={t('choices')}
       >
         {item.options.map((opt, idx) => {
           const isPicked = chosen === opt;
@@ -392,13 +397,13 @@ export function ChoiceExerciseView({
           correct={correct}
           title={
             correct
-              ? 'Đúng rồi!'
-              : `Chưa đúng. Đáp án: “${item.answer}”.`
+              ? t('right').trimEnd()
+              : t('wrong', { answer: item.answer }).trimEnd()
           }
           body={item.explanation}
           extra={
             !correct && retryAtEnd
-              ? 'Bạn sẽ làm lại câu này ở cuối bài.'
+              ? t('retryAtEnd')
               : undefined
           }
           onNext={() =>
@@ -428,6 +433,8 @@ export function ToneExerciseView({
   onDone(r: ExerciseResult): void;
   onSkip?(): void;
 }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const tone = getTone(item.tone);
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const recording = recorder.state === 'recording';
@@ -453,11 +460,11 @@ export function ToneExerciseView({
     return () => { current = false; };
   }, [recorder.result, item.tone]);
 
-  const statusText = recording ? 'Đang nghe… (bấm để dừng)'
-    : busy ? 'Đang phân tích cao độ…'
+  const statusText = recording ? (lang === 'en' ? 'Listening… (tap to stop)' : 'Đang nghe… (bấm để dừng)')
+    : busy ? t('status.analyzing')
     : recorder.error ?? (analysisError || analysis?.ok === false
-      ? 'Chưa phân tích được giọng. Hãy thử nói lại.'
-      : 'Bấm để ghi âm, đọc to một lần');
+      ? (lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.')
+      : t('status.idle'));
 
   return (
     <View style={styles.exBody}>
@@ -469,13 +476,13 @@ export function ToneExerciseView({
         <Text style={styles.toneWord}>{item.word}</Text>
         <View style={styles.wrapRow}>
           <QuietButton
-            label="Nghe mẫu"
+            label={t('playSample')}
             icon
             onPress={() => void playSample(item.word, { pack })}
             disabled={recording}
           />
           <QuietButton
-            label="Nghe chậm"
+            label={t('listenSlow')}
             icon
             onPress={() => void playSample(item.word, { pack, slow: true })}
             disabled={recording}
@@ -489,7 +496,7 @@ export function ToneExerciseView({
           <ContourChart
             reference={tone.contour}
             learner={result?.contour ?? null}
-            label={`Biểu đồ cao độ ${tone.name.toLowerCase()}`}
+            label={t('chartLabel', { tone: tone.name.toLowerCase() })}
           />
         </>
       ) : null}
@@ -498,7 +505,7 @@ export function ToneExerciseView({
         <Pressable
           testID="lesson-tone-mic"
           accessibilityRole="button"
-          accessibilityLabel={recording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+          accessibilityLabel={t(recording ? 'stopRec' : 'startRec')}
           accessibilityState={{ selected: recording, disabled: busy }}
           disabled={busy}
           onPress={() => {
@@ -532,8 +539,8 @@ export function ToneExerciseView({
       {result && verdict ? (
         <FeedbackBox
           correct={verdict !== 'bad'}
-          title={verdict === 'good' ? 'Đọc tốt lắm!' : verdict === 'ok' ? 'Gần đúng rồi!' : 'Mình thử lại nhé!'}
-          body={`Điểm thanh điệu: ${result.targetScore.score}/100`}
+          title={verdict === 'good' ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : verdict === 'ok' ? (lang === 'en' ? t('verdict.ok') : 'Gần đúng rồi!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
+          body={`${lang === 'en' ? 'Tone score' : 'Điểm thanh điệu'}: ${t('toneScore', { score: result.targetScore.score })}`}
           onNext={() => onDone({
             key: item.key, correct: verdict !== 'bad', skipped: false,
             quality: verdict === 'good' ? 5 : verdict === 'ok' ? 3 : 1,
@@ -541,7 +548,7 @@ export function ToneExerciseView({
           })}
         />
       ) : onSkip ? (
-        <QuietButton label="🤫 Không nói được lúc này" fullWidth muted disabled={recording || busy} onPress={onSkip} />
+        <QuietButton label={t('cantSpeak')} fullWidth muted disabled={recording || busy} onPress={onSkip} />
       ) : null}
 
     </View>
@@ -559,6 +566,8 @@ export function AssembleExerciseView({
   retryAtEnd?: boolean;
   onDone(r: ExerciseResult): void;
 }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const [onset, setOnset] = useState<string | null>(null);
   const [rime, setRime] = useState<string | null>(null);
   const [tone, setTone] = useState<ToneId | null>(null);
@@ -581,8 +590,8 @@ export function AssembleExerciseView({
       </View>
 
       {item.image ? <LessonImage id={item.image} /> : null}
-      <QuietButton label="Nghe" icon onPress={() => void playSample(item.text, { pack })} />
-      <Text style={styles.groupLabel}>Âm đầu</Text>
+      <QuietButton label={t('teachListen')} icon onPress={() => void playSample(item.text, { pack })} />
+      <Text style={styles.groupLabel}>{t('assembleOnset')}</Text>
       <View style={styles.chipRow}>
         {item.onsets.map(id => (
           <Pressable
@@ -595,13 +604,13 @@ export function AssembleExerciseView({
             ]}
           >
             <Text style={styles.chipText}>
-              {id ? displayPiece('onset', id) : 'Không có'}
+              {id ? displayPiece('onset', id) : (lang === 'en' ? t('assembleNoOnset') : 'Không có')}
             </Text>
           </Pressable>
         ))}
       </View>
 
-      <Text style={styles.groupLabel}>Vần</Text>
+      <Text style={styles.groupLabel}>{t('assembleRime')}</Text>
       <View style={styles.chipRow}>
         {item.rimes.map(id => (
           <Pressable
@@ -618,7 +627,7 @@ export function AssembleExerciseView({
         ))}
       </View>
 
-      <Text style={styles.groupLabel}>Dấu thanh</Text>
+      <Text style={styles.groupLabel}>{t('assembleTone')}</Text>
       <View style={styles.chipRow}>
         {item.tones.map(id => (
           <Pressable
@@ -639,7 +648,7 @@ export function AssembleExerciseView({
 
       {!checked ? (
         <PrimaryButton
-          label="Kiểm tra"
+          label={t('assembleCheck')}
           disabled={!ready}
           onPress={() => setChecked(true)}
         />
@@ -647,12 +656,12 @@ export function AssembleExerciseView({
         <FeedbackBox
           correct={correct}
           title={
-            correct ? 'Đúng rồi!' : `Chưa đúng. Đáp án: ${item.text}`
+            correct ? t('right').trimEnd() : `${t('assembleWrong')}: ${item.text}`
           }
           body={`${displayPiece('onset', item.onset ?? '')} + ${displayPiece('rime', item.rime)} + ${toneName(item.tone).replace(/^thanh /, '')}`}
           extra={
             !correct && retryAtEnd
-              ? 'Bạn sẽ làm lại câu này ở cuối bài.'
+              ? t('retryAtEnd')
               : undefined
           }
           onNext={() =>
@@ -681,6 +690,7 @@ export function BuildExerciseView({
   retryAtEnd?: boolean;
   onDone(r: ExerciseResult): void;
 }) {
+  const t = exerciseMessages.useT();
   const [orderIndices] = useState<number[]>(() => {
     const r = rng(seed);
     const arr = item.sentence.tokens.map((_, i) => i);
@@ -709,12 +719,12 @@ export function BuildExerciseView({
       </Text>
 
       <Text style={styles.groupLabel}>
-        Câu của bạn ({picked.length} / {item.sentence.tokens.length} từ)
+        {t('yourSentence')} ({t('phraseCount', { n: picked.length, m: item.sentence.tokens.length })})
       </Text>
       <View style={styles.phraseTray}>
         {picked.length === 0 ? (
           <Text style={styles.caption}>
-            Chạm các từ bên dưới theo đúng thứ tự
+            {t('tapWords')}
           </Text>
         ) : (
           picked.map(tokIdx => (
@@ -753,13 +763,13 @@ export function BuildExerciseView({
       {!checked ? (
         <View style={styles.twoRow}>
           <QuietButton
-            label="↶ Hoàn tác"
+            label={t('undo')}
             disabled={picked.length === 0}
             onPress={() => setPicked(prev => prev.slice(0, -1))}
           />
           <View style={styles.flex1}>
             <PrimaryButton
-              label="Kiểm tra"
+              label={t('check')}
               disabled={picked.length === 0}
               onPress={() => setChecked(true)}
             />
@@ -770,13 +780,13 @@ export function BuildExerciseView({
           correct={correct}
           title={
             correct
-              ? `Chính xác! “${expected}”`
-              : `Câu đúng: “${expected}”`
+              ? t('correct', { sentence: expected })
+              : t('correctOrder', { sentence: expected })
           }
           body={item.sentence.grammar}
           extra={
             !correct && retryAtEnd
-              ? 'Bạn sẽ làm lại câu này ở cuối bài.'
+              ? t('retryAtEnd')
               : undefined
           }
           onNext={() =>
@@ -805,6 +815,8 @@ export function SpeakExerciseView({
   onDone(result: ExerciseResult): void;
   onSkip(why?: 'unavailable'): void;
 }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const [result, setResult] = useState<ExerciseResult>();
   const [message, setMessage] = useState('');
@@ -823,7 +835,7 @@ export function SpeakExerciseView({
     const clip = recorder.result;
     if (!clip || !consent.current) return;
     if (clip.durationMs < 500) {
-      setMessage('Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
+      setMessage(lang === 'en' ? t('err.too-short') : 'Bản ghi quá ngắn. Hãy đọc cả câu rồi thử lại.');
       return;
     }
     const abort = new AbortController();
@@ -842,7 +854,7 @@ export function SpeakExerciseView({
       if (abort.signal.aborted) return;
       if (data.mock) {
         setUnavailable(true);
-        setMessage('Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
+        setMessage(lang === 'en' ? t('speakMock') : 'Máy chủ chưa chấm được giọng nói. Bạn có thể thử lại hoặc bỏ qua.');
         return;
       }
       const score = Math.round(data.score);
@@ -853,12 +865,12 @@ export function SpeakExerciseView({
       });
     };
     void assess().catch(() => {
-      if (!abort.signal.aborted) setMessage('Chưa chấm được câu nói. Hãy kiểm tra kết nối rồi thử lại.');
+      if (!abort.signal.aborted) setMessage(lang === 'en' ? t('speak.err.network') : 'Chưa chấm được câu nói. Hãy kiểm tra kết nối rồi thử lại.');
     }).finally(() => {
       if (!abort.signal.aborted) setSending(false);
     });
     return () => abort.abort();
-  }, [recorder.result, item.key, item.text]);
+  }, [recorder.result, item.key, item.text, lang, t]);
 
   const toggle = () => {
     if (recording) {
@@ -875,9 +887,9 @@ export function SpeakExerciseView({
     };
     if (consent.current) start();
     else Alert.alert(
-      'Đồng ý gửi bản ghi để chấm phát âm',
-      'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
-      [{ text: 'Hủy', style: 'cancel' }, { text: 'Đồng ý', onPress: start }],
+      lang === 'en' ? t('consentTitle') : 'Đồng ý gửi bản ghi để chấm phát âm',
+      lang === 'en' ? t('consentBody') : 'Bản ghi được gửi qua máy chủ Cu Tít đến Google Gemini hoặc Groq để chấm. Ứng dụng không lưu bản ghi trên máy chủ. Google có thể dùng bản ghi để cải thiện dịch vụ.',
+      [{ text: lang === 'en' ? t('consentNo') : 'Hủy', style: 'cancel' }, { text: lang === 'en' ? t('consentAgree') : 'Đồng ý', onPress: start }],
     );
   };
 
@@ -887,18 +899,18 @@ export function SpeakExerciseView({
       <View style={styles.displayBox}><Text style={styles.displayText}>{item.text}</Text></View>
       <Text style={styles.hintText}>{item.translation}</Text>
       <View style={styles.wrapRow}>
-        <QuietButton label="Nghe mẫu" icon onPress={() => void playSample(item.text, { pack })} disabled={recording} />
-        <QuietButton label="Nghe chậm" icon onPress={() => void playSample(item.text, { pack, slow: true })} disabled={recording} />
+        <QuietButton label={t('playSample')} icon onPress={() => void playSample(item.text, { pack })} disabled={recording} />
+        <QuietButton label={t('listenSlow')} icon onPress={() => void playSample(item.text, { pack, slow: true })} disabled={recording} />
       </View>
-      <PrimaryButton label={recording ? 'Dừng ghi âm' : 'Ghi âm'} onPress={toggle} disabled={sending} />
+      <PrimaryButton label={recording ? t('speakStop') : (lang === 'en' ? 'Record' : 'Ghi âm')} onPress={toggle} disabled={sending} />
       <Text style={styles.micState} accessibilityLiveRegion="polite">
-        {sending ? 'Đang chấm phát âm…' : recorder.error ?? message}
+        {sending ? (lang === 'en' ? t('speak.sending') : 'Đang chấm phát âm…') : recorder.error ?? message}
       </Text>
       {result ? (
-        <FeedbackBox correct={result.correct} title={result.correct ? 'Đọc tốt lắm!' : 'Mình thử lại nhé!'}
-          body={`Điểm phát âm: ${result.score}/100`} onNext={() => onDone(result)} />
+        <FeedbackBox correct={result.correct} title={result.correct ? (lang === 'en' ? t('verdict.good') : 'Đọc tốt lắm!') : (lang === 'en' ? t('verdict.bad') : 'Mình thử lại nhé!')}
+          body={`${lang === 'en' ? 'Pronunciation score' : 'Điểm phát âm'}: ${t('speakScore', { score: result.score ?? 0 })}`} onNext={() => onDone(result)} />
       ) : (
-        <QuietButton label={unavailable ? 'Bỏ qua' : '🤫 Không nói được lúc này'} fullWidth muted
+        <QuietButton label={unavailable ? (lang === 'en' ? 'Skip' : 'Bỏ qua') : t('cantSpeak')} fullWidth muted
           disabled={recording || sending} onPress={() => onSkip(unavailable ? 'unavailable' : undefined)} />
       )}
     </View>
@@ -916,6 +928,8 @@ export function StoryExerciseView({
   onDone(result: ExerciseResult): void;
   onSkip(): void;
 }) {
+  const t = exerciseMessages.useT();
+  const lang = useUiLanguage();
   const [index, setIndex] = useState(-1);
   const [translations, setTranslations] = useState(false);
   const [showStory, setShowStory] = useState(false);
@@ -943,21 +957,21 @@ export function StoryExerciseView({
     <View style={styles.exBody}>
       <Text style={styles.question} accessibilityRole="header">{q ? q.question : item.title}</Text>
       {q ? (
-        <QuietButton label={showStory ? 'Ẩn truyện' : 'Đọc lại truyện'} onPress={() => setShowStory(value => !value)} />
+        <QuietButton label={showStory ? (lang === 'en' ? 'Hide story' : 'Ẩn truyện') : (lang === 'en' ? t('storyReread') : 'Đọc lại truyện')} onPress={() => setShowStory(value => !value)} />
       ) : null}
       {!q || showStory ? (
         <>
           <View style={styles.wrapRow}>
-            <QuietButton label="Nghe cả truyện" icon onPress={() => void playSample(item.lines.map(l => l.text), { pack })} />
-            <QuietButton label={translations ? 'Ẩn bản dịch' : 'Hiện bản dịch'} onPress={() => setTranslations(value => !value)} />
-            {!q ? <QuietButton label="🔇 Không nghe được lúc này" onPress={onSkip} muted /> : null}
+            <QuietButton label={lang === 'en' ? t('storyPlayAll').replace(/^▶\s*/, '') : 'Nghe cả truyện'} icon onPress={() => void playSample(item.lines.map(l => l.text), { pack })} />
+            <QuietButton label={t(translations ? 'storyHideEn' : 'storyShowEn')} onPress={() => setTranslations(value => !value)} />
+            {!q ? <QuietButton label={t('cantListen')} onPress={onSkip} muted /> : null}
           </View>
           {item.lines.map((line, i) => (
             <View key={i} style={styles.displayBox}>
               <Text style={styles.caption}>{line.speaker}</Text>
               <Text style={styles.hintText}>{line.text}</Text>
               {translations ? <Text style={styles.caption}>{line.en}</Text> : null}
-              <QuietButton label={`Nghe câu ${i + 1}`} icon onPress={() => void playSample(line.text, { pack })} />
+              <QuietButton label={t('storyLine', { i: i + 1 })} icon onPress={() => void playSample(line.text, { pack })} />
             </View>
           ))}
         </>
@@ -971,12 +985,12 @@ export function StoryExerciseView({
             ))}
           </View>
           {chosen !== undefined ? (
-            <FeedbackBox correct={chosen === q.answer} title={chosen === q.answer ? 'Đúng rồi!' : `Đáp án đúng: ${q.answer}`}
+            <FeedbackBox correct={chosen === q.answer} title={chosen === q.answer ? t('right').trimEnd() : (lang === 'en' ? t('wrong', { answer: q.answer }).trimEnd() : `Đáp án đúng: ${q.answer}`)}
               onNext={next} />
           ) : null}
         </>
       ) : (
-        <PrimaryButton label="Trả lời câu hỏi" onPress={() => { stopSample(); setIndex(0); }} />
+        <PrimaryButton label={lang === 'en' ? t('storyStart').replace(/\s*→$/, '') : 'Trả lời câu hỏi'} onPress={() => { stopSample(); setIndex(0); }} />
       )}
     </View>
   );

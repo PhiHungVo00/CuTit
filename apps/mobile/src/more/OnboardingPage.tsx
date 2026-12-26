@@ -6,29 +6,27 @@ import type { z } from 'zod';
 import { getSpeechPreferences, setSpeechPreferences, speechVoices, type Dialect } from '../audio/playSample';
 import { authErrorMessage } from '../auth/session';
 import { saveOnboarding, useLearningState } from '../lesson/learningStore';
+import { learnerFullMessages } from '../i18n/learner';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { DetailButton, DetailCard, DetailPage, DetailText } from './DetailParts';
 import type { SubRouteProps } from './index';
 
-const goals = [
-  ['daily', 'Giao tiếp hằng ngày'],
-  ['travel', 'Du lịch Việt Nam'],
-  ['work', 'Công việc'],
-  ['family', 'Gia đình, cội nguồn'],
-] as const;
-const languages = [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['zh', '中文'], ['fr', 'Français'], ['other', 'Ngôn ngữ khác']] as const;
-const dialects = [['north', 'Miền Bắc'], ['central', 'Miền Trung'], ['south', 'Miền Nam']] as const;
+const GOAL_IDS = ['daily', 'travel', 'work', 'family'] as const;
+const languages = [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['zh', '中文'], ['fr', 'Français'], ['other', 'other']] as const;
+const DIALECT_IDS = ['north', 'central', 'south'] as const;
 const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-const levelHints = ['Mới bắt đầu', 'Biết câu cơ bản', 'Giao tiếp được việc quen', 'Nói khá trôi chảy', 'Thành thạo', 'Gần như người bản ngữ'];
-const titles = ['Chào bạn! Bạn học tiếng Việt để làm gì?', 'Ngôn ngữ mẹ đẻ của bạn?', 'Bạn muốn nghe giọng miền nào?',
-  'Bạn mới bắt đầu học tiếng Việt hoàn toàn?', 'Trình độ hiện tại của bạn'];
 const couple = require('../assets/cutit/cutit-suy-nghi.webp');
 const celebration = require('../assets/cutit/cutit-an-mung.webp');
 type Question = z.infer<typeof PlacementQuestionSchema>;
 type Mode = 'choose' | 'quiz' | 'manual' | 'result';
 
 export function OnboardingPage({ onBack, open }: SubRouteProps) {
+  const t = learnerFullMessages.useT();
+  const lang = useUiLanguage();
   const profile = useLearningState().onboarding;
+  const titles = [t('goalQ'), t('langQ'), t('dialectQ'), t('beginnerQ'), t('levelQ')];
+  const levelHints = [t('level.1'), t('level.2'), t('level.3'), t('level.4'), t('level.5'), t('level.6')];
   const [step, setStep] = useState(0);
   const [goal, setGoal] = useState(profile?.goal);
   const [language, setLanguage] = useState(profile?.nativeLang);
@@ -70,11 +68,11 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
       } else if (!result.finished && result.question) {
         setQuestion(result.question);
       } else {
-        setError('Chưa tải được câu hỏi. Hãy thử lại.');
+        setError(lang === 'en' ? t('quizOffline') : 'Chưa tải được câu hỏi. Hãy thử lại.');
       }
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof GatewayRequestError && err.status === 409
-        ? 'Phiên làm bài đã hết hạn. Hãy làm lại từ đầu.' : authErrorMessage(err));
+        ? t('sessionExpired') : authErrorMessage(err));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -105,62 +103,62 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
   };
 
   const heading = step !== 4 || mode === 'choose' ? titles[step] : mode === 'manual'
-    ? 'Chọn trình độ gần đúng nhất' : mode === 'result' ? `Trình độ của bạn: ${levels[(level ?? 1) - 1]}`
-    : question?.prompt ?? 'Đang chuẩn bị câu hỏi…';
-  const next = (available: boolean) => <DetailButton primary label="Tiếp →" disabled={!available} onPress={() => setStep(n => n + 1)} />;
-  return <DetailPage title="Bắt đầu" zone="trail" eyebrow="HÀNH TRÌNH CỦA BẠN" onBack={back}>
+    ? t('manualQ') : mode === 'result' ? t('yourLevel', { level: levels[(level ?? 1) - 1] })
+    : question?.prompt ?? t('preparing');
+  const next = (available: boolean) => <DetailButton primary label={t('next')} disabled={!available} onPress={() => setStep(n => n + 1)} />;
+  return <DetailPage title={t('startTitle')} zone="trail" eyebrow={t('startEyebrow')} onBack={back}>
     <View style={styles.progress}><View style={[styles.fill, { width: `${(step + 1) * 20}%` }]} /></View>
-    <DetailText>Bước {step + 1}/5</DetailText>
+    <DetailText>{t('stepOf', { n: step + 1, total: 5 })}</DetailText>
     <DetailCard>
       <View style={styles.header}>
         <View style={styles.copy}><DetailText title>{heading}</DetailText></View>
         <Image source={mode === 'result' ? celebration : couple} style={styles.pose} />
       </View>
       {step === 0 && <>
-        <DetailText>Trả lời vài câu để mình chọn bài hợp với bạn.</DetailText>
-        <DetailText title>Mục tiêu chính</DetailText>
-        {goals.map(([id, label]) => <DetailButton key={id} label={label} selected={id === goal} onPress={() => setGoal(id)} />)}
+        <DetailText>{t('startHeroText')}</DetailText>
+        <DetailText title>{t('goalLegend')}</DetailText>
+        {GOAL_IDS.map(id => <DetailButton key={id} label={t(`goal.${id}`)} selected={id === goal} onPress={() => setGoal(id)} />)}
         {next(Boolean(goal))}
       </>}
       {step === 1 && <>
-        <DetailText>Bé Cu Tít dùng để giải thích lỗi dễ hiểu hơn.</DetailText>
+        <DetailText>{t('langWhy')}</DetailText>
         {(moreLanguages ? languages : languages.slice(0, 1)).map(([id, label]) =>
-          <DetailButton key={id} label={label} selected={id === language} onPress={() => setLanguage(id)} />)}
-        {!moreLanguages && <DetailButton label="Xem thêm ngôn ngữ" onPress={() => setMoreLanguages(true)} />}
+          <DetailButton key={id} label={id === 'other' ? t('langOther') : label} selected={id === language} onPress={() => setLanguage(id)} />)}
+        {!moreLanguages && <DetailButton label={t('langMore')} onPress={() => setMoreLanguages(true)} />}
         {next(Boolean(language))}
       </>}
       {step === 2 && <>
-        <DetailText>Có thể đổi lại bất cứ lúc nào trong Tùy chỉnh.</DetailText>
-        {dialects.map(([id, label]) => <DetailButton key={id} label={label} selected={id === dialect} onPress={() => setDialect(id)} />)}
+        <DetailText>{t('dialectLater')}</DetailText>
+        {DIALECT_IDS.map(id => <DetailButton key={id} label={t(`dialect.${id}`)} selected={id === dialect} onPress={() => setDialect(id)} />)}
         {next(Boolean(dialect))}
       </>}
       {step === 3 && <>
-        <DetailButton primary label="Đúng, tôi mới bắt đầu" disabled={busy} onPress={() => void finish(1, false)} />
-        <DetailButton label="Tôi đã biết một chút" disabled={busy} onPress={() => setStep(4)} />
+        <DetailButton primary label={t('beginnerYes')} disabled={busy} onPress={() => void finish(1, false)} />
+        <DetailButton label={t('beginnerSome')} disabled={busy} onPress={() => setStep(4)} />
       </>}
       {step === 4 && mode === 'choose' && <>
-        <DetailButton primary label="Làm bài xếp lớp (8–12 câu)" onPress={() => void runQuiz(undefined, true)} />
-        <DetailText>Câu hỏi khó dần hoặc dễ dần theo câu trả lời của bạn. Cần kết nối mạng.</DetailText>
-        <DetailButton label="Tôi tự chọn trình độ" onPress={() => { setLevel(undefined); setMode('manual'); }} />
+        <DetailButton primary label={t('takeTest')} onPress={() => void runQuiz(undefined, true)} />
+        <DetailText>{t('testHint')}</DetailText>
+        <DetailButton label={t('pickLevel')} onPress={() => { setLevel(undefined); setMode('manual'); }} />
       </>}
       {step === 4 && mode === 'quiz' && <>
-        {question && <DetailText>Bài xếp lớp · Câu {question.index}/{question.maxQuestions} (tối đa)</DetailText>}
+        {question && <DetailText>{t('quizLabel')}{t('quizProgress', { i: question.index, max: question.maxQuestions })}</DetailText>}
         {question?.options.map((option, i) => <DetailButton key={i} label={option} disabled={busy || Boolean(error)}
           onPress={() => void runQuiz(i)} />)}
-        {busy && <DetailText>Đang xử lý…</DetailText>}
+        {busy && <DetailText>{t('processing')}</DetailText>}
         {error && <>
-          <DetailButton label="Thử lại" onPress={() => void runQuiz(failedChoice.current)} />
-          <DetailButton label="Làm lại từ đầu" onPress={() => void runQuiz(undefined, true)} />
-          <DetailButton label="Tự chọn trình độ" onPress={() => { setError(''); setLevel(undefined); setMode('manual'); }} />
+          <DetailButton label={t('retry')} onPress={() => void runQuiz(failedChoice.current)} />
+          <DetailButton label={t('restart')} onPress={() => void runQuiz(undefined, true)} />
+          <DetailButton label={t('pickLevelShort')} onPress={() => { setError(''); setLevel(undefined); setMode('manual'); }} />
         </>}
       </>}
       {step === 4 && mode === 'manual' && <>
         {levels.map((value, i) => <DetailButton key={value} label={`${value} · ${levelHints[i]}`} selected={level === i + 1} onPress={() => setLevel(i + 1)} />)}
-        <DetailButton primary label="Tiếp →" disabled={!level} onPress={() => { setFromTest(false); setMode('result'); }} />
+        <DetailButton primary label={t('next')} disabled={!level} onPress={() => { setFromTest(false); setMode('result'); }} />
       </>}
       {step === 4 && mode === 'result' && level && <>
-        <DetailText>{levelHints[level - 1]}{fromTest ? '. Kết quả từ bài xếp lớp.' : '.'}</DetailText>
-        <DetailButton primary label="Bắt đầu học" disabled={busy} onPress={() => void finish(level, true)} />
+        <DetailText>{levelHints[level - 1]}{fromTest ? `. ${t('fromTest').replace(/;\s*$/, '.')}` : '.'}</DetailText>
+        <DetailButton primary label={t('startLearning')} disabled={busy} onPress={() => void finish(level, true)} />
       </>}
       {error && <DetailText>{error}</DetailText>}
     </DetailCard>

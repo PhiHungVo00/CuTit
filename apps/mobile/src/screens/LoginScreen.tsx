@@ -36,26 +36,15 @@ import {
   session,
   type AuthUser,
 } from '../auth/session';
+import { accountMessages } from '../i18n/account';
+import { learnerFullMessages } from '../i18n/learner';
+import { spotlightMessages } from '../i18n/shell';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
 type Action = Tab | 'check' | 'logout' | 'restore';
 
-const labels = { login: 'Đăng nhập', register: 'Tạo tài khoản' };
-const badUsername =
-  'Tên đăng nhập chưa hợp lệ. Dùng 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.';
-const badCredentials = 'Tên đăng nhập hoặc mật khẩu không đúng.';
-const passwordHint = 'Từ 8 ký tự trở lên.';
-const rateLimited = 'Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.';
-const signInErrors = new Map([
-  ['invalid_credentials', badCredentials],
-  ['rate_limited', rateLimited],
-  ['account_locked', 'Tài khoản này đang bị khóa.'],
-  [
-    'account_pending_deletion',
-    'Tài khoản này đang chờ xóa. Hãy đăng nhập bằng tên đăng nhập hoặc khôi phục ở máy kia.',
-  ],
-]);
 const randomSource = (
   globalThis as typeof globalThis & {
     crypto?: { getRandomValues?: (bytes: Uint8Array) => Uint8Array };
@@ -71,21 +60,28 @@ function suggestPassword() {
   return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
 }
 
-function signInError(error: unknown) {
-  const fallback = 'Chưa làm được. Bạn thử lại sau nhé.';
-  if (!(error instanceof AuthError)) return fallback;
-  if (error.kind === 'offline' || error.kind === 'timeout') {
-    return 'Không có kết nối mạng. Hãy thử lại khi có mạng.';
-  }
-  if (error.kind === 'quota') return rateLimited;
-  return (error.code && signInErrors.get(error.code)) || fallback;
-}
-
 export function LoginScreen({ initialTab = 'login', open, onBack }: {
   initialTab?: Tab;
   open?(path: string): void;
   onBack?(): void;
 } = {}) {
+  const t = accountMessages.useT();
+  const tl = learnerFullMessages.useT();
+  const ts = spotlightMessages.useT();
+  const lang = useUiLanguage();
+  const labels = { login: t('tabLogin'), register: t('tabRegister') };
+  const signInError = (err: unknown) => {
+    if (!(err instanceof AuthError)) return t('errGeneric');
+    if (err.kind === 'offline' || err.kind === 'timeout') return t('errNetwork');
+    if (err.kind === 'quota') return t('errRateLimited');
+    switch (err.code) {
+      case 'invalid_credentials': return t('errCredentials');
+      case 'rate_limited': return t('errRateLimited');
+      case 'account_locked': return t('errLocked');
+      case 'account_pending_deletion': return t('errPendingDeletion');
+      default: return t('errGeneric');
+    }
+  };
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
@@ -130,10 +126,10 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     ? passwordProblem(password, name.success ? name.data : username)
     : null;
   const passwordStatus = {
-    short: `Còn thiếu ${PASSWORD_MIN - password.length} ký tự`,
-    username: 'Mật khẩu trùng tên đăng nhập.',
-    repeated: 'Mật khẩu chỉ lặp một ký tự.',
-    common: 'Mật khẩu này rất phổ biến.',
+    short: t(PASSWORD_MIN - password.length === 1 ? 'passwordMissingOne' : 'passwordMissing', { n: PASSWORD_MIN - password.length }),
+    username: t('passwordMatchesUsername'),
+    repeated: t('passwordRepeats'),
+    common: t('passwordCommon'),
   };
 
   const selectTab = (next: Tab) => {
@@ -156,15 +152,13 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     } catch (err) {
       const code = err instanceof AuthError ? err.code : undefined;
       if (action === 'register' && code === 'username_taken') {
-        setUsernameError(
-          'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.',
-        );
+        setUsernameError(t('errUsernameTaken'));
         usernameInput.current?.focus();
       } else if (action === 'register' && code === 'weak_password') {
         setPasswordError(
           canSuggestPassword
-            ? 'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Chọn mật khẩu khác hoặc bấm Gợi ý mật khẩu nhé.'
-            : 'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Bạn hãy chọn mật khẩu khác.',
+            ? t('errWeakRegisterPassword')
+            : t('errWeakPassword'),
         );
         passwordInput.current?.focus();
       } else {
@@ -183,13 +177,13 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
   const submit = () => {
     if (running.current) return;
     setError(undefined);
-    setUsernameError(name.success ? undefined : badUsername);
+    setUsernameError(name.success ? undefined : t('errUsernameBad'));
     const invalidPassword = problem
       ? password
         ? passwordStatus[problem]
-        : 'Mật khẩu cần từ 8 ký tự trở lên.'
+        : t('errPasswordShort')
       : !password
-      ? badCredentials
+      ? t('errCredentials')
       : undefined;
     setPasswordError(invalidPassword);
     if (!name.success || invalidPassword) {
@@ -214,7 +208,9 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       setPassword('');
       setSuggested(false);
       setNotice(
-        isRegister ? 'Đã tạo tài khoản và đăng nhập.' : 'Đăng nhập thành công.',
+        isRegister
+          ? lang === 'en' ? 'Account created and signed in.' : 'Đã tạo tài khoản và đăng nhập.'
+          : lang === 'en' ? 'Signed in.' : 'Đăng nhập thành công.',
       );
       scroll.current?.scrollTo({ y: 0, animated: false });
     });
@@ -236,7 +232,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
       return;
     }
     Linking.openURL(`https://app.becutit.me/${path}`).catch(() =>
-      setError('Chưa mở được trang. Bạn thử lại sau nhé.'),
+      setError(lang === 'en' ? 'Could not open this page. Please try again later.' : 'Chưa mở được trang. Bạn thử lại sau nhé.'),
     );
   };
 
@@ -250,7 +246,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={theme.colors.accent} />
-        <Text style={authStyles.caption}>Đang kiểm tra phiên…</Text>
+        <Text style={authStyles.caption}>{lang === 'en' ? 'Checking session…' : 'Đang kiểm tra phiên…'}</Text>
       </View>
     );
   }
@@ -265,17 +261,17 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
     >
       {restoreAt ? (
         <>
-          <AuthHero title="Khôi phục tài khoản?" />
+          <AuthHero title={t('restoreTitle')} />
           <AuthCard>
-            <Text style={authStyles.caption}>Tài khoản đang chờ xóa vào {new Date(restoreAt).toLocaleDateString('vi-VN')}.</Text>
+            <Text style={authStyles.caption}>{t('restoreBody', { date: new Date(restoreAt).toLocaleDateString(lang === 'en' ? 'en-GB' : 'vi-VN') })}</Text>
             {error && <AuthMessage error>{error}</AuthMessage>}
-            <AuthButton primary label="Khôi phục tài khoản" disabled={isBusy} onPress={() => run('restore', async () => {
+            <AuthButton primary label={t('restoreYes')} disabled={isBusy} onPress={() => run('restore', async () => {
               await session.restore();
               setUser(await currentUser());
               setRestoreAt(undefined);
-              setNotice('Đã khôi phục tài khoản.');
+              setNotice(lang === 'en' ? 'Account restored.' : 'Đã khôi phục tài khoản.');
             })} />
-            <AuthButton label="Không, đăng xuất" disabled={isBusy} onPress={() => run('restore', async () => {
+            <AuthButton label={t('restoreNo')} disabled={isBusy} onPress={() => run('restore', async () => {
               await logout();
               setUser(null);
               setRestoreAt(undefined);
@@ -286,21 +282,21 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
         <>
           <AuthCard>
             <Text testID="login-status" style={styles.status}>
-              Đã đăng nhập · Tài khoản
+              {lang === 'en' ? 'Signed in · Account' : 'Đã đăng nhập · Tài khoản'}
             </Text>
             {notice ? <AuthMessage>{notice}</AuthMessage> : null}
             {error ? <AuthMessage error>{error}</AuthMessage> : null}
-            <Text style={authStyles.caption}>Mã người dùng</Text>
+            <Text style={authStyles.caption}>{lang === 'en' ? 'User ID' : 'Mã người dùng'}</Text>
             <Text selectable style={styles.status}>
               {user.userId.length > 16
                 ? `${user.userId.slice(0, 8)}…${user.userId.slice(-4)}`
                 : user.userId}
             </Text>
-            <Text style={authStyles.caption}>Loại tài khoản</Text>
-            <Text style={styles.status}>Tài khoản</Text>
+            <Text style={authStyles.caption}>{lang === 'en' ? 'Account type' : 'Loại tài khoản'}</Text>
+            <Text style={styles.status}>{t('guestAcctTitle')}</Text>
             {user.recoveryCode ? (
               <Text selectable style={styles.status}>
-                Mã khôi phục{'\n'}
+                {tl('recoveryLabel')}{'\n'}
                 {user.recoveryCode}
               </Text>
             ) : null}
@@ -308,13 +304,15 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               primary
               testID="login-check"
               label={
-                busyAction === 'check' ? 'Đang kiểm tra…' : 'Kiểm tra phiên'
+                busyAction === 'check'
+                  ? lang === 'en' ? 'Checking…' : 'Đang kiểm tra…'
+                  : lang === 'en' ? 'Check session' : 'Kiểm tra phiên'
               }
               disabled={isBusy}
               onPress={() =>
                 run('check', async () => {
                   try {
-                    if (await checkAuth()) setNotice('Phiên đăng nhập hợp lệ.');
+                    if (await checkAuth()) setNotice(lang === 'en' ? 'Session is valid.' : 'Phiên đăng nhập hợp lệ.');
                   } catch (err) {
                     if (open && err instanceof AuthError && err.code === 'account_locked') open('/tai-khoan-bi-khoa');
                     else throw err;
@@ -324,7 +322,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             />
             <AuthButton
               testID="login-logout"
-              label={busyAction === 'logout' ? 'Đang đăng xuất…' : 'Đăng xuất'}
+              label={busyAction === 'logout' ? (lang === 'en' ? 'Signing out…' : 'Đang đăng xuất…') : t('logoutBtn')}
               disabled={isBusy}
               onPress={endSession}
             />
@@ -340,14 +338,14 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
         </>
       ) : forgot ? (
         <>
-          <AuthHero title="Quên mật khẩu" />
+          <AuthHero title={t('forgotTitle')} />
           <ForgotPasswordForm onBack={() => showForgot(false)} />
         </>
       ) : (
         <>
           <AuthHero
             title={labels[tab]}
-            intro="Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ."
+            intro={t('authGuestHint')}
           />
           <AuthCard>
             <View accessibilityRole="tablist" style={authStyles.row}>
@@ -368,7 +366,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
             <AuthField
               inputRef={usernameInput}
               testID="login-username"
-              label="Tên đăng nhập"
+              label={t('username')}
               value={username}
               onChangeText={value => {
                 setUsername(value);
@@ -382,7 +380,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               onSubmitEditing={() => passwordInput.current?.focus()}
               hint={
                 isRegister
-                  ? '3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.'
+                  ? t('usernameHint')
                   : undefined
               }
               error={usernameError}
@@ -391,7 +389,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               key={tab}
               inputRef={passwordInput}
               testID="login-password"
-              label="Mật khẩu"
+              label={t('password')}
               value={password}
               onChangeText={value => {
                 setPassword(value);
@@ -405,10 +403,10 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               hint={
                 isRegister
                   ? !password
-                    ? passwordHint
+                    ? t('passwordHint')
                     : problem
                     ? passwordStatus[problem]
-                    : 'Dùng được'
+                    : t('passwordUsable')
                   : undefined
               }
               tone={
@@ -434,13 +432,13 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
               }
             />
             {suggested ? (
-              <Text style={authStyles.caption}>Ghi lại mật khẩu này nhé.</Text>
+              <Text style={authStyles.caption}>{t('saveSuggestedPassword')}</Text>
             ) : null}
             {error ? <AuthMessage error>{error}</AuthMessage> : null}
             <AuthButton
               primary
               testID={isRegister ? 'login-register' : 'login-submit'}
-              label={isBusy ? 'Đang xử lý…' : labels[tab]}
+              label={isBusy ? t('working') : labels[tab]}
               disabled={isBusy}
               onPress={submit}
             />
@@ -451,7 +449,7 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
                   onPress={() => openPolicy('dieu-khoan')}
                   style={styles.link}
                 >
-                  Điều khoản sử dụng
+                  {t('termsLink')}
                 </Text>
                 {' · '}
                 <Text
@@ -459,22 +457,22 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
                   onPress={() => openPolicy('quyen-rieng-tu')}
                   style={styles.link}
                 >
-                  Quyền riêng tư
+                  {t('privacyLink')}
                 </Text>
               </Text>
             ) : (
               <AuthButton
-                label="Quên mật khẩu?"
+                label={t('forgotLink')}
                 disabled={isBusy}
                 onPress={() => showForgot(true)}
               />
             )}
-            {!isRegister && open && <AuthButton label="Mã khôi phục" disabled={isBusy}
+            {!isRegister && open && <AuthButton label={lang === 'en' ? 'Recovery code' : 'Mã khôi phục'} disabled={isBusy}
               onPress={() => open('/cai-dat/tai-khoan')} />}
           </AuthCard>
         </>
       )}
-      {onBack && !restoreAt && <AuthButton label="Quay lại" disabled={isBusy} onPress={onBack} />}
+      {onBack && !restoreAt && <AuthButton label={ts('back')} disabled={isBusy} onPress={onBack} />}
     </ScrollView>
   );
 }
