@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UrlSchema, UuidSchema } from './wire-formats.js';
 import { NewWordSchema, RemainingSchema, VoiceTurnRequestSchema } from './chat.js';
 
 // GET /v1/live/status
@@ -19,14 +20,14 @@ export const LiveSessionRequestSchema = z.object({
   video: z.boolean()
 });
 
-const LiveSessionIdSchema = z.guid();
+const LiveSessionIdSchema = UuidSchema;
 export const LiveSessionResponseSchema = z.object({
   sessionId: LiveSessionIdSchema,
   token: z.string().min(1),
-  url: z.string().url(),
+  url: UrlSchema,
   model: z.string().min(1),
   maxSeconds: z.number().int().positive(),
-  expiresAt: z.string().datetime(),
+  expiresAt: IsoDateTimeSchema,
   heartbeatSeconds: z.number().int().positive()
 });
 
@@ -57,7 +58,7 @@ export const SynthesizeRequestSchema = z.object({
 });
 
 export const SynthesizeResponseSchema = z.object({
-  audioUrl: z.string().url(),
+  audioUrl: UrlSchema,
   durationMs: z.number().int().positive(),
   cached: z.boolean()
 });
@@ -137,7 +138,7 @@ export const SentenceCheckResponseSchema = z.object({
 
 // POST /placement/next (A5) — kiểm tra xếp lớp thích ứng, hội tụ sau 8–12 câu
 export const PlacementNextRequestSchema = z.object({
-  sessionId: z.guid(),
+  sessionId: UuidSchema,
   /** câu trả lời cho câu hỏi vừa nhận (bỏ trống ở lần gọi đầu) */
   answer: z
     .object({
@@ -243,7 +244,7 @@ export const SrsDueResponseSchema = z.array(
     itemRef: z.string(),
     ease: z.number().int(),
     intervalDays: z.number().int(),
-    dueAt: z.string().datetime(),
+    dueAt: IsoDateTimeSchema,
     repetitions: z.number().int().optional(),
     front: z.string().optional(),
     back: z.string().optional(),

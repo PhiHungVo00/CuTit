@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OffsetDateTimeSchema, UrlSchema } from './wire-formats.js';
 
 /**
  * Hợp đồng kiểm phiên bản app (dự án 8) — spec 5.2/5.3.
@@ -16,7 +17,7 @@ export const AppVersionQuerySchema = z.object({
 export type AppVersionQuery = z.infer<typeof AppVersionQuerySchema>;
 
 const NotesSchema = z.object({ vi: z.string().min(1).max(280), en: z.string().min(1).max(280) });
-const HttpsUrlSchema = z.string().url().startsWith('https://');
+const HttpsUrlSchema = UrlSchema.startsWith('https://');
 const ApkFileSchema = z.object({
   url: HttpsUrlSchema,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -58,7 +59,7 @@ const ChannelConfigSchema = z
     latestVersion: VersionStringSchema,
     minBuild: z.number().int().min(0),
     /** Hạn chót trả 426 (ISO 8601 có múi giờ); null = chặn ngay (chỉ sự cố khẩn) */
-    minBuildEnforceAt: z.string().datetime({ offset: true }).nullable(),
+    minBuildEnforceAt: OffsetDateTimeSchema.nullable(),
     notes: NotesSchema.nullable(),
     downloadUrl: HttpsUrlSchema.nullable(),
     apkFile: ApkFileSchema.nullable()
