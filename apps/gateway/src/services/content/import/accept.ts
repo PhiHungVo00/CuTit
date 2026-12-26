@@ -4,6 +4,7 @@ import { ContentImportFormatSchema, type ContentImportFormat } from '@vietlearni
 import { schema, type Db } from '../../../db/client.js';
 import { withAdminAudit, type AdminAuditEntry } from '../../admin/audit.js';
 import type { BlobStore } from '../../blob/BlobStore.js';
+import { lockContentStorage } from '../limits.js';
 import { saveAudioUpload } from '../audio.js';
 import { storeImage } from '../images.js';
 import { allocateId } from '../repo.js';
@@ -32,6 +33,7 @@ export async function acceptImport(
   storage: { blob: BlobStore; capBytes: number }
 ) {
   return withAdminAudit(db, audit, async (tx) => {
+    await lockContentStorage(tx);
     const [job] = await tx.select().from(contentJobs)
       .where(and(eq(contentJobs.id, jobId), eq(contentJobs.kind, 'import'), eq(contentJobs.createdBy, actorId))).for('update');
     if (!job) throw new ImportAcceptError(404, 'not_found');
