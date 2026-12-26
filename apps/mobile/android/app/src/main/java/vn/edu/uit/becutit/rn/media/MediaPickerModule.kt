@@ -50,7 +50,7 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun pickImage(maxEdge: Int, promise: Promise) {
-        val activity = currentActivity
+        val activity = reactApplicationContext.currentActivity
         if (activity == null) {
             promise.reject("E_NO_ACTIVITY", "No active activity")
             return
@@ -76,7 +76,7 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun pickVoiceFile(promise: Promise) {
-        val activity = currentActivity
+        val activity = reactApplicationContext.currentActivity
         if (activity == null) {
             promise.reject("E_NO_ACTIVITY", "No active activity")
             return
