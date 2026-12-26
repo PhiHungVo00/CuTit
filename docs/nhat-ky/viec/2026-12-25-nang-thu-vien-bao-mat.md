@@ -45,3 +45,11 @@ CI "Gateway trên Postgres" đỏ: drizzle 0.45 tự truyền `prepare: false` c
 - Gói "Hội thoại dùng chung" vượt 26 B: gọn `mfe-conversation/src/call/silenceDetector.ts` (gộp hai hàm riêng vào `push`), còn 12,457/12,46 kB.
 - Đã chạy trên máy: build 22/22, lint:boundaries sạch, ngân sách 58/58. Test toàn bộ: một số tệp hết giờ khi máy đang tải nặng, chạy riêng đều đạt; còn 3 test Gateway đỏ như trước khi nâng (2 `backup-azure` thiếu `pg_dump`, 1 đăng nhập Google chưa cấu hình).
 - Công cụ: Codex CLI 0.180.0-alpha.5.1 (Sol 6.2 medium) rà hành vi; hết lượt giữa chừng khi gọt dung lượng nên dùng agy 1.6.4 (Gemini Helium), chỉ giữ phần sửa ở một tệp.
+
+## Sau lượt rà bảo mật (26/12)
+
+- Codex rà chỉ đọc toàn bộ diff so với `main`: không có lỗi mức nghiêm trọng/cao.
+- Đã sửa 2 lỗi do PR: bộ lọc lỗi DB nay trả thông báo cố định (kèm SQLSTATE) thay vì giữ thông báo driver; bỏ dòng import trùng trong `scripts/content-seed.ts`.
+- Cập nhật các khẳng định của `test/db-error-redact.test.mjs` cũ cho hành vi mới (placeholder SQL nay nằm ở trường `query`), thêm 2 ca.
+- Gateway build qua; test chỉ còn 3 lỗi đã biết sẵn (2 backup-azure thiếu `pg_dump`, 1 data-isolation Google). Chưa thử PostgreSQL thật.
+- 3 rủi ro có sẵn trên `main` (X-Forwarded-For, token sau đăng xuất, tổng dung lượng multipart) chưa sửa trong PR này.
