@@ -3,10 +3,10 @@
   "publishedAt": "2026-12-26T09:30:21.950Z",
   "contentHash": "d146f5f0adc83710eb7f7e8cb24f21f0f99c606d53d9d25017a1546cb7faeb3e",
   "lessonMinBuilds": {
-    "u0al7": 1000048,
-    "u0bl6": 1000048,
-    "u0cl11": 1000048,
-    "u0cl12": 1000048
+    "u0al7": 1000060,
+    "u0bl6": 1000060,
+    "u0cl11": 1000060,
+    "u0cl12": 1000060
   },
   "testOutMinBuilds": {}
 }

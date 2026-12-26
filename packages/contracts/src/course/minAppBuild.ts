@@ -21,7 +21,7 @@ export const MIN_APP_BUILD_BY_TYPE: Record<ExerciseRef['type'], number> = {
   listenPick: 0,
   assemble: 0,
   // Đặt đúng bằng build của bản phát hành đầu tiên có tô chữ (kiểm lại ngay trước khi gộp).
-  trace: 1_000_048,
+  trace: 1_000_060,
 };
 
 /** Lớn nhất của bảng trên các dạng trong `refs`; dạng lạ thì ném lỗi để phát hành bị chặn. */

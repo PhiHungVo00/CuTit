@@ -5,7 +5,7 @@ import {
 } from '@vietlearning/content';
 import {
   AUTHORING_CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
-  draftSchemaFor, lessonMinAppBuild, schemaFor, UnitPackSchema,
+  draftSchemaFor, lessonMinAppBuild, MIN_APP_BUILD_BY_TYPE, schemaFor, UnitPackSchema,
 } from '@vietlearning/contracts/course';
 
 const bundle = {
@@ -26,8 +26,8 @@ test('toàn bộ nội dung viết tay qua ContentBundleSchema', () => {
   assert.ok(r.success, JSON.stringify(r.error?.issues.slice(0, 5)));
 });
 
-test('chỉ bài tô chữ cần bản app mới (1000048), bài khác chạy ở mọi bản app', () => {
-  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), lesson.exercises.some((e) => e.type === 'trace') ? 1_000_048 : 0, lesson.id);
+test('chỉ bài tô chữ cần bản app mới, bài khác chạy ở mọi bản app', () => {
+  for (const unit of getCourse().units) for (const lesson of unit.lessons) assert.equal(lessonMinAppBuild(lesson), lesson.exercises.some((e) => e.type === 'trace') ? MIN_APP_BUILD_BY_TYPE.trace : 0, lesson.id);
 });
 
 test('dạng bài lạ làm lessonMinAppBuild ném lỗi', () => {
