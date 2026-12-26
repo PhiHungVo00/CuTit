@@ -32,6 +32,7 @@ const sync = createPushSync({
     };
   },
   canSend: (id): Promise<boolean> => controller.canSend(id),
+  canUnregister: (): boolean => !announcementController.active(),
   onRegistered: (id): void => controller.registered(id),
   appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
   locale: () => learnerStore.getState().preferences.uiLanguage,
@@ -50,7 +51,7 @@ const controller = createPushConsent({
 });
 
 const announcementSync = createAnnouncementSync({
-  push: { registerPush, onPushToken, pushPermission },
+  push: { registerPush, onPushToken, pushPermission, unregisterPush },
   rest: async () => ({
     setAnnouncementOptIn,
     revokeAnnouncementConsent: async (id) => {
@@ -61,6 +62,7 @@ const announcementSync = createAnnouncementSync({
     }
   }),
   canSend: (id): Promise<boolean> => announcementController.canSend(id),
+  canUnregister: (): boolean => !controller.active(),
   onRegistered: (id): void => announcementController.registered(id),
   appBuild: () => Number(import.meta.env.VITE_APP_BUILD) || 0,
   locale: () => learnerStore.getState().preferences.uiLanguage
@@ -135,7 +137,8 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
   onPushOpen((o) => {
     if (o.type !== 'announcement' || !announcementController.active()) return;
     const p = pushOpenPath(o);
-    if (p) navigate(p);
+    if (!p || (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED)) return;
+    navigate(p);
   });
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
   auth.onBeforeEnd(async () => clearCallHint());
@@ -168,7 +171,13 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
     const p = url ? deepLinkPath(url) : null;
     if (!p) return;
     const isAppAnnouncement = /^becutit:\/\/app(\/|$)/i.test(url ?? '');
-    if (isAppAnnouncement ? announcementController.active() : (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/'))) navigate(p);
+    if (isAppAnnouncement) {
+      if (!announcementController.active()) return;
+      if (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED) return;
+      navigate(p);
+    } else if (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/')) {
+      navigate(p);
+    }
   };
   void App.addListener('appUrlOpen', (e) => go(e.url));
   // Mở app nguội bằng deep link: sự kiện appUrlOpen có thể đã qua trước khi nghe
