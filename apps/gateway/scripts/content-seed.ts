@@ -8,7 +8,6 @@
 import { loadConfig } from '../src/config.js';
 import { createDbProvider } from '../src/db/client.js';
 import { redactDbErrorText } from '../src/lib/dbErrorRedact.js';
-import { redactDbErrorText } from '../src/lib/dbErrorRedact.js';
 import { createBlobStore } from '../src/services/blob/index.js';
 import { seedAndPublish } from '../src/services/content/bootstrap.js';
 import { seedLearnerContent } from '../src/services/content/seed.js';
