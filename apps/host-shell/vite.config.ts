@@ -166,8 +166,8 @@ export default defineConfig({
         }
         // Bài tình huống chỉ mở từ LessonRoute, nơi đã tải sẵn các chunk dùng chung: chỉ tải trước phần còn thiếu.
         if (filename.startsWith('assets/LessonDialogue-')) return deps.filter(p => p === filename || /^assets\/CuTit-/.test(p));
-        // Màn chat và nói lại câu: import tĩnh của chunk đích đã tải đủ JS; bỏ bảng nạp trước (giữ CSS) để vừa ngân sách.
-        if (/(SocialRoute|SpeakExercise)-/.test(hostId)) return deps.filter(p => p === filename || p.endsWith('.css'));
+        // Màn chat, trình chạy bài và nói lại câu: import tĩnh của chunk đích đã tải đủ JS; bỏ bảng nạp trước (giữ CSS) để vừa ngân sách.
+        if (/(SocialRoute|SpeakExercise|celebration)-/.test(hostId)) return deps.filter(p => p === filename || p.endsWith('.css'));
         const friendProof = filename.startsWith('assets/startDiligence-');
         const xpProof = filename.startsWith('assets/startVerifiedXp-');
         // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
@@ -187,6 +187,8 @@ export default defineConfig({
         // Mã băm 7 ký tự thay 8 cho chunk lười: bản đồ phụ thuộc trong gói đầu liệt kê mọi tên chunk (~150 mã băm không nén được),
         // rút 1 ký tự/mã giữ gói đầu dưới ngân sách mà KHÔNG nới .size-limit (số byte từng dao động ±5 B theo mã băm).
         chunkFileNames: 'assets/[name]-[hash:7].js',
+        // Không kéo import lồng sâu lên đầu từng chunk lười (mỗi chunk chỉ kê import trực tiếp), đỡ byte lặp.
+        hoistTransitiveImports: false,
         manualChunks: {
           react: ['react', 'react-dom', 'react-router-dom']
         }
