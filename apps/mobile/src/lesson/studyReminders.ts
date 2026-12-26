@@ -3,13 +3,39 @@ import { dayKey, getLearningState, subscribeLearningChanges, waitForLearningHydr
 import { getDeviceSettings, readDeviceSettings, subscribeDeviceSettingsChanges } from '../more/deviceSettings';
 
 type Reminder = { at: number; title: string; body: string };
+type PickedTime = { hour: number; minute: number };
 type ReminderModule = {
   notificationsAllowed(): Promise<boolean>;
   schedule(entries: Reminder[]): Promise<void>;
+  pickTime?(hour: number, minute: number): Promise<PickedTime | null>;
 };
 const native = NativeModules.CuTitStudyReminders as ReminderModule | undefined;
 export const canScheduleStudyReminders = Boolean(native);
+export const canPickStudyReminderTime =
+  Platform.OS === 'android' && typeof native?.pickTime === 'function';
 let queue: Promise<void> = Promise.resolve();
+
+export async function pickStudyReminderTime(
+  hour: number,
+  minute: number,
+): Promise<PickedTime | null> {
+  if (!native?.pickTime) return null;
+  const picked = await native.pickTime(
+    Math.max(0, Math.min(23, Math.floor(hour))),
+    Math.max(0, Math.min(59, Math.floor(minute))),
+  );
+  if (
+    !picked ||
+    !Number.isFinite(picked.hour) ||
+    !Number.isFinite(picked.minute)
+  ) {
+    return null;
+  }
+  return {
+    hour: Math.max(7, Math.min(21, Math.floor(picked.hour))),
+    minute: Math.max(0, Math.min(59, Math.floor(picked.minute))),
+  };
+}
 
 export async function requestStudyReminderPermission(): Promise<boolean> {
   if (!native) return false;

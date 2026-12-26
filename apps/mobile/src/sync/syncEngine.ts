@@ -604,7 +604,15 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
       }
 
       const badgeSet = new Set<string>(replace ? [] : current.badges);
-      for (const a of snap.achievements) badgeSet.add(a.key);
+      const badgeMeta: LearningState['badgeMeta'] = replace
+        ? {}
+        : { ...(current.badgeMeta ?? {}) };
+      for (const a of snap.achievements) {
+        badgeSet.add(a.key);
+        if (!badgeMeta[a.key]) {
+          badgeMeta[a.key] = { at: a.earnedAt ?? nowIso, seen: true };
+        }
+      }
 
       let attempts: LearningState['attempts'];
       if (replace) {
@@ -655,6 +663,9 @@ async function applySnapshot(snap: ProgressSnapshot, replace: boolean) {
         lessons,
         testedOut,
         badges: [...badgeSet],
+        badgeMeta,
+        knownAt: replace ? {} : { ...(current.knownAt ?? {}) },
+        toneWeek: replace ? null : (current.toneWeek ?? null),
         srs,
         attempts,
         onboarding,
