@@ -38,9 +38,10 @@ describe('pathModel', () => {
   it('đi tiếp qua Dấu thanh, Phụ âm và bốn chương vần trước u1', () => {
     const done = Object.fromEntries(released.units[0].lessons.map(({ id }) => [id, rec]));
     expect(nextLesson(released, done, {}).id).toBe('u0bl1');
-    expect(lessonAfter(released, 'u0al6')?.id).toBe('u0bl1');
-    expect(lessonAfter(released, 'u0bl5')?.id).toBe('u0cl1');
-    expect(lessonAfter(released, 'u0cl10')?.id).toBe('u0dl1');
+    expect(lessonAfter(released, 'u0al6')?.id).toBe('u0al7');
+    expect(lessonAfter(released, 'u0al7')?.id).toBe('u0bl1');
+    expect(lessonAfter(released, 'u0bl6')?.id).toBe('u0cl1');
+    expect(lessonAfter(released, 'u0cl12')?.id).toBe('u0dl1');
     expect(lessonAfter(released, 'u0gl8')?.id).toBe('u1l1');
     for (const unit of released.units.filter(({ group }) => group === 'intro')) {
       for (const { id } of unit.lessons) done[id] = rec;
@@ -70,7 +71,7 @@ describe('pathModel', () => {
     expect(statuses.u0bl1).toBe('next');
     expect(Object.keys(statuses).filter((id) => statuses[id] === 'done')).toEqual(doneIds);
     expect(oldIntro.map((unit) => unitProgress(unit, done))).toEqual([
-      { done: 6, total: 6 }, { done: 10, total: 10 },
+      { done: 7, total: 7 }, { done: 12, total: 12 },
     ]);
   });
 

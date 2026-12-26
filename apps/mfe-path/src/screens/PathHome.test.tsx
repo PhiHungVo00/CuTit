@@ -353,7 +353,7 @@ describe('Trang Học (P1-1)', () => {
     fireEvent.click(within(consonants).getByRole('button', { name: /^Phụ âm/ }));
     const consonantMap = screen.getByRole('region', { name: 'Phụ âm' });
     expect(consonantMap.querySelector('.map-cast')?.textContent).toBe('Bà Năm');
-    expect(consonantMap.querySelectorAll('[data-lesson]')).toHaveLength(10);
+    expect(consonantMap.querySelectorAll('[data-lesson]')).toHaveLength(12);
     fireEvent.click(within(consonantMap).getByRole('button', { name: /^Chương 3\/10/ }));
     const reopenedList = await screen.findByRole('dialog', { name: 'Chương' });
     fireEvent.click(within(reopenedList).getByRole('button', { name: /^Chào hỏi/ }));
