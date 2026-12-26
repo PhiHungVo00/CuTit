@@ -18,13 +18,21 @@ import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { LlmProviderError } from '../../providers/llm.js';
 import type { SttAudio, SttProvider } from '../../providers/stt.js';
 import { ttsVoiceId, type Dialect, type TtsProvider } from '../../providers/tts.js';
+import { alignSyllables } from '../assessment/align.js';
 import { baseOf, syllables } from '../assessment/text.js';
-import type { FileAudioStore } from './audioStore.js';
+import { KEY_RE, type FileAudioStore } from './audioStore.js';
 import { rimeReading, spokenWords, synthesisParts } from './prebuildText.js';
 import { decodeWavPcm } from '@vietlearning/audio-dsp';
 import { joinWavs } from './prebuildWav.js';
 
 export type EntryStatus = 'ok' | 'rejected' | 'unverified' | 'review';
+
+export interface AudioCandidate {
+  key: string;
+  heard: string;
+  heard2?: string;
+  score: number;
+}
 
 export interface StateEntry {
   text: string;
@@ -32,7 +40,7 @@ export interface StateEntry {
   /** lời STT chính chép được từ WAV hiện tại */
   heard?: string;
   heard2?: string;
-  checkedBy?: 'whisper' | 'gemini';
+  checkedBy?: 'whisper' | 'gemini' | 'nguoi-nghe';
   rule?: string;
   /** số lần đã tổng hợp (với vế: trong lượt dựng hiện tại) */
   tries: number;
@@ -40,6 +48,10 @@ export interface StateEntry {
   byPart?: true;
   /** lượt dựng của câu chứa vế */
   partRound?: number;
+  /** tối đa 3 ứng viên điểm cao nhất để chủ dự án nghe chọn khi câu bị loại */
+  candidates?: AudioCandidate[];
+  /** bộ đếm tuần tự ứng viên đã sinh để không trùng khóa cand-v1/<n> */
+  candidateSeq?: number;
 }
 
 export interface PrebuildOptions {
@@ -53,6 +65,8 @@ export interface PrebuildOptions {
   store: FileAudioStore;
   /** số lần tổng hợp tối đa cho một câu bị loại */
   maxTries?: number;
+  /** số ứng viên muốn thu cho câu bị loại (0 = tắt, mặc định) */
+  candidates?: number;
   /** tối đa số lần gọi TTS trong lần chạy này */
   limit?: number;
   log?: (line: string) => void;
@@ -206,9 +220,107 @@ export function prebuildAudioKey(text: string, dialect: Dialect, tts: TtsProvide
   return audioKey(text, dialect, tts, synthesisParts(text).length > 1);
 }
 
+const MAX_CANDIDATES = 3;
+
+const baseWords = (text: string) => spokenWords(text).map(baseOf);
+
+/** Tỉ lệ âm tiết khớp (bỏ dấu thanh) giữa câu mong đợi và lời nghe tốt hơn trong hai STT. */
+export function candidateMatchScore(expectedText: string, heard: string, heard2?: string): number {
+  const expected = baseWords(rimeReading(expectedText) ?? expectedText);
+  if (!expected.length) return 0;
+  const ratio = (actualText: string) => {
+    const actual = baseWords(actualText);
+    if (!actual.length) return 0;
+    const matched = alignSyllables(expected, actual).filter(
+      (pair) => pair.expected !== null && pair.heard !== null && pair.expected === pair.heard
+    ).length;
+    return matched / Math.max(expected.length, actual.length);
+  };
+  const best = Math.max(ratio(heard), heard2 !== undefined ? ratio(heard2) : 0);
+  return Number(best.toFixed(4));
+}
+
+function candidateKey(text: string, dialect: Dialect, tts: TtsProvider, seq: number): string {
+  const voiceId = `${ttsVoiceId(tts, dialect)}/cand-v1/${seq}`;
+  return ttsCacheKey({ text, voiceId, speed: 1, dialect });
+}
+
+async function recordCandidate(
+  store: FileAudioStore,
+  entry: StateEntry,
+  text: string,
+  dialect: Dialect,
+  tts: TtsProvider,
+  wav: Uint8Array,
+  heard: string,
+  heard2?: string
+): Promise<StateEntry> {
+  const seq = (entry.candidateSeq ?? entry.candidates?.length ?? 0) + 1;
+  const key = candidateKey(text, dialect, tts, seq);
+  const candidate: AudioCandidate = {
+    key,
+    heard,
+    ...(heard2 !== undefined ? { heard2 } : {}),
+    score: candidateMatchScore(text, heard, heard2),
+  };
+  const sorted = [...(entry.candidates ?? []), candidate].sort((a, b) => b.score - a.score);
+  const kept = sorted.slice(0, MAX_CANDIDATES);
+  const evicted = sorted.slice(MAX_CANDIDATES);
+  if (kept.includes(candidate)) {
+    await store.write(key, wav);
+  }
+  for (const old of evicted) {
+    if (old.key !== key) await store.remove(old.key);
+  }
+  return { ...entry, candidates: kept, candidateSeq: seq };
+}
+
+async function clearCandidates(store: FileAudioStore, entry: StateEntry | undefined): Promise<void> {
+  if (!entry?.candidates?.length) return;
+  for (const c of entry.candidates) await store.remove(c.key);
+}
+
+async function writePackManifest(
+  store: FileAudioStore,
+  packName: string,
+  dialect: Dialect,
+  texts: readonly string[],
+  tts: TtsProvider,
+  state: Readonly<Record<string, StateEntry>>
+) {
+  const items: Record<string, string> = {};
+  const counts = { ok: 0, rejected: 0, unverified: 0, review: 0, missing: 0 };
+  const rejectedList: PrebuildSummary['rejectedList'] = [];
+  const passedBy: PrebuildSummary['passedBy'] = {};
+  for (const raw of texts) {
+    const text = raw.normalize('NFC').trim();
+    const key = prebuildAudioKey(text, dialect, tts);
+    const st = state[key];
+    if (!st) counts.missing++;
+    else counts[st.status]++;
+    if (st?.status === 'ok') {
+      items[text] = key;
+      const method = [st.checkedBy, st.rule].filter(Boolean).join(' · ') || 'duyệt trước đó';
+      passedBy[method] = (passedBy[method] ?? 0) + 1;
+    }
+    if (st?.status === 'rejected') rejectedList.push({ text, heard: st.heard ?? '' });
+  }
+  const pack: AudioPack = {
+    version: 1,
+    pack: packName,
+    dialect,
+    model: tts.model,
+    voice: tts.voiceFor?.(dialect) ?? tts.voice,
+    items,
+  };
+  await store.writeJson(`packs/${packName}-${dialect}.json`, pack);
+  return { ...counts, passedBy, rejectedList };
+}
+
 export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> {
   const log = o.log ?? (() => undefined);
   const maxTries = o.maxTries ?? 2;
+  const candidateTarget = Math.max(0, Math.floor(o.candidates ?? 0));
   const stateName = `state/${o.pack}-${o.dialect}.json`;
   const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
   const save = () => o.store.writeJson(stateName, state);
@@ -282,97 +394,266 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
       }
     }
     if (parts.length > 1 && !o.humanReview) {
+      let curState = state[key];
+      const seenBefore = curState?.candidateSeq ?? curState?.candidates?.length ?? 0;
       // Cho câu bị loại theo cách cũ thêm một lượt dựng theo vế.
-      const canSynthesize = !(st?.status === 'rejected' && st.byPart && st.tries >= maxTries);
-      const chunks: Uint8Array[] = [];
-      const checkedParts: StateEntry[] = [];
-      const secondaryHeard: string[] = [];
-      let rejectedHeard: string | undefined;
-      const callsBefore = ttsCalls;
-      const round = (st?.tries ?? 0) + 1;
+      const normalCanSynth = !(curState?.status === 'rejected' && curState.byPart && curState.tries >= maxTries);
+      const extraCandidateRounds = !normalCanSynth && candidateTarget > 0 && seenBefore < candidateTarget
+        ? Math.min(candidateTarget - seenBefore, maxTries)
+        : 0;
+      const canSynthesize = normalCanSynth || extraCandidateRounds > 0;
+      const partMaxTries = extraCandidateRounds > 0 ? 1 : maxTries;
+      const totalRounds = Math.max(1, extraCandidateRounds);
       const partVoiceId = `${ttsVoiceId(o.tts, o.dialect)}/clause-v1/${key}`;
-      for (const part of parts) {
-        const partKey = ttsCacheKey({ text: part, voiceId: partVoiceId, speed: 1, dialect: o.dialect });
-        let entry = state[partKey];
-        let attempts = entry?.partRound === round ? entry.tries : 0;
-        const pending = entry?.status === 'unverified' && entry.partRound === round;
-        let wav: Uint8Array | null = entry?.status === 'ok' || entry?.status === 'rejected' || pending
-          ? await o.store.read(partKey) : null;
-        if (entry?.status === 'rejected' && wav) {
-          try {
-            state[partKey] = entry = await check(entry, wav);
-            await save();
-          } catch (err) {
-            stopStt(part, err);
-            break sentences;
-          }
-          if (entry.status === 'rejected') wav = null;
-        }
-        // Giữ số lần thử khi dừng giữa lượt vì giới hạn TTS hoặc lỗi nhà cung cấp.
-        while (!(entry?.status === 'ok' && wav) && (wav || (canSynthesize && attempts < maxTries))) {
-          if (!wav) {
-            if (o.limit !== undefined && ttsCalls >= o.limit) {
-              stoppedBy = 'limit';
+      for (let candidateRound = 0; candidateRound < totalRounds; candidateRound++) {
+        const chunks: Uint8Array[] = [];
+        const checkedParts: StateEntry[] = [];
+        const candidateChunks: Uint8Array[] = [];
+        const candidateEntries: (StateEntry | undefined)[] = [];
+        const secondaryHeard: string[] = [];
+        let rejectedHeard: string | undefined;
+        const callsBefore = ttsCalls;
+        const round = (curState?.tries ?? 0) + 1;
+        for (const part of parts) {
+          const partKey = ttsCacheKey({ text: part, voiceId: partVoiceId, speed: 1, dialect: o.dialect });
+          let entry = state[partKey];
+          let attempts = entry?.partRound === round ? entry.tries : 0;
+          const pending = entry?.status === 'unverified' && entry.partRound === round;
+          let wav: Uint8Array | null = entry?.status === 'ok' || entry?.status === 'rejected' || pending
+            ? await o.store.read(partKey) : null;
+          let lastRejectedWav: Uint8Array | null = null;
+          if (entry?.status === 'rejected' && wav) {
+            try {
+              state[partKey] = entry = await check(entry, wav);
+              await save();
+            } catch (err) {
+              stopStt(part, err);
               break sentences;
+            }
+            if (entry.status === 'rejected') {
+              lastRejectedWav = wav;
+              wav = null;
+            }
+          }
+          // Giữ số lần thử khi dừng giữa lượt vì giới hạn TTS hoặc lỗi nhà cung cấp.
+          while (!(entry?.status === 'ok' && wav) && (wav || (canSynthesize && attempts < partMaxTries))) {
+            if (!wav) {
+              if (o.limit !== undefined && ttsCalls >= o.limit) {
+                stoppedBy = 'limit';
+                break sentences;
+              }
+              try {
+                ttsCalls++;
+                const req = candidateTarget > 0
+                  ? { text: part, dialect: o.dialect, seed: round * 100 + attempts + 1 }
+                  : { text: part, dialect: o.dialect };
+                wav = (await o.tts.synthesize(req)).wav;
+              } catch (err) {
+                stopTts(part, err);
+                break sentences;
+              }
+              // Lưu WAV trước khi kiểm để lần sau tiếp tục nếu STT lỗi.
+              await o.store.write(partKey, wav);
+              state[partKey] = entry = { text: part, status: 'unverified', tries: ++attempts, partRound: round };
+              await save();
             }
             try {
-              ttsCalls++;
-              wav = (await o.tts.synthesize({ text: part, dialect: o.dialect })).wav;
+              state[partKey] = entry = await check(entry, wav);
             } catch (err) {
-              stopTts(part, err);
+              stopStt(part, err);
               break sentences;
             }
-            // Lưu WAV trước khi kiểm để lần sau tiếp tục nếu STT lỗi.
-            await o.store.write(partKey, wav);
-            state[partKey] = entry = { text: part, status: 'unverified', tries: ++attempts, partRound: round };
             await save();
+            if (entry.status === 'ok') log(`ĐẠT vế “${part}” (${entry.rule})`);
+            else {
+              log(`LOẠI vế “${part}” — nghe ra “${entry.heard}”`);
+              lastRejectedWav = wav;
+              wav = null;
+            }
           }
+          if (wav && entry?.status === 'ok') {
+            chunks.push(wav);
+            checkedParts.push(entry);
+            candidateChunks.push(wav);
+            candidateEntries.push(entry);
+          } else {
+            rejectedHeard ??= entry?.heard ?? '';
+            const fallbackWav = lastRejectedWav ?? wav;
+            if (fallbackWav) {
+              candidateChunks.push(fallbackWav);
+              candidateEntries.push(entry);
+            }
+          }
+          if (entry?.heard2 !== undefined) secondaryHeard.push(entry.heard2);
+        }
+        if (rejectedHeard !== undefined && !canSynthesize) break;
+        if (rejectedHeard === undefined) {
+          let wav: Uint8Array;
           try {
-            state[partKey] = entry = await check(entry, wav);
+            wav = joinWavs(chunks, 0.2);
           } catch (err) {
-            stopStt(part, err);
+            stopTts(text, err);
             break sentences;
           }
-          await save();
-          if (entry.status === 'ok') log(`ĐẠT vế “${part}” (${entry.rule})`);
-          else {
-            log(`LOẠI vế “${part}” — nghe ra “${entry.heard}”`);
-            wav = null;
+          await o.store.write(key, wav);
+          if (candidateTarget > 0) await clearCandidates(o.store, curState);
+        }
+        if (ttsCalls > callsBefore) synthesized++;
+        const rules = [...new Set(checkedParts.flatMap((part) => part.rule ? [part.rule] : []))];
+        const checkedBy = checkedParts.some((part) => part.checkedBy === 'gemini') ? 'gemini'
+          : checkedParts.some((part) => part.checkedBy === 'whisper') ? 'whisper' : undefined;
+        let nextEntry: StateEntry = {
+          text, status: rejectedHeard === undefined ? 'ok' : 'rejected',
+          heard: rejectedHeard ?? checkedParts.map((part) => part.heard ?? '').join(' '),
+          tries: canSynthesize ? round : curState!.tries, byPart: true,
+          heard2: secondaryHeard.length ? secondaryHeard.join(' ') : undefined,
+          ...(rejectedHeard === undefined && {
+            checkedBy, rule: rules.length ? rules.join(' + ') : undefined,
+          }),
+          ...(rejectedHeard !== undefined && curState?.candidates !== undefined ? { candidates: curState.candidates } : {}),
+          ...(rejectedHeard !== undefined && curState?.candidateSeq !== undefined ? { candidateSeq: curState.candidateSeq } : {}),
+        };
+        if (rejectedHeard !== undefined && candidateTarget > 0 && candidateChunks.length === parts.length) {
+          try {
+            const fullWav = joinWavs(candidateChunks, 0.2);
+            const fullHeard = candidateEntries.map((part) => part?.heard ?? '').join(' ').trim();
+            const anyHeard2 = candidateEntries.some((part) => part?.heard2 !== undefined);
+            const fullHeard2 = anyHeard2
+              ? candidateEntries.map((part) => part?.heard2 ?? part?.heard ?? '').join(' ').trim()
+              : undefined;
+            nextEntry = await recordCandidate(o.store, nextEntry, text, o.dialect, o.tts, fullWav, fullHeard, fullHeard2);
+          } catch {
+            /* không ghép được WAV ứng viên thì bỏ qua bước lưu ứng viên */
           }
         }
-        if (wav && entry?.status === 'ok') {
-          chunks.push(wav);
-          checkedParts.push(entry);
-        } else {
-          rejectedHeard ??= entry?.heard ?? '';
-        }
-        if (entry?.heard2 !== undefined) secondaryHeard.push(entry.heard2);
+        state[key] = curState = nextEntry;
+        await save();
+        if (rejectedHeard === undefined) break;
       }
-      if (rejectedHeard !== undefined && !canSynthesize) continue;
-      if (rejectedHeard === undefined) {
-        let wav: Uint8Array;
-        try {
-          wav = joinWavs(chunks, 0.2);
-        } catch (err) {
-          stopTts(text, err);
+      continue;
+    }
+    if (parts.length === 1 && !o.humanReview && candidateTarget > 0) {
+      let cur = state[key];
+      if ((cur?.status === 'unverified' || cur?.status === 'review') && onDisk) {
+        const existingWav = await o.store.read(key);
+        if (existingWav) {
+          if (o.skipSingleWordStt && isSingleWord(text)) {
+            const sane = wavLooksSane(existingWav);
+            if (sane) {
+              await clearCandidates(o.store, cur);
+              cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng' };
+              state[key] = cur;
+              log(`ĐẠT “${text}” (từ đơn: tin giọng mẫu, không chạy STT)`);
+              await save();
+              continue;
+            }
+            cur = { ...cur, text, status: 'rejected', heard: '' };
+            state[key] = cur;
+            log(`LOẠI “${text}” (WAV rỗng, im lặng hoặc quá dài)`);
+            await save();
+          } else {
+            try {
+              const checked = await check({ ...cur, text, heard: undefined, heard2: undefined }, existingWav);
+              if (checked.status === 'ok') {
+                await clearCandidates(o.store, checked);
+                const done: StateEntry = { ...checked };
+                delete done.candidates;
+                state[key] = done;
+                log(`ĐẠT “${text}” (${done.rule})`);
+                await save();
+                continue;
+              }
+              cur = await recordCandidate(o.store, checked, text, o.dialect, o.tts, existingWav, checked.heard ?? '', checked.heard2);
+              state[key] = cur;
+              log(`LOẠI “${text}” — nghe ra “${cur.heard}”`);
+              await save();
+            } catch (err) {
+              stopStt(text, err);
+              await save();
+              break;
+            }
+          }
+        }
+      }
+
+      const seenBefore = cur?.candidateSeq ?? cur?.candidates?.length ?? 0;
+      const triesBefore = cur?.tries ?? 0;
+      const maxAttempts = triesBefore < maxTries
+        ? maxTries - triesBefore
+        : seenBefore < candidateTarget
+          ? Math.min(candidateTarget - seenBefore, maxTries)
+          : 0;
+      if (maxAttempts <= 0) continue;
+
+      let stopped = false;
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        if (o.limit !== undefined && ttsCalls + 1 > o.limit) {
+          stoppedBy = 'limit';
+          stopped = true;
           break;
         }
+        const seed = (cur?.tries ?? 0) + 1;
+        let wav: Uint8Array;
+        try {
+          ttsCalls++;
+          wav = (await o.tts.synthesize({ text: rimeReading(text) ?? text, dialect: o.dialect, seed })).wav;
+        } catch (err) {
+          stopTts(text, err);
+          stopped = true;
+          break;
+        }
+        synthesized++;
         await o.store.write(key, wav);
+        cur = {
+          text,
+          status: 'unverified',
+          tries: (cur?.tries ?? 0) + 1,
+          ...(cur?.candidates !== undefined ? { candidates: cur.candidates } : {}),
+          ...(cur?.candidateSeq !== undefined ? { candidateSeq: cur.candidateSeq } : {}),
+        };
+        state[key] = cur;
+        await save();
+
+        if (o.skipSingleWordStt && isSingleWord(text)) {
+          const sane = wavLooksSane(wav);
+          if (sane) {
+            await clearCandidates(o.store, cur);
+            cur = { text, status: 'ok', tries: cur.tries, rule: 'từ đơn: WAV có tiếng' };
+            state[key] = cur;
+            log(`ĐẠT “${text}” (từ đơn: tin giọng mẫu, không chạy STT)`);
+            await save();
+            break;
+          }
+          cur = { ...cur, status: 'rejected', heard: '' };
+          state[key] = cur;
+          log(`LOẠI “${text}” (WAV rỗng, im lặng hoặc quá dài)`);
+          await save();
+          continue;
+        }
+
+        try {
+          const checked = await check({ ...cur, text, heard: undefined, heard2: undefined }, wav);
+          if (checked.status === 'ok') {
+            await clearCandidates(o.store, checked);
+            const done: StateEntry = { ...checked };
+            delete done.candidates;
+            state[key] = done;
+            log(`ĐẠT “${text}” (${done.rule})`);
+            await save();
+            break;
+          }
+          cur = await recordCandidate(o.store, checked, text, o.dialect, o.tts, wav, checked.heard ?? '', checked.heard2);
+          state[key] = cur;
+          log(`LOẠI “${text}” — nghe ra “${cur.heard}”`);
+          await save();
+        } catch (err) {
+          stopStt(text, err);
+          await save();
+          stopped = true;
+          break;
+        }
       }
-      if (ttsCalls > callsBefore) synthesized++;
-      const rules = [...new Set(checkedParts.flatMap((part) => part.rule ? [part.rule] : []))];
-      const checkedBy = checkedParts.some((part) => part.checkedBy === 'gemini') ? 'gemini'
-        : checkedParts.some((part) => part.checkedBy === 'whisper') ? 'whisper' : undefined;
-      state[key] = {
-        text, status: rejectedHeard === undefined ? 'ok' : 'rejected',
-        heard: rejectedHeard ?? checkedParts.map((part) => part.heard ?? '').join(' '),
-        tries: canSynthesize ? round : st!.tries, byPart: true,
-        heard2: secondaryHeard.length ? secondaryHeard.join(' ') : undefined,
-        ...(rejectedHeard === undefined && {
-          checkedBy, rule: rules.length ? rules.join(' + ') : undefined,
-        }),
-      };
-      await save();
+      if (stopped) break;
       continue;
     }
     if (st?.status === 'rejected' && st.tries >= maxTries) continue;
@@ -438,27 +719,93 @@ export async function runPrebuild(o: PrebuildOptions): Promise<PrebuildSummary> 
   }
 
   // Manifest: chỉ tệp đã kiểm đạt
-  const items: Record<string, string> = {};
-  const counts = { ok: 0, rejected: 0, unverified: 0, review: 0, missing: 0 };
-  const rejectedList: PrebuildSummary['rejectedList'] = [];
-  const passedBy: PrebuildSummary['passedBy'] = {};
+  const manifest = await writePackManifest(o.store, o.pack, o.dialect, o.texts, o.tts, state);
+  return { total: o.texts.length, ...manifest, synthesized, verified, stoppedBy };
+}
+
+export interface ApplyPicksResult {
+  picked: number;
+  keptRejected: number;
+  skipped: number;
+  errors: string[];
+  passedBy: Record<string, number>;
+}
+
+/**
+ * Áp dụng lựa chọn ứng viên do chủ dự án nghe bằng tai: chỉ nhận khóa nằm trong `candidates` của câu.
+ * Chép WAV ứng viên sang khóa chính, đặt `status: 'ok'`, `checkedBy: 'nguoi-nghe'`, rồi ghi lại manifest gói.
+ */
+export async function applyCandidatePicks(o: {
+  store: FileAudioStore;
+  pack: string;
+  dialect: Dialect;
+  texts: readonly string[];
+  tts: TtsProvider;
+  picks: Readonly<Record<string, string | null>>;
+}): Promise<ApplyPicksResult> {
+  const stateName = `state/${o.pack}-${o.dialect}.json`;
+  const state = (await o.store.readJson<Record<string, StateEntry>>(stateName)) ?? {};
+  const keyByText = new Map<string, string>();
   for (const raw of o.texts) {
     const text = raw.normalize('NFC').trim();
-    const key = prebuildAudioKey(text, o.dialect, o.tts);
-    const st = state[key];
-    if (!st) counts.missing++;
-    else counts[st.status]++;
-    if (st?.status === 'ok') {
-      items[text] = key;
-      const method = [st.checkedBy, st.rule].filter(Boolean).join(' · ') || 'duyệt trước đó';
-      passedBy[method] = (passedBy[method] ?? 0) + 1;
-    }
-    if (st?.status === 'rejected') rejectedList.push({ text, heard: st.heard ?? '' });
+    keyByText.set(text, prebuildAudioKey(text, o.dialect, o.tts));
   }
-  const pack: AudioPack = { version: 1, pack: o.pack, dialect: o.dialect, model: o.tts.model, voice: o.tts.voiceFor?.(o.dialect) ?? o.tts.voice, items };
-  await o.store.writeJson(`packs/${o.pack}-${o.dialect}.json`, pack);
 
-  return { total: o.texts.length, ...counts, synthesized, verified, passedBy, stoppedBy, rejectedList };
+  let picked = 0;
+  let keptRejected = 0;
+  let skipped = 0;
+  const errors: string[] = [];
+
+  for (const [rawText, chosenKey] of Object.entries(o.picks)) {
+    const text = rawText.normalize('NFC').trim();
+    if (chosenKey === null) {
+      keptRejected++;
+      continue;
+    }
+    const mainKey = keyByText.get(text);
+    if (!mainKey) {
+      errors.push(`Câu không thuộc gói ${o.pack}-${o.dialect}: “${text}”`);
+      skipped++;
+      continue;
+    }
+    const entry = state[mainKey];
+    if (!entry) {
+      errors.push(`Chưa có trạng thái cho câu: “${text}”`);
+      skipped++;
+      continue;
+    }
+    const candidate = typeof chosenKey === 'string' && KEY_RE.test(chosenKey)
+      ? entry.candidates?.find((c) => c.key === chosenKey)
+      : undefined;
+    if (!candidate) {
+      errors.push(`Khóa ứng viên không có trong candidates của “${text}”: ${String(chosenKey)}`);
+      skipped++;
+      continue;
+    }
+    const wav = await o.store.read(candidate.key);
+    if (!wav) {
+      errors.push(`Không tìm thấy tệp WAV ứng viên ${candidate.key} cho “${text}”`);
+      skipped++;
+      continue;
+    }
+    await o.store.write(mainKey, wav);
+    const next: StateEntry = {
+      ...entry,
+      text,
+      status: 'ok',
+      heard: candidate.heard,
+      checkedBy: 'nguoi-nghe',
+      rule: 'chủ dự án chọn bằng tai',
+    };
+    if (candidate.heard2 !== undefined) next.heard2 = candidate.heard2;
+    else delete next.heard2;
+    state[mainKey] = next;
+    picked++;
+  }
+
+  await o.store.writeJson(stateName, state);
+  const manifest = await writePackManifest(o.store, o.pack, o.dialect, o.texts, o.tts, state);
+  return { picked, keptRejected, skipped, errors, passedBy: manifest.passedBy };
 }
 
 /**
