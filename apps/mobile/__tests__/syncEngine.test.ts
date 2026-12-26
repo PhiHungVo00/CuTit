@@ -235,3 +235,67 @@ test('an offline sign-out keeps learning and allows the pending request to be ca
   await sync.cancelSignOut();
   expect(sync.getSyncStatus().signOutPending).toBe(false);
 });
+
+test('applySnapshot preserves knownAt, toneWeek, and local badge seen flags while marking server achievements seen', async () => {
+  const existingState = {
+    srs: {},
+    studySecondsByDay: {},
+    xpByDay: {},
+    attempts: [],
+    lessons: {},
+    testedOut: {},
+    badges: ['testout'],
+    badgeMeta: {
+      testout: { at: '2026-12-25T00:00:00.000Z', seen: false },
+    },
+    knownAt: { w1: '2026-12-20' },
+    toneWeek: { week: '2026-12-21', base: { hoi: { n: 2, sum: 120 } } },
+    lessonsDone: 0,
+    freezes: 0,
+  };
+  let mergedResult: Record<string, unknown> | undefined;
+  mockApplySyncedLearningState.mockImplementationOnce(async updater => {
+    mergedResult = updater(existingState) as unknown as Record<string, unknown>;
+    return mergedResult;
+  });
+  mockGet.mockResolvedValueOnce(JSON.stringify({
+    owner: 'test',
+    outbox: [],
+    shadow: {
+      profile: { onboarded: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' },
+      preferences: { voiceId: 'north', speed: 1, dialect: 'north', correctionLevel: 'gentle', persona: 'tutor', uiLanguage: 'vi' },
+      srs: {},
+      activity: {},
+      consents: [],
+      attemptCursor: null,
+    },
+    progressShadow: { xpByDay: {}, lessons: {}, testedOut: [], badges: ['testout'], scalars: '[0,0,10]' },
+    lastSyncAt: null,
+  }));
+  mockRequest.mockResolvedValueOnce({
+    accepted: [],
+    duplicates: [],
+    snapshot: {
+      userId: 'test',
+      srs: [],
+      activity: {},
+      xp: { byDay: {} },
+      lessons: [],
+      achievements: [
+        { key: 'testout', earnedAt: '2026-12-24T00:00:00.000Z' },
+        { key: 'roleplay', earnedAt: '2026-12-23T00:00:00.000Z' },
+      ],
+      attempts: [],
+      consents: [],
+    },
+  });
+
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+  expect(mergedResult?.knownAt).toEqual({ w1: '2026-12-20' });
+  expect(mergedResult?.toneWeek).toEqual({ week: '2026-12-21', base: { hoi: { n: 2, sum: 120 } } });
+  expect(mergedResult?.badgeMeta).toEqual({
+    testout: { at: '2026-12-25T00:00:00.000Z', seen: false },
+    roleplay: { at: '2026-12-23T00:00:00.000Z', seen: true },
+  });
+});

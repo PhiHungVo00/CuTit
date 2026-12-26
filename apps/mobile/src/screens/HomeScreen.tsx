@@ -15,6 +15,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { BadgeNotice } from '../lesson/BadgeNotice';
 import { dayKey, getDueCards, useLearningState } from '../lesson/learningStore';
 import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
@@ -320,6 +321,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
             </Pressable>
           </View>
         </View>
+
+        {/* Huy hiệu mới (như BadgeNotice trên web) */}
+        <BadgeNotice />
 
         {/* Tiêu đề nhóm chương (.ct-intro-title) */}
         {chapter.group === 'intro' && (
