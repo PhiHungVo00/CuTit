@@ -22,6 +22,6 @@ Phiên: Claude Code trên máy (nối tiếp luồng dự án). Issue: #421 (Ch�
 
 ## Sau rà mã (`/code-review high 422`)
 - App không hiện ảnh ở bài ghép tiếng, nên mọi bài ghép tiếng là bài nghe (đã bỏ điều kiện "không có ảnh"); tệp `SessionRunner.tsx`, `AssembleExercise.tsx` và test.
-- Bài kiểm tra vượt unit mà mọi câu đang tắt: hiện lý do và liên kết Cài đặt học (`TestOutScreen.tsx`, `i18n.ts`).
+- Bài kiểm tra vượt unit mà mọi câu đang tắt: câu báo "chưa vượt cấp" nhắc bật lại Bài nghe/Bài nói (chỉ đổi chữ trong `i18n.ts`, để không vượt trần gói của màn kiểm tra).
 - Còn lại (chưa sửa): tắt Bài nghe thì mở bài toàn câu nghe là tính xong một bài, không XP.
 - CI "Chuỗi cùng bạn ON" đỏ vì trần dung lượng, đỏ trên mọi nhánh, không do PR này.

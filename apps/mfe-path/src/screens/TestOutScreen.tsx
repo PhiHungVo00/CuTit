@@ -43,7 +43,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
   const intro = Boolean(unit && isIntroUnit(unit));
   const saveKey = `kiem-tra:${unitId}`;
   // Đang làm dở (thoát ra hoặc còn câu nghe để dành): vào lại là làm tiếp ngay đúng chỗ, không mở lại màn giới thiệu.
-  const [phase, setPhase] = useState<'intro' | 'run' | { pending: number; speak: number } | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment; off: boolean }>(
+  const [phase, setPhase] = useState<'intro' | 'run' | { pending: number; speak: number } | { pct: number; complete: boolean; passed: boolean; xp: number; moment: Moment }>(
     () => (unit && visible && testOutSupported(unitId) && hasSession(saveKey, unit.testOut) ? 'run' : 'intro'));
   const [attempt, setAttempt] = useState(0);
 
@@ -82,7 +82,7 @@ function TestOutBody({ unitId }: { unitId: string }) {
               playSfx('sai');
               haptic('loi');
             }
-            setPhase({ ...result, ...reward, off: count === o.skipped });
+            setPhase({ ...result, ...reward });
           }}
         />
       </Page>
@@ -155,11 +155,10 @@ function TestOutBody({ unitId }: { unitId: string }) {
       <Card role="status" elevated style={{ ...cardStack, alignItems: 'center', textAlign: 'center' }}>
         <CuCast pose={phase.passed ? 'happy' : 'coach'} size={96} />
         <p className="m-0 text-lg font-bold text-heading">
-          {phase.off ? t('testOutOff') : !phase.complete ? t('testOutIncomplete') : phase.passed
+          {!phase.complete ? t('testOutIncomplete') : phase.passed
             ? phase.xp > 0 ? t('testOutPassed', { pct: phase.pct, xp: phase.xp }) : t('testOutRepeatPassed', { pct: phase.pct })
             : t('testOutFailed', { pct: phase.pct })}
         </p>
-        {phase.off && <Link to="/cai-dat/hoc" className="font-bold underline">{t('pendingSettingsLink')}</Link>}
       </Card>
       <EarnedMoment moment={phase.moment} />
       {phase.passed ? (
