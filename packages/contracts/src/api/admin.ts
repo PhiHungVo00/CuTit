@@ -10,7 +10,7 @@ import {
   MyFeedbackSchema
 } from './feedback.js';
 import { CHAT_LIMITS, ReportActionSchema, ReportReasonSchema, ReportStatusSchema } from './chat-social.js';
-import { AppVersionNotesSchema } from './appVersion.js';
+import { AppVersionNotesSchema, MAINTENANCE_MESSAGE_MAX } from './appVersion.js';
 
 /**
  * Dự án 5a — Trang quản trị `/admin/v1` (spec §5.4–5.6). KHÔNG dùng Bearer của app: access JWT `typ:'admin'`
@@ -307,10 +307,27 @@ export type AppVersionsAdmin = z.infer<typeof AppVersionsAdminSchema>;
 export type AppVersionsOverrides = z.infer<typeof AppVersionsOverridesSchema>;
 export type AppVersionsUpdate = z.infer<typeof AppVersionsUpdateSchema>;
 
+/** Thông báo bảo trì do chủ app đặt (chữ thuần vi/en, giới hạn độ dài, khoảng thời gian có múi giờ). */
+export const AdminMaintenanceSchema = z
+  .object({
+    enabled: z.boolean(),
+    vi: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX),
+    en: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX),
+    startsAt: z.string().datetime({ offset: true }),
+    endsAt: z.string().datetime({ offset: true })
+  })
+  .strict()
+  .refine((m) => Date.parse(m.startsAt) < Date.parse(m.endsAt), {
+    message: 'endsAt phải sau startsAt',
+    path: ['endsAt']
+  });
+export type AdminMaintenance = z.infer<typeof AdminMaintenanceSchema>;
+
 const OverridesSchema = RuntimeLimitsSchema.extend({
   chat: Off, liveCall: Off, privateEvents: Off, friendChallenges: Off, diligence: Off, push: Off,
   tutor: Off, stt: Off, tts: Off, vision: Off, aiImport: Off, privateEventSharing: Off,
-  appVersions: AppVersionsOverridesSchema
+  appVersions: AppVersionsOverridesSchema,
+  maintenance: AdminMaintenanceSchema
 }).partial();
 
 /** PUT applies only the supplied keys. Null removes the override and restores the environment/file default. */
@@ -326,7 +343,8 @@ export const AdminSettingsUpdateSchema = RuntimeLimitsSchema.partial().extend({
   GLOBAL_MAX_LIVE_SECONDS_PER_DAY: Count.nullish(),
   LIVE_MAX_CALL_SECONDS: Count.nullish(),
   LIVE_MAX_SECONDS_PER_DAY: Count.nullish(),
-  appVersions: AppVersionsUpdateSchema.optional()
+  appVersions: AppVersionsUpdateSchema.optional(),
+  maintenance: AdminMaintenanceSchema.nullish()
 }).refine((body) => Object.keys(body).length > 0);
 export const AdminSettingsSchema = z.object({
   ceilings: RuntimeValuesSchema,
@@ -336,15 +354,50 @@ export const AdminSettingsSchema = z.object({
 });
 export type AdminSettings = z.infer<typeof AdminSettingsSchema>;
 export type AdminSettingsUpdate = z.infer<typeof AdminSettingsUpdateSchema>;
+const ContentStatusCountsSchema = z.object({
+  draft: Count,
+  in_review: Count,
+  approved: Count,
+  rejected: Count,
+  superseded: Count
+});
 /** `GET /admin/v1/metrics` (chỉ chủ app): CHỈ số đếm gộp toàn app, không định danh và không nội dung của người học */
 export const AdminMetricsSchema = z.object({
   generatedAt: IsoDate,
   users: z.object({ total: Count, guests: Count, new7d: Count, locked: Count, pendingDeletion: Count, activeToday: Count, active7d: Count }),
   /** Lượt dùng AI toàn app theo năng lực (đơn vị như `ai_global_usage`: lượt, token, giây, ảnh, thư) */
-  ai: z.array(z.object({ capability: z.string(), today: Count, last7d: Count })),
+  ai: z.array(z.object({
+    capability: z.string(),
+    today: Count,
+    last7d: Count,
+    /** Hạn mức toàn app đang áp dụng cho năng lực này; null khi năng lực không có trần theo ngày */
+    dailyLimit: Count.nullable().optional(),
+    /** Tỉ lệ dùng trong ngày so với hạn mức (%); null khi không có hạn mức dương */
+    todayPct: z.number().min(0).nullable().optional()
+  })),
   social: z.object({ friendships: Count, messages7d: Count, calls7d: Count, relaySeconds7d: Count, openChatReports: Count, activeRestrictions: Count }),
   openFeedback: Count,
   pushDevices: Count,
+  storage: z.object({
+    feedbackFiles: Count,
+    feedbackBytes: Count,
+    chatFiles: Count,
+    chatBytes: Count,
+    audioAssets: Count,
+    pendingBlobDeletions: Count
+  }),
+  content: z.object({
+    latestReleaseVersion: Count.nullable(),
+    entries: ContentStatusCountsSchema.extend({ deprecated: Count }),
+    audio: ContentStatusCountsSchema.extend({ needsHuman: Count }),
+    jobs: z.object({
+      queued: Count,
+      running: Count,
+      ready: Count,
+      failed: Count,
+      accepted: Count
+    })
+  }),
   features: z.array(z.object({ key: AdminFeatureKeySchema, on: z.boolean() }))
 });
 export type AdminMetrics = z.infer<typeof AdminMetricsSchema>;

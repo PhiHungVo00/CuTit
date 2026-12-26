@@ -11,17 +11,31 @@ const sample = (over: Partial<AdminMetrics> = {}): AdminMetrics => ({
   generatedAt: '2026-12-25T10:00:00.000Z',
   users: { total: 42, guests: 10, new7d: 6, locked: 2, pendingDeletion: 1, activeToday: 18, active7d: 30 },
   ai: [
-    { capability: 'llm', today: 120, last7d: 850 },
-    { capability: 'stt', today: 15, last7d: 90 },
-    { capability: 'tts', today: 20, last7d: 110 },
-    { capability: 'vision', today: 3, last7d: 14 },
-    { capability: 'live', today: 60, last7d: 300 },
-    { capability: 'mail', today: 4, last7d: 19 },
-    { capability: 'custom_cap', today: 2, last7d: 7 }
+    { capability: 'llm', today: 120, last7d: 850, dailyLimit: 1000, todayPct: 12 },
+    { capability: 'stt', today: 15, last7d: 90, dailyLimit: 18, todayPct: 83.3 },
+    { capability: 'tts', today: 20, last7d: 110, dailyLimit: null, todayPct: null },
+    { capability: 'vision', today: 3, last7d: 14, dailyLimit: 3, todayPct: 100 },
+    { capability: 'live', today: 60, last7d: 300, dailyLimit: 600, todayPct: 10 },
+    { capability: 'mail', today: 4, last7d: 19, dailyLimit: null, todayPct: null },
+    { capability: 'custom_cap', today: 2, last7d: 7, dailyLimit: null, todayPct: null }
   ],
   social: { friendships: 25, messages7d: 140, calls7d: 8, relaySeconds7d: 320, openChatReports: 3, activeRestrictions: 1 },
   openFeedback: 5,
   pushDevices: 21,
+  storage: {
+    feedbackFiles: 4,
+    feedbackBytes: 2048,
+    chatFiles: 7,
+    chatBytes: 2 * 1024 * 1024,
+    audioAssets: 12,
+    pendingBlobDeletions: 1
+  },
+  content: {
+    latestReleaseVersion: 5,
+    entries: { draft: 3, in_review: 2, approved: 40, rejected: 1, superseded: 9, deprecated: 4 },
+    audio: { draft: 0, in_review: 5, approved: 30, rejected: 2, superseded: 1, needsHuman: 3 },
+    jobs: { queued: 1, running: 0, ready: 2, failed: 1, accepted: 6 }
+  },
   features: [
     { key: 'chat', on: true },
     { key: 'liveCall', on: false },
@@ -77,6 +91,20 @@ describe('MetricsPage', () => {
     expect(ai.getByText('Email đã gửi')).toBeTruthy();
     expect(ai.getByText('custom_cap')).toBeTruthy();
     expect(ai.getByText('850')).toBeTruthy();
+    expect(ai.getByText('83,3%')).toBeTruthy();
+    expect(ai.getByText('100%')).toBeTruthy();
+
+    const storage = within(screen.getByRole('region', { name: 'Dung lượng lưu trữ' }));
+    expect(storage.getByText('4 tệp · 2 KB')).toBeTruthy();
+    expect(storage.getByText('7 tệp · 2 MB')).toBeTruthy();
+    expect(storage.getByText('12')).toBeTruthy();
+    expect(storage.getByText('1')).toBeTruthy();
+
+    const content = within(screen.getByRole('region', { name: 'Nội dung theo trạng thái' }));
+    expect(content.getByText('Bản 5')).toBeTruthy();
+    expect(content.getByText('40')).toBeTruthy();
+    expect(content.getByText('30')).toBeTruthy();
+    expect(content.getByText(/Đang chờ: 1/)).toBeTruthy();
 
     const social = within(screen.getByRole('region', { name: 'Bạn bè và chat' }));
     expect(social.getByText('25')).toBeTruthy();
