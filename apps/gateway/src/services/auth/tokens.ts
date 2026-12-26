@@ -14,8 +14,10 @@ import { schema, type Db } from '../../db/client.js';
  */
 export const ACCESS_TTL_S = 15 * 60;
 export const REFRESH_TTL_MS = 90 * 24 * 3600 * 1000;
-/** Thời gian cho gửi lại token vừa xoay vòng khi máy chưa nhận được phản hồi (tải lại trang, rớt mạng) */
-export const REFRESH_RETRY_MS = 60_000;
+/** Thời gian cho gửi lại token vừa xoay vòng khi máy chưa nhận được phản hồi (tải lại trang, rớt mạng).
+ *  Điện thoại có thể mất mạng hàng giờ nên để 24 giờ. Đánh đổi: token đã xoay mà bị lộ thì đổi được lâu hơn,
+ *  tới khi máy thật làm mới lần kế tiếp, lúc đó cả họ bị thu hồi. */
+export const REFRESH_RETRY_MS = 24 * 60 * 60 * 1000;
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -134,6 +136,8 @@ export async function rotateRefreshToken(app: FastifyInstance, db: Db, refreshTo
  * Chỉ khi: token bị thu hồi DO XOAY VÒNG (có last_used_at; đăng xuất thì không) trong REFRESH_RETRY_MS, là lần xoay mới nhất
  * của họ, và họ còn token sống. Token kế tiếp bị thu hồi mà không có last_used_at: ai dùng nó sau đó (tức có hai nơi cùng
  * giữ token) vẫn bị coi là dùng lại => thu hồi cả họ như trước.
+ * Điện thoại có thể mất mạng hàng giờ nên cửa sổ là 24 giờ. Đánh đổi: token đã xoay mà bị lộ thì đổi được lâu hơn,
+ * tới khi máy thật làm mới lần kế tiếp, lúc đó cả họ bị thu hồi.
  */
 export async function retryRotation(app: FastifyInstance, db: Db, refreshToken: string, now = new Date()): Promise<AuthTokens | null> {
   const hash = sha256(refreshToken);

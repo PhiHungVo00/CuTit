@@ -282,6 +282,27 @@
         { "type": "assemble", "syllable": "y116" },
         { "type": "tone", "tone": "sac", "word": "trứng" }
       ]
+    },
+    {
+      "id": "u0el15",
+      "title": "Đọc đoạn",
+      "titleEn": "Reading",
+      "exercises": [
+        { "type": "story", "story": "st5" }
+      ]
+    },
+    {
+      "id": "u0el16",
+      "title": "Chính tả",
+      "titleEn": "Dictation",
+      "exercises": [
+        { "type": "assemble", "syllable": "y76" },
+        { "type": "assemble", "syllable": "y79" },
+        { "type": "assemble", "syllable": "y103" },
+        { "type": "assemble", "syllable": "y106" },
+        { "type": "assemble", "syllable": "y107" },
+        { "type": "assemble", "syllable": "y111" }
+      ]
     }
   ],
   "testOut": [

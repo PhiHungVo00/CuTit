@@ -1,0 +1,218 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button } from '@vietlearning/ui';
+import type { AdminClient } from '@vietlearning/api-client/admin';
+import type { AdminMetrics } from '@vietlearning/contracts/api';
+import { useI18n, type T } from '../i18n.js';
+import { OpsGlyph } from '../ops.js';
+import { errorText } from '../session.js';
+
+type I18nKey = Parameters<T>[0];
+
+const CAP_KEYS: Record<string, I18nKey> = {
+  llm: 'cap_llm',
+  stt: 'cap_stt',
+  tts: 'cap_tts',
+  vision: 'cap_vision',
+  turn: 'cap_turn',
+  live: 'cap_live',
+  live_session: 'cap_live_session',
+  mail: 'cap_mail'
+};
+
+const FEATURE_KEYS: Record<string, I18nKey> = {
+  chat: 'feat_chat',
+  liveCall: 'feat_liveCall',
+  privateEvents: 'feat_privateEvents',
+  friendChallenges: 'feat_friendChallenges',
+  diligence: 'feat_diligence',
+  push: 'feat_push',
+  tutor: 'feat_tutor',
+  stt: 'feat_stt',
+  tts: 'feat_tts',
+  vision: 'feat_vision',
+  aiImport: 'feat_aiImport',
+  privateEventSharing: 'feat_privateEventSharing'
+};
+
+const capLabel = (t: T, capability: string) =>
+  Object.prototype.hasOwnProperty.call(CAP_KEYS, capability) ? t(CAP_KEYS[capability]!) : capability;
+
+const featureLabel = (t: T, key: string) =>
+  Object.prototype.hasOwnProperty.call(FEATURE_KEYS, key) ? t(FEATURE_KEYS[key]!) : key;
+
+/** Số liệu vận hành (chỉ owner): chỉ số đếm gộp toàn ứng dụng, không có định danh hay nội dung riêng của người học. */
+export function MetricsPage({ client }: { client: AdminClient }) {
+  const { lang, t } = useI18n();
+  const [data, setData] = useState<AdminMetrics | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const seq = useRef(0);
+  // Đổi ngôn ngữ không gọi lại API
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const r = await client.metrics();
+      if (mine === seq.current) setData(r);
+    } catch (e) {
+      if (mine === seq.current) setError(errorText(tRef.current, e));
+    } finally {
+      if (mine === seq.current) setLoading(false);
+    }
+  }, [client]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fmt = (n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US');
+  const row = (label: string, value: string) => (
+    <>
+      <dt>{label}</dt>
+      <dd className="metrics-num">{value}</dd>
+    </>
+  );
+
+  const kpis = data
+    ? ([
+        { kind: 'all', icon: 'users', label: t('metricsKpiUsers'), n: fmt(data.users.total) },
+        { kind: 'done', icon: 'flame', label: t('metricsKpiActiveToday'), n: fmt(data.users.activeToday) },
+        { kind: 'pending', icon: 'inbox', label: t('metricsKpiOpenFeedback'), n: fmt(data.openFeedback) }
+      ] as const)
+    : null;
+
+  return (
+    <>
+      {kpis ? (
+        <div className="ops-kpis">
+          {kpis.map((k) => (
+            <div className="ops-kpi" data-kind={k.kind} key={k.kind}>
+              <span className="ops-kpi-icon"><OpsGlyph name={k.icon} /></span>
+              <div><b>{k.n}</b><span>{k.label}</span></div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <section aria-labelledby="metrics-h" className="ops-panel">
+        <header className="ops-panel-title">
+          <div>
+            <p className="eyebrow">{t('panelMetricsEyebrow')}</p>
+            <h2 id="metrics-h">{t('metricsTitle')}</h2>
+            {data ? (
+              <p className="muted small">
+                {t('metricsUpdatedAt', { time: new Date(data.generatedAt).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US') })}
+              </p>
+            ) : null}
+          </div>
+          <Button variant="secondary" disabled={loading} onClick={() => void load()}>{t('metricsRefresh')}</Button>
+        </header>
+
+        {error ? (
+          <div role="alert" className="error">
+            {error} <button type="button" className="linklike" onClick={() => void load()}>{t('retry')}</button>
+          </div>
+        ) : null}
+
+        {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
+
+        {!loading && !error && !data ? <p className="muted">{t('metricsEmpty')}</p> : null}
+
+        {data ? (
+          <div className="metrics-grid">
+            <section className="ops-block" aria-labelledby="metrics-users-h">
+              <h3 id="metrics-users-h"><OpsGlyph name="users" />{t('metricsSectionUsers')}</h3>
+              <dl className="ctx">
+                {row(t('metricsUsersTotal'), fmt(data.users.total))}
+                {row(t('metricsUsersGuests'), fmt(data.users.guests))}
+                {row(t('metricsUsersNew7d'), fmt(data.users.new7d))}
+                {row(t('metricsUsersActiveToday'), fmt(data.users.activeToday))}
+                {row(t('metricsUsersActive7d'), fmt(data.users.active7d))}
+                {row(t('metricsUsersLocked'), fmt(data.users.locked))}
+                {row(t('metricsUsersPendingDeletion'), fmt(data.users.pendingDeletion))}
+              </dl>
+            </section>
+
+            <section className="ops-block" aria-labelledby="metrics-social-h">
+              <h3 id="metrics-social-h"><OpsGlyph name="chat" />{t('metricsSectionSocial')}</h3>
+              <dl className="ctx">
+                {row(t('metricsFriendships'), fmt(data.social.friendships))}
+                {row(t('metricsMessages7d'), fmt(data.social.messages7d))}
+                {row(t('metricsOpenChatReports'), fmt(data.social.openChatReports))}
+                {row(t('metricsActiveRestrictions'), fmt(data.social.activeRestrictions))}
+              </dl>
+            </section>
+
+            <section className="ops-block" aria-labelledby="metrics-calls-h">
+              <h3 id="metrics-calls-h"><OpsGlyph name="history" />{t('metricsSectionCalls')}</h3>
+              <dl className="ctx">
+                {row(t('metricsCalls7d'), fmt(data.social.calls7d))}
+                {row(t('metricsRelaySeconds7d'), t('metricsSeconds', { n: fmt(data.social.relaySeconds7d) }))}
+              </dl>
+            </section>
+
+            <section className="ops-block" aria-labelledby="metrics-ops-h">
+              <h3 id="metrics-ops-h"><OpsGlyph name="inbox" />{t('metricsSectionOps')}</h3>
+              <dl className="ctx">
+                {row(t('metricsOpenFeedback'), fmt(data.openFeedback))}
+                {row(t('metricsPushDevices'), fmt(data.pushDevices))}
+              </dl>
+            </section>
+
+            <section className="ops-block metrics-wide" aria-labelledby="metrics-ai-h">
+              <h3 id="metrics-ai-h"><OpsGlyph name="chart" />{t('metricsSectionAi')}</h3>
+              {data.ai.length === 0 ? (
+                <p className="muted small metrics-pad">{t('metricsAiEmpty')}</p>
+              ) : (
+                <div className="scroll-x">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('metricsAiCapability')}</th>
+                        <th scope="col" className="metrics-num">{t('metricsAiToday')}</th>
+                        <th scope="col" className="metrics-num">{t('metricsAiLast7d')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.ai.map((item) => (
+                        <tr key={item.capability}>
+                          <td>{capLabel(t, item.capability)}</td>
+                          <td className="metrics-num">{fmt(item.today)}</td>
+                          <td className="metrics-num">{fmt(item.last7d)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="ops-block metrics-wide" aria-labelledby="metrics-features-h">
+              <h3 id="metrics-features-h"><OpsGlyph name="check" />{t('metricsSectionFeatures')}</h3>
+              {data.features.length === 0 ? (
+                <p className="muted small metrics-pad">{t('metricsFeaturesEmpty')}</p>
+              ) : (
+                <dl className="ctx">
+                  {data.features.map((f) => (
+                    <div key={f.key} style={{ display: 'contents' }}>
+                      <dt>{featureLabel(t, f.key)}</dt>
+                      <dd className="metrics-num">
+                        <span className={f.on ? 'chip st-done' : 'chip'}>
+                          {t(f.on ? 'metricsFeatureOn' : 'metricsFeatureOff')}
+                        </span>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+          </div>
+        ) : null}
+      </section>
+    </>
+  );
+}
