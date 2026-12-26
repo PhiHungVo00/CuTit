@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 /**
  * Màn Phát âm (`/phat-am`) — dựng theo web `ToneLabScreen.tsx`
  * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-know.css`)
@@ -20,7 +21,6 @@ import { theme } from '../theme';
 import {
   TONE_REFERENCES,
   getToneReference,
-  notifyNoTts,
   type ToneId,
 } from './moreData';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -139,7 +139,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           <Pressable
             testID="tone-lab-sample"
             accessibilityRole="button"
-            onPress={() => notifyNoTts(tone.syllable)}
+            onPress={() => void playSample(tone.syllable, { baseRate: 0.8 })}
             style={({ pressed }) => [
               styles.sampleBtn,
               pressed && styles.pressedSoft,

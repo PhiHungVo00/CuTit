@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 /**
  * Màn Cẩm nang văn hóa (`/van-hoa`) — dựng theo web `CultureGuideScreen.tsx`
  * (`apps/mfe-knowledge/src/components/culture/`, `packages/ui/src/cu/cu-know.css`)
@@ -364,6 +365,13 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                   </View>
                 </View>
                 <Text style={styles.cultureCardBody}>{c.content}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void playSample(c.content)}
+                  style={styles.matrixLink}
+                >
+                  <Text style={styles.quietText}>Nghe</Text>
+                </Pressable>
                 {c.id === 'c18' ? (
                   <Pressable
                     accessibilityRole="button"
