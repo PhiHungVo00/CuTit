@@ -1,0 +1,740 @@
+/**
+ * Tab Hồ sơ — dựng theo web `ProfileRoute` / `ProfileScreen` / `AvatarEditor`
+ * (`apps/mfe-learner/src/profile/`, `packages/ui/src/cu/cu-profile.css`)
+ * và ảnh mẫu `_ref/04-ho-so.png`, giữ mục "Thử nghiệm" (nav-login, nav-remote,
+ * nav-record, nav-call) ở cuối trang.
+ */
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { currentUser, type AuthUser } from '../auth/session';
+import type { SubScreen } from '../screens/HomeScreen';
+import { theme } from '../theme';
+import { CuIcon, type CuIconId } from '../ui/CuIcon';
+import { ProfileInsights } from './ProfileInsights';
+
+const cutitWave = require('../assets/cutit/cutit-chao.webp');
+
+interface StatItem {
+  key: string;
+  icon: CuIconId;
+  label: string;
+  value: string;
+  bg: string;
+}
+
+const STATS: readonly StatItem[] = [
+  {
+    key: 'streak',
+    icon: 'flag',
+    label: 'Chuỗi ngày',
+    value: '0 ngày',
+    bg: theme.colors.metricStreakBg,
+  },
+  {
+    key: 'minutes',
+    icon: 'clock',
+    label: 'Phút học',
+    value: '0 phút',
+    bg: theme.colors.metricMinutesBg,
+  },
+  {
+    key: 'words',
+    icon: 'book',
+    label: 'Từ đã thuộc',
+    value: '0',
+    bg: theme.colors.metricWordsBg,
+  },
+  {
+    key: 'badges',
+    icon: 'stamp',
+    label: 'Huy hiệu',
+    value: '0',
+    bg: theme.colors.metricBadgesBg,
+  },
+];
+
+interface TestMenuItem {
+  key: SubScreen;
+  title: string;
+  subtitle: string;
+  testID: string;
+  marker: string;
+  markerBg: string;
+}
+
+const TEST_ITEMS: readonly TestMenuItem[] = [
+  {
+    key: 'login',
+    title: 'Đăng nhập',
+    subtitle: 'Tài khoản khách và phiên làm việc',
+    testID: 'nav-login',
+    marker: '01',
+    markerBg: theme.colors.zonePassport,
+  },
+  {
+    key: 'remote',
+    title: 'Bài tập nạp động',
+    subtitle: 'Thử tải màn bài tập từ xa',
+    testID: 'nav-remote',
+    marker: '02',
+    markerBg: theme.colors.zonePractice,
+  },
+  {
+    key: 'record',
+    title: 'Ghi âm',
+    subtitle: 'Thử thu âm giọng nói trên máy',
+    testID: 'nav-record',
+    marker: '03',
+    markerBg: theme.colors.zoneStory,
+  },
+  {
+    key: 'call',
+    title: 'Gọi thử',
+    subtitle: 'Thử màn gọi với Bé Cu Tít',
+    testID: 'nav-call',
+    marker: '04',
+    markerBg: theme.colors.zoneFriends,
+  },
+];
+
+export interface ProfileScreenProps {
+  onOpen: (screen: SubScreen) => void;
+}
+
+export function ProfileScreen({ onOpen }: ProfileScreenProps) {
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    currentUser()
+      .then(info => {
+        if (active) setUser(info);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isGuest = user?.kind !== 'account';
+
+  const notifyComingSoon = (title: string) => {
+    Alert.alert(
+      title,
+      `Màn “${title}” đang được chuyển sang bản React Native.`,
+      [{ text: 'Đóng' }],
+    );
+  };
+
+  return (
+    <ScrollView
+      testID="profile-scroll"
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Đầu trang (.app-head) vùng passport */}
+      <View style={styles.headShadow}>
+        <View style={styles.head}>
+          <Text accessibilityRole="header" style={styles.title}>
+            Hồ sơ
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cài đặt"
+            onPress={() => notifyComingSoon('Cài đặt')}
+            style={({ pressed }) => [
+              styles.settingsBtn,
+              pressed && styles.pressedSoft,
+            ]}
+          >
+            <CuIcon id="gear" size={20} color={theme.colors.ink} />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Thẻ danh tính (.card.profile-identity) */}
+      <View style={styles.identityCard}>
+        <View style={styles.identityBanner}>
+          <Svg
+            width="100%"
+            height="100%"
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          >
+            <Defs>
+              <LinearGradient
+                id="passportGrad"
+                x1="0%"
+                y1="0%"
+                x2="96.6%"
+                y2="25.9%"
+              >
+                <Stop
+                  offset="55%"
+                  stopColor={theme.colors.passportBannerStart}
+                />
+                <Stop
+                  offset="100%"
+                  stopColor={theme.colors.passportBannerEnd}
+                />
+              </LinearGradient>
+            </Defs>
+            <Rect
+              x={0}
+              y={0}
+              width="100%"
+              height="100%"
+              rx={12}
+              ry={12}
+              fill="url(#passportGrad)"
+            />
+          </Svg>
+
+          <Image
+            source={cutitWave}
+            style={styles.avatar}
+            resizeMode="contain"
+            accessibilityIgnoresInvertColors
+          />
+
+          <View style={styles.identityText}>
+            <Text style={styles.profileName}>Bạn học tiếng Việt</Text>
+            <Text style={styles.profileStatus}>
+              {isGuest ? 'Đang dùng thử, chưa có tài khoản' : 'Tài khoản'}
+            </Text>
+          </View>
+
+          <View style={styles.meadowWrap} pointerEvents="none">
+            <CuIcon id="village-prop" width={54} height={44} />
+          </View>
+        </View>
+
+        {isGuest && (
+          <View style={styles.authRow}>
+            <Pressable
+              testID="profile-register"
+              accessibilityRole="button"
+              accessibilityLabel="Đăng ký"
+              onPress={() => onOpen('login')}
+              style={({ pressed }) => [
+                styles.authPrimary,
+                pressed && styles.authPrimaryPressed,
+              ]}
+            >
+              <Text style={styles.authPrimaryText}>Đăng ký</Text>
+            </Pressable>
+            <Pressable
+              testID="profile-signin"
+              accessibilityRole="button"
+              accessibilityLabel="Đăng nhập"
+              onPress={() => onOpen('login')}
+              style={({ pressed }) => [
+                styles.authQuiet,
+                pressed && styles.pressedSoft,
+              ]}
+            >
+              <Text style={styles.authQuietText}>Đăng nhập</Text>
+            </Pressable>
+          </View>
+        )}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: editOpen }}
+          onPress={() => setEditOpen(prev => !prev)}
+          style={({ pressed }) => [
+            styles.editToggle,
+            !isGuest && styles.editToggleBordered,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <Text style={styles.editTriangle}>{editOpen ? '▼' : '▶'}</Text>
+          <Text style={styles.editLabel}>Sửa hồ sơ</Text>
+        </Pressable>
+
+        {editOpen && (
+          <View style={styles.editList}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tạo nhân vật"
+              onPress={() => notifyComingSoon('Tạo nhân vật')}
+              style={({ pressed }) => [
+                styles.linkRow,
+                styles.linkRowBorder,
+                pressed && styles.pressedSoft,
+              ]}
+            >
+              <CuIcon id="user" size={20} />
+              <Text style={styles.linkLabel}>Tạo nhân vật</Text>
+              <Text style={styles.chev} accessible={false}>
+                ›
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tên hiển thị"
+              onPress={() => notifyComingSoon('Tên hiển thị')}
+              style={({ pressed }) => [
+                styles.linkRow,
+                pressed && styles.pressedSoft,
+              ]}
+            >
+              <CuIcon id="book" size={20} />
+              <Text style={styles.linkLabel}>Tên hiển thị</Text>
+              <Text style={styles.chev} accessible={false}>
+                ›
+              </Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+
+      {/* Lưới số liệu 2×2 (.passport-metrics) */}
+      <View style={styles.metricsGrid} accessibilityLabel="Số liệu của bạn">
+        {[0, 2].map(start => (
+          <View key={start} style={styles.metricsRow}>
+            {STATS.slice(start, start + 2).map(stat => (
+              <Pressable
+                key={stat.key}
+                accessibilityRole="button"
+                accessibilityLabel={`${stat.label}: ${stat.value}`}
+                onPress={() => notifyComingSoon('Tiến độ học')}
+                style={({ pressed }) => [
+                  styles.metricTile,
+                  { backgroundColor: stat.bg },
+                  pressed && styles.metricPressed,
+                ]}
+              >
+                <CuIcon id={stat.icon} size={20} />
+                <View style={styles.metricCopy}>
+                  <Text style={styles.metricLabel}>{stat.label}</Text>
+                  <Text style={styles.metricValue}>{stat.value}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        ))}
+      </View>
+
+      {/* Sổ huy hiệu + XP trong 7 ngày qua */}
+      <ProfileInsights />
+
+      {/* Thẻ lối vào (Tiến độ học, Trợ giúp & góp ý) */}
+      <View style={styles.linksCard}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tiến độ học"
+          onPress={() => notifyComingSoon('Tiến độ học')}
+          style={({ pressed }) => [
+            styles.linkRow,
+            styles.linkRowBorder,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <CuIcon id="flag" size={20} />
+          <Text style={styles.linkLabel}>Tiến độ học</Text>
+          <Text style={styles.chev} accessible={false}>
+            ›
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Trợ giúp & góp ý"
+          onPress={() => notifyComingSoon('Trợ giúp & góp ý')}
+          style={({ pressed }) => [
+            styles.linkRow,
+            pressed && styles.pressedSoft,
+          ]}
+        >
+          <CuIcon id="chat" size={20} />
+          <Text style={styles.linkLabel}>Trợ giúp & góp ý</Text>
+          <Text style={styles.chev} accessible={false}>
+            ›
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Mục Thử nghiệm ở cuối trang — giữ nguyên testID cho emulator-smoke */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Thử nghiệm</Text>
+        <View style={styles.testList}>
+          {TEST_ITEMS.map(item => (
+            <Pressable
+              key={item.key}
+              testID={item.testID}
+              accessibilityRole="button"
+              accessibilityLabel={item.title}
+              onPress={() => onOpen(item.key)}
+              style={({ pressed }) => [
+                styles.testCard,
+                pressed && styles.testCardPressed,
+              ]}
+            >
+              <View style={[styles.marker, { backgroundColor: item.markerBg }]}>
+                <Text style={styles.markerText}>{item.marker}</Text>
+              </View>
+              <View style={styles.testCardBody}>
+                <Text style={styles.testCardTitle}>{item.title}</Text>
+                <Text style={styles.testCardSubtitle}>{item.subtitle}</Text>
+              </View>
+              <Text style={styles.testChevron} accessible={false}>
+                ›
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  content: {
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  // Đầu trang
+  headShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 2,
+    marginBottom: 16,
+  },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: theme.colors.zonePassport,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.panelEdge,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+  },
+  title: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 31,
+    letterSpacing: -0.5,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+    paddingLeft: 2,
+  },
+  settingsBtn: {
+    minWidth: 44,
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressedSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+  // Thẻ danh tính
+  identityCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 13,
+    gap: 8,
+  },
+  identityBanner: {
+    position: 'relative',
+    minHeight: 104,
+    borderRadius: 12,
+    padding: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    overflow: 'hidden',
+  },
+  avatar: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    backgroundColor: theme.colors.zonePassport,
+    flexShrink: 0,
+  },
+  identityText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  profileName: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 27.5,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  profileStatus: {
+    fontFamily: theme.fonts.body,
+    fontSize: 15,
+    lineHeight: 23,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  meadowWrap: {
+    width: 54,
+    height: 44,
+    alignSelf: 'flex-end',
+    opacity: 0.35,
+    flexShrink: 0,
+    marginLeft: -4,
+  },
+  authRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  authPrimary: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+    marginBottom: 3,
+  },
+  authPrimaryPressed: {
+    transform: [{ translateY: 2 }],
+    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
+  },
+  authPrimaryText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 20,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  authQuiet: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+  },
+  authQuietText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 17,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  editToggle: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  editToggleBordered: {
+    borderColor: theme.colors.line,
+  },
+  editTriangle: {
+    fontSize: 11,
+    lineHeight: 14,
+    color: theme.colors.ink,
+  },
+  editLabel: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 18,
+    color: theme.colors.ink,
+    textDecorationLine: 'underline',
+    includeFontPadding: false,
+  },
+  editList: {
+    paddingHorizontal: 4,
+  },
+  // Lưới 2×2 số liệu
+  metricsGrid: {
+    gap: 8,
+    marginVertical: 16,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  metricTile: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  metricPressed: {
+    opacity: 0.85,
+  },
+  metricCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  metricLabel: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  metricValue: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 25.3,
+    color: theme.colors.ink,
+    fontVariant: ['tabular-nums'],
+    includeFontPadding: false,
+  },
+  // Danh sách lối vào
+  linksCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 13,
+    paddingVertical: 4,
+    marginBottom: 20,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 48,
+    paddingVertical: 8,
+  },
+  linkRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.line,
+  },
+  linkLabel: {
+    flex: 1,
+    minWidth: 0,
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  chev: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 20,
+    color: theme.colors.ink,
+  },
+  // Mục Thử nghiệm
+  section: {
+    gap: 10,
+  },
+  sectionTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: theme.colors.heading,
+    paddingHorizontal: 2,
+    includeFontPadding: false,
+  },
+  testList: {
+    gap: 10,
+  },
+  testCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 72,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  testCardPressed: {
+    backgroundColor: theme.colors.surface2,
+    borderBottomWidth: 1,
+    transform: [{ translateY: 2 }],
+  },
+  marker: {
+    width: 44,
+    height: 44,
+    borderRadius: theme.radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  markerText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.heading,
+    includeFontPadding: false,
+  },
+  testCardBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  testCardTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 16,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  testCardSubtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  testChevron: {
+    fontFamily: theme.fonts.display,
+    fontSize: 24,
+    lineHeight: 24,
+    color: theme.colors.accentText,
+    paddingLeft: 4,
+  },
+});

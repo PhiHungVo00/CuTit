@@ -6,7 +6,9 @@
 
 import { useEffect, useState } from 'react';
 import {
+  AppState,
   BackHandler,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -17,13 +19,14 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
+import { PracticeScreen } from './src/practice/PracticeScreen';
+import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
 import { PlaceholderTab } from './src/shell/PlaceholderTab';
-import { ProfileTab } from './src/shell/ProfileTab';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { theme } from './src/theme';
@@ -35,10 +38,16 @@ const SCREEN_TITLES: Record<SubScreen, string> = {
   call: 'Gọi thử',
 };
 
+function applyDarkStatusBar() {
+  if (Platform.OS === 'android') {
+    StatusBar.setBarStyle('dark-content', false);
+  }
+}
+
 function App() {
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle="dark-content" hidden={false} />
       <AppContent />
     </SafeAreaProvider>
   );
@@ -48,6 +57,20 @@ function AppContent() {
   const safeAreaInsets = useSafeAreaInsets();
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
+
+  useEffect(() => {
+    applyDarkStatusBar();
+    const timer = setTimeout(applyDarkStatusBar, 150);
+    const appStateSub = AppState.addEventListener('change', state => {
+      if (state === 'active') {
+        applyDarkStatusBar();
+      }
+    });
+    return () => {
+      clearTimeout(timer);
+      appStateSub.remove();
+    };
+  }, [activeTab, subScreen]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
@@ -86,13 +109,7 @@ function AppContent() {
       case 'hoc':
         return <HomeScreen onAskCuTit={() => setActiveTab('cu-tit')} />;
       case 'luyen-tap':
-        return (
-          <PlaceholderTab
-            eyebrow="Sổ ôn · xóm Cu Tít"
-            title="Luyện tập"
-            zoneColor={theme.colors.zonePractice}
-          />
-        );
+        return <PracticeScreen />;
       case 'cu-tit':
         return (
           <PlaceholderTab
@@ -110,7 +127,7 @@ function AppContent() {
           />
         );
       case 'ho-so':
-        return <ProfileTab onOpen={setSubScreen} />;
+        return <ProfileScreen onOpen={setSubScreen} />;
     }
   };
 

@@ -95,9 +95,62 @@ async function home() {
   await element('tab-profile');
 }
 
-async function openExperiments() {
+function parseBounds(node) {
+  const match = node?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
+  if (!match) return null;
+  const [left, top, right, bottom] = match.slice(1).map(Number);
+  return { left, top, right, bottom };
+}
+
+function viewportSize() {
+  const viewport = shell('wm', 'size').trim().match(/(\d+)x(\d+)$/);
+  assert(viewport, 'Không đọc được kích thước màn hình');
+  return { width: Number(viewport[1]), height: Number(viewport[2]) };
+}
+
+async function scrollToId(id, maxSwipes = 8) {
+  const { width, height } = viewportSize();
+  const x = String(Math.floor(width / 2));
+  for (let attempt = 0; attempt <= maxSwipes; attempt += 1) {
+    const nodes = ui();
+    const node = findId(nodes, id);
+    const tabBar = findId(nodes, 'tab-profile');
+    const safeBottom = parseBounds(tabBar)?.top ?? height;
+    const bounds = parseBounds(node);
+    if (
+      node &&
+      node.enabled !== 'false' &&
+      bounds &&
+      bounds.right > bounds.left &&
+      bounds.bottom > bounds.top &&
+      bounds.top >= 0 &&
+      bounds.bottom <= safeBottom
+    ) {
+      return node;
+    }
+    if (attempt < maxSwipes) {
+      shell(
+        'input',
+        'swipe',
+        x,
+        String(Math.floor(height * 0.78)),
+        x,
+        String(Math.floor(height * 0.32)),
+        '350',
+      );
+      await delay(400);
+    }
+  }
+  throw new Error('Không cuộn tới được ' + id);
+}
+
+async function openExperiments(targetId) {
   await home();
   await tap('tab-profile');
+  await element('profile-scroll');
+  if (targetId) {
+    await scrollToId(targetId);
+  }
 }
 
 async function screenshot(name) {
@@ -143,9 +196,14 @@ const checks = [
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
     await home();
     await screenshot('01-trang-chu');
+    for (const [tab, name] of [['tab-practice', '06-luyen-tap'], ['tab-profile', '07-ho-so'], ['tab-cutit', '08-cu-tit']]) {
+      await tap(tab);
+      await delay(1_500);
+      await screenshot(name);
+    }
   }],
   ['Đăng nhập', async () => {
-    await openExperiments();
+    await openExperiments('nav-login');
     await tap('nav-login');
     const signedIn = node => node.text === 'Đã đăng nhập · Tài khoản';
     await element('login-username');
@@ -170,7 +228,7 @@ const checks = [
     }
   }],
   ['Bài tập nạp động', async () => {
-    await openExperiments();
+    await openExperiments('nav-remote');
     await tap('nav-remote');
     await element('remote-title');
     await waitFor('log CuTitRemote nạp bài tập', () =>
@@ -192,7 +250,7 @@ const checks = [
   }],
   ['Ghi âm', async () => {
     shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
-    await openExperiments();
+    await openExperiments('nav-record');
     await tap('nav-record');
     await tap('record-toggle');
     const stop = node => node['content-desc'] === 'Dừng ghi âm';
