@@ -111,6 +111,8 @@ jobs:
           pactl load-module module-null-sink sink_name=cutit
           pactl set-default-sink cutit
           pactl set-default-source cutit.monitor
+          pactl set-source-mute cutit.monitor 0
+          pactl set-source-volume cutit.monitor 100%
           # Phát một âm đều vào loa ảo để micro ảo (monitor) có tín hiệu.
           pactl load-module module-sine sink=cutit frequency=440
 
@@ -129,6 +131,12 @@ jobs:
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager --install emulator "$image"
           avdmanager create avd --name cutit-rn-smoke --package "$image" <<< no
+          avd_config="$ANDROID_AVD_HOME/cutit-rn-smoke.avd/config.ini"
+          if grep -q '^hw.audioInput=' "$avd_config"; then
+            sed -i 's/^hw.audioInput=.*/hw.audioInput=yes/' "$avd_config"
+          else
+            echo 'hw.audioInput=yes' >> "$avd_config"
+          fi
           emulator -accel-check
           adb start-server
           # Giữ thiết bị âm thanh ảo để AudioRecord chạy, với mic máy host tắt mặc định.
@@ -143,6 +151,13 @@ jobs:
             fi
             if [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
                timeout 5s adb shell pm path android >/dev/null 2>&1; then
+              # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
+              # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
+              hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
+              if [[ "$hostmic" != OK* ]]; then
+                echo "Không bật được host microphone: $hostmic" >&2
+                exit 1
+              fi
               printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
               exit 0
             fi
