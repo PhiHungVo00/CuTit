@@ -19,6 +19,10 @@ export type CuIconId =
   | 'checkmark'
   | 'train-flag'
   | 'stamp'
+  | 'mic'
+  | 'gear'
+  | 'clock'
+  | 'lock'
   | 'play'
   | 'back'
   | 'chevron-down'
@@ -366,6 +370,105 @@ export function CuIcon({
             strokeWidth={DEFAULT_STROKE_WIDTH}
             strokeLinecap="round"
             strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'mic':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Rect
+            x={8}
+            y={2.8}
+            width={8}
+            height={12}
+            rx={4}
+            fill="#e6c4d4"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+          />
+          <Path
+            d="M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8m-7-13h2m-2 3h2"
+            fill="none"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'gear':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="m10 3-.6 2.5-1.5.9L5.5 5.7l-2 3.5 1.8 1.8v2l-1.8 1.8 2 3.5 2.4-.7 1.5.9.6 2.5h4l.6-2.5 1.5-.9 2.4.7 2-3.5-1.8-1.8v-2l1.8-1.8-2-3.5-2.4.7-1.5-.9L14 3z"
+            fill="none"
+            stroke={color}
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle
+            cx={12}
+            cy={12}
+            r={3}
+            fill="none"
+            stroke={color}
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+          />
+        </Svg>
+      );
+
+    case 'clock':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Circle
+            cx={12}
+            cy={12}
+            r={8.8}
+            fill="#badbcc"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+          />
+          <Path
+            d="M12 7v5l3 2"
+            fill="none"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'lock':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="M7.5 11V8a4.5 4.5 0 1 1 9 0v3"
+            fill="none"
+            stroke="#67565e"
+            strokeWidth={2.2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Rect
+            x={5}
+            y={10}
+            width={14}
+            height={11}
+            rx={4}
+            fill="#ded8ef"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+          />
+          <Path
+            d="M12 14.5v2"
+            fill="none"
+            stroke="#67565e"
+            strokeWidth={2.1}
+            strokeLinecap="round"
           />
         </Svg>
       );
