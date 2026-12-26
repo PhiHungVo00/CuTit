@@ -113,6 +113,7 @@ export interface ProfileScreenProps {
 export function ProfileScreen({ onOpen }: ProfileScreenProps) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     let active = true;
@@ -165,58 +166,72 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
 
       {/* Thẻ danh tính (.card.profile-identity) */}
       <View style={styles.identityCard}>
-        <View style={styles.identityBanner}>
-          <Svg
-            width="100%"
-            height="100%"
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          >
-            <Defs>
-              <LinearGradient
-                id="passportGrad"
-                x1="0%"
-                y1="0%"
-                x2="96.6%"
-                y2="25.9%"
-              >
-                <Stop
-                  offset="55%"
-                  stopColor={theme.colors.passportBannerStart}
-                />
-                <Stop
-                  offset="100%"
-                  stopColor={theme.colors.passportBannerEnd}
-                />
-              </LinearGradient>
-            </Defs>
-            <Rect
-              x={0}
-              y={0}
-              width="100%"
-              height="100%"
-              rx={12}
-              ry={12}
-              fill="url(#passportGrad)"
+        <View
+          style={styles.identityBanner}
+          onLayout={event => {
+            const { width, height } = event.nativeEvent.layout;
+            setBannerSize(prev =>
+              prev.width === width && prev.height === height
+                ? prev
+                : { width, height },
+            );
+          }}
+        >
+          {bannerSize.width > 0 && bannerSize.height > 0 && (
+            <Svg
+              width={bannerSize.width}
+              height={bannerSize.height}
+              style={styles.bannerBg}
+              pointerEvents="none"
+            >
+              <Defs>
+                <LinearGradient
+                  id="passportGrad"
+                  x1="0%"
+                  y1="0%"
+                  x2="96.6%"
+                  y2="25.9%"
+                >
+                  <Stop
+                    offset="55%"
+                    stopColor={theme.colors.passportBannerStart}
+                  />
+                  <Stop
+                    offset="100%"
+                    stopColor={theme.colors.passportBannerEnd}
+                  />
+                </LinearGradient>
+              </Defs>
+              <Rect
+                x={0}
+                y={0}
+                width={bannerSize.width}
+                height={bannerSize.height}
+                rx={12}
+                ry={12}
+                fill="url(#passportGrad)"
+              />
+            </Svg>
+          )}
+
+          <View style={styles.identityBannerInner}>
+            <Image
+              source={cutitWave}
+              style={styles.avatar}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
             />
-          </Svg>
 
-          <Image
-            source={cutitWave}
-            style={styles.avatar}
-            resizeMode="contain"
-            accessibilityIgnoresInvertColors
-          />
+            <View style={styles.identityText}>
+              <Text style={styles.profileName}>Bạn học tiếng Việt</Text>
+              <Text style={styles.profileStatus}>
+                {isGuest ? 'Đang dùng thử, chưa có tài khoản' : 'Tài khoản'}
+              </Text>
+            </View>
 
-          <View style={styles.identityText}>
-            <Text style={styles.profileName}>Bạn học tiếng Việt</Text>
-            <Text style={styles.profileStatus}>
-              {isGuest ? 'Đang dùng thử, chưa có tài khoản' : 'Tài khoản'}
-            </Text>
-          </View>
-
-          <View style={styles.meadowWrap} pointerEvents="none">
-            <CuIcon id="village-prop" width={54} height={44} />
+            <View style={styles.meadowWrap} pointerEvents="none">
+              <CuIcon id="village-prop" width={54} height={44} />
+            </View>
           </View>
         </View>
 
@@ -464,11 +479,20 @@ const styles = StyleSheet.create({
     position: 'relative',
     minHeight: 104,
     borderRadius: 12,
+    backgroundColor: theme.colors.passportBannerStart,
+    overflow: 'hidden',
+  },
+  bannerBg: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  identityBannerInner: {
+    minHeight: 104,
     padding: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    overflow: 'hidden',
   },
   avatar: {
     width: 88,

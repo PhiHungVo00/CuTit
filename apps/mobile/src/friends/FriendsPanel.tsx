@@ -1,0 +1,630 @@
+/**
+ * Bảng Bạn học hợp tác — chuyển từ `apps/mfe-learner/src/friends/FriendsPanel.tsx`.
+ * Không bịa dữ liệu: mọi trạng thái lấy trực tiếp từ Gateway qua `friendsApi`.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import type { FriendQuest, FriendsResponse } from '@vietlearning/contracts/api';
+import { session } from '../auth/session';
+import { theme } from '../theme';
+import { dayKey, friendsApi, type FriendsApi } from './friendsApi';
+import {
+  AvatarCircle,
+  BusyLabel,
+  FriendsEmptyState,
+  LetterNoteIcon,
+} from './FriendParts';
+import { QuestCard } from './QuestCard';
+import { formatFriendsError, FRIENDS_TEXT } from './strings';
+
+type Msg = { kind: 'ok' | 'error'; text: string } | null;
+
+export interface FriendsPanelProps {
+  api?: FriendsApi;
+  messagingEnabled?: boolean;
+  onOpenProfile?: () => void;
+  onMessageFriend?: (friendshipId: string) => void;
+}
+
+export function FriendsPanel({
+  api = friendsApi,
+  messagingEnabled = false,
+  onOpenProfile,
+  onMessageFriend,
+}: FriendsPanelProps) {
+  const [data, setData] = useState<FriendsResponse | null>(null);
+  const [load, setLoad] = useState<'loading' | 'ok' | 'error'>('loading');
+  const [loadErr, setLoadErr] = useState('');
+  const [loadOffline, setLoadOffline] = useState(false);
+  const [code, setCode] = useState('');
+  const [busy, setBusyState] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [shared, setShared] = useState(false);
+  const alive = useRef(true);
+  const reqIdRef = useRef(0);
+
+  const refresh = useCallback(async () => {
+    const reqId = ++reqIdRef.current;
+    try {
+      const next = await api.list(dayKey());
+      if (!alive.current || reqId !== reqIdRef.current) return;
+      setData(next);
+      setLoad('ok');
+    } catch (e) {
+      if (!alive.current || reqId !== reqIdRef.current) return;
+      const text = formatFriendsError(e);
+      setLoadErr(text === FRIENDS_TEXT.err.other ? FRIENDS_TEXT.failed : text);
+      setLoadOffline(text === FRIENDS_TEXT.offline);
+      setLoad('error');
+    }
+  }, [api]);
+
+  useEffect(() => {
+    alive.current = true;
+    void refresh();
+    const unsubscribe = session.onUserChange(() => {
+      if (!alive.current) return;
+      setMsg(null);
+      setShared(false);
+      setCode('');
+      setData(null);
+      setLoad('loading');
+      void refresh();
+    });
+    return () => {
+      alive.current = false;
+      unsubscribe();
+    };
+  }, [refresh]);
+
+  const run = async (what: string, fn: () => Promise<Msg>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusyState(what);
+    setMsg(null);
+    try {
+      const nextMsg = await fn();
+      if (alive.current) setMsg(nextMsg);
+    } catch (e) {
+      if (alive.current) setMsg({ kind: 'error', text: formatFriendsError(e) });
+    } finally {
+      await refresh();
+      busyRef.current = false;
+      if (alive.current) setBusyState(null);
+    }
+  };
+
+  if (load === 'loading') {
+    return (
+      <FriendsEmptyState mood="suy-nghi" size={80} title={FRIENDS_TEXT.loading} />
+    );
+  }
+
+  if (load === 'error' || !data) {
+    return (
+      <FriendsEmptyState
+        mood={loadOffline ? 'ngu' : 'buon'}
+        tone="error"
+        size={80}
+        title={loadErr}
+        action={
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={FRIENDS_TEXT.retry}
+            onPress={() => {
+              setLoad('loading');
+              void refresh();
+            }}
+            style={({ pressed }) => [
+              styles.quietBlock,
+              pressed && styles.pressedSoft,
+            ]}
+          >
+            <Text style={styles.quietBtnText}>{FRIENDS_TEXT.retry}</Text>
+          </Pressable>
+        }
+      />
+    );
+  }
+
+  if (!data.displayName) {
+    return (
+      <View style={styles.card}>
+        <Text style={styles.note}>{FRIENDS_TEXT.nameSetup}</Text>
+        <Pressable
+          testID="friends-open-profile"
+          accessibilityRole="button"
+          accessibilityLabel={FRIENDS_TEXT.nameSetupLink}
+          onPress={onOpenProfile}
+          style={({ pressed }) => [
+            styles.ctaBlock,
+            pressed && styles.ctaPressed,
+          ]}
+        >
+          <Text style={styles.ctaText}>{FRIENDS_TEXT.nameSetupLink}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const displayName = data.displayName;
+  const friends: readonly FriendQuest[] = data.friends;
+  const full = friends.length >= data.maxFriends;
+  const acceptDisabled = busy !== null || code.trim().length < 8;
+
+  const handleShareCode = async (inviteCode: string) => {
+    try {
+      const result = await Share.share({ message: inviteCode });
+      if (alive.current && result.action === Share.sharedAction) {
+        setShared(true);
+      }
+    } catch {
+      // Người dùng huỷ hoặc thiết bị không chia sẻ được.
+    }
+  };
+
+  const handleAccept = () => {
+    if (acceptDisabled) return;
+    void run('accept', async () => {
+      const added = await api.accept(code.trim(), dayKey());
+      setCode('');
+      return { kind: 'ok', text: FRIENDS_TEXT.acceptOk(added.displayName) };
+    });
+  };
+
+  return (
+    <View style={styles.stack}>
+      {/* Bảng tên của tôi (.card.friend-event.notice-board) */}
+      <View
+        style={styles.noticeBoard}
+        accessibilityLabel={FRIENDS_TEXT.profileEyebrow}
+      >
+        <View style={styles.paperPin} pointerEvents="none" />
+        <AvatarCircle name={displayName} />
+        <View style={styles.noticeCopy}>
+          <Text style={styles.eyebrow}>
+            {FRIENDS_TEXT.profileEyebrow.toUpperCase()}
+          </Text>
+          <Text style={styles.noticeTitle}>
+            {FRIENDS_TEXT.youAre(displayName)}
+          </Text>
+        </View>
+      </View>
+
+      {friends.length === 0 ? (
+        <FriendsEmptyState
+          mood="chao"
+          size={112}
+          title={FRIENDS_TEXT.empty}
+        />
+      ) : (
+        friends.map(friend => (
+          <QuestCard
+            key={friend.id}
+            friend={friend}
+            busy={busy !== null}
+            messagingEnabled={messagingEnabled}
+            pending={
+              busy === `goal:${friend.id}`
+                ? 'goal'
+                : busy === `remove:${friend.id}`
+                  ? 'remove'
+                  : null
+            }
+            onGoal={g =>
+              void run(`goal:${friend.id}`, async () => {
+                await api.setGoal(friend.id, g, dayKey());
+                return null;
+              })
+            }
+            onRemove={() =>
+              void run(`remove:${friend.id}`, async () => {
+                await api.remove(friend.id);
+                return null;
+              })
+            }
+            onMessage={onMessageFriend}
+          />
+        ))
+      )}
+
+      {msg ? (
+        <View
+          accessibilityRole={msg.kind === 'error' ? 'alert' : undefined}
+          accessibilityLiveRegion="polite"
+          style={[styles.msgBox, msg.kind === 'error' && styles.msgErrorBox]}
+        >
+          <Text
+            style={[styles.msgText, msg.kind === 'error' && styles.msgErrorText]}
+          >
+            {msg.text}
+          </Text>
+        </View>
+      ) : null}
+
+      {full ? (
+        <View style={styles.card}>
+          <Text style={styles.note}>{FRIENDS_TEXT.full(data.maxFriends)}</Text>
+        </View>
+      ) : (
+        <>
+          {/* Thẻ mời bạn (.card.invite-card) */}
+          <View style={styles.card}>
+            <View style={styles.insetHead}>
+              <View style={styles.insetCopy}>
+                <Text style={styles.eyebrow}>
+                  {FRIENDS_TEXT.inviteEyebrow.toUpperCase()}
+                </Text>
+                <Text style={styles.inviteTitle}>
+                  {FRIENDS_TEXT.inviteTitle}
+                </Text>
+              </View>
+              <View style={styles.miniDetail} pointerEvents="none">
+                <LetterNoteIcon width={48} height={42} />
+              </View>
+            </View>
+
+            {data.invite ? (
+              <View style={styles.stack}>
+                <Text style={styles.lbl}>{FRIENDS_TEXT.inviteCode}</Text>
+                <View style={styles.inviteCodeBox}>
+                  <Text
+                    testID="friend-invite-code"
+                    selectable
+                    style={styles.inviteCodeText}
+                  >
+                    {data.invite.code}
+                  </Text>
+                </View>
+                <Text style={styles.note}>
+                  {FRIENDS_TEXT.inviteExpires(
+                    new Date(data.invite.expiresAt).toLocaleString('vi-VN', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    }),
+                  )}
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={shared ? FRIENDS_TEXT.copied : FRIENDS_TEXT.copy}
+                  onPress={() => void handleShareCode(data.invite!.code)}
+                  style={({ pressed }) => [
+                    styles.quietBlock,
+                    pressed && styles.pressedSoft,
+                  ]}
+                >
+                  <Text style={styles.quietBtnText}>
+                    {shared ? FRIENDS_TEXT.copied : FRIENDS_TEXT.copy}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy !== null}
+              accessibilityState={{ disabled: busy !== null }}
+              onPress={() =>
+                void run('invite', async () => {
+                  setShared(false);
+                  await api.invite();
+                  return null;
+                })
+              }
+              style={({ pressed }) => [
+                data.invite ? styles.quietBlock : styles.ctaBlock,
+                busy !== null && !data.invite && styles.ctaDisabled,
+                pressed &&
+                  busy === null &&
+                  (data.invite ? styles.pressedSoft : styles.ctaPressed),
+              ]}
+            >
+              <BusyLabel
+                busy={busy === 'invite'}
+                label={
+                  data.invite
+                    ? FRIENDS_TEXT.inviteNew
+                    : FRIENDS_TEXT.inviteCreate
+                }
+                busyLabel={FRIENDS_TEXT.working}
+                color={
+                  data.invite
+                    ? theme.colors.ink
+                    : busy !== null
+                      ? theme.colors.inkMuted
+                      : theme.colors.accentInk
+                }
+                textStyle={
+                  data.invite
+                    ? styles.quietBtnText
+                    : [styles.ctaText, busy !== null && styles.ctaTextDisabled]
+                }
+              />
+            </Pressable>
+          </View>
+
+          {/* Form nhập mã mời */}
+          <View style={styles.card}>
+            <Text style={styles.lbl}>{FRIENDS_TEXT.acceptLabel}</Text>
+            <TextInput
+              testID="friend-code-input"
+              accessibilityLabel={FRIENDS_TEXT.acceptLabel}
+              style={styles.codeInput}
+              value={code}
+              maxLength={20}
+              autoComplete="off"
+              autoCorrect={false}
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="XXXX-XXXX"
+              placeholderTextColor={theme.colors.inkMuted}
+              returnKeyType="done"
+              onSubmitEditing={handleAccept}
+              onChangeText={setCode}
+            />
+            <Pressable
+              testID="friend-accept-btn"
+              accessibilityRole="button"
+              disabled={acceptDisabled}
+              accessibilityState={{ disabled: acceptDisabled }}
+              onPress={handleAccept}
+              style={({ pressed }) => [
+                styles.ctaBlock,
+                acceptDisabled && styles.ctaDisabled,
+                pressed && !acceptDisabled && styles.ctaPressed,
+              ]}
+            >
+              <BusyLabel
+                busy={busy === 'accept'}
+                label={FRIENDS_TEXT.acceptBtn}
+                busyLabel={FRIENDS_TEXT.working}
+                color={
+                  acceptDisabled
+                    ? theme.colors.inkMuted
+                    : theme.colors.accentInk
+                }
+                textStyle={[
+                  styles.ctaText,
+                  acceptDisabled && styles.ctaTextDisabled,
+                ]}
+              />
+            </Pressable>
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: {
+    gap: 10,
+  },
+  card: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 13,
+    gap: 10,
+  },
+  note: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 20.15,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  lbl: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  eyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 1.3,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  // Bảng tên (.notice-board)
+  noticeBoard: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 13,
+    backgroundColor: theme.colors.zoneFriends,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 13,
+    marginBottom: 3,
+    boxShadow: `0 2px 0 ${theme.colors.line}`,
+  },
+  paperPin: {
+    position: 'absolute',
+    top: 8,
+    right: 12,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#8fb2bd',
+    borderWidth: 2,
+    borderColor: '#527682',
+    boxShadow: `0 2px 0 ${theme.colors.bookRim}`,
+  },
+  noticeCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  noticeTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 20,
+    lineHeight: 25,
+    letterSpacing: -0.4,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  // Thẻ mời (.inset-head)
+  insetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 7,
+    backgroundColor: theme.colors.surface2,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  insetCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  inviteTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 24,
+    letterSpacing: -0.4,
+    color: theme.colors.ink,
+    marginTop: 4,
+    marginBottom: 2,
+    includeFontPadding: false,
+  },
+  miniDetail: {
+    width: 48,
+    height: 42,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inviteCodeBox: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.bookRim,
+    borderRadius: 10,
+    backgroundColor: theme.colors.zoneFriends,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  inviteCodeText: {
+    fontFamily: Platform.select({
+      ios: 'Menlo',
+      android: 'monospace',
+      default: 'monospace',
+    }),
+    fontWeight: '800',
+    fontSize: 24,
+    lineHeight: 29,
+    letterSpacing: 3.36,
+    color: theme.colors.ink,
+  },
+  codeInput: {
+    width: '100%',
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontFamily: Platform.select({
+      ios: 'Menlo',
+      android: 'monospace',
+      default: 'monospace',
+    }),
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  // Thông báo
+  msgBox: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  msgErrorBox: {
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  msgText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  msgErrorText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    color: theme.colors.dangerInk,
+  },
+  // Nút chính / phụ
+  ctaBlock: {
+    width: '100%',
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 3,
+  },
+  ctaPressed: {
+    transform: [{ translateY: 2 }],
+    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
+  },
+  ctaDisabled: {
+    backgroundColor: theme.colors.line,
+    borderColor: theme.colors.line,
+    boxShadow: 'none',
+  },
+  ctaText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 19.55,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  ctaTextDisabled: {
+    color: theme.colors.inkMuted,
+  },
+  quietBlock: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quietBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 15.4,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  pressedSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+});
