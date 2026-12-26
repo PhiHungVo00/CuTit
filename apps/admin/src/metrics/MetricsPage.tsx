@@ -38,6 +38,7 @@ const FEATURE_KEYS: Record<string, I18nKey> = {
   tutorQuickReplies: 'feat_tutorQuickReplies',
   messagePush: 'feat_messagePush',
   callPush: 'feat_callPush',
+  broadcastPush: 'feat_broadcastPush',
   friendCalls: 'feat_friendCalls',
   chatImages: 'feat_chatImages',
   chatVoice: 'feat_chatVoice',

@@ -56,7 +56,7 @@ export function PrivateEventsWorkspace({ client, canReview }: { client: AdminCli
   return <>
     <PrivateEventsPage key={scheduleVersion} client={scheduleClient} canReview={canReview} />
     {!unavailable && (Boolean(managed?.length) || Boolean(feed.error) || error) && (
-      <section className="ops-panel" aria-labelledby="private-event-management">
+      <section className="ops-panel private-event-management" aria-labelledby="private-event-management">
         <div className="ops-panel-title"><h2 id="private-event-management">{copy.management}</h2></div>
         {error && <p role="alert">{error}</p>}
         {Boolean(feed.error) && <p role="alert">
@@ -64,7 +64,7 @@ export function PrivateEventsWorkspace({ client, canReview }: { client: AdminCli
           <button className="linklike" type="button" onClick={feed.retry}>{t('retry')}</button>
         </p>}
         {managed?.map((event) => (
-          <article key={event.id}>
+          <article key={event.id} className="private-event-managed-item">
             <h3>{event.title}</h3>
             <PrivateEventControls event={event} canReview={canReview} client={client} working={working} run={run} />
           </article>
