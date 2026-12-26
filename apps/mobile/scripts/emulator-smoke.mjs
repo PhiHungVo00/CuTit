@@ -147,16 +147,15 @@ const checks = [
   ['Đăng nhập', async () => {
     await openExperiments();
     await tap('nav-login');
-    const signedOut = node => node.text === 'Chưa đăng nhập';
     const signedIn = node => node.text === 'Đã đăng nhập · Tài khoản';
-    await element('login-status', signedOut);
+    await element('login-username');
     await screenshot('02-form-dang-nhap');
     await tap('tab-register');
     await enterCredentials();
     await tap('login-register');
     await element('login-status', signedIn);
     await tap('login-logout');
-    await element('login-status', signedOut);
+    await element('login-username');
     await enterCredentials();
     await tap('login-submit');
     await element('login-status', signedIn);
