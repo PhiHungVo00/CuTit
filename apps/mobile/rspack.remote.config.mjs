@@ -6,6 +6,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const localNodeModules = path.resolve(__dirname, 'node_modules');
 
+// Rspack build mode production (thay process.env.NODE_ENV thành 'production'
+// trong bundle), nên Babel/SWC cũng phải biên dịch JSX ở chế độ production.
+// Nếu không, preset RN thấy NODE_ENV trống -> JSX development -> gọi jsxDEV,
+// trong khi react/jsx-dev-runtime bản production có jsxDEV = undefined.
+// Phải đặt trước khi loader đọc babel config.
+process.env.BABEL_ENV = 'production';
+
 /**
  * Cấu hình build remote "exercise" (Module Federation 2, Re.Pack 5.5.1).
  *
