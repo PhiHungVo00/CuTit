@@ -4,7 +4,7 @@ import { MAX_STREAK_PAIRS, type BeginRun, type FinishRun, type PairState, type S
 import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { isBlockedEitherWay, lockUsers, type Tx } from './blocks.js';
-import { completeAnswers, gradingPlan } from './diligenceScore.js';
+import { completeAnswers, gradingPlan, gradingPlanForHash } from './diligenceScore.js';
 import { freshChatEligibility } from './eligibility.js';
 
 const { friendships: friends, diligencePairs: pair, diligenceDays: days, diligenceRuns: runs, users } = schema;
@@ -152,8 +152,8 @@ export function beginRun(db: Db, user: string, body: BeginRun, clock: () => Date
     if (!revisions.length) return null;
     const [used] = await tx.select({ n: count() }).from(runs).where(and(eq(runs.userId, user), gte(runs.openedAt, new Date(+now - TTL))));
     if ((used?.n ?? 0) >= 16) throw new GatewayError(429, 'diligence_daily_limit');
-    const plan = await gradingPlan(tx, body.target, body.dialect, now);
-    if (!plan || plan.contentHash !== body.contentHash) return null;
+    const plan = await gradingPlanForHash(tx, body.target, body.dialect, body.contentHash, now);
+    if (!plan) return null;
     const [run] = await tx.insert(runs).values({
       userId: user, revisions, target: body.target, dialect: body.dialect, version: plan.version, openedAt: now
     }).returning({ run: runs.id });
@@ -174,7 +174,7 @@ export function finishRun(db: Db, user: string, body: FinishRun, clock: () => Da
     if (!run || !(await freshChatEligibility(tx, user, now)).ok) throw unavailable();
     if (run.recorded !== null) return { recorded: run.recorded };
     if (run.openedAt > now || +now - +run.openedAt >= TTL) throw stale();
-    const plan = await gradingPlan(tx, run.target, run.dialect, now);
+    const plan = await gradingPlan(tx, run.target, run.dialect, now, run.version);
     if (!plan || plan.version !== run.version) throw stale();
     if (!completeAnswers(plan.questions, body.answers)) throw new GatewayError(400, 'diligence_invalid_answers');
     let recorded = false;
