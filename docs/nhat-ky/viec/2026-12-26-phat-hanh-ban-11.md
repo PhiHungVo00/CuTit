@@ -12,6 +12,7 @@ Phiên: Claude Code trên máy (nối tiếp luồng dự án). Issue: #421 (Ch�
 ## Bài Chính tả (chờ duyệt ảnh)
 - Bài ghép tiếng không có ảnh tính là bài nghe: tắt Bài nghe thì không gặp, có nút "Không nghe được lúc này". Phần sửa do agy `gemini-helium-high` viết.
 - Ảnh: `docs/nhat-ky/anh/2026-12-26-chinh-ta-bo-qua/so-sanh.png`.
+- Chủ dự án yêu cầu nút bỏ qua to bằng nút "Kiểm tra": đo trên pixel-7 (358×46) và 320px (266×46), hai nút bằng nhau. Ảnh `nut-bang-nhau.png` cùng thư mục.
 - Test: `buildIntro.test.ts` (không đụng) quá hạn 5 giây trên máy đang tải; chờ CI.
 
 ## Nét chữ mẫu (chờ duyệt ảnh)
