@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { ToneId } from '@vietlearning/content';
 import { useUiLanguage } from '@vietlearning/state';
 import { toneName } from '../build';
-import { useT } from '../i18n';
+import { useT as useCommonT } from '../i18n';
+import { useT } from './i18n';
 import type { ExerciseItem, ExerciseResult } from '../types';
 import strokesData from './strokes.json';
-import './TraceExercise.css';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
 
@@ -166,6 +166,7 @@ function gridLines({ minX, minY, box }: View): { xs: number[]; ys: number[] } {
 
 export default function TraceExercise({ item, onDone }: { item: TraceItem; onDone(r: ExerciseResult): void }) {
   const t = useT();
+  const tc = useCommonT();
   const language = useUiLanguage();
   const data = STROKES[item.glyph];
   const strokes = useMemo(() => (data?.strokes ?? []).map(measureStroke), [data]);
@@ -275,7 +276,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
         <p className="caption">{t('traceMissing', { glyph: glyphLabel })}</p>
         <div className="thumb-bar">
           <button type="button" className="cta urgent" onClick={() => finish(false)}>
-            {t('teachContinue')}
+            {tc('teachContinue')}
           </button>
         </div>
       </div>
@@ -462,7 +463,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
       {allDone && (
         <div className="thumb-bar">
           <button type="button" autoFocus className="cta urgent" onClick={() => finish(false)}>
-            {t('teachContinue')}
+            {tc('teachContinue')}
           </button>
         </div>
       )}

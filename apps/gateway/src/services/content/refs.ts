@@ -1,5 +1,5 @@
 import type { ContentBundle } from '@vietlearning/content';
-import type { AuthoringContentKind, ContentKind, ExerciseRef } from '@vietlearning/contracts/course';
+import type { AuthoringBundle, AuthoringContentKind, ContentKind, ExerciseRef } from '@vietlearning/contracts/course';
 
 export interface Ref {
   kind: ContentKind;
@@ -75,6 +75,8 @@ export function collectRefs(kind: AuthoringContentKind, doc: unknown): Ref[] {
       return d.unit ? [{ kind: 'unit', id: d.unit }] : [];
     case 'culture_card':
     case 'honorific_pair':
+    case 'placement_question':
+    case 'tone_set':
     case 'dialect_entry':
     case 'app_page':
     case 'sentence':
@@ -101,10 +103,12 @@ export const BUNDLE_FIELDS = {
   honorific_pair: 'honorificPairs',
   dialect_entry: 'dialectEntries',
   app_page: 'appPages',
-} as const satisfies Record<Exclude<AuthoringContentKind, 'course' | 'unit'>, keyof Omit<ContentBundle, 'course'>>;
+  placement_question: 'placementQuestions',
+  tone_set: 'toneSets',
+} as const satisfies Record<Exclude<AuthoringContentKind, 'course' | 'unit'>, keyof Omit<AuthoringBundle, 'course'>>;
 
 /** Mọi mục của bundle theo loại (course là một mục duy nhất, dựng từ thứ tự unit). */
-export function bundleEntries(bundle: ContentBundle): { kind: AuthoringContentKind; id: string; doc: unknown }[] {
+export function bundleEntries(bundle: ContentBundle & Pick<AuthoringBundle, 'placementQuestions'>): { kind: AuthoringContentKind; id: string; doc: unknown }[] {
   const out: { kind: AuthoringContentKind; id: string; doc: unknown }[] = [
     { kind: 'course', id: bundle.course.id, doc: { id: bundle.course.id, unitIds: bundle.course.units.map((u) => u.id) } }
   ];

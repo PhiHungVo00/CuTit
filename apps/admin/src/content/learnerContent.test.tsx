@@ -57,6 +57,29 @@ function makeMockClient() {
 
 const asClient = (client: ReturnType<typeof makeMockClient>) => client as unknown as Parameters<typeof contentApi>[0];
 
+describe('placement and tone authoring', () => {
+  it('keeps the correct option selected when an earlier option is removed', () => {
+    const client = makeMockClient();
+    render(<I18nProvider initial="en"><ContentListPage api={contentApi(asClient(client))} roles={['editor']} /></I18nProvider>);
+    fireEvent.change(screen.getByRole('combobox', { name: 'New item' }), { target: { value: 'placement_question' } });
+    const answer = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Correct option number' });
+    fireEvent.change(answer, { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 1' }));
+    expect(answer.value).toBe('2');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 2' }));
+    expect(answer.value).toBe('');
+  });
+
+  it('validates the answer and requires at least two distinct tone forms', () => {
+    const placement = { level: 2, prompt: 'Chọn từ đúng', promptEn: 'Choose the correct word', options: ['mà', 'má'] };
+    expect(validateDoc('placement_question', { ...placement, answer: 1 }, true)).toEqual({});
+    expect(validateDoc('placement_question', { ...placement, answer: 2 }, true)).toHaveProperty('answer');
+    expect(validateDoc('tone_set', { base: 'ma', forms: { ngang: { vi: 'ma', en: 'ghost' } } }, true)).toHaveProperty('forms');
+    expect(makeT('vi')('kindToneSet')).toBe('Bộ thanh điệu');
+    expect(makeT('en')('fieldToneAudioHint')).toContain('device voice');
+  });
+});
+
 describe('contentApi và nhãn cho roleplay_scenario / culture_card', () => {
   it('định tuyến đúng sang client.learnerContent cho hai loại mới và giữ route cũ cho loại khóa học', async () => {
     const client = makeMockClient();
