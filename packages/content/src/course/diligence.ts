@@ -1,6 +1,7 @@
 import { DIALECT_DICTIONARY, localizeText, type Dialect } from '../dialects/dialectMap.js';
 import { HONORIFIC_PAIRS_20 } from '../honorifics/HonorificInterpreter.js';
-import { withPublished, type ContentBundle } from '../source.js';
+import type { ContentBundle } from '../source.js';
+import { withBundledKeyOrder, withPublished } from '../withPublished.js';
 import type { ExerciseRef } from './course.js';
 
 /** Chỉ ghi nhận những dạng câu hỏi có đáp án khách quan, không cần mic/AI. */
@@ -37,8 +38,8 @@ export async function diligenceDigest(
       return [r.type, r.sentence, r.type === 'fill' ? r.blank : null, s?.translation, s?.reviewed,
         s?.tokens.map(t => [t.text, loc(t.text), t.tag]), s?.accepted];
     }
-    if (r.type === 'pronoun') return [r.type, r.pair, honorificPairs.find(p => p.id === r.pair)];
-    if (r.type === 'dialect') return [r.type, r.entry, r.region, dialectEntries.find(w => w.id === r.entry)];
+    if (r.type === 'pronoun') return [r.type, r.pair, withBundledKeyOrder(HONORIFIC_PAIRS_20, honorificPairs.find(p => p.id === r.pair))];
+    if (r.type === 'dialect') return [r.type, r.entry, r.region, withBundledKeyOrder(DIALECT_DICTIONARY, dialectEntries.find(w => w.id === r.entry))];
     return null;
   });
   const bytes = new TextEncoder().encode(JSON.stringify([dialect, questions]));

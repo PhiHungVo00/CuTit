@@ -9,7 +9,7 @@ export async function beginDiligence(
   if (!slots.length) return null;
   const source = getContentSource();
   const account = await diligenceAccount();
-  if (!account || !(await account.ready()).active || getContentSource() !== source) return null;
+  if (!account || !(await account.ready()).active) return null;
   const contentHash = await diligenceDigest(refs, dialect, source);
   if (getContentSource() !== source) return null;
   const ticket = await account.start({ target, dialect, contentHash });
