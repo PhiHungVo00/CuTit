@@ -4,7 +4,7 @@ import {
   BUNDLED, setContentSource, getContentSource, contentRevision, findWord, getCourseWords,
   setRuntimeAppBuild, setLessonMinBuilds, setTestOutMinBuilds, lessonSupported, testOutSupported,
   getCourse, findLesson, getAllSentences, getSentenceItems, getCourseSentences,
-  withPublished,
+  withPublished, localizeText, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, diligenceDigest, verifiedXpDigest,
 } from '../dist/index.js';
 
 afterEach(() => {
@@ -76,4 +76,52 @@ test('withPublished gỡ mục gốc trong deprecatedIds, appPageBaseHash ổn �
   assert.match(h1, /^[a-f0-9]{16}$/);
   assert.equal(h1, h2);
   assert.notEqual(h1, h3);
+});
+
+test('localizeText dùng mục phương ngữ đã phát hành, mục thêm mới, mục ngừng dùng và tham số entries', () => {
+  assert.equal(localizeText('quả dứa', 'south'), 'trái thơm');
+  const d3 = DIALECT_DICTIONARY.find((e) => e.id === 'd3');
+  setContentSource({
+    ...BUNDLED,
+    dialectEntries: [
+      { ...d3, south: 'khóm', reviewed: true },
+      { id: 'de-1', north: 'tàu bay', central: 'máy bay', south: 'phi cơ', meaning: 'Máy bay', reviewed: true },
+    ],
+  });
+  assert.equal(localizeText('quả dứa và tàu bay', 'south'), 'trái khóm và phi cơ');
+
+  setContentSource({
+    ...BUNDLED,
+    deprecatedLearnerIds: { dialectEntries: ['d3'] },
+  });
+  assert.equal(localizeText('quả dứa', 'south'), 'trái dứa');
+
+  // Truyền entries tường minh không làm hỏng cache mặc định và xử lý danh sách rỗng an toàn
+  assert.equal(localizeText('quả dứa', 'south', []), 'quả dứa');
+  assert.equal(localizeText('quả dứa', 'south'), 'trái dứa');
+
+  setContentSource(BUNDLED);
+  assert.equal(localizeText('quả dứa', 'south'), 'trái thơm');
+});
+
+test('diligenceDigest và verifiedXpDigest giữ nguyên băm mặc định và đổi theo xưng hô/phương ngữ đã phát hành', async () => {
+  const refs = [{ type: 'pronoun', pair: 'h10' }, { type: 'dialect', entry: 'd3', region: 'south' }, { type: 'meaning', word: 'w32', dir: 'en-vi' }];
+  const baseDil = await diligenceDigest(refs, 'south', { words: BUNDLED.words, sentences: BUNDLED.sentences });
+  const bundledDil = await diligenceDigest(refs, 'south', BUNDLED);
+  assert.equal(bundledDil, baseDil);
+
+  const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10');
+  const d3 = DIALECT_DICTIONARY.find((e) => e.id === 'd3');
+  const withHonorific = { ...BUNDLED, honorificPairs: [{ ...h10, speaker: 'mình', reviewed: true }] };
+  const withDialect = { ...BUNDLED, dialectEntries: [{ ...d3, south: 'khóm', reviewed: true }] };
+  const withDeprecated = { ...BUNDLED, deprecatedLearnerIds: { honorificPairs: ['h10'] } };
+
+  assert.notEqual(await diligenceDigest(refs, 'south', withHonorific), baseDil);
+  assert.notEqual(await diligenceDigest(refs, 'south', withDialect), baseDil);
+  assert.notEqual(await diligenceDigest(refs, 'south', withDeprecated), baseDil);
+
+  const baseXp = await verifiedXpDigest(refs, 'south', BUNDLED);
+  assert.notEqual(await verifiedXpDigest(refs, 'south', withHonorific), baseXp);
+  assert.notEqual(await verifiedXpDigest(refs, 'south', withDialect), baseXp);
+  assert.notEqual(await verifiedXpDigest(refs, 'south', withDeprecated), baseXp);
 });

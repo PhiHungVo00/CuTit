@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { getCourse, getCourseSentences } from '@vietlearning/content';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BUNDLED, DIALECT_DICTIONARY, getCourse, getCourseSentences, HONORIFIC_PAIRS_20, setContentSource } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import { learnerStore } from '@vietlearning/state';
 import { buildItem, parseRefKey, refKey } from './build';
 
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi', dialect: 'north' }));
+afterEach(() => setContentSource(BUNDLED));
 
 const allRefs = getCourse().units.flatMap((u) => [...u.lessons.flatMap((l) => l.exercises), ...u.testOut]);
 
@@ -171,5 +172,57 @@ describe('Chế độ miền (A7)', () => {
         expect(item.options).toContain(item.answer);
       }
     }
+  });
+});
+
+describe('nội dung xưng hô/phương ngữ đã phát hành', () => {
+  it('bài pronoun, dialect, meaning và build dùng dữ liệu đã phát hành và trả về mặc định khi gỡ', () => {
+    const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10')!;
+    const h14 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h14')!;
+    const d3 = DIALECT_DICTIONARY.find((e) => e.id === 'd3')!;
+    setContentSource({
+      ...BUNDLED,
+      honorificPairs: [
+        { ...h10, speaker: 'em trai', explanationEn: 'Updated EN explanation.' },
+        { ...h14, id: 'hp-1', speaker: 'ta', listener: 'ngươi' },
+      ],
+      dialectEntries: [
+        { ...d3, south: 'khóm', reviewed: true },
+        { id: 'de-1', north: 'dứa', central: 'thơm', south: 'khóm', meaning: 'Dứa thử', reviewed: true },
+      ],
+    });
+
+    const pronoun = buildItem({ type: 'pronoun', pair: 'h10' }, 3);
+    expect(pronoun.kind === 'choice' && pronoun.answer).toBe('em trai');
+    const added = buildItem({ type: 'pronoun', pair: 'hp-1' }, 3);
+    expect(added.kind === 'choice' && added.answer).toBe('ta');
+
+    const dialectItem = buildItem({ type: 'dialect', entry: 'd3', region: 'south' }, 9);
+    expect(dialectItem.kind === 'choice' && dialectItem.answer).toBe('khóm');
+
+    learnerStore.getState().setPreferences({ dialect: 'south' });
+    const meaning = buildItem({ type: 'meaning', word: 'w32', dir: 'en-vi' }, 3);
+    expect(meaning.kind === 'choice' && meaning.answer).toBe('khóm');
+    const build = buildItem({ type: 'build', sentence: 'cs4' }, 1);
+    expect(build.kind === 'build' && build.sentence.tokens.map((k) => k.text)).toEqual(['Trái', 'khóm', 'này', 'bao nhiêu tiền']);
+
+    setContentSource({
+      ...BUNDLED,
+      deprecatedLearnerIds: { honorificPairs: ['h10'], dialectEntries: ['d3'] },
+    });
+    expect(() => buildItem({ type: 'pronoun', pair: 'h10' }, 1)).toThrow();
+    expect(() => buildItem({ type: 'dialect', entry: 'd3', region: 'south' }, 1)).toThrow();
+    const unlocalized = buildItem({ type: 'meaning', word: 'w32', dir: 'en-vi' }, 3);
+    expect(unlocalized.kind === 'choice' && unlocalized.answer).toBe('dứa');
+  });
+
+  it('bài situation dùng bản chụp a6 từ gói phát hành (không tự tính lại ở client)', () => {
+    const changed = structuredClone(BUNDLED);
+    const hs1 = changed.situations.find((s) => s.id === 'hs1')!;
+    hs1.a6.explanationEn = 'Server snapshot EN explanation.';
+    setContentSource(changed);
+    learnerStore.getState().setPreferences({ uiLanguage: 'en' });
+    const item = buildItem({ type: 'situation', situation: 'hs1' }, 3);
+    expect(item.kind === 'choice' && item.explanation).toBe('Server snapshot EN explanation.');
   });
 });
