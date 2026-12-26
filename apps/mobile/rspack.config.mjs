@@ -36,6 +36,7 @@ export default Repack.defineRspackConfig({
     ...Repack.getResolveOptions({ enablePackageExports: true }),
     // Luôn resolve dependency của app từ apps/mobile/node_modules (không leo lên node_modules gốc).
     modules: [localNodeModules],
+    extensionAlias: { ".js": [".js", ".ts"] },
     // Sinh từ "exports" của từng gói dùng chung: main thêm subpath mới thì không phải sửa tay.
     alias: workspaceAliases(['api-client', 'contracts', 'shared']),
   },

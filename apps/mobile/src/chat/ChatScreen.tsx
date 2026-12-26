@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Image,
@@ -272,7 +273,7 @@ export function ChatScreen({
   onCall,
   capturePhoto,
   onPhotoStudy,
-  onListen,
+  onListen = (text, slow) => void playSample(text, { slow, baseRate: 1 }),
 }: ChatScreenProps = {}) {
   const { width } = useWindowDimensions();
   const narrow = width <= 380;

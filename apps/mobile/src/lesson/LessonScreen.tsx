@@ -2,7 +2,7 @@
  * Màn phiên bài học `/bai-hoc/:lessonId` — dựng khớp `_ref/01-bai-hoc-u0al1.png`
  * và bản web (`apps/mfe-path/src/screens/LessonScreen.tsx`, `lesson.css`).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -11,6 +11,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { RoleplaySubScreen } from '../more/RoleplaySubScreen';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -25,9 +26,11 @@ import {
 } from './contentData';
 import {
   completeLesson,
+  loadLessonDraft,
+  saveLessonDraft,
   useLearningState,
 } from './learningStore';
-import { resumePending, type SessionState } from './lessonSession';
+import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
 import { SessionRunner, type SessionOutcome } from './SessionRunner';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
@@ -159,6 +162,25 @@ export function LessonScreen({
     undefined,
   );
   const [round, setRound] = useState(0);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let mounted = true;
+    void loadLessonDraft(lessonId).then(draft => {
+      if (!mounted) return;
+      const lesson = findLesson(lessonId)?.lesson;
+      if (draft && lesson && Array.isArray(draft.queue) &&
+          withTeachCards(lesson).every((ref, slot) => refKey(ref) === draft.queue[slot]?.key)) {
+        if (draft.done && draft.pending.length) {
+          const summary = summarizeSession(draft);
+          setPaused({ pending: summary.pending, speak: summary.pendingSpeak, state: draft });
+        } else if (!draft.done && draft.queue[draft.pos]) {
+          setResumedState(draft);
+        }
+      }
+      setReady(true);
+    });
+    return () => { mounted = false; };
+  }, [lessonId]);
 
   if (!found) {
     return (
@@ -185,7 +207,12 @@ export function LessonScreen({
     );
   }
 
+  if (!ready) return null;
+
   const { unit, lesson } = found;
+  if (lesson.roleplay) {
+    return <RoleplaySubScreen lessonId={lessonId} scenarioId={lesson.roleplay} onBack={onBack} open={onOpen} />;
+  }
   const refs = withTeachCards(lesson);
 
   const handleFinish = (outcome: SessionOutcome, finalState: SessionState) => {
@@ -258,8 +285,12 @@ export function LessonScreen({
           key={`${lessonId}-${round}`}
           refs={refs}
           seedKey={lessonId}
+          pack={unit.id}
           title={lesson.title}
           initialState={resumedState}
+          onStateChange={draft => {
+            if (!draft.done || draft.pending.length > 0) saveLessonDraft(lessonId, draft);
+          }}
           onClose={onBack}
           onFinish={handleFinish}
         />
