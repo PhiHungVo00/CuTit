@@ -205,6 +205,32 @@ const checks = [
       await screenshot(name);
     }
   }],
+  ['Màn con', async () => {
+    // Chụp các màn con để so với web; bấm theo testID, nút cài đặt theo nhãn trợ năng.
+    await home();
+    await tap('start-first-lesson');
+    await delay(2_000);
+    await screenshot('10-bai-hoc');
+    await home();
+    await tap('tab-practice');
+    await tap('practice-review-cta');
+    await delay(1_500);
+    await screenshot('11-on-tap');
+    for (const [card, name] of [['luyen-tap', '12-luyen-cau'], ['ghep-cau', '13-ghep-cau']]) {
+      await home();
+      await tap('tab-practice');
+      await scrollToId('practice-card-' + card);
+      await tap('practice-card-' + card);
+      await delay(1_500);
+      await screenshot(name);
+    }
+    await openExperiments();
+    const gear = await waitFor('nút Cài đặt', () => ui().find(node => node['content-desc'] === 'Cài đặt'));
+    const [left, top, right, bottom] = gear.bounds.match(/\d+/g).map(Number);
+    shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
+    await delay(1_500);
+    await screenshot('14-cai-dat');
+  }],
   ['Đăng nhập', async () => {
     await openExperiments('nav-login');
     await tap('nav-login');
