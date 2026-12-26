@@ -59,6 +59,8 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     return withAdminAudit(await db.get(), entry(req, 'user.view', p.id), async (tx) => {
       const d = await loadUserDetail(tx, p.id, clock());
       if (!d) throw notFound();
+      // Lý do khóa chat lấy từ ghi chú xử lý báo cáo, mà báo cáo chat chỉ chủ app được xem.
+      if (d.chatRestriction && !req.admin!.roles.includes('owner')) d.chatRestriction.reason = '';
       return d;
     });
   });
