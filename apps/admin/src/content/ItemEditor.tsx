@@ -61,6 +61,8 @@ export function ItemEditor({ api, roles, kind, detail, onSaved, onRemoved, child
     : kind === 'word' ? doc.vi
     : kind === 'honorific_pair' ? (lang === 'en' ? (doc.relationNameEn || doc.relationName) : doc.relationName)
     : kind === 'dialect_entry' ? doc.north
+    : kind === 'placement_question' ? doc[lang === 'en' ? 'promptEn' : 'prompt']
+    : kind === 'tone_set' ? doc.base
     : kind === 'app_page' && typeof doc.id === 'string' && Object.prototype.hasOwnProperty.call(appPageLabels, doc.id)
       ? t(appPageLabels[doc.id as keyof typeof appPageLabels])
     : undefined;
