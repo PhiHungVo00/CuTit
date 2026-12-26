@@ -317,6 +317,7 @@ export function findTeachContent({ kind, id }: TeachTarget): TeachContent | unde
 
 interface IntroOrder {
   targets: Map<string, { position: number; lessonId: string }>;
+  assemblies: Map<string, number>;
 }
 
 let cachedIntroOrder: IntroOrder | undefined;
@@ -324,11 +325,15 @@ let cachedIntroOrder: IntroOrder | undefined;
 function getIntroOrder(): IntroOrder {
   if (cachedIntroOrder) return cachedIntroOrder;
   const targets: IntroOrder['targets'] = new Map();
+  const assemblies: IntroOrder['assemblies'] = new Map();
   let position = 0;
   for (const unit of COURSE.units) {
     for (const lesson of unit.lessons) {
       for (const ref of lesson.exercises) {
         position += 1;
+        if (ref.type === 'assemble' && !assemblies.has(ref.syllable)) {
+          assemblies.set(ref.syllable, position);
+        }
         if ('target' in ref && ref.target.kind !== 'word') {
           const key = `${ref.target.kind}:${ref.target.id}`;
           if (!targets.has(key)) {
@@ -338,8 +343,66 @@ function getIntroOrder(): IntroOrder {
       }
     }
   }
-  cachedIntroOrder = { targets };
+  cachedIntroOrder = { targets, assemblies };
   return cachedIntroOrder;
+}
+
+/** Port từ `packages/content/src/course/introPieces.ts`. */
+export function introPieceIds({
+  id,
+  onset,
+  rime,
+}: Syllable): { onsets: string[]; rimes: string[] } {
+  const { targets, assemblies } = getIntroOrder();
+  const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
+  const limit =
+    assemblies.get(id) ??
+    Math.max(
+      targets.get(`letter:${onset}`)?.position ?? -Infinity,
+      targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
+    );
+  const learned = (kind: 'letter' | 'rime', piece: string) =>
+    (targets.get(`${kind}:${piece}`)?.position ?? Infinity) < limit;
+
+  return {
+    onsets: [
+      ...LETTERS.filter(
+        letter =>
+          letter.kind !== 'vowel' &&
+          letter.id !== onset &&
+          learned('letter', letter.id),
+      ).map(letter => letter.id),
+      ...(onset === null ? [] : [onset]),
+    ],
+    rimes: [
+      ...LETTERS.filter(
+        letter =>
+          letter.kind === 'vowel' &&
+          letter.id !== rime &&
+          learned('letter', letter.id),
+      ).map(letter => letter.id),
+      ...RIMES.filter(
+        entry => entry.id !== rime && learned('rime', entry.id),
+      ).map(entry => entry.id),
+      rime,
+    ],
+  };
+}
+
+const SPELLING_GROUPS = [
+  ['c', 'k', 'q'],
+  ['g', 'gh'],
+  ['ng', 'ngh'],
+];
+
+export function introSpellingTwins(onsetId: string): string[] {
+  const onset = findLetter(onsetId);
+  if (!onset) return [];
+  const group = SPELLING_GROUPS.find(glyphs => glyphs.includes(onset.glyph));
+  if (!group) return [];
+  return LETTERS.filter(
+    letter => letter.id !== onsetId && group.includes(letter.glyph),
+  ).map(({ id }) => id);
 }
 
 type IntroKind = Exclude<TeachTarget['kind'], 'word'>;
