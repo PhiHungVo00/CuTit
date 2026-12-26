@@ -158,7 +158,7 @@ export default defineConfig({
     // Nhánh thử này chỉ tải sau thao tác. Giữ CSS, để import tĩnh lấy JS theo nhu cầu;
     // không lặp toàn bộ bảng nạp lại khung ứng dụng ngay trong chunk của màn cha.
     modulePreload: {
-      resolveDependencies(filename, deps, { hostType }) {
+      resolveDependencies(filename, deps, { hostType, hostId }) {
         if (hostType !== 'js') return deps;
         // Các trang văn bản mở theo yêu cầu; import tĩnh của màn tự tải kho chữ và phần đọc bản phát hành.
         if (/^assets\/(PagesRoute|PrivacyRoute|LearnerGuideRoute|HelpRoute)-/.test(filename)) {
@@ -166,6 +166,8 @@ export default defineConfig({
         }
         // Bài tình huống chỉ mở từ LessonRoute, nơi đã tải sẵn các chunk dùng chung: chỉ tải trước phần còn thiếu.
         if (filename.startsWith('assets/LessonDialogue-')) return deps.filter(p => p === filename || /^assets\/CuTit-/.test(p));
+        // Màn chat và nói lại câu: import tĩnh của chunk đích đã tải đủ JS; bỏ bảng nạp trước (giữ CSS) để vừa ngân sách.
+        if (/(SocialRoute|SpeakExercise)-/.test(hostId)) return deps.filter(p => p === filename || p.endsWith('.css'));
         const friendProof = filename.startsWith('assets/startDiligence-');
         const xpProof = filename.startsWith('assets/startVerifiedXp-');
         // Xác minh XP chạy nền sau khi bài học mở; import tĩnh tải JS cần thiết.
