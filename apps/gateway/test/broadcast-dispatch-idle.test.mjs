@@ -38,7 +38,8 @@ async function setup(t, opts = {}) {
     PUSH_PROVIDER: 'fcm',
     MIN_ANNOUNCEMENT_BUILD: '1000060',
     BROADCAST_MAX_PER_DAY: '5'
-  }, { dbp: testDbProvider(),
+  }, { // Ca giả lập setTimeout phải dùng PGlite: giả timer làm treo kết nối Postgres thật
+    ...(opts.memory ? {} : { dbp: testDbProvider() }),
     push: { provider: fake.provider } });
   t.after(() => ctx.close());
 
@@ -241,7 +242,7 @@ test('Lỗi DB giữ worker thức để thử lại', async (t) => {
 });
 
 test('Cờ tắt khi có việc đến hạn không quay vòng sát 0ms', async (t) => {
-  const { flags, job, counter, confirmBroadcast, addLearner } = await setup(t);
+  const { flags, job, counter, confirmBroadcast, addLearner } = await setup(t, { memory: true });
   await addLearner('idle_flag', '04');
   await confirmBroadcast({ mode: 'now' });
   flags.broadcast = false;
@@ -271,7 +272,7 @@ test('Cờ tắt khi có việc đến hạn không quay vòng sát 0ms', async 
 });
 
 test('Timer chỉ đặt hẹn khi còn việc, không truy vấn khi rảnh và dừng sạch', async (t) => {
-  const { ctx, fake, job, counter, addLearner, confirmBroadcast, row } = await setup(t);
+  const { ctx, fake, job, counter, addLearner, confirmBroadcast, row } = await setup(t, { memory: true });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const stop = job.start();
   const flush = async () => {
