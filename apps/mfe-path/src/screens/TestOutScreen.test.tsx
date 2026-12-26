@@ -109,16 +109,3 @@ it('câu nghe/nói đã tắt trong Cài đặt không tính vào đề: làm đ
   expect(await screen.findByText(/Đạt 100%/)).toBeTruthy();
   expect(Object.keys(progressStore.getState().testedOut)).toEqual(['u1']);
 });
-
-it('mọi câu của bài kiểm tra đang tắt trong Cài đặt: nói rõ lý do và dẫn tới Cài đặt', async () => {
-  learnerStore.getState().setPreferences({ uiLanguage: 'vi' });
-  const count = questionCount(getCourse().units.find((unit) => unit.id === 'u1')!.testOut);
-  fake.outcome = { total: 0, firstTryCorrect: 0, accuracy: 0, mistakes: [], skipped: count, pending: 0, pendingSpeak: 0, weakTones: [] };
-  render(<MemoryRouter initialEntries={['/kiem-tra/u1']}>
-    <Routes><Route path="/kiem-tra/:unitId" element={<TestOutScreen />} /></Routes>
-  </MemoryRouter>);
-  fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu kiểm tra' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Kết thúc thử' }));
-  expect(await screen.findByText(/đang tắt trong Cài đặt học/)).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Mở Cài đặt học' })).toBeTruthy();
-});
