@@ -432,7 +432,7 @@ test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gó
     assert.equal(mV1.statusCode, 200, mV1.body);
     assert.equal(mV1.json().items[media.id], media.file);
 
-    // Gói thiếu ở bản đã chốt hoặc phiên bản không tồn tại phải trả 404, không rơi về đĩa/kho cũ.
+    // Gói thiếu ở bản đã chốt: không đọc kho ghi đè cũ. Hỏi số bản không có gói thì 404.
     await s.blob.put('content/audio/packs/u99-north.json', Readable.from([JSON.stringify({ stale: true })]), {
       contentType: 'application/json', maxBytes: 128,
     });
@@ -441,9 +441,15 @@ test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gó
     });
     writeFileSync(join(audioDir, 'packs', 'u99-north.json'), JSON.stringify(localAudio));
     writeFileSync(join(mediaDir, 'packs', 'u99.json'), JSON.stringify(localMedia));
+    // Không kèm số bản thì gói mang sẵn vẫn phục vụ được, như trước khi phát hành.
+    for (const [url, bundled] of [['/audio/packs/u99-north.json', localAudio], ['/media/packs/u99.json', localMedia]]) {
+      const res = await app.inject({ method: 'GET', url });
+      assert.equal(res.statusCode, 200, url);
+      assert.deepEqual(res.json(), bundled);
+    }
     for (const url of [
-      '/audio/packs/u99-north.json',
-      '/media/packs/u99.json',
+      '/audio/packs/u99-north.json?v=1',
+      '/media/packs/u99.json?v=1',
       '/audio/packs/u0a-north.json?v=3',
       '/media/packs/u0c.json?v=3',
     ]) {
