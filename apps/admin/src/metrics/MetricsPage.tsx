@@ -5,6 +5,7 @@ import type { AdminMetrics } from '@vietlearning/contracts/api';
 import { useI18n, type T } from '../i18n.js';
 import { OpsGlyph } from '../ops.js';
 import { errorText } from '../session.js';
+import { StatsSection } from './StatsSection.js';
 
 type I18nKey = Parameters<T>[0];
 
@@ -31,7 +32,16 @@ const FEATURE_KEYS: Record<string, I18nKey> = {
   tts: 'feat_tts',
   vision: 'feat_vision',
   aiImport: 'feat_aiImport',
-  privateEventSharing: 'feat_privateEventSharing'
+  privateEventSharing: 'feat_privateEventSharing',
+  tutorCards: 'feat_tutorCards',
+  tutorQuiz: 'feat_tutorQuiz',
+  tutorQuickReplies: 'feat_tutorQuickReplies',
+  messagePush: 'feat_messagePush',
+  callPush: 'feat_callPush',
+  friendCalls: 'feat_friendCalls',
+  chatImages: 'feat_chatImages',
+  chatVoice: 'feat_chatVoice',
+  googleSignIn: 'feat_googleSignIn'
 };
 
 const capLabel = (t: T, capability: string) =>
@@ -302,6 +312,7 @@ export function MetricsPage({ client }: { client: AdminClient }) {
           </div>
         ) : null}
       </section>
+      {data && <StatsSection client={client} refreshKey={seq.current} />}
     </>
   );
 }

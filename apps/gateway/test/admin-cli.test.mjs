@@ -119,6 +119,7 @@ test('admin:grant: thêm vai trò + nhật ký tác nhân cli (cùng transaction
   const ctx = await makeAdminApp();
   try {
     await run(ctx, 'create', '--username', 'chu.app', '--role', 'owner');
+    await enrollFully(ctx, 'chu.app');
     const id = await adminIdOf(ctx, 'chu.app');
     const d = await ctx.db();
     const r1 = await run(ctx, 'grant', '--username', 'chu.app', '--role', 'support');
@@ -132,7 +133,7 @@ test('admin:grant: thêm vai trò + nhật ký tác nhân cli (cùng transaction
     assert.equal(rows[0].actorKind, 'cli');
     assert.equal(rows[0].actorUserId, null);
     assert.equal(rows[0].targetId, id);
-    assert.deepEqual(rows[0].meta, { role: 'support' });
+    assert.deepEqual(rows[0].meta, { role: 'support', changed: true, inviteIssued: false });
   } finally {
     await ctx.close();
   }
@@ -201,6 +202,7 @@ test('admin:disable đóng phiên và chặn đăng nhập; admin:enable mở l�
   const ctx = await makeAdminApp();
   try {
     await makeStaff(ctx);
+    await makeStaff(ctx, 'chu.duphong');
     const first = await enrollFully(ctx, 'chu.app');
     assert.equal((await run(ctx, 'disable', '--username', 'chu.app')).code, 0);
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 401);
@@ -219,6 +221,7 @@ test('admin:revoke: request kế tiếp bị 403 NGAY (không cache), dù access
   const ctx = await makeAdminApp();
   try {
     await makeStaff(ctx);
+    await makeStaff(ctx, 'chu.duphong');
     const first = await enrollFully(ctx, 'chu.app');
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
     const r = await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner');
@@ -242,16 +245,17 @@ test('admin:revoke: request kế tiếp bị 403 NGAY (không cache), dù access
   }
 });
 
-test('admin:revoke một trong hai vai trò: phiên vẫn sống với vai trò còn lại; cấp lại sau khi thu hết thì phiên CŨ không sống lại', async () => {
+test('admin:revoke thu phiên khi tài khoản còn vai trò; cấp lại quyền không khôi phục phiên cũ', async () => {
   const ctx = await makeAdminApp();
   try {
     await makeStaff(ctx);
+    await makeStaff(ctx, 'chu.duphong');
     await run(ctx, 'grant', '--username', 'chu.app', '--role', 'support');
     const first = await enrollFully(ctx, 'chu.app');
-    await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner');
-    const still = await sessionInfo(ctx, first.accessToken);
-    assert.equal(still.statusCode, 200);
-    assert.deepEqual(still.json().roles, ['support']);
+    assert.equal((await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner')).code, 0);
+    const revoked = await sessionInfo(ctx, first.accessToken);
+    assert.equal(revoked.statusCode, 401);
+    assert.deepEqual(revoked.json(), { error: 'session_expired' });
     await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'support');
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 403);
     await run(ctx, 'grant', '--username', 'chu.app', '--role', 'owner');
