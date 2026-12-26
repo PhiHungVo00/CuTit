@@ -5,7 +5,9 @@ import {
   AdminFeatureKeySchema,
   AdminRuntimeLimitKeySchema,
   AppChannelSchema,
+  MAINTENANCE_MESSAGE_MAX,
   type AdminFeatureKey,
+  type AdminMaintenance,
   type AdminRuntimeLimitKey,
   type AdminSettings,
   type AdminSettingsUpdate,
@@ -59,8 +61,29 @@ type LimitDraft = Record<AdminRuntimeLimitKey, string>;
 type ChannelDraft = { minBuild: string; notesVi: string; notesEn: string };
 type AppVersionDraft = Record<AppChannel, ChannelDraft>;
 type ChannelError = { minBuild?: string; notes?: string };
+type MaintenanceDraft = { enabled: boolean; vi: string; en: string; startsAt: string; endsAt: string };
 
-function draftFrom(data: AdminSettings): { features: FeatureDraft; limits: LimitDraft; appVersions: AppVersionDraft } {
+function isoToLocalInput(iso: string | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function localInputToIso(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function draftFrom(data: AdminSettings): {
+  features: FeatureDraft;
+  limits: LimitDraft;
+  appVersions: AppVersionDraft;
+  maintenance: MaintenanceDraft;
+} {
   const features = {} as FeatureDraft;
   for (const key of FEATURE_KEYS) {
     features[key] = data.ceilings[key] && data.overrides[key] !== false;
@@ -79,7 +102,15 @@ function draftFrom(data: AdminSettings): { features: FeatureDraft; limits: Limit
       notesEn: over?.notes?.en ?? ''
     };
   }
-  return { features, limits, appVersions };
+  const m = data.overrides.maintenance;
+  const maintenance: MaintenanceDraft = {
+    enabled: m?.enabled ?? false,
+    vi: m?.vi ?? '',
+    en: m?.en ?? '',
+    startsAt: isoToLocalInput(m?.startsAt),
+    endsAt: isoToLocalInput(m?.endsAt)
+  };
+  return { features, limits, appVersions, maintenance };
 }
 
 /** Bật/tắt tạm thời từng tính năng, đặt trần hạn mức và ép cập nhật app (chỉ owner). */
@@ -90,6 +121,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
   const [features, setFeatures] = useState<FeatureDraft | null>(null);
   const [limits, setLimits] = useState<LimitDraft | null>(null);
   const [appDraft, setAppDraft] = useState<AppVersionDraft | null>(null);
+  const [maintenanceDraft, setMaintenanceDraft] = useState<MaintenanceDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -106,6 +138,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     setFeatures(d.features);
     setLimits(d.limits);
     setAppDraft(d.appVersions);
+    setMaintenanceDraft(d.maintenance);
   }, []);
 
   const load = useCallback(async () => {
@@ -181,7 +214,27 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     return out;
   }, [data, appDraft, t, fmt]);
 
-  const hasErrors = Object.keys(limitErrors).length > 0 || Object.keys(appErrors).length > 0;
+  const maintenanceError = useMemo(() => {
+    if (!maintenanceDraft) return null;
+    const vi = maintenanceDraft.vi.trim();
+    const en = maintenanceDraft.en.trim();
+    const anyFilled = Boolean(vi || en || maintenanceDraft.startsAt || maintenanceDraft.endsAt);
+    if (!maintenanceDraft.enabled && !anyFilled) return null;
+    if (!vi || !en || !maintenanceDraft.startsAt || !maintenanceDraft.endsAt) {
+      return t('settingsMaintenanceRequired');
+    }
+    if (vi.length > MAINTENANCE_MESSAGE_MAX || en.length > MAINTENANCE_MESSAGE_MAX) {
+      return t('settingsMaintenanceTooLong', { max: MAINTENANCE_MESSAGE_MAX });
+    }
+    const startIso = localInputToIso(maintenanceDraft.startsAt);
+    const endIso = localInputToIso(maintenanceDraft.endsAt);
+    if (!startIso || !endIso || Date.parse(startIso) >= Date.parse(endIso)) {
+      return t('settingsMaintenanceBadRange');
+    }
+    return null;
+  }, [maintenanceDraft, t]);
+
+  const hasErrors = Object.keys(limitErrors).length > 0 || Object.keys(appErrors).length > 0 || Boolean(maintenanceError);
 
   const { patch, changes, pausingChat, pausingEvents, forcingChannels } = useMemo(() => {
     const nextPatch: AdminSettingsUpdate = {};
@@ -189,7 +242,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     let nextPausingChat = false;
     let nextPausingEvents = false;
     const nextForcing: string[] = [];
-    if (!data || !features || !limits || !appDraft) {
+    if (!data || !features || !limits || !appDraft || !maintenanceDraft) {
       return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
     }
 
@@ -271,8 +324,59 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     }
     if (Object.keys(versionPatch).length > 0) nextPatch.appVersions = versionPatch;
 
+    if (!maintenanceError) {
+      const savedM = data.overrides.maintenance;
+      const vi = maintenanceDraft.vi.trim();
+      const en = maintenanceDraft.en.trim();
+      const anyFilled = Boolean(vi || en || maintenanceDraft.startsAt || maintenanceDraft.endsAt);
+      const formatM = (m: AdminMaintenance | undefined) => {
+        if (!m) return t('settingsMaintenanceDefaultValue');
+        const locale = lang === 'vi' ? 'vi-VN' : 'en-US';
+        const start = new Date(m.startsAt).toLocaleString(locale);
+        const end = new Date(m.endsAt).toLocaleString(locale);
+        return t(m.enabled ? 'settingsMaintenanceSummaryOn' : 'settingsMaintenanceSummaryOff', { start, end, vi: m.vi });
+      };
+      if (!maintenanceDraft.enabled && !anyFilled) {
+        if (savedM) {
+          nextPatch.maintenance = null;
+          list.push({
+            key: 'maintenance',
+            label: t('settingsMaintenanceChangeLabel'),
+            from: formatM(savedM),
+            to: t('settingsMaintenanceDefaultValue')
+          });
+        }
+      } else {
+        const startsAt =
+          savedM && maintenanceDraft.startsAt === isoToLocalInput(savedM.startsAt)
+            ? savedM.startsAt
+            : localInputToIso(maintenanceDraft.startsAt)!;
+        const endsAt =
+          savedM && maintenanceDraft.endsAt === isoToLocalInput(savedM.endsAt)
+            ? savedM.endsAt
+            : localInputToIso(maintenanceDraft.endsAt)!;
+        const nextM: AdminMaintenance = { enabled: maintenanceDraft.enabled, vi, en, startsAt, endsAt };
+        if (
+          !savedM ||
+          savedM.enabled !== nextM.enabled ||
+          savedM.vi !== nextM.vi ||
+          savedM.en !== nextM.en ||
+          savedM.startsAt !== nextM.startsAt ||
+          savedM.endsAt !== nextM.endsAt
+        ) {
+          nextPatch.maintenance = nextM;
+          list.push({
+            key: 'maintenance',
+            label: t('settingsMaintenanceChangeLabel'),
+            from: formatM(savedM),
+            to: formatM(nextM)
+          });
+        }
+      }
+    }
+
     return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
-  }, [data, features, limits, appDraft, limitErrors, appErrors, t, fmt]);
+  }, [data, features, limits, appDraft, maintenanceDraft, limitErrors, appErrors, maintenanceError, t, fmt, lang]);
 
   const hasChanges = changes.length > 0;
 
@@ -309,6 +413,19 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     setFeatures(d.features);
     setLimits(d.limits);
     setAppDraft(d.appVersions);
+    setMaintenanceDraft(d.maintenance);
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const changeMaintenance = <K extends keyof MaintenanceDraft>(field: K, value: MaintenanceDraft[K]) => {
+    setMaintenanceDraft((prev) => (prev ? { ...prev, [field]: value } : prev));
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const clearMaintenance = () => {
+    setMaintenanceDraft({ enabled: false, vi: '', en: '', startsAt: '', endsAt: '' });
     setSaveError(null);
     setSaved(false);
   };
@@ -357,7 +474,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
 
       {!loading && !loadError && !data ? <p className="muted">{t('settingsEmpty')}</p> : null}
 
-      {data && features && limits && appDraft ? (
+      {data && features && limits && appDraft && maintenanceDraft ? (
         <form onSubmit={handleSubmit} noValidate>
           <div className="metrics-grid">
             <section className="ops-block" aria-labelledby="settings-features-h">
@@ -451,6 +568,104 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                   );
                 })}
               </ul>
+            </section>
+
+            <section className="ops-block metrics-wide" aria-labelledby="settings-maintenance-h">
+              <h3 id="settings-maintenance-h"><OpsGlyph name="calendar" />{t('settingsMaintenanceTitle')}</h3>
+              <p className="muted small settings-hint">{t('settingsMaintenanceHint')}</p>
+              <div className="settings-appver-grid">
+                <div className="settings-appver-card">
+                  <div className="settings-row">
+                    <div className="settings-row-copy">
+                      <label htmlFor="setting-maint-enabled" className="settings-row-label">{t('settingsMaintenanceEnabledLabel')}</label>
+                    </div>
+                    <div className="settings-switch-control">
+                      <span className={maintenanceDraft.enabled ? 'chip st-done' : 'chip'}>
+                        {t(maintenanceDraft.enabled ? 'settingsFeatureOn' : 'settingsFeatureOff')}
+                      </span>
+                      <input
+                        id="setting-maint-enabled"
+                        type="checkbox"
+                        role="switch"
+                        className="settings-switch"
+                        checked={maintenanceDraft.enabled}
+                        disabled={saving}
+                        aria-invalid={Boolean(maintenanceError) || undefined}
+                        aria-describedby={maintenanceError ? 'setting-maint-err' : undefined}
+                        onChange={(e) => changeMaintenance('enabled', e.target.checked)}
+                      />
+                    </div>
+                  </div>
+                  <div className="settings-appver-notes">
+                    <div>
+                      <label htmlFor="setting-maint-vi">
+                        <span>{t('settingsMaintenanceViLabel')}</span>
+                        <textarea
+                          id="setting-maint-vi"
+                          rows={2}
+                          maxLength={MAINTENANCE_MESSAGE_MAX}
+                          disabled={saving}
+                          value={maintenanceDraft.vi}
+                          placeholder={t('settingsMaintenancePlaceholder')}
+                          aria-invalid={Boolean(maintenanceError) || undefined}
+                          aria-describedby={maintenanceError ? 'setting-maint-vi-count setting-maint-err' : 'setting-maint-vi-count'}
+                          onChange={(e) => changeMaintenance('vi', e.target.value)}
+                        />
+                      </label>
+                      <p id="setting-maint-vi-count" className="small muted">{t('settingsMaintenanceCharCount', { n: maintenanceDraft.vi.length, max: MAINTENANCE_MESSAGE_MAX })}</p>
+                    </div>
+                    <div>
+                      <label htmlFor="setting-maint-en">
+                        <span>{t('settingsMaintenanceEnLabel')}</span>
+                        <textarea
+                          id="setting-maint-en"
+                          rows={2}
+                          maxLength={MAINTENANCE_MESSAGE_MAX}
+                          disabled={saving}
+                          value={maintenanceDraft.en}
+                          placeholder={t('settingsMaintenancePlaceholder')}
+                          aria-invalid={Boolean(maintenanceError) || undefined}
+                          aria-describedby={maintenanceError ? 'setting-maint-en-count setting-maint-err' : 'setting-maint-en-count'}
+                          onChange={(e) => changeMaintenance('en', e.target.value)}
+                        />
+                      </label>
+                      <p id="setting-maint-en-count" className="small muted">{t('settingsMaintenanceCharCount', { n: maintenanceDraft.en.length, max: MAINTENANCE_MESSAGE_MAX })}</p>
+                    </div>
+                  </div>
+                  <div className="settings-appver-notes">
+                    <label htmlFor="setting-maint-start">
+                      <span>{t('settingsMaintenanceStartLabel')}</span>
+                      <input
+                        id="setting-maint-start"
+                        type="datetime-local"
+                        disabled={saving}
+                        value={maintenanceDraft.startsAt}
+                        aria-invalid={Boolean(maintenanceError) || undefined}
+                        aria-describedby={maintenanceError ? 'setting-maint-err' : undefined}
+                        onChange={(e) => changeMaintenance('startsAt', e.target.value)}
+                      />
+                    </label>
+                    <label htmlFor="setting-maint-end">
+                      <span>{t('settingsMaintenanceEndLabel')}</span>
+                      <input
+                        id="setting-maint-end"
+                        type="datetime-local"
+                        disabled={saving}
+                        value={maintenanceDraft.endsAt}
+                        aria-invalid={Boolean(maintenanceError) || undefined}
+                        aria-describedby={maintenanceError ? 'setting-maint-err' : undefined}
+                        onChange={(e) => changeMaintenance('endsAt', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {maintenanceError ? <p id="setting-maint-err" className="content-field-error">{maintenanceError}</p> : null}
+                  {maintenanceDraft.enabled || maintenanceDraft.vi || maintenanceDraft.en || maintenanceDraft.startsAt || maintenanceDraft.endsAt || data.overrides.maintenance ? (
+                    <button type="button" className="linklike settings-clear-notes" disabled={saving} onClick={clearMaintenance}>
+                      {t('settingsMaintenanceClear')}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
             </section>
 
             <section className="ops-block metrics-wide" aria-labelledby="settings-appver-h">

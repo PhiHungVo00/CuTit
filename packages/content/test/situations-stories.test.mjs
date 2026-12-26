@@ -1,6 +1,7 @@
-import test from 'node:test';
+import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUNDLED,
   getCourse,
   HONORIFIC_PAIRS_20,
   getSituations,
@@ -9,9 +10,12 @@ import {
   findStory,
   resolveSituation,
   situationAnswer,
+  setContentSource,
   speakableTexts,
   localizeText
 } from '../dist/index.js';
+
+afterEach(() => setContentSource(BUNDLED));
 
 const isNfc = (s) => s === s.normalize('NFC');
 const lessonRefs = (u) => u.lessons.flatMap((l) => l.exercises);
@@ -50,6 +54,18 @@ test('GĐ2b: đáp án lấy từ luật A6 (HonorificInterpreter), không có d
   assert.deepEqual([hs('hs1').speaker, hs('hs1').listener], ['em', 'anh']);
   assert.deepEqual([hs('hs4').speaker, hs('hs4').listener], ['cháu', 'bác']);
   assert.deepEqual([hs('hs6').speaker, hs('hs6').listener], ['cháu', 'ông']);
+});
+
+test('GĐ2b: resolveSituation dùng cặp xưng hô đã phát hành khi tính explanationEn', () => {
+  const hs1 = findSituation('hs1');
+  const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10');
+  const updated = { ...h10, explanationEn: 'Updated English explanation for h10.' };
+  const fromArg = resolveSituation(hs1, HONORIFIC_PAIRS_20.map((p) => (p.id === 'h10' ? updated : p)));
+  assert.equal(fromArg.explanationEn, 'Updated English explanation for h10.');
+  assert.equal(fromArg.pairId, 'h10');
+
+  setContentSource({ ...BUNDLED, honorificPairs: [{ ...updated, reviewed: true }] });
+  assert.equal(resolveSituation(hs1).explanationEn, 'Updated English explanation for h10.');
 });
 
 test('GĐ2b truyện: 1 truyện/unit, có cờ reviewed, câu ngắn NFC, 3 câu hỏi có đáp án không trùng nhiễu', () => {

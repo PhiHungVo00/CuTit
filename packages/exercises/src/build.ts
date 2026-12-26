@@ -6,8 +6,10 @@
 import {
   getAllSentences,
   getCourseWords,
-  DIALECT_DICTIONARY,
-  HONORIFIC_PAIRS_20,
+  getDialectEntries,
+  getHonorificPairs,
+  lessonDialectEntry,
+  lessonHonorificPair,
   PitchReferenceFlyweight,
   findLetter,
   findMedia,
@@ -249,12 +251,12 @@ function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseIt
  * một câu trả lời đúng: “tôi” (trung tính, lịch sự trong nhiều tình huống), cách xưng của các cặp khác có
  * cùng người nghe, và cặp “cháu”/“con” trong gia đình.
  */
-function pronounDistractors(answer: string, listener: string): string[] {
+function pronounDistractors(answer: string, listener: string, pairs = getHonorificPairs()): string[] {
   const listeners = new Set(listener.split('/').map(norm));
-  const sameListener = HONORIFIC_PAIRS_20.filter((x) => x.listener.split('/').some((l) => listeners.has(norm(l)))).map((x) => norm(x.speaker));
+  const sameListener = pairs.filter((x) => x.listener.split('/').some((l) => listeners.has(norm(l)))).map((x) => norm(x.speaker));
   const kin = ['cháu', 'con'].includes(norm(answer)) ? ['cháu', 'con'] : [];
   const banned = new Set([...sameListener, ...kin, 'tôi']);
-  return HONORIFIC_PAIRS_20.map((x) => x.speaker).filter((sp) => !banned.has(norm(sp)));
+  return pairs.map((x) => x.speaker).filter((sp) => !banned.has(norm(sp)));
 }
 
 /** Một bên của cặp xưng hô A6 hiển thị ngắn: “thầy/cô” => “thầy”, “quý vị / các cụ” => “quý vị” */
@@ -262,15 +264,15 @@ const firstTerm = (s: string) => s.split('/')[0].trim();
 const pairLabel = (speaker: string, listener: string) => `${firstTerm(speaker)} – ${firstTerm(listener)}`;
 
 /**
- * Nhiễu cho bài xưng hô ngữ cảnh: lấy từ 20 cặp A6 nhưng bỏ cặp có thể chấp nhận được, để không chấm sai câu đúng:
- * cùng cách xưng hoặc cùng cách gọi với đáp án, cặp xưng “tôi” (trung tính), “con” khi đáp án là “cháu” (nhiều nơi
- * cháu xưng con với ông bà), và cặp bạn bè còn lại (mình – bạn ↔ tớ – cậu).
+ * Nhiễu cho bài xưng hô ngữ cảnh: lấy từ các cặp xưng hô đã phát hành (mặc định 20 cặp A6) nhưng bỏ cặp có thể chấp nhận được,
+ * để không chấm sai câu đúng: cùng cách xưng hoặc cùng cách gọi với đáp án, cặp xưng “tôi” (trung tính), “con” khi đáp án
+ * là “cháu” (nhiều nơi cháu xưng con với ông bà), và cặp bạn bè còn lại (mình – bạn ↔ tớ – cậu).
  */
 function situationDistractors(speaker: string, listener: string): string[] {
   const peers = new Set(['mình – bạn', 'tớ – cậu']);
   const answer = pairLabel(speaker, listener);
   const out = new Set<string>();
-  for (const p of HONORIFIC_PAIRS_20) {
+  for (const p of getHonorificPairs()) {
     const sp = norm(firstTerm(p.speaker));
     const li = norm(firstTerm(p.listener));
     const label = pairLabel(p.speaker, p.listener);
@@ -439,7 +441,8 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
       return { kind: 'tone', key, prompt: t('qTone', { word: ref.word, tone: toneName(ref.tone) }), tone: ref.tone, word: ref.word };
     }
     case 'pronoun': {
-      const p = HONORIFIC_PAIRS_20.find((x) => x.id === ref.pair);
+      const pairs = getHonorificPairs();
+      const p = lessonHonorificPair(pairs, ref.pair);
       if (!p) throw new Error(`Không có cặp ${ref.pair}`);
       const en = lang() === 'en';
       return {
@@ -447,17 +450,18 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
         key,
         variant: 'pronoun',
         prompt: t('qPronoun', { relation: en && p.relationNameEn ? p.relationNameEn : p.relationName, listener: p.listener }),
-        options: options(p.speaker, pronounDistractors(p.speaker, p.listener), choices, r),
+        options: options(p.speaker, pronounDistractors(p.speaker, p.listener, pairs), choices, r),
         answer: p.speaker,
         explanation: `${p.example} — ${en && p.explanationEn ? p.explanationEn : p.explanation}`
       };
     }
     case 'dialect': {
-      const e = DIALECT_DICTIONARY.find((x) => x.id === ref.entry);
+      const dictionary = getDialectEntries();
+      const e = lessonDialectEntry(dictionary, ref.entry, ref.region);
       if (!e || e[ref.region] === e.north) throw new Error(`Không có mục ${ref.entry}/${ref.region}`);
       const answer = e[ref.region];
       // Nhiễu: chỉ lấy từ không phải tên gọi khác của CÙNG vật ở bất kỳ miền nào
-      const pool = DIALECT_DICTIONARY.filter((x) => x.id !== e.id).flatMap((x) => [x[ref.region], x.north]);
+      const pool = dictionary.filter((x) => x.id !== e.id).flatMap((x) => [x[ref.region], x.north]);
       return {
         kind: 'choice',
         key,

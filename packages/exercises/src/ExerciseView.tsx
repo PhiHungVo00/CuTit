@@ -38,7 +38,7 @@ export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip: skipW
       {item.kind === 'teach' && <TeachCard item={item} headingId="ct-ex-q" onDone={onDone} />}
       {item.kind === 'assemble' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
-          <AssembleExercise retryAtEnd={retryAtEnd} key={item.key} item={item} onDone={onDone} />
+          <AssembleExercise retryAtEnd={retryAtEnd} key={item.key} item={item} onDone={onDone} onSkip={onSkip} />
         </Suspense>
       )}
       {item.kind === 'choice' && <ChoiceExercise retryAtEnd={retryAtEnd} key={item.key} item={item} headingId={introChoice ? 'ct-ex-q' : undefined} onDone={onDone} onSkip={onSkip} onListenFallback={onListenFallback} />}

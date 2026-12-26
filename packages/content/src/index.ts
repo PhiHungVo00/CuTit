@@ -1,7 +1,8 @@
 export {
   HonorificInterpreter,
   HONORIFIC_PAIRS_20,
-  getHonorificPairs
+  getHonorificPairs,
+  lessonHonorificPair
 } from './honorifics/HonorificInterpreter.js';
 export type {
   ContextExpression,
@@ -17,7 +18,6 @@ export type * from './pages/appPages.js';
 export * from './pitch/PitchReferenceFlyweight.js';
 export * from './culture/culture.js';
 export * from './sentences/sentences.js';
-export * from './placement/placement.js';
 export * from './scenarios/scenarios.js';
 export * from './course/course.js';
 export { diligenceDigest, isDiligenceQuestion } from './course/diligence.js';

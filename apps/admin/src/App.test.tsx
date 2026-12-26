@@ -73,6 +73,13 @@ function gateway(over: Partial<Gw> = {}) {
         social: { friendships: 2, messages7d: 9, calls7d: 1, relaySeconds7d: 30, openChatReports: 0, activeRestrictions: 0 },
         openFeedback: 3,
         pushDevices: 4,
+        storage: { feedbackFiles: 0, feedbackBytes: 0, chatFiles: 0, chatBytes: 0, audioAssets: 0, pendingBlobDeletions: 0 },
+        content: {
+          latestReleaseVersion: null,
+          entries: { draft: 0, in_review: 0, approved: 0, rejected: 0, superseded: 0, deprecated: 0 },
+          audio: { draft: 0, in_review: 0, approved: 0, rejected: 0, superseded: 0, needsHuman: 0 },
+          jobs: { queued: 0, running: 0, ready: 0, failed: 0, accepted: 0 }
+        },
         features: [{ key: 'chat', on: true }]
       });
     }

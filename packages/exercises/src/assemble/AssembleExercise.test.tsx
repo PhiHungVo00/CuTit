@@ -83,3 +83,31 @@ it.each([
   if (hint) expect(await within(screen.getByRole('status')).findByText(note)).toHaveProperty('lang', language);
   else expect(within(screen.getByRole('status')).queryByText(note)).toBeNull();
 });
+
+it('bài ghép tiếng hiện nút bỏ qua dưới nút Kiểm tra và ẩn sau khi kiểm tra', async () => {
+  const onSkip = vi.fn();
+  render(<ExerciseView item={item} onDone={vi.fn()} onSkip={onSkip} />);
+  const check = await screen.findByRole('button', { name: 'Kiểm tra' });
+  const skip = screen.getByRole('button', { name: /Không nghe được lúc này/ });
+  expect(check.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  fireEvent.click(skip);
+  expect(onSkip).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('radio', { name: 'b' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'a' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'thanh ngang' }));
+  fireEvent.click(check);
+  expect(screen.queryByRole('button', { name: /Không nghe được lúc này/ })).toBeNull();
+});
+
+it('bài có ảnh vẫn hiện nút bỏ qua vì app không hiện ảnh', async () => {
+  const onSkip = vi.fn();
+  render(<ExerciseView item={{ ...item, image: 'img-ba' }} onDone={vi.fn()} onSkip={onSkip} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Không nghe được lúc này/ }));
+  expect(onSkip).toHaveBeenCalledTimes(1);
+});
+
+it('không truyền onSkip thì không hiện nút bỏ qua', async () => {
+  render(<ExerciseView item={item} onDone={vi.fn()} />);
+  await screen.findByRole('button', { name: 'Kiểm tra' });
+  expect(screen.queryByRole('button', { name: /Không nghe được lúc này/ })).toBeNull();
+});
