@@ -1,35 +1,98 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { MusicChoice } from '@vietlearning/shared/audio';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
 const KEY = 'cutit_rn_device_settings';
-type DeviceSettings = {
+
+export type UiLanguage = 'vi' | 'en';
+export type { MusicChoice };
+
+export interface DeviceSettings {
   listening: boolean;
   speaking: boolean;
+  sfx: boolean;
   haptics: boolean;
+  music: boolean;
+  musicTrack: MusicChoice;
+  musicVolume: number;
   reducedMotion: boolean;
   voiceConsent: boolean;
+  cameraConsent: boolean;
+  liveConsent: boolean;
+  liveVideoConsent: boolean;
   persona: 'be_cu_tit' | 'co_giao';
   correctionLevel: 'gentle' | 'strict' | 'off';
-};
+  uiLanguage: UiLanguage;
+}
+
 const defaults: DeviceSettings = {
-  listening: true, speaking: true, haptics: false, reducedMotion: false, voiceConsent: false,
-  persona: 'be_cu_tit', correctionLevel: 'gentle',
+  listening: true,
+  speaking: true,
+  sfx: true,
+  haptics: false,
+  music: true,
+  musicTrack: 'rotate',
+  musicVolume: 0.35,
+  reducedMotion: false,
+  voiceConsent: false,
+  cameraConsent: false,
+  liveConsent: false,
+  liveVideoConsent: false,
+  persona: 'be_cu_tit',
+  correctionLevel: 'gentle',
+  uiLanguage: 'vi',
 };
-let value = defaults;
+
+let value: DeviceSettings = defaults;
 let loaded = false;
 const listeners = new Set<() => void>();
-const ready = AsyncStorage.getItem(KEY).then(raw => {
-  if (raw) value = { ...defaults, ...JSON.parse(raw) };
-}).catch(() => undefined).then(() => {
-  loaded = true;
-  for (const listener of listeners) listener();
-});
+const changeListeners = new Set<(source: 'local' | 'remote') => void>();
+
+const ready = AsyncStorage.getItem(KEY)
+  .then(raw => {
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DeviceSettings>;
+      value = {
+        ...defaults,
+        ...parsed,
+        musicVolume:
+          typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
+            ? Math.max(0, Math.min(1, parsed.musicVolume))
+            : defaults.musicVolume,
+        uiLanguage: parsed.uiLanguage === 'en' ? 'en' : 'vi',
+      };
+    }
+  })
+  .catch(() => undefined)
+  .then(() => {
+    loaded = true;
+    emit('local');
+  });
+
 let writes: Promise<unknown> = Promise.resolve();
+
+function emit(source: 'local' | 'remote') {
+  for (const listener of listeners) listener();
+  for (const listener of changeListeners) listener(source);
+}
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function subscribeDeviceSettingsChanges(listener: (source: 'local' | 'remote') => void) {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+export function getDeviceSettings(): DeviceSettings {
+  return value;
 }
 
 export function useDeviceSettings() {
@@ -50,18 +113,46 @@ export function useReduceMotion() {
   const [system, setSystem] = useState(false);
   useEffect(() => {
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setSystem(value); }).catch(() => undefined);
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(v => {
+        if (active) setSystem(v);
+      })
+      .catch(() => undefined);
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystem);
-    return () => { active = false; subscription.remove(); };
+    return () => {
+      active = false;
+      subscription.remove();
+    };
   }, []);
   return reducedMotion || system;
 }
 
-export async function updateDeviceSettings(patch: Partial<typeof defaults>) {
+export async function updateDeviceSettings(patch: Partial<DeviceSettings>) {
   await ready;
-  value = { ...value, ...patch };
-  for (const listener of listeners) listener();
+  const nextVolume =
+    patch.musicVolume !== undefined
+      ? Math.max(0, Math.min(1, patch.musicVolume))
+      : value.musicVolume;
+  value = { ...value, ...patch, musicVolume: nextVolume };
+  emit('local');
   const snapshot = JSON.stringify(value);
   writes = writes.catch(() => undefined).then(() => AsyncStorage.setItem(KEY, snapshot));
   await writes;
+}
+
+/** Áp thay đổi đồng bộ từ máy chủ mà không phát ngược thành sự kiện local. */
+export async function applySyncedDeviceSettings(patch: Partial<DeviceSettings>) {
+  await ready;
+  value = { ...value, ...patch };
+  emit('remote');
+  const snapshot = JSON.stringify(value);
+  writes = writes.catch(() => undefined).then(() => AsyncStorage.setItem(KEY, snapshot));
+  await writes;
+}
+
+/** Nhạc nền theo giờ địa phương: 5–11 sáng, 12–17 chiều, còn lại tối (giống packages/state/src/deviceSettings.ts). */
+export function trackForHour(hour: number): 'sang-lang' | 'chieu-dong' | 'trau-ve' {
+  if (hour >= 5 && hour < 12) return 'sang-lang';
+  if (hour >= 12 && hour < 18) return 'chieu-dong';
+  return 'trau-ve';
 }
