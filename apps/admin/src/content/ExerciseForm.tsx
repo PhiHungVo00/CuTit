@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@vietlearning/ui';
 import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20 } from '@vietlearning/content';
-import { ExerciseRefSchema, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
+import { ExerciseRefSchema, TRACE_GLYPHS, type ContentKind, type ExerciseRef } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import type { ContentApi } from './api';
 import { exerciseLabels, kindLabels, toneLabels } from './labels';
@@ -28,7 +28,7 @@ export function linkedContent(ref: ExerciseRef): { kind: ContentKind; id: string
 }
 
 export function exerciseCaption(ref: ExerciseRef): string {
-  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : '');
+  return linkedContent(ref)?.id ?? ('word' in ref ? ref.word : 'pair' in ref ? ref.pair : 'entry' in ref ? ref.entry : 'glyph' in ref ? ref.glyph : '');
 }
 
 export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: ExerciseRef): void }) {
@@ -50,7 +50,7 @@ export function ExerciseForm({ api, onAdd }: { api: ContentApi; onAdd(ref: Exerc
 
 function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: ExerciseType; onAdd(ref: ExerciseRef): void }) {
   const { t, lang } = useI18n();
-  const [values, setValues] = useState<Record<string, unknown>>({ dir: 'vi-en', blank: 0, region: 'central', tone: 'ngang' });
+  const [values, setValues] = useState<Record<string, unknown>>({ dir: 'vi-en', blank: 0, region: 'central', tone: 'ngang', glyph: 'a' });
   const [id, setId] = useState<string>();
   const [pending, setPending] = useState(false);
   const targets = targetKinds[type as keyof typeof targetKinds];
@@ -90,6 +90,7 @@ function ExerciseOptions({ api, type, onAdd }: { api: ContentApi; type: Exercise
       <label>{t('fieldVi')}<input onChange={(event) => set('word', event.target.value.trim() || undefined)} /></label>
       {select('tone', t('fieldTone'), Object.entries(toneLabels).map(([value, name]) => [value, t(name)]))}
     </>}
+    {type === 'trace' && select('glyph', t('unitsGlyph'), TRACE_GLYPHS.map((glyph) => [glyph, glyph in toneLabels ? t(toneLabels[glyph as keyof typeof toneLabels]) : glyph]))}
     {type === 'pronoun' && select('pair', t('unitsPair'), pairOptions)}
     {type === 'dialect' && <>
       <label>{t('unitsRegion')}

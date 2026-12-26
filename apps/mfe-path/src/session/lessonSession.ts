@@ -53,7 +53,7 @@ export function answer(s: SessionState, r: { key: string; correct: boolean; skip
   const cur = current(s);
   if (!cur || cur.key !== r.key) return s;
   const pos = s.pos + 1;
-  if (cur.ref.type === 'teach') return { ...s, pos, done: pos >= s.queue.length };
+  if (cur.ref.type === 'teach' || cur.ref.type === 'trace') return { ...s, pos, done: pos >= s.queue.length };
 
   const firstTry = { ...s.firstTry };
   const skipped = [...s.skipped];
