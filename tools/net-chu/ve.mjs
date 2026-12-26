@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 const require = createRequire(resolve('apps/host-shell/package.json'));
 const { chromium } = require('@playwright/test');
 const [out, ...only] = process.argv.slice(2);
-const glyphs = JSON.parse(readFileSync('packages/exercises/src/trace/strokes.json', 'utf8'));
+const glyphs = JSON.parse(readFileSync(process.env.STROKES ?? 'packages/exercises/src/trace/strokes.json', 'utf8'));
 const marks = { huyen: 'à', sac: 'á', hoi: 'ả', nga: 'ã', nang: 'ạ' };
 const colors = ['#d9480f', '#1971c2', '#2b8a3e', '#9c36b5', '#e67700'];
 const S = 0.6; // px mỗi đơn vị
