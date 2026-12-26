@@ -126,9 +126,10 @@ async function tapAndroid(id, label, scroll = false) {
     const target = androidNode(id, label);
     if (!scroll) return target;
     // Mục cần bấm nằm cuối trang Hồ sơ: cuộn tới khi nút nằm trọn phía trên thanh tab.
-    const bottomOf = (item) => Number(item?.bounds?.match(/,(\d+)\]$/)?.[1]);
+    // Nút bị cuộn khuất có khung cao 0: chỉ nhận khi khung hợp lệ và nằm trọn trên thanh tab.
+    const box = target?.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
     const tabTop = Number(androidNode('tab-profile')?.bounds?.match(/^\[\d+,(\d+)\]/)?.[1]);
-    if (target && (!tabTop || bottomOf(target) <= tabTop)) return target;
+    if (box && box[2] > box[0] && box[3] > box[1] && (!tabTop || box[3] <= tabTop)) return target;
     if (swipes < 8) {
       const size = adb('shell', 'wm', 'size').toString().match(/(\d+)x(\d+)/g)?.at(-1);
       const [width, height] = size?.split('x').map(Number) ?? [];
