@@ -56,7 +56,7 @@ import { createDbProvider, type DbProvider } from './db/client.js';
 import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
-import { dbErrorCode, redactDbError, redactDbMessage, serializeDbError } from './lib/dbErrorRedact.js';
+import { dbErrorCode, redactDbError, serializeDbError } from './lib/dbErrorRedact.js';
 import { redactSignedUrl } from './lib/logRedact.js';
 import { AdminAlerts } from './services/admin/alerts.js';
 import { purgeAdminData } from './services/admin/purge.js';
@@ -469,17 +469,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       code?: string;
       providerCalls?: number;
       details?: Record<string, unknown>;
-      message?: string;
     };
     const status = err.statusCode ?? 500;
     const code = err.code;
     const safe = redactDbError(error);
-    const safeMessage =
-      safe instanceof Error
-        ? safe.message
-        : typeof err.message === 'string'
-          ? redactDbMessage(err.message)
-          : undefined;
+    const safeMessage = safe && typeof safe === 'object' && 'message' in safe && typeof safe.message === 'string'
+      ? safe.message
+      : undefined;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
     if (code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: err.providerCalls }, 'AI busy');
     else if (status >= 500) {
