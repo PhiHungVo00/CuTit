@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS } from '@vietlearning/content';
+import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
-import { AppPageSchema, draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
+import { AppPageSchema, draftSchemaFor, hasReviewedField, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
@@ -39,7 +40,7 @@ export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
   const page = APP_PAGES.find((item) => item.id === id);
   if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north', 'prompt', 'base']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -69,7 +70,7 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
   const draft = draftSchemaFor(kind).safeParse(input);
   if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
   const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
-  if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
+  if (hasReviewedField(kind)) doc.reviewed = kind === 'media';
   const full = schemaFor(kind).safeParse(doc);
   if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
   if (kind === 'app_page') {
@@ -181,7 +182,7 @@ export async function approveItem(tx: Tx, id: string, reviewerId: string, now: D
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
   await tx.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
-  const doc = 'reviewed' in schemaFor(kind).shape ? { ...(e.doc as object), reviewed: true } : e.doc;
+  const doc = hasReviewedField(kind) ? { ...(e.doc as object), reviewed: true } : e.doc;
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'approved', doc, reviewedBy: reviewerId, reviewedAt: now, rejectReason: null })
@@ -205,6 +206,8 @@ const BUNDLED_LEARNER_IDS: Partial<Record<ContentKind, ReadonlySet<string>>> = {
   culture_card: new Set(CULTURE_CARDS.map((item) => item.id)),
   honorific_pair: new Set(HONORIFIC_PAIRS_20.map((item) => item.id)),
   dialect_entry: new Set(DIALECT_DICTIONARY.map((item) => item.id)),
+  placement_question: new Set(PLACEMENT_QUESTIONS.map((item) => item.id)),
+  tone_set: new Set(TONE_SETS.map((item) => item.id)),
 };
 
 /** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
