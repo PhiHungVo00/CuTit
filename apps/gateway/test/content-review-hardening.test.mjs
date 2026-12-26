@@ -1,3 +1,4 @@
+import { makeApp, guest } from './helpers.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -111,7 +112,53 @@ test('01: sửa/gửi/duyệt/từ chối phải gửi đúng mã băm và số 
   }
 });
 
-test('02: chỉ WAV và tranh thuộc bản phát hành/gói mang sẵn mới tải công khai; xem trước qua phiên quản trị', async () => {
+test('02: tải được chính URL do TTS trả về', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'review-tts-'));
+  const wav = Buffer.from('RIFF0000WAVEfmt data');
+  const tts = {
+    name: 'fake', model: 'fake', voice: 'Kore', promptVersion: 'v1',
+    async synthesize() { return { wav }; },
+  };
+  const app = await makeApp({ TTS_AUDIO_DIR: dir }, { tts });
+  try {
+    const { headers } = await guest(app);
+    const res = await app.inject({ method: 'POST', url: '/v1/speech/synthesize', headers,
+      payload: { text: 'Câu mới', dialect: 'north' } });
+    assert.equal(res.statusCode, 200, res.body);
+    const audio = await app.inject({ url: new URL(res.json().audioUrl).pathname });
+    assert.equal(audio.statusCode, 200, audio.body);
+    assert.deepEqual(audio.rawPayload, wav);
+  } finally {
+    await app.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('02: gói cũ vẫn tải được tranh và WAV dù bản mới đã thay cả hai', async () => {
+  const w = await world();
+  try {
+    const db = await w.ctx.db();
+    const key = 'a'.repeat(64);
+    const file = key + '.webp';
+    const blobKey = 'content/audio/' + key + '.wav';
+    putBlob(w.blobDir, blobKey, 'old audio');
+    putBlob(w.blobDir, 'content/media/' + file, 'old image');
+    await db.insert(schema.contentAudio).values({
+      text: 'cũ', dialect: 'north', status: 'rejected', origin: 'upload', sha256: key, blobKey,
+    });
+    await db.insert(schema.contentReleases).values([
+      { version: 101, manifest: {}, snapshot: { media: [{ file }] }, audioMap: { 'u0a-north': { cũ: key } } },
+      { version: 102, manifest: {}, snapshot: { media: [] }, audioMap: {} },
+    ]);
+    assert.equal((await w.ctx.app.inject({ url: '/media/' + file + '?v=101' })).statusCode, 200);
+    assert.equal((await w.ctx.app.inject({ url: '/audio/' + key + '.wav?v=101' })).statusCode, 200);
+  } finally {
+    await w.ctx.close();
+    rmSync(w.root, { recursive: true, force: true });
+  }
+});
+
+test('02: chặn nội dung chưa duyệt, cho phép gói mang sẵn và xem trước qua quản trị', async () => {
   const w = await world();
   try {
     const editor = await w.staff('bien.tap', 'editor');
@@ -123,14 +170,24 @@ test('02: chỉ WAV và tranh thuộc bản phát hành/gói mang sẵn mới t�
     const listedFile = `${'4'.repeat(64)}.svg`;
     const wav = Buffer.from('RIFF0000WAVEfmt data');
 
-    // Tệp có thật trong kho/đĩa nhưng chưa phát hành và không thuộc gói mang sẵn => 404.
+    // WAV chưa có dòng quản trị tải được, tranh chưa phát hành vẫn bị chặn.
     putBlob(w.blobDir, `content/audio/${unlistedKey}.wav`, wav);
     mkdirSync(w.audioDir, { recursive: true });
     writeFileSync(join(w.audioDir, `${unlistedKey}.wav`), wav);
     putBlob(w.blobDir, `content/media/${unlistedFile}`, '<svg/>');
     mkdirSync(w.mediaDir, { recursive: true });
     writeFileSync(join(w.mediaDir, unlistedFile), '<svg/>');
-    assert.equal((await w.ctx.app.inject({ url: `/audio/${unlistedKey}.wav` })).statusCode, 404);
+    const db = await w.ctx.db();
+    const getAudio = () => w.ctx.app.inject({ url: `/audio/${unlistedKey}.wav` });
+    assert.equal((await getAudio()).statusCode, 200);
+    const row = (sha256, status) => ({
+      text: 'thử', dialect: 'north', origin: 'upload', sha256, status, blobKey: `content/audio/${sha256}.wav`,
+    });
+    for (const status of ['draft', 'in_review', 'rejected']) {
+      await db.insert(schema.contentAudio).values(row(unlistedKey, status));
+      assert.equal((await getAudio()).statusCode, 404, status);
+    }
+    await db.insert(schema.contentAudio).values(row(listedKey, 'draft'));
     assert.equal((await w.ctx.app.inject({ url: `/media/${unlistedFile}` })).statusCode, 404);
 
     // Gói mang sẵn trên đĩa xác định tệp được phép tải công khai.
