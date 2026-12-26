@@ -1,0 +1,176 @@
+{
+  "name": "CuTit — Tổng hợp phát hành",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "name": "Mỗi ngày lúc 08:00",
+      "id": "9c4ea987-5032-46a8-873c-34536fac9c66"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "name": "Chạy thủ công",
+      "id": "2f2ed6b8-3f59-4237-80f6-768716cbc1c0"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/PhiHungVo00/CuTit/actions/workflows/phat-hanh.yml/runs?branch=main&per_page=5",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "cutit-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        100
+      ],
+      "name": "Đọc lượt phát hành",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "id": "3edb7bbd-511f-4828-b888-4df9d3d032c2"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://becutit.me/apk/app-versions.json",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "cutit-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        500,
+        100
+      ],
+      "name": "Đọc phiên bản đang đăng",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "id": "b15593f8-7e5c-4c33-8cc8-236e020bbdb2"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function loiDoc(phanHoi) {\n  if (phanHoi.statusCode >= 400) return \"máy chủ trả lỗi HTTP \" + phanHoi.statusCode;\n  if (phanHoi.error) return \"yêu cầu thất bại hoặc phản hồi không phải JSON\";\n  return \"phản hồi thiếu dữ liệu hoặc sai định dạng\";\n}\n\nconst phanHoiApk = $input.first()?.json ?? {};\nconst phanHoiGitHub = $(\"Đọc lượt phát hành\").first()?.json ?? {};\nconst dong = [\"TỔNG HỢP PHÁT HÀNH — CuTit\", \"\", \"Phiên bản đang đăng\"];\n\nconst { apk, web } = phanHoiApk.body ?? {};\nif (phanHoiApk.statusCode !== 200 || typeof apk?.latestVersion !== \"string\" || !apk.latestVersion) {\n  dong.push(\"• Chưa đọc được phiên bản: \" + loiDoc(phanHoiApk) + \".\");\n} else {\n  const build = Number.isInteger(apk.latestBuild) ? \" (bản dựng \" + apk.latestBuild + \")\" : \"\";\n  dong.push(\"• Android APK \" + apk.latestVersion + build);\n  if (apk.apkFile?.url) dong.push(\"• Tải APK: \" + apk.apkFile.url);\n  if (web?.latestVersion) dong.push(\"• Web \" + web.latestVersion);\n}\n\nconst ketQua = {\n  success: \"Thành công\", failure: \"Thất bại\", cancelled: \"Đã hủy\", skipped: \"Bỏ qua\",\n  timed_out: \"Hết thời gian\", action_required: \"Cần xử lý\", neutral: \"Trung tính\",\n  stale: \"Đã cũ\", startup_failure: \"Lỗi khởi động\",\n  queued: \"Đang xếp hàng\", in_progress: \"Đang chạy\",\n  waiting: \"Đang chờ\", pending: \"Đang chờ\", requested: \"Đã yêu cầu chạy\", completed: \"Đã kết thúc\",\n};\nconst dinhDangGio = new Intl.DateTimeFormat(\"vi-VN\", {\n  timeZone: \"Asia/Ho_Chi_Minh\", dateStyle: \"short\", timeStyle: \"short\",\n});\n\ndong.push(\"\", \"5 lượt chạy phát hành gần nhất trên main\");\nconst luotChay = phanHoiGitHub.body?.workflow_runs;\nif (phanHoiGitHub.statusCode !== 200 || !Array.isArray(luotChay)) {\n  dong.push(\"• Chưa lấy được lượt chạy: \" + loiDoc(phanHoiGitHub) + \".\");\n} else if (luotChay.length === 0) {\n  dong.push(\"• Chưa có lượt chạy nào.\");\n} else {\n  for (const luot of luotChay) {\n    const trangThai = ketQua[luot.conclusion || luot.status] ?? \"Chưa rõ kết quả\";\n    const mocGio = Date.parse(luot.created_at);\n    const gio = Number.isFinite(mocGio) ? \" · \" + dinhDangGio.format(mocGio) : \"\";\n    dong.push(\"• Lượt #\" + luot.run_number + \" — \" + trangThai + gio + \" — \" + luot.html_url);\n  }\n}\n\nreturn [{ json: { banTin: dong.join(\"\\n\") } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        100
+      ],
+      "name": "Bản tổng hợp",
+      "id": "9c3508d8-8c20-4663-8a51-d7607fabd5e8"
+    }
+  ],
+  "connections": {
+    "Mỗi ngày lúc 08:00": {
+      "main": [
+        [
+          {
+            "node": "Đọc lượt phát hành",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy thủ công": {
+      "main": [
+        [
+          {
+            "node": "Đọc lượt phát hành",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc lượt phát hành": {
+      "main": [
+        [
+          {
+            "node": "Đọc phiên bản đang đăng",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc phiên bản đang đăng": {
+      "main": [
+        [
+          {
+            "node": "Bản tổng hợp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

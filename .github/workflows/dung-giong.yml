@@ -1,0 +1,45 @@
+name: Dựng giọng đọc
+
+# Dựng âm thanh khóa học trên máy ảo (cùng model và phiên bản với tools/tts-local/server.py).
+# Mỗi tệp tools/tts-local/lo/<tên>.jobs.json cho ra một gói kết quả <tên> để `tts:colab import`.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['tools/tts-local/lo/**', 'tools/tts-local/colab_batch.py', '.github/workflows/dung-giong.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Cài thư viện
+        run: >
+          pip install -q vieneu==3.8.4 sea-g2p==0.10.0 onnxruntime==1.32.0 faster-whisper==1.2.1
+          ctranslate2==4.9.0 numpy==2.4.6 soundfile==0.14.0 soxr==1.1.0 tokenizers==0.23.3
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: dung-giong-model-v1
+      - name: Dựng
+        run: |
+          shopt -s nullglob # không có lô nào (vừa xóa tệp lô xong) thì thôi, không báo lỗi
+          for f in tools/tts-local/lo/*.jobs.json; do
+            ten=$(basename "$f" .jobs.json)
+            mkdir -p "out/$ten"
+            cp "$f" "out/$ten/jobs.json"
+            python -u tools/tts-local/colab_batch.py --jobs "$f" --out "out/$ten"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: giong-doc
+          path: out
+          retention-days: 14
