@@ -106,7 +106,7 @@ jobs:
       - name: Thiết bị âm thanh ảo cho máy ảo
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq pulseaudio >/dev/null
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils >/dev/null
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=cutit
           pactl set-default-sink cutit
@@ -115,6 +115,36 @@ jobs:
           pactl set-source-volume cutit.monitor 100%
           # Phát một âm đều vào loa ảo để micro ảo (monitor) có tín hiệu.
           pactl load-module module-sine sink=cutit frequency=440
+          echo '--- pactl info ---'
+          pactl info | grep -E '^(Server String|Default Sink|Default Source):' || true
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          # Đối chứng phía host: đọc 0.5 s PCM từ cutit.monitor xem chính nguồn ảo có tiếng hay không.
+          if command -v parec >/dev/null 2>&1; then
+            host_pcm="$RUNNER_TEMP/cutit-host-mic.pcm"
+            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+            node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor: samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+            " "$host_pcm" || true
+            rm -f "$host_pcm"
+          else
+            echo 'parec không có sẵn.'
+          fi
 
       - name: Khởi động AVD Android 35
         id: avd
@@ -138,8 +168,14 @@ jobs:
             echo 'hw.audioInput=yes' >> "$avd_config"
           fi
           emulator -accel-check
+          echo '--- emulator audio help ---'
+          emulator -version | head -n 3 || true
+          emulator -help-all | grep -iE 'audio|sound|mic|pulse|qemu' | head -n 60 || true
           adb start-server
-          # Giữ thiết bị âm thanh ảo để AudioRecord chạy, với mic máy host tắt mặc định.
+          # Giữ thiết bị âm thanh ảo để AudioRecord chạy; trỏ rõ QEMU/PulseAudio tới cutit.monitor.
+          echo 'Khởi động emulator với QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor'
+          QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
+          PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor \
           emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software -no-window \
             -no-snapshot -no-boot-anim -allow-host-audio -camera-back none -camera-front none -no-metrics \
             >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
@@ -154,6 +190,7 @@ jobs:
               # Bật đường âm thanh host -> micro máy ảo (mặc định emulator trả số 0
               # cho micro dù đã có -allow-host-audio và PulseAudio monitor).
               hostmic="$(adb -s emulator-5554 emu avd hostmicon | tr -d '\r')"
+              echo "hostmicon: $hostmic"
               if [[ "$hostmic" != OK* ]]; then
                 echo "Không bật được host microphone: $hostmic" >&2
                 exit 1
@@ -169,7 +206,90 @@ jobs:
 
       - name: Smoke React Native
         timeout-minutes: 10
-        run: node apps/mobile/scripts/emulator-smoke.mjs
+        run: |
+          probe_log="$RUNNER_TEMP/cutit-rn-audio-probe.log"
+          : > "$probe_log"
+          # Theo dõi luồng thu âm trên host (PulseAudio) và phía Android trong lúc smoke chạy.
+          (
+            prev=""
+            while true; do
+              so="$(pactl list short source-outputs 2>/dev/null || true)"
+              flinger="$(timeout 3s adb -s emulator-5554 shell dumpsys media.audio_flinger 2>/dev/null | grep -E 'Input thread|RecordThread|AudioRecord|source|vn\.edu\.uit\.becutit\.rn' | head -n 12 || true)"
+              cur="source-outputs: ${so:-<none>}"
+              if [[ -n "$so" || -n "$flinger" || "$cur" != "$prev" ]]; then
+                printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$cur" >> "$probe_log"
+                if [[ -n "$so" ]]; then
+                  pactl list source-outputs 2>/dev/null | grep -E '^(Source Output #|	Source:|	Mute:|	Volume:|		application\.name|		media\.name|		application\.process\.binary)' >> "$probe_log" || true
+                fi
+                if [[ -n "$flinger" ]]; then
+                  printf '  android: %s\n' "$(printf '%s' "$flinger" | tr '\n' ' | ' | cut -c1-400)" >> "$probe_log"
+                fi
+                prev="$cur"
+              fi
+              sleep 1
+            done
+          ) &
+          probe_pid=$!
+          set +e
+          node apps/mobile/scripts/emulator-smoke.mjs
+          smoke_exit=$?
+          set -e
+          kill "$probe_pid" 2>/dev/null || true
+          wait "$probe_pid" 2>/dev/null || true
+          exit "$smoke_exit"
+
+      - name: Chẩn đoán âm thanh máy ảo
+        if: ${{ always() && steps.avd.outcome == 'success' }}
+        run: |
+          echo '--- pactl list short sinks ---'
+          pactl list short sinks || true
+          echo '--- pactl list short sources ---'
+          pactl list short sources || true
+          echo '--- pactl list short sink-inputs ---'
+          pactl list short sink-inputs || true
+          echo '--- pactl list short source-outputs ---'
+          pactl list short source-outputs || true
+          echo '--- pactl list sources (summary) ---'
+          pactl list sources | grep -E '^(Source #|	State:|	Name:|	Description:|	Mute:|	Volume:)' || true
+          echo '--- Biến môi trường tiến trình qemu ---'
+          emu_pid="$(pgrep -f 'qemu-system' | head -n 1 || true)"
+          if [[ -n "$emu_pid" && -r "/proc/$emu_pid/environ" ]]; then
+            tr '\0' '\n' < "/proc/$emu_pid/environ" | grep -E '^(QEMU_|PULSE_|XDG_RUNTIME_DIR|ANDROID_)' | sort || true
+          else
+            echo 'Không tìm thấy tiến trình qemu-system đang chạy.'
+          fi
+          echo '--- Snapshot lúc smoke chạy (cutit-rn-audio-probe.log) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-audio-probe.log" ]]; then
+            tail -n 120 "$RUNNER_TEMP/cutit-rn-audio-probe.log" || true
+          else
+            echo 'Không có file probe.'
+          fi
+          echo '--- Emulator log (audio/mic/pulse/qemu) ---'
+          if [[ -f "$RUNNER_TEMP/cutit-rn-emulator.log" ]]; then
+            grep -iE 'audio|sound|mic|pulse|qemu|hostmic|warn|err' "$RUNNER_TEMP/cutit-rn-emulator.log" | tail -n 60 || true
+            echo '--- Emulator log (40 dòng cuối) ---'
+            tail -n 40 "$RUNNER_TEMP/cutit-rn-emulator.log" || true
+          fi
+          echo '--- Đối chứng lại cutit.monitor sau smoke ---'
+          if command -v parec >/dev/null 2>&1; then
+            host_pcm="$RUNNER_TEMP/cutit-host-mic-after.pcm"
+            timeout 3s parec --device=cutit.monitor --format=s16le --rate=16000 --channels=1 | head -c 16000 >"$host_pcm" || true
+            node -e "
+              const fs = require('node:fs');
+              const buf = fs.readFileSync(process.argv[1]);
+              const n = Math.floor(buf.length / 2);
+              let sq = 0, peak = 0;
+              for (let i = 0; i < n; i++) {
+                const s = buf.readInt16LE(i * 2);
+                sq += s * s;
+                const a = Math.abs(s);
+                if (a > peak) peak = a;
+              }
+              const rms = n ? Math.sqrt(sq / n) / 32768 : 0;
+              console.log('host cutit.monitor (after): samples=' + n + ' rms=' + rms.toFixed(4) + ' peak=' + (peak / 32768).toFixed(4));
+            " "$host_pcm" || true
+            rm -f "$host_pcm"
+          fi
 
       - name: Smoke gọi thoại
         if: ${{ always() && steps.avd.outcome == 'success' && hashFiles('apps/mobile/scripts/call-smoke.mjs') != '' }}
