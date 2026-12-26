@@ -306,7 +306,7 @@ async function lockReleases(tx: Tx) {
 export async function releasedMediaPack(db: Db, unitId: string, version?: number) {
   const row = await releaseAssetSource(db, version);
   if (!row) return version === undefined ? undefined : null;
-  return mediaPacks(row.snapshot as AuthoringBundle).get(unitId) ?? null;
+  return mediaPacks(row.snapshot as AuthoringBundle).get(unitId) ?? (version === undefined ? undefined : null);
 }
 
 export async function isReleasedContentPack(db: Db, hash: string): Promise<boolean> {
