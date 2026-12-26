@@ -1,5 +1,7 @@
 # Chạy n8n trên Windows
 
+Hai bản tổng hợp phát hành và việc đang mở hiện chạy bằng GitHub Actions. Xem tại **Actions → Tổng hợp CuTit → chọn lượt chạy → Summary**. Cấu hình n8n bên dưới được giữ để dành, hiện không cần cài.
+
 n8n chỉ mở trên máy này tại `http://127.0.0.1:5678`. Múi giờ là `Asia/Ho_Chi_Minh` và tính năng gửi dữ liệu chẩn đoán đã tắt trong cấu hình. **Máy tắt thì n8n không chạy**, kể cả các quy trình đã hẹn giờ. [Cài n8n bằng Docker](https://docs.n8n.io/deploy/host-n8n/install-options/install-with-docker) · [Tắt telemetry](https://docs.n8n.io/deploy/host-n8n/configure-n8n/security/control-telemetry)
 
 ## Yêu cầu
