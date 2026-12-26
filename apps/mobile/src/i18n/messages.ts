@@ -453,6 +453,7 @@ export const liveCallMessages = defineMessages(
     endedTitle: 'Đã kết thúc cuộc gọi',
     micPermissionDenied: 'Chưa có quyền dùng micro.',
     cameraPermissionDenied: 'Chưa có quyền dùng camera.',
+    cameraUnavailable: 'Chưa mở được camera.',
   },
   {
     title: 'Live call with Cu Tít (beta)',
@@ -489,5 +490,6 @@ export const liveCallMessages = defineMessages(
     endedTitle: 'Call ended',
     micPermissionDenied: 'Microphone permission denied.',
     cameraPermissionDenied: 'Camera permission denied.',
+    cameraUnavailable: 'Could not open the camera.',
   },
 );

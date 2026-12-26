@@ -144,7 +144,10 @@ export function LiveTutorCall({
     try {
       if (!(await liveMedia.startCamera(frontRef.current))) throw new Error('camera-unavailable');
     } catch {
-      if (attempt === cameraAttempt.current && !endingRef.current) setCamera(false);
+      if (attempt === cameraAttempt.current && !endingRef.current) {
+        setCamera(false);
+        setNotice(t('cameraUnavailable'));
+      }
     }
   }
 
@@ -277,7 +280,10 @@ export function LiveTutorCall({
     });
 
     const cameraSub = emitter.addListener('liveCameraError', () => {
-      if (!cancelled && !endingRef.current) setCamera(false);
+      if (!cancelled && !endingRef.current) {
+        setCamera(false);
+        setNotice(t('cameraUnavailable'));
+      }
     });
 
     const playSub = emitter.addListener('livePlaybackState', event => {
@@ -690,7 +696,7 @@ export function LiveTutorCall({
         <View style={styles.levelTrack}>
           <View style={[styles.levelFill, { width: `${Math.round(micLevel * 100)}%` }]} />
         </View>
-        {notice ? <Text style={[styles.caption, cameraOn && styles.lightText]}>{notice}</Text> : null}
+        {notice ? <Text testID="live-notice" style={[styles.caption, cameraOn && styles.lightText]}>{notice}</Text> : null}
         {captions.length > 0 && (
           <ScrollView style={styles.captionBox} contentContainerStyle={styles.captionContent}>
             {captions.slice(-4).map(c => (

@@ -45,6 +45,7 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
 
     // --- Audio Input (16 kHz PCM16 mono) ---
     private val recording = AtomicBoolean(false)
+    private var micActive: AtomicBoolean? = null
     private var recordThread: Thread? = null
     private var micRecorder: AudioRecord? = null
     private val micLock = Any()
@@ -83,109 +84,151 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Int) = Unit
 
     @ReactMethod
-    fun startMic(promise: Promise) = synchronized(micLock) {
-        if (invalidated || (recordThread?.isAlive == true && !recording.get())) {
-            promise.reject("E_MIC_BUSY", "Microphone is stopping")
-            return
+    fun startMic(promise: Promise) {
+        val stoppingThread = synchronized(micLock) {
+            if (invalidated) {
+                promise.reject("E_MIC_BUSY", "Microphone is closing")
+                return
+            }
+            if (recordThread?.isAlive == true && micActive?.get() != true) recordThread else null
         }
-        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            promise.reject("E_MIC_PERMISSION", "RECORD_AUDIO permission required")
-            return
+        if (stoppingThread != null) {
+            runCatching { stoppingThread.join(STOP_JOIN_TIMEOUT_MS) }
         }
-        if (recording.getAndSet(true)) {
-            promise.resolve(true)
-            return
-        }
-        val rate = 16_000
-        val minBuf = AudioRecord.getMinBufferSize(
-            rate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuf <= 0) {
-            recording.set(false)
-            promise.reject("E_MIC_UNSUPPORTED", "PCM 16kHz unsupported")
-            return
-        }
-        val recorder = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+        synchronized(micLock) {
+            if (invalidated) {
+                promise.reject("E_MIC_BUSY", "Microphone is closing")
+                return
+            }
+            if (recordThread?.isAlive == true && micActive?.get() != true) {
+                promise.reject("E_MIC_BUSY", "Microphone is stopping")
+                return
+            }
+            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                promise.reject("E_MIC_PERMISSION", "RECORD_AUDIO permission required")
+                return
+            }
+            if (recording.getAndSet(true)) {
+                promise.resolve(true)
+                return
+            }
+            val rate = 16_000
+            val minBuf = AudioRecord.getMinBufferSize(
                 rate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, CHUNK_SAMPLES * 4),
             )
-        } catch (err: Exception) {
-            recording.set(false)
-            promise.reject("E_MIC_FAILED", err)
-            return
-        }
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
-            recording.set(false)
-            promise.reject("E_MIC_FAILED", "AudioRecord init failed")
-            return
-        }
-
-        try {
-            recorder.startRecording()
-            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-        } catch (err: Exception) {
-            recorder.release()
-            recording.set(false)
-            promise.reject("E_MIC_FAILED", err)
-            return
-        }
-        micRecorder = recorder
-        recordThread = Thread({
-            val samples = ShortArray(CHUNK_SAMPLES)
-            val bytes = ByteArray(CHUNK_SAMPLES * 2)
-            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            try {
-                while (recording.get()) {
-                    val count = recorder.read(samples, 0, CHUNK_SAMPLES)
-                    if (count < 0 || !recording.get()) break
-                    if (count == 0) continue
-                    var sumSq = 0.0
-                    buf.clear()
-                    for (i in 0 until count) {
-                        val s = samples[i]
-                        buf.putShort(s)
-                        val norm = s / 32768.0
-                        sumSq += norm * norm
-                    }
-                    val rms = sqrt(sumSq / count)
-                    val encoded = Base64.encodeToString(bytes, 0, count * 2, Base64.NO_WRAP)
-                    emit(
-                        "liveAudioChunk",
-                        Arguments.createMap().apply {
-                            putString("data", encoded)
-                            putDouble("rms", rms)
-                        },
-                    )
-                }
-            } catch (_: Exception) {
-                // Stop gracefully when ending call
-            } finally {
-                runCatching {
-                    if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
-                }
+            if (minBuf <= 0) {
+                recording.set(false)
+                promise.reject("E_MIC_UNSUPPORTED", "PCM 16kHz unsupported")
+                return
+            }
+            val recorder = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    rate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minBuf, CHUNK_SAMPLES * 4),
+                )
+            } catch (err: Exception) {
+                recording.set(false)
+                promise.reject("E_MIC_FAILED", err)
+                return
+            }
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 recorder.release()
                 recording.set(false)
+                promise.reject("E_MIC_FAILED", "AudioRecord init failed")
+                return
             }
-        }, "CuTitLiveMic").apply { start() }
-        promise.resolve(true)
+
+            try {
+                recorder.startRecording()
+                check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            } catch (err: Exception) {
+                recorder.release()
+                recording.set(false)
+                promise.reject("E_MIC_FAILED", err)
+                return
+            }
+            val sessionActive = AtomicBoolean(true)
+            micActive = sessionActive
+            micRecorder = recorder
+            val thread = Thread({
+                val samples = ShortArray(CHUNK_SAMPLES)
+                val bytes = ByteArray(CHUNK_SAMPLES * 2)
+                val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                try {
+                    while (sessionActive.get()) {
+                        val count = recorder.read(samples, 0, CHUNK_SAMPLES)
+                        if (count < 0 || !sessionActive.get()) break
+                        if (count == 0) continue
+                        var sumSq = 0.0
+                        buf.clear()
+                        for (i in 0 until count) {
+                            val s = samples[i]
+                            buf.putShort(s)
+                            val norm = s / 32768.0
+                            sumSq += norm * norm
+                        }
+                        val rms = sqrt(sumSq / count)
+                        val encoded = Base64.encodeToString(bytes, 0, count * 2, Base64.NO_WRAP)
+                        emit(
+                            "liveAudioChunk",
+                            Arguments.createMap().apply {
+                                putString("data", encoded)
+                                putDouble("rms", rms)
+                            },
+                        )
+                    }
+                } catch (_: Exception) {
+                    // Stop gracefully when ending call
+                } finally {
+                    sessionActive.set(false)
+                    val self = Thread.currentThread()
+                    val stopInFinally: Boolean
+                    synchronized(micLock) {
+                        stopInFinally = micRecorder === recorder
+                        if (stopInFinally) micRecorder = null
+                        if (micActive === sessionActive) micActive = null
+                        if (recordThread === self) {
+                            recordThread = null
+                            recording.set(false)
+                        }
+                    }
+                    if (stopInFinally) {
+                        runCatching {
+                            if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+                        }
+                    }
+                    runCatching { recorder.release() }
+                }
+            }, "CuTitLiveMic")
+            recordThread = thread
+            thread.start()
+            promise.resolve(true)
+        }
     }
 
     @ReactMethod
     fun stopMic() {
+        val thread: Thread?
         synchronized(micLock) {
             recording.set(false)
+            micActive?.set(false)
+            micActive = null
             runCatching { micRecorder?.stop() }
             micRecorder = null
-            val thread = recordThread
-            runCatching { thread?.join(250) }
+            thread = recordThread
             if (thread?.isAlive != true) recordThread = null
+        }
+        // Chờ ngoài micLock để finally của luồng ghi có thể dọn micRecorder/recordThread mà không tự kẹt.
+        runCatching { thread?.join(STOP_JOIN_TIMEOUT_MS) }
+        synchronized(micLock) {
+            if (thread != null && recordThread === thread && !thread.isAlive) {
+                recordThread = null
+            }
         }
     }
 
@@ -509,6 +552,7 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
 
     companion object {
         private const val CHUNK_SAMPLES = 1024 // ~64ms at 16 kHz
+        private const val STOP_JOIN_TIMEOUT_MS = 500L
         @Volatile
         var previewHolder: TextureView? = null
     }
