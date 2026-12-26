@@ -6,6 +6,7 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
+import vn.edu.uit.becutit.rn.auth.SecureStoragePackage
 import vn.edu.uit.becutit.rn.audio.AudioEffectsPackage
 import vn.edu.uit.becutit.rn.avatar.ChibiAvatarPackage
 import vn.edu.uit.becutit.rn.audio.PlaybackPackage
@@ -20,6 +21,7 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
+          add(SecureStoragePackage())
           add(PcmRecordPackage())
           add(PlaybackPackage())
           add(AudioEffectsPackage())

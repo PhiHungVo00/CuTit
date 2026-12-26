@@ -36,8 +36,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<key>NSCameraUsageDescription</key>
+	<string>Bé Cu Tít dùng camera khi bạn đồng ý gọi video.</string>
+	<key>CuTitGatewayURL</key>
+	<string>$(GATEWAY_URL)</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

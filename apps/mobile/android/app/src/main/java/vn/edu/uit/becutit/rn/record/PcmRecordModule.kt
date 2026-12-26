@@ -48,7 +48,7 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
             val file = ownRecording(path)
             val result = RandomAccessFile(file, "r").use { input ->
                 input.seek(44)
-                val bytes = ByteArray(minOf(input.length() - 44, SAMPLE_RATE * 2L * 4).toInt())
+                val bytes = ByteArray(minOf((input.length() - 44).coerceAtLeast(0), SAMPLE_RATE * 2L * 4).toInt())
                 input.readFully(bytes)
                 val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
                 Arguments.createArray().apply {

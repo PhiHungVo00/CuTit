@@ -151,6 +151,15 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const [recordingVoice, setRecordingVoice] = useState(false);
   const tSocial = socialMessages.useT();
   const sentReads = useRef(0);
+  const loadedConversation = useRef<string | null>(null);
+  const voice = useRef<{ controller: AbortController; started: boolean } | null>(null);
+
+  useEffect(() => () => {
+    const current = voice.current;
+    voice.current = null;
+    current?.controller.abort();
+    if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
+  }, [cid]);
   const draftId = useRef<{ text: string; id: string } | null>(null);
   const send = useSocialAction();
   const mediaAction = useSocialAction();
@@ -187,7 +196,10 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         if (signal.aborted || number !== requestNumber) return;
         setConversation(info);
         setMessages(current => mergeMessages(current, page.messages));
-        setHasMore(current => loaded ? current : page.hasMore);
+        if (loadedConversation.current !== cid) {
+          loadedConversation.current = cid;
+          setHasMore(page.hasMore);
+        }
         setLoaded(true);
         setError('');
       } catch (err) {
@@ -320,7 +332,11 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice}
           onPress={() => void mediaAction.run(async signal => {
             const picked = await pickChatImage();
-            if (!picked || signal.aborted) return;
+            if (!picked) return;
+            if (signal.aborted) {
+              cleanupPickedMedia(picked.uri);
+              return;
+            }
             await uploadAndSendMedia('image', picked, signal);
           }, err => (err as { code?: string } | null)?.code === 'storage_full'
             ? tSocial('media.storageFull')
@@ -328,7 +344,11 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         <DetailButton testID="chat-send-file" label={tSocial('media.pickFile')} disabled={send.busy || mediaAction.busy || recordingVoice}
           onPress={() => void mediaAction.run(async signal => {
             const picked = await pickChatVoiceFile();
-            if (!picked || signal.aborted) return;
+            if (!picked) return;
+            if (signal.aborted) {
+              cleanupPickedMedia(picked.uri);
+              return;
+            }
             await uploadAndSendMedia('voice', picked, signal);
           }, err => (err as { code?: string } | null)?.code === 'storage_full'
             ? tSocial('media.storageFull')
@@ -338,18 +358,37 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           selected={recordingVoice}
           disabled={send.busy || mediaAction.busy}
           onPress={() => {
-            if (!recordingVoice) {
-              void startChatVoiceRecording()
-                .then(() => setRecordingVoice(true))
+            const current = voice.current;
+            if (!current) {
+              const capture = { controller: new AbortController(), started: false };
+              voice.current = capture;
+              void startChatVoiceRecording(capture.controller.signal)
+                .then(started => {
+                  if (voice.current !== capture) {
+                    if (started) void stopChatVoiceRecording(true).catch(() => undefined);
+                    return;
+                  }
+                  capture.started = started;
+                  if (!started) voice.current = null;
+                  setRecordingVoice(started);
+                })
                 .catch(err => {
+                  if (voice.current !== capture) return;
+                  voice.current = null;
                   const denied = err instanceof Error && err.message === 'mic-permission-denied';
                   Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
                 });
-            } else {
+            } else if (current.started) {
+              voice.current = null;
               setRecordingVoice(false);
+              const result = stopChatVoiceRecording(false);
               void mediaAction.run(async signal => {
-                const recorded = await stopChatVoiceRecording(false);
-                if (!recorded || signal.aborted) return;
+                const recorded = await result;
+                if (!recorded) return;
+                if (signal.aborted) {
+                  cleanupPickedMedia(recorded.uri);
+                  return;
+                }
                 await uploadAndSendMedia('voice', recorded, signal);
               }, err => (err as { code?: string } | null)?.code === 'storage_full'
                 ? tSocial('media.storageFull')
