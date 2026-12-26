@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as Repack from '@callstack/repack';
@@ -15,7 +15,7 @@ const localNodeModules = path.resolve(__dirname, 'node_modules');
  * Learn about Re.Pack configuration: https://re-pack.dev/docs/guides/configuration
  */
 
-/** Alias khớp đúng từng subpath trong "exports" của packages/<name> (đã build ra dist). */
+/** Dùng exports của workspace. Checkout riêng của mobile có thể chưa có dist. */
 function workspaceAliases(names) {
   const aliases = {};
   for (const name of names) {
@@ -23,7 +23,9 @@ function workspaceAliases(names) {
     const { exports: map } = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
     for (const [subpath, target] of Object.entries(map)) {
       const file = typeof target === 'string' ? target : (target.import ?? target.default);
-      aliases[`@vietlearning/${name}${subpath.slice(1)}$`] = path.join(dir, file);
+      const built = path.join(dir, file);
+      const source = path.join(dir, file.replace(/^\.\/dist\//, './src/').replace(/\.js$/, '.ts'));
+      aliases[`@vietlearning/${name}${subpath.slice(1)}$`] = existsSync(built) ? built : source;
     }
   }
   return aliases;

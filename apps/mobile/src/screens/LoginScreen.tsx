@@ -80,11 +80,11 @@ function signInError(error: unknown) {
   return (error.code && signInErrors.get(error.code)) || fallback;
 }
 
-export function LoginScreen() {
+export function LoginScreen({ initialTab = 'login' }: { initialTab?: Tab } = {}) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [busyAction, setBusyAction] = useState<Action | null>(null);
-  const [tab, setTab] = useState<Tab>('login');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [forgot, setForgot] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

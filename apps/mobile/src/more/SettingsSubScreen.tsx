@@ -17,8 +17,11 @@ import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
+import { ExerciseSettings } from './SettingsPages';
+import { request } from '@vietlearning/api-client';
+import { AppVersionResponseSchema } from '@vietlearning/contracts/api/appVersion';
 
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0';
 
 interface SettingRowItem {
   key: string;
@@ -87,24 +90,23 @@ const SETTING_ROWS: readonly SettingRowItem[] = [
   },
 ];
 
-type UpdateState = 'idle' | 'checking' | 'latest';
-
 export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
-  const [updateState, setUpdateState] = useState<UpdateState>('idle');
+  const [checking, setChecking] = useState(false);
+  const [updateHint, setUpdateHint] = useState(`Phiên bản ${APP_VERSION}`);
 
-  const updateHint =
-    updateState === 'checking'
-      ? 'Đang kiểm tra…'
-      : updateState === 'latest'
-        ? 'Bạn đang dùng bản mới nhất'
-        : `Phiên bản ${APP_VERSION}`;
-
-  const handleCheckUpdate = () => {
-    if (updateState === 'checking') return;
-    setUpdateState('checking');
-    setTimeout(() => {
-      setUpdateState('latest');
-    }, 350);
+  const handleCheckUpdate = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      const release = await request('/v1/app/version?channel=apk&build=1', {
+        schema: AppVersionResponseSchema, getToken: async () => '',
+      });
+      setUpdateHint(`Bản APK công khai: ${release.latestVersion}`);
+    } catch {
+      setUpdateHint('Chưa kiểm tra được cập nhật. Thử lại nhé.');
+    } finally {
+      setChecking(false);
+    }
   };
 
   return (
@@ -176,9 +178,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
             testID="settings-row-update"
             accessibilityRole="button"
             accessibilityLabel="Kiểm tra cập nhật"
-            accessibilityState={{ busy: updateState === 'checking' }}
-            disabled={updateState === 'checking'}
-            onPress={handleCheckUpdate}
+            accessibilityState={{ busy: checking }}
+            disabled={checking}
+            onPress={() => void handleCheckUpdate()}
             style={({ pressed }) => [
               styles.row,
               styles.rowLast,
@@ -191,7 +193,7 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
             <View style={styles.rowText}>
               <Text style={styles.rowTitle}>Kiểm tra cập nhật</Text>
               <Text accessibilityLiveRegion="polite" style={styles.rowHint}>
-                {updateHint}
+                {checking ? 'Đang kiểm tra…' : updateHint}
               </Text>
             </View>
           </Pressable>
@@ -248,6 +250,7 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
             onPress={() => void playSample('Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', { baseRate: 1 })}>
             <Text style={styles.rowTitle}>Nghe thử</Text>
           </Pressable>
+          <ExerciseSettings />
         </View>
       ) : null}
     </ScrollView>

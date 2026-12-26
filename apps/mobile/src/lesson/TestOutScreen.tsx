@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
+import { COURSE } from './contentData';
+import { finishTestOut, loadLessonDraft, saveLessonDraft } from './learningStore';
+import { refKey, resumePending, summarizeSession, type SessionState } from './lessonSession';
+import { SessionRunner } from './SessionRunner';
+
+const PASS = 0.8;
+const coach = require('../assets/cutit/cutit-dong-vien.webp');
+const happy = require('../assets/cutit/cutit-an-mung.webp');
+
+type Phase =
+  | { kind: 'loading' | 'intro' }
+  | { kind: 'run'; draft?: SessionState }
+  | { kind: 'pending'; draft: SessionState }
+  | { kind: 'result'; pct: number; complete: boolean; passed: boolean; xp: number };
+
+export function TestOutScreen({ unitId, onBack, onOpen }: {
+  unitId: string;
+  onBack(): void;
+  onOpen(path: string): void;
+}) {
+  const unit = COURSE.units.find(item => item.id === unitId);
+  const count = unit?.testOut.filter(ref => ref.type !== 'teach').length ?? 0;
+  const saveKey = 'kiem-tra:' + unitId;
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+
+  useEffect(() => {
+    let active = true;
+    void loadLessonDraft(saveKey).then(draft => {
+      if (!active) return;
+      const valid = draft && unit && draft.maxRetries === 0 &&
+        unit.testOut.every((ref, slot) => draft.queue[slot]?.key === refKey(ref));
+      if (valid && draft.done && draft.pending.length) {
+        setPhase({ kind: 'run', draft: resumePending(draft) });
+      } else if (valid && !draft.done && draft.queue[draft.pos]) {
+        setPhase({ kind: 'run', draft });
+      } else {
+        setPhase({ kind: 'intro' });
+      }
+    });
+    return () => { active = false; };
+  }, [saveKey, unit]);
+
+  if (!unit || !count) {
+    return <ScrollView contentContainerStyle={styles.page}>
+      <Text style={styles.title}>Không tìm thấy bài học này.</Text>
+      <Action label="Về lộ trình" onPress={onBack} />
+    </ScrollView>;
+  }
+  if (phase.kind === 'loading') return null;
+  if (phase.kind === 'run') {
+    return <SessionRunner refs={unit.testOut} seedKey={saveKey} title={unit.title}
+      maxRetries={0} initialState={phase.draft}
+      onClose={onBack} onStateChange={draft => saveLessonDraft(saveKey, draft)}
+      onFinish={(outcome, draft) => {
+        if (outcome.pending) {
+          setPhase({ kind: 'pending', draft });
+          return;
+        }
+        const expected = count - outcome.skipped;
+        const complete = expected > 0 && outcome.total === expected;
+        const accuracy = expected > 0 ? outcome.firstTryCorrect / expected : 0;
+        const passed = complete && accuracy >= PASS;
+        const xp = finishTestOut(unitId, passed);
+        setPhase({ kind: 'result', complete, passed, xp, pct: Math.round(accuracy * 100) });
+      }} />;
+  }
+  if (phase.kind === 'intro') {
+    return <ScrollView contentContainerStyle={[styles.page, styles.center]}>
+      <View style={styles.panel}>
+        <View style={styles.hero}>
+          <View style={styles.scene} pointerEvents="none">
+            <CuIcon id="home-scene" width={260} height={168} />
+            <Image source={coach} style={styles.sceneMascot} />
+          </View>
+          <Text style={styles.kicker}>KIỂM TRA VƯỢT</Text>
+          <Text accessibilityRole="header" style={styles.title}>{unit.title}</Text>
+        </View>
+        <View style={styles.body}>
+          <View style={styles.stats}>
+            <View style={styles.stat}><Text style={styles.label}>Số câu hỏi</Text><Text style={styles.value}>{count}</Text></View>
+            <View style={[styles.stat, styles.divider]}><Text style={styles.label}>Đúng tối thiểu</Text><Text style={styles.value}>{PASS * 100}%</Text></View>
+          </View>
+          <Text style={styles.rules}>Trả lời đủ các câu, mỗi câu một lần. Nếu đạt, bạn được đi tiếp; vẫn có thể mở các bài đã bỏ qua.</Text>
+          <Action primary play label="Bắt đầu kiểm tra" onPress={() => setPhase({ kind: 'run' })} />
+          <Action label="Về lộ trình" onPress={onBack} />
+        </View>
+      </View>
+    </ScrollView>;
+  }
+  const pending = phase.kind === 'pending' ? summarizeSession(phase.draft) : null;
+  const skill = pending?.pendingSpeak === 0 ? 'nghe' :
+    pending?.pendingSpeak === pending?.pending ? 'nói' : 'nghe và nói';
+  const message = phase.kind === 'result'
+    ? !phase.complete ? 'Chưa trả lời đủ câu nên chưa vượt cấp. Bạn có thể thử lại.'
+      : !phase.passed ? `Lần này đúng ${phase.pct}%. Các bài trong unit vẫn mở để bạn học dần, thử lại lúc nào cũng được.`
+      : phase.xp ? `Đạt ${phase.pct}%! Bạn đã vượt unit này (+${phase.xp} XP).`
+      : `Đạt ${phase.pct}%! Bạn đã nhận XP cho chủ đề này ở lần vượt trước.`
+    : `Còn ${pending?.pending} câu ${skill} chưa làm. Câu bỏ qua không tính sai, nhưng bài kiểm tra chưa có kết quả. Lúc ${skill} được, vào lại để làm nốt.`;
+  return <ScrollView contentContainerStyle={styles.page}>
+    <Text accessibilityRole="header" style={styles.title}>Kiểm tra vượt “{unit.title}”</Text>
+    <View style={[styles.panel, styles.result]}>
+      <Image source={phase.kind === 'result' && phase.passed ? happy : coach} style={styles.mascot} />
+      <Text accessibilityLiveRegion="polite" style={styles.resultText}>{message}</Text>
+      {pending && <Text style={styles.rules}>Nếu không dùng loa hoặc micro, bạn có thể tắt dạng bài trong <Text style={styles.link} onPress={() => onOpen('/cai-dat/hoc')}>Cài đặt › Học</Text>.</Text>}
+    </View>
+    {phase.kind === 'pending' && <Action primary label="Làm nốt ngay" onPress={() => setPhase({ kind: 'run', draft: resumePending(phase.draft) })} />}
+    {phase.kind === 'result' && !phase.passed && <Action primary label="Thử lại" onPress={() => setPhase({ kind: 'run' })} />}
+    <Action label={pending ? 'Để sau' : 'Về lộ trình'} onPress={onBack} />
+  </ScrollView>;
+}
+
+function Action({ label, onPress, primary, play }: {
+  label: string;
+  onPress(): void;
+  primary?: boolean;
+  play?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" onPress={onPress} style={[styles.action, primary && styles.primary]}>
+    {play && <CuIcon id="play" size={22} color={theme.colors.accentInk} />}
+    <Text style={[styles.link, primary && styles.primaryText]}>{label}</Text>
+  </Pressable>;
+}
+
+const styles = StyleSheet.create({
+  page: { flexGrow: 1, padding: 14, gap: 12 },
+  center: { justifyContent: 'center' },
+  panel: { borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.surface, boxShadow: `0 4px 0 ${theme.colors.bookLayer}` },
+  hero: { alignItems: 'center', padding: 18, paddingBottom: 22, backgroundColor: theme.colors.surface2, borderRadius: theme.radius.lg },
+  scene: { width: 260, height: 168, maxWidth: '100%', alignItems: 'center' },
+  sceneMascot: { width: '47%', height: '72%', left: '36%', bottom: '7%', position: 'absolute', resizeMode: 'contain' },
+  kicker: { color: theme.colors.accentText, fontFamily: theme.fonts.bodyExtraBold, fontSize: 12, letterSpacing: 1.5, marginTop: 8, marginBottom: 6 },
+  title: { color: theme.colors.heading, fontFamily: theme.fonts.display, fontSize: 32, lineHeight: 36, textAlign: 'center' },
+  body: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
+  stats: { flexDirection: 'row', paddingBottom: 16, borderBottomWidth: 1, borderColor: theme.colors.line },
+  stat: { flex: 1, alignItems: 'center', paddingHorizontal: 4, gap: 4 },
+  divider: { borderLeftWidth: 1, borderColor: theme.colors.line },
+  label: { color: theme.colors.ink, fontFamily: theme.fonts.bodyBold, fontSize: 14, textAlign: 'center' },
+  value: { color: theme.colors.accentText, fontFamily: theme.fonts.display, fontSize: 32, lineHeight: 34 },
+  rules: { color: theme.colors.ink, fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 23, textAlign: 'center', marginVertical: 16 },
+  action: { minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: theme.radius.md },
+  primary: { backgroundColor: theme.colors.accent, marginBottom: 8 },
+  link: { color: theme.colors.accentText, fontFamily: theme.fonts.display, fontSize: 16 },
+  primaryText: { color: theme.colors.accentInk },
+  result: { padding: 16, alignItems: 'center', gap: 12 },
+  mascot: { width: 96, height: 96, resizeMode: 'contain' },
+  resultText: { color: theme.colors.heading, fontFamily: theme.fonts.display, fontSize: 18, textAlign: 'center' },
+});

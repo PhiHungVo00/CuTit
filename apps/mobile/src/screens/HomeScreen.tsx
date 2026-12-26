@@ -26,6 +26,8 @@ export type SubScreen = 'login' | 'remote' | 'record' | 'call';
 export interface HomeScreenProps {
   onOpen?: (screen: SubScreen) => void;
   onOpenRoute?: (route: string) => void;
+  showBubble?: boolean;
+  onDismissBubble?(): void;
   onAskCuTit?: () => void;
 }
 
@@ -230,19 +232,25 @@ function MissionKicker({ text }: { text: string }) {
   );
 }
 
-export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
+export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismissBubble }: HomeScreenProps) {
   const learning = useLearningState();
-  const [chapterIndex, setChapterIndex] = useState(0);
+  const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [bubbleVisible, setBubbleVisible] = useState(true);
   const [mapWidth, setMapWidth] = useState(380);
 
+  const skipIntro = learning.onboarding?.skipIntro || COURSE_UNITS.some(unit => !unit.group &&
+    (learning.testedOut[unit.id] || unit.lessons.some(lesson => learning.lessons[lesson.id])));
+  const nextChapter = COURSE_UNITS.findIndex(unit => !(skipIntro && unit.group === 'intro') && !learning.testedOut[unit.id] &&
+    unit.lessons.some(lesson => !learning.lessons[lesson.id]));
+  const currentChapter = nextChapter < 0 ? COURSE_UNITS.length - 1 : nextChapter;
+  const chapterIndex = pickedChapter ?? currentChapter;
   const chapter: CourseUnit = COURSE_UNITS[chapterIndex] ?? COURSE_UNITS[0];
   const chapterNo = chapterIndex + 1;
   const stops = chapter.lessons;
   const doneCount = stops.filter(lesson => Boolean(learning.lessons[lesson.id])).length;
   const firstOpenIdx = stops.findIndex(lesson => !learning.lessons[lesson.id]);
-  const isCurrentChapter = chapterIndex === 0;
+  const isCurrentChapter = chapterIndex === currentChapter;
   const activeIdx = firstOpenIdx >= 0 ? firstOpenIdx : 0;
   const isElder = chapterNo % 2 === 1;
   const castName = isElder ? 'Bà Năm' : 'Mai';
@@ -274,7 +282,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          bubbleVisible && styles.contentWithBubble,
+          showBubble && bubbleVisible && styles.contentWithBubble,
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -363,12 +371,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Vượt cấp"
-                        onPress={() =>
-                          notifyUnavailable(
-                            `Kiểm tra vượt “${chapter.title}”`,
-                            'Bài kiểm tra vượt cấp đang được chuyển sang bản React Native.',
-                          )
-                        }
+                        onPress={() => onOpenRoute?.(`/kiem-tra/${chapter.id}`)}
                         style={({ pressed }) => [
                           styles.testOutBtn,
                           pressed && styles.pressedSoft,
@@ -458,14 +461,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
                                     : 'Bắt đầu bài đầu tiên'
                                 }
                                 onPress={() => {
-                                  if (onOpenRoute) {
-                                    onOpenRoute(`/bai-hoc/${activeLesson.id}`);
-                                  } else {
-                                    notifyUnavailable(
-                                      activeLesson.title,
-                                      'Phiên bài học đang được chuyển sang bản React Native.',
-                                    );
-                                  }
+                                  onOpenRoute?.(`/bai-hoc/${activeLesson.id}`);
                                 }}
                                 style={styles.ctaWrap}
                               >
@@ -637,14 +633,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
                       accessibilityRole="button"
                       accessibilityLabel="Ôn tập"
                       onPress={() => {
-                        if (onOpenRoute) {
-                          onOpenRoute('/on-tap');
-                        } else {
-                          notifyUnavailable(
-                            'Ôn tập',
-                            'Màn ôn tập đang được chuyển sang bản React Native.',
-                          );
-                        }
+                        onOpenRoute?.('/on-tap');
                       }}
                       style={({ pressed }) => [
                         styles.shortcutBtn,
@@ -681,7 +670,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Về bài đang học"
-                        onPress={() => setChapterIndex(0)}
+                          onPress={() => setChapterIndex(undefined)}
                         style={({ pressed }) => [
                           styles.backToCurrentBtn,
                           pressed && styles.pressedSoft,
@@ -699,9 +688,9 @@ export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
       </ScrollView>
 
       {/* Bong bóng nhắc của Bé Cu Tít */}
-      {bubbleVisible && (
+      {showBubble && bubbleVisible && (
         <BubbleIntro
-          onClose={() => setBubbleVisible(false)}
+          onClose={() => { setBubbleVisible(false); onDismissBubble?.(); }}
           onAsk={onAskCuTit}
         />
       )}

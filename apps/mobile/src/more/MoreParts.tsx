@@ -249,13 +249,14 @@ export function MoreIcon({
   }
 }
 
-export type MoreHeaderZone = 'passport' | 'practice' | 'trail' | 'story';
+export type MoreHeaderZone = 'passport' | 'practice' | 'trail' | 'story' | 'friends';
 
 const ZONE_BG: Record<MoreHeaderZone, string> = {
   passport: theme.colors.zonePassport,
   practice: theme.colors.zonePractice,
   trail: theme.colors.zoneTrail,
   story: theme.colors.zoneStory,
+  friends: theme.colors.zoneFriends,
 };
 
 /** Đầu trang `.app-head` theo vùng màu của bản web. */

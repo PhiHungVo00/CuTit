@@ -10,18 +10,42 @@ import { SentenceSubScreen } from './SentenceSubScreen';
 import { SettingsSubScreen, StudySettingsSubScreen } from './SettingsSubScreen';
 import { ToneGymSubScreen } from './ToneGymSubScreen';
 import { ToneLabSubScreen } from './ToneLabSubScreen';
+import { DeleteAccountPage, GuidePage, PrivacyPage, StatusPage, TermsPage } from './HelpPages';
+import { FeedbackPage, MyFeedbackPage } from './FeedbackPages';
+import { AccountPage, AppearancePage, LanguagePage, MotionPage, PrivacySettingsPage, SoundPage } from './SettingsPages';
+import { DisplayNameScreen } from '../profile/DisplayNameScreen';
+import { OnboardingPage } from './OnboardingPage';
+import { AvatarPage } from '../profile/AvatarPage';
 
 export type SubRouteProps = {
   onBack(): void;
   open(route: string): void;
+  previousRoute?: string;
+  replace?(route: string): void;
 };
 
 /** Các màn con: khóa là đường dẫn như bản web (vd. '/cai-dat'). */
 export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/cai-dat': SettingsSubScreen,
   '/cai-dat/hoc': StudySettingsSubScreen,
+  '/cai-dat/giao-dien': AppearancePage,
+  '/cai-dat/ngon-ngu': LanguagePage,
+  '/cai-dat/am-thanh': SoundPage,
+  '/cai-dat/chuyen-dong': MotionPage,
+  '/cai-dat/quyen-rieng-tu': PrivacySettingsPage,
+  '/cai-dat/tai-khoan': AccountPage,
   '/tien-do': ProgressSubScreen,
   '/tro-giup': HelpSubScreen,
+  '/huong-dan': GuidePage,
+  '/tinh-trang': StatusPage,
+  '/dieu-khoan': TermsPage,
+  '/quyen-rieng-tu': PrivacyPage,
+  '/xoa-tai-khoan': DeleteAccountPage,
+  '/gop-y': FeedbackPage,
+  '/gop-y/cua-toi': MyFeedbackPage,
+  '/ho-so/ten-hien-thi': DisplayNameScreen,
+  '/ho-so/nhan-vat': AvatarPage,
+  '/bat-dau': OnboardingPage,
   '/luyen-tap': DrillSubScreen,
   '/ghep-cau': SentenceSubScreen,
   '/phuong-ngu': DialectSubScreen,

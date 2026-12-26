@@ -18,7 +18,7 @@ interface HelpRowItem {
 
 const HELP_ROWS: readonly HelpRowItem[] = [
   { key: 'guide', icon: 'book', label: 'Hướng dẫn sử dụng', route: '/huong-dan' },
-  { key: 'replay', icon: 'repeat', label: 'Xem lại giới thiệu', route: '/' },
+  { key: 'replay', icon: 'repeat', label: 'Xem lại giới thiệu', route: '/?learnerTour=1' },
   { key: 'feedback', icon: 'chat', label: 'Góp ý', route: '/gop-y' },
   { key: 'status', icon: 'repeat', label: 'Tình trạng dịch vụ', route: '/tinh-trang' },
   { key: 'terms', icon: 'book', label: 'Điều khoản sử dụng', route: '/dieu-khoan' },

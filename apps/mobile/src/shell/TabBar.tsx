@@ -27,9 +27,10 @@ export interface TabBarProps {
   active: TabId;
   onSelect: (tab: TabId) => void;
   bottomInset?: number;
+  highlightedTab?: TabId;
 }
 
-export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
+export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: TabBarProps) {
   return (
     <View
       accessibilityRole="tablist"
@@ -50,6 +51,7 @@ export function TabBar({ active, onSelect, bottomInset = 0 }: TabBarProps) {
                 styles.navBtn,
                 isActive ? styles.navBtnActive : styles.navBtnInactive,
                 pressed && !isActive && styles.navBtnPressed,
+                highlightedTab === tab.id && styles.highlighted,
               ]}
             >
               <View style={styles.iconWrap}>
@@ -102,6 +104,11 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   navBtnPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  highlighted: {
+    borderColor: theme.colors.gold,
+    borderWidth: 2,
     backgroundColor: theme.colors.surface2,
   },
   iconWrap: {
