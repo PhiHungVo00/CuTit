@@ -6,6 +6,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { debugNetwork } from '../networkUrls';
 import { ensureExerciseRemoteRegistered } from './setupRemote';
 
 const TAG = 'CuTitRemote';
@@ -13,14 +14,14 @@ const TAG = 'CuTitRemote';
 ensureExerciseRemoteRegistered();
 
 const LazyExercise = React.lazy(() => {
-  if (__DEV__) console.log(`[${TAG}] lazy import exercise/Exercise`);
+  if (debugNetwork) console.log(`[${TAG}] lazy import exercise/Exercise`);
   return import('exercise/Exercise')
     .then(mod => {
-      if (__DEV__) console.log(`[${TAG}] exercise/Exercise loaded`);
+      if (debugNetwork) console.log(`[${TAG}] exercise/Exercise loaded`);
       return mod;
     })
     .catch(error => {
-      if (__DEV__) console.error(`[${TAG}] exercise/Exercise failed`, error);
+      if (debugNetwork) console.error(`[${TAG}] exercise/Exercise failed`, error);
       throw error;
     });
 });
@@ -42,7 +43,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    if (__DEV__) console.error(`[${TAG}] render error`, error, info.componentStack);
+    if (debugNetwork) console.error(`[${TAG}] render error`, error, info.componentStack);
   }
 
   render() {

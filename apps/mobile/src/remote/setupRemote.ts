@@ -1,4 +1,5 @@
 import { ScriptManager } from '@callstack/repack/client';
+import { debugNetwork } from '../networkUrls';
 
 const TAG = 'CuTitRemote';
 const REMOTE_NAME = 'exercise';
@@ -24,7 +25,7 @@ export function ensureExerciseRemoteRegistered(): void {
 
   ScriptManager.shared.addResolver(async (scriptId, caller) => {
     if (scriptId === REMOTE_NAME) {
-      if (__DEV__) console.log(`[${TAG}] resolve container ${CONTAINER_ASSET}`);
+      if (debugNetwork) console.log(`[${TAG}] resolve container ${CONTAINER_ASSET}`);
       return {
         url: `file:///${CONTAINER_ASSET}`,
         absolute: false,
@@ -34,7 +35,7 @@ export function ensureExerciseRemoteRegistered(): void {
 
     if (caller === REMOTE_NAME) {
       const assetName = `${CHUNK_PREFIX}${scriptId}${CHUNK_SUFFIX}`;
-      if (__DEV__) console.log(`[${TAG}] resolve chunk ${assetName}`);
+      if (debugNetwork) console.log(`[${TAG}] resolve chunk ${assetName}`);
       return {
         url: `file:///${assetName}`,
         absolute: false,
