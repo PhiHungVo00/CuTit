@@ -322,8 +322,9 @@ export function DialogueFields({ doc, set, errors }: { doc: Doc; set: SetDoc; er
   const nextOptionsFor = (current: string): FieldOption[] => [
     ['', 'fieldPickNext'],
     ...nodeIds.map((id): FieldOption => [id]),
-    ['end', 'fieldDialogueEnd'],
-    ...(current && current !== 'end' && !nodeIds.includes(current) ? [[current] as FieldOption] : []),
+    ['end-ok', 'fieldDialogueEndOk'],
+    ['end-retry', 'fieldDialogueEndRetry'],
+    ...(current && current !== 'end-ok' && current !== 'end-retry' && !nodeIds.includes(current) ? [[current] as FieldOption] : []),
   ];
 
   const updateNode = (index: number, patch: Partial<DialogueNode>) =>
@@ -440,7 +441,7 @@ export function DialogueFields({ doc, set, errors }: { doc: Doc; set: SetDoc; er
                     })}
                   </ol>
                   <Button type="button" variant="secondary"
-                    onClick={() => updateNode(nIndex, { options: [...node.options, { text: '', textEn: '', next: 'end' }] })}>
+                    onClick={() => updateNode(nIndex, { options: [...node.options, { text: '', textEn: '', next: 'end-ok' }] })}>
                     {t('fieldAddOption')}
                   </Button>
                 </div>

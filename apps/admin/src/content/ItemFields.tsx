@@ -185,6 +185,7 @@ export type ValidationErrorKey =
   | 'fieldAgeRange'
   | 'fieldLinesRequired'
   | 'fieldNodesRequired'
+  | 'fieldNextMissing'
   | 'fieldNodeIdDuplicate'
   | 'fieldStartMissing'
   | 'fieldAppPageEmpty'
@@ -336,6 +337,7 @@ export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: bool
         if (!nonEmpty(a6.listener)) errors[`nodes.${nIndex}.a6.listener`] = 'contentRequired';
       }
       const options = Array.isArray(row.options) ? row.options : [];
+      if (!options.length) errors[`nodes.${nIndex}.options`] = 'contentRequired';
       options.forEach((opt, oIndex) => {
         const o = opt && typeof opt === 'object' && !Array.isArray(opt) ? (opt as Record<string, unknown>) : {};
         for (const key of ['text', 'textEn', 'next'] as const) {
@@ -346,6 +348,15 @@ export function validateDoc(kind: AuthoringContentKind, doc: Doc, creating: bool
           if (!nonEmpty(a6.speaker)) errors[`nodes.${nIndex}.options.${oIndex}.a6.speaker`] = 'contentRequired';
           if (!nonEmpty(a6.listener)) errors[`nodes.${nIndex}.options.${oIndex}.a6.listener`] = 'contentRequired';
         }
+      });
+    });
+    const targets = new Set(['end-ok', 'end-retry', ...seen.keys()]);
+    nodes.forEach((item, nIndex) => {
+      const options = (item as { options?: unknown } | null)?.options;
+      if (!Array.isArray(options)) return;
+      options.forEach((opt, oIndex) => {
+        const next = (opt as { next?: unknown } | null)?.next;
+        if (nonEmpty(next) && !targets.has((next as string).trim())) errors[`nodes.${nIndex}.options.${oIndex}.next`] = 'fieldNextMissing';
       });
     });
     const start = typeof doc.start === 'string' ? doc.start.trim() : '';
