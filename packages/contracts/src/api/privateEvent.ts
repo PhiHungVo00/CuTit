@@ -7,7 +7,7 @@ const base = {
   endsAt: z.string().datetime(),
   version: z.number().int().positive()
 };
-const id = z.string().uuid();
+const id = z.guid();
 // Số dòng bảng điểm tối đa (dùng chung V1/V2/V3)
 export const EVENT_BOARD_LIMIT = 100;
 const score = z.number().int().min(0).max(CHALLENGE_LENGTH);

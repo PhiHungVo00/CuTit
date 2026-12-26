@@ -27,7 +27,7 @@ export interface ChatRestrictCliResult {
 }
 
 const Args = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   reason: z.string().trim().min(1).max(500).optional(),
   days: z.coerce.number().int().min(1).max(3650).optional()
 });

@@ -163,7 +163,7 @@ const encodeCursor = (ts: string, id: string): string => Buffer.from(JSON.string
 function decodeCursor(raw: string): { t: string; i: string } | null {
   try {
     const v = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as { t?: unknown; i?: unknown };
-    if (typeof v.t !== 'string' || typeof v.i !== 'string' || !CURSOR_TS.test(v.t) || !z.string().uuid().safeParse(v.i).success) return null;
+    if (typeof v.t !== 'string' || typeof v.i !== 'string' || !CURSOR_TS.test(v.t) || !z.guid().safeParse(v.i).success) return null;
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v.t)!;
     const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
     if (d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3] || +m[1] < 2000) return null;

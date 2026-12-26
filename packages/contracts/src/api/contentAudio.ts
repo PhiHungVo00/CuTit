@@ -10,9 +10,9 @@ export const ContentAudioQuerySchema = DialectTextSchema;
 /** Tạo âm thanh ngay từ trang soạn bằng nhà cung cấp TTS của Gateway. */
 export const ContentAudioSynthesizeSchema = DialectTextSchema;
 export const ContentAudioUploadSchema = DialectTextSchema.extend({ origin: z.enum(['upload', 'record']) });
-export const ContentAudioIdSchema = z.object({ id: z.string().uuid() });
+export const ContentAudioIdSchema = z.object({ id: z.guid() });
 export const ContentAudioEntrySchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   text: AudioTextSchema,
   dialect: DialectSchema,
   key: z.string().regex(/^[a-f0-9]{64}$/),

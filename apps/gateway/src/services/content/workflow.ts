@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { z } from 'zod';
 import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
@@ -13,7 +14,7 @@ type Origin = EntryRow['origin'];
 export class WorkflowError extends Error {
   constructor(
     readonly statusCode: number,
-    readonly code: typeof ContentWriteErrorSchema._type.error,
+    readonly code: z.infer<typeof ContentWriteErrorSchema>['error'],
     readonly extra: Record<string, unknown> = {}
   ) {
     super(code);

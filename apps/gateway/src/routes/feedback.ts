@@ -41,7 +41,7 @@ const tooLarge = (what: string) => new FeedbackHttpError(413, FeedbackErrorCode.
 const storageFull = () => new FeedbackHttpError(507, FeedbackErrorCode.storageFull, 'Kho tệp đang đầy: gửi bản chỉ có chữ nhé');
 const aborted = () => new FeedbackHttpError(400, 'upload_aborted', 'Kết nối bị ngắt khi đang gửi');
 
-const IdParams = z.object({ id: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
 
 /** Rút bỏ phần thân còn lại (có giới hạn) để phản hồi lỗi tới được client; vượt giới hạn thì cắt kết nối */
 function discardRest(req: FastifyRequest): void {
