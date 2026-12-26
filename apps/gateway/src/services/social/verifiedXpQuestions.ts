@@ -47,7 +47,7 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
   if (!pack || !selected || hash(selected) !== pack.hash || hash(packs.shared) !== manifest.data.shared.hash) return null;
   const lesson = unit.lessons.find(l => l.id === target);
   if (kind === 'lesson' && (!lesson || lesson.roleplay || !Object.hasOwn(pack.lessons, target))) return null;
-  const refs = (kind === 'test' ? unit.testOut : lesson?.exercises)?.filter(ref => ref.type !== 'teach');
+  const refs = (kind === 'test' ? unit.testOut : lesson?.exercises)?.filter(ref => ref.type !== 'teach' && ref.type !== 'trace');
   if (!refs?.length || refs.length > 32) return null;
   const questions: XpQuestion[] = [];
   for (const ref of refs) {

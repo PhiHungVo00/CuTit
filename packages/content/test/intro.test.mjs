@@ -18,7 +18,7 @@ test('u0a đã duyệt đứng đầu khóa, có bài mẫu nguyên âm với tr
   assert.equal(unit.id, 'u0a');
   assert.equal(unit.group, 'intro');
   assert.equal(unit.reviewed, true);
-  assert.equal(unit.lessons.length, 6);
+  assert.equal(unit.lessons.length, 7);
   assert.equal(unit.testOut.length, 8);
   const usedVowels = new Set(unit.lessons.flatMap(({ exercises }) =>
     exercises.filter(({ type, target }) => type === 'listenPick' && target.kind === 'letter').map(({ target }) => target.id)
@@ -213,7 +213,7 @@ test('u0a và u0c dạy đủ 29 chữ cái, tiếng mẫu u0c dùng tranh đã 
   assert.deepEqual([vowels.id, consonants.id], ['u0a', 'u0c']);
   assert.equal(consonants.group, 'intro');
   assert.equal(consonants.reviewed, true);
-  assert.equal(consonants.lessons.length, 10);
+  assert.equal(consonants.lessons.length, 12);
   assert.equal(consonants.testOut.length, 12);
   const glyphs = [vowels, consonants].flatMap(({ lessons }) => lessons.flatMap(({ exercises }) =>
     exercises.filter(ref => ref.type === 'teach' && ref.target.kind === 'letter')
@@ -281,7 +281,7 @@ test('mọi tiếng Nhập môn ghép đúng chữ, đúng luật chính tả v�
 });
 
 const newIntroCounts = [
-  ['u0b', 5, 8], ['u0d', 14, 12], ['u0e', 16, 12], ['u0f', 13, 12], ['u0g', 8, 12],
+  ['u0b', 6, 8], ['u0d', 14, 12], ['u0e', 16, 12], ['u0f', 13, 12], ['u0g', 8, 12],
 ];
 const lessonRefs = ({ lessons }) => lessons.flatMap(({ exercises }) => exercises);
 

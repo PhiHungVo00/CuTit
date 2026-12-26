@@ -138,10 +138,10 @@ test.describe('GĐ1 Lộ trình', () => {
 
   for (const [width, height] of [[320, 640], [390, 844]] as const) {
     for (const [language, picker, title, testOut, progress] of [
-      ['vi', /^Chương \d/, 'Phụ âm', 'Vượt cấp', '0 trên 10 chặng đã xong'],
-      ['en', /^Chapter \d/, 'Consonants', 'Test out', '0 of 10 stops done']
+      ['vi', /^Chương \d/, 'Phụ âm', 'Vượt cấp', '0 trên 12 chặng đã xong'],
+      ['en', /^Chapter \d/, 'Consonants', 'Test out', '0 of 12 stops done']
     ] as const) {
-      test(`đầu chương Phụ âm đủ chỗ cho 10 vạch · ${width}px · ${language}`, async ({ page }, testInfo) => {
+      test(`đầu chương Phụ âm đủ chỗ cho 12 vạch · ${width}px · ${language}`, async ({ page }, testInfo) => {
         test.skip(testInfo.project.name !== (width === 320 ? 'android-nho-320' : 'pixel-7'), 'Mỗi kích thước chỉ kiểm một lần');
         await page.setViewportSize({ width, height });
         await page.addInitScript((uiLanguage) => {
@@ -158,7 +158,7 @@ test.describe('GĐ1 Lộ trình', () => {
         const hud = page.getByRole('region', { name: title, exact: true }).locator('.world-hud');
         await expect(hud.getByRole('heading', { name: title, exact: true })).toBeVisible();
         await expect(hud.getByRole('group', { name: progress })).toBeVisible();
-        await expect(hud.locator('.hud-dots i')).toHaveCount(10);
+        await expect(hud.locator('.hud-dots i')).toHaveCount(12);
         await expect(hud.getByRole('link', { name: testOut, exact: true })).toHaveAttribute('href', '/kiem-tra/u0c');
         await page.evaluate(() => document.fonts.ready.then(() => true));
 

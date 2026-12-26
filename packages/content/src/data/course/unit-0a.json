@@ -78,6 +78,25 @@
         { "type": "teach", "target": { "kind": "letter", "id": "l13" } },
         { "type": "listenPick", "target": { "kind": "letter", "id": "l13" } }
       ]
+    },
+    {
+      "id": "u0al7",
+      "title": "Tập tô nguyên âm",
+      "titleEn": "Trace the vowels",
+      "exercises": [
+        { "type": "trace", "glyph": "a" },
+        { "type": "trace", "glyph": "ă" },
+        { "type": "trace", "glyph": "â" },
+        { "type": "trace", "glyph": "e" },
+        { "type": "trace", "glyph": "ê" },
+        { "type": "trace", "glyph": "i" },
+        { "type": "trace", "glyph": "y" },
+        { "type": "trace", "glyph": "o" },
+        { "type": "trace", "glyph": "ô" },
+        { "type": "trace", "glyph": "ơ" },
+        { "type": "trace", "glyph": "u" },
+        { "type": "trace", "glyph": "ư" }
+      ]
     }
   ],
   "testOut": [

@@ -25,7 +25,7 @@ export async function verifiedXpDigest(
   const honorificPairs = withPublished(HONORIFIC_PAIRS_20, data.honorificPairs, data.deprecatedLearnerIds?.honorificPairs);
   const dialectEntries = withPublished(DIALECT_DICTIONARY, data.dialectEntries, data.deprecatedLearnerIds?.dialectEntries);
   const loc = (text: string) => localizeText(text, dialect, dialectEntries);
-  const questions = refs.filter(r => r.type !== 'teach').map(r => {
+  const questions = refs.filter(r => r.type !== 'teach' && r.type !== 'trace').map(r => {
     if (r.type === 'meaning' || r.type === 'listen') {
       const w = data.words.find(row => row.id === r.word);
       return [r.type, r.type === 'meaning' ? r.dir : null, r.word, w?.vi, w?.en, w && loc(w.vi), w?.reviewed];
