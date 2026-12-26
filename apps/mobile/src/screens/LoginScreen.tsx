@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
+  Keyboard,
+  Linking,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +10,23 @@ import {
   View,
 } from 'react-native';
 import {
+  PASSWORD_MIN,
+  UsernameSchema,
+  passwordProblem,
+} from '@vietlearning/contracts/api';
+import { AuthHero } from '../auth-ui/AuthHero';
+import {
+  AuthButton,
+  AuthCard,
+  AuthField,
+  AuthMessage,
+  AuthPasswordField,
+  authStyles,
+  fonts,
+} from '../auth-ui/AuthParts';
+import { BackupCode, ForgotPasswordForm } from '../auth-ui/ForgotPasswordForm';
+import {
+  AuthError,
   authErrorMessage,
   checkAuth,
   currentUser,
@@ -19,516 +37,441 @@ import {
 } from '../auth/session';
 import { theme } from '../theme';
 
-type BusyAction = 'login' | 'register' | 'check' | 'logout' | null;
+type Tab = 'login' | 'register';
+type Action = Tab | 'check' | 'logout';
 
-function shortenUserId(userId: string): string {
-  if (userId.length <= 16) {
-    return userId;
+const labels = { login: 'Đăng nhập', register: 'Tạo tài khoản' };
+const badUsername =
+  'Tên đăng nhập chưa hợp lệ. Dùng 3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.';
+const badCredentials = 'Tên đăng nhập hoặc mật khẩu không đúng.';
+const passwordHint = 'Từ 8 ký tự trở lên.';
+const rateLimited = 'Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.';
+const signInErrors = new Map([
+  ['invalid_credentials', badCredentials],
+  ['rate_limited', rateLimited],
+  ['account_locked', 'Tài khoản này đang bị khóa.'],
+  [
+    'account_pending_deletion',
+    'Tài khoản này đang chờ xóa. Hãy đăng nhập bằng tên đăng nhập hoặc khôi phục ở máy kia.',
+  ],
+]);
+const randomSource = (
+  globalThis as typeof globalThis & {
+    crypto?: { getRandomValues?: (bytes: Uint8Array) => Uint8Array };
   }
-  return `${userId.slice(0, 8)}…${userId.slice(-4)}`;
+).crypto;
+const canSuggestPassword = typeof randomSource?.getRandomValues === 'function';
+
+function suggestPassword() {
+  const alphabet =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const bytes = randomSource?.getRandomValues?.(new Uint8Array(18));
+  if (!bytes) return undefined;
+  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
 }
 
-function accountKindLabel(kind: AuthUser['kind']): string {
-  return kind === 'guest' ? 'Khách' : 'Tài khoản';
+function signInError(error: unknown) {
+  const fallback = 'Chưa làm được. Bạn thử lại sau nhé.';
+  if (!(error instanceof AuthError)) return fallback;
+  if (error.kind === 'offline' || error.kind === 'timeout') {
+    return 'Không có kết nối mạng. Hãy thử lại khi có mạng.';
+  }
+  if (error.kind === 'quota') return rateLimited;
+  return (error.code && signInErrors.get(error.code)) || fallback;
 }
 
 export function LoginScreen() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [initializing, setInitializing] = useState(true);
-  const [busyAction, setBusyAction] = useState<BusyAction>(null);
+  const [busyAction, setBusyAction] = useState<Action | null>(null);
+  const [tab, setTab] = useState<Tab>('login');
+  const [forgot, setForgot] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [suggested, setSuggested] = useState(false);
+  const [backupCode, setBackupCode] = useState<string>();
+  const [usernameError, setUsernameError] = useState<string>();
+  const [passwordError, setPasswordError] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const usernameInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const running = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useEffect(() => {
     let active = true;
     currentUser()
       .then(info => {
-        if (active) {
-          setUser(info);
-        }
+        if (active) setUser(info);
       })
       .catch(err => {
-        if (active) {
-          setError(authErrorMessage(err));
-        }
+        if (active) setError(authErrorMessage(err));
       })
       .finally(() => {
-        if (active) {
-          setInitializing(false);
-        }
+        if (active) setInitializing(false);
       });
     return () => {
       active = false;
     };
   }, []);
 
+  const isRegister = tab === 'register';
+  const signedIn = user?.kind === 'account';
   const isBusy = busyAction !== null;
-
-  const validateCredentials = (): { name: string; pass: string } | null => {
-    const name = username.trim();
-    if (!name) {
-      setError('Vui lòng nhập tên đăng nhập.');
-      return null;
-    }
-    if (!password) {
-      setError('Vui lòng nhập mật khẩu.');
-      return null;
-    }
-    return { name, pass: password };
+  const name = UsernameSchema.safeParse(username);
+  const problem = isRegister
+    ? passwordProblem(password, name.success ? name.data : username)
+    : null;
+  const passwordStatus = {
+    short: `Còn thiếu ${PASSWORD_MIN - password.length} ký tự`,
+    username: 'Mật khẩu trùng tên đăng nhập.',
+    repeated: 'Mật khẩu chỉ lặp một ký tự.',
+    common: 'Mật khẩu này rất phổ biến.',
   };
 
-  const handleLogin = async () => {
-    setError(null);
-    setNotice(null);
-    const creds = validateCredentials();
-    if (!creds) {
-      return;
-    }
-    setBusyAction('login');
+  const selectTab = (next: Tab) => {
+    if (running.current || tab === next) return;
+    setTab(next);
+    setUsernameError(undefined);
+    setPasswordError(undefined);
+    setError(undefined);
+    setSuggested(false);
+  };
+
+  const run = async (action: Action, work: () => Promise<void>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusyAction(action);
+    setError(undefined);
+    setNotice(undefined);
     try {
-      await login(creds.name, creds.pass);
-      const info = await currentUser();
-      setUser(info);
-      setPassword('');
-      setNotice('Đăng nhập thành công.');
+      await work();
     } catch (err) {
-      setError(authErrorMessage(err));
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleRegister = async () => {
-    setError(null);
-    setNotice(null);
-    const creds = validateCredentials();
-    if (!creds) {
-      return;
-    }
-    setBusyAction('register');
-    try {
-      await register(creds.name, creds.pass);
-      const info = await currentUser();
-      setUser(info);
-      setPassword('');
-      setNotice('Đã tạo tài khoản và đăng nhập.');
-    } catch (err) {
-      setError(authErrorMessage(err));
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleCheck = async () => {
-    setError(null);
-    setNotice(null);
-    setBusyAction('check');
-    try {
-      const ok = await checkAuth();
-      if (ok) {
-        setNotice('Phiên đăng nhập hợp lệ.');
+      const code = err instanceof AuthError ? err.code : undefined;
+      if (action === 'register' && code === 'username_taken') {
+        setUsernameError(
+          'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.',
+        );
+        usernameInput.current?.focus();
+      } else if (action === 'register' && code === 'weak_password') {
+        setPasswordError(
+          canSuggestPassword
+            ? 'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Chọn mật khẩu khác hoặc bấm Gợi ý mật khẩu nhé.'
+            : 'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Bạn hãy chọn mật khẩu khác.',
+        );
+        passwordInput.current?.focus();
+      } else {
+        setError(
+          action === 'login' || action === 'register'
+            ? signInError(err)
+            : authErrorMessage(err),
+        );
       }
-    } catch (err) {
-      setError(authErrorMessage(err));
     } finally {
+      running.current = false;
       setBusyAction(null);
     }
   };
 
-  const handleLogout = async () => {
-    setError(null);
-    setNotice(null);
-    setBusyAction('logout');
-    try {
+  const submit = () => {
+    if (running.current) return;
+    setError(undefined);
+    setUsernameError(name.success ? undefined : badUsername);
+    const invalidPassword = problem
+      ? password
+        ? passwordStatus[problem]
+        : 'Mật khẩu cần từ 8 ký tự trở lên.'
+      : !password
+      ? badCredentials
+      : undefined;
+    setPasswordError(invalidPassword);
+    if (!name.success || invalidPassword) {
+      if (isRegister)
+        (name.success ? passwordInput : usernameInput).current?.focus();
+      return;
+    }
+    Keyboard.dismiss();
+    return run(tab, async () => {
+      if (isRegister) {
+        const result = await register(name.data, password);
+        setBackupCode(result.backupCode);
+      } else {
+        await login(name.data, password);
+      }
+      setUser(await currentUser());
+      setPassword('');
+      setSuggested(false);
+      setNotice(
+        isRegister ? 'Đã tạo tài khoản và đăng nhập.' : 'Đăng nhập thành công.',
+      );
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    });
+  };
+
+  const endSession = () =>
+    run('logout', async () => {
       await logout();
       setUser(null);
+      setTab('login');
+      setBackupCode(undefined);
       setPassword('');
-      setNotice('Đã đăng xuất.');
-    } catch (err) {
-      setError(authErrorMessage(err));
-    } finally {
-      setBusyAction(null);
-    }
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    });
+
+  const openPolicy = (path: 'dieu-khoan' | 'quyen-rieng-tu') => {
+    Linking.openURL(`https://app.becutit.me/${path}`).catch(() =>
+      setError('Chưa mở được trang. Bạn thử lại sau nhé.'),
+    );
+  };
+
+  const showForgot = (visible: boolean) => {
+    Keyboard.dismiss();
+    setForgot(visible);
+    scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
   if (initializing) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="small" color={theme.colors.accent} />
-        <Text style={styles.loadingText}>Đang kiểm tra phiên…</Text>
+        <ActivityIndicator color={theme.colors.accent} />
+        <Text style={authStyles.caption}>Đang kiểm tra phiên…</Text>
       </View>
     );
   }
 
   return (
     <ScrollView
-      style={styles.scroll}
+      ref={scroll}
+      style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <View style={styles.statusRow}>
-        <View
-          style={[
-            styles.statusDot,
-            user ? styles.statusDotOnline : styles.statusDotOffline,
-          ]}
-        />
-        <Text testID="login-status" style={styles.statusText}>
-          {user
-            ? `Đã đăng nhập · ${accountKindLabel(user.kind)}`
-            : 'Chưa đăng nhập'}
-        </Text>
-      </View>
-
-      {error ? (
-        <View accessibilityRole="alert" style={styles.errorBox}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      ) : null}
-
-      {notice ? (
-        <View style={styles.noticeBox}>
-          <Text style={styles.noticeText}>{notice}</Text>
-        </View>
-      ) : null}
-
-      {user ? (
-        <View style={styles.section}>
-          <View style={styles.card}>
-            <View style={styles.infoRow}>
-              <Text style={styles.infoLabel}>Mã người dùng</Text>
-              <Text selectable style={styles.infoValueMono}>
-                {shortenUserId(user.userId)}
-              </Text>
-            </View>
-            <View style={[styles.infoRow, styles.infoRowBorder]}>
-              <Text style={styles.infoLabel}>Loại tài khoản</Text>
-              <Text style={styles.infoValue}>
-                {accountKindLabel(user.kind)}
-              </Text>
-            </View>
+      {signedIn ? (
+        <>
+          <AuthCard>
+            <Text testID="login-status" style={styles.status}>
+              Đã đăng nhập · Tài khoản
+            </Text>
+            {notice ? <AuthMessage>{notice}</AuthMessage> : null}
+            {error ? <AuthMessage error>{error}</AuthMessage> : null}
+            <Text style={authStyles.caption}>Mã người dùng</Text>
+            <Text selectable style={styles.status}>
+              {user.userId.length > 16
+                ? `${user.userId.slice(0, 8)}…${user.userId.slice(-4)}`
+                : user.userId}
+            </Text>
+            <Text style={authStyles.caption}>Loại tài khoản</Text>
+            <Text style={styles.status}>Tài khoản</Text>
             {user.recoveryCode ? (
-              <View style={[styles.infoRow, styles.infoRowBorder]}>
-                <Text style={styles.infoLabel}>Mã khôi phục</Text>
-                <Text selectable style={styles.infoValueMono}>
-                  {user.recoveryCode}
-                </Text>
-              </View>
+              <Text selectable style={styles.status}>
+                Mã khôi phục{'\n'}
+                {user.recoveryCode}
+              </Text>
             ) : null}
-          </View>
-
-          <View style={styles.actions}>
-            <Pressable
+            <AuthButton
+              primary
               testID="login-check"
-              accessibilityRole="button"
-              accessibilityLabel="Kiểm tra phiên"
+              label={
+                busyAction === 'check' ? 'Đang kiểm tra…' : 'Kiểm tra phiên'
+              }
               disabled={isBusy}
-              onPress={handleCheck}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                isBusy && styles.buttonDisabled,
-                pressed && !isBusy && styles.primaryButtonPressed,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>
-                {busyAction === 'check' ? 'Đang kiểm tra…' : 'Kiểm tra phiên'}
-              </Text>
-            </Pressable>
-
-            <Pressable
+              onPress={() =>
+                run('check', async () => {
+                  if (await checkAuth()) setNotice('Phiên đăng nhập hợp lệ.');
+                })
+              }
+            />
+            <AuthButton
               testID="login-logout"
-              accessibilityRole="button"
-              accessibilityLabel="Đăng xuất"
+              label={busyAction === 'logout' ? 'Đang đăng xuất…' : 'Đăng xuất'}
               disabled={isBusy}
-              onPress={handleLogout}
-              style={({ pressed }) => [
-                styles.outlineDangerButton,
-                isBusy && styles.buttonDisabled,
-                pressed && !isBusy && styles.outlineDangerPressed,
-              ]}
-            >
-              <Text style={styles.outlineDangerText}>
-                {busyAction === 'logout' ? 'Đang đăng xuất…' : 'Đăng xuất'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+              onPress={endSession}
+            />
+          </AuthCard>
+          {backupCode ? (
+            <AuthCard>
+              <BackupCode
+                code={backupCode}
+                onContinue={() => setBackupCode(undefined)}
+              />
+            </AuthCard>
+          ) : null}
+        </>
+      ) : forgot ? (
+        <>
+          <AuthHero title="Quên mật khẩu" />
+          <ForgotPasswordForm onBack={() => showForgot(false)} />
+        </>
       ) : (
-        <View style={styles.card}>
-          <View style={styles.field}>
-            <Text style={styles.label}>Tên đăng nhập</Text>
-            <TextInput
+        <>
+          {/* Trạng thái phiên cho trợ năng và smoke, không chiếm chỗ trong bố cục mẫu. */}
+          <Text
+            testID="login-status"
+            importantForAccessibility="yes"
+            style={styles.signedOutStatus}
+          >
+            Chưa đăng nhập
+          </Text>
+          <AuthHero
+            title={labels[tab]}
+            intro="Bạn đang học thử bằng tài khoản khách. Tạo tài khoản để không mất tiến độ."
+          />
+          <AuthCard>
+            <View accessibilityRole="tablist" style={authStyles.row}>
+              <AuthButton
+                label={labels.login}
+                selected={!isRegister}
+                disabled={isBusy}
+                onPress={() => selectTab('login')}
+              />
+              <AuthButton
+                testID="tab-register"
+                label={labels.register}
+                selected={isRegister}
+                disabled={isBusy}
+                onPress={() => selectTab('register')}
+              />
+            </View>
+            <AuthField
+              inputRef={usernameInput}
               testID="login-username"
+              label="Tên đăng nhập"
               value={username}
-              onChangeText={setUsername}
-              placeholder="Nhập tên đăng nhập"
-              placeholderTextColor={theme.colors.inkMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
+              onChangeText={value => {
+                setUsername(value);
+                setUsernameError(undefined);
+              }}
               autoComplete="username"
-              textContentType="username"
+              maxLength={64}
+              editable={!isBusy}
               returnKeyType="next"
-              editable={!isBusy}
-              style={styles.input}
+              submitBehavior="submit"
+              onSubmitEditing={() => passwordInput.current?.focus()}
+              hint={
+                isRegister
+                  ? '3–24 ký tự: chữ không dấu, số, dấu chấm, gạch dưới.'
+                  : undefined
+              }
+              error={usernameError}
             />
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Mật khẩu</Text>
-            <TextInput
+            <AuthPasswordField
+              key={tab}
+              inputRef={passwordInput}
               testID="login-password"
+              label="Mật khẩu"
               value={password}
-              onChangeText={setPassword}
-              placeholder="Nhập mật khẩu"
-              placeholderTextColor={theme.colors.inkMuted}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="password"
-              textContentType="password"
-              returnKeyType="done"
-              onSubmitEditing={handleLogin}
+              onChangeText={value => {
+                setPassword(value);
+                setPasswordError(undefined);
+                setSuggested(false);
+              }}
+              autoComplete={isRegister ? 'new-password' : 'current-password'}
               editable={!isBusy}
-              style={styles.input}
+              returnKeyType="done"
+              onSubmitEditing={submit}
+              hint={
+                isRegister
+                  ? !password
+                    ? passwordHint
+                    : problem
+                    ? passwordStatus[problem]
+                    : 'Dùng được'
+                  : undefined
+              }
+              tone={
+                isRegister && password
+                  ? problem === 'short'
+                    ? undefined
+                    : problem
+                    ? 'error'
+                    : 'success'
+                  : undefined
+              }
+              error={passwordError}
+              suggestion={
+                isRegister && canSuggestPassword
+                  ? () => {
+                      const next = suggestPassword();
+                      if (!next) return;
+                      setPassword(next);
+                      setPasswordError(undefined);
+                      setSuggested(true);
+                    }
+                  : undefined
+              }
             />
-          </View>
-
-          <View style={styles.actions}>
-            <Pressable
-              testID="login-submit"
-              accessibilityRole="button"
-              accessibilityLabel="Đăng nhập"
+            {suggested ? (
+              <Text style={authStyles.caption}>Ghi lại mật khẩu này nhé.</Text>
+            ) : null}
+            {error ? <AuthMessage error>{error}</AuthMessage> : null}
+            <AuthButton
+              primary
+              testID={isRegister ? 'login-register' : 'login-submit'}
+              label={isBusy ? 'Đang xử lý…' : labels[tab]}
               disabled={isBusy}
-              onPress={handleLogin}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                isBusy && styles.buttonDisabled,
-                pressed && !isBusy && styles.primaryButtonPressed,
-              ]}
-            >
-              <Text style={styles.primaryButtonText}>
-                {busyAction === 'login' ? 'Đang đăng nhập…' : 'Đăng nhập'}
+              onPress={submit}
+            />
+            {isRegister ? (
+              <Text style={[authStyles.caption, styles.policy]}>
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => openPolicy('dieu-khoan')}
+                  style={styles.link}
+                >
+                  Điều khoản sử dụng
+                </Text>
+                {' · '}
+                <Text
+                  accessibilityRole="link"
+                  onPress={() => openPolicy('quyen-rieng-tu')}
+                  style={styles.link}
+                >
+                  Quyền riêng tư
+                </Text>
               </Text>
-            </Pressable>
-
-            <Pressable
-              testID="login-register"
-              accessibilityRole="button"
-              accessibilityLabel="Tạo tài khoản"
-              disabled={isBusy}
-              onPress={handleRegister}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                isBusy && styles.buttonDisabled,
-                pressed && !isBusy && styles.secondaryButtonPressed,
-              ]}
-            >
-              <Text style={styles.secondaryButtonText}>
-                {busyAction === 'register' ? 'Đang tạo…' : 'Tạo tài khoản'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
+            ) : (
+              <AuthButton
+                label="Quên mật khẩu?"
+                disabled={isBusy}
+                onPress={() => showForgot(true)}
+              />
+            )}
+          </AuthCard>
+        </>
       )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: {
-    flex: 1,
-    backgroundColor: theme.colors.canvas,
-  },
+  screen: { flex: 1, backgroundColor: theme.colors.canvas },
   content: {
-    padding: theme.spacing.lg,
-    gap: theme.spacing.lg,
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 16,
   },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     backgroundColor: theme.colors.canvas,
-    gap: theme.spacing.sm,
-    padding: theme.spacing.lg,
   },
-  loadingText: {
+  status: {
+    fontFamily: fonts.sansBold,
     fontSize: 15,
-    color: theme.colors.inkMuted,
-  },
-  statusRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-    paddingHorizontal: theme.spacing.xs,
-  },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: theme.radius.pill,
-  },
-  statusDotOnline: {
-    backgroundColor: theme.colors.accent,
-  },
-  statusDotOffline: {
-    backgroundColor: theme.colors.lineStrong,
-  },
-  statusText: {
-    fontSize: 15,
-    fontWeight: '700',
     color: theme.colors.inkSoft,
   },
-  errorBox: {
-    backgroundColor: theme.colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: theme.colors.danger,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
+  signedOutStatus: {
+    position: 'absolute',
+    left: 13,
+    top: 0,
+    color: 'transparent',
+    fontSize: 12,
   },
-  errorText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: theme.colors.dangerInk,
-  },
-  noticeBox: {
-    backgroundColor: theme.colors.surface2,
-    borderWidth: 1,
-    borderColor: theme.colors.lineStrong,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-  },
-  noticeText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: theme.colors.accentText,
-  },
-  section: {
-    gap: theme.spacing.lg,
-  },
-  card: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.lg,
-    padding: theme.spacing.lg,
-    gap: theme.spacing.lg,
-  },
-  field: {
-    gap: theme.spacing.xs,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.inkSoft,
-  },
-  input: {
-    minHeight: theme.spacing.touchMin,
-    backgroundColor: theme.colors.sunken,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.sm,
-    fontSize: 16,
-    color: theme.colors.ink,
-  },
-  infoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-  },
-  infoRowBorder: {
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.line,
-    paddingTop: theme.spacing.md,
-  },
-  infoLabel: {
-    fontSize: 14,
-    color: theme.colors.inkMuted,
-  },
-  infoValue: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: theme.colors.ink,
-  },
-  infoValueMono: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: theme.colors.heading,
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  actions: {
-    gap: theme.spacing.md,
-    paddingTop: theme.spacing.xs,
-  },
-  primaryButton: {
-    minHeight: theme.spacing.touchMin,
-    backgroundColor: theme.colors.accent,
-    borderRadius: theme.radius.md,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.colors.btnEdge,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-  },
-  primaryButtonPressed: {
-    borderBottomWidth: 1,
-    transform: [{ translateY: 2 }],
-  },
-  primaryButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.colors.accentInk,
-  },
-  secondaryButton: {
-    minHeight: theme.spacing.touchMin,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.lineStrong,
-    borderRadius: theme.radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-  },
-  secondaryButtonPressed: {
-    backgroundColor: theme.colors.surface2,
-  },
-  secondaryButtonText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.colors.accentText,
-  },
-  outlineDangerButton: {
-    minHeight: theme.spacing.touchMin,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.danger,
-    borderRadius: theme.radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
-  },
-  outlineDangerPressed: {
-    backgroundColor: theme.colors.dangerSoft,
-  },
-  outlineDangerText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: theme.colors.danger,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
+  policy: { textAlign: 'center' },
+  link: { textDecorationLine: 'underline' },
 });
