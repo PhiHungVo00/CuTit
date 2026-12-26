@@ -68,7 +68,8 @@ import { chatSocialRoutes } from './routes/chatSocial.js';
 import { chatAttachmentRoutes, chatBlobRoutes } from './routes/chatAttachments.js';
 import { pushTokenRoutes } from './routes/pushTokens.js';
 import { announcementRoutes } from './routes/announcements.js';
-import { startBroadcastDispatchJob } from './jobs/broadcastDispatch.js';
+import { startBroadcastDispatchJob, type BroadcastDispatchJob } from './jobs/broadcastDispatch.js';
+import { purgeOldBroadcastDeliveries } from './services/push/broadcasts.js';
 import { createPushProvider, type PushProvider } from './services/push/PushProvider.js';
 import { startPushNotifier, type PushNotifier } from './services/push/notify.js';
 import { chatGroupRoutes } from './routes/chatGroups.js';
@@ -110,6 +111,8 @@ declare module 'fastify' {
     /** Dự án 5a: cảnh báo email quản trị (chỉ khi ADMIN_API_ENABLED); test dùng `app.adminAlerts?.flush()` */
     adminAlerts?: AdminAlerts;
     contentJobs?: ReturnType<typeof createContentJobs>;
+    /** Job gửi thông báo đẩy hàng loạt (ngủ khi rảnh); test dùng `app.broadcastJob?.runIfNeeded()` */
+    broadcastJob?: BroadcastDispatchJob;
     /** Dự án 4 (Task 10): bộ gửi thông báo đẩy (chỉ khi CHAT_ENABLED); test dùng `app.push?.flush()` */
     push?: PushNotifier;
     /** Dự án 4: bộ phát tin WebSocket (đóng kết nối khi thu hồi quyền: `app.realtime.closeUser`; test: `sweep()`) */
@@ -324,8 +327,10 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     void sweepEvents(clock()).catch((err: unknown) => app.log.warn({ err }, 'private event purge failed'));
     void sweepChallenges(clock()).catch((err: unknown) => app.log.warn({ err }, 'challenge purge failed'));
     void contentJobs?.purgeZips();
+    void db.get().then(d => purgeOldBroadcastDeliveries(d, clock())).catch((err: unknown) => app.log.warn({ err }, 'broadcast deliveries purge failed'));
   };
   let accountTimer: NodeJS.Timeout | undefined;
+  let stopBroadcastJob: (() => Promise<void>) | undefined;
 
   let pushNotifier: PushNotifier | undefined;
   // Ghi nốt nhật ký đang dở TRƯỚC khi đóng DB (DB tiêm từ test thì test tự đóng)
@@ -340,6 +345,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     await adminAlerts?.flush();
     stopFeedbackPurge();
     stopChatCleanup();
+    await stopBroadcastJob?.();
     await pushNotifier?.stop();
     sessions.dispose();
     hub.dispose(); // đóng mọi WebSocket (1001) trước khi đóng DB
@@ -455,7 +461,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     enabled: config.NODE_ENV !== 'test',
     now: clock
   });
-  app.addHook('onClose', async () => broadcastJob.stop());
+  app.decorate('broadcastJob', broadcastJob);
+  stopBroadcastJob = broadcastJob.stop;
   hub.onClientFrame((userId, frame) => void calls.handleFrame(userId, frame));
   // việc nền: hết 45 giây không ai nhấc / quá 6 giờ (tắt khi test: test gọi `calls.sweep()`/`sweepIfNeeded()` với đồng hồ giả).
   // Không có cuộc gọi mở thì bộ hẹn giờ không đụng DB, Neon được ngủ.
