@@ -47,6 +47,7 @@ import {
 const SYNC_STORAGE_KEY = 'cutit_rn_sync_v1';
 const BATCH = 200;
 const OUTBOX_MAX = 5000;
+const MAX_UNACKED_BATCH_ATTEMPTS = 3;
 const TESTOUT = 'testout:';
 const XP_EVENT_MAX = 1000;
 const MAX_ATTEMPTS = 1000;
@@ -118,6 +119,11 @@ interface ProgressShadow {
 interface Persisted {
   owner: string | null;
   outbox: SyncEvent[];
+  failedEvents?: SyncEvent[];
+  batchUnacked?: {
+    key: string;
+    count: number;
+  };
   shadow: Shadow;
   progressShadow: ProgressShadow;
   lastSyncAt: string | null;
@@ -126,6 +132,7 @@ interface Persisted {
 
 export interface SyncStatus {
   pending: number;
+  failed: number;
   lastSyncAt: string | null;
   syncing: boolean;
   error: string | null;
@@ -223,6 +230,7 @@ function freshPersisted(): Persisted {
   return {
     owner: null,
     outbox: [],
+    failedEvents: [],
     shadow: {
       profile: defaultProfile(),
       preferences: defaultPreferences(),
@@ -278,6 +286,7 @@ let writeQueue: Promise<unknown> = Promise.resolve();
 let unsubs: (() => void)[] = [];
 let statusSnapshot: SyncStatus = {
   pending: 0,
+  failed: 0,
   lastSyncAt: null,
   syncing: false,
   error: null,
@@ -286,9 +295,16 @@ let statusSnapshot: SyncStatus = {
 
 const listeners = new Set<() => void>();
 
+function sessionErrorKind(err: unknown): 'session-reset' | 'session-read' {
+  return (err as { code?: string } | null)?.code === 'E_SECURE_STORAGE_RESET'
+    ? 'session-reset'
+    : 'session-read';
+}
+
 function notify() {
   statusSnapshot = {
     pending: rec.outbox.length,
+    failed: rec.failedEvents?.length ?? 0,
     lastSyncAt: rec.lastSyncAt,
     syncing,
     error: storageError ?? lastError,
@@ -351,6 +367,13 @@ function loadAll(): Promise<boolean> {
         rec = {
           owner: parsed.owner ?? null,
           outbox: parsed.outbox,
+          failedEvents: Array.isArray(parsed.failedEvents) ? parsed.failedEvents : [],
+          batchUnacked:
+            parsed.batchUnacked &&
+            typeof parsed.batchUnacked.key === 'string' &&
+            typeof parsed.batchUnacked.count === 'number'
+              ? parsed.batchUnacked
+              : undefined,
           shadow: { ...base.shadow, ...parsed.shadow },
           progressShadow: { ...base.progressShadow, ...parsed.progressShadow },
           lastSyncAt: parsed.lastSyncAt ?? null,
@@ -727,10 +750,33 @@ async function doFlush(pull: boolean): Promise<boolean> {
     schedule(5_000);
     return false;
   }
-  const user = await session.info().catch(() => null);
+  let user: Awaited<ReturnType<typeof session.info>>;
+  try {
+    user = await session.info();
+  } catch (err) {
+    lastError = sessionErrorKind(err);
+    notify();
+    if (lastError !== 'session-reset') {
+      backoff = Math.min(60_000, backoff ? backoff * 3 : 5_000);
+      schedule(backoff);
+    }
+    return false;
+  }
   if (switching || pausedReason) return false;
-  if (!user && (!pull || (!rec.outbox.length && !rec.replacePending))) return true;
-  if (!rec.outbox.length && !pull && !rec.replacePending) return true;
+  if (!user && (!pull || (!rec.outbox.length && !rec.replacePending))) {
+    if (lastError === 'session-read' || lastError === 'session-reset') {
+      lastError = null;
+      notify();
+    }
+    return true;
+  }
+  if (!rec.outbox.length && !pull && !rec.replacePending) {
+    if (lastError === 'session-read' || lastError === 'session-reset') {
+      lastError = null;
+      notify();
+    }
+    return true;
+  }
 
   syncing = true;
   notify();
@@ -741,6 +787,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
       backoff = 0;
       return true;
     }
+    let movedFailed = false;
     do {
       const batch = rec.outbox.slice(0, BATCH);
       const res = await request('/v1/sync', {
@@ -750,12 +797,28 @@ async function doFlush(pull: boolean): Promise<boolean> {
       });
       const done = new Set([...res.accepted, ...res.duplicates]);
       if (batch.length && !batch.some(e => done.has(e.clientEventId))) {
-        throw new Error('Sync did not acknowledge any event in the batch');
+        const batchKey = batch.map(e => e.clientEventId).join(',');
+        const count = rec.batchUnacked?.key === batchKey ? rec.batchUnacked.count + 1 : 1;
+        if (count < MAX_UNACKED_BATCH_ATTEMPTS) {
+          rec.batchUnacked = { key: batchKey, count };
+          throw new Error('Sync did not acknowledge any event in the batch');
+        }
+        // Chuyển batch kẹt sang hàng lỗi (giữ nguyên, không xóa) để phần sau và pull vẫn chạy.
+        const batchIds = new Set(batch.map(e => e.clientEventId));
+        rec.failedEvents = [...(rec.failedEvents ?? []), ...batch];
+        rec.outbox = rec.outbox.filter(e => !batchIds.has(e.clientEventId));
+        rec.batchUnacked = undefined;
+        movedFailed = true;
+        await save();
+        if (rec.outbox.length) continue;
+      } else {
+        rec.batchUnacked = undefined;
+        rec.outbox = rec.outbox.filter(e => !done.has(e.clientEventId));
+        rec.lastSyncAt = new Date().toISOString();
+        if (rec.outbox.length) continue;
       }
-      rec.outbox = rec.outbox.filter(e => !done.has(e.clientEventId));
-      rec.lastSyncAt = new Date().toISOString();
-      if (rec.outbox.length) continue;
 
+      if (!res.snapshot) break;
       if (rec.owner && rec.owner !== res.snapshot.userId) {
         // Phiên chuyển sang tài khoản mới (vd. tài khoản cũ bị xóa): tải lại toàn bộ dữ liệu máy
         rec.owner = res.snapshot.userId;
@@ -768,7 +831,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
       }
       await applySnapshot(res.snapshot, false);
     } while (rec.outbox.length);
-    lastError = null;
+    lastError = movedFailed ? 'sync-unacked' : null;
     backoff = 0;
     return true;
   } catch (err) {
@@ -797,7 +860,14 @@ export function flush(opts: { pull?: boolean } = {}): Promise<boolean> {
 }
 
 export async function syncNow(): Promise<boolean> {
-  const user = await session.info().catch(() => null);
+  let user: Awaited<ReturnType<typeof session.info>>;
+  try {
+    user = await session.info();
+  } catch (err) {
+    lastError = sessionErrorKind(err);
+    notify();
+    throw err;
+  }
   if (!user) await session.getToken();
   return flush({ pull: true });
 }
@@ -833,6 +903,7 @@ export async function pullAndReplace(switchAccount?: () => Promise<unknown>): Pr
 export async function resetLocalSync(deleteAccount?: () => Promise<unknown>): Promise<void> {
   switching = true;
   clearTimeout(timer);
+  let didReset = false;
   try {
     await inflight?.catch(() => undefined);
     await loading;
@@ -843,9 +914,10 @@ export async function resetLocalSync(deleteAccount?: () => Promise<unknown>): Pr
     storageError = null;
     lastError = null;
     backoff = 0;
+    didReset = true;
   } finally {
     switching = false;
-    await save();
+    if (didReset) await save();
     notify();
   }
 }
@@ -886,7 +958,11 @@ export function startAccountSync(): () => void {
         .then(user => {
           if (current() && user) void flush({ pull: true });
         })
-        .catch(() => undefined);
+        .catch(err => {
+          if (!current()) return;
+          lastError = sessionErrorKind(err);
+          notify();
+        });
     } else if (state === 'background' || state === 'inactive') {
       void flush();
     }
@@ -907,7 +983,11 @@ export function startAccountSync(): () => void {
       .then(user => {
         if (current() && user) void flush({ pull: true });
       })
-      .catch(() => undefined);
+      .catch(err => {
+        if (!current()) return;
+        lastError = sessionErrorKind(err);
+        notify();
+      });
   }, 300_000);
 
   void loadAll().then(async loaded => {
@@ -918,7 +998,16 @@ export function startAccountSync(): () => void {
     }
     await scan(false);
     if (!current()) return;
-    const has = Boolean(await session.info().catch(() => null));
+    let has = false;
+    try {
+      has = Boolean(await session.info());
+    } catch (err) {
+      if (!current()) return;
+      lastError = sessionErrorKind(err);
+      notify();
+      if (lastError !== 'session-reset') schedule(5_000);
+      return;
+    }
     if (current() && (has || rec.outbox.length || rec.replacePending)) {
       void flush({ pull: has });
     }
