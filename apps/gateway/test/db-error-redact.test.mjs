@@ -6,6 +6,7 @@ import { buildApp } from '../dist/app.js';
 import { createDbProvider, schema } from '../dist/db/client.js';
 import { dbErrorCode, redactDbError, redactDbErrorText } from '../dist/lib/dbErrorRedact.js';
 import { uniqueViolation } from '../dist/services/auth/accounts.js';
+import { GatewayError } from '../dist/pipeline/RequestPipeline.js';
 import { createErrorReporter } from '../dist/services/monitoring/errorReporter.js';
 
 const DSN = 'https://khoa@sentry.example/1';
@@ -70,7 +71,9 @@ test('lỗi DB thật từ PGlite bị lọc khỏi bản sao lỗi, log pino, H
     assert.equal(safe.name, err.name);
     assert.ok(!safe.message.includes(SECRET), `safe.message lộ bí mật: ${safe.message}`);
     assert.ok(!/\bparams:(?!:)/i.test(safe.message), `safe.message còn params: ${safe.message}`);
-    assert.ok(safe.message.includes('$1'), `safe.message mất placeholder SQL: ${safe.message}`);
+    assert.equal(safe.message, 'database error (23505)');
+    assert.equal(safe.query, err.query);
+    assert.ok(safe.query.includes('$1'), `safe.query mất placeholder SQL: ${safe.query}`);
     assert.ok(!String(safe.stack ?? '').includes(SECRET), `safe.stack lộ bí mật: ${safe.stack}`);
     assert.ok(String(safe.stack ?? '').includes('at '), 'safe.stack mất khung stack');
     assert.ok(!JSON.stringify(safe).includes(SECRET), 'JSON của bản sao lỗi lộ bí mật');
@@ -144,14 +147,16 @@ test('redactDbError lọc đệ quy cause, AggregateError, lỗi cú pháp đầ
   assert.ok(safe instanceof AggregateError);
   const inner = safe.errors[0];
   assert.equal(inner.name, 'DrizzleQueryError');
-  assert.ok(inner.message.includes('params::jsonb'), 'không được cắt nhầm cast params::jsonb');
-  assert.ok(inner.message.includes('$1'), 'phải giữ placeholder $1');
+  assert.equal(inner.message, 'database error (22P02)');
+  assert.ok(inner.query.includes('params::jsonb'), 'không được cắt nhầm cast params::jsonb');
+  assert.ok(inner.query.includes('$1'), 'phải giữ placeholder $1');
   assert.ok(!inner.message.includes('tok-bi-mat-123'));
   assert.ok(!inner.message.includes('nguoi-dung@example.com'));
   assert.ok(!inner.stack.includes('tok-bi-mat-123'));
   assert.ok(inner.stack.includes('at '));
   assert.equal(inner.cause.code, '22P02');
   assert.equal(inner.cause.constraint, 'users_pkey');
+  assert.equal(inner.cause.message, 'database error (22P02)');
   assert.ok(!inner.cause.message.includes('tok-bi-mat-123'));
   for (const k of ['detail', 'parameters', 'args', 'where']) {
     assert.equal(k in inner.cause, false, `cause còn ${k}`);
@@ -161,4 +166,62 @@ test('redactDbError lọc đệ quy cause, AggregateError, lỗi cú pháp đầ
   // Lỗi gốc không bị sửa
   assert.ok(queryErr.message.includes('tok-bi-mat-123'));
   assert.equal(driverErr.detail, 'Key (email)=(nguoi-dung@example.com) already exists.');
+});
+
+test('lỗi đầu vào có ngoặc kép và ngày ngoài phạm vi không lộ giá trị qua HTTP, message, stack hoặc JSON Pino', async () => {
+  const logs = makeLogCapture();
+  const app = await buildApp(loadConfig({ NODE_ENV: 'test', CORS_ORIGIN: 'http://localhost:3000' }), {
+    logger: { level: 'info', stream: logs.stream }
+  });
+  const cases = [
+    ['22P02', 'invalid input syntax for type uuid: "abc"phan-bi-mat"', 'phan-bi-mat'],
+    ['22008', 'date/time field value out of range: "98765-13-40"', '98765-13-40']
+  ];
+  try {
+    app.get('/thu-loi-driver/:code', async (request) => {
+      const [code, message] = cases.find(([code]) => code === request.params.code);
+      throw { code, message };
+    });
+
+    for (const [code, message, secret] of cases) {
+      const frames = '    at runQuery (db.js:12:3)';
+      const err = Object.assign(new Error(message), { code, stack: `Error: ${message}\n${frames}` });
+      const wrapped = new AggregateError([new Error(`wrapper: ${message}`, { cause: err })], message);
+      const safeMessage = `database error (${code})`;
+      const safe = redactDbError(wrapped);
+      assert.equal(safe.message, safeMessage);
+      assert.equal(safe.errors[0].message, safeMessage);
+      assert.equal(safe.errors[0].cause.message, safeMessage);
+      assert.equal(safe.errors[0].cause.stack, frames);
+      assert.ok(!safe.stack.includes(secret));
+      assert.ok(!safe.errors[0].stack.includes(secret));
+      assert.equal(redactDbErrorText(wrapped), safeMessage);
+
+      const response = await app.inject(`/thu-loi-driver/${code}`);
+      assert.equal(response.statusCode, 500);
+      assert.equal(response.json().message, safeMessage);
+
+      app.log.error({ err: wrapped }, `driver ${code}`);
+      const log = logs.text().trim().split('\n').map((line) => JSON.parse(line)).find(({ msg }) => msg === `driver ${code}`);
+      assert.equal(log.err.message, safeMessage);
+      assert.equal(log.err.errors[0].cause.message, safeMessage);
+      assert.equal(log.err.errors[0].cause.stack, frames);
+      assert.ok(!logs.text().includes(secret));
+    }
+  } finally {
+    await app.close();
+  }
+});
+
+test('giữ thông báo nghiệp vụ GatewayError khi cause là lỗi DB', () => {
+  const message = 'AI đang bận, thử lại sau';
+  const err = new GatewayError(503, 'llm_busy', message);
+  err.cause = Object.assign(new Error('giá trị bí mật'), { severity: 'ERROR', routine: 'date_in' });
+  const safe = redactDbError(err);
+  assert.equal(safe.message, message);
+  assert.equal(safe.code, 'llm_busy');
+  assert.equal(safe.statusCode, 503);
+  assert.equal(safe.cause.message, 'database error');
+  assert.equal(safe.cause.routine, 'date_in');
+  assert.equal('severity' in safe.cause, false);
 });

@@ -4,34 +4,34 @@
  * Không sửa đối tượng lỗi gốc.
  */
 
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+
+const DB_FIELDS = ['code', 'constraint', 'table', 'schema', 'column', 'routine'] as const;
 const SAFE_FIELDS = [
-  'code',
+  ...DB_FIELDS,
   'statusCode',
   'status',
   'severity',
-  'constraint',
   'constraint_name',
-  'schema',
-  'table',
-  'column',
   'dataType',
-  'routine',
   'position'
 ] as const;
 
+// SQLSTATE của PostgreSQL có 5 ký tự và chứa chữ số (vd. 22P02, HV00N). Loại mã hệ thống như EPIPE.
+const SQLSTATE_RE = /^(?=[A-Z0-9]*[0-9])[A-Z0-9]{5}$/;
 const PARAMS_TAIL_RE = /(?:\r?\n[ \t]*)?\bparams:(?!:)[\s\S]*$/i;
 const PARAMS_IN_STACK_RE = /(?:\r?\n[ \t]*)?\bparams:(?!:)[\s\S]*?(?=\r?\n[ \t]*at[ \t]|$)/gi;
 const INVALID_INPUT_RE = /(invalid input syntax for type [\w ]+:\s*)"[^"]*"/gi;
 
 /** Bỏ phần `params:` (giá trị ràng buộc) và giá trị lỗi cú pháp đầu vào khỏi chuỗi thông báo lỗi DB. */
-export function redactDbMessage(message: string): string {
+function redactDbMessage(message: string): string {
   return message
     .replace(PARAMS_TAIL_RE, '')
     .replace(INVALID_INPUT_RE, '$1"[redacted]"')
     .trimEnd();
 }
 
-function redactDbStack(stack: string, rawMessage: string, safeMessage: string): string {
+function redactTextStack(stack: string, rawMessage: string, safeMessage: string): string {
   // Dùng hàm thay thế để placeholder SQL ($1, $2) không bị hiểu nhầm thành nhóm bắt regex
   const out = rawMessage && stack.includes(rawMessage) ? stack.replace(rawMessage, () => safeMessage) : stack;
   return out
@@ -39,12 +39,48 @@ function redactDbStack(stack: string, rawMessage: string, safeMessage: string): 
     .replace(INVALID_INPUT_RE, '$1"[redacted]"');
 }
 
-function copySafeFields(src: Record<string, unknown>, dst: Record<string, unknown>): void {
-  for (const key of SAFE_FIELDS) {
+function findDbError(err: unknown, seen = new WeakSet<object>()): { sqlState?: string } | undefined {
+  if (!err || typeof err !== 'object' || seen.has(err)) return undefined;
+  seen.add(err);
+  const src = err as Record<string, unknown>;
+  if (typeof src.code === 'string' && SQLSTATE_RE.test(src.code)) return { sqlState: src.code };
+
+  const driverError = err instanceof DrizzleQueryError || src.name === 'DrizzleQueryError' ||
+    (typeof src.severity === 'string' && src.severity !== '') ||
+    (typeof src.routine === 'string' && src.routine !== '');
+  // Lỗi HTTP nghiệp vụ vẫn giữ thông báo của nó, kể cả khi nguyên nhân là lỗi DB.
+  if (!driverError && typeof src.statusCode === 'number' && typeof src.code === 'string') return undefined;
+
+  let found = driverError ? {} : undefined;
+  for (const child of [src.cause, ...(Array.isArray(src.errors) ? src.errors : [])]) {
+    const nested = findDbError(child, seen);
+    if (nested?.sqlState) return nested;
+    found ??= nested;
+  }
+  return found;
+}
+
+function dbStackFrames(stack: string, message: string): string {
+  // Bỏ cả thông báo nhiều dòng trước khi tìm khung stack V8.
+  const start = message ? stack.indexOf(message) : -1;
+  const lines = (start < 0 ? stack : stack.slice(start + message.length)).trimEnd().split(/\r?\n/);
+  let firstFrame = lines.length;
+  while (firstFrame > 0 && /^    at \S/.test(lines[firstFrame - 1])) firstFrame--;
+  return lines.slice(firstFrame).join('\n');
+}
+
+function copySafeFields(src: Record<string, unknown>, dst: Record<string, unknown>, isDb: boolean): void {
+  for (const key of isDb ? DB_FIELDS : SAFE_FIELDS) {
     const val = src[key];
     if (typeof val === 'string' || typeof val === 'number') dst[key] = val;
   }
-  if (typeof src.query === 'string') dst.query = redactDbMessage(src.query);
+  if (isDb && dst.constraint === undefined && typeof src.constraint_name === 'string') {
+    dst.constraint = src.constraint_name;
+  }
+  if (typeof src.query === 'string') {
+    const query = redactDbMessage(src.query);
+    if (!isDb || /\$[1-9]\d*\b/.test(query)) dst.query = query;
+  }
 }
 
 /** Tạo bản sao lỗi an toàn (giữ name, SQL placeholder, mã lỗi, tên constraint, khung stack; bỏ dữ liệu nhạy cảm). */
@@ -56,8 +92,14 @@ export function redactDbError(err: unknown, seen = new WeakMap<object, unknown>(
   const src = err as Record<string, unknown>;
   const rawName = typeof src.name === 'string' ? src.name : 'Error';
   const rawMessage = typeof src.message === 'string' ? src.message : '';
-  const safeMessage = redactDbMessage(rawMessage);
   const rawStack = typeof src.stack === 'string' ? src.stack : undefined;
+  const db = findDbError(err);
+  const safeMessage = db
+    ? db.sqlState ? `database error (${db.sqlState})` : 'database error'
+    : redactDbMessage(rawMessage);
+  const safeStack = db
+    ? dbStackFrames(rawStack ?? '', rawMessage)
+    : rawStack === undefined ? undefined : redactTextStack(rawStack, rawMessage, safeMessage);
 
   if (err instanceof Error) {
     const isAgg = typeof AggregateError === 'function' && err instanceof AggregateError;
@@ -65,8 +107,8 @@ export function redactDbError(err: unknown, seen = new WeakMap<object, unknown>(
     const copy = base as unknown as Error & Record<string, unknown>;
     seen.set(err, copy);
     copy.name = rawName;
-    if (rawStack !== undefined) copy.stack = redactDbStack(rawStack, rawMessage, safeMessage);
-    copySafeFields(src, copy);
+    if (safeStack !== undefined) copy.stack = safeStack;
+    copySafeFields(src, copy, db !== undefined);
     if ('cause' in src && src.cause !== undefined) {
       Object.defineProperty(copy, 'cause', { value: redactDbError(src.cause, seen), configurable: true, writable: true, enumerable: false });
     }
@@ -84,9 +126,9 @@ export function redactDbError(err: unknown, seen = new WeakMap<object, unknown>(
   const copy: Record<string, unknown> = {};
   seen.set(err, copy);
   if (typeof src.name === 'string') copy.name = rawName;
-  if (typeof src.message === 'string') copy.message = safeMessage;
-  if (rawStack !== undefined) copy.stack = redactDbStack(rawStack, rawMessage, safeMessage);
-  copySafeFields(src, copy);
+  if (db || typeof src.message === 'string') copy.message = safeMessage;
+  if (safeStack !== undefined) copy.stack = safeStack;
+  copySafeFields(src, copy, db !== undefined);
   if ('cause' in src && src.cause !== undefined) copy.cause = redactDbError(src.cause, seen);
   if (Array.isArray(src.errors)) copy.errors = src.errors.map((item) => redactDbError(item, seen));
   return copy;
