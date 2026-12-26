@@ -114,6 +114,33 @@ function AppContent() {
     }
   };
 
+  if (subScreen === 'login') {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            paddingTop: safeAreaInsets.top,
+            paddingLeft: safeAreaInsets.left,
+            paddingRight: safeAreaInsets.right,
+          },
+        ]}
+      >
+        <View style={styles.tabContent}>
+          <LoginScreen />
+        </View>
+        <TabBar
+          active="ho-so"
+          onSelect={tab => {
+            setSubScreen(null);
+            setActiveTab(tab);
+          }}
+          bottomInset={safeAreaInsets.bottom}
+        />
+      </View>
+    );
+  }
+
   if (subScreen !== null) {
     return (
       <View
