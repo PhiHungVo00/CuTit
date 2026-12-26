@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BUNDLED, contentRevision, findWord, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, ROLEPLAY_SCENARIOS, contentRevision, findWord, getCultureCards, getRoleplayScenarios, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
+import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, getDialectEntries, getHonorificPairs, translateDialect, getContentSource } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { applyWhenIdle, assembleBundle, minBuildsOf } from './apply';
 import { makeFixture } from './testKit';
@@ -26,6 +27,52 @@ describe('assembleBundle', () => {
   it('bảng build tối thiểu lấy từ manifest', () => {
     const { builds } = bundleOf(1, { a: 'zw1', b: 'zw2' });
     expect(builds.lessons).toMatchObject({ al1: 0, al2: 9 });
+  });
+
+  it('nạp nội dung phát hành từ gói dùng chung, giữ bản gốc khi thiếu hoặc sai dữ liệu', () => {
+    const { fx } = bundleOf(1, { a: 'zw1', b: 'zw2' });
+    const packs = new Map([...fx.packs].map(([hash, body]) => [hash, JSON.parse(body)] as const));
+    const shared = packs.get(fx.manifest.shared.hash);
+    const scenario = { ...ROLEPLAY_SCENARIOS[0], title: 'Kịch bản mới', reviewed: true };
+    const card = { ...CULTURE_CARDS[0], id: 'cc-1', title: 'Thẻ mới', reviewed: true };
+    const pair = { ...HONORIFIC_PAIRS_20[0], speaker: 'cặp thử', reviewed: true };
+    const dialect = { ...DIALECT_DICTIONARY[0], south: 'phương ngữ thử', reviewed: true };
+    const page = { id: 'page-terms', vi: { termsTitle: 'Điều khoản mới' }, en: { termsTitle: 'New terms' }, reviewed: true };
+    shared.roleplayScenarios = [scenario];
+    shared.cultureCards = [card];
+    shared.honorificPairs = [pair];
+    shared.dialectEntries = [dialect];
+    shared.appPages = [page];
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios()).toEqual([scenario, ...ROLEPLAY_SCENARIOS.slice(1)]);
+    expect(getCultureCards()).toEqual([...CULTURE_CARDS, card]);
+    expect(getHonorificPairs()).toEqual([pair, ...HONORIFIC_PAIRS_20.slice(1)]);
+    expect(translateDialect(dialect.north, 'south')).toBe(dialect.south);
+    expect(getContentSource().appPages).toEqual([page]);
+
+    delete shared.roleplayScenarios;
+    shared.cultureCards = [{ ...card, reviewed: false }];
+    shared.honorificPairs = [pair, pair];
+    shared.dialectEntries = [{ ...dialect, reviewed: false }];
+    shared.appPages = [{ ...page, vi: { termsTitle: ' ' } }];
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios()).toBe(ROLEPLAY_SCENARIOS);
+    expect(getCultureCards()).toBe(CULTURE_CARDS);
+    expect(getHonorificPairs()).toBe(HONORIFIC_PAIRS_20);
+    expect(getDialectEntries()).toBe(DIALECT_DICTIONARY);
+    expect(getContentSource().appPages).toBeUndefined();
+
+    shared.deprecatedLearnerIds = {
+      roleplayScenarios: [ROLEPLAY_SCENARIOS[0].id],
+      cultureCards: [CULTURE_CARDS[0].id],
+      honorificPairs: [HONORIFIC_PAIRS_20[0].id],
+      dialectEntries: [DIALECT_DICTIONARY[0].id],
+    };
+    setContentSource(assembleBundle(fx.manifest, packs));
+    expect(getRoleplayScenarios().some((x) => x.id === ROLEPLAY_SCENARIOS[0].id)).toBe(false);
+    expect(getCultureCards().some((x) => x.id === CULTURE_CARDS[0].id)).toBe(false);
+    expect(getHonorificPairs().some((x) => x.id === HONORIFIC_PAIRS_20[0].id)).toBe(false);
+    expect(getDialectEntries().some((x) => x.id === DIALECT_DICTIONARY[0].id)).toBe(false);
   });
 });
 
