@@ -1,21 +1,33 @@
 import { mediaDevices, registerGlobals, RTCPeerConnection, type MediaStream } from 'react-native-webrtc';
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import type { PcLike } from '../../../mfe-social/src/call/transport/CallTransport';
 
 export type CallStats = { bytesSent: number; bytesReceived: number };
 
 let registered = false;
+const releases = new WeakMap<MediaStream, () => void>();
 
-export function openMicrophone(): Promise<MediaStream> {
+export async function openMicrophone(): Promise<MediaStream> {
   if (!registered) {
     registerGlobals();
     registered = true;
   }
-  return mediaDevices.getUserMedia({ audio: true, video: false });
+  // Báo điều phối âm thanh dùng chung: cuộc gọi đang giữ loa/micro cho tới khi stopMicrophone.
+  const release = acquireAudio('call');
+  try {
+    const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+    releases.set(stream, release);
+    return stream;
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 export function stopMicrophone(stream: MediaStream | null): void {
   for (const track of stream?.getTracks() ?? []) track.stop();
   stream?.release();
+  if (stream) releases.get(stream)?.();
 }
 
 export function createNativePeer(config: ConstructorParameters<typeof RTCPeerConnection>[0]): PcLike {

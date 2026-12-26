@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as Repack from '@callstack/repack';
@@ -5,8 +6,6 @@ import * as Repack from '@callstack/repack';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const apiClientDist = path.resolve(__dirname, '../../packages/api-client/dist');
-const contractsDist = path.resolve(__dirname, '../../packages/contracts/dist');
 const localNodeModules = path.resolve(__dirname, 'node_modules');
 
 /**
@@ -16,6 +15,20 @@ const localNodeModules = path.resolve(__dirname, 'node_modules');
  * Learn about Re.Pack configuration: https://re-pack.dev/docs/guides/configuration
  */
 
+/** Alias khớp đúng từng subpath trong "exports" của packages/<name> (đã build ra dist). */
+function workspaceAliases(names) {
+  const aliases = {};
+  for (const name of names) {
+    const dir = path.resolve(__dirname, '../../packages', name);
+    const { exports: map } = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    for (const [subpath, target] of Object.entries(map)) {
+      const file = typeof target === 'string' ? target : (target.import ?? target.default);
+      aliases[`@vietlearning/${name}${subpath.slice(1)}$`] = path.join(dir, file);
+    }
+  }
+  return aliases;
+}
+
 export default Repack.defineRspackConfig({
   context: __dirname,
   entry: './index.js',
@@ -23,29 +36,8 @@ export default Repack.defineRspackConfig({
     ...Repack.getResolveOptions({ enablePackageExports: true }),
     // Luôn resolve dependency của app từ apps/mobile/node_modules (không leo lên node_modules gốc).
     modules: [localNodeModules],
-    alias: {
-      '@vietlearning/api-client$': path.join(apiClientDist, 'index.js'),
-      '@vietlearning/api-client/session$': path.join(apiClientDist, 'session.js'),
-      '@vietlearning/api-client/feedback$': path.join(apiClientDist, 'feedback.js'),
-      '@vietlearning/api-client/social$': path.join(apiClientDist, 'social/index.js'),
-      '@vietlearning/api-client/verifiedXp$': path.join(apiClientDist, 'verifiedXp.js'),
-      '@vietlearning/api-client/diligence$': path.join(apiClientDist, 'diligence.js'),
-      '@vietlearning/api-client/avatar$': path.join(apiClientDist, 'avatar.js'),
-      '@vietlearning/api-client/config$': path.join(apiClientDist, 'config.js'),
-      '@vietlearning/api-client/admin$': path.join(apiClientDist, 'admin.js'),
-      '@vietlearning/contracts$': path.join(contractsDist, 'index.js'),
-      '@vietlearning/contracts/api$': path.join(contractsDist, 'api/index.js'),
-      '@vietlearning/contracts/api/private-event-sharing$': path.join(contractsDist, 'api/privateEventSharing.js'),
-      '@vietlearning/contracts/api/private-event$': path.join(contractsDist, 'api/privateEvent.js'),
-      '@vietlearning/contracts/api/friend-challenge$': path.join(contractsDist, 'api/friendChallenge.js'),
-      '@vietlearning/contracts/api/verifiedXp$': path.join(contractsDist, 'api/verifiedXp.js'),
-      '@vietlearning/contracts/api/diligence$': path.join(contractsDist, 'api/diligence.js'),
-      '@vietlearning/contracts/api/avatar$': path.join(contractsDist, 'api/avatar.js'),
-      '@vietlearning/contracts/api/content-import$': path.join(contractsDist, 'api/content-import.js'),
-      '@vietlearning/contracts/course$': path.join(contractsDist, 'course/index.js'),
-      '@vietlearning/contracts/a8$': path.join(contractsDist, 'a8/sentenceOrder.js'),
-      '@vietlearning/contracts/db$': path.join(contractsDist, 'db/schema.js'),
-    },
+    // Sinh từ "exports" của từng gói dùng chung: main thêm subpath mới thì không phải sửa tay.
+    alias: workspaceAliases(['api-client', 'contracts', 'shared']),
   },
   module: {
     rules: [

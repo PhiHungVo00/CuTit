@@ -13,6 +13,14 @@
       "@vietlearning/api-client/admin": ["../../packages/api-client/dist/admin.d.ts"],
       "@vietlearning/contracts": ["../../packages/contracts/dist/index.d.ts"],
       "@vietlearning/contracts/api": ["../../packages/contracts/dist/api/index.d.ts"],
+      "@vietlearning/contracts/api/account": ["../../packages/contracts/dist/api/account.d.ts"],
+      "@vietlearning/contracts/api/appVersion": ["../../packages/contracts/dist/api/appVersion.d.ts"],
+      "@vietlearning/contracts/api/calls": ["../../packages/contracts/dist/api/calls.d.ts"],
+      "@vietlearning/contracts/api/chat": ["../../packages/contracts/dist/api/chat.d.ts"],
+      "@vietlearning/contracts/api/chat-social": ["../../packages/contracts/dist/api/chat-social.d.ts"],
+      "@vietlearning/contracts/api/friends": ["../../packages/contracts/dist/api/friends.d.ts"],
+      "@vietlearning/contracts/api/endpoints": ["../../packages/contracts/dist/api/endpoints.d.ts"],
+      "@vietlearning/contracts/api/speech": ["../../packages/contracts/dist/api/speech.d.ts"],
       "@vietlearning/contracts/api/private-event-sharing": ["../../packages/contracts/dist/api/privateEventSharing.d.ts"],
       "@vietlearning/contracts/api/private-event": ["../../packages/contracts/dist/api/privateEvent.d.ts"],
       "@vietlearning/contracts/api/friend-challenge": ["../../packages/contracts/dist/api/friendChallenge.d.ts"],
@@ -22,7 +30,11 @@
       "@vietlearning/contracts/api/content-import": ["../../packages/contracts/dist/api/content-import.d.ts"],
       "@vietlearning/contracts/course": ["../../packages/contracts/dist/course/index.d.ts"],
       "@vietlearning/contracts/a8": ["../../packages/contracts/dist/a8/sentenceOrder.d.ts"],
-      "@vietlearning/contracts/db": ["../../packages/contracts/dist/db/schema.d.ts"]
+      "@vietlearning/contracts/db": ["../../packages/contracts/dist/db/schema.d.ts"],
+      "@vietlearning/shared": ["../../packages/shared/dist/index.d.ts"],
+      "@vietlearning/shared/audio": ["../../packages/shared/dist/audio/index.d.ts"],
+      "@vietlearning/shared/audio/focus": ["../../packages/shared/dist/audio/focus.d.ts"],
+      "@vietlearning/shared/monitoring": ["../../packages/shared/dist/monitoring/index.d.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"],
