@@ -1,5 +1,5 @@
 import { Icon } from '@vietlearning/ui';
-import { DIALECT_DICTIONARY, type Dialect } from '@vietlearning/content';
+import type { Dialect, DialectEntry } from '@vietlearning/content';
 import { playText } from '@vietlearning/exercises';
 import { useLearner } from '@vietlearning/state';
 import { useT } from '../i18n';
@@ -10,10 +10,10 @@ const REGIONS: Dialect[] = ['north', 'central', 'south'];
  * Thẻ “miền khác nói thế nào” của một unit (GĐ2, A7): mỗi mục Bắc / Trung / Nam, bấm để nghe theo giọng miền đó
  * (tệp dựng sẵn nếu có, không thì TTS của máy). Miền người học đã chọn được tô đậm.
  */
-export default function DialectCard({ ids }: { ids: readonly string[] }) {
+export default function DialectCard({ ids, dictionary }: { ids: readonly string[]; dictionary: readonly DialectEntry[] }) {
   const t = useT();
   const mine = useLearner((s) => s.preferences.dialect);
-  const entries = ids.map((id) => DIALECT_DICTIONARY.find((e) => e.id === id)).filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const entries = ids.map((id) => dictionary.find((e) => e.id === id)).filter((e): e is DialectEntry => Boolean(e));
   return (
     <table className="w-full table-fixed border-collapse text-sm" lang="vi">
       <caption className="sr-only">{t('dialectCard')}</caption>

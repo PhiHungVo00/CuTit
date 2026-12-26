@@ -30,6 +30,7 @@ export interface PushNotifierDeps {
   db: DbProvider;
   bus: RealtimeBus;
   provider: PushProvider | null;
+  enabled?: () => Promise<boolean>;
   eligibility: ChatEligibilityFn;
   log: PushLog;
   now?: () => Date;
@@ -105,6 +106,7 @@ export function startPushNotifier(deps: PushNotifierDeps): PushNotifier {
       todo = todo.filter((t) => current.has(t));
       if (!todo.length || stopped) return;
       if (call && (!(await call.stillRinging()) || call.foreground() || stopped)) return;
+      if (deps.enabled && !(await deps.enabled())) return;
       call?.onSend();
       let retry: string[] = [];
       try {

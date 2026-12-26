@@ -1,0 +1,25 @@
+import type { FastifyPluginAsync } from 'fastify';
+import { AdminSettingsSchema, AdminSettingsUpdateSchema } from '@vietlearning/contracts/api';
+import type { RouteDeps } from '../../app.js';
+import { parseOr400, respond } from '../../lib/validate.js';
+import { AuditLog } from '../../services/audit/audit.js';
+import type { Guard } from './feedback.js';
+
+export const adminSettingsRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, guard, audit }) => {
+  const owner = { preHandler: guard('owner') };
+  server.get('/settings', owner, async () => respond(AdminSettingsSchema, await settings.read()));
+  server.put('/settings', owner, async (req, reply) => {
+    const update = parseOr400(AdminSettingsUpdateSchema, req.body, reply);
+    if (!update) return reply;
+    const key = settings.invalidKey(update);
+    if (key) return reply.status(400).send({ error: 'invalid_request', message: 'Giá trị không thể ghi đè cấu hình môi trường', key });
+
+    const context = AuditLog.context(req);
+    const result = await settings.update(update, {
+      actorKind: 'user', actorUserId: req.admin!.userId,
+      action: 'settings.update', targetType: 'runtime_settings',
+      meta: update, ipHash: context.ip ? audit.hashIp(context.ip) : null, userAgent: context.userAgent ?? null
+    });
+    return respond(AdminSettingsSchema, result);
+  });
+};

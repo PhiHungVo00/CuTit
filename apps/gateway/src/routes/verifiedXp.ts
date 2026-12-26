@@ -10,35 +10,39 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { beginRun, chooseSharing, comparePair, finishRun, shareState, recordXpVoice } from '../services/social/verifiedXp.js';
 import { gradeVerifiedTone } from '../services/social/verifiedXpTone.js';
 
-export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock }) => {
+export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock, settings }) => {
   const live = config.CHAT_ENABLED && config.DILIGENCE_ENABLED;
   const limits = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
   server.addHook('onRequest', async (_req, reply) => { reply.header('Cache-Control', 'private, no-store'); });
   // Cho chủ dữ liệu rút chia sẻ cả khi tạm tắt ghi nhận, không mở tính XP.
   server.get('/diligence/xp', async req =>
-    respond(DiligenceState, await shareState(await db.get(), requireUserId(req), clock(), live)));
+    respond(DiligenceState, await shareState(await db.get(), requireUserId(req), clock(), await settings.enabled('diligence'))));
   server.post('/diligence/xp/choice', { config: limits }, async (req, reply) => {
     const body = parseOr400(DiligenceChoice, req.body, reply);
     if (!body) return reply;
-    return respond(DiligenceState, await chooseSharing(await db.get(), requireUserId(req), body, clock, live));
+    return respond(DiligenceState, await chooseSharing(await db.get(), requireUserId(req), body, clock, await settings.enabled('diligence')));
   });
   if (!live) return;
   server.post('/diligence/xp/compare', async (req, reply) => {
+    if (!(await settings.enabled('diligence'))) return reply.callNotFound();
     const body = parseOr400(DiligencePair, req.body, reply);
     if (!body) return reply;
     return respond(DiligenceTotals, await comparePair(await db.get(), requireUserId(req), body.friendshipId, clock));
   });
   server.post('/diligence/xp/start', { config: limits }, async (req, reply) => {
+    if (!(await settings.enabled('diligence'))) return reply.callNotFound();
     const body = parseOr400(DiligenceBegin, req.body, reply);
     if (!body) return reply;
     return respond(DiligenceRun, await beginRun(await db.get(), requireUserId(req), body, clock));
   });
   server.post('/diligence/xp/finish', { config: limits }, async (req, reply) => {
+    if (!(await settings.enabled('diligence'))) return reply.callNotFound();
     const body = parseOr400(DiligenceFinish, req.body, reply);
     if (!body) return reply;
     return respond(DiligenceResult, await finishRun(await db.get(), requireUserId(req), body, clock));
   });
   server.post('/diligence/tone', { bodyLimit: 103_000, config: limits }, async (req, reply) => {
+    if (!(await settings.enabled('diligence'))) return reply.callNotFound();
     if (!req.isMultipart()) throw new GatewayError(415, 'unsupported_audio_type');
     const user = requireUserId(req);
     let bytes: Buffer | undefined;

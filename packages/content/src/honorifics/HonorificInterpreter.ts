@@ -5,6 +5,8 @@
  */
 
 import pairsData from '../data/honorifics.json' with { type: 'json' };
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 
 export type RelationCategory = 'kin' | 'social' | 'teacher_student' | 'stranger' | 'work' | 'civic' | 'traditional';
 
@@ -62,8 +64,13 @@ export interface HonorificPairItem {
 export const GENERATION_GAP = 18;
 
 export const HONORIFIC_PAIRS_20 = pairsData as HonorificPairItem[];
+export const getHonorificPairs = (): readonly HonorificPairItem[] => {
+  const src = getContentSource();
+  return withPublished(HONORIFIC_PAIRS_20, src.honorificPairs, src.deprecatedLearnerIds?.honorificPairs);
+};
 
 export class HonorificInterpreter {
+  constructor(private readonly pairs: readonly HonorificPairItem[] = HONORIFIC_PAIRS_20) {}
   /**
    * Diễn giải ngữ cảnh thành kết quả xưng hô chuẩn xác
    */
@@ -505,13 +512,13 @@ export class HonorificInterpreter {
    * Lấy danh sách toàn bộ 20 cặp quan hệ mẫu
    */
   public getAllPairs(): HonorificPairItem[] {
-    return HONORIFIC_PAIRS_20;
+    return this.pairs === HONORIFIC_PAIRS_20 ? HONORIFIC_PAIRS_20 : [...this.pairs];
   }
 
   /**
    * Tìm cặp theo Id
    */
   public getPairById(id: string): HonorificPairItem | undefined {
-    return HONORIFIC_PAIRS_20.find(p => p.id === id);
+    return this.pairs.find(p => p.id === id);
   }
 }

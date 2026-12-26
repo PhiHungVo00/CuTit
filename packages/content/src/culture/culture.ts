@@ -1,7 +1,9 @@
 /**
- * Thẻ văn hóa (M10). NGUỒN DUY NHẤT: src/data/culture.json.
+ * Bản gốc thẻ văn hóa (M10), dùng chung cho client và Gateway khi chưa có bản phát hành.
  * Thẻ có reviewed=false là bản nháp, cần người bản ngữ duyệt trước khi phát hành (hàng chờ).
  */
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 import cultureData from '../data/culture.json' with { type: 'json' };
 
 export interface CultureCard {
@@ -39,11 +41,11 @@ function tokens(s: string): string[] {
  * Truy hồi thẻ liên quan tới câu hỏi (dùng cho /culture/ask và tìm kiếm offline):
  * điểm = số từ khóa trùng, tiêu đề nặng gấp đôi; cụm 2 từ (vd. "cam dua") cộng thêm.
  */
-export function searchCulture(query: string, limit = 3): CultureCard[] {
+export function searchCulture(query: string, limit = 3, cards: readonly CultureCard[] = CULTURE_CARDS): CultureCard[] {
   const q = tokens(query);
   if (q.length === 0) return [];
   const bigrams = q.slice(1).map((t, i) => `${q[i]} ${t}`);
-  const scored = CULTURE_CARDS.map((card) => {
+  const scored = cards.map((card) => {
     const title = foldVietnamese(`${card.title} ${card.titleEn}`);
     const body = foldVietnamese(`${card.category} ${card.content} ${card.categoryEn} ${card.contentEn}`);
     let score = 0;
@@ -60,3 +62,8 @@ export function searchCulture(query: string, limit = 3): CultureCard[] {
     .slice(0, limit)
     .map((s) => s.card);
 }
+
+export const getCultureCards = (): readonly CultureCard[] => {
+  const source = getContentSource();
+  return withPublished(CULTURE_CARDS, source.cultureCards, source.deprecatedLearnerIds?.cultureCards);
+};

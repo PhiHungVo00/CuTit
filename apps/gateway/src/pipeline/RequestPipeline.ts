@@ -2,9 +2,11 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { GatewayConfig } from '../config.js';
 import { quotaDay, quotaResetAt, type Capability, type Clock, type GlobalQuotaStore, type QuotaStore } from './QuotaStore.js';
 import type { Remaining } from '@vietlearning/contracts';
+import type { AdminRuntimeLimitKey } from '@vietlearning/contracts/api';
 import { and, eq, isNull } from 'drizzle-orm';
 import { schema, type DbProvider } from '../db/client.js';
 import { AuditLog } from '../services/audit/audit.js';
+import type { RuntimeSettings } from '../services/admin/runtimeSettings.js';
 
 /** Nhớ “user còn tồn tại” trong thời gian ngắn để không truy vấn DB ở mọi request */
 const USER_CACHE_MS = 60_000;
@@ -62,6 +64,15 @@ const NO_REFUND = new Set(['llm_blocked', 'llm_rejected']);
 /** API còn mở cho tài khoản đang chờ xóa hoặc bị khóa: khôi phục, "Xóa ngay", tải dữ liệu của mình */
 const CLOSED_ALLOWED = new Set(['POST /v1/me/restore', 'DELETE /v1/me', 'GET /v1/me/export']);
 
+const GLOBAL_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
+  turn: 'GLOBAL_MAX_TURNS_PER_DAY',
+  llm: 'GLOBAL_MAX_LLM_TOKENS_PER_DAY',
+  stt: 'GLOBAL_MAX_STT_SECONDS_PER_DAY',
+  vision: 'GLOBAL_MAX_VISION_PER_DAY',
+  live: 'GLOBAL_MAX_LIVE_SECONDS_PER_DAY',
+  live_session: 'GLOBAL_MAX_LIVE_SECONDS_PER_DAY'
+};
+
 export class RequestPipeline {
   private readonly limits: Record<Capability, number>;
   /** Trần chung bằng 0 chặn Live. Các năng lực cũ vẫn dùng 0 cho hạn mức không giới hạn. */
@@ -69,7 +80,7 @@ export class RequestPipeline {
 
   private knownUsers = new Map<string, number>();
 
-  constructor(private config: GatewayConfig, private quota: QuotaStore, private db: DbProvider, private audit?: AuditLog, private globalQuota?: GlobalQuotaStore, private clock: Clock = () => new Date()) {
+  constructor(private config: GatewayConfig, private quota: QuotaStore, private db: DbProvider, private audit?: AuditLog, private globalQuota?: GlobalQuotaStore, private clock: Clock = () => new Date(), private settings?: RuntimeSettings) {
     this.limits = {
       tts: config.MAX_TTS_CHARS_PER_DAY,
       stt: config.MAX_STT_SECONDS_PER_DAY,
@@ -181,7 +192,9 @@ export class RequestPipeline {
    * nhập; mỗi khách mới là một hạn mức mới). Principal ẩn danh `anon:<ip>` (chỉ dev/test) giữ hạn mức đầy đủ như cũ.
    */
   async limitFor(request: FastifyRequest, capability: Capability): Promise<number> {
-    const base = this.limits[capability];
+    const base = capability === 'live' && this.settings
+      ? (await this.settings.read()).effective.LIVE_MAX_SECONDS_PER_DAY
+      : this.limits[capability];
     const p = request.principal;
     if (!p || p.anonymous || this.config.GUEST_QUOTA_FACTOR >= 1) return base;
     return (await this.isGuest(p.id)) ? Math.floor(base * this.config.GUEST_QUOTA_FACTOR) : base;
@@ -206,8 +219,17 @@ export class RequestPipeline {
     if (!r.ok) {
       throw new GatewayError(429, 'quota_exceeded', `Đã hết hạn mức ${capability} hôm nay`, { capability, resetAt: quotaResetAt(this.clock()) });
     }
-    const globalLimit = this.globalLimits[capability] ?? 0;
-    if (providerCall && this.globalQuota && (globalLimit > 0 || capability === 'live')) {
+    const key = GLOBAL_LIMIT_KEYS[capability];
+    if (providerCall && this.globalQuota && key) {
+      const settings = await this.settings?.read();
+      const configured = settings?.effective[key];
+      const globalLimit = configured === undefined
+        ? this.globalLimits[capability] ?? 0
+        : capability === 'live_session' ? Math.ceil(configured / 30) : configured;
+      // Env 0 keeps its legacy unlimited meaning for older capabilities. An explicit 0 blocks provider calls.
+      const capped = globalLimit > 0 || capability === 'live' ||
+        (capability !== 'live_session' && settings?.overrides[key] !== undefined);
+      if (!capped) return r.used;
       let g: { ok: boolean };
       try {
         g = await this.globalQuota.tryConsume(capability, units, globalLimit, day);
