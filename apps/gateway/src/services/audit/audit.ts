@@ -3,6 +3,7 @@ import { lt } from 'drizzle-orm';
 import { z } from 'zod';
 import type { FastifyRequest } from 'fastify';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
+import { dbErrorCode } from '../../lib/dbErrorRedact.js';
 
 /**
  * Nhật ký sự kiện bảo mật/quản trị (bảng `audit_events`) — slide vibecoder mục 04/08:
@@ -86,13 +87,6 @@ export interface AuditLogOptions {
 
 const UA_MAX = 120;
 
-/** Mã lỗi Postgres (postgres-js đặt ở `code`; drizzle/PGlite có thể bọc trong `cause`) */
-const pgErrorCode = (err: unknown): string | undefined => {
-  const e = err as { code?: unknown; cause?: { code?: unknown } } | null;
-  const code = e?.code ?? e?.cause?.code;
-  return typeof code === 'string' ? code : undefined;
-};
-
 /** User-agent rút gọn ≤ 120 ký tự, bỏ ký tự điều khiển; rỗng => null */
 export function shortUserAgent(ua: string | undefined): string | null {
   if (!ua) return null;
@@ -162,7 +156,7 @@ export class AuditLog {
       await db.insert(schema.auditEvents).values(row);
     } catch (err) {
       // Tài khoản vừa bị xóa trước khi dòng kịp ghi (vi phạm FK) => ghi ẩn danh, không mất sự kiện
-      if (row.userId && pgErrorCode(err) === '23503') {
+      if (row.userId && dbErrorCode(err) === '23503') {
         await db.insert(schema.auditEvents).values({ ...row, userId: null });
         return;
       }

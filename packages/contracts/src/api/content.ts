@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema } from './wire-formats.js';
 import { ContentManifestSchema, CONTENT_KINDS, AUTHORING_CONTENT_KINDS, LEARNER_CONTENT_KINDS } from '../course/bundle.js';
 
 /**
@@ -56,7 +57,7 @@ export const ReleasePreviewSchema = z.object({
 export const ReleaseHistorySchema = z.object({
   items: z.array(z.object({
     version: ReleaseVersionSchema,
-    publishedAt: z.string().datetime(),
+    publishedAt: IsoDateTimeSchema,
     publishedByShort: z.string().nullable(),
     rolledBackFrom: ReleaseVersionSchema.nullable(),
   })),
@@ -82,8 +83,8 @@ export const ContentItemsQuerySchema = z.object({
   status: ContentStatusSchema.optional(),
   origin: ContentOriginSchema.optional(),
   q: z.string().trim().max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-  offset: z.coerce.number().int().min(0).default(0)
+  limit: z.coerce.number<number | string>().int().min(1).max(500).default(100),
+  offset: z.coerce.number<number | string>().int().min(0).default(0)
 });
 
 export const ContentItemSummarySchema = z.object({
@@ -107,7 +108,7 @@ export const ContentEntrySchema = z.object({
   rev: z.number().int().min(1),
   status: ContentStatusSchema,
   origin: ContentOriginSchema,
-  doc: z.unknown(),
+  doc: z.unknown().optional(),
   editedByShort: z.string().nullable(),
   editedAt: z.string(),
   reviewedByShort: z.string().nullable(),
@@ -131,7 +132,7 @@ export const ContentItemDetailSchema = z.object({
 });
 
 /** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
-export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
+export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.string(), z.unknown()) });
 export const AuthoringContentItemsQuerySchema = ContentItemsQuerySchema.extend({ kind: AuthoringContentKindSchema.optional() });
 export const AuthoringContentItemsResponseSchema = ContentItemsResponseSchema.extend({
   items: z.array(ContentItemSummarySchema.extend({ kind: AuthoringContentKindSchema })),
@@ -148,11 +149,11 @@ export const AuthoringContentDeprecateResponseSchema = z.discriminatedUnion('rem
   z.object({ removed: z.literal(true) }),
   z.object({ removed: z.literal(false), entry: AuthoringContentEntrySchema }),
 ]);
-export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.string(), z.unknown()), baseRev: z.number().int().min(1) });
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 
-export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).default('') }).strict();
+export const FluentSearchQuerySchema = z.object({ q: z.string().trim().max(100).prefault('') }).strict();
 const FluentNameSchema = z.string().min(1).max(120);
 export const FluentNameParamsSchema = z.object({ fluentName: FluentNameSchema }).strict();
 export const FluentSearchResponseSchema = z.object({

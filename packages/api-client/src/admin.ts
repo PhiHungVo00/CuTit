@@ -10,7 +10,7 @@
  *    hỏng ⇒ xóa access, gọi `onSessionExpired`, ném `AdminRequestError('session-expired')`.
  *  - Không có khóa bí mật nào ở đây (Nguyên tắc 2). Quyền thật luôn do server kiểm; vai trò ở client chỉ để ẩn/khóa nút.
  */
-import type { ZodTypeAny, z } from 'zod';
+import type { ZodType, z } from 'zod';
 import { AdminEventSchema, AdminEventsSchema, type AdminEvent, type EventDraft, type EventTransition } from '@vietlearning/contracts/api/private-event';
 import {
   ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
@@ -266,7 +266,7 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     return new AdminRequestError(kindOf(res.status, code), `Gateway trả ${res.status}${code ? ` (${code})` : ''}`, res.status, code);
   }
 
-  async function parse<S extends ZodTypeAny>(res: Response, schema: S): Promise<z.infer<S>> {
+  async function parse<S extends ZodType>(res: Response, schema: S): Promise<z.infer<S>> {
     let json: unknown;
     try {
       json = await res.json();
@@ -316,12 +316,12 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     return res;
   }
 
-  async function authed<S extends ZodTypeAny>(path: string, method: string, body: unknown, schema: S, wait?: number): Promise<z.infer<S>> {
+  async function authed<S extends ZodType>(path: string, method: string, body: unknown, schema: S, wait?: number): Promise<z.infer<S>> {
     return parse(await authedResponse(path, method, body, wait), schema);
   }
 
   /** Request không cần phiên (các bước đăng nhập) */
-  async function anon<S extends ZodTypeAny>(path: string, body: unknown, schema: S): Promise<z.infer<S>> {
+  async function anon<S extends ZodType>(path: string, body: unknown, schema: S): Promise<z.infer<S>> {
     const res = await raw(path, 'POST', body, null);
     if (!res.ok) throw await errorFrom(res);
     return parse(res, schema);

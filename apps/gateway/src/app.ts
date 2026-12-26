@@ -56,6 +56,7 @@ import { createDbProvider, type DbProvider } from './db/client.js';
 import { createDbHealth } from './services/health/dbHealth.js';
 import { AuditLog, purgeAuditEvents } from './services/audit/audit.js';
 import { adminRoutes } from './routes/admin/index.js';
+import { dbErrorCode, redactDbError, serializeDbError } from './lib/dbErrorRedact.js';
 import { redactSignedUrl } from './lib/logRedact.js';
 import { AdminAlerts } from './services/admin/alerts.js';
 import { purgeAdminData } from './services/admin/purge.js';
@@ -238,16 +239,24 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
                 host: req.host,
                 remoteAddress: req.ip,
                 remotePort: req.socket?.remotePort
-              })
+              }),
+              // Kiểu của Fastify đòi {type,message,stack}; chuỗi lỗi vẫn được giữ là chuỗi
+              err: serializeDbError as (e: unknown) => { type: string; message: string; stack: string }
             }
           },
-    maxParamLength: 4200, // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
+    // Fastify 5 chuyển tùy chọn của router vào routerOptions (tránh FSTDEP022)
+    routerOptions: {
+      maxParamLength: 4200 // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
+    },
     bodyLimit: 1024 * 1024, // 1MB cho JSON thường; route âm thanh nâng riêng
     // Giới hạn cloudflared cùng máy ở loopback. Render có proxy ngoài loopback nên giữ cấu hình cũ.
     trustProxy: config.NODE_ENV === 'production' && (isLoopbackHost ? 'loopback' : true)
   });
 
-  await app.register(helmet, { contentSecurityPolicy: false }); // API JSON thuần, không phục vụ HTML
+  await app.register(helmet, {
+    contentSecurityPolicy: false, // API JSON thuần, không phục vụ HTML
+    strictTransportSecurity: { maxAge: 15552000, includeSubDomains: true } // giữ mặc định helmet v7 (180 ngày; v8 tăng lên 365 ngày)
+  });
 
   // Chỉ cho phép đúng các origin cấu hình; request không có Origin (app native, curl) vẫn đi qua
   // và sẽ bị chặn ở bước xác thực nếu cần.
@@ -255,11 +264,13 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   //  - /admin/v1: chỉ ADMIN_ORIGIN, có credentials (cookie refresh).
   //  - mọi đường dẫn khác: danh sách CORS_ORIGIN cũ, KHÔNG bao giờ gồm ADMIN_ORIGIN, không credentials.
   const allowed = new Set(config.corsOrigins.filter((o) => o !== config.ADMIN_ORIGIN));
+  // @fastify/cors 10+ đổi mặc định `methods` còn GET,HEAD,POST; khi dùng delegator phải khai trong cb() để giữ hành vi bản 9
+  const corsMethods = 'GET,HEAD,PUT,PATCH,POST,DELETE';
   await app.register(cors, {
     delegator: (req, cb) => {
       const origin = req.headers.origin;
-      if (isAdminPath(req.raw.url ?? '')) cb(null, { origin: origin === config.ADMIN_ORIGIN, credentials: true });
-      else cb(null, { origin: !origin || allowed.has(origin), credentials: false });
+      if (isAdminPath(req.raw.url ?? '')) cb(null, { origin: origin === config.ADMIN_ORIGIN, credentials: true, methods: corsMethods });
+      else cb(null, { origin: !origin || allowed.has(origin), credentials: false, methods: corsMethods });
     }
   });
 
@@ -451,22 +462,33 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     onFailure: (err) => app.log.error({ err }, 'database health check failed')
   });
 
-  app.setErrorHandler((error, request, reply) => {
-    const status = (error as { statusCode?: number }).statusCode ?? 500;
+  app.setErrorHandler((error: unknown, request, reply) => {
+    // Fastify 5.12 khai kiểu `error` là unknown; thu hẹp an toàn để giữ nguyên hành vi phản hồi lỗi
+    const err = (typeof error === 'object' && error !== null ? error : {}) as {
+      statusCode?: number;
+      code?: string;
+      providerCalls?: number;
+      details?: Record<string, unknown>;
+    };
+    const status = err.statusCode ?? 500;
+    const code = err.code;
+    const safe = redactDbError(error);
+    const safeMessage = safe && typeof safe === 'object' && 'message' in safe && typeof safe.message === 'string'
+      ? safe.message
+      : undefined;
     // AI bận (hết chuỗi dự phòng) là tình huống vận hành bình thường: cảnh báo gọn, không in stack như lỗi chương trình
-    if ((error as { code?: string }).code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: (error as { providerCalls?: number }).providerCalls }, 'AI busy');
+    if (code === 'llm_busy') request.log.warn({ code: 'llm_busy', providerCalls: err.providerCalls }, 'AI busy');
     else if (status >= 500) {
       request.log.error({ err: error }, REQUEST_ERROR_MSG);
       // Mẫu đường dẫn (/v1/x/:id), không phải địa chỉ thật
-      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: (error as { code?: string }).code });
+      if (!isExpected(error)) reporter.capture(error, { where: request.routeOptions.url, method: request.method, status, code: code ?? dbErrorCode(error) });
       dbHealth.suspect();
     }
-    const code = (error as { code?: string }).code;
     reply.status(status).send({
       error: status >= 500 && !code ? 'internal_error' : code ?? 'error',
       // GatewayError.details: trường máy đọc được (vd. quota_exceeded => capability, resetAt)
-      ...(error as { details?: Record<string, unknown> }).details,
-      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : error.message
+      ...err.details,
+      message: status >= 500 && config.NODE_ENV === 'production' ? undefined : safeMessage
     });
   });
 

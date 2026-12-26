@@ -7,6 +7,7 @@
  */
 import { loadConfig } from '../src/config.js';
 import { createDbProvider } from '../src/db/client.js';
+import { redactDbErrorText } from '../src/lib/dbErrorRedact.js';
 import { createBlobStore } from '../src/services/blob/index.js';
 import { seedAndPublish } from '../src/services/content/bootstrap.js';
 import { seedLearnerContent } from '../src/services/content/seed.js';
@@ -21,6 +22,9 @@ try {
     const r = await seedAndPublish(db, createBlobStore(config), { audioDir: config.TTS_AUDIO_DIR });
     console.log(r.skipped ? 'DB đã có nội dung, bỏ qua.' : `Đã nạp ${r.entries} mục, ${r.audio} âm thanh; phát hành bản ${r.version} (loại ${r.excluded}).`);
   }
+} catch (err) {
+  console.error('Lỗi:', redactDbErrorText(err));
+  process.exitCode = 1;
 } finally {
   await provider.close();
 }

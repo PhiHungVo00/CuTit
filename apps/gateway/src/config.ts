@@ -55,6 +55,9 @@ export function decodeKey32(v: string): Buffer | null {
   return null;
 }
 
+// Giữ nguyên chuỗi URL cấu hình sau khi kiểm, như Zod 3.
+const untrimmedUrl = z.stringFormat('url', (value) => URL.canParse(value), { error: 'Invalid url' });
+
 const EnvSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -75,7 +78,7 @@ const EnvSchema = z
     /** GĐ4c: tạo / nhập mã mời bạn học — mỗi route, mỗi người, mỗi phút (chống dò mã) */
     FRIEND_INVITE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(5),
     /** Production: Postgres (Neon/Supabase). Không đặt => PGlite nhúng */
-    DATABASE_URL: z.string().url().optional(),
+    DATABASE_URL: untrimmedUrl.optional(),
     /** Thư mục dữ liệu PGlite, hoặc `memory://` (mặc định khi NODE_ENV=test) */
     PGLITE_DIR: z.string().optional(),
     MAX_TTS_CHARS_PER_DAY: z.coerce.number().int().positive().default(15000),
@@ -92,7 +95,8 @@ const EnvSchema = z
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: z.coerce.number().int().min(0).default(4_000_000),
     GLOBAL_MAX_STT_SECONDS_PER_DAY: z.coerce.number().int().min(0).default(28_800),
     GLOBAL_MAX_VISION_PER_DAY: z.coerce.number().int().min(0).default(500),
-    LIVE_CALL_ENABLED: boolFromEnv.default('false'),
+    // Dùng prefault để giá trị mặc định vẫn đi qua transform boolFromEnv.
+    LIVE_CALL_ENABLED: boolFromEnv.prefault('false'),
     LIVE_MODEL: z.string().trim().min(1).default('gemini-4-live'),
     LIVE_VOICE: z.string().trim().min(1).default('Kore'),
     // Hạn mức 0 chặn cuộc gọi Live.
@@ -135,7 +139,7 @@ const EnvSchema = z
     GEMINI_TTS_MODEL: z.string().regex(/^[a-z0-9.-]+$/).default('gemini-3.8-flash-tts'),
     GEMINI_TTS_VOICE: z.string().regex(/^[A-Za-z]{2,30}$/).default('Kore'),
     /** Gốc API kiểu OpenAI (có /v1). Cùng máy chủ cung cấp /audio/transcriptions để script dựng sẵn kiểm lời đọc */
-    TTS_BASE_URL: z.string().url().default('http://127.0.0.1:8765/v1'),
+    TTS_BASE_URL: untrimmedUrl.prefault('http://127.0.0.1:8765/v1'),
     TTS_MODEL: z.string().regex(/^[\w.-]{1,60}$/).default('vieneu-v3-turbo'),
     /** Giọng theo miền (tên giọng mẫu có dấu tiếng Việt, vd. “Thùy Dung”) */
     TTS_VOICE_NORTH: z.string().min(1).max(60).default('Trúc Ly'),
@@ -146,7 +150,7 @@ const EnvSchema = z
     /** Thư mục tranh bài học dựng sẵn (<hash>.svg/.webp, packs/) */
     MEDIA_DIR: z.string().min(1).optional(),
     /** Gốc URL công khai của Gateway để trả audioUrl tuyệt đối (sau proxy). Không đặt => lấy từ Host của request */
-    PUBLIC_BASE_URL: z.string().url().optional(),
+    PUBLIC_BASE_URL: untrimmedUrl.optional(),
     // ---- Dự án 3: mật khẩu, OTP email, gửi mail (spec docs/superpowers/specs/2026-11-21-dang-nhap-design.md) ----
     /**
      * Muối HMAC cho mã OTP email + khóa bộ đếm giới hạn (IP, tên đăng nhập, email). Production bắt buộc (≥ 32 ký tự).
@@ -197,13 +201,12 @@ const EnvSchema = z
     /** Bật khối /admin/v1. Mặc định: TẮT ở production, BẬT ở dev/test. Tắt => các đường dẫn /admin/v1 trả 404 (không đăng ký) */
     ADMIN_API_ENABLED: boolFromEnv.optional(),
     /** Nguồn CORS DUY NHẤT của /admin/v1 (có credentials); /v1 không bao giờ nhận nguồn này. Chỉ gồm giao thức + máy chủ + cổng */
-    ADMIN_ORIGIN: z
-      .string()
-      .url()
-      .refine((v) => /^https?:$/.test(new URL(v).protocol), 'ADMIN_ORIGIN phải là http(s)')
-      .refine((v) => new URL(v).pathname === '/' && !new URL(v).search && !new URL(v).hash, 'ADMIN_ORIGIN chỉ gồm giao thức + máy chủ + cổng')
-      .transform((v) => new URL(v).origin)
-      .default('http://localhost:5180'),
+    ADMIN_ORIGIN: untrimmedUrl
+      .transform((v) => new URL(v))
+      .refine((v) => /^https?:$/.test(v.protocol), 'ADMIN_ORIGIN phải là http(s)')
+      .refine((v) => v.pathname === '/' && !v.search && !v.hash, 'ADMIN_ORIGIN chỉ gồm giao thức + máy chủ + cổng')
+      .transform((v) => v.origin)
+      .prefault('http://localhost:5180'),
     /**
      * Khóa AES-256-GCM mã hóa bí mật TOTP: ĐÚNG 32 byte, viết dạng hex (64 ký tự) hoặc base64 (44 ký tự).
      * KHÔNG sinh ngẫu nhiên khi thiếu (bí mật đã mã hóa sẽ không giải mã được sau khi khởi động lại). Thiếu => /admin/v1 trả 503 admin_disabled.
@@ -285,7 +288,7 @@ const EnvSchema = z
     CALL_MAX_PARTICIPANTS: z.coerce.number().int().min(2).max(6).default(6),
     // ---- Kế hoạch SaaS S1.1 + S1.2: báo lỗi và theo dõi hạn mức (docs/van-hanh/THEO-DOI-LOI-HAN-MUC.md) ----
     /** DSN của project Sentry `becutit-gateway`. Không đặt => không gửi gì ra ngoài */
-    SENTRY_DSN: z.string().url().optional(),
+    SENTRY_DSN: untrimmedUrl.optional(),
     SENTRY_ENVIRONMENT: z.string().regex(/^[\w.-]{1,40}$/).default('production'),
     /** Phiên bản đang chạy (vd. mã commit), hiện trên Sentry */
     SENTRY_RELEASE: z.string().regex(/^[\w.@+-]{1,100}$/).optional(),
@@ -340,85 +343,85 @@ const EnvSchema = z
   .superRefine((env, ctx) => {
     if (env.BLOB_PROVIDER === 'r2') {
       for (const key of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] as const) {
-        if (!env[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `BLOB_PROVIDER=r2 cần ${key}` });
+        if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `BLOB_PROVIDER=r2 cần ${key}` });
       }
     }
     if (!env.JWT_SECRET) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['JWT_SECRET'],
         message: 'Production bắt buộc cấu hình JWT_SECRET (≥ 32 ký tự)'
       });
     }
     if (!env.AUDIT_IP_SALT) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['AUDIT_IP_SALT'],
         message: 'Production bắt buộc cấu hình AUDIT_IP_SALT (≥ 32 ký tự, khác JWT_SECRET)'
       });
     }
     if (!env.AUTH_OTP_PEPPER) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['AUTH_OTP_PEPPER'],
         message: 'Production bắt buộc cấu hình AUTH_OTP_PEPPER (≥ 32 ký tự, khác JWT_SECRET)'
       });
     }
     if (env.MAIL_PROVIDER === 'gmail-smtp' && (!env.MAIL_SMTP_USER || !env.MAIL_SMTP_PASS)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['MAIL_SMTP_USER'],
         message: 'MAIL_PROVIDER=gmail-smtp cần MAIL_SMTP_USER và MAIL_SMTP_PASS (mật khẩu ứng dụng Gmail)'
       });
     }
     for (const key of ['RESEND_API_KEY', 'MAIL_FROM'] as const) {
       if (env.MAIL_PROVIDER === 'resend' && !env[key]) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `MAIL_PROVIDER=resend cần ${key}` });
+        ctx.addIssue({ code: 'custom', path: [key], message: `MAIL_PROVIDER=resend cần ${key}` });
       }
     }
     if (env.ADMIN_JWT_SECRET && (env.ADMIN_JWT_SECRET === env.JWT_SECRET || env.ADMIN_JWT_SECRET === env.AUDIT_IP_SALT || env.ADMIN_JWT_SECRET === env.AUTH_OTP_PEPPER)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['ADMIN_JWT_SECRET'],
         message: 'ADMIN_JWT_SECRET phải khác JWT_SECRET, AUDIT_IP_SALT và AUTH_OTP_PEPPER (tách khóa quản trị khỏi khóa app)'
       });
     }
     if (env.ADMIN_BLOB_URL_SECRET && [env.JWT_SECRET, env.AUDIT_IP_SALT, env.AUTH_OTP_PEPPER, env.ADMIN_JWT_SECRET].includes(env.ADMIN_BLOB_URL_SECRET)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['ADMIN_BLOB_URL_SECRET'],
         message: 'ADMIN_BLOB_URL_SECRET phải khác JWT_SECRET, AUDIT_IP_SALT, AUTH_OTP_PEPPER và ADMIN_JWT_SECRET'
       });
     }
     if (env.CHAT_ENABLED && !env.CHAT_BLOB_URL_SECRET) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['CHAT_BLOB_URL_SECRET'],
         message: 'Bật chat ở production bắt buộc cấu hình CHAT_BLOB_URL_SECRET (≥ 32 ký tự, khác mọi khóa khác)'
       });
     }
     if (env.CHAT_BLOB_URL_SECRET && [env.JWT_SECRET, env.AUDIT_IP_SALT, env.AUTH_OTP_PEPPER, env.ADMIN_JWT_SECRET, env.ADMIN_BLOB_URL_SECRET].includes(env.CHAT_BLOB_URL_SECRET)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['CHAT_BLOB_URL_SECRET'],
         message: 'CHAT_BLOB_URL_SECRET phải khác JWT_SECRET, AUDIT_IP_SALT, AUTH_OTP_PEPPER, ADMIN_JWT_SECRET và ADMIN_BLOB_URL_SECRET'
       });
     }
     if (env.TURN_PROVIDER === 'cloudflare' && (!env.CF_TURN_KEY_ID || !env.CF_TURN_API_TOKEN)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CF_TURN_KEY_ID'], message: 'TURN_PROVIDER=cloudflare cần CF_TURN_KEY_ID và CF_TURN_API_TOKEN' });
+      ctx.addIssue({ code: 'custom', path: ['CF_TURN_KEY_ID'], message: 'TURN_PROVIDER=cloudflare cần CF_TURN_KEY_ID và CF_TURN_API_TOKEN' });
     }
     if (env.TURN_PROVIDER === 'hf' && env.TURN_MONTHLY_BUDGET_GB !== undefined && env.TURN_MONTHLY_BUDGET_GB > 10) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TURN_MONTHLY_BUDGET_GB'], message: 'TURN_PROVIDER=hf chỉ có ~10 GB/tháng: TURN_MONTHLY_BUDGET_GB phải ≤ 10 (mặc định 8)' });
+      ctx.addIssue({ code: 'custom', path: ['TURN_MONTHLY_BUDGET_GB'], message: 'TURN_PROVIDER=hf chỉ có ~10 GB/tháng: TURN_MONTHLY_BUDGET_GB phải ≤ 10 (mặc định 8)' });
     }
     if (env.TURN_PROVIDER === 'hf' && !env.HF_TOKEN) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['HF_TOKEN'], message: 'TURN_PROVIDER=hf cần HF_TOKEN' });
+      ctx.addIssue({ code: 'custom', path: ['HF_TOKEN'], message: 'TURN_PROVIDER=hf cần HF_TOKEN' });
     }
     if (env.TURN_PROVIDER === 'static' && !env.TURN_STATIC_URLS) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['TURN_STATIC_URLS'], message: 'TURN_PROVIDER=static cần TURN_STATIC_URLS' });
+      ctx.addIssue({ code: 'custom', path: ['TURN_STATIC_URLS'], message: 'TURN_PROVIDER=static cần TURN_STATIC_URLS' });
     }
     if (env.corsOrigins.includes('*')) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['CORS_ORIGIN'],
         message: 'Không cho phép wildcard "*" trong CORS_ORIGIN'
       });

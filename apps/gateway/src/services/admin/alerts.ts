@@ -1,3 +1,4 @@
+import { redactDbErrorText } from '../../lib/dbErrorRedact.js';
 import { errCode } from '../monitoring/errorReporter.js';
 import { eq } from 'drizzle-orm';
 import type { GatewayConfig } from '../../config.js';
@@ -89,7 +90,7 @@ export class AdminAlerts {
   /** Theo dõi một việc nền (gửi thư, ghi nhật ký đăng nhập sai) để `flush()` chờ được; lỗi chỉ thành cảnh báo */
   track(work: () => Promise<unknown>, what: string): void {
     const p: Promise<unknown> = work()
-      .catch((err: unknown) => this.log?.warn({ err: (err as Error)?.message, what, code: errCode(err), report: true }, 'admin background task failed'))
+      .catch((err: unknown) => this.log?.warn({ err: redactDbErrorText(err), what, code: errCode(err), report: true }, 'admin background task failed'))
       .finally(() => this.pending.delete(p));
     this.pending.add(p);
   }

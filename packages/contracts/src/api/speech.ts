@@ -67,7 +67,7 @@ export const ExplainRequestSchema = z.object({
   question: z.string().trim().min(1).max(300),
   answer: z.string().trim().min(1).max(200),
   /** câu trả lời của người học (rỗng nếu bỏ qua) */
-  userAnswer: z.string().trim().max(200).default(''),
+  userAnswer: z.string().trim().max(200).prefault(''),
   /** ngôn ngữ của lời giải thích (nội dung tiếng Việt vẫn giữ nguyên) */
   language: z.enum(['vi', 'en']).default('vi')
 });

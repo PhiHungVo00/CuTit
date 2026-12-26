@@ -1,11 +1,12 @@
 import { z } from 'zod';
+import { UuidSchema } from './wire-formats.js';
 import { ContentBundleSchema, UnitPackSchema } from '../course/bundle.js';
 import { CourseWordSchema, ExerciseRefSchema, SentenceBankSchema } from '../course/schema.js';
 import { ContentKindSchema } from './content.js';
 
 // Subpath quản trị riêng để schema nhập/xuất không nằm trong gói ứng dụng học.
 const RowNumber = z.number().int().min(1).max(1000);
-const Doc = z.record(z.unknown());
+const Doc = z.record(z.string(), z.unknown());
 const Row = z.object({ row: RowNumber, id: z.string(), kind: ContentKindSchema });
 export const ContentImportFormatSchema = z.enum(['json', 'csv', 'xlsx', 'zip', 'docx', 'pdf', 'txt']);
 /** Định dạng tài liệu đọc bằng AI (Task 15): chỉ bật khi `CONTENT_AI_IMPORT_ENABLED=true`. `txt` = văn bản dán. */
@@ -32,11 +33,11 @@ export const ContentImportResultSchema = z.object({
   images: z.array(RowNumber).optional(),
   audio: z.array(z.object({ row: RowNumber, text: z.string() })).optional(),
 });
-export const ContentImportJobIdSchema = z.object({ jobId: z.string().uuid() });
+export const ContentImportJobIdSchema = z.object({ jobId: UuidSchema });
 export const ContentImportAcceptedSchema = z.object({
   drafts: z.array(z.string()),
   approvedMedia: z.array(z.string()).optional(),
-  audio: z.array(z.object({ id: z.string().uuid(), text: z.string() })).optional(),
+  audio: z.array(z.object({ id: UuidSchema, text: z.string() })).optional(),
 });
 export const ContentImportJobSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('queued') }),
@@ -75,7 +76,7 @@ export const ImportProposalSchema = z.object({
     kind: ContentKindSchema,
     id: z.string().max(100).optional(),
     ref: z.string().max(100).optional(),
-    doc: z.record(z.unknown()),
+    doc: z.record(z.string(), z.unknown()),
   })).max(1000),
   lessons: z.array(z.object({
     unitId: z.string().max(100).optional(),

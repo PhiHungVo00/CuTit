@@ -27,14 +27,14 @@ const MAINTENANCE_EVERY_MS = 60 * 60_000;
 /** Phần chữ `meta` đi TRƯỚC phần tệp (kiểm xong mới nhận byte đầu tiên). Khai theo contract: durationMs ≤ 120 000, waveform ≤ 64 số. */
 const UploadMetaSchema = z
   .object({
-    cid: z.string().uuid(),
+    cid: z.guid(),
     durationMs: z.number().int().min(0).max(CHAT_LIMITS.voiceMs).optional(),
     waveform: WaveformSchema.optional(),
     width: z.number().int().min(1).max(CHAT_LIMITS.imageMaxEdge).optional(),
     height: z.number().int().min(1).max(CHAT_LIMITS.imageMaxEdge).optional()
   })
   .strict();
-const IdParams = z.object({ id: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
 const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 /** Khóa do server sinh: chat/<uuid>/<uuid>.<đuôi>; mọi thứ khác bị loại TRƯỚC khi chạm kho tệp (dù chữ ký đúng) */
 const KEY_RE = new RegExp(`^chat/${UUID_RE}/${UUID_RE}\\.(webp|jpg|png|weba|ogg|m4a)$`);

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { IsoDateTimeSchema, UrlSchema, UuidSchema } from './wire-formats.js';
 
 /**
  * Dự án 4 — Gọi thoại/video. CONTRACT-FIRST. Spec mục 7 (báo hiệu qua WebSocket, mesh P2P, TURN, đường nâng cấp SFU).
@@ -31,8 +32,8 @@ export const CallErrorCode = {
 } as const;
 export type CallErrorCodeValue = (typeof CallErrorCode)[keyof typeof CallErrorCode];
 
-const Uuid = z.string().uuid();
-const Iso = z.string().datetime();
+const Uuid = UuidSchema;
+const Iso = IsoDateTimeSchema;
 
 export const CallKindSchema = z.enum(['voice', 'video']);
 export const CallModeSchema = z.enum(['mesh', 'sfu']);
@@ -85,7 +86,7 @@ export const CallJoinInfoSchema = z.discriminatedUnion('mode', [
   z
     .object({
       mode: z.literal('sfu'),
-      url: z.string().url().max(500),
+      url: UrlSchema.max(500),
       token: z.string().min(1).max(4096),
       roomName: z.string().min(1).max(200)
     })
@@ -114,7 +115,7 @@ export function utf8ByteLength(s: string): number {
   return n;
 }
 export const CallSignalDataSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((d) => utf8ByteLength(JSON.stringify(d)) <= CALL_LIMITS.signalMaxBytes, 'Dữ liệu báo hiệu quá lớn');
 
 export const CallServerFrameSchemas = [

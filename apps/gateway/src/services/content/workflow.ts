@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { z } from 'zod';
 import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, TONE_SETS } from '@vietlearning/content';
 import { PLACEMENT_QUESTIONS } from '@vietlearning/content/placement-server';
 import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
 import { AppPageSchema, draftSchemaFor, hasReviewedField, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { validationIssues } from '../../lib/validationIssues.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
 import { BUNDLE_FIELDS, collectRefs } from './refs.js';
@@ -16,7 +18,7 @@ type Origin = EntryRow['origin'];
 export class WorkflowError extends Error {
   constructor(
     readonly statusCode: number,
-    readonly code: typeof ContentWriteErrorSchema._type.error,
+    readonly code: z.infer<typeof ContentWriteErrorSchema>['error'],
     readonly extra: Record<string, unknown> = {}
   ) {
     super(code);
@@ -67,12 +69,12 @@ async function assertRefs(db: Db | Tx, kind: ContentKind, id: string, doc: unkno
 
 /** Máy chủ đặt `id` và `reviewed` trước khi kiểm lại bằng schema đầy đủ. */
 function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<string, unknown> {
-  const draft = draftSchemaFor(kind).safeParse(input);
-  if (!draft.success) throw new WorkflowError(422, 'schema', { issues: draft.error.issues });
+  const draft = draftSchemaFor(kind).safeParse(input, { reportInput: true });
+  if (!draft.success) throw new WorkflowError(422, 'schema', { issues: validationIssues(draft.error) });
   const doc: Record<string, unknown> = { ...(draft.data as Record<string, unknown>), id };
   if (hasReviewedField(kind)) doc.reviewed = kind === 'media';
-  const full = schemaFor(kind).safeParse(doc);
-  if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  const full = schemaFor(kind).safeParse(doc, { reportInput: true });
+  if (!full.success) throw new WorkflowError(422, 'schema', { issues: validationIssues(full.error) });
   if (kind === 'app_page') {
     const page = AppPageSchema.parse(full.data);
     const base = APP_PAGES.find((item) => item.id === id)!;
