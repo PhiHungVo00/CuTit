@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { learnerStore } from '@vietlearning/state';
-import { BUNDLED, setContentSource, type ExerciseRef } from '@vietlearning/content';
+import { BUNDLED, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, setContentSource, type ExerciseRef } from '@vietlearning/content';
 import { startSession, answer } from './lessonSession';
 import { clearSession, fingerprint, loadSession, saveSession } from './savedSession';
 import { peekSaved } from './savedPeek';
@@ -125,5 +125,26 @@ describe('phiên dở lưu trong máy', () => {
     expect(localStorage.getItem('cutit:phien-do:v1:bai:x')).toBeNull();
     setItem.mockRestore();
     clearSession('bai:x');
+  });
+
+  it('cặp xưng hô hoặc mục phương ngữ đã phát hành đổi/ngừng dùng thì bỏ phiên dở', () => {
+    const pRefs: ExerciseRef[] = [{ type: 'pronoun', pair: 'h10' }];
+    const dRefs: ExerciseRef[] = [{ type: 'dialect', entry: 'd3', region: 'south' }];
+    const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10')!;
+    const d3 = DIALECT_DICTIONARY.find((e) => e.id === 'd3')!;
+
+    saveSession('bai:p', { fp: fingerprint(pRefs), seedKey: 'p', state: startSession(pRefs), answers: [] });
+    setContentSource({ ...BUNDLED, honorificPairs: [{ ...h10, speaker: 'mình' }] });
+    expect(loadSession('bai:p', pRefs)).toBeUndefined();
+
+    saveSession('bai:p2', { fp: fingerprint(pRefs), seedKey: 'p2', state: startSession(pRefs), answers: [] });
+    setContentSource({ ...BUNDLED, deprecatedLearnerIds: { honorificPairs: ['h10'] } });
+    expect(loadSession('bai:p2', pRefs)).toBeUndefined();
+
+    learnerStore.getState().setPreferences({ dialect: 'south' });
+    saveSession('bai:d', { fp: fingerprint(dRefs), seedKey: 'd', state: startSession(dRefs), answers: [] });
+    setContentSource({ ...BUNDLED, dialectEntries: [{ ...d3, south: 'khóm', reviewed: true }] });
+    expect(loadSession('bai:d', dRefs)).toBeUndefined();
+    learnerStore.getState().setPreferences({ dialect: 'north' });
   });
 });
