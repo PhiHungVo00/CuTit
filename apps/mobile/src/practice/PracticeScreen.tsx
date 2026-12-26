@@ -80,13 +80,25 @@ const PRACTICE_CARDS: readonly PracticeCardItem[] = [
 
 const SPINE_BARS = Array.from({ length: 28 }, (_, i) => i);
 
-export function PracticeScreen() {
+export interface PracticeScreenProps {
+  onOpenRoute?: (route: string) => void;
+}
+
+export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
   const notifyComingSoon = (title: string) => {
     Alert.alert(
       title,
       `Màn “${title}” đang được chuyển sang bản React Native.`,
       [{ text: 'Đóng' }],
     );
+  };
+
+  const openCard = (card: PracticeCardItem) => {
+    if (onOpenRoute) {
+      onOpenRoute(`/${card.key}`);
+    } else {
+      notifyComingSoon(card.title);
+    }
   };
 
   return (
@@ -165,7 +177,13 @@ export function PracticeScreen() {
                 testID="practice-review-cta"
                 accessibilityRole="button"
                 accessibilityLabel="Ôn ngay: Ôn tập hôm nay"
-                onPress={() => notifyComingSoon('Ôn tập hôm nay')}
+                onPress={() => {
+                  if (onOpenRoute) {
+                    onOpenRoute('/on-tap');
+                  } else {
+                    notifyComingSoon('Ôn tập hôm nay');
+                  }
+                }}
                 style={({ pressed }) => [
                   styles.ctaBtn,
                   pressed && styles.ctaBtnPressed,
@@ -221,7 +239,7 @@ export function PracticeScreen() {
                 testID={`practice-card-${card.key}`}
                 accessibilityRole="button"
                 accessibilityLabel={`Mở: ${card.title}`}
-                onPress={() => notifyComingSoon(card.title)}
+                onPress={() => openCard(card)}
                 style={({ pressed }) => [
                   styles.openBtn,
                   pressed && styles.openBtnPressed,
