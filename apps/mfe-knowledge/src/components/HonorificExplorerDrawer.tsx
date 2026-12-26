@@ -13,6 +13,7 @@ export interface HonorificExplorerDrawerProps {
   theme?: 'dark' | 'light';
   /** Phần tử nhận lại focus khi đóng bảng (drawer mở bằng state, không qua Dialog.Trigger) */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  items?: readonly HonorificPairItem[];
 }
 
 function slideDrawer(el: HTMLDivElement, closing = false) {
@@ -28,12 +29,6 @@ const CATEGORIES = ['all', 'traditional', 'kin', 'social', 'teacher_student', 'c
 const fold = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
 
-/** Chỉ mục tìm kiếm tính một lần khi nạp module, không tính lại theo từng phím gõ. */
-const SEARCH_INDEX = HONORIFIC_PAIRS_20.map((p) => ({
-  pair: p,
-  haystack: fold([p.relationName, p.relationNameEn, p.speaker, p.listener, p.example, p.explanation, p.explanationEn, p.politeParticle].join(' | '))
-}));
-
 /**
  * Bảng 20 cặp xưng hô chuẩn (Radix Dialog):
  * có sẵn focus trap, đóng bằng Esc, khóa cuộn nền, role="dialog" + aria; nút Back Android đóng bảng.
@@ -43,7 +38,8 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
   onClose,
   onSelectPair,
   theme,
-  returnFocusRef
+  returnFocusRef,
+  items = HONORIFIC_PAIRS_20
 }: HonorificExplorerDrawerProps) {
   const [query, setQuery] = useState('');
   const t = useT();
@@ -87,13 +83,17 @@ export const HonorificExplorerDrawer = memo(function HonorificExplorerDrawer({
     }
   }, [isOpen, playingId]);
 
+  const searchIndex = useMemo(() => items.map((p) => ({
+    pair: p,
+    haystack: fold([p.relationName, p.relationNameEn, p.speaker, p.listener, p.example, p.explanation, p.explanationEn, p.politeParticle].join(' | ')),
+  })), [items]);
   const pairs = useMemo(() => {
     const q = fold(query.trim());
-    return SEARCH_INDEX.filter(
+    return searchIndex.filter(
       ({ pair, haystack }) =>
         (category === 'all' || pair.category === category || pair.relation === category) && (!q || haystack.includes(q))
     ).map((x) => x.pair);
-  }, [query, category]);
+  }, [query, category, searchIndex]);
 
   const play = (item: HonorificPairItem) => {
     if (playingId === item.id) {

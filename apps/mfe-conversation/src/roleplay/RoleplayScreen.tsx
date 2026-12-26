@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ROLEPLAY_SCENARIOS, findLesson, type RoleplayScenario } from '@vietlearning/content';
+import { findLesson, type RoleplayScenario } from '@vietlearning/content';
 import type { ChatCorrection, NewWord } from '@vietlearning/contracts/api';
 import { useLearner } from '@vietlearning/state';
 import { Icon } from '@vietlearning/ui';
@@ -11,6 +11,7 @@ import { useChatSession } from '../chat/useChatSession';
 import { t as tConv, useT } from '../i18n';
 import { buildSummary } from '../summary/summaryItems';
 import { SessionSummary } from '../summary/SessionSummary';
+import { useRoleplayScenarios } from './useRoleplayScenarios';
 
 /** Dấu nhiệm vụ: sao khi xong, vòng rỗng khi chưa (không dùng emoji) */
 const TaskMark = ({ done }: { done: boolean }) =>
@@ -133,7 +134,12 @@ export function RoleplayScreen() {
   const text = useScenarioText();
   const [params] = useSearchParams();
   const bai = params.get('bai');
-  const [scenario, setScenario] = useState<RoleplayScenario | null>(() => ROLEPLAY_SCENARIOS.find((s) => s.id === params.get('kb')) ?? null);
+  const scenarios = useRoleplayScenarios();
+  const requested = scenarios.find((s) => s.id === params.get('kb'));
+  const [scenario, setScenario] = useState<RoleplayScenario | null | undefined>(requested);
+  useEffect(() => {
+    if (requested) setScenario((current) => current === undefined ? requested : current);
+  }, [requested]);
   // Chỉ ghi tiến độ khi bài trong URL đúng là bài nhập vai của kịch bản này (URL sửa tay không ghi nhầm bài khác)
   const lessonId = bai && scenario && findLesson(bai)?.lesson.roleplay === scenario.id ? bai : undefined;
   return (
@@ -166,7 +172,7 @@ export function RoleplayScreen() {
             </header>
           </section>
           <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-            {ROLEPLAY_SCENARIOS.map((s, i) => (
+            {scenarios.map((s, i) => (
               <li key={s.id}>
                 <button type="button" onClick={() => setScenario(s)} className="scenario">
                   <img className="cast" src={SCENARIO_CAST[i % SCENARIO_CAST.length]} alt="" width={64} height={64} loading="lazy" />

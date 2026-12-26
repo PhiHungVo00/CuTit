@@ -12,7 +12,7 @@ it('khóa xếp lại khóa học đang chờ duyệt', async () => {
   const api = {
     detail: vi.fn(async () => ({ current, approved: null, revisions: [current] })),
     list: vi.fn(async () => ({ items: [], total: 0 })),
-    update: vi.fn(), create: vi.fn(), transition: vi.fn(),
+    update: vi.fn(), create: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
     audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
   };
