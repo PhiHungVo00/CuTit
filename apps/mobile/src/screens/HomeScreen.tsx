@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { useLearningState } from '../lesson/learningStore';
+import { pathMessages, shellMessages } from '../i18n/messages';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
@@ -41,7 +42,7 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function GoalRing({ ratio = 0 }: { ratio?: number }) {
+function GoalRing({ ratio = 0, label }: { ratio?: number; label: string }) {
   const clamped = Math.max(0, Math.min(100, Math.round(ratio)));
   const r = 13;
   const circumference = 2 * Math.PI * r;
@@ -52,7 +53,7 @@ function GoalRing({ ratio = 0 }: { ratio?: number }) {
       style={styles.goalRing}
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel="Mục tiêu hôm nay"
+      accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: clamped }}
     >
       <Svg width={30} height={30} viewBox="0 0 32 32" style={StyleSheet.absoluteFill}>
@@ -235,6 +236,8 @@ function MissionKicker({ text }: { text: string }) {
 
 export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismissBubble }: HomeScreenProps) {
   const reduceMotion = useReduceMotion();
+  const ts = shellMessages.useT();
+  const tp = pathMessages.useT();
   const learning = useLearningState();
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -294,17 +297,17 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
             <View style={styles.headLeft}>
               <View style={styles.eyebrowRow}>
                 <View style={styles.eyebrowMark} />
-                <Text style={styles.eyebrowText}>HÀNH TRÌNH CỦA BẠN</Text>
+                <Text style={styles.eyebrowText}>{ts('homeEyebrow')}</Text>
               </View>
-              <Text style={styles.heroTitle}>Chào bạn!</Text>
+              <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
-            <GoalRing ratio={0} />
+            <GoalRing ratio={0} label={tp('goalLabel')} />
           </View>
         </View>
 
         {/* Tiêu đề nhóm chương (.ct-intro-title) */}
         {chapter.group === 'intro' && (
-          <Text style={styles.introTitle}>Nhập môn</Text>
+          <Text style={styles.introTitle}>{tp('introTitle')}</Text>
         )}
 
         {/* Thẻ chương (.world) với đáy sách 2 lớp */}
@@ -327,13 +330,13 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Chương ${chapterNo}/${COURSE_UNITS.length}: ${chapter.title}`}
+                    accessibilityLabel={`${tp('chapterPicker', { n: chapterNo, total: COURSE_UNITS.length })}: ${chapter.title}`}
                     onPress={() => setPickerOpen(true)}
                     style={styles.chapterButton}
                   >
                     <View style={styles.chapterPill}>
                       <Text style={styles.chapterPillText}>
-                        Chương {chapterNo}/{COURSE_UNITS.length}
+                        {tp('chapterPicker', { n: chapterNo, total: COURSE_UNITS.length })}
                       </Text>
                       <CuIcon
                         id="chevron-down"
@@ -351,7 +354,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                   <View style={styles.metaBoxShadow}>
                     <View style={styles.metaBox}>
                       <Text style={styles.metaCount}>
-                        {doneCount} / {stops.length} chặng
+                        {tp('stepsCount', { done: doneCount, total: stops.length })}
                       </Text>
                       <View style={[styles.dotsRow, { gap: dotGap }]}>
                         {stops.map(lesson => (
@@ -372,14 +375,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <View style={styles.metaBoxShadow}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Vượt cấp"
+                        accessibilityLabel={tp('testOut')}
                         onPress={() => onOpenRoute?.(`/kiem-tra/${chapter.id}`)}
                         style={({ pressed }) => [
                           styles.testOutBtn,
                           pressed && styles.pressedSoft,
                         ]}
                       >
-                        <Text style={styles.testOutText}>Vượt cấp</Text>
+                        <Text style={styles.testOutText}>{tp('testOut')}</Text>
                       </Pressable>
                     </View>
                   )}
@@ -445,7 +448,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           <View style={styles.missionShadow}>
                             <View style={styles.mission}>
                               <MissionKicker
-                                text={`CHẶNG ${pad2(i + 1)} · ${Math.max(activeLesson.questionCount, 1)} CÂU`}
+                                text={tp('stopEyebrow', { n: pad2(i + 1), q: Math.max(activeLesson.questionCount, 1) })}
                               />
                               <Text style={styles.missionTitle}>
                                 {activeLesson.title}
@@ -459,8 +462,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                 accessibilityRole="button"
                                 accessibilityLabel={
                                   learning.lessonsDone > 0
-                                    ? 'Học tiếp'
-                                    : 'Bắt đầu bài đầu tiên'
+                                    ? tp('continue')
+                                    : tp('startFirst')
                                 }
                                 onPress={() => {
                                   onOpenRoute?.(`/bai-hoc/${activeLesson.id}`);
@@ -478,8 +481,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                       <CuIcon id="play" size={18} />
                                       <Text style={styles.ctaText}>
                                         {learning.lessonsDone > 0
-                                          ? 'Học tiếp'
-                                          : 'Bắt đầu bài đầu tiên'}
+                                          ? tp('continue')
+                                          : tp('startFirst')}
                                       </Text>
                                       <View style={styles.ctaArrow}>
                                         <CuIcon
@@ -608,7 +611,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                 isRight && styles.textRight,
                               ]}
                             >
-                              Bưu thiếp chương {pad2(chapterNo)}
+                              {tp('rewardTitle', { n: pad2(chapterNo) })}
                             </Text>
                             <Text
                               style={[
@@ -616,7 +619,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                                 isRight && styles.textRight,
                               ]}
                             >
-                              Quà khi xong chương
+                              {tp('rewardLocked')}
                             </Text>
                           </View>
                         </View>
@@ -633,7 +636,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                   <View style={styles.metaBoxShadow}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Ôn tập"
+                      accessibilityLabel={tp('reviewShortcut')}
                       onPress={() => {
                         onOpenRoute?.('/on-tap');
                       }}
@@ -643,13 +646,13 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                       ]}
                     >
                       <CuIcon id="repeat" size={20} />
-                      <Text style={styles.shortcutText}>Ôn tập</Text>
+                      <Text style={styles.shortcutText}>{tp('reviewShortcut')}</Text>
                     </Pressable>
                   </View>
                   <View style={styles.metaBoxShadow}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Thêm"
+                      accessibilityLabel={tp('more')}
                       onPress={() => setPickerOpen(true)}
                       style={({ pressed }) => [
                         styles.shortcutBtn,
@@ -661,7 +664,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                         size={20}
                         color={theme.colors.inkMuted}
                       />
-                      <Text style={styles.shortcutText}>Thêm</Text>
+                      <Text style={styles.shortcutText}>{tp('more')}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -671,14 +674,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <View style={styles.metaBoxShadow}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Về bài đang học"
+                        accessibilityLabel={tp('backToLesson')}
                           onPress={() => setChapterIndex(undefined)}
                         style={({ pressed }) => [
                           styles.backToCurrentBtn,
                           pressed && styles.pressedSoft,
                         ]}
                       >
-                        <Text style={styles.shortcutText}>Về bài đang học</Text>
+                        <Text style={styles.shortcutText}>{tp('backToLesson')}</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -711,14 +714,14 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
           />
           <View style={styles.sheet}>
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>Chương</Text>
+              <Text style={styles.sheetTitle}>{tp('chapters')}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Đóng"
+                accessibilityLabel={tp('closeInfo')}
                 onPress={() => setPickerOpen(false)}
                 style={styles.sheetClose}
               >
-                <Text style={styles.sheetCloseText}>Đóng</Text>
+                <Text style={styles.sheetCloseText}>{tp('closeInfo')}</Text>
               </Pressable>
             </View>
             <ScrollView style={styles.sheetList}>
@@ -745,8 +748,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     <View style={styles.sheetRowBody}>
                       <Text style={styles.sheetRowTitle}>{unit.title}</Text>
                       <Text style={styles.sheetRowMeta}>
-                        {unit.lessons.length} chặng
-                        {idx === 0 ? ' · Đang học' : ''}
+                        {tp('stopsCount', { n: unit.lessons.length })}
+                        {idx === currentChapter ? ` · ${tp('currentChapter')}` : ''}
                       </Text>
                     </View>
                   </Pressable>

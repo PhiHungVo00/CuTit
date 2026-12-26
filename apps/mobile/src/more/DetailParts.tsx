@@ -18,10 +18,10 @@ export function DetailCard({ children }: { children: ReactNode }) {
 export function DetailText({ children, title = false }: { children: ReactNode; title?: boolean }) {
   return <Text style={title ? styles.title : styles.text}>{children}</Text>;
 }
-export function DetailButton({ label, onPress, primary, disabled, selected }: {
-  label: string; onPress(): void; primary?: boolean; disabled?: boolean; selected?: boolean;
+export function DetailButton({ label, onPress, primary, disabled, selected, testID }: {
+  label: string; onPress(): void; primary?: boolean; disabled?: boolean; selected?: boolean; testID?: string;
 }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled}
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled}
     onPress={onPress} style={[styles.button, selected && styles.selected, primary && styles.primary, disabled && styles.disabled]}>
     <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
   </Pressable>;

@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { playSample, stopSample } from '../audio/playSample';
+import { LiveTutorCall } from '../call/LiveTutorCall';
 import { useChatVoice } from '../chat/useChatVoice';
 import { useConversation } from '../chat/useConversation';
+import { liveCallMessages } from '../i18n/messages';
 import { DetailButton, DetailField } from '../more/DetailParts';
 import { theme } from '../theme';
 
 const mascot = require('../assets/cutit/cutit-noi.webp');
 
-/** Chế độ gọi theo lượt: một bản ghi gửi STT, một lượt hội thoại, rồi đọc câu trả lời. */
+/** Gọi trực tiếp (Gemini Live) mặc định như web; tự chuyển sang gọi theo lượt nếu từ chối/không hỗ trợ/hết lượt. */
 export function TutorCallScreen({ video, onBack }: { video: boolean; onBack(): void }) {
+  const [live, setLive] = useState(true);
+  if (live) {
+    return <LiveTutorCall video={video} onBack={onBack} onFallback={() => setLive(false)} />;
+  }
+  return <TurnBasedTutorCall video={video} onBack={onBack} />;
+}
+
+/** Chế độ gọi theo lượt: một bản ghi gửi STT, một lượt hội thoại, rồi đọc câu trả lời. */
+function TurnBasedTutorCall({ video, onBack }: { video: boolean; onBack(): void }) {
+  const t = liveCallMessages.useT();
   const chat = useConversation();
   const [text, setText] = useState('');
   const [typing, setTyping] = useState(false);
@@ -30,30 +42,30 @@ export function TutorCallScreen({ video, onBack }: { video: boolean; onBack(): v
     return () => { active = false; stopSample(); };
   }, [reply?.id]);
 
-  const status = voice.recording ? 'Đang nghe bạn nói' : busy ? 'Cu Tít đang nghĩ…'
-    : speaking ? 'Cu Tít đang nói…' : 'Mỗi câu nói = 1 lượt';
+  const status = voice.recording ? t('listening') : busy ? t('thinking')
+    : speaking ? t('speaking') : t('turnBasedHint');
 
   return <View style={styles.screen}>
     <View style={styles.header}>
-      <DetailButton label="Về trang trò chuyện" onPress={onBack} />
+      <DetailButton label={t('backToChat')} onPress={onBack} />
       {chat.remaining && <Text style={styles.caption}>Còn {chat.remaining.turns} lượt hôm nay</Text>}
     </View>
     <View style={styles.stage}>
       <Image source={mascot} style={styles.mascot} />
-      <Text style={styles.title}>Bé Cu Tít</Text>
+      <Text style={styles.title}>{t('turnBasedTitle')}</Text>
       <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>
       {video && <Text style={styles.caption}>Cuộc gọi tiếp tục bằng giọng nói.</Text>}
       {(failed?.text || reply?.text || (typing ? '' : voice.note)) ? <Text style={styles.reply} numberOfLines={6}>
         {failed?.text || reply?.text || voice.note}
       </Text> : null}
     </View>
-    {typing && <DetailField accessibilityLabel="Gõ cho Cu Tít" placeholder="Gõ cho Cu Tít" value={text}
+    {typing && <DetailField accessibilityLabel={t('typeToTutor')} placeholder={t('typeToTutor')} value={text}
       onChangeText={setText} maxLength={500} editable={!busy} returnKeyType="send"
       onSubmitEditing={() => { if (chat.send(text)) setText(''); }} />}
     <View style={styles.controls}>
-      <DetailButton label={typing ? 'Ẩn bàn phím' : 'Gõ cho Cu Tít'} onPress={() => setTyping(!typing)} />
+      <DetailButton label={typing ? t('hideKeyboard') : t('typeToTutor')} onPress={() => setTyping(!typing)} />
       <DetailButton primary label={voice.recording ? 'Dừng' : 'Micro'} disabled={busy} onPress={voice.toggle} />
-      <DetailButton label="Kết thúc" onPress={onBack} />
+      <DetailButton label={t('hangUp')} onPress={onBack} />
     </View>
   </View>;
 }

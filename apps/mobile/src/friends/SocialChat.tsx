@@ -4,10 +4,19 @@ import { createRealtime } from '@vietlearning/api-client/social';
 import { CHAT_LIMITS, REPORT_REASONS, type Conversation, type Message, type ReportCreate } from '@vietlearning/contracts/api/chat-social';
 import type { FriendQuest } from '@vietlearning/contracts/api/friends';
 import { authErrorMessage, session } from '../auth/session';
+import { socialMessages } from '../i18n/messages';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
 import { theme } from '../theme';
 import { social, useSocialAction, type SocialProps } from './SocialRoutes';
 import { ChatAttachment } from './ChatAttachment';
+import {
+  cleanupPickedMedia,
+  pickChatImage,
+  pickChatVoiceFile,
+  startChatVoiceRecording,
+  stopChatVoiceRecording,
+  uploadChatAttachment,
+} from './mediaPicker';
 
 const conversationTitle = (conversation: Conversation) => conversation.title ?? conversation.peer?.displayName ?? 'Tin nhắn';
 type GroupMember = Awaited<ReturnType<typeof social.listGroupMembers>>['members'][number];
@@ -117,11 +126,33 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const [report, setReport] = useState<Target>();
   const [blocked, setBlocked] = useState(false);
   const [connection, setConnection] = useState('Đang kết nối…');
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const tSocial = socialMessages.useT();
   const sentReads = useRef(0);
   const draftId = useRef<{ text: string; id: string } | null>(null);
   const send = useSocialAction();
+  const mediaAction = useSocialAction();
   const older = useSocialAction();
   const safety = useSocialAction();
+
+  const makeMsgId = () =>
+    globalThis.crypto?.randomUUID?.() ??
+    'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
+
+  const uploadAndSendMedia = (
+    media: 'image' | 'voice',
+    file: { uri: string; name: string; type: string; width?: number; height?: number; durationMs?: number; size: number; waveform?: number[] },
+    signal: AbortSignal,
+  ) =>
+    (async () => {
+      try {
+        const attachmentId = await uploadChatAttachment(cid, file as Parameters<typeof uploadChatAttachment>[1], media, signal);
+        await social.sendMessage(cid, { kind: media, attachmentId, clientMsgId: makeMsgId() }, signal);
+        setRevision(n => n + 1);
+      } finally {
+        cleanupPickedMedia(file.uri);
+      }
+    })();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -253,21 +284,61 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
         </View>}
     </View>)}
     {loaded && !blocked && <View style={{ gap: 8, padding: 10, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface }}>
-      <DetailField accessibilityLabel="Tin nhắn" placeholder="Nhắn gì đó…" value={body} onChangeText={setBody}
-        maxLength={CHAT_LIMITS.bodyMax} editable={!send.busy} />
-      <DetailButton primary label="Gửi" disabled={send.busy || !body.trim()} onPress={() => void send.run(async signal => {
-        const text = body.trim();
-        if (draftId.current?.text !== text) {
-          const id = globalThis.crypto?.randomUUID?.() ??
-            'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-          draftId.current = { text, id };
-        }
-        await social.sendMessage(cid, { kind: 'text', body: text, clientMsgId: draftId.current.id }, signal);
-        draftId.current = null;
-        setBody('');
-        setRevision(n => n + 1);
-      })} />
-      {send.notice && <DetailText>{send.notice}</DetailText>}
+      <DetailField accessibilityLabel="Tin nhắn" placeholder={tSocial('chat.compose')} value={body} onChangeText={setBody}
+        maxLength={CHAT_LIMITS.bodyMax} editable={!send.busy && !mediaAction.busy} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice}
+          onPress={() => void mediaAction.run(async signal => {
+            const picked = await pickChatImage();
+            if (!picked || signal.aborted) return;
+            await uploadAndSendMedia('image', picked, signal);
+          }, err => (err as { code?: string } | null)?.code === 'storage_full'
+            ? tSocial('media.storageFull')
+            : tSocial('media.imageFail'))} />
+        <DetailButton testID="chat-send-file" label={tSocial('media.pickFile')} disabled={send.busy || mediaAction.busy || recordingVoice}
+          onPress={() => void mediaAction.run(async signal => {
+            const picked = await pickChatVoiceFile();
+            if (!picked || signal.aborted) return;
+            await uploadAndSendMedia('voice', picked, signal);
+          }, err => (err as { code?: string } | null)?.code === 'storage_full'
+            ? tSocial('media.storageFull')
+            : tSocial('media.badFile'))} />
+        <DetailButton testID="chat-record-voice"
+          label={recordingVoice ? tSocial('media.recording') : tSocial('media.hold')}
+          selected={recordingVoice}
+          disabled={send.busy || mediaAction.busy}
+          onPress={() => {
+            if (!recordingVoice) {
+              void startChatVoiceRecording()
+                .then(() => setRecordingVoice(true))
+                .catch(err => {
+                  const denied = err instanceof Error && err.message === 'mic-permission-denied';
+                  Alert.alert(tSocial('media.hold'), denied ? 'Chưa có quyền dùng micro.' : tSocial('media.badFile'));
+                });
+            } else {
+              setRecordingVoice(false);
+              void mediaAction.run(async signal => {
+                const recorded = await stopChatVoiceRecording(false);
+                if (!recorded || signal.aborted) return;
+                await uploadAndSendMedia('voice', recorded, signal);
+              }, err => (err as { code?: string } | null)?.code === 'storage_full'
+                ? tSocial('media.storageFull')
+                : tSocial('media.badFile'));
+            }
+          }} />
+        <DetailButton primary label={tSocial('chat.send')} disabled={send.busy || mediaAction.busy || !body.trim()} onPress={() => void send.run(async signal => {
+          const text = body.trim();
+          if (draftId.current?.text !== text) {
+            draftId.current = { text, id: makeMsgId() };
+          }
+          await social.sendMessage(cid, { kind: 'text', body: text, clientMsgId: draftId.current.id }, signal);
+          draftId.current = null;
+          setBody('');
+          setRevision(n => n + 1);
+        })} />
+      </View>
+      {mediaAction.busy && <DetailText>{tSocial('media.uploading')}</DetailText>}
+      {(send.notice || mediaAction.notice) && <DetailText>{send.notice || mediaAction.notice}</DetailText>}
     </View>}
   </DetailPage>;
 }

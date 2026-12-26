@@ -3,6 +3,7 @@
  * Học · Luyện tập · Cu Tít · Bạn bè · Hồ sơ.
  */
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { shellMessages } from '../i18n/messages';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
@@ -10,17 +11,17 @@ export type TabId = 'hoc' | 'luyen-tap' | 'cu-tit' | 'ban-be' | 'ho-so';
 
 interface TabItem {
   id: TabId;
-  label: string;
+  labelKey: 'learn' | 'tabPractice' | 'tabCuTit' | 'tabFriends' | 'tabProfile';
   icon: CuIconId;
   testID: string;
 }
 
 const TABS: readonly TabItem[] = [
-  { id: 'hoc', label: 'Học', icon: 'book', testID: 'tab-learn' },
-  { id: 'luyen-tap', label: 'Luyện tập', icon: 'repeat', testID: 'tab-practice' },
-  { id: 'cu-tit', label: 'Cu Tít', icon: 'chat', testID: 'tab-cutit' },
-  { id: 'ban-be', label: 'Bạn bè', icon: 'people', testID: 'tab-friends' },
-  { id: 'ho-so', label: 'Hồ sơ', icon: 'user', testID: 'tab-profile' },
+  { id: 'hoc', labelKey: 'learn', icon: 'book', testID: 'tab-learn' },
+  { id: 'luyen-tap', labelKey: 'tabPractice', icon: 'repeat', testID: 'tab-practice' },
+  { id: 'cu-tit', labelKey: 'tabCuTit', icon: 'chat', testID: 'tab-cutit' },
+  { id: 'ban-be', labelKey: 'tabFriends', icon: 'people', testID: 'tab-friends' },
+  { id: 'ho-so', labelKey: 'tabProfile', icon: 'user', testID: 'tab-profile' },
 ];
 
 export interface TabBarProps {
@@ -31,6 +32,7 @@ export interface TabBarProps {
 }
 
 export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: TabBarProps) {
+  const t = shellMessages.useT();
   return (
     <View
       accessibilityRole="tablist"
@@ -39,12 +41,13 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
       <View style={styles.nav}>
         {TABS.map(tab => {
           const isActive = active === tab.id;
+          const label = t(tab.labelKey);
           return (
             <Pressable
               key={tab.id}
               testID={tab.testID}
               accessibilityRole="tab"
-              accessibilityLabel={tab.label}
+              accessibilityLabel={label}
               accessibilityState={{ selected: isActive }}
               onPress={() => onSelect(tab.id)}
               style={({ pressed }) => [
@@ -61,7 +64,7 @@ export function TabBar({ active, onSelect, bottomInset = 0, highlightedTab }: Ta
                 style={[styles.label, isActive && styles.labelActive]}
                 numberOfLines={1}
               >
-                {tab.label}
+                {label}
               </Text>
             </Pressable>
           );

@@ -5,11 +5,11 @@
  * `packages/ui/src/cu/cu-social.css`) và ảnh mẫu `_ref/web-02-ban-be.png`.
  */
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { settingsMessages } from '../i18n/messages';
 import { theme } from '../theme';
 import { type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
-import { FRIENDS_TEXT } from './strings';
 import { useSocialChatAvailable } from './SocialRoutes';
 
 export interface FriendsScreenProps {
@@ -31,6 +31,7 @@ export function FriendsScreen({
   onOpenMessages,
   onMessageFriend,
 }: FriendsScreenProps) {
+  const t = settingsMessages.useT();
   const available = useSocialChatAvailable(messagingEnabled === undefined);
   const canMessage = messagingEnabled ?? available === true;
 
@@ -48,11 +49,11 @@ export function FriendsScreen({
           <View style={styles.eyebrowRow}>
             <View style={styles.eyebrowMark} />
             <Text style={styles.eyebrowText}>
-              {FRIENDS_TEXT.eyebrow.toUpperCase()}
+              {t('friendsEyebrow').toUpperCase()}
             </Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            {FRIENDS_TEXT.title}
+            {t('friendsScreenTitle')}
           </Text>
         </View>
       </View>
@@ -66,8 +67,8 @@ export function FriendsScreen({
               accessibilityRole="button"
               accessibilityLabel={
                 unread
-                  ? `${FRIENDS_TEXT.rowMessages} — ${FRIENDS_TEXT.rowMessagesDot}`
-                  : FRIENDS_TEXT.rowMessages
+                  ? `${t('rowMessages')} — ${t('rowMessagesDot')}`
+                  : t('rowMessages')
               }
               onPress={onOpenMessages}
               style={({ pressed }) => [
@@ -77,7 +78,7 @@ export function FriendsScreen({
             >
               <LetterNoteIcon width={20} height={20} />
               <Text style={styles.inboxCtaText}>
-                {FRIENDS_TEXT.rowMessages}
+                {t('rowMessages')}
               </Text>
               {unread ? <View style={styles.unreadDot} /> : null}
             </Pressable>
@@ -86,7 +87,7 @@ export function FriendsScreen({
           <Pressable
             testID="friends-find-btn"
             accessibilityRole="button"
-            accessibilityLabel={FRIENDS_TEXT.rowFindAndRequests}
+            accessibilityLabel={t('rowFindAndRequests')}
             onPress={onOpenFind}
             style={({ pressed }) => [
               styles.quietBtn,
@@ -94,7 +95,7 @@ export function FriendsScreen({
             ]}
           >
             <Text style={styles.quietBtnText}>
-              {FRIENDS_TEXT.rowFindAndRequests}
+              {t('rowFindAndRequests')}
             </Text>
           </Pressable>
         </View>

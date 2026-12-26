@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Clipboard, Linking, Share, Switch, View } from 'react-native';
 import { authErrorMessage, logout, session, type AuthUser } from '../auth/session';
+import { setUiLanguage, useUiLanguage } from '../i18n';
+import { learnerMessages, settingsMessages } from '../i18n/messages';
+import { pullAndReplace, syncNow, useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from './DetailParts';
-import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
+import { updateDeviceSettings, useDeviceSettings, type MusicChoice } from './deviceSettings';
 import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
 
-const deviceOnly = 'Cài đặt này chỉ áp dụng trên máy này.';
-const eyebrow = 'HỘ CHIẾU · TÙY CHỈNH';
+const TRACKS: MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
+const VOLUMES = [0.1, 0.25, 0.35, 0.5, 0.75, 1] as const;
 
 export function SettingSwitch({ label, hint, icon, value, disabled, onChange }: {
   label: string; hint?: string; icon: CuIconId; value: boolean; disabled?: boolean; onChange(value: boolean): void;
@@ -23,46 +26,100 @@ export function SettingSwitch({ label, hint, icon, value, disabled, onChange }: 
 }
 
 export function ExerciseSettings() {
+  const ts = settingsMessages.useT();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
   return <>
-    <DetailText title>Bài nghe và bài nói</DetailText>
-    <SettingSwitch icon={'chat'} label={'Bài nghe'} hint="Tắt thì câu cần nghe không hiện trong bài; bài vẫn tính xong."
+    <DetailText title>{ts('exercisesSection')}</DetailText>
+    <SettingSwitch icon={'chat'} label={ts('listeningExercises')} hint={ts('listeningExercisesHint')}
       value={settings.listening} onChange={listening => void updateDeviceSettings({ listening }).catch(() => setError('Chưa lưu được cài đặt.'))} />
-    <SettingSwitch icon={'mic'} label={'Bài nói'} hint="Tắt thì câu cần đọc vào micro không hiện trong bài; bài vẫn tính xong."
+    <SettingSwitch icon={'mic'} label={ts('speakingExercises')} hint={ts('speakingExercisesHint')}
       value={settings.speaking} onChange={speaking => void updateDeviceSettings({ speaking }).catch(() => setError('Chưa lưu được cài đặt.'))} />
-    <DetailText>{deviceOnly}</DetailText>
+    <DetailText>{ts('deviceOnly')}</DetailText>
     {error && <DetailText>{error}</DetailText>}
   </>;
 }
 
 export function AppearancePage({ onBack }: SubRouteProps) {
-  return <DetailPage title={'Giao diện'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}><DetailCard>
-    <DetailText title>Giao diện màu</DetailText>
-    <DetailText>Sáng</DetailText>
-    <DetailText>{deviceOnly}</DetailText>
+  const ts = settingsMessages.useT();
+  return <DetailPage title={ts('group.giao-dien')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}><DetailCard>
+    <DetailText title>{ts('themeLegend')}</DetailText>
+    <DetailText>{ts('theme.light')}</DetailText>
+    <DetailText>{ts('deviceOnly')}</DetailText>
   </DetailCard></DetailPage>;
 }
 
 export function LanguagePage({ onBack }: SubRouteProps) {
-  return <DetailPage title={'Ngôn ngữ'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}><DetailCard>
-    <DetailText title>Ngôn ngữ ứng dụng</DetailText>
-    <DetailText>Tiếng Việt</DetailText>
-  </DetailCard></DetailPage>;
+  const ts = settingsMessages.useT();
+  const tl = learnerMessages.useT();
+  const lang = useUiLanguage();
+  const [error, setError] = useState('');
+  const choose = (next: 'en' | 'vi') => {
+    setError('');
+    void setUiLanguage(next).catch(() => setError('Chưa lưu được cài đặt.'));
+  };
+  return <DetailPage title={ts('group.ngon-ngu')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}>
+    <DetailCard>
+      <DetailText title>{tl('uiLangLegend')}</DetailText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={tl('uiLangLegend')}>
+        <DetailButton testID="lang-en" label="English" selected={lang === 'en'} onPress={() => choose('en')} />
+        <DetailButton testID="lang-vi" label="Tiếng Việt" selected={lang === 'vi'} onPress={() => choose('vi')} />
+      </View>
+      {error && <DetailText>{error}</DetailText>}
+    </DetailCard>
+  </DetailPage>;
 }
 
 export function SoundPage({ onBack }: SubRouteProps) {
+  const ts = settingsMessages.useT();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
-  return <DetailPage title={'Âm thanh'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}><DetailCard>
-    <SettingSwitch icon={'repeat'} label={'Rung'} value={settings.haptics}
-      onChange={haptics => void updateDeviceSettings({ haptics }).catch(() => setError('Chưa lưu được cài đặt.'))} />
-    <DetailText>{deviceOnly}</DetailText>
-    {error && <DetailText>{error}</DetailText>}
-  </DetailCard></DetailPage>;
+  const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
+    setError('');
+    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+  };
+  return <DetailPage title={ts('group.am-thanh')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}>
+    <DetailCard>
+      <SettingSwitch icon="repeat" label={ts('sfx')} value={settings.sfx}
+        onChange={sfx => apply({ sfx })} />
+      <SettingSwitch icon="repeat" label={ts('haptics')} value={settings.haptics}
+        onChange={haptics => apply({ haptics })} />
+      <SettingSwitch icon="mic" label={ts('music')} value={settings.music}
+        onChange={music => apply({ music })} />
+      <DetailText title>{ts('musicTrackLegend')}</DetailText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={ts('musicTrackLegend')}>
+        {TRACKS.map(track => (
+          <DetailButton
+            key={track}
+            testID={`sound-track-${track}`}
+            label={ts(`track.${track}`)}
+            selected={settings.musicTrack === track}
+            disabled={!settings.music}
+            onPress={() => apply({ musicTrack: track })}
+          />
+        ))}
+      </View>
+      <DetailText title>{`${ts('musicVolume')}: ${Math.round(settings.musicVolume * 100)}%`}</DetailText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel={ts('musicVolume')}>
+        {VOLUMES.map(vol => (
+          <DetailButton
+            key={String(vol)}
+            testID={`sound-vol-${Math.round(vol * 100)}`}
+            label={`${Math.round(vol * 100)}%`}
+            selected={Math.abs(settings.musicVolume - vol) < 0.03}
+            disabled={!settings.music}
+            onPress={() => apply({ musicVolume: vol })}
+          />
+        ))}
+      </View>
+      <DetailText>{ts('deviceOnly')}</DetailText>
+      {error && <DetailText>{error}</DetailText>}
+    </DetailCard>
+  </DetailPage>;
 }
 
 export function MotionPage({ onBack }: SubRouteProps) {
+  const ts = settingsMessages.useT();
   const settings = useDeviceSettings();
   const [system, setSystem] = useState(false);
   const [error, setError] = useState('');
@@ -72,31 +129,46 @@ export function MotionPage({ onBack }: SubRouteProps) {
     const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystem);
     return () => { active = false; subscription.remove(); };
   }, []);
-  return <DetailPage title={'Chuyển động'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}><DetailCard>
-    <SettingSwitch icon="repeat" label="Giảm chuyển động"
-      hint="Tắt chuyển cảnh và hiệu ứng động. Cũng tự bật khi máy đã đặt giảm chuyển động."
+  return <DetailPage title={ts('group.chuyen-dong')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}><DetailCard>
+    <SettingSwitch icon="repeat" label={ts('reducedMotion')}
+      hint={ts('reducedMotionHint')}
       value={system || settings.reducedMotion} disabled={system}
       onChange={reducedMotion => void updateDeviceSettings({ reducedMotion }).catch(() => setError('Chưa lưu được cài đặt.'))} />
-    <DetailText>{deviceOnly}</DetailText>
+    <DetailText>{ts('deviceOnly')}</DetailText>
     {error && <DetailText>{error}</DetailText>}
   </DetailCard></DetailPage>;
 }
 
 export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
-  const { voiceConsent } = useDeviceSettings();
+  const ts = settingsMessages.useT();
+  const tl = learnerMessages.useT();
+  const settings = useDeviceSettings();
   const [error, setError] = useState('');
-  return <DetailPage title={'Quyền riêng tư'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}><DetailCard>
-    <DetailText title>Bạn đã đồng ý gửi gì</DetailText>
-    <SettingSwitch icon="mic" label="Gửi giọng nói" value={voiceConsent} disabled={!voiceConsent}
-      onChange={() => void updateDeviceSettings({ voiceConsent: false }).catch(() => setError('Chưa lưu được cài đặt.'))} />
+  const revoke = (patch: Partial<typeof settings>) => {
+    setError('');
+    void updateDeviceSettings(patch).catch(() => setError('Chưa lưu được cài đặt.'));
+  };
+  return <DetailPage title={ts('group.quyen-rieng-tu')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}><DetailCard>
+    <DetailText title>{tl('consentHeading')}</DetailText>
+    <SettingSwitch icon="mic" label={tl('consent.voice')} value={settings.voiceConsent} disabled={!settings.voiceConsent}
+      onChange={() => revoke({ voiceConsent: false })} />
+    <SettingSwitch icon="lock" label={tl('consent.camera')} value={settings.cameraConsent} disabled={!settings.cameraConsent}
+      onChange={() => revoke({ cameraConsent: false })} />
+    <SettingSwitch icon="mic" label={tl('consent.live')} value={settings.liveConsent} disabled={!settings.liveConsent}
+      onChange={() => revoke({ liveConsent: false })} />
+    <SettingSwitch icon="lock" label={tl('consent.liveVideo')} value={settings.liveVideoConsent} disabled={!settings.liveVideoConsent}
+      onChange={() => revoke({ liveVideoConsent: false })} />
     {error && <DetailText>{error}</DetailText>}
     <DetailButton label={'Quản lý quyền micro và camera'} onPress={() => { void Linking.openSettings().catch(() => undefined); }} />
-    <DetailButton label={'Chính sách quyền riêng tư'} onPress={() => open('/quyen-rieng-tu')} />
+    <DetailButton label={tl('privacyPolicy')} onPress={() => open('/quyen-rieng-tu')} />
     <DetailButton label={'Điều khoản sử dụng'} onPress={() => open('/dieu-khoan')} />
   </DetailCard></DetailPage>;
 }
 
 export function AccountPage({ onBack, open }: SubRouteProps) {
+  const ts = settingsMessages.useT();
+  const tl = learnerMessages.useT();
+  const sync = useSyncStatus();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [code, setCode] = useState('');
   const [copied, setCopied] = useState(false);
@@ -123,7 +195,24 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
     } catch (err) { setError(authErrorMessage(err)); }
     finally { setBusy(false); }
   };
-  return <DetailPage title={'Tài khoản'} eyebrow={eyebrow} back={'Cài đặt'} onBack={onBack}>
+
+  const syncLine = sync.syncing
+    ? tl('syncing')
+    : sync.error
+      ? tl('syncOffline')
+      : sync.pending > 0
+        ? tl('syncPending', { n: sync.pending })
+        : sync.lastSyncAt
+          ? tl('syncDone', { time: new Date(sync.lastSyncAt).toLocaleTimeString() })
+          : tl('syncNever');
+
+  return <DetailPage title={ts('group.tai-khoan')} eyebrow={ts('settingsEyebrow')} back={ts('settingsTitle')} onBack={onBack}>
+    <DetailCard>
+      <DetailText title>{tl('syncNow')}</DetailText>
+      <DetailText>{syncLine}</DetailText>
+      <DetailButton testID="account-sync-now" label={sync.syncing ? tl('syncing') : tl('syncNow')} disabled={busy || sync.syncing}
+        onPress={() => void run(async () => { await syncNow(); })} />
+    </DetailCard>
     {user?.kind === 'account' ? <>
       <AccountSecurity key={user.userId} hasPassword={user.providers.includes('password')} />
       <DetailCard>
@@ -134,23 +223,24 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
       <DetailCard><DetailButton primary label={'Đăng nhập'} onPress={() => open('/dang-nhap')} />
         <DetailButton label={'Đăng ký'} onPress={() => open('/dang-nhap?tab=dang-ky')} /></DetailCard>
       <DetailCard>
-        <DetailText title={true}>{'Mã khôi phục'}</DetailText>
+        <DetailText title={true}>{tl('recoveryLabel')}</DetailText>
         {user?.recoveryCode ? <>
           <DetailText>{user.recoveryCode}</DetailText>
-          <DetailButton label={copied ? 'Đã chép' : 'Chép mã'} onPress={() => {
+          <DetailButton label={copied ? tl('copied') : tl('copy')} onPress={() => {
             Clipboard.setString(user.recoveryCode ?? ''); setCopied(true);
           }} />
         </> : <DetailButton label={'Lấy mã khôi phục'} disabled={busy} onPress={() => void run(() => session.getToken())} />}
         <DetailField accessibilityLabel={'Mã khôi phục'} placeholder={'Nhập mã khôi phục'} autoCapitalize={'characters'}
           autoCorrect={false} value={code} editable={!busy} onChangeText={setCode} />
-        <DetailButton label={'Khôi phục'} disabled={busy || !code.trim()} onPress={() => void run(() => session.recover(code.trim()))} />
+        <DetailButton label={tl('recoverBtn')} disabled={busy || !code.trim()}
+          onPress={() => void run(() => pullAndReplace(() => session.recover(code.trim())))} />
       </DetailCard>
     </>}
     {error && <DetailText>{error}</DetailText>}
     {user && <DetailButton label="Tải dữ liệu của tôi" disabled={busy} onPress={() => void run(async () => {
       await Share.share({ title: 'Dữ liệu Bé Cu Tít', message: await session.exportData() });
     })} />}
-    <DetailButton label={'Xóa tài khoản và dữ liệu'} onPress={() => open('/xoa-tai-khoan')} />
+    <DetailButton label={tl('dataSection')} onPress={() => open('/xoa-tai-khoan')} />
   </DetailPage>;
 }
 

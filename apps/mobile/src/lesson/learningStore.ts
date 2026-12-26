@@ -137,9 +137,49 @@ let state: LearningState = initialState();
 let hydrated = false;
 let hydrating: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+const localChangeListeners = new Set<() => void>();
+let applyingRemote = false;
 
 function emit() {
   for (const fn of listeners) fn();
+  if (!applyingRemote) {
+    for (const fn of localChangeListeners) fn();
+  }
+}
+
+export function subscribeLearningChanges(listener: () => void) {
+  localChangeListeners.add(listener);
+  return () => {
+    localChangeListeners.delete(listener);
+  };
+}
+
+export async function waitForLearningHydration(): Promise<LearningState> {
+  await hydrate();
+  return state;
+}
+
+/** Áp bản gộp từ máy chủ vào kho học mà không phát lại sự kiện đồng bộ cục bộ. */
+export async function applySyncedLearningState(
+  updater: (current: LearningState) => LearningState,
+): Promise<void> {
+  await hydrate();
+  applyingRemote = true;
+  try {
+    state = updater(state);
+    updateBadges();
+    for (const fn of listeners) fn();
+    const snapshot = JSON.stringify(state);
+    writing = writing.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => undefined);
+    await writing;
+  } finally {
+    applyingRemote = false;
+  }
+}
+
+/** Xóa toàn bộ tiến độ cục bộ (khi người dùng xóa tài khoản hoặc tài khoản bị xóa ở máy khác). */
+export async function resetLearningState(): Promise<void> {
+  await applySyncedLearningState(() => initialState());
 }
 
 let writing = Promise.resolve();

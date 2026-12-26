@@ -12,69 +12,26 @@ import {
   View,
 } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
+import { exploreMessages } from '../i18n/messages';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 
 interface PracticeCardItem {
-  key: string;
-  tab: string;
+  key: 'phat-am' | 'phong-thanh' | 'luyen-tap' | 'ghep-cau' | 'phuong-ngu' | 'xung-ho' | 'van-hoa';
+  tabKey: 'tabTone' | 'tabDrill' | 'tabBuild' | 'tabLookup';
   icon: CuIconId;
-  title: string;
-  desc: string;
 }
 
 const PRACTICE_CARDS: readonly PracticeCardItem[] = [
-  {
-    key: 'phat-am',
-    tab: 'THANH ĐIỆU',
-    icon: 'mic',
-    title: 'Phát âm',
-    desc: 'Luyện sáu thanh điệu với biểu đồ cao độ.',
-  },
-  {
-    key: 'phong-thanh',
-    tab: 'THANH ĐIỆU',
-    icon: 'mic',
-    title: 'Phòng thanh điệu',
-    desc: 'Phân biệt thanh ngang, sắc và huyền.',
-  },
-  {
-    key: 'luyen-tap',
-    tab: 'LUYỆN CÂU',
-    icon: 'flag',
-    title: 'Luyện tập theo câu',
-    desc: 'Tám bài mỗi lượt, bài sai quay lại để ôn.',
-  },
-  {
-    key: 'ghep-cau',
-    tab: 'GHÉP CÂU',
-    icon: 'book',
-    title: 'Ghép câu',
-    desc: 'Xếp từ thành câu đúng trật tự, xem giải thích khi sai.',
-  },
-  {
-    key: 'phuong-ngu',
-    tab: 'TRA CỨU',
-    icon: 'flag',
-    title: 'Phương ngữ',
-    desc: 'Khám phá cách gọi khác nhau giữa các miền.',
-  },
-  {
-    key: 'xung-ho',
-    tab: 'TRA CỨU',
-    icon: 'book',
-    title: 'Cách xưng hô',
-    desc: 'Chọn người đối diện để xem lời chào.',
-  },
-  {
-    key: 'van-hoa',
-    tab: 'TRA CỨU',
-    icon: 'stamp',
-    title: 'Cẩm nang văn hóa',
-    desc: 'Khám phá lời chào, phép lịch sự và phong tục Việt Nam.',
-  },
+  { key: 'phat-am', tabKey: 'tabTone', icon: 'mic' },
+  { key: 'phong-thanh', tabKey: 'tabTone', icon: 'mic' },
+  { key: 'luyen-tap', tabKey: 'tabDrill', icon: 'flag' },
+  { key: 'ghep-cau', tabKey: 'tabBuild', icon: 'book' },
+  { key: 'phuong-ngu', tabKey: 'tabLookup', icon: 'flag' },
+  { key: 'xung-ho', tabKey: 'tabLookup', icon: 'book' },
+  { key: 'van-hoa', tabKey: 'tabLookup', icon: 'stamp' },
 ];
 
 const SPINE_BARS = Array.from({ length: 28 }, (_, i) => i);
@@ -84,6 +41,7 @@ export interface PracticeScreenProps {
 }
 
 export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
+  const t = exploreMessages.useT();
   const openCard = (card: PracticeCardItem) => {
     onOpenRoute?.(`/${card.key}`);
   };
@@ -99,10 +57,10 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
         <View style={styles.head}>
           <View style={styles.eyebrowRow}>
             <View style={styles.eyebrowMark} />
-            <Text style={styles.eyebrowText}>SỔ ÔN · XÓM CU TÍT</Text>
+            <Text style={styles.eyebrowText}>{t('practiceEyebrow')}</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>
-            Luyện tập
+            {t('exploreTitle')}
           </Text>
         </View>
       </View>
@@ -147,30 +105,30 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
             </Svg>
 
             <View style={styles.heroCopy}>
-              <Text style={styles.heroKicker}>MỘT LƯỢT ÔN NGẮN</Text>
+              <Text style={styles.heroKicker}>{t('heroKicker')}</Text>
               <Text
                 style={styles.heroTitle}
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
               >
-                Ôn tập hôm nay
+                {t('on-tap.label')}
               </Text>
               <Text style={styles.heroDesc}>
-                Làm lại câu sai gần đây và ôn thẻ đến hạn.
+                {t('on-tap.desc')}
               </Text>
 
               <Pressable
                 testID="practice-review-cta"
                 accessibilityRole="button"
-                accessibilityLabel="Ôn ngay: Ôn tập hôm nay"
+                accessibilityLabel={`${t('start')}: ${t('on-tap.label')}`}
                 onPress={() => onOpenRoute?.('/on-tap')}
                 style={({ pressed }) => [
                   styles.ctaBtn,
                   pressed && styles.ctaBtnPressed,
                 ]}
               >
-                <Text style={styles.ctaText}>Ôn ngay</Text>
+                <Text style={styles.ctaText}>{t('start')}</Text>
                 <View style={styles.ctaArrow}>
                   <CuIcon
                     id="back"
@@ -195,6 +153,8 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
       <View style={styles.grid}>
         {PRACTICE_CARDS.map((card, index) => {
           const isEven = (index + 1) % 2 === 0;
+          const title = t(`${card.key}.label`);
+          const desc = t(`${card.key}.desc`);
           return (
             <View
               key={card.key}
@@ -210,23 +170,23 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
                 <View style={styles.featureIconBox}>
                   <CuIcon id={card.icon} size={22} />
                 </View>
-                <Text style={styles.featureTabText}>{card.tab}</Text>
+                <Text style={styles.featureTabText}>{t(card.tabKey)}</Text>
               </View>
 
-              <Text style={styles.featureTitle}>{card.title}</Text>
-              <Text style={styles.featureDesc}>{card.desc}</Text>
+              <Text style={styles.featureTitle}>{title}</Text>
+              <Text style={styles.featureDesc}>{desc}</Text>
 
               <Pressable
                 testID={`practice-card-${card.key}`}
                 accessibilityRole="button"
-                accessibilityLabel={`Mở: ${card.title}`}
+                accessibilityLabel={`${t('open')}: ${title}`}
                 onPress={() => openCard(card)}
                 style={({ pressed }) => [
                   styles.openBtn,
                   pressed && styles.openBtnPressed,
                 ]}
               >
-                <Text style={styles.openText}>Mở</Text>
+                <Text style={styles.openText}>{t('open')}</Text>
                 <View style={styles.openArrow}>
                   <CuIcon
                     id="back"

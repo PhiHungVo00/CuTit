@@ -17,6 +17,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { request } from '@vietlearning/api-client';
 import { FriendProfileResponseSchema } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
+import { settingsMessages } from '../i18n/messages';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
@@ -115,6 +116,7 @@ export interface ProfileScreenProps {
 }
 
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
+  const t = settingsMessages.useT();
   const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
@@ -125,11 +127,11 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const streak = getCurrentStreak(learning.xpByDay);
   const studyMinutes = Math.round(Object.values(learning.studySecondsByDay).reduce((sum, sec) => sum + sec, 0) / 60);
   const stats: StatItem[] = STATS.map(stat => {
-    if (stat.key === 'streak') return { ...stat, value: `${streak} ngày` };
-    if (stat.key === 'minutes') return { ...stat, value: `${studyMinutes} phút` };
-    if (stat.key === 'badges') return { ...stat, value: String(learning.badges.length) };
+    if (stat.key === 'streak') return { ...stat, label: t('statStreak'), value: t('daysN', { n: streak }) };
+    if (stat.key === 'minutes') return { ...stat, label: t('statMinutes'), value: t('minutesN', { n: studyMinutes }) };
+    if (stat.key === 'badges') return { ...stat, label: t('statBadges'), value: String(learning.badges.length) };
     if (stat.key === 'words') {
-      return { ...stat, value: String(Object.values(learning.srs).filter(card => card.intervalDays >= 6).length) };
+      return { ...stat, label: t('statWords'), value: String(Object.values(learning.srs).filter(card => card.intervalDays >= 6).length) };
     }
     return stat;
   });
@@ -169,11 +171,11 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       <View style={styles.headShadow}>
         <View style={styles.head}>
           <Text accessibilityRole="header" style={styles.title}>
-            Hồ sơ
+            {t('profileTitle')}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Cài đặt"
+            accessibilityLabel={t('rowSettings')}
             onPress={() => openRoute('/cai-dat')}
             style={({ pressed }) => [
               styles.settingsBtn,
@@ -244,9 +246,9 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             />
 
             <View style={styles.identityText}>
-              <Text style={styles.profileName}>{displayName ?? 'Bạn học tiếng Việt'}</Text>
+              <Text style={styles.profileName}>{displayName ?? t('passportName')}</Text>
               <Text style={styles.profileStatus}>
-                {isGuest ? 'Đang dùng thử, chưa có tài khoản' : 'Tài khoản'}
+                {isGuest ? t('profileGuest') : t('group.tai-khoan')}
               </Text>
             </View>
 
@@ -261,26 +263,26 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             <Pressable
               testID="profile-register"
               accessibilityRole="button"
-              accessibilityLabel="Đăng ký"
+              accessibilityLabel={t('profileRegister')}
               onPress={() => openRoute('/dang-nhap?tab=dang-ky')}
               style={({ pressed }) => [
                 styles.authPrimary,
                 pressed && styles.authPrimaryPressed,
               ]}
             >
-              <Text style={styles.authPrimaryText}>Đăng ký</Text>
+              <Text style={styles.authPrimaryText}>{t('profileRegister')}</Text>
             </Pressable>
             <Pressable
               testID="profile-signin"
               accessibilityRole="button"
-              accessibilityLabel="Đăng nhập"
+              accessibilityLabel={t('profileSignIn')}
               onPress={() => openRoute('/dang-nhap')}
               style={({ pressed }) => [
                 styles.authQuiet,
                 pressed && styles.pressedSoft,
               ]}
             >
-              <Text style={styles.authQuietText}>Đăng nhập</Text>
+              <Text style={styles.authQuietText}>{t('profileSignIn')}</Text>
             </Pressable>
           </View>
         )}
@@ -296,14 +298,14 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           ]}
         >
           <Text style={styles.editTriangle}>{editOpen ? '▼' : '▶'}</Text>
-          <Text style={styles.editLabel}>Sửa hồ sơ</Text>
+          <Text style={styles.editLabel}>{t('profileEdit')}</Text>
         </Pressable>
 
         {editOpen && (
           <View style={styles.editList}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Tạo nhân vật"
+              accessibilityLabel={t('avatarCreate')}
               onPress={() => openRoute('/ho-so/nhan-vat')}
               style={({ pressed }) => [
                 styles.linkRow,
@@ -312,14 +314,14 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
               ]}
             >
               <CuIcon id="user" size={20} />
-              <Text style={styles.linkLabel}>Tạo nhân vật</Text>
+              <Text style={styles.linkLabel}>{t('avatarCreate')}</Text>
               <Text style={styles.chev} accessible={false}>
                 ›
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Tên hiển thị"
+              accessibilityLabel={t('rowDisplayName')}
               onPress={() => openRoute('/ho-so/ten-hien-thi')}
               style={({ pressed }) => [
                 styles.linkRow,
@@ -327,7 +329,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
               ]}
             >
               <CuIcon id="book" size={20} />
-              <Text style={styles.linkLabel}>Tên hiển thị</Text>
+              <Text style={styles.linkLabel}>{t('rowDisplayName')}</Text>
               <Text style={styles.chev} accessible={false}>
                 ›
               </Text>
@@ -337,7 +339,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       </View>
 
       {/* Lưới số liệu 2×2 (.passport-metrics) */}
-      <View style={styles.metricsGrid} accessibilityLabel="Số liệu của bạn">
+      <View style={styles.metricsGrid} accessibilityLabel={t('statsLabel')}>
         {[0, 2].map(start => (
           <View key={start} style={styles.metricsRow}>
             {stats.slice(start, start + 2).map(stat => (
@@ -370,7 +372,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
       <View style={styles.linksCard}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Tiến độ học"
+          accessibilityLabel={t('rowProgress')}
           onPress={() => openRoute('/tien-do')}
           style={({ pressed }) => [
             styles.linkRow,
@@ -379,14 +381,14 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           ]}
         >
           <CuIcon id="flag" size={20} />
-          <Text style={styles.linkLabel}>Tiến độ học</Text>
+          <Text style={styles.linkLabel}>{t('rowProgress')}</Text>
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Trợ giúp & góp ý"
+          accessibilityLabel={t('rowHelp')}
           onPress={() => openRoute('/tro-giup')}
           style={({ pressed }) => [
             styles.linkRow,
@@ -394,7 +396,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           ]}
         >
           <CuIcon id="chat" size={20} />
-          <Text style={styles.linkLabel}>Trợ giúp & góp ý</Text>
+          <Text style={styles.linkLabel}>{t('rowHelp')}</Text>
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>
@@ -402,7 +404,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         <Pressable accessibilityRole="button" onPress={() => openRoute('/bat-dau')}
           style={[styles.linkRow, styles.linkRowBorder]}>
           <CuIcon id="book" size={20} />
-          <Text style={styles.linkLabel}>{learning.onboarding ? 'Làm lại bài xếp lớp' : 'Làm quen & xếp lớp'}</Text>
+          <Text style={styles.linkLabel}>{learning.onboarding ? t('rowPlacementRedo') : t('rowPlacementDo')}</Text>
           <Text style={styles.chev} accessible={false}>›</Text>
         </Pressable>
       </View>
