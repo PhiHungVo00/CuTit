@@ -16,9 +16,13 @@ import {
   findStory,
   findSyllable,
   findTeachContent,
+  getCourse,
   getSyllables,
   introChoicePools,
   introPieceIds,
+  introSpellingTwins,
+  introToneSiblings,
+  isIntroUnit,
   rimeText,
   situationAnswer,
   findWord,
@@ -71,45 +75,48 @@ function options(answer: string, pool: readonly string[], n: number, r: () => nu
 type Dialect = ReturnType<typeof learnerDialect>;
 
 // Tránh phương án đồng âm theo giọng của miền người học.
-const soundGroups = (dialect: Dialect) => [
+const soundGroups = [
   ['i', 'y'], ['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh'],
-  dialect === 'north' ? ['d', 'gi', 'r'] : ['d', 'gi', 'r', 'v'],
-  ['s', 'x'], ['ch', 'tr'],
+  ['d', 'gi', 'r'], ['s', 'x'], ['ch', 'tr'],
 ];
-const soundOf = (glyph: string, dialect: Dialect = learnerDialect()) =>
-  soundGroups(dialect).find((group) => group.includes(glyph))?.[0] ?? glyph;
+const soundOf = (glyph: string, dialect: Dialect) =>
+  dialect !== 'north' && glyph === 'v' ? 'd' : soundGroups.find((group) => group.includes(glyph))?.[0] ?? glyph;
 
+const commonRimes: Record<string, string> = { yêu: 'iêu', yên: 'iên' };
+const northRimes: Record<string, string> = { ưu: 'iu', ươu: 'iêu' };
+const centralSouthRimes: Record<string, string> = {
+  inh: 'in', ênh: 'ên', ich: 'it', êch: 'êt',
+  iêm: 'im', iêp: 'ip', iêu: 'iu', uôi: 'ui', ươi: 'ưi', uôm: 'um', ươm: 'ưm',
+};
 const rimeSound = (rime: string, dialect: Dialect) => {
-  if (dialect === 'north') return soundOf(rime, dialect);
   const normalized = norm(rime);
-  const adjusted = normalized.endsWith('ng')
-    ? `${normalized.slice(0, -2)}n`
-    : normalized.endsWith('c')
-      ? `${normalized.slice(0, -1)}t`
-      : normalized;
-  return soundOf(adjusted, dialect);
+  const common = commonRimes[normalized] ?? normalized;
+  if (dialect === 'north') return soundOf(northRimes[common] ?? common, dialect);
+  const adjusted = common.replace(/ng$/, 'n').replace(/c$/, 't');
+  return soundOf(centralSouthRimes[adjusted] ?? adjusted, dialect);
 };
 
-const toneSound = (tone: string, dialect: Dialect) => {
-  if (dialect === 'north') return tone;
-  const normalized = norm(tone);
-  return normalized === 'nga' || normalized === 'ngã' || normalized === 'hoi' || normalized === 'hỏi'
-    ? 'hoi'
-    : tone;
-};
+const syllablesByText = new WeakMap<readonly Syllable[], Map<string, Syllable>>();
 
 function introSoundKey(kind: TeachTarget['kind'], dialect: Dialect = learnerDialect()): (text: string) => string {
   if (kind === 'letter') return (text) => soundOf(norm(text), dialect);
+  if (kind === 'rime') return (text) => rimeSound(text, dialect);
   if (kind !== 'syllable') return norm;
-  const syllables = new Map(getSyllables().map((entry) => [norm(entry.text), entry]));
+  const source = getSyllables();
+  let syllables = syllablesByText.get(source);
+  if (!syllables) {
+    syllables = new Map(source.map((entry) => [norm(entry.text), entry]));
+    syllablesByText.set(source, syllables);
+  }
   return (text) => {
-    const syllable = syllables.get(norm(text));
-    if (!syllable) return norm(text);
+    const normalized = norm(text);
+    const syllable = syllables.get(normalized);
+    if (!syllable) return normalized;
     const { onset, rime, tone } = syllable;
     return [
       onset && soundOf(findLetter(onset)?.glyph ?? onset, dialect),
       rimeSound(rimeText(rime) ?? rime, dialect),
-      toneSound(tone, dialect),
+      dialect !== 'north' && tone === 'nga' ? 'hoi' : tone,
     ].join(':');
   };
 }
@@ -158,12 +165,27 @@ function teachItem(target: TeachTarget, key: string): Extract<ExerciseItem, { ki
   };
 }
 
+function* introFallback(kind: TeachTarget['kind']): Iterable<string> {
+  // Thứ tự bài học giữ mục đã học trước mục học sau gần nhất.
+  for (const unit of getCourse().units) {
+    if (!isIntroUnit(unit)) continue;
+    for (const lesson of unit.lessons) {
+      for (const ref of lesson.exercises) {
+        if (!('target' in ref) || ref.target.kind !== kind) continue;
+        const content = findTeachContent(ref.target);
+        if (content) yield kind === 'word' ? loc(content.text) : content.text;
+      }
+    }
+  }
+}
+
 function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick' }>, key: string, choices: number, r: () => number): ExerciseItem {
   const { kind, id } = ref.target;
   const card = teachItem(ref.target, key);
   const asset = ref.type === 'pickImage' && card.image ? findMedia(card.image) : undefined;
   const image = asset?.id;
   const pools = kind === 'word' ? [nearWords(id).map((word) => loc(word.vi))] : introChoicePools({ kind, id });
+  if (ref.type === 'listenPick' && kind === 'syllable') pools.unshift(introToneSiblings(id));
   const soundKey = introSoundKey(kind);
   const answerSound = soundKey(card.text);
   // Câu tranh cũng tránh nhiễu đồng âm với đáp án khi người học chuyển sang nghe.
@@ -171,6 +193,20 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     ? pools.map((group) => group.filter((text) => soundKey(text) !== answerSound))
     : pools;
   const pool = eligiblePools.pop() ?? [];
+  const optionKey = asset?.file ? norm : soundKey;
+  let selected = options(card.text, pool, choices, r, eligiblePools, optionKey);
+  const minimum = Math.min(3, choices);
+  if (selected.length < minimum) {
+    const seen = new Set(selected.map(optionKey));
+    for (const text of introFallback(kind)) {
+      const candidate = optionKey(text);
+      if (seen.has(candidate) || soundKey(text) === answerSound) continue;
+      seen.add(candidate);
+      selected.push(text);
+      if (selected.length === minimum) break;
+    }
+    selected = shuffle(selected, r);
+  }
   return {
     kind: 'choice',
     key,
@@ -179,20 +215,26 @@ function introChoice(ref: Extract<ExerciseRef, { type: 'pickImage' | 'listenPick
     speak: card.sound,
     voice: card.voice,
     image,
-    options: options(card.text, pool, choices, r, eligiblePools, asset?.file ? norm : soundKey),
+    options: selected,
     answer: card.text,
     explanation: card.meaning ?? card.note ?? '',
   };
 }
 
 function assemblePieces(syllable: Syllable, r: () => number): Extract<ExerciseItem, { kind: 'assemble' }>['pieces'] {
-  const choose = <T,>(answer: T, pool: T[]) => shuffle([answer, ...shuffle(pool.filter((piece) => piece !== answer), r).slice(0, 2)], r);
+  const choose = <T,>(answer: T, pool: T[], preferred: T[] = []) => {
+    const distractors = shuffle(pool.filter((piece) => piece !== answer), r);
+    const first = distractors.findIndex((piece) => preferred.includes(piece));
+    if (first >= 2) distractors.unshift(...distractors.splice(first, 1));
+    return shuffle([answer, ...distractors.slice(0, 2)], r);
+  };
   const { onsets, rimes } = introPieceIds(syllable);
+  const onset = syllable.onset ?? '';
   const tones = PitchReferenceFlyweight.all().map(({ id }) => id);
   return {
-    onsets: choose(syllable.onset ?? '', onsets),
+    onsets: choose(onset, onsets, introSpellingTwins(onset)),
     rimes: choose(syllable.rime, rimes),
-    tones: choose(syllable.tone, tones.slice(0, tones.indexOf(syllable.tone) + 1)),
+    tones: choose(syllable.tone, tones),
   };
 }
 

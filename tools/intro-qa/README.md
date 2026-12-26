@@ -14,7 +14,7 @@ Nền tích hợp: [#167](https://github.com/PhiHungVo00/CuTit/pull/167), commit
 - Từ dữ liệu hiện có: 14 chữ (kể cả b/c làm thành phần), 4 tiếng và một chương. Trong kho tạm, tài khoản soạn bị từ chối khi tự duyệt 19 mục và 14 tệp âm; tài khoản còn lại duyệt. Giữ bản nháp riêng. So sánh gói đang thử và toàn bộ bài cũ trước/sau. Không công khai hội thoại nháp.
 - Ở mỗi cấu hình, đi từ Học thử, nghe mẫu, trả lời, chọn tranh, bỏ qua hai câu cần micro và kiểm đủ sáu bài đã hoàn thành sau tải lại. Mỗi lần nghe cần đúng mã SHA và kết thúc phát. Khi i/y là đáp án không đưa chữ đồng âm còn lại vào cùng câu.
 - Dùng hồ sơ trống khác để thử vượt (đường dẫn ẩn sau khi đã học xong). Nghe sáu câu về ă, â, ê, y, ơ, ư và nghe thay tranh cho cá, bò. Trên hai cấu hình có thử sai, xác nhận 6/8 chưa đạt rồi làm lại 8/8. Ngoại tuyến chỉ kiểm sau khi lưu đủ 14 WAV, 2 ảnh và ứng dụng.
-- SHA-256 của gói chương: `f179590ee4b3a38b2b93a59e3b42ddc77d6d7fe8c7a872f3bc33db1cfa0e13cc`. Gói dùng chung: `2f99202b5f212394dd4ad55c2ceb0bd5873f1173bc31888445eb8c575c0b24f6`.
+- SHA-256 của gói chương: `5a62b5331a54d9e2c144f21b00ee417b696693d840232e85368a6b6fa10ee8b5`. Gói dùng chung: `2f99202b5f212394dd4ad55c2ceb0bd5873f1173bc31888445eb8c575c0b24f6`.
 
 ### Một bài (`lesson`)
 
@@ -25,7 +25,7 @@ Nền tích hợp: [#167](https://github.com/PhiHungVo00/CuTit/pull/167), commit
 
 ### Dữ liệu đối chiếu riêng một bài
 
-- Gói Nhập môn SHA-256: 6bfa2f5ea03410bc0e3dcf528b4c70aa8e95f85939ab80539095bcf4bd557f8b.
+- Gói Nhập môn SHA-256: dd1efa94c73be22d9847ef8dc9a5b5babbf22ebae5a8deaf7279faec59d2c613.
 - Gói dùng chung SHA-256: f26668510ccddbbcc402358eb069beeb2f328930b9d675ecc63826a31ae7f91e.
 - Tên tệp âm thanh là mã SHA-256 của nội dung WAV kèm đuôi .wav. Xin bộ bốn tệp đã duyệt từ người quản lý nội dung. Nếu thiếu hoặc sai mã, bước kiểm phải dừng; không tự tạo âm thay thế. Khi cập nhật khóa học có chủ đích, đối chiếu nội dung thay đổi trước khi chốt lại mã băm.
 - CI mặc định kiểm điều kiện chặn đề rỗng và đề chỉ có thẻ học. Việc đối chiếu âm và luồng dưới đây chạy riêng, không tính là đã chạy chỉ vì CI xanh.

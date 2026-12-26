@@ -26,7 +26,7 @@ const BASE = 0.85;
 const say = (text: string) => sayAt(text, BASE);
 
 async function labelImage(imageBase64: string): Promise<{ labels: Label[]; mock: boolean }> {
-  const [{ request }, { VisionLabelResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api')]);
+  const [{ request }, { VisionLabelResponseSchema }] = await Promise.all([import('@vietlearning/api-client'), import('@vietlearning/contracts/api/endpoints')]);
   const r = await request('/v1/vision/label', { body: { imageBase64 }, schema: VisionLabelResponseSchema });
   return { labels: r.items.map(({ vi, en }) => ({ vi, en })), mock: r.mock };
 }

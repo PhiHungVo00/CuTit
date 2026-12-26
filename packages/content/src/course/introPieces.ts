@@ -1,0 +1,47 @@
+import type { Syllable } from './course.js';
+import { getIntroOrder } from './intro.js';
+import { findLetter, findSyllable, getLetters, getRimes, getSyllables } from '../source.js';
+
+export function introToneSiblings(id: string): string[] {
+  const target = findSyllable(id);
+  if (!target) return [];
+  const text = target.text.normalize('NFC');
+  const siblings = getSyllables()
+    .filter((entry) => entry.onset === target.onset && entry.rime === target.rime && entry.tone !== target.tone)
+    .map((entry) => entry.text.normalize('NFC'))
+    .filter((entry) => entry !== text);
+  return [...new Set(siblings)];
+}
+
+/** Mảnh đã học trước lần ghép đầu tiên, kèm mảnh đích. */
+export function introPieceIds({ id, onset, rime }: Syllable): { onsets: string[]; rimes: string[] } {
+  const { targets, assemblies } = getIntroOrder();
+  const rimeKind = rime.startsWith('l') ? 'letter' : 'rime';
+  const limit = assemblies.get(id) ?? Math.max(
+    targets.get(`letter:${onset}`)?.position ?? -Infinity,
+    targets.get(`${rimeKind}:${rime}`)?.position ?? -Infinity,
+  );
+  const learned = (kind: 'letter' | 'rime', piece: string) => (targets.get(`${kind}:${piece}`)?.position ?? Infinity) < limit;
+
+  return {
+    onsets: [
+      ...getLetters().filter((letter) => letter.kind !== 'vowel' && letter.id !== onset && learned('letter', letter.id)).map((letter) => letter.id),
+      ...(onset === null ? [] : [onset]),
+    ],
+    rimes: [
+      ...getLetters().filter((letter) => letter.kind === 'vowel' && letter.id !== rime && learned('letter', letter.id)).map((letter) => letter.id),
+      ...getRimes().filter((entry) => entry.id !== rime && learned('rime', entry.id)).map((entry) => entry.id),
+      rime,
+    ],
+  };
+}
+
+const spellingGroups = [['c', 'k', 'q'], ['g', 'gh'], ['ng', 'ngh']];
+
+export function introSpellingTwins(onsetId: string): string[] {
+  const onset = findLetter(onsetId);
+  if (!onset) return [];
+  const group = spellingGroups.find((glyphs) => glyphs.includes(onset.glyph));
+  if (!group) return [];
+  return getLetters().filter((letter) => letter.id !== onsetId && group.includes(letter.glyph)).map(({ id }) => id);
+}
