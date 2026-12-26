@@ -4,7 +4,7 @@ import { APP_PAGE_MESSAGES } from '@vietlearning/content/pages';
 import { AUTHORING_CONTENT_KINDS, draftSchemaFor, schemaFor, type AuthoringContentKind, type ContentKind } from '@vietlearning/contracts/course';
 import { useI18n, type T } from '../i18n';
 import { ReferenceInput } from './ReferenceInput';
-import { DialogueFields, SituationFields, StoryFields } from './StructuredFields';
+import { DialogueFields, PlacementFields, SituationFields, StoryFields, ToneSetFields } from './StructuredFields';
 import { honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, targetDialectLabels, toneLabels } from './labels';
 import type { ContentApi } from './api';
 
@@ -128,6 +128,12 @@ const templates = {
     { name: 'south', label: 'unitsSouth', maxLength: 160 },
     { name: 'meaning', label: 'fieldMeaning', maxLength: 160 },
   ],
+  placement_question: [
+    { name: 'level', label: 'fieldPlacementLevel', number: true, options: [['1'], ['2'], ['3'], ['4'], ['5'], ['6']] },
+    { name: 'prompt', label: 'fieldPlacementPromptVi', multiline: true },
+    { name: 'promptEn', label: 'fieldPlacementPromptEn', multiline: true },
+  ],
+  tone_set: [{ name: 'base', label: 'fieldToneBase' }],
   app_page: [],
 } as const satisfies Partial<Record<AuthoringContentKind, readonly Field[]>>;
 
@@ -169,6 +175,8 @@ export function initialDoc(kind: AuthoringContentKind): Doc {
       example: '', explanation: '', wisdom: '',
     };
     case 'dialect_entry': return { north: '', central: '', south: '', meaning: '' };
+    case 'placement_question': return { level: 1, prompt: '', promptEn: '', options: ['', '', '', ''], answer: 0 };
+    case 'tone_set': return { base: '', forms: {} };
     case 'app_page': return { id: 'page-terms', vi: {}, en: {} };
     default: return {};
   }
@@ -406,6 +414,8 @@ export function ItemFields({ api, kind, doc, set, errors, pending }: {
     {kind === 'story' && <StoryFields doc={doc} set={set} errors={errors} />}
     {kind === 'dialogue' && <DialogueFields doc={doc} set={set} errors={errors} />}
     {kind === 'roleplay_scenario' && <RoleplayTasksField doc={doc} set={set} errors={errors} />}
+    {kind === 'placement_question' && <PlacementFields doc={doc} set={set} errors={errors} />}
+    {kind === 'tone_set' && <ToneSetFields doc={doc} set={set} errors={errors} />}
     {kind === 'app_page' && <AppPageFields doc={doc} set={set} errors={errors} />}
   </>;
 }

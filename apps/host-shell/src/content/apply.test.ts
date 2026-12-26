@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { BUNDLED, CULTURE_CARDS, ROLEPLAY_SCENARIOS, contentRevision, findWord, getCultureCards, getRoleplayScenarios, lessonSupported, setContentSource, setLessonMinBuilds, setRuntimeAppBuild, setTestOutMinBuilds } from '@vietlearning/content';
-import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, getDialectEntries, getHonorificPairs, translateDialect, getContentSource } from '@vietlearning/content';
+import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, getDialectEntries, getHonorificPairs, translateDialect, getContentSource, getToneSets, TONE_SETS } from '@vietlearning/content';
 import { EventBus } from '@vietlearning/shared';
 import { applyWhenIdle, assembleBundle, minBuildsOf } from './apply';
 import { makeFixture } from './testKit';
@@ -43,17 +43,23 @@ describe('assembleBundle', () => {
     shared.honorificPairs = [pair];
     shared.dialectEntries = [dialect];
     shared.appPages = [page];
+    const tone = { ...TONE_SETS[0], base: 'updated', reviewed: true };
+    shared.toneSets = [tone];
+    shared.placementQuestions = [{ id: 'pq-1', answer: 0 }];
     setContentSource(assembleBundle(fx.manifest, packs));
     expect(getRoleplayScenarios()).toEqual([scenario, ...ROLEPLAY_SCENARIOS.slice(1)]);
     expect(getCultureCards()).toEqual([...CULTURE_CARDS, card]);
     expect(getHonorificPairs()).toEqual([pair, ...HONORIFIC_PAIRS_20.slice(1)]);
     expect(translateDialect(dialect.north, 'south')).toBe(dialect.south);
     expect(getContentSource().appPages).toEqual([page]);
+    expect(getToneSets()).toEqual([tone, ...TONE_SETS.slice(1)]);
+    expect(getContentSource()).not.toHaveProperty('placementQuestions');
 
     delete shared.roleplayScenarios;
     shared.cultureCards = [{ ...card, reviewed: false }];
     shared.honorificPairs = [pair, pair];
     shared.dialectEntries = [{ ...dialect, reviewed: false }];
+    shared.toneSets = [{ ...tone, reviewed: false }];
     shared.appPages = [{ ...page, vi: { termsTitle: ' ' } }];
     setContentSource(assembleBundle(fx.manifest, packs));
     expect(getRoleplayScenarios()).toBe(ROLEPLAY_SCENARIOS);
@@ -61,18 +67,21 @@ describe('assembleBundle', () => {
     expect(getHonorificPairs()).toBe(HONORIFIC_PAIRS_20);
     expect(getDialectEntries()).toBe(DIALECT_DICTIONARY);
     expect(getContentSource().appPages).toBeUndefined();
+    expect(getToneSets()).toBe(TONE_SETS);
 
     shared.deprecatedLearnerIds = {
       roleplayScenarios: [ROLEPLAY_SCENARIOS[0].id],
       cultureCards: [CULTURE_CARDS[0].id],
       honorificPairs: [HONORIFIC_PAIRS_20[0].id],
       dialectEntries: [DIALECT_DICTIONARY[0].id],
+      toneSets: [tone.id],
     };
     setContentSource(assembleBundle(fx.manifest, packs));
     expect(getRoleplayScenarios().some((x) => x.id === ROLEPLAY_SCENARIOS[0].id)).toBe(false);
     expect(getCultureCards().some((x) => x.id === CULTURE_CARDS[0].id)).toBe(false);
     expect(getHonorificPairs().some((x) => x.id === HONORIFIC_PAIRS_20[0].id)).toBe(false);
     expect(getDialectEntries().some((x) => x.id === DIALECT_DICTIONARY[0].id)).toBe(false);
+    expect(getToneSets().some(({ id }) => id === tone.id)).toBe(false);
   });
 });
 
