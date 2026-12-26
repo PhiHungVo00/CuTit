@@ -216,8 +216,8 @@
     },
     {
       "id": "u0cl11",
-      "title": "Tô chữ",
-      "titleEn": "Tracing",
+      "title": "Tập tô b đến h",
+      "titleEn": "Trace b to h",
       "exercises": [
         { "type": "trace", "glyph": "b" },
         { "type": "trace", "glyph": "c" },
@@ -231,8 +231,8 @@
     },
     {
       "id": "u0cl12",
-      "title": "Tô chữ",
-      "titleEn": "Tracing",
+      "title": "Tập tô m đến q",
+      "titleEn": "Trace m to q",
       "exercises": [
         { "type": "trace", "glyph": "m" },
         { "type": "trace", "glyph": "n" },

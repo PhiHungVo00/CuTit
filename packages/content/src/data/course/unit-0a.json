@@ -81,8 +81,8 @@
     },
     {
       "id": "u0al7",
-      "title": "Tô chữ",
-      "titleEn": "Tracing",
+      "title": "Tập tô nguyên âm",
+      "titleEn": "Trace the vowels",
       "exercises": [
         { "type": "trace", "glyph": "a" },
         { "type": "trace", "glyph": "ă" },
