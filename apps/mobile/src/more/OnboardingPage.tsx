@@ -41,6 +41,7 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const quiz = useRef<{ id: string; controller?: AbortController } | null>(null);
+  const failedChoice = useRef<number | undefined>(undefined);
   useEffect(() => () => quiz.current?.controller?.abort(), []);
 
   const runQuiz = async (choice?: number, restart = false) => {
@@ -56,6 +57,7 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
     setBusy(true);
     setError('');
     const answer = choice === undefined || !question ? undefined : { questionId: question.id, choice };
+    failedChoice.current = restart ? undefined : choice;
     try {
       const result = await request('/v1/placement/next', {
         body: { sessionId: quiz.current.id, ...(answer ? { answer } : {}) }, schema: PlacementNextResponseSchema, signal: controller.signal,
@@ -147,7 +149,7 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
           onPress={() => void runQuiz(i)} />)}
         {busy && <DetailText>Đang xử lý…</DetailText>}
         {error && <>
-          <DetailButton label="Thử lại" onPress={() => void runQuiz()} />
+          <DetailButton label="Thử lại" onPress={() => void runQuiz(failedChoice.current)} />
           <DetailButton label="Làm lại từ đầu" onPress={() => void runQuiz(undefined, true)} />
           <DetailButton label="Tự chọn trình độ" onPress={() => { setError(''); setLevel(undefined); setMode('manual'); }} />
         </>}

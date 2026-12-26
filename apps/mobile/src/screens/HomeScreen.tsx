@@ -19,6 +19,7 @@ import { useLearningState } from '../lesson/learningStore';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
+import { useReduceMotion } from '../more/deviceSettings';
 import { CuIcon } from '../ui/CuIcon';
 
 export type SubScreen = 'login' | 'remote' | 'record' | 'call';
@@ -233,6 +234,7 @@ function MissionKicker({ text }: { text: string }) {
 }
 
 export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismissBubble }: HomeScreenProps) {
+  const reduceMotion = useReduceMotion();
   const learning = useLearningState();
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -699,7 +701,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
       <Modal
         visible={pickerOpen}
         transparent
-        animationType="fade"
+        animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={() => setPickerOpen(false)}
       >
         <View style={styles.modalBackdrop}>

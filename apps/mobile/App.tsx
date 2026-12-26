@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppState,
   BackHandler,
+  Modal,
   Platform,
   Pressable,
   StatusBar,
@@ -23,7 +24,8 @@ import {
 } from 'react-native-safe-area-context';
 import { ChatScreen } from './src/chat';
 import { FriendsScreen } from './src/friends';
-import { isSocialRoute, SocialRoutes } from './src/friends/SocialRoutes';
+import { isSocialRoute, social, SocialRoutes } from './src/friends/SocialRoutes';
+import { useIncomingCall } from './src/friends/useIncomingCall';
 import {
   LessonScreen,
   ReviewScreen,
@@ -33,9 +35,14 @@ import {
 } from './src/lesson';
 import { moreRoutes } from './src/more';
 import { TestOutScreen } from './src/lesson/TestOutScreen';
+import { useStudyTimer } from './src/lesson/useStudyTimer';
+import { useLearningReady } from './src/lesson/learningStore';
 import { PracticeScreen } from './src/practice/PracticeScreen';
 import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
+import { TutorCallScreen } from './src/screens/TutorCallScreen';
+import { DetailButton, DetailCard, DetailText } from './src/more/DetailParts';
+import { onAccountLocked } from './src/auth/session';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
@@ -46,6 +53,11 @@ import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro'
 import { theme } from './src/theme';
 
 const WELCOME_KEY = 'cutit_rn_welcome_seen';
+const LEGACY_ROUTES: Record<string, string> = {
+  '/tuy-chinh': '/cai-dat',
+  '/kham-pha': '/luyen-tap-chung',
+  '/camera': '/hoi-thoai',
+};
 
 const SCREEN_TITLES: Record<SubScreen, string> = {
   login: 'Đăng nhập',
@@ -75,6 +87,7 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/nhap-vai': 'cu-tit',
   '/phong-thanh': 'luyen-tap',
   '/phat-am': 'luyen-tap',
+  '/on-tap/nhiem-vu': 'luyen-tap',
 };
 
 function applyDarkStatusBar() {
@@ -84,10 +97,13 @@ function applyDarkStatusBar() {
 }
 
 function App() {
+  const touch = useStudyTimer();
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" hidden={false} />
-      <AppContent />
+      <View style={styles.container} onTouchStart={touch}>
+        <AppContent />
+      </View>
     </SafeAreaProvider>
   );
 }
@@ -95,6 +111,7 @@ function App() {
 function AppContent() {
   const safeAreaInsets = useSafeAreaInsets();
   const learning = useLearningState();
+  const learningReady = useLearningReady();
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
@@ -104,6 +121,8 @@ function AppContent() {
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
+  const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
+  const incoming = useIncomingCall(!onCallRoute && subScreen !== 'call');
   const totalXp = getTotalXp(learning.xpByDay);
   const streak = getCurrentStreak(learning.xpByDay);
 
@@ -116,11 +135,11 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    if (welcomeSeen === false && bubbleDismissed && !learning.lessonsDone && !learning.attempts.length &&
+    if (learningReady && welcomeSeen === false && bubbleDismissed && !learning.lessonsDone && !learning.attempts.length &&
         !totalXp && activeTab === 'hoc' && !activeRoute && !subScreen) {
       setWelcome(true);
     }
-  }, [welcomeSeen, bubbleDismissed, learning.lessonsDone, learning.attempts.length, totalXp, activeTab, activeRoute, subScreen]);
+  }, [learningReady, welcomeSeen, bubbleDismissed, learning.lessonsDone, learning.attempts.length, totalXp, activeTab, activeRoute, subScreen]);
 
   const markWelcome = useCallback(() => {
     setWelcome(false);
@@ -134,7 +153,10 @@ function AppContent() {
   }, []);
 
   const openRoute = useCallback((route: string) => {
-    const path = route.split('?')[0];
+    const [rawPath, query] = route.split('?');
+    const normalized = rawPath.replace(/\/+$/, '') || '/';
+    const path = LEGACY_ROUTES[normalized] ?? normalized;
+    route = query ? `${path}?${query}` : path;
     const tabTarget = TAB_ROUTES[path];
     if (tabTarget) {
       if (route === '/?learnerTour=1') {
@@ -146,16 +168,12 @@ function AppContent() {
       setActiveTab(tabTarget);
       return;
     }
-    if (path === '/goi-thoai') {
-      setRouteStack([]);
-      setSubScreen('call');
-      setActiveTab('cu-tit');
-      return;
-    }
     if (
       path.startsWith('/bai-hoc/') ||
       path.startsWith('/kiem-tra/') ||
       path === '/on-tap' ||
+      path === '/goi-thoai' ||
+      /^\/goi\/(moi|[0-9a-f-]+)$/i.test(path) ||
       path === '/dang-nhap' ||
       isSocialRoute(path) ||
       Object.prototype.hasOwnProperty.call(moreRoutes, path)
@@ -173,6 +191,8 @@ function AppContent() {
   const replaceRoute = useCallback((route: string) => {
     setRouteStack(previous => [...previous.slice(0, -1), route]);
   }, []);
+
+  useEffect(() => onAccountLocked(() => openRoute('/tai-khoan-bi-khoa')), [openRoute]);
 
   useEffect(() => {
     applyDarkStatusBar();
@@ -245,7 +265,8 @@ function AppContent() {
       case 'luyen-tap':
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
-        return <ChatScreen onCall={() => setSubScreen('call')} />;
+        return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')}
+          onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
       case 'ban-be':
         return <FriendsScreen onOpenProfile={() => openRoute('/ho-so/ten-hien-thi')}
           onOpenFind={() => openRoute('/ban-be/tim')}
@@ -256,9 +277,21 @@ function AppContent() {
     }
   };
 
+  const renderScreen = () => {
   if (activeRoute !== null) {
+    if (onCallRoute) {
+      const [path, query = ''] = activeRoute.split('?');
+      const video = /(?:^|&)video=1(?:&|$)/.test(query);
+      const cid = /(?:^|&)cid=([0-9a-f-]+)(?:&|$)/i.exec(query)?.[1];
+      return <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
+        {path === '/goi-thoai' ? <TutorCallScreen key={activeRoute} video={video} onBack={popRoute} />
+          : <CallScreen key={activeRoute} onBack={popRoute}
+            target={path === '/goi/moi' ? { conversationId: cid, video }
+              : { callId: path.slice(5), video, accept: /(?:^|&)accept=1(?:&|$)/.test(query) }} />}
+      </View>;
+    }
     if (activeRoute.startsWith('/kiem-tra/')) {
-      const unitId = activeRoute.slice('/kiem-tra/'.length);
+      const unitId = activeRoute.split('?')[0].slice('/kiem-tra/'.length);
       return (
         <View style={[styles.container, {
           paddingTop: safeAreaInsets.top,
@@ -271,7 +304,7 @@ function AppContent() {
       );
     }
     if (activeRoute.startsWith('/bai-hoc/')) {
-      const lessonId = decodeURIComponent(activeRoute.slice('/bai-hoc/'.length));
+      const lessonId = activeRoute.split('?')[0].slice('/bai-hoc/'.length);
       return (
         <View
           style={[
@@ -331,6 +364,8 @@ function AppContent() {
     const path = activeRoute.split('?')[0];
     const MoreComponent = moreRoutes[path];
     const socialRoute = isSocialRoute(path);
+    const focused = path === '/nhap-vai' || path === '/ho-so/nhan-vat' ||
+      /^\/tin-nhan\/(?!moi$)[0-9a-f-]+$/i.test(path);
     if (MoreComponent || socialRoute || path === '/dang-nhap') {
       const routeProps = { onBack: popRoute, open: openRoute, replace: replaceRoute,
         previousRoute: routeStack[routeStack.length - 2] };
@@ -342,15 +377,17 @@ function AppContent() {
               paddingTop: safeAreaInsets.top,
               paddingLeft: safeAreaInsets.left,
               paddingRight: safeAreaInsets.right,
+              paddingBottom: focused ? safeAreaInsets.bottom : 0,
             },
           ]}
         >
           <View style={styles.tabContent}>
             {MoreComponent ? <MoreComponent key={activeRoute} {...routeProps} /> :
               socialRoute ? <SocialRoutes key={path} route={path} {...routeProps} /> :
-                <LoginScreen key={activeRoute} initialTab={activeRoute.endsWith('tab=dang-ky') ? 'register' : 'login'} />}
+                <LoginScreen key={activeRoute} open={openRoute} onBack={popRoute}
+                  initialTab={activeRoute.endsWith('tab=dang-ky') ? 'register' : 'login'} />}
           </View>
-          <TabBar
+          {!focused && <TabBar
             active={socialRoute ? 'ban-be' : MORE_ROUTE_TABS[path] ?? activeTab}
             onSelect={tab => {
               setRouteStack([]);
@@ -358,7 +395,7 @@ function AppContent() {
               setActiveTab(tab);
             }}
             bottomInset={safeAreaInsets.bottom}
-          />
+          />}
         </View>
       );
     }
@@ -377,7 +414,7 @@ function AppContent() {
         ]}
       >
         <View style={styles.tabContent}>
-          <LoginScreen />
+          <LoginScreen open={openRoute} onBack={() => setSubScreen(null)} />
         </View>
         <TabBar
           active="ho-so"
@@ -453,6 +490,30 @@ function AppContent() {
         finish={() => setTour(undefined)} open={path => { setTour(undefined); openRoute(path); }} />}
     </View>
   );
+  };
+
+  return <>
+    {renderScreen()}
+    {incoming.invite && <Modal transparent animationType="none" visible onRequestClose={incoming.clear}>
+      <View style={styles.incomingScrim}>
+        <DetailCard>
+          <DetailText title>{incoming.invite.from.displayName}</DetailText>
+          <DetailText>{incoming.invite.kind === 'video' ? 'Cuộc gọi video đến' : 'Cuộc gọi thoại đến'}</DetailText>
+          <DetailButton primary label="Nghe" onPress={() => {
+            const invite = incoming.invite;
+            if (!invite) return;
+            incoming.clear();
+            openRoute(`/goi/${invite.callId}?video=${invite.kind === 'video' ? 1 : 0}&accept=1`);
+          }} />
+          <DetailButton label="Từ chối" onPress={() => {
+            const invite = incoming.invite;
+            incoming.clear();
+            if (invite) void social.declineCall(invite.callId).catch(() => undefined);
+          }} />
+        </DetailCard>
+      </View>
+    </Modal>}
+  </>;
 }
 
 const styles = StyleSheet.create({
@@ -463,6 +524,7 @@ const styles = StyleSheet.create({
   tabContent: {
     flex: 1,
   },
+  incomingScrim: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: theme.colors.backdrop },
   subScreenWrapper: {
     flex: 1,
   },

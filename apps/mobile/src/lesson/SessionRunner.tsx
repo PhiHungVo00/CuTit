@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
-import { useDeviceSettings } from '../more/deviceSettings';
+import { useDeviceSettings, useDeviceSettingsReady } from '../more/deviceSettings';
 import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
 import { theme } from '../theme';
 import {
@@ -47,8 +47,7 @@ function holdKindOf(item: ExerciseItem): HoldKind | null {
   if (
     item.kind === 'choice' &&
     (item.variant === 'listen' ||
-      item.variant === 'listenPick' ||
-      item.variant === 'pickImage')
+      item.variant === 'listenPick')
   ) {
     return 'listen';
   }
@@ -85,6 +84,7 @@ export function SessionRunner({
   );
   const [dialect, setDialect] = useState<Dialect>();
   const settings = useDeviceSettings();
+  const settingsReady = useDeviceSettingsReady();
   useEffect(() => {
     let mounted = true;
     void getSpeechPreferences().then(prefs => { if (mounted) setDialect(prefs.dialect); });
@@ -93,6 +93,7 @@ export function SessionRunner({
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
   const submitted = useRef<number | undefined>(undefined);
+  const [pictureListen, setPictureListen] = useState<number>();
 
   const entry = currentEntry(state);
 
@@ -117,9 +118,10 @@ export function SessionRunner({
 
   const number = Math.min(questionSlot + 1, Math.max(1, firstCount));
   const retry = Boolean(entry && entry.attempt > 1);
-  const kind = item ? holdKindOf(item) : null;
+  const kind = item ? holdKindOf(item) ?? (pictureListen === state.pos ? 'listen' : null) : null;
   const held = Boolean(kind && state.off.includes(kind));
   const disabled = kind === 'listen' ? !settings.listening : kind === 'speak' && !settings.speaking;
+  const autoSkip = settingsReady && (disabled || held);
 
   const advance = (
     r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & {
@@ -142,10 +144,10 @@ export function SessionRunner({
   };
 
   useEffect(() => {
-    if (!entry || !kind || (!disabled && !held)) return;
-    advance({ key: entry.key, correct: false, skipped: true, hold: disabled ? undefined : kind });
+    if (!entry || !dialect || !settingsReady || (item && !autoSkip)) return;
+    advance({ key: entry.key, correct: false, skipped: true, hold: disabled ? undefined : kind ?? undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disabled, held, state.pos]);
+  }, [autoSkip, dialect, item, settingsReady, state.pos]);
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
@@ -225,7 +227,7 @@ export function SessionRunner({
         </Text>
       </View>
 
-      {item && entry && !held ? (
+      {item && entry && settingsReady && !autoSkip ? (
         <View style={styles.ex}>
           <Text style={styles.eyebrow}>{eyebrowText}</Text>
 
@@ -239,6 +241,7 @@ export function SessionRunner({
               item={item}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
               onDone={onDone}
+              onListenFallback={fallback => setPictureListen(current => fallback ? state.pos : current === state.pos ? undefined : current)}
               onSkip={() =>
                 advance({
                   key: entry.key,
@@ -285,7 +288,8 @@ export function SessionRunner({
           )}
           {item.kind === 'speak' && (
             <SpeakExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
-              onSkip={() => advance({ key: entry.key, correct: false, skipped: true, hold: 'speak' })} />
+              onSkip={why => advance({ key: entry.key, correct: false, skipped: true,
+                hold: why === 'unavailable' ? undefined : 'speak' })} />
           )}
           {item.kind === 'story' && (
             <StoryExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
