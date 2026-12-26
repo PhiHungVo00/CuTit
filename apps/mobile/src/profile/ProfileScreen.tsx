@@ -124,7 +124,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
-  const streak = getCurrentStreak(learning.xpByDay);
+  const streak = getCurrentStreak(learning.xpByDay, new Date(), learning.frozenDays);
   const studyMinutes = Math.round(Object.values(learning.studySecondsByDay).reduce((sum, sec) => sum + sec, 0) / 60);
   const stats: StatItem[] = STATS.map(stat => {
     if (stat.key === 'streak') return { ...stat, label: t('statStreak'), value: t('daysN', { n: streak }) };

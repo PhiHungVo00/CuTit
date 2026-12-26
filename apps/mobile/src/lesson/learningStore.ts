@@ -12,7 +12,7 @@ import type { SessionState } from './lessonSession';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
 const MAX_MISTAKES = 30;
-const MAX_ATTEMPTS = 500;
+const MAX_ATTEMPTS = 1000;
 const XP_BASE = 10;
 const XP_ACCURACY = 10;
 const XP_PERFECT = 5;
@@ -47,6 +47,7 @@ export interface LearningState {
   lessonsDone: number;
   drafts: Record<string, SessionState>;
   freezes: number;
+  frozenDays: string[];
   mistakes: { key: string; at: string }[];
   attempts: { skill: string; itemRef: string; correct: boolean; at: string; score?: number }[];
   toneStats: Record<string, { n: number; sum: number }>;
@@ -62,6 +63,7 @@ const initialState = (): LearningState => ({
   lessonsDone: 0,
   drafts: {},
   freezes: 0,
+  frozenDays: [],
   mistakes: [],
   attempts: [],
   toneStats: {},
@@ -117,28 +119,103 @@ export function getTotalXp(xpByDay: Record<string, number>): number {
   return total;
 }
 
+const isObj = (x: unknown): x is Record<string, unknown> =>
+  typeof x === 'object' && x !== null && !Array.isArray(x);
+
+const numRecord = (x: unknown): Record<string, number> =>
+  isObj(x)
+    ? (Object.fromEntries(
+        Object.entries(x).filter(
+          ([, v]) => typeof v === 'number' && Number.isFinite(v),
+        ),
+      ) as Record<string, number>)
+    : {};
+
+const shiftDay = (today: Date, days: number) => {
+  const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  d.setDate(d.getDate() + days);
+  return d;
+};
+
+/** Port từ `packages/state/src/gamification.ts`: tiêu đóng băng cho ngày lỡ nếu đủ để nối chuỗi. */
+export function applyStreakFreezes(
+  input: {
+    learned: Record<string, number>;
+    frozenDays: readonly string[];
+    freezes: number;
+  },
+  today = new Date(),
+): { frozenDays: string[]; freezes: number; used: number } {
+  const frozen = new Set(input.frozenDays);
+  const covered = (d: string) => input.learned[d] > 0 || frozen.has(d);
+  const freezes = Math.max(
+    0,
+    Math.min(MAX_FREEZES, Math.floor(input.freezes || 0)),
+  );
+  const keep = { frozenDays: [...input.frozenDays], freezes, used: 0 };
+  const gap: string[] = [];
+  for (let i = 1; i <= freezes + 1; i++) {
+    const d = dayKey(shiftDay(today, -i));
+    if (covered(d)) {
+      if (gap.length === 0) return keep;
+      return {
+        frozenDays: [...input.frozenDays, ...gap.reverse()],
+        freezes: freezes - gap.length,
+        used: gap.length,
+      };
+    }
+    gap.push(d);
+  }
+  return keep;
+}
+
 export function getCurrentStreak(
   xpByDay: Record<string, number>,
   today = new Date(),
+  frozenDays: readonly string[] = [],
 ): number {
+  const frozen = new Set(frozenDays);
+  const active = (d: string) => (xpByDay[d] ?? 0) > 0 || frozen.has(d);
   let streak = 0;
   const d = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  if (!((xpByDay[dayKey(d)] ?? 0) > 0)) {
+  if (!active(dayKey(d))) {
     d.setDate(d.getDate() - 1);
   }
-  while ((xpByDay[dayKey(d)] ?? 0) > 0) {
+  while (active(dayKey(d))) {
     streak += 1;
     d.setDate(d.getDate() - 1);
   }
   return streak;
 }
 
+export function streakWithFreezes(
+  xpByDay: Record<string, number>,
+  frozenDays: readonly string[],
+  today = new Date(),
+): number {
+  return getCurrentStreak(xpByDay, today, frozenDays);
+}
+
 let state: LearningState = initialState();
 let hydrated = false;
 let hydrating: Promise<void> | null = null;
+const pendingMutations: Array<() => void> = [];
 const listeners = new Set<() => void>();
 const localChangeListeners = new Set<() => void>();
 let applyingRemote = false;
+
+function runMutation(apply: () => boolean | void): void {
+  if (!hydrated) {
+    pendingMutations.push(() => {
+      apply();
+    });
+    void hydrate();
+    return;
+  }
+  if (apply() === false) return;
+  emit();
+  persist();
+}
 
 function emit() {
   for (const fn of listeners) fn();
@@ -217,36 +294,86 @@ function persist() {
 function hydrate(): Promise<void> {
   if (hydrated) return Promise.resolve();
   if (hydrating) return hydrating;
+  const finishHydration = () => {
+    const queued = pendingMutations.splice(0);
+    for (const apply of queued) apply();
+    hydrated = true;
+    updateBadges();
+    emit();
+    if (queued.length > 0) persist();
+  };
   hydrating = AsyncStorage.getItem(STORAGE_KEY)
     .then(raw => {
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<LearningState>;
-        state = {
-          xpByDay: parsed.xpByDay ?? {},
-          studySecondsByDay: parsed.studySecondsByDay ?? {},
-          reviewedQuestDay: parsed.reviewedQuestDay,
-          lessons: parsed.lessons ?? {},
-          testedOut: parsed.testedOut ?? {},
-          badges: parsed.badges ?? [],
-          onboarding: parsed.onboarding,
-          lessonsDone: parsed.lessonsDone ?? 0,
-          drafts: parsed.drafts ?? {},
-          freezes: parsed.freezes ?? 0,
-          mistakes: Array.isArray(parsed.mistakes)
-            ? parsed.mistakes.slice(-MAX_MISTAKES)
-            : [],
-          attempts: Array.isArray(parsed.attempts) ? parsed.attempts.slice(-MAX_ATTEMPTS) : [],
-          toneStats: parsed.toneStats ?? {},
-          srs: parsed.srs ?? {},
-        };
+        const parsed: unknown = JSON.parse(raw);
+        if (isObj(parsed)) {
+          const p = parsed;
+          state = {
+            xpByDay: numRecord(p.xpByDay),
+            studySecondsByDay: numRecord(p.studySecondsByDay),
+            reviewedQuestDay:
+              typeof p.reviewedQuestDay === 'string'
+                ? p.reviewedQuestDay
+                : undefined,
+            lessons: isObj(p.lessons)
+              ? (p.lessons as Record<string, LessonRecord>)
+              : {},
+            testedOut: isObj(p.testedOut)
+              ? (p.testedOut as Record<string, string>)
+              : {},
+            badges: Array.isArray(p.badges)
+              ? p.badges.filter((b): b is string => typeof b === 'string')
+              : [],
+            onboarding: isObj(p.onboarding)
+              ? (p.onboarding as LearningState['onboarding'])
+              : undefined,
+            lessonsDone:
+              typeof p.lessonsDone === 'number' &&
+              Number.isFinite(p.lessonsDone) &&
+              p.lessonsDone > 0
+                ? Math.floor(p.lessonsDone)
+                : 0,
+            drafts: isObj(p.drafts)
+              ? (p.drafts as Record<string, SessionState>)
+              : {},
+            freezes: Math.max(
+              0,
+              Math.min(
+                MAX_FREEZES,
+                typeof p.freezes === 'number' && Number.isFinite(p.freezes)
+                  ? Math.floor(p.freezes)
+                  : 0,
+              ),
+            ),
+            frozenDays: Array.isArray(p.frozenDays)
+              ? p.frozenDays.filter((d): d is string => typeof d === 'string')
+              : [],
+            mistakes: Array.isArray(p.mistakes)
+              ? (p.mistakes
+                  .filter(
+                    m =>
+                      isObj(m) &&
+                      typeof m.key === 'string' &&
+                      typeof m.at === 'string',
+                  )
+                  .slice(-MAX_MISTAKES) as LearningState['mistakes'])
+              : [],
+            attempts: Array.isArray(p.attempts)
+              ? (p.attempts
+                  .filter(isObj)
+                  .slice(-MAX_ATTEMPTS) as LearningState['attempts'])
+              : [],
+            toneStats: isObj(p.toneStats)
+              ? (p.toneStats as Record<string, { n: number; sum: number }>)
+              : {},
+            srs: isObj(p.srs) ? (p.srs as Record<string, SrsCard>) : {},
+          };
+        }
       }
-      hydrated = true;
-      updateBadges();
-      emit();
+      finishHydration();
     })
     .catch(() => {
-      hydrated = true;
-      emit();
+      finishHydration();
     })
     .finally(() => {
       hydrating = null;
@@ -260,26 +387,31 @@ export async function loadLessonDraft(lessonId: string): Promise<SessionState | 
 }
 
 export function saveLessonDraft(lessonId: string, draft: SessionState): void {
-  state = { ...state, drafts: { ...state.drafts, [lessonId]: draft } };
-  persist();
+  runMutation(() => {
+    state = { ...state, drafts: { ...state.drafts, [lessonId]: draft } };
+  });
 }
 
 export function finishTestOut(unitId: string, passed: boolean, now = new Date()): number {
-  const drafts = { ...state.drafts };
-  delete drafts[`kiem-tra:${unitId}`];
-  const xp = passed && !state.testedOut[unitId] ? 30 : 0;
-  if (xp) {
-    const today = dayKey(now);
-    state = {
-      ...state,
-      testedOut: { ...state.testedOut, [unitId]: now.toISOString() },
-      xpByDay: { ...state.xpByDay, [today]: (state.xpByDay[today] ?? 0) + xp },
-    };
-  }
-  state = { ...state, drafts };
-  emit();
-  persist();
-  return xp;
+  const optimisticXp = passed && !state.testedOut[unitId] ? 30 : 0;
+  const at = now.toISOString();
+  const today = dayKey(now);
+  runMutation(() => {
+    const drafts = { ...state.drafts };
+    delete drafts[`kiem-tra:${unitId}`];
+    const xp = passed && !state.testedOut[unitId] ? 30 : 0;
+    if (xp) {
+      state = {
+        ...state,
+        drafts,
+        testedOut: { ...state.testedOut, [unitId]: at },
+        xpByDay: { ...state.xpByDay, [today]: (state.xpByDay[today] ?? 0) + xp },
+      };
+    } else {
+      state = { ...state, drafts };
+    }
+  });
+  return optimisticXp;
 }
 
 export async function saveOnboarding(onboarding: NonNullable<LearningState['onboarding']>): Promise<void> {
@@ -294,23 +426,50 @@ export function getLearningState(): LearningState {
   return state;
 }
 
-export function addStudySeconds(seconds: number, day: string): void {
+export function settleFreezes(now = new Date()): number {
+  const compute = () => {
+    const learned: Record<string, number> = {};
+    for (const [d, x] of Object.entries(state.xpByDay)) {
+      if (x > 0) learned[d] = 1;
+    }
+    return applyStreakFreezes(
+      { learned, frozenDays: state.frozenDays, freezes: state.freezes },
+      now,
+    );
+  };
   if (!hydrated) {
-    void hydrate().then(() => addStudySeconds(seconds, day));
-    return;
+    runMutation(() => {
+      const r = compute();
+      if (r.used <= 0) return false;
+      state = { ...state, frozenDays: r.frozenDays, freezes: r.freezes };
+    });
+    return 0;
   }
-  state = { ...state, studySecondsByDay: {
-    ...state.studySecondsByDay,
-    [day]: (state.studySecondsByDay[day] ?? 0) + seconds,
-  } };
-  emit();
-  persist();
+  const r = compute();
+  if (r.used > 0) {
+    state = { ...state, frozenDays: r.frozenDays, freezes: r.freezes };
+    emit();
+    persist();
+  }
+  return r.used;
+}
+
+export function addStudySeconds(seconds: number, day: string): void {
+  runMutation(() => {
+    state = {
+      ...state,
+      studySecondsByDay: {
+        ...state.studySecondsByDay,
+        [day]: (state.studySecondsByDay[day] ?? 0) + seconds,
+      },
+    };
+  });
 }
 
 export function completeReviewQuest(day: string): void {
-  state = { ...state, reviewedQuestDay: day };
-  emit();
-  persist();
+  runMutation(() => {
+    state = { ...state, reviewedQuestDay: day };
+  });
 }
 
 export function useLearningState(): LearningState {
@@ -338,17 +497,18 @@ export function useLearningReady() {
 }
 
 export function addXp(amount: number, now = new Date()): void {
-  if (!(amount > 0)) return;
+  if (!(amount > 0) || !Number.isFinite(amount)) return;
+  const rounded = Math.round(amount);
   const key = dayKey(now);
-  state = {
-    ...state,
-    xpByDay: {
-      ...state.xpByDay,
-      [key]: (state.xpByDay[key] ?? 0) + amount,
-    },
-  };
-  emit();
-  persist();
+  runMutation(() => {
+    state = {
+      ...state,
+      xpByDay: {
+        ...state.xpByDay,
+        [key]: (state.xpByDay[key] ?? 0) + rounded,
+      },
+    };
+  });
 }
 
 export function completeLesson(
@@ -358,159 +518,185 @@ export function completeLesson(
 ): { xp: number; freezeEarned: boolean } {
   const xp = lessonXp(score);
   const acc = score.total > 0 ? score.firstTryCorrect / score.total : 0;
-  const prev = state.lessons[lessonId];
-  const prevDone = state.lessonsDone;
-  const nextDone = prevDone + 1;
-  const milestones =
-    Math.floor(nextDone / LESSONS_PER_FREEZE) -
-    Math.floor(prevDone / LESSONS_PER_FREEZE);
-  const nextFreezes = Math.min(MAX_FREEZES, state.freezes + Math.max(0, milestones));
-  const freezeEarned = nextFreezes > state.freezes;
   const today = dayKey(now);
-  const drafts = { ...state.drafts };
-  delete drafts[lessonId];
+  const at = now.toISOString();
+  const apply = () => {
+    const prev = state.lessons[lessonId];
+    const prevDone = state.lessonsDone;
+    const nextDone = prevDone + 1;
+    const milestones =
+      Math.floor(nextDone / LESSONS_PER_FREEZE) -
+      Math.floor(prevDone / LESSONS_PER_FREEZE);
+    const nextFreezes = Math.min(MAX_FREEZES, state.freezes + Math.max(0, milestones));
+    const freezeEarned = nextFreezes > state.freezes;
+    const drafts = { ...state.drafts };
+    delete drafts[lessonId];
 
-  state = {
-    ...state,
-    drafts,
-    lessonsDone: nextDone,
-    freezes: nextFreezes,
-    lessons: {
-      ...state.lessons,
-      [lessonId]: {
-        best: Math.max(prev?.best ?? 0, acc),
-        times: (prev?.times ?? 0) + 1,
-        at: now.toISOString(),
+    state = {
+      ...state,
+      drafts,
+      lessonsDone: nextDone,
+      freezes: nextFreezes,
+      lessons: {
+        ...state.lessons,
+        [lessonId]: {
+          best: Math.max(prev?.best ?? 0, acc),
+          times: (prev?.times ?? 0) + 1,
+          at,
+        },
       },
-    },
-    xpByDay: {
-      ...state.xpByDay,
-      [today]: (state.xpByDay[today] ?? 0) + xp,
-    },
+      xpByDay: {
+        ...state.xpByDay,
+        [today]: (state.xpByDay[today] ?? 0) + xp,
+      },
+    };
+    return freezeEarned;
   };
+  if (!hydrated) {
+    const optimisticFreeze =
+      Math.min(
+        MAX_FREEZES,
+        state.freezes +
+          Math.max(
+            0,
+            Math.floor((state.lessonsDone + 1) / LESSONS_PER_FREEZE) -
+              Math.floor(state.lessonsDone / LESSONS_PER_FREEZE),
+          ),
+      ) > state.freezes;
+    runMutation(() => {
+      apply();
+    });
+    return { xp, freezeEarned: optimisticFreeze };
+  }
+  const freezeEarned = apply();
   emit();
   persist();
   return { xp, freezeEarned };
 }
 
 export function recordMistake(key: string, now = new Date()): void {
-  const next = [...state.mistakes, { key, at: now.toISOString() }].slice(
-    -MAX_MISTAKES,
-  );
-  state = { ...state, mistakes: next };
-  emit();
-  persist();
+  const at = now.toISOString();
+  runMutation(() => {
+    const next = [
+      ...state.mistakes.filter(m => m.key !== key),
+      { key, at },
+    ].slice(-MAX_MISTAKES);
+    state = { ...state, mistakes: next };
+  });
 }
 
 export function clearMistake(key: string): void {
-  const next = state.mistakes.filter(m => m.key !== key);
-  if (next.length === state.mistakes.length) return;
-  state = { ...state, mistakes: next };
-  emit();
-  persist();
+  runMutation(() => {
+    const next = state.mistakes.filter(m => m.key !== key);
+    if (next.length === state.mistakes.length) return false;
+    state = { ...state, mistakes: next };
+  });
 }
 
 export function recordTone(tone: string, score: number): void {
-  const prev = state.toneStats[tone] ?? { n: 0, sum: 0 };
-  state = {
-    ...state,
-    toneStats: {
-      ...state.toneStats,
-      [tone]: { n: prev.n + 1, sum: prev.sum + score },
-    },
-  };
-  emit();
-  persist();
+  const rounded = Math.round(score);
+  runMutation(() => {
+    const prev = state.toneStats[tone] ?? { n: 0, sum: 0 };
+    state = {
+      ...state,
+      toneStats: {
+        ...state.toneStats,
+        [tone]: { n: prev.n + 1, sum: prev.sum + rounded },
+      },
+    };
+  });
 }
 
-export function addCard(input: {
-  itemRef: string;
-  front: string;
-  back: string;
-  source: string;
-}): void {
-  if (state.srs[input.itemRef]) return;
-  const card: SrsCard = {
-    ...input,
-    ease: 250,
-    intervalDays: 0,
-    repetitions: 0,
-    dueAt: new Date().toISOString(),
-  };
-  state = {
-    ...state,
-    srs: { ...state.srs, [input.itemRef]: card },
-  };
-  emit();
-  persist();
+export function addCard(
+  input: {
+    itemRef: string;
+    front: string;
+    back: string;
+    source: string;
+  },
+  now = new Date(),
+): void {
+  const dueAt = now.toISOString();
+  runMutation(() => {
+    if (state.srs[input.itemRef]) return false;
+    const card: SrsCard = {
+      ...input,
+      ease: 250,
+      intervalDays: 0,
+      repetitions: 0,
+      dueAt,
+    };
+    state = {
+      ...state,
+      srs: { ...state.srs, [input.itemRef]: card },
+    };
+  });
 }
 
 export function reviewCard(itemRef: string, quality: number, now = new Date()): void {
-  const card = state.srs[itemRef];
-  if (!card) return;
-  const result = calculateSM2(
-    card.ease,
-    card.intervalDays,
-    card.repetitions,
-    quality,
-    now,
-  );
-  state = {
-    ...state,
-    srs: {
-      ...state.srs,
-      [itemRef]: {
-        ...card,
-        ease: result.ease,
-        intervalDays: result.intervalDays,
-        repetitions: result.repetitions,
-        dueAt: result.dueAt.toISOString(),
+  runMutation(() => {
+    const card = state.srs[itemRef];
+    if (!card) return false;
+    const result = calculateSM2(
+      card.ease,
+      card.intervalDays,
+      card.repetitions,
+      quality,
+      now,
+    );
+    state = {
+      ...state,
+      srs: {
+        ...state.srs,
+        [itemRef]: {
+          ...card,
+          ease: result.ease,
+          intervalDays: result.intervalDays,
+          repetitions: result.repetitions,
+          dueAt: result.dueAt.toISOString(),
+        },
       },
-    },
-  };
-  emit();
-  persist();
+    };
+  });
 }
 
 
 /** Ghi kết quả và cập nhật thẻ trong cùng một lần lưu. */
-export function recordLearningAttempt(input: {
-  skill: string;
-  itemRef: string;
-  front: string;
-  back: string;
-  correct: boolean;
-  quality: number;
-  mistakeKey?: string;
-  score?: number;
-  tone?: ToneId;
-}): void {
-  if (!hydrated) {
-    void hydrate().then(() => recordLearningAttempt(input));
-    return;
-  }
-  const { skill, itemRef, correct, score, tone, mistakeKey, quality } = input;
-  const now = new Date();
+export function recordLearningAttempt(
+  input: {
+    skill: string;
+    itemRef: string;
+    front: string;
+    back: string;
+    correct: boolean;
+    quality: number;
+    mistakeKey?: string;
+    score?: number;
+    tone?: ToneId;
+  },
+  now = new Date(),
+): void {
   const at = now.toISOString();
-  let card = state.srs[itemRef];
-  if (!card && !correct) {
-    card = { itemRef, front: input.front, back: input.back, source: skill,
-      ease: 250, intervalDays: 0, repetitions: 0, dueAt: at };
-  }
-  const schedule = card && calculateSM2(card.ease, card.intervalDays, card.repetitions, quality, now);
-  const mistakes = mistakeKey ? state.mistakes.filter(m => m.key !== mistakeKey) : state.mistakes;
-  const stats = tone && state.toneStats[tone];
-  state = {
-    ...state,
-    attempts: [...state.attempts, { skill, itemRef, correct, score, at }].slice(-MAX_ATTEMPTS),
-    mistakes: !correct && mistakeKey ? [...mistakes, { key: mistakeKey, at }].slice(-MAX_MISTAKES) : mistakes,
-    toneStats: tone && score !== undefined
-      ? { ...state.toneStats, [tone]: { n: (stats ? stats.n : 0) + 1, sum: (stats ? stats.sum : 0) + score } }
-      : state.toneStats,
-    srs: card && schedule
-      ? { ...state.srs, [itemRef]: { ...card, ...schedule, dueAt: schedule.dueAt.toISOString() } }
-      : state.srs,
-  };
-  emit();
-  persist();
+  runMutation(() => {
+    const { skill, itemRef, correct, score, tone, mistakeKey, quality } = input;
+    let card = state.srs[itemRef];
+    if (!card && !correct) {
+      card = { itemRef, front: input.front, back: input.back, source: skill,
+        ease: 250, intervalDays: 0, repetitions: 0, dueAt: at };
+    }
+    const schedule = card && calculateSM2(card.ease, card.intervalDays, card.repetitions, quality, now);
+    const mistakes = mistakeKey ? state.mistakes.filter(m => m.key !== mistakeKey) : state.mistakes;
+    const stats = tone && state.toneStats[tone];
+    state = {
+      ...state,
+      attempts: [...state.attempts, { skill, itemRef, correct, score, at }].slice(-MAX_ATTEMPTS),
+      mistakes: !correct && mistakeKey ? [...mistakes, { key: mistakeKey, at }].slice(-MAX_MISTAKES) : mistakes,
+      toneStats: tone && score !== undefined
+        ? { ...state.toneStats, [tone]: { n: (stats ? stats.n : 0) + 1, sum: (stats ? stats.sum : 0) + Math.round(score) } }
+        : state.toneStats,
+      srs: card && schedule
+        ? { ...state.srs, [itemRef]: { ...card, ...schedule, dueAt: schedule.dueAt.toISOString() } }
+        : state.srs,
+    };
+  });
 }
