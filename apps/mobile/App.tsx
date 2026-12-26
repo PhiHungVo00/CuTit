@@ -4,8 +4,9 @@
  * @format
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   AppState,
   BackHandler,
   Platform,
@@ -19,10 +20,18 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { PracticeScreen } from './src/practice/PracticeScreen';
-import { ProfileScreen } from './src/profile/ProfileScreen';
 import { ChatScreen } from './src/chat';
 import { FriendsScreen } from './src/friends';
+import {
+  LessonScreen,
+  ReviewScreen,
+  getCurrentStreak,
+  getTotalXp,
+  useLearningState,
+} from './src/lesson';
+import { moreRoutes } from './src/more';
+import { PracticeScreen } from './src/practice/PracticeScreen';
+import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -37,6 +46,27 @@ const SCREEN_TITLES: Record<SubScreen, string> = {
   remote: 'Bài tập nạp động',
   record: 'Ghi âm',
   call: 'Gọi thử',
+};
+
+const TAB_ROUTES: Record<string, TabId> = {
+  '/': 'hoc',
+  '/luyen-tap-chung': 'luyen-tap',
+  '/cu-tit': 'cu-tit',
+  '/ban-be': 'ban-be',
+  '/ho-so': 'ho-so',
+};
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/luyen-tap': 'Luyện tập theo câu',
+  '/ghep-cau': 'Ghép câu',
+  '/cai-dat': 'Cài đặt',
+  '/tien-do': 'Tiến độ học',
+  '/tro-giup': 'Trợ giúp & góp ý',
+  '/phat-am': 'Phát âm',
+  '/phong-thanh': 'Phòng thanh điệu',
+  '/phuong-ngu': 'Phương ngữ',
+  '/xung-ho': 'Cách xưng hô',
+  '/van-hoa': 'Cẩm nang văn hóa',
 };
 
 function applyDarkStatusBar() {
@@ -56,8 +86,43 @@ function App() {
 
 function AppContent() {
   const safeAreaInsets = useSafeAreaInsets();
+  const learning = useLearningState();
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
+  const [routeStack, setRouteStack] = useState<string[]>([]);
+
+  const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
+  const totalXp = getTotalXp(learning.xpByDay);
+  const streak = getCurrentStreak(learning.xpByDay);
+
+  const popRoute = useCallback(() => {
+    setRouteStack(prev => (prev.length > 0 ? prev.slice(0, -1) : prev));
+  }, []);
+
+  const openRoute = useCallback((route: string) => {
+    const tabTarget = TAB_ROUTES[route];
+    if (tabTarget) {
+      setRouteStack([]);
+      setSubScreen(null);
+      setActiveTab(tabTarget);
+      return;
+    }
+    if (
+      route.startsWith('/bai-hoc/') ||
+      route === '/on-tap' ||
+      Object.prototype.hasOwnProperty.call(moreRoutes, route)
+    ) {
+      setSubScreen(null);
+      setRouteStack(prev => (prev[prev.length - 1] === route ? prev : [...prev, route]));
+      return;
+    }
+    const label = ROUTE_TITLES[route] ?? route;
+    Alert.alert(
+      label,
+      `Màn “${label}” đang được chuyển sang bản React Native.`,
+      [{ text: 'Đóng' }],
+    );
+  }, []);
 
   useEffect(() => {
     applyDarkStatusBar();
@@ -71,12 +136,16 @@ function AppContent() {
       clearTimeout(timer);
       appStateSub.remove();
     };
-  }, [activeTab, subScreen]);
+  }, [activeTab, subScreen, activeRoute]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
+        if (routeStack.length > 0) {
+          setRouteStack(prev => prev.slice(0, -1));
+          return true;
+        }
         if (subScreen !== null) {
           setSubScreen(null);
           return true;
@@ -90,7 +159,7 @@ function AppContent() {
     );
 
     return () => subscription.remove();
-  }, [activeTab, subScreen]);
+  }, [activeTab, subScreen, routeStack.length]);
 
   const renderSubScreen = (current: SubScreen) => {
     switch (current) {
@@ -108,19 +177,101 @@ function AppContent() {
   const renderTabContent = () => {
     switch (activeTab) {
       case 'hoc':
-        return <HomeScreen onAskCuTit={() => setActiveTab('cu-tit')} />;
+        return (
+          <HomeScreen
+            onOpenRoute={openRoute}
+            onAskCuTit={() => setActiveTab('cu-tit')}
+          />
+        );
       case 'luyen-tap':
-        return <PracticeScreen />;
+        return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
         return <ChatScreen onCall={() => setSubScreen('call')} />;
       case 'ban-be':
-        return (
-          <FriendsScreen onOpenProfile={() => setActiveTab('ho-so')} />
-        );
+        return <FriendsScreen onOpenProfile={() => setActiveTab('ho-so')} />;
       case 'ho-so':
-        return <ProfileScreen onOpen={setSubScreen} />;
+        return <ProfileScreen onOpen={setSubScreen} onOpenRoute={openRoute} />;
     }
   };
+
+  if (activeRoute !== null) {
+    if (activeRoute.startsWith('/bai-hoc/')) {
+      const lessonId = decodeURIComponent(activeRoute.slice('/bai-hoc/'.length));
+      return (
+        <View
+          style={[
+            styles.container,
+            {
+              paddingLeft: safeAreaInsets.left,
+              paddingRight: safeAreaInsets.right,
+            },
+          ]}
+        >
+          <LessonScreen
+            key={lessonId}
+            lessonId={lessonId}
+            topInset={safeAreaInsets.top}
+            bottomInset={safeAreaInsets.bottom}
+            onBack={popRoute}
+            onOpen={openRoute}
+          />
+        </View>
+      );
+    }
+
+    if (activeRoute === '/on-tap') {
+      return (
+        <View
+          style={[
+            styles.container,
+            {
+              paddingLeft: safeAreaInsets.left,
+              paddingRight: safeAreaInsets.right,
+            },
+          ]}
+        >
+          <View style={styles.tabContent}>
+            <ReviewScreen
+              topInset={safeAreaInsets.top}
+              onBack={() => {
+                setRouteStack(prev => prev.slice(0, -1));
+                setActiveTab('luyen-tap');
+              }}
+              onOpen={openRoute}
+            />
+          </View>
+          <TabBar
+            active="luyen-tap"
+            onSelect={tab => {
+              setRouteStack([]);
+              setSubScreen(null);
+              setActiveTab(tab);
+            }}
+            bottomInset={safeAreaInsets.bottom}
+          />
+        </View>
+      );
+    }
+
+    const MoreComponent = moreRoutes[activeRoute];
+    if (MoreComponent) {
+      return (
+        <View
+          style={[
+            styles.container,
+            {
+              paddingTop: safeAreaInsets.top,
+              paddingBottom: safeAreaInsets.bottom,
+              paddingLeft: safeAreaInsets.left,
+              paddingRight: safeAreaInsets.right,
+            },
+          ]}
+        >
+          <MoreComponent onBack={popRoute} open={openRoute} />
+        </View>
+      );
+    }
+  }
 
   if (subScreen === 'login') {
     return (
@@ -197,7 +348,7 @@ function AppContent() {
         },
       ]}
     >
-      <TabStudyBar streak={0} xp={0} topInset={safeAreaInsets.top} />
+      <TabStudyBar streak={streak} xp={totalXp} topInset={safeAreaInsets.top} />
       <View style={styles.tabContent}>{renderTabContent()}</View>
       <TabBar
         active={activeTab}

@@ -1,0 +1,159 @@
+/**
+ * Bộ quản lý phiên bài học thuần (port nguyên logic từ
+ * `apps/mfe-path/src/session/lessonSession.ts`): hàng đợi câu, câu sai quay lại
+ * cuối phiên tối đa MAX_RETRIES lần, câu bỏ qua để dành (`pending`).
+ */
+import type { ExerciseRef } from './contentData';
+
+export const MAX_RETRIES = 2;
+
+export type HoldKind = 'listen' | 'speak';
+
+export interface QueueEntry {
+  ref: ExerciseRef;
+  key: string;
+  slot: number;
+  attempt: number;
+}
+
+export interface SessionState {
+  queue: QueueEntry[];
+  pos: number;
+  firstTry: Record<number, boolean>;
+  skipped: number[];
+  pending: number[];
+  off: HoldKind[];
+  done: boolean;
+  maxRetries: number;
+}
+
+export function refKey(ref: ExerciseRef): string {
+  switch (ref.type) {
+    case 'meaning':
+      return `${ref.type}:${ref.word}:${ref.dir}`;
+    case 'listen':
+      return `${ref.type}:${ref.word}`;
+    case 'fill':
+      return `${ref.type}:${ref.sentence}:${ref.blank}`;
+    case 'build':
+    case 'speak':
+      return `${ref.type}:${ref.sentence}`;
+    case 'tone':
+      return `${ref.type}:${ref.tone}:${ref.word}`;
+    case 'pronoun':
+      return `${ref.type}:${ref.pair}`;
+    case 'dialect':
+      return `${ref.type}:${ref.entry}:${ref.region}`;
+    case 'situation':
+      return `${ref.type}:${ref.situation}`;
+    case 'story':
+      return `${ref.type}:${ref.story}`;
+    case 'teach':
+    case 'pickImage':
+    case 'listenPick':
+      return `${ref.type}:${ref.target.kind}:${ref.target.id}`;
+    case 'assemble':
+      return `${ref.type}:${ref.syllable}`;
+  }
+}
+
+export function startSession(
+  refs: readonly ExerciseRef[],
+  maxRetries = MAX_RETRIES,
+): SessionState {
+  const queue = refs.map((ref, slot) => ({
+    ref,
+    key: refKey(ref),
+    slot,
+    attempt: 1,
+  }));
+  return {
+    queue,
+    pos: 0,
+    firstTry: {},
+    skipped: [],
+    pending: [],
+    off: [],
+    done: queue.length === 0,
+    maxRetries,
+  };
+}
+
+export function currentEntry(s: SessionState): QueueEntry | undefined {
+  return s.done ? undefined : s.queue[s.pos];
+}
+
+export function answerSession(
+  s: SessionState,
+  r: { key: string; correct: boolean; skipped: boolean; hold?: HoldKind },
+): SessionState {
+  const cur = currentEntry(s);
+  if (!cur || cur.key !== r.key) return s;
+  const pos = s.pos + 1;
+  if (cur.ref.type === 'teach') {
+    return { ...s, pos, done: pos >= s.queue.length };
+  }
+
+  const firstTry = { ...s.firstTry };
+  const skipped = [...s.skipped];
+  const pending = [...s.pending];
+  const queue = [...s.queue];
+  let off = s.off;
+
+  if (r.skipped && r.hold) {
+    if (cur.attempt === 1 && !(cur.slot in firstTry)) {
+      pending.push(cur.slot);
+    }
+    if (!off.includes(r.hold)) {
+      off = [...off, r.hold];
+    }
+  } else if (r.skipped) {
+    if (cur.attempt === 1) skipped.push(cur.slot);
+  } else {
+    if (cur.attempt === 1) firstTry[cur.slot] = r.correct;
+    if (!r.correct && cur.attempt <= s.maxRetries) {
+      queue.push({ ...cur, attempt: cur.attempt + 1 });
+    }
+  }
+  return { ...s, queue, pos, firstTry, skipped, pending, off, done: pos >= queue.length };
+}
+
+export function isComplete(s: SessionState): boolean {
+  return s.done && s.pending.length === 0;
+}
+
+export function resumePending(s: SessionState): SessionState {
+  if (!s.done || s.pending.length === 0) return s;
+  const bySlot = new Map(s.queue.map(q => [q.slot, q]));
+  const again = s.pending.flatMap(slot => {
+    const q = bySlot.get(slot);
+    return q ? [{ ref: q.ref, key: q.key, slot, attempt: 1 }] : [];
+  });
+  const queue = [...s.queue, ...again];
+  return { ...s, queue, pending: [], off: [], done: s.pos >= queue.length };
+}
+
+export const isSpeakRef = (ref: ExerciseRef) =>
+  ref.type === 'speak' || ref.type === 'tone';
+
+export function summarizeSession(s: SessionState) {
+  const slots = Object.keys(s.firstTry).map(Number);
+  const firstTryCorrect = slots.filter(k => s.firstTry[k]).length;
+  const mistakes = [
+    ...new Set(
+      s.queue.filter(q => s.firstTry[q.slot] === false).map(q => q.key),
+    ),
+  ];
+  return {
+    total: slots.length,
+    firstTryCorrect,
+    accuracy: slots.length ? firstTryCorrect / slots.length : 0,
+    mistakes,
+    skipped: s.skipped.length,
+    pending: s.pending.length,
+    pendingSpeak: s.pending.filter(slot => {
+      const q = s.queue.find(e => e.slot === slot);
+      return q ? isSpeakRef(q.ref) : false;
+    }).length,
+  };
+}
