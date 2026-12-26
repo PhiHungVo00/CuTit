@@ -21,6 +21,7 @@ import {
 } from 'react-native-safe-area-context';
 import { PracticeScreen } from './src/practice/PracticeScreen';
 import { ProfileScreen } from './src/profile/ProfileScreen';
+import { ChatScreen } from './src/chat';
 import { CallScreen } from './src/screens/CallScreen';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
@@ -111,13 +112,7 @@ function AppContent() {
       case 'luyen-tap':
         return <PracticeScreen />;
       case 'cu-tit':
-        return (
-          <PlaceholderTab
-            eyebrow="Góc trò chuyện"
-            title="Nói chuyện với Bé Cu Tít"
-            zoneColor={theme.colors.zoneStory}
-          />
-        );
+        return <ChatScreen onCall={() => setSubScreen('call')} />;
       case 'ban-be':
         return (
           <PlaceholderTab
