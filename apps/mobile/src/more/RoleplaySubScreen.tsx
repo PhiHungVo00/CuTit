@@ -924,8 +924,8 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.accentText,
   },
   scenarioCastBox: {
-    width: 72,
-    height: 72,
+    width: 64,
+    height: 64,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
@@ -933,8 +933,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   scenarioCastImg: {
-    width: 68,
-    height: 68,
+    width: 60,
+    height: 60,
   },
   scenarioCopy: {
     flex: 1,
