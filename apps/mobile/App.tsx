@@ -391,7 +391,7 @@ function AppContent() {
       /^\/tin-nhan\/(?!moi$)[0-9a-f-]+$/i.test(path);
     if (MoreComponent || socialRoute || path === '/dang-nhap') {
       const routeProps = { onBack: popRoute, open: openRoute, replace: replaceRoute,
-        previousRoute: routeStack[routeStack.length - 2] };
+        previousRoute: routeStack[routeStack.length - 2], route: activeRoute };
       return (
         <View
           style={[
@@ -406,7 +406,7 @@ function AppContent() {
         >
           <View style={styles.tabContent}>
             {MoreComponent ? <MoreComponent key={activeRoute} {...routeProps} /> :
-              socialRoute ? <SocialRoutes key={path} route={path} {...routeProps} /> :
+              socialRoute ? <SocialRoutes key={path} {...routeProps} route={path} /> :
                 <LoginScreen key={activeRoute} open={openRoute} onBack={popRoute}
                   initialTab={activeRoute.endsWith('tab=dang-ky') ? 'register' : 'login'} />}
           </View>

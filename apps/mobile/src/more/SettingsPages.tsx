@@ -26,6 +26,7 @@ import {
 } from './deviceSettings';
 import type { SubRouteProps } from './index';
 import { AccountSecurity } from './AccountSecurity';
+import { EventPrivacyPage } from './EventPrivacyPage';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
@@ -287,19 +288,55 @@ export function MotionPage({ onBack }: SubRouteProps) {
   );
 }
 
-export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
+export function PrivacySettingsPage(props: SubRouteProps) {
+  const { onBack, open, route } = props;
   const ts = settingsFullMessages.useT();
   const tl = learnerFullMessages.useT();
+  const td = dataMessages.useT();
   const tp = pagesMessages.useT();
   const lang = useUiLanguage();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [downloadMsg, setDownloadMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+
+  if (route && /[?&]muc=bang-diem(?:&|$)/.test(route)) {
+    return <EventPrivacyPage {...props} />;
+  }
+
   const revoke = (patch: Partial<typeof settings>) => {
     setError('');
     void updateDeviceSettings(patch).catch(() =>
       setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'),
     );
   };
+
+  const downloadData = async () => {
+    if (downloadBusy) return;
+    setDownloadBusy(true);
+    setDownloadMsg(null);
+    try {
+      await syncNow().catch(() => undefined);
+      if (!(await session.info())) {
+        setDownloadMsg({ kind: 'ok', text: td('dataNone') });
+        return;
+      }
+      const text = await session.exportData();
+      await Share.share({
+        title: `becutit-du-lieu-${new Date().toISOString().slice(0, 10)}.json`,
+        message: text,
+      });
+    } catch (err) {
+      const kind = (err as { kind?: string } | null)?.kind;
+      setDownloadMsg({
+        kind: 'error',
+        text: td(kind === 'offline' ? 'errOffline' : kind === 'quota' ? 'errQuota' : 'errData'),
+      });
+    } finally {
+      setDownloadBusy(false);
+    }
+  };
+
   return (
     <DetailPage
       title={ts('group.quyen-rieng-tu')}
@@ -309,6 +346,12 @@ export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
       onBack={onBack}
     >
       <SettingPaper>
+        <QuietButton
+          testID="privacy-what-others-see"
+          fullWidth
+          label={lang === 'en' ? 'What others see' : 'Người khác thấy gì'}
+          onPress={() => open('/cai-dat/quyen-rieng-tu?muc=bang-diem')}
+        />
         <Text style={styles.note}>{tl('privacyAi')}</Text>
         <Text style={styles.note}>{tl('privacyLocal')}</Text>
         <View style={styles.section}>
@@ -350,6 +393,26 @@ export function PrivacySettingsPage({ onBack, open }: SubRouteProps) {
           </View>
         </View>
         <Text style={styles.note}>{tl('consentRevokeHint')}</Text>
+        <View style={styles.downloadCard}>
+          <Text style={styles.sectionTitle}>{td('dataTitle')}</Text>
+          <Text style={styles.note}>{td('dataHint')}</Text>
+          <QuietButton
+            testID="privacy-download-data"
+            fullWidth
+            label={downloadBusy ? td('dataBusy') : td('dataButton')}
+            disabled={downloadBusy}
+            onPress={() => void downloadData()}
+          />
+          {downloadMsg ? (
+            <Text
+              style={
+                downloadMsg.kind === 'error' ? styles.errorBox : styles.noticeBox
+              }
+            >
+              {downloadMsg.text}
+            </Text>
+          ) : null}
+        </View>
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
         <QuietButton
           fullWidth
@@ -726,6 +789,24 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: theme.colors.line,
     marginVertical: 4,
+  },
+  downloadCard: {
+    gap: 10,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.canvas,
+  },
+  noticeBox: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.ink,
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
   },
   errorText: {
     fontFamily: theme.fonts.bodyBold,
