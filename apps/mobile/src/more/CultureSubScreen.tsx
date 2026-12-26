@@ -21,6 +21,9 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { knowledgeMessages } from '../i18n/tools';
+import { pathFullMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -48,10 +51,10 @@ type AskState =
     }
   | { status: 'error'; message: string };
 
-async function askCulture(question: string): Promise<AskState> {
+async function askCulture(question: string, lang: 'vi' | 'en', noMatch: string): Promise<AskState> {
   try {
     const r = await request('/v1/culture/ask', {
-      body: { question, language: 'vi' },
+      body: { question, language: lang },
       schema: CultureAskResponseSchema,
     });
     return {
@@ -70,18 +73,21 @@ async function askCulture(question: string): Promise<AskState> {
       return {
         status: 'done',
         answer: cards.length
-          ? cards.map(c => `${c.title}: ${c.content}`).join('\n\n')
-          : 'Chưa có thẻ nào khớp câu hỏi khi đang ngoại tuyến.',
+          ? cards.map(c => `${lang === 'en' ? c.titleEn || c.title : c.title}: ${lang === 'en' ? c.contentEn || c.content : c.content}`).join('\n\n')
+          : noMatch,
         sources: cards.map(c => c.id),
         offline: true,
         mock: false,
       };
     }
-    return { status: 'error', message: describeGatewayError(err, 'vi') };
+    return { status: 'error', message: describeGatewayError(err, lang) };
   }
 }
 
 export function CultureSubScreen({ onBack, open }: SubRouteProps) {
+  const t = knowledgeMessages.useT();
+  const tp = pathFullMessages.useT();
+  const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState(ALL);
@@ -108,7 +114,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
     const trimmed = question.trim();
     if (trimmed.length < 3 || askState.status === 'loading') return;
     setAskState({ status: 'loading' });
-    const next = await askCulture(trimmed);
+    const next = await askCulture(trimmed, lang, t('noOfflineMatch'));
     setAskState(next);
   };
 
@@ -133,8 +139,10 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
     if (picked) jumpTo(picked.id);
   };
 
-  const titleOf = (id: string) =>
-    CULTURE_CARDS.find(x => x.id === id)?.title ?? id;
+  const titleOf = (id: string) => {
+    const card = CULTURE_CARDS.find(x => x.id === id);
+    return card ? (lang === 'en' ? card.titleEn || card.title : card.title) : id;
+  };
 
   const canAsk =
     askState.status !== 'loading' && question.trim().length >= 3;
@@ -150,15 +158,15 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="trail"
-        eyebrow="SỔ LÀNG"
-        title="Cẩm nang văn hóa"
+        eyebrow={t('cultureEyebrow')}
+        title={t('cultureTitle')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="culture-back"
-          label="← Luyện tập"
+          label={tp('practiceBack')}
           onPress={onBack}
         />
       </View>
@@ -168,10 +176,10 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
         <View style={styles.heroCard}>
           <View style={styles.mockHero}>
             <View style={styles.mockHeroCopy}>
-              <Text style={styles.heroEyebrow}>SỔ LÀNG · BÀ NĂM KỂ</Text>
-              <Text style={styles.heroTitle}>Hỏi Bé Cu Tít</Text>
+              <Text style={styles.heroEyebrow}>{t('cultureKicker')}</Text>
+              <Text style={styles.heroTitle}>{t('askTitle')}</Text>
               <Text style={styles.heroDesc}>
-                Phong tục, lễ nghi và kiêng kỵ thường gặp khi giao tiếp với người Việt.
+                {t('cultureIntro')}
               </Text>
             </View>
             <View style={styles.mockArt} pointerEvents="none">
@@ -191,13 +199,13 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
           <View style={styles.mockBody}>
             <TextInput
               testID="culture-question"
-              accessibilityLabel="Câu hỏi về văn hóa"
+              accessibilityLabel={t('askLabel')}
               value={question}
               onChangeText={setQuestion}
               maxLength={300}
               multiline
               numberOfLines={2}
-              placeholder="Ví dụ: Có được cắm đũa vào bát cơm không?"
+              placeholder={t('askPlaceholder')}
               placeholderTextColor={theme.colors.inkMuted}
               textAlignVertical="top"
               style={styles.textarea}
@@ -224,7 +232,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                     !canAsk && styles.ctaTextDisabled,
                   ]}
                 >
-                  {askState.status === 'loading' ? 'Đang tìm…' : 'Hỏi →'}
+                  {askState.status === 'loading' ? t('searching') : `${t('ask')} →`}
                 </Text>
               </Pressable>
 
@@ -237,7 +245,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                   pressed && styles.pressedSoft,
                 ]}
               >
-                <Text style={styles.quietText}>Rút một thẻ chuyện</Text>
+                <Text style={styles.quietText}>{t('drawCard')}</Text>
               </Pressable>
             </View>
           </View>
@@ -247,19 +255,19 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
               <View style={styles.quoteBox}>
                 {askState.offline ? (
                   <Text style={styles.caption}>
-                    Đang ngoại tuyến · trả lời từ thẻ có sẵn trên máy
+                    {t('offlineAnswer')}
                   </Text>
                 ) : null}
                 {askState.mock ? (
                   <Text style={styles.caption}>
-                    Trả lời ghép từ thẻ (chưa nối AI)
+                    {t('sampleAnswer')}
                   </Text>
                 ) : null}
                 <Text style={styles.answerText}>{askState.answer}</Text>
               </View>
               {askState.sources.length > 0 ? (
                 <View style={styles.sourcesRow}>
-                  <Text style={styles.caption}>Nguồn:</Text>
+                  <Text style={styles.caption}>{t('sources')}</Text>
                   {askState.sources.map(id => (
                     <Pressable
                       key={id}
@@ -294,10 +302,10 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
       >
         <TextInput
           testID="culture-search"
-          accessibilityLabel="Tìm thẻ văn hóa"
+          accessibilityLabel={t('searchCards')}
           value={query}
           onChangeText={setQuery}
-          placeholder="Tìm: Tết, đũa, chào hỏi…"
+          placeholder={t('searchCardsPlaceholder')}
           placeholderTextColor={theme.colors.inkMuted}
           returnKeyType="search"
           clearButtonMode="while-editing"
@@ -311,6 +319,11 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
         >
           {[ALL, ...CATEGORIES].map(cat => {
             const active = category === cat;
+            const catLabel = cat === ALL
+              ? t('all')
+              : lang === 'en'
+                ? CULTURE_CARDS.find(x => x.category === cat)?.categoryEn || cat
+                : cat;
             return (
               <Pressable
                 key={cat}
@@ -324,7 +337,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                 ]}
               >
                 <Text style={styles.quietText}>
-                  {cat === ALL ? 'Tất cả' : cat}
+                  {catLabel}
                 </Text>
               </Pressable>
             );
@@ -332,7 +345,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
         </ScrollView>
 
         <Text accessibilityLiveRegion="polite" style={styles.cardCount}>
-          {cards.length} thẻ
+          {t('cardCount', { n: cards.length })}
         </Text>
 
         {cards.length === 0 ? (
@@ -344,7 +357,7 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
               accessibilityIgnoresInvertColors
             />
             <Text style={styles.emptyText}>
-              Chưa có thẻ nào khớp. Thử từ khóa khác nhé!
+              {t('noCards')}
             </Text>
           </View>
         ) : null}
@@ -361,18 +374,18 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                 style={[styles.cultureCard, isHit && styles.cultureCardHit]}
               >
                 <View style={styles.cultureCardHead}>
-                  <Text style={styles.cultureCardTitle}>{c.title}</Text>
+                  <Text style={styles.cultureCardTitle}>{lang === 'en' ? c.titleEn || c.title : c.title}</Text>
                   <View style={styles.pill}>
-                    <Text style={styles.pillText}>{c.category}</Text>
+                    <Text style={styles.pillText}>{lang === 'en' ? c.categoryEn || c.category : c.category}</Text>
                   </View>
                 </View>
-                <Text style={styles.cultureCardBody}>{c.content}</Text>
+                <Text style={styles.cultureCardBody}>{lang === 'en' ? c.contentEn || c.content : c.content}</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => void playSample(c.content)}
                   style={styles.matrixLink}
                 >
-                  <Text style={styles.quietText}>Nghe</Text>
+                  <Text style={styles.quietText}>{lang === 'en' ? 'Listen' : 'Nghe'}</Text>
                 </Pressable>
                 {c.id === 'c18' ? (
                   <Pressable
@@ -380,12 +393,12 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
                     onPress={() => open('/xung-ho')}
                     style={styles.matrixLink}
                   >
-                    <Text style={styles.quietText}>Mở Ma trận xưng hô</Text>
+                    <Text style={styles.quietText}>{t('openHonorificMatrix')}</Text>
                   </Pressable>
                 ) : null}
                 {!c.reviewed ? (
                   <Text style={styles.draftText}>
-                    Bản nháp · chờ người bản ngữ duyệt
+                    {t('draft')}
                   </Text>
                 ) : null}
               </View>

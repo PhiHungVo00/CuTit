@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { SpeakerIcon } from '../lesson/LessonIcons';
 import { addCard, useLearningState } from '../lesson/learningStore';
+import { speechLabMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -29,13 +31,15 @@ import type { SubRouteProps } from './index';
 
 const REGIONS: readonly Dialect[] = ['north', 'central', 'south'];
 
-const REGION_LABEL: Record<Dialect, string> = {
-  north: 'Bắc',
-  central: 'Trung',
-  south: 'Nam',
-};
+function meaningFor(meaning: string, lang: 'vi' | 'en'): string {
+  if (lang === 'vi') return meaning;
+  const m = /\(([^()]+)\)\s*$/.exec(meaning);
+  return m ? m[1] : meaning;
+}
 
 export function DialectSubScreen({ onBack }: SubRouteProps) {
+  const t = speechLabMessages.useT();
+  const lang = useUiLanguage();
   const { srs } = useLearningState();
   const [region, setRegion] = useState<Dialect>('north');
   const [query, setQuery] = useState('');
@@ -87,15 +91,15 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="trail"
-        eyebrow="HÀNH TRÌNH CỦA BẠN"
-        title="Tiếng Việt ba miền"
+        eyebrow={t('dialectPageEyebrow')}
+        title={t('dialectPageTitle')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="dialect-back"
-          label="← Luyện tập"
+          label={t('practiceBack')}
           onPress={onBack}
         />
       </View>
@@ -104,10 +108,10 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
         {/* Header phụ (.inset-head) */}
         <View style={styles.insetHead}>
           <View style={styles.insetCopy}>
-            <Text style={styles.eyebrow}>PHƯƠNG NGỮ</Text>
-            <Text style={styles.insetTitle}>Một loại quả, nhiều cách gọi</Text>
+            <Text style={styles.eyebrow}>{t('dialectEyebrow')}</Text>
+            <Text style={styles.insetTitle}>{t('dialectHero')}</Text>
             <Text style={styles.caption}>
-              Cách gọi có thể khác theo địa phương và gia đình.
+              {t('dialectIntro')}
             </Text>
           </View>
           <View style={styles.miniDetail}>
@@ -117,7 +121,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
 
         {/* Nút chọn miền (.region-tabs) */}
         <View
-          accessibilityLabel="Chọn miền"
+          accessibilityLabel={t('pickRegion')}
           style={styles.regionTabs}
         >
           {REGIONS.map(r => {
@@ -135,7 +139,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                   pressed && styles.pressedSoft,
                 ]}
               >
-                <Text style={styles.quietText}>{REGION_LABEL[r]}</Text>
+                <Text style={styles.quietText}>{t(`region.${r}`)}</Text>
               </Pressable>
             );
           })}
@@ -148,11 +152,11 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
             style={styles.regionalExample}
           >
             <Text style={styles.eyebrow}>
-              {`MIỀN ${REGION_LABEL[region].toUpperCase()} · VÍ DỤ`}
+              {t('exampleTag', { region: t(`region.${region}`).toUpperCase() })}
             </Text>
             <Text style={styles.exampleWord}>{featured[region]}</Text>
             <Text style={styles.exampleLine}>
-              Ví dụ cách gọi có thể gặp ở miền {REGION_LABEL[region]}.
+              {t('exampleLine', { region: t(`region.${region}`) })}
             </Text>
           </View>
         ) : null}
@@ -168,13 +172,13 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               style={styles.compareSummary}
             >
               <Text style={styles.compareSummaryText}>
-                {compareOpen ? '▾' : '▸'} Miền khác nói thế nào?
+                {compareOpen ? '▾' : '▸'} {t('dialectCard')}
               </Text>
             </Pressable>
 
             {compareOpen ? (
               <View style={styles.compareBody}>
-                <Text style={styles.compareLabel}>Chương</Text>
+                <Text style={styles.compareLabel}>{t('dialectChapter')}</Text>
                 <View style={styles.chapterRow}>
                   {DIALECT_CHAPTERS.map(unit => {
                     const active = unit.id === chapter.id;
@@ -205,7 +209,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                           r === region && styles.tableHeadActive,
                         ]}
                       >
-                        {REGION_LABEL[r].toUpperCase()}
+                        {t(`region.${r}`).toUpperCase()}
                       </Text>
                     ))}
                   </View>
@@ -215,7 +219,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                         <Pressable
                           key={r}
                           accessibilityRole="button"
-                          accessibilityLabel={`Nghe ${e[r]} (miền ${REGION_LABEL[r]})`}
+                          accessibilityLabel={t('dialectPlay', { word: e[r], region: t(`region.${r}`) })}
                           onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
                           style={({ pressed }) => [
                             styles.tableCell,
@@ -243,14 +247,14 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
         ) : null}
 
         {/* Tra cứu */}
-        <Text style={styles.moreWords}>Tra thêm từ khác</Text>
+        <Text style={styles.moreWords}>{t('moreWords')}</Text>
         <View style={styles.lookupTools}>
           <TextInput
             testID="dialect-search"
-            accessibilityLabel="Tìm từ"
+            accessibilityLabel={t('search')}
             value={query}
             onChangeText={setQuery}
-            placeholder="Tìm: ngô, heo, mô…"
+            placeholder={t('searchPlaceholder')}
             placeholderTextColor={theme.colors.inkMuted}
             returnKeyType="search"
             clearButtonMode="while-editing"
@@ -272,19 +276,19 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               {onlyDifferent ? <Text style={styles.checkboxMark}>✓</Text> : null}
             </View>
             <Text style={styles.lookupCheckText}>
-              Chỉ hiện từ khác nhau ở cả 3 miền
+              {t('onlyDifferent')}
             </Text>
           </Pressable>
         </View>
 
         <Text accessibilityLiveRegion="polite" style={styles.countCaption}>
-          {entries.length} từ
+          {t('count', { n: entries.length })}
         </Text>
 
         {entries.length === 0 ? (
           <View style={styles.lookupNote}>
             <Text style={styles.lookupNoteText}>
-              Không tìm thấy từ phù hợp. Hãy đổi từ tìm kiếm hoặc bộ lọc.
+              {t('noResults')}
             </Text>
           </View>
         ) : null}
@@ -296,8 +300,8 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
               <View key={e.id} style={styles.lookupItem}>
                 <View>
                   <Text style={styles.eyebrow}>
-                    {e.meaning}
-                    {!e.reviewed ? ' · chờ duyệt' : ''}
+                    {meaningFor(e.meaning, lang)}
+                    {!e.reviewed ? ` · ${t('unreviewed')}` : ''}
                   </Text>
                   <Text style={styles.itemWord}>{e[region]}</Text>
                 </View>
@@ -307,7 +311,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                       key={r}
                       accessibilityRole="button"
                       accessibilityState={{ selected: r === region }}
-                      accessibilityLabel={`${REGION_LABEL[r]} · ${e[r]}, nghe phát âm`}
+                      accessibilityLabel={`${t(`region.${r}`)} · ${e[r]}${t('listenTo')}`}
                       onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
                       style={({ pressed }) => [
                         styles.otherBtn,
@@ -316,7 +320,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                       ]}
                     >
                       <Text style={styles.otherBtnText}>
-                        {REGION_LABEL[r]} · {e[r]}
+                        {t(`region.${r}`)} · {e[r]}
                       </Text>
                     </Pressable>
                   ))}
@@ -333,7 +337,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                     ]}
                   >
                     <Text style={styles.otherBtnText}>
-                      {saved ? '✓ Đã lưu để ôn' : '＋ Lưu để ôn tập'}
+                      {t(saved ? 'saved' : 'save')}
                     </Text>
                   </Pressable>
                 </View>
@@ -343,7 +347,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
         </View>
 
         <Text style={[styles.caption, styles.footerNote]}>
-          Máy đọc bằng một giọng chung. Giọng theo từng miền cần TTS máy chủ (chưa bật).
+          {t('oneVoice')}
         </Text>
       </View>
     </ScrollView>

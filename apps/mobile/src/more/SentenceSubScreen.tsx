@@ -22,6 +22,8 @@ import {
 } from '@vietlearning/contracts/a8';
 import Svg, { Path } from 'react-native-svg';
 import { theme } from '../theme';
+import { practiceMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
 import { SENTENCE_BANK, type SentenceBankItem } from './practiceData';
 import type { SubRouteProps } from './index';
@@ -80,6 +82,8 @@ function SentenceExercise({
   seed: number;
   onNext: () => void;
 }) {
+  const t = practiceMessages.useT();
+  const lang = useUiLanguage();
   const pool = useMemo(() => shuffledIndices(item, seed), [item, seed]);
   const [placed, setPlaced] = useState<number[]>([]);
   const [result, setResult] = useState<OrderCheckResult | null>(null);
@@ -115,7 +119,7 @@ function SentenceExercise({
     const r = checkSentenceOrder(
       item as unknown as SentenceItem,
       placed.map(i => item.tokens[i].text),
-      'vi',
+      lang,
     );
     setResult(r);
     recordLearningAttempt({
@@ -133,7 +137,7 @@ function SentenceExercise({
   return (
     <View style={styles.card}>
       <Text style={styles.eyebrow}>
-        {`${item.topic.toUpperCase()} · CẤP ${item.level}`}
+        {t('levelTag', { topic: item.topic.toUpperCase(), level: item.level }).toUpperCase()}
       </Text>
       <Text style={styles.question}>{item.translation}</Text>
 
@@ -148,27 +152,27 @@ function SentenceExercise({
           />
         </View>
         <View style={styles.encounterCopy}>
-          <Text style={styles.encounterEyebrow}>BÀ NĂM</Text>
+          <Text style={styles.encounterEyebrow}>{t('elderName')}</Text>
           <Text style={styles.encounterLine}>
-            “Cháu nói câu này bằng tiếng Việt giúp bà nhé?”
+            {t('elderLine')}
           </Text>
         </View>
       </View>
 
       {/* Hàng câu đang ghép */}
       <View style={styles.trayHeader}>
-        <Text style={styles.trayLabel}>Câu của bạn</Text>
+        <Text style={styles.trayLabel}>{t('yourSentence')}</Text>
         <Text style={styles.trayCount}>
-          {placed.length} / {total} từ
+          {t('wordCount', { n: placed.length, total })}
         </Text>
       </View>
       <View
-        accessibilityLabel="Câu của bạn"
+        accessibilityLabel={t('yourSentence')}
         style={styles.phraseTray}
       >
         {placed.length === 0 ? (
           <Text style={styles.placeholder}>
-            Chạm các từ bên dưới theo đúng thứ tự
+            {t('tapWords')}
           </Text>
         ) : (
           placed.map((tokIdx, pos) => {
@@ -178,7 +182,7 @@ function SentenceExercise({
               <Pressable
                 key={tokIdx}
                 accessibilityRole="button"
-                accessibilityLabel={`Gỡ “${item.tokens[tokIdx].text}”`}
+                accessibilityLabel={t('remove', { word: item.tokens[tokIdx].text })}
                 onPress={() => remove(pos)}
                 style={[
                   styles.wordChip,
@@ -200,8 +204,8 @@ function SentenceExercise({
       </View>
 
       {/* Kho từ để ghép */}
-      <Text style={styles.bankLabel}>Các từ để ghép</Text>
-      <View accessibilityLabel="Các từ để ghép" style={styles.bankRow}>
+      <Text style={styles.bankLabel}>{t('wordBank')}</Text>
+      <View accessibilityLabel={t('wordBank')} style={styles.bankRow}>
         {pool.map(tokIdx => {
           const used = placed.includes(tokIdx);
           return (
@@ -237,12 +241,12 @@ function SentenceExercise({
             />
             <View style={styles.resultCopy}>
               <Text style={styles.resultOkTitle}>
-                Đúng rồi! “{sentence}”
+                {t('correct', { sentence })}
               </Text>
               <View style={styles.listenRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Nghe câu"
+                  accessibilityLabel={t('listenSentence')}
                   onPress={() => void playSample(sentence)}
                   style={styles.miniQuietBtn}
                 >
@@ -253,7 +257,7 @@ function SentenceExercise({
                   onPress={() => void playSample(sentence, { slow: true })}
                   style={styles.miniQuietBtn}
                 >
-                  <Text style={styles.miniQuietText}>Nghe chậm</Text>
+                  <Text style={styles.miniQuietText}>{t('listenSlow')}</Text>
                 </Pressable>
               </View>
             </View>
@@ -268,7 +272,7 @@ function SentenceExercise({
               resizeMode="contain"
             />
             <View style={styles.resultCopy}>
-              <Text style={styles.resultBadTitle}>Chưa đúng thứ tự rồi</Text>
+              <Text style={styles.resultBadTitle}>{t('notYet')}</Text>
               <Text style={styles.resultBadText}>
                 {result.errors.join(' ')} {result.hint ?? ''}
               </Text>
@@ -277,7 +281,7 @@ function SentenceExercise({
                 onPress={onNext}
                 style={styles.skipBtn}
               >
-                <Text style={styles.skipText}>Bỏ qua (đã lưu để ôn)</Text>
+                <Text style={styles.skipText}>{t('skip')}</Text>
               </Pressable>
             </View>
           </View>
@@ -295,7 +299,7 @@ function SentenceExercise({
               pressed && canUndo && !result?.valid && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.undoText}>↶ Hoàn tác</Text>
+            <Text style={styles.undoText}>{t('undo')}</Text>
           </Pressable>
 
           {result?.valid ? (
@@ -309,7 +313,7 @@ function SentenceExercise({
                 pressed && styles.checkBtnPressed,
               ]}
             >
-              <Text style={styles.checkTextEnabled}>Câu tiếp →</Text>
+              <Text style={styles.checkTextEnabled}>{t('nextSentence')}</Text>
             </Pressable>
           ) : (
             <Pressable
@@ -329,7 +333,7 @@ function SentenceExercise({
                   complete ? styles.checkTextEnabled : styles.checkTextDisabled
                 }
               >
-                Kiểm tra câu
+                {t('check')}
               </Text>
             </Pressable>
           )}
@@ -340,6 +344,7 @@ function SentenceExercise({
 }
 
 export function SentenceSubScreen({ onBack }: SubRouteProps) {
+  const t = practiceMessages.useT();
   // level mặc định = 1 => lọc level <= 2 (59/60 câu, khớp _ref/06-ghep-cau.png)
   const queue = useMemo(() => SENTENCE_BANK.filter(s => s.level <= 2), []);
   const [index, setIndex] = useState(0);
@@ -356,8 +361,8 @@ export function SentenceSubScreen({ onBack }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="practice"
-        eyebrow="SỔ ÔN · XÓM CU TÍT"
-        title="Ghép câu"
+        eyebrow={t('practiceEyebrow')}
+        title={t('sentenceTitle')}
         marginBottom={12}
       />
 
@@ -365,17 +370,17 @@ export function SentenceSubScreen({ onBack }: SubRouteProps) {
       <View style={styles.topRow}>
         <MoreBackButton
           testID="sentence-back"
-          label="← Luyện tập"
+          label={t('practiceLink')}
           onPress={onBack}
         />
         <View style={styles.progressCol}>
           <Text style={styles.progressLabel}>
-            Câu {pos}/{queue.length}. Câu sai được lưu để ôn lại.
+            {t('sentenceIntro', { i: pos, n: queue.length })}
           </Text>
           <View
             style={styles.meter}
             accessibilityRole="progressbar"
-            accessibilityLabel="Tiến độ phiên"
+            accessibilityLabel={t('sessionProgress')}
             accessibilityValue={{ min: 0, max: queue.length, now: pos }}
           >
             <View style={[styles.meterFill, { width: `${pct}%` }]} />

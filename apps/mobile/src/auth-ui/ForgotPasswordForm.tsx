@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { PASSWORD_MIN, UsernameSchema } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
+import { accountMessages } from '../i18n/account';
 import { theme } from '../theme';
 import {
   AuthButton,
@@ -30,6 +31,7 @@ export function BackupCode({
   fresh?: boolean;
   onContinue: () => void;
 }) {
+  const t = accountMessages.useT();
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -42,20 +44,18 @@ export function BackupCode({
           resizeMode="contain"
         />
         <Text accessibilityRole="header" style={styles.heading}>
-          {fresh ? 'Mã dự phòng mới' : 'Lưu mã dự phòng'}
+          {t(fresh ? 'backupNewTitle' : 'backupTitle')}
         </Text>
       </View>
       <Text style={authStyles.caption}>
-        {fresh
-          ? 'Mã cũ đã hết hiệu lực. Hãy lưu mã mới này, nó chỉ hiện một lần.'
-          : 'Mã này giúp bạn đặt lại mật khẩu nếu lỡ quên. Mã chỉ hiện một lần và không được lưu trên máy này. Hãy chụp màn hình hoặc ghi lại.'}
+        {t(fresh ? 'backupNewBody' : 'backupBody')}
       </Text>
-      <Text style={styles.label}>Mã dự phòng của bạn</Text>
+      <Text style={styles.label}>{t('backupLabel')}</Text>
       <Text selectable style={styles.code}>
         {code}
       </Text>
       <AuthButton
-        label={copied ? 'Đã chép' : 'Chép mã'}
+        label={t(copied ? 'backupCopied' : 'backupCopy')}
         onPress={() => {
           Clipboard.setString(code);
           setCopied(true);
@@ -70,27 +70,26 @@ export function BackupCode({
         <Text style={[styles.checkbox, saved && styles.checkboxChecked]}>
           {saved ? '✓' : ''}
         </Text>
-        <Text style={styles.label}>Tôi đã lưu mã</Text>
+        <Text style={styles.label}>{t('backupSaved')}</Text>
       </Pressable>
       <AuthButton
         primary
         disabled={!saved}
-        label="Tiếp tục"
+        label={t('backupContinue')}
         onPress={onContinue}
       />
     </View>
   );
 }
 
-const invalidBackup = 'Tên đăng nhập hoặc mã dự phòng không đúng.';
-
 function PasswordStrength({ password }: { password: string }) {
+  const t = accountMessages.useT();
   const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(pattern =>
     pattern.test(password),
   ).length;
   const strong = password.length >= 12 || (password.length >= 10 && kinds >= 3);
   const level = password.length < PASSWORD_MIN ? 0 : strong ? 2 : 1;
-  const labels = ['Còn ngắn', 'Tạm được', 'Tốt'];
+  const labels = [t('strengthShort'), t('strengthOk'), t('strengthGood')];
 
   return (
     <View accessibilityLiveRegion="polite" style={styles.strength}>
@@ -109,12 +108,13 @@ function PasswordStrength({ password }: { password: string }) {
           />
         ))}
       </View>
-      <Text style={authStyles.caption}>Độ mạnh mật khẩu: {labels[level]}</Text>
+      <Text style={authStyles.caption}>{t('strengthLabel')}: {labels[level]}</Text>
     </View>
   );
 }
 
 export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
+  const t = accountMessages.useT();
   const [username, setUsername] = useState('');
   const [backup, setBackup] = useState('');
   const [password, setPassword] = useState('');
@@ -126,9 +126,9 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   const submit = async () => {
     if (submitting.current || !username || !backup || !password) return;
     const name = UsernameSchema.safeParse(username);
-    if (!name.success) return setError(invalidBackup);
+    if (!name.success) return setError(t('errBackupBad'));
     if (password.length < PASSWORD_MIN)
-      return setError('Mật khẩu cần từ 8 ký tự trở lên.');
+      return setError(t('errPasswordShort'));
     submitting.current = true;
     setBusy(true);
     setError(undefined);
@@ -148,16 +148,14 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
         issue?.code === 'invalid_credentials' ||
         (issue?.kind === 'invalid-request' && !issue.code)
       )
-        setError(invalidBackup);
+        setError(t('errBackupBad'));
       else if (issue?.code === 'weak_password')
-        setError(
-          'Mật khẩu này quá phổ biến hoặc trùng tên đăng nhập. Bạn hãy chọn mật khẩu khác.',
-        );
+        setError(t('errWeakPassword'));
       else if (issue?.kind === 'offline' || issue?.kind === 'timeout')
-        setError('Không có kết nối mạng. Hãy thử lại khi có mạng.');
+        setError(t('errNetwork'));
       else if (issue?.code === 'rate_limited' || issue?.kind === 'quota')
-        setError('Bạn thử hơi nhiều lần. Đợi một lát rồi thử lại nhé.');
-      else setError('Chưa làm được. Bạn thử lại sau nhé.');
+        setError(t('errRateLimited'));
+      else setError(t('errGeneric'));
     } finally {
       submitting.current = false;
       setBusy(false);
@@ -174,14 +172,13 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   return (
     <AuthCard>
       <Text accessibilityRole="header" style={styles.heading}>
-        Quên mật khẩu
+        {t('forgotTitle')}
       </Text>
       <Text style={authStyles.caption}>
-        Đặt lại mật khẩu bằng mã dự phòng đã lưu, hoặc bằng mã gửi tới email đã
-        gắn vào tài khoản.
+        {t('forgotIntro')}
       </Text>
       <AuthField
-        label="Tên đăng nhập"
+        label={t('username')}
         value={username}
         onChangeText={setUsername}
         autoComplete="username"
@@ -189,34 +186,33 @@ export function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
         maxLength={64}
       />
       <AuthField
-        label="Mã dự phòng"
+        label={t('backupInput')}
         value={backup}
         onChangeText={setBackup}
         editable={!busy}
         maxLength={40}
       />
       <AuthPasswordField
-        label="Mật khẩu mới"
+        label={t('newPassword')}
         value={password}
         onChangeText={setPassword}
         autoComplete="new-password"
-        hint="Từ 8 ký tự trở lên."
+        hint={t('passwordHint')}
         editable={!busy}
         onSubmitEditing={submit}
       />
       {password ? <PasswordStrength password={password} /> : null}
       <AuthButton
         primary
-        label={busy ? 'Đang xử lý…' : 'Đặt lại mật khẩu'}
+        label={t(busy ? 'working' : 'resetSubmit')}
         disabled={busy || !username || !backup || !password}
         onPress={submit}
       />
       <Text style={authStyles.caption}>
-        Tài khoản Google thì hãy đăng nhập bằng Google. Chưa có mã dự phòng thì
-        hiện chưa lấy lại được mật khẩu.
+        {t('forgotNoMail')}
       </Text>
       {error ? <AuthMessage error>{error}</AuthMessage> : null}
-      <AuthButton label="← Quay lại" disabled={busy} onPress={onBack} />
+      <AuthButton label={t('authBack')} disabled={busy} onPress={onBack} />
     </AuthCard>
   );
 }

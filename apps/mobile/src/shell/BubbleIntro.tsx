@@ -10,6 +10,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { bubbleIntroMessages } from '../i18n/shell';
 import { theme } from '../theme';
 
 const cutitPortrait = require('../assets/cutit/cutit-chan-dung.webp');
@@ -20,27 +21,28 @@ export interface BubbleIntroProps {
 }
 
 export function BubbleIntro({ onClose, onAsk }: BubbleIntroProps) {
+  const t = bubbleIntroMessages.useT();
   const { width } = useWindowDimensions();
   const bubbleWidth = Math.min(296, Math.max(220, width - 24));
 
   return (
     <View style={[styles.bubble, { width: bubbleWidth }]} testID="bubble-intro">
       <Text style={styles.text} accessibilityLiveRegion="polite">
-        Mỗi ngày một chặng ngắn. Chọn chặng nổi bật trên bản đồ nhé!
+        {t('reminder')}
       </Text>
       <View style={styles.footer}>
         <Pressable
           testID="bubble-dismiss"
           accessibilityRole="button"
-          accessibilityLabel="Đã hiểu"
+          accessibilityLabel={t('ok')}
           onPress={onClose}
           style={({ pressed }) => [styles.okBtn, pressed && styles.okBtnPressed]}
         >
-          <Text style={styles.okText}>Đã hiểu</Text>
+          <Text style={styles.okText}>{t('ok')}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Hỏi Bé Cu Tít"
+          accessibilityLabel={t('ask')}
           onPress={onAsk ?? onClose}
           style={styles.avatarBtn}
         >

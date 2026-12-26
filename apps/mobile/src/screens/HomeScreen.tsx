@@ -17,6 +17,7 @@ import {
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { useLearningState } from '../lesson/learningStore';
 import { pathMessages, shellMessages } from '../i18n/messages';
+import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
@@ -238,6 +239,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const reduceMotion = useReduceMotion();
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
+  const lang = useUiLanguage();
   const learning = useLearningState();
   const [pickedChapter, setChapterIndex] = useState<number>();
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -278,7 +280,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const dotGap = stops.length >= 10 ? 2 : 4;
 
   const notifyUnavailable = (title: string, message: string) => {
-    Alert.alert(title, message, [{ text: 'Đóng' }]);
+    Alert.alert(title, message, [{ text: tp('closeInfo') }]);
   };
 
   return (
@@ -522,8 +524,8 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                           onPress={() => {
                             if (!onOpenRoute) {
                               notifyUnavailable(
-                                'Học trước bài này?',
-                                `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
+                                tp('studyEarly'),
+                                lang === 'en' ? `“${lesson.title}” will open once the lesson screen is ready.` : `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
                               );
                               return;
                             }
@@ -532,12 +534,12 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                               return;
                             }
                             Alert.alert(
-                              'Học trước bài này?',
-                              `Chặng “${lesson.title}” nằm sau bài bạn đang học.`,
+                              tp('studyEarly'),
+                              lang === 'en' ? `“${lesson.title}” is ahead of your current lesson.` : `Chặng “${lesson.title}” nằm sau bài bạn đang học.`,
                               [
-                                { text: 'Để sau', style: 'cancel' },
+                                { text: tp('studyLater'), style: 'cancel' },
                                 {
-                                  text: 'Vẫn học',
+                                  text: tp('studyAnyway'),
                                   onPress: () => onOpenRoute(`/bai-hoc/${lesson.id}`),
                                 },
                               ],

@@ -3,11 +3,15 @@ import { EmailSchema, OtpCodeSchema, PasswordSchema } from '@vietlearning/contra
 import { session, authErrorMessage } from '../auth/session';
 import { AuthPasswordField } from '../auth-ui/AuthParts';
 import { BackupCode } from '../auth-ui/ForgotPasswordForm';
+import { accountMessages } from '../i18n/account';
+import { useUiLanguage } from '../i18n';
 import { DetailButton, DetailCard, DetailField, DetailText } from './DetailParts';
 
 type Mode = 'email' | 'password' | 'backup';
 
 export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
+  const t = accountMessages.useT();
+  const lang = useUiLanguage();
   const [identities, setIdentities] = useState<Awaited<ReturnType<typeof session.identities>>>();
   const [mode, setMode] = useState<Mode>();
   const [current, setCurrent] = useState('');
@@ -46,49 +50,49 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
 
   if (backup) return <DetailCard><BackupCode code={backup} onContinue={() => setBackup(undefined)} /></DetailCard>;
   return <DetailCard>
-    <DetailText title>Cách đăng nhập</DetailText>
+    <DetailText title>{lang === 'en' ? t('acctMethods') : 'Cách đăng nhập'}</DetailText>
     {identities?.map(identity => <DetailText key={identity.id}>
-      {identity.provider === 'password' ? 'Tên đăng nhập' : identity.provider === 'email' ? 'Email' : 'Google'} · {identity.display}
+      {identity.provider === 'password' ? t('provPassword') : identity.provider === 'email' ? t('email') : t('provGoogle')} · {identity.display}
     </DetailText>)}
     {hasPassword && !mode && <>
-      <DetailButton label="Gắn email" onPress={() => choose('email')} />
-      <DetailButton label="Đổi mật khẩu" onPress={() => choose('password')} />
-      <DetailButton label="Tạo mã dự phòng mới" onPress={() => choose('backup')} />
+      <DetailButton label={lang === 'en' ? 'Link email' : 'Gắn email'} onPress={() => choose('email')} />
+      <DetailButton label={t('changeTitle')} onPress={() => choose('password')} />
+      <DetailButton label={t('rotateSubmit')} onPress={() => choose('backup')} />
     </>}
     {mode && <>
-      {!sentTo && <AuthPasswordField label="Mật khẩu hiện tại" value={current} onChangeText={setCurrent}
+      {!sentTo && <AuthPasswordField label={t('currentPassword')} value={current} onChangeText={setCurrent}
         autoComplete="current-password" editable={!busy} />}
       {mode === 'password' && <>
-        <AuthPasswordField label="Mật khẩu mới" value={next} onChangeText={setNext} autoComplete="new-password" editable={!busy} />
-        <DetailButton primary label="Đổi mật khẩu" disabled={busy || !current || !PasswordSchema.safeParse(next).success}
+        <AuthPasswordField label={t('newPassword')} value={next} onChangeText={setNext} autoComplete="new-password" editable={!busy} />
+        <DetailButton primary label={t('changeSubmit')} disabled={busy || !current || !PasswordSchema.safeParse(next).success}
           onPress={() => void run(async () => {
             await session.changePassword(current, next);
             choose();
-            setNotice('Đã đổi mật khẩu.');
+            setNotice(lang === 'en' ? t('changeDone') : 'Đã đổi mật khẩu.');
           })} />
       </>}
       {mode === 'backup' && <>
-        <DetailText>Mã cũ sẽ hết hiệu lực. Hãy cất mã mới ở nơi an toàn.</DetailText>
-        <DetailButton primary label="Tạo mã dự phòng mới" disabled={busy || !current} onPress={() => void run(async () => {
+        <DetailText>{lang === 'en' ? t('rotateHint') : 'Mã cũ sẽ hết hiệu lực. Hãy cất mã mới ở nơi an toàn.'}</DetailText>
+        <DetailButton primary label={t('rotateSubmit')} disabled={busy || !current} onPress={() => void run(async () => {
           const result = await session.rotateBackupCode(current);
           choose();
           setBackup(result.backupCode);
         })} />
       </>}
       {mode === 'email' && (sentTo ? <>
-        <DetailText>Đã gửi mã đến {sentTo}.</DetailText>
-        <DetailField accessibilityLabel="Mã gồm 6 chữ số" value={otp} onChangeText={setOtp} maxLength={6}
+        <DetailText>{lang === 'en' ? t('emailSent', { email: sentTo }) : `Đã gửi mã đến ${sentTo}.`}</DetailText>
+        <DetailField accessibilityLabel={lang === 'en' ? t('codeInput') : 'Mã gồm 6 chữ số'} value={otp} onChangeText={setOtp} maxLength={6}
           keyboardType="number-pad" autoComplete="one-time-code" editable={!busy} />
-        <DetailButton primary label="Xác nhận" disabled={busy || !OtpCodeSchema.safeParse(otp).success}
+        <DetailButton primary label={lang === 'en' ? t('emailVerify') : 'Xác nhận'} disabled={busy || !OtpCodeSchema.safeParse(otp).success}
           onPress={() => void run(async () => {
             setIdentities(await session.verifyEmailLink(sentTo, otp));
             choose();
-            setNotice('Đã gắn email.');
+            setNotice(t('emailDone'));
           })} />
       </> : <>
-        <DetailField accessibilityLabel="Email" placeholder="Email" value={email} onChangeText={setEmail}
+        <DetailField accessibilityLabel={t('email')} placeholder={t('email')} value={email} onChangeText={setEmail}
           keyboardType="email-address" autoCapitalize="none" autoComplete="email" editable={!busy} />
-        <DetailButton primary label="Gửi mã" disabled={busy || !current || !EmailSchema.safeParse(email).success}
+        <DetailButton primary label={t('sendCode')} disabled={busy || !current || !EmailSchema.safeParse(email).success}
           onPress={() => void run(async () => {
             const address = EmailSchema.parse(email);
             await session.startEmailLink(address, current);
@@ -96,7 +100,7 @@ export function AccountSecurity({ hasPassword }: { hasPassword: boolean }) {
             setSentTo(address);
           })} />
       </>)}
-      <DetailButton label="Hủy" disabled={busy} onPress={() => choose()} />
+      <DetailButton label={t('cancel')} disabled={busy} onPress={() => choose()} />
     </>}
     {notice && <DetailText>{notice}</DetailText>}
   </DetailCard>;
