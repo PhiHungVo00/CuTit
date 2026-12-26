@@ -120,7 +120,7 @@ describe('validateDoc cho situation, story và dialogue', () => {
         cutitEn: 'What would you like?',
         context: { speakerAge: 20, listenerAge: 20, relation: 'social' },
         a6: { speaker: 'mình', listener: 'bạn' },
-        options: [{ text: 'Cà phê sữa', textEn: 'Iced milk coffee', next: 'end', a6: { speaker: 'mình', listener: 'bạn' } }],
+        options: [{ text: 'Cà phê sữa', textEn: 'Iced milk coffee', next: 'end-ok', a6: { speaker: 'mình', listener: 'bạn' } }],
       }],
     }, true)).toEqual({});
 
@@ -142,6 +142,7 @@ describe('validateDoc cho situation, story và dialogue', () => {
       'nodes.1.a6.speaker': 'contentRequired',
       'nodes.0.options.0.text': 'contentRequired',
       'nodes.0.options.0.next': 'contentRequired',
+      'nodes.1.options': 'contentRequired',
       start: 'fieldStartMissing',
     });
   });
@@ -275,6 +276,10 @@ describe('ItemEditor với situation, story và dialogue', () => {
     fireEvent.change(screen.getByLabelText('1.1. Option (English)'), { target: { value: 'Beef pho' } });
     fireEvent.change(screen.getByLabelText('1.1. Go to node'), { target: { value: 'n2' } });
 
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add option' })[1]!);
+    fireEvent.change(screen.getByLabelText('2.1. Option (Vietnamese)'), { target: { value: 'Cảm ơn' } });
+    fireEvent.change(screen.getByLabelText('2.1. Option (English)'), { target: { value: 'Thanks' } });
+
     fireEvent.click(screen.getByRole('button', { name: 'Create draft' }));
     await waitFor(() => expect(api.create).toHaveBeenCalledWith({
       kind: 'dialogue',
@@ -296,7 +301,7 @@ describe('ItemEditor với situation, story và dialogue', () => {
             id: 'n2',
             cutit: 'Ngon lắm!',
             cutitEn: 'Delicious!',
-            options: [],
+            options: [{ text: 'Cảm ơn', textEn: 'Thanks', next: 'end-ok' }],
           },
         ],
       },
