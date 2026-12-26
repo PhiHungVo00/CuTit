@@ -133,7 +133,8 @@ module.exports = [
   // 6.5 → 7.7 kB (21/12/2026, PR 320): lưu/khôi phục phiên dở (so cả nội dung câu, dự phòng bộ nhớ) + để dành câu nghe (đo 7.62 kB khi bật Chuỗi cùng bạn); chỉ tải khi mở bài
   // 7.7 → 8.1 kB (21/12/2026, PR 320): để dành câu nói, công tắc Bài nghe/Bài nói, giữ lượt chấm XP và thanh đọc sai khi vào lại,
   // câu tranh thiếu ảnh tính là câu nghe (đo 8.02 kB khi bật Chuỗi cùng bạn)
-  { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '8.15 kB', gzip: true },
+  // 8.15 → 8.25 kB (26/12/2026, PR 425, chủ dự án duyệt): phiên dở và chấm chuỗi học theo xưng hô/phương ngữ đã phát hành (đo 8.17 kB)
+  { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '8.25 kB', gzip: true },
   // Rollup có thể đặt tên chunk theo course.ts, intro.ts hoặc source.ts (#134). Tính cả các chunk nếu tách riêng.
   // Đo 11,28 kB sau khi mở chương Nguyên âm. Các chunk nạp khi cần, không thuộc gói tải đầu.
   // Sau khi duyệt tranh Phụ âm, các chunk dữ liệu gồm cả tên tệp băm và đo được 14,74 kB gzip.
