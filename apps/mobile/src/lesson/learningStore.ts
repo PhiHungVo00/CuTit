@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateSM2 } from '@vietlearning/shared';
 import { useEffect, useState } from 'react';
+import type { Dialect } from '../audio/playSample';
 import type { ToneId } from './contentData';
 import type { SessionState } from './lessonSession';
 
@@ -38,6 +39,8 @@ export interface LessonRecord {
 export interface LearningState {
   xpByDay: Record<string, number>;
   lessons: Record<string, LessonRecord>;
+  testedOut: Record<string, string>;
+  onboarding?: { goal: string; nativeLang: string; dialect: Dialect; level: number; skipIntro: boolean };
   lessonsDone: number;
   drafts: Record<string, SessionState>;
   freezes: number;
@@ -50,6 +53,7 @@ export interface LearningState {
 const initialState = (): LearningState => ({
   xpByDay: {},
   lessons: {},
+  testedOut: {},
   lessonsDone: 0,
   drafts: {},
   freezes: 0,
@@ -150,6 +154,8 @@ function hydrate(): Promise<void> {
         state = {
           xpByDay: parsed.xpByDay ?? {},
           lessons: parsed.lessons ?? {},
+          testedOut: parsed.testedOut ?? {},
+          onboarding: parsed.onboarding,
           lessonsDone: parsed.lessonsDone ?? 0,
           drafts: parsed.drafts ?? {},
           freezes: parsed.freezes ?? 0,
@@ -181,6 +187,32 @@ export async function loadLessonDraft(lessonId: string): Promise<SessionState | 
 export function saveLessonDraft(lessonId: string, draft: SessionState): void {
   state = { ...state, drafts: { ...state.drafts, [lessonId]: draft } };
   persist();
+}
+
+export function finishTestOut(unitId: string, passed: boolean, now = new Date()): number {
+  const drafts = { ...state.drafts };
+  delete drafts[`kiem-tra:${unitId}`];
+  const xp = passed && !state.testedOut[unitId] ? 30 : 0;
+  if (xp) {
+    const today = dayKey(now);
+    state = {
+      ...state,
+      testedOut: { ...state.testedOut, [unitId]: now.toISOString() },
+      xpByDay: { ...state.xpByDay, [today]: (state.xpByDay[today] ?? 0) + xp },
+    };
+  }
+  state = { ...state, drafts };
+  emit();
+  persist();
+  return xp;
+}
+
+export async function saveOnboarding(onboarding: NonNullable<LearningState['onboarding']>): Promise<void> {
+  await hydrate();
+  state = { ...state, onboarding };
+  emit();
+  persist();
+  await writing;
 }
 
 export function getLearningState(): LearningState {

@@ -1,0 +1,50 @@
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { theme } from '../theme';
+import { MoreBackButton, MoreZoneHeader } from './MoreParts';
+
+export function DetailPage({ title, eyebrow = 'HỘ CHIẾU', back = 'Quay lại', onBack, children, zone = 'passport' }: {
+  title: string; eyebrow?: string; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail';
+}) {
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    <MoreZoneHeader zone={zone} eyebrow={eyebrow} title={title} />
+    <MoreBackButton label={back} onPress={onBack} withArrowIcon />
+    {children}
+  </ScrollView>;
+}
+export function DetailCard({ children }: { children: ReactNode }) {
+  return <View style={styles.card}>{children}</View>;
+}
+export function DetailText({ children, title = false }: { children: ReactNode; title?: boolean }) {
+  return <Text style={title ? styles.title : styles.text}>{children}</Text>;
+}
+export function DetailButton({ label, onPress, primary, disabled, selected }: {
+  label: string; onPress(): void; primary?: boolean; disabled?: boolean; selected?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled}
+    onPress={onPress} style={[styles.button, selected && styles.selected, primary && styles.primary, disabled && styles.disabled]}>
+    <Text style={[styles.buttonText, primary && styles.primaryText]}>{label}</Text>
+  </Pressable>;
+}
+export function DetailField(props: TextInputProps) {
+  return <TextInput {...props} placeholderTextColor={theme.colors.inkMuted}
+    style={[styles.field, props.multiline && styles.multiline, props.style]} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.colors.canvas },
+  page: { paddingHorizontal: 13, paddingTop: 14, paddingBottom: 24, gap: 12 },
+  card: { padding: 14, gap: 10, borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.lg, backgroundColor: theme.colors.surface },
+  title: { fontFamily: theme.fonts.display, color: theme.colors.heading, fontSize: 20 },
+  text: { fontFamily: theme.fonts.body, color: theme.colors.ink, fontSize: 14, lineHeight: 22 },
+  button: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: 1,
+    borderColor: theme.colors.line, borderRadius: theme.radius.md, backgroundColor: theme.colors.surface },
+  selected: { borderColor: theme.colors.accent, backgroundColor: theme.colors.zonePassport },
+  primary: { backgroundColor: theme.colors.accent, borderColor: theme.colors.accent, boxShadow: `0 3px 0 ${theme.colors.btnEdge}` },
+  disabled: { opacity: 0.55 },
+  buttonText: { fontFamily: theme.fonts.display, color: theme.colors.ink, fontSize: 16 },
+  primaryText: { color: theme.colors.accentInk },
+  field: { minHeight: 46, padding: 10, borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.md,
+    fontFamily: theme.fonts.body, fontSize: 15, color: theme.colors.ink, backgroundColor: theme.colors.surface },
+  multiline: { textAlignVertical: 'top', minHeight: 120 },
+});

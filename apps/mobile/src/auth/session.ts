@@ -3,7 +3,7 @@ import {
   GatewayRequestError,
   type KeyValue,
 } from '@vietlearning/api-client';
-import { createAuthSession } from '@vietlearning/api-client/session';
+import { getAuthSession } from '@vietlearning/api-client/session';
 import type {
   AuthProvider,
   AuthRegisterResponse,
@@ -132,13 +132,13 @@ export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }
   configureGateway({
     baseUrl: options?.baseUrl ?? DEFAULT_GATEWAY_URL,
     storage: options?.storage ?? authStorage,
+    getToken: () => session.getToken(),
+    onUnauthorized: () => session.handleUnauthorized(),
   });
 }
 
+export const session = getAuthSession();
 configureAuth();
-
-// locks: null — khóa liên tab của web (navigator.locks) không có trong React Native.
-export const session = createAuthSession({ locks: null });
 
 /** Đăng ký tài khoản (nếu đang là khách thì nâng cấp giữ nguyên userId). */
 export async function register(username: string, password: string): Promise<AuthRegisterResponse> {
