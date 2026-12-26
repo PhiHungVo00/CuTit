@@ -129,3 +129,32 @@ test('chỉ trả số đăng ký và hoàn tất đã gộp, bỏ lượt đã 
   assert.equal('rejectionReason' in legacy, false);
   assert.equal((await send(undefined, 'GET', '/management')).statusCode, 401);
 });
+
+test('hủy sự kiện đã lên lịch hoặc đang diễn ra, chặn hủy nháp/đã kết thúc và ghi audit', async () => {
+  const { id } = await create();
+  const cancel = (who, reason, eventId = id) => send(who, 'POST', '/' + eventId + '/cancel', { reason });
+  // Nháp / chờ duyệt / đã duyệt không được hủy
+  assert.equal((await cancel('reviewer', 'Lý do')).statusCode, 409);
+  assert.equal((await cancel('otherEditor', 'Lý do')).statusCode, 403);
+  await ok(move('author', id, 'submit'));
+  assert.equal((await cancel('reviewer', 'Lý do')).statusCode, 409);
+  await ok(move('reviewer', id, 'approve'));
+  assert.equal((await cancel('reviewer', 'Lý do')).statusCode, 409);
+  await ok(move('reviewer', id, 'publish'));
+
+  // Đã lên lịch ⇒ hủy được
+  assert.equal((await cancel('reviewer', '   ')).statusCode, 400);
+  const cancelled = await ok(cancel('reviewer', '  Sự cố kỹ thuật  '));
+  assert.equal(cancelled.state, 'cancelled');
+  const managed = await manage('author', id);
+  assert.equal(managed.state, 'cancelled');
+  assert.equal(managed.cancelledReason, 'Sự cố kỹ thuật');
+  assert.ok(managed.cancelledAt);
+  // Hủy lần 2 ⇒ 409
+  assert.equal((await cancel('reviewer', 'Lý do khác')).statusCode, 409);
+  const audit = await db.select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.targetId, id));
+  assert.deepEqual(
+    audit.filter((entry) => entry.action === 'event.cancel').map((entry) => [entry.actorUserId, entry.meta]),
+    [[staff.reviewer, { reason: 'Sự cố kỹ thuật' }]]
+  );
+});

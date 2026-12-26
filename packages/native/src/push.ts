@@ -12,12 +12,14 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
  */
 
 export type PushPermission = 'granted' | 'denied' | 'unsupported';
-export type PushType = 'msg' | 'call' | 'friend' | 'feedback';
+export type PushType = 'msg' | 'call' | 'friend' | 'feedback' | 'announcement';
 export interface PushOpen {
   type: PushType;
   cid?: string;
   callId?: string;
   callKind?: 'voice' | 'video';
+  broadcastId?: string;
+  path?: string;
 }
 export interface PushReceived extends PushOpen {
   title?: string;
@@ -25,10 +27,19 @@ export interface PushReceived extends PushOpen {
 }
 
 /** Kênh thông báo Android — Java `NotificationChannels` tạo đúng các id này, Gateway gửi `channel_id` cùng tên. */
-export const PUSH_CHANNELS = { messages: 'messages', calls: 'calls', friends: 'friends' } as const;
+export const PUSH_CHANNELS = { messages: 'messages', calls: 'calls', friends: 'friends', announcements: 'announcements' } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TYPES: readonly string[] = ['msg', 'call', 'friend', 'feedback'];
+const TYPES: readonly string[] = ['msg', 'call', 'friend', 'feedback', 'announcement'];
+export const ANNOUNCEMENT_PATHS: readonly string[] = [
+  '/',
+  '/luyen-tap-chung',
+  '/hoi-thoai',
+  '/ban-be',
+  '/ho-so',
+  '/cai-dat/quyen-rieng-tu',
+  '/gop-y'
+];
 
 /** Gói `data` của thông báo ⇒ đích mở app; sai dạng ⇒ null (không điều hướng). */
 export function parsePushOpen(data: unknown): PushOpen | null {
@@ -41,6 +52,11 @@ export function parsePushOpen(data: unknown): PushOpen | null {
   if (type === 'msg') return cid ? { type, cid } : null;
   const callKind = d.callKind === 'voice' || d.callKind === 'video' ? d.callKind : undefined;
   if (type === 'call') return callId ? { type, callId, ...(callKind ? { callKind } : {}) } : null;
+  if (type === 'announcement') {
+    const broadcastId = typeof d.broadcastId === 'string' && UUID.test(d.broadcastId) ? d.broadcastId : undefined;
+    const path = typeof d.path === 'string' && ANNOUNCEMENT_PATHS.includes(d.path) ? d.path : undefined;
+    return broadcastId && path ? { type, broadcastId, path } : null;
+  }
   return { type: type as PushType };
 }
 
@@ -216,6 +232,10 @@ interface PushSupportPlugin {
   grantConsent(input: { owner: string }): Promise<{ consentId: string }>;
   revokeConsent(): Promise<void>;
   confirmRevocation(input: { owner: string; consentId: string }): Promise<void>;
+  readAnnouncementConsent(input: { owner: string }): Promise<{ consentId: string; pending: string[]; hasRecord: boolean }>;
+  grantAnnouncementConsent(input: { owner: string }): Promise<{ consentId: string }>;
+  revokeAnnouncementConsent(): Promise<void>;
+  confirmAnnouncementRevocation(input: { owner: string; consentId: string }): Promise<void>;
 }
 
 const support = () => registerPlugin<PushSupportPlugin>('PushSupport');
@@ -230,6 +250,15 @@ export const pushConsent = {
     if (!supportedNow()) return false;
     return (await (await import('@capacitor/push-notifications')).PushNotifications.requestPermissions()).receive === 'granted';
   }
+};
+
+export const announcementConsent = {
+  configured: pushConsent.configured,
+  read: (owner: string) => support().readAnnouncementConsent({ owner }),
+  grant: async (owner: string) => (await support().grantAnnouncementConsent({ owner })).consentId,
+  revoke: () => support().revokeAnnouncementConsent(),
+  confirm: (owner: string, consentId: string) => support().confirmAnnouncementRevocation({ owner, consentId }),
+  request: pushConsent.request
 };
 
 // Plugin nạp LƯỜI: bản web không bao giờ tải mã này

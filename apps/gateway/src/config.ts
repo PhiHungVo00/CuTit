@@ -263,6 +263,10 @@ const EnvSchema = z
     PUSH_PROVIDER: z.enum(['none', 'log', 'fcm']).optional(),
     /** Đường dẫn tệp khóa tài khoản dịch vụ Firebase (KHÔNG commit, không in). Thiếu khi PUSH_PROVIDER=fcm => chạy bản log */
     FCM_SERVICE_ACCOUNT_FILE: z.string().min(1).optional(),
+    /** Bản build tối thiểu được phép bật thông báo hàng loạt (0 = dựa vào cờ announcementCapable của APK mới) */
+    MIN_ANNOUNCEMENT_BUILD: z.coerce.number().int().min(0).default(0),
+    /** Số lần gửi thông báo hàng loạt tối đa trong 24 giờ */
+    BROADCAST_MAX_PER_DAY: z.coerce.number().int().min(0).max(20).default(1),
     /** Trần mềm số thành viên đang ở trong một nhóm học (spec 6.1: không giới hạn thật, nhưng Gateway không bị lạm dụng) */
     GROUP_SOFT_CAP: z.coerce.number().int().positive().default(1000),
     // ---- Dự án 4 (Task 13): cuộc gọi — STUN/TURN (spec mục 7.3). Khóa TURN CHỈ ở server, không bao giờ vào phản hồi/log ----

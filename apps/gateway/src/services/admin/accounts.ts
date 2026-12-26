@@ -104,7 +104,7 @@ export type StaffChange =
 type Actor = Pick<AdminAuditEntry, 'actorKind' | 'actorUserId' | 'ipHash' | 'userAgent'>;
 type StaffWrite = { actor: Actor; now: Date };
 
-export type StaffConflict = 'staff_self_lock' | 'staff_last_owner' | 'staff_not_found';
+export type StaffConflict = 'staff_self_lock' | 'staff_last_owner' | 'staff_not_found' | 'staff_owner_cli_only';
 export class StaffChangeError extends Error {
   constructor(readonly code: StaffConflict) {
     super(code);
@@ -141,15 +141,21 @@ export async function changeStaffAccount(
   context: StaffWrite & { crypto?: AdminCrypto | null; counters?: RateCounters },
   id: string,
   change: StaffChange
-): Promise<{ changed: boolean; inviteCode?: string }> {
+): Promise<{ changed: boolean; inviteCode?: string; targetIsOwner: boolean }> {
   const a = schema.adminAccounts;
+  const r = schema.staffRoles;
   const [account] = await tx.select({ username: a.username, disabledAt: a.disabledAt }).from(a).where(eq(a.id, id));
   if (!account) throw new StaffChangeError('staff_not_found');
+  const [ownerRole] = await tx.select({ id: r.adminId }).from(r).where(and(eq(r.adminId, id), eq(r.role, 'owner')));
+  const targetIsOwner = Boolean(ownerRole);
   const { action } = change;
   const { actor, now } = context;
   const removingOwner = action === 'revoke' && change.role === 'owner';
   if (actor.actorUserId === id && (action === 'disable' || removingOwner || action === 'reset-totp')) {
     throw new StaffChangeError('staff_self_lock');
+  }
+  if (actor.actorKind === 'user' && actor.actorUserId !== id && targetIsOwner && (action === 'reset-totp' || action === 'set-password')) {
+    throw new StaffChangeError('staff_owner_cli_only');
   }
 
   switch (action) {
@@ -163,11 +169,11 @@ export async function changeStaffAccount(
       if (changed || inviteCode) {
         await insertAdminAudit(tx, accountAudit(context, id, 'role.grant', { role: change.role, changed, inviteIssued: Boolean(inviteCode) }));
       }
-      return { changed, inviteCode };
+      return { changed, inviteCode, targetIsOwner };
     }
     case 'revoke': {
       const changed = await revokeRole(tx, id, change.role);
-      if (!changed) return { changed };
+      if (!changed) return { changed, targetIsOwner };
       if (removingOwner && !account.disabledAt && !(await hasOtherEnabledOwner(tx, id))) {
         throw new StaffChangeError('staff_last_owner');
       }
@@ -178,11 +184,9 @@ export async function changeStaffAccount(
     case 'enable':
     case 'disable': {
       const disable = action === 'disable';
-      if (Boolean(account.disabledAt) === disable) return { changed: false };
-      if (disable) {
-        const r = schema.staffRoles;
-        const [owner] = await tx.select({ id: r.adminId }).from(r).where(and(eq(r.adminId, id), eq(r.role, 'owner')));
-        if (owner && !(await hasOtherEnabledOwner(tx, id))) throw new StaffChangeError('staff_last_owner');
+      if (Boolean(account.disabledAt) === disable) return { changed: false, targetIsOwner };
+      if (disable && targetIsOwner && !(await hasOtherEnabledOwner(tx, id))) {
+        throw new StaffChangeError('staff_last_owner');
       }
       await setAdminDisabled(tx, id, disable ? now : null);
       if (disable) await revokeAllSessions(tx, id, now);
@@ -207,8 +211,8 @@ export async function changeStaffAccount(
       await revokeAllSessions(tx, id, now);
       const inviteCode = await issueInvite(tx, context.crypto, id, now);
       await insertAdminAudit(tx, accountAudit(context, id, 'totp.reset'));
-      return { changed: true, inviteCode };
+      return { changed: true, inviteCode, targetIsOwner };
     }
   }
-  return { changed: true };
+  return { changed: true, targetIsOwner };
 }

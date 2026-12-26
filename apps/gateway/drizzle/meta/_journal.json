@@ -225,6 +225,13 @@
       "when": 1798213888155,
       "tag": "0031_placement_tone_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798297922256,
+      "tag": "0032_push_broadcasts_event_cancel",
+      "breakpoints": true
     }
   ]
 }

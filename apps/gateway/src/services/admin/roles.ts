@@ -1,4 +1,4 @@
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { StaffRole } from '@vietlearning/contracts/db';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from './audit.js';
@@ -42,9 +42,11 @@ export async function revokeRole(tx: Tx, userId: string, role: StaffRole): Promi
 export async function hasOtherEnabledOwner(tx: Tx, adminId: string): Promise<boolean> {
   const r = schema.staffRoles;
   const a = schema.adminAccounts;
+  const t = schema.staffTotp;
   const [row] = await tx.select({ id: a.id }).from(r)
     .innerJoin(a, eq(a.id, r.adminId))
-    .where(and(eq(r.role, 'owner'), ne(a.id, adminId), isNull(a.disabledAt)))
+    .innerJoin(t, eq(t.adminId, a.id))
+    .where(and(eq(r.role, 'owner'), ne(a.id, adminId), isNull(a.disabledAt), isNotNull(t.confirmedAt)))
     .limit(1);
   return Boolean(row);
 }

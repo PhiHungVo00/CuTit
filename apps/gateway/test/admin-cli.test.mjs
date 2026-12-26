@@ -203,6 +203,7 @@ test('admin:disable đóng phiên và chặn đăng nhập; admin:enable mở l�
   try {
     await makeStaff(ctx);
     await makeStaff(ctx, 'chu.duphong');
+    await enrollFully(ctx, 'chu.duphong');
     const first = await enrollFully(ctx, 'chu.app');
     assert.equal((await run(ctx, 'disable', '--username', 'chu.app')).code, 0);
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 401);
@@ -222,6 +223,7 @@ test('admin:revoke: request kế tiếp bị 403 NGAY (không cache), dù access
   try {
     await makeStaff(ctx);
     await makeStaff(ctx, 'chu.duphong');
+    await enrollFully(ctx, 'chu.duphong');
     const first = await enrollFully(ctx, 'chu.app');
     assert.equal((await sessionInfo(ctx, first.accessToken)).statusCode, 200);
     const r = await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner');
@@ -250,6 +252,7 @@ test('admin:revoke thu phiên khi tài khoản còn vai trò; cấp lại quyề
   try {
     await makeStaff(ctx);
     await makeStaff(ctx, 'chu.duphong');
+    await enrollFully(ctx, 'chu.duphong');
     await run(ctx, 'grant', '--username', 'chu.app', '--role', 'support');
     const first = await enrollFully(ctx, 'chu.app');
     assert.equal((await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner')).code, 0);
@@ -323,6 +326,45 @@ test('bearer app không bao giờ thành quyền quản trị: tài khoản họ
     // Hai không gian tên riêng: tên học trùng tên quản trị vẫn chỉ là tài khoản học
     const learner = await registerUser(ctx, 'chu.app');
     assert.equal((await ctx.app.inject({ method: 'GET', url: '/admin/v1/session', headers: bearer(learner.appAccessToken) })).statusCode, 401);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('CLI kiểm tra tồn tại tên TRƯỚC khi hỏi mật khẩu và gửi cảnh báo cho thao tác nhạy cảm lên owner', async () => {
+  const mail = fakeMail(true);
+  const ctx = await makeAdminApp();
+  try {
+    const d = await ctx.db();
+    await run(ctx, 'create', '--username', 'chu.app', '--role', 'owner', '--email', 'owner@example.com');
+    await makeStaff(ctx, 'chu.duphong');
+    await enrollFully(ctx, 'chu.app');
+    // owner dự phòng CHƯA xác nhận TOTP => không cho tắt/thu chủ duy nhất đăng nhập được
+    assert.equal((await run(ctx, 'disable', '--username', 'chu.app')).code, 1);
+    assert.equal((await run(ctx, 'revoke', '--username', 'chu.app', '--role', 'owner')).code, 1);
+    await enrollFully(ctx, 'chu.duphong');
+
+    // readPassword KHÔNG được gọi khi create tên đã tồn tại hoặc set-password tên không tồn tại
+    let prompts = 0;
+    const readPassword = async () => { prompts++; return 'mat-khau-khac-2026'; };
+    const dup = await runAdminCli(['create', '--username', 'chu.app', '--role', 'editor'], { db: d, now: ctx.clock, mfaKey: MFA_KEY, readPassword });
+    assert.equal(dup.code, 1);
+    const missing = await runAdminCli(['set-password', '--username', 'khong.ton.tai'], { db: d, now: ctx.clock, readPassword });
+    assert.equal(missing.code, 1);
+    assert.equal(prompts, 0);
+
+    // Thao tác nhạy cảm lên owner gửi cảnh báo qua mail
+    assert.equal((await runAdminCli(['set-password', '--username', 'chu.app'], { db: d, now: ctx.clock, mail, readPassword })).code, 0);
+    assert.equal((await runAdminCli(['reset-totp', '--username', 'chu.app'], { db: d, now: ctx.clock, mail, mfaKey: MFA_KEY })).code, 0);
+    // sau reset-totp của chu.app, chu.app không còn TOTP => không cho tắt chu.duphong
+    assert.equal((await run(ctx, 'disable', '--username', 'chu.duphong')).code, 1);
+    assert.equal((await runAdminCli(['disable', '--username', 'chu.app'], { db: d, now: ctx.clock, mail })).code, 0);
+    assert.equal((await runAdminCli(['revoke', '--username', 'chu.app', '--role', 'owner'], { db: d, now: ctx.clock, mail })).code, 0);
+    assert.equal(mail.sent.length, 4);
+    assert.match(mail.sent[0].subjectVi, /mật khẩu/i);
+    assert.match(mail.sent[1].subjectVi, /TOTP/i);
+    assert.match(mail.sent[2].subjectVi, /tắt/i);
+    assert.match(mail.sent[3].subjectVi, /thu hồi/i);
   } finally {
     await ctx.close();
   }

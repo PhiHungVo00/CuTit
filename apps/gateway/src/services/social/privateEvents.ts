@@ -1,6 +1,6 @@
-import { and, asc, count, desc, eq, gt, inArray, isNull, lte, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, type SQLWrapper } from 'drizzle-orm';
 import {
-  EventRejectionReasonSchema, type AdminEvent, type AdminManagedEvents, type EventAction,
+  EventRejectionReasonSchema, type AdminEvent, type AdminEventCancelResult, type AdminManagedEvents, type EventAction,
   type EventDraft, type EventDraftUpdate, type EventTransition, type LearnerEvent
 } from '@vietlearning/contracts/api/private-event';
 import type { GatewayConfig } from '../../config.js';
@@ -31,9 +31,21 @@ const base = (e: Event) => ({
 });
 
 export function forStaff(e: Event, userId: string, now: Date): AdminEvent {
+  if (e.state === 'cancelled') throw unavailable();
   return {
     ...base(e), mine: userId === e.createdBy, questions: e.questions,
     state: e.state !== 'published' ? e.state : now < e.startsAt ? 'scheduled' : now < e.endsAt ? 'live' : 'finalized'
+  };
+}
+
+function forManagedStaff(e: Event, userId: string, now: Date): AdminManagedEvents['events'][number] {
+  return {
+    ...base(e), mine: userId === e.createdBy, questions: e.questions,
+    state: e.state === 'cancelled' ? 'cancelled' : e.state !== 'published' ? e.state : now < e.startsAt ? 'scheduled' : now < e.endsAt ? 'live' : 'finalized',
+    participation: { registered: 0, completed: 0 },
+    rejectionReason: null,
+    cancelledAt: e.cancelledAt ? e.cancelledAt.toISOString() : null,
+    cancelledReason: e.cancelledReason ?? null
   };
 }
 
@@ -44,10 +56,11 @@ async function markPreview(db: Db, rows: Event[], adminId: string) {
   if (seen.length) await db.insert(previews).values(seen).onConflictDoNothing();
 }
 
-async function staffEventRows(db: Db, actor: string, now: Date) {
+async function staffEventRows(db: Db, actor: string, now: Date, includeCancelled = false) {
   const [latest] = await db.select({ version: schema.contentReleases.version }).from(schema.contentReleases)
     .orderBy(desc(schema.contentReleases.version)).limit(1);
-  const rows = await db.select().from(events).where(gt(events.expiresAt, now))
+  const rows = await db.select().from(events)
+    .where(includeCancelled ? gt(events.expiresAt, now) : and(gt(events.expiresAt, now), ne(events.state, 'cancelled')))
     .orderBy(desc(events.startsAt), asc(events.id)).for('share');
   await markPreview(db, rows, actor);
   return { version: latest?.version ?? null, rows };
@@ -55,15 +68,15 @@ async function staffEventRows(db: Db, actor: string, now: Date) {
 
 export async function staffEvents(db: Db, actor: string, now: Date) {
   return db.transaction(async (tx) => {
-    const { version, rows } = await staffEventRows(tx, actor, now);
+    const { version, rows } = await staffEventRows(tx, actor, now, false);
     return { version, events: rows.map((row) => forStaff(row, actor, now)) };
   });
 }
 
 export async function managedStaffEvents(db: Db, actor: string, now: Date): Promise<AdminManagedEvents> {
   return db.transaction(async (tx) => {
-    const { version, rows } = await staffEventRows(tx, actor, now);
-    const published = rows.filter((row) => row.state === 'published').map((row) => row.id);
+    const { version, rows } = await staffEventRows(tx, actor, now, true);
+    const published = rows.filter((row) => row.state === 'published' || row.state === 'cancelled').map((row) => row.id);
     const totals = published.length ? await tx.select({
       id: entries.eventId, registered: count(), completed: count(entries.score)
     }).from(entries)
@@ -81,7 +94,7 @@ export async function managedStaffEvents(db: Db, actor: string, now: Date): Prom
     const reasons = new Map(rejections.map(({ id, meta }) => [id, EventRejectionReasonSchema.safeParse(meta.reason).data]));
 
     return { version, events: rows.map((row) => ({
-      ...forStaff(row, actor, now),
+      ...forManagedStaff(row, actor, now),
       participation: participation.get(row.id) ?? { registered: 0, completed: 0 },
       rejectionReason: reasons.get(row.id) ?? null
     })) };
@@ -128,6 +141,23 @@ export async function rejectEvent(db: Db, id: string, actor: string, clock: () =
   const [row] = await db.update(events).set({ state: 'draft' }).where(eq(events.id, id)).returning();
   await markPreview(db, [row!], actor);
   return forStaff(row!, actor, now);
+}
+
+/** Hủy sự kiện đã lên lịch hoặc đang diễn ra (published && now < endsAt). */
+export async function cancelEvent(db: Db, id: string, _actor: string, reason: string, clock: () => Date): Promise<AdminEventCancelResult> {
+  const [event] = await db.select().from(events).where(eq(events.id, id)).for('update');
+  const now = clock();
+  if (!event || event.expiresAt <= now) throw unavailable();
+  if (event.state !== 'published' || now >= event.endsAt) throw stale();
+  const [row] = await db.update(events).set({
+    state: 'cancelled', cancelledAt: now, cancelledReason: reason
+  }).where(eq(events.id, id)).returning();
+  return {
+    id: row!.id,
+    state: 'cancelled',
+    cancelledAt: row!.cancelledAt!.toISOString(),
+    cancelledReason: row!.cancelledReason!
+  };
 }
 
 export async function advanceEvent(db: Db, id: string, actor: string, action: EventTransition, clock: () => Date) {

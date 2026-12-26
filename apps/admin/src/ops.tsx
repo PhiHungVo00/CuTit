@@ -9,7 +9,7 @@ const Svg = ({ children, box = '0 0 24 24' }: { children: ReactNode; box?: strin
   </svg>
 );
 
-export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history' | 'calendar' | 'users' | 'chart' | 'sliders' | 'jobs';
+export type OpsIcon = 'book' | 'chat' | 'stamp' | 'flame' | 'check' | 'bird' | 'lock' | 'inbox' | 'units' | 'import' | 'history' | 'calendar' | 'users' | 'chart' | 'sliders' | 'jobs' | 'megaphone';
 
 export function OpsGlyph({ name }: { name: OpsIcon }) {
   switch (name) {
@@ -26,6 +26,13 @@ export function OpsGlyph({ name }: { name: OpsIcon }) {
         <Svg>
           <rect x="4" y="5.5" width="16" height="13" rx="3" fill="#f6dfaa" />
           <path d="m5.4 8 5.2 4.3a2 2 0 0 0 2.8 0L18.6 8M5.7 16l3.2-3m9.4 3-3.2-3" />
+        </Svg>
+      );
+    case 'megaphone':
+      return (
+        <Svg>
+          <path d="M5 10.5v3a1.5 1.5 0 0 0 1.5 1.5H9l7 4V5l-7 4H6.5A1.5 1.5 0 0 0 5 10.5Z" fill="#f6dfaa" />
+          <path d="M18.8 9.2a4.5 4.5 0 0 1 0 5.6M8.5 15l1.2 4" />
         </Svg>
       );
     case 'users':

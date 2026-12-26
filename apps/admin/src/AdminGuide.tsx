@@ -5,7 +5,7 @@ import { useI18n } from './i18n.js';
 import { AdminSpotlight, findAdminTarget, type AdminStep } from './AdminSpotlight.js';
 import './admin-guide.css';
 
-type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
+type Topic = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'broadcasts' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
 type Entry = { id: Topic; label: string };
 
 const copy = {
@@ -25,6 +25,7 @@ const copy = {
       queue: 'Lọc góp ý theo trạng thái hoặc loại. Mở một phiếu để xem chi tiết, đổi trạng thái và gửi lời nhắn.',
       users: 'Tìm tài khoản người học theo tên, mã hoặc email, rồi mở xem thông tin tổng hợp. Chủ app có thể khóa hoặc mở khóa.',
       staff: 'Tạo tài khoản nhân viên, đổi vai trò và quản lý quyền truy cập.',
+      broadcasts: 'Soạn, xem trước, xác nhận kèm TOTP và theo dõi số liệu gộp của thông báo đẩy hàng loạt.',
       chat: 'Đọc báo cáo và phần tin nhắn được lưu kèm. Xem kỹ bằng chứng trước khi cảnh báo hoặc giới hạn chat.',
       content: 'Tìm từ, câu, chủ đề, hình và âm thanh. Soạn bản nháp, kiểm tra rồi gửi duyệt.',
       units: 'Xếp thứ tự chủ đề, bài học và bài tập. Dùng Xem trước để thử bài như người học.',
@@ -53,6 +54,7 @@ const copy = {
       queue: 'Filter feedback by status or type. Open an item to read it, update its status and send a message.',
       users: 'Search learner accounts by name, ID or email, then open their summary. The app owner can lock or unlock accounts.',
       staff: 'Create staff accounts, change roles and manage access.',
+      broadcasts: 'Compose, preview, confirm with TOTP and monitor aggregate stats for broadcast notifications.',
       chat: 'Read a report and its saved message excerpt. Check the evidence before issuing a warning or restricting chat.',
       content: 'Find words, sentences, units, images and audio. Write a draft, check it and submit it for review.',
       units: 'Reorder units, lessons and exercises. Use Preview to try a lesson as a learner.',
@@ -84,6 +86,9 @@ const contextual: Record<Topic, { selector: string; vi: string; en: string; text
   staff: { selector: '[data-admin-guide="staff-add"]', vi: 'Thêm nhân viên', en: 'Add staff',
     textVi: 'Xác nhận bằng mã 6 số. Mật khẩu tạm và mã mời chỉ hiện một lần.',
     textEn: 'Confirm with a six-digit code. The temporary password and invite code appear once.' },
+  broadcasts: { selector: '[data-admin-guide="view"]', vi: 'Thông báo hàng loạt', en: 'Broadcasts',
+    textVi: 'Luôn xem trước số thiết bị đủ điều kiện rồi mới xác nhận gửi hoặc hẹn giờ kèm mã 6 số.',
+    textEn: 'Always preview the estimated audience before confirming or scheduling with your 6-digit code.' },
   chat: { selector: 'section > label select', vi: 'Lọc báo cáo chat', en: 'Filter chat reports',
     textVi: 'Chọn trạng thái để xem những báo cáo mới, đang xử lý hoặc đã đóng.',
     textEn: 'Choose a status to find new reports, reports in progress or closed reports.' },
