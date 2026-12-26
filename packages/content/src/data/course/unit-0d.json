@@ -250,6 +250,19 @@
       "exercises": [
         { "type": "story", "story": "st4" }
       ]
+    },
+    {
+      "id": "u0dl14",
+      "title": "Chính tả",
+      "titleEn": "Dictation",
+      "exercises": [
+        { "type": "assemble", "syllable": "y43" },
+        { "type": "assemble", "syllable": "y46" },
+        { "type": "assemble", "syllable": "y59" },
+        { "type": "assemble", "syllable": "y63" },
+        { "type": "assemble", "syllable": "y70" },
+        { "type": "assemble", "syllable": "y71" }
+      ]
     }
   ],
   "testOut": [
