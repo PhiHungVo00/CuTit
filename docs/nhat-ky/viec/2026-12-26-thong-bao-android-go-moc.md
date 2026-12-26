@@ -13,3 +13,4 @@ Phiên Codex trong thư mục CuTit-thong-bao, ngày 26/12/2026.
 - Chưa kiểm trên điện thoại thật và máy Xiaomi. Khi Android gộp nhiều thông báo của app thì ảnh lớn bị ẩn, do hệ thống quyết định.
 - Phiên Codex phóng chân dung Cu Tít lên khoảng 112 đơn vị trong `NotificationBadge.java`, cắt tròn mịn bằng `BitmapShader` và chuyển chữ đầu người gửi xuống góc dưới phải. `testApkDebugUnitTest` đạt 44/44, API đồ họa tương thích minSdk 23 theo dữ liệu SDK. Lint offline thiếu phụ thuộc AndroidX Test và lượt thử vẽ trên máy ảo bị hệ thống dừng.
 - Claude dựng lại APK, JUnit qua Gradle đạt, chụp lại trên máy ảo Android 15 với huy hiệu mới: tin nhắn 3/3, cuộc gọi đến 3/3, trả lời và vào cuộc gọi 2/2. Ảnh nhắc học giữ từ lượt trước vì phần đó không đổi.
+- Chủ dự án xem cả hai bản và chọn bản đầu (chữ cái lớn, Cu Tít nhỏ ở góc), nên `NotificationBadge.java` và ảnh được trả về bản đó. Duyệt gộp ngày 26/12.
