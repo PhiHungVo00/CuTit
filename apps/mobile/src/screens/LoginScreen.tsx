@@ -40,6 +40,7 @@ import { accountMessages } from '../i18n/account';
 import { learnerFullMessages } from '../i18n/learner';
 import { spotlightMessages } from '../i18n/shell';
 import { useUiLanguage } from '../i18n';
+import { requestSignOut } from '../sync/syncEngine';
 import { theme } from '../theme';
 
 type Tab = 'login' | 'register';
@@ -218,7 +219,10 @@ export function LoginScreen({ initialTab = 'login', open, onBack }: {
 
   const endSession = () =>
     run('logout', async () => {
-      await logout();
+      if (!(await requestSignOut(false))) {
+        setNotice(t('logoutWaitingNone'));
+        return;
+      }
       setUser(null);
       setTab('login');
       setBackupCode(undefined);

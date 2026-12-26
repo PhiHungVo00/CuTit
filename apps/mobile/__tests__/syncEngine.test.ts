@@ -11,6 +11,7 @@ const mockApplySyncedLearningState = jest.fn(async (updater: (s: object) => obje
   lessons: {}, testedOut: {}, badges: [], lessonsDone: 0, freezes: 0,
 }));
 const mockRequest = jest.fn();
+const mockLogout = jest.fn();
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: (...args: unknown[]) => mockGet(...args),
@@ -21,10 +22,13 @@ jest.mock('react-native', () => ({
 }));
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('@vietlearning/contracts/api', () => ({ SyncResponseSchema: {} }));
+jest.mock('../src/auth/accountExport', () => ({ clearAccountExports: jest.fn() }));
+jest.mock('../src/auth/localAccountData', () => ({ clearLocalAccountData: jest.fn() }));
 jest.mock('../src/auth/session', () => ({
   session: {
     info: () => mockTokenInfo(),
     getToken: () => mockGetToken(),
+    logout: (everywhere: boolean) => mockLogout(everywhere),
     onUserChange: () => () => undefined,
   },
 }));
@@ -168,7 +172,8 @@ test('resetLocalSync does not write old state back when reset fails', async () =
   mockSet.mockClear();
   mockResetLearningState.mockRejectedValueOnce(new Error('disk full'));
   await expect(sync.resetLocalSync()).rejects.toThrow('disk full');
-  expect(mockSet).not.toHaveBeenCalled();
+  // Chỉ được ghi trạng thái đã làm mới, không ghi ngược hàng đợi cũ.
+  for (const call of mockSet.mock.calls) expect(JSON.parse(call[1]).outbox).toEqual([]);
 
   mockSet.mockClear();
   const deleteAccount = jest.fn().mockRejectedValueOnce(new Error('network error'));
@@ -195,4 +200,38 @@ test('exposes session-reset without calling getToken', async () => {
   expect(sync.getSyncStatus()).toMatchObject({ error: 'session-reset' });
   await expect(sync.syncNow()).rejects.toThrow('reset');
   expect(mockGetToken).not.toHaveBeenCalled();
+});
+
+test('deletion preserves local data if the server fails, then wipes learning and sync when retried', async () => {
+  const sync = loadSync();
+  const clearDeviceData = jest.fn();
+  const removeOnServer = jest.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
+  await sync.flush({ pull: true });
+  const originalPending = sync.getSyncStatus().pending;
+
+  await expect(sync.resetLocalSync(removeOnServer, clearDeviceData)).rejects.toThrow('offline');
+  expect(sync.getSyncStatus().pending).toBe(originalPending);
+  expect(mockResetLearningState).not.toHaveBeenCalled();
+  expect(clearDeviceData).not.toHaveBeenCalled();
+
+  await expect(sync.resetLocalSync(removeOnServer, clearDeviceData)).resolves.toBeUndefined();
+  expect(mockResetLearningState).toHaveBeenCalledTimes(1);
+  expect(clearDeviceData).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(mockSet.mock.calls.at(-1)?.[1]).outbox).toEqual([]);
+  expect(sync.getSyncStatus().pending).toBe(0);
+});
+test('an offline sign-out keeps learning and allows the pending request to be canceled', async () => {
+  const sync = loadSync();
+  mockLogout.mockRejectedValueOnce(Object.assign(new Error('offline'), { kind: 'offline' }));
+  // A first successful pull establishes the default shadow without losing any events.
+  mockGet.mockResolvedValueOnce(JSON.stringify({
+    owner: 'test', outbox: [],
+    shadow: { preferences: { voiceId: 'north', speed: 1, dialect: 'north', correctionLevel: 'gentle', persona: 'tutor', uiLanguage: 'vi' } },
+  }));
+  await expect(sync.requestSignOut(true)).resolves.toBe(false);
+  expect(mockLogout).toHaveBeenCalledWith(true);
+  expect(sync.getSyncStatus().signOutPending).toBe(true);
+  expect(mockResetLearningState).not.toHaveBeenCalled();
+  await sync.cancelSignOut();
+  expect(sync.getSyncStatus().signOutPending).toBe(false);
 });
