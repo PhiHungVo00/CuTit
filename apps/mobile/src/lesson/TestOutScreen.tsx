@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { pathFullMessages } from '../i18n/lesson';
 import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
@@ -81,6 +82,15 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
     return <ScrollView contentContainerStyle={[styles.page, styles.center]}>
       <View style={styles.panel}>
         <View style={styles.hero}>
+          <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="testOutGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <Stop offset="0%" stopColor={theme.colors.zoneTrail} />
+                <Stop offset="100%" stopColor={theme.colors.mapPaper} />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#testOutGrad)" />
+          </Svg>
           <View style={styles.scene} pointerEvents="none">
             <CuIcon id="home-scene" width={260} height={168} />
             <Image source={coach} style={styles.sceneMascot} />
@@ -131,7 +141,8 @@ function Action({ label, onPress, primary, play }: {
   primary?: boolean;
   play?: boolean;
 }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} style={[styles.action, primary && styles.primary]}>
+  return <Pressable accessibilityRole="button" onPress={onPress}
+    style={({ pressed }) => [styles.action, primary && styles.primary, primary && pressed && styles.primaryPressed]}>
     {play && <CuIcon id="play" size={22} color={theme.colors.accentInk} />}
     <Text style={[styles.link, primary && styles.primaryText]}>{label}</Text>
   </Pressable>;
@@ -140,22 +151,24 @@ function Action({ label, onPress, primary, play }: {
 const styles = StyleSheet.create({
   page: { flexGrow: 1, padding: 14, gap: 12 },
   center: { justifyContent: 'center' },
-  panel: { borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.lg,
-    backgroundColor: theme.colors.surface, boxShadow: `0 4px 0 ${theme.colors.bookLayer}` },
-  hero: { alignItems: 'center', padding: 18, paddingBottom: 22, backgroundColor: theme.colors.surface2, borderRadius: theme.radius.lg },
+  panel: { borderWidth: 1, borderColor: theme.colors.bookRim, borderRadius: theme.radius.lg,
+    backgroundColor: theme.colors.surface, boxShadow: `0 4px 0 ${theme.colors.bookLayer}`, overflow: 'hidden' },
+  hero: { alignItems: 'center', padding: 18, paddingBottom: 22, position: 'relative', overflow: 'hidden' },
   scene: { width: 260, height: 168, maxWidth: '100%', alignItems: 'center' },
   sceneMascot: { width: '47%', height: '72%', left: '36%', bottom: '7%', position: 'absolute', resizeMode: 'contain' },
   kicker: { color: theme.colors.accentText, fontFamily: theme.fonts.bodyExtraBold, fontSize: 12, letterSpacing: 1.5, marginTop: 8, marginBottom: 6 },
   title: { color: theme.colors.heading, fontFamily: theme.fonts.display, fontSize: 32, lineHeight: 36, textAlign: 'center' },
   body: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 10 },
-  stats: { flexDirection: 'row', paddingBottom: 16, borderBottomWidth: 1, borderColor: theme.colors.line },
+  stats: { flexDirection: 'row', paddingBottom: 16, borderBottomWidth: 1, borderStyle: 'dashed', borderBottomColor: theme.colors.bookRim },
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 4, gap: 4 },
   divider: { borderLeftWidth: 1, borderColor: theme.colors.line },
   label: { color: theme.colors.ink, fontFamily: theme.fonts.bodyBold, fontSize: 14, textAlign: 'center' },
   value: { color: theme.colors.accentText, fontFamily: theme.fonts.display, fontSize: 32, lineHeight: 34 },
   rules: { color: theme.colors.ink, fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 23, textAlign: 'center', marginVertical: 16 },
   action: { minHeight: 48, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, borderRadius: theme.radius.md },
-  primary: { backgroundColor: theme.colors.accent, marginBottom: 8 },
+  primary: { backgroundColor: theme.colors.accent, borderWidth: 1, borderColor: theme.colors.accent,
+    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`, marginBottom: 11 },
+  primaryPressed: { transform: [{ translateY: 2 }], boxShadow: `0 1px 0 ${theme.colors.btnEdge}` },
   link: { color: theme.colors.accentText, fontFamily: theme.fonts.display, fontSize: 16 },
   primaryText: { color: theme.colors.accentInk },
   result: { padding: 16, alignItems: 'center', gap: 12 },

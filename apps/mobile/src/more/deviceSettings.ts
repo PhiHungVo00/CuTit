@@ -6,9 +6,11 @@ import { AccessibilityInfo } from 'react-native';
 const KEY = 'cutit_rn_device_settings';
 
 export type UiLanguage = 'vi' | 'en';
+export type ThemeChoice = 'light' | 'dark' | 'system';
 export type { MusicChoice };
 
 export interface DeviceSettings {
+  theme: ThemeChoice;
   listening: boolean;
   speaking: boolean;
   sfx: boolean;
@@ -27,6 +29,7 @@ export interface DeviceSettings {
 }
 
 const defaults: DeviceSettings = {
+  theme: 'light',
   listening: true,
   speaking: true,
   sfx: true,
@@ -60,6 +63,7 @@ const ready = AsyncStorage.getItem(KEY)
           typeof parsed.musicVolume === 'number' && Number.isFinite(parsed.musicVolume)
             ? Math.max(0, Math.min(1, parsed.musicVolume))
             : defaults.musicVolume,
+        theme: parsed.theme === 'dark' || parsed.theme === 'system' ? parsed.theme : 'light',
         uiLanguage: parsed.uiLanguage === 'en' ? 'en' : 'vi',
       };
     }

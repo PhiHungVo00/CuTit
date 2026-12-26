@@ -390,8 +390,8 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontFamily: theme.fonts.display,
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 20,
+    lineHeight: 24,
     letterSpacing: -0.36,
     color: theme.colors.ink,
     includeFontPadding: false,
@@ -412,9 +412,9 @@ const styles = StyleSheet.create({
   quietBtn: {
     alignSelf: 'flex-start',
     minHeight: 48,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-    borderRadius: 13,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: theme.radius.md,
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
   },
   quietBtnText: {
     fontFamily: theme.fonts.display,
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 18,
     color: theme.colors.ink,
     includeFontPadding: false,

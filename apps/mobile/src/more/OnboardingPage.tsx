@@ -1,23 +1,40 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GatewayRequestError, request } from '@vietlearning/api-client';
-import { PlacementNextResponseSchema, type PlacementQuestionSchema } from '@vietlearning/contracts/api/endpoints';
+import {
+  PlacementNextResponseSchema,
+  type PlacementQuestionSchema,
+} from '@vietlearning/contracts/api/endpoints';
 import type { z } from 'zod';
-import { getSpeechPreferences, setSpeechPreferences, speechVoices, type Dialect } from '../audio/playSample';
+import {
+  getSpeechPreferences,
+  setSpeechPreferences,
+  speechVoices,
+  type Dialect,
+} from '../audio/playSample';
 import { authErrorMessage } from '../auth/session';
 import { saveOnboarding, useLearningState } from '../lesson/learningStore';
 import { learnerFullMessages } from '../i18n/learner';
-import { useUiLanguage } from '../i18n';
+import { setUiLanguage, useUiLanguage } from '../i18n';
 import { theme } from '../theme';
-import { DetailButton, DetailCard, DetailPage, DetailText } from './DetailParts';
+import { DetailPage } from './DetailParts';
+import { PrefRadioGroup, PrimaryButton, QuietButton, SettingPaper } from './WebControls';
 import type { SubRouteProps } from './index';
 
 const GOAL_IDS = ['daily', 'travel', 'work', 'family'] as const;
-const languages = [['en', 'English'], ['ko', '한국어'], ['ja', '日本語'], ['zh', '中文'], ['fr', 'Français'], ['other', 'other']] as const;
+const MAIN_LANGS = [{ value: 'en', label: 'English' }] as const;
+const MORE_LANGS = [
+  ['ko', '한국어'],
+  ['ja', '日本語'],
+  ['zh', '中文'],
+  ['fr', 'Français'],
+  ['other', 'other'],
+] as const;
 const DIALECT_IDS = ['north', 'central', 'south'] as const;
-const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
-const couple = require('../assets/cutit/cutit-suy-nghi.webp');
-const celebration = require('../assets/cutit/cutit-an-mung.webp');
+const LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+const mascotWave = require('../assets/cutit/cutit-chao.webp');
+const mascotThink = require('../assets/cutit/cutit-suy-nghi.webp');
+const mascotCelebrate = require('../assets/cutit/cutit-an-mung.webp');
 type Question = z.infer<typeof PlacementQuestionSchema>;
 type Mode = 'choose' | 'quiz' | 'manual' | 'result';
 
@@ -26,12 +43,21 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
   const lang = useUiLanguage();
   const profile = useLearningState().onboarding;
   const titles = [t('goalQ'), t('langQ'), t('dialectQ'), t('beginnerQ'), t('levelQ')];
-  const levelHints = [t('level.1'), t('level.2'), t('level.3'), t('level.4'), t('level.5'), t('level.6')];
+  const levelHints = [
+    t('level.1'),
+    t('level.2'),
+    t('level.3'),
+    t('level.4'),
+    t('level.5'),
+    t('level.6'),
+  ];
   const [step, setStep] = useState(0);
   const [goal, setGoal] = useState(profile?.goal);
   const [language, setLanguage] = useState(profile?.nativeLang);
   const [dialect, setDialect] = useState<Dialect | undefined>(profile?.dialect);
-  const [moreLanguages, setMoreLanguages] = useState(false);
+  const [moreLanguages, setMoreLanguages] = useState(
+    Boolean(profile?.nativeLang && profile.nativeLang !== 'en'),
+  );
   const [mode, setMode] = useState<Mode>('choose');
   const [level, setLevel] = useState<number>();
   const [question, setQuestion] = useState<Question>();
@@ -45,8 +71,13 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
   const runQuiz = async (choice?: number, restart = false) => {
     if (busy) return;
     if (restart || !quiz.current) {
-      quiz.current = { id: globalThis.crypto?.randomUUID?.() ??
-        'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)) };
+      quiz.current = {
+        id:
+          globalThis.crypto?.randomUUID?.() ??
+          'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () =>
+            Math.floor(Math.random() * 16).toString(16),
+          ),
+      };
       setQuestion(undefined);
     }
     const controller = new AbortController();
@@ -54,11 +85,14 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
     setMode('quiz');
     setBusy(true);
     setError('');
-    const answer = choice === undefined || !question ? undefined : { questionId: question.id, choice };
+    const answer =
+      choice === undefined || !question ? undefined : { questionId: question.id, choice };
     failedChoice.current = restart ? undefined : choice;
     try {
       const result = await request('/v1/placement/next', {
-        body: { sessionId: quiz.current.id, ...(answer ? { answer } : {}) }, schema: PlacementNextResponseSchema, signal: controller.signal,
+        body: { sessionId: quiz.current.id, ...(answer ? { answer } : {}) },
+        schema: PlacementNextResponseSchema,
+        signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       if (result.finished && result.assignedLevel) {
@@ -68,15 +102,21 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
       } else if (!result.finished && result.question) {
         setQuestion(result.question);
       } else {
-        setError(lang === 'en' ? t('quizOffline') : 'Chưa tải được câu hỏi. Hãy thử lại.');
+        setError(t('quizOffline'));
       }
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof GatewayRequestError && err.status === 409
-        ? t('sessionExpired') : authErrorMessage(err));
+      if (!controller.signal.aborted) {
+        setError(
+          err instanceof GatewayRequestError && err.status === 409
+            ? t('sessionExpired')
+            : authErrorMessage(err),
+        );
+      }
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
+
   const back = () => {
     if (!step) return onBack();
     setError('');
@@ -90,6 +130,7 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
     }
     setStep(value => value - 1);
   };
+
   const finish = async (assignedLevel: number, skipIntro: boolean) => {
     if (!goal || !language || !dialect || busy) return;
     setBusy(true);
@@ -98,78 +139,440 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
       setSpeechPreferences({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id });
       await saveOnboarding({ goal, nativeLang: language, dialect, level: assignedLevel, skipIntro });
       open('/');
-    } catch (err) { setError(authErrorMessage(err)); }
-    finally { setBusy(false); }
+    } catch (err) {
+      setError(authErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const heading = step !== 4 || mode === 'choose' ? titles[step] : mode === 'manual'
-    ? t('manualQ') : mode === 'result' ? t('yourLevel', { level: levels[(level ?? 1) - 1] })
-    : question?.prompt ?? t('preparing');
-  const next = (available: boolean) => <DetailButton primary label={t('next')} disabled={!available} onPress={() => setStep(n => n + 1)} />;
-  return <DetailPage title={t('startTitle')} zone="trail" eyebrow={t('startEyebrow')} onBack={back}>
-    <View style={styles.progress}><View style={[styles.fill, { width: `${(step + 1) * 20}%` }]} /></View>
-    <DetailText>{t('stepOf', { n: step + 1, total: 5 })}</DetailText>
-    <DetailCard>
-      <View style={styles.header}>
-        <View style={styles.copy}><DetailText title>{heading}</DetailText></View>
-        <Image source={mode === 'result' ? celebration : couple} style={styles.pose} />
+  const stepHead = (heading: string, pose: 'wave' | 'think' = 'think') => (
+    <View style={styles.stepHead}>
+      <Text style={styles.stepTitle}>{heading}</Text>
+      <Image
+        source={pose === 'wave' ? mascotWave : mascotThink}
+        style={styles.pose}
+        resizeMode="contain"
+        accessibilityIgnoresInvertColors
+      />
+    </View>
+  );
+
+  return (
+    <DetailPage
+      title={t('startTitle')}
+      zone="trail"
+      eyebrow={t('startEyebrow')}
+      hideBack
+      onBack={back}
+    >
+      <View style={styles.stepBar}>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 1, max: 5, now: step + 1 }}
+          style={styles.progress}
+        >
+          <View style={[styles.fill, { width: `${(step + 1) * 20}%` }]} />
+        </View>
+        <Text style={styles.stepCount}>{t('stepOf', { n: step + 1, total: 5 })}</Text>
       </View>
-      {step === 0 && <>
-        <DetailText>{t('startHeroText')}</DetailText>
-        <DetailText title>{t('goalLegend')}</DetailText>
-        {GOAL_IDS.map(id => <DetailButton key={id} label={t(`goal.${id}`)} selected={id === goal} onPress={() => setGoal(id)} />)}
-        {next(Boolean(goal))}
-      </>}
-      {step === 1 && <>
-        <DetailText>{t('langWhy')}</DetailText>
-        {(moreLanguages ? languages : languages.slice(0, 1)).map(([id, label]) =>
-          <DetailButton key={id} label={id === 'other' ? t('langOther') : label} selected={id === language} onPress={() => setLanguage(id)} />)}
-        {!moreLanguages && <DetailButton label={t('langMore')} onPress={() => setMoreLanguages(true)} />}
-        {next(Boolean(language))}
-      </>}
-      {step === 2 && <>
-        <DetailText>{t('dialectLater')}</DetailText>
-        {DIALECT_IDS.map(id => <DetailButton key={id} label={t(`dialect.${id}`)} selected={id === dialect} onPress={() => setDialect(id)} />)}
-        {next(Boolean(dialect))}
-      </>}
-      {step === 3 && <>
-        <DetailButton primary label={t('beginnerYes')} disabled={busy} onPress={() => void finish(1, false)} />
-        <DetailButton label={t('beginnerSome')} disabled={busy} onPress={() => setStep(4)} />
-      </>}
-      {step === 4 && mode === 'choose' && <>
-        <DetailButton primary label={t('takeTest')} onPress={() => void runQuiz(undefined, true)} />
-        <DetailText>{t('testHint')}</DetailText>
-        <DetailButton label={t('pickLevel')} onPress={() => { setLevel(undefined); setMode('manual'); }} />
-      </>}
-      {step === 4 && mode === 'quiz' && <>
-        {question && <DetailText>{t('quizLabel')}{t('quizProgress', { i: question.index, max: question.maxQuestions })}</DetailText>}
-        {question?.options.map((option, i) => <DetailButton key={i} label={option} disabled={busy || Boolean(error)}
-          onPress={() => void runQuiz(i)} />)}
-        {busy && <DetailText>{t('processing')}</DetailText>}
-        {error && <>
-          <DetailButton label={t('retry')} onPress={() => void runQuiz(failedChoice.current)} />
-          <DetailButton label={t('restart')} onPress={() => void runQuiz(undefined, true)} />
-          <DetailButton label={t('pickLevelShort')} onPress={() => { setError(''); setLevel(undefined); setMode('manual'); }} />
-        </>}
-      </>}
-      {step === 4 && mode === 'manual' && <>
-        {levels.map((value, i) => <DetailButton key={value} label={`${value} · ${levelHints[i]}`} selected={level === i + 1} onPress={() => setLevel(i + 1)} />)}
-        <DetailButton primary label={t('next')} disabled={!level} onPress={() => { setFromTest(false); setMode('result'); }} />
-      </>}
-      {step === 4 && mode === 'result' && level && <>
-        <DetailText>{levelHints[level - 1]}{fromTest ? `. ${t('fromTest').replace(/;\s*$/, '.')}` : '.'}</DetailText>
-        <DetailButton primary label={t('startLearning')} disabled={busy} onPress={() => void finish(level, true)} />
-      </>}
-      {error && <DetailText>{error}</DetailText>}
-    </DetailCard>
-  </DetailPage>;
+
+      <SettingPaper style={styles.card}>
+        {step === 0 ? (
+          <>
+            {stepHead(titles[0], 'wave')}
+            <Text style={styles.lead}>{t('startHeroText')}</Text>
+            <PrefRadioGroup
+              legend={t('uiLangLegend')}
+              value={lang}
+              columns={2}
+              pressedEdge
+              options={[
+                { value: 'en', label: 'English' },
+                { value: 'vi', label: 'Tiếng Việt' },
+              ]}
+              onChange={nextLang => {
+                void setUiLanguage(nextLang).catch(() => undefined);
+              }}
+            />
+            <PrefRadioGroup
+              legend={t('goalLegend')}
+              value={goal}
+              columns={2}
+              showDot={false}
+              centered
+              pressedEdge
+              options={GOAL_IDS.map(id => ({
+                value: id,
+                label: t(`goal.${id}`),
+              }))}
+              onChange={setGoal}
+            />
+            <PrimaryButton
+              fullWidth
+              label={t('next')}
+              disabled={!goal}
+              onPress={() => setStep(1)}
+            />
+          </>
+        ) : null}
+
+        {step === 1 ? (
+          <>
+            {stepHead(titles[1])}
+            <Text style={styles.lead}>{t('langWhy')}</Text>
+            <PrefRadioGroup
+              legend={t('langLegend')}
+              value={language}
+              pressedEdge
+              options={MAIN_LANGS}
+              onChange={setLanguage}
+            />
+            <View style={styles.moreBox}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: moreLanguages }}
+                onPress={() => setMoreLanguages(openMore => !openMore)}
+                style={styles.moreToggle}
+              >
+                <Text style={styles.moreToggleText}>
+                  {moreLanguages ? '▾ ' : '▸ '}
+                  {t('langMore')}
+                </Text>
+              </Pressable>
+              {moreLanguages ? (
+                <View style={styles.moreBody}>
+                  <PrefRadioGroup
+                    legend={t('langMoreLegend')}
+                    value={language}
+                    pressedEdge
+                    options={MORE_LANGS.map(([id, label]) => ({
+                      value: id,
+                      label: id === 'other' ? t('langOther') : label,
+                    }))}
+                    onChange={setLanguage}
+                  />
+                </View>
+              ) : null}
+            </View>
+            <PrimaryButton
+              fullWidth
+              label={t('next')}
+              disabled={!language}
+              onPress={() => setStep(2)}
+            />
+          </>
+        ) : null}
+
+        {step === 2 ? (
+          <>
+            {stepHead(titles[2])}
+            <Text style={styles.lead}>{t('dialectLater')}</Text>
+            <PrefRadioGroup<Dialect>
+              legend={t('dialectLegend')}
+              value={dialect}
+              pressedEdge
+              options={DIALECT_IDS.map(id => ({
+                value: id,
+                label: t(`dialect.${id}`),
+                hint: t(`dialect.${id}.hint`),
+              }))}
+              onChange={setDialect}
+            />
+            <PrimaryButton
+              fullWidth
+              label={t('next')}
+              disabled={!dialect}
+              onPress={() => setStep(3)}
+            />
+          </>
+        ) : null}
+
+        {step === 3 ? (
+          <>
+            {stepHead(titles[3])}
+            <PrimaryButton
+              fullWidth
+              label={t('beginnerYes')}
+              disabled={busy}
+              onPress={() => void finish(1, false)}
+            />
+            <QuietButton
+              fullWidth
+              label={t('beginnerSome')}
+              disabled={busy}
+              onPress={() => setStep(4)}
+            />
+          </>
+        ) : null}
+
+        {step === 4 && mode === 'choose' ? (
+          <>
+            {stepHead(titles[4])}
+            <PrimaryButton
+              fullWidth
+              label={t('takeTest')}
+              onPress={() => void runQuiz(undefined, true)}
+            />
+            <Text style={styles.caption}>{t('testHint')}</Text>
+            <QuietButton
+              fullWidth
+              label={t('pickLevel')}
+              onPress={() => {
+                setLevel(undefined);
+                setMode('manual');
+              }}
+            />
+          </>
+        ) : null}
+
+        {step === 4 && mode === 'quiz' ? (
+          <>
+            <Text style={styles.quizEyebrow}>
+              {t('quizLabel')}
+              {question
+                ? t('quizProgress', { i: question.index, max: question.maxQuestions })
+                : ''}
+            </Text>
+            <Text style={styles.stepTitle}>
+              {question
+                ? lang === 'en' && question.promptEn
+                  ? question.promptEn
+                  : question.prompt
+                : t('preparing')}
+            </Text>
+            {question ? (
+              <View style={styles.quizOptions}>
+                {question.options.map((option, i) => (
+                  <QuietButton
+                    key={option}
+                    fullWidth
+                    label={option}
+                    disabled={busy || Boolean(error)}
+                    onPress={() => void runQuiz(i)}
+                    style={styles.quizChoice}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {busy ? <Text style={styles.caption}>{t('processing')}</Text> : null}
+            {error ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.errorText}>{error}</Text>
+                <PrimaryButton
+                  fullWidth
+                  label={t('retry')}
+                  onPress={() => void runQuiz(failedChoice.current)}
+                />
+                <QuietButton
+                  fullWidth
+                  label={t('restart')}
+                  onPress={() => void runQuiz(undefined, true)}
+                />
+                <QuietButton
+                  fullWidth
+                  label={t('pickLevelShort')}
+                  onPress={() => {
+                    setError('');
+                    setLevel(undefined);
+                    setMode('manual');
+                  }}
+                />
+              </View>
+            ) : null}
+          </>
+        ) : null}
+
+        {step === 4 && mode === 'manual' ? (
+          <>
+            {stepHead(t('manualQ'))}
+            <PrefRadioGroup
+              legend={t('cefrLegend')}
+              value={level ? String(level) : null}
+              pressedEdge
+              options={LEVELS.map((code, i) => ({
+                value: String(i + 1),
+                label: code,
+                hint: levelHints[i],
+              }))}
+              onChange={val => setLevel(Number(val))}
+            />
+            <PrimaryButton
+              fullWidth
+              label={t('next')}
+              disabled={!level}
+              onPress={() => {
+                setFromTest(false);
+                setMode('result');
+              }}
+            />
+          </>
+        ) : null}
+
+        {step === 4 && mode === 'result' && level ? (
+          <View style={styles.resultWrap}>
+            <Image
+              source={mascotCelebrate}
+              style={styles.resultPose}
+              resizeMode="contain"
+              accessibilityIgnoresInvertColors
+            />
+            <Text style={styles.resultTitle}>
+              {t('yourLevel', { level: LEVELS[level - 1] })}
+            </Text>
+            <Text style={styles.resultDesc}>
+              {levelHints[level - 1]}. {fromTest ? t('fromTest') : ''}
+              {t('adapts')}
+            </Text>
+            <PrimaryButton
+              fullWidth
+              label={t('startLearning')}
+              disabled={busy}
+              onPress={() => void finish(level, true)}
+            />
+          </View>
+        ) : null}
+
+        {error && mode !== 'quiz' ? <Text style={styles.errorText}>{error}</Text> : null}
+      </SettingPaper>
+
+      {step > 0 ? <QuietButton fullWidth label={t('back')} onPress={back} /> : null}
+    </DetailPage>
+  );
 }
 
 const styles = StyleSheet.create({
-  progress: { height: 10, borderRadius: 6, overflow: 'hidden', backgroundColor: theme.colors.line },
-  fill: { height: '100%', backgroundColor: theme.colors.accent },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.colors.zoneTrail,
-    padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.line },
-  copy: { flex: 1 },
-  pose: { width: 56, height: 64, resizeMode: 'contain' },
+  stepBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  progress: {
+    flex: 1,
+    height: 8,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: theme.colors.line,
+  },
+  fill: {
+    height: '100%',
+    borderRadius: 20,
+    backgroundColor: theme.colors.accentText,
+  },
+  stepCount: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  card: {
+    paddingHorizontal: 13,
+    paddingVertical: 13,
+    gap: 10,
+  },
+  stepHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: theme.colors.zonePassport,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  stepTitle: {
+    flex: 1,
+    fontFamily: theme.fonts.display,
+    fontSize: 19,
+    lineHeight: 23,
+    letterSpacing: -0.2,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  pose: {
+    width: 46,
+    height: 54,
+    flexShrink: 0,
+  },
+  lead: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20.5,
+    color: theme.colors.inkMuted,
+  },
+  caption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: theme.colors.inkMuted,
+  },
+  moreBox: {
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 12,
+  },
+  moreToggle: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  moreToggleText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 14,
+    color: theme.colors.ink,
+  },
+  moreBody: {
+    paddingBottom: 12,
+  },
+  quizEyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    letterSpacing: 1.1,
+    textTransform: 'uppercase',
+    color: theme.colors.accentText,
+  },
+  quizOptions: {
+    gap: 8,
+  },
+  quizChoice: {
+    justifyContent: 'flex-start',
+    minHeight: 54,
+  },
+  errorBox: {
+    backgroundColor: theme.colors.dangerSoft,
+    borderRadius: 12,
+    padding: 12,
+    gap: 8,
+  },
+  errorText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    color: theme.colors.dangerInk,
+  },
+  resultWrap: {
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 6,
+  },
+  resultPose: {
+    width: 120,
+    height: 138,
+  },
+  resultTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
+    color: theme.colors.ink,
+    textAlign: 'center',
+  },
+  resultDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+  },
 });

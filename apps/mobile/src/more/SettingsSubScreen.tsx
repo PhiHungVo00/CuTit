@@ -13,7 +13,8 @@ import {
   type Dialect,
   type SpeechPreferences,
 } from '../audio/playSample';
-import { learnerMessages, settingsMessages } from '../i18n/messages';
+import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
+import { settingsMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -21,7 +22,7 @@ import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
 import type { SubRouteProps } from './index';
 import { ExerciseSettings } from './SettingsPages';
 import { updateDeviceSettings, useDeviceSettings } from './deviceSettings';
-import { DetailText } from './DetailParts';
+import { PrefRadioGroup, QuietButton, SettingPaper, WebSlider } from './WebControls';
 import { request } from '@vietlearning/api-client';
 import { AppVersionResponseSchema } from '@vietlearning/contracts/api/appVersion';
 
@@ -54,7 +55,8 @@ const SETTING_ROWS: readonly SettingRowItem[] = [
 ];
 
 export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
-  const t = settingsMessages.useT();
+  const t = settingsFullMessages.useT();
+  const tm = settingsMessages.useT();
   const lang = useUiLanguage();
   const [checking, setChecking] = useState(false);
   const [updateState, setUpdateState] = useState<{ kind: 'idle' } | { kind: 'found'; version: string } | { kind: 'error' }>({ kind: 'idle' });
@@ -151,7 +153,7 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
           <Pressable
             testID="settings-row-update"
             accessibilityRole="button"
-            accessibilityLabel={t('checkUpdate')}
+            accessibilityLabel={tm('checkUpdate')}
             accessibilityState={{ busy: checking }}
             disabled={checking}
             onPress={() => void handleCheckUpdate()}
@@ -165,9 +167,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
               <MoreIcon id="update" size={25} />
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{t('checkUpdate')}</Text>
+              <Text style={styles.rowTitle}>{tm('checkUpdate')}</Text>
               <Text accessibilityLiveRegion="polite" style={styles.rowHint}>
-                {checking ? t('checkingUpdate') : updateHint}
+                {checking ? tm('checkingUpdate') : updateHint}
               </Text>
             </View>
           </Pressable>
@@ -178,73 +180,149 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
 }
 
 export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
-  const ts = settingsMessages.useT();
-  const tl = learnerMessages.useT();
+  const ts = settingsFullMessages.useT();
+  const tl = learnerFullMessages.useT();
   const lang = useUiLanguage();
   const [prefs, setPrefs] = useState<SpeechPreferences>();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
   const apply = (patch: Parameters<typeof updateDeviceSettings>[0]) => {
     setError('');
-    void updateDeviceSettings(patch).catch(() => setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'));
+    void updateDeviceSettings(patch).catch(() =>
+      setError(lang === 'en' ? 'Could not save settings.' : 'Chưa lưu được cài đặt.'),
+    );
   };
-  useEffect(() => { void getSpeechPreferences().then(setPrefs); }, []);
+  useEffect(() => {
+    void getSpeechPreferences().then(setPrefs);
+  }, []);
 
   const update = (next: SpeechPreferences) => {
     setSpeechPreferences(next);
     setPrefs(next);
   };
-  const choice = (label: string, selected: boolean, onPress: () => void) => (
-    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: selected }}
-      onPress={onPress} style={[styles.preferenceChoice, selected && styles.preferenceSelected]}>
-      <Text style={styles.rowTitle}>{label}</Text>
-    </Pressable>
-  );
+
+  const formatSpeed = (speed: number) => `${speed.toFixed(2).replace(/\.?0+$/, '')}×`;
+  const voiceName = (id: string, fallback: string) => {
+    if (lang === 'en') {
+      if (id === 'vi-VN-Standard-A') return 'Northern female (Hanoi)';
+      if (id === 'vi-VN-Standard-B') return 'Northern male (Hanoi)';
+      if (id === 'vi-VN-Standard-C') return 'Southern female (Saigon)';
+      if (id === 'vi-VN-Standard-D') return 'Central female (Huế)';
+    }
+    return fallback.replace('nữ', 'Nữ').replace('nam', 'Nam');
+  };
+  const tryLabel = tl('tryVoice').replace(/^[^\p{L}\p{N}]+/u, '').trim();
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      <MoreZoneHeader zone="passport" eyebrow={ts('settingsEyebrow')} title={ts('group.hoc')} marginBottom={12} />
-      <View style={styles.backWrap}><MoreBackButton label={ts('settingsBack')} onPress={onBack} /></View>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <MoreZoneHeader
+        zone="passport"
+        eyebrow={ts('settingsEyebrow')}
+        title={ts('group.hoc')}
+        marginBottom={12}
+      />
+      <View style={styles.backWrap}>
+        <MoreBackButton label={ts('settingsBack')} onPress={onBack} />
+      </View>
       {prefs ? (
-        <View style={[styles.paper, styles.preferences]}>
-          <Text style={styles.insetTitle}>{tl('voiceSection')}</Text>
-          <Text style={styles.rowTitle}>{tl('dialectLegend')}</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('dialectLegend')}>
-            {(['north', 'central', 'south'] as Dialect[]).map(dialect => choice(
-              tl(`dialect.${dialect}`), dialect === prefs.dialect,
-              () => update({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id }),
-            ))}
+        <SettingPaper>
+          <View style={styles.studySection}>
+            <Text style={styles.studyHeading}>{tl('voiceSection')}</Text>
+            <PrefRadioGroup
+              legend={tl('dialectLegend')}
+              value={prefs.dialect}
+              options={(['north', 'central', 'south'] as Dialect[]).map(dialect => ({
+                value: dialect,
+                label: tl(`dialect.${dialect}`),
+              }))}
+              onChange={dialect =>
+                update({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id })
+              }
+            />
+            <PrefRadioGroup
+              legend={tl('voiceLegend')}
+              value={prefs.voiceId}
+              options={speechVoices[prefs.dialect].map(voice => ({
+                value: voice.id,
+                label: voiceName(voice.id, voice.name),
+              }))}
+              onChange={voiceId => update({ ...prefs, voiceId })}
+            />
+            <WebSlider
+              testID="study-speed-slider"
+              label={tl('speed')}
+              valueText={formatSpeed(prefs.speed)}
+              value={prefs.speed}
+              min={0.5}
+              max={2}
+              step={0.25}
+              accessibilityValueText={tl('speedValue', { n: prefs.speed })}
+              onValueChange={speed => update({ ...prefs, speed })}
+            />
+            <QuietButton
+              testID="study-try-voice"
+              fullWidth
+              icon={<MoreIcon id="speaker" size={18} />}
+              label={tryLabel}
+              onPress={() =>
+                void playSample(
+                  'Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!',
+                  { baseRate: 1 },
+                )
+              }
+            />
           </View>
-          <Text style={styles.rowTitle}>{tl('voiceLegend')}</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('voiceLegend')}>
-            {speechVoices[prefs.dialect].map(voice => choice(
-              voice.name, voice.id === prefs.voiceId, () => update({ ...prefs, voiceId: voice.id }),
-            ))}
+
+          <View style={styles.studySection}>
+            <Text style={styles.studyHeading}>{tl('tutorSection')}</Text>
+            <PrefRadioGroup
+              legend={tl('personaLegend')}
+              value={settings.persona}
+              options={[
+                {
+                  value: 'be_cu_tit',
+                  label: 'Bé Cu Tít',
+                  hint: tl('persona.be_cu_tit.hint'),
+                },
+                {
+                  value: 'co_giao',
+                  label: tl('persona.co_giao'),
+                  hint: tl('persona.co_giao.hint'),
+                },
+              ]}
+              onChange={persona => apply({ persona })}
+            />
+            <PrefRadioGroup
+              legend={tl('correctionLegend')}
+              value={settings.correctionLevel}
+              options={[
+                {
+                  value: 'gentle',
+                  label: tl('correction.gentle'),
+                  hint: tl('correction.gentle.hint'),
+                },
+                {
+                  value: 'strict',
+                  label: tl('correction.strict'),
+                  hint: tl('correction.strict.hint'),
+                },
+                {
+                  value: 'off',
+                  label: tl('correction.off'),
+                  hint: tl('correction.off.hint'),
+                },
+              ]}
+              onChange={correctionLevel => apply({ correctionLevel })}
+            />
           </View>
-          <Text style={styles.rowTitle}>{tl('speed')}</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('speed')}>
-            {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => choice(
-              `${speed}×`, speed === prefs.speed, () => update({ ...prefs, speed }),
-            ))}
-          </View>
-          <Pressable accessibilityRole="button" style={styles.preferenceChoice}
-            onPress={() => void playSample('Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', { baseRate: 1 })}>
-            <Text style={styles.rowTitle}>{tl('tryVoice')}</Text>
-          </Pressable>
-          <Text style={styles.insetTitle}>{tl('tutorSection')}</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('personaLegend')}>
-            {choice(tl('persona.be_cu_tit'), settings.persona === 'be_cu_tit', () => apply({ persona: 'be_cu_tit' }))}
-            {choice(tl('persona.co_giao'), settings.persona === 'co_giao', () => apply({ persona: 'co_giao' }))}
-          </View>
-          <Text style={styles.rowTitle}>{tl('correctionLegend')}</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('correctionLegend')}>
-            {choice(tl('correction.gentle'), settings.correctionLevel === 'gentle', () => apply({ correctionLevel: 'gentle' }))}
-            {choice(tl('correction.strict'), settings.correctionLevel === 'strict', () => apply({ correctionLevel: 'strict' }))}
-            {choice(tl('correction.off'), settings.correctionLevel === 'off', () => apply({ correctionLevel: 'off' }))}
-          </View>
-          {error && <DetailText>{error}</DetailText>}
+
+          {error ? <Text style={styles.studyError}>{error}</Text> : null}
           <ExerciseSettings />
-        </View>
+        </SettingPaper>
       ) : null}
     </ScrollView>
   );
@@ -314,13 +392,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  preferences: { gap: 10, paddingBottom: 16 },
-  preferenceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  preferenceChoice: {
-    minHeight: 44, justifyContent: 'center', paddingHorizontal: 12,
-    borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.md,
+  studySection: { gap: 12 },
+  studyHeading: {
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    includeFontPadding: false,
   },
-  preferenceSelected: { backgroundColor: theme.colors.zonePassport, borderColor: theme.colors.accent },
+  studyError: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 13.5,
+    color: theme.colors.dangerInk,
+  },
   list: {
     width: '100%',
   },

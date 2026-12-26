@@ -20,6 +20,7 @@ export type CuIconId =
   | 'train-flag'
   | 'stamp'
   | 'mic'
+  | 'camera'
   | 'gear'
   | 'clock'
   | 'lock'
@@ -394,6 +395,35 @@ export function CuIcon({
             strokeWidth={DEFAULT_STROKE_WIDTH}
             strokeLinecap="round"
             strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'camera':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="M4 8h3.5L9 5.5h6L16.5 8H20q1 0 1 1v9q0 1-1 1H4q-1 0-1-1V9q0-1 1-1z"
+            fill="#badbcc"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle
+            cx={12}
+            cy={13}
+            r={3.5}
+            fill="#ffe189"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+          />
+          <Path
+            d="M17.5 10.5h1"
+            fill="none"
+            stroke="#67565e"
+            strokeWidth={DEFAULT_STROKE_WIDTH}
+            strokeLinecap="round"
           />
         </Svg>
       );

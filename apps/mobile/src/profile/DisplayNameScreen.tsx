@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { request, type RequestTokenProvider } from '@vietlearning/api-client';
 import { DisplayNameSchema, FriendProfileResponseSchema } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { displayNameMessages } from '../i18n/account';
-import { DetailButton, DetailCard, DetailField, DetailPage, DetailText } from '../more/DetailParts';
+import { DetailPage } from '../more/DetailParts';
+import { PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
+import { theme } from '../theme';
 
 export function DisplayNameScreen({ onBack }: SubRouteProps) {
   const t = displayNameMessages.useT();
@@ -22,15 +25,24 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
       const owner = await session.info();
       if (!owner) throw new Error();
       const getToken: RequestTokenProvider = rejected => session.getUserToken(owner, rejected);
-      const profile = await request('/v1/friends/profile', { schema: FriendProfileResponseSchema, getToken, signal });
+      const profile = await request('/v1/friends/profile', {
+        schema: FriendProfileResponseSchema,
+        getToken,
+        signal,
+      });
       if (!signal.aborted) {
         binding.current = { getToken, signal };
         setName(profile.displayName ?? '');
         setReady(true);
       }
     };
-    void load().catch(() => { if (!signal.aborted) setErrorKey('failed'); });
-    return () => { binding.current = null; controller.abort(); };
+    void load().catch(() => {
+      if (!signal.aborted) setErrorKey('failed');
+    });
+    return () => {
+      binding.current = null;
+      controller.abort();
+    };
   }, [revision]);
 
   const save = async () => {
@@ -44,7 +56,12 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
     setSaving(true);
     setErrorKey('');
     try {
-      await request('/v1/friends/profile', { ...options, method: 'PUT', body: { displayName: input.data }, schema: FriendProfileResponseSchema });
+      await request('/v1/friends/profile', {
+        ...options,
+        method: 'PUT',
+        body: { displayName: input.data },
+        schema: FriendProfileResponseSchema,
+      });
       if (!options.signal.aborted) onBack();
     } catch {
       if (!options.signal.aborted) setErrorKey('saveFailed');
@@ -53,18 +70,95 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
     }
   };
 
-  return <DetailPage title={t('title')} eyebrow={t('profile')} onBack={onBack}>
-    <DetailCard>
-      {ready ? <>
-        <DetailText>{t('explain')}</DetailText>
-        <DetailText title>{t('label')}</DetailText>
-        <DetailField accessibilityLabel={t('label')} value={name} maxLength={40}
-          editable={!saving} onChangeText={value => { setName(value); setErrorKey(''); }} />
-        <DetailText>{t('hint')}</DetailText>
-        <DetailButton primary label={t(saving ? 'busy' : 'save')} disabled={saving || name.trim().length < 2} onPress={() => void save()} />
-      </> : errorKey ? <DetailButton label={t('retry')} onPress={() => { setErrorKey(''); setRevision(n => n + 1); }} />
-        : <DetailText>{t('loading')}</DetailText>}
-      {errorKey ? <DetailText>{t(errorKey)}</DetailText> : null}
-    </DetailCard>
-  </DetailPage>;
+  return (
+    <DetailPage
+      title={t('title')}
+      eyebrow={t('profile')}
+      back={t('back')}
+      withArrowIcon={false}
+      onBack={onBack}
+    >
+      <SettingPaper style={styles.card}>
+        {ready ? (
+          <>
+            <Text style={styles.explain}>{t('explain')}</Text>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>{t('label')}</Text>
+              <WebField
+                accessibilityLabel={t('label')}
+                value={name}
+                maxLength={40}
+                editable={!saving}
+                invalid={errorKey === 'bad'}
+                onChangeText={value => {
+                  setName(value);
+                  setErrorKey('');
+                }}
+              />
+            </View>
+            <Text style={styles.hint}>{t('hint')}</Text>
+            {errorKey ? <Text style={styles.errorBox}>{t(errorKey)}</Text> : null}
+            <PrimaryButton
+              fullWidth
+              label={t(saving ? 'busy' : 'save')}
+              disabled={saving || name.trim().length < 2}
+              onPress={() => void save()}
+            />
+          </>
+        ) : errorKey ? (
+          <>
+            <Text style={styles.errorBox}>{t(errorKey)}</Text>
+            <QuietButton
+              label={t('retry')}
+              onPress={() => {
+                setErrorKey('');
+                setRevision(n => n + 1);
+              }}
+            />
+          </>
+        ) : (
+          <Text style={styles.hint}>{t('loading')}</Text>
+        )}
+      </SettingPaper>
+    </DetailPage>
+  );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  explain: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
+  },
+  fieldGroup: {
+    gap: 6,
+  },
+  label: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: theme.colors.ink,
+  },
+  hint: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.inkMuted,
+  },
+  errorBox: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.dangerInk,
+    backgroundColor: theme.colors.dangerSoft,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+});

@@ -5,14 +5,14 @@ import { pagesMessages } from '../i18n/help';
 import { theme } from '../theme';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
 
-export function DetailPage({ title, eyebrow, back, onBack, children, zone = 'passport' }: {
-  title: string; eyebrow?: string; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail';
+export function DetailPage({ title, eyebrow, back, onBack, children, zone = 'passport', hideBack = false, withArrowIcon = true, backTestID }: {
+  title: string; eyebrow?: string; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail'; hideBack?: boolean; withArrowIcon?: boolean; backTestID?: string;
 }) {
   const tp = pagesMessages.useT();
   const ts = spotlightMessages.useT();
   return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} />
-    <MoreBackButton label={back ?? ts('back')} onPress={onBack} withArrowIcon />
+    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} marginBottom={hideBack ? 12 : 10} />
+    {!hideBack ? <MoreBackButton testID={backTestID} label={back ?? ts('back')} onPress={onBack} withArrowIcon={withArrowIcon} /> : null}
     {children}
   </ScrollView>;
 }
