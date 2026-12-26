@@ -4,6 +4,7 @@ import { AdminErrorCode, AdminSessionInfoSchema } from '@vietlearning/contracts/
 import type { RouteDeps } from '../../app.js';
 import { createAdminGuard } from '../../pipeline/adminHook.js';
 import { respond } from '../../lib/validate.js';
+import { ipRateLimitKey } from '../../lib/clientIp.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { burnPasswordCheck } from '../../services/auth/password.js';
 import { AdminCrypto } from '../../services/admin/crypto.js';
@@ -68,7 +69,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
       await auth.register(rateLimit, {
         max: config.AUTH_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await auth.register(adminAuthRoutes, { ...deps, adminCrypto, adminKey });
@@ -92,7 +93,7 @@ export const adminRoutes: FastifyPluginAsync<RouteDeps & { adminAlerts: AdminAle
     await scope.register(rateLimit, {
       max,
       timeWindow: '1 minute',
-      keyGenerator: (req) => req.ip,
+      keyGenerator: ipRateLimitKey,
       onExceeded: noteRateLimited
     });
   };

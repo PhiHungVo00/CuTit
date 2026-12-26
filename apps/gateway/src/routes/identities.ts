@@ -9,6 +9,7 @@ import {
   IdentityListResponseSchema
 } from '@vietlearning/contracts/api';
 import type { RouteDeps } from '../app.js';
+import { forgetAccessSessions } from '../services/auth/accessSession.js';
 import type { Db } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
@@ -130,6 +131,7 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
           target: { createdAt: res.targetCreatedAt.toISOString(), hasProgress: true }
         });
       case 'switched':
+        forgetAccessSessions(d, res.removedGuestId);
         pipeline.forgetUser(res.removedGuestId); // access token của khách đã xóa bị từ chối ngay
         return signedIn(server, d, res.userId, now);
       case 'linked':
@@ -149,6 +151,7 @@ export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps
     // 409 chứ không 401: api-client tự làm mới + gửi lại khi 401
     if (res.kind === 'invalid_ticket') return reply.status(409).send({ error: AuthErrorCode.mergeTicketInvalid });
     if (res.kind === 'target_pending_deletion') return reply.status(409).send({ error: AuthErrorCode.accountPendingDeletion });
+    forgetAccessSessions(d, userId);
     pipeline.forgetUser(userId); // access token của khách đã xóa bị từ chối ngay
     // DB đã commit. Chỉ dọn ảnh của khách; kho tệp lỗi thì job thử lại, vẫn trả phiên của đích.
     await drainBlobDeletions(d, deps.blob, avatarKeys(userId)).catch((err) => {
