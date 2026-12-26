@@ -14,7 +14,11 @@ export type MoreExtraIconId =
   | 'update'
   | 'dial-control-prop'
   | 'letter-note-prop'
-  | 'arrow-right';
+  | 'card-book-prop'
+  | 'tone-staff-prop'
+  | 'arrow-right'
+  | 'chevron-right'
+  | 'chat-outline';
 
 /** Icon SVG bổ sung từ `packages/ui/src/cu/sprite.ts` và `CuSprite.tsx`. */
 export function MoreIcon({
@@ -146,6 +150,61 @@ export function MoreIcon({
         </Svg>
       );
 
+    case 'card-book-prop':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 100 82">
+          <Path
+            d="M20 14h58q6 0 6 6v45q0 6-6 6H20q-5 0-5-6V20q0-6 5-6z"
+            fill="#dfd4eb"
+            stroke="#68545f"
+            strokeWidth={2.5}
+          />
+          <Path
+            d="M25 16v53M36 56h33M36 60h23"
+            fill="none"
+            stroke="#9a87a9"
+            strokeWidth={2}
+          />
+          <Path
+            d="M42 31H69v16H42z"
+            fill="#fff6db"
+            stroke="#68545f"
+            strokeWidth={2}
+          />
+          <Path
+            d="M15 25h8m-8 10h8m-8 10h8m-8 10h8"
+            stroke="#68545f"
+            strokeWidth={2.5}
+            fill="none"
+          />
+        </Svg>
+      );
+
+    case 'tone-staff-prop':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 100 82">
+          <Path
+            d="M15 24h70m-70 13h70m-70 13h70"
+            stroke="#c4b4d3"
+            strokeWidth={2}
+            fill="none"
+          />
+          <Path
+            d="M22 42h19m8-1 14-12m8 4 13 11"
+            fill="none"
+            stroke="#876b9a"
+            strokeWidth={4}
+            strokeLinecap="round"
+          />
+          <Path
+            d="M25 62h45"
+            stroke="#d0c5dc"
+            strokeWidth={2}
+            fill="none"
+          />
+        </Svg>
+      );
+
     case 'arrow-right':
       return (
         <Svg width={w} height={h} viewBox="0 0 24 24">
@@ -159,15 +218,44 @@ export function MoreIcon({
           />
         </Svg>
       );
+
+    case 'chevron-right':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="M9.5 5.5L16 12l-6.5 6.5"
+            fill="none"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'chat-outline':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H11l-4.5 3.5V16.5a2 2 0 01-2-2z"
+            fill="none"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </Svg>
+      );
   }
 }
 
-export type MoreHeaderZone = 'passport' | 'practice' | 'trail';
+export type MoreHeaderZone = 'passport' | 'practice' | 'trail' | 'story';
 
 const ZONE_BG: Record<MoreHeaderZone, string> = {
   passport: theme.colors.zonePassport,
   practice: theme.colors.zonePractice,
   trail: theme.colors.zoneTrail,
+  story: theme.colors.zoneStory,
 };
 
 /** Đầu trang `.app-head` theo vùng màu của bản web. */

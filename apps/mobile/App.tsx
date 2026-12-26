@@ -62,6 +62,12 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/tro-giup': 'ho-so',
   '/luyen-tap': 'luyen-tap',
   '/ghep-cau': 'luyen-tap',
+  '/phuong-ngu': 'luyen-tap',
+  '/xung-ho': 'luyen-tap',
+  '/van-hoa': 'luyen-tap',
+  '/nhap-vai': 'cu-tit',
+  '/phong-thanh': 'luyen-tap',
+  '/phat-am': 'luyen-tap',
 };
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -75,6 +81,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/phuong-ngu': 'Phương ngữ',
   '/xung-ho': 'Cách xưng hô',
   '/van-hoa': 'Cẩm nang văn hóa',
+  '/nhap-vai': 'Nhập vai',
 };
 
 function applyDarkStatusBar() {

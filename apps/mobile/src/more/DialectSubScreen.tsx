@@ -1,0 +1,697 @@
+/**
+ * Màn Phương ngữ (`/phuong-ngu`) — dựng theo web `DialectScreen.tsx` + `DialectCard.tsx`
+ * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-lookup.css`)
+ * và ảnh mẫu `_ref/02-phuong-ngu.png`.
+ */
+import { useMemo, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SpeakerIcon } from '../lesson/LessonIcons';
+import { addCard, useLearningState } from '../lesson/learningStore';
+import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
+import {
+  DIALECT_CHAPTERS,
+  DIALECT_DICTIONARY,
+  foldVietnamese,
+  notifyNoTts,
+  type Dialect,
+  type DialectEntry,
+} from './moreData';
+import { MoreBackButton, MoreZoneHeader } from './MoreParts';
+import type { SubRouteProps } from './index';
+
+const REGIONS: readonly Dialect[] = ['north', 'central', 'south'];
+
+const REGION_LABEL: Record<Dialect, string> = {
+  north: 'Bắc',
+  central: 'Trung',
+  south: 'Nam',
+};
+
+export function DialectSubScreen({ onBack }: SubRouteProps) {
+  const { srs } = useLearningState();
+  const [region, setRegion] = useState<Dialect>('north');
+  const [query, setQuery] = useState('');
+  const [onlyDifferent, setOnlyDifferent] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [chapterId, setChapterId] = useState<string>(
+    DIALECT_CHAPTERS[0]?.id ?? '',
+  );
+
+  const chapter =
+    DIALECT_CHAPTERS.find(u => u.id === chapterId) ?? DIALECT_CHAPTERS[0];
+  const featured =
+    DIALECT_DICTIONARY.find(e => e.id === 'd3') ?? DIALECT_DICTIONARY[0];
+
+  const entries = useMemo(() => {
+    const q = foldVietnamese(query.trim());
+    return DIALECT_DICTIONARY.filter(
+      e =>
+        (!onlyDifferent ||
+          new Set([e.north, e.central, e.south]).size === 3) &&
+        (!q ||
+          foldVietnamese(`${e.north} ${e.central} ${e.south} ${e.meaning}`).includes(q)),
+    );
+  }, [query, onlyDifferent]);
+
+  const chapterEntries = useMemo(() => {
+    if (!chapter) return [];
+    return chapter.dialectNotes
+      .map(id => DIALECT_DICTIONARY.find(e => e.id === id))
+      .filter((e): e is DialectEntry => Boolean(e));
+  }, [chapter]);
+
+  const saveEntry = (e: DialectEntry) => {
+    addCard({
+      itemRef: `dialect:${e.id}`,
+      front: e[region],
+      back: `Bắc: ${e.north} · Trung: ${e.central} · Nam: ${e.south} — ${e.meaning}`,
+      source: 'dialect',
+    });
+  };
+
+  return (
+    <ScrollView
+      testID="dialect-scroll"
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <MoreZoneHeader
+        zone="trail"
+        eyebrow="HÀNH TRÌNH CỦA BẠN"
+        title="Tiếng Việt ba miền"
+        marginBottom={12}
+      />
+
+      <View style={styles.backWrap}>
+        <MoreBackButton
+          testID="dialect-back"
+          label="← Luyện tập"
+          onPress={onBack}
+        />
+      </View>
+
+      <View style={styles.card}>
+        {/* Header phụ (.inset-head) */}
+        <View style={styles.insetHead}>
+          <View style={styles.insetCopy}>
+            <Text style={styles.eyebrow}>PHƯƠNG NGỮ</Text>
+            <Text style={styles.insetTitle}>Một loại quả, nhiều cách gọi</Text>
+            <Text style={styles.caption}>
+              Cách gọi có thể khác theo địa phương và gia đình.
+            </Text>
+          </View>
+          <View style={styles.miniDetail}>
+            <CuIcon id="market-prop" width={62} height={53} />
+          </View>
+        </View>
+
+        {/* Nút chọn miền (.region-tabs) */}
+        <View
+          accessibilityLabel="Chọn miền"
+          style={styles.regionTabs}
+        >
+          {REGIONS.map(r => {
+            const active = r === region;
+            return (
+              <Pressable
+                key={r}
+                testID={`dialect-region-${r}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => setRegion(r)}
+                style={({ pressed }) => [
+                  styles.regionTab,
+                  active && styles.quietPressed,
+                  pressed && styles.pressedSoft,
+                ]}
+              >
+                <Text style={styles.quietText}>{REGION_LABEL[r]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* Ví dụ nổi bật (.regional-example) */}
+        {featured ? (
+          <View
+            accessibilityLiveRegion="polite"
+            style={styles.regionalExample}
+          >
+            <Text style={styles.eyebrow}>
+              {`MIỀN ${REGION_LABEL[region].toUpperCase()} · VÍ DỤ`}
+            </Text>
+            <Text style={styles.exampleWord}>{featured[region]}</Text>
+            <Text style={styles.exampleLine}>
+              Ví dụ cách gọi có thể gặp ở miền {REGION_LABEL[region]}.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Thẻ gập "Miền khác nói thế nào?" */}
+        {chapter ? (
+          <View style={styles.compareBlock}>
+            <Pressable
+              testID="dialect-compare-toggle"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: compareOpen }}
+              onPress={() => setCompareOpen(open => !open)}
+              style={styles.compareSummary}
+            >
+              <Text style={styles.compareSummaryText}>
+                {compareOpen ? '▾' : '▸'} Miền khác nói thế nào?
+              </Text>
+            </Pressable>
+
+            {compareOpen ? (
+              <View style={styles.compareBody}>
+                <Text style={styles.compareLabel}>Chương</Text>
+                <View style={styles.chapterRow}>
+                  {DIALECT_CHAPTERS.map(unit => {
+                    const active = unit.id === chapter.id;
+                    return (
+                      <Pressable
+                        key={unit.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        onPress={() => setChapterId(unit.id)}
+                        style={[
+                          styles.chapterChip,
+                          active && styles.quietPressed,
+                        ]}
+                      >
+                        <Text style={styles.chapterChipText}>{unit.title}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.compareTable}>
+                  <View style={styles.tableHead}>
+                    {REGIONS.map(r => (
+                      <Text
+                        key={r}
+                        style={[
+                          styles.tableHeadCell,
+                          r === region && styles.tableHeadActive,
+                        ]}
+                      >
+                        {REGION_LABEL[r].toUpperCase()}
+                      </Text>
+                    ))}
+                  </View>
+                  {chapterEntries.map(e => (
+                    <View key={e.id} style={styles.tableRow}>
+                      {REGIONS.map(r => (
+                        <Pressable
+                          key={r}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Nghe ${e[r]} (miền ${REGION_LABEL[r]})`}
+                          onPress={() => notifyNoTts(e[r])}
+                          style={({ pressed }) => [
+                            styles.tableCell,
+                            pressed && styles.pressedSoft,
+                          ]}
+                        >
+                          <SpeakerIcon size={15} color={theme.colors.ink} />
+                          <Text
+                            style={[
+                              styles.tableCellText,
+                              r === region && styles.tableCellActive,
+                            ]}
+                            numberOfLines={2}
+                          >
+                            {e[r]}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Tra cứu */}
+        <Text style={styles.moreWords}>Tra thêm từ khác</Text>
+        <View style={styles.lookupTools}>
+          <TextInput
+            testID="dialect-search"
+            accessibilityLabel="Tìm từ"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Tìm: ngô, heo, mô…"
+            placeholderTextColor={theme.colors.inkMuted}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            style={styles.lookupSearch}
+          />
+          <Pressable
+            testID="dialect-only-different"
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: onlyDifferent }}
+            onPress={() => setOnlyDifferent(v => !v)}
+            style={styles.lookupCheck}
+          >
+            <View
+              style={[
+                styles.checkbox,
+                onlyDifferent && styles.checkboxChecked,
+              ]}
+            >
+              {onlyDifferent ? <Text style={styles.checkboxMark}>✓</Text> : null}
+            </View>
+            <Text style={styles.lookupCheckText}>
+              Chỉ hiện từ khác nhau ở cả 3 miền
+            </Text>
+          </Pressable>
+        </View>
+
+        <Text accessibilityLiveRegion="polite" style={styles.countCaption}>
+          {entries.length} từ
+        </Text>
+
+        {entries.length === 0 ? (
+          <View style={styles.lookupNote}>
+            <Text style={styles.lookupNoteText}>
+              Không tìm thấy từ phù hợp. Hãy đổi từ tìm kiếm hoặc bộ lọc.
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={styles.lookupList}>
+          {entries.map(e => {
+            const saved = Boolean(srs[`dialect:${e.id}`]);
+            return (
+              <View key={e.id} style={styles.lookupItem}>
+                <View>
+                  <Text style={styles.eyebrow}>
+                    {e.meaning}
+                    {!e.reviewed ? ' · chờ duyệt' : ''}
+                  </Text>
+                  <Text style={styles.itemWord}>{e[region]}</Text>
+                </View>
+                <View style={styles.others}>
+                  {REGIONS.map(r => (
+                    <Pressable
+                      key={r}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: r === region }}
+                      accessibilityLabel={`${REGION_LABEL[r]} · ${e[r]}, nghe phát âm`}
+                      onPress={() => notifyNoTts(e[r])}
+                      style={({ pressed }) => [
+                        styles.otherBtn,
+                        r === region && styles.quietPressed,
+                        pressed && styles.pressedSoft,
+                      ]}
+                    >
+                      <Text style={styles.otherBtnText}>
+                        {REGION_LABEL[r]} · {e[r]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    testID={`dialect-save-${e.id}`}
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: saved }}
+                    disabled={saved}
+                    onPress={() => saveEntry(e)}
+                    style={({ pressed }) => [
+                      styles.otherBtn,
+                      saved && styles.otherBtnDisabled,
+                      pressed && !saved && styles.pressedSoft,
+                    ]}
+                  >
+                    <Text style={styles.otherBtnText}>
+                      {saved ? '✓ Đã lưu để ôn' : '＋ Lưu để ôn tập'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.caption, styles.footerNote]}>
+          Máy đọc bằng một giọng chung. Giọng theo từng miền cần TTS máy chủ (chưa bật).
+        </Text>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  content: {
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  backWrap: {
+    marginBottom: 13,
+  },
+  card: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 13,
+  },
+  insetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    backgroundColor: theme.colors.zoneStory,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    marginBottom: 13,
+  },
+  insetCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  eyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 1.3,
+    color: theme.colors.accentText,
+    textTransform: 'uppercase',
+    includeFontPadding: false,
+  },
+  insetTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 23,
+    lineHeight: 24.15,
+    letterSpacing: -0.575,
+    color: theme.colors.ink,
+    marginTop: 4,
+    marginBottom: 2,
+    includeFontPadding: false,
+  },
+  caption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.inkMuted,
+    includeFontPadding: false,
+  },
+  miniDetail: {
+    width: 62,
+    height: 53,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  regionTabs: {
+    flexDirection: 'row',
+    gap: 7,
+    marginBottom: 12,
+  },
+  regionTab: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: 'transparent',
+  },
+  quietPressed: {
+    backgroundColor: theme.colors.surface2,
+    borderColor: theme.colors.accentText,
+  },
+  pressedSoft: {
+    opacity: 0.75,
+  },
+  quietText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 17,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  regionalExample: {
+    backgroundColor: theme.colors.zoneStory,
+    borderRadius: 11,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    marginBottom: 16,
+  },
+  exampleWord: {
+    fontFamily: theme.fonts.display,
+    fontSize: 24,
+    lineHeight: 27.6,
+    color: theme.colors.ink,
+    marginTop: 3,
+    marginBottom: 1,
+    includeFontPadding: false,
+  },
+  exampleLine: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  compareBlock: {
+    marginBottom: 16,
+  },
+  compareSummary: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  compareSummaryText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 15,
+    lineHeight: 20,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  compareBody: {
+    paddingTop: 4,
+    gap: 8,
+  },
+  compareLabel: {
+    fontFamily: theme.fonts.bodySemiBold,
+    fontSize: 13,
+    color: theme.colors.inkSoft,
+    includeFontPadding: false,
+  },
+  chapterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  chapterChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  chapterChipText: {
+    fontFamily: theme.fonts.bodySemiBold,
+    fontSize: 13,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  compareTable: {
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 12,
+    overflow: 'hidden',
+  },
+  tableHead: {
+    flexDirection: 'row',
+    backgroundColor: theme.colors.sunken,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+  },
+  tableHeadCell: {
+    flex: 1,
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 11,
+    letterSpacing: 0.6,
+    color: theme.colors.inkMuted,
+    paddingHorizontal: 4,
+    includeFontPadding: false,
+  },
+  tableHeadActive: {
+    color: theme.colors.heading,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.line,
+  },
+  tableCell: {
+    flex: 1,
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+  },
+  tableCellText: {
+    flex: 1,
+    fontFamily: theme.fonts.body,
+    fontSize: 13.5,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  tableCellActive: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    color: theme.colors.heading,
+  },
+  moreWords: {
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 22,
+    color: theme.colors.ink,
+    marginTop: 4,
+    marginBottom: 8,
+    includeFontPadding: false,
+  },
+  lookupTools: {
+    gap: 6,
+    marginBottom: 10,
+  },
+  lookupSearch: {
+    width: '100%',
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 13,
+    backgroundColor: theme.colors.surface,
+    fontFamily: theme.fonts.body,
+    fontSize: 16,
+    color: theme.colors.ink,
+  },
+  lookupCheck: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: theme.colors.lineStrong,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+  },
+  checkboxMark: {
+    color: theme.colors.accentInk,
+    fontSize: 12,
+    lineHeight: 13,
+    fontFamily: theme.fonts.bodyBold,
+  },
+  lookupCheckText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  countCaption: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.inkMuted,
+    marginBottom: 8,
+    includeFontPadding: false,
+  },
+  lookupNote: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 11,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 8,
+  },
+  lookupNoteText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  lookupList: {
+    gap: 10,
+  },
+  lookupItem: {
+    gap: 8,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+  },
+  itemWord: {
+    fontFamily: theme.fonts.display,
+    fontSize: 24,
+    lineHeight: 27.6,
+    color: theme.colors.ink,
+    marginTop: 2,
+    includeFontPadding: false,
+  },
+  others: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  otherBtn: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: 'transparent',
+  },
+  otherBtnDisabled: {
+    opacity: 0.5,
+  },
+  otherBtnText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 17,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  footerNote: {
+    marginTop: 12,
+  },
+});
