@@ -109,12 +109,12 @@ export function PrivateEventControls({ event, canReview, client, working, run }:
         </div>
         {canEdit && <p className="muted">{c.schedule}</p>}
         {error && <p role="alert">{error}</p>}
-        <div className="content-actions">
+        <div className="row gap content-actions">
           <Button type="submit" variant="secondary">{canEdit ? c.save : canCancel ? c.confirmCancelEvent : c.confirmReject}</Button>
           <Button type="button" variant="secondary" onClick={() => { setOpen(false); setError(''); }}>{c.cancel}</Button>
         </div>
       </fieldset>
-    </form> : <div className="content-actions">
+    </form> : <div className="row gap content-actions">
       <Button type="button" variant="secondary" disabled={working} onClick={() => setOpen(true)}>
         {canEdit ? c.edit : canCancel ? c.cancelEvent : c.reject}
       </Button>

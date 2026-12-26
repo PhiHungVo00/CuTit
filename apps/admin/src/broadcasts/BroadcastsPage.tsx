@@ -13,6 +13,7 @@ import {
 import { useI18n } from '../i18n.js';
 import { CaseDialog } from '../ops.js';
 import { errorText } from '../session.js';
+import './broadcasts.css';
 
 type Client = Pick<
   AdminClient,
@@ -327,7 +328,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
   const readyToSend = Boolean(stats && stats.providerReady && stats.pushEnabled && stats.broadcastEnabled);
 
   return (
-    <div className="ops-panel">
+    <div className="ops-panel broadcast-page">
       <div className="ops-panel-title">
         <h2>{c.statsTitle}</h2>
         <Button type="button" variant="secondary" disabled={loading || working} onClick={() => void load()}>
@@ -340,26 +341,28 @@ export function BroadcastsPage({ client }: { client: Client }) {
 
       {stats && (
         <section className="ops-block" aria-label={c.statsTitle}>
-          <p className="muted">
-            {!stats.providerReady
-              ? c.providerOff
-              : !stats.pushEnabled
-                ? c.pushOff
-                : !stats.broadcastEnabled
-                  ? c.broadcastOff
-                  : c.providerReady}
-          </p>
-          <p>
-            <strong>{c.optedIn}:</strong> {stats.optedInDevices.total} ({stats.optedInDevices.vi} / {stats.optedInDevices.en}) ·{' '}
-            <strong>{c.quota24h}:</strong> {stats.sentLast24h} / {stats.maxPerDay} ·{' '}
-            <strong>{c.lastSent}:</strong> {stats.lastSentAt ? fmtDate(stats.lastSentAt) : c.never}
-          </p>
+          <div className="broadcast-block-body">
+            <p className="muted">
+              {!stats.providerReady
+                ? c.providerOff
+                : !stats.pushEnabled
+                  ? c.pushOff
+                  : !stats.broadcastEnabled
+                    ? c.broadcastOff
+                    : c.providerReady}
+            </p>
+            <p>
+              <strong>{c.optedIn}:</strong> {stats.optedInDevices.total} ({stats.optedInDevices.vi} / {stats.optedInDevices.en}) ·{' '}
+              <strong>{c.quota24h}:</strong> {stats.sentLast24h} / {stats.maxPerDay} ·{' '}
+              <strong>{c.lastSent}:</strong> {stats.lastSentAt ? fmtDate(stats.lastSentAt) : c.never}
+            </p>
+          </div>
         </section>
       )}
 
       <div className="content-layout release-layout">
         <section className="ops-block">
-          <div className="ops-panel-title">
+          <div className="broadcast-block-head">
             <h3>{form.id ? c.editTitle : c.composeTitle}</h3>
             {form.id && (
               <Button type="button" variant="secondary" disabled={working} onClick={() => { setForm(emptyForm()); setPreview(null); }}>
@@ -367,177 +370,187 @@ export function BroadcastsPage({ client }: { client: Client }) {
               </Button>
             )}
           </div>
-          <form onSubmit={(e) => void saveDraft(e)}>
-            <fieldset disabled={working} className="content-fieldset">
-              <div className="content-fields" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
-                <label>
-                  {c.titleVi} ({form.titleVi.length}/{BROADCAST_LIMITS.titleMax})
-                  <input
-                    name="titleVi"
-                    required
-                    maxLength={BROADCAST_LIMITS.titleMax}
-                    value={form.titleVi}
-                    onChange={(e) => setForm({ ...form, titleVi: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {c.bodyVi} ({form.bodyVi.length}/{BROADCAST_LIMITS.bodyMax})
-                  <textarea
-                    name="bodyVi"
-                    rows={2}
-                    required
-                    maxLength={BROADCAST_LIMITS.bodyMax}
-                    value={form.bodyVi}
-                    onChange={(e) => setForm({ ...form, bodyVi: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {c.titleEn} ({form.titleEn.length}/{BROADCAST_LIMITS.titleMax})
-                  <input
-                    name="titleEn"
-                    required
-                    maxLength={BROADCAST_LIMITS.titleMax}
-                    value={form.titleEn}
-                    onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {c.bodyEn} ({form.bodyEn.length}/{BROADCAST_LIMITS.bodyMax})
-                  <textarea
-                    name="bodyEn"
-                    rows={2}
-                    required
-                    maxLength={BROADCAST_LIMITS.bodyMax}
-                    value={form.bodyEn}
-                    onChange={(e) => setForm({ ...form, bodyEn: e.target.value })}
-                  />
-                </label>
-                <label>
-                  {c.targetPath}
-                  <select
-                    name="targetPath"
-                    value={form.targetPath}
-                    onChange={(e) => setForm({ ...form, targetPath: e.target.value as AnnouncementTargetPath })}
-                  >
-                    {ANNOUNCEMENT_TARGET_PATHS.map((p) => (
-                      <option key={p} value={p}>{c.path_[p]}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {c.localeFilter}
-                  <select
-                    name="localeFilter"
-                    value={form.localeFilter}
-                    onChange={(e) => setForm({ ...form, localeFilter: e.target.value as BroadcastLocaleFilter })}
-                  >
-                    <option value="all">{c.localeAll}</option>
-                    <option value="vi">{c.localeVi}</option>
-                    <option value="en">{c.localeEn}</option>
-                  </select>
-                </label>
-              </div>
-              <div className="content-actions">
-                <Button type="submit" disabled={working}>{form.id ? c.saveChanges : c.saveDraft}</Button>
-                {form.id && (
-                  <Button type="button" variant="secondary" disabled={working} onClick={() => void openPreview(form.id!)}>
-                    {c.preview}
-                  </Button>
-                )}
-              </div>
-            </fieldset>
-          </form>
+          <div className="broadcast-block-body">
+            <form onSubmit={(e) => void saveDraft(e)}>
+              <fieldset disabled={working} className="content-fieldset">
+                <div className="content-fields" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+                  <label>
+                    {c.titleVi} ({form.titleVi.length}/{BROADCAST_LIMITS.titleMax})
+                    <input
+                      name="titleVi"
+                      required
+                      maxLength={BROADCAST_LIMITS.titleMax}
+                      value={form.titleVi}
+                      onChange={(e) => setForm({ ...form, titleVi: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {c.bodyVi} ({form.bodyVi.length}/{BROADCAST_LIMITS.bodyMax})
+                    <textarea
+                      name="bodyVi"
+                      rows={2}
+                      required
+                      maxLength={BROADCAST_LIMITS.bodyMax}
+                      value={form.bodyVi}
+                      onChange={(e) => setForm({ ...form, bodyVi: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {c.titleEn} ({form.titleEn.length}/{BROADCAST_LIMITS.titleMax})
+                    <input
+                      name="titleEn"
+                      required
+                      maxLength={BROADCAST_LIMITS.titleMax}
+                      value={form.titleEn}
+                      onChange={(e) => setForm({ ...form, titleEn: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {c.bodyEn} ({form.bodyEn.length}/{BROADCAST_LIMITS.bodyMax})
+                    <textarea
+                      name="bodyEn"
+                      rows={2}
+                      required
+                      maxLength={BROADCAST_LIMITS.bodyMax}
+                      value={form.bodyEn}
+                      onChange={(e) => setForm({ ...form, bodyEn: e.target.value })}
+                    />
+                  </label>
+                  <label>
+                    {c.targetPath}
+                    <select
+                      name="targetPath"
+                      value={form.targetPath}
+                      onChange={(e) => setForm({ ...form, targetPath: e.target.value as AnnouncementTargetPath })}
+                    >
+                      {ANNOUNCEMENT_TARGET_PATHS.map((p) => (
+                        <option key={p} value={p}>{c.path_[p]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {c.localeFilter}
+                    <select
+                      name="localeFilter"
+                      value={form.localeFilter}
+                      onChange={(e) => setForm({ ...form, localeFilter: e.target.value as BroadcastLocaleFilter })}
+                    >
+                      <option value="all">{c.localeAll}</option>
+                      <option value="vi">{c.localeVi}</option>
+                      <option value="en">{c.localeEn}</option>
+                    </select>
+                  </label>
+                </div>
+                <div className="row gap content-actions">
+                  <Button type="submit" disabled={working}>{form.id ? c.saveChanges : c.saveDraft}</Button>
+                  {form.id && (
+                    <Button type="button" variant="secondary" disabled={working} onClick={() => void openPreview(form.id!)}>
+                      {c.preview}
+                    </Button>
+                  )}
+                </div>
+              </fieldset>
+            </form>
+          </div>
         </section>
 
         <section className="ops-block" aria-live="polite">
           <h3>{c.previewTitle}</h3>
-          {preview ? (
-            <>
-              <p>
-                <strong>{c.estimated}:</strong> {preview.audienceEstimate} ({preview.byLocale.vi} VI / {preview.byLocale.en} EN)
-              </p>
-              <article className="ops-panel">
-                <small className="muted">VI · {c.path_[preview.preview.vi.path]}</small>
-                <strong>{preview.preview.vi.title}</strong>
-                <p>{preview.preview.vi.body}</p>
-              </article>
-              <article className="ops-panel">
-                <small className="muted">EN · {c.path_[preview.preview.en.path]}</small>
-                <strong>{preview.preview.en.title}</strong>
-                <p>{preview.preview.en.body}</p>
-              </article>
-              {preview.broadcast.status === 'draft' && (
-                <div className="content-actions">
-                  <Button
-                    type="button"
-                    disabled={working || !readyToSend}
-                    onClick={() => { setDialogError(''); setTotpCode(''); setConfirmOpen(true); }}
-                  >
-                    {c.confirmBtn}
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="muted">{c.preview}</p>
-          )}
+          <div className="broadcast-block-body">
+            {preview ? (
+              <>
+                <p>
+                  <strong>{c.estimated}:</strong> {preview.audienceEstimate} ({preview.byLocale.vi} VI / {preview.byLocale.en} EN)
+                </p>
+                <article className="broadcast-preview-card">
+                  <small className="muted">VI · {c.path_[preview.preview.vi.path]}</small>
+                  <strong>{preview.preview.vi.title}</strong>
+                  <p>{preview.preview.vi.body}</p>
+                </article>
+                <article className="broadcast-preview-card">
+                  <small className="muted">EN · {c.path_[preview.preview.en.path]}</small>
+                  <strong>{preview.preview.en.title}</strong>
+                  <p>{preview.preview.en.body}</p>
+                </article>
+                {preview.broadcast.status === 'draft' && (
+                  <div className="row gap content-actions">
+                    <Button
+                      type="button"
+                      disabled={working || !readyToSend}
+                      onClick={() => { setDialogError(''); setTotpCode(''); setConfirmOpen(true); }}
+                    >
+                      {c.confirmBtn}
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted">{c.preview}</p>
+            )}
+          </div>
         </section>
       </div>
 
       <section className="ops-block">
         <h3>{c.listTitle}</h3>
-        {loading && !items.length ? <p role="status">{t('loading')}</p> : null}
-        {!loading && !items.length ? <p className="muted">{c.empty}</p> : null}
-        {items.map((item) => (
-          <article key={item.id} className="ops-panel">
-            <strong>{lang === 'vi' ? item.titleVi : item.titleEn}</strong>
-            <p className="muted">
-              {c[`st_${item.status}`]} · {c.path_[item.targetPath]} · {item.localeFilter.toUpperCase()} ·{' '}
-              {fmtDate(item.sentAt ?? item.scheduledAt ?? item.createdAt)}
-            </p>
-            <p className="small muted">
-              {c.colCounts}: {item.targetCount} / {item.sentCount} / {item.failedCount} / {item.invalidTokenCount} / {item.skippedCount}
-            </p>
-            <div className="content-actions">
-              {item.status === 'draft' && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={working}
-                    onClick={() => {
-                      setForm({
-                        id: item.id,
-                        titleVi: item.titleVi,
-                        bodyVi: item.bodyVi,
-                        titleEn: item.titleEn,
-                        bodyEn: item.bodyEn,
-                        targetPath: item.targetPath,
-                        localeFilter: item.localeFilter
-                      });
-                      setPreview(null);
-                    }}
-                  >
-                    {c.editTitle}
+        {(loading && !items.length) || (!loading && !items.length) ? (
+          <div className="broadcast-block-body">
+            {loading && !items.length ? <p role="status">{t('loading')}</p> : null}
+            {!loading && !items.length ? <p className="muted">{c.empty}</p> : null}
+          </div>
+        ) : null}
+        <div className="broadcast-list">
+          {items.map((item) => (
+            <article key={item.id} className="broadcast-item">
+              <strong>{lang === 'vi' ? item.titleVi : item.titleEn}</strong>
+              <p className="muted">
+                {c[`st_${item.status}`]} · {c.path_[item.targetPath]} · {item.localeFilter.toUpperCase()} ·{' '}
+                {fmtDate(item.sentAt ?? item.scheduledAt ?? item.createdAt)}
+              </p>
+              <p className="small muted">
+                {c.colCounts}: {item.targetCount} / {item.sentCount} / {item.failedCount} / {item.invalidTokenCount} / {item.skippedCount}
+              </p>
+              <div className="row gap content-actions">
+                {item.status === 'draft' && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={working}
+                      onClick={() => {
+                        setForm({
+                          id: item.id,
+                          titleVi: item.titleVi,
+                          bodyVi: item.bodyVi,
+                          titleEn: item.titleEn,
+                          bodyEn: item.bodyEn,
+                          targetPath: item.targetPath,
+                          localeFilter: item.localeFilter
+                        });
+                        setPreview(null);
+                      }}
+                    >
+                      {c.editTitle}
+                    </Button>
+                    <Button type="button" variant="secondary" disabled={working} onClick={() => void openPreview(item.id)}>
+                      {c.preview}
+                    </Button>
+                  </>
+                )}
+                {(item.status === 'draft' || item.status === 'scheduled' || item.status === 'sending') && (
+                  <Button type="button" variant="secondary" disabled={working} onClick={() => void cancelItem(item.id)}>
+                    {c.cancelCampaign}
                   </Button>
-                  <Button type="button" variant="secondary" disabled={working} onClick={() => void openPreview(item.id)}>
-                    {c.preview}
-                  </Button>
-                </>
-              )}
-              {(item.status === 'draft' || item.status === 'scheduled' || item.status === 'sending') && (
-                <Button type="button" variant="secondary" disabled={working} onClick={() => void cancelItem(item.id)}>
-                  {c.cancelCampaign}
-                </Button>
-              )}
-            </div>
-          </article>
-        ))}
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       {preview && (
         <CaseDialog open={confirmOpen} labelledBy={dialogTitleId} onClose={() => !working && setConfirmOpen(false)} className="release-confirm">
-          <h3 id={dialogTitleId}>{c.dialogTitle}</h3>
+          <h3 id={dialogTitleId} className="broadcast-dialog-title">{c.dialogTitle}</h3>
           <p className="muted">{c.dialogWarn}</p>
           <p>
             <strong>{preview.preview.vi.title}</strong> / <strong>{preview.preview.en.title}</strong>
@@ -546,13 +559,15 @@ export function BroadcastsPage({ client }: { client: Client }) {
             {c.estimated}: <strong>{preview.audienceEstimate}</strong>
           </p>
           <form onSubmit={(e) => void submitConfirm(e)}>
-            <fieldset disabled={working} className="content-fieldset">
-              <div className="content-actions">
-                <label>
-                  <input type="radio" name="mode" checked={mode === 'now'} onChange={() => setMode('now')} /> {c.modeNow}
+            <fieldset disabled={working} className="content-fieldset broadcast-confirm-fieldset">
+              <div className="broadcast-mode-group">
+                <label className="broadcast-radio">
+                  <input type="radio" name="mode" checked={mode === 'now'} onChange={() => setMode('now')} />
+                  <span>{c.modeNow}</span>
                 </label>
-                <label>
-                  <input type="radio" name="mode" checked={mode === 'schedule'} onChange={() => setMode('schedule')} /> {c.modeSchedule}
+                <label className="broadcast-radio">
+                  <input type="radio" name="mode" checked={mode === 'schedule'} onChange={() => setMode('schedule')} />
+                  <span>{c.modeSchedule}</span>
                 </label>
               </div>
               {mode === 'schedule' && (
@@ -575,7 +590,7 @@ export function BroadcastsPage({ client }: { client: Client }) {
               </label>
               <p className="small muted">{c.totpHint}</p>
               {dialogError && <p role="alert" className="error">{dialogError}</p>}
-              <div className="content-actions">
+              <div className="row gap content-actions">
                 <Button type="submit" disabled={working}>
                   {mode === 'now' ? c.confirmSend : c.confirmSchedule}
                 </Button>
