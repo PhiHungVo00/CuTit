@@ -357,9 +357,15 @@ assert(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' &&
 assert(shell('getprop', 'ro.kernel.qemu').trim() === '1' &&
   shell('getprop', 'ro.build.version.sdk').trim() === '35', 'Cần giả lập Android 35');
 
+const autofillService = shell('settings', 'get', 'secure', 'autofill_service').trim();
+const hasAutofillService = autofillService !== '' && autofillService !== 'null';
+let accountSessionVerified = false;
+
 const checks = [
   ['Màn chính', async () => {
     adb('install', apk);
+    // Hộp thoại lưu mật khẩu của hệ thống che cây giao diện sau khi đăng ký.
+    if (hasAutofillService) shell('settings', 'delete', 'secure', 'autofill_service');
     shell('input', 'keyevent', 'KEYCODE_WAKEUP');
     shell('wm', 'dismiss-keyguard');
     shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
@@ -386,11 +392,15 @@ const checks = [
     await enterCredentials();
     await tap('login-submit');
     await element('login-status', signedIn);
+    await openExperiments('nav-login');
+    await tap('nav-login');
+    await element('login-status', signedIn);
     await tap('login-check');
     const nodes = await waitFor('phiên hợp lệ', () => {
       const current = ui();
       return current.some(node => node.text === 'Phiên đăng nhập hợp lệ.') && current;
     });
+    accountSessionVerified = true;
     // Form ở trên được chụp khi trống. Chỉ chụp trạng thái phiên nếu không hiện mã khôi phục.
     if (!nodes.some(node => node.text === 'Mã khôi phục')) {
       await screenshot('03-phien-hop-le');
@@ -605,6 +615,7 @@ const checks = [
       await tapNode('friends-find-btn', node);
     });
     await captureStep('41-ma-moi', async () => {
+      assert(accountSessionVerified, 'Cần phiên tài khoản từ bước Đăng nhập để mở Nhập mã mời.');
       if (!findFriendOk) {
         await home();
         await tap('tab-friends');
@@ -613,6 +624,7 @@ const checks = [
       }
       const node = await scrollToLabel('Nhập mã mời');
       await tapNode('Nhập mã mời', node);
+      await waitFor('màn Kết bạn bằng mã mời', () => findLabel(ui(), 'Kết bạn bằng mã mời'));
     });
 
     // Cu Tít: nhập vai, phiên nhập vai, gọi thoại Cu Tít (42-44)
@@ -669,4 +681,8 @@ try {
 } catch {
   console.error('Không đưa được app về màn chính sau smoke.');
   process.exitCode = 1;
+} finally {
+  if (hasAutofillService) {
+    shell('settings', 'put', 'secure', 'autofill_service', autofillService);
+  }
 }
