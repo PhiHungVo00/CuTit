@@ -69,7 +69,7 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { set
     // => không gọi AI (tránh bịa). Không có AI => ghép thẻ theo mẫu, mock: true.
     const published = await readPublishedLearnerSection(db, 'cultureCards', PublishedCultureCardsSchema, req.log);
     const cards = searchCulture(body.question, 3, withPublished(CULTURE_CARDS, published.items, published.deprecatedIds));
-    if (llm && cards.length) {
+    if (llm && cards.length && !(await settings.paused('tutor'))) {
       const { answer, sources, provider } = await pipeline.run(req, [['llm', tokensEstimate]], () => answerCulture(llm, body.question, cards, body.language));
       if (provider) reply.header('x-ai-provider', provider);
       return respond(CultureAskResponseSchema, { answer, sources, mock: false, remaining: await pipeline.remaining(req) });
