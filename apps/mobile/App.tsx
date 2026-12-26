@@ -56,6 +56,14 @@ const TAB_ROUTES: Record<string, TabId> = {
   '/ho-so': 'ho-so',
 };
 
+const MORE_ROUTE_TABS: Record<string, TabId> = {
+  '/cai-dat': 'ho-so',
+  '/tien-do': 'ho-so',
+  '/tro-giup': 'ho-so',
+  '/luyen-tap': 'luyen-tap',
+  '/ghep-cau': 'luyen-tap',
+};
+
 const ROUTE_TITLES: Record<string, string> = {
   '/luyen-tap': 'Luyện tập theo câu',
   '/ghep-cau': 'Ghép câu',
@@ -261,13 +269,23 @@ function AppContent() {
             styles.container,
             {
               paddingTop: safeAreaInsets.top,
-              paddingBottom: safeAreaInsets.bottom,
               paddingLeft: safeAreaInsets.left,
               paddingRight: safeAreaInsets.right,
             },
           ]}
         >
-          <MoreComponent onBack={popRoute} open={openRoute} />
+          <View style={styles.tabContent}>
+            <MoreComponent onBack={popRoute} open={openRoute} />
+          </View>
+          <TabBar
+            active={MORE_ROUTE_TABS[activeRoute] ?? activeTab}
+            onSelect={tab => {
+              setRouteStack([]);
+              setSubScreen(null);
+              setActiveTab(tab);
+            }}
+            bottomInset={safeAreaInsets.bottom}
+          />
         </View>
       );
     }
