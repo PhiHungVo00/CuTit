@@ -191,3 +191,24 @@ describe('còn câu nghe để dành', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Còn 2 câu nghe và nói chưa làm' })).toBeTruthy();
   });
 });
+
+describe('mọi câu chấm điểm đều bị bỏ qua (tắt Bài nghe/Bài nói)', () => {
+  it('không ghi bài xong, không ăn mừng; nhắc bật lại trong Cài đặt', () => {
+    outcome.value = { total: 0, firstTryCorrect: 0, accuracy: 0, mistakes: [], skipped: 5, pending: 0, pendingSpeak: 0, weakTones: [] };
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Bài này chưa tính là xong' })).toBeTruthy();
+    expect(screen.queryByTestId('xp-final')).toBeNull();
+    expect(progressStore.getState().lessons).toEqual({});
+    expect(sfx.playSfx).not.toHaveBeenCalledWith('hoan-thanh');
+    expect(screen.getByRole('link', { name: 'Mở Cài đặt học' }).getAttribute('href')).toBe('/cai-dat/hoc');
+    expect(screen.getByRole('link', { name: 'Về lộ trình' }).getAttribute('href')).toBe('/');
+  });
+
+  it('bài chỉ có thẻ dạy / tô chữ (không có câu nào để bỏ) vẫn tính là xong', () => {
+    outcome.value = { total: 0, firstTryCorrect: 0, accuracy: 0, mistakes: [], skipped: 0, pending: 0, pendingSpeak: 0, weakTones: [] };
+    renderLesson();
+    fireEvent.click(screen.getByRole('button', { name: 'xong' }));
+    expect(Object.keys(progressStore.getState().lessons)).toEqual(['u1l1']);
+  });
+});

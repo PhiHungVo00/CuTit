@@ -122,6 +122,8 @@ export const { useT, t } = defineMessages(
     'pendingCan.both': 'nghe và nói được',
     pendingResume: 'Làm nốt ngay',
     pendingLater: 'Để sau',
+    unscoredTitle: 'Bài này chưa tính là xong',
+    unscoredBody: 'Chưa có câu nào của bài “{lesson}” được chấm vì Bài nghe hoặc Bài nói đang tắt, hoặc chưa chấm được giọng. Bật lại rồi vào học bài này.',
     summaryWords: 'Từ trong bài',
     summaryTones: 'Thanh cần luyện thêm',
     summaryFreeze: 'Bạn vừa kiếm thêm 1 lần đóng băng chuỗi ❄️',
@@ -163,6 +165,7 @@ export const { useT, t } = defineMessages(
     toneEmpty: 'Chưa có điểm thanh điệu. Làm bài luyện thanh trong lộ trình hoặc ở Phòng phát âm.',
     toneLab: 'Mở Phòng phát âm',
     practiceDone: 'Xong phần luyện tập (+{xp} XP)',
+    reviewUnscored: 'Chưa có câu nào được chấm vì Bài nghe hoặc Bài nói đang tắt, hoặc chưa chấm được giọng.',
     done: 'Xong',
 
     // Kiểm tra vượt unit
@@ -295,6 +298,8 @@ export const { useT, t } = defineMessages(
     'pendingCan.both': 'can listen and speak',
     pendingResume: 'Finish them now',
     pendingLater: 'Later',
+    unscoredTitle: 'This lesson isn’t finished yet',
+    unscoredBody: 'Nothing in “{lesson}” was scored because Listening or Speaking exercises are off, or your voice couldn’t be scored. Turn them on and take this lesson again.',
     summaryWords: 'Words in this lesson',
     summaryTones: 'Tones to practise',
     summaryFreeze: 'You earned a streak freeze ❄️',
@@ -335,6 +340,7 @@ export const { useT, t } = defineMessages(
     toneEmpty: 'No tone scores yet. Do a tone item on the path or in the Pronunciation lab.',
     toneLab: 'Open Pronunciation lab',
     practiceDone: 'Practice done (+{xp} XP)',
+    reviewUnscored: 'Nothing was scored because Listening or Speaking exercises are off, or your voice couldn’t be scored.',
     done: 'Done',
 
     testOutTitle: 'Test out of “{unit}”',
