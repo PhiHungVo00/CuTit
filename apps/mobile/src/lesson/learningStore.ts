@@ -19,6 +19,54 @@ const XP_PERFECT = 5;
 const LESSONS_PER_FREEZE = 5;
 const MAX_FREEZES = 2;
 
+export const TONE_MASTERY = 80;
+export const TONE_MIN_TRIES = 3;
+/** Thẻ “nhớ dài hạn”: khoảng ôn SM-2 ≥ 21 ngày */
+export const LONG_TERM_DAYS = 21;
+/** Từ “đã thuộc” (tổng kết tuần): đã nhớ qua 2 lần ôn giãn cách (khoảng ôn ≥ 6 ngày) */
+export const KNOWN_DAYS = 6;
+export const ROLEPLAY_PASS = 0.6;
+
+export interface EarnedBadge {
+  /** ISO lúc đạt */
+  at: string;
+  /** đã hiện thông báo cho người học chưa (chỉ trên máy) */
+  seen: boolean;
+}
+
+export interface ToneWeek {
+  /** Thứ Hai của tuần mà mốc thuộc về */
+  week: string;
+  /** điểm thanh tích lũy lúc bắt đầu tuần */
+  base: Record<string, { n: number; sum: number }>;
+}
+
+export interface WeekNumbers {
+  minutes: number;
+  lessons: number;
+  words: number;
+  xp: number;
+}
+
+export interface WeeklySummary {
+  weekStart: string;
+  thisWeek: WeekNumbers;
+  lastWeek: WeekNumbers;
+  /** tuần trước có học gì không (không có => giao diện nói “chưa có số liệu tuần trước”) */
+  hasLastWeek: boolean;
+  /** thanh tăng điểm trung bình nhiều nhất so với trước tuần này (chỉ tính khi tăng) */
+  bestTone: { tone: string; avg: number; delta: number } | null;
+}
+
+export interface WeeklyInput {
+  activity: Record<string, number>;
+  lessonsByDay: Record<string, number>;
+  knownAt: Record<string, string>;
+  xpByDay: Record<string, number>;
+  toneStats: Record<string, { n: number; sum: number }>;
+  toneWeek: ToneWeek | null;
+}
+
 export interface SrsCard {
   itemRef: string;
   front: string;
@@ -44,6 +92,9 @@ export interface LearningState {
   lessons: Record<string, LessonRecord>;
   testedOut: Record<string, string>;
   badges: string[];
+  badgeMeta: Record<string, EarnedBadge>;
+  knownAt: Record<string, string>;
+  toneWeek: ToneWeek | null;
   onboarding?: { goal: string; nativeLang: string; dialect: Dialect; level: number; skipIntro: boolean };
   lessonsDone: number;
   drafts: Record<string, SessionState>;
@@ -61,6 +112,9 @@ const initialState = (): LearningState => ({
   lessons: {},
   testedOut: {},
   badges: [],
+  badgeMeta: {},
+  knownAt: {},
+  toneWeek: null,
   lessonsDone: 0,
   drafts: {},
   freezes: 0,
@@ -137,6 +191,119 @@ const shiftDay = (today: Date, days: number) => {
   d.setDate(d.getDate() + days);
   return d;
 };
+
+/** Thứ Hai của tuần chứa `d` (cùng quy ước `packages/state/src/badges.ts`). */
+export function weekStart(d = new Date()): string {
+  return dayKey(shiftDay(d, -((d.getDay() + 6) % 7)));
+}
+
+/** Ngày ôn gần nhất của thẻ = hạn ôn − khoảng ôn (SM-2 đặt hạn = lúc ôn + khoảng). */
+export function knownDay(c: { intervalDays: number; dueAt: string }): string {
+  const due = new Date(c.dueAt);
+  return dayKey(shiftDay(due, -Math.round(c.intervalDays)));
+}
+
+function sumDays(rec: Record<string, number>, from: string, to: string): number {
+  let s = 0;
+  for (const [d, v] of Object.entries(rec)) {
+    if (d >= from && d < to && v > 0) s += v;
+  }
+  return s;
+}
+
+function countDays(rec: Record<string, string>, from: string, to: string): number {
+  return Object.values(rec).filter(d => d >= from && d < to).length;
+}
+
+/** So tuần này (từ Thứ Hai tới nay) với cả tuần trước của chính người học (`packages/state/src/badges.ts`). */
+export function weeklySummary(input: WeeklyInput, now = new Date()): WeeklySummary {
+  const start = weekStart(now);
+  const [y, m, d] = start.split('-').map(Number);
+  const startDate = new Date(y, m - 1, d);
+  const next = dayKey(shiftDay(startDate, 7));
+  const prev = dayKey(shiftDay(startDate, -7));
+  const numbers = (from: string, to: string): WeekNumbers => ({
+    minutes: Math.round(sumDays(input.activity, from, to) / 60),
+    lessons: sumDays(input.lessonsByDay, from, to),
+    words: countDays(input.knownAt, from, to),
+    xp: sumDays(input.xpByDay, from, to),
+  });
+  const lastWeek = numbers(prev, start);
+
+  let bestTone: WeeklySummary['bestTone'] = null;
+  if (input.toneWeek?.week === start) {
+    for (const [tone, cur] of Object.entries(input.toneStats)) {
+      const base = input.toneWeek.base[tone] ?? { n: 0, sum: 0 };
+      const n = cur.n - base.n;
+      if (!(n > 0) || !(base.n > 0)) continue;
+      const avg = Math.round((cur.sum - base.sum) / n);
+      const delta = avg - Math.round(base.sum / base.n);
+      if (delta > 0 && (!bestTone || delta > bestTone.delta)) {
+        bestTone = { tone, avg, delta };
+      }
+    }
+  }
+  return {
+    weekStart: start,
+    thisWeek: numbers(start, next),
+    lastWeek,
+    hasLastWeek:
+      lastWeek.minutes + lastWeek.lessons + lastWeek.words + lastWeek.xp > 0,
+    bestTone,
+  };
+}
+
+export function getUnseenBadges(
+  s: Pick<LearningState, 'badges' | 'badgeMeta'>,
+): string[] {
+  return s.badges.filter(key => !s.badgeMeta[key]?.seen);
+}
+
+function sanitizeToneWeek(raw: unknown): ToneWeek | null {
+  if (!isObj(raw) || typeof raw.week !== 'string' || !isObj(raw.base)) return null;
+  const base: Record<string, { n: number; sum: number }> = {};
+  for (const [k, v] of Object.entries(raw.base)) {
+    if (
+      isObj(v) &&
+      typeof v.n === 'number' &&
+      Number.isFinite(v.n) &&
+      typeof v.sum === 'number' &&
+      Number.isFinite(v.sum)
+    ) {
+      base[k] = { n: v.n, sum: v.sum };
+    }
+  }
+  return { week: raw.week, base };
+}
+
+function mergeKnownWords(
+  current: Record<string, string>,
+  srs: Record<string, SrsCard>,
+): Record<string, string> | null {
+  const add: Record<string, string> = {};
+  for (const card of Object.values(srs)) {
+    if (
+      !card ||
+      !card.itemRef ||
+      !(card.intervalDays >= KNOWN_DAYS) ||
+      current[card.itemRef]
+    ) {
+      continue;
+    }
+    if (!Number.isFinite(Date.parse(card.dueAt))) continue;
+    add[card.itemRef] = knownDay(card);
+  }
+  return Object.keys(add).length ? { ...current, ...add } : null;
+}
+
+function nextToneWeek(
+  current: ToneWeek | null,
+  toneStats: Record<string, { n: number; sum: number }>,
+  now: Date,
+): ToneWeek {
+  const week = weekStart(now);
+  return current?.week === week ? current : { week, base: { ...toneStats } };
+}
 
 /** Port từ `packages/state/src/gamification.ts`: tiêu đóng băng cho ngày lỡ nếu đủ để nối chuỗi. */
 export function applyStreakFreezes(
@@ -287,28 +454,72 @@ export async function retryLearningSave(): Promise<void> {
   if (dirty) await writeSnapshot();
 }
 
-// Điều kiện huy hiệu như packages/state/src/badges.ts, tính từ tiến độ trên máy.
-function updateBadges() {
+// Điều kiện huy hiệu & ngày "đã thuộc" như packages/state/src/badges.ts, tính từ tiến độ trên máy.
+function updateBadges(now = new Date()) {
   const earned = new Set(state.badges);
-  const longTerm = Object.values(state.srs).filter(card => card.intervalDays >= 21).length;
-  if (longTerm >= 25) earned.add('cards25');
-  if (longTerm >= 100) earned.add('cards100');
+  const badgeMeta = { ...state.badgeMeta };
+  const freshKeys: string[] = [];
+  const grant = (key: string) => {
+    if (earned.has(key)) return;
+    earned.add(key);
+    freshKeys.push(key);
+  };
+  const longTerm = Object.values(state.srs).filter(card => card.intervalDays >= LONG_TERM_DAYS).length;
+  if (longTerm >= 25) grant('cards25');
+  if (longTerm >= 100) grant('cards100');
   if (TONES.every(tone => {
     const stats = state.toneStats[tone.id];
-    return stats && stats.n >= 3 && stats.sum / stats.n >= 80;
-  })) earned.add('tones80');
-  if (Object.keys(state.testedOut).length) earned.add('testout');
+    return stats && stats.n >= TONE_MIN_TRIES && stats.sum / stats.n >= TONE_MASTERY;
+  })) grant('tones80');
+  if (Object.keys(state.testedOut).length) grant('testout');
   for (const unit of COURSE.units.filter(item => item.group !== 'intro')) {
     const lessons = unit.lessons.filter(lesson => !lesson.roleplay);
     if (state.testedOut[unit.id] || (lessons.length && lessons.every(lesson => state.lessons[lesson.id]))) {
-      earned.add('unit:' + unit.id);
+      grant('unit:' + unit.id);
     }
-    if (unit.lessons.some(lesson => lesson.roleplay && (state.lessons[lesson.id]?.best ?? 0) >= 0.6)) earned.add('roleplay');
+    if (unit.lessons.some(lesson => lesson.roleplay && (state.lessons[lesson.id]?.best ?? 0) >= ROLEPLAY_PASS)) grant('roleplay');
   }
-  if (earned.size !== state.badges.length) {
-    state = { ...state, badges: [...earned] };
-    emit();
+  const nextKnownAt = mergeKnownWords(state.knownAt, state.srs);
+  if (freshKeys.length === 0 && !nextKnownAt) return;
+  const at = now.toISOString();
+  for (const key of freshKeys) {
+    badgeMeta[key] = { at, seen: false };
   }
+  state = {
+    ...state,
+    ...(freshKeys.length ? { badges: [...earned], badgeMeta } : {}),
+    ...(nextKnownAt ? { knownAt: nextKnownAt } : {}),
+  };
+  emit();
+}
+
+export function markBadgesSeen(keys?: readonly string[]): void {
+  runMutation(() => {
+    const pick = keys ? new Set(keys) : null;
+    let changed = false;
+    const badgeMeta: Record<string, EarnedBadge> = { ...state.badgeMeta };
+    for (const key of state.badges) {
+      const cur = badgeMeta[key];
+      if (cur?.seen || (pick && !pick.has(key))) continue;
+      badgeMeta[key] = { at: cur?.at ?? new Date().toISOString(), seen: true };
+      changed = true;
+    }
+    if (!changed) return false;
+    state = { ...state, badgeMeta };
+  });
+}
+
+export function noteKnownWords(
+  srs: Record<string, Pick<SrsCard, 'itemRef' | 'intervalDays' | 'dueAt'>>,
+): void {
+  runMutation(() => {
+    const nextKnownAt = mergeKnownWords(
+      state.knownAt,
+      srs as Record<string, SrsCard>,
+    );
+    if (!nextKnownAt) return false;
+    state = { ...state, knownAt: nextKnownAt };
+  });
 }
 
 function persist() {
@@ -332,6 +543,37 @@ function hydrate(): Promise<void> {
       if (raw !== null) {
         const p: unknown = JSON.parse(raw);
         if (!isObj(p)) throw new Error('Invalid learning storage');
+        const nowIso = new Date().toISOString();
+        const badgeMeta: Record<string, EarnedBadge> = {};
+        let badges: string[] = [];
+        if (Array.isArray(p.badges)) {
+          badges = [...new Set(p.badges.filter((b): b is string => typeof b === 'string'))];
+        } else if (isObj(p.badges)) {
+          for (const [k, b] of Object.entries(p.badges)) {
+            if (isObj(b) && typeof b.at === 'string') {
+              badges.push(k);
+              badgeMeta[k] = { at: b.at, seen: b.seen === true };
+            }
+          }
+        }
+        if (isObj(p.badgeMeta)) {
+          for (const [k, b] of Object.entries(p.badgeMeta)) {
+            if (isObj(b) && typeof b.at === 'string') {
+              badgeMeta[k] = { at: b.at, seen: b.seen === true };
+            }
+          }
+        }
+        // Dữ liệu cũ chỉ có mảng `badges` => coi là đã xem để không báo lại huy hiệu cũ.
+        for (const k of badges) {
+          if (!badgeMeta[k]) {
+            badgeMeta[k] = { at: nowIso, seen: true };
+          }
+        }
+        const knownAt: Record<string, string> = isObj(p.knownAt)
+          ? (Object.fromEntries(
+              Object.entries(p.knownAt).filter(([, d]) => typeof d === 'string'),
+            ) as Record<string, string>)
+          : {};
         state = {
           xpByDay: numRecord(p.xpByDay),
           studySecondsByDay: numRecord(p.studySecondsByDay),
@@ -346,9 +588,10 @@ function hydrate(): Promise<void> {
           testedOut: isObj(p.testedOut)
             ? (p.testedOut as Record<string, string>)
             : {},
-          badges: Array.isArray(p.badges)
-            ? p.badges.filter((b): b is string => typeof b === 'string')
-            : [],
+          badges,
+          badgeMeta,
+          knownAt,
+          toneWeek: sanitizeToneWeek(p.toneWeek),
           onboarding: isObj(p.onboarding)
             ? (p.onboarding as LearningState['onboarding'])
             : undefined,
@@ -619,16 +862,18 @@ export function clearMistake(key: string): void {
   });
 }
 
-export function recordTone(tone: string, score: number): void {
+export function recordTone(tone: string, score: number, now = new Date()): void {
   const rounded = Math.round(score);
   runMutation(() => {
     const prev = state.toneStats[tone] ?? { n: 0, sum: 0 };
+    const toneWeek = nextToneWeek(state.toneWeek, state.toneStats, now);
     state = {
       ...state,
       toneStats: {
         ...state.toneStats,
         [tone]: { n: prev.n + 1, sum: prev.sum + rounded },
       },
+      toneWeek,
     };
   });
 }
@@ -713,13 +958,18 @@ export function recordLearningAttempt(
     const schedule = card && calculateSM2(card.ease, card.intervalDays, card.repetitions, quality, now);
     const mistakes = mistakeKey ? state.mistakes.filter(m => m.key !== mistakeKey) : state.mistakes;
     const stats = tone && state.toneStats[tone];
+    const hasToneScore = Boolean(tone && score !== undefined);
+    const toneWeek = hasToneScore
+      ? nextToneWeek(state.toneWeek, state.toneStats, now)
+      : state.toneWeek;
     state = {
       ...state,
       attempts: [...state.attempts, { skill, itemRef, correct, score, at }].slice(-MAX_ATTEMPTS),
       mistakes: !correct && mistakeKey ? [...mistakes, { key: mistakeKey, at }].slice(-MAX_MISTAKES) : mistakes,
-      toneStats: tone && score !== undefined
+      toneStats: hasToneScore && tone && score !== undefined
         ? { ...state.toneStats, [tone]: { n: (stats ? stats.n : 0) + 1, sum: (stats ? stats.sum : 0) + Math.round(score) } }
         : state.toneStats,
+      toneWeek,
       srs: card && schedule
         ? { ...state.srs, [itemRef]: { ...card, ...schedule, dueAt: schedule.dueAt.toISOString() } }
         : state.srs,

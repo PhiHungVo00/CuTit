@@ -14,10 +14,12 @@ import {
 import { useUiLanguage } from '../i18n';
 import { motivationMessages, pathFullMessages } from '../i18n/lesson';
 import { shellMessages } from '../i18n/messages';
-import { COURSE, TONES } from '../lesson/contentData';
-import { dayKey, useLearningState } from '../lesson/learningStore';
+import { COURSE, TONES, getTone, type ToneId } from '../lesson/contentData';
+import { dayKey, useLearningState, weeklySummary } from '../lesson/learningStore';
 import {
+  canPickStudyReminderTime,
   canScheduleStudyReminders,
+  pickStudyReminderTime,
   requestStudyReminderPermission,
   syncStudyReminders,
 } from '../lesson/studyReminders';
@@ -200,40 +202,32 @@ function MotivationSection() {
   const [badgesOpen, setBadgesOpen] = useState(false);
 
   const summary = useMemo(() => {
-    const now = new Date();
-    const thisStart = startOfWeek(now);
-    const lastStart = addDays(thisStart, -7);
-    const sumSeconds = (start: Date) =>
-      Array.from({ length: 7 }, (_, i) => learning.studySecondsByDay[dayKey(addDays(start, i))] ?? 0)
-        .reduce((acc, s) => acc + s, 0);
-    const thisKeyStart = dayKey(thisStart);
-    const thisKeyEnd = dayKey(addDays(thisStart, 6));
-    const lastKeyStart = dayKey(lastStart);
-    const lastKeyEnd = dayKey(addDays(lastStart, 6));
-
-    const thisLessons = Object.values(learning.lessons).filter(item => {
-      const d = item.at.slice(0, 10);
-      return d >= thisKeyStart && d <= thisKeyEnd;
-    }).length;
-    const lastLessons = Object.values(learning.lessons).filter(item => {
-      const d = item.at.slice(0, 10);
-      return d >= lastKeyStart && d <= lastKeyEnd;
-    }).length;
-
-    const thisMinutes = Math.floor(sumSeconds(thisStart) / 60);
-    const lastSeconds = sumSeconds(lastStart);
-    const lastMinutes = Math.floor(lastSeconds / 60);
-    const lastXp = Array.from({ length: 7 }, (_, i) => learning.xpByDay[dayKey(addDays(lastStart, i))] ?? 0)
-      .reduce((acc, v) => acc + v, 0);
-    const hasLastWeek = lastSeconds > 0 || lastLessons > 0 || lastXp > 0;
-
-    // learningStore chưa lưu mốc thời gian `knownAt` nên hiển thị tổng số thẻ đã thuộc (≥2 lần lặp, ≥6 ngày).
-    const knownWords = Object.values(learning.srs).filter(
-      card => card.repetitions >= 2 && card.intervalDays >= 6,
-    ).length;
-
-    return { thisMinutes, lastMinutes, thisLessons, lastLessons, knownWords, hasLastWeek };
-  }, [learning.lessons, learning.srs, learning.studySecondsByDay, learning.xpByDay]);
+    const lessonsByDay: Record<string, number> = {};
+    for (const item of Object.values(learning.lessons)) {
+      const ms = Date.parse(item.at);
+      if (!Number.isFinite(ms)) continue;
+      const d = dayKey(new Date(ms));
+      lessonsByDay[d] = (lessonsByDay[d] ?? 0) + 1;
+    }
+    return weeklySummary({
+      activity: learning.studySecondsByDay,
+      lessonsByDay,
+      knownAt: learning.knownAt,
+      xpByDay: learning.xpByDay,
+      toneStats: learning.toneStats,
+      toneWeek: learning.toneWeek,
+    });
+  }, [
+    learning.knownAt,
+    learning.lessons,
+    learning.studySecondsByDay,
+    learning.toneStats,
+    learning.toneWeek,
+    learning.xpByDay,
+  ]);
+  const bestToneRef = summary.bestTone
+    ? getTone(summary.bestTone.tone as ToneId)
+    : undefined;
 
   const badgeItems = useMemo<BadgeStatusItem[]>(() => {
     const longTerm = Object.values(learning.srs).filter(card => card.intervalDays >= 21).length;
@@ -323,32 +317,46 @@ function MotivationSection() {
           <View style={styles.statTile}>
             <Text style={styles.statLabel}>{tm('statTime')}</Text>
             <Text style={styles.statValue}>
-              {summary.thisMinutes} <Text style={styles.statUnit}>{tm('minutes')}</Text>
+              {summary.thisWeek.minutes} <Text style={styles.statUnit}>{tm('minutes')}</Text>
             </Text>
             {summary.hasLastWeek ? (
               <Text style={styles.statLast}>
-                {tm('lastWeek', { n: `${summary.lastMinutes} ${tm('minutes')}` })}
+                {tm('lastWeek', { n: `${summary.lastWeek.minutes} ${tm('minutes')}` })}
               </Text>
             ) : null}
           </View>
           <View style={styles.statTile}>
             <Text style={styles.statLabel}>{tm('statLessons')}</Text>
             <Text style={styles.statValue}>
-              {summary.thisLessons} <Text style={styles.statUnit}>{tm('lessons')}</Text>
+              {summary.thisWeek.lessons} <Text style={styles.statUnit}>{tm('lessons')}</Text>
             </Text>
             {summary.hasLastWeek ? (
               <Text style={styles.statLast}>
-                {tm('lastWeek', { n: `${summary.lastLessons} ${tm('lessons')}` })}
+                {tm('lastWeek', { n: `${summary.lastWeek.lessons} ${tm('lessons')}` })}
               </Text>
             ) : null}
           </View>
           <View style={styles.statTile}>
             <Text style={styles.statLabel}>{tm('statWords')}</Text>
             <Text style={styles.statValue}>
-              {summary.knownWords} <Text style={styles.statUnit}>{tm('words')}</Text>
+              {summary.thisWeek.words} <Text style={styles.statUnit}>{tm('words')}</Text>
             </Text>
+            {summary.hasLastWeek ? (
+              <Text style={styles.statLast}>
+                {tm('lastWeek', { n: `${summary.lastWeek.words} ${tm('words')}` })}
+              </Text>
+            ) : null}
           </View>
         </View>
+        {bestToneRef && summary.bestTone ? (
+          <Text style={styles.bestToneText}>
+            {tm('bestTone', {
+              tone: en ? bestToneRef.nameEn : bestToneRef.name,
+              avg: summary.bestTone.avg,
+              delta: `+${summary.bestTone.delta}`,
+            })}
+          </Text>
+        ) : null}
         {!summary.hasLastWeek ? <Text style={styles.noLastWeek}>{tm('noLastWeek')}</Text> : null}
         <Text style={styles.summaryNote}>{tm('wordsHint')}</Text>
       </View>
@@ -468,6 +476,27 @@ function GoalPanel({ expanded = false }: { expanded?: boolean }) {
       .finally(() => setBusy(false));
   };
 
+  const openTimePicker = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      const currentMinutes = studyReminder ?? 19 * 60;
+      const picked = await pickStudyReminderTime(
+        Math.floor(currentMinutes / 60),
+        currentMinutes % 60,
+      );
+      if (!picked) return;
+      setTime(`${pad2(picked.hour)}:${pad2(picked.minute)}`);
+      await updateDeviceSettings({ studyReminder: picked.hour * 60 + picked.minute });
+      await syncStudyReminders();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const applyTimeText = (value: string, clampOnBlur = false) => {
     setTime(value);
     const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
@@ -533,18 +562,35 @@ function GoalPanel({ expanded = false }: { expanded?: boolean }) {
                   <Text style={styles.reminderOn}>{tp('reminderOn', { time: displayTime })}</Text>
                   <View style={styles.reminderTimeRow}>
                     <Text style={styles.reminderTimeLabel}>{tp('reminderTime')}</Text>
-                    <TextInput
-                      accessibilityLabel={tp('reminderTime')}
-                      value={time}
-                      onChangeText={value => applyTimeText(value, false)}
-                      onBlur={() => applyTimeText(time, true)}
-                      editable={!busy}
-                      maxLength={5}
-                      keyboardType="numbers-and-punctuation"
-                      placeholder="19:00"
-                      placeholderTextColor={theme.colors.inkMuted}
-                      style={styles.timeInput}
-                    />
+                    {canPickStudyReminderTime ? (
+                      <Pressable
+                        testID="reminder-time-picker"
+                        accessibilityRole="button"
+                        accessibilityLabel={`${tp('reminderTime')}: ${displayTime}`}
+                        disabled={busy}
+                        onPress={() => void openTimePicker()}
+                        style={({ pressed }) => [
+                          styles.timeButton,
+                          busy && styles.dimmed,
+                          pressed && !busy && styles.pressedSoft,
+                        ]}
+                      >
+                        <Text style={styles.timeButtonText}>{displayTime}</Text>
+                      </Pressable>
+                    ) : (
+                      <TextInput
+                        accessibilityLabel={tp('reminderTime')}
+                        value={time}
+                        onChangeText={value => applyTimeText(value, false)}
+                        onBlur={() => applyTimeText(time, true)}
+                        editable={!busy}
+                        maxLength={5}
+                        keyboardType="numbers-and-punctuation"
+                        placeholder="19:00"
+                        placeholderTextColor={theme.colors.inkMuted}
+                        style={styles.timeInput}
+                      />
+                    )}
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -764,6 +810,12 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     color: theme.colors.inkMuted,
   },
+  bestToneText: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.ink,
+  },
   noLastWeek: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
@@ -923,6 +975,22 @@ const styles = StyleSheet.create({
   reminderTimeLabel: {
     fontFamily: theme.fonts.body,
     fontSize: 14,
+    color: theme.colors.ink,
+  },
+  timeButton: {
+    minHeight: theme.spacing.touchMin,
+    minWidth: 88,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface2,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timeButtonText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 15,
     color: theme.colors.ink,
   },
   timeInput: {

@@ -695,6 +695,165 @@ describe('learningStore – badges (matching packages/state/src/badges.ts)', () 
       store.completeLesson(lesson.id, { total: 1, firstTryCorrect: 1 });
     }
     expect(store.getLearningState().badges).toContain('unit:u1');
+    expect(store.getLearningState().badgeMeta['unit:u1'].seen).toBe(false);
+    expect(store.getUnseenBadges(store.getLearningState())).toEqual(
+      expect.arrayContaining(['cards25', 'tones80', 'roleplay', 'unit:u1']),
+    );
+
+    store.markBadgesSeen(['cards25']);
+    expect(store.getLearningState().badgeMeta.cards25.seen).toBe(true);
+    expect(store.getLearningState().badgeMeta.tones80.seen).toBe(false);
+
+    store.markBadgesSeen();
+    expect(store.getUnseenBadges(store.getLearningState())).toEqual([]);
+  });
+
+  it('tracks knownAt, toneWeek, weeklySummary, and keeps legacy saved data compatible', async () => {
+    const monday = new Date(2026, 11, 21, 9, 0);
+    const wednesday = new Date(2026, 11, 23, 12, 0);
+    const nextMonday = new Date(2026, 11, 28, 10, 0);
+
+    // Legacy snapshot: string[] badges (no badgeMeta), SRS card already >= 6 days (no knownAt), toneStats (no toneWeek)
+    const legacyCard = {
+      itemRef: 'legacy-1',
+      front: 'chào',
+      back: 'hi',
+      source: 'meaning',
+      ease: 250,
+      intervalDays: 6,
+      repetitions: 2,
+      dueAt: new Date(2026, 11, 20, 10, 0).toISOString(),
+    };
+    const store = await loadHydratedStore({
+      badges: ['unit:u1'],
+      srs: { 'legacy-1': legacyCard },
+      toneStats: { hoi: { n: 2, sum: 120 }, sac: { n: 2, sum: 160 } },
+    });
+
+    // Legacy badge marked seen to avoid re-announcing on upgrade
+    expect(store.getLearningState().badgeMeta['unit:u1'].seen).toBe(true);
+    expect(store.getUnseenBadges(store.getLearningState())).toEqual([]);
+    // Legacy card backfilled into knownAt (due 2026-12-20 minus 6 days = 2026-12-14)
+    expect(store.getLearningState().knownAt['legacy-1']).toBe('2026-12-14');
+
+    // First tone score in this week snapshots base before adding
+    store.recordTone('hoi', 90, monday);
+    expect(store.getLearningState().toneWeek).toEqual({
+      week: '2026-12-21',
+      base: { hoi: { n: 2, sum: 120 }, sac: { n: 2, sum: 160 } },
+    });
+    // Record improved tone via recordLearningAttempt in same week (base stays unchanged)
+    store.recordLearningAttempt(
+      {
+        skill: 'tone',
+        itemRef: 't1',
+        front: 'mả',
+        back: 'tomb',
+        correct: true,
+        quality: 5,
+        tone: 'hoi',
+        score: 80,
+      },
+      wednesday,
+    );
+    expect(store.getLearningState().toneWeek?.week).toBe('2026-12-21');
+    expect(store.getLearningState().toneWeek?.base.hoi).toEqual({ n: 2, sum: 120 });
+
+    // Review a card to interval >= 6 days: knownAt recorded once and kept on later review
+    store.addCard(
+      { itemRef: 'w-new', front: 'bạn', back: 'friend', source: 'meaning' },
+      monday,
+    );
+    store.reviewCard('w-new', 5, new Date(2026, 11, 21, 10, 0)); // interval 1
+    expect(store.getLearningState().knownAt['w-new']).toBeUndefined();
+    store.reviewCard('w-new', 5, wednesday); // interval 6 -> known day 2026-12-23
+    expect(store.getLearningState().knownAt['w-new']).toBe('2026-12-23');
+    store.reviewCard('w-new', 5, new Date(2026, 11, 29, 10, 0)); // interval 15
+    expect(store.getLearningState().knownAt['w-new']).toBe('2026-12-23');
+
+    const s = store.getLearningState();
+    const summary = store.weeklySummary(
+      {
+        activity: { '2026-12-22': 150 },
+        lessonsByDay: { '2026-12-22': 2 },
+        knownAt: s.knownAt,
+        xpByDay: {},
+        toneStats: s.toneStats,
+        toneWeek: s.toneWeek,
+      },
+      wednesday,
+    );
+    expect(summary.weekStart).toBe('2026-12-21');
+    expect(summary.thisWeek).toEqual({ minutes: 3, lessons: 2, words: 1, xp: 0 });
+    expect(summary.lastWeek).toEqual({ minutes: 0, lessons: 0, words: 1, xp: 0 });
+    expect(summary.hasLastWeek).toBe(true);
+    // hoi base avg 60, this week (90+80)/2 = 85 -> delta +25
+    expect(summary.bestTone).toEqual({ tone: 'hoi', avg: 85, delta: 25 });
+
+    // Next week rolls over toneWeek base to accumulated stats
+    store.recordTone('sac', 88, nextMonday);
+    expect(store.getLearningState().toneWeek?.week).toBe('2026-12-28');
+    expect(store.getLearningState().toneWeek?.base.hoi).toEqual({ n: 4, sum: 290 });
+
+    // Persisted knownAt, toneWeek, badgeMeta survive reload
+    await flush();
+    const reloaded = await loadHydratedStore();
+    expect(reloaded.getLearningState().knownAt['w-new']).toBe('2026-12-23');
+    expect(reloaded.getLearningState().toneWeek?.week).toBe('2026-12-28');
+    expect(reloaded.getLearningState().badgeMeta['unit:u1'].seen).toBe(true);
+
+    // Web-style badge map in saved storage is also supported
+    mockStorageData.set(
+      STORAGE_KEY,
+      JSON.stringify({
+        badges: {
+          testout: { at: '2026-12-20T00:00:00.000Z', seen: false },
+        },
+      }),
+    );
+    const fromWebShape = loadStore();
+    await fromWebShape.loadLessonDraft('__web__');
+    expect(fromWebShape.getLearningState().badges).toContain('testout');
+    expect(fromWebShape.getLearningState().badgeMeta.testout).toEqual({
+      at: '2026-12-20T00:00:00.000Z',
+      seen: false,
+    });
+  });
+
+  it('applySyncedLearningState preserves knownAt, toneWeek, and badgeMeta seen state', async () => {
+    const store = await loadHydratedStore();
+    const monday = new Date(2026, 11, 21, 9, 0);
+    store.recordTone('ngang', 70, monday);
+    store.finishTestOut('u1', true, monday);
+    expect(store.getLearningState().badgeMeta.testout.seen).toBe(false);
+
+    await store.applySyncedLearningState(cur => ({
+      ...cur,
+      badges: [...new Set([...cur.badges, 'roleplay'])],
+      badgeMeta: {
+        ...cur.badgeMeta,
+        roleplay: { at: '2026-12-19T00:00:00.000Z', seen: true },
+      },
+      srs: {
+        ...cur.srs,
+        synced: {
+          itemRef: 'synced',
+          front: 'đi',
+          back: 'go',
+          source: 'drill',
+          ease: 250,
+          intervalDays: 10,
+          repetitions: 2,
+          dueAt: new Date(2026, 11, 30, 0, 0).toISOString(),
+        },
+      },
+    }));
+
+    const s = store.getLearningState();
+    expect(s.badgeMeta.testout.seen).toBe(false);
+    expect(s.badgeMeta.roleplay.seen).toBe(true);
+    expect(s.knownAt.synced).toBe('2026-12-20');
+    expect(s.toneWeek?.week).toBe('2026-12-21');
   });
 });
 
