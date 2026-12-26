@@ -25,6 +25,7 @@ import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
 import { previewRelease, publish, rollback } from '../../services/content/publish.js';
+import { lockContentStorage } from '../../services/content/limits.js';
 import { fluentImage, normalizeImage, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
@@ -134,6 +135,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
   async function saveImage(req: FastifyRequest, bytes: Buffer, ext: 'svg' | 'webp', doc: ImageDraft) {
     const d = await db.get();
     const row = await d.transaction(async (tx) => {
+      await lockContentStorage(tx);
       // Cấp mã tranh và kiểm dung lượng theo thứ tự giữa các yêu cầu trên cùng DB.
       await tx.select().from(schema.contentIdSeq).where(eq(schema.contentIdSeq.kind, 'media')).for('update');
       const file = await storeImage(blob, bytes, ext, config.CONTENT_BLOB_CAP_MB * 1024 * 1024);
