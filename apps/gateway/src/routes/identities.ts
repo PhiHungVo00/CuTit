@@ -103,7 +103,7 @@ export const identityAuthRoutes: FastifyPluginAsync<RouteDeps> = async (server, 
   });
 };
 
-const IdParamsSchema = z.object({ id: z.string().uuid() });
+const IdParamsSchema = z.object({ id: z.guid() });
 
 export const identityRoutes: FastifyPluginAsync<RouteDeps> = async (server, deps) => {
   const { db, pipeline } = deps;

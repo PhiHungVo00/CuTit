@@ -8,7 +8,7 @@ export const eventName = z.string().min(2).max(24).regex(/^\p{L}[\p{L}\p{M} '\u2
 const revision = z.string().regex(/^[0-9a-f]{64}$/);
 export const EventSharingAction = z.object({ revision, chibi: eventChibi.nullable() }).strict();
 export const EventSharingPreference = EventSharingAction.extend({
-  id: z.string().uuid(), title: z.string().min(1).max(60), name: eventName.nullable()
+  id: z.guid(), title: z.string().min(1).max(60), name: eventName.nullable()
 }).strict();
 export const EventSharingList = z.object({ events: z.array(EventSharingPreference) }).strict();
 export const EventBoard = z.object({

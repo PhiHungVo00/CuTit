@@ -31,7 +31,7 @@ export const CallErrorCode = {
 } as const;
 export type CallErrorCodeValue = (typeof CallErrorCode)[keyof typeof CallErrorCode];
 
-const Uuid = z.string().uuid();
+const Uuid = z.guid();
 const Iso = z.string().datetime();
 
 export const CallKindSchema = z.enum(['voice', 'video']);
@@ -114,7 +114,7 @@ export function utf8ByteLength(s: string): number {
   return n;
 }
 export const CallSignalDataSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((d) => utf8ByteLength(JSON.stringify(d)) <= CALL_LIMITS.signalMaxBytes, 'Dữ liệu báo hiệu quá lớn');
 
 export const CallServerFrameSchemas = [
