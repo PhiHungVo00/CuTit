@@ -32,7 +32,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     if (await settings.paused('stt')) {
       return reply.status(503).send({ error: 'stt_disabled', message: 'Nhận diện giọng nói đang tạm ngưng' });
     }
-    const upload = await readAudioUpload(request);
+    const upload = await readAudioUpload(request, reply, audioLimit.bodyLimit);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
     const activeStt = sttForConsent(upload.fields.voiceConsent);
@@ -97,7 +97,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { sett
     if (await settings.paused('stt')) {
       return reply.status(503).send({ error: 'stt_disabled', message: 'Nhận diện giọng nói đang tạm ngưng' });
     }
-    const upload = await readAudioUpload(request);
+    const upload = await readAudioUpload(request, reply, audioLimit.bodyLimit);
     const expectedText = upload.fields.expectedText;
     if (!expectedText) throw new GatewayError(400, 'missing_expected_text', 'Thiếu trường expectedText (câu cần đọc)');
     const seconds = Math.max(1, Math.ceil(upload.durationSec));

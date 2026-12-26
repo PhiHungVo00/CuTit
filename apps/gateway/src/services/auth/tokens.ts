@@ -3,6 +3,7 @@ import { and, eq, gt, gte, isNotNull, isNull, ne } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { RECOVERY_ALPHABET, RECOVERY_CODE_LENGTH, formatRecoveryCode, type AuthTokens } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
+import { forgetAccessSessions } from './accessSession.js';
 
 /**
  * Phát hành và xoay vòng token cho tài khoản khách.
@@ -94,6 +95,7 @@ export async function classifyRefreshFailure(db: Db, refreshToken: string, now =
       .set({ revokedAt: now })
       .where(and(eq(schema.refreshTokens.familyId, row.familyId), isNull(schema.refreshTokens.revokedAt)));
   });
+  forgetAccessSessions(db, row.userId);
   return { kind: 'reused', userId: row.userId };
 }
 

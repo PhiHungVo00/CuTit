@@ -464,7 +464,11 @@ const CASES = [
     p: () => ({ id: w.identity }), owner: ['b', 200] }),
   { route: 'POST /v1/me/merge', status: 409, as: 'h', why: 'vé gộp cấp cho khách g', body: () => ({ mergeTicket: w.ticket, strategy: 'merge' }), owner: ['g', 200] },
   own('POST /v1/me/backup-code', 200, { body: () => ({ currentPassword: PASSWORD }) }),
-  own('POST /v1/me/password', 200, { body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }) }),
+  // đổi mật khẩu thu hồi mọi phiên cũ; các ca sau tiếp tục bằng token mới trả về
+  own('POST /v1/me/password', 200, {
+    body: () => ({ currentPassword: PASSWORD, newPassword: 'bun-bo-hue-cay-77' }),
+    check: (r) => { w.a.headers = { authorization: `Bearer ${r.accessToken}` }; }
+  }),
   own('POST /v1/me/restore', 200, { body: () => ({}) }),
   // cuối cùng: a xóa tài khoản, không kéo theo gì của người khác; chỉ quyền trưởng nhóm của a chuyển cho e
   own('DELETE /v1/me', 200, { body: () => ({ mode: 'now' }), may: () => [`conversation_members {"conversation_id":"${w.groupAE}","user_id":"${w.e.userId}"`],
@@ -496,7 +500,7 @@ const fill = (route, p = {}) => {
 
 before(async () => {
   app = await makeApp({ ...ENV, BLOB_DIR: root }, {
-    db: dbp, mail, llm: null, vision: null,
+    db: dbp, mail, llm: null, vision: null, identity: null,
     live: { name: 'test', mint: async () => ({ token: 'khoa-tam', model: 'm', url: 'wss://live.invalid/' }) },
     stt: { name: 'test', transcribe: async () => ({ text: transcript || 'xin chào', confidence: 1 }) },
     push: { provider: { name: 'test', send: async () => ({ invalid: [] }) } }

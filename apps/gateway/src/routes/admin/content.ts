@@ -28,6 +28,7 @@ import { previewRelease, publish, rollback } from '../../services/content/publis
 import { fluentImage, normalizeImage, searchFluent, storeImage, type ImageDraft } from '../../services/content/images.js';
 import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
+import { multipartParts, MULTIPART_OVERHEAD_BYTES } from '../../lib/multipartBody.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
 import { hasRole } from '../../services/admin/roles.js';
@@ -107,7 +108,9 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
       const fields: Record<string, unknown> = Object.create(null);
       let bytes: Buffer | undefined;
       // Busboy báo truncate khi chạm đúng giới hạn. Chừa một byte để chấp nhận đúng 5 MiB.
-      for await (const part of req.parts({ limits: { fileSize: CONTENT_LIMITS.imageBytes + 1, files: 1, fields: 2, parts: 4 } })) {
+      for await (const part of multipartParts(req, reply, CONTENT_LIMITS.imageBytes + MULTIPART_OVERHEAD_BYTES, {
+        limits: { fileSize: CONTENT_LIMITS.imageBytes + 1, files: 1, fields: 2, parts: 4 }
+      })) {
         if (part.type === 'file') {
           const file = await part.toBuffer();
           if (part.fieldname === 'file') bytes = file;

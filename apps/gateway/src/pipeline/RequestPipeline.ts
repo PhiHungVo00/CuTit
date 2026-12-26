@@ -6,6 +6,7 @@ import type { AdminRuntimeLimitKey } from '@vietlearning/contracts/api';
 import { and, eq, isNull } from 'drizzle-orm';
 import { schema, type DbProvider } from '../db/client.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { accessSession, cachedLiveFamily } from '../services/auth/accessSession.js';
 import type { RuntimeSettings } from '../services/admin/runtimeSettings.js';
 
 /** Nhớ “user còn tồn tại” trong thời gian ngắn để không truy vấn DB ở mọi request */
@@ -105,13 +106,12 @@ export class RequestPipeline {
     const hasBearer = request.headers.authorization?.startsWith('Bearer ') ?? false;
 
     if (hasBearer && this.config.JWT_SECRET) {
-      let sub: string;
-      let family: string | undefined;
+      let session: NonNullable<ReturnType<typeof accessSession>>;
       try {
-        const payload = await request.jwtVerify<{ sub?: string; typ?: string; fam?: unknown }>();
-        if (!payload.sub || payload.typ !== 'access') throw new Error('not an access token');
-        sub = payload.sub;
-        if (typeof payload.fam === 'string') family = payload.fam;
+        const payload = await request.jwtVerify<{ sub?: unknown; typ?: unknown; fam?: unknown }>();
+        const parsed = accessSession(payload);
+        if (!parsed) throw new Error('not an access token');
+        session = parsed;
       } catch (err) {
         // Token có gửi nhưng sai/hết hạn: luôn từ chối, kể cả ở dev.
         // Token SAI (không phải chỉ hết hạn — chuyện thường, client tự làm mới) lặp nhiều lần từ một IP => audit (gộp)
@@ -121,6 +121,7 @@ export class RequestPipeline {
         reply.status(401).send({ error: 'invalid_token' });
         return;
       }
+      const { userId: sub, family } = session;
       // Tài khoản đã xóa (DELETE /v1/me) => access token còn hạn cũng không dùng được nữa
       const state = await this.userState(sub);
       if (state === 'gone') {
@@ -132,7 +133,11 @@ export class RequestPipeline {
         reply.status(403).send({ error: state === 'locked' ? 'account_locked' : 'account_pending_deletion' });
         return;
       }
-      request.principal = { id: sub, anonymous: false, ...(family ? { family } : {}) };
+      if (state === 'active' && !(await cachedLiveFamily(await this.db.get(), session, this.clock()))) {
+        reply.status(401).send({ error: 'invalid_token' });
+        return;
+      }
+      request.principal = { id: sub, anonymous: false, family };
       return;
     }
 

@@ -6,6 +6,7 @@ import { decodeCursor } from '../../lib/cursor.js';
 import { parseOr400 } from '../../lib/validate.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { AuditLog } from '../../services/audit/audit.js';
+import { forgetAccessSessions } from '../../services/auth/accessSession.js';
 import { withAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { listUsers, loadUserDetail, lockUser, unlockUser, type LockChange } from '../../services/admin/users.js';
 import { enforceRestrictionNow, invalidateAfterLift } from '../../services/chat/restrictions.js';
@@ -73,6 +74,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     await change(req, 'user.lock', p.id, (tx) => lockUser(tx, p.id, req.admin!.userId, body.reason, clock()));
     // SAU commit, kể cả khi đã khóa từ trước (lần trước có thể dừng giữa chừng): hiệu lực ngay ở REST, WebSocket, cuộc gọi, thông báo đẩy
     pipeline.forgetUser(p.id);
+    forgetAccessSessions(await db.get(), p.id);
     enforceRestrictionNow(p.id, server.realtime);
     await server.calls.leaveAll(p.id).catch((err: unknown) => req.log.warn({ err }, 'lock: không rời được cuộc gọi'));
     await server.sessions.dropPushTokens(p.id);
@@ -84,6 +86,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     if (!p) return reply;
     await change(req, 'user.unlock', p.id, (tx) => unlockUser(tx, p.id));
     pipeline.forgetUser(p.id);
+    forgetAccessSessions(await db.get(), p.id);
     invalidateAfterLift(p.id);
     return detail(p.id);
   });

@@ -63,9 +63,30 @@ test('giới hạn theo IP client sau proxy loopback giữ bộ đếm riêng', 
   assert.equal(await version('198.51.100.8'), 200);
 });
 
-test('production HOST 0.0.0.0 giữ cách nhận IP qua proxy như trước', async (t) => {
+test('production HOST 0.0.0.0 dùng IP socket khi danh sách proxy trống', async (t) => {
   const { loggedIp } = await boot(t, { HOST: '0.0.0.0' });
-  assert.equal(await loggedIp('192.0.2.10', CLIENT_IP), CLIENT_IP);
+  assert.equal(await loggedIp('192.0.2.10', CLIENT_IP), '192.0.2.10');
+});
+
+test('production áp trần chặng cho mạng proxy đã cấu hình', async (t) => {
+  const { loggedIp } = await boot(t, { HOST: '0.0.0.0', TRUST_PROXY_CIDRS: '192.0.2.0/24' });
+  assert.equal(await loggedIp('::ffff:192.0.2.10', `${CLIENT_IP}, 192.0.2.11`), '192.0.2.11');
+});
+
+test('production cho phép tắt số chặng proxy', async (t) => {
+  const { loggedIp } = await boot(t, { HOST: '0.0.0.0', TRUST_PROXY_CIDRS: '192.0.2.10', TRUST_PROXY_HOPS: '0' });
+  assert.equal(await loggedIp('192.0.2.10', CLIENT_IP), '192.0.2.10');
+});
+
+test('giới hạn theo IP gom các địa chỉ IPv6 cùng mạng /64', async (t) => {
+  const { app } = await boot(t, { APP_VERSION_RATE_LIMIT_PER_MINUTE: '1' });
+  const version = async (remoteAddress) => (await app.inject({
+    url: '/v1/app/version?channel=web&build=1',
+    remoteAddress
+  })).statusCode;
+  assert.equal(await version('2001:db8:0:1::a'), 200);
+  assert.equal(await version('2001:0db8:0000:0001:0000:0000:0000:000b'), 429);
+  assert.equal(await version('2001:db8:0:2::a'), 200);
 });
 
 test('ngoài production chỉ ghi IP socket', async (t) => {

@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { validationIssues } from '../lib/validationIssues.js';
+import { multipartParts } from '../lib/multipartBody.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import {
   FEEDBACK_LIMITS,
   FeedbackCreateMetaSchema,
@@ -85,16 +87,15 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
     {
       bodyLimit: BODY_LIMIT,
       // Giới hạn theo IP/giờ (thêm vào 5 góp ý/người/ngày). Thay giới hạn theo người dùng chung của scope /v1 cho riêng route này.
-      config: { rateLimit: { max: config.FEEDBACK_IP_PER_HOUR, timeWindow: '1 hour', keyGenerator: (req: FastifyRequest) => req.ip } }
+      config: { rateLimit: { max: config.FEEDBACK_IP_PER_HOUR, timeWindow: '1 hour', keyGenerator: ipRateLimitKey } }
     },
     async (req, reply) => {
       const userId = requireUserId(req);
       if (!req.isMultipart()) throw new FeedbackHttpError(415, 'unsupported_media_type', 'Cần multipart/form-data');
-      const declared = Number(req.headers['content-length'] ?? 0);
-      if (declared > BODY_LIMIT) {
-        discardRest(req);
-        throw tooLarge('Yêu cầu');
-      }
+      const parts = multipartParts(req, reply, BODY_LIMIT, {
+        throwFileSizeLimit: false,
+        limits: { files: FEEDBACK_LIMITS.images + FEEDBACK_LIMITS.videos, fileSize: FEEDBACK_LIMITS.videoBytes + 1, fields: 1, fieldSize: 64 * 1024, parts: 6 }
+      }, () => tooLarge('Yêu cầu'));
       const d = await db.get();
       const now = pipeline.now();
       // Chặn sớm (rẻ) trước khi nhận tệp; kiểm lại trong transaction ghi DB để chặn các yêu cầu song song
@@ -113,11 +114,6 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
 
       try {
         try {
-          // throwFileSizeLimit có ở @fastify/multipart v8 nhưng thiếu trong kiểu của `parts()`; bộ đếm của kho tệp đã chặn trước giới hạn này
-          const parts = req.parts({
-            throwFileSizeLimit: false,
-            limits: { files: FEEDBACK_LIMITS.images + FEEDBACK_LIMITS.videos, fileSize: FEEDBACK_LIMITS.videoBytes + 1, fields: 1, fieldSize: 64 * 1024, parts: 6 }
-          } as Parameters<typeof req.parts>[0]);
           for await (const part of parts) {
             if (part.type === 'field') {
               if (part.fieldname !== 'meta' || metaRaw !== undefined || part.valueTruncated) throw new FeedbackHttpError(400, 'invalid_request', 'Phần `meta` không hợp lệ');
@@ -201,7 +197,7 @@ export const feedbackRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db
         await createFeedback(d, { id, userId, meta: meta.data, files: written, now, perDay: FEEDBACK_LIMITS.perDay });
         return respond(FeedbackCreateResponseSchema, { id });
       } catch (err) {
-        discardRest(req);
+        if (reply.getHeader('connection') !== 'close') discardRest(req);
         await deleteKeysOrQueue(d, blob, written.map((w) => w.key), 'feedback_failed');
         throw err;
       }

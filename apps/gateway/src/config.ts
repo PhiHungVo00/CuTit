@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { CONTENT_LIMITS } from './services/content/limits.js';
+import { validProxyCidrs } from './lib/clientIp.js';
 
 /**
  * Thứ tự nạp biến môi trường (biến đã có thì KHÔNG bị ghi đè):
@@ -63,6 +64,10 @@ const EnvSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(4000),
     HOST: z.string().default('0.0.0.0'),
+    TRUST_PROXY_HOPS: z.coerce.number().int().nonnegative().default(1),
+    TRUST_PROXY_CIDRS: z.string().default('')
+      .transform((value) => value ? value.split(',').map((entry) => entry.trim()) : [])
+      .refine(validProxyCidrs, 'TRUST_PROXY_CIDRS cần danh sách IP hoặc CIDR hợp lệ'),
     CORS_ORIGIN: z.string().default('http://localhost:3000,http://localhost:5173'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET phải dài tối thiểu 32 ký tự').optional(),
     AUTH_REQUIRED: boolFromEnv.optional(),

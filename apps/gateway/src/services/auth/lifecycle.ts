@@ -7,6 +7,7 @@ import { dbErrorCode } from '../../lib/dbErrorRedact.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { lockUserConversations, purgeUserChatTx, type ErasedGroup } from '../chat/accountPurge.js';
 import { lockUserSessions } from './tokens.js';
+import { forgetAccessSessions } from './accessSession.js';
 import { drainBlobDeletions, stageBlobDeletions, stageUserBlobDeletions } from '../feedback/purge.js';
 import { avatarKeys } from '../blob/avatar.js';
 
@@ -48,6 +49,7 @@ export async function scheduleDeletion(db: Db, userId: string, now: Date): Promi
     await tx.delete(friendInvites).where(eq(friendInvites.userId, userId));
     return deleteAt;
   });
+  forgetAccessSessions(db, userId);
   invalidateChatEligibility(userId); // chờ xóa => đóng cổng chat NGAY (không chờ hết cache 60 giây)
   return result;
 }
@@ -156,6 +158,7 @@ export async function eraseAccount(db: Db, blob: BlobStore | undefined, userId: 
       if (attempt >= 3 || !retryable(err)) throw err;
     }
   }
+  forgetAccessSessions(db, userId);
   invalidateChatEligibility(userId);
   if (blob) await drainBlobDeletions(db, blob, out.keys);
   return { erased: out.erased, groups: out.groups };
@@ -226,6 +229,7 @@ export async function revokeFamily(db: Db, userId: string, familyId: string, now
     await lockUserSessions(tx, userId);
     await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
   });
+  forgetAccessSessions(db, userId);
 }
 
 export async function revokeAllTokens(db: Db, userId: string, now: Date): Promise<void> {
@@ -233,4 +237,5 @@ export async function revokeAllTokens(db: Db, userId: string, now: Date): Promis
     await lockUserSessions(tx, userId);
     await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
   });
+  forgetAccessSessions(db, userId);
 }

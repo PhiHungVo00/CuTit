@@ -1,8 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { WsCloseCode, type AppChannel, type AppVersionsConfig } from '@vietlearning/contracts/api';
 import { schema, type DbProvider } from '../../db/client.js';
 import { chatEligibilityFields, classifyChatUser, eligibilityError } from '../social/eligibility.js';
 import type { AppVersionStore } from '../appVersion/store.js';
+import { accessSession, liveFamily } from '../auth/accessSession.js';
 
 export type WsVerifyResult = { ok: true; userId: string; expMs: number; family?: string } | { ok: false; code: number; reason: string };
 
@@ -29,13 +30,11 @@ export function createWsVerifier(deps: WsVerifierDeps) {
     } catch {
       return fail(WsCloseCode.unauthorized, 'invalid_token');
     }
-    if (typeof payload.sub !== 'string' || payload.typ !== 'access' || typeof payload.exp !== 'number') {
+    const session = accessSession(payload);
+    if (!session || typeof payload.exp !== 'number') {
       return fail(WsCloseCode.unauthorized, 'invalid_token');
     }
-    const userId = payload.sub;
-    // token cấp trước khi có `fam` không kiểm được, tự hết sau 15 phút
-    const family = typeof payload.fam === 'string' ? payload.fam : undefined;
-    if (!/^[0-9a-f-]{36}$/i.test(userId)) return fail(WsCloseCode.unauthorized, 'invalid_token');
+    const { userId, family } = session;
     try {
       const d = await deps.db.get();
       const now = new Date(deps.now());
@@ -48,28 +47,19 @@ export function createWsVerifier(deps: WsVerifierDeps) {
         .leftJoin(schema.socialProfiles, eq(schema.socialProfiles.userId, schema.users.id))
         .where(eq(schema.users.id, userId));
       if (!row || row.deletedAt) return fail(WsCloseCode.unauthorized, 'account_deleted');
-      if (family) {
-        // phiên đã đăng xuất/bị thu hồi: access token còn hạn cũng không được mở lại kênh thời gian thực
-        const r = schema.refreshTokens;
-        const [live] = await d
-          .select({ id: r.id })
-          .from(r)
-          .where(and(eq(r.userId, userId), eq(r.familyId, family), isNull(r.revokedAt)))
-          .limit(1);
-        if (!live && !row.deleteAt) return fail(WsCloseCode.unauthorized, 'session_revoked');
-      }
       if (row.deleteAt) {
         return row.deleteAt.getTime() > now.getTime()
           ? fail(WsCloseCode.forbidden, 'account_pending_deletion')
           : fail(WsCloseCode.unauthorized, 'account_deleted');
       }
+      if (!(await liveFamily(d, session, now))) return fail(WsCloseCode.unauthorized, 'session_revoked');
       const eligibility = classifyChatUser(row);
       if (!eligibility.ok) return fail(WsCloseCode.forbidden, eligibilityError(eligibility.reason).code);
     } catch (err) {
       deps.log?.warn({ err }, 'ws verify: lỗi DB');
       return fail(1011, 'internal_error');
     }
-    return { ok: true, userId, expMs: payload.exp * 1000, ...(family ? { family } : {}) };
+    return { ok: true, userId, expMs: payload.exp * 1000, family };
   };
 }
 

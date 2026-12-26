@@ -11,6 +11,7 @@ import type { RouteDeps } from '../../app.js';
 import { schema, type Db } from '../../db/client.js';
 import { expireZipPreviews } from '../../jobs/contentJobs.js';
 import { parseOr400, respond } from '../../lib/validate.js';
+import { multipartParts, MULTIPART_OVERHEAD_BYTES } from '../../lib/multipartBody.js';
 import { insertAdminAudit, type Tx } from '../../services/admin/audit.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { uniqueViolation } from '../../services/auth/accounts.js';
@@ -62,10 +63,10 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
     let stored: { name: string; format: ContentImportFormat; key: string } | undefined;
     let queued = false;
     try {
-      const parts = req.parts({
+      const parts = multipartParts(req, reply, CONTENT_LIMITS.zipBytes + MULTIPART_OVERHEAD_BYTES, {
         throwFileSizeLimit: false,
         limits: { fileSize: CONTENT_LIMITS.zipBytes + 1, files: 1, fields: 0, parts: 2 },
-      } as Parameters<typeof req.parts>[0]);
+      });
       for await (const part of parts) {
         if (part.type !== 'file' || part.fieldname !== 'file') {
           if (part.type === 'file') part.file.resume();

@@ -7,6 +7,7 @@ import { toneVerdict } from '@vietlearning/audio-dsp';
 import type { RouteDeps } from '../app.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { parseOr400, respond } from '../lib/validate.js';
+import { multipartParts } from '../lib/multipartBody.js';
 import { beginRun, chooseSharing, comparePair, finishRun, shareState, recordXpVoice } from '../services/social/verifiedXp.js';
 import { gradeVerifiedTone } from '../services/social/verifiedXpTone.js';
 
@@ -41,14 +42,15 @@ export const verifiedXpRoutes: FastifyPluginAsync<RouteDeps> = async (server, { 
     if (!body) return reply;
     return respond(DiligenceResult, await finishRun(await db.get(), requireUserId(req), body, clock));
   });
-  server.post('/diligence/tone', { bodyLimit: 103_000, config: limits }, async (req, reply) => {
+  const toneBodyLimit = 103_000;
+  server.post('/diligence/tone', { bodyLimit: toneBodyLimit, config: limits }, async (req, reply) => {
     if (!(await settings.enabled('diligence'))) return reply.callNotFound();
     if (!req.isMultipart()) throw new GatewayError(415, 'unsupported_audio_type');
     const user = requireUserId(req);
     let bytes: Buffer | undefined;
     const fields: Record<string, string> = {};
     try {
-      for await (const part of req.parts({ limits: { fileSize: 100_000, files: 1, fields: 2, fieldSize: 64 } })) {
+      for await (const part of multipartParts(req, reply, toneBodyLimit, { limits: { fileSize: 100_000, files: 1, fields: 2, fieldSize: 64 } })) {
         if (part.type === 'file') {
           if (part.fieldname !== 'audio' || !['audio/wav', 'audio/x-wav', 'audio/wave'].includes(part.mimetype))
             throw new GatewayError(415, 'unsupported_audio_type');
