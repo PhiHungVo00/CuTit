@@ -99,7 +99,6 @@ class ChibiAvatarModule(private val context: ReactApplicationContext) :
     override fun invalidate() {
         executor.shutdownNow()
         synchronized(bitmapLock) {
-            bitmapCache.values.forEach { if (!it.isRecycled) it.recycle() }
             bitmapCache.clear()
         }
         synchronized(previewCache) {

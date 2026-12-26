@@ -27,7 +27,7 @@ function clampUnit(value: number): number {
 }
 
 export function RecordScreen() {
-  const { state, result, error, start, stop } = usePcmRecorder();
+  const { state, result, error, start, stop } = usePcmRecorder({ discardAfterUse: true });
   const isRecording = state === 'recording';
 
   const handleToggle = () => {

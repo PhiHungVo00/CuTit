@@ -1,6 +1,6 @@
 import { mediaDevices, registerGlobals, RTCPeerConnection, type MediaStream } from 'react-native-webrtc';
 import { acquireAudio } from '@vietlearning/shared/audio/focus';
-import type { PcLike } from '../../../mfe-social/src/call/transport/CallTransport';
+import type { PcLike } from './transport/CallTransport';
 
 export type CallStats = { bytesSent: number; bytesReceived: number };
 

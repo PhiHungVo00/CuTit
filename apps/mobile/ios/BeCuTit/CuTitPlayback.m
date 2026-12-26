@@ -1,4 +1,6 @@
 #import <AVFoundation/AVFoundation.h>
+#import <Security/Security.h>
+#import <UIKit/UIKit.h>
 #import <React/RCTBridgeModule.h>
 
 @interface CuTitPlayback : NSObject <RCTBridgeModule, AVSpeechSynthesizerDelegate>
@@ -55,7 +57,11 @@ RCT_EXPORT_METHOD(play:(NSString *)url rate:(double)rate
                   resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject) {
   [self start:resolve reject:reject];
   NSURL *source = [NSURL URLWithString:url];
-  if (!source) {
+  BOOL allowed = [source.scheme.lowercaseString isEqualToString:@"https"];
+#if DEBUG
+  allowed = allowed || [source.scheme.lowercaseString isEqualToString:@"http"];
+#endif
+  if (!allowed || !source.host.length || source.user || source.password) {
     [self finish:@"cannot-play"];
     return;
   }
@@ -104,4 +110,81 @@ RCT_EXPORT_METHOD(speak:(NSString *)text rate:(double)rate
 - (void)speechSynthesizer:(AVSpeechSynthesizer *)synthesizer didCancelSpeechUtterance:(AVSpeechUtterance *)utterance {
   if (_utterance == utterance) [self finish:@"interrupted"];
 }
+@end
+
+
+@interface CuTitSecureStorage : NSObject <RCTBridgeModule>
+@end
+
+@implementation CuTitSecureStorage
+
+RCT_EXPORT_MODULE()
++ (BOOL)requiresMainQueueSetup { return NO; }
+- (dispatch_queue_t)methodQueue { return dispatch_get_main_queue(); }
+
+- (NSDictionary *)constantsToExport {
+  NSString *url = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CuTitGatewayURL"];
+#if DEBUG
+  if (!url.length) url = @"http://localhost:4030";
+  return @{@"gatewayUrl": url, @"debugBuild": @YES};
+#else
+  return @{@"gatewayUrl": url ?: @"", @"debugBuild": @NO};
+#endif
+}
+
+- (NSDictionary *)query:(NSString *)name {
+  return @{
+    (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+    (__bridge id)kSecAttrService: [[NSBundle mainBundle].bundleIdentifier stringByAppendingString:@".session"],
+    (__bridge id)kSecAttrAccount: name,
+  };
+}
+
+RCT_EXPORT_METHOD(get:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject) {
+  NSMutableDictionary *query = [[self query:name] mutableCopy];
+  query[(__bridge id)kSecReturnData] = @YES;
+  CFTypeRef data = NULL;
+  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &data);
+  if (status == errSecItemNotFound) {
+    resolve(nil);
+  } else if (status == errSecSuccess) {
+    NSString *value = [[NSString alloc] initWithData:CFBridgingRelease(data) encoding:NSUTF8StringEncoding];
+    if (value) resolve(value);
+    else reject(@"E_SECURE_STORAGE", @"Secure session cannot be read", nil);
+  } else {
+    reject(@"E_SECURE_STORAGE", @"Secure session cannot be read", nil);
+  }
+}
+
+RCT_EXPORT_METHOD(set:(NSString *)name value:(NSString *)value resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject) {
+  NSDictionary *query = [self query:name];
+  NSDictionary *attributes = @{
+    (__bridge id)kSecValueData: [value dataUsingEncoding:NSUTF8StringEncoding],
+    (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+  };
+  OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
+  if (status == errSecItemNotFound) {
+    NSMutableDictionary *item = [query mutableCopy];
+    [item addEntriesFromDictionary:attributes];
+    status = SecItemAdd((__bridge CFDictionaryRef)item, NULL);
+  }
+  if (status == errSecSuccess) resolve(nil);
+  else reject(@"E_SECURE_STORAGE", @"Secure session cannot be saved", nil);
+}
+
+RCT_EXPORT_METHOD(remove:(NSString *)name resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject) {
+  OSStatus status = SecItemDelete((__bridge CFDictionaryRef)[self query:name]);
+  if (status == errSecSuccess || status == errSecItemNotFound) resolve(nil);
+  else reject(@"E_SECURE_STORAGE", @"Secure session cannot be removed", nil);
+}
+
+RCT_EXPORT_METHOD(copySensitive:(NSString *)value) {
+  [[UIPasteboard generalPasteboard] setItems:@[@{@"public.utf8-plain-text": value}]
+                                    options:@{UIPasteboardOptionLocalOnly: @YES,
+                                              UIPasteboardOptionExpirationDate: [NSDate dateWithTimeIntervalSinceNow:60]}];
+}
+
 @end

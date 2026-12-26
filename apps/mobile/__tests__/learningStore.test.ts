@@ -697,3 +697,24 @@ describe('learningStore – badges (matching packages/state/src/badges.ts)', () 
     expect(store.getLearningState().badges).toContain('unit:u1');
   });
 });
+
+
+test('preserves saved progress and replays queued changes after a transient read failure', async () => {
+  const day = '2026-12-27';
+  mockStorageData.set(STORAGE_KEY, JSON.stringify({ studySecondsByDay: { [day]: 45 } }));
+  const get = mockGetItemImpl;
+  mockGetItemImpl = jest.fn(get).mockRejectedValueOnce(new Error('read failed'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  try {
+    const store = loadStore();
+    store.addStudySeconds(10, day);
+    await expect(store.waitForLearningHydration()).rejects.toThrow('learning-storage-read');
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!).studySecondsByDay[day]).toBe(45);
+    const hydrated = await store.waitForLearningHydration();
+    expect(hydrated.studySecondsByDay[day]).toBe(55);
+    await flush();
+    expect(JSON.parse(mockStorageData.get(STORAGE_KEY)!).studySecondsByDay[day]).toBe(55);
+  } finally {
+    warn.mockRestore();
+  }
+});

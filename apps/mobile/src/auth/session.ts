@@ -9,10 +9,8 @@ import type {
   AuthRegisterResponse,
   AuthSignedIn,
 } from '@vietlearning/contracts/api';
+import { gatewayUrl } from '../networkUrls';
 import { authStorage } from './storage';
-
-/** Gateway trên máy host, nhìn từ Android emulator. */
-export const DEFAULT_GATEWAY_URL = 'http://10.0.2.2:4030';
 
 export interface AuthUser {
   userId: string;
@@ -137,7 +135,7 @@ function toAuthError(err: unknown): AuthError {
 /** Cấu hình Gateway + kho phiên; gọi lại được khi đổi mạng/môi trường. */
 export function configureAuth(options?: { baseUrl?: string; storage?: KeyValue }): void {
   configureGateway({
-    baseUrl: options?.baseUrl ?? DEFAULT_GATEWAY_URL,
+    baseUrl: gatewayUrl(options?.baseUrl),
     storage: options?.storage ?? authStorage,
     getToken: () => session.getToken(),
     onUnauthorized: () => session.handleUnauthorized(),

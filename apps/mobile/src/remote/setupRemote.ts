@@ -24,7 +24,7 @@ export function ensureExerciseRemoteRegistered(): void {
 
   ScriptManager.shared.addResolver(async (scriptId, caller) => {
     if (scriptId === REMOTE_NAME) {
-      console.log(`[${TAG}] resolve container ${CONTAINER_ASSET}`);
+      if (__DEV__) console.log(`[${TAG}] resolve container ${CONTAINER_ASSET}`);
       return {
         url: `file:///${CONTAINER_ASSET}`,
         absolute: false,
@@ -34,7 +34,7 @@ export function ensureExerciseRemoteRegistered(): void {
 
     if (caller === REMOTE_NAME) {
       const assetName = `${CHUNK_PREFIX}${scriptId}${CHUNK_SUFFIX}`;
-      console.log(`[${TAG}] resolve chunk ${assetName}`);
+      if (__DEV__) console.log(`[${TAG}] resolve chunk ${assetName}`);
       return {
         url: `file:///${assetName}`,
         absolute: false,
