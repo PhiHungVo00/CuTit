@@ -89,8 +89,8 @@
     },
     {
       "id": "u0bl6",
-      "title": "Tô chữ",
-      "titleEn": "Tracing",
+      "title": "Tập tô dấu thanh",
+      "titleEn": "Trace the tone marks",
       "exercises": [
         { "type": "trace", "glyph": "huyen" },
         { "type": "trace", "glyph": "sac" },
