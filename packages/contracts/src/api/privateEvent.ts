@@ -15,6 +15,9 @@ const index = z.number().int().min(0).lt(CHALLENGE_CHOICES);
 const question = z.object({ prompt: z.string(), options: z.array(z.string()).length(CHALLENGE_CHOICES) }).strict();
 export const EventId = z.object({ id }).strict();
 export const EventDraftSchema = z.object(base).strict();
+export const EventDraftUpdateSchema = EventDraftSchema.omit({ version: true });
+export const EventRejectionReasonSchema = z.string().trim().min(1).max(500);
+export const EventRejectSchema = z.object({ reason: EventRejectionReasonSchema }).strict();
 export const EventReviewSchema = z.object({ action: z.enum(['submit', 'approve', 'publish']) }).strict();
 export const AdminEventSchema = z.object({
   ...base, id, mine: z.boolean(),
@@ -24,6 +27,15 @@ export const AdminEventSchema = z.object({
 export const AdminEventsSchema = z.object({
   version: z.number().int().positive().nullable(), events: z.array(AdminEventSchema)
 }).strict();
+export const AdminManagedEventsSchema = AdminEventsSchema.extend({
+  events: z.array(AdminEventSchema.extend({
+    participation: z.object({
+      registered: z.number().int().nonnegative(),
+      completed: z.number().int().nonnegative()
+    }).strict(),
+    rejectionReason: EventRejectionReasonSchema.nullable()
+  }))
+});
 export const EventActionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('join'), consent: z.literal(true) }).strict(),
   z.object({ action: z.literal('submit'), answers: z.array(index).length(CHALLENGE_LENGTH) }).strict(),
@@ -40,7 +52,11 @@ export const LearnerEventSchema = z.discriminatedUnion('state', [
 ]);
 export const LearnerEventsSchema = z.object({ events: z.array(LearnerEventSchema) }).strict();
 export type EventDraft = z.infer<typeof EventDraftSchema>;
+export type EventDraftUpdate = z.infer<typeof EventDraftUpdateSchema>;
+export type EventReject = z.infer<typeof EventRejectSchema>;
 export type EventTransition = z.infer<typeof EventReviewSchema>['action'];
 export type AdminEvent = z.infer<typeof AdminEventSchema>;
+export type AdminManagedEvents = z.infer<typeof AdminManagedEventsSchema>;
+export type AdminManagedEvent = AdminManagedEvents['events'][number];
 export type EventAction = z.infer<typeof EventActionSchema>;
 export type LearnerEvent = z.infer<typeof LearnerEventSchema>;
