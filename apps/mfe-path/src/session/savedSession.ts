@@ -49,13 +49,21 @@ const stable = (value: unknown): string => JSON.stringify(value, (_, v: unknown)
  */
 export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore.getState().preferences.dialect): string {
   const src = getContentSource();
-  const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
+  const lists: readonly (readonly { id: string }[])[] = [
+    src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues,
+    ...(src.honorificPairs ? [src.honorificPairs] : []),
+    ...(src.dialectEntries ? [src.dialectEntries] : []),
+  ];
+  const dep = src.deprecatedLearnerIds;
+  const extra = (dep?.honorificPairs?.length || dep?.dialectEntries?.length || (dialect !== 'north' && src.dialectEntries?.length))
+    ? ':' + digest(stable([dialect !== 'north' ? src.dialectEntries ?? [] : [], dep?.honorificPairs ?? [], dep?.dialectEntries ?? []]))
+    : '';
   return refs.map((ref) => {
     const ids = idsOf(ref);
     const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id))
       .sort((a, b) => a.id < b.id ? -1 : 1).map((x) => stable(x))).join('');
     return refKey(ref) + ':' + digest(body);
-  }).join('|') + dialectTag(dialect);
+  }).join('|') + extra + dialectTag(dialect);
 }
 
 /**

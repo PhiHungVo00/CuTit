@@ -1,6 +1,6 @@
 import { DIALECT_DICTIONARY, localizeText, type Dialect } from '../dialects/dialectMap.js';
 import { HONORIFIC_PAIRS_20 } from '../honorifics/HonorificInterpreter.js';
-import type { ContentBundle } from '../source.js';
+import { withPublished, type ContentBundle } from '../source.js';
 import type { ExerciseRef } from './course.js';
 
 /**
@@ -9,20 +9,33 @@ import type { ExerciseRef } from './course.js';
  * Bỏ thẻ dạy: app có thể chèn thêm thẻ này; chúng không cho điểm và không đổi thứ tự câu hỏi.
  */
 export async function verifiedXpDigest(
-  refs: readonly ExerciseRef[], dialect: Dialect, data: { words: Readonly<ContentBundle['words']>; sentences: Readonly<ContentBundle['sentences']>; situations: Readonly<ContentBundle['situations']>; stories: Readonly<ContentBundle['stories']> }
+  refs: readonly ExerciseRef[],
+  dialect: Dialect,
+  data: {
+    words: Readonly<ContentBundle['words']>;
+    sentences: Readonly<ContentBundle['sentences']>;
+    situations: Readonly<ContentBundle['situations']>;
+    stories: Readonly<ContentBundle['stories']>;
+    honorificPairs?: Readonly<NonNullable<ContentBundle['honorificPairs']>>;
+    dialectEntries?: Readonly<NonNullable<ContentBundle['dialectEntries']>>;
+    deprecatedLearnerIds?: ContentBundle['deprecatedLearnerIds'];
+  }
 ): Promise<string> {
+  const honorificPairs = withPublished(HONORIFIC_PAIRS_20, data.honorificPairs, data.deprecatedLearnerIds?.honorificPairs);
+  const dialectEntries = withPublished(DIALECT_DICTIONARY, data.dialectEntries, data.deprecatedLearnerIds?.dialectEntries);
+  const loc = (text: string) => localizeText(text, dialect, dialectEntries);
   const questions = refs.filter(r => r.type !== 'teach').map(r => {
     if (r.type === 'meaning' || r.type === 'listen') {
       const w = data.words.find(row => row.id === r.word);
-      return [r.type, r.type === 'meaning' ? r.dir : null, r.word, w?.vi, w?.en, w && localizeText(w.vi, dialect), w?.reviewed];
+      return [r.type, r.type === 'meaning' ? r.dir : null, r.word, w?.vi, w?.en, w && loc(w.vi), w?.reviewed];
     }
     if (r.type === 'fill' || r.type === 'build' || r.type === 'speak') {
       const s = data.sentences.find(row => row.id === r.sentence);
       return [r.type, r.sentence, r.type === 'fill' ? r.blank : null, s?.translation, s?.reviewed,
-        s?.tokens.map(t => [t.text, localizeText(t.text, dialect), t.tag]), s?.accepted];
+        s?.tokens.map(t => [t.text, loc(t.text), t.tag]), s?.accepted];
     }
-    if (r.type === 'pronoun') return [r.type, r.pair, HONORIFIC_PAIRS_20.find(p => p.id === r.pair)];
-    if (r.type === 'dialect') return [r.type, r.entry, r.region, DIALECT_DICTIONARY.find(w => w.id === r.entry)];
+    if (r.type === 'pronoun') return [r.type, r.pair, honorificPairs.find(p => p.id === r.pair)];
+    if (r.type === 'dialect') return [r.type, r.entry, r.region, dialectEntries.find(w => w.id === r.entry)];
     if (r.type === 'tone') return [r.type, r.tone, r.word];
     if (r.type === 'situation') {
       const a = data.situations.find(x => x.id === r.situation);

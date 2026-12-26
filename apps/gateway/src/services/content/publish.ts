@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { desc, eq, sql } from 'drizzle-orm';
 import {
-  setContentSource, setLessonMinBuilds, setTestOutMinBuilds
+  HONORIFIC_PAIRS_20, HonorificInterpreter, resolveSituation,
+  setContentSource, setLessonMinBuilds, setTestOutMinBuilds, withPublished
 } from '@vietlearning/content';
 import {
   AuthoringBundleSchema, lessonMinAppBuild, refsMinAppBuild,
@@ -346,6 +347,32 @@ function schemaErrors(bundle: AuthoringBundle): PublishError[] {
   });
 }
 
+/** Tính lại bản chụp `a6` của tình huống và nút hội thoại theo cặp xưng hô của chính bản phát hành (tránh client kéo luật A6). */
+export function recomputeA6Snapshots(bundle: AuthoringBundle): AuthoringBundle {
+  const pairs = withPublished(HONORIFIC_PAIRS_20, bundle.honorificPairs, bundle.deprecatedLearnerIds?.honorificPairs);
+  const interpreter = new HonorificInterpreter(pairs);
+  const situations = bundle.situations.map((s) => {
+    const resolved = resolveSituation(s, pairs);
+    const a6 = pairs.some((p) => p.id === resolved.pairId)
+      ? resolved
+      : { ...resolved, explanationEn: s.a6.explanationEn };
+    return stableStringify(s.a6) === stableStringify(a6) ? s : { ...s, a6 };
+  });
+  const dialogues = bundle.dialogues.map((d) => {
+    let changed = false;
+    const nodes = d.nodes.map((n) => {
+      if (!n.a6 || !n.context) return n;
+      const r = interpreter.interpret(n.context);
+      const a6 = { speaker: r.speaker, listener: r.listener };
+      if (n.a6.speaker === a6.speaker && n.a6.listener === a6.listener) return n;
+      changed = true;
+      return { ...n, a6 };
+    });
+    return changed ? { ...d, nodes } : d;
+  });
+  return { ...bundle, situations, dialogues };
+}
+
 async function prepareRelease(db: Db) {
   const state = await loadApproved(db);
   const errors: PublishError[] = state.orphanUnits.map((id) => ({ from: 'vi-a1', to: id, reason: 'orphan_unit' as const, itemId: 'vi-a1' }));
@@ -357,13 +384,14 @@ async function prepareRelease(db: Db) {
   const prevRow = await latestRelease(db);
   const prev = (prevRow?.snapshot as AuthoringBundle | undefined) ?? null;
 
-  const { bundle, excluded } = filterUnapproved(state.bundle, exists);
+  const { bundle: filtered, excluded } = filterUnapproved(state.bundle, exists);
   // unit khai trong course nhưng chưa duyệt
   for (const id of state.missingUnits) excluded.push({ unitId: id, reason: 'unapproved_ref' });
   const wantOrder = state.bundle.course.units.map((u) => u.id);
   const courseRow = (await db.select().from(contentEntries).where(sql`${contentEntries.id} = 'vi-a1' and ${contentEntries.status} = 'approved'`))[0];
   const listedIds: string[] = (courseRow?.doc as { unitIds?: string[] } | undefined)?.unitIds ?? wantOrder;
-  if (prev) restoreFromPrev(bundle, prev, listedIds, excluded);
+  if (prev) restoreFromPrev(filtered, prev, listedIds, excluded);
+  const bundle = recomputeA6Snapshots(filtered);
 
   // kiểm cuối: schema, tham chiếu, dạng bài
   const entries = bundleEntries(bundle);
