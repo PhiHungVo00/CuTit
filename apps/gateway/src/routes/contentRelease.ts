@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { ContentPackParamsSchema } from '@vietlearning/contracts/api';
 import type { DbProvider } from '../db/client.js';
 import type { BlobStore } from '../services/blob/BlobStore.js';
-import { latestManifest } from '../services/content/publish.js';
+import { isReleasedContentPack, latestManifest } from '../services/content/publish.js';
 
 /**
  * Gói nội dung công khai (scope riêng như /v1/app, rate limit theo IP ở app.ts):
@@ -23,6 +23,9 @@ export const contentReleaseRoutes: FastifyPluginAsync<{ db: DbProvider; blob: Bl
     const m = /^([a-f0-9]{64})\.json$/.exec(params.file);
     const parsed = m && ContentPackParamsSchema.safeParse({ hash: m[1] });
     if (!parsed || !parsed.success) return reply.status(404).send({ error: 'not_found' });
+    if (!await isReleasedContentPack(await db.get(), parsed.data.hash)) {
+      return reply.status(404).send({ error: 'not_found' });
+    }
     const got = await blob.get(`content/packs/${parsed.data.hash}.json`);
     if (!got) return reply.status(404).send({ error: 'not_found' });
     return reply

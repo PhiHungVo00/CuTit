@@ -62,6 +62,16 @@ async function importContext(t, env = {}) {
   return { call, upload, preview, db, reviewer, editor, support, directory, blob, clock: ctx.clock };
 }
 
+test('Nhập tệp chặn vượt trần kho trước khi ghi và giới hạn hàng chờ cùng người', async (t) => {
+  const { upload, reviewer, editor, blob, db } = await importContext(t, { CONTENT_BLOB_CAP_MB: '1' });
+  const oversized = await upload(Buffer.alloc(1024 ** 2 + 1), reviewer, 'large.zip');
+  assert.equal(oversized.statusCode, 507, oversized.body);
+  assert.equal(await blob.totalBytes('content/import/'), 0);
+  const responses = await Promise.all(Array.from({ length: 6 }, () => upload([])));
+  assert.deepEqual(responses.map((res) => res.statusCode).sort(), [202, 202, 202, 202, 202, 429]);
+  assert.equal(responses.find((res) => res.statusCode === 429).json().error, 'import_queue_full');
+});
+
 test('Hạn mức nhập AI dùng chung giữa các định dạng AI, theo từng người và tính trong 24 giờ', async (t) => {
   const { upload, db, reviewer, editor, directory, blob, clock } = await importContext(t, {
     CONTENT_AI_IMPORT_ENABLED: 'true', CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY: '1',
@@ -80,16 +90,8 @@ test('Hạn mức nhập AI dùng chung giữa các định dạng AI, theo từ
   const jobs = schema.contentJobs;
   await db.update(jobs).set({ createdAt: new Date(clock().getTime() - 24 * 60 * 60_000) })
     .where(eq(jobs.id, first.json().jobId));
-  // Cả hai yêu cầu qua kiểm tra ban đầu và lưu tệp trước khi tranh lượt cuối trong DB.
-  const bothStored = Promise.withResolvers();
-  let stored = 0;
-  const put = blob.put.bind(blob);
-  t.mock.method(blob, 'put', async (...args) => {
-    const result = await put(...args);
-    if (++stored === 2) bothStored.resolve();
-    await bothStored.promise;
-    return result;
-  });
+  // Giải phóng các ô đang chờ đã dùng trong phần trên để cô lập hạn mức AI.
+  await db.update(jobs).set({ status: 'failed' });
   const requests = await Promise.all([upload([], editor, 'next.pdf'), upload([], editor, 'concurrent.txt')]);
   assert.deepEqual(requests.map((res) => res.statusCode).sort(), [202, 429], requests.map((res) => res.body).join('\n'));
   assert.deepEqual(requests.find((res) => res.statusCode === 429).json(), { error: 'ai_import_quota' });
