@@ -50,7 +50,7 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     if (!q) return reply;
     const cursor = q.cursor ? decodeCursor(q.cursor) : null;
     if (q.cursor && !cursor) return reply.status(400).send({ error: 'invalid_request', message: 'cursor không hợp lệ' });
-    return listUsers(await db.get(), q, cursor);
+    return listUsers(await db.get(), q, cursor, clock());
   });
 
   server.get('/users/:id', { preHandler: guard('support') }, async (req, reply) => {
@@ -59,6 +59,8 @@ export const adminUserRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> =
     return withAdminAudit(await db.get(), entry(req, 'user.view', p.id), async (tx) => {
       const d = await loadUserDetail(tx, p.id, clock());
       if (!d) throw notFound();
+      // Lý do khóa chat lấy từ ghi chú xử lý báo cáo, mà báo cáo chat chỉ chủ app được xem.
+      if (d.chatRestriction && !req.admin!.roles.includes('owner')) d.chatRestriction.reason = '';
       return d;
     });
   });

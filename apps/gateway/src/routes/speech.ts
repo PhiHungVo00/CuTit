@@ -21,7 +21,7 @@ const MB = 1024 * 1024;
 /** App chỉ đi chuỗi STT đồng ý bản 4 khi đã hỏi lại và gửi voiceConsent từ phiên bản này */
 export const VOICE_CONSENT_TRANSCRIBE_MIN_VERSION = 4;
 
-export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
+export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, ttsCache, config, stt, sttConsent4, tts, db, clock }) => {
   const audioLimit = { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB };
   const sttForConsent = (voiceConsent: number | undefined) =>
     voiceConsent !== undefined && voiceConsent >= VOICE_CONSENT_TRANSCRIBE_MIN_VERSION && sttConsent4 ? sttConsent4 : stt;
@@ -29,6 +29,9 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
   // POST /v1/speech/transcribe (multipart: file "audio"). Có AI => chép lời thật (không có mốc thời gian từng từ);
   // không có AI => câu mẫu, mock: true
   server.post('/speech/transcribe', audioLimit, async (request, reply) => {
+    if (await settings.paused('stt')) {
+      return reply.status(503).send({ error: 'stt_disabled', message: 'Nhận diện giọng nói đang tạm ngưng' });
+    }
     const upload = await readAudioUpload(request);
     // STT lỗi / hết chuỗi dự phòng => hoàn lại số giây đã trừ (không trừ khi AI không trả lời được)
     const seconds = Math.max(1, Math.ceil(upload.durationSec));
@@ -56,6 +59,9 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
 
   // POST /v1/speech/synthesize
   server.post('/speech/synthesize', async (request, reply) => {
+    if (await settings.paused('tts')) {
+      return reply.status(503).send({ error: 'tts_provider_not_configured', message: 'Tính năng đọc văn bản đang tạm ngưng' });
+    }
     const body = parseOr400(SynthesizeRequestSchema, request.body, reply);
     if (!body) return reply;
 
@@ -87,7 +93,10 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
 
   // POST /v1/speech/assess (A3 + A2) — multipart: file "audio" + expectedText (bắt buộc).
   // STT chép lời KHÔNG được biết câu mẫu (tránh "nghe theo đáp án"); so khớp âm tiết + A2 làm ở Gateway.
-  server.post('/speech/assess', audioLimit, async (request) => {
+  server.post('/speech/assess', audioLimit, async (request, reply) => {
+    if (await settings.paused('stt')) {
+      return reply.status(503).send({ error: 'stt_disabled', message: 'Nhận diện giọng nói đang tạm ngưng' });
+    }
     const upload = await readAudioUpload(request);
     const expectedText = upload.fields.expectedText;
     if (!expectedText) throw new GatewayError(400, 'missing_expected_text', 'Thiếu trường expectedText (câu cần đọc)');
@@ -98,7 +107,7 @@ export const speechRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipe
     if (activeStt) transcript = (await pipeline.run(request, [['stt', seconds]], () => activeStt.transcribe({ bytes: upload.bytes, mimetype: upload.mimetype }))).text;
     else await pipeline.consume(request, 'stt', seconds);
     const assessment = assessPronunciation({ expectedText, transcript, pcm: wav?.pcm ?? null, sampleRate: wav?.sampleRate ?? 16000 });
-    if (config.CHAT_ENABLED && config.DILIGENCE_ENABLED && !assessment.mock) {
+    if (!assessment.mock && await settings.enabled('diligence')) {
       const slot = XpSpeechSlot.safeParse({ run: upload.fields.run, slot: upload.fields.slot });
       if (slot.success) {
         try {
