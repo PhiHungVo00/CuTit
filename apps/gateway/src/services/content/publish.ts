@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { desc, eq, sql } from 'drizzle-orm';
 import {
@@ -17,6 +16,7 @@ import type { BlobStore } from '../blob/BlobStore.js';
 import { lockContentStorage } from './limits.js';
 import { loadApproved } from './repo.js';
 import { BUNDLE_FIELDS as FIELD, bundleEntries, collectRefs, exerciseRefs } from './refs.js';
+import { mediaFileExists } from './mediaFiles.js';
 import { placementBank } from '../placement/placementBank.js';
 import { MIN_QUESTIONS_PER_LEVEL } from '../placement/adaptivePlacement.js';
 import { labelOf } from './workflow.js';
@@ -31,6 +31,7 @@ type ReleaseOptions = {
   now: Date;
   /** `false` khi người gọi không có vai trò `owner`: chặn phát hành nếu `appPages` đổi. */
   canPublishAppPages?: boolean;
+  mediaDir?: string;
   audit?: Omit<AdminAuditEntry, 'targetId'>;
 };
 export type PublishOutcome =
@@ -47,21 +48,8 @@ export function hasAppPageChanges(next: AuthoringBundle, prev: AuthoringBundle |
   return stableStringify(norm(next)) !== stableStringify(norm(prev));
 }
 
-/** JSON ổn định: khóa sắp xếp, không khoảng trắng — cùng nội dung luôn cùng băm. */
-export function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
-  if (value && typeof value === 'object') {
-    const o = value as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .filter((k) => o[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stableStringify(o[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value);
-}
-
-const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+import { sha256, stableStringify } from './hash.js';
+export { stableStringify };
 
 async function putPack(blob: BlobStore, json: string): Promise<string> {
   const hash = sha256(json);
@@ -253,7 +241,7 @@ function restoreFromPrev(cand: AuthoringBundle, prev: AuthoringBundle, wantUnitO
   cand.course.units.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
 }
 
-async function latestRelease(db: Db | Tx) {
+export async function latestRelease(db: Db | Tx) {
   const [r] = await db.select().from(contentReleases).orderBy(desc(contentReleases.version)).limit(1);
   return r;
 }
@@ -414,7 +402,7 @@ export function recomputeA6Snapshots(bundle: AuthoringBundle): AuthoringBundle {
   return { ...bundle, situations, dialogues };
 }
 
-async function prepareRelease(db: Db | Tx) {
+async function prepareRelease(db: Db | Tx, assets: { blob: Pick<BlobStore, 'exists'>; mediaDir?: string }) {
   const state = await loadApproved(db);
   const errors: PublishError[] = state.orphanUnits.map((id) => ({ from: 'vi-a1', to: id, reason: 'orphan_unit' as const, itemId: 'vi-a1' }));
   // Kiểm cấu trúc trước khi đọc tham chiếu, để dữ liệu cũ sai cấu trúc vẫn trả được mục cần sửa.
@@ -443,8 +431,10 @@ async function prepareRelease(db: Db | Tx) {
     }
   }
   errors.push(...schemaErrors(bundle));
-  for (const image of state.bundle.media) {
-    if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+  for (const image of bundle.media) {
+    if (!image.file || !(await mediaFileExists(assets.blob, assets.mediaDir, image.file))) {
+      errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
+    }
   }
   const have = new Set(entries.map((e) => key(e.kind, e.id)));
   for (const e of entries) {
@@ -471,8 +461,10 @@ async function prepareRelease(db: Db | Tx) {
   return { bundle, prev, entries, excluded: dedupeExcluded(excluded), errors, approved: state.bundle };
 }
 
-export async function previewRelease(db: Db): Promise<ReleasePreview> {
-  const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db);
+export async function previewRelease(
+  db: Db, assets: { blob: Pick<BlobStore, 'exists'>; mediaDir?: string }
+): Promise<ReleasePreview> {
+  const { bundle, prev, entries, excluded, errors, approved } = await prepareRelease(db, assets);
   if (!bundle) return { changedUnits: [], added: [], deprecated: [], excluded: [], errors, sharedChanged: false, appPagesChanged: false };
   const oldEntries = prev ? bundleEntries(prev) : [];
   const oldIds = new Set(oldEntries.map((e) => key(e.kind, e.id)));
@@ -516,7 +508,7 @@ export async function publish(db: Db, blob: BlobStore, opts: ReleaseOptions): Pr
     const result = await releaseTransaction(db, blob, async (tx) => {
       // Giữ các lần đọc mục đã duyệt nhất quán trong lúc chuẩn bị.
       await tx.execute(sql`lock table ${contentEntries} in share mode`);
-      const { bundle, prev, excluded, errors } = await prepareRelease(tx);
+      const { bundle, prev, excluded, errors } = await prepareRelease(tx, { blob, mediaDir: opts.mediaDir });
       if (!bundle || errors.length) return { ok: false as const, errors };
       if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, prev)) {
         return { ok: false as const, forbidden: true as const };

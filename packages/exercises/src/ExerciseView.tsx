@@ -4,6 +4,8 @@ import { ChoiceExercise } from './choice/ChoiceExercise';
 import { SentenceExercise } from './sentence/SentenceExercise';
 import { TeachCard } from './teach/TeachCard';
 import type { ExerciseItem, ExerciseResult } from './types';
+// CSS tô chữ đi cùng bộ chạy bài: khỏi thêm mục tải trước riêng cho màn lười (trần gói bộ chạy bài)
+import './trace/TraceExercise.css';
 
 // Luyện thanh kéo theo bộ thu âm + biểu đồ: chỉ tải khi gặp bài luyện thanh
 const ToneExercise = lazy(() => import('./tone/ToneExercise'));
@@ -12,6 +14,8 @@ const SpeakExercise = lazy(() => import('./speak/SpeakExercise'));
 // Truyện ngắn nghe (GĐ2b): chỉ tải khi gặp
 const StoryExercise = lazy(() => import('./story/StoryExercise'));
 const AssembleExercise = lazy(() => import('./assemble/AssembleExercise'));
+// Tô theo nét: strokes.json chỉ tải khi gặp bài tô chữ
+const TraceExercise = lazy(() => import('./trace/TraceExercise'));
 
 /**
  * retryAtEnd: true khi câu sai sẽ quay lại cuối bài, false khi hết lượt.
@@ -39,6 +43,11 @@ export function ExerciseView({ item, seed = 1, retryAtEnd, onDone, onSkip: skipW
       {item.kind === 'assemble' && (
         <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
           <AssembleExercise retryAtEnd={retryAtEnd} key={item.key} item={item} onDone={onDone} onSkip={onSkip} />
+        </Suspense>
+      )}
+      {item.kind === 'trace' && (
+        <Suspense fallback={<div aria-busy="true" className="ex-wait" />}>
+          <TraceExercise key={item.key} item={item} onDone={onDone} />
         </Suspense>
       )}
       {item.kind === 'choice' && <ChoiceExercise retryAtEnd={retryAtEnd} key={item.key} item={item} headingId={introChoice ? 'ct-ex-q' : undefined} onDone={onDone} onSkip={onSkip} onListenFallback={onListenFallback} />}

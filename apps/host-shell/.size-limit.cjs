@@ -70,7 +70,8 @@ module.exports = [
   // 2026-12-10 (chủ dự án chốt trần chung 14.6 kB): bản gộp thử #128 + #133 + #135 + #139 + #140 đo 13.68 kB.
   // Ước tính #131 thêm ~0.5 kB, còn ~3% dư. Bản gộp thử đo riêng CSS Chat và CSS Bạn bè/Gọi/Cài đặt
   // (cu-social, thêm cùng #135, đo 3.14 kB với trần 3.3 kB trong bản thử). CSS cột phải màn rộng tính riêng bên dưới.
-  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css'], limit: '14.6 kB', gzip: true },
+  // 26/12/2026 (Tô chữ, chủ dự án duyệt nâng 14.6 → 15.2 kB trong luồng dự án): CSS màn tô theo nét, đo 15,1 kB.
+  { name: 'CSS lười theo nhóm màn', path: ['dist/assets/*.css', '!dist/assets/index-*.css', '!dist/assets/cu-know-*.css', '!dist/assets/cu-practice-*.css', '!dist/assets/ChatRoute-*.css', '!dist/assets/cu-social-*.css', '!dist/assets/{FriendCallRoute,activeCall}-*.css', '!dist/assets/cu-start-*.css', '!dist/assets/DesktopContext-*.css', '!dist/assets/cu-settings-*.css', '!dist/assets/LearnerSpotlight-*.css', '!dist/assets/CallRoute-*.css'], limit: '15.2 kB', gzip: true },
   // 2026-12-09 (chủ dự án duyệt): nhóm Tra cứu / Luyện nói (Xưng hô, Văn hóa, Nhập vai, Phát âm) có một tệp CSS riêng dùng chung, chỉ tải khi mở một trong bốn màn; không cộng vào CSS lộ trình/bài học ở trên. Đo 2.05 kB, trần riêng 2.2 kB.
   { name: 'CSS lười nhóm Tra cứu / Luyện nói (cu-know)', path: 'dist/assets/cu-know-*.css', limit: '2.2 kB', gzip: true },
   // 2026-12-10: màn chat Cu Tít dựng lại theo prototype, CSS riêng nạp lười cùng chunk chat (không vào gói đầu, không vào cu-know)
@@ -132,13 +133,15 @@ module.exports = [
   // 7.7 → 8.1 kB (21/12/2026, PR 320): để dành câu nói, công tắc Bài nghe/Bài nói, giữ lượt chấm XP và thanh đọc sai khi vào lại,
   // câu tranh thiếu ảnh tính là câu nghe (đo 8.02 kB khi bật Chuỗi cùng bạn)
   // 8.15 → 8.25 kB (26/12/2026, PR 425, chủ dự án duyệt): phiên dở và chấm chuỗi học theo xưng hô/phương ngữ đã phát hành (đo 8.17 kB)
+  // 26/12/2026 (Tô chữ, chủ dự án duyệt nâng 8.15 → 8.25 kB): dạng bài trace trong bộ chạy bài, đo 8,2 kB.
   { name: 'GĐ1 Trình chạy bài + dạng bài dùng chung (lazy)', path: 'dist/assets/celebration-*.js', limit: '8.25 kB', gzip: true },
   // Rollup có thể đặt tên chunk theo course.ts, intro.ts hoặc source.ts (#134). Tính cả các chunk nếu tách riêng.
   // Đo 11,28 kB sau khi mở chương Nguyên âm. Các chunk nạp khi cần, không thuộc gói tải đầu.
   // Sau khi duyệt tranh Phụ âm, các chunk dữ liệu gồm cả tên tệp băm và đo được 14,74 kB gzip.
   // 23/12/2026: thêm chương Dấu thanh và 4 chương vần (115 vần, 127 tiếng), đo 21,71 kB. Chủ dự án duyệt nâng, tối đa 22 kB.
   // 25/12/2026 (PR 395): thêm 4 đoạn đọc cuối chương vần u0d–u0g, đo 23 kB. Chủ dự án duyệt nâng lên 23,2 kB.
-  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: ['dist/assets/course-*.js', 'dist/assets/intro-*.js', 'dist/assets/source-*.js'], limit: '23.2 kB', gzip: true },
+  // 26/12/2026 (Tô chữ, chủ dự án duyệt nâng 23.2 → 23.4 kB): dữ liệu 4 bài tô chữ, đo 23,29 kB.
+  { name: 'GĐ1 Dữ liệu khóa A1 (lazy)', path: ['dist/assets/course-*.js', 'dist/assets/intro-*.js', 'dist/assets/source-*.js'], limit: '23.4 kB', gzip: true },
   { name: 'GĐ1 Bài luyện thanh trong phiên học (lazy khi gặp)', path: 'dist/assets/ToneExercise-*.js', limit: '2.5 kB', gzip: true },
   // GĐ3 Hội thoại AI, đo 2026-11-18 (lazy). Phần chat dùng chung M1/M7/gọi thoại tách thành chunk riêng nên M1 còn ~0.7 kB
   // Task 7 (2026-11-21): +video (khung camera, chụp theo lượt, 14 chuỗi vi+en) nên nâng 5 → 6,5 kB; đo 6,14 kB

@@ -32,8 +32,9 @@ import {
   sentenceText,
   type ExerciseRef,
   type Syllable,
+  type TraceGlyph,
   type TeachTarget,
-  type ToneId
+  type ToneId,
 } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { meaningFor, t } from './i18n';
@@ -312,6 +313,8 @@ export function refKey(ref: ExerciseRef): string {
       return `${ref.type}:${ref.target.kind}:${ref.target.id}`;
     case 'assemble':
       return `${ref.type}:${ref.syllable}`;
+    case 'trace':
+      return `${ref.type}:${ref.glyph}`;
   }
 }
 
@@ -350,6 +353,9 @@ export function parseRefKey(key: string): ExerciseRef | null {
         ? { type, target: { kind: a, id: b } } : null;
     case 'assemble':
       return b === undefined ? { type, syllable: a } : null;
+    case 'trace':
+      // nét lạ đã có TraceExercise lo, khỏi kéo danh sách nét vào bộ chạy bài
+      return b === undefined ? { type, glyph: a as TraceGlyph } : null;
     default:
       return null;
   }
@@ -372,6 +378,8 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
   switch (ref.type) {
     case 'teach':
       return teachItem(ref.target, key);
+    case 'trace':
+      return { kind: 'trace', key, prompt: t('tracePrompt'), glyph: ref.glyph };
     case 'pickImage':
     case 'listenPick':
       return introChoice(ref, key, choices, r);

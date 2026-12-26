@@ -89,13 +89,16 @@ test('Fluent và ảnh tải lên tự duyệt, lưu qua khởi động lại v�
     await ctx.close();
     ctx = await open();
     const step = async (actor, item, action) => {
-      const res = await call(actor, 'POST', `/items/${item}/${action}`);
+      const res = await call(actor, 'POST', `/items/${item}/${action}`, { baseHash: (await call(actor, 'GET', `/items/${item}`)).json().current.hash });
       assert.equal(res.statusCode, 200, res.body);
+      return res.json().current;
     };
     const detail = await call(editor, 'GET', `/items/${id}`);
     assert.equal(detail.json().approved.status, 'approved');
-    assert.equal((await call(editor, 'POST', `/items/${id}/submit`)).statusCode, 409);
-    const edit = await call(editor, 'PUT', `/items/${id}`, { baseRev: 1, doc: { ...doc, altVi: 'Bò sữa' } });
+    const noSubmit = await call(editor, 'POST', `/items/${id}/submit`, { baseHash: detail.json().current.hash });
+    assert.equal(noSubmit.statusCode, 409, noSubmit.body);
+    assert.equal(noSubmit.json().error, 'bad_state');
+    const edit = await call(editor, 'PUT', `/items/${id}`, { baseRev: 1, baseHash: detail.json().current.hash, doc: { ...doc, altVi: 'Bò sữa' } });
     assert.equal(edit.statusCode, 200, edit.body);
     assert.equal(edit.json().approved.rev, 2);
     assert.deepEqual(edit.json().revisions.map((revision) => revision.status), ['approved', 'superseded']);
@@ -105,7 +108,8 @@ test('Fluent và ảnh tải lên tự duyệt, lưu qua khởi động lại v�
     ));
     const exercise = unit.lessons.flatMap((l) => l.exercises).find((e) => e.type === 'listen' || e.type === 'meaning');
     const word = BUNDLED.words.find((w) => w.id === exercise.word);
-    const changed = await call(editor, 'PUT', `/items/${word.id}`, { baseRev: 1, doc: { ...word, image: id } });
+    const wordHash = (await call(editor, 'GET', `/items/${word.id}`)).json().current.hash;
+    const changed = await call(editor, 'PUT', `/items/${word.id}`, { baseRev: 1, baseHash: wordHash, doc: { ...word, image: id } });
     assert.equal(changed.statusCode, 200, changed.body);
     assert.equal(changed.json().current.status, 'draft');
     await step(editor, word.id, 'submit');
@@ -117,6 +121,14 @@ test('Fluent và ảnh tải lên tự duyệt, lưu qua khởi động lại v�
     assert.equal(pack.json().items[id], doc.file);
     const image = await ctx.app.inject(`/media/${doc.file}`);
     assert.deepEqual(image.rawPayload, stored);
+    // Xem trước cần phiên quản trị; không có token thì 401, support thì 403.
+    assert.equal((await ctx.app.inject(`/admin/v1/content/media/${doc.file}`)).statusCode, 401);
+    assert.equal((await call(support, 'GET', `/media/${doc.file}`)).statusCode, 403);
+    const preview = await call(editor, 'GET', `/media/${doc.file}`);
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.equal(preview.headers['cache-control'], 'no-store');
+    assert.deepEqual(preview.rawPayload, stored);
+    assert.equal((await call(editor, 'GET', '/media/not-a-file.webp')).statusCode, 404);
   } finally {
     await ctx.close();
     setContentSource(BUNDLED);

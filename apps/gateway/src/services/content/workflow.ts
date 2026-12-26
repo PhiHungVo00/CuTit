@@ -6,8 +6,13 @@ import { AppPageSchema, draftSchemaFor, hasReviewedField, schemaFor, type Author
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
+import type { BlobStore } from '../blob/BlobStore.js';
+import { entryHash } from './hash.js';
+import { mediaFileExists } from './mediaFiles.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
 import { BUNDLE_FIELDS, collectRefs } from './refs.js';
+
+export { entryHash } from './hash.js';
 
 const { contentEntries, contentReleases } = schema;
 type Origin = EntryRow['origin'];
@@ -104,12 +109,31 @@ function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
     : { status: 'draft' as const };
 }
 
-export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
+type MediaDeps = { blob: Pick<BlobStore, 'exists'>; mediaDir?: string };
+
+function assertFresh(row: EntryRow, baseRev: number | undefined, baseHash: string) {
+  const hash = entryHash(row);
+  if ((baseRev !== undefined && row.rev !== baseRev) || hash !== baseHash) {
+    throw new WorkflowError(409, 'stale', { currentRev: row.rev, currentHash: hash });
+  }
+}
+
+async function assertMediaFile(kind: ContentKind, doc: unknown, deps: MediaDeps) {
+  if (kind !== 'media') return;
+  const file = (doc as { file?: unknown }).file;
+  if (file === undefined) return;
+  if (typeof file !== 'string' || !(await mediaFileExists(deps.blob, deps.mediaDir, file))) {
+    throw new WorkflowError(422, 'missing_file', { file });
+  }
+}
+
+export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
   if (input.kind === 'app_page') throw new WorkflowError(409, 'bad_state');
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
     const doc = checkedDoc(input.kind, id, input.doc);
     await assertRefs(tx, input.kind, id, doc);
+    await assertMediaFile(input.kind, doc, input);
     const [row] = await tx
       .insert(contentEntries)
       .values({ id, kind: input.kind, rev: 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
@@ -120,53 +144,61 @@ export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'co
 }
 
 /**
- * Lưu tranh thành bản đã duyệt. Với nội dung khác, cập nhật bản đang sửa hoặc tạo bản nháp mới.
- * `baseRev` phải là rev mới nhất của mục, lệch ⇒ 409 stale.
+ * Lưu tranh thành bản đã duyệt — trừ khi đổi tệp của tranh đã duyệt: khi đó tạo bản nháp mới (chưa phát hành).
+ * Với nội dung khác, cập nhật bản đang sửa (bản chờ duyệt về lại nháp) hoặc tạo bản nháp mới.
+ * `baseRev` và `baseHash` phải khớp bản mới nhất của mục, lệch ⇒ 409 stale.
  */
-export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; actorUserId: string; now: Date }): Promise<EntryRow> {
+export async function updateItem(tx: Tx, id: string, input: { doc: unknown; baseRev: number; baseHash: string; actorUserId: string; now: Date } & MediaDeps): Promise<EntryRow> {
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const latest = rows[0];
-  if (latest.rev !== input.baseRev) throw new WorkflowError(409, 'stale', { currentRev: latest.rev });
+  assertFresh(latest, input.baseRev, input.baseHash);
   const kind = latest.kind as ContentKind;
   const doc = checkedDoc(kind, id, input.doc);
   await assertRefs(tx, kind, id, doc);
-  const approval = approvalFields(kind, input.actorUserId, input.now);
-  const approved = approval.status === 'approved' ? rows.find((row) => row.status === 'approved') : undefined;
-  const publication = approved ? { deprecated: approved.deprecated } : {};
+  await assertMediaFile(kind, doc, input);
+  const editing = editingOf(rows);
+  const existingApproved = rows.find((row) => row.status === 'approved');
+  // Tranh: chỉ tự duyệt khi sửa bản đã duyệt mà không đổi tệp. Đổi tệp, đang có bản nháp/chờ duyệt/từ chối ⇒ giữ nháp để duyệt lại.
+  const mediaNeedsReview = kind === 'media' && (Boolean(editing) || latest.status === 'rejected' ||
+    (Boolean(existingApproved) && (doc.file as string | undefined) !== (existingApproved!.doc as { file?: string }).file));
+  const approval = mediaNeedsReview ? { status: 'draft' as const } : approvalFields(kind, input.actorUserId, input.now);
+  const superseded = approval.status === 'approved' ? existingApproved : undefined;
+  const publication = superseded ? { deprecated: superseded.deprecated } : {};
   if (approval.status === 'approved') {
     await tx.update(contentEntries).set({ status: 'superseded' })
       .where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
   }
-  const editing = editingOf(rows);
+  const savedDoc = kind === 'media' && approval.status === 'draft' && hasReviewedField(kind) ? { ...doc, reviewed: false } : doc;
   if (editing) {
     const [row] = await tx
       .update(contentEntries)
-      .set({ doc, ...approval, ...publication, editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
+      .set({ doc: savedDoc, ...approval, ...publication, editedBy: input.actorUserId, editedAt: input.now, rejectReason: null })
       .where(and(eq(contentEntries.id, id), eq(contentEntries.rev, editing.rev)))
       .returning();
     return row;
   }
   const [row] = await tx
     .insert(contentEntries)
-    .values({ id, kind, rev: latest.rev + 1, origin: 'manual', doc, editedBy: input.actorUserId, editedAt: input.now,
+    .values({ id, kind, rev: latest.rev + 1, origin: 'manual', doc: savedDoc, editedBy: input.actorUserId, editedAt: input.now,
       ...approval, ...publication })
     .returning();
   return row;
 }
 
-async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review'): Promise<EntryRow> {
+async function editingFor(tx: Tx, id: string, want: 'draft' | 'in_review', baseHash: string): Promise<EntryRow> {
   const rows = await lockedRevisions(tx, id);
   if (!rows.length) throw new WorkflowError(404, 'not_found');
   const editing = editingOf(rows);
-  if (rows[0].kind === 'media' || !editing || editing.status !== want) {
+  if (!editing || editing.status !== want) {
     throw new WorkflowError(409, 'bad_state', { status: editing?.status ?? rows[0].status });
   }
+  assertFresh(rows[0], rows[0].rev, baseHash);
   return editing;
 }
 
-export async function submitItem(tx: Tx, id: string, actorUserId: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'draft');
+export async function submitItem(tx: Tx, id: string, actorUserId: string, now: Date, baseHash: string): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'draft', baseHash);
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'in_review', editedAt: now, editedBy: e.editedBy ?? actorUserId })
@@ -176,11 +208,12 @@ export async function submitItem(tx: Tx, id: string, actorUserId: string, now: D
 }
 
 /** Duyệt: bản `approved` cũ → `superseded`, bản này → `approved` với `doc.reviewed = true`. Không tự duyệt bài mình sửa. */
-export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'in_review');
+export async function approveItem(tx: Tx, id: string, reviewerId: string, now: Date, baseHash: string, deps: MediaDeps): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review', baseHash);
   if (e.editedBy === reviewerId) throw new WorkflowError(403, 'self_review');
   const kind = e.kind as ContentKind;
   await assertRefs(tx, kind, id, e.doc);
+  await assertMediaFile(kind, e.doc, deps);
   await tx.update(contentEntries).set({ status: 'superseded' }).where(and(eq(contentEntries.id, id), eq(contentEntries.status, 'approved')));
   const doc = hasReviewedField(kind) ? { ...(e.doc as object), reviewed: true } : e.doc;
   const [row] = await tx
@@ -191,8 +224,8 @@ export async function approveItem(tx: Tx, id: string, reviewerId: string, now: D
   return row;
 }
 
-export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason: string, now: Date): Promise<EntryRow> {
-  const e = await editingFor(tx, id, 'in_review');
+export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason: string, now: Date, baseHash: string): Promise<EntryRow> {
+  const e = await editingFor(tx, id, 'in_review', baseHash);
   const [row] = await tx
     .update(contentEntries)
     .set({ status: 'rejected', reviewedBy: reviewerId, reviewedAt: now, rejectReason: reason })

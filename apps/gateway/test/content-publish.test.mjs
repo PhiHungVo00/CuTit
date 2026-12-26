@@ -58,10 +58,10 @@ test('seed rồi phát hành: bản 1, manifest hợp lệ, số unit = số uni
     });
     const intro = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0a.hash)));
     assert.equal(intro.unit.lessons[0].id, 'u0al1');
-    assert.equal(intro.unit.lessons.length, 6);
+    assert.equal(intro.unit.lessons.length, 7);
     assert.equal(intro.unit.testOut.length, 8);
     const consonants = UnitPackSchema.parse(JSON.parse(await readBlobJson(s.blob, manifest.units.u0c.hash)));
-    assert.equal(consonants.unit.lessons.length, 10);
+    assert.equal(consonants.unit.lessons.length, 12);
     assert.equal(consonants.unit.testOut.length, 12);
     assert.equal(findSyllable('y6')?.text, 'dê');
     assert.equal(findSyllable('y6').image, 'm3');
@@ -415,6 +415,7 @@ test('HTTP /audio/packs và /media/packs đọc theo bản đã chốt, bỏ gó
     await s.db.insert(audio).values(audioRow(second));
     const media = BUNDLED.media[0];
     const updatedFile = `${'d'.repeat(64)}.svg`;
+    await s.blob.put(`content/media/${updatedFile}`, Readable.from(['<svg/>']), { contentType: 'image/svg+xml', maxBytes: 16 });
     await s.db.update(contentEntries).set({ doc: { ...media, file: updatedFile } })
       .where(and(eq(contentEntries.id, media.id), eq(contentEntries.status, 'approved')));
     assert.equal((await publish(s.db, s.blob, { actorUserId: null, now: NOW })).version, 2);

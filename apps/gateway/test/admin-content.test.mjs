@@ -28,6 +28,7 @@ async function world() {
 }
 const word = (vi = 'quả táo', en = 'apple') => ({ vi, en });
 const audits = async (ctx, action) => (await ctx.db()).select().from(schema.adminAuditLog).where(eq(schema.adminAuditLog.action, action));
+const hashOf = async (call, who, id) => (await call(who, 'GET', `/items/${id}`)).json().current.hash;
 
 test('xem trước không ghi, phát hành theo quyền; quay lại tạo bản mới và có nhật ký', async () => {
   const { ctx, staff, call } = await world();
@@ -41,8 +42,8 @@ test('xem trước không ghi, phát hành theo quyền; quay lại tạo bản 
     const d = await ctx.db();
     const created = await call(editor, 'POST', '/items', { kind: 'word', doc: word() });
     const id = created.json().current.id;
-    assert.equal((await call(editor, 'POST', `/items/${id}/submit`)).statusCode, 200);
-    assert.equal((await call(reviewer, 'POST', `/items/${id}/approve`)).statusCode, 200);
+    assert.equal((await call(editor, 'POST', `/items/${id}/submit`, { baseHash: created.json().current.hash })).statusCode, 200);
+    assert.equal((await call(reviewer, 'POST', `/items/${id}/approve`, { baseHash: await hashOf(call, reviewer, id) })).statusCode, 200);
     const first = await call(reviewer, 'GET', '/release/preview');
     assert.equal(first.statusCode, 200, first.body);
     assert.ok(first.json().changedUnits.length > 0);
@@ -125,14 +126,16 @@ test('vai trò: reviewer-only soạn được; editor không duyệt; support kh
     const c = await call(rv, 'POST', '/items', { kind: 'word', doc: word() });
     assert.equal(c.statusCode, 200, c.body);
     const id = c.json().current.id;
-    assert.equal((await call(rv, 'PUT', `/items/${id}`, { doc: word('quả mận', 'plum'), baseRev: 1 })).statusCode, 200);
-    assert.equal((await call(rv, 'POST', `/items/${id}/submit`)).statusCode, 200);
-    const self = await call(rv, 'POST', `/items/${id}/approve`);
+    const edited = await call(rv, 'PUT', `/items/${id}`, { doc: word('quả mận', 'plum'), baseRev: 1, baseHash: c.json().current.hash });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal((await call(rv, 'POST', `/items/${id}/submit`, { baseHash: edited.json().current.hash })).statusCode, 200);
+    const inReview = await hashOf(call, rv2, id);
+    const self = await call(rv, 'POST', `/items/${id}/approve`, { baseHash: inReview });
     assert.equal(self.statusCode, 403);
     assert.equal(self.json().error, 'self_review');
-    assert.equal((await call(ed, 'POST', `/items/${id}/approve`)).statusCode, 403);
+    assert.equal((await call(ed, 'POST', `/items/${id}/approve`, { baseHash: inReview })).statusCode, 403);
     assert.equal((await call(sp, 'GET', '/items')).statusCode, 403);
-    const ok = await call(rv2, 'POST', `/items/${id}/approve`);
+    const ok = await call(rv2, 'POST', `/items/${id}/approve`, { baseHash: inReview });
     assert.equal(ok.statusCode, 200, ok.body);
     assert.equal(ok.json().current.status, 'approved');
     assert.equal(ok.json().current.doc.reviewed, true);
@@ -144,9 +147,14 @@ test('PUT: baseRev cũ 409; doc sai schema 422; trỏ mã không có 422 broken_
   const { ctx, staff, call } = await world();
   try {
     const ed = await staff('bien.tap', ['editor']);
-    const id = (await call(ed, 'POST', '/items', { kind: 'word', doc: word() })).json().current.id;
-    assert.equal((await call(ed, 'PUT', `/items/${id}`, { doc: word('a', 'b'), baseRev: 7 })).statusCode, 409);
-    const bad = await call(ed, 'PUT', `/items/${id}`, { doc: { vi: 1 }, baseRev: 1 });
+    const created = (await call(ed, 'POST', '/items', { kind: 'word', doc: word() })).json().current;
+    const id = created.id;
+    const stale = await call(ed, 'PUT', `/items/${id}`, { doc: word('a', 'b'), baseRev: 7, baseHash: created.hash });
+    assert.equal(stale.statusCode, 409);
+    assert.equal(stale.json().error, 'stale');
+    assert.equal(stale.json().currentRev, 1);
+    assert.equal(stale.json().currentHash, created.hash);
+    const bad = await call(ed, 'PUT', `/items/${id}`, { doc: { vi: 1 }, baseRev: 1, baseHash: created.hash });
     assert.equal(bad.statusCode, 422);
     assert.equal(bad.json().error, 'schema');
     assert.ok(bad.json().issues.length > 0);
@@ -165,23 +173,24 @@ test('sửa mục đã duyệt: bản approved còn nguyên, thêm bản draft; 
   try {
     const ed = await staff('bien.tap', ['editor']);
     const rv = await staff('duyet.1', ['reviewer']);
-    const put = await call(ed, 'PUT', '/items/w1', { doc: { vi: 'xin chào!', en: 'hello' }, baseRev: 1 });
+    const put = await call(ed, 'PUT', '/items/w1', { doc: { vi: 'xin chào!', en: 'hello' }, baseRev: 1, baseHash: await hashOf(call, ed, 'w1') });
     assert.equal(put.statusCode, 200, put.body);
     assert.equal(put.json().current.status, 'draft');
     assert.equal(put.json().current.rev, 2);
     assert.equal(put.json().approved.doc.vi, 'xin chào');
-    await call(ed, 'POST', '/items/w1/submit');
-    const rej = await call(rv, 'POST', '/items/w1/reject', { reason: 'thiếu dấu' });
+    assert.equal((await call(ed, 'POST', '/items/w1/submit', { baseHash: put.json().current.hash })).statusCode, 200);
+    const submitted = await hashOf(call, rv, 'w1');
+    const rej = await call(rv, 'POST', '/items/w1/reject', { reason: 'thiếu dấu', baseHash: submitted });
     assert.equal(rej.statusCode, 200, rej.body);
     assert.equal(rej.json().current.rejectReason, 'thiếu dấu');
-    const again = await call(ed, 'PUT', '/items/w1', { doc: { vi: 'xin chào', en: 'hello there' }, baseRev: 2 });
+    const again = await call(ed, 'PUT', '/items/w1', { doc: { vi: 'xin chào', en: 'hello there' }, baseRev: 2, baseHash: rej.json().current.hash });
     assert.equal(again.statusCode, 200, again.body);
     assert.equal(again.json().current.rev, 3);
     assert.equal(again.json().current.status, 'draft');
     assert.equal(again.json().revisions.length, 3);
     // duyệt: bản cũ thành superseded
-    await call(ed, 'POST', '/items/w1/submit');
-    const ok = await call(rv, 'POST', '/items/w1/approve');
+    assert.equal((await call(ed, 'POST', '/items/w1/submit', { baseHash: again.json().current.hash })).statusCode, 200);
+    const ok = await call(rv, 'POST', '/items/w1/approve', { baseHash: await hashOf(call, rv, 'w1') });
     assert.equal(ok.statusCode, 200, ok.body);
     assert.deepEqual(ok.json().revisions.map((r) => r.status), ['approved', 'rejected', 'superseded']);
   } finally { await ctx.close(); }
@@ -271,19 +280,21 @@ test('app_page: chỉ owner sửa và phát hành thay đổi; Gateway gắn bas
       baseHash: '0'.repeat(16),
     };
 
-    assert.equal((await call(ed, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
-    assert.equal((await call(rv, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 })).statusCode, 403);
+    const privacyHash = await hashOf(call, owner1, 'page-privacy');
+    const guideHash = await hashOf(call, owner1, 'page-guide');
+    assert.equal((await call(ed, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1, baseHash: privacyHash })).statusCode, 403);
+    assert.equal((await call(rv, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1, baseHash: privacyHash })).statusCode, 403);
 
-    const savedPrivacy = await call(owner1, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1 });
+    const savedPrivacy = await call(owner1, 'PUT', '/items/page-privacy', { doc: privacyDoc, baseRev: 1, baseHash: privacyHash });
     assert.equal(savedPrivacy.statusCode, 200, savedPrivacy.body);
     assert.equal(savedPrivacy.json().current.doc.baseHash, appPageBaseHash(APP_PAGE_MESSAGES['page-privacy']));
 
-    const savedGuide = await call(owner1, 'PUT', '/items/page-guide', { doc: guideDoc, baseRev: 1 });
+    const savedGuide = await call(owner1, 'PUT', '/items/page-guide', { doc: guideDoc, baseRev: 1, baseHash: guideHash });
     assert.equal(savedGuide.statusCode, 200, savedGuide.body);
     assert.equal(savedGuide.json().current.doc.baseHash, undefined);
 
-    assert.equal((await call(owner1, 'POST', '/items/page-privacy/submit')).statusCode, 200);
-    assert.equal((await call(rv, 'POST', '/items/page-privacy/approve')).statusCode, 200);
+    assert.equal((await call(owner1, 'POST', '/items/page-privacy/submit', { baseHash: savedPrivacy.json().current.hash })).statusCode, 200);
+    assert.equal((await call(rv, 'POST', '/items/page-privacy/approve', { baseHash: await hashOf(call, rv, 'page-privacy') })).statusCode, 200);
 
     const preview1 = (await call(rv, 'GET', '/release/preview')).json();
     assert.equal(preview1.appPagesChanged, true);
@@ -309,8 +320,8 @@ test('ngừng dùng mục gốc người học: gỡ khỏi app và Gateway sau 
 
     // Duyệt 4 mục gốc trước khi phát hành bản 1.
     for (const id of ['sc1', 'c1', 'h1', 'd1']) {
-      assert.equal((await call(rv, 'POST', `/items/${id}/submit`)).statusCode, 200);
-      assert.equal((await call(rv2, 'POST', `/items/${id}/approve`)).statusCode, 200);
+      assert.equal((await call(rv, 'POST', `/items/${id}/submit`, { baseHash: await hashOf(call, rv, id) })).statusCode, 200);
+      assert.equal((await call(rv2, 'POST', `/items/${id}/approve`, { baseHash: await hashOf(call, rv2, id) })).statusCode, 200);
     }
     const v1 = await call(owner, 'POST', '/release');
     assert.equal(v1.statusCode, 200, v1.body);
@@ -327,8 +338,8 @@ test('ngừng dùng mục gốc người học: gỡ khỏi app và Gateway sau 
     }
 
     // Mục gốc chưa từng có trong snapshot release (sc2) vẫn chỉ đánh dấu deprecated, không bị xóa hẳn.
-    assert.equal((await call(rv, 'POST', '/items/sc2/submit')).statusCode, 200);
-    assert.equal((await call(rv2, 'POST', '/items/sc2/approve')).statusCode, 200);
+    assert.equal((await call(rv, 'POST', '/items/sc2/submit', { baseHash: await hashOf(call, rv, 'sc2') })).statusCode, 200);
+    assert.equal((await call(rv2, 'POST', '/items/sc2/approve', { baseHash: await hashOf(call, rv2, 'sc2') })).statusCode, 200);
     const depUnpublished = await call(rv, 'POST', '/items/sc2/deprecate');
     assert.equal(depUnpublished.statusCode, 200, depUnpublished.body);
     assert.equal(depUnpublished.json().removed, false);
@@ -401,7 +412,7 @@ test('thao tác lỗi không để lại dòng nhật ký; nhật ký liệt kê
   try {
     const ed = await staff('bien.tap', ['editor']);
     const owner = await staff('chu.app', ['owner']);
-    await call(ed, 'PUT', '/items/w1', { doc: { vi: 1 }, baseRev: 1 });
+    await call(ed, 'PUT', '/items/w1', { doc: { vi: 1 }, baseRev: 1, baseHash: await hashOf(call, ed, 'w1') });
     assert.equal((await audits(ctx, 'content.update')).length, 0);
     await call(ed, 'POST', '/items', { kind: 'word', doc: word() });
     const list = await ctx.app.inject({ method: 'GET', url: '/admin/v1/audit', headers: owner.h });
