@@ -43,7 +43,7 @@ export function pickChatVoiceFile(): Promise<PickedVoice | null> {
   return native.pickVoiceFile();
 }
 
-export async function startChatVoiceRecording(): Promise<boolean> {
+export async function startChatVoiceRecording(signal: AbortSignal): Promise<boolean> {
   if (!native) throw new Error('media-picker-unavailable');
   if (Platform.OS === 'android') {
     const granted = await PermissionsAndroid.request(
@@ -53,7 +53,11 @@ export async function startChatVoiceRecording(): Promise<boolean> {
       throw new Error('mic-permission-denied');
     }
   }
-  return native.startVoiceRecording();
+  if (signal.aborted) return false;
+  const started = await native.startVoiceRecording();
+  if (!started || !signal.aborted) return started;
+  await native.stopVoiceRecording(true);
+  return false;
 }
 
 export function stopChatVoiceRecording(cancel = false): Promise<PickedVoice | null> {

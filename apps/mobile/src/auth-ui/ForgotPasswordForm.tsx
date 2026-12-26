@@ -1,6 +1,6 @@
+import { copySensitive } from '../auth/sensitiveClipboard';
 import { useRef, useState } from 'react';
 import {
-  Clipboard,
   Image,
   Keyboard,
   Pressable,
@@ -57,7 +57,7 @@ export function BackupCode({
       <AuthButton
         label={t(copied ? 'backupCopied' : 'backupCopy')}
         onPress={() => {
-          Clipboard.setString(code);
+          copySensitive(code);
           setCopied(true);
         }}
       />

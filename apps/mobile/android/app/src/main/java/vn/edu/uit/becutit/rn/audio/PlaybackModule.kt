@@ -1,6 +1,8 @@
 package vn.edu.uit.becutit.rn.audio
 
 import android.media.AudioAttributes
+import java.net.URI
+import vn.edu.uit.becutit.rn.BuildConfig
 import android.media.MediaPlayer
 import android.media.PlaybackParams
 import android.os.Handler
@@ -59,6 +61,13 @@ class PlaybackModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun play(url: String, rate: Double, promise: Promise) {
+        val source = runCatching { URI(url) }.getOrNull()
+        val scheme = source?.scheme?.lowercase()
+        if (source?.host == null || source.userInfo != null ||
+            (scheme != "https" && !(BuildConfig.DEBUG && scheme == "http"))) {
+            promise.reject("E_PLAYBACK", "invalid-audio-url")
+            return
+        }
         main.post {
             val id = begin(promise)
             try {
