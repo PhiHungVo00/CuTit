@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -248,12 +248,18 @@ try {
   phase = 'Build các gói web';
   pnpm('--filter', '@vietlearning/host-shell^...', '-r', 'run', 'build');
   phase = 'Vite build host-shell';
-  buildDir = await mkdtemp(join(temp, 'cutit-rn-web-'));
-  pnpm(...hostFilter, 'exec', 'vite', 'build', '--outDir', buildDir);
+  // Phải là đường dẫn tương đối nằm trong root của host-shell: plugin CSP của
+  // host-shell ghép path.join(config.root, config.build.outDir), nên truyền
+  // thư mục tuyệt đối (ngoài project root) sẽ thành đường dẫn sai và ENOENT.
+  const buildParent = join(host, 'node_modules', '.cache');
+  await mkdir(buildParent, { recursive: true });
+  buildDir = await mkdtemp(join(buildParent, 'cutit-rn-web-'));
+  const buildRelative = relative(host, buildDir);
+  pnpm(...hostFilter, 'exec', 'vite', 'build', '--outDir', buildRelative);
 
   phase = 'Vite preview trên localhost:3000';
   const vite = join(dirname(requireFromHost.resolve('vite/package.json')), 'bin', 'vite.js');
-  preview = spawn(process.execPath, [vite, 'preview', '--host', 'localhost', '--port', '3000', '--strictPort', '--outDir', buildDir],
+  preview = spawn(process.execPath, [vite, 'preview', '--host', 'localhost', '--port', '3000', '--strictPort', '--outDir', buildRelative],
     { cwd: host, env: webEnv, stdio: 'ignore' });
   let previewFailed = false;
   preview.on('error', () => { previewFailed = true; });
