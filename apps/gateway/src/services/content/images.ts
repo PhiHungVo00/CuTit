@@ -56,6 +56,8 @@ export type ImageDraft = Omit<MediaAsset, 'id' | 'reviewed' | 'file'>;
 export const imageFileName = (bytes: Buffer, ext: 'svg' | 'webp') =>
   `${createHash('sha256').update(bytes).digest('hex')}.${ext}`;
 
+export { IMAGE_FILE_RE, bundledMediaFiles, hasMediaFile, mediaFileExists, readMediaFile } from './mediaFiles.js';
+
 export async function storeImage(blob: BlobStore, bytes: Buffer, ext: 'svg' | 'webp', capBytes: number) {
   const file = imageFileName(bytes, ext);
   const key = `content/media/${file}`;

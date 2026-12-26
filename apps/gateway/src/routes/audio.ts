@@ -4,6 +4,7 @@ import type { DbProvider } from '../db/client.js';
 import { parseOr400 } from '../lib/validate.js';
 import type { BlobStore } from '../services/blob/BlobStore.js';
 import { releasedAudioPack } from '../services/content/audioPacks.js';
+import { publicAudioAllowed } from '../services/content/publicAssets.js';
 import type { FileAudioStore } from '../services/tts/audioStore.js';
 import { KEY_RE, PACK_FILE_RE } from '../services/tts/audioStore.js';
 
@@ -22,6 +23,7 @@ export const audioRoutes: FastifyPluginAsync<{ store: FileAudioStore; blob: Blob
   server.get<{ Params: { file: string } }>('/audio/:file', async (request, reply) => {
     const m = /^([a-f0-9]{64})\.wav$/.exec(request.params.file);
     if (!m || !KEY_RE.test(m[1])) return reply.status(404).send({ error: 'not_found' });
+    if (!(await publicAudioAllowed(await db.get(), store, m[1]))) return reply.status(404).send({ error: 'not_found' });
     const object = await blob.get(`content/audio/${m[1]}.wav`);
     const wav = object?.stream ?? await store.read(m[1]);
     if (!wav) return reply.status(404).send({ error: 'not_found' });

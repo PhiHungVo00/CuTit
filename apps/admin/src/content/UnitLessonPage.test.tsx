@@ -6,7 +6,7 @@ import { UnitLessonPage } from './UnitLessonPage';
 it('khóa xếp lại khóa học đang chờ duyệt', async () => {
   const current: ContentEntry = {
     id: 'vi-a1', kind: 'course', doc: { id: 'vi-a1', unitIds: ['u801', 'u802'] },
-    rev: 2, status: 'in_review', origin: 'manual', editedAt: '2026-12-12T00:00:00.000Z',
+    rev: 2, status: 'in_review', origin: 'manual', hash: 'a'.repeat(64), editedAt: '2026-12-12T00:00:00.000Z',
     editedByShort: 'editor01', reviewedByShort: null, reviewedAt: null, rejectReason: null, deprecated: false,
   };
   const api = {
@@ -14,7 +14,8 @@ it('khóa xếp lại khóa học đang chờ duyệt', async () => {
     list: vi.fn(async () => ({ items: [], total: 0 })),
     update: vi.fn(), create: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
-    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
+    previewMedia: vi.fn(async () => new Blob(['img'], { type: 'image/webp' })),
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })) },
   };
   render(<UnitLessonPage api={api} roles={['reviewer']} />);
   expect(await screen.findByRole('button', { name: 'u801' })).toBeTruthy();
