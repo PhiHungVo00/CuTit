@@ -5,7 +5,8 @@
 import data from '../data/toneSets.json' with { type: 'json' };
 import type { ToneId } from './PitchReferenceFlyweight.js';
 
-import { getContentSource, withPublished } from '../source.js';
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 
 export interface ToneSet {
   id: string;
