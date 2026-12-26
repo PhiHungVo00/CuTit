@@ -15,7 +15,8 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
-import { dayKey, useLearningState } from '../lesson/learningStore';
+import { dayKey, getDueCards, useLearningState } from '../lesson/learningStore';
+import { pathFullMessages } from '../i18n/lesson';
 import { pathMessages, shellMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
 import { BubbleIntro } from '../shell/BubbleIntro';
@@ -43,7 +44,7 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
-function GoalRing({ ratio = 0, label }: { ratio?: number; label: string }) {
+function GoalRing({ ratio = 0, met = false, label }: { ratio?: number; met?: boolean; label: string }) {
   const clamped = Math.max(0, Math.min(100, Math.round(ratio)));
   const r = 13;
   const circumference = 2 * Math.PI * r;
@@ -66,7 +67,7 @@ function GoalRing({ ratio = 0, label }: { ratio?: number; label: string }) {
           stroke={theme.colors.line}
           strokeWidth={3}
         />
-        {clamped > 0 ? (
+        {clamped > 0 && (
           <Circle
             cx={16}
             cy={16}
@@ -79,11 +80,9 @@ function GoalRing({ ratio = 0, label }: { ratio?: number; label: string }) {
             rotation={-90}
             origin="16, 16"
           />
-        ) : (
-          <Circle cx={16} cy={3} r={1.6} fill={theme.colors.accentText} />
         )}
       </Svg>
-      <CuIcon id="sun" size={15} />
+      <CuIcon id={met ? 'checkmark' : 'sun'} size={15} />
     </View>
   );
 }
@@ -239,6 +238,7 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   const reduceMotion = useReduceMotion();
   const ts = shellMessages.useT();
   const tp = pathMessages.useT();
+  const tpf = pathFullMessages.useT();
   const lang = useUiLanguage();
   const learning = useLearningState();
   const [pickedChapter, setChapterIndex] = useState<number>();
@@ -276,7 +276,13 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
   };
 
   const { dailyGoal } = useDeviceSettings();
-  const goalPercent = (learning.studySecondsByDay[dayKey()] ?? 0) / (dailyGoal * 60) * 100;
+  const todaySeconds = learning.studySecondsByDay[dayKey()] ?? 0;
+  const goalMinutes = Math.floor(todaySeconds / 60);
+  const goalPercent = Math.max(0, Math.min(100, Math.round((todaySeconds / (dailyGoal * 60)) * 100)));
+  const goalMet = todaySeconds >= dailyGoal * 60;
+  const goalLabel = tpf('goalToday', { m: goalMinutes, goal: dailyGoal });
+  const dueCount = getDueCards(learning.srs).length;
+  const levelLabel = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'][(learning.onboarding?.level ?? 0) - 1];
   const activeLesson: CourseLesson = stops[activeIdx];
   const dotWidth = stops.length >= 10 ? 7 : stops.length >= 7 ? 10 : 15;
   const dotGap = stops.length >= 10 ? 2 : 4;
@@ -301,13 +307,16 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
             <View style={styles.headLeft}>
               <View style={styles.eyebrowRow}>
                 <View style={styles.eyebrowMark} />
-                <Text style={styles.eyebrowText}>{ts('homeEyebrow')}</Text>
+                <Text style={styles.eyebrowText}>
+                  {ts('homeEyebrow')}
+                  {levelLabel ? ` · ${ts('homeLevel', { level: levelLabel })}` : ''}
+                </Text>
               </View>
               <Text style={styles.heroTitle}>{ts('homeTitle')}</Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={tp('goalLabel')}
+            <Pressable accessibilityRole="button" accessibilityLabel={goalLabel}
               onPress={() => onOpenRoute?.('/muc-tieu')} style={styles.goalButton}>
-              <GoalRing ratio={goalPercent} label={tp('goalLabel')} />
+              <GoalRing ratio={goalPercent} met={goalMet} label={goalLabel} />
             </Pressable>
           </View>
         </View>
@@ -643,7 +652,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                   <View style={styles.metaBoxShadow}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={tp('reviewShortcut')}
+                      accessibilityLabel={
+                        dueCount > 0
+                          ? `${tp('reviewShortcut')}, ${tpf(dueCount === 1 ? 'reviewCountOne' : 'reviewCount', { n: dueCount })}`
+                          : tp('reviewShortcut')
+                      }
                       onPress={() => {
                         onOpenRoute?.('/on-tap');
                       }}
@@ -654,6 +667,11 @@ export function HomeScreen({ onAskCuTit, onOpenRoute, showBubble = true, onDismi
                     >
                       <CuIcon id="repeat" size={20} />
                       <Text style={styles.shortcutText}>{tp('reviewShortcut')}</Text>
+                      {dueCount > 0 ? (
+                        <View style={styles.dueBadge}>
+                          <Text style={styles.dueBadgeText}>{dueCount}</Text>
+                        </View>
+                      ) : null}
                     </Pressable>
                   </View>
                   <View style={styles.metaBoxShadow}>
@@ -1292,6 +1310,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 17,
     color: theme.colors.ink,
+  },
+  dueBadge: {
+    paddingHorizontal: 5,
+    borderRadius: theme.radius.chip,
+    backgroundColor: theme.colors.accent,
+  },
+  dueBadgeText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.accentInk,
   },
   backToCurrentWrap: {
     alignSelf: 'center',

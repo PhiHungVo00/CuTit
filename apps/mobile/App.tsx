@@ -562,7 +562,13 @@ function AppContent() {
     {renderScreen()}
     {photoStudy && <Modal visible animationType="none" onRequestClose={() => setPhotoStudy(false)}>
       <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
-        <CameraStudyPage onBack={() => setPhotoStudy(false)} />
+        <CameraStudyPage
+          onBack={() => setPhotoStudy(false)}
+          open={path => {
+            setPhotoStudy(false);
+            openRoute(path);
+          }}
+        />
       </View>
     </Modal>}
     {incoming.invite && <Modal transparent animationType="none" visible onRequestClose={incoming.clear}>
