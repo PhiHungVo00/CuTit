@@ -1,5 +1,4 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
-import { AdminErrorCode } from '@vietlearning/contracts/api';
 import {
   BroadcastConfirmSchema,
   BroadcastDraftCreateSchema,
@@ -13,12 +12,9 @@ import {
 import type { RouteDeps } from '../../app.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
-import { insertAdminAudit, withAdminAudit, type Tx } from '../../services/admin/audit.js';
+import type { AdminAlerts } from '../../services/admin/alerts.js';
+import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
 import type { AdminCrypto } from '../../services/admin/crypto.js';
-import { adminRateKeys } from '../../services/admin/rateKeys.js';
-import { getRoles } from '../../services/admin/roles.js';
-import { accountUsable, isSessionActive } from '../../services/admin/sessions.js';
-import { verifyTotpCode } from '../../services/admin/totp.js';
 import { RateCounters } from '../../services/auth/rateCounter.js';
 import {
   cancelBroadcast,
@@ -30,12 +26,13 @@ import {
   updateBroadcastDraft,
   type BroadcastPolicyDeps
 } from '../../services/push/broadcasts.js';
-import { ADMIN_FAIL_MAX } from './auth.js';
 import type { Guard } from './feedback.js';
+import { createOwnerProof, PROOF_STATUS } from './ownerProof.js';
 
 type Deps = Pick<RouteDeps, 'config' | 'db' | 'clock' | 'audit' | 'settings'> & {
   guard: Guard;
   adminCrypto: AdminCrypto;
+  adminAlerts: AdminAlerts;
   pushProviderReady: boolean;
   kickBroadcasts?: () => void;
 };
@@ -45,7 +42,7 @@ type Deps = Pick<RouteDeps, 'config' | 'db' | 'clock' | 'audit' | 'settings'> & 
  * CHỈ `owner` được truy cập; xác nhận gửi/hẹn giờ BẮT BUỘC kiểm lại TOTP + số thiết bị ước tính.
  */
 export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, deps) => {
-  const { config, db, clock, audit, settings, guard, adminCrypto, pushProviderReady, kickBroadcasts } = deps;
+  const { config, db, clock, audit, settings, guard, adminCrypto, adminAlerts, pushProviderReady, kickBroadcasts } = deps;
   const owner = { preHandler: guard('owner') };
   const counters = new RateCounters(config.AUTH_OTP_PEPPER ?? '');
 
@@ -69,37 +66,23 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
     };
   }
 
-  async function confirmOwnerTotp(tx: Tx, req: FastifyRequest, code: string, now: Date) {
-    const { userId, sessionId } = req.admin!;
-    if (!(await getRoles(tx, userId)).includes('owner')) return AdminErrorCode.forbidden;
-    if (!(await accountUsable(tx, userId)) || !(await isSessionActive(tx, sessionId, userId, now))) {
-      return AdminErrorCode.sessionExpired;
-    }
-    const key = adminRateKeys.totpUser(userId);
-    if ((await counters.hit(tx, key, 15 * 60_000, now)) > ADMIN_FAIL_MAX) return AdminErrorCode.rateLimited;
-    if (!(await verifyTotpCode(tx, adminCrypto, userId, code, now))) {
-      await insertAdminAudit(tx, {
-        actorKind: 'user',
-        actorUserId: userId,
-        action: 'auth.failed',
-        targetType: 'admin_account',
-        targetId: userId,
-        meta: { stage: 'broadcast_totp' },
-        ipHash: actorOf(req).ipHash,
-        userAgent: actorOf(req).userAgent
-      });
-      return AdminErrorCode.totpInvalid;
-    }
-    await counters.unhit(tx, key);
-    return null;
-  }
-
-  const proofStatus = {
-    [AdminErrorCode.forbidden]: 403,
-    [AdminErrorCode.sessionExpired]: 401,
-    [AdminErrorCode.rateLimited]: 429,
-    [AdminErrorCode.totpInvalid]: 403
-  };
+  const { confirmOwner, finishProofError } = createOwnerProof({
+    adminCrypto,
+    counters,
+    audit,
+    adminAlerts,
+    actorOf: (req) => {
+      const ctx = AuditLog.context(req);
+      return {
+        actorKind: 'user' as const,
+        actorUserId: req.admin!.userId,
+        ipHash: ctx.ip ? audit.hashIp(ctx.ip) : null,
+        userAgent: ctx.userAgent ?? null
+      };
+    },
+    stage: 'broadcast_totp',
+    rateLimitPath: '/admin/v1/broadcasts'
+  });
 
   server.get('/broadcasts', owner, async () => {
     return respond(BroadcastListResponseSchema, await listBroadcasts(await db.get(), policy, clock()));
@@ -170,8 +153,8 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
 
     const result = await (await db.get()).transaction(async (tx) => {
       const now = clock();
-      const error = await confirmOwnerTotp(tx, req, body.code, now);
-      if (error) return { error, status: proofStatus[error] };
+      const proof = await confirmOwner(tx, req, body.code, now);
+      if (proof) return { error: proof.error, status: PROOF_STATUS[proof.error], proof };
       const item = await confirmBroadcastTx(tx, params.id, req.admin!.userId, body, txPolicy, now);
       await insertAdminAudit(tx, {
         ...actorOf(req, params.id),
@@ -187,7 +170,10 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
       return { item };
     });
 
-    if ('error' in result) return reply.status(result.status!).send({ error: result.error });
+    if ('error' in result) {
+      if ('proof' in result && result.proof) finishProofError(req, result.proof);
+      return reply.status(result.status!).send({ error: result.error });
+    }
     if (body.mode === 'now') kickBroadcasts?.();
     return respond(BroadcastItemSchema, result.item);
   });

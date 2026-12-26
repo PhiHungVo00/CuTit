@@ -212,14 +212,18 @@ test('staff: bảo vệ owner khác (chỉ CLI reset-totp/set-password, gửi c�
     const { sessionId: freshSid } = await createSession(d, ownerAId, now, {});
     const freshToken = await signAccess(key, ownerAId, freshSid, now);
 
-    // disable và revoke owner.b qua web gửi cảnh báo tương ứng
+    // Qua web API: owner.a KHÔNG được disable hoặc revoke vai trò owner của owner.b (phải qua CLI)
     const resDisable = await call(freshToken, { action: 'disable', code: nextA() }, ownerBId);
-    assert.equal(resDisable.statusCode, 200);
-    assert.deepEqual(notifications.at(-1), ['account_disabled', ownerBId]);
+    assert.equal(resDisable.statusCode, 403);
+    assert.equal(resDisable.json().error, 'staff_owner_cli_only');
 
     const resRevoke = await call(freshToken, { action: 'revoke', role: 'owner', code: nextA() }, ownerBId);
-    assert.equal(resRevoke.statusCode, 200);
-    assert.deepEqual(notifications.at(-1), ['role_revoked', ownerBId]);
+    assert.equal(resRevoke.statusCode, 403);
+    assert.equal(resRevoke.json().error, 'staff_owner_cli_only');
+
+    // Qua CLI vẫn disable và revoke owner.b được (vì còn owner.a đã xác nhận TOTP)
+    assert.equal((await cli('disable', '--username', 'owner.b')).code, 0);
+    assert.equal((await cli('revoke', '--username', 'owner.b', '--role', 'owner')).code, 0);
 
     // Sai TOTP 6 lần từ cùng IP => lần 6 trả 429, ghi audit rate_limited, gọi totp_failures đúng 1 lần và noteRateLimited
     notifications.length = 0;
