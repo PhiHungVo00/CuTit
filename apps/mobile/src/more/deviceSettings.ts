@@ -33,7 +33,7 @@ const defaults: DeviceSettings = {
   listening: true,
   speaking: true,
   sfx: true,
-  haptics: false,
+  haptics: true,
   music: true,
   musicTrack: 'rotate',
   musicVolume: 0.35,

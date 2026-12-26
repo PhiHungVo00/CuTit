@@ -59,7 +59,7 @@ export function TourOverlay({ step, bottomInset, change, finish, open }: {
         {step > 0 && <DetailButton label={t('back')} onPress={() => change(step - 1)} />}
         <DetailButton primary label={t(last ? 'finish' : 'next')} onPress={() => last ? finish() : change(step + 1)} />
       </View>
-      {last && <DetailButton label={t('book')} onPress={() => open('/huong-dan')} />}
+      {last && <DetailButton label={t('book')} onPress={() => open('/huong-dan?fromWelcome=1')} />}
     </View>
   </View>;
 }

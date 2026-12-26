@@ -5,13 +5,13 @@ import { pagesMessages } from '../i18n/help';
 import { theme } from '../theme';
 import { MoreBackButton, MoreZoneHeader } from './MoreParts';
 
-export function DetailPage({ title, eyebrow, back, onBack, children, zone = 'passport', hideBack = false, withArrowIcon = true, backTestID }: {
-  title: string; eyebrow?: string; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail'; hideBack?: boolean; withArrowIcon?: boolean; backTestID?: string;
+export function DetailPage({ title, eyebrow, subtitle, headerRight, back, onBack, children, zone = 'passport', hideBack = false, withArrowIcon = true, backTestID }: {
+  title: string; eyebrow?: string; subtitle?: string; headerRight?: ReactNode; back?: string; onBack(): void; children: ReactNode; zone?: 'passport' | 'friends' | 'trail'; hideBack?: boolean; withArrowIcon?: boolean; backTestID?: string;
 }) {
   const tp = pagesMessages.useT();
   const ts = spotlightMessages.useT();
   return <ScrollView style={styles.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} marginBottom={hideBack ? 12 : 10} />
+    <MoreZoneHeader zone={zone} eyebrow={eyebrow ?? tp('eyebrow')} title={title} subtitle={subtitle} right={headerRight} marginBottom={hideBack ? 12 : 10} />
     {!hideBack ? <MoreBackButton testID={backTestID} label={back ?? ts('back')} onPress={onBack} withArrowIcon={withArrowIcon} /> : null}
     {children}
   </ScrollView>;

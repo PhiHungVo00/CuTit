@@ -11,7 +11,7 @@ import { socialFullMessages } from '../i18n/social';
 import { settingsFullMessages } from '../i18n/learner';
 import { useUiLanguage } from '../i18n';
 import { DetailPage } from '../more/DetailParts';
-import { PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
+import { MockHeroArt, PrimaryButton, QuietButton, SettingPaper, WebField } from '../more/WebControls';
 import type { SubRouteProps } from '../more';
 import { theme } from '../theme';
 import { dayKey, friendsApi } from './friendsApi';
@@ -22,6 +22,7 @@ export const social = createSocialRest();
 const cutitSleep = require('../assets/cutit/cutit-ngu.webp');
 const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
 const cutitSad = require('../assets/cutit/cutit-buon.webp');
+const maiArt = require('../assets/mai.webp');
 
 function GateEmpty({
   image,
@@ -444,6 +445,17 @@ function InvitePage({ route, onBack, open }: SocialProps) {
   const eyebrow = ts('friendsEyebrow').toUpperCase();
   return (
     <DetailPage title={t('invite.title')} eyebrow={eyebrow} zone="friends" withArrowIcon onBack={onBack}>
+      <View style={styles.inviteHeroShadow}>
+        <View style={styles.inviteHeroCard}>
+          <View style={styles.inviteHero}>
+            <View style={styles.inviteHeroCopy}>
+              <Text style={styles.inviteHeroEyebrow}>{t('hero.invite').toUpperCase()}</Text>
+              <Text style={styles.inviteHeroTitle}>{t('invite.title')}</Text>
+            </View>
+            <MockHeroArt image={maiArt} prop="letter-note-prop" />
+          </View>
+        </View>
+      </View>
       <SettingPaper>
         <Text style={styles.label}>{t('invite.label')}</Text>
         <WebField
@@ -608,5 +620,50 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  inviteHeroShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 3,
+  },
+  inviteHeroCard: {
+    backgroundColor: theme.colors.zoneFriends,
+    borderWidth: 1,
+    borderColor: theme.colors.panelEdge,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+  },
+  inviteHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    minHeight: 137,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderBottomColor: theme.colors.bookRim,
+  },
+  inviteHeroCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  inviteHeroEyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.9,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  inviteHeroTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: -0.7,
+    color: theme.colors.ink,
+    includeFontPadding: false,
   },
 });
