@@ -1,0 +1,101 @@
+{
+  "id": "u0b",
+  "level": "A1",
+  "group": "intro",
+  "title": "Dấu thanh",
+  "titleEn": "Tones",
+  "icon": "🎵",
+  "reviewed": true,
+  "lessons": [
+    {
+      "id": "u0bl1",
+      "title": "Ngang, huyền, sắc",
+      "titleEn": "Level, falling, rising",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "syllable", "id": "y29" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y29" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y30" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y30" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y31" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y31" } },
+        { "type": "tone", "tone": "huyen", "word": "mà" },
+        { "type": "tone", "tone": "sac", "word": "má" }
+      ]
+    },
+    {
+      "id": "u0bl2",
+      "title": "Hỏi, ngã, nặng",
+      "titleEn": "Dipping, broken, heavy",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "syllable", "id": "y32" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y32" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y33" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y33" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y34" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y34" } },
+        { "type": "tone", "tone": "nga", "word": "mã" },
+        { "type": "tone", "tone": "nang", "word": "mạ" }
+      ]
+    },
+    {
+      "id": "u0bl3",
+      "title": "la, là, lá, lạ",
+      "titleEn": "la, là, lá, lạ",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "syllable", "id": "y35" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y35" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y36" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y36" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y8" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y8" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y37" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y37" } },
+        { "type": "tone", "tone": "sac", "word": "lá" },
+        { "type": "tone", "tone": "nang", "word": "lạ" }
+      ]
+    },
+    {
+      "id": "u0bl4",
+      "title": "ca, cà, cá, cả",
+      "titleEn": "ca, cà, cá, cả",
+      "exercises": [
+        { "type": "teach", "target": { "kind": "syllable", "id": "y38" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y38" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y39" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y39" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y4" } },
+        { "type": "teach", "target": { "kind": "syllable", "id": "y40" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y40" } },
+        { "type": "tone", "tone": "sac", "word": "cá" },
+        { "type": "tone", "tone": "hoi", "word": "cả" }
+      ]
+    },
+    {
+      "id": "u0bl5",
+      "title": "Ôn 6 thanh",
+      "titleEn": "Review: 6 tones",
+      "exercises": [
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y29" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y30" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y31" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y32" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y33" } },
+        { "type": "listenPick", "target": { "kind": "syllable", "id": "y34" } },
+        { "type": "tone", "tone": "huyen", "word": "mà" },
+        { "type": "tone", "tone": "sac", "word": "má" },
+        { "type": "tone", "tone": "nang", "word": "mạ" }
+      ]
+    }
+  ],
+  "testOut": [
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y29" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y30" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y31" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y32" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y33" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y34" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y36" } },
+    { "type": "listenPick", "target": { "kind": "syllable", "id": "y37" } }
+  ]
+}
