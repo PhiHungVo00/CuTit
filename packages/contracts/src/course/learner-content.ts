@@ -72,6 +72,37 @@ export const DialectEntrySchema = z.object({
   reviewed: z.boolean(),
 });
 
+const placementText = z.string().trim().min(1).max(500);
+export const PlacementQuestionFieldsSchema = z.object({
+  id,
+  level: z.number().int().min(1).max(6),
+  prompt: placementText,
+  promptEn: placementText,
+  options: z.array(placementText).min(2).max(10)
+    .refine((options) => new Set(options.map((option) => option.normalize('NFC'))).size === options.length),
+  answer: z.number().int().nonnegative().max(9),
+  reviewed: z.boolean(),
+});
+export const placementAnswer = {
+  check: ({ options, answer }: { options: string[]; answer: number }) => answer < options.length,
+  issue: { path: ['answer'], message: 'Answer must point to an existing option' },
+};
+export const PlacementBankQuestionSchema = PlacementQuestionFieldsSchema.refine(placementAnswer.check, placementAnswer.issue);
+
+const toneForm = z.object({ vi: label, en: label });
+export const ToneSetFieldsSchema = z.object({
+  id,
+  base: label,
+  forms: z.object({
+    ngang: toneForm.optional(), huyen: toneForm.optional(), sac: toneForm.optional(),
+    hoi: toneForm.optional(), nga: toneForm.optional(), nang: toneForm.optional(),
+  }).strict().refine((forms) => {
+    const words = Object.values(forms).map((form) => form.vi.normalize('NFC'));
+    return words.length >= 2 && new Set(words).size === words.length;
+  }, 'Provide at least two distinct forms'),
+  reviewed: z.boolean(),
+});
+
 const pageMessages = z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/), z.string().trim().min(1).max(4000))
   .refine((messages) => Object.keys(messages).length >= 1 && Object.keys(messages).length <= 100);
 
@@ -90,6 +121,7 @@ export const DeprecatedLearnerIdsSchema = z.object({
   cultureCards: deprecatedIdList.optional(),
   honorificPairs: deprecatedIdList.optional(),
   dialectEntries: deprecatedIdList.optional(),
+  toneSets: deprecatedIdList.optional(),
 });
 
 function publishedItems<T extends { id: string; reviewed: boolean }>(schema: z.ZodType<T>) {
@@ -99,4 +131,5 @@ function publishedItems<T extends { id: string; reviewed: boolean }>(schema: z.Z
 
 export const PublishedHonorificPairsSchema = publishedItems(HonorificPairSchema);
 export const PublishedDialectEntriesSchema = publishedItems(DialectEntrySchema);
+export const PublishedToneSetsSchema = publishedItems(ToneSetFieldsSchema);
 export const PublishedAppPagesSchema = publishedItems(AppPageSchema);

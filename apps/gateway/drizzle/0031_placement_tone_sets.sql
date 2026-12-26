@@ -1,0 +1,2 @@
+ALTER TABLE "content_entries" DROP CONSTRAINT "content_entries_kind_ck";--> statement-breakpoint
+ALTER TABLE "content_entries" ADD CONSTRAINT "content_entries_kind_ck" CHECK ("content_entries"."kind" in ('course', 'unit', 'word', 'sentence', 'letter', 'rime', 'syllable', 'media', 'situation', 'story', 'dialogue', 'roleplay_scenario', 'culture_card', 'honorific_pair', 'dialect_entry', 'app_page', 'placement_question', 'tone_set'));
