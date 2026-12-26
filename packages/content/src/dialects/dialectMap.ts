@@ -3,7 +3,8 @@
  * NGUỒN DUY NHẤT: src/data/dialects.json (cần người bản ngữ duyệt, xem hàng chờ Q1).
  */
 import dialectData from '../data/dialects.json' with { type: 'json' };
-import { getContentSource, withPublished } from '../source.js';
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 
 export type Dialect = 'north' | 'central' | 'south';
 

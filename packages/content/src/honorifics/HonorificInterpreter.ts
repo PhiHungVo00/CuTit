@@ -5,7 +5,8 @@
  */
 
 import pairsData from '../data/honorifics.json' with { type: 'json' };
-import { getContentSource, withPublished } from '../source.js';
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 
 export type RelationCategory = 'kin' | 'social' | 'teacher_student' | 'stranger' | 'work' | 'civic' | 'traditional';
 
