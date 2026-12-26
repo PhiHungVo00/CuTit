@@ -105,6 +105,9 @@ export default defineConfig({
     preloadInitialAssets(),
     webCsp(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'prompt', // SW mới đợi người dùng đồng ý (dự án 8, spec 5.6); nhắc ở src/update/web.ts
       injectRegister: false, // đăng ký lười từ src/update/web.ts sau khi trang đã hiển thị
       // Lưu sẵn hai âm báo đáp án để mở lại bài ngoại tuyến (OGG + MP3 dự phòng, ~9 kB).
@@ -126,18 +129,11 @@ export default defineConfig({
           { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
-      workbox: {
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,woff2,png,svg,webp}'],
         // globIgnores ghi đè mặc định nên phải giữ '**/node_modules/**/*'.
         // Gọi trực tiếp cần mạng. Chỉ tải mã của chế độ thử khi người học chọn gọi.
-        globIgnores: ['google-callback.*', '**/LiveCall-*.js', '**/liveSession-*.js', '**/node_modules/**/*'],
-        // Không skipWaiting/clientsClaim: bản mới chờ tới khi người dùng bấm "Tải lại" (registerType 'prompt');
-        // tab khác thấy `controllerchange` thì hiện thẻ tải lại (src/update/web.ts). Xóa precache cũ khi kích hoạt.
-        cleanupOutdatedCaches: true,
-        navigateFallback: '/index.html',
-        // Không bao giờ cache API của Gateway (dữ liệu cá nhân, có xác thực)
-        // Service worker không được trả index.html cho trang quay về của Google
-        navigateFallbackDenylist: [/^\/v1\//, /^\/healthz/, /^\/google-callback/]
+        globIgnores: ['google-callback.*', '**/LiveCall-*.js', '**/liveSession-*.js', '**/node_modules/**/*']
       }
     })
   ],
