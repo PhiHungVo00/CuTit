@@ -92,7 +92,12 @@ async function home() {
   shell('am', 'force-stop', appId);
   const result = shell('am', 'start', '-W', '-n', appId + '/.MainActivity');
   assert(result.includes('Status: ok'), 'Không mở được MainActivity');
-  await element('nav-login');
+  await element('tab-profile');
+}
+
+async function openExperiments() {
+  await home();
+  await tap('tab-profile');
 }
 
 async function screenshot(name) {
@@ -140,12 +145,13 @@ const checks = [
     await screenshot('01-trang-chu');
   }],
   ['Đăng nhập', async () => {
-    await home();
+    await openExperiments();
     await tap('nav-login');
     const signedOut = node => node.text === 'Chưa đăng nhập';
     const signedIn = node => node.text === 'Đã đăng nhập · Tài khoản';
     await element('login-status', signedOut);
     await screenshot('02-form-dang-nhap');
+    await tap('tab-register');
     await enterCredentials();
     await tap('login-register');
     await element('login-status', signedIn);
@@ -165,7 +171,7 @@ const checks = [
     }
   }],
   ['Bài tập nạp động', async () => {
-    await home();
+    await openExperiments();
     await tap('nav-remote');
     await element('remote-title');
     await waitFor('log CuTitRemote nạp bài tập', () =>
@@ -187,7 +193,7 @@ const checks = [
   }],
   ['Ghi âm', async () => {
     shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
-    await home();
+    await openExperiments();
     await tap('nav-record');
     await tap('record-toggle');
     const stop = node => node['content-desc'] === 'Dừng ghi âm';

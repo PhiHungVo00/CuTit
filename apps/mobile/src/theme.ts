@@ -1,7 +1,8 @@
 /**
  * Token giao diện sáng cho bản làm thử React Native.
- * Sao chép từ `packages/ui/src/theme.css` (`[data-theme='light']`, `:root`)
- * và `packages/ui/src/cu/cu-base.css`. Chỉ dùng theme sáng.
+ * Sao chép từ `packages/ui/src/theme.css` (`[data-theme='light']`, `:root`),
+ * `packages/ui/src/cu/cu-base.css` và `packages/ui/src/cu/cu-learn.css`.
+ * Chỉ dùng theme sáng.
  */
 export const theme = {
   colors: {
@@ -15,6 +16,7 @@ export const theme = {
     inkSoft: '#3f5046',
     inkMuted: '#54645b',
     heading: '#1d3a2b',
+    headerInk: '#3f514a',
     accent: '#286249',
     accentText: '#245e49',
     accentInk: '#fffdf4',
@@ -30,6 +32,35 @@ export const theme = {
     zoneStory: '#f8e9df',
     zoneFriends: '#e3eff5',
     zonePassport: '#f8edce',
+    bookRim: '#c4ccb7',
+    bookLayer: '#e4e8d6',
+    bookTape: '#f4e9c3',
+    mapPaper: '#fffcf2',
+    mapPath: '#f4e8c9',
+    mapPathInk: '#bba87c',
+    mapVisited: '#9dbb90',
+    island: '#ddecce',
+    castTagBg: '#fff8e5',
+    castTagBorder: '#ddceab',
+    castTagInk: '#385141',
+    castTagEdge: 'rgba(166, 138, 67, 0.25)',
+    rewardBg: '#faf0d3',
+    rewardBorder: '#e2d5ae',
+    rewardEdge: '#e4d3a6',
+    panelEdge: '#afc2b5',
+    dashedEdge: 'rgba(36, 94, 73, 0.28)',
+    missionDash: 'rgba(36, 94, 73, 0.48)',
+    missionEdge: 'rgba(67, 134, 109, 0.19)',
+    backdrop: 'rgba(38, 62, 50, 0.66)',
+  },
+  fonts: {
+    displayBold: 'Baloo2_700Bold',
+    display: 'Baloo2_800ExtraBold',
+    body: 'BeVietnamPro_400Regular',
+    bodyMedium: 'BeVietnamPro_500Medium',
+    bodySemiBold: 'BeVietnamPro_600SemiBold',
+    bodyBold: 'BeVietnamPro_700Bold',
+    bodyExtraBold: 'BeVietnamPro_800ExtraBold',
   },
   radius: {
     chip: 10,
