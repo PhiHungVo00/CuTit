@@ -44,7 +44,7 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile
-          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --env-mode=loose
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --filter=@vietlearning/shared... --env-mode=loose
 
       - name: Cài thư viện RN và kiểm kiểu
         working-directory: apps/mobile
