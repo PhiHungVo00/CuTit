@@ -7,6 +7,14 @@ import TraceExercise from './TraceExercise';
 
 type TraceItem = Extract<ExerciseItem, { kind: 'trace' }>;
 
+// Nét giả cố định để test không phụ thuộc dáng chữ: khung rộng 900 đơn vị (nét dài 760 + đệm) = 900px giả lập.
+vi.mock('./strokes.json', async (load) => ({
+  default: {
+    ...(await load<{ default: Record<string, unknown> }>()).default,
+    a: { width: 900, strokes: ['M 100 100 L 860 100', 'M 100 200 L 360 200'] }
+  }
+}));
+
 const itemA: TraceItem = { kind: 'trace', key: 'trace:a', prompt: 'Tô theo nét', glyph: 'a' };
 
 function pointerEvent(type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', clientX: number, clientY: number, pointerId = 1) {
@@ -42,7 +50,7 @@ it('kéo ngắn không sang nét kế; kéo đủ dài sang nét kế và hiện
   expect(board.querySelectorAll('.trace-dot').length).toBe(1);
   expect(board.querySelector('.trace-num')?.textContent).toBe('1');
 
-  // Nét 1 của "a" dài > 500 => kéo 100 phải chưa đạt
+  // Nét 1 dài 760 => kéo 100 phải chưa đạt
   drag(board, [100, 300], [200, 300]);
   expect(board.getAttribute('data-stroke-index')).toBe('0');
   expect(screen.queryByRole('button', { name: 'Tiếp tục' })).toBeNull();
@@ -54,7 +62,7 @@ it('kéo ngắn không sang nét kế; kéo đủ dài sang nét kế và hiện
   expect(board.querySelector('.trace-num')?.textContent).toBe('2');
   expect(screen.getByRole('status').textContent).toContain('Xong nét 1/2');
 
-  // Nét 2 của "a" dài ~260 => kéo 50 chưa xong, kéo 220 xong
+  // Nét 2 dài 260 => kéo 50 chưa xong, kéo 220 xong
   drag(board, [200, 300], [250, 300]);
   expect(board.getAttribute('data-stroke-index')).toBe('1');
   drag(board, [200, 300], [200, 520]);
