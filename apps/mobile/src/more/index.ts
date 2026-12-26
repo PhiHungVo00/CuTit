@@ -19,7 +19,7 @@ import { DisplayNameScreen } from '../profile/DisplayNameScreen';
 import { OnboardingPage } from './OnboardingPage';
 import { AvatarPage } from '../profile/AvatarPage';
 import { DailyGoalPage, PathMorePage } from './DailyGoalPage';
-import { DailyQuestReview } from '../lesson/DailyQuestReview';
+import { DAILY_QUEST_PREVIEW, DailyQuestReview } from '../lesson/DailyQuestReview';
 
 export type SubRouteProps = {
   onBack(): void;
@@ -44,7 +44,7 @@ export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/tien-do': ProgressSubScreen,
   '/hoc/them': PathMorePage,
   '/muc-tieu': DailyGoalPage,
-  '/on-tap/nhiem-vu': DailyQuestReview,
+  ...(DAILY_QUEST_PREVIEW ? { '/on-tap/nhiem-vu': DailyQuestReview } : {}),
   '/tro-giup': HelpSubScreen,
   '/huong-dan': GuidePage,
   '/tinh-trang': StatusPage,

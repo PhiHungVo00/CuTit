@@ -18,6 +18,9 @@ const practice = Array.from(new Map(COURSE.units
   .filter(ref => ref.type === 'meaning' || ref.type === 'fill' || ref.type === 'pronoun')
   .map(ref => [refKey(ref), ref])).values()).slice(0, 3);
 
+// Web chỉ bật sau cờ VITE_DAILY_QUEST_PREVIEW === 'true' (ProgressRoute.tsx, routes.tsx); mặc định ẩn.
+export const DAILY_QUEST_PREVIEW = false;
+
 export function DailyQuestReview({ onBack }: SubRouteProps) {
   const td = dailyQuestMessages.useT();
   const tp = pathFullMessages.useT();

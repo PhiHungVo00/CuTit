@@ -10,8 +10,7 @@ import { learnerFullMessages } from '../i18n/learner';
 import { exerciseMessages, pathFullMessages } from '../i18n/lesson';
 import { useUiLanguage } from '../i18n';
 import { MoreIcon, MoreZoneHeader } from './MoreParts';
-import { DailyQuestPanel } from '../lesson/DailyQuestReview';
-import { debugNetwork } from '../networkUrls';
+import { DAILY_QUEST_PREVIEW, DailyQuestPanel } from '../lesson/DailyQuestReview';
 import type { SubRouteProps } from './index';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
@@ -85,7 +84,7 @@ export function ProgressSubScreen({ open }: SubRouteProps) {
       />
 
       <View style={styles.stack}>
-        {debugNetwork && <DailyQuestPanel open={open} />}
+        {DAILY_QUEST_PREVIEW && <DailyQuestPanel open={open} />}
         {/* Thẻ hero .card.route-mock */}
         <View style={styles.mockCardEdge}>
           <View style={styles.mockCard}>

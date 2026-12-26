@@ -502,13 +502,6 @@ function InvitePage({ route, onBack, open }: SocialProps) {
             }
           />
         )}
-        {!done ? (
-          <QuietButton
-            fullWidth
-            label={ts('rowDisplayName')}
-            onPress={() => open('/ho-so/ten-hien-thi')}
-          />
-        ) : null}
         {action.notice ? <Text style={styles.notice}>{action.notice}</Text> : null}
       </SettingPaper>
     </DetailPage>
