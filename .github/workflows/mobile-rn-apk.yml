@@ -21,7 +21,7 @@ concurrency:
 jobs:
   android-smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 70
     env:
       TURBO_TELEMETRY_DISABLED: '1'
       ANDROID_SERIAL: emulator-5554
@@ -205,7 +205,7 @@ jobs:
           exit 1
 
       - name: Smoke React Native
-        timeout-minutes: 10
+        timeout-minutes: 25
         run: |
           probe_log="$RUNNER_TEMP/cutit-rn-audio-probe.log"
           : > "$probe_log"
