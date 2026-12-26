@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { desc } from 'drizzle-orm';
-import { verifiedXpDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText, sentenceText } from '@vietlearning/content';
+import { desc, eq, lte } from 'drizzle-orm';
+import { verifiedXpDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, lessonDialectEntry, lessonHonorificPair, localizeText, sentenceText, withPublished } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { FinishRun } from '@vietlearning/contracts/api/verifiedXp';
 import type { XpQuestion } from './verifiedXpPlan.js';
@@ -10,6 +10,7 @@ import { splitPacks, stableStringify } from '../content/publish.js';
 
 type Answer = FinishRun['answers'][number];
 type Grade = (answer: NonNullable<Answer>) => boolean | undefined;
+const RECENT_RELEASE_LIMIT = 10;
 const firstTerm = (s: string) => s.split('/')[0].trim();
 const pairLabel = (p: { speaker: string; listener: string }) => firstTerm(p.speaker) + ' – ' + firstTerm(p.listener);
 const hash = (data: unknown) => createHash('sha256').update(stableStringify(data)).digest('hex');
@@ -21,17 +22,21 @@ function choice(correct: string | undefined, allowed: string[]): Grade | null {
 }
 
 /** Chỉ chấm trọn bộ câu hỏi của bản phát hành đã duyệt. Không tin điểm, cờ đúng/sai hay đồng hồ thiết bị. */
-export async function gradingPlan(db: Db, kind: string, target: string, dialect: string, now: Date) {
+export async function gradingPlan(db: Db, kind: string, target: string, dialect: string, now: Date, version?: number) {
   if (dialect !== 'north' && dialect !== 'central' && dialect !== 'south') return null;
-  const loc = (text: string) => localizeText(text, dialect);
   const r = schema.contentReleases;
-  const [row] = await db.select().from(r).orderBy(desc(r.version)).limit(1);
+  const [row] = await db.select().from(r)
+    .where(version !== undefined ? eq(r.version, version) : lte(r.publishedAt, now))
+    .orderBy(desc(r.version)).limit(1);
   if (!row || row.publishedAt > now) return null;
   const bundle = ContentBundleSchema.safeParse(row.snapshot);
   const manifest = ContentManifestSchema.safeParse(row.manifest);
   if (!bundle.success || !manifest.success || manifest.data.version !== row.version ||
       Date.parse(manifest.data.publishedAt) !== row.publishedAt.getTime()) return null;
   const data = bundle.data;
+  const honorificPairs = withPublished(HONORIFIC_PAIRS_20, data.honorificPairs, data.deprecatedLearnerIds?.honorificPairs);
+  const dialectEntries = withPublished(DIALECT_DICTIONARY, data.dialectEntries, data.deprecatedLearnerIds?.dialectEntries);
+  const loc = (text: string) => localizeText(text, dialect, dialectEntries);
   const units = data.course.units.filter(u => kind === 'test' ? u.id === target : u.lessons.some(l => l.id === target));
   const unit = units[0];
   // Nhập môn không tính XP kiểm chứng, kể cả bài đọc đoạn (dạng story vốn chấm được).
@@ -64,16 +69,16 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
           ? checkSentenceOrder(sentence, a.map(i => sentence.tokens[i]!.text)).valid : undefined;
       }
     } else if (ref.type === 'pronoun') {
-      const pair = HONORIFIC_PAIRS_20.find(x => x.id === ref.pair);
-      q = choice(pair?.speaker, HONORIFIC_PAIRS_20.flatMap(x => [x.speaker, x.listener]));
+      const pair = lessonHonorificPair(honorificPairs, ref.pair);
+      q = choice(pair?.speaker, [...HONORIFIC_PAIRS_20, ...honorificPairs].flatMap(x => [x.speaker, x.listener]));
     } else if (ref.type === 'dialect') {
-      const word = DIALECT_DICTIONARY.find(x => x.id === ref.entry && x.reviewed);
-      if (word && word.north !== word[ref.region])
-        q = choice(word[ref.region], DIALECT_DICTIONARY.flatMap(x => [x[ref.region], x.north]));
+      const word = lessonDialectEntry(dialectEntries, ref.entry, ref.region);
+      if (word?.reviewed && word.north !== word[ref.region])
+        q = choice(word[ref.region], [...DIALECT_DICTIONARY, ...dialectEntries].flatMap(x => [x[ref.region], x.north]));
     }
     if (ref.type === 'situation') {
       const item = data.situations.find(x => x.id === ref.situation && x.reviewed);
-      if (item) q = choice(pairLabel(item.a6), [pairLabel(item.a6), ...HONORIFIC_PAIRS_20.map(pairLabel)]);
+      if (item) q = choice(pairLabel(item.a6), [pairLabel(item.a6), ...[...HONORIFIC_PAIRS_20, ...honorificPairs].map(pairLabel)]);
     } else if (ref.type === 'story') {
       const item = data.stories.find(x => x.id === ref.story && x.reviewed);
       if (item?.questions.length) q = a => {
@@ -99,4 +104,21 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
     questions.push({ kind: 'objective', grade: q });
   }
   return { version: row.version, questions, contentHash: await verifiedXpDigest(refs, dialect, data) };
+}
+
+/** Ưu tiên bản phát hành mới nhất; nếu máy người học vẫn dùng gói cũ gần đây thì khớp đúng bản đó (giới hạn 10 bản). */
+export async function gradingPlanForHash(db: Db, kind: string, target: string, dialect: string, contentHash: string, now: Date) {
+  const latest = await gradingPlan(db, kind, target, dialect, now);
+  if (latest?.contentHash === contentHash) return latest;
+  const r = schema.contentReleases;
+  const recent = await db.select({ version: r.version }).from(r)
+    .where(lte(r.publishedAt, now))
+    .orderBy(desc(r.version))
+    .limit(RECENT_RELEASE_LIMIT);
+  for (const { version } of recent) {
+    if (latest && version === latest.version) continue;
+    const plan = await gradingPlan(db, kind, target, dialect, now, version);
+    if (plan?.contentHash === contentHash) return plan;
+  }
+  return null;
 }
