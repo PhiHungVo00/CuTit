@@ -2,13 +2,18 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
-import { BUNDLED, type ContentBundle } from '@vietlearning/content';
+import { BUNDLED, CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS, type ContentBundle } from '@vietlearning/content';
+import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
 import { AudioPackSchema } from '@vietlearning/contracts/api';
-import { ID_PREFIX, type ContentKind } from '@vietlearning/contracts/course';
-import { sql } from 'drizzle-orm';
+import {
+  AppPageSchema, AUTHORING_CONTENT_KINDS, CONTENT_KINDS, CultureCardSchema, DialectEntrySchema,
+  HonorificPairSchema, RoleplayScenarioSchema, type AuthoringContentKind,
+} from '@vietlearning/contracts/course';
+import { inArray, sql } from 'drizzle-orm';
 import { schema, type Db } from '../../db/client.js';
 import type { BlobStore } from '../blob/BlobStore.js';
 import { bundleEntries } from './refs.js';
+import { maxNumericId } from './repo.js';
 
 const { contentEntries, contentIdSeq, contentAudio } = schema;
 
@@ -20,15 +25,50 @@ export interface SeedResult {
 
 const BATCH = 200;
 
-/** Số lớn nhất của mã `<tiền tố><số>` theo loại (mã không khớp, ví dụ `d-u1`, bị bỏ qua). */
-function maxNumericId(kind: Exclude<ContentKind, 'course'>, ids: string[]): number {
-  const re = new RegExp(`^${ID_PREFIX[kind]}(\\d+)$`);
-  let max = 0;
-  for (const id of ids) {
-    const m = re.exec(id);
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return max;
+/** Nạp bản gốc vào kho soạn, kể cả DB đã có khóa học. Giữ bản đã có; báo lỗi nếu mã bị loại khác chiếm. */
+export async function seedLearnerContent(db: Db, now = new Date()): Promise<number> {
+  const rows = [
+    ...ROLEPLAY_SCENARIOS.map((item) => ({ kind: 'roleplay_scenario', doc: RoleplayScenarioSchema.parse({ ...item, reviewed: false }) })),
+    ...CULTURE_CARDS.map((item) => ({ kind: 'culture_card', doc: CultureCardSchema.parse({ ...item, reviewed: false }) })),
+    ...HONORIFIC_PAIRS_20.map((item) => ({ kind: 'honorific_pair', doc: HonorificPairSchema.parse({ ...item, reviewed: false }) })),
+    ...DIALECT_DICTIONARY.map((item) => ({ kind: 'dialect_entry', doc: DialectEntrySchema.parse({ ...item, reviewed: false }) })),
+    ...APP_PAGES.map((item) => ({
+      kind: 'app_page',
+      doc: AppPageSchema.parse({
+        ...item,
+        ...(isGuardedAppPage(item.id) ? { baseHash: appPageBaseHash(item) } : {}),
+        reviewed: false,
+      }),
+    })),
+  ].map(({ kind, doc }) => ({
+    id: doc.id, kind, doc, rev: 1, status: 'draft' as const, origin: 'seed' as const, editedAt: now,
+  }));
+  if (!rows.length) return 0;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  if (byId.size !== rows.length) throw new Error('Trùng mã trong dữ liệu gốc nội dung người học.');
+  return db.transaction(async (tx) => {
+    const existing = await tx
+      .selectDistinct({ id: contentEntries.id, kind: contentEntries.kind })
+      .from(contentEntries)
+      .where(inArray(contentEntries.id, [...byId.keys()]));
+    const conflicts = existing
+      .filter((row) => byId.get(row.id)!.kind !== row.kind)
+      .map((row) => `${row.id} (${row.kind} ≠ ${byId.get(row.id)!.kind})`);
+    if (conflicts.length) throw new Error(`Trùng mã khi nạp nội dung người học: ${conflicts.join(', ')}`);
+    const inserted = await tx.insert(contentEntries).values(rows).onConflictDoNothing().returning({ id: contentEntries.id });
+    const ids = [...byId.keys()];
+    const seqs = AUTHORING_CONTENT_KINDS
+      .filter((kind): kind is Exclude<AuthoringContentKind, 'course'> => kind !== 'course')
+      .map((kind) => ({ kind, next: maxNumericId(kind, ids) + 1 }))
+      .filter((seq) => seq.next > 1);
+    if (seqs.length) {
+      await tx.insert(contentIdSeq).values(seqs).onConflictDoUpdate({
+        target: contentIdSeq.kind,
+        set: { next: sql`greatest(${contentIdSeq.next}, excluded.next)` },
+      });
+    }
+    return inserted.length;
+  });
 }
 
 /**
@@ -42,10 +82,11 @@ export async function seedFromBundled(
 ): Promise<SeedResult> {
   const bundle = opts.bundle ?? BUNDLED;
   const now = opts.now ?? new Date();
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(contentEntries);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(contentEntries)
+    .where(inArray(contentEntries.kind, [...CONTENT_KINDS]));
   if (n > 0) return { skipped: true, entries: 0, audio: 0 };
 
-  const entries = bundleEntries(bundle);
+  const entries = bundleEntries(bundle).filter(({ kind }) => (CONTENT_KINDS as readonly string[]).includes(kind));
   const rows = entries.map((e) => ({
     id: e.id,
     kind: e.kind,
@@ -58,11 +99,15 @@ export async function seedFromBundled(
   }));
   await db.transaction(async (tx) => {
     for (let i = 0; i < rows.length; i += BATCH) await tx.insert(contentEntries).values(rows.slice(i, i + BATCH));
-    const seqs = (Object.keys(ID_PREFIX) as Exclude<ContentKind, 'course'>[]).map((kind) => ({
+    const existingIds = (await tx.selectDistinct({ id: contentEntries.id }).from(contentEntries)).map((r) => r.id);
+    const seqs = CONTENT_KINDS.filter((kind) => kind !== 'course').map((kind) => ({
       kind,
-      next: maxNumericId(kind, entries.filter((e) => e.kind === kind).map((e) => e.id)) + 1
+      next: maxNumericId(kind, existingIds) + 1
     }));
-    await tx.insert(contentIdSeq).values(seqs);
+    await tx.insert(contentIdSeq).values(seqs).onConflictDoUpdate({
+      target: contentIdSeq.kind,
+      set: { next: sql`greatest(${contentIdSeq.next}, excluded.next)` },
+    });
   });
 
   const audio = opts.blob && opts.audioDir ? await seedAudio(db, opts.blob, opts.audioDir, now) : 0;

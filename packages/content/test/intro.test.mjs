@@ -281,7 +281,7 @@ test('mọi tiếng Nhập môn ghép đúng chữ, đúng luật chính tả v�
 });
 
 const newIntroCounts = [
-  ['u0b', 5, 8], ['u0d', 12, 12], ['u0e', 14, 12], ['u0f', 11, 12], ['u0g', 6, 12],
+  ['u0b', 5, 8], ['u0d', 14, 12], ['u0e', 16, 12], ['u0f', 13, 12], ['u0g', 8, 12],
 ];
 const lessonRefs = ({ lessons }) => lessons.flatMap(({ exercises }) => exercises);
 

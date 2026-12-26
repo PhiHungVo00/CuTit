@@ -1,0 +1,227 @@
+{
+  "name": "CuTit — Tổng hợp việc đang mở",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "name": "Mỗi ngày lúc 08:00",
+      "id": "7b20fd6b-c444-4e23-9677-8edb95c96253"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ],
+      "name": "Chạy thủ công",
+      "id": "8a137791-ad70-473b-a230-b09aa1284267"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/PhiHungVo00/CuTit/issues?state=open&per_page=100",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "cutit-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ ($response.headers.link || \"\").match(/<(https:\\/\\/api\\.github\\.com\\/[^>]+)>;\\s*rel=\"next\"/)?.[1] || \"\" }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.statusCode >= 300 || !(($response.headers.link || \"\").match(/<(https:\\/\\/api\\.github\\.com\\/[^>]+)>;\\s*rel=\"next\"/)?.[1]) }}"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        0
+      ],
+      "name": "Đọc issue mở",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "id": "63d99a09-9ed8-4448-8dfd-d592b5efffa0"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/PhiHungVo00/CuTit/pulls?state=open&per_page=100",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "cutit-n8n"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000,
+          "pagination": {
+            "pagination": {
+              "paginationMode": "responseContainsNextURL",
+              "nextURL": "={{ ($response.headers.link || \"\").match(/<(https:\\/\\/api\\.github\\.com\\/[^>]+)>;\\s*rel=\"next\"/)?.[1] || \"\" }}",
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ $response.statusCode >= 300 || !(($response.headers.link || \"\").match(/<(https:\\/\\/api\\.github\\.com\\/[^>]+)>;\\s*rel=\"next\"/)?.[1]) }}"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        200
+      ],
+      "name": "Đọc PR mở",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "id": "b65e94dc-7266-4fc4-a5f0-3c9c1f00f8b2"
+    },
+    {
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        500,
+        100
+      ],
+      "name": "Chờ cả issue và PR",
+      "id": "e64e46ea-8c88-4aa9-a912-abe5ec6b9b1b"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function loiDoc(phanHoi) {\n  if (phanHoi.statusCode >= 400) return \"máy chủ trả lỗi HTTP \" + phanHoi.statusCode;\n  if (phanHoi.error) return \"yêu cầu thất bại hoặc phản hồi không phải JSON\";\n  return \"phản hồi thiếu dữ liệu hoặc sai định dạng\";\n}\n\nfunction docDanhSach(tenNode) {\n  const trang = $(tenNode).all().map(({ json }) => json);\n  const loi = trang.find((phanHoi) => phanHoi.error || phanHoi.statusCode !== 200 || !Array.isArray(phanHoi.body));\n  if (loi || trang.length === 0) return { loi: loiDoc(loi ?? {}) };\n\n  // Một mục có thể xuất hiện hai lần nếu danh sách đổi trong lúc đọc nhiều trang.\n  const muc = trang.flatMap((phanHoi) => phanHoi.body);\n  return { muc: [...new Map(muc.map((viec) => [viec.number, viec])).values()] };\n}\n\nfunction themMuc(dong, ten, ketQua, loc) {\n  dong.push(\"\");\n  if (ketQua.loi) {\n    dong.push(ten + \" — Chưa lấy được danh sách: \" + ketQua.loi + \".\");\n    return;\n  }\n\n  const muc = ketQua.muc.filter(loc);\n  dong.push(ten + \" (\" + muc.length + \")\");\n  if (muc.length === 0) dong.push(\"• Không có mục nào.\");\n  for (const viec of muc) {\n    dong.push(\"• #\" + viec.number + \" \" + viec.title + \" — \" + viec.html_url);\n  }\n}\n\nconst issues = docDanhSach(\"Đọc issue mở\");\nconst prs = docDanhSach(\"Đọc PR mở\");\nconst dong = [\"VIỆC ĐANG MỞ — CuTit\"];\nthemMuc(dong, \"Issue đang mở\", issues, (viec) => !Object.hasOwn(viec, \"pull_request\"));\nthemMuc(dong, \"PR nháp\", prs, (viec) => viec.draft === true);\nthemMuc(dong, \"PR mở sẵn sàng rà\", prs, (viec) => viec.draft === false);\nreturn [{ json: { banTin: dong.join(\"\\n\") } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        100
+      ],
+      "name": "Bản tổng hợp",
+      "id": "9f828c49-c6f3-41f5-a1b6-02433981dc25"
+    }
+  ],
+  "connections": {
+    "Mỗi ngày lúc 08:00": {
+      "main": [
+        [
+          {
+            "node": "Đọc issue mở",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Đọc PR mở",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chạy thủ công": {
+      "main": [
+        [
+          {
+            "node": "Đọc issue mở",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Đọc PR mở",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc issue mở": {
+      "main": [
+        [
+          {
+            "node": "Chờ cả issue và PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Đọc PR mở": {
+      "main": [
+        [
+          {
+            "node": "Chờ cả issue và PR",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Chờ cả issue và PR": {
+      "main": [
+        [
+          {
+            "node": "Bản tổng hợp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Ho_Chi_Minh"
+  }
+}

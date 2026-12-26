@@ -1,8 +1,83 @@
 import { readFileSync } from 'node:fs';
-import { AppVersionsConfigSchema, type AppVersionsConfig } from '@vietlearning/contracts/api';
+import {
+  AppChannelSchema,
+  AppVersionsConfigSchema,
+  type AppChannel,
+  type AppVersionsAdmin,
+  type AppVersionsConfig,
+  type AppVersionsOverrides
+} from '@vietlearning/contracts/api';
 
 export interface AppVersionStore {
   get(): AppVersionsConfig;
+}
+
+const EMPTY_CHANNEL = {
+  latestBuild: 0,
+  latestVersion: '0.0.0',
+  minBuild: 0,
+  minBuildEnforceAt: null,
+  notes: null,
+  downloadUrl: null,
+  apkFile: null
+} as const;
+
+export const EMPTY_APP_VERSIONS: AppVersionsConfig = {
+  web: { ...EMPTY_CHANNEL },
+  play: { ...EMPTY_CHANNEL },
+  apk: { ...EMPTY_CHANNEL }
+};
+
+function channelState(ch: AppVersionsConfig[AppChannel]) {
+  return {
+    latestBuild: ch.latestBuild,
+    latestVersion: ch.latestVersion,
+    minBuild: ch.minBuild,
+    notes: ch.notes
+  };
+}
+
+/**
+ * Áp đè cấu hình quản trị lên `app-versions.json`:
+ * - `minBuild` luôn bị kẹp trong `[file.minBuild, file.latestBuild]` (không hạ dưới tệp và không vượt `latestBuild`).
+ * - Khi owner nâng `minBuild` cao hơn tệp, ép cập nhật ngay (`minBuildEnforceAt: null`).
+ * - `notes` đè lên ghi chú trong tệp nếu có; không có thì giữ tệp.
+ */
+export function applyAppVersionOverrides(file: AppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsConfig {
+  if (!overrides) return file;
+  const next = { ...file };
+  for (const ch of AppChannelSchema.options) {
+    const over = overrides[ch];
+    if (!over) continue;
+    const base = file[ch];
+    const minBuild = over.minBuild === undefined
+      ? base.minBuild
+      : Math.min(base.latestBuild, Math.max(base.minBuild, over.minBuild));
+    next[ch] = {
+      ...base,
+      minBuild,
+      minBuildEnforceAt: minBuild > base.minBuild ? null : base.minBuildEnforceAt,
+      notes: over.notes ?? base.notes
+    };
+  }
+  return next;
+}
+
+export function buildAppVersionsAdmin(file: AppVersionsConfig, overrides?: AppVersionsOverrides): AppVersionsAdmin {
+  const effective = applyAppVersionOverrides(file, overrides);
+  return {
+    file: {
+      web: channelState(file.web),
+      play: channelState(file.play),
+      apk: channelState(file.apk)
+    },
+    effective: {
+      web: channelState(effective.web),
+      play: channelState(effective.play),
+      apk: channelState(effective.apk)
+    },
+    overrides: overrides ?? {}
+  };
 }
 
 export interface AppVersionStoreOptions {

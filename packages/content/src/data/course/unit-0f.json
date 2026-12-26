@@ -198,6 +198,27 @@
         { "type": "assemble", "syllable": "y142" },
         { "type": "tone", "tone": "huyen", "word": "đường" }
       ]
+    },
+    {
+      "id": "u0fl12",
+      "title": "Đọc đoạn",
+      "titleEn": "Reading",
+      "exercises": [
+        { "type": "story", "story": "st6" }
+      ]
+    },
+    {
+      "id": "u0fl13",
+      "title": "Chính tả",
+      "titleEn": "Dictation",
+      "exercises": [
+        { "type": "assemble", "syllable": "y118" },
+        { "type": "assemble", "syllable": "y119" },
+        { "type": "assemble", "syllable": "y129" },
+        { "type": "assemble", "syllable": "y135" },
+        { "type": "assemble", "syllable": "y137" },
+        { "type": "assemble", "syllable": "y141" }
+      ]
     }
   ],
   "testOut": [

@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
 import { CuFrame, CuMockCard } from '@vietlearning/ui/cu';
-import { useT } from './pagesI18n';
+import { useAppPageText } from '../../content/useAppPageText';
 
-type Key = Parameters<ReturnType<typeof useT>>[0];
-
+type Key = Parameters<ReturnType<typeof useAppPageText<'page-terms'>>>[0];
 const SECTIONS: { title: Key; items: Key[] }[] = [
   { title: 'aboutTitle', items: ['about1', 'about2'] },
   { title: 'aiTitle', items: ['ai1'] },
@@ -15,7 +14,7 @@ const SECTIONS: { title: Key; items: Key[] }[] = [
 
 /** Trang công khai /dieu-khoan: chỉ chữ và liên kết, không gọi Gateway. */
 export default function TermsPage() {
-  const t = useT();
+  const t = useAppPageText('page-terms');
   return (
     <CuFrame zone="passport" eyebrow={t('termsEyebrow')} title={t('termsTitle')}>
       <CuMockCard eyebrow={t('termsEyebrow')} title={t('termsTitle')} copy={t('termsHero')} prop="card-book"

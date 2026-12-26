@@ -1,8 +1,18 @@
 import { setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle } from '@vietlearning/content';
-import type { ContentManifest } from '@vietlearning/contracts/course';
+import {
+  DeprecatedLearnerIdsSchema, PublishedAppPagesSchema, PublishedCultureCardsSchema, PublishedDialectEntriesSchema,
+  PublishedHonorificPairsSchema, PublishedRoleplayScenariosSchema, type ContentManifest,
+} from '@vietlearning/contracts/course';
 import { EventBus } from '@vietlearning/shared';
 
 const FIELDS = ['words', 'sentences', 'letters', 'rimes', 'syllables', 'media', 'situations', 'stories', 'dialogues'] as const;
+const EXTRA_SCHEMAS = {
+  roleplayScenarios: PublishedRoleplayScenariosSchema,
+  cultureCards: PublishedCultureCardsSchema,
+  honorificPairs: PublishedHonorificPairsSchema,
+  dialectEntries: PublishedDialectEntriesSchema,
+  appPages: PublishedAppPagesSchema,
+};
 type Pack = { unit?: ContentBundle['course']['units'][number]; items?: Partial<Record<(typeof FIELDS)[number], { id: string }[]>> } & Partial<Record<(typeof FIELDS)[number], { id: string }[]>>;
 
 /** Ráp ContentBundle từ manifest + các gói. Unit theo thứ tự `order`; mục xếp theo mã (số học) cho ổn định. */
@@ -22,7 +32,15 @@ export function assembleBundle(manifest: ContentManifest, packs: ReadonlyMap<str
   const shared = get(manifest.shared.hash);
   for (const f of FIELDS) out[f].push(...(shared[f] ?? []));
   for (const f of FIELDS) (out[f] as { id: string }[]).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  return { course: { id: 'vi-a1', units }, ...out } as unknown as ContentBundle;
+  const bundle = { course: { id: 'vi-a1', units }, ...out } as unknown as ContentBundle;
+  const extras = shared as Record<string, unknown>;
+  for (const [field, schema] of Object.entries(EXTRA_SCHEMAS)) {
+    const result = schema.safeParse(extras[field]);
+    if (result.success) Object.assign(bundle, { [field]: result.data });
+  }
+  const deprecated = DeprecatedLearnerIdsSchema.safeParse(extras.deprecatedLearnerIds);
+  if (deprecated.success) Object.assign(bundle, { deprecatedLearnerIds: deprecated.data });
+  return bundle;
 }
 
 export interface MinBuilds {

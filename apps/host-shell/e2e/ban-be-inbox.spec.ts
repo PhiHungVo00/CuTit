@@ -104,7 +104,7 @@ test('tiêu đề, nút Tạo nhóm và Thêm bạn không đè nhau; vẫn dùn
       await page.getByRole('link', { name: create, exact: true }).click();
       await expect(page).toHaveURL(/\/tin-nhan\/moi$/);
       await page.goto('/tin-nhan');
-      await page.getByRole('link', { name: add, exact: true }).click();
+      await page.locator('.inbox-actions').getByRole('link', { name: add, exact: true }).click();
       await expect(page).toHaveURL(/\/ban-be\/tim$/);
     }
   } finally {

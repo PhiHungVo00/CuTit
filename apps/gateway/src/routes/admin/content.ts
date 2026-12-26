@@ -1,10 +1,10 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import {
-  ContentCreateRequestSchema,
+  AuthoringContentCreateRequestSchema as ContentCreateRequestSchema,
   ContentIdParamsSchema,
-  ContentItemDetailSchema,
-  ContentItemsQuerySchema,
-  ContentItemsResponseSchema,
+  AuthoringContentItemDetailSchema as ContentItemDetailSchema,
+  AuthoringContentItemsQuerySchema as ContentItemsQuerySchema,
+  AuthoringContentItemsResponseSchema as ContentItemsResponseSchema,
   ContentRejectRequestSchema,
   ContentUpdateRequestSchema,
   FluentMediaRequestSchema,
@@ -18,9 +18,9 @@ import {
   RollbackParamsSchema,
   RollbackResultSchema,
   type AuditAction,
-  type ContentEntry
+  type AuthoringContentEntry as ContentEntry
 } from '@vietlearning/contracts/api';
-import type { ContentKind } from '@vietlearning/contracts/course';
+import type { AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../../app.js';
 import type { EntryRow } from '../../services/content/repo.js';
 import { listCurrent } from '../../services/content/repo.js';
@@ -31,6 +31,7 @@ import { CONTENT_LIMITS } from '../../services/content/limits.js';
 import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { insertAdminAudit, withAdminAudit } from '../../services/admin/audit.js';
+import { hasRole } from '../../services/admin/roles.js';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { schema } from '../../db/client.js';
 import {
@@ -79,6 +80,8 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     if (err instanceof WorkflowError) return reply.status(err.statusCode).send({ error: err.code, ...err.extra });
     throw err;
   };
+  const canWriteKind = (req: FastifyRequest, kind: string) =>
+    kind !== 'app_page' || hasRole(req.admin!.roles, 'owner');
   const params = (req: FastifyRequest, reply: FastifyReply) => parseOr400(ContentIdParamsSchema, req.params, reply);
 
   server.get('/fluent', { preHandler: EDIT }, async (req, reply) => {
@@ -153,9 +156,13 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const context = actor(req);
     const result = await publish(await db.get(), blob, {
       actorUserId: context.actorUserId, now: clock(),
+      canPublishAppPages: hasRole(req.admin!.roles, 'owner'),
       audit: { ...context, action: 'content.publish', targetType: 'content_release' }
     });
-    if (!result.ok) return reply.status(422).send(respond(PublishFailureSchema, { error: 'publish_blocked', errors: result.errors }));
+    if (!result.ok) {
+      if ('forbidden' in result) return reply.status(403).send({ error: 'forbidden' });
+      return reply.status(422).send(respond(PublishFailureSchema, { error: 'publish_blocked', errors: result.errors }));
+    }
     return respond(PublishResultSchema, result);
   });
 
@@ -227,6 +234,7 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
   server.post('/items', { preHandler: EDIT }, async (req, reply) => {
     const body = parseOr400(ContentCreateRequestSchema, req.body, reply);
     if (!body) return reply;
+    if (!canWriteKind(req, body.kind)) return reply.status(403).send({ error: 'forbidden' });
     const d = await db.get();
     try {
       // cấp mã + ghi nhật ký cùng transaction: lỗi ở đâu cũng không còn dòng thừa
@@ -294,6 +302,9 @@ export const adminContentRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }
     const d = await db.get();
     const rows = await revisions(d, id);
     if (!rows.length) throw new WorkflowError(404, 'not_found');
+    // Gửi duyệt/duyệt/từ chối không đổi chữ: giữ luật hai người của kho bài (chủ app sửa, người duyệt khác duyệt).
+    // Sửa trang app và phát hành thì chỉ chủ app.
+    if (!['content.submit', 'content.approve', 'content.reject'].includes(action) && !canWriteKind(req, rows[0].kind)) throw new WorkflowError(403, 'forbidden');
     return { ...actor(req), action, targetType: rows[0].kind, targetId: id, meta };
   }
 

@@ -17,11 +17,6 @@ export interface HonorificPreset {
   pairId?: string;
 }
 
-const pairById = (id: string | undefined) => (id ? HONORIFIC_PAIRS_20.find((p) => p.id === id) ?? null : null);
-
-/** Một interpreter dùng chung (không có state), không cần tạo lại mỗi lần render. */
-const interpreter = new HonorificInterpreter();
-
 const FORMALITY: Record<ContextStep, FormalityLevel> = { 0: 'formal', 1: 'polite', 2: 'intimate' };
 
 function agesFor(step: AgeStep, relation: RelationCategory): { user: number; partner: number } {
@@ -68,18 +63,19 @@ function contextStepFromPair(pair: HonorificPairItem): ContextStep {
  * Toàn bộ state + logic của bàn điều khiển xưng hô (Thuật toán A6), tách khỏi giao diện
  * để các component chỉ lo hiển thị và có thể test logic riêng.
  */
-export function useHonorificPlayground(initial?: HonorificPreset) {
+export function useHonorificPlayground(initial?: HonorificPreset, pairs: readonly HonorificPairItem[] = HONORIFIC_PAIRS_20) {
   const [ageStep, setAgeStepRaw] = useState<AgeStep>(initial?.age ?? 0);
   const [contextStep, setContextStepRaw] = useState<ContextStep>(initial?.ctx ?? 0);
   const [relation, setRelationRaw] = useState<RelationCategory>(initial?.relation ?? 'kin');
   const [userGender, setUserGenderRaw] = useState<Gender>('male');
   const [partnerGender, setPartnerGenderRaw] = useState<PartnerGender>(initial?.partner ?? 'male');
   const [isReversed, setIsReversedRaw] = useState(false);
-  const [explicitPair, setExplicitPair] = useState<HonorificPairItem | null>(() => pairById(initial?.pairId));
+  const [explicitId, setExplicitId] = useState(initial?.pairId ?? null);
+  const explicitPair = pairs.find((pair) => pair.id === explicitId) ?? null;
 
   // Mọi thay đổi thủ công trên bàn điều khiển đều bỏ cặp đã chọn từ Bảng 20 cặp
   const manual = useCallback(<T,>(setter: (v: T) => void) => (v: T) => {
-    setExplicitPair(null);
+    setExplicitId(null);
     setter(v);
   }, []);
 
@@ -91,7 +87,7 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
       setUserGender: manual(setUserGenderRaw),
       setPartnerGender: manual(setPartnerGenderRaw),
       toggleReversed: () => {
-        setExplicitPair(null);
+        setExplicitId(null);
         setIsReversedRaw((r) => !r);
       }
     }),
@@ -109,17 +105,17 @@ export function useHonorificPlayground(initial?: HonorificPreset) {
         }
       : { speakerAge: user, listenerAge: partner, speakerGender: userGender, listenerGender: partnerGender };
 
-    return interpreter.interpret({
+    return new HonorificInterpreter(pairs).interpret({
       ...ctx,
       relation: explicitPair?.relation ?? relation,
       formality: FORMALITY[contextStep],
       pairId: explicitPair?.id
     });
-  }, [ageStep, contextStep, relation, userGender, partnerGender, isReversed, explicitPair]);
+  }, [ageStep, contextStep, relation, userGender, partnerGender, isReversed, explicitPair, pairs]);
 
   /** Áp dụng một cặp từ Bảng 20 cặp lên bàn điều khiển. */
   const applyPair = useCallback((pair: HonorificPairItem, listenerGender?: PartnerGender) => {
-    setExplicitPair(pair);
+    setExplicitId(pair.id);
     // Thuật toán vẫn dùng đúng pair.relation (qua explicitPair); giao diện đánh dấu nhóm tương ứng
     setRelationRaw(toUiRelation(pair.relation));
     setAgeStepRaw(ageStepFromPair(pair));
