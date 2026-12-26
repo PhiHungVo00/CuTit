@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { desc, eq, lte } from 'drizzle-orm';
-import { verifiedXpDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText, sentenceText, withPublished } from '@vietlearning/content';
+import { verifiedXpDigest, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, lessonDialectEntry, lessonHonorificPair, localizeText, sentenceText, withPublished } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { FinishRun } from '@vietlearning/contracts/api/verifiedXp';
 import type { XpQuestion } from './verifiedXpPlan.js';
@@ -69,16 +69,16 @@ export async function gradingPlan(db: Db, kind: string, target: string, dialect:
           ? checkSentenceOrder(sentence, a.map(i => sentence.tokens[i]!.text)).valid : undefined;
       }
     } else if (ref.type === 'pronoun') {
-      const pair = honorificPairs.find(x => x.id === ref.pair);
-      q = choice(pair?.speaker, honorificPairs.flatMap(x => [x.speaker, x.listener]));
+      const pair = lessonHonorificPair(honorificPairs, ref.pair);
+      q = choice(pair?.speaker, [...HONORIFIC_PAIRS_20, ...honorificPairs].flatMap(x => [x.speaker, x.listener]));
     } else if (ref.type === 'dialect') {
-      const word = dialectEntries.find(x => x.id === ref.entry && x.reviewed);
-      if (word && word.north !== word[ref.region])
-        q = choice(word[ref.region], dialectEntries.flatMap(x => [x[ref.region], x.north]));
+      const word = lessonDialectEntry(dialectEntries, ref.entry, ref.region);
+      if (word?.reviewed && word.north !== word[ref.region])
+        q = choice(word[ref.region], [...DIALECT_DICTIONARY, ...dialectEntries].flatMap(x => [x[ref.region], x.north]));
     }
     if (ref.type === 'situation') {
       const item = data.situations.find(x => x.id === ref.situation && x.reviewed);
-      if (item) q = choice(pairLabel(item.a6), [pairLabel(item.a6), ...honorificPairs.map(pairLabel)]);
+      if (item) q = choice(pairLabel(item.a6), [pairLabel(item.a6), ...[...HONORIFIC_PAIRS_20, ...honorificPairs].map(pairLabel)]);
     } else if (ref.type === 'story') {
       const item = data.stories.find(x => x.id === ref.story && x.reviewed);
       if (item?.questions.length) q = a => {

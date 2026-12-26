@@ -1,7 +1,8 @@
 export {
   HonorificInterpreter,
   HONORIFIC_PAIRS_20,
-  getHonorificPairs
+  getHonorificPairs,
+  lessonHonorificPair
 } from './honorifics/HonorificInterpreter.js';
 export type {
   ContextExpression,
