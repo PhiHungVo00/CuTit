@@ -111,12 +111,37 @@ function viewportSize() {
   return { width: Number(viewport[1]), height: Number(viewport[2]) };
 }
 
-async function scrollToId(id, maxSwipes = 8) {
+function findLabel(nodes, label) {
+  const usable = node => {
+    const bounds = parseBounds(node);
+    return node.enabled !== 'false' && bounds && bounds.right > bounds.left && bounds.bottom > bounds.top;
+  };
+  return (
+    nodes.find(node => usable(node) && node['content-desc'] === label && node.clickable === 'true') ||
+    nodes.find(node => usable(node) && node['content-desc'] === label) ||
+    nodes.find(node => usable(node) && node.text === label)
+  );
+}
+
+async function tapNode(description, node) {
+  const bounds = parseBounds(node);
+  assert(bounds, 'Thiếu tọa độ cho ' + description);
+  assert(bounds.right > bounds.left && bounds.bottom > bounds.top, 'Phần tử nằm ngoài màn hình ' + description);
+  shell('input', 'tap', String(Math.floor((bounds.left + bounds.right) / 2)), String(Math.floor((bounds.top + bounds.bottom) / 2)));
+  return node;
+}
+
+async function tapLabel(label, timeout = 25_000) {
+  const node = await waitFor(label, () => findLabel(ui(), label), timeout);
+  return tapNode(label, node);
+}
+
+async function scrollToMatch(description, find, maxSwipes = 8) {
   const { width, height } = viewportSize();
   const x = String(Math.floor(width / 2));
   for (let attempt = 0; attempt <= maxSwipes; attempt += 1) {
     const nodes = ui();
-    const node = findId(nodes, id);
+    const node = find(nodes);
     const tabBar = findId(nodes, 'tab-profile');
     const safeBottom = parseBounds(tabBar)?.top ?? height;
     const bounds = parseBounds(node);
@@ -144,7 +169,71 @@ async function scrollToId(id, maxSwipes = 8) {
       await delay(400);
     }
   }
-  throw new Error('Không cuộn tới được ' + id);
+  throw new Error('Không cuộn tới được ' + description);
+}
+
+function scrollToId(id, maxSwipes = 8) {
+  return scrollToMatch(id, nodes => findId(nodes, id), maxSwipes);
+}
+
+function scrollToLabel(label, maxSwipes = 8) {
+  return scrollToMatch(label, nodes => findLabel(nodes, label), maxSwipes);
+}
+
+function pressBack() {
+  shell('input', 'keyevent', 'KEYCODE_BACK');
+}
+
+function hasRecoveryCode(nodes) {
+  return nodes.some(node =>
+    node.text === 'Mã khôi phục' && !nodes.some(item => item.text === 'Lấy mã khôi phục') ||
+    (node.text && /\b(?:[0-9A-HJKMNP-TV-Z]{4}[- ]){3}[0-9A-HJKMNP-TV-Z]{4}\b|\b[0-9A-HJKMNP-TV-Z]{16}\b/i.test(node.text)),
+  );
+}
+
+async function openSettings() {
+  await openExperiments();
+  const gear = await waitFor('nút Cài đặt', () => ui().find(node => node['content-desc'] === 'Cài đặt'));
+  await tapNode('nút Cài đặt', gear);
+  await element('settings-scroll');
+}
+
+async function ensureScreen(scrollId, openFn) {
+  try {
+    if (findId(ui(), scrollId)) return;
+  } catch {
+    // Mở lại từ đầu nếu không đọc được cây giao diện.
+  }
+  await openFn();
+}
+
+async function openHelp() {
+  await openExperiments();
+  await scrollToLabel('Trợ giúp & góp ý');
+  await tapLabel('Trợ giúp & góp ý');
+  await element('help-scroll');
+}
+
+async function captureStep(name, action, { waitMs = 1_500, skipIf } = {}) {
+  try {
+    await action();
+    if (waitMs > 0) await delay(waitMs);
+    if (skipIf && skipIf(ui())) {
+      console.log('SKIP ảnh ' + name);
+      return;
+    }
+    await screenshot(name);
+    console.log('PASS ảnh ' + name);
+  } catch (error) {
+    process.exitCode = 1;
+    console.error('FAIL ảnh ' + name + ' — ' + error.message);
+    printFailureLogs();
+    try {
+      await screenshot('loi-' + name);
+    } catch {
+      console.error('Không chụp được ảnh lỗi cho ' + name);
+    }
+  }
 }
 
 async function openExperiments(targetId) {
@@ -206,31 +295,192 @@ const checks = [
     }
   }],
   ['Màn con', async () => {
-    // Chụp các màn con để so với web; bấm theo testID, nút cài đặt theo nhãn trợ năng.
-    await home();
-    await tap('start-first-lesson');
-    await delay(2_000);
-    await screenshot('10-bai-hoc');
-    await home();
-    await tap('tab-practice');
-    await tap('practice-review-cta');
-    await delay(1_500);
-    await screenshot('11-on-tap');
-    for (const [card, name] of [['luyen-tap', '12-luyen-cau'], ['ghep-cau', '13-ghep-cau'], ['phat-am', '15-phat-am'],
-      ['phong-thanh', '16-phong-thanh'], ['phuong-ngu', '17-phuong-ngu'], ['xung-ho', '18-xung-ho'], ['van-hoa', '19-van-hoa']]) {
+    // Chụp các màn con để so với web; bấm theo testID hoặc nhãn trợ năng có thật.
+    // Mỗi màn bắt lỗi riêng để một màn hỏng không chặn các màn/bước khác.
+    await captureStep('10-bai-hoc', async () => {
+      await home();
+      await tap('start-first-lesson');
+    }, { waitMs: 2_000 });
+    await captureStep('11-on-tap', async () => {
       await home();
       await tap('tab-practice');
-      await scrollToId('practice-card-' + card);
-      await tap('practice-card-' + card);
-      await delay(1_500);
-      await screenshot(name);
+      await tap('practice-review-cta');
+    });
+    for (const [card, name] of [['luyen-tap', '12-luyen-cau'], ['ghep-cau', '13-ghep-cau'], ['phat-am', '15-phat-am'],
+      ['phong-thanh', '16-phong-thanh'], ['phuong-ngu', '17-phuong-ngu'], ['xung-ho', '18-xung-ho'], ['van-hoa', '19-van-hoa']]) {
+      await captureStep(name, async () => {
+        await home();
+        await tap('tab-practice');
+        await scrollToId('practice-card-' + card);
+        await tap('practice-card-' + card);
+      });
     }
-    await openExperiments();
-    const gear = await waitFor('nút Cài đặt', () => ui().find(node => node['content-desc'] === 'Cài đặt'));
-    const [left, top, right, bottom] = gear.bounds.match(/\d+/g).map(Number);
-    shell('input', 'tap', String((left + right) >> 1), String((top + bottom) >> 1));
-    await delay(1_500);
-    await screenshot('14-cai-dat');
+    await captureStep('14-cai-dat', openSettings);
+
+    // Trang con Cài đặt (20-28)
+    const settingsRows = [
+      ['giao-dien', '20-cai-dat-giao-dien'],
+      ['ngon-ngu', '21-cai-dat-ngon-ngu'],
+      ['hoc', '22-cai-dat-hoc'],
+      ['am-thanh', '23-cai-dat-am-thanh'],
+      ['chuyen-dong', '24-cai-dat-chuyen-dong'],
+      ['quyen-rieng-tu', '25-cai-dat-quyen-rieng-tu'],
+      ['tai-khoan', '26-cai-dat-tai-khoan'],
+    ];
+    for (const [rowKey, name] of settingsRows) {
+      await captureStep(name, async () => {
+        await ensureScreen('settings-scroll', openSettings);
+        await scrollToId('settings-row-' + rowKey);
+        await tap('settings-row-' + rowKey);
+      }, rowKey === 'tai-khoan' ? { skipIf: hasRecoveryCode } : undefined);
+      if (rowKey === 'quyen-rieng-tu') {
+        await captureStep('27-quyen-rieng-tu', async () => {
+          if (!findLabel(ui(), 'Chính sách quyền riêng tư')) {
+            await ensureScreen('settings-scroll', openSettings);
+            await scrollToId('settings-row-quyen-rieng-tu');
+            await tap('settings-row-quyen-rieng-tu');
+          }
+          await scrollToLabel('Chính sách quyền riêng tư');
+          await tapLabel('Chính sách quyền riêng tư');
+        });
+        pressBack();
+        await delay(400);
+      } else if (rowKey === 'tai-khoan') {
+        await captureStep('28-xoa-tai-khoan', async () => {
+          if (!findLabel(ui(), 'Xóa tài khoản và dữ liệu')) {
+            await ensureScreen('settings-scroll', openSettings);
+            await scrollToId('settings-row-tai-khoan');
+            await tap('settings-row-tai-khoan');
+          }
+          await scrollToLabel('Xóa tài khoản và dữ liệu');
+          await tapLabel('Xóa tài khoản và dữ liệu');
+        });
+        pressBack();
+        await delay(400);
+      }
+      pressBack();
+      await delay(400);
+    }
+
+    // Trợ giúp, hướng dẫn, Góp ý, tình trạng dịch vụ, điều khoản (29-34)
+    await captureStep('29-tro-giup', openHelp);
+    for (const [rowId, name] of [
+      ['help-row-guide', '30-huong-dan'],
+      ['help-row-feedback', '31-gop-y'],
+      ['help-row-status', '33-tinh-trang'],
+      ['help-row-terms', '34-dieu-khoan'],
+    ]) {
+      await captureStep(name, async () => {
+        await ensureScreen('help-scroll', openHelp);
+        await scrollToId(rowId);
+        await tap(rowId);
+      });
+      if (rowId === 'help-row-feedback') {
+        await captureStep('32-gop-y-cua-toi', async () => {
+          if (!findLabel(ui(), 'Góp ý của tôi')) {
+            await ensureScreen('help-scroll', openHelp);
+            await scrollToId('help-row-feedback');
+            await tap('help-row-feedback');
+          }
+          await scrollToLabel('Góp ý của tôi');
+          await tapLabel('Góp ý của tôi');
+        });
+        pressBack();
+        await delay(400);
+      }
+      pressBack();
+      await delay(400);
+    }
+
+    // Hồ sơ: hướng dẫn/xếp lớp, ảnh đại diện, tên hiển thị, tiến độ (35-38)
+    await captureStep('35-bat-dau', async () => {
+      await ensureScreen('profile-scroll', openExperiments);
+      await scrollToLabel('Làm quen & xếp lớp');
+      await tapLabel('Làm quen & xếp lớp');
+    });
+    pressBack();
+    await delay(400);
+
+    await captureStep('36-nhan-vat', async () => {
+      await ensureScreen('profile-scroll', openExperiments);
+      if (!findLabel(ui(), 'Tạo nhân vật')) {
+        await scrollToLabel('Sửa hồ sơ');
+        await tapLabel('Sửa hồ sơ');
+      }
+      await scrollToLabel('Tạo nhân vật');
+      await tapLabel('Tạo nhân vật');
+    });
+    pressBack();
+    await delay(400);
+
+    await captureStep('37-ten-hien-thi', async () => {
+      await ensureScreen('profile-scroll', openExperiments);
+      if (!findLabel(ui(), 'Tên hiển thị')) {
+        await scrollToLabel('Sửa hồ sơ');
+        await tapLabel('Sửa hồ sơ');
+      }
+      await scrollToLabel('Tên hiển thị');
+      await tapLabel('Tên hiển thị');
+    });
+    pressBack();
+    await delay(400);
+
+    await captureStep('38-tien-do', async () => {
+      await ensureScreen('profile-scroll', openExperiments);
+      await scrollToLabel('Tiến độ học');
+      await tapLabel('Tiến độ học');
+      await element('progress-scroll');
+    });
+
+    // Vượt cấp (39)
+    await captureStep('39-vuot-cap', async () => {
+      await home();
+      await scrollToLabel('Vượt cấp');
+      await tapLabel('Vượt cấp');
+    });
+
+    // Bạn bè: tìm bạn / cổng tuổi, mã mời (40-41)
+    await captureStep('40-tim-ban', async () => {
+      await home();
+      await tap('tab-friends');
+      await scrollToId('friends-find-btn');
+      await tap('friends-find-btn');
+    });
+    await captureStep('41-ma-moi', async () => {
+      if (!findLabel(ui(), 'Nhập mã mời')) {
+        await home();
+        await tap('tab-friends');
+        await scrollToId('friends-find-btn');
+        await tap('friends-find-btn');
+      }
+      await scrollToLabel('Nhập mã mời');
+      await tapLabel('Nhập mã mời');
+    });
+
+    // Cu Tít: nhập vai, phiên nhập vai, gọi thoại Cu Tít (42-44)
+    await captureStep('42-nhap-vai', async () => {
+      await home();
+      await tap('tab-cutit');
+      await scrollToLabel('Nhập vai');
+      await tapLabel('Nhập vai');
+      await element('roleplay-scroll');
+    });
+    await captureStep('43-nhap-vai-phien', async () => {
+      await ensureScreen('roleplay-scroll', async () => {
+        await home();
+        await tap('tab-cutit');
+        await scrollToLabel('Nhập vai');
+        await tapLabel('Nhập vai');
+        await element('roleplay-scroll');
+      });
+      await scrollToId('roleplay-scenario-sc1');
+      await tap('roleplay-scenario-sc1');
+    });
+    await captureStep('44-goi-cu-tit', async () => {
+      await home();
+      await tap('tab-cutit');
+      await tapLabel('Gọi thường');
+    });
   }],
   ['Đăng nhập', async () => {
     await openExperiments('nav-login');
