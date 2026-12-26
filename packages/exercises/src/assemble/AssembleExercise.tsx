@@ -53,7 +53,7 @@ function Pieces<T extends string>({ label, pieces, selected, checked, onSelect }
   );
 }
 
-export default function AssembleExercise({ item, retryAtEnd, onDone }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void }) {
+export default function AssembleExercise({ item, retryAtEnd, onDone, onSkip }: { item: AssembleItem; retryAtEnd?: boolean; onDone(r: ExerciseResult): void; onSkip?(): void }) {
   const t = useT();
   const language = useUiLanguage();
   const [onset, setOnset] = useState<string>();
@@ -108,14 +108,21 @@ export default function AssembleExercise({ item, retryAtEnd, onDone }: { item: A
           </button>
         </div>
       ) : (
-        <div className="thumb-bar">
-          <button type="button" className="cta urgent" disabled={!ready} onClick={() => {
-            setChecked(true);
-            answerFeedback(correct);
-          }}>
-            {t('assembleCheck')}
-          </button>
-        </div>
+        <>
+          <div className="thumb-bar">
+            <button type="button" className="cta urgent" disabled={!ready} onClick={() => {
+              setChecked(true);
+              answerFeedback(correct);
+            }}>
+              {t('assembleCheck')}
+            </button>
+          </div>
+          {!item.image && onSkip && (
+            <button type="button" onClick={onSkip} className="min-h-12 rounded-xl border border-line bg-surface px-4 text-sm font-bold text-ink-soft">
+              {t('cantListen')}
+            </button>
+          )}
+        </>
       )}
     </div>
   );
