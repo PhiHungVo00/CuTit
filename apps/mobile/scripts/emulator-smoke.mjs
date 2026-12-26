@@ -507,8 +507,8 @@ const checks = [
             const row = await scrollToId('settings-row-tai-khoan');
             await tapNode('settings-row-tai-khoan', row);
           }
-          const btn = await scrollToLabel('Xóa tài khoản');
-          await tapNode('Xóa tài khoản', btn);
+          const btn = await scrollToLabel('Xóa tài khoản và dữ liệu…');
+          await tapNode('Xóa tài khoản và dữ liệu…', btn);
           await waitFor('màn Xóa tài khoản và dữ liệu', () =>
             ui().some(node => node.text === 'Xóa tài khoản và dữ liệu'), 10_000);
         });
