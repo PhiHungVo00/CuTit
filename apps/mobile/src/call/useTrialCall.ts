@@ -274,7 +274,8 @@ function createTrialCall(publish: (view: CallView) => void) {
         return () => { call.receiveSignal = undefined; };
       },
     });
-    await mesh.join(info, stream);
+    // MeshTransport chỉ cần getTracks từ stream của react-native-webrtc.
+    await mesh.join(info, stream as unknown as Parameters<MeshTransport['join']>[1]);
     if (!isCurrent(call)) {
       mesh.leave();
       return;

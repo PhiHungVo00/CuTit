@@ -4,12 +4,13 @@
  * `apps/mfe-learner/src/friends/FriendsScreen.tsx`,
  * `packages/ui/src/cu/cu-social.css`) và ảnh mẫu `_ref/web-02-ban-be.png`.
  */
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { theme } from '../theme';
 import { type FriendsApi } from './friendsApi';
 import { LetterNoteIcon } from './FriendParts';
 import { FriendsPanel } from './FriendsPanel';
 import { FRIENDS_TEXT } from './strings';
+import { useSocialChatAvailable } from './SocialRoutes';
 
 export interface FriendsScreenProps {
   api?: FriendsApi;
@@ -21,32 +22,17 @@ export interface FriendsScreenProps {
   onMessageFriend?: (friendshipId: string) => void;
 }
 
-function notifyNotPorted(title: string) {
-  Alert.alert(
-    title,
-    `Màn “${title}” đang được chuyển sang bản React Native.`,
-    [{ text: 'Đóng' }],
-  );
-}
-
 export function FriendsScreen({
   api,
-  messagingEnabled = false,
+  messagingEnabled,
   unread = false,
   onOpenProfile,
   onOpenFind,
   onOpenMessages,
   onMessageFriend,
 }: FriendsScreenProps) {
-  const handleOpenFind = () => {
-    if (onOpenFind) onOpenFind();
-    else notifyNotPorted(FRIENDS_TEXT.rowFindAndRequests);
-  };
-
-  const handleOpenMessages = () => {
-    if (onOpenMessages) onOpenMessages();
-    else notifyNotPorted(FRIENDS_TEXT.rowMessages);
-  };
+  const available = useSocialChatAvailable(messagingEnabled === undefined);
+  const canMessage = messagingEnabled ?? available === true;
 
   return (
     <ScrollView
@@ -74,7 +60,7 @@ export function FriendsScreen({
       {/* Thân trang (.panel.cu-social-panel) */}
       <View style={styles.panel}>
         <View style={styles.actionsCard}>
-          {messagingEnabled ? (
+          {canMessage ? (
             <Pressable
               testID="friends-messages-btn"
               accessibilityRole="button"
@@ -83,7 +69,7 @@ export function FriendsScreen({
                   ? `${FRIENDS_TEXT.rowMessages} — ${FRIENDS_TEXT.rowMessagesDot}`
                   : FRIENDS_TEXT.rowMessages
               }
-              onPress={handleOpenMessages}
+              onPress={onOpenMessages}
               style={({ pressed }) => [
                 styles.inboxCta,
                 pressed && styles.inboxCtaPressed,
@@ -101,7 +87,7 @@ export function FriendsScreen({
             testID="friends-find-btn"
             accessibilityRole="button"
             accessibilityLabel={FRIENDS_TEXT.rowFindAndRequests}
-            onPress={handleOpenFind}
+            onPress={onOpenFind}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.quietBtnPressed,
@@ -115,15 +101,9 @@ export function FriendsScreen({
 
         <FriendsPanel
           api={api}
-          messagingEnabled={messagingEnabled}
+          messagingEnabled={canMessage}
           onOpenProfile={onOpenProfile}
-          onMessageFriend={
-            onMessageFriend ??
-            (id => {
-              void id;
-              notifyNotPorted(FRIENDS_TEXT.rowMessages);
-            })
-          }
+          onMessageFriend={onMessageFriend}
         />
       </View>
     </ScrollView>

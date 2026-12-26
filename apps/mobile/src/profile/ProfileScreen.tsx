@@ -6,7 +6,6 @@
  */
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -15,12 +14,15 @@ import {
   View,
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { currentUser, type AuthUser } from '../auth/session';
+import { request } from '@vietlearning/api-client';
+import { FriendProfileResponseSchema } from '@vietlearning/contracts/api';
+import { session, type AuthUser } from '../auth/session';
 import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { ProfileInsights } from './ProfileInsights';
+import { ownAvatar } from './AvatarPage';
 
 const cutitWave = require('../assets/cutit/cutit-chao.webp');
 
@@ -115,6 +117,8 @@ export interface ProfileScreenProps {
 export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
+  const [avatar, setAvatar] = useState<string>();
   const [editOpen, setEditOpen] = useState(false);
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
 
@@ -128,34 +132,28 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
   });
 
   useEffect(() => {
-    let active = true;
-    currentUser()
+    const controller = new AbortController();
+    const { signal } = controller;
+    void session.info()
       .then(info => {
-        if (active) setUser(info);
+        if (signal.aborted) return;
+        setUser(info);
+        if (!info) return;
+        void request('/v1/friends/profile', {
+          schema: FriendProfileResponseSchema, signal,
+          getToken: rejected => session.getUserToken(info, rejected),
+        }).then(profile => { if (!signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
+        if (info.kind === 'account') {
+          void ownAvatar(info, signal).then(image => { if (!signal.aborted) setAvatar(image); }).catch(() => undefined);
+        }
       })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }, []);
 
   const isGuest = user?.kind !== 'account';
 
-  const notifyComingSoon = (title: string) => {
-    Alert.alert(
-      title,
-      `Màn “${title}” đang được chuyển sang bản React Native.`,
-      [{ text: 'Đóng' }],
-    );
-  };
-
-  const openRoute = (route: string, title: string) => {
-    if (onOpenRoute) {
-      onOpenRoute(route);
-    } else {
-      notifyComingSoon(title);
-    }
-  };
+  const openRoute = (route: string) => onOpenRoute?.(route);
 
   return (
     <ScrollView
@@ -173,7 +171,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Cài đặt"
-            onPress={() => openRoute('/cai-dat', 'Cài đặt')}
+            onPress={() => openRoute('/cai-dat')}
             style={({ pressed }) => [
               styles.settingsBtn,
               pressed && styles.pressedSoft,
@@ -236,14 +234,14 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
 
           <View style={styles.identityBannerInner}>
             <Image
-              source={cutitWave}
+              source={avatar ? { uri: avatar } : cutitWave}
               style={styles.avatar}
               resizeMode="contain"
               accessibilityIgnoresInvertColors
             />
 
             <View style={styles.identityText}>
-              <Text style={styles.profileName}>Bạn học tiếng Việt</Text>
+              <Text style={styles.profileName}>{displayName ?? 'Bạn học tiếng Việt'}</Text>
               <Text style={styles.profileStatus}>
                 {isGuest ? 'Đang dùng thử, chưa có tài khoản' : 'Tài khoản'}
               </Text>
@@ -261,7 +259,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
               testID="profile-register"
               accessibilityRole="button"
               accessibilityLabel="Đăng ký"
-              onPress={() => onOpen('login')}
+              onPress={() => openRoute('/dang-nhap?tab=dang-ky')}
               style={({ pressed }) => [
                 styles.authPrimary,
                 pressed && styles.authPrimaryPressed,
@@ -273,7 +271,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
               testID="profile-signin"
               accessibilityRole="button"
               accessibilityLabel="Đăng nhập"
-              onPress={() => onOpen('login')}
+              onPress={() => openRoute('/dang-nhap')}
               style={({ pressed }) => [
                 styles.authQuiet,
                 pressed && styles.pressedSoft,
@@ -303,7 +301,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tạo nhân vật"
-              onPress={() => notifyComingSoon('Tạo nhân vật')}
+              onPress={() => openRoute('/ho-so/nhan-vat')}
               style={({ pressed }) => [
                 styles.linkRow,
                 styles.linkRowBorder,
@@ -319,7 +317,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Tên hiển thị"
-              onPress={() => notifyComingSoon('Tên hiển thị')}
+              onPress={() => openRoute('/ho-so/ten-hien-thi')}
               style={({ pressed }) => [
                 styles.linkRow,
                 pressed && styles.pressedSoft,
@@ -344,7 +342,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
                 key={stat.key}
                 accessibilityRole="button"
                 accessibilityLabel={`${stat.label}: ${stat.value}`}
-                onPress={() => openRoute('/tien-do', 'Tiến độ học')}
+                onPress={() => openRoute('/tien-do')}
                 style={({ pressed }) => [
                   styles.metricTile,
                   { backgroundColor: stat.bg },
@@ -370,7 +368,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tiến độ học"
-          onPress={() => openRoute('/tien-do', 'Tiến độ học')}
+          onPress={() => openRoute('/tien-do')}
           style={({ pressed }) => [
             styles.linkRow,
             styles.linkRowBorder,
@@ -386,7 +384,7 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Trợ giúp & góp ý"
-          onPress={() => openRoute('/tro-giup', 'Trợ giúp & góp ý')}
+          onPress={() => openRoute('/tro-giup')}
           style={({ pressed }) => [
             styles.linkRow,
             pressed && styles.pressedSoft,
@@ -397,6 +395,12 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
           <Text style={styles.chev} accessible={false}>
             ›
           </Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => openRoute('/bat-dau')}
+          style={[styles.linkRow, styles.linkRowBorder]}>
+          <CuIcon id="book" size={20} />
+          <Text style={styles.linkLabel}>{learning.onboarding ? 'Làm lại bài xếp lớp' : 'Làm quen & xếp lớp'}</Text>
+          <Text style={styles.chev} accessible={false}>›</Text>
         </Pressable>
       </View>
 

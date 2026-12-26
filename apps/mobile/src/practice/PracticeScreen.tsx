@@ -4,7 +4,6 @@
  * `packages/ui/src/cu/cu-practice.css` và ảnh mẫu `_ref/03-luyen-tap-chung.png`).
  */
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -85,20 +84,8 @@ export interface PracticeScreenProps {
 }
 
 export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
-  const notifyComingSoon = (title: string) => {
-    Alert.alert(
-      title,
-      `Màn “${title}” đang được chuyển sang bản React Native.`,
-      [{ text: 'Đóng' }],
-    );
-  };
-
   const openCard = (card: PracticeCardItem) => {
-    if (onOpenRoute) {
-      onOpenRoute(`/${card.key}`);
-    } else {
-      notifyComingSoon(card.title);
-    }
+    onOpenRoute?.(`/${card.key}`);
   };
 
   return (
@@ -177,13 +164,7 @@ export function PracticeScreen({ onOpenRoute }: PracticeScreenProps = {}) {
                 testID="practice-review-cta"
                 accessibilityRole="button"
                 accessibilityLabel="Ôn ngay: Ôn tập hôm nay"
-                onPress={() => {
-                  if (onOpenRoute) {
-                    onOpenRoute('/on-tap');
-                  } else {
-                    notifyComingSoon('Ôn tập hôm nay');
-                  }
-                }}
+                onPress={() => onOpenRoute?.('/on-tap')}
                 style={({ pressed }) => [
                   styles.ctaBtn,
                   pressed && styles.ctaBtnPressed,

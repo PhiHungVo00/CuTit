@@ -4,7 +4,8 @@
  * câu sai quay lại cuối phiên và lưu lỗi/thẻ SM-2 vào `learningStore`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { useDeviceSettings } from '../more/deviceSettings';
 import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
 import { theme } from '../theme';
 import {
@@ -83,6 +84,7 @@ export function SessionRunner({
     () => initialState ?? startSession(refs, maxRetries),
   );
   const [dialect, setDialect] = useState<Dialect>();
+  const settings = useDeviceSettings();
   useEffect(() => {
     let mounted = true;
     void getSpeechPreferences().then(prefs => { if (mounted) setDialect(prefs.dialect); });
@@ -117,6 +119,7 @@ export function SessionRunner({
   const retry = Boolean(entry && entry.attempt > 1);
   const kind = item ? holdKindOf(item) : null;
   const held = Boolean(kind && state.off.includes(kind));
+  const disabled = kind === 'listen' ? !settings.listening : kind === 'speak' && !settings.speaking;
 
   const advance = (
     r: Pick<ExerciseResult, 'key' | 'correct' | 'skipped'> & {
@@ -139,10 +142,10 @@ export function SessionRunner({
   };
 
   useEffect(() => {
-    if (!held || !entry || !kind) return;
-    advance({ key: entry.key, correct: false, skipped: true, hold: kind });
+    if (!entry || !kind || (!disabled && !held)) return;
+    advance({ key: entry.key, correct: false, skipped: true, hold: disabled ? undefined : kind });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [held, state.pos]);
+  }, [disabled, held, state.pos]);
 
   const onDone = (r: ExerciseResult) => {
     if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
@@ -151,6 +154,7 @@ export function SessionRunner({
       return;
     }
     if (!r.correct && r.tone) weakTones.current.add(r.tone);
+    if (settings.haptics) Vibration.vibrate(r.correct ? 25 : 45);
     recordLearningAttempt({
       skill: entry.ref.type,
       itemRef: `path:${r.key}`,
