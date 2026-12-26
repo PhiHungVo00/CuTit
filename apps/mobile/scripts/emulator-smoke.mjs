@@ -85,6 +85,9 @@ async function enterCredentials() {
   // Ẩn bàn phím để nút gửi hiện trọn vẹn.
   if (/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method'))) {
     shell('input', 'keyevent', 'KEYCODE_BACK');
+    // Chờ bàn phím ẩn hẳn, nếu không cú bấm kế tiếp dễ trúng lúc bố cục còn đang trượt.
+    await waitFor('bàn phím ẩn', () => !/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method')));
+    await delay(600);
   }
 }
 
