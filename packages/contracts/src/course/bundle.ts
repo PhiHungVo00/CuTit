@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { IsoDateTimeSchema } from '../api/wire-formats.js';
 import {
+  AppPageSchema, CultureCardSchema, DeprecatedLearnerIdsSchema, DialectEntrySchema, HonorificPairSchema,
+  RoleplayScenarioFieldsSchema, RoleplayScenarioSchema, matchingTasks,
+} from './learner-content.js';
+import {
   CourseSchema,
   CourseWordSchema,
   DialogueSchema,
@@ -30,8 +34,21 @@ export const CONTENT_KINDS = [
 ] as const;
 export type ContentKind = (typeof CONTENT_KINDS)[number];
 
-/** Tiền tố mã cấp mới. `course` chỉ có một mục `vi-a1`, không cấp mã. Câu cũ `s*` giữ mã cũ; câu mới luôn `cs*`. */
-export const ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string> = {
+export const LEARNER_CONTENT_KINDS = [
+  'roleplay_scenario',
+  'culture_card',
+  'honorific_pair',
+  'dialect_entry',
+  'app_page',
+] as const;
+export const AUTHORING_CONTENT_KINDS = [...CONTENT_KINDS, ...LEARNER_CONTENT_KINDS] as const;
+export type AuthoringContentKind = (typeof AUTHORING_CONTENT_KINDS)[number];
+
+/**
+ * Tiền tố mã cấp mới. `course` chỉ có một mục `vi-a1`, không cấp mã. Câu cũ `s*` giữ mã cũ; câu mới luôn `cs*`.
+ * `dialogue` dùng `d*`: phương ngữ gốc đang chiếm `d1..d30`, nên `allocateId` bỏ qua mọi mã đã bị bất kỳ loại nào chiếm.
+ */
+export const ID_PREFIX: Record<Exclude<AuthoringContentKind, 'course'>, string> = {
   unit: 'u',
   word: 'w',
   sentence: 'cs',
@@ -42,6 +59,11 @@ export const ID_PREFIX: Record<Exclude<ContentKind, 'course'>, string> = {
   situation: 'hs',
   story: 'st',
   dialogue: 'd',
+  roleplay_scenario: 'sc-',
+  culture_card: 'cc-',
+  honorific_pair: 'hp-',
+  dialect_entry: 'de-',
+  app_page: 'page-',
 };
 
 /** Thứ tự unit được lưu bền thành một mục `course` (sửa, duyệt, phát hành như mọi mục khác). */
@@ -63,18 +85,26 @@ const SCHEMAS = {
   situation: SituationSchema,
   story: StorySchema,
   dialogue: DialogueSchema,
-} as const satisfies Record<ContentKind, z.ZodObject>;
+  roleplay_scenario: RoleplayScenarioFieldsSchema,
+  culture_card: CultureCardSchema,
+  honorific_pair: HonorificPairSchema,
+  dialect_entry: DialectEntrySchema,
+  app_page: AppPageSchema,
+} as const satisfies Record<AuthoringContentKind, z.ZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
-export function schemaFor(kind: ContentKind): z.ZodObject {
+export function schemaFor(kind: AuthoringContentKind): z.ZodObject {
   return SCHEMAS[kind];
 }
 
 /** Như `schemaFor` nhưng bỏ `id` và `reviewed`: máy chủ luôn tự đặt hai trường này (mục mới, dòng nhập không có mã). */
-export function draftSchemaFor(kind: ContentKind): z.ZodType<any> {
+export function draftSchemaFor(kind: AuthoringContentKind): z.ZodType<any> {
   const schema: z.ZodObject = SCHEMAS[kind];
   const mask: Record<string, true> = { id: true };
   if ('reviewed' in schema.shape) mask.reviewed = true;
+  if (kind === 'roleplay_scenario') {
+    return RoleplayScenarioFieldsSchema.omit({ id: true, reviewed: true }).refine(matchingTasks.check, matchingTasks.issue);
+  }
   return schema.omit(mask as any);
 }
 
@@ -89,6 +119,12 @@ export const ContentBundleSchema = z.object({
   situations: z.array(SituationSchema),
   stories: z.array(StorySchema),
   dialogues: z.array(DialogueSchema),
+  roleplayScenarios: z.array(RoleplayScenarioSchema).optional(),
+  cultureCards: z.array(CultureCardSchema).optional(),
+  honorificPairs: z.array(HonorificPairSchema).optional(),
+  dialectEntries: z.array(DialectEntrySchema).optional(),
+  appPages: z.array(AppPageSchema).optional(),
+  deprecatedLearnerIds: DeprecatedLearnerIdsSchema.optional(),
 });
 export type ContentBundle = z.infer<typeof ContentBundleSchema>;
 
