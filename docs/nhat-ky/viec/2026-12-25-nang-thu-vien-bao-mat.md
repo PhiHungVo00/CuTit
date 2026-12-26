@@ -37,3 +37,11 @@ Ngày 25–26/12/2026. Phiên Claude điều phối và rà; agy CLI 1.6.4 (`gem
 ## Sửa sau CI (26/12)
 CI "Gateway trên Postgres" đỏ: drizzle 0.45 tự truyền `prepare: false` cho câu không đặt tên, đè mất việc giữ câu lệnh đã chuẩn bị (mỗi câu có tham số tốn thêm một lượt đi về tới DB). Sửa: đường của drizzle dùng `withPreparedStatements(client, { force: true })` (`apps/gateway/src/db/client.ts`), thêm test giả không cần Postgres; test cũ giữ nguyên. Đã chạy trên máy: build gateway, `db-client-options` 3 đạt / 1 bỏ qua (máy không có Postgres, CI kiểm phần này).
 - Test "bấm Google" (`mfe-learner`) chập chờn trên CI: phần dựng router của test (`account/testkit.tsx`) nay tắt `useTransitions` giống `main.tsx`; điều test kiểm, thời gian chờ và danh sách test giữ nguyên.
+
+## zod 4 (26/12, chủ dự án chốt "Nâng luôn, tăng trần")
+- zod 3.25.76 → 4.6.7 ở contracts, api-client, gateway, host-shell.
+- Giữ hành vi zod 3 (Codex rà): `contracts/src/api/wire-formats.ts` (uuid, datetime, url), `gateway/src/lib/validationIssues.ts` (định dạng lỗi trả client, không lộ `input`), cấu hình URL trong `gateway/src/config.ts`; test mới `contracts/test/zod-runtime.test.mjs`. Không sửa test cũ.
+- **Tăng trần** (chủ dự án chốt 26/12): "Mở Tin nhắn lần đầu" 53,45 → 67,3 kB (đo 53,12 → 67,25 kB). Trần khác giữ nguyên.
+- Gói "Hội thoại dùng chung" vượt 26 B: gọn `mfe-conversation/src/call/silenceDetector.ts` (gộp hai hàm riêng vào `push`), còn 12,457/12,46 kB.
+- Đã chạy trên máy: build 22/22, lint:boundaries sạch, ngân sách 58/58. Test toàn bộ: một số tệp hết giờ khi máy đang tải nặng, chạy riêng đều đạt; còn 3 test Gateway đỏ như trước khi nâng (2 `backup-azure` thiếu `pg_dump`, 1 đăng nhập Google chưa cấu hình).
+- Công cụ: Codex CLI 0.180.0-alpha.5.1 (Sol 6.2 medium) rà hành vi; hết lượt giữa chừng khi gọt dung lượng nên dùng agy 1.6.4 (Gemini Helium), chỉ giữ phần sửa ở một tệp.
