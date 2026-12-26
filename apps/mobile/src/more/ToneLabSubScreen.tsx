@@ -21,6 +21,8 @@ import { usePcmRecorder } from '../record/usePcmRecorder';
 import { analyzeRecording } from '../record/analyzeRecording';
 import { toneVerdict } from '../../../../packages/audio-dsp/src/pitch/passing';
 import { recordLearningAttempt } from '../lesson/learningStore';
+import { speechLabMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import {
   TONE_REFERENCES,
@@ -35,6 +37,8 @@ const happy = require('../assets/cutit/cutit-an-mung.webp');
 const coach = require('../assets/cutit/cutit-dong-vien.webp');
 
 export function ToneLabSubScreen({ onBack }: SubRouteProps) {
+  const t = speechLabMessages.useT();
+  const lang = useUiLanguage();
   const [target, setTarget] = useState<ToneId>('sac');
   const recorder = usePcmRecorder({ discardAfterUse: true });
   const { state, result, error, start, stop } = recorder;
@@ -43,6 +47,10 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
   const [captureTone, setCaptureTone] = useState<ToneId>('sac');
   const recording = state === 'recording';
   const tone = getToneReference(target);
+  const toneName = lang === 'en' ? tone.nameEn : tone.name;
+  const toneMark = lang === 'en' ? tone.markEn : tone.mark;
+  const toneMeaning = lang === 'en' ? tone.meaningEn : tone.meaning;
+  const toneDesc = lang === 'en' ? tone.descriptionEn : tone.description;
   const scored = target === captureTone && analysis?.ok ? analysis : undefined;
   const verdict = scored && toneVerdict(scored.targetScore.score, scored.bestMatch === target);
 
@@ -84,11 +92,11 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
   };
 
   const statusText =
-    analyzing ? 'Đang phân tích cao độ…' : state === 'idle'
-      ? 'Bấm để ghi âm, đọc to một lần'
+    analyzing ? t('status.analyzing') : state === 'idle'
+      ? t('status.idle')
       : state === 'recording'
-      ? `Đang nghe… (tự dừng sau ${MAX_RECORD_MS / 1000} giây, hoặc bấm để dừng)`
-      : 'Bấm để thử lại';
+      ? t('status.recording', { s: MAX_RECORD_MS / 1000 })
+      : t('status.again');
 
   return (
     <ScrollView
@@ -99,15 +107,15 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="practice"
-        eyebrow="PHÒNG PHÁT ÂM"
-        title="Phát âm"
+        eyebrow={t('toneEyebrow')}
+        title={t('toneTitle')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="tone-lab-back"
-          label="← Luyện tập"
+          label={t('practiceBack')}
           onPress={onBack}
         />
       </View>
@@ -116,10 +124,10 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
       <View style={styles.card}>
         <View style={styles.insetHead}>
           <View style={styles.insetCopy}>
-            <Text style={styles.eyebrow}>PHÒNG THANH ĐIỆU</Text>
-            <Text style={styles.insetTitle}>Chọn thanh</Text>
+            <Text style={styles.eyebrow}>{t('toneRoom')}</Text>
+            <Text style={styles.insetTitle}>{t('pickTone')}</Text>
             <Text style={styles.caption}>
-              Chọn một thanh, nghe mẫu rồi bấm nút micro và đọc to âm tiết.
+              {t('toneIntro')}
             </Text>
           </View>
           <View style={styles.miniDetail}>
@@ -132,7 +140,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
             <View key={startIdx} style={styles.toneRow}>
               {TONE_REFERENCES.slice(startIdx, startIdx + 3).map(tn => {
                 const active = tn.id === target;
-                const shortName = tn.name.replace('Thanh ', '').normalize('NFC');
+                const shortName = (lang === 'en' ? tn.nameEn.replace(/ tone$/i, '') : tn.name.replace('Thanh ', '')).normalize('NFC');
                 return (
                   <Pressable
                     key={tn.id}
@@ -165,10 +173,10 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
         <View style={styles.cardHeader}>
           <View style={styles.cardHeaderCopy}>
             <Text style={styles.cardTitle}>
-              {tone.name} · “{tone.syllable}”
+              {toneName} · “{tone.syllable}”
             </Text>
             <Text style={styles.cardDesc}>
-              {`${tone.mark} · ${tone.description}. Ví dụ: ${tone.meaning}.`}
+              {`${toneMark} · ${toneDesc}. ${t('example', { meaning: toneMeaning })}`}
             </Text>
           </View>
           <Pressable
@@ -181,7 +189,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
             ]}
           >
             <SpeakerIcon size={18} color={theme.colors.ink} />
-            <Text style={styles.sampleBtnText}>Nghe mẫu</Text>
+            <Text style={styles.sampleBtnText}>{t('playSample')}</Text>
           </Pressable>
         </View>
 
@@ -189,14 +197,14 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           <ContourChart
             reference={tone.contour}
             learner={scored?.contour ?? null}
-            label={`Biểu đồ cao độ ${tone.name.toLowerCase()}`}
+            label={t('chartLabel', { tone: toneName.toLowerCase() })}
           />
         </View>
 
         <Pressable
           testID="tone-lab-mic"
           accessibilityRole="button"
-          accessibilityLabel={recording ? 'Dừng ghi âm' : 'Bắt đầu ghi âm'}
+          accessibilityLabel={t(recording ? 'stopRec' : 'startRec')}
           accessibilityState={{ selected: recording }}
           disabled={analyzing}
           onPress={handleToggleRec}
@@ -207,7 +215,7 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           ]}
         >
           <Text style={styles.micBtnText}>
-            {recording ? 'Dừng' : 'Ghi âm'}
+            {t(recording ? 'stopShort' : 'recShort')}
           </Text>
         </Pressable>
 
@@ -225,23 +233,23 @@ export function ToneLabSubScreen({ onBack }: SubRouteProps) {
           <View accessibilityLiveRegion="polite" style={styles.resultBox}>
             {result.durationMs < 300 ? (
               <Text style={styles.oopsText}>
-                Bản ghi quá ngắn. Giữ nút lâu hơn một chút khi nói.
+                {t('err.too-short')}
               </Text>
             ) : scored ? (
               <>
                 <Image source={verdict === 'good' ? happy : coach} style={{ width: 60, height: 60 }} />
                 <Text style={styles.resultTitle}>
-                  {verdict === 'good' ? 'Rất tốt!' : verdict === 'ok' ? 'Gần đúng rồi' : 'Chưa đúng thanh'} · {scored.targetScore.score}/100
+                  {t(verdict === 'good' ? 'verdict.good' : verdict === 'ok' ? 'verdict.ok' : 'verdict.bad')} · {scored.targetScore.score}/100
                 </Text>
                 <Text style={styles.resultDesc}>
-                  {scored.bestMatch === target ? `Cao độ của bạn khớp nhất với ${tone.name.toLowerCase()}.`
-                    : `Nghe giống ${getToneReference(scored.bestMatch).name.toLowerCase()} (“${getToneReference(scored.bestMatch).syllable}”) hơn. Mẹo: ${tone.description.toLowerCase()}.`}
+                  {scored.bestMatch === target ? t('matchesTarget', { tone: toneName.toLowerCase() })
+                    : t('soundsLike', { tone: (lang === 'en' ? getToneReference(scored.bestMatch).nameEn : getToneReference(scored.bestMatch).name).toLowerCase(), syllable: getToneReference(scored.bestMatch).syllable, tip: toneDesc.toLowerCase() })}
                 </Text>
                 <Text style={styles.resultNote}>
-                  Giọng của bạn ~{scored.medianHz} Hz · phân tích {scored.processingMs} ms
+                  {t('voiceStats', { hz: scored.medianHz, ms: scored.processingMs })}
                 </Text>
               </>
-            ) : <Text style={styles.oopsText}>Chưa phân tích được giọng. Hãy thử nói lại.</Text>}
+            ) : <Text style={styles.oopsText}>{lang === 'en' ? 'Could not analyse your voice. Please try speaking again.' : 'Chưa phân tích được giọng. Hãy thử nói lại.'}</Text>}
           </View>
         ) : null}
       </View>

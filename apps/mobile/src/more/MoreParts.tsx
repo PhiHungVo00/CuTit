@@ -6,6 +6,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { pathFullMessages } from '../i18n/lesson';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 
@@ -325,14 +327,17 @@ export function MoreBackButton({
 
 /** Chip chuỗi ngày `.pill.amber.streak-button` góc phải đầu trang `/luyen-tap`. */
 export function MoreStreakPill({ days = 0 }: { days?: number }) {
+  const tp = pathFullMessages.useT();
+  const lang = useUiLanguage();
+  const unit = tp(days === 1 ? 'streakWordOne' : 'streakWord');
   return (
     <View
       style={styles.streakPill}
       accessible
-      accessibilityLabel={`Chuỗi ${days} ngày`}
+      accessibilityLabel={lang === 'en' ? tp('streak', { n: days }) : `Chuỗi ${days} ngày`}
     >
       <CuIcon id="flag" size={17} />
-      <Text style={styles.streakText}>{days} ngày</Text>
+      <Text style={styles.streakText}>{days} {unit}</Text>
     </View>
   );
 }

@@ -21,6 +21,7 @@ import {
 } from '@vietlearning/contracts/api/chat';
 import { TranscribeResponseSchema } from '@vietlearning/contracts/api/endpoints';
 import { session, type AuthUser } from '../auth/session';
+import { getUiLanguage } from '../i18n';
 import { readDeviceSettings } from '../more/deviceSettings';
 import { getSpeechPreferences } from '../audio/playSample';
 
@@ -57,6 +58,7 @@ export async function sendTurn(
     persona: settings.persona,
     correctionLevel: settings.correctionLevel,
     dialect: speech.dialect,
+    explanationLanguage: getUiLanguage(),
     supportedBlocks: InteractiveBlockType.options,
   });
   if (!parsed.success)

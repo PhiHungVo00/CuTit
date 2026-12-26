@@ -9,6 +9,7 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
+import { accountMessages } from '../i18n/account';
 import { theme } from '../theme';
 
 export const authColors = {
@@ -153,6 +154,7 @@ export function AuthPasswordField({
   suggestion,
   ...props
 }: FieldProps & { suggestion?: () => void }) {
+  const t = accountMessages.useT();
   const [shown, setShown] = useState(false);
   return (
     <View style={styles.field}>
@@ -163,8 +165,8 @@ export function AuthPasswordField({
         trailing={
           <AuthButton
             compact
-            label={shown ? 'Ẩn' : 'Hiện'}
-            accessibilityLabel={shown ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+            label={t(shown ? 'hideWord' : 'showWord')}
+            accessibilityLabel={t(shown ? 'hidePassword' : 'showPassword')}
             onPress={() => setShown(!shown)}
           />
         }
@@ -172,7 +174,7 @@ export function AuthPasswordField({
       {suggestion ? (
         <View style={styles.suggest}>
           <AuthButton
-            label="Gợi ý mật khẩu"
+            label={t('suggestPassword')}
             disabled={props.editable === false}
             onPress={() => {
               suggestion();

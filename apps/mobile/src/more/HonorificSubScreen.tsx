@@ -18,6 +18,9 @@ import {
   View,
 } from 'react-native';
 import { SpeakerIcon } from '../lesson/LessonIcons';
+import { knowledgeMessages } from '../i18n/tools';
+import { speechLabMessages } from '../i18n/tools';
+import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -138,6 +141,9 @@ function ChoiceGroup<T extends string | number>({
 }
 
 export function HonorificSubScreen({ onBack }: SubRouteProps) {
+  const t = knowledgeMessages.useT();
+  const ts = speechLabMessages.useT();
+  const lang = useUiLanguage();
   const reduceMotion = useReduceMotion();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [speed, setSpeed] = useState<number>(1.0);
@@ -184,8 +190,12 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
     ? CAST_IMAGES.wave
     : CAST_IMAGES.mai;
 
-  const relationName = HONORIFIC_LABELS.relation[state.relation];
-  const contextLabel = `${HONORIFIC_LABELS.context[state.contextStep]} • ${HONORIFIC_LABELS.age[state.ageStep]}`;
+  const relationName = t(`relation.${state.relation}`);
+  const ageLabel = t(`age.${state.ageStep}`);
+  const ageDesc = t(`age.${state.ageStep}.desc`);
+  const contextStepLabel = t(`context.${state.contextStep}`);
+  const contextStepDesc = t(`context.${state.contextStep}.desc`);
+  const contextLabel = `${contextStepLabel} • ${ageLabel}`;
 
   const drawerPairs = useMemo(() => {
     const q = foldVietnamese(pairQuery.trim());
@@ -213,8 +223,8 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
       >
         <MoreZoneHeader
           zone="trail"
-          eyebrow="HÀNH TRÌNH CỦA BẠN"
-          title="Cách xưng hô"
+          eyebrow={t('matrixEyebrow')}
+          title={t('matrixTitle')}
           marginBottom={12}
         />
 
@@ -222,7 +232,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         <View style={styles.topRow}>
           <MoreBackButton
             testID="honorific-back"
-            label="← Luyện tập"
+            label={ts('practiceBack')}
             onPress={onBack}
           />
           <Pressable
@@ -234,7 +244,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               pressed && styles.pressedSoft,
             ]}
           >
-            <Text style={styles.quietText}>Bảng 20 cặp chuẩn</Text>
+            <Text style={styles.quietText}>{t('pairsButton')}</Text>
           </Pressable>
         </View>
 
@@ -242,10 +252,10 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         <View style={styles.card}>
           <View style={styles.insetHead}>
             <View style={styles.insetCopy}>
-              <Text style={styles.eyebrow}>TRA CỨU NHANH</Text>
-              <Text style={styles.insetTitle}>Bạn đang gặp ai?</Text>
+              <Text style={styles.eyebrow}>{t('quickLookup')}</Text>
+              <Text style={styles.insetTitle}>{t('whoTitle')}</Text>
               <Text style={styles.caption}>
-                Chọn người đối diện để xem một câu mẫu.
+                {t('whoHint')}
               </Text>
             </View>
             <View style={styles.miniDetail}>
@@ -253,7 +263,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             </View>
           </View>
 
-          <View accessibilityLabel="Người đối diện" style={styles.peopleTabs}>
+          <View accessibilityLabel={t('whoLabel')} style={styles.peopleTabs}>
             {WHO.map(w => {
               const active = activeWho?.id === w.id;
               return (
@@ -270,7 +280,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                   ]}
                 >
                   <CuIcon id="user" size={20} />
-                  <Text style={styles.quietText}>{w.label}</Text>
+                  <Text style={styles.quietText}>{t(`who.${w.id}`)}</Text>
                 </Pressable>
               );
             })}
@@ -288,7 +298,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             />
             <View style={styles.noteCopy}>
               <Text style={styles.eyebrow}>
-                {`CÂU MẪU · ${result.speaker.toUpperCase()} → ${result.listener.toUpperCase()}`}
+                {`${t('sampleTag')} · ${result.speaker.toUpperCase()} → ${result.listener.toUpperCase()}`}
               </Text>
               <Text
                 style={[
@@ -299,9 +309,9 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                 “{result.sampleSentence}”
               </Text>
               <Text style={styles.noteFits}>
-                Phù hợp: {contextLabel}
+                {t('fits')} {contextLabel}
                 {state.explicitPair !== null && !activeWho
-                  ? ' · ✓ Từ Bảng 20 cặp'
+                  ? ` · ${t('fromTable')}`
                   : ''}
               </Text>
             </View>
@@ -312,10 +322,10 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         <View style={[styles.card, styles.cardGap]}>
           <View style={styles.insetHead}>
             <View style={styles.insetCopy}>
-              <Text style={styles.eyebrow}>TÙY CHỈNH CHI TIẾT</Text>
-              <Text style={styles.insetTitle}>Chọn ngữ cảnh</Text>
+              <Text style={styles.eyebrow}>{t('detailEyebrow')}</Text>
+              <Text style={styles.insetTitle}>{t('controls')}</Text>
               <Text style={styles.caption}>
-                Chọn quan hệ, tuổi và bối cảnh để xem cách xưng hô đúng mực.
+                {t('matrixIntro')}
               </Text>
             </View>
             <View style={styles.miniDetail}>
@@ -324,11 +334,11 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           </View>
 
           <ChoiceGroup
-            label="1. Mối quan hệ"
+            label={t('relationLabel')}
             value={state.relation}
             options={RELATIONS.map(r => ({
               id: r.id,
-              label: HONORIFIC_LABELS.relation[r.id],
+              label: t(`relation.${r.id}`),
             }))}
             onChange={pg.setRelation}
             columns={2}
@@ -336,46 +346,46 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           />
 
           <ChoiceGroup
-            label="2. Chênh lệch tuổi"
+            label={t('ageLabel')}
             value={state.ageStep}
             options={AGE_STEPS.map(a => ({
               id: a,
-              label: HONORIFIC_LABELS.age[a],
+              label: t(`age.${a}`),
             }))}
             onChange={pg.setAgeStep}
             columns={2}
-            hint={HONORIFIC_LABELS.ageDesc[state.ageStep]}
+            hint={ageDesc}
           />
 
           <ChoiceGroup
-            label="3. Bối cảnh"
+            label={t('contextLabel')}
             value={state.contextStep}
             options={CONTEXT_STEPS.map(c => ({
               id: c,
-              label: HONORIFIC_LABELS.context[c],
+              label: t(`context.${c}`),
             }))}
             onChange={pg.setContextStep}
             columns={3}
-            hint={HONORIFIC_LABELS.contextDesc[state.contextStep]}
+            hint={contextStepDesc}
           />
 
           <View style={styles.genderSection}>
             <ChoiceGroup
-              label={`Tôi (${state.isReversed ? 'người nghe' : 'người nói'})`}
+              label={t('me', { role: t(state.isReversed ? 'listener' : 'speaker') })}
               value={state.userGender}
               options={USER_GENDERS.map(g => ({
                 id: g,
-                label: HONORIFIC_LABELS.gender[g],
+                label: t(`gender.${g}`),
               }))}
               onChange={pg.setUserGender}
               columns={2}
             />
             <ChoiceGroup
-              label={`Đối phương (${state.isReversed ? 'người nói' : 'người nghe'})`}
+              label={t('them', { role: t(state.isReversed ? 'speaker' : 'listener') })}
               value={state.partnerGender}
               options={PARTNER_GENDERS.map(g => ({
                 id: g,
-                label: HONORIFIC_LABELS.gender[g],
+                label: t(`gender.${g}`),
               }))}
               onChange={pg.setPartnerGender}
               columns={3}
@@ -392,9 +402,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               ]}
             >
               <Text style={styles.quietText}>
-                {state.isReversed
-                  ? 'Đối phương đang nói với tôi'
-                  : 'Tôi đang nói với đối phương'}
+                {t(state.isReversed ? 'theyTalk' : 'iTalk')}
               </Text>
             </Pressable>
           </View>
@@ -404,7 +412,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
         <View style={[styles.card, styles.cardGap]}>
           <View style={styles.sentenceHead}>
             <Text style={[styles.eyebrow, styles.sentenceEyebrow]}>
-              3 THÀNH TỐ NGỮ PHÁP
+              {t('grammar').toUpperCase()}
             </Text>
             <View style={styles.pill}>
               <Text style={styles.pillText}>
@@ -416,16 +424,16 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <View style={styles.chips}>
             <View style={styles.chipRow}>
               <View style={styles.chip}>
-                <Text style={styles.chipLabel}>Ngôi 1 · xưng</Text>
+                <Text style={styles.chipLabel}>{t('firstPerson')}</Text>
                 <Text style={styles.chipValue}>{result.speaker}</Text>
               </View>
               <View style={styles.chip}>
-                <Text style={styles.chipLabel}>Ngôi 2 · gọi</Text>
+                <Text style={styles.chipLabel}>{t('secondPerson')}</Text>
                 <Text style={styles.chipValue}>{result.listener}</Text>
               </View>
             </View>
             <View style={styles.chipWide}>
-              <Text style={styles.chipLabel}>Kính ngữ · trợ từ</Text>
+              <Text style={styles.chipLabel}>{t('particle')}</Text>
               <Text style={styles.chipValue}>{result.politeParticle}</Text>
             </View>
           </View>
@@ -440,11 +448,11 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             ]}
           >
             <SpeakerIcon size={20} color={theme.colors.accentInk} />
-            <Text style={styles.ctaText}>Nghe phát âm mẫu</Text>
+            <Text style={styles.ctaText}>{t('listenSample')}</Text>
           </Pressable>
 
-          <View style={styles.speedRow} accessibilityLabel="Tốc độ đọc">
-            <Text style={styles.speedLabel}>Tốc độ:</Text>
+          <View style={styles.speedRow} accessibilityLabel={t('speedGroup')}>
+            <Text style={styles.speedLabel}>{t('speedLabel')}</Text>
             {SPEEDS.map(s => (
               <Pressable
                 key={s}
@@ -472,21 +480,21 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
               accessibilityIgnoresInvertColors
             />
             <View style={styles.wisdomCopy}>
-              <Text style={styles.wisdomTitle}>Bé Cu Tít mách nước</Text>
+              <Text style={styles.wisdomTitle}>{t('wisdomTitle')}</Text>
               <Text style={styles.wisdomRule}>
-                Quy tắc: <Text style={styles.bold}>{relationName}</Text>
+                {t('rule')} <Text style={styles.bold}>{relationName}</Text>
               </Text>
             </View>
           </View>
 
           <View style={styles.quoteBox}>
-            <Text style={styles.eyebrow}>LỜI DẶN XƯA</Text>
-            <Text style={styles.quoteText}>“{result.wisdomTip}”</Text>
+            <Text style={styles.eyebrow}>{t('oldSaying').toUpperCase()}</Text>
+            <Text style={styles.quoteText}>“{lang === 'en' ? (HONORIFIC_PAIRS_20.find(p => p.id === result.pairId)?.wisdomEn || result.wisdomTip) : result.wisdomTip}”</Text>
           </View>
 
           <Text style={styles.meaningText}>
-            <Text style={styles.meaningLabel}>Ý nghĩa văn hóa: </Text>
-            {result.explanation}
+            <Text style={styles.meaningLabel}>{t('meaning')}</Text>
+            {lang === 'en' ? (HONORIFIC_PAIRS_20.find(p => p.id === result.pairId)?.explanationEn || result.explanation) : result.explanation}
           </Text>
         </View>
       </ScrollView>
@@ -502,9 +510,9 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <View style={styles.drawer}>
             <View style={styles.drawerHeader}>
               <View style={styles.drawerHeaderCopy}>
-                <Text style={styles.drawerTitle}>Bảng 20 cặp xưng hô chuẩn</Text>
+                <Text style={styles.drawerTitle}>{t('drawerTitle')}</Text>
                 <Text style={styles.drawerHint}>
-                  Chạm “Áp dụng” để đưa một cặp lên bàn điều khiển
+                  {t('drawerHint')}
                 </Text>
               </View>
               <Pressable
@@ -513,17 +521,17 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                 onPress={() => setDrawerOpen(false)}
                 style={styles.drawerClose}
               >
-                <Text style={styles.drawerCloseText}>✕ Đóng</Text>
+                <Text style={styles.drawerCloseText}>{t('close')}</Text>
               </Pressable>
             </View>
 
             <View style={styles.drawerFilters}>
               <TextInput
                 testID="honorific-drawer-search"
-                accessibilityLabel="Tìm cặp xưng hô"
+                accessibilityLabel={t('searchPairs')}
                 value={pairQuery}
                 onChangeText={setPairQuery}
-                placeholder="Tìm: bác, thầy, cụ, đình làng…"
+                placeholder={t('searchPairsPlaceholder')}
                 placeholderTextColor={theme.colors.inkMuted}
                 returnKeyType="search"
                 style={styles.drawerSearch}
@@ -552,7 +560,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                           active && styles.drawerCatTextActive,
                         ]}
                       >
-                        {c.label}
+                        {c.id === 'all' ? t('all') : t(`drawer.${c.id}`)}
                       </Text>
                     </Pressable>
                   );
@@ -566,13 +574,13 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
             >
               {drawerPairs.length === 0 ? (
                 <Text style={styles.drawerEmpty}>
-                  Không có cặp nào khớp “{pairQuery}”.
+                  {t('noPairs', { q: pairQuery })}
                 </Text>
               ) : null}
               {drawerPairs.map(item => (
                 <View key={item.id} style={styles.pairCard}>
                   <View style={styles.pairTop}>
-                    <Text style={styles.pairName}>{item.relationName}</Text>
+                    <Text style={styles.pairName}>{lang === 'en' ? item.relationNameEn || item.relationName : item.relationName}</Text>
                     <View style={styles.pairBadge}>
                       <Text style={styles.pairBadgeText}>
                         {item.ageRelationText}
@@ -582,13 +590,13 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                   <View style={styles.pairTerms}>
                     <View style={styles.termChip}>
                       <Text style={styles.termChipText}>
-                        Xưng: {item.speaker}
+                        {t('selfTerm', { w: item.speaker })}
                       </Text>
                     </View>
                     <Text style={styles.termArrow}>→</Text>
                     <View style={styles.termChip}>
                       <Text style={styles.termChipText}>
-                        Gọi: {item.listener}
+                        {t('callTerm', { w: item.listener })}
                       </Text>
                     </View>
                     <View style={styles.termChip}>
@@ -604,7 +612,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                       onPress={() => void playSample(item.example)}
                       style={styles.pairPlayBtn}
                     >
-                      <Text style={styles.pairPlayText}>Nghe mẫu</Text>
+                      <Text style={styles.pairPlayText}>{t('playPair')}</Text>
                     </Pressable>
                     <Pressable
                       testID={`honorific-apply-${item.id}`}
@@ -612,7 +620,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                       onPress={() => selectPairFromDrawer(item)}
                       style={styles.pairApplyBtn}
                     >
-                      <Text style={styles.pairApplyText}>Áp dụng</Text>
+                      <Text style={styles.pairApplyText}>{t('apply')}</Text>
                     </Pressable>
                   </View>
                 </View>
