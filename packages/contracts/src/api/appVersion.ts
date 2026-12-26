@@ -29,8 +29,7 @@ export const MaintenanceMessageSchema = z
   .object({
     vi: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX),
     en: z.string().trim().min(1).max(MAINTENANCE_MESSAGE_MAX)
-  })
-  .strict();
+  });
 export type MaintenanceMessage = z.infer<typeof MaintenanceMessageSchema>;
 
 /** Thông báo bảo trì đang bật do chủ app đặt (dùng lại trong GET /v1/app/version, không thêm request mới). */
@@ -40,7 +39,6 @@ export const MaintenanceNoticeSchema = z
     startsAt: z.string().datetime({ offset: true }),
     endsAt: z.string().datetime({ offset: true })
   })
-  .strict()
   .refine((m) => Date.parse(m.startsAt) < Date.parse(m.endsAt), {
     message: 'endsAt phải sau startsAt',
     path: ['endsAt']

@@ -8,6 +8,8 @@ import {
   getCourseWords,
   getDialectEntries,
   getHonorificPairs,
+  lessonDialectEntry,
+  lessonHonorificPair,
   PitchReferenceFlyweight,
   findLetter,
   findMedia,
@@ -440,7 +442,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
     }
     case 'pronoun': {
       const pairs = getHonorificPairs();
-      const p = pairs.find((x) => x.id === ref.pair);
+      const p = lessonHonorificPair(pairs, ref.pair);
       if (!p) throw new Error(`Không có cặp ${ref.pair}`);
       const en = lang() === 'en';
       return {
@@ -455,7 +457,7 @@ export function buildItem(ref: ExerciseRef, seed: number, choices = 4): Exercise
     }
     case 'dialect': {
       const dictionary = getDialectEntries();
-      const e = dictionary.find((x) => x.id === ref.entry);
+      const e = lessonDialectEntry(dictionary, ref.entry, ref.region);
       if (!e || e[ref.region] === e.north) throw new Error(`Không có mục ${ref.entry}/${ref.region}`);
       const answer = e[ref.region];
       // Nhiễu: chỉ lấy từ không phải tên gọi khác của CÙNG vật ở bất kỳ miền nào

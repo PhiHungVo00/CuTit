@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { desc, eq, lte } from 'drizzle-orm';
-import { diligenceDigest, isDiligenceQuestion, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText, withPublished } from '@vietlearning/content';
+import { diligenceDigest, isDiligenceQuestion, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, lessonDialectEntry, lessonHonorificPair, localizeText, withPublished } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { FinishRun } from '@vietlearning/contracts/api/diligence';
 import { ContentBundleSchema, ContentManifestSchema } from '@vietlearning/contracts/course';
@@ -65,12 +65,12 @@ export async function gradingPlan(db: Db, target: string, dialect: string, now: 
           ? checkSentenceOrder(sentence, a.map(i => sentence.tokens[i]!.text)).valid : undefined;
       }
     } else if (ref.type === 'pronoun') {
-      const pair = honorificPairs.find(x => x.id === ref.pair);
-      q = choice(pair?.speaker, honorificPairs.flatMap(x => [x.speaker, x.listener]));
+      const pair = lessonHonorificPair(honorificPairs, ref.pair);
+      q = choice(pair?.speaker, [...HONORIFIC_PAIRS_20, ...honorificPairs].flatMap(x => [x.speaker, x.listener]));
     } else if (ref.type === 'dialect') {
-      const word = dialectEntries.find(x => x.id === ref.entry && x.reviewed);
-      if (word && word.north !== word[ref.region])
-        q = choice(word[ref.region], dialectEntries.flatMap(x => [x[ref.region], x.north]));
+      const word = lessonDialectEntry(dialectEntries, ref.entry, ref.region);
+      if (word?.reviewed && word.north !== word[ref.region])
+        q = choice(word[ref.region], [...DIALECT_DICTIONARY, ...dialectEntries].flatMap(x => [x[ref.region], x.north]));
     }
     if (!q) return null; // bài hỗn hợp, thiếu hoặc chưa duyệt
     questions.push(q);

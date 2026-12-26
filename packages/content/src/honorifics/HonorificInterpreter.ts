@@ -64,6 +64,10 @@ export interface HonorificPairItem {
 export const GENERATION_GAP = 18;
 
 export const HONORIFIC_PAIRS_20 = pairsData as HonorificPairItem[];
+/** Cặp cho bài học: cặp bị ngừng dùng thì bài đang trỏ tới vẫn dùng bản đóng gói. */
+export const lessonHonorificPair = (pairs: readonly HonorificPairItem[], id: string): HonorificPairItem | undefined =>
+  pairs.find((x) => x.id === id) ?? HONORIFIC_PAIRS_20.find((x) => x.id === id);
+
 export const getHonorificPairs = (): readonly HonorificPairItem[] => {
   const src = getContentSource();
   return withPublished(HONORIFIC_PAIRS_20, src.honorificPairs, src.deprecatedLearnerIds?.honorificPairs);

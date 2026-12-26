@@ -22,5 +22,5 @@ export function withBundledKeyOrder<T extends { id: string }>(bundled: readonly 
   if (!item) return item;
   const template = bundled.find((x) => x.id === item.id) ?? bundled[0] ?? {};
   const keys = new Set([...Object.keys(template), ...Object.keys(item).sort()]);
-  return Object.fromEntries([...keys].filter((k) => k in item).map((k) => [k, item[k as keyof T]])) as unknown as T;
+  return Object.fromEntries([...keys].filter((k) => k in item && (k !== 'reviewed' || k in template)).map((k) => [k, item[k as keyof T]])) as unknown as T;
 }

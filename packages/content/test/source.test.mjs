@@ -118,10 +118,23 @@ test('diligenceDigest và verifiedXpDigest giữ nguyên băm mặc định và 
 
   assert.notEqual(await diligenceDigest(refs, 'south', withHonorific), baseDil);
   assert.notEqual(await diligenceDigest(refs, 'south', withDialect), baseDil);
-  assert.notEqual(await diligenceDigest(refs, 'south', withDeprecated), baseDil);
+  // Bài đang trỏ tới cặp bị ngừng dùng vẫn lấy bản đóng gói nên đề không đổi.
+  assert.equal(await diligenceDigest(refs, 'south', withDeprecated), baseDil);
 
   const baseXp = await verifiedXpDigest(refs, 'south', BUNDLED);
   assert.notEqual(await verifiedXpDigest(refs, 'south', withHonorific), baseXp);
   assert.notEqual(await verifiedXpDigest(refs, 'south', withDialect), baseXp);
-  assert.notEqual(await verifiedXpDigest(refs, 'south', withDeprecated), baseXp);
+  // Bài đang trỏ tới cặp bị ngừng dùng vẫn lấy bản đóng gói nên đề không đổi.
+  assert.equal(await verifiedXpDigest(refs, 'south', withDeprecated), baseXp);
 });
+
+test('duyệt cặp xưng hô mà không sửa thì mã băm đề giữ nguyên; ngừng dùng thì bài vẫn lấy bản đóng gói', async () => {
+  const { HONORIFIC_PAIRS_20, diligenceDigest, verifiedXpDigest, lessonHonorificPair, BUNDLED } = await import('../dist/index.js');
+  const h10 = HONORIFIC_PAIRS_20.find((p) => p.id === 'h10');
+  const refs = [{ type: 'pronoun', pair: 'h10' }];
+  const approved = { ...BUNDLED, honorificPairs: [{ ...h10, reviewed: true }] };
+  assert.equal(await diligenceDigest(refs, 'north', approved), await diligenceDigest(refs, 'north', BUNDLED));
+  assert.equal(await verifiedXpDigest(refs, 'north', approved), await verifiedXpDigest(refs, 'north', BUNDLED));
+  assert.equal(lessonHonorificPair([], 'h10'), h10);
+});
+
