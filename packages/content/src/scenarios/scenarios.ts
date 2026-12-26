@@ -2,7 +2,8 @@
  * Bản gốc kịch bản nhập vai M7, dùng chung cho client và Gateway khi chưa có bản phát hành.
  * targetDialect "all" = dùng phương ngữ người học chọn.
  */
-import { getContentSource, withPublished } from '../source.js';
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 import scenarioData from '../data/scenarios.json' with { type: 'json' };
 
 export interface RoleplayScenario {
