@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  type ImageSourcePropType,
   type StyleProp,
   type TextInputProps,
   type ViewStyle,
@@ -431,6 +432,30 @@ export function WebField({
   );
 }
 
+/** Cụm nhân vật + vòng nét đứt + đạo cụ `.mock-art` khớp `cu-settings.css` / `cu-social.css`. */
+export function MockHeroArt({
+  image = cutitWave,
+  prop,
+}: {
+  image?: ImageSourcePropType;
+  prop: 'letter-note-prop' | 'card-book-prop';
+}) {
+  return (
+    <View style={styles.mockArt} pointerEvents="none">
+      <View style={styles.mockCircle} />
+      <Image
+        source={image}
+        style={styles.mockCast}
+        resizeMode="contain"
+        accessibilityIgnoresInvertColors
+      />
+      <View style={styles.mockProp}>
+        <MoreIcon id={prop} width={44} height={36} />
+      </View>
+    </View>
+  );
+}
+
 /** Thẻ `.card.route-mock` khớp `CuMockCard.tsx` và `cu-settings.css`. */
 export function WebMockCard({
   eyebrow,
@@ -458,18 +483,7 @@ export function WebMockCard({
             <Text style={styles.mockTitle}>{title}</Text>
             <Text style={styles.mockDesc}>{copy}</Text>
           </View>
-          <View style={styles.mockArt} pointerEvents="none">
-            <View style={styles.mockCircle} />
-            <Image
-              source={cutitWave}
-              style={styles.mockCast}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-            />
-            <View style={styles.mockProp}>
-              <MoreIcon id={prop} width={44} height={36} />
-            </View>
-          </View>
+          <MockHeroArt prop={prop} />
         </View>
         <View style={styles.mockBody}>{children}</View>
         {actions ? <View style={styles.mockActions}>{actions}</View> : null}
