@@ -19,6 +19,13 @@ export interface DialectEntry {
 }
 
 export const DIALECT_DICTIONARY: DialectEntry[] = dialectData;
+
+/** Mục cho bài học: mục đã phát hành bị ngừng dùng hoặc hết khác miền Bắc thì bài vẫn dùng bản đóng gói. */
+export function lessonDialectEntry(entries: readonly DialectEntry[], id: string, region: Dialect): DialectEntry | undefined {
+  const published = entries.find((x) => x.id === id);
+  if (published && published[region] !== published.north) return published;
+  return DIALECT_DICTIONARY.find((x) => x.id === id) ?? published;
+}
 export const getDialectEntries = (): readonly DialectEntry[] => {
   const src = getContentSource();
   return withPublished(DIALECT_DICTIONARY, src.dialectEntries, src.deprecatedLearnerIds?.dialectEntries);

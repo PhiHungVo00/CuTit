@@ -210,8 +210,10 @@ describe('nội dung xưng hô/phương ngữ đã phát hành', () => {
       ...BUNDLED,
       deprecatedLearnerIds: { honorificPairs: ['h10'], dialectEntries: ['d3'] },
     });
-    expect(() => buildItem({ type: 'pronoun', pair: 'h10' }, 1)).toThrow();
-    expect(() => buildItem({ type: 'dialect', entry: 'd3', region: 'south' }, 1)).toThrow();
+    // Bài đang trỏ tới mục bị ngừng dùng vẫn mở được bằng bản đóng gói.
+    expect(() => buildItem({ type: 'pronoun', pair: 'h10' }, 1)).not.toThrow();
+    const fallback = buildItem({ type: 'dialect', entry: 'd3', region: 'south' }, 1);
+    expect(fallback.kind === 'choice' && fallback.answer).toBe('thơm');
     const unlocalized = buildItem({ type: 'meaning', word: 'w32', dir: 'en-vi' }, 3);
     expect(unlocalized.kind === 'choice' && unlocalized.answer).toBe('dứa');
   });
