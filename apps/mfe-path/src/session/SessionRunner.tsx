@@ -187,7 +187,8 @@ export function SessionRunner({
         <div className="meter" role="progressbar" aria-label={t('progress')} aria-valuemin={0} aria-valuemax={state.queue.length} aria-valuenow={state.pos}>
           <i className="gain" style={{ transform: `scaleX(${state.pos / Math.max(1, state.queue.length)})` }} />
         </div>
-        <span>{retry ? t('retry') : `${number} / ${firstCount}`}</span>
+        {/* bài chỉ có thẻ dạy / tô chữ: đếm theo số thẻ, không hiện 0 / 0 */}
+        <span>{retry ? t('retry') : firstCount ? `${number} / ${firstCount}` : `${Math.min(state.pos + 1, state.queue.length)} / ${state.queue.length}`}</span>
       </div>
       {item && entry && !autoSkip && (
         <ExerciseView

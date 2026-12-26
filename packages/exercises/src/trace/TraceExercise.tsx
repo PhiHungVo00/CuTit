@@ -24,15 +24,16 @@ interface StrokeMetrics {
   length: number;
   start: Point;
   arrow: { x: number; y: number; angle: number } | null;
+  points: Point[];
 }
 
 const STROKES = strokesData as Record<string, GlyphData>;
 const TONE_KEYS = new Set<string>(['huyen', 'sac', 'hoi', 'nga', 'nang']);
 
-// Hệ tọa độ vở ô li: y = 0..800, 1 ô li = 100, đường chân y = 500; đệm 50 để không cắt nét ở mép.
-const PAD = 50;
-const MIN_Y = -PAD;
-const BOX = 800 + PAD * 2;
+// Hệ tọa độ vở ô li: y = 0..800, 1 ô li = 100, đường chân y = 500. Khung vuông ôm sát chữ để tô bằng ngón tay được,
+// đệm thêm để không cắt nét, không nhỏ hơn MIN_BOX để chữ thấp và dấu thanh không bị phóng quá to.
+const PAD = 70;
+const MIN_BOX = 440;
 const BASE_Y = 500;
 const GRID_STEP = 100;
 const BEZIER_STEPS = 16;
@@ -108,7 +109,7 @@ function measureStroke(d: string): StrokeMetrics {
     arrow = { x, y, angle };
   }
 
-  return { d, length, start, arrow };
+  return { d, length, start, arrow, points };
 }
 
 function prefersReducedMotion(): boolean {
@@ -117,7 +118,23 @@ function prefersReducedMotion(): boolean {
     : false;
 }
 
-function clientToSvg(svg: SVGSVGElement, clientX: number, clientY: number, minX: number): Point {
+interface View {
+  minX: number;
+  minY: number;
+  box: number;
+}
+
+function viewOf(strokes: StrokeMetrics[]): View {
+  const points = strokes.flatMap((s) => s.points);
+  if (!points.length) return { minX: 0, minY: 0, box: MIN_BOX };
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const box = Math.max(x1 - x0 + PAD * 2, y1 - y0 + PAD * 2, MIN_BOX);
+  return { minX: (x0 + x1 - box) / 2, minY: (y0 + y1 - box) / 2, box };
+}
+
+function clientToSvg(svg: SVGSVGElement, clientX: number, clientY: number, view: View): Point {
   if (typeof svg.createSVGPoint === 'function' && typeof svg.getScreenCTM === 'function') {
     const ctm = svg.getScreenCTM();
     if (ctm) {
@@ -131,19 +148,19 @@ function clientToSvg(svg: SVGSVGElement, clientX: number, clientY: number, minX:
   const rect = svg.getBoundingClientRect();
   if (rect.width > 0 && rect.height > 0) {
     return {
-      x: minX + ((clientX - rect.left) / rect.width) * BOX,
-      y: MIN_Y + ((clientY - rect.top) / rect.height) * BOX,
+      x: view.minX + ((clientX - rect.left) / rect.width) * view.box,
+      y: view.minY + ((clientY - rect.top) / rect.height) * view.box,
     };
   }
   return { x: clientX, y: clientY };
 }
 
-function gridLines(minX: number): { xs: number[]; ys: number[] } {
+function gridLines({ minX, minY, box }: View): { xs: number[]; ys: number[] } {
   const xs: number[] = [];
   const startX = Math.ceil(minX / GRID_STEP) * GRID_STEP;
-  for (let x = startX; x <= minX + BOX; x += GRID_STEP) xs.push(x);
+  for (let x = startX; x <= minX + box; x += GRID_STEP) xs.push(x);
   const ys: number[] = [];
-  for (let y = 0; y <= 800; y += GRID_STEP) ys.push(y);
+  for (let y = Math.ceil(minY / GRID_STEP) * GRID_STEP; y <= minY + box; y += GRID_STEP) ys.push(y);
   return { xs, ys };
 }
 
@@ -153,8 +170,9 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
   const data = STROKES[item.glyph];
   const strokes = useMemo(() => (data?.strokes ?? []).map(measureStroke), [data]);
   const total = strokes.length;
-  const minX = data ? (data.width - BOX) / 2 : -PAD;
-  const grid = useMemo(() => gridLines(minX), [minX]);
+  const view = useMemo(() => viewOf(strokes), [strokes]);
+  const { minX, minY, box } = view;
+  const grid = useMemo(() => gridLines(view), [view]);
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [trail, setTrail] = useState<Point[]>([]);
@@ -297,7 +315,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     } catch {
       // Môi trường không hỗ trợ pointer capture vẫn nhận sự kiện trong khung.
     }
-    const pt = clientToSvg(svg, event.clientX, event.clientY, minX);
+    const pt = clientToSvg(svg, event.clientX, event.clientY, view);
     pointerIdRef.current = event.pointerId;
     lastPointRef.current = pt;
     drawnLenRef.current = 0;
@@ -309,7 +327,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
     const svg = svgRef.current;
     if (!svg) return;
     event.preventDefault();
-    const pt = clientToSvg(svg, event.clientX, event.clientY, minX);
+    const pt = clientToSvg(svg, event.clientX, event.clientY, view);
     const prev = lastPointRef.current;
     if (prev) drawnLenRef.current += dist(prev, pt);
     lastPointRef.current = pt;
@@ -327,7 +345,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
       }
     }
     if (!cancelled && svg) {
-      const pt = clientToSvg(svg, event.clientX, event.clientY, minX);
+      const pt = clientToSvg(svg, event.clientX, event.clientY, view);
       if (lastPointRef.current) drawnLenRef.current += dist(lastPointRef.current, pt);
     }
     const drawn = drawnLenRef.current;
@@ -370,7 +388,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
           role="application"
           aria-label={boardLabel}
           className="trace-board"
-          viewBox={`${minX} ${MIN_Y} ${BOX} ${BOX}`}
+          viewBox={`${minX} ${minY} ${box} ${box}`}
           data-stroke-index={activeIndex}
           data-stroke-count={total}
           onPointerDown={handlePointerDown}
@@ -380,7 +398,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
         >
           <g aria-hidden="true">
             {grid.xs.map((x) => (
-              <line key={`vx-${x}`} className="trace-grid" x1={x} y1={MIN_Y} x2={x} y2={MIN_Y + BOX} />
+              <line key={`vx-${x}`} className="trace-grid" x1={x} y1={minY} x2={x} y2={minY + box} />
             ))}
             {grid.ys.map((y) => (
               <line
@@ -388,7 +406,7 @@ export default function TraceExercise({ item, onDone }: { item: TraceItem; onDon
                 className={y === BASE_Y ? 'trace-base' : 'trace-grid'}
                 x1={minX}
                 y1={y}
-                x2={minX + BOX}
+                x2={minX + box}
                 y2={y}
               />
             ))}
