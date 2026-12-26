@@ -111,7 +111,7 @@ function printFailureLogs() {
   try {
     const logs = logcat()
       .split(/\r?\n/)
-      .filter(line => /^[VDIWEAF]\/(?:AndroidRuntime|ReactNativeJS|CuTit[\w.-]*)\s*\(/.test(line))
+      .filter(line => /^[VDIWEAF]\/(?:ReactNativeJS|ReactNative|ScriptManager|RePack|CuTit[\w.-]*)\s*\(|^[EF]\//.test(line))
       .slice(-100)
       .join('\n')
       .replaceAll(password, '[REDACTED]')
@@ -198,16 +198,17 @@ const checks = [
     await screenshot('05-ghi-am');
     const recording = await waitFor('log CuTitRecord', () =>
       logcat('CuTitRecord:I', '*:S').match(
-        /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=(\d+) bytes=(\d+) rms=([0-9.Ee+-]+)/,
+        /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=([\d.]+) bytes=(\d+) rms=([0-9.Ee+-]+)/,
       ));
     const [, rate, channels, bits, duration, bytes, rmsText] = recording;
     const rms = Number(rmsText);
     assert(Number.isFinite(rms) && rms >= 0, 'RMS không hợp lệ');
     console.log('CuTitRecord: sampleRate=' + rate + ' channels=' + channels +
       ' bits=' + bits + ' durationMs=' + duration + ' rms=' + rms);
-    if (rms === 0) console.log('Bản ghi im lặng (RMS = 0).');
+    if (rms < 0.001) console.log('Bản ghi gần như im lặng.');
     assert(rate === '16000' && channels === '1' && bits === '16', 'Sai định dạng PCM');
     assert(Number(duration) >= 3_000 && Number(bytes) > 44, 'Bản ghi thiếu dữ liệu hoặc ngắn hơn 3 giây');
+    assert(rms >= 0.001, 'Bản ghi im lặng: micro ảo không đưa được âm vào app (rms=' + rms + ')');
   }],
 ];
 
@@ -220,6 +221,13 @@ for (const [name, check] of checks) {
     process.exitCode = 1;
     console.error('FAIL ' + name + ' — ' + error.message);
     printFailureLogs();
+    // Màn lúc hỏng (chỉ app với tài khoản thử; không chụp màn đăng nhập).
+    try {
+      if (name !== 'Đăng nhập') {
+        console.error('Chữ trên màn: ' + ui().map(node => node.text).filter(Boolean).join(' | ').slice(0, 1500));
+        await screenshot('loi-' + checks.findIndex(([label]) => label === name));
+      }
+    } catch { console.error('Không đọc được màn lúc hỏng.'); }
   }
 }
 

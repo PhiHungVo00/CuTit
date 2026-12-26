@@ -41,7 +41,13 @@ function run(command, args, options = {}) {
 }
 
 function pnpm(...args) {
-  run('pnpm', args, { cwd: root, env: webEnv, timeout: 600_000, maxBuffer: 16 * 1024 * 1024 });
+  try {
+    run('pnpm', args, { cwd: root, env: webEnv, timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
+  } catch (error) {
+    // Đầu ra build web không chứa bí mật (không có tài khoản ở bước này).
+    console.error(`${error.stdout ?? ''}\n${error.stderr ?? ''}`.slice(-4000));
+    throw error;
+  }
 }
 
 function adb(...args) {
