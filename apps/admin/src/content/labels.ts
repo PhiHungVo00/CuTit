@@ -8,6 +8,7 @@ export const kindLabels = {
   situation: 'kindSituation', story: 'kindStory', dialogue: 'kindDialogue',
   roleplay_scenario: 'kindRoleplayScenario', culture_card: 'kindCultureCard',
   honorific_pair: 'kindHonorificPair', dialect_entry: 'kindDialectEntry', app_page: 'kindAppPage',
+  placement_question: 'kindPlacementQuestion', tone_set: 'kindToneSet',
 } as const satisfies Record<AuthoringContentKind, Parameters<T>[0]>;
 
 export const targetDialectLabels = {
