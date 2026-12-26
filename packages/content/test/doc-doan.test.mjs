@@ -37,11 +37,13 @@ const readings = getCourse().units
   .filter((u) => u.group === 'intro')
   .flatMap((u) => u.lessons.flatMap((l) => l.exercises.filter((r) => r.type === 'story').map((r) => [u.id, findStory(r.story)])));
 
-test('mỗi chương vần u0d–u0g có đúng một đoạn đọc, ở bài cuối', () => {
+test('mỗi chương vần u0d–u0g có đúng một đoạn đọc, ngay trước bài Chính tả cuối chương', () => {
   assert.deepEqual(readings.map(([unit]) => unit), ['u0d', 'u0e', 'u0f', 'u0g']);
   for (const [unit, story] of readings) {
     assert.equal(story.unit, unit);
-    assert.deepEqual(getCourse().units.find((u) => u.id === unit).lessons.at(-1).exercises, [{ type: 'story', story: story.id }]);
+    const [doc, chinhTa] = getCourse().units.find((u) => u.id === unit).lessons.slice(-2);
+    assert.deepEqual(doc.exercises, [{ type: 'story', story: story.id }]);
+    assert.equal(chinhTa.title, 'Chính tả');
   }
 });
 
