@@ -59,6 +59,11 @@ Mọi dòng mã do AI Agent hoặc thành viên viết bắt buộc phải tuân
 6. **Đầu ra LLM luôn có cấu trúc JSON:** Bắt buộc có Zod Schema xác thực ở Gateway. UI không render HTML thô từ LLM.
 7. **Độc lập triển khai:** Mỗi Remote MFE build độc lập, không import chéo remote khác. Giao tiếp qua URL, Event Bus hoặc State Slice do Host cấp.
 
+### Quy tắc chủ dự án: app có gì, trang quản trị quản lý được cái đó (25/12/2026)
+
+- Mọi tính năng app đang có phải quản lý được ở `apps/admin`. Làm tính năng mới thì làm luôn phần quản trị trong cùng việc (contract → route `apps/gateway/src/routes/admin/` → màn admin → test). PR chưa có phần quản trị thì ghi rõ lý do hoặc issue theo dõi.
+- "Quản lý" nghĩa là bật/tắt, giới hạn, nội dung do chủ app soạn, số liệu tổng hợp và xử lý báo cáo. **Không** mở rộng quyền xem dữ liệu riêng của người học; giữ phân quyền theo vai trò và ghi nhật ký quản trị cho mọi thao tác.
+
 ---
 
 ## 📋 3. Danh Mục Đóng 8 Thuật Toán Tự Viết (Mục 8 TDD)

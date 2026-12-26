@@ -106,6 +106,27 @@
         { "type": "assemble", "syllable": "y155" },
         { "type": "tone", "tone": "sac", "word": "tuyết" }
       ]
+    },
+    {
+      "id": "u0gl7",
+      "title": "Đọc đoạn",
+      "titleEn": "Reading",
+      "exercises": [
+        { "type": "story", "story": "st7" }
+      ]
+    },
+    {
+      "id": "u0gl8",
+      "title": "Chính tả",
+      "titleEn": "Dictation",
+      "exercises": [
+        { "type": "assemble", "syllable": "y143" },
+        { "type": "assemble", "syllable": "y145" },
+        { "type": "assemble", "syllable": "y146" },
+        { "type": "assemble", "syllable": "y152" },
+        { "type": "assemble", "syllable": "y153" },
+        { "type": "assemble", "syllable": "y154" }
+      ]
     }
   ],
   "testOut": [

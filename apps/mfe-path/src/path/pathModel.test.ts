@@ -41,7 +41,7 @@ describe('pathModel', () => {
     expect(lessonAfter(released, 'u0al6')?.id).toBe('u0bl1');
     expect(lessonAfter(released, 'u0bl5')?.id).toBe('u0cl1');
     expect(lessonAfter(released, 'u0cl10')?.id).toBe('u0dl1');
-    expect(lessonAfter(released, 'u0gl6')?.id).toBe('u1l1');
+    expect(lessonAfter(released, 'u0gl8')?.id).toBe('u1l1');
     for (const unit of released.units.filter(({ group }) => group === 'intro')) {
       for (const { id } of unit.lessons) done[id] = rec;
     }

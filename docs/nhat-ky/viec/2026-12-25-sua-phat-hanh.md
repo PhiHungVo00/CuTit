@@ -19,7 +19,44 @@ Phiên Codex · worktree `fix-phat-hanh` · 25/12/2026
 - `node --test apps/gateway/test/content-jobs-idle.test.mjs` qua 12/12, gồm kiểm dọn tệp nguồn mồ côi và giữ ZIP còn hạn.
 - `node --test apps/gateway/test/blob-store.test.mjs` qua 7/7. `node --test apps/gateway/test/r2-blob-store.test.mjs` qua 2/2 với S3 giả.
 
-## Còn lại
+## Còn lại (cập nhật 26/12/2026 — phiên Antigravity)
 
-- Worktree OpenCode cần nối `routes/audio.ts` và `routes/media.ts` với `releasedAudioPack` và `releasedMediaPack`. Hai hàm trả `undefined` khi chưa có bản phát hành, để route dùng tài nguyên mang sẵn; trả `null` khi phiên bản được yêu cầu thiếu gói. Route cần bỏ đường đọc gói kho ghi đè cũ và kiểm tham chiếu của tệp WAV/tranh theo bản đã chốt, song song với xử lý xem trước ở mục 02. Nếu triển khai trước khi nối, hai route cũ chỉ đọc được gói cũ còn trong kho hoặc gói mang sẵn.
-- Chưa kiểm PostgreSQL và R2 thật, triển khai nhiều Gateway, đồng bộ ảnh chụp trong bộ nhớ giữa các tiến trình hoặc khả năng dọn riêng các tranh/WAV đã tách từ ZIP nếu thao tác nhận ZIP thất bại sau khi ghi tài nguyên. Lượt dọn mới kiểm tệp nguồn nhập và gói JSON bài.
+- Đã gỡ 3 tệp xung đột khi gộp `origin/main` vào `fix/soan-bai-phat-hanh`, giữ đủ cả hai phía:
+  - `apps/gateway/src/jobs/contentJobs.ts`: giữ `aiImportEnabled` của `main` và `importPending` của nhánh.
+  - `apps/gateway/src/routes/admin/contentImport.ts`: giữ công tắc `settings.enabled('aiImport')` và kiểm hạn mức AI sớm của `main`, cùng giao dịch `lockContentStorage`, kiểm hạn mức lại trong khóa, `importQueueFull` và trần kho của nhánh.
+  - `apps/gateway/src/services/content/publish.ts`: giữ `canPublishAppPages` / `AppPageOwnerRequiredError` của `main` (kiểm trước khi ghi gói trong `writeRelease` và ngay trong giao dịch `publish`), cùng khóa cấp số lấy trước khi đọc, gói bất biến từ DB (không còn `writeReleasePacks`), và dọn gói ghi dở của nhánh.
+- Đã nối `apps/gateway/src/routes/audio.ts` và `apps/gateway/src/routes/media.ts` (truyền `db` từ `apps/gateway/src/app.ts`) với `releasedAudioPack` và `releasedMediaPack`:
+  - Bỏ đường đọc gói ghi đè cũ trong kho (`content/audio/packs/*`, `content/media/packs/*`).
+  - `undefined` (chưa có bản phát hành) ⇒ dùng tài nguyên mang sẵn trên đĩa; `null` (bản đã chốt thiếu gói hoặc phiên bản không tồn tại) ⇒ trả `404`; có `?v=` sai định dạng ⇒ trả `400`.
+  - Test đỏ trước khi sửa (`node --test --test-name-pattern="HTTP /audio/packs" apps/gateway/test/content-publish.test.mjs`): trượt ở ca chưa phát hành do trả `{ stale: true }` từ kho cũ.
+  - Cập nhật `apps/gateway/test/content-blob-isolation.test.mjs` theo quy ước mới: âm thanh/tranh lẻ vẫn ưu tiên BlobStore rồi rơi về đĩa; gói `audio/packs/u0a-north.json` và `media/packs/u0a.json` chưa phát hành phải bỏ qua gói cũ trong kho và đọc bản trên đĩa.
+- **Chưa làm / chưa kiểm:**
+  - Chưa thêm bước kiểm tham chiếu tệp WAV/tranh lẻ (`/audio/:file`, `/media/:file`) theo bản đã chốt, vì nhật ký yêu cầu làm song song với đường xem trước có xác thực của mục 02 (`apps/admin/src/content/ItemEditor.tsx` và `LessonPreview.tsx` hiện vẫn đọc thẳng `/media/${file}` cho mục chưa phát hành).
+  - Chưa kiểm PostgreSQL và R2 thật, triển khai nhiều Gateway, đồng bộ ảnh chụp trong bộ nhớ giữa các tiến trình hoặc dọn riêng các tranh/WAV đã tách từ ZIP nếu nhận ZIP thất bại sau khi ghi tài nguyên. Lượt dọn mới kiểm tệp nguồn nhập và gói JSON bài.
+  - Chưa chạy toàn bộ test monorepo ngoài 20 tệp nội dung/audio/media/blob dưới đây; không commit, push hay triển khai.
+
+## Kết quả build & kiểm thử (26/12/2026)
+
+- `git diff --check` và `corepack pnpm --filter "@vietlearning/gateway..." build` (sau khi gỡ 3 xung đột): thoát 0 (`packages/content`, `packages/prompts`, `packages/contracts`, `packages/shared`, `packages/audio-dsp`, `apps/gateway` đều `Done`).
+- Build lại `corepack pnpm --filter "@vietlearning/gateway..." build` (sau khi nối `audio.ts`, `media.ts`, `app.ts`): thoát 0.
+- Chạy tuần tự 20 tệp bằng `node --test apps/gateway/test/<tệp>`:
+  - `content-publish.test.mjs`: 17/17 qua (gồm ca HTTP mới cho `/audio/packs` và `/media/packs`, `?v=`, rollback).
+  - `content-import.test.mjs`: 7/7 qua.
+  - `content-import-ai.test.mjs`: 13/13 qua.
+  - `content-import-formats.test.mjs`: 5/5 qua.
+  - `content-jobs-idle.test.mjs`: 12/12 qua.
+  - `content-refs.test.mjs`: 4/4 qua.
+  - `content-review-concurrency.test.mjs`: 3/3 qua.
+  - `content-schema-migration.test.mjs`: 7/7 qua.
+  - `content-seed.test.mjs`: 7/7 qua.
+  - `content-ai-smoke.test.mjs`: 15/15 qua.
+  - `admin-content.test.mjs`: 13/13 qua.
+  - `admin-content-audio.test.mjs`: 1/1 qua.
+  - `admin-content-audio-synthesize.test.mjs`: 6/6 qua.
+  - `admin-content-media.test.mjs`: 1/1 qua.
+  - `learner-content-publish.test.mjs`: 3/3 qua.
+  - `blob-store.test.mjs`: 7/7 qua.
+  - `r2-blob-store.test.mjs`: 2/2 qua.
+  - `audio-upload.test.mjs`: 4/4 qua.
+  - `media.test.mjs`: 2/2 qua.
+  - `content-blob-isolation.test.mjs`: lần đầu 1/2 (trượt kỳ vọng cũ `audio/packs/u0a-north.json` đọc `{ origin: "blob" }` thay vì `{ origin: "local" }`); sau khi cập nhật kỳ vọng chạy lại `node --test apps/gateway/test/content-blob-isolation.test.mjs`: 2/2 qua.

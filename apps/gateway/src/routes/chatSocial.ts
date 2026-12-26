@@ -51,13 +51,13 @@ const MessagesQuery = z
  * chạy TRƯỚC khi đọc body/tham số nên người không đủ điều kiện không chạm được tới DB chat.
  * userId của tin gửi: tin chỉ dựng từ id trong token (không có trường "người gửi" nào nhận từ client).
  */
-export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (server, { db, config, bus, eligibility: gate, limiter, clock }) => {
+export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (server, { settings, db, config, bus, eligibility: gate, limiter, clock }) => {
   // không có cổng => ĐÓNG (không bao giờ mở ngầm)
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
 
   server.addHook('preHandler', async (req: FastifyRequest) => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
     await assertEligible(await db.get(), eligibility, requireUserId(req));
   });
 
