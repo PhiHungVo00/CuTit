@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import { schema, type Db } from '../../db/client.js';
 import { encodeCursor } from '../../lib/cursor.js';
 import { respond } from '../../lib/validate.js';
-import { hasActiveRestriction } from '../chat/restrictions.js';
+import { getActiveRestriction } from '../chat/restrictions.js';
 import type { Tx } from './audit.js';
 
 /**
@@ -32,7 +32,7 @@ const itemFields = {
 };
 type ItemRow = { id: string; isGuest: boolean; createdAt: Date; deleteAt: Date | null; lockedAt: Date | null; username: string | null; handle: string | null; displayName: string | null; lastActiveAt: string | null };
 
-const toItem = (r: ItemRow) => ({
+const toItem = (r: ItemRow & { chatRestricted?: boolean }) => ({
   id: r.id,
   kind: r.isGuest ? ('guest' as const) : ('account' as const),
   status: statusOf(r),
@@ -40,12 +40,13 @@ const toItem = (r: ItemRow) => ({
   handle: r.handle,
   displayName: r.displayName,
   createdAt: r.createdAt.toISOString(),
-  lastActiveAt: r.lastActiveAt ? new Date(r.lastActiveAt).toISOString() : null
+  lastActiveAt: r.lastActiveAt ? new Date(r.lastActiveAt).toISOString() : null,
+  chatRestricted: Boolean(r.chatRestricted)
 });
 
 const passwordIdentity = and(eq(identities.userId, users.id), eq(identities.provider, 'password'));
 
-export async function listUsers(db: Db, q: z.output<typeof AdminUsersQuerySchema>, cursor: { t: string; i: string } | null): Promise<AdminUsersResponse> {
+export async function listUsers(db: Db, q: z.output<typeof AdminUsersQuerySchema>, cursor: { t: string; i: string } | null, now = new Date()): Promise<AdminUsersResponse> {
   let match: SQL | undefined;
   if (q.q) {
     const text = likeText(q.q);
@@ -74,8 +75,9 @@ export async function listUsers(db: Db, q: z.output<typeof AdminUsersQuerySchema
         : q.status === 'active'
           ? and(isNull(users.lockedAt), isNull(users.deleteAt))
           : undefined;
+  const restricted = sql<boolean>`exists (select 1 from chat_restrictions cr where cr.user_id = "users"."id" and cr.lifted_at is null and (cr.until is null or cr.until > ${now.toISOString()}::timestamptz))`;
   const rows = await db
-    .select({ ...itemFields, createdAtText: sql<string>`${users.createdAt}::text` })
+    .select({ ...itemFields, chatRestricted: restricted, createdAtText: sql<string>`${users.createdAt}::text` })
     .from(users)
     .leftJoin(socialProfiles, eq(socialProfiles.userId, users.id))
     .leftJoin(identities, passwordIdentity)
@@ -84,6 +86,7 @@ export async function listUsers(db: Db, q: z.output<typeof AdminUsersQuerySchema
         match,
         status,
         q.kind ? eq(users.isGuest, q.kind === 'guest') : undefined,
+        q.chatRestricted === 'true' ? restricted : q.chatRestricted === 'false' ? sql`not (${restricted})` : undefined,
         cursor ? sql`(${users.createdAt}, ${users.id}) < (${cursor.t}::timestamptz, ${cursor.i}::uuid)` : undefined
       )
     )
@@ -120,6 +123,7 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
   const [friends] = await db.select({ n: count() }).from(schema.friendships).where(or(eq(schema.friendships.userA, id), eq(schema.friendships.userB, id)));
   const [feedback] = await db.select({ n: count() }).from(schema.feedbackReports).where(eq(schema.feedbackReports.userId, id));
   const [reports] = await db.select({ n: count() }).from(schema.chatReports).where(eq(schema.chatReports.reportedUserId, id));
+  const restriction = await getActiveRestriction(db, id, now);
   return respond(AdminUserDetailSchema, {
     ...toItem(r),
     deleteAt: r.deleteAt ? r.deleteAt.toISOString() : null,
@@ -133,7 +137,14 @@ export async function loadUserDetail(db: Db | Tx, id: string, now: Date): Promis
     friends: friends!.n,
     feedbackCount: feedback!.n,
     reportsAgainst: reports!.n,
-    chatRestricted: await hasActiveRestriction(db, id, now)
+    chatRestricted: Boolean(restriction),
+    chatRestriction: restriction
+      ? {
+          until: restriction.until ? restriction.until.toISOString() : null,
+          reason: restriction.reason,
+          createdAt: restriction.createdAt.toISOString()
+        }
+      : null
   });
 }
 
