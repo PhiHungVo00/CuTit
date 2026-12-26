@@ -12,7 +12,8 @@ it('chuyển lọc loại, trạng thái và nguồn đến Gateway', async () =
   render(<ContentListPage api={{
     list, create: vi.fn(), detail: vi.fn(), update: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
-    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
+    previewMedia: vi.fn(async () => new Blob(['img'], { type: 'image/webp' })),
+    audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn(), preview: vi.fn(async () => new Blob(['wav'], { type: 'audio/wav' })) },
   }} roles={['editor']} />);
   fireEvent.change(screen.getByRole('combobox', { name: 'Loại nội dung' }), { target: { value: 'word' } });
   fireEvent.change(screen.getByRole('combobox', { name: 'Trạng thái' }), { target: { value: 'draft' } });
