@@ -134,7 +134,9 @@ async function seedNew(db, userId) {
 
 async function snapshot(db) {
   return JSON.stringify({
-    events: (await db.query('select * from private_events order by id')).rows,
+    events: (await db.query(
+      'select id, group_id, title, state, created_by, version, questions, starts_at, ends_at, published_at, published_seq, expires_at from private_events order by id'
+    )).rows,
     entries: (await db.query('select * from private_event_entries order by event_id, user_id')).rows,
     sharing: (await db.query('select * from private_event_sharing order by event_id, user_id')).rows
   });
@@ -173,9 +175,12 @@ test('Migration 0027: nâng từ 0025 giữ nguyên dữ liệu cũ, group_id ch
     await db.migrate(MIGRATIONS);
     assert.equal(await nullable(db), 'YES');
     assert.equal(await snapshot(db), before);
-    assert.equal((await db.query(
-      'select group_id from private_events where id = $1', [ids.event]
-    )).rows[0].group_id, ids.group);
+    const ev = (await db.query(
+      'select group_id, cancelled_at, cancelled_reason from private_events where id = $1', [ids.event]
+    )).rows[0];
+    assert.equal(ev.group_id, ids.group);
+    assert.equal(ev.cancelled_at, null);
+    assert.equal(ev.cancelled_reason, null);
 
     // chạy lại migration không đổi dữ liệu
     await db.migrate(MIGRATIONS);

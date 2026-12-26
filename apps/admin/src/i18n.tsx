@@ -1,3 +1,4 @@
+import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
  * Chữ giao diện quản trị: vi + en, tự viết nhỏ gọn và ĐỘC LẬP (apps/admin không import packages/state vì kho đó
  * gắn với dữ liệu người học). Kiểu an toàn: bản `en` phải có đúng các khóa của `vi`.
@@ -5,6 +6,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 const vi = {
+  ...runtimeSettingsVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -52,8 +54,15 @@ const vi = {
   navEvents: 'Sự kiện nhóm',
   heroEventsDesc: 'Soạn và duyệt thử thách, sau đó phát hành cho mọi nhóm chat.',
   act_event_create: 'Tạo sự kiện', act_event_submit: 'Gửi duyệt sự kiện',
-  act_event_approve: 'Duyệt sự kiện', act_event_publish: 'Phát hành sự kiện',
+  act_event_approve: 'Duyệt sự kiện', act_event_publish: 'Phát hành sự kiện', act_event_cancel: 'Hủy sự kiện',
   tgt_private_event: 'Sự kiện nhóm',
+  act_broadcast_create: 'Tạo nháp thông báo hàng loạt',
+  act_broadcast_update: 'Sửa nháp thông báo hàng loạt',
+  act_broadcast_preview: 'Xem trước thông báo hàng loạt',
+  act_broadcast_send_now: 'Gửi ngay thông báo hàng loạt',
+  act_broadcast_schedule: 'Hẹn giờ thông báo hàng loạt',
+  act_broadcast_cancel: 'Hủy thông báo hàng loạt',
+  tgt_push_broadcast: 'Thông báo hàng loạt',
   act_content_publish: "Phát hành nội dung",
   act_content_rollback: "Quay lại bản phát hành",
   tgt_content_release: "Bản phát hành",
@@ -674,6 +683,10 @@ const vi = {
   userChatLiftedDone: 'Đã gỡ khóa chat.',
   userChatLiftNone: 'Tài khoản không còn khóa chat nào đang hiệu lực.',
   navMetrics: 'Số liệu',
+  navStaff: 'Nhân viên',
+  navBroadcasts: 'Thông báo hàng loạt',
+  heroBroadcastsDesc: 'Soạn, xem trước, xác nhận kèm TOTP và theo dõi số liệu gộp của thông báo đẩy hàng loạt.',
+  heroStaffDesc: 'Quản lý tài khoản và vai trò của nhân viên.',
   heroMetricsDesc: 'Số liệu tổng hợp toàn ứng dụng, không chứa thông tin riêng của người học.',
   panelMetricsEyebrow: 'TỔNG QUAN HỆ THỐNG',
   metricsTitle: 'Số liệu vận hành',
@@ -923,6 +936,7 @@ const vi = {
 type Key = keyof typeof vi;
 
 const en: Record<Key, string> = {
+  ...runtimeSettingsEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",
@@ -970,8 +984,15 @@ const en: Record<Key, string> = {
   navEvents: 'Group events',
   heroEventsDesc: 'Draft and review challenges, then publish them to every chat group.',
   act_event_create: 'Created event', act_event_submit: 'Submitted event',
-  act_event_approve: 'Approved event', act_event_publish: 'Published event',
+  act_event_approve: 'Approved event', act_event_publish: 'Published event', act_event_cancel: 'Cancelled event',
   tgt_private_event: 'Group event',
+  act_broadcast_create: 'Created broadcast draft',
+  act_broadcast_update: 'Updated broadcast draft',
+  act_broadcast_preview: 'Previewed broadcast',
+  act_broadcast_send_now: 'Sent broadcast now',
+  act_broadcast_schedule: 'Scheduled broadcast',
+  act_broadcast_cancel: 'Cancelled broadcast',
+  tgt_push_broadcast: 'Broadcast notification',
   act_content_publish: "Published content",
   act_content_rollback: "Restored a release",
   tgt_content_release: "Content release",
@@ -1585,6 +1606,10 @@ const en: Record<Key, string> = {
   userChatLiftedDone: 'Chat restriction lifted.',
   userChatLiftNone: 'This account has no active chat restriction.',
   navMetrics: 'Metrics',
+  navStaff: 'Staff',
+  navBroadcasts: 'Broadcasts',
+  heroBroadcastsDesc: 'Compose, preview, confirm with TOTP, and monitor aggregate stats for broadcast notifications.',
+  heroStaffDesc: 'Manage staff accounts and roles.',
   heroMetricsDesc: 'App-wide aggregate metrics, without individual learner data.',
   panelMetricsEyebrow: 'SYSTEM OVERVIEW',
   metricsTitle: 'Operational metrics',

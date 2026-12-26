@@ -12,6 +12,8 @@ import { eventsEnabled } from '../social/privateEvents.js';
 
 const CACHE_MS = 15_000;
 const table = schema.adminRuntimeSettings;
+type RuntimeValues = Required<AdminSettings['ceilings']>;
+export type RuntimeSettingsSnapshot = AdminSettings & { ceilings: RuntimeValues; effective: RuntimeValues };
 
 export const AI_FEATURE_KEYS = ['tutor', 'stt', 'tts', 'vision'] as const satisfies readonly AdminFeatureKey[];
 
@@ -24,8 +26,9 @@ export function runtimeCeilings(
   config: GatewayConfig,
   live: boolean,
   push: boolean,
-  tts = config.TTS_PROVIDER !== 'none' || config.CONTENT_TTS_PROVIDER !== 'none'
-): AdminSettings['ceilings'] {
+  tts = config.TTS_PROVIDER !== 'none' || config.CONTENT_TTS_PROVIDER !== 'none',
+  google = Boolean(process.env.GOOGLE_WEB_CLIENT_ID?.trim())
+): RuntimeValues {
   const events = eventsEnabled(config);
   return {
     chat: config.CHAT_ENABLED,
@@ -40,6 +43,26 @@ export function runtimeCeilings(
     vision: true,
     aiImport: config.CONTENT_AI_IMPORT_ENABLED,
     privateEventSharing: events && config.PRIVATE_EVENT_SHARING_ENABLED,
+    tutorCards: true,
+    tutorQuiz: true,
+    tutorQuickReplies: true,
+    messagePush: config.CHAT_ENABLED && push,
+    callPush: config.CHAT_ENABLED && push,
+    broadcastPush: config.CHAT_ENABLED && push,
+    friendCalls: config.CHAT_ENABLED,
+    chatImages: config.CHAT_ENABLED,
+    chatVoice: config.CHAT_ENABLED,
+    googleSignIn: google,
+    LIVE_MAX_SESSIONS_PER_DAY: config.LIVE_MAX_SESSIONS_PER_DAY,
+    MAX_CHAT_TURNS_PER_DAY: config.MAX_CHAT_TURNS_PER_DAY,
+    MAX_LLM_TOKENS_PER_DAY: config.MAX_LLM_TOKENS_PER_DAY,
+    MAX_STT_SECONDS_PER_DAY: config.MAX_STT_SECONDS_PER_DAY,
+    MAX_TTS_CHARS_PER_DAY: config.MAX_TTS_CHARS_PER_DAY,
+    GUEST_QUOTA_FACTOR: config.GUEST_QUOTA_FACTOR,
+    MAIL_DAILY_CAP: config.MAIL_DAILY_CAP,
+    MAIL_USER_DAILY_CAP: config.MAIL_USER_DAILY_CAP,
+    CALL_MAX_PARTICIPANTS: config.CALL_MAX_PARTICIPANTS,
+    BROADCAST_MAX_PER_DAY: config.BROADCAST_MAX_PER_DAY,
     GLOBAL_MAX_TURNS_PER_DAY: config.GLOBAL_MAX_TURNS_PER_DAY,
     GLOBAL_MAX_LLM_TOKENS_PER_DAY: config.GLOBAL_MAX_LLM_TOKENS_PER_DAY,
     GLOBAL_MAX_STT_SECONDS_PER_DAY: config.GLOBAL_MAX_STT_SECONDS_PER_DAY,
@@ -52,7 +75,8 @@ export function runtimeCeilings(
 
 function mergeOverrides(currentRaw: unknown, update: AdminSettingsUpdate): Record<string, unknown> {
   const current = AdminSettingsSchema.shape.overrides.parse(currentRaw);
-  const next: Record<string, unknown> = { ...current };
+  // Giữ lại khóa do Gateway mới hơn lưu, dù bản này chưa thi hành được.
+  const next: Record<string, unknown> = { ...(currentRaw as Record<string, unknown>) };
   for (const key of AdminFeatureKeySchema.options) {
     if (!(key in update)) continue;
     const value = update[key];
@@ -93,16 +117,17 @@ function mergeOverrides(currentRaw: unknown, update: AdminSettingsUpdate): Recor
 }
 
 export class RuntimeSettings {
-  private lastGood: AdminSettings;
+  private lastGood: RuntimeSettingsSnapshot;
   private expiresAt = 0;
-  private pending?: Promise<AdminSettings>;
+  private pending?: Promise<RuntimeSettingsSnapshot>;
 
   constructor(
     private readonly db: DbProvider,
-    private readonly ceilings: AdminSettings['ceilings'],
+    private readonly ceilings: RuntimeValues,
     private readonly warn: () => void,
     private readonly now: () => number = Date.now,
-    private readonly appVersions?: AppVersionStore
+    private readonly appVersions?: AppVersionStore,
+    private readonly mailConfigured = false
   ) {
     this.lastGood = this.snapshot({});
   }
@@ -111,7 +136,7 @@ export class RuntimeSettings {
     return this.appVersions?.get() ?? EMPTY_APP_VERSIONS;
   }
 
-  private snapshot(raw: unknown): AdminSettings {
+  private snapshot(raw: unknown): RuntimeSettingsSnapshot {
     const overrides = AdminSettingsSchema.shape.overrides.parse(raw);
     const effective = { ...this.ceilings };
     for (const key of AdminFeatureKeySchema.options) {
@@ -122,6 +147,13 @@ export class RuntimeSettings {
     }
     if (!effective.chat) {
       effective.privateEvents = effective.friendChallenges = effective.diligence = effective.push = false;
+      effective.friendCalls = effective.chatImages = effective.chatVoice = false;
+    }
+    effective.messagePush = effective.push && effective.messagePush;
+    effective.callPush = effective.push && effective.friendCalls && effective.callPush;
+    effective.broadcastPush = effective.push && effective.broadcastPush;
+    if (!effective.tutor) {
+      effective.tutorCards = effective.tutorQuiz = effective.tutorQuickReplies = false;
     }
     if (!effective.privateEvents) {
       effective.privateEventSharing = false;
@@ -130,11 +162,12 @@ export class RuntimeSettings {
       ceilings: this.ceilings,
       effective,
       overrides,
+      providers: { mailConfigured: this.mailConfigured, googleConfigured: this.ceilings.googleSignIn },
       appVersions: buildAppVersionsAdmin(this.fileVersions(), overrides.appVersions)
     };
   }
 
-  private withLiveAppVersions(settings: AdminSettings): AdminSettings {
+  private withLiveAppVersions(settings: RuntimeSettingsSnapshot): RuntimeSettingsSnapshot {
     if (!this.appVersions) return settings;
     return {
       ...settings,
@@ -143,16 +176,16 @@ export class RuntimeSettings {
   }
 
   /** Đọc đồng bộ bản tốt gần nhất (dùng cho callback đồng bộ của WebSocket hub); hết hạn thì làm mới nền. */
-  peek(): AdminSettings {
+  peek(): RuntimeSettingsSnapshot {
     if (this.expiresAt <= this.now() && !this.pending) void this.read();
     return this.withLiveAppVersions(this.lastGood);
   }
 
-  read(): Promise<AdminSettings> {
+  read(): Promise<RuntimeSettingsSnapshot> {
     if (this.pending) return this.pending;
     if (this.expiresAt > this.now()) return Promise.resolve(this.withLiveAppVersions(this.lastGood));
-    const refresh = async (): Promise<AdminSettings> => {
-      let settings: AdminSettings | undefined;
+    const refresh = async (): Promise<RuntimeSettingsSnapshot> => {
+      let settings: RuntimeSettingsSnapshot | undefined;
       try {
         const [row] = await (await this.db.get()).select().from(table);
         settings = this.snapshot(row?.overrides ?? {});
@@ -199,7 +232,7 @@ export class RuntimeSettings {
     return undefined;
   }
 
-  async update(update: AdminSettingsUpdate, entry: AdminAuditEntry): Promise<AdminSettings> {
+  async update(update: AdminSettingsUpdate, entry: AdminAuditEntry): Promise<RuntimeSettingsSnapshot> {
     const result = await withAdminAudit(await this.db.get(), entry, async (tx) => {
       await tx.insert(table).values({ id: 1, overrides: {} }).onConflictDoNothing({ target: table.id });
       const [current] = await tx.select({ overrides: table.overrides }).from(table).where(eq(table.id, 1)).for('update');

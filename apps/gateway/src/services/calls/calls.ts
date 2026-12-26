@@ -43,6 +43,8 @@ export interface CallsDeps {
   budget: TurnBudget;
   now: () => Date;
   maxParticipants: number;
+  participantLimit?: () => Promise<number>;
+  enabled?: () => Promise<boolean>;
   log: { warn: (o: object, msg: string) => void };
 }
 
@@ -78,6 +80,11 @@ const ORDER: Record<CallParticipant['state'], number> = { joined: 0, invited: 1,
 
 export function createCalls(deps: CallsDeps): CallsService {
   const { db, bus, eligibility, backend, ice, budget, now, maxParticipants, log } = deps;
+  const participantLimit = deps.participantLimit ?? (async () => maxParticipants);
+  const joinInfo = async (call: CallRow, userId: string, limit: number): Promise<CallJoinInfo> => {
+    const info = await backend.joinInfo(call, userId);
+    return info.mode === 'mesh' ? { ...info, maxParticipants: Math.min(info.maxParticipants, limit) } : info;
+  };
   const iceHits = new Map<string, number[]>();
   /** Có thể còn cuộc gọi mở không (bộ nhớ, một instance). `true` lúc khởi động để lần quét đầu bắt cuộc gọi treo. */
   let mayHaveOpenCalls = true;
@@ -267,7 +274,7 @@ export function createCalls(deps: CallsDeps): CallsService {
     let join: CallJoinInfo;
     try {
       await backend.createRoom(row);
-      join = await backend.joinInfo(row, userId);
+      join = await joinInfo(row, userId, await participantLimit());
     } catch (err) {
       log.warn({ reason: err instanceof Error ? err.name : 'error' }, 'call backend failed');
       await d.transaction(async (tx) => {
@@ -287,6 +294,7 @@ export function createCalls(deps: CallsDeps): CallsService {
   }
 
   async function join(userId: string, callId: string) {
+    const limit = await participantLimit();
     const d = await db.get();
     await assertEligible(d, eligibility, userId);
     const c0 = await load(d, callId);
@@ -319,7 +327,7 @@ export function createCalls(deps: CallsDeps): CallsService {
       const already = Boolean(mine?.joinedAt && !mine.leftAt);
       if (already) takeIceToken(userId);
       else {
-        if (ps.filter((p) => p.joinedAt && !p.leftAt).length >= maxParticipants) {
+        if (ps.filter((p) => p.joinedAt && !p.leftAt).length >= limit) {
           throw new GatewayError(409, CallErrorCode.callFull, 'Cuộc gọi đã đủ người');
         }
         // vào lại: GIỮ joinedAt của lượt đầu để `relay_seconds` cộng dồn không bị kẹp theo lượt mới (kẹp lỏng, không thiếu)
@@ -328,7 +336,7 @@ export function createCalls(deps: CallsDeps): CallsService {
       }
       return c;
     });
-    const info = await backend.joinInfo(call, userId);
+    const info = await joinInfo(call, userId, limit);
     const participants = toParticipants(await parts(d, callId));
     await broadcastState(callId);
     return { join: info, participants };
@@ -420,6 +428,7 @@ export function createCalls(deps: CallsDeps): CallsService {
       switch (frame.t) {
         case 'call.accept':
         case 'call.join':
+          if (deps.enabled && !(await deps.enabled())) throw notFound();
           await join(userId, frame.callId);
           return;
         case 'call.decline':
@@ -429,6 +438,7 @@ export function createCalls(deps: CallsDeps): CallsService {
           await leave(userId, frame.callId);
           return;
         case 'call.signal':
+          if (deps.enabled && !(await deps.enabled())) return;
           await relaySignal(userId, frame.callId, frame.to, frame.data);
           return;
         default:

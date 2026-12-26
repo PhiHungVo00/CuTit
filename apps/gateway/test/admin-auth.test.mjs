@@ -480,6 +480,8 @@ test('tài khoản quản trị bị khóa (admin:disable) không đăng nhập 
   const ctx = await makeAdminApp();
   try {
     await makeStaff(ctx);
+    await makeStaff(ctx, 'chu.duphong');
+    await enrollFully(ctx, 'chu.duphong');
     assert.equal((await cli(ctx, ['disable', '--username', 'chu.app'])).code, 0);
     const r = await login(ctx, 'chu.app');
     assert.equal(r.statusCode, 401);

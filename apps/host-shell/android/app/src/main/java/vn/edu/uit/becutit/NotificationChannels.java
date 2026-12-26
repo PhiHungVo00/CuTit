@@ -42,6 +42,10 @@ public final class NotificationChannels {
         NotificationChannel friends = new NotificationChannel("friends", vi ? "Bạn bè" : "Friends", NotificationManager.IMPORTANCE_LOW);
         friends.setDescription(vi ? "Lời mời kết bạn" : "Friend requests");
 
-        nm.createNotificationChannels(java.util.Arrays.asList(messages, calls, friends));
+        // Thông báo hàng loạt do chủ app soạn: tách riêng, mặc định người dùng tự bật mới nhận
+        NotificationChannel announcements = new NotificationChannel("announcements", vi ? "Tin từ Bé Cu Tít" : "Updates from Bé Cu Tít", NotificationManager.IMPORTANCE_DEFAULT);
+        announcements.setDescription(vi ? "Tin tức và thông báo chung từ Bé Cu Tít" : "News and announcements from Bé Cu Tít");
+
+        nm.createNotificationChannels(java.util.Arrays.asList(messages, calls, friends, announcements));
     }
 }

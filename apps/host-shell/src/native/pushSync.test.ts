@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { bannerTarget, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
+import { bannerTarget, createAnnouncementSync, createCallActionHandler, createDeclineCall, createPushSync, deepLinkPath, pushOpenPath } from './pushSync';
 
 const CID = '3f2c1b7e-5d4a-4f0e-9a1b-2c3d4e5f6a7b';
 const CALL = '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -422,5 +422,83 @@ describe('createDeclineCall (không tự tạo tài khoản khách)', () => {
     const send = vi.fn(async () => undefined);
     await createDeclineCall({ info: async () => ({ kind: 'account' as const, userId: 'A' }) }, send)(CALL, actionSignal, 'A');
     expect(send).toHaveBeenCalledExactlyOnceWith(CALL, actionSignal);
+  });
+});
+
+describe('announcement push routing & sync', () => {
+  it('chỉ nhận đường dẫn nằm trong danh sách cố định', () => {
+    expect(pushOpenPath({ type: 'announcement', broadcastId: CID, path: '/luyen-tap-chung' })).toBe('/luyen-tap-chung');
+    expect(pushOpenPath({ type: 'announcement', broadcastId: CID, path: '/evil' })).toBeNull();
+    expect(deepLinkPath('becutit://app/')).toBe('/');
+    expect(deepLinkPath('becutit://app/cai-dat/quyen-rieng-tu')).toBe('/cai-dat/quyen-rieng-tu');
+    expect(deepLinkPath('becutit://app/admin')).toBeNull();
+  });
+
+  it('bật gửi announcementCapable=true, tắt KHÔNG gọi unregisterPush của chat', async () => {
+    const s = setup();
+    const rest = {
+      setAnnouncementOptIn: vi.fn(async () => undefined),
+      revokeAnnouncementConsent: vi.fn(async () => undefined)
+    };
+    const annSync = createAnnouncementSync({
+      push: s.push,
+      rest: async () => rest,
+      appBuild: () => 1000060,
+      locale: () => 'vi',
+      canSend: async () => true
+    });
+    await annSync.enable(CID);
+    s.fireToken(TOKEN);
+    await vi.waitFor(() => expect(rest.setAnnouncementOptIn).toHaveBeenCalledTimes(1));
+    expect(rest.setAnnouncementOptIn).toHaveBeenCalledWith({
+      optIn: true,
+      consentId: CID,
+      token: TOKEN,
+      platform: 'android',
+      appBuild: 1000060,
+      locale: 'vi',
+      announcementCapable: true
+    });
+    await annSync.disable();
+    expect(rest.revokeAnnouncementConsent).toHaveBeenCalledWith(CID);
+    expect(s.push.unregisterPush).not.toHaveBeenCalled();
+  });
+
+  it('tắt push chat khi thông báo hàng loạt đang bật ⇒ KHÔNG gọi unregisterPush; tắt nốt bên còn lại ⇒ mới hủy', async () => {
+    let annActive = true;
+    let chatActive = false;
+    const s = setup();
+    const chatSync = createPushSync({
+      push: s.push as never,
+      rest: async () => s.rest,
+      canSend: async () => true,
+      canUnregister: () => !annActive,
+      appBuild: () => 1004002,
+      locale: () => 'vi',
+      navigate: s.navigate
+    });
+    const rest = {
+      setAnnouncementOptIn: vi.fn(async () => undefined),
+      revokeAnnouncementConsent: vi.fn(async () => undefined)
+    };
+    const annSync = createAnnouncementSync({
+      push: s.push,
+      rest: async () => rest,
+      appBuild: () => 1000060,
+      locale: () => 'vi',
+      canSend: async () => true,
+      canUnregister: () => !chatActive
+    });
+
+    await chatSync.enable(CID);
+    chatActive = true;
+    await annSync.enable(CALL);
+    await chatSync.disable();
+    chatActive = false;
+    expect(s.push.unregisterPush).not.toHaveBeenCalled();
+
+    await annSync.disable();
+    annActive = false;
+    expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
   });
 });

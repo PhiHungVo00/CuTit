@@ -465,3 +465,25 @@ test('Khi bạn nhấc máy: thu chuông ngay ở các máy khác cùng tài kho
   await t.app.push.flush();
   assert.equal(cancelsFor(`tok-${b.userId}`, callId).length, 1);
 });
+
+test('Tạm tắt friendCalls lúc chạy: chặn mở cuộc gọi mới nhưng vẫn nhận /stats của cuộc gọi đang mở', async () => {
+  const paused = await callApp();
+  try {
+    const a = await person(paused, 'pause-a');
+    const b = await person(paused, 'pause-b');
+    const cid = await dm(paused, a, b);
+    const { callId } = (await startCall(paused, a, cid)).json();
+    paused.advance(30_000);
+    const db = await paused.dbp.get();
+    await db.insert(schema.adminRuntimeSettings).values({ id: 1, overrides: { friendCalls: false } })
+      .onConflictDoUpdate({ target: schema.adminRuntimeSettings.id, set: { overrides: { friendCalls: false } } });
+    // Cuộc gọi mới bị chặn
+    assert.equal((await startCall(paused, b, cid)).statusCode, 404);
+    // Cuộc gọi đang mở vẫn báo cáo relaySeconds được để không hụt đo đạc ngân sách TURN
+    assert.equal((await act(paused, a, callId, 'stats', { relaySeconds: 20 })).statusCode, 204);
+    const { ps } = await rowsOf(paused, callId);
+    assert.equal(ps.find((p) => p.userId === a.userId)?.relaySeconds, 20);
+  } finally {
+    await paused.close();
+  }
+});

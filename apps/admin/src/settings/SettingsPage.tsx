@@ -23,7 +23,7 @@ type I18nKey = Parameters<T>[0];
 const FEATURE_KEYS = AdminFeatureKeySchema.options;
 const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
 const CHANNELS = AppChannelSchema.options;
-const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing']);
+const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing', 'friendCalls', 'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice']);
 
 const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   chat: 'feat_chat',
@@ -37,7 +37,17 @@ const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   tts: 'feat_tts',
   vision: 'feat_vision',
   aiImport: 'feat_aiImport',
-  privateEventSharing: 'feat_privateEventSharing'
+  privateEventSharing: 'feat_privateEventSharing',
+  tutorCards: 'feat_tutorCards',
+  tutorQuiz: 'feat_tutorQuiz',
+  tutorQuickReplies: 'feat_tutorQuickReplies',
+  messagePush: 'feat_messagePush',
+  callPush: 'feat_callPush',
+  broadcastPush: 'feat_broadcastPush',
+  friendCalls: 'feat_friendCalls',
+  chatImages: 'feat_chatImages',
+  chatVoice: 'feat_chatVoice',
+  googleSignIn: 'feat_googleSignIn'
 };
 
 const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
@@ -47,7 +57,17 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   GLOBAL_MAX_VISION_PER_DAY: 'settingsLimit_GLOBAL_MAX_VISION_PER_DAY',
   GLOBAL_MAX_LIVE_SECONDS_PER_DAY: 'settingsLimit_GLOBAL_MAX_LIVE_SECONDS_PER_DAY',
   LIVE_MAX_CALL_SECONDS: 'settingsLimit_LIVE_MAX_CALL_SECONDS',
-  LIVE_MAX_SECONDS_PER_DAY: 'settingsLimit_LIVE_MAX_SECONDS_PER_DAY'
+  LIVE_MAX_SECONDS_PER_DAY: 'settingsLimit_LIVE_MAX_SECONDS_PER_DAY',
+  LIVE_MAX_SESSIONS_PER_DAY: 'settingsLimit_LIVE_MAX_SESSIONS_PER_DAY',
+  MAX_CHAT_TURNS_PER_DAY: 'settingsLimit_MAX_CHAT_TURNS_PER_DAY',
+  MAX_LLM_TOKENS_PER_DAY: 'settingsLimit_MAX_LLM_TOKENS_PER_DAY',
+  MAX_STT_SECONDS_PER_DAY: 'settingsLimit_MAX_STT_SECONDS_PER_DAY',
+  MAX_TTS_CHARS_PER_DAY: 'settingsLimit_MAX_TTS_CHARS_PER_DAY',
+  GUEST_QUOTA_FACTOR: 'settingsLimit_GUEST_QUOTA_FACTOR',
+  MAIL_DAILY_CAP: 'settingsLimit_MAIL_DAILY_CAP',
+  MAIL_USER_DAILY_CAP: 'settingsLimit_MAIL_USER_DAILY_CAP',
+  CALL_MAX_PARTICIPANTS: 'settingsLimit_CALL_MAX_PARTICIPANTS',
+  BROADCAST_MAX_PER_DAY: 'settingsLimit_BROADCAST_MAX_PER_DAY'
 };
 
 const CHANNEL_LABEL: Record<AppChannel, I18nKey> = {
@@ -86,7 +106,7 @@ function draftFrom(data: AdminSettings): {
 } {
   const features = {} as FeatureDraft;
   for (const key of FEATURE_KEYS) {
-    features[key] = data.ceilings[key] && data.overrides[key] !== false;
+    features[key] = data.ceilings[key] === true && data.overrides[key] !== false;
   }
   const limits = {} as LimitDraft;
   for (const key of LIMIT_KEYS) {
@@ -167,16 +187,17 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     const out: Partial<Record<AdminRuntimeLimitKey, string>> = {};
     if (!data || !limits) return out;
     for (const key of LIMIT_KEYS) {
-      const raw = limits[key].trim();
-      if (!raw) continue;
-      if (!/^\d+$/.test(raw)) {
-        out[key] = t('settingsLimitBadNumber');
-        continue;
-      }
-      const num = Number(raw);
       const max = data.ceilings[key];
-      if (!Number.isSafeInteger(num)) {
+      const raw = limits[key].trim();
+      if (max === undefined || !raw) continue;
+      const num = Number(raw.replace(',', '.'));
+      const factor = key === 'GUEST_QUOTA_FACTOR';
+      if (factor && (!/^\d+(?:[.,]\d+)?$/.test(raw) || num > 1)) {
+        out[key] = t('settingsFactorBadNumber');
+      } else if (!factor && (!/^\d+$/.test(raw) || !Number.isSafeInteger(num))) {
         out[key] = t('settingsLimitBadNumber');
+      } else if (key === 'CALL_MAX_PARTICIPANTS' && num < 2) {
+        out[key] = t('settingsCallMinimum');
       } else if (num >= max) {
         out[key] = t('settingsLimitTooHigh', { max: fmt(max) });
       }
@@ -263,13 +284,13 @@ export function SettingsPage({ client }: { client: AdminClient }) {
     }
 
     for (const key of LIMIT_KEYS) {
-      if (limitErrors[key]) continue;
+      const max = data.ceilings[key];
+      if (max === undefined || limitErrors[key]) continue;
       const raw = limits[key].trim();
       const savedVal = data.overrides[key];
-      const nextVal = raw === '' ? undefined : Number(raw);
+      const nextVal = raw === '' ? undefined : Number(raw.replace(',', '.'));
       if (savedVal === nextVal) continue;
       nextPatch[key] = nextVal === undefined ? null : nextVal;
-      const max = data.ceilings[key];
       list.push({
         key,
         label: t(LIMIT_LABEL[key]),
@@ -477,12 +498,28 @@ export function SettingsPage({ client }: { client: AdminClient }) {
       {data && features && limits && appDraft && maintenanceDraft ? (
         <form onSubmit={handleSubmit} noValidate>
           <div className="metrics-grid">
+            {data.providers ? (
+              <section className="ops-block metrics-wide" aria-labelledby="settings-providers-h">
+                <h3 id="settings-providers-h">{t('settingsProviderStatus')}</h3>
+                <ul className="settings-list">
+                  <li className="settings-row">
+                    <span>{t('settingsMailProvider')}</span>
+                    <span className="chip">{t(data.providers.mailConfigured ? 'settingsProviderReady' : 'settingsProviderNotReady')}</span>
+                  </li>
+                  <li className="settings-row">
+                    <span>{t('settingsGoogleProvider')}</span>
+                    <span className="chip">{t(data.providers.googleConfigured ? 'settingsProviderReady' : 'settingsProviderNotReady')}</span>
+                  </li>
+                </ul>
+              </section>
+            ) : null}
             <section className="ops-block" aria-labelledby="settings-features-h">
               <h3 id="settings-features-h"><OpsGlyph name="sliders" />{t('settingsFeaturesTitle')}</h3>
               <p className="muted small settings-hint">{t('settingsFeaturesHint')}</p>
               <ul className="settings-list">
                 {FEATURE_KEYS.map((key) => {
                   const serverOn = data.ceilings[key];
+                  if (serverOn === undefined) return null;
                   const on = serverOn && features[key];
                   const id = `setting-feat-${key}`;
                   const descId = `${id}-desc`;
@@ -535,12 +572,14 @@ export function SettingsPage({ client }: { client: AdminClient }) {
               <ul className="settings-list">
                 {LIMIT_KEYS.map((key) => {
                   const max = data.ceilings[key];
+                  if (max === undefined) return null;
                   const val = limits[key];
                   const err = limitErrors[key];
                   const id = `setting-limit-${key}`;
                   const hintId = `${id}-hint`;
                   const errId = `${id}-err`;
-                  const locked = max === 0 && val.trim() === '';
+                  const min = key === 'CALL_MAX_PARTICIPANTS' ? 2 : 0;
+                  const locked = max === min && val.trim() === '';
 
                   return (
                     <li key={key} className="settings-row settings-row-limit">
@@ -554,7 +593,7 @@ export function SettingsPage({ client }: { client: AdminClient }) {
                       <input
                         id={id}
                         type="text"
-                        inputMode="numeric"
+                        inputMode={key === 'GUEST_QUOTA_FACTOR' ? 'decimal' : 'numeric'}
                         autoComplete="off"
                         className="settings-limit-input"
                         value={val}

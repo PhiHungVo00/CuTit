@@ -8,13 +8,20 @@ import type { MailProvider } from '../mail/MailProvider.js';
 
 /**
  * Cảnh báo email cho chủ app (spec §5.4): đăng nhập quản trị thành công, sai mã 6 số quá 5 lần, cấp vai trò mới.
- * - Gửi về `admin_accounts.email` (người vận hành đặt bằng `admin:create --email`, tin cậy vì chỉ ai vào được máy chủ mới đặt được);
- *   không có email hoặc `MAIL_PROVIDER=none` => bỏ qua.
+ * - Gửi về `admin_accounts.email` (có thể đặt qua `admin:create --email` trên máy chủ hoặc do `owner` nhập qua
+ *   `POST /admin/v1/staff` — email tạo qua web CHƯA được xác minh); không có email hoặc `MAIL_PROVIDER=none` => bỏ qua.
  * - Chạy NỀN, không bao giờ làm hỏng hay làm chậm đăng nhập; lỗi gửi chỉ thành cảnh báo trong log (không có địa chỉ/nội dung).
  * - Tính vào trần thư/ngày chung (MAIL_DAILY_CAP) như mọi thư khác của app.
  * - Nội dung KHÔNG chứa IP, tên đăng nhập, mã hay token: chỉ nói chuyện gì xảy ra và lúc nào (giờ UTC).
  */
-export type AdminAlertKind = 'login' | 'totp_failures' | 'role_granted';
+export type AdminAlertKind =
+  | 'login'
+  | 'totp_failures'
+  | 'role_granted'
+  | 'role_revoked'
+  | 'account_disabled'
+  | 'password_changed'
+  | 'totp_reset';
 
 interface Warn {
   warn: (obj: unknown, msg?: string) => void;
@@ -38,8 +45,32 @@ function message(kind: AdminAlertKind, at: Date): { subjectVi: string; subjectEn
     role_granted: {
       vi: 'Tài khoản của bạn vừa được cấp quyền quản trị',
       en: 'Your account was just granted admin access',
-      detailVi: 'Tài khoản của bạn vừa được cấp một vai trò quản trị bằng lệnh trên máy chủ.',
-      detailEn: 'Your account was just granted an admin role from the server command line.'
+      detailVi: 'Tài khoản của bạn vừa được cấp một vai trò quản trị.',
+      detailEn: 'Your account was just granted an admin role.'
+    },
+    role_revoked: {
+      vi: 'Cảnh báo: vai trò của tài khoản quản trị vừa bị thu hồi',
+      en: 'Alert: a role was revoked from your admin account',
+      detailVi: 'Một vai trò quản trị vừa bị thu hồi khỏi tài khoản của bạn và mọi phiên đã bị đóng.',
+      detailEn: 'A role was revoked from your admin account and all sessions were closed.'
+    },
+    account_disabled: {
+      vi: 'Cảnh báo: tài khoản quản trị của bạn vừa bị tắt',
+      en: 'Alert: your admin account was disabled',
+      detailVi: 'Tài khoản quản trị của bạn vừa bị vô hiệu hóa và mọi phiên đã bị đóng.',
+      detailEn: 'Your admin account was disabled and all sessions were closed.'
+    },
+    password_changed: {
+      vi: 'Cảnh báo: mật khẩu tài khoản quản trị vừa bị đổi',
+      en: 'Alert: your admin account password was changed',
+      detailVi: 'Mật khẩu tài khoản quản trị của bạn vừa được đặt lại và mọi phiên đã bị đóng.',
+      detailEn: 'Your admin account password was reset and all sessions were closed.'
+    },
+    totp_reset: {
+      vi: 'Cảnh báo: mã 6 số (TOTP) quản trị vừa bị đặt lại',
+      en: 'Alert: your admin 6-digit code (TOTP) was reset',
+      detailVi: 'Mã 6 số và mã dự phòng của tài khoản quản trị vừa bị xóa, mọi phiên đã bị đóng và mã mời mới đã được tạo.',
+      detailEn: 'Your admin 6-digit code and backup codes were cleared, all sessions were closed, and a new invite code was created.'
     }
   }[kind];
   return {
@@ -81,7 +112,7 @@ export class AdminAlerts {
   constructor(
     private readonly db: DbProvider,
     private readonly mail: MailProvider,
-    private readonly config: Pick<GatewayConfig, 'MAIL_DAILY_CAP'>,
+    private readonly dailyCap: () => Promise<number>,
     private readonly clock: Clock,
     private readonly log?: Warn
   ) {}
@@ -96,7 +127,10 @@ export class AdminAlerts {
 
   notify(kind: AdminAlertKind, userId: string): void {
     if (!this.mail.available()) return;
-    this.track(async () => sendAdminAlert(await this.db.get(), this.mail, this.config, kind, userId, this.clock(), this.log), `alert:${kind}`);
+    this.track(async () => {
+      const cap = await this.dailyCap();
+      return sendAdminAlert(await this.db.get(), this.mail, { MAIL_DAILY_CAP: cap }, kind, userId, this.clock(), this.log);
+    }, `alert:${kind}`);
   }
 
   async flush(): Promise<void> {
