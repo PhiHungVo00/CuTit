@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const appId = 'vn.edu.uit.becutit.rn';
+const apk = 'apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk';
+const dumpPath = '/data/local/tmp/cutit-rn-smoke.xml';
+const username = 'smoke' + randomBytes(6).toString('hex');
+const password = 'Smoke9' + randomBytes(12).toString('hex');
+const serial = process.env.ANDROID_SERIAL || 'emulator-5554';
+
+function adb(...args) {
+  try {
+    return execFileSync('adb', ['-s', serial, ...args], {
+      timeout: args[0] === 'install' ? 120_000 : 15_000,
+      maxBuffer: 8 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    // Lỗi execFile có thể chứa đối số mật khẩu hoặc nội dung XML.
+    throw new Error('ADB thất bại (' + args[0] + ')' +
+      (args[0] === 'shell' ? ' khi chạy ' + args[1] : ''));
+  }
+}
+
+function ui() {
+  const dump = adb('shell', 'uiautomator', 'dump', dumpPath).toString();
+  if (!dump.includes('dumped to:')) throw new Error('Chưa đọc được cây giao diện');
+  const xml = adb('exec-out', 'cat', dumpPath).toString();
+  return Array.from(xml.matchAll(/<node\s+([^>]+)>/g), ([, attributes]) =>
+    Object.fromEntries(Array.from(attributes.matchAll(/([\w-]+)="([^"]*)"/g),
+      ([, key, value]) => [key, value])),
+  ).filter(node => node.package === appId);
+}
+
+function findId(nodes, id) {
+  return nodes.find(node =>
+    node['resource-id'] === id || node['resource-id'] === appId + ':id/' + id);
+}
+
+async function waitFor(description, read, timeout = 25_000) {
+  const deadline = Date.now() + timeout;
+  let lastError;
+  do {
+    try {
+      const value = read();
+      if (value) return value;
+    } catch (error) {
+      lastError = error.message;
+    }
+    await delay(250);
+  } while (Date.now() < deadline);
+  throw new Error('Hết thời gian chờ ' + description + (lastError ? ' (' + lastError + ')' : ''));
+}
+
+function element(id, matches = () => true) {
+  return waitFor(id, () => {
+    const node = findId(ui(), id);
+    return node && matches(node) && node;
+  });
+}
+
+function shell(...args) {
+  return adb('shell', ...args).toString();
+}
+
+async function tap(id, matches = () => true) {
+  const node = await element(id, candidate => candidate.enabled !== 'false' && matches(candidate));
+  const bounds = node.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
+  assert(bounds, 'Thiếu tọa độ cho ' + id);
+  const [left, top, right, bottom] = bounds.slice(1).map(Number);
+  assert(right > left && bottom > top, 'Phần tử nằm ngoài màn hình ' + id);
+  shell('input', 'tap', String(Math.floor((left + right) / 2)), String(Math.floor((top + bottom) / 2)));
+  return node;
+}
+
+async function enterCredentials() {
+  const nameField = await tap('login-username');
+  if (nameField.text !== username) shell('input', 'text', username);
+  await tap('login-password');
+  shell('input', 'text', password);
+  // Ẩn bàn phím để nút gửi hiện trọn vẹn.
+  if (/\bmInputShown=true\b/.test(shell('dumpsys', 'input_method'))) {
+    shell('input', 'keyevent', 'KEYCODE_BACK');
+  }
+}
+
+async function home() {
+  shell('am', 'force-stop', appId);
+  const result = shell('am', 'start', '-W', '-n', appId + '/.MainActivity');
+  assert(result.includes('Status: ok'), 'Không mở được MainActivity');
+  await element('nav-login');
+}
+
+async function screenshot(name) {
+  const directory = join(process.env.RUNNER_TEMP, 'cutit-rn-screenshots');
+  const png = adb('exec-out', 'screencap', '-p');
+  assert(png.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')), 'Ảnh PNG không hợp lệ');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, name + '.png'), png);
+}
+
+function logcat(...filters) {
+  return adb('logcat', '-d', '-t', '1500', '-v', 'brief', ...filters).toString();
+}
+
+function printFailureLogs() {
+  try {
+    const logs = logcat()
+      .split(/\r?\n/)
+      .filter(line => /^[VDIWEAF]\/(?:AndroidRuntime|ReactNativeJS|CuTit[\w.-]*)\s*\(/.test(line))
+      .slice(-100)
+      .join('\n')
+      .replaceAll(password, '[REDACTED]')
+      .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
+      .replace(/eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, '[REDACTED]')
+      .replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, '[REDACTED]')
+      .replace(/\b(?:[0-9A-HJKMNP-TV-Z]{4}[- ]){3}[0-9A-HJKMNP-TV-Z]{4}\b|\b[0-9A-HJKMNP-TV-Z]{16}\b/gi, '[REDACTED]');
+    console.error(logs || 'Không có dòng logcat khớp bộ lọc.');
+  } catch {
+    console.error('Không đọc được logcat.');
+  }
+}
+
+assert(process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux' &&
+  process.env.RUNNER_TEMP, 'Cần runner Linux của GitHub Actions');
+assert(shell('getprop', 'ro.kernel.qemu').trim() === '1' &&
+  shell('getprop', 'ro.build.version.sdk').trim() === '35', 'Cần giả lập Android 35');
+
+const checks = [
+  ['Màn chính', async () => {
+    adb('install', apk);
+    shell('input', 'keyevent', 'KEYCODE_WAKEUP');
+    shell('wm', 'dismiss-keyguard');
+    shell('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
+    await home();
+    await screenshot('01-trang-chu');
+  }],
+  ['Đăng nhập', async () => {
+    await home();
+    await tap('nav-login');
+    const signedOut = node => node.text === 'Chưa đăng nhập';
+    const signedIn = node => node.text === 'Đã đăng nhập · Tài khoản';
+    await element('login-status', signedOut);
+    await screenshot('02-form-dang-nhap');
+    await enterCredentials();
+    await tap('login-register');
+    await element('login-status', signedIn);
+    await tap('login-logout');
+    await element('login-status', signedOut);
+    await enterCredentials();
+    await tap('login-submit');
+    await element('login-status', signedIn);
+    await tap('login-check');
+    const nodes = await waitFor('phiên hợp lệ', () => {
+      const current = ui();
+      return current.some(node => node.text === 'Phiên đăng nhập hợp lệ.') && current;
+    });
+    // Form ở trên được chụp khi trống. Chỉ chụp trạng thái phiên nếu không hiện mã khôi phục.
+    if (!nodes.some(node => node.text === 'Mã khôi phục')) {
+      await screenshot('03-phien-hop-le');
+    }
+  }],
+  ['Bài tập nạp động', async () => {
+    await home();
+    await tap('nav-remote');
+    await element('remote-title');
+    await waitFor('log CuTitRemote nạp bài tập', () =>
+      logcat('ReactNativeJS:V', 'CuTitRemote:V', '*:S')
+        .includes('[CuTitRemote] exercise/Exercise loaded'));
+    console.log('CuTitRemote: exercise/Exercise loaded');
+    await tap('remote-option-0');
+    if (!findId(ui(), 'remote-result')) {
+      const viewport = shell('wm', 'size').trim().match(/(\d+)x(\d+)$/);
+      assert(viewport, 'Không đọc được kích thước màn hình');
+      const width = Number(viewport[1]);
+      const height = Number(viewport[2]);
+      const x = String(Math.floor(width / 2));
+      shell('input', 'swipe', x, String(Math.floor(height * 0.8)),
+        x, String(Math.floor(height * 0.4)), '350');
+    }
+    await element('remote-result');
+    await screenshot('04-bai-tap');
+  }],
+  ['Ghi âm', async () => {
+    shell('pm', 'grant', appId, 'android.permission.RECORD_AUDIO');
+    await home();
+    await tap('nav-record');
+    await tap('record-toggle');
+    const stop = node => node['content-desc'] === 'Dừng ghi âm';
+    await element('record-toggle', stop);
+    await delay(3_000);
+    await tap('record-toggle', stop);
+    await element('record-result');
+    await screenshot('05-ghi-am');
+    const recording = await waitFor('log CuTitRecord', () =>
+      logcat('CuTitRecord:I', '*:S').match(
+        /sampleRate=(\d+) channels=(\d+) bits(?:PerSample)?=(\d+) durationMs=(\d+) bytes=(\d+) rms=([0-9.Ee+-]+)/,
+      ));
+    const [, rate, channels, bits, duration, bytes, rmsText] = recording;
+    const rms = Number(rmsText);
+    assert(Number.isFinite(rms) && rms >= 0, 'RMS không hợp lệ');
+    console.log('CuTitRecord: sampleRate=' + rate + ' channels=' + channels +
+      ' bits=' + bits + ' durationMs=' + duration + ' rms=' + rms);
+    if (rms === 0) console.log('Bản ghi im lặng (RMS = 0).');
+    assert(rate === '16000' && channels === '1' && bits === '16', 'Sai định dạng PCM');
+    assert(Number(duration) >= 3_000 && Number(bytes) > 44, 'Bản ghi thiếu dữ liệu hoặc ngắn hơn 3 giây');
+  }],
+];
+
+for (const [name, check] of checks) {
+  try {
+    adb('logcat', '-c');
+    await check();
+    console.log('PASS ' + name);
+  } catch (error) {
+    process.exitCode = 1;
+    console.error('FAIL ' + name + ' — ' + error.message);
+    printFailureLogs();
+  }
+}
+
+// Xóa phiên thử trên AVD để bước gọi thoại tạo tài khoản riêng trên cùng APK.
+try {
+  shell('rm', '-f', dumpPath);
+  assert(shell('pm', 'clear', appId).trim() === 'Success', 'Không xóa được phiên thử');
+  await home();
+} catch {
+  console.error('Không đưa được app về màn chính sau smoke.');
+  process.exitCode = 1;
+}

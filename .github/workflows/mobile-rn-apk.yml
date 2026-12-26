@@ -1,0 +1,161 @@
+name: APK React Native và smoke Android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/mobile-rn-apk.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: mobile-rn-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      TURBO_TELEMETRY_DISABLED: '1'
+      ANDROID_SERIAL: emulator-5554
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Dựng API client và Gateway
+        env:
+          COREPACK_ENABLE_AUTO_PIN: '0'
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile
+          pnpm exec turbo run build --filter=@vietlearning/api-client... --filter=@vietlearning/gateway... --env-mode=loose
+
+      - name: Cài thư viện RN và kiểm kiểu
+        working-directory: apps/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          node --check scripts/emulator-smoke.mjs
+
+      - name: Dựng APK debug x86_64
+        working-directory: apps/mobile/android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            'platforms;android-37' 'build-tools;37.0.0' 'ndk;27.1.12297006'
+          chmod +x gradlew
+          ./gradlew assembleDebug -PreactNativeArchitectures=x86_64 --no-daemon
+
+      - name: Tải APK debug
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-debug-x86_64
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Khởi động Gateway thử trên cổng 4030
+        env:
+          NODE_ENV: development
+          HOST: 127.0.0.1
+          PORT: '4030'
+          PGLITE_DIR: memory://
+          AUTH_REQUIRED: 'true'
+          CORS_ORIGIN: https://localhost,http://localhost,capacitor://localhost,http://localhost:3000
+          CHAT_ENABLED: 'true'
+          GEMINI_API_KEY: ''
+          PUSH_PROVIDER: none
+          TURN_PROVIDER: none
+          BECUTIT_ENV_FILE: ${{ runner.temp }}/cutit-rn-no-env-file
+          BLOB_DIR: ${{ runner.temp }}/cutit-rn-blobs
+        run: |
+          node --input-type=module >/dev/null 2>&1 <<'JS' &
+          import { loadConfig } from './apps/gateway/dist/config.js';
+          import { buildApp } from './apps/gateway/dist/app.js';
+          const config = loadConfig();
+          const gateway = await buildApp(config, { logger: false });
+          await gateway.listen({ host: config.HOST, port: config.PORT });
+          JS
+          gateway_pid=$!
+          for ((attempt = 0; attempt < 60; attempt++)); do
+            if curl --silent --fail --max-time 2 http://127.0.0.1:4030/healthz/db >/dev/null; then
+              exit 0
+            fi
+            if ! kill -0 "$gateway_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          echo 'Gateway thử chưa sẵn sàng trên cổng 4030.' >&2
+          exit 1
+
+      - name: Khởi động AVD Android 35
+        id: avd
+        timeout-minutes: 15
+        run: |
+          test -c /dev/kvm
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo chown "$(id -u)" /dev/kvm
+            sudo chmod u+rw /dev/kvm
+          fi
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/cutit-rn-avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          avdmanager create avd --name cutit-rn-smoke --package "$image" <<< no
+          emulator -accel-check
+          adb start-server
+          # Giữ thiết bị âm thanh ảo để AudioRecord chạy, với mic máy host tắt mặc định.
+          emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software -no-window \
+            -no-snapshot -no-boot-anim -camera-back none -camera-front none -no-metrics \
+            >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
+          emulator_pid=$!
+          boot_deadline=$((SECONDS + 300))
+          while ((SECONDS < boot_deadline)); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              break
+            fi
+            if [[ "$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]] &&
+               timeout 5s adb shell pm path android >/dev/null 2>&1; then
+              printf '%s\n' "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo 'Android 35 chưa khởi động xong.' >&2
+          tail -n 50 "$RUNNER_TEMP/cutit-rn-emulator.log"
+          exit 1
+
+      - name: Smoke React Native
+        timeout-minutes: 10
+        run: node apps/mobile/scripts/emulator-smoke.mjs
+
+      - name: Smoke gọi thoại
+        if: ${{ always() && steps.avd.outcome == 'success' && hashFiles('apps/mobile/scripts/call-smoke.mjs') != '' }}
+        timeout-minutes: 10
+        run: node apps/mobile/scripts/call-smoke.mjs
+
+      - name: Tải ảnh màn hình thử nghiệm
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cutit-rn-screenshots
+          path: ${{ runner.temp }}/cutit-rn-screenshots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
