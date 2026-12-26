@@ -54,7 +54,7 @@ const FIELD: Record<Exclude<ContentKind, 'course' | 'unit'>, keyof Omit<ContentB
  * Bundle từ các bản ĐÃ DUYỆT (bỏ mục `deprecated`). Thứ tự unit theo `unitIds` của mục `course` đã duyệt.
  * Mỗi mảng sắp theo mã (số học) để kết quả ổn định giữa các lần chạy.
  */
-export async function loadApproved(db: Db): Promise<ApprovedState> {
+export async function loadApproved(db: Pick<Db, 'select'>): Promise<ApprovedState> {
   const rows = await db
     .select()
     .from(contentEntries)

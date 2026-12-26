@@ -1,9 +1,15 @@
+import { sql } from 'drizzle-orm';
+import type { Tx } from '../admin/audit.js';
+import type { BlobStore } from '../blob/BlobStore.js';
+
 /** Giới hạn của quản trị soạn bài (một nơi, để route và test cùng dùng). */
 const MB = 1024 * 1024;
 
 export const CONTENT_LIMITS = {
   /** tệp nhập (bảng tính, CSV, JSON, docx, pdf) */
   importFileBytes: 20 * MB,
+  importPendingPerEditor: 5,
+  importPendingTotal: 25,
   /** tệp zip nhập */
   zipBytes: 100 * MB,
   /** zip: tổng dung lượng sau giải nén và số tệp */
@@ -24,3 +30,12 @@ export const CONTENT_LIMITS = {
   audioBytes: 5 * MB,
   audioSeconds: 15
 } as const;
+
+/** Khóa chung cho các luồng ghi tệp nội dung có kiểm dung lượng. */
+export async function lockContentStorage(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('content-storage', 0))`);
+}
+
+export async function contentBytesRemaining(blob: BlobStore, capBytes: number): Promise<number> {
+  return Math.max(0, Math.floor(capBytes - await blob.totalBytes('content/', { fresh: true })));
+}
