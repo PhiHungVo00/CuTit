@@ -471,8 +471,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   });
 
   // Âm thanh dựng sẵn: công khai, ngoài /v1 (xem routes/audio.ts)
-  await app.register(audioRoutes, { store: audioStore, blob });
-  await app.register(mediaRoutes, { dir: config.MEDIA_DIR, blob });
+  await app.register(audioRoutes, { store: audioStore, blob, db });
+  await app.register(mediaRoutes, { dir: config.MEDIA_DIR, blob, db });
 
   app.get('/healthz', async () => ({ status: 'healthy', timestamp: new Date().toISOString() }));
   // Cho dịch vụ canh sập bên ngoài. Tách khỏi /healthz: DB hỏng thì khởi động lại Gateway không giúp gì.
