@@ -49,15 +49,10 @@ const stable = (value: unknown): string => JSON.stringify(value, (_, v: unknown)
  */
 export function fingerprint(refs: readonly ExerciseRef[], dialect = learnerStore.getState().preferences.dialect): string {
   const src = getContentSource();
-  const lists: readonly (readonly { id: string }[])[] = [
-    src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues,
-    ...(src.honorificPairs ? [src.honorificPairs] : []),
-    ...(src.dialectEntries ? [src.dialectEntries] : []),
-  ];
-  const dep = src.deprecatedLearnerIds;
-  const extra = (dep?.honorificPairs?.length || dep?.dialectEntries?.length || (dialect !== 'north' && src.dialectEntries?.length))
-    ? ':' + digest(stable([dialect !== 'north' ? src.dialectEntries ?? [] : [], dep?.honorificPairs ?? [], dep?.dialectEntries ?? []]))
-    : '';
+  const lists: readonly (readonly { id: string }[])[] = [src.words, src.sentences, src.letters, src.rimes, src.syllables, src.media, src.situations, src.stories, src.dialogues];
+  // Xưng hô và phương ngữ đã phát hành (sửa hay ngừng dùng) thì bỏ phiên dở: chữ và đáp án có thể đã đổi.
+  const published = [src.honorificPairs, src.dialectEntries, src.deprecatedLearnerIds];
+  const extra = published.some(Boolean) ? ':' + digest(stable(published)) : '';
   return refs.map((ref) => {
     const ids = idsOf(ref);
     const body = lists.flatMap((list) => list.filter((x) => ids.has(x.id))
