@@ -222,11 +222,12 @@ export async function logoutByRefreshToken(db: Db, tokenHash: string, everywhere
   return { userId: row.userId, familyId: row.familyId, revokedAll: everywhere && live };
 }
 
-/** Đăng xuất một máy = thu hồi cả họ token của máy đó (token đã xoay vòng của họ cũng chết) */
+/** Đăng xuất một máy = thu hồi cả họ token của máy đó (token đã xoay vòng của họ cũng chết) và xóa push token của họ */
 export async function revokeFamily(db: Db, userId: string, familyId: string, now: Date): Promise<void> {
   await db.transaction(async (tx) => {
     await lockUserSessions(tx, userId);
     await tx.update(refreshTokens).set({ revokedAt: now }).where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
+    await tx.delete(schema.pushTokens).where(and(eq(schema.pushTokens.userId, userId), eq(schema.pushTokens.familyId, familyId)));
   });
 }
 

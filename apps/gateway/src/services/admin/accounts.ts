@@ -154,7 +154,12 @@ export async function changeStaffAccount(
   if (actor.actorUserId === id && (action === 'disable' || removingOwner || action === 'reset-totp')) {
     throw new StaffChangeError('staff_self_lock');
   }
-  if (actor.actorKind === 'user' && actor.actorUserId !== id && targetIsOwner && (action === 'reset-totp' || action === 'set-password')) {
+  if (
+    actor.actorKind === 'user' &&
+    actor.actorUserId !== id &&
+    targetIsOwner &&
+    (action === 'reset-totp' || action === 'set-password' || removingOwner || action === 'disable')
+  ) {
     throw new StaffChangeError('staff_owner_cli_only');
   }
 

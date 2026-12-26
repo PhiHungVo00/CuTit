@@ -463,4 +463,42 @@ describe('announcement push routing & sync', () => {
     expect(rest.revokeAnnouncementConsent).toHaveBeenCalledWith(CID);
     expect(s.push.unregisterPush).not.toHaveBeenCalled();
   });
+
+  it('tắt push chat khi thông báo hàng loạt đang bật ⇒ KHÔNG gọi unregisterPush; tắt nốt bên còn lại ⇒ mới hủy', async () => {
+    let annActive = true;
+    let chatActive = false;
+    const s = setup();
+    const chatSync = createPushSync({
+      push: s.push as never,
+      rest: async () => s.rest,
+      canSend: async () => true,
+      canUnregister: () => !annActive,
+      appBuild: () => 1004002,
+      locale: () => 'vi',
+      navigate: s.navigate
+    });
+    const rest = {
+      setAnnouncementOptIn: vi.fn(async () => undefined),
+      revokeAnnouncementConsent: vi.fn(async () => undefined)
+    };
+    const annSync = createAnnouncementSync({
+      push: s.push,
+      rest: async () => rest,
+      appBuild: () => 1000060,
+      locale: () => 'vi',
+      canSend: async () => true,
+      canUnregister: () => !chatActive
+    });
+
+    await chatSync.enable(CID);
+    chatActive = true;
+    await annSync.enable(CALL);
+    await chatSync.disable();
+    chatActive = false;
+    expect(s.push.unregisterPush).not.toHaveBeenCalled();
+
+    await annSync.disable();
+    annActive = false;
+    expect(s.push.unregisterPush).toHaveBeenCalledTimes(1);
+  });
 });

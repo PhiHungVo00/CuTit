@@ -38,7 +38,7 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
     }
     await tx
       .insert(pushTokens)
-      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, createdAt: now, lastSeenAt: now })
+      .values({ userId, token: t.token, platform: t.platform, appBuild: t.appBuild, locale: t.locale, callActions: t.callActions ?? false, consentId: t.consentId, familyId: family ?? null, createdAt: now, lastSeenAt: now })
       .onConflictDoUpdate({
         target: pushTokens.token,
         set: {
@@ -48,6 +48,7 @@ export async function registerPushToken(db: Db, userId: string, t: PushToken, no
           locale: t.locale,
           callActions: t.callActions ?? false,
           consentId: t.consentId,
+          familyId: family ? family : sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.familyId} ELSE NULL END`,
           // Đổi tài khoản trên cùng thiết bị: xóa opt-in thông báo hàng loạt của tài khoản cũ
           announcementsOptIn: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.announcementsOptIn} ELSE false END`,
           announcementsConsentId: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.announcementsConsentId} ELSE NULL END`,
@@ -148,6 +149,7 @@ export async function setAnnouncementOptIn(
         announcementsOptIn: true,
         announcementsConsentId: input.consentId,
         announcementsUpdatedAt: now,
+        familyId: family ?? null,
         createdAt: now,
         lastSeenAt: now
       })
@@ -158,6 +160,7 @@ export async function setAnnouncementOptIn(
           platform: input.platform,
           appBuild: input.appBuild,
           locale: input.locale,
+          familyId: family ? family : sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.familyId} ELSE NULL END`,
           // Đổi tài khoản trên cùng máy: không giữ consent chat/gọi của tài khoản cũ
           consentId: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.consentId} ELSE NULL END`,
           callActions: sql`CASE WHEN ${pushTokens.userId} = ${userId}::uuid THEN ${pushTokens.callActions} ELSE false END`,

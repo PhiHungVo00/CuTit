@@ -25,6 +25,8 @@ export interface PushSyncDeps {
   navigate: (path: string) => void;
   onRegistered?: (consentId: string) => void;
   canSend: (consentId: string) => Promise<boolean>;
+  /** false = kênh push khác (thông báo hàng loạt) vẫn đang bật, không hủy đăng ký FCM chung. */
+  canUnregister?: () => boolean;
 }
 
 /** Đích điều hướng của một thông báo / deep link; không rõ ⇒ null (giữ nguyên màn hiện tại). */
@@ -242,7 +244,7 @@ export function createPushSync(deps: PushSyncDeps) {
       }
       // Trong lúc chờ DELETE, phiên mới có thể đã đăng ký lại: lần hủy cũ không được xóa đăng ký của phiên mới
       if (mine !== gen) return;
-      await deps.push.unregisterPush();
+      if (!deps.canUnregister || deps.canUnregister()) await deps.push.unregisterPush();
     }
   };
 }
@@ -261,12 +263,14 @@ export interface AnnouncementRest {
 }
 
 export interface AnnouncementSyncDeps {
-  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'pushPermission'>;
+  push: Pick<PushBridge, 'registerPush' | 'onPushToken' | 'pushPermission' | 'unregisterPush'>;
   rest: () => Promise<AnnouncementRest>;
   appBuild: () => number;
   locale: () => 'vi' | 'en';
   onRegistered?: (consentId: string) => void;
   canSend: (consentId: string) => Promise<boolean>;
+  /** true = cả push chat/gọi cũng đã tắt ⇒ được phép hủy đăng ký FCM chung. */
+  canUnregister?: () => boolean;
 }
 
 /**
@@ -346,7 +350,7 @@ export function createAnnouncementSync(deps: AnnouncementSyncDeps) {
     async disable(): Promise<void> {
       const consentId = active;
       active = undefined;
-      gen++;
+      const mine = ++gen;
       offToken?.();
       offToken = undefined;
       sent = undefined;
@@ -357,6 +361,8 @@ export function createAnnouncementSync(deps: AnnouncementSyncDeps) {
           /* hàng đợi native sẽ thu hồi lại khi có mạng */
         }
       }
+      if (mine !== gen) return;
+      if (deps.canUnregister?.()) await deps.push.unregisterPush();
     }
   };
 }

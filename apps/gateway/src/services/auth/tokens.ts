@@ -93,6 +93,7 @@ export async function classifyRefreshFailure(db: Db, refreshToken: string, now =
       .update(schema.refreshTokens)
       .set({ revokedAt: now })
       .where(and(eq(schema.refreshTokens.familyId, row.familyId), isNull(schema.refreshTokens.revokedAt)));
+    await tx.delete(schema.pushTokens).where(and(eq(schema.pushTokens.userId, row.userId), eq(schema.pushTokens.familyId, row.familyId)));
   });
   return { kind: 'reused', userId: row.userId };
 }

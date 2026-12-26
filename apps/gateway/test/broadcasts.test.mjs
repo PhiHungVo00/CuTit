@@ -227,3 +227,181 @@ test('broadcast push: RBAC, opt-in isolation, guest block, TOTP confirm, rate li
   const purged = await purgeOldBroadcastDeliveries(db, new Date(ctx.state.now + 15 * 86_400_000));
   assert.equal(purged, 2);
 });
+
+test('broadcast push (review2): family_id revoke, lease/snapshot recovery, localeFilter, skipped vs invalid, quota/minInterval, TOTP rate limit', { timeout: 60_000 }, async (t) => {
+  const fake = makeFakePush();
+  const notifications = [];
+  const ctx = await makeAdminApp({
+    CHAT_ENABLED: 'true',
+    PUSH_PROVIDER: 'fcm',
+    MIN_ANNOUNCEMENT_BUILD: '1000060',
+    BROADCAST_MAX_PER_DAY: '2'
+  }, {
+    push: { provider: fake.provider },
+    mail: {
+      name: 'fake',
+      available: () => true,
+      send: async (to, subjectVi) => { notifications.push({ to, subjectVi }); }
+    }
+  });
+  t.after(() => ctx.close());
+
+  const { app } = ctx;
+  const db = await ctx.dbp.get();
+  const owner = await createAdmin(ctx, 'bowner2', 'owner');
+  await db.update(schema.adminAccounts).set({ email: 'owner2@example.test' }).where(eq(schema.adminAccounts.id, owner.userId));
+  const ownerSession = await enrollFully(ctx, 'bowner2');
+  const totpNext = () => {
+    ctx.advance(31_000);
+    return codeFor(ownerSession.secret, ctx.state.now);
+  };
+
+  // A. Đăng xuất 1 máy (everywhere: false) và reuse refresh token xóa push_tokens theo family_id
+  const uSingle = await registerUser(ctx, 'single_logout');
+  const loginRes = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'single_logout', password: 'ca-phe-sua-da-42' } });
+  assert.equal(loginRes.statusCode, 200);
+  const { accessToken: singleAccess, refreshToken: singleRefresh } = loginRes.json();
+  const tSingle = 's'.repeat(28) + '01';
+  assert.equal((await app.inject({
+    method: 'PUT', url: '/v1/push/announcements', headers: bearer(singleAccess),
+    payload: { optIn: true, consentId: randomUUID(), token: tSingle, platform: 'android', appBuild: 1000060, locale: 'vi', announcementCapable: true }
+  })).statusCode, 204);
+  const [tokBefore] = await db.select().from(schema.pushTokens).where(eq(schema.pushTokens.token, tSingle));
+  assert.ok(tokBefore?.familyId);
+  assert.equal((await app.inject({
+    method: 'POST', url: '/v1/auth/logout',
+    payload: { refreshToken: singleRefresh, everywhere: false }
+  })).statusCode, 204);
+  const tokAfterLogout = await db.select().from(schema.pushTokens).where(eq(schema.pushTokens.token, tSingle));
+  assert.equal(tokAfterLogout.length, 0);
+
+  // Reuse refresh token ⇒ thu hồi họ + xóa push token
+  const loginRes2 = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'single_logout', password: 'ca-phe-sua-da-42' } });
+  const r2a = loginRes2.json();
+  const rot = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: r2a.refreshToken } });
+  assert.equal(rot.statusCode, 200);
+  const rot2 = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: rot.json().refreshToken } });
+  assert.equal(rot2.statusCode, 200);
+  const tReuse = 'r'.repeat(28) + '02';
+  assert.equal((await app.inject({
+    method: 'PUT', url: '/v1/push/announcements', headers: bearer(rot2.json().accessToken),
+    payload: { optIn: true, consentId: randomUUID(), token: tReuse, platform: 'android', appBuild: 1000060, locale: 'vi', announcementCapable: true }
+  })).statusCode, 204);
+  const reuseRes = await app.inject({ method: 'POST', url: '/v1/auth/refresh', payload: { refreshToken: r2a.refreshToken } });
+  assert.equal(reuseRes.statusCode, 401);
+  assert.equal((await db.select().from(schema.pushTokens).where(eq(schema.pushTokens.token, tReuse))).length, 0);
+  void uSingle;
+
+  // B. Hai người học vi + en để test localeFilter re-check & skipped vs invalid
+  const uVi = await registerUser(ctx, 'loc_vi');
+  const uSwap = await registerUser(ctx, 'loc_swap');
+  const tVi = 'v'.repeat(28) + '01';
+  const tSwap = 'w'.repeat(28) + '02';
+  assert.equal((await app.inject({
+    method: 'PUT', url: '/v1/push/announcements', headers: bearer(uVi.appAccessToken),
+    payload: { optIn: true, consentId: randomUUID(), token: tVi, platform: 'android', appBuild: 1000060, locale: 'vi', announcementCapable: true }
+  })).statusCode, 204);
+  assert.equal((await app.inject({
+    method: 'PUT', url: '/v1/push/announcements', headers: bearer(uSwap.appAccessToken),
+    payload: { optIn: true, consentId: randomUUID(), token: tSwap, platform: 'android', appBuild: 1000060, locale: 'vi', announcementCapable: true }
+  })).statusCode, 204);
+
+  // Tạo nháp chỉ gửi 'vi'
+  const viDraft = (await app.inject({
+    method: 'POST', url: '/admin/v1/broadcasts', headers: bearer(ownerSession.accessToken),
+    payload: { ...sampleDraft, localeFilter: 'vi' }
+  })).json();
+  await app.inject({ method: 'POST', url: `/admin/v1/broadcasts/${viDraft.id}/preview`, headers: bearer(ownerSession.accessToken) });
+  const cRes = await app.inject({
+    method: 'POST', url: `/admin/v1/broadcasts/${viDraft.id}/confirm`, headers: bearer(ownerSession.accessToken),
+    payload: { mode: 'now', expectedCount: 2, code: totpNext() }
+  });
+  assert.equal(cRes.statusCode, 200, cRes.body);
+
+  // Giả lập worker sập ở trạng thái sending nhưng CHƯA snapshot (snapshotDone = false), lease hết hạn
+  const [swapRow] = await db.select().from(schema.pushTokens).where(eq(schema.pushTokens.token, tSwap));
+  const [viRow] = await db.select().from(schema.pushTokens).where(eq(schema.pushTokens.token, tVi));
+  await db.update(schema.pushBroadcasts).set({
+    status: 'sending',
+    startedAt: new Date(ctx.state.now - 10 * 60_000),
+    snapshotDone: false,
+    leaseUntil: new Date(ctx.state.now - 1_000)
+  }).where(eq(schema.pushBroadcasts.id, viDraft.id));
+
+  // Đổi locale của tSwap sang 'en' sau khi snapshot: insert sẵn deliveries để kiểm tra re-check
+  await db.insert(schema.pushBroadcastDeliveries).values([
+    { broadcastId: viDraft.id, tokenId: viRow.id, status: 'queued', attempts: 0 },
+    { broadcastId: viDraft.id, tokenId: swapRow.id, status: 'queued', attempts: 0 }
+  ]);
+  await db.update(schema.pushTokens).set({ locale: 'en' }).where(eq(schema.pushTokens.id, swapRow.id));
+
+  await processDueBroadcasts({
+    db: ctx.dbp,
+    provider: fake.provider,
+    minAppBuild: 1000060,
+    pushEnabled: async () => true,
+    broadcastEnabled: async () => true,
+    log: app.log,
+    now: () => new Date(ctx.state.now)
+  });
+
+  // Chỉ tVi được gửi; tSwap bị skipped (KHÔNG đếm vào invalidTokenCount)
+  assert.deepEqual(fake.sent.flatMap((c) => c.tokens), [tVi]);
+  const [afterVi] = await db.select().from(schema.pushBroadcasts).where(eq(schema.pushBroadcasts.id, viDraft.id));
+  assert.equal(afterVi.status, 'sent');
+  assert.equal(afterVi.snapshotDone, true);
+  assert.equal(afterVi.sentCount, 1);
+  assert.equal(afterVi.skippedCount, 1);
+  assert.equal(afterVi.invalidTokenCount, 0);
+
+  // C. minIntervalMs (4 giờ) được kiểm dù BROADCAST_MAX_PER_DAY = 2
+  const draftGap = (await app.inject({
+    method: 'POST', url: '/admin/v1/broadcasts', headers: bearer(ownerSession.accessToken),
+    payload: { ...sampleDraft, localeFilter: 'vi' }
+  })).json();
+  await app.inject({ method: 'POST', url: `/admin/v1/broadcasts/${draftGap.id}/preview`, headers: bearer(ownerSession.accessToken) });
+  const gapRes = await app.inject({
+    method: 'POST', url: `/admin/v1/broadcasts/${draftGap.id}/confirm`, headers: bearer(ownerSession.accessToken),
+    payload: { mode: 'now', expectedCount: 1, code: totpNext() }
+  });
+  assert.equal(gapRes.statusCode, 429);
+
+  // D. Hủy sau khi đã startedAt vẫn bị tính hạn mức 24h (giữa lúc chưa hết hạn access token 10 phút)
+  await db.update(schema.pushBroadcasts).set({
+    status: 'cancelled',
+    cancelledAt: new Date(ctx.state.now - 10_000)
+  }).where(eq(schema.pushBroadcasts.id, viDraft.id));
+  const [countedCancelled] = await db.select().from(schema.pushBroadcasts).where(eq(schema.pushBroadcasts.id, viDraft.id));
+  assert.equal(countedCancelled.status, 'cancelled');
+  assert.ok(countedCancelled.startedAt);
+  const statsRes = await app.inject({ method: 'GET', url: '/admin/v1/broadcasts/stats', headers: bearer(ownerSession.accessToken) });
+  assert.equal(statsRes.statusCode, 200);
+  assert.equal(statsRes.json().sentLast24h, 1);
+
+  // E. Kiểm rate-limit TOTP theo IP trên /confirm (5 sai -> lần 6 429 + audit rate_limited + cảnh báo totp_failures)
+  const wrong = () => {
+    const r = totpNext();
+    return r === '111111' ? '222222' : '111111';
+  };
+  for (let i = 0; i < 5; i++) {
+    const res = await app.inject({
+      method: 'POST', url: `/admin/v1/broadcasts/${draftGap.id}/confirm`,
+      remoteAddress: '198.51.100.9',
+      headers: bearer(ownerSession.accessToken),
+      payload: { mode: 'now', expectedCount: 1, code: wrong() }
+    });
+    assert.equal(res.statusCode, 403);
+  }
+  const blocked = await app.inject({
+    method: 'POST', url: `/admin/v1/broadcasts/${draftGap.id}/confirm`,
+    remoteAddress: '198.51.100.9',
+    headers: bearer(ownerSession.accessToken),
+    payload: { mode: 'now', expectedCount: 1, code: wrong() }
+  });
+  assert.equal(blocked.statusCode, 429);
+  assert.equal(blocked.json().error, 'rate_limited');
+  const rateAudit = (await db.select().from(schema.adminAuditLog)).filter((a) => a.action === 'auth.failed' && a.meta?.stage === 'broadcast_totp' && a.meta?.reason === 'rate_limited');
+  assert.equal(rateAudit.length, 1);
+  await app.adminAlerts.flush();
+  assert.ok(notifications.length >= 1);
+});
