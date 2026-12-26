@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { UuidSchema } from './wire-formats.js';
 
 /** Luôn cho phép rút đồng ý kể cả khi tạm ngưng tính điểm. */
 export const DILIGENCE_POLICY = 'verified-xp-v2' as const;
-const id = z.guid();
+const id = UuidSchema;
 export const DiligenceState = z.object({
   mode: z.enum(['off', 'on', 'withdraw']),
   revision: id.nullable()
