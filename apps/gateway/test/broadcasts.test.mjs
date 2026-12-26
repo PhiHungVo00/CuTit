@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { schema } from '../dist/db/client.js';
 import { dispatchBroadcast, processDueBroadcasts, purgeOldBroadcastDeliveries } from '../dist/services/push/broadcasts.js';
 import { bearer, codeFor, createAdmin, enrollFully, makeAdminApp, registerUser } from './admin-helpers.mjs';
+import { testDbProvider } from './helpers.mjs';
 
 const FORBIDDEN_FCM_KEYS = (k) => k === 'from' || k === 'message_type' || k.startsWith('google') || k.startsWith('gcm');
 
@@ -36,7 +37,8 @@ test('broadcast push: RBAC, opt-in isolation, guest block, TOTP confirm, rate li
     PUSH_PROVIDER: 'fcm',
     MIN_ANNOUNCEMENT_BUILD: '1000060',
     BROADCAST_MAX_PER_DAY: '1'
-  }, { push: { provider: fake.provider } });
+  }, { dbp: testDbProvider(),
+    push: { provider: fake.provider } });
   t.after(() => ctx.close());
 
   const { app } = ctx;
@@ -237,6 +239,7 @@ test('broadcast push (review2): family_id revoke, lease/snapshot recovery, local
     MIN_ANNOUNCEMENT_BUILD: '1000060',
     BROADCAST_MAX_PER_DAY: '2'
   }, {
+    dbp: testDbProvider(),
     push: { provider: fake.provider },
     mail: {
       name: 'fake',

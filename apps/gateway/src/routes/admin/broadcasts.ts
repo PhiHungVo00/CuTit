@@ -174,7 +174,7 @@ export const adminBroadcastRoutes: FastifyPluginAsync<Deps> = async (server, dep
       if ('proof' in result && result.proof) finishProofError(req, result.proof);
       return reply.status(result.status!).send({ error: result.error });
     }
-    if (body.mode === 'now') kickBroadcasts?.();
+    kickBroadcasts?.(); // cả hẹn giờ: job đang ngủ phải nạp mốc mới
     return respond(BroadcastItemSchema, result.item);
   });
 

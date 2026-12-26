@@ -117,6 +117,9 @@ function quotaBroadcastWhere(): SQL {
   )!;
 }
 
+/** Tham số thời gian cho `sql` thô: postgres-js không nhận `Date` không gắn với cột (PGlite thì nhận). */
+const ts = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+
 async function countSentLast24h(db: Db, now: Date): Promise<number> {
   const since = new Date(now.getTime() - DAY_MS);
   const [row] = await db
@@ -125,7 +128,7 @@ async function countSentLast24h(db: Db, now: Date): Promise<number> {
     .where(
       and(
         quotaBroadcastWhere(),
-        gte(sql`coalesce(${broadcasts.confirmedAt}, ${broadcasts.startedAt}, ${broadcasts.sentAt}, ${broadcasts.scheduledAt})`, since)
+        gte(sql`coalesce(${broadcasts.sentAt}, ${broadcasts.startedAt}, ${broadcasts.scheduledAt}, ${broadcasts.confirmedAt})`, ts(since))
       )
     );
   return row?.n ?? 0;
@@ -138,7 +141,7 @@ async function hasBroadcastWithinInterval(db: Db, candidateAt: Date, intervalMs:
   const [row] = await db
     .select({ id: broadcasts.id })
     .from(broadcasts)
-    .where(and(quotaBroadcastWhere(), gte(effAt, from), lte(effAt, to)))
+    .where(and(quotaBroadcastWhere(), gte(effAt, ts(from)), lte(effAt, ts(to))))
     .limit(1);
   return Boolean(row);
 }
@@ -394,7 +397,7 @@ export async function dispatchBroadcast(
       .update(broadcasts)
       .set({
         status: 'sending',
-        startedAt: sql`coalesce(${broadcasts.startedAt}, ${startNow})`,
+        startedAt: sql`coalesce(${broadcasts.startedAt}, ${ts(startNow)})`,
         leaseToken,
         leaseUntil,
         updatedAt: startNow
@@ -406,7 +409,7 @@ export async function dispatchBroadcast(
     if (!row.snapshotDone) {
       await tx.execute(sql`
         INSERT INTO ${deliveries} (broadcast_id, token_id, status, attempts, updated_at)
-        SELECT ${broadcastId}::uuid, ${pushTokens.id}, 'queued', 0, ${startNow}
+        SELECT ${broadcastId}::uuid, ${pushTokens.id}, 'queued', 0, ${ts(startNow)}
         FROM ${pushTokens}
         INNER JOIN ${users} ON ${users.id} = ${pushTokens.userId}
         WHERE ${eligibleTokenWhere(deps.minAppBuild, row.localeFilter)}
@@ -460,7 +463,7 @@ export async function dispatchBroadcast(
           WHERE d.broadcast_id = ${broadcastId}::uuid
             AND (
               d.status = 'queued'
-              OR (d.status = 'sending' AND (d.claimed_at IS NULL OR d.claimed_at <= ${staleClaimBefore}))
+              OR (d.status = 'sending' AND (d.claimed_at IS NULL OR d.claimed_at <= ${ts(staleClaimBefore)}))
             )
           LIMIT ${batchSize}
           FOR UPDATE SKIP LOCKED
@@ -468,8 +471,8 @@ export async function dispatchBroadcast(
         UPDATE push_broadcast_deliveries d
         SET status = 'sending',
             lease_token = ${leaseToken}::uuid,
-            claimed_at = ${loopNow},
-            updated_at = ${loopNow}
+            claimed_at = ${ts(loopNow)},
+            updated_at = ${ts(loopNow)}
         FROM picked
         WHERE d.broadcast_id = ${broadcastId}::uuid AND d.token_id = picked.token_id
         RETURNING d.token_id
@@ -645,6 +648,32 @@ export async function dispatchBroadcast(
       updatedAt: endNow
     })
     .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)));
+}
+
+/**
+ * Mốc sớm nhất cần quét lại `push_broadcasts` (khớp điều kiện của `processDueBroadcasts`):
+ * - `scheduled`: `scheduled_at` (chỉ tính bản ghi có mốc hẹn).
+ * - `sending`: `lease_until` (`null` coi như hết hạn, cần phục hồi ngay).
+ * Trả `null` khi không còn chiến dịch chờ gửi/đang gửi ⇒ job ngủ hẳn, không truy vấn DB nữa.
+ */
+export async function nextBroadcastDueAt(db: Db, now = new Date()): Promise<Date | null> {
+  const [row] = await db
+    .select({
+      hasImmediate: sql<boolean>`coalesce(bool_or(
+        ${broadcasts.status} = 'sending' and ${broadcasts.leaseUntil} is null
+      ), false)`,
+      dueAt: sql<Date | string | null>`min(case
+        when ${broadcasts.status} = 'scheduled' then ${broadcasts.scheduledAt}
+        when ${broadcasts.status} = 'sending' then ${broadcasts.leaseUntil}
+        else null
+      end)`
+    })
+    .from(broadcasts)
+    .where(inArray(broadcasts.status, ['scheduled', 'sending']));
+  if (row?.hasImmediate) return now;
+  if (!row?.dueAt) return null;
+  const due = row.dueAt instanceof Date ? row.dueAt : new Date(row.dueAt);
+  return Number.isNaN(due.getTime()) ? null : due;
 }
 
 export async function processDueBroadcasts(deps: BroadcastDispatchDeps): Promise<number> {

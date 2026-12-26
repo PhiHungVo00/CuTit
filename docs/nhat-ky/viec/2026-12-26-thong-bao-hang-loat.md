@@ -67,3 +67,6 @@
 - Chưa chạy e2e trình duyệt (Playwright) cho `BroadcastsPage` và luồng hủy sự kiện nhóm.
 - Chưa kiểm thử cài APK debug và nhận/tắt/mở thông báo nền thực tế trên máy Android.
 - Chưa rà `kien-truc` / `/code-review` / `/security-review` trước khi gộp.
+
+## Bổ sung
+- Job gửi ngủ khi rảnh (không quét DB khi không có chiến dịch, để Neon được ngủ); `broadcast-dispatch-idle.test.mjs` + `broadcasts.test.mjs` 12/12 PASS. Còn lại: có chiến dịch đến hạn mà công tắc tắt thì job vẫn thử lại mỗi 30 giây.
