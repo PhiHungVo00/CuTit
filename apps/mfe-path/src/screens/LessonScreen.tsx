@@ -63,7 +63,9 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   if (lesson.roleplay && !defaultVisible(lesson)) return <Navigate replace to="/" />;
   const lessonTitle = en ? lesson.titleEn : lesson.title;
   const finish = (outcome: SessionOutcome, playSound = true) => {
-    if (outcome.pending > 0) {
+    // pending = 0 mà total = 0 và có câu bị bỏ: chưa câu nào được chấm, cũng không tính là xong.
+    // (total = 0 mà không bỏ câu nào là bài chỉ có thẻ dạy: vẫn xong.)
+    if (outcome.pending > 0 || (!outcome.total && outcome.skipped)) {
       setPaused({ pending: outcome.pending, speak: outcome.pendingSpeak });
       return;
     }
@@ -175,7 +177,7 @@ function LessonBody({ lessonId }: { lessonId: string }) {
   );
 }
 
-/** Bài còn câu nghe/nói để dành: không tính sai, cũng chưa tính xong (như nút “Không nghe/nói được lúc này” của Duolingo). */
+/** Bài chưa tính xong: còn câu nghe/nói để dành (như nút “Không nghe/nói được lúc này” của Duolingo), hoặc chưa câu nào được chấm (pending = 0). */
 function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: string; pending: number; speak: number; onResume(): void }) {
   const t = useT();
   const kind = speak === 0 ? 'listen' : speak === pending ? 'speak' : 'both';
@@ -184,15 +186,15 @@ function PendingCard({ lessonTitle, pending, speak, onResume }: { lessonTitle: s
     <section role="status" aria-labelledby="ct-pending" className="q-card card game-finish">
       <div className="celebrate">
         <LessonScene pose="coach" />
-        <h1 id="ct-pending" className="ct-sum-title">{t('pendingTitle', { n: pending, what })}</h1>
-        <p>{t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) })}</p>
+        <h1 id="ct-pending" className="ct-sum-title">{pending ? t('pendingTitle', { n: pending, what }) : t('unscoredTitle')}</h1>
+        <p>{pending ? t('pendingBody', { lesson: lessonTitle, n: pending, what, can: t(`pendingCan.${kind}`) }) : t('unscoredBody', { lesson: lessonTitle })}</p>
         <p className="caption">
-          {t('pendingSettings')} <Link to="/cai-dat/hoc" className="ct-inline-link">{t('pendingSettingsLink')}</Link>
+          {pending ? t('pendingSettings') : null} <Link to="/cai-dat/hoc" className="ct-inline-link">{t('pendingSettingsLink')}</Link>
         </p>
       </div>
       <div className="thumb-bar finish-bar">
-        <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>
-        <Link to="/" className="quiet">{t('pendingLater')}</Link>
+        {pending > 0 && <button type="button" className="cta urgent" onClick={onResume}>{t('pendingResume')}</button>}
+        <Link to="/" className="quiet">{t(pending ? 'pendingLater' : 'backToPath')}</Link>
       </div>
     </section>
   );
