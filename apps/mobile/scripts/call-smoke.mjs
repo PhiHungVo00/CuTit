@@ -121,19 +121,24 @@ function androidNode(id, label = '') {
 }
 
 async function tapAndroid(id, label, scroll = false) {
-  let swiped = false;
+  let swipes = 0;
   const node = await waitFor(() => {
     const target = androidNode(id, label);
-    if (!target && scroll && !swiped) {
+    if (!scroll) return target;
+    // Mục cần bấm nằm cuối trang Hồ sơ: cuộn tới khi nút nằm trọn phía trên thanh tab.
+    const bottomOf = (item) => Number(item?.bounds?.match(/,(\d+)\]$/)?.[1]);
+    const tabTop = Number(androidNode('tab-profile')?.bounds?.match(/^\[\d+,(\d+)\]/)?.[1]);
+    if (target && (!tabTop || bottomOf(target) <= tabTop)) return target;
+    if (swipes < 8) {
       const size = adb('shell', 'wm', 'size').toString().match(/(\d+)x(\d+)/g)?.at(-1);
       const [width, height] = size?.split('x').map(Number) ?? [];
       if (width && height) {
-        adb('shell', 'input', 'swipe', String(width >> 1), String(Math.floor(height * 0.8)),
+        adb('shell', 'input', 'swipe', String(width >> 1), String(Math.floor(height * 0.7)),
           String(width >> 1), String(Math.floor(height * 0.35)), '350');
-        swiped = true;
+        swipes += 1;
       }
     }
-    return target;
+    return undefined;
   }, `Android không tìm thấy điều khiển ${id}.`);
   const bounds = node.bounds?.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/)?.slice(1).map(Number);
   check(bounds && bounds[2] > bounds[0] && bounds[3] > bounds[1], `Điều khiển Android ${id} nằm ngoài màn hình.`);
@@ -142,11 +147,12 @@ async function tapAndroid(id, label, scroll = false) {
 }
 
 async function signInAndroid(account) {
-  await tapAndroid('nav-login', 'Đăng nhập');
-  const status = await waitFor(() => androidNode('login-status', 'Chưa đăng nhập'), 'Android chưa mở màn đăng nhập.');
-  if (status.text !== 'Chưa đăng nhập') {
-    await tapAndroid('login-logout', 'Đăng xuất', true);
-    await waitFor(() => androidNode('login-status')?.text === 'Chưa đăng nhập', 'Android chưa đóng phiên thử trước.');
+  await tapAndroid('tab-profile', 'Hồ sơ');
+  await tapAndroid('nav-login', 'Đăng nhập', true);
+  await waitFor(() => androidNode('login-username') ?? androidNode('login-logout'), 'Android chưa mở màn đăng nhập.');
+  if (androidNode('login-logout')) {
+    await tapAndroid('login-logout', 'Đăng xuất');
+    await waitFor(() => androidNode('login-username'), 'Android chưa đóng phiên thử trước.');
   }
   await tapAndroid('login-username', 'Nhập tên đăng nhập');
   adb('shell', 'input', 'text', account.handle);
@@ -157,7 +163,8 @@ async function signInAndroid(account) {
   }
   await tapAndroid('login-submit', 'Đăng nhập');
   await waitFor(() => androidNode('login-logout', 'Đăng xuất'), 'Android chưa đăng nhập được tài khoản thử.');
-  await tapAndroid('nav-back', 'Quay lại');
+  // Màn đăng nhập không có nút Quay lại (giống web): dùng phím Back của Android để về Hồ sơ.
+  adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
   await tapAndroid('nav-call', 'Gọi thử', true);
 }
 
