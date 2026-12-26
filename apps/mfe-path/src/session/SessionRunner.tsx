@@ -26,9 +26,11 @@ const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
   assemble: 'pronunciation'
 };
 
-/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh. */
+/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh, ghép tiếng không có ảnh. */
 export function isListening(item: ExerciseItem): boolean {
-  return item.kind === 'story' || (item.kind === 'choice' && (item.variant === 'listen' || item.variant === 'listenPick'));
+  return item.kind === 'story'
+    || (item.kind === 'choice' && (item.variant === 'listen' || item.variant === 'listenPick'))
+    || (item.kind === 'assemble' && !item.image);
 }
 
 /** Loại câu của nút “không … được lúc này”: nói (đọc câu, thanh điệu) hoặc nghe. */

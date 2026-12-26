@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ExerciseItem } from '@vietlearning/exercises';
 import { learnerStore, setDeviceSettings } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
-import { SessionRunner } from './SessionRunner';
+import { holdKindOf, isListening, SessionRunner } from './SessionRunner';
 
 vi.mock('@vietlearning/shared/audio', () => ({ playSfx: vi.fn(), haptic: vi.fn() }));
 vi.mock('@vietlearning/native', () => ({ getDeviceSpeech: () => ({ speak: vi.fn(async () => undefined) }) }));
@@ -184,5 +185,73 @@ describe('Không nghe được và thoát giữa bài (bài có lưu phiên)', (
     render(<SessionRunner refs={[second, first]} seedKey="u1l1" saveKey="bai:u1l1" title="Xin chào!" onFinish={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByText('1 / 2')).toBeTruthy();
     expect(screen.getByRole('heading').textContent).toContain('cảm ơn');
+  });
+});
+
+describe('isListening và holdKindOf', () => {
+  const assembleBase: Extract<ExerciseItem, { kind: 'assemble' }> = {
+    kind: 'assemble',
+    key: 'assemble:s1',
+    prompt: 'Ghép thành tiếng',
+    target: { onset: 'l2', rime: 'l1', tone: 'ngang' },
+    pieces: { onsets: ['', 'l2'], rimes: ['l1'], tones: ['ngang'] },
+    text: 'ba',
+    voice: 'north',
+  };
+  const storyItem: ExerciseItem = {
+    kind: 'story',
+    key: 'story:st1',
+    prompt: 'Nghe truyện',
+    title: 'T',
+    titleEn: 'T',
+    lines: [],
+    questions: [],
+  };
+  const choiceItem = (variant: 'listen' | 'listenPick' | 'meaning'): ExerciseItem => ({
+    kind: 'choice',
+    key: `choice:${variant}`,
+    variant,
+    prompt: 'Đề',
+    options: ['a'],
+    answer: 'a',
+    explanation: '',
+  });
+  const speakItem: ExerciseItem = {
+    kind: 'speak',
+    key: 'speak:s1',
+    prompt: 'Đọc câu',
+    text: 'xin chào',
+    translation: 'hello',
+  };
+  const toneItem: ExerciseItem = {
+    kind: 'tone',
+    key: 'tone:ngang:ba',
+    prompt: 'Đọc thanh',
+    tone: 'ngang',
+    word: 'ba',
+  };
+
+  it('tính bài assemble không có ảnh (undefined hoặc rỗng) là bài nghe; có ảnh thì không', () => {
+    expect(isListening(assembleBase)).toBe(true);
+    expect(holdKindOf(assembleBase)).toBe('listen');
+    expect(isListening({ ...assembleBase, image: '' })).toBe(true);
+    expect(holdKindOf({ ...assembleBase, image: '' })).toBe('listen');
+    expect(isListening({ ...assembleBase, image: 'img-ba' })).toBe(false);
+    expect(holdKindOf({ ...assembleBase, image: 'img-ba' })).toBeNull();
+  });
+
+  it('giữ nguyên phân loại cho các dạng bài còn lại', () => {
+    expect(isListening(storyItem)).toBe(true);
+    expect(holdKindOf(storyItem)).toBe('listen');
+    expect(isListening(choiceItem('listen'))).toBe(true);
+    expect(holdKindOf(choiceItem('listen'))).toBe('listen');
+    expect(isListening(choiceItem('listenPick'))).toBe(true);
+    expect(holdKindOf(choiceItem('listenPick'))).toBe('listen');
+    expect(isListening(choiceItem('meaning'))).toBe(false);
+    expect(holdKindOf(choiceItem('meaning'))).toBeNull();
+    expect(isListening(speakItem)).toBe(false);
+    expect(holdKindOf(speakItem)).toBe('speak');
+    expect(isListening(toneItem)).toBe(false);
+    expect(holdKindOf(toneItem)).toBe('speak');
   });
 });
