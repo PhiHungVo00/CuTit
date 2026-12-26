@@ -38,22 +38,44 @@ export interface SpeechPreferences {
 }
 
 let preference: Promise<SpeechPreferences> | undefined;
+let cachedPreferences: SpeechPreferences | undefined;
+const speechChangeListeners = new Set<() => void>();
 const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
 let active: AbortController | undefined;
 const packs = new Map<string, Promise<Record<string, string>>>();
 let releaseAudio: (() => void) | undefined;
 const keyPattern = /^[a-f0-9]{64}$/;
 
+export function subscribeSpeechPreferences(listener: () => void) {
+  speechChangeListeners.add(listener);
+  return () => {
+    speechChangeListeners.delete(listener);
+  };
+}
+
+export function getCachedSpeechPreferences(): SpeechPreferences {
+  return cachedPreferences ?? defaults;
+}
+
 export function getSpeechPreferences(): Promise<SpeechPreferences> {
-  preference ??= AsyncStorage.getItem(preferenceKey).then(value =>
-    value ? { ...defaults, ...JSON.parse(value) } : defaults,
-  ).catch(() => defaults);
+  preference ??= AsyncStorage.getItem(preferenceKey).then(value => {
+    const resolved = value ? { ...defaults, ...JSON.parse(value) } : defaults;
+    cachedPreferences = resolved;
+    return resolved;
+  }).catch(() => {
+    cachedPreferences = defaults;
+    return defaults;
+  });
   return preference;
 }
 
-export function setSpeechPreferences(value: SpeechPreferences): void {
+export function setSpeechPreferences(value: SpeechPreferences, notifySync = true): void {
+  cachedPreferences = value;
   preference = Promise.resolve(value);
   void AsyncStorage.setItem(preferenceKey, JSON.stringify(value)).catch(() => undefined);
+  if (notifySync) {
+    for (const listener of speechChangeListeners) listener();
+  }
 }
 
 function readPack(base: string, pack: string, dialect: Dialect) {

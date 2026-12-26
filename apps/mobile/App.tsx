@@ -1,4 +1,6 @@
+import { playSfx, startAppAudio, triggerHaptic } from './src/audio/appAudio';
 import { stopSample } from './src/audio/playSample';
+import { startAccountSync } from './src/sync/syncEngine';
 /**
  * Bé Cu Tít — Bản làm thử React Native
  *
@@ -193,6 +195,21 @@ function AppContent() {
   }, []);
 
   useEffect(() => onAccountLocked(() => openRoute('/tai-khoan-bi-khoa')), [openRoute]);
+
+  useEffect(() => {
+    const stopSync = startAccountSync();
+    const stopAudio = startAppAudio();
+    return () => {
+      stopSync();
+      stopAudio();
+    };
+  }, []);
+
+  const selectTab = useCallback((tab: TabId) => {
+    playSfx('chuyen_tab');
+    triggerHaptic(10);
+    setActiveTab(tab);
+  }, []);
 
   useEffect(() => {
     applyDarkStatusBar();
@@ -480,7 +497,7 @@ function AppContent() {
       <View style={styles.tabContent}>{renderTabContent()}</View>
       <TabBar
         active={activeTab}
-        onSelect={setActiveTab}
+        onSelect={selectTab}
         bottomInset={safeAreaInsets.bottom}
         highlightedTab={tour === undefined ? undefined : introSteps[tour].tab}
       />
