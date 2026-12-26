@@ -37,6 +37,7 @@ import type { RoleplayScenario } from './scenarios/scenarios.js';
 import type { CultureCard } from './culture/culture.js';
 import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
 import type { DialectEntry } from './dialects/dialectMap.js';
+import type { ToneSet } from './pitch/toneSets.js';
 import type { AppPage } from './pages/appPages.js';
 
 export interface DeprecatedLearnerIds {
@@ -44,6 +45,7 @@ export interface DeprecatedLearnerIds {
   cultureCards?: string[];
   honorificPairs?: string[];
   dialectEntries?: string[];
+  toneSets?: string[];
 }
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
@@ -63,6 +65,7 @@ export interface ContentBundle {
   cultureCards?: CultureCard[];
   honorificPairs?: HonorificPairItem[];
   dialectEntries?: DialectEntry[];
+  toneSets?: ToneSet[];
   appPages?: AppPage[];
   /** Mã mục gốc/đã phát hành bị ngừng dùng để `withPublished` không hiện lại bản đóng gói. */
   deprecatedLearnerIds?: DeprecatedLearnerIds;

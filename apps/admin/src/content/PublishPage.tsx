@@ -13,6 +13,7 @@ const errorLabels = {
   orphan_unit: 'releaseOrphan',
   unknown_exercise_type: 'releaseUnknownExercise',
   missing_file: 'releaseMissingFile',
+  placement_pool_too_small: 'releasePlacementPoolTooSmall',
 } as const;
 
 type Action = { kind: 'publish' } | { kind: 'rollback'; version: number };
@@ -122,10 +123,10 @@ function ReleaseChanges({ preview, openItem }: { preview: ReleasePreview; openIt
     {errors.length > 0 && <div className="release-blockers">
       <h3>{t('releaseBlocked')}</h3>
       <ul className="content-order">
-        {errors.map(({ to, reason, itemId, label }, index) => <li className="content-order-row" key={index}>
+        {errors.map(({ to, reason, itemId, label, minimum }, index) => <li className="content-order-row" key={index}>
           <div className="content-card-copy">
             <strong>{label ?? itemId ?? t('releaseAffectedItem')}</strong>
-            <span className="small">{t(errorLabels[reason], { id: to })}</span>
+            <span className="small">{t(errorLabels[reason], { id: to, level: to, minimum: minimum ?? 0 })}</span>
           </div>
           {itemId && <Button type="button" variant="secondary" onClick={() => openItem(itemId)}>
             {t('releaseOpenItem', { name: label ?? itemId })}
