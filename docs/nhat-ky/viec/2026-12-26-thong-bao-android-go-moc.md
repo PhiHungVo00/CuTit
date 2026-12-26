@@ -7,4 +7,7 @@ Phiên Codex trong thư mục CuTit-thong-bao, ngày 26/12/2026.
 - `packages/native/src/reminders.ts` gửi ba trường biểu tượng trên từng mốc nhắc học theo cách plugin Capacitor 7 tra tài nguyên. Test cầu nối nằm ở `packages/native/test/reminders-android.test.mjs`.
 - `node node_modules/typescript/bin/tsc -b packages/shared packages/native` thành công. `node --test 'packages/native/test/**/*.test.mjs'` qua 67/67 ca.
 - Hai lớp test JUnit có tổng cộng 9 ca. Đã thực thi cả 9 ca bằng trình chạy Java tạm qua `javac --release 8 -encoding UTF-8` và `java`, do workspace thiếu bộ chạy JUnit/Android offline. Pillow kiểm tra hai WebP 256 × 256 còn kênh alpha, lần lượt 13.552 và 15.504 byte. Chữ kem trên ba nền đạt 5,86:1–7,30:1. Ba vector đọc được dưới dạng XML và có kích thước 24dp.
-- Chưa dựng APK, chạy JUnit qua Gradle hoặc xem khay sáng, khay tối và màn khóa trên thiết bị. Phần thay đổi native Android còn cần rà kiến trúc trước khi gộp.
+- Claude rà mã, dựng APK debug và chạy JUnit qua Gradle: 36/36 đạt. Huy hiệu vẽ theo cỡ ảnh lớn của máy thay vì cố định 128 px.
+- Thử trên máy ảo Android 15 với FCM thật và Gateway trên máy: tin nhắn, cuộc gọi đến, đang gọi, nhắc học, ở nền sáng, nền tối và màn hình khóa. Bấm Trả lời rồi vào cuộc gọi được 2/2 lần. Ảnh trước và sau: `docs/qa/thong-bao-android/thiet-ke-*.png`. Nhắc học được đặt lịch thẳng qua plugin với đúng tham số của `reminders.ts`, chưa đi từ màn đặt mục tiêu.
+- Lượt chụp đầu, khi máy tính 100% CPU, máy ảo treo app và ba tin nhắn không hiện; chụp lại khi máy đỡ tải thì hiện đủ 3/3. Bản cũ cũng gặp một lần khi vừa mở lại app rồi ra màn hình chính, chưa tìm nguyên nhân chắc chắn.
+- Chưa kiểm trên điện thoại thật và máy Xiaomi. Khi Android gộp nhiều thông báo của app thì ảnh lớn bị ẩn, do hệ thống quyết định.
