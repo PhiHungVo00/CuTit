@@ -22,6 +22,7 @@ import { PrefRadioGroup, PrimaryButton, QuietButton, SettingPaper } from './WebC
 import type { SubRouteProps } from './index';
 
 const GOAL_IDS = ['daily', 'travel', 'work', 'family'] as const;
+const GOALS_WITH_HINT = new Set<string>(['daily', 'work', 'family']);
 const MAIN_LANGS = [{ value: 'en', label: 'English' }] as const;
 const MORE_LANGS = [
   ['ko', '한국어'],
@@ -181,7 +182,11 @@ export function OnboardingPage({ onBack, open }: SubRouteProps) {
         {step === 0 ? (
           <>
             {stepHead(titles[0], 'wave')}
-            <Text style={styles.lead}>{t('startHeroText')}</Text>
+            <Text style={styles.lead}>
+              {goal && GOALS_WITH_HINT.has(goal)
+                ? t(`goal.${goal}.hint` as 'goal.daily.hint')
+                : t('startHeroText')}
+            </Text>
             <PrefRadioGroup
               legend={t('uiLangLegend')}
               value={lang}

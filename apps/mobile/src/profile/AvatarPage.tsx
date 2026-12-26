@@ -10,25 +10,50 @@ import {
 import { authErrorMessage, session, type AuthUser } from '../auth/session';
 import { avatarMessages } from '../i18n/account';
 import { settingsFullMessages } from '../i18n/learner';
-import { knowledgeMessages } from '../i18n/tools';
 import { useUiLanguage } from '../i18n';
 import type { SubRouteProps } from '../more';
 import { PrimaryButton, QuietButton } from '../more/WebControls';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
-// Ảnh mẫu đã duyệt từ CuTit và avatar-art của web, nguyên byte WebP để gửi qua hợp đồng avatar.
-import presets from './avatarPresets.json';
+import {
+  avatarChoices,
+  avatarLayers,
+  avatarPresets,
+  avatarToggles,
+  backdropColors,
+  changeChoice,
+  encodeChibi,
+  exportChibiJpegBase64,
+  getCachedChibiPreview,
+  hasNativeChibi,
+  initialChibi,
+  renderChibiPreview,
+  sameChoices,
+  type AvatarLayer,
+  type ChibiChoices,
+} from './chibiArt';
+// Giữ dự phòng cho môi trường không có module native (iOS / Jest).
+import presetsFallback from './avatarPresets.json';
 
-type Category = 'preset' | 'hair' | 'face' | 'outfit' | 'accessory' | 'backdrop';
+const categories = ['preset', ...avatarLayers] as const;
+type Category = (typeof categories)[number];
+const presetIds = [0, 1, 2, 3] as const;
 
-const CATEGORIES: readonly Category[] = [
-  'preset',
-  'hair',
-  'face',
-  'outfit',
-  'accessory',
-  'backdrop',
-];
+const accessoryPictures = {
+  hat: require('./avatar-art/items/hat.webp'),
+  scarf: require('./avatar-art/items/scarf.webp'),
+  glasses: require('./avatar-art/items/glasses.webp'),
+  bow: require('./avatar-art/items/bow.webp'),
+  flower: require('./avatar-art/items/flower.webp'),
+} as const;
+
+const decorationPictures = [
+  undefined,
+  accessoryPictures.bow,
+  accessoryPictures.flower,
+] as const;
+
+const cutitPortrait = require('../assets/cutit/cutit-chan-dung.webp');
 
 const CATEGORY_ICONS: Record<Category, string> = {
   preset: 'm11 2 1.7 5.3L18 9l-5.3 1.7L11 16l-1.7-5.3L4 9l5.3-1.7zM19 14v6m-3-3h6',
@@ -39,8 +64,69 @@ const CATEGORY_ICONS: Record<Category, string> = {
   backdrop: 'M3 18V6h18v12zM4 16l5-5 3 3 4-4 4 5m-4-6h.01',
 };
 
-const BACKDROP_COLORS = ['#dce8d6', '#f5eedc', '#e7e1f1', '#dce8f0'] as const;
-const PRESET_BACKDROPS = [0, 2, 0, 0] as const;
+function fallbackImageFor(pick: ChibiChoices): { uri: string } | number {
+  const matched = avatarPresets.findIndex(p => sameChoices(p, pick));
+  if (matched >= 0 && presetsFallback[matched]) {
+    return { uri: 'data:image/webp;base64,' + presetsFallback[matched].image };
+  }
+  return cutitPortrait;
+}
+
+function AvatarBitmap({
+  pick,
+  large = false,
+  accessibilityLabel,
+}: {
+  pick: ChibiChoices;
+  large?: boolean;
+  accessibilityLabel?: string;
+}) {
+  const key = encodeChibi(pick).slice(0, 4) + encodeChibi(pick).slice(5, 8);
+  const [uri, setUri] = useState<string | undefined>(() => getCachedChibiPreview(pick));
+
+  useEffect(() => {
+    if (!hasNativeChibi) return;
+    let keep = true;
+    const cached = getCachedChibiPreview(pick);
+    if (cached) {
+      setUri(cached);
+      return;
+    }
+    void renderChibiPreview(pick)
+      .then(next => {
+        if (keep) setUri(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      keep = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const source = uri ? { uri } : fallbackImageFor(pick);
+  return (
+    <Image
+      accessibilityLabel={accessibilityLabel}
+      source={source}
+      style={large ? styles.avatar : styles.thumb}
+      resizeMode="contain"
+    />
+  );
+}
+
+function AccessoryPicture({ src }: { src?: number }) {
+  return (
+    <View style={styles.itemBox} accessible={false}>
+      {src ? (
+        <Image source={src} style={styles.itemImage} resizeMode="contain" />
+      ) : (
+        <View style={styles.itemEmpty}>
+          <View style={styles.itemEmptySlash} />
+        </View>
+      )}
+    </View>
+  );
+}
 
 export function ownAvatar(owner: AuthUser, signal: AbortSignal): Promise<string | undefined> {
   return send('/v1' + ME_AVATAR_PATH, 'GET', undefined, signal, 'image/webp, image/jpeg', false, {
@@ -58,18 +144,23 @@ export function ownAvatar(owner: AuthUser, signal: AbortSignal): Promise<string 
   });
 }
 
+function chunkRows<T>(list: readonly T[], size: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < list.length; i += size) rows.push(list.slice(i, i + size));
+  return rows;
+}
+
 export function AvatarPage({ onBack }: SubRouteProps) {
   const t = avatarMessages.useT();
   const ts = settingsFullMessages.useT();
-  const tk = knowledgeMessages.useT();
   const lang = useUiLanguage();
   const [owner, setOwner] = useState<AuthUser | null>();
-  const [index, setIndex] = useState(0);
-  const [backdrop, setBackdrop] = useState(0);
+  const [pick, setPick] = useState<ChibiChoices>(initialChibi);
   const [category, setCategory] = useState<Category>('preset');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [hasAvatar, setHasAvatar] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
     void session
@@ -86,12 +177,25 @@ export function AvatarPage({ onBack }: SubRouteProps) {
     return () => controller.abort();
   }, []);
 
+  const canSave = owner?.kind === 'account';
+
   const save = async (remove = false) => {
-    if (busy || owner?.kind !== 'account') return;
+    if (busy || !canSave || !owner) return;
     setBusy(true);
     setError('');
     try {
-      const body = remove ? undefined : AvatarPutBodySchema.parse({ image: presets[index].image });
+      let body: ReturnType<typeof AvatarPutBodySchema.parse> | undefined;
+      if (!remove) {
+        let image: string;
+        if (hasNativeChibi) {
+          image = await exportChibiJpegBase64(pick);
+        } else {
+          const presetIdx = avatarPresets.findIndex(p => sameChoices(p, pick));
+          const fallback = presetsFallback[presetIdx >= 0 ? presetIdx : 0];
+          image = fallback.image;
+        }
+        body = AvatarPutBodySchema.parse({ image, chibi: encodeChibi(pick) });
+      }
       const result = await send(
         '/v1' + ME_AVATAR_PATH,
         remove ? 'DELETE' : 'PUT',
@@ -104,20 +208,27 @@ export function AvatarPage({ onBack }: SubRouteProps) {
       if (result.status !== AVATAR_NO_CONTENT) throw new Error();
       onBack();
     } catch (err) {
-      setError(authErrorMessage(err));
+      setError(remove ? authErrorMessage(err) : t('failed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const presetLabel = (label: string, i: number) => {
-    if (lang === 'en') {
-      return t(`preset${i}` as 'preset0');
-    }
-    return label === 'Nam' ? tk('gender.male') : label === 'Nữ' ? tk('gender.female') : label;
-  };
+  const choices =
+    category === 'preset'
+      ? presetIds.map(idx => ({
+          key: idx,
+          label: t(`preset${idx}`),
+          next: avatarPresets[idx],
+        }))
+      : avatarChoices[category as AvatarLayer].map(choice => ({
+          key: choice,
+          label: t(`${category}${choice}` as Parameters<typeof t>[0]),
+          next: changeChoice(pick, category as AvatarLayer, choice),
+        }));
 
-  const canSave = owner?.kind === 'account';
+  const cols = category === 'accessory' ? 3 : 4;
+  const rows = chunkRows(choices, cols);
 
   return (
     <ScrollView
@@ -149,15 +260,10 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         <View
           style={[
             styles.artFrame,
-            { backgroundColor: BACKDROP_COLORS[backdrop] ?? BACKDROP_COLORS[0] },
+            { backgroundColor: backdropColors[pick.backdrop] },
           ]}
         >
-          <Image
-            accessibilityLabel={t('preview')}
-            source={{ uri: 'data:image/webp;base64,' + presets[index].image }}
-            style={styles.avatar}
-            resizeMode="contain"
-          />
+          <AvatarBitmap pick={pick} large accessibilityLabel={t('preview')} />
         </View>
       </View>
 
@@ -167,11 +273,12 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         accessibilityLabel={t('category')}
         style={styles.categories}
       >
-        {CATEGORIES.map(item => {
+        {categories.map(item => {
           const selected = category === item;
           return (
             <Pressable
               key={item}
+              testID={`avatar-tab-${item}`}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected, disabled: busy }}
               disabled={busy}
@@ -203,74 +310,94 @@ export function AvatarPage({ onBack }: SubRouteProps) {
         <Text style={styles.groupLegend}>{t(category)}</Text>
 
         {category === 'preset' ? (
-          <>
-            <Text style={styles.presetTip}>{t('presetTip')}</Text>
-            <View style={styles.choices}>
-              {presets.map((item, i) => {
-                const selected = index === i;
-                const bg = BACKDROP_COLORS[PRESET_BACKDROPS[i] ?? 0];
-                return (
-                  <Pressable
-                    key={item.label}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected, disabled: busy }}
-                    disabled={busy}
-                    onPress={() => {
-                      setIndex(i);
-                      setBackdrop(PRESET_BACKDROPS[i] ?? 0);
-                    }}
-                    style={[styles.option, selected && styles.optionSelected]}
-                  >
-                    <View style={[styles.thumbWrap, { backgroundColor: bg }]}>
-                      <Image
-                        source={{ uri: 'data:image/webp;base64,' + item.image }}
-                        style={styles.thumb}
-                        resizeMode="contain"
-                      />
-                    </View>
-                    <Text
-                      style={[styles.optionLabel, selected && styles.optionLabelSelected]}
-                      numberOfLines={2}
-                    >
-                      {presetLabel(item.label, i)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </>
-        ) : category === 'backdrop' ? (
-          <View style={styles.choices}>
-            {BACKDROP_COLORS.map((color, i) => {
-              const selected = backdrop === i;
+          <Text style={styles.presetTip}>{t('presetTip')}</Text>
+        ) : null}
+
+        {category === 'accessory' ? (
+          <View style={styles.toggles}>
+            {avatarToggles.map(key => {
+              const checked = pick[key];
               return (
                 <Pressable
-                  key={color}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected, disabled: busy }}
+                  key={key}
+                  testID={`avatar-toggle-${key}`}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked, disabled: busy }}
                   disabled={busy}
-                  onPress={() => setBackdrop(i)}
-                  style={[styles.option, selected && styles.optionSelected]}
+                  onPress={() => setPick(prev => ({ ...prev, [key]: !prev[key] }))}
+                  style={[styles.toggleCard, checked && styles.optionSelected]}
                 >
-                  <View style={[styles.swatch, { backgroundColor: color }]} />
-                  <Text
-                    style={[styles.optionLabel, selected && styles.optionLabelSelected]}
-                    numberOfLines={2}
-                  >
-                    {t(`backdrop${i}` as 'backdrop0')}
-                  </Text>
+                  <AccessoryPicture src={accessoryPictures[key]} />
+                  <View style={styles.itemNameRow}>
+                    <View style={[styles.checkbox, checked && styles.checkboxOn]}>
+                      {checked ? <Text style={styles.checkMark}>✓</Text> : null}
+                    </View>
+                    <Text
+                      style={[styles.optionLabel, checked && styles.optionLabelSelected]}
+                      numberOfLines={2}
+                    >
+                      {t(key)}
+                    </Text>
+                  </View>
                 </Pressable>
               );
             })}
           </View>
-        ) : (
-          <Text style={styles.presetTip}>
-            {lang === 'en'
-              ? 'Full part-by-part mixing is currently available on the web version. Pick a starting style in Styles.'
-              : 'Bản di động hiện chọn theo mẫu có sẵn; phối lẻ từng phần đang có trên bản web.'}
-          </Text>
-        )}
+        ) : null}
+
+        <View style={styles.choiceRows}>
+          {rows.map((row, rowIdx) => (
+            <View key={rowIdx} style={styles.choices}>
+              {row.map(({ key, label, next }) => {
+                const selected = sameChoices(pick, next);
+                return (
+                  <Pressable
+                    key={key}
+                    testID={`avatar-option-${category}-${key}`}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: selected, disabled: busy }}
+                    disabled={busy}
+                    onPress={() => setPick(next)}
+                    style={[styles.option, selected && styles.optionSelected]}
+                  >
+                    {category === 'accessory' ? (
+                      <AccessoryPicture src={decorationPictures[next.accessory]} />
+                    ) : (
+                      <View
+                        style={[
+                          styles.thumbWrap,
+                          { backgroundColor: backdropColors[next.backdrop] },
+                        ]}
+                      >
+                        <AvatarBitmap pick={next} />
+                      </View>
+                    )}
+                    <Text
+                      style={[styles.optionLabel, selected && styles.optionLabelSelected]}
+                      numberOfLines={2}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {row.length < cols
+                ? Array.from({ length: cols - row.length }).map((_, fillerIdx) => (
+                    <View key={`empty-${fillerIdx}`} style={styles.optionFiller} />
+                  ))
+                : null}
+            </View>
+          ))}
+        </View>
       </View>
+
+      {!hasNativeChibi && category !== 'preset' && category !== 'backdrop' ? (
+        <Text style={styles.presetTip}>
+          {lang === 'en'
+            ? 'Live layer mixing requires the Android build with the avatar module.'
+            : 'Phối lớp trực tiếp cần bản Android có mô-đun ghép nhân vật.'}
+        </Text>
+      ) : null}
 
       {/* Chân trang */}
       <View style={styles.footer}>
@@ -356,7 +483,7 @@ const styles = StyleSheet.create({
   stage: {
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 12,
+    padding: 10,
     borderWidth: 1,
     borderColor: theme.colors.line,
     borderRadius: theme.radius.lg,
@@ -385,7 +512,7 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    minHeight: 54,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
@@ -425,6 +552,84 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: theme.colors.inkMuted,
   },
+  toggles: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  toggleCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 3,
+    paddingTop: 4,
+    paddingBottom: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  itemBox: {
+    width: '100%',
+    maxWidth: 76,
+    height: 56,
+    borderRadius: 7,
+    backgroundColor: '#eee8da',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  itemImage: {
+    width: 64,
+    height: 54,
+  },
+  itemEmpty: {
+    width: 23,
+    height: 23,
+    borderRadius: 11.5,
+    borderWidth: 1.5,
+    borderColor: '#6b6459',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  itemEmptySlash: {
+    width: '80%',
+    height: 1.5,
+    backgroundColor: '#6b6459',
+    transform: [{ rotate: '-43deg' }],
+  },
+  itemNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 2,
+  },
+  checkbox: {
+    width: 12,
+    height: 12,
+    borderRadius: 2.5,
+    borderWidth: 1.2,
+    borderColor: theme.colors.inkMuted,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  checkboxOn: {
+    borderColor: theme.colors.accentText,
+    backgroundColor: theme.colors.accentText,
+  },
+  checkMark: {
+    fontSize: 9,
+    lineHeight: 11,
+    color: theme.colors.accentInk,
+    fontWeight: '700',
+  },
+  choiceRows: {
+    gap: 6,
+  },
   choices: {
     flexDirection: 'row',
     gap: 6,
@@ -433,14 +638,17 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 4,
+    gap: 4,
+    paddingHorizontal: 3,
     paddingTop: 5,
     paddingBottom: 7,
     borderRadius: 9,
     borderWidth: 1,
     borderColor: theme.colors.line,
     backgroundColor: theme.colors.surface,
+  },
+  optionFiller: {
+    flex: 1,
   },
   optionSelected: {
     borderColor: theme.colors.accentText,
@@ -449,6 +657,7 @@ const styles = StyleSheet.create({
   },
   thumbWrap: {
     width: '100%',
+    maxWidth: 74,
     aspectRatio: 1,
     borderRadius: 7,
     overflow: 'hidden',
@@ -457,25 +666,19 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  swatch: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 7,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-  },
   optionLabel: {
     fontFamily: theme.fonts.body,
     fontSize: 12,
     lineHeight: 14,
     color: theme.colors.ink,
     textAlign: 'center',
+    flexShrink: 1,
   },
   optionLabelSelected: {
     fontFamily: theme.fonts.bodyExtraBold,
   },
   footer: {
-    gap: 10,
+    gap: 8,
   },
   footerHint: {
     fontFamily: theme.fonts.body,

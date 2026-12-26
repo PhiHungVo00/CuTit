@@ -7,6 +7,7 @@ import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import vn.edu.uit.becutit.rn.audio.AudioEffectsPackage
+import vn.edu.uit.becutit.rn.avatar.ChibiAvatarPackage
 import vn.edu.uit.becutit.rn.audio.PlaybackPackage
 import vn.edu.uit.becutit.rn.live.LiveMediaPackage
 import vn.edu.uit.becutit.rn.media.MediaPickerPackage
@@ -22,6 +23,7 @@ class MainApplication : Application(), ReactApplication {
           add(PcmRecordPackage())
           add(PlaybackPackage())
           add(AudioEffectsPackage())
+          add(ChibiAvatarPackage())
           add(MediaPickerPackage())
           add(LiveMediaPackage())
           // Packages that cannot be autolinked yet can be added manually here, for example:

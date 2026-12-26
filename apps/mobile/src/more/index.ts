@@ -13,6 +13,7 @@ import { ToneLabSubScreen } from './ToneLabSubScreen';
 import { DeleteAccountPage, GuidePage, PrivacyPage, StatusPage, TermsPage } from './HelpPages';
 import { FeedbackPage, MyFeedbackPage } from './FeedbackPages';
 import { AccountPage, AppearancePage, LanguagePage, LockedAccountPage, MotionPage, PrivacySettingsPage, SoundPage } from './SettingsPages';
+import { EventPrivacyPage } from './EventPrivacyPage';
 import { DisplayNameScreen } from '../profile/DisplayNameScreen';
 import { OnboardingPage } from './OnboardingPage';
 import { AvatarPage } from '../profile/AvatarPage';
@@ -23,6 +24,7 @@ export type SubRouteProps = {
   open(route: string): void;
   previousRoute?: string;
   replace?(route: string): void;
+  route?: string;
 };
 
 /** Các màn con: khóa là đường dẫn như bản web (vd. '/cai-dat'). */
@@ -34,6 +36,7 @@ export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/cai-dat/am-thanh': SoundPage,
   '/cai-dat/chuyen-dong': MotionPage,
   '/cai-dat/quyen-rieng-tu': PrivacySettingsPage,
+  '/cai-dat/quyen-rieng-tu/bang-diem': EventPrivacyPage,
   '/cai-dat/tai-khoan': AccountPage,
   '/tai-khoan-bi-khoa': LockedAccountPage,
   '/tien-do': ProgressSubScreen,
