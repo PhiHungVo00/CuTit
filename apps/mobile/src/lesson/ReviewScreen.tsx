@@ -1,0 +1,993 @@
+/**
+ * Màn Ôn tập `/on-tap` — dựng khớp `_ref/02-on-tap.png` và bản web
+ * (`apps/mfe-path/src/screens/ReviewScreen.tsx`, `cu-practice.css`, `cu-know.css`).
+ */
+import { useState } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
+import { mistakeRefs, toneDrill } from './buildExercise';
+import { getTone, type ExerciseRef } from './contentData';
+import {
+  addXp,
+  getDueCards,
+  getWeakestTone,
+  lessonXp,
+  reviewCard,
+  reviewXp,
+  useLearningState,
+  type SrsCard,
+} from './learningStore';
+import { CardBookProp, SpeakerIcon } from './LessonIcons';
+import { SessionRunner } from './SessionRunner';
+
+const baNamImage = require('../assets/ba-nam.webp');
+const cutitThink = require('../assets/cutit/cutit-suy-nghi.webp');
+const cutitHappy = require('../assets/cutit/cutit-an-mung.webp');
+const cutitCoach = require('../assets/cutit/cutit-dong-vien.webp');
+
+const GRADES = [
+  { q: 1, label: 'Quên', danger: true },
+  { q: 3, label: 'Khó', danger: false },
+  { q: 5, label: 'Nhớ', danger: false },
+] as const;
+
+type ReviewMode =
+  | { kind: 'menu' }
+  | { kind: 'cards'; cards: SrsCard[] }
+  | { kind: 'practice'; refs: ExerciseRef[]; seedKey: string }
+  | { kind: 'practiceDone'; xp: number };
+
+export interface ReviewScreenProps {
+  topInset?: number;
+  onBack(): void;
+  onOpen(route: string): void;
+}
+
+function CardReview({
+  cards,
+  onClose,
+  onGoHome,
+}: {
+  cards: SrsCard[];
+  onClose(): void;
+  onGoHome(): void;
+}) {
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [remembered, setRemembered] = useState(0);
+  const [xp, setXp] = useState(0);
+  const [audioHint, setAudioHint] = useState(false);
+
+  const cur = cards[index];
+
+  const handleGrade = (q: number) => {
+    if (!cur) return;
+    reviewCard(cur.itemRef, q);
+    const nextRemembered = remembered + (q >= 3 ? 1 : 0);
+    setRemembered(nextRemembered);
+    setFlipped(false);
+    setAudioHint(false);
+    if (index + 1 >= cards.length) {
+      const gained = reviewXp(nextRemembered);
+      addXp(gained);
+      setXp(gained);
+    }
+    setIndex(index + 1);
+  };
+
+  if (!cur) {
+    return (
+      <View style={styles.reviewCardBox}>
+        <Image
+          source={cutitHappy}
+          style={styles.doneMascot}
+          resizeMode="contain"
+        />
+        <Text style={styles.doneTitle}>
+          Xong! Nhớ được {remembered}/{cards.length} thẻ (+{xp} XP)
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          style={styles.ctaFull}
+        >
+          <View style={styles.ctaEdge}>
+            <View style={styles.ctaInner}>
+              <Text style={styles.ctaText}>Xong</Text>
+            </View>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onGoHome}
+          style={styles.quietFull}
+        >
+          <Text style={styles.quietText}>Về lộ trình</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const pct = ((index + 1) / Math.max(1, cards.length)) * 100;
+
+  return (
+    <View style={styles.reviewCardBox}>
+      <View style={styles.cardProgressWrap}>
+        <Text style={styles.cardProgressLabel}>
+          Thẻ {index + 1}/{cards.length}
+        </Text>
+        <View
+          accessibilityRole="progressbar"
+          accessibilityLabel="Tiến độ ôn thẻ"
+          accessibilityValue={{ min: 0, max: cards.length, now: index + 1 }}
+          style={styles.cardMeter}
+        >
+          <View style={[styles.cardMeterFill, { width: `${pct}%` }]} />
+        </View>
+      </View>
+
+      <Text style={styles.cardFront}>{cur.front}</Text>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Nghe mặt trước thẻ"
+        onPress={() => setAudioHint(true)}
+        style={styles.quietFull}
+      >
+        <SpeakerIcon size={20} color={theme.colors.ink} />
+        <Text style={styles.quietText}>Nghe</Text>
+      </Pressable>
+
+      {audioHint ? (
+        <Text style={styles.audioHint}>
+          Âm thanh đọc mẫu chưa có trên bản React Native.
+        </Text>
+      ) : null}
+
+      {!flipped ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setFlipped(true)}
+          style={styles.ctaFull}
+        >
+          <View style={styles.ctaEdge}>
+            <View style={styles.ctaInner}>
+              <Text style={styles.ctaText}>Lật thẻ</Text>
+            </View>
+          </View>
+        </Pressable>
+      ) : (
+        <>
+          <View style={styles.cardBackBox}>
+            <Text style={styles.cardBackText}>{cur.back}</Text>
+          </View>
+          <View style={styles.gradeRow} accessibilityLabel="Bạn nhớ thẻ này thế nào?">
+            {GRADES.map(g => (
+              <Pressable
+                key={g.q}
+                accessibilityRole="button"
+                onPress={() => handleGrade(g.q)}
+                style={[styles.gradeBtn, g.danger && styles.gradeDanger]}
+              >
+                <Text
+                  style={[
+                    styles.gradeText,
+                    g.danger && styles.gradeDangerText,
+                  ]}
+                >
+                  {g.label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+export function ReviewScreen({
+  topInset = 0,
+  onBack,
+  onOpen,
+}: ReviewScreenProps) {
+  const learning = useLearningState();
+  const [mode, setMode] = useState<ReviewMode>({ kind: 'menu' });
+
+  const due = getDueCards(learning.srs);
+  const recent = mistakeRefs(learning.mistakes);
+  const weak = getWeakestTone(learning.toneStats);
+  const weakRef = weak ? getTone(weak) : undefined;
+  const weakName = weakRef ? weakRef.name.toLowerCase() : '';
+  const weakAvg = weak
+    ? Math.round(learning.toneStats[weak].sum / learning.toneStats[weak].n)
+    : 0;
+  const nothingToReview = due.length === 0 && recent.length === 0 && !weak;
+  const hasSrs = Object.keys(learning.srs).length > 0;
+
+  if (mode.kind === 'cards') {
+    return (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: 14 + topInset },
+        ]}
+      >
+        <CardReview
+          cards={mode.cards}
+          onClose={() => setMode({ kind: 'menu' })}
+          onGoHome={() => onOpen('/')}
+        />
+      </ScrollView>
+    );
+  }
+
+  if (mode.kind === 'practice') {
+    return (
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { flexGrow: 1, paddingTop: 14 + topInset },
+        ]}
+      >
+        <SessionRunner
+          review
+          refs={mode.refs}
+          seedKey={mode.seedKey}
+          title="Ôn tập"
+          onClose={() => setMode({ kind: 'menu' })}
+          onFinish={outcome => {
+            const xp = lessonXp(outcome);
+            addXp(xp);
+            setMode({ kind: 'practiceDone', xp });
+          }}
+        />
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView
+      testID="review-scroll"
+      style={styles.scroll}
+      contentContainerStyle={[styles.content, { paddingTop: 14 + topInset }]}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Đầu trang (.app-head) vùng practice */}
+      <View style={styles.headShadow}>
+        <View style={styles.head}>
+          <View style={styles.eyebrowRow}>
+            <View style={styles.eyebrowMark} />
+            <Text style={styles.eyebrowText}>HỘP THẺ ÔN</Text>
+          </View>
+          <Text accessibilityRole="header" style={styles.title}>
+            Ôn tập
+          </Text>
+        </View>
+      </View>
+
+      {/* Nút quay lại (← Luyện tập) */}
+      <Pressable
+        testID="review-back"
+        accessibilityRole="button"
+        accessibilityLabel="Luyện tập"
+        onPress={onBack}
+        style={({ pressed }) => [
+          styles.detailBack,
+          pressed && styles.pressedSoft,
+        ]}
+      >
+        <Text style={styles.detailBackText}>← Luyện tập</Text>
+      </Pressable>
+
+      {mode.kind === 'practiceDone' ? (
+        <View style={styles.banner}>
+          <Image
+            source={cutitHappy}
+            style={styles.bannerMascot}
+            resizeMode="contain"
+          />
+          <Text style={styles.bannerText}>
+            Xong phần luyện tập (+{mode.xp} XP)
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Thẻ chính (.card.route-mock) */}
+      <View style={styles.mockShadow}>
+        <View style={styles.mockCard}>
+          {/* Hero tím có nét đứt đáy (.mock-hero) */}
+          <View style={styles.mockHero}>
+            <View style={styles.mockHeroCopy}>
+              <Text style={styles.heroEyebrow}>HỘP THẺ ÔN</Text>
+              <Text style={styles.heroTitle}>Ôn gì hôm nay?</Text>
+              <Text style={styles.heroDesc}>
+                Làm lại câu sai gần đây, ôn thẻ đến hạn hoặc luyện thanh còn
+                yếu.
+              </Text>
+            </View>
+
+            <View style={styles.mockArt} pointerEvents="none">
+              <View style={styles.artCircle} />
+              <Image
+                source={baNamImage}
+                style={styles.artElder}
+                resizeMode="contain"
+                accessibilityIgnoresInvertColors
+              />
+              <View style={styles.artBook}>
+                <CardBookProp width={40} height={33} />
+              </View>
+            </View>
+          </View>
+
+          {nothingToReview ? (
+            <>
+              <View style={styles.mockEmpty}>
+                <Image
+                  source={hasSrs ? cutitCoach : cutitThink}
+                  style={styles.emptyMascot}
+                  resizeMode="contain"
+                  accessibilityIgnoresInvertColors
+                />
+                <Text style={styles.emptyTitle}>
+                  {hasSrs ? 'Hôm nay ôn xong rồi!' : 'Chưa có gì để ôn'}
+                </Text>
+                <Text style={styles.emptyBody}>
+                  {hasSrs
+                    ? 'Giỏi quá! Quay lại sau để ôn những thẻ mới đến hạn.'
+                    : 'Làm bài đầu tiên rồi quay lại: câu sai sẽ vào đây để bạn ôn đúng lúc sắp quên.'}
+                </Text>
+              </View>
+
+              <View style={styles.mockActions}>
+                <Pressable
+                  testID="review-go-path"
+                  accessibilityRole="button"
+                  onPress={() => onOpen('/')}
+                >
+                  {({ pressed }) => (
+                    <View style={styles.ctaEdge}>
+                      <View
+                        style={[
+                          styles.ctaInner,
+                          pressed && styles.ctaPressed,
+                        ]}
+                      >
+                        <Text style={styles.ctaText}>Về lộ trình</Text>
+                      </View>
+                    </View>
+                  )}
+                </Pressable>
+
+                <Pressable
+                  testID="review-open-tone-lab"
+                  accessibilityRole="button"
+                  onPress={() => onOpen('/phat-am')}
+                  style={({ pressed }) => [
+                    styles.quietBtn,
+                    pressed && styles.pressedSoft,
+                  ]}
+                >
+                  <Text style={styles.quietText}>Mở Phòng phát âm</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={styles.sections}>
+              {/* 1. Thẻ đến hạn */}
+              <View style={styles.section}>
+                <View style={styles.featureTab}>
+                  <View style={styles.featureIcon}>
+                    <CuIcon id="repeat" size={20} />
+                  </View>
+                  <Text style={styles.featureTabText}>ÔN LẠI</Text>
+                </View>
+                <Text style={styles.sectionTitle}>
+                  Thẻ đến hạn ({due.length})
+                </Text>
+                {due.length > 0 ? (
+                  <>
+                    <View style={styles.sampleDeck}>
+                      <Text style={styles.sampleDeckLabel}>
+                        Thẻ 1/{due.length}
+                      </Text>
+                      <Text style={styles.sampleDeckFront}>{due[0].front}</Text>
+                    </View>
+                    <View style={styles.sectionActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          setMode({ kind: 'cards', cards: due })
+                        }
+                      >
+                        {({ pressed }) => (
+                          <View style={styles.ctaEdge}>
+                            <View
+                              style={[
+                                styles.ctaInner,
+                                pressed && styles.ctaPressed,
+                              ]}
+                            >
+                              <Text style={styles.ctaText}>
+                                Ôn {due.length} thẻ →
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <Text style={styles.sectionDesc}>Chưa có thẻ đến hạn.</Text>
+                )}
+              </View>
+
+              {/* 2. Lỗi gần đây */}
+              <View style={[styles.section, styles.sectionBorder]}>
+                <View style={styles.featureTab}>
+                  <View style={styles.featureIcon}>
+                    <CuIcon id="flag" size={20} />
+                  </View>
+                  <Text style={styles.featureTabText}>LỖI GẦN ĐÂY</Text>
+                </View>
+                <Text style={styles.sectionTitle}>
+                  Lỗi gần đây ({recent.length})
+                </Text>
+                {recent.length > 0 ? (
+                  <View style={styles.sectionActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        setMode({
+                          kind: 'practice',
+                          refs: recent,
+                          seedKey: `mistakes-${learning.mistakes.length}`,
+                        })
+                      }
+                      style={({ pressed }) => [
+                        styles.quietBtn,
+                        pressed && styles.pressedSoft,
+                      ]}
+                    >
+                      <Text style={styles.quietText}>
+                        {recent.length === 1
+                          ? 'Làm lại 1 câu'
+                          : `Làm lại ${recent.length} câu`}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <Text style={styles.sectionDesc}>
+                    Chưa có câu sai nào gần đây.
+                  </Text>
+                )}
+              </View>
+
+              {/* 3. Thanh điệu yếu nhất */}
+              <View style={[styles.section, styles.sectionBorder]}>
+                <View style={styles.featureTab}>
+                  <View style={styles.featureIcon}>
+                    <CuIcon id="mic" size={20} />
+                  </View>
+                  <Text style={styles.featureTabText}>THANH ĐIỆU</Text>
+                </View>
+                <Text style={styles.sectionTitle}>Thanh điệu yếu nhất</Text>
+                {weak ? (
+                  <>
+                    <Text style={styles.sectionDesc}>
+                      Thanh yếu nhất của bạn: {weakName} (điểm trung bình{' '}
+                      {weakAvg}).
+                    </Text>
+                    <View style={styles.sectionActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() =>
+                          setMode({
+                            kind: 'practice',
+                            refs: toneDrill(weak),
+                            seedKey: `tone-${weak}`,
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.quietBtn,
+                          pressed && styles.pressedSoft,
+                        ]}
+                      >
+                        <Text style={styles.quietText}>Luyện {weakName}</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text style={styles.sectionDesc}>
+                      Chưa có điểm thanh điệu. Làm bài luyện thanh trong lộ
+                      trình hoặc ở Phòng phát âm.
+                    </Text>
+                    <View style={styles.sectionActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onOpen('/phat-am')}
+                        style={({ pressed }) => [
+                          styles.quietBtn,
+                          pressed && styles.pressedSoft,
+                        ]}
+                      >
+                        <Text style={styles.quietText}>Mở Phòng phát âm</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                )}
+              </View>
+            </View>
+          )}
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  content: {
+    paddingHorizontal: 13,
+    paddingBottom: 24,
+  },
+  // Header vùng practice
+  headShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 2,
+    marginBottom: 14,
+  },
+  head: {
+    backgroundColor: theme.colors.zonePractice,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.panelEdge,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  eyebrowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  eyebrowMark: {
+    width: 6,
+    height: 6,
+    borderRadius: 2,
+    backgroundColor: theme.colors.headerInk,
+    transform: [{ rotate: '17deg' }],
+  },
+  eyebrowText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 9,
+    lineHeight: 13,
+    letterSpacing: 0.72,
+    color: theme.colors.headerInk,
+    includeFontPadding: false,
+  },
+  title: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.5,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+    paddingHorizontal: 2,
+  },
+  // Nút ← Luyện tập
+  detailBack: {
+    alignSelf: 'flex-start',
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 13,
+  },
+  detailBackText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  pressedSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+  // Banner xong luyện tập
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    marginBottom: 14,
+  },
+  bannerMascot: {
+    width: 48,
+    height: 48,
+  },
+  bannerText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  // Thẻ route-mock
+  mockShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 3,
+  },
+  mockCard: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.panelEdge,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+  },
+  mockHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: theme.colors.zonePractice,
+    borderBottomWidth: 1,
+    borderStyle: 'dashed',
+    borderBottomColor: theme.colors.bookRim,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minHeight: 137,
+  },
+  mockHeroCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  heroEyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.9,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  heroTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: -0.7,
+    color: theme.colors.ink,
+    marginTop: 4,
+    marginBottom: 6,
+    includeFontPadding: false,
+  },
+  heroDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13,
+    lineHeight: 19.5,
+    color: theme.colors.inkMuted,
+  },
+  mockArt: {
+    position: 'relative',
+    width: 82,
+    height: 102,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  artCircle: {
+    position: 'absolute',
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.bookRim,
+    backgroundColor: theme.colors.surface,
+    top: 12,
+    left: 6,
+  },
+  artElder: {
+    position: 'absolute',
+    width: 60,
+    height: 68,
+    left: 2,
+    top: 14,
+  },
+  artBook: {
+    position: 'absolute',
+    right: -2,
+    bottom: 2,
+  },
+  // Trạng thái rỗng
+  mockEmpty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 18,
+    paddingHorizontal: 16,
+    paddingBottom: 8,
+    gap: 8,
+  },
+  emptyMascot: {
+    width: 96,
+    height: 96,
+  },
+  emptyTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 24,
+    color: theme.colors.ink,
+    textAlign: 'center',
+  },
+  emptyBody: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 21,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
+  mockActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 16,
+  },
+  // Các mục có dữ liệu
+  sections: {
+    paddingBottom: 12,
+  },
+  section: {
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 6,
+    gap: 9,
+  },
+  sectionBorder: {
+    borderTopWidth: 1,
+    borderStyle: 'dashed',
+    borderTopColor: theme.colors.bookRim,
+    marginTop: 8,
+  },
+  featureTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  featureIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.zonePractice,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featureTabText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 9.5,
+    letterSpacing: 0.78,
+    color: theme.colors.accentText,
+  },
+  sectionTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
+    lineHeight: 22,
+    color: theme.colors.ink,
+  },
+  sectionDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 14,
+    lineHeight: 20,
+    color: theme.colors.inkMuted,
+  },
+  sectionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingVertical: 4,
+  },
+  sampleDeck: {
+    backgroundColor: theme.colors.surface2,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.bookRim,
+    borderRadius: 9,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
+    gap: 2,
+  },
+  sampleDeckLabel: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    color: theme.colors.accentText,
+  },
+  sampleDeckFront: {
+    fontFamily: theme.fonts.display,
+    fontSize: 20,
+    lineHeight: 24,
+    color: theme.colors.ink,
+  },
+  // Nút chung
+  ctaEdge: {
+    backgroundColor: theme.colors.btnEdge,
+    borderRadius: theme.radius.md,
+    paddingBottom: 3,
+  },
+  ctaInner: {
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaPressed: {
+    transform: [{ translateY: 2 }],
+  },
+  ctaText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 20,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  quietBtn: {
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quietText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    lineHeight: 19,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  // CardReview
+  reviewCardBox: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    padding: 16,
+    gap: 12,
+  },
+  cardProgressWrap: {
+    gap: 6,
+  },
+  cardProgressLabel: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 12,
+    color: theme.colors.inkMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  cardMeter: {
+    height: 8,
+    borderRadius: 999,
+    backgroundColor: theme.colors.surface2,
+    overflow: 'hidden',
+  },
+  cardMeterFill: {
+    height: '100%',
+    backgroundColor: theme.colors.accent,
+  },
+  cardFront: {
+    fontFamily: theme.fonts.display,
+    fontSize: 26,
+    lineHeight: 32,
+    color: theme.colors.heading,
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  cardBackBox: {
+    backgroundColor: theme.colors.surface2,
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+  },
+  cardBackText: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 18,
+    lineHeight: 25,
+    color: theme.colors.ink,
+    textAlign: 'center',
+  },
+  audioHint: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    color: theme.colors.inkMuted,
+    textAlign: 'center',
+  },
+  ctaFull: {
+    width: '100%',
+  },
+  quietFull: {
+    width: '100%',
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  gradeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  gradeBtn: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gradeDanger: {
+    borderColor: theme.colors.danger,
+    backgroundColor: theme.colors.dangerSoft,
+  },
+  gradeText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 15,
+    color: theme.colors.ink,
+  },
+  gradeDangerText: {
+    color: theme.colors.danger,
+  },
+  doneMascot: {
+    width: 112,
+    height: 112,
+    alignSelf: 'center',
+  },
+  doneTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 28,
+    color: theme.colors.heading,
+    textAlign: 'center',
+  },
+});

@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { currentUser, type AuthUser } from '../auth/session';
+import { getCurrentStreak, useLearningState } from '../lesson/learningStore';
 import type { SubScreen } from '../screens/HomeScreen';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
@@ -108,12 +109,23 @@ const TEST_ITEMS: readonly TestMenuItem[] = [
 
 export interface ProfileScreenProps {
   onOpen: (screen: SubScreen) => void;
+  onOpenRoute?: (route: string) => void;
 }
 
-export function ProfileScreen({ onOpen }: ProfileScreenProps) {
+export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
+  const learning = useLearningState();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [bannerSize, setBannerSize] = useState({ width: 0, height: 0 });
+
+  const streak = getCurrentStreak(learning.xpByDay);
+  const stats: StatItem[] = STATS.map(stat => {
+    if (stat.key === 'streak') return { ...stat, value: `${streak} ngày` };
+    if (stat.key === 'words') {
+      return { ...stat, value: `${Object.keys(learning.srs).length}` };
+    }
+    return stat;
+  });
 
   useEffect(() => {
     let active = true;
@@ -137,6 +149,14 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
     );
   };
 
+  const openRoute = (route: string, title: string) => {
+    if (onOpenRoute) {
+      onOpenRoute(route);
+    } else {
+      notifyComingSoon(title);
+    }
+  };
+
   return (
     <ScrollView
       testID="profile-scroll"
@@ -153,7 +173,7 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Cài đặt"
-            onPress={() => notifyComingSoon('Cài đặt')}
+            onPress={() => openRoute('/cai-dat', 'Cài đặt')}
             style={({ pressed }) => [
               styles.settingsBtn,
               pressed && styles.pressedSoft,
@@ -319,12 +339,12 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
       <View style={styles.metricsGrid} accessibilityLabel="Số liệu của bạn">
         {[0, 2].map(start => (
           <View key={start} style={styles.metricsRow}>
-            {STATS.slice(start, start + 2).map(stat => (
+            {stats.slice(start, start + 2).map(stat => (
               <Pressable
                 key={stat.key}
                 accessibilityRole="button"
                 accessibilityLabel={`${stat.label}: ${stat.value}`}
-                onPress={() => notifyComingSoon('Tiến độ học')}
+                onPress={() => openRoute('/tien-do', 'Tiến độ học')}
                 style={({ pressed }) => [
                   styles.metricTile,
                   { backgroundColor: stat.bg },
@@ -343,14 +363,14 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
       </View>
 
       {/* Sổ huy hiệu + XP trong 7 ngày qua */}
-      <ProfileInsights />
+      <ProfileInsights xpByDay={learning.xpByDay} />
 
       {/* Thẻ lối vào (Tiến độ học, Trợ giúp & góp ý) */}
       <View style={styles.linksCard}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tiến độ học"
-          onPress={() => notifyComingSoon('Tiến độ học')}
+          onPress={() => openRoute('/tien-do', 'Tiến độ học')}
           style={({ pressed }) => [
             styles.linkRow,
             styles.linkRowBorder,
@@ -366,7 +386,7 @@ export function ProfileScreen({ onOpen }: ProfileScreenProps) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Trợ giúp & góp ý"
-          onPress={() => notifyComingSoon('Trợ giúp & góp ý')}
+          onPress={() => openRoute('/tro-giup', 'Trợ giúp & góp ý')}
           style={({ pressed }) => [
             styles.linkRow,
             pressed && styles.pressedSoft,

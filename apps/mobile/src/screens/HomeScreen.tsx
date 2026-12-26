@@ -15,6 +15,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { useLearningState } from '../lesson/learningStore';
 import { BubbleIntro } from '../shell/BubbleIntro';
 import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
@@ -24,6 +25,7 @@ export type SubScreen = 'login' | 'remote' | 'record' | 'call';
 
 export interface HomeScreenProps {
   onOpen?: (screen: SubScreen) => void;
+  onOpenRoute?: (route: string) => void;
   onAskCuTit?: () => void;
 }
 
@@ -228,7 +230,8 @@ function MissionKicker({ text }: { text: string }) {
   );
 }
 
-export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
+export function HomeScreen({ onAskCuTit, onOpenRoute }: HomeScreenProps) {
+  const learning = useLearningState();
   const [chapterIndex, setChapterIndex] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [bubbleVisible, setBubbleVisible] = useState(true);
@@ -236,9 +239,11 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
 
   const chapter: CourseUnit = COURSE_UNITS[chapterIndex] ?? COURSE_UNITS[0];
   const chapterNo = chapterIndex + 1;
-  const isCurrentChapter = chapterIndex === 0;
-  const activeIdx = 0;
   const stops = chapter.lessons;
+  const doneCount = stops.filter(lesson => Boolean(learning.lessons[lesson.id])).length;
+  const firstOpenIdx = stops.findIndex(lesson => !learning.lessons[lesson.id]);
+  const isCurrentChapter = chapterIndex === 0;
+  const activeIdx = firstOpenIdx >= 0 ? firstOpenIdx : 0;
   const isElder = chapterNo % 2 === 1;
   const castName = isElder ? 'Bà Năm' : 'Mai';
   const castSource = isElder ? baNamImage : maiImage;
@@ -336,13 +341,17 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
                   <View style={styles.metaBoxShadow}>
                     <View style={styles.metaBox}>
                       <Text style={styles.metaCount}>
-                        0 / {stops.length} chặng
+                        {doneCount} / {stops.length} chặng
                       </Text>
                       <View style={[styles.dotsRow, { gap: dotGap }]}>
                         {stops.map(lesson => (
                           <View
                             key={lesson.id}
-                            style={[styles.dot, { width: dotWidth }]}
+                            style={[
+                              styles.dot,
+                              { width: dotWidth },
+                              Boolean(learning.lessons[lesson.id]) && styles.dotDone,
+                            ]}
                           />
                         ))}
                       </View>
@@ -443,13 +452,21 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
                               <Pressable
                                 testID="start-first-lesson"
                                 accessibilityRole="button"
-                                accessibilityLabel="Bắt đầu bài đầu tiên"
-                                onPress={() =>
-                                  notifyUnavailable(
-                                    activeLesson.title,
-                                    'Phiên bài học đang được chuyển sang bản React Native.',
-                                  )
+                                accessibilityLabel={
+                                  learning.lessonsDone > 0
+                                    ? 'Học tiếp'
+                                    : 'Bắt đầu bài đầu tiên'
                                 }
+                                onPress={() => {
+                                  if (onOpenRoute) {
+                                    onOpenRoute(`/bai-hoc/${activeLesson.id}`);
+                                  } else {
+                                    notifyUnavailable(
+                                      activeLesson.title,
+                                      'Phiên bài học đang được chuyển sang bản React Native.',
+                                    );
+                                  }
+                                }}
                                 style={styles.ctaWrap}
                               >
                                 {({ pressed }) => (
@@ -462,7 +479,9 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
                                     >
                                       <CuIcon id="play" size={18} />
                                       <Text style={styles.ctaText}>
-                                        Bắt đầu bài đầu tiên
+                                        {learning.lessonsDone > 0
+                                          ? 'Học tiếp'
+                                          : 'Bắt đầu bài đầu tiên'}
                                       </Text>
                                       <View style={styles.ctaArrow}>
                                         <CuIcon
@@ -499,12 +518,30 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={lesson.title}
-                          onPress={() =>
-                            notifyUnavailable(
+                          onPress={() => {
+                            if (!onOpenRoute) {
+                              notifyUnavailable(
+                                'Học trước bài này?',
+                                `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
+                              );
+                              return;
+                            }
+                            if (learning.lessons[lesson.id] || i === activeIdx) {
+                              onOpenRoute(`/bai-hoc/${lesson.id}`);
+                              return;
+                            }
+                            Alert.alert(
                               'Học trước bài này?',
-                              `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
-                            )
-                          }
+                              `Chặng “${lesson.title}” nằm sau bài bạn đang học.`,
+                              [
+                                { text: 'Để sau', style: 'cancel' },
+                                {
+                                  text: 'Vẫn học',
+                                  onPress: () => onOpenRoute(`/bai-hoc/${lesson.id}`),
+                                },
+                              ],
+                            );
+                          }}
                           style={[
                             styles.stopBtn,
                             isRight && styles.stopBtnRight,
@@ -599,12 +636,16 @@ export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Ôn tập"
-                      onPress={() =>
-                        notifyUnavailable(
-                          'Ôn tập',
-                          'Màn ôn tập đang được chuyển sang bản React Native.',
-                        )
-                      }
+                      onPress={() => {
+                        if (onOpenRoute) {
+                          onOpenRoute('/on-tap');
+                        } else {
+                          notifyUnavailable(
+                            'Ôn tập',
+                            'Màn ôn tập đang được chuyển sang bản React Native.',
+                          );
+                        }
+                      }}
                       style={({ pressed }) => [
                         styles.shortcutBtn,
                         pressed && styles.pressedSoft,
@@ -976,6 +1017,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.line,
     borderWidth: 1,
     borderColor: theme.colors.bookRim,
+  },
+  dotDone: {
+    backgroundColor: theme.colors.accentText,
+    borderColor: theme.colors.accentText,
   },
   testOutBtn: {
     minHeight: 36,
