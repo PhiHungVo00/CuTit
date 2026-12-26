@@ -7,7 +7,10 @@ import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { changeChallenge, listChallenges } from '../services/social/friendChallenges.js';
 
-export const friendChallengeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, clock }) => {
+export const friendChallengeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, clock }) => {
+  server.addHook('onRequest', async (_req, reply) => {
+    if (!(await settings.enabled('friendChallenges'))) return reply.callNotFound();
+  });
   server.get('/friend-challenges', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
     const user = requireUserId(req);

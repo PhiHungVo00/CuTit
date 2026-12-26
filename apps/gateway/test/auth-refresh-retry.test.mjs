@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createDbProvider, schema } from '../dist/db/client.js';
-import { REFRESH_RETRY_MS, issueTokens, retryRotation, rotateRefreshToken } from '../dist/services/auth/tokens.js';
+import { REFRESH_RETRY_MS, classifyRefreshFailure, issueTokens, retryRotation, rotateRefreshToken } from '../dist/services/auth/tokens.js';
 import { logoutByRefreshToken, scheduleDeletion } from '../dist/services/auth/lifecycle.js';
 import { sha256 } from '../dist/services/auth/tokens.js';
 import { makeApp, guest } from './helpers.mjs';
@@ -53,10 +53,29 @@ test('Hai nơi cùng giữ token: nơi gửi lại được cấp, nơi kia làm
   assert.equal(await live(body.userId), 0);
 });
 
-test('Quá 60 giây => không cấp lại', async () => {
+test('Mất phản hồi, 5 phút 34 giây sau mới gửi lại => vẫn được cấp, họ chỉ còn một token sống', async () => {
+  const s = await rotatedOnce();
+  const next = await retryRotation(signer, db, s.t1, at(334_000));
+  assert.ok(next);
+  assert.notEqual(next.refreshToken, s.t2);
+  assert.equal(await live(s.userId), 1);
+});
+
+test('Quá 24 giờ => không cấp lại', async () => {
   const s = await rotatedOnce();
   assert.equal(await retryRotation(signer, db, s.t1, at(REFRESH_RETRY_MS)), null);
   assert.ok(await retryRotation(signer, db, s.t1, at(REFRESH_RETRY_MS - 1)));
+});
+
+test('Hai nơi cùng giữ token ở gần cuối cửa sổ: nơi gửi lại được cấp, nơi kia bị lộ và cả họ bị thu hồi', async () => {
+  const s = await rotatedOnce();
+  assert.ok(await retryRotation(signer, db, s.t1, at(REFRESH_RETRY_MS - 1)));
+  const now = at(REFRESH_RETRY_MS);
+  assert.equal(await rotateRefreshToken(signer, db, s.t2, now), null);
+  assert.equal(await retryRotation(signer, db, s.t2, now), null);
+  const failure = await classifyRefreshFailure(db, s.t2, now);
+  assert.equal(failure.kind, 'reused');
+  assert.equal(await live(s.userId), 0);
 });
 
 test('Token kế tiếp đã được dùng (kể cả cùng mili giây) => không cấp lại', async () => {

@@ -5,8 +5,9 @@
  *
  * --provider local (mặc định): máy chủ `tools/tts-local` (VieNeu-TTS + faster-whisper chạy trên máy, miễn phí) ở TTS_BASE_URL.
  * --provider gemini: Gemini TTS + Gemini STT (cần khóa trong ~/.becutit/gateway.env; gói miễn phí chỉ 10 lần/ngày).
+ * --stt2 gemini [--stt2-delay-ms 4000]: dùng Gemini nghe lại câu/vế bị Whisper loại, với giọng VieNeu local.
  *
- * Mọi miền: bản STT phải khớp nguyên văn hoặc khớp khi bỏ dấu thanh. Tùy chọn `--human-review` đưa tệp
+ * Mọi miền: kiểm nguyên văn, dấu thanh, từ địa phương và tên riêng. Tùy chọn `--human-review` đưa tệp
  * vào trạng thái “chờ nghe” ở `review/index.html`; người nghe duyệt rồi chạy `--approve`.
  * `--skip-stt-single`: từ đơn tin giọng mẫu, không gọi STT (chỉ kiểm WAV không rỗng/không im lặng); câu nhiều tiếng vẫn kiểm STT.
  * Chạy lại nhiều lần an toàn: bỏ qua tệp đạt/chờ nghe, chỉ kiểm lại tệp chưa kiểm.
@@ -20,6 +21,7 @@ import { OpenAiCompatSttProvider, createSttProvider, type SttProvider } from '..
 import { createTtsProvider } from '../src/providers/tts.js';
 import { FileAudioStore } from '../src/services/tts/audioStore.js';
 import { approveReviewed, prebuildAudioKey, runPrebuild, type StateEntry } from '../src/services/tts/prebuild.js';
+import { configureSecondListener } from './tts-stt2.js';
 
 function arg(name: string, fallback?: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -40,6 +42,8 @@ const maxTries = Number(arg('max-tries', '4'));
 const provider = arg('provider', 'local');
 
 const config = loadConfig({ ...process.env, TTS_PROVIDER: provider === 'gemini' ? 'gemini' : 'openai-compatible' });
+if (flag('stt2') && provider !== 'local') throw new Error('--stt2 gemini cần --provider local');
+const stt2 = configureSecondListener(config, flag('stt2') ? arg('stt2') ?? '' : undefined, flag('stt2-delay-ms') ? arg('stt2-delay-ms') ?? '' : undefined);
 const store = new FileAudioStore(config.TTS_AUDIO_DIR);
 const tts = createTtsProvider(config);
 
@@ -65,7 +69,8 @@ if (provider === 'gemini') {
   // Kiểm lại chạy ngoài luồng người dùng: cho STT 30 giây (LLM_TIMEOUT_MS ≤ 9 s là giới hạn cho request của app)
   stt = config.GEMINI_API_KEY ? createSttProvider(new GeminiProvider(config.GEMINI_API_KEY, config.GEMINI_MODEL, 30_000)) : null;
 } else {
-  stt = new OpenAiCompatSttProvider(config.TTS_BASE_URL);
+  // Máy chạy local chậm khi bận: cho phép nới thời gian chờ STT (mặc định 120 s)
+  stt = new OpenAiCompatSttProvider(config.TTS_BASE_URL, undefined, Number(process.env.TTS_STT_TIMEOUT_MS) || undefined);
   try {
     await fetch(config.TTS_BASE_URL.replace(/\/v1\/?$/, '') + '/health', { signal: AbortSignal.timeout(3000) });
   } catch {
@@ -137,6 +142,7 @@ document.querySelectorAll('[data-play]').forEach(b=>b.onclick=async()=>{stop=fal
 }
 
 let stopped = false;
+const passedBy: Record<string, number> = {};
 for (const pack of packs) {
   for (const dialect of dialects) {
     const texts = speakableTexts(pack, dialect);
@@ -147,7 +153,10 @@ for (const pack of packs) {
     // mặc định duyệt tự động (quyết định 19/11); --human-review để bắt người nghe duyệt (cũ: miền Trung)
     const humanReview = flag('human-review');
     console.log(`\n== ${pack} · ${dialect} · ${texts.length} văn bản · TTS ${tts.model}/${tts.voiceFor?.(dialect) ?? tts.voice} · STT ${stt.name}${humanReview ? ' · chờ người nghe duyệt' : ''}`);
-    const r = await runPrebuild({ pack, dialect, texts, tts, stt, store, maxTries, limit, humanReview, skipSingleWordStt: flag('skip-stt-single'), log: (l) => console.log('  ' + l) });
+    const r = await runPrebuild({ pack, dialect, texts, tts, stt, stt2, store, maxTries, limit, humanReview, skipSingleWordStt: flag('skip-stt-single'), log: (l) => console.log('  ' + l) });
+    for (const [method, count] of Object.entries(r.passedBy)) {
+      passedBy[method] = (passedBy[method] ?? 0) + count;
+    }
     console.log(
       `Kết quả ${pack}-${dialect}: đạt ${r.ok}/${r.total} · chờ nghe ${r.review} · loại ${r.rejected} · chưa kiểm ${r.unverified} · chưa tạo ${r.missing}` +
         ` · lần này tổng hợp ${r.synthesized}, kiểm ${r.verified}` +
@@ -161,6 +170,8 @@ for (const pack of packs) {
   }
   if (stopped) break;
 }
+console.log('\nSố câu đạt theo cách kiểm trong các gói đã xử lý');
+for (const [method, count] of Object.entries(passedBy)) console.log(`  ${method} · ${count}`);
 const review = await writeReviewPage();
 console.log(`\nChờ người nghe: ${review.count} tệp — trang nghe duyệt: ${review.file}`);
 console.log(`Thư mục âm thanh: ${config.TTS_AUDIO_DIR} (gitignored — chưa commit, chờ quyết định lưu trữ GĐ5)`);

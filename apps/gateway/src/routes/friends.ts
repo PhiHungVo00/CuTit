@@ -54,7 +54,7 @@ const todayOf = (req: FastifyRequest): string => {
  * GĐ4c — /v1/friends: bạn học hợp tác (không xếp hạng, D7). userId luôn lấy từ token.
  * Tạo/nhập mã mời có rate limit riêng mỗi route (chống dò mã), ngoài giới hạn chung của /v1.
  */
-export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, config, audit, clock }) => {
+export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, db, config, audit, clock }) => {
   const counters = new RateCounters(config.AUTH_OTP_PEPPER ?? '');
   const inviteLimit = { rateLimit: { max: config.FRIEND_INVITE_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } };
 
@@ -126,7 +126,7 @@ export const friendsRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db,
   server.get('/chat/settings', async (req, reply) => {
     const { userId, d } = await guard(req);
     reply.header('cache-control', 'private, no-store');
-    return respond(SocialMeSchema, { ...(await getSocialMe(d, userId, clock())), chatAvailable: config.CHAT_ENABLED });
+    return respond(SocialMeSchema, { ...(await getSocialMe(d, userId, clock())), chatAvailable: await settings.enabled('chat') });
   });
 
   server.put('/chat/settings', async (req, reply) => {
