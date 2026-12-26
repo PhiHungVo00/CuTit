@@ -15,6 +15,7 @@ import { useUiLanguage } from '../i18n';
 import { theme } from '../theme';
 import { DetailPage } from './DetailParts';
 import {
+  MockHeroArt,
   PrefRadioGroup,
   PrimaryButton,
   QuietButton,
@@ -205,21 +206,17 @@ export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
     <DetailPage
       title={t('fbMineTitle')}
       eyebrow={t('fbMineEyebrow')}
+      subtitle={t('fbMineHeroCopy')}
+      headerRight={<MockHeroArt prop="letter-note-prop" />}
       back={t('fbBackToForm')}
       withArrowIcon={false}
       onBack={onBack}
     >
-      <WebMockCard
-        eyebrow={t('fbMineEyebrow')}
-        title={t('fbMineTitle')}
-        copy={t('fbMineHeroCopy')}
-        prop="letter-note-prop"
-        actions={<QuietButton label={t('fbNew')} onPress={() => open('/gop-y')} />}
-      >
+      <SettingPaper>
         {!items && !error ? <Text style={styles.note}>{t('fbLoading')}</Text> : null}
         {error ? (
           <View style={styles.form}>
-            <Text style={styles.errorBox}>{error}</Text>
+            <Text style={styles.errorBox}>{t('fbLoadErr')}</Text>
             <QuietButton
               label={t('retry')}
               onPress={() => {
@@ -230,45 +227,51 @@ export function MyFeedbackPage({ onBack, open }: SubRouteProps) {
           </View>
         ) : null}
         {items?.length === 0 ? (
-          <View style={styles.fieldGroup}>
-            <Text style={styles.emptyTitle}>{t('fbEmpty')}</Text>
-            <Text style={styles.note}>{t('fbEmptyHint')}</Text>
+          <View style={[styles.cautionBox, styles.emptyCaution]}>
+            <Text style={styles.cautionTitle}>{t('fbEmpty')}</Text>
+            <Text style={styles.emptyHint}>{t('fbEmptyHint')}</Text>
+            <View style={styles.emptyAction}>
+              <QuietButton label={t('fbNew')} onPress={() => open('/gop-y')} />
+            </View>
           </View>
         ) : null}
-      </WebMockCard>
-
-      {items?.map(item => (
-        <SettingPaper key={item.id}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: expanded === item.id }}
-            onPress={() => void show(item)}
-            style={styles.itemHead}
-          >
-            <Text style={styles.itemTitle}>
-              {t(`fbKind.${item.kind}`)} · {statusLabel(item.status)}
-              {item.unread ? ` · ${ts('rowFeedbackDot')}` : ''}
-            </Text>
-            <Text style={styles.note}>
-              {new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
-            </Text>
-          </Pressable>
-          {expanded === item.id ? (
-            <View style={styles.itemBody}>
-              <Text style={styles.bodyText}>{item.body}</Text>
-              {item.events.map((event, index) => (
-                <View key={`${event.at}:${index}`} style={styles.eventBox}>
-                  <Text style={styles.eventMeta}>
-                    {new Date(event.at).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
-                    {event.status ? ` · ${statusLabel(event.status)}` : ''}
+        {items && items.length > 0 ? (
+          <View style={styles.itemList}>
+            {items.map(item => (
+              <View key={item.id} style={styles.itemCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: expanded === item.id }}
+                  onPress={() => void show(item)}
+                  style={styles.itemHead}
+                >
+                  <Text style={styles.itemTitle}>
+                    {t(`fbKind.${item.kind}`)} · {statusLabel(item.status)}
+                    {item.unread ? ` · ${ts('rowFeedbackDot')}` : ''}
                   </Text>
-                  {event.message ? <Text style={styles.bodyText}>{event.message}</Text> : null}
-                </View>
-              ))}
-            </View>
-          ) : null}
-        </SettingPaper>
-      ))}
+                  <Text style={styles.note}>
+                    {new Date(item.createdAt).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
+                  </Text>
+                </Pressable>
+                {expanded === item.id ? (
+                  <View style={styles.itemBody}>
+                    <Text style={styles.bodyText}>{item.body}</Text>
+                    {item.events.map((event, index) => (
+                      <View key={`${event.at}:${index}`} style={styles.eventBox}>
+                        <Text style={styles.eventMeta}>
+                          {new Date(event.at).toLocaleString(lang === 'en' ? 'en-GB' : 'vi-VN')}
+                          {event.status ? ` · ${statusLabel(event.status)}` : ''}
+                        </Text>
+                        {event.message ? <Text style={styles.bodyText}>{event.message}</Text> : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </SettingPaper>
     </DetailPage>
   );
 }
@@ -322,6 +325,29 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 20,
     color: theme.colors.ink,
+  },
+  emptyCaution: {
+    gap: 4,
+  },
+  emptyHint: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: theme.colors.ink,
+  },
+  emptyAction: {
+    paddingTop: 10,
+  },
+  itemList: {
+    gap: 8,
+  },
+  itemCard: {
+    borderWidth: 1,
+    borderColor: theme.colors.lineStrong,
+    borderRadius: 16,
+    backgroundColor: theme.colors.surface,
+    padding: 12,
+    gap: 8,
   },
   note: {
     fontFamily: theme.fonts.body,
