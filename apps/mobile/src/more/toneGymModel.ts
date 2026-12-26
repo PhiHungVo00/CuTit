@@ -202,3 +202,13 @@ export function useGymByDay(): ListenByDay {
   }, []);
   return snap;
 }
+
+export async function resetGymListens(): Promise<void> {
+  await hydrating;
+  pendingListens.length = 0;
+  gymState = {};
+  hydrated = true;
+  emit();
+  writes = writes.catch(() => undefined).then(() => AsyncStorage.removeItem(STORAGE_KEY));
+  await writes;
+}

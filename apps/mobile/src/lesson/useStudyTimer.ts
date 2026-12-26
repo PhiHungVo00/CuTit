@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
+import { session } from '../auth/session';
 import { addStudySeconds, dayKey } from './learningStore';
 
 const IDLE_MS = 120_000;
@@ -22,6 +23,12 @@ export function useStudyTimer() {
       value.since = now;
     };
     const timer = setInterval(flush, 15_000);
+    const off = session.onUserChange(event => {
+      if (event.reason === 'deleted' || event.reason === 'remote-deleted') {
+        value.since = 0;
+        value.lastInput = 0;
+      }
+    });
     const subscription = AppState.addEventListener('change', current => {
       flush();
       value.active = current === 'active';
@@ -31,6 +38,7 @@ export function useStudyTimer() {
       flush();
       clearInterval(timer);
       subscription.remove();
+      off();
     };
   }, []);
 

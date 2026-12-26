@@ -40,6 +40,7 @@ export interface LearningState {
   xpByDay: Record<string, number>;
   studySecondsByDay: Record<string, number>;
   reviewedQuestDay?: string;
+  advancedQuestDay?: string;
   lessons: Record<string, LessonRecord>;
   testedOut: Record<string, string>;
   badges: string[];
@@ -334,6 +335,7 @@ function hydrate(): Promise<void> {
         state = {
           xpByDay: numRecord(p.xpByDay),
           studySecondsByDay: numRecord(p.studySecondsByDay),
+          advancedQuestDay: typeof p.advancedQuestDay === 'string' ? p.advancedQuestDay : undefined,
           reviewedQuestDay:
             typeof p.reviewedQuestDay === 'string'
               ? p.reviewedQuestDay
@@ -558,6 +560,8 @@ export function completeLesson(
       ...state,
       drafts,
       lessonsDone: nextDone,
+      advancedQuestDay: !prev && !COURSE.units.some(unit => state.testedOut[unit.id] &&
+        unit.lessons.some(lesson => lesson.id === lessonId)) ? today : state.advancedQuestDay,
       freezes: nextFreezes,
       lessons: {
         ...state.lessons,

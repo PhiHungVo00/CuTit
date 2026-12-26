@@ -1,12 +1,13 @@
+import { shareAccountExport } from '../auth/accountExport';
 import { copySensitive } from '../auth/sensitiveClipboard';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Linking, Share, StyleSheet, Text, View } from 'react-native';
-import { authErrorMessage, logout, session, type AuthUser } from '../auth/session';
+import { AccessibilityInfo, Linking, StyleSheet, Text, View } from 'react-native';
+import { authErrorMessage, session, type AuthUser } from '../auth/session';
 import { setUiLanguage, useUiLanguage } from '../i18n';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
 import { accountMessages, dataMessages } from '../i18n/account';
 import { pagesMessages } from '../i18n/help';
-import { pullAndReplace, syncNow, useSyncStatus } from '../sync/syncEngine';
+import { cancelSignOut, flush, pullAndReplace, requestSignOut, signOutKeepLocal, syncNow, useSyncStatus } from '../sync/syncEngine';
 import { theme } from '../theme';
 import { type CuIconId } from '../ui/CuIcon';
 import { DetailPage } from './DetailParts';
@@ -31,6 +32,12 @@ import { EventPrivacyPage } from './EventPrivacyPage';
 
 const THEMES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const TRACKS: readonly MusicChoice[] = ['rotate', 'sang-lang', 'chieu-dong', 'trau-ve'];
+
+async function downloadAccountData(): Promise<boolean> {
+  if (!(await session.info())) return false;
+  await flush().catch(() => undefined);
+  return shareAccountExport();
+}
 
 /** Giữ tên export cho caller cũ, vẽ bằng công tắc web `SettingSwitchRow`. */
 export function SettingSwitch({
@@ -317,16 +324,9 @@ export function PrivacySettingsPage(props: SubRouteProps) {
     setDownloadBusy(true);
     setDownloadMsg(null);
     try {
-      await syncNow().catch(() => undefined);
-      if (!(await session.info())) {
+      if (!(await downloadAccountData())) {
         setDownloadMsg({ kind: 'ok', text: td('dataNone') });
-        return;
       }
-      const text = await session.exportData();
-      await Share.share({
-        title: `becutit-du-lieu-${new Date().toISOString().slice(0, 10)}.json`,
-        message: text,
-      });
     } catch (err) {
       const kind = (err as { kind?: string } | null)?.kind;
       setDownloadMsg({
@@ -528,18 +528,21 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
           <SettingPaper>
             <Text style={styles.cardHeading}>{ta('logoutTitle')}</Text>
             <Text style={styles.body}>{ta('logoutHint')}</Text>
-            <QuietButton
-              fullWidth
-              label={ta('logoutBtn')}
-              disabled={busy}
-              onPress={() => void run(() => logout())}
-            />
-            <QuietButton
-              fullWidth
-              label={ta('logoutEverywhere')}
-              disabled={busy}
-              onPress={() => void run(() => logout(true))}
-            />
+            {sync.signOutPending ? (
+              <>
+                <Text style={styles.note}>{sync.pending
+                  ? ta('logoutWaiting', { n: sync.pending }) : ta('logoutWaitingNone')}</Text>
+                <QuietButton fullWidth label={ta('logoutCancel')} disabled={busy}
+                  onPress={() => void run(cancelSignOut)} />
+              </>
+            ) : (
+              <>
+                <QuietButton fullWidth label={ta('logoutBtn')} disabled={busy}
+                  onPress={() => void run(async () => { if (await requestSignOut(false)) open('/'); })} />
+                <QuietButton fullWidth label={ta('logoutEverywhere')} disabled={busy}
+                  onPress={() => void run(async () => { if (await requestSignOut(true)) open('/'); })} />
+              </>
+            )}
           </SettingPaper>
         </>
       ) : (
@@ -632,10 +635,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
             disabled={busy}
             onPress={() =>
               void run(async () => {
-                await Share.share({
-                  title: lang === 'en' ? 'Bé Cu Tít data' : 'Dữ liệu Bé Cu Tít',
-                  message: await session.exportData(),
-                });
+                await downloadAccountData();
               })
             }
           />
@@ -656,6 +656,7 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
   const lang = useUiLanguage();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [opened, setOpened] = useState(false);
   const run = async (action: () => Promise<void>) => {
     if (busy) return;
     setBusy(true);
@@ -679,11 +680,13 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
           disabled={busy}
           onPress={() =>
             void run(async () => {
-              await session.identities();
-              setNotice(td('lockedOpened'));
+              const active = await flush({ pull: true });
+              setOpened(active);
+              setNotice(td(active ? 'lockedOpened' : 'lockedStill'));
             })
           }
         />
+        {opened && <PrimaryButton fullWidth label={td('lockedHome')} onPress={() => open('/')} />}
         <QuietButton fullWidth label={td('terms')} onPress={() => open('/dieu-khoan')} />
         {notice ? <Text style={styles.note}>{notice}</Text> : null}
       </SettingPaper>
@@ -694,10 +697,7 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
           disabled={busy}
           onPress={() =>
             void run(async () => {
-              await Share.share({
-                title: lang === 'en' ? 'Bé Cu Tít data' : 'Dữ liệu Bé Cu Tít',
-                message: await session.exportData(),
-              });
+              await downloadAccountData();
             })
           }
         />
@@ -708,7 +708,7 @@ export function LockedAccountPage({ onBack, open }: SubRouteProps) {
           disabled={busy}
           onPress={() =>
             void run(async () => {
-              await logout();
+              await signOutKeepLocal();
               open('/');
             })
           }

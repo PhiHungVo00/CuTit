@@ -40,6 +40,7 @@ export interface SpeechPreferences {
 
 let preference: Promise<SpeechPreferences> | undefined;
 let cachedPreferences: SpeechPreferences | undefined;
+let preferenceWrites: Promise<void> = Promise.resolve();
 const speechChangeListeners = new Set<() => void>();
 const defaults: SpeechPreferences = { dialect: 'north', speed: 1, voiceId: speechVoices.north[0].id };
 let active: AbortController | undefined;
@@ -74,10 +75,20 @@ export function getSpeechPreferences(): Promise<SpeechPreferences> {
 export function setSpeechPreferences(value: SpeechPreferences, notifySync = true): void {
   cachedPreferences = value;
   preference = Promise.resolve(value);
-  void AsyncStorage.setItem(preferenceKey, JSON.stringify(value)).catch(() => undefined);
+  const write = AsyncStorage.setItem(preferenceKey, JSON.stringify(value));
+  preferenceWrites = Promise.allSettled([preferenceWrites, write]).then(() => undefined);
   if (notifySync) {
     for (const listener of speechChangeListeners) listener();
   }
+}
+
+export async function resetSpeechPreferences(): Promise<void> {
+  stopSample();
+  await preference;
+  cachedPreferences = defaults;
+  preference = Promise.resolve(defaults);
+  preferenceWrites = preferenceWrites.catch(() => undefined).then(() => AsyncStorage.removeItem(preferenceKey));
+  await preferenceWrites;
 }
 
 function readPack(base: string, pack: string, dialect: Dialect) {

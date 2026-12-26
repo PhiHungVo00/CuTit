@@ -10,13 +10,15 @@ import { SentenceSubScreen } from './SentenceSubScreen';
 import { SettingsSubScreen, StudySettingsSubScreen } from './SettingsSubScreen';
 import { ToneGymSubScreen } from './ToneGymSubScreen';
 import { ToneLabSubScreen } from './ToneLabSubScreen';
-import { DeleteAccountPage, GuidePage, PrivacyPage, StatusPage, TermsPage } from './HelpPages';
+import { DeleteAccountRoute } from './DeleteAccountRoute';
+import { GuidePage, PrivacyPage, StatusPage, TermsPage } from './HelpPages';
 import { FeedbackPage, MyFeedbackPage } from './FeedbackPages';
 import { AccountPage, AppearancePage, LanguagePage, LockedAccountPage, MotionPage, PrivacySettingsPage, SoundPage } from './SettingsPages';
 import { EventPrivacyPage } from './EventPrivacyPage';
 import { DisplayNameScreen } from '../profile/DisplayNameScreen';
 import { OnboardingPage } from './OnboardingPage';
 import { AvatarPage } from '../profile/AvatarPage';
+import { DailyGoalPage, PathMorePage } from './DailyGoalPage';
 import { DailyQuestReview } from '../lesson/DailyQuestReview';
 
 export type SubRouteProps = {
@@ -40,13 +42,15 @@ export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/cai-dat/tai-khoan': AccountPage,
   '/tai-khoan-bi-khoa': LockedAccountPage,
   '/tien-do': ProgressSubScreen,
+  '/hoc/them': PathMorePage,
+  '/muc-tieu': DailyGoalPage,
   '/on-tap/nhiem-vu': DailyQuestReview,
   '/tro-giup': HelpSubScreen,
   '/huong-dan': GuidePage,
   '/tinh-trang': StatusPage,
   '/dieu-khoan': TermsPage,
   '/quyen-rieng-tu': PrivacyPage,
-  '/xoa-tai-khoan': DeleteAccountPage,
+  '/xoa-tai-khoan': DeleteAccountRoute,
   '/gop-y': FeedbackPage,
   '/gop-y/cua-toi': MyFeedbackPage,
   '/ho-so/ten-hien-thi': DisplayNameScreen,

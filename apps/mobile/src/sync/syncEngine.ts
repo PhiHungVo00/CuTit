@@ -25,6 +25,8 @@ import {
   subscribeSpeechPreferences,
   type Dialect,
 } from '../audio/playSample';
+import { clearAccountExports } from '../auth/accountExport';
+import { clearLocalAccountData } from '../auth/localAccountData';
 import { session } from '../auth/session';
 import {
   applySyncedLearningState,
@@ -128,6 +130,7 @@ interface Persisted {
   progressShadow: ProgressShadow;
   lastSyncAt: string | null;
   replacePending?: boolean;
+  signOut?: { userId: string; everywhere: boolean };
 }
 
 export interface SyncStatus {
@@ -137,6 +140,7 @@ export interface SyncStatus {
   syncing: boolean;
   error: string | null;
   ready: boolean;
+  signOutPending: boolean;
 }
 
 type NewSyncEvent =
@@ -291,6 +295,7 @@ let statusSnapshot: SyncStatus = {
   syncing: false,
   error: null,
   ready: false,
+  signOutPending: false,
 };
 
 const listeners = new Set<() => void>();
@@ -309,6 +314,7 @@ function notify() {
     syncing,
     error: storageError ?? lastError,
     ready,
+    signOutPending: Boolean(rec.signOut),
   };
   for (const fn of listeners) fn();
 }
@@ -378,6 +384,8 @@ function loadAll(): Promise<boolean> {
           progressShadow: { ...base.progressShadow, ...parsed.progressShadow },
           lastSyncAt: parsed.lastSyncAt ?? null,
           replacePending: parsed.replacePending,
+          signOut: typeof parsed.signOut?.userId === 'string' && typeof parsed.signOut.everywhere === 'boolean'
+            ? parsed.signOut : undefined,
         };
       }
       ready = true;
@@ -855,8 +863,80 @@ export function flush(opts: { pull?: boolean } = {}): Promise<boolean> {
   clearTimeout(timer);
   inflight ??= doFlush(Boolean(opts.pull)).finally(() => {
     inflight = null;
+  }).then(ok => {
+    if (ok && rec.signOut && !signOutAttempt && !switching && started) {
+      void finishSignOut().catch(() => undefined);
+    }
+    return ok;
   });
   return inflight;
+}
+
+let signOutAttempt = false;
+let revokingSession = false;
+
+async function finishSignOut(): Promise<boolean> {
+  if (signOutAttempt || !rec.signOut || switching) return false;
+  signOutAttempt = true;
+  const intent = rec.signOut;
+  try {
+    const user = await session.info();
+    if (user?.userId !== intent.userId) {
+      if (rec.signOut === intent) await cancelSignOut();
+      return false;
+    }
+    if (!(await flush()) || rec.signOut !== intent || switching) return false;
+    revokingSession = true;
+    await resetLocalSync(async () => {
+      if ((await session.info())?.userId !== intent.userId) throw new Error('session-changed');
+      await session.logout(intent.everywhere);
+    }, clearLocalAccountData);
+    return true;
+  } catch (error) {
+    const kind = (error as { kind?: string } | null)?.kind;
+    if (kind === 'offline' || kind === 'timeout') return false;
+    throw error;
+  } finally {
+    revokingSession = false;
+    signOutAttempt = false;
+    if (rec.signOut) schedule(5_000);
+  }
+}
+
+export async function requestSignOut(everywhere: boolean): Promise<boolean> {
+  if (!(await loadAll()) || switching) throw new Error('Cannot read local sync data');
+  const user = await session.info();
+  if (!user) return true;
+  rec.signOut ??= { userId: user.userId, everywhere };
+  if (!(await save())) throw new Error('Cannot save sign-out request');
+  notify();
+  return finishSignOut();
+}
+
+export async function cancelSignOut(): Promise<void> {
+  if (revokingSession) return;
+  rec.signOut = undefined;
+  await save();
+  notify();
+}
+
+export async function signOutKeepLocal(): Promise<void> {
+  if (!(await loadAll()) || switching) throw new Error('Cannot read local sync data');
+  switching = true;
+  clearTimeout(timer);
+  try {
+    await inflight?.catch(() => undefined);
+    await cancelSignOut();
+    await session.logout();
+    rec = freshPersisted();
+    lastError = null;
+    await clearAccountExports(false);
+  } finally {
+    switching = false;
+    await scan(false);
+    await save();
+    notify();
+  }
 }
 
 export async function syncNow(): Promise<boolean> {
@@ -874,12 +954,13 @@ export async function syncNow(): Promise<boolean> {
 
 export async function pullAndReplace(switchAccount?: () => Promise<unknown>): Promise<void> {
   if (pausedReason) throw Object.assign(new Error('sync paused'), { kind: pausedReason });
-  if (!(await loadAll())) throw new Error('Cannot load local sync data');
+  if (!(await loadAll()) || switching) throw new Error('Cannot switch the local sync account');
   switching = true;
   clearTimeout(timer);
   try {
     await inflight?.catch(() => undefined);
     await switchAccount?.();
+    rec.signOut = undefined;
     rec.outbox = [];
     rec.replacePending = true;
     save();
@@ -900,26 +981,43 @@ export async function pullAndReplace(switchAccount?: () => Promise<unknown>): Pr
   }
 }
 
-export async function resetLocalSync(deleteAccount?: () => Promise<unknown>): Promise<void> {
+let resetting: Promise<void> | undefined;
+
+export function resetLocalSync(
+  deleteAccount?: () => Promise<unknown>,
+  clearDeviceData?: () => Promise<void>,
+): Promise<void> {
+  if (resetting) {
+    return deleteAccount
+      ? resetting.then(() => resetLocalSync(deleteAccount, clearDeviceData))
+      : resetting;
+  }
+  if (switching && deleteAccount) return Promise.reject(new Error('Cannot switch the local sync account'));
   switching = true;
   clearTimeout(timer);
-  let didReset = false;
-  try {
-    await inflight?.catch(() => undefined);
-    await loading;
-    await deleteAccount?.();
-    await resetLearningState();
-    rec = freshPersisted();
-    ready = true;
-    storageError = null;
-    lastError = null;
-    backoff = 0;
-    didReset = true;
-  } finally {
-    switching = false;
-    if (didReset) await save();
-    notify();
-  }
+  resetting = (async () => {
+    try {
+      await inflight?.catch(() => undefined);
+      await loading;
+      await deleteAccount?.();
+
+      rec = freshPersisted();
+      ready = true;
+      storageError = null;
+      lastError = null;
+      backoff = 0;
+      const results = await Promise.allSettled([resetLearningState(), clearDeviceData?.(), save()]);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+      if (storageError) throw new Error('Cannot clear local sync data');
+    } finally {
+      switching = false;
+      resetting = undefined;
+      notify();
+      if (rec.outbox.length) schedule(2000);
+    }
+  })();
+  return resetting;
 }
 
 export function getSyncStatus(): SyncStatus {
@@ -971,7 +1069,7 @@ export function startAccountSync(): () => void {
 
   const offUser = session.onUserChange(event => {
     if (event.reason === 'remote-deleted') {
-      void resetLocalSync().catch(() => undefined);
+      void resetLocalSync(undefined, clearLocalAccountData).catch(() => undefined);
     }
   });
   unsubs.push(offUser);
@@ -1008,7 +1106,7 @@ export function startAccountSync(): () => void {
       if (lastError !== 'session-reset') schedule(5_000);
       return;
     }
-    if (current() && (has || rec.outbox.length || rec.replacePending)) {
+    if (current() && (has || rec.outbox.length || rec.replacePending || rec.signOut)) {
       void flush({ pull: has });
     }
   });

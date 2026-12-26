@@ -198,7 +198,7 @@ export const privacyMessages = defineMessages(
     rightsTitle: 'Quyền của bạn',
     rights1: 'Được biết: trang này và các hộp hỏi đồng ý nói rõ dữ liệu nào đi đâu.',
     rights2: 'Rút lại đồng ý bất cứ lúc nào (micro, camera): Tùy chỉnh → Quyền riêng tư → “Rút lại đồng ý”. Có hiệu lực ngay trên máy này và trên máy chủ ở lần đồng bộ kế tiếp; không ảnh hưởng nội dung đã xử lý trước đó.',
-    rights3: 'Xem và sửa: tiến độ, thẻ ôn ở màn Tiến độ; tùy chỉnh, tên hiển thị ở Tùy chỉnh và Bạn học. Tải bản sao dữ liệu ở Cài đặt → Quyền riêng tư → “Tải dữ liệu của tôi” (bản web); không tải được thì liên hệ theo mục dưới.',
+    rights3: 'Xem và sửa: tiến độ, thẻ ôn ở màn Tiến độ; tùy chỉnh, tên hiển thị ở Tùy chỉnh và Bạn học. Tải bản sao dữ liệu ở Cài đặt → Quyền riêng tư → “Tải dữ liệu của tôi”; không tải được thì liên hệ theo mục dưới.',
     rights4: 'Xóa: nút “Xóa tài khoản” trong ứng dụng có hiệu lực ngay (chi tiết ở mục dưới), không cần gửi yêu cầu.',
     rights5: 'Khiếu nại, yêu cầu hạn chế hoặc phản đối xử lý: liên hệ theo mục dưới; chúng tôi phản hồi trong 02 ngày làm việc theo Nghị định 356/2025/NĐ-CP.',
     sellTitle: 'Những điều chúng tôi không làm',
@@ -255,7 +255,7 @@ export const privacyMessages = defineMessages(
     rightsTitle: 'Your rights',
     rights1: 'To be informed: this page and the consent prompts say what data goes where.',
     rights2: 'Withdraw consent at any time (microphone, camera): Settings → Privacy → “Withdraw consent”. It takes effect immediately on this device and on the server at the next sync; it does not affect content already processed.',
-    rights3: 'Access and correct: progress and review cards on the Progress screen; settings and display name in Settings and Study buddies. To download a copy of your data, go to Settings → Privacy → “Download my data” (web version); if you cannot, use the contact below.',
+    rights3: 'Access and correct: progress and review cards on the Progress screen; settings and display name in Settings and Study buddies. To download a copy of your data, go to Settings → Privacy → “Download my data”; if you cannot, use the contact below.',
     rights4: 'Delete: the in-app “Delete account” button takes effect immediately (details below) — no request needed.',
     rights5: 'Complaints, or requests to restrict or object to processing: use the contact below; we respond within 2 working days as required by Decree 356/2025/NĐ-CP.',
     sellTitle: 'What we never do',
@@ -311,6 +311,7 @@ export const deleteAccountMessages = defineMessages(
   help1: 'Nếu bạn không còn đăng nhập được, hãy liên hệ người phụ trách để được hỗ trợ xóa tài khoản. Địa chỉ liên hệ quyền riêng tư: Võ Phi Hùng, phvformail@gmail.com.',
   linksTitle: 'Xem thêm',
   privacy: 'Chính sách quyền riêng tư',
+  home: 'Về màn Học',
   signIn: 'Đăng nhập / Hồ sơ',
   updated: 'Cập nhật: 11/12/2026'
 },
@@ -349,6 +350,7 @@ export const deleteAccountMessages = defineMessages(
   help1: 'If you can no longer sign in, contact the project owner to get help deleting the account. Privacy contact: Võ Phi Hùng, phvformail@gmail.com.',
   linksTitle: 'See also',
   privacy: 'Privacy policy',
+  home: 'Back to Learn',
   signIn: 'Sign in / Profile',
   updated: 'Updated: 11/12/2026'
 },

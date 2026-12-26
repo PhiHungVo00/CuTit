@@ -1,6 +1,6 @@
 import { useReduceMotion } from '../more/deviceSettings';
 import { playSample } from '../audio/playSample';
-import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   Image,
   Keyboard,
@@ -34,7 +34,7 @@ export type ChatScreenProps = {
   onRoleplay?: () => void;
   onCall?: (video: boolean) => void;
   /** Host xin quyền, hiển thị đồng ý AI và trả ảnh đã nén theo contract Gateway. */
-  capturePhoto?: () => Promise<ChatImage | null>;
+  capturePhoto?: (signal: AbortSignal) => Promise<ChatImage | null>;
   onPhotoStudy?: () => void;
   onListen?: (text: string, slow: boolean) => void;
 };
@@ -287,7 +287,8 @@ export function ChatScreen({
   const [samples, setSamples] = useState(true);
   const [history, setHistory] = useState(false);
   const [photoError, setPhotoError] = useState('');
-  const photoPending = useRef(false);
+  const photoPending = useRef<AbortController | null>(null);
+  useEffect(() => () => photoPending.current?.abort(), []);
   const log = useRef<ComponentRef<typeof ScrollView>>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const follow = useRef(true);
@@ -325,21 +326,22 @@ export function ChatScreen({
 
   async function takePhoto() {
     if (!capturePhoto || busy || noPhoto || photoPending.current) return;
-    photoPending.current = true;
+    const task = new AbortController();
+    photoPending.current = task;
     setPhotoError('');
     try {
-      const image = await capturePhoto();
+      const image = await capturePhoto(task.signal);
       if (
-        image &&
+        !task.signal.aborted && image &&
         followSend(draft.trim() || t('imageDefault'), { image })
       ) {
         setDraft('');
         voice.clearNote();
       }
     } catch {
-      setPhotoError(t('camera.failed'));
+      if (!task.signal.aborted) setPhotoError(t('camera.failed'));
     } finally {
-      photoPending.current = false;
+      photoPending.current = null;
     }
   }
 

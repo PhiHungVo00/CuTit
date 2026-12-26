@@ -12,6 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   AppState,
   BackHandler,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -25,6 +26,7 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { ChatScreen } from './src/chat';
+import { canPickStudyPhoto, pickStudyPhoto } from './src/chat/studyPhoto';
 import { FriendsScreen } from './src/friends';
 import { isSocialRoute, social, SocialRoutes } from './src/friends/SocialRoutes';
 import { useIncomingCall } from './src/friends/useIncomingCall';
@@ -37,18 +39,22 @@ import {
 } from './src/lesson';
 import { moreRoutes } from './src/more';
 import { TestOutScreen } from './src/lesson/TestOutScreen';
+import { startStudyReminders } from './src/lesson/studyReminders';
 import { useStudyTimer } from './src/lesson/useStudyTimer';
 import { useLearningReady } from './src/lesson/learningStore';
 import { PracticeScreen } from './src/practice/PracticeScreen';
 import { ProfileScreen } from './src/profile/ProfileScreen';
 import { CallScreen } from './src/screens/CallScreen';
 import { TutorCallScreen } from './src/screens/TutorCallScreen';
+import { CameraStudyPage } from './src/more/CameraStudyPage';
 import { DetailButton, DetailCard, DetailText } from './src/more/DetailParts';
+import { isDeletingAccount, resumeDeleteCleanup } from './src/auth/deleteAccount';
 import { onAccountLocked } from './src/auth/session';
 import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
+import { deepLinkRoute } from './src/shell/deepLink';
 import { TabBar, type TabId } from './src/shell/TabBar';
 import { TabStudyBar } from './src/shell/TabStudyBar';
 import { introSteps, TourOverlay, WelcomeSheet } from './src/shell/WelcomeIntro';
@@ -90,6 +96,9 @@ const MORE_ROUTE_TABS: Record<string, TabId> = {
   '/xung-ho': 'luyen-tap',
   '/van-hoa': 'luyen-tap',
   '/nhap-vai': 'cu-tit',
+  '/hoc/them': 'hoc',
+  '/muc-tieu': 'hoc',
+  '/xoa-tai-khoan': 'ho-so',
   '/phong-thanh': 'luyen-tap',
   '/phat-am': 'luyen-tap',
   '/on-tap/nhiem-vu': 'luyen-tap',
@@ -120,6 +129,7 @@ function AppContent() {
   const lang = useUiLanguage();
   const learning = useLearningState();
   const learningReady = useLearningReady();
+  const [photoStudy, setPhotoStudy] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('hoc');
   const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
   const [routeStack, setRouteStack] = useState<string[]>([]);
@@ -130,7 +140,7 @@ function AppContent() {
 
   const activeRoute = routeStack.length > 0 ? routeStack[routeStack.length - 1] : null;
   const onCallRoute = Boolean(activeRoute?.startsWith('/goi/') || activeRoute?.startsWith('/goi-thoai'));
-  const incoming = useIncomingCall(!onCallRoute && subScreen !== 'call');
+  const incoming = useIncomingCall(!photoStudy && !onCallRoute && subScreen !== 'call');
   const totalXp = getTotalXp(learning.xpByDay);
   const streak = getCurrentStreak(learning.xpByDay);
 
@@ -157,10 +167,12 @@ function AppContent() {
   }, []);
 
   const popRoute = useCallback(() => {
+    if (isDeletingAccount()) return;
     setRouteStack(prev => (prev.length > 0 ? prev.slice(0, -1) : prev));
   }, []);
 
   const openRoute = useCallback((route: string) => {
+    if (isDeletingAccount()) return;
     const [rawPath, query] = route.split('?');
     const normalized = rawPath.replace(/\/+$/, '') || '/';
     const path = LEGACY_ROUTES[normalized] ?? normalized;
@@ -196,6 +208,23 @@ function AppContent() {
     }
   }, [markWelcome]);
 
+  useEffect(() => {
+    let active = true;
+    const follow = (url: string | null | undefined) => {
+      const route = url ? deepLinkRoute(url) : null;
+      if (active && route) {
+        setPhotoStudy(false);
+        openRoute(route);
+      }
+    };
+    const subscription = Linking.addEventListener('url', ({ url }) => follow(url));
+    void Linking.getInitialURL().then(follow).catch(() => undefined);
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, [openRoute]);
+
   const replaceRoute = useCallback((route: string) => {
     setRouteStack(previous => [...previous.slice(0, -1), route]);
   }, []);
@@ -203,11 +232,20 @@ function AppContent() {
   useEffect(() => onAccountLocked(() => openRoute('/tai-khoan-bi-khoa')), [openRoute]);
 
   useEffect(() => {
-    const stopSync = startAccountSync();
+    let alive = true;
+    let stopSync: (() => void) | undefined;
+    let stopReminders: (() => void) | undefined;
+    void resumeDeleteCleanup().catch(() => undefined).then(() => {
+      if (!alive) return;
+      stopSync = startAccountSync();
+      stopReminders = startStudyReminders();
+    });
     const stopAudio = startAppAudio();
     return () => {
-      stopSync();
+      alive = false;
+      stopSync?.();
       stopAudio();
+      stopReminders?.();
     };
   }, []);
 
@@ -238,6 +276,7 @@ function AppContent() {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
+        if (isDeletingAccount()) return true;
         if (tour !== undefined) {
           setTour(undefined);
           return true;
@@ -289,6 +328,8 @@ function AppContent() {
         return <PracticeScreen onOpenRoute={openRoute} />;
       case 'cu-tit':
         return <ChatScreen onRoleplay={() => openRoute('/nhap-vai')}
+          capturePhoto={canPickStudyPhoto ? signal => pickStudyPhoto(true, signal) : undefined}
+          onPhotoStudy={canPickStudyPhoto ? () => setPhotoStudy(true) : undefined}
           onCall={video => openRoute(`/goi-thoai?video=${video ? 1 : 0}`)} />;
       case 'ban-be':
         return <FriendsScreen onOpenProfile={() => openRoute('/ho-so/ten-hien-thi')}
@@ -374,6 +415,7 @@ function AppContent() {
           <TabBar
             active="luyen-tap"
             onSelect={tab => {
+              if (isDeletingAccount()) return;
               setRouteStack([]);
               setSubScreen(null);
               setActiveTab(tab);
@@ -413,6 +455,7 @@ function AppContent() {
           {!focused && <TabBar
             active={socialRoute ? 'ban-be' : MORE_ROUTE_TABS[path] ?? activeTab}
             onSelect={tab => {
+              if (isDeletingAccount()) return;
               setRouteStack([]);
               setSubScreen(null);
               setActiveTab(tab);
@@ -517,6 +560,11 @@ function AppContent() {
 
   return <>
     {renderScreen()}
+    {photoStudy && <Modal visible animationType="none" onRequestClose={() => setPhotoStudy(false)}>
+      <View style={[styles.container, { paddingTop: safeAreaInsets.top, paddingBottom: safeAreaInsets.bottom }]}>
+        <CameraStudyPage onBack={() => setPhotoStudy(false)} />
+      </View>
+    </Modal>}
     {incoming.invite && <Modal transparent animationType="none" visible onRequestClose={incoming.clear}>
       <View style={styles.incomingScrim}>
         <DetailCard>

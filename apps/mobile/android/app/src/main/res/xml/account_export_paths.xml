@@ -1,0 +1,4 @@
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="account-exports" path="account-exports/" />
+    <cache-path name="study-camera" path="study-camera/" />
+</paths>
