@@ -23,7 +23,7 @@ type I18nKey = Parameters<T>[0];
 const FEATURE_KEYS = AdminFeatureKeySchema.options;
 const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
 const CHANNELS = AppChannelSchema.options;
-const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing', 'friendCalls', 'messagePush', 'callPush', 'chatImages', 'chatVoice']);
+const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing', 'friendCalls', 'messagePush', 'callPush', 'broadcastPush', 'chatImages', 'chatVoice']);
 
 const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   chat: 'feat_chat',
@@ -43,6 +43,7 @@ const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
   tutorQuickReplies: 'feat_tutorQuickReplies',
   messagePush: 'feat_messagePush',
   callPush: 'feat_callPush',
+  broadcastPush: 'feat_broadcastPush',
   friendCalls: 'feat_friendCalls',
   chatImages: 'feat_chatImages',
   chatVoice: 'feat_chatVoice',
@@ -65,7 +66,8 @@ const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
   GUEST_QUOTA_FACTOR: 'settingsLimit_GUEST_QUOTA_FACTOR',
   MAIL_DAILY_CAP: 'settingsLimit_MAIL_DAILY_CAP',
   MAIL_USER_DAILY_CAP: 'settingsLimit_MAIL_USER_DAILY_CAP',
-  CALL_MAX_PARTICIPANTS: 'settingsLimit_CALL_MAX_PARTICIPANTS'
+  CALL_MAX_PARTICIPANTS: 'settingsLimit_CALL_MAX_PARTICIPANTS',
+  BROADCAST_MAX_PER_DAY: 'settingsLimit_BROADCAST_MAX_PER_DAY'
 };
 
 const CHANNEL_LABEL: Record<AppChannel, I18nKey> = {

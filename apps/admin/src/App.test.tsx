@@ -392,7 +392,7 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 14 : 13);
+    expect(buttons).toHaveLength(eventsEnabled ? 15 : 14);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
     expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);

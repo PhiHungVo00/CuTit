@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import {
-  AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, EventDraftSchema,
+  AdminEventCancelResultSchema, AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, EventCancelSchema, EventDraftSchema,
   EventDraftUpdateSchema, EventId, EventRejectSchema, EventReviewSchema
 } from '@vietlearning/contracts/api/private-event';
 import type { RouteDeps } from '../../app.js';
@@ -9,7 +9,7 @@ import { parseOr400, respond } from '../../lib/validate.js';
 import { AuditLog } from '../../services/audit/audit.js';
 import { withAdminAudit } from '../../services/admin/audit.js';
 import {
-  advanceEvent, draftEvent, EVENT_REJECTION_AUDIT, eventsEnabled, managedStaffEvents,
+  advanceEvent, cancelEvent, draftEvent, EVENT_REJECTION_AUDIT, eventsEnabled, managedStaffEvents,
   rejectEvent, staffEvents, updateEventDraft
 } from '../../services/social/privateEvents.js';
 import type { Guard } from './feedback.js';
@@ -55,6 +55,16 @@ export const adminEventRoutes: FastifyPluginAsync<Deps> = async (server, { confi
       ...actor(req), action: EVENT_REJECTION_AUDIT, targetId: params.id, meta: { reason: body.reason }
     }, (tx) => rejectEvent(tx, params.id, req.admin!.userId, clock));
     return respond(AdminEventSchema, row);
+  });
+  server.post('/private-events/:id/cancel', { preHandler: review }, async (req, reply) => {
+    const params = parseOr400(EventId, req.params, reply);
+    if (!params) return reply;
+    const body = parseOr400(EventCancelSchema, req.body, reply);
+    if (!body) return reply;
+    const row = await withAdminAudit(await db.get(), {
+      ...actor(req), action: 'event.cancel', targetId: params.id, meta: { reason: body.reason }
+    }, (tx) => cancelEvent(tx, params.id, req.admin!.userId, body.reason, clock));
+    return respond(AdminEventCancelResultSchema, row);
   });
   server.post('/private-events/:id', { preHandler: async (req, reply) => {
     const action = (req.body as { action?: unknown } | undefined)?.action;
