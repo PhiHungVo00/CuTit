@@ -216,7 +216,8 @@ const checks = [
     await tap('practice-review-cta');
     await delay(1_500);
     await screenshot('11-on-tap');
-    for (const [card, name] of [['luyen-tap', '12-luyen-cau'], ['ghep-cau', '13-ghep-cau']]) {
+    for (const [card, name] of [['luyen-tap', '12-luyen-cau'], ['ghep-cau', '13-ghep-cau'], ['phat-am', '15-phat-am'],
+      ['phong-thanh', '16-phong-thanh'], ['phuong-ngu', '17-phuong-ngu'], ['xung-ho', '18-xung-ho'], ['van-hoa', '19-van-hoa']]) {
       await home();
       await tap('tab-practice');
       await scrollToId('practice-card-' + card);
