@@ -20,7 +20,8 @@ export type MoreExtraIconId =
   | 'tone-staff-prop'
   | 'arrow-right'
   | 'chevron-right'
-  | 'chat-outline';
+  | 'chat-outline'
+  | 'speaker';
 
 /** Icon SVG bổ sung từ `packages/ui/src/cu/sprite.ts` và `CuSprite.tsx`. */
 export function MoreIcon({
@@ -245,6 +246,26 @@ export function MoreIcon({
             strokeWidth={1.75}
             strokeLinecap="round"
             strokeLinejoin="round"
+          />
+        </Svg>
+      );
+
+    case 'speaker':
+      return (
+        <Svg width={w} height={h} viewBox="0 0 24 24">
+          <Path
+            d="M4 10v4h4l6 4V6l-6 4H4z"
+            fill="#b8c9d1"
+            stroke="#4c6470"
+            strokeWidth={1.7}
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M17.5 9.5a3.5 3.5 0 0 1 0 5M19.5 7.5a6.5 6.5 0 0 1 0 9"
+            fill="none"
+            stroke="#4c6470"
+            strokeWidth={1.7}
+            strokeLinecap="round"
           />
         </Svg>
       );
