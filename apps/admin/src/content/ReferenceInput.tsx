@@ -4,7 +4,7 @@ import type { ContentKind } from '@vietlearning/contracts/course';
 import { useI18n } from '../i18n';
 import { contentError, type ContentApi, type ItemSummary } from './api';
 
-export function ReferenceInput({ api, kinds, label, value, onChange, onPending, error, required }: {
+export function ReferenceInput({ api, kinds, label, value, onChange, onPending, error, required, hint }: {
   api: ContentApi;
   kinds: ContentKind | readonly ContentKind[];
   label: string;
@@ -13,6 +13,7 @@ export function ReferenceInput({ api, kinds, label, value, onChange, onPending, 
   onPending?(pending: boolean): void;
   error?: string;
   required?: boolean;
+  hint?: string;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -42,11 +43,14 @@ export function ReferenceInput({ api, kinds, label, value, onChange, onPending, 
     onPending?.(false);
   }
 
+  const describedBy = [hint ? id + '-hint' : undefined, error ? id + '-error' : undefined].filter(Boolean).join(' ') || undefined;
+
   return (
     <div className="content-reference">
       <label htmlFor={id}>{t('contentFindRef', { label })}</label>
+      {hint && <p id={id + '-hint'} className="small muted content-field-hint">{hint}</p>}
       <input id={id} type="search" maxLength={100} autoComplete="off" value={query}
-        aria-invalid={Boolean(error)} aria-describedby={error ? id + '-error' : undefined}
+        aria-invalid={Boolean(error)} aria-describedby={describedBy}
         onFocus={() => setOpen(true)}
         onKeyDown={(event) => { if (event.key === 'Escape' && open) { event.stopPropagation(); close(); } }}
         onChange={(event) => {

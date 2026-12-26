@@ -30,7 +30,8 @@ export async function expireZipPreviews(
 
 /** `llm` chỉ dùng cho tài liệu Word/PDF/văn bản (Task 15); vắng => các tài liệu đó thất bại `ai_unavailable`. */
 export async function runNextImport(
-  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null
+  db: Db, blob: BlobStore, clock: () => Date, log?: FastifyBaseLogger, llm?: LlmProvider | null,
+  aiImportEnabled?: () => Promise<boolean>
 ): Promise<void> {
   const now = clock();
   const available = and(eq(jobs.kind, 'import'), or(
@@ -57,7 +58,9 @@ export async function runNextImport(
     }).where(owned).returning({ id: jobs.id });
     if (!held) throw new ImportReadError('read_failed');
   }
-  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, llm ?? undefined, renewForChunk)
+  const isAi = format === 'docx' || format === 'pdf' || format === 'txt';
+  const activeLlm = isAi && aiImportEnabled && !(await aiImportEnabled()) ? undefined : (llm ?? undefined);
+  const outcome = await runImport(db, blob, { id: job.id, format, name: payload?.name }, activeLlm, renewForChunk)
     .then((result) => ({ status: 'ready' as const, result, error: null }))
     .catch((err: unknown) => {
       if (!(err instanceof ImportReadError)) log?.warn({ jobId: job.id, name: err instanceof Error ? err.name : undefined }, 'content import read failed');
@@ -72,12 +75,13 @@ export async function runNextImport(
   }
 }
 
-export function createContentJobs({ db, blob, clock, log, llm }: {
+export function createContentJobs({ db, blob, clock, log, llm, aiImportEnabled }: {
   db: DbProvider;
   blob: BlobStore;
   clock: () => Date;
   log: FastifyBaseLogger;
   llm?: LlmProvider | null;
+  aiImportEnabled?: () => Promise<boolean>;
 }) {
   let mayHaveJobs = true;
   let generation = 0;
@@ -93,7 +97,7 @@ export function createContentJobs({ db, blob, clock, log, llm }: {
     const gen = generation;
     try {
       const d = await db.get();
-      await runNextImport(d, blob, clock, log, llm);
+      await runNextImport(d, blob, clock, log, llm, aiImportEnabled);
       const pending = await d.select({ id: jobs.id }).from(jobs).where(and(
         eq(jobs.kind, 'import'), inArray(jobs.status, ['queued', 'running']),
       )).limit(1);

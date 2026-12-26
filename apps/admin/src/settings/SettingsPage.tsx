@@ -1,0 +1,598 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@vietlearning/ui';
+import type { AdminClient } from '@vietlearning/api-client/admin';
+import {
+  AdminFeatureKeySchema,
+  AdminRuntimeLimitKeySchema,
+  AppChannelSchema,
+  type AdminFeatureKey,
+  type AdminRuntimeLimitKey,
+  type AdminSettings,
+  type AdminSettingsUpdate,
+  type AppChannel,
+  type AppVersionsUpdate
+} from '@vietlearning/contracts/api';
+import { useI18n, type T } from '../i18n.js';
+import { CaseDialog, OpsGlyph } from '../ops.js';
+import { errorText } from '../session.js';
+
+type I18nKey = Parameters<T>[0];
+
+const FEATURE_KEYS = AdminFeatureKeySchema.options;
+const LIMIT_KEYS = AdminRuntimeLimitKeySchema.options;
+const CHANNELS = AppChannelSchema.options;
+const CHAT_DEPENDENTS = new Set<AdminFeatureKey>(['privateEvents', 'friendChallenges', 'diligence', 'push', 'privateEventSharing']);
+
+const FEATURE_LABEL: Record<AdminFeatureKey, I18nKey> = {
+  chat: 'feat_chat',
+  liveCall: 'feat_liveCall',
+  privateEvents: 'feat_privateEvents',
+  friendChallenges: 'feat_friendChallenges',
+  diligence: 'feat_diligence',
+  push: 'feat_push',
+  tutor: 'feat_tutor',
+  stt: 'feat_stt',
+  tts: 'feat_tts',
+  vision: 'feat_vision',
+  aiImport: 'feat_aiImport',
+  privateEventSharing: 'feat_privateEventSharing'
+};
+
+const LIMIT_LABEL: Record<AdminRuntimeLimitKey, I18nKey> = {
+  GLOBAL_MAX_TURNS_PER_DAY: 'settingsLimit_GLOBAL_MAX_TURNS_PER_DAY',
+  GLOBAL_MAX_LLM_TOKENS_PER_DAY: 'settingsLimit_GLOBAL_MAX_LLM_TOKENS_PER_DAY',
+  GLOBAL_MAX_STT_SECONDS_PER_DAY: 'settingsLimit_GLOBAL_MAX_STT_SECONDS_PER_DAY',
+  GLOBAL_MAX_VISION_PER_DAY: 'settingsLimit_GLOBAL_MAX_VISION_PER_DAY',
+  GLOBAL_MAX_LIVE_SECONDS_PER_DAY: 'settingsLimit_GLOBAL_MAX_LIVE_SECONDS_PER_DAY',
+  LIVE_MAX_CALL_SECONDS: 'settingsLimit_LIVE_MAX_CALL_SECONDS',
+  LIVE_MAX_SECONDS_PER_DAY: 'settingsLimit_LIVE_MAX_SECONDS_PER_DAY'
+};
+
+const CHANNEL_LABEL: Record<AppChannel, I18nKey> = {
+  web: 'channel_web',
+  play: 'channel_play',
+  apk: 'channel_apk'
+};
+
+type FeatureDraft = Record<AdminFeatureKey, boolean>;
+type LimitDraft = Record<AdminRuntimeLimitKey, string>;
+type ChannelDraft = { minBuild: string; notesVi: string; notesEn: string };
+type AppVersionDraft = Record<AppChannel, ChannelDraft>;
+type ChannelError = { minBuild?: string; notes?: string };
+
+function draftFrom(data: AdminSettings): { features: FeatureDraft; limits: LimitDraft; appVersions: AppVersionDraft } {
+  const features = {} as FeatureDraft;
+  for (const key of FEATURE_KEYS) {
+    features[key] = data.ceilings[key] && data.overrides[key] !== false;
+  }
+  const limits = {} as LimitDraft;
+  for (const key of LIMIT_KEYS) {
+    const val = data.overrides[key];
+    limits[key] = val === undefined ? '' : String(val);
+  }
+  const appVersions = {} as AppVersionDraft;
+  for (const ch of CHANNELS) {
+    const over = data.appVersions.overrides[ch];
+    appVersions[ch] = {
+      minBuild: over?.minBuild === undefined ? '' : String(over.minBuild),
+      notesVi: over?.notes?.vi ?? '',
+      notesEn: over?.notes?.en ?? ''
+    };
+  }
+  return { features, limits, appVersions };
+}
+
+/** Bật/tắt tạm thời từng tính năng, đặt trần hạn mức và ép cập nhật app (chỉ owner). */
+export function SettingsPage({ client }: { client: AdminClient }) {
+  const { lang, t } = useI18n();
+  const confirmTitleId = useId();
+  const [data, setData] = useState<AdminSettings | null>(null);
+  const [features, setFeatures] = useState<FeatureDraft | null>(null);
+  const [limits, setLimits] = useState<LimitDraft | null>(null);
+  const [appDraft, setAppDraft] = useState<AppVersionDraft | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const seq = useRef(0);
+  const tRef = useRef(t);
+  tRef.current = t;
+
+  const applySettings = useCallback((next: AdminSettings) => {
+    const d = draftFrom(next);
+    setData(next);
+    setFeatures(d.features);
+    setLimits(d.limits);
+    setAppDraft(d.appVersions);
+  }, []);
+
+  const load = useCallback(async () => {
+    const mine = ++seq.current;
+    setLoading(true);
+    setLoadError(null);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const next = await client.settings();
+      if (mine === seq.current) applySettings(next);
+    } catch (e) {
+      if (mine === seq.current) setLoadError(errorText(tRef.current, e));
+    } finally {
+      if (mine === seq.current) setLoading(false);
+    }
+  }, [client, applySettings]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fmt = useCallback((n: number) => n.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-US'), [lang]);
+
+  const limitErrors = useMemo(() => {
+    const out: Partial<Record<AdminRuntimeLimitKey, string>> = {};
+    if (!data || !limits) return out;
+    for (const key of LIMIT_KEYS) {
+      const raw = limits[key].trim();
+      if (!raw) continue;
+      if (!/^\d+$/.test(raw)) {
+        out[key] = t('settingsLimitBadNumber');
+        continue;
+      }
+      const num = Number(raw);
+      const max = data.ceilings[key];
+      if (!Number.isSafeInteger(num)) {
+        out[key] = t('settingsLimitBadNumber');
+      } else if (num >= max) {
+        out[key] = t('settingsLimitTooHigh', { max: fmt(max) });
+      }
+    }
+    return out;
+  }, [data, limits, t, fmt]);
+
+  const appErrors = useMemo(() => {
+    const out: Partial<Record<AppChannel, ChannelError>> = {};
+    if (!data || !appDraft) return out;
+    for (const ch of CHANNELS) {
+      const file = data.appVersions.file[ch];
+      const draft = appDraft[ch];
+      const err: ChannelError = {};
+      const rawMin = draft.minBuild.trim();
+      if (rawMin) {
+        if (!/^\d+$/.test(rawMin) || !Number.isSafeInteger(Number(rawMin))) {
+          err.minBuild = t('settingsAppMinBuildBadNumber');
+        } else {
+          const num = Number(rawMin);
+          if (num < file.minBuild || num > file.latestBuild) {
+            err.minBuild = t('settingsAppMinBuildRange', { min: fmt(file.minBuild), max: fmt(file.latestBuild) });
+          }
+        }
+      }
+      const vi = draft.notesVi.trim();
+      const en = draft.notesEn.trim();
+      if ((vi === '') !== (en === '')) {
+        err.notes = t('settingsAppNotesBothRequired');
+      } else if (vi.length > 280 || en.length > 280) {
+        err.notes = t('settingsAppNotesTooLong');
+      }
+      if (err.minBuild || err.notes) out[ch] = err;
+    }
+    return out;
+  }, [data, appDraft, t, fmt]);
+
+  const hasErrors = Object.keys(limitErrors).length > 0 || Object.keys(appErrors).length > 0;
+
+  const { patch, changes, pausingChat, pausingEvents, forcingChannels } = useMemo(() => {
+    const nextPatch: AdminSettingsUpdate = {};
+    const list: Array<{ key: string; label: string; from: string; to: string }> = [];
+    let nextPausingChat = false;
+    let nextPausingEvents = false;
+    const nextForcing: string[] = [];
+    if (!data || !features || !limits || !appDraft) {
+      return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
+    }
+
+    for (const key of FEATURE_KEYS) {
+      if (!data.ceilings[key]) continue;
+      const savedOn = data.overrides[key] !== false;
+      const nextOn = features[key];
+      if (savedOn === nextOn) continue;
+      nextPatch[key] = nextOn ? null : false;
+      if (key === 'chat' && !nextOn) nextPausingChat = true;
+      if (key === 'privateEvents' && !nextOn) nextPausingEvents = true;
+      list.push({
+        key,
+        label: t(FEATURE_LABEL[key]),
+        from: t(savedOn ? 'settingsFeatureOn' : 'settingsFeatureOff'),
+        to: t(nextOn ? 'settingsFeatureOn' : 'settingsFeatureOff')
+      });
+    }
+
+    for (const key of LIMIT_KEYS) {
+      if (limitErrors[key]) continue;
+      const raw = limits[key].trim();
+      const savedVal = data.overrides[key];
+      const nextVal = raw === '' ? undefined : Number(raw);
+      if (savedVal === nextVal) continue;
+      nextPatch[key] = nextVal === undefined ? null : nextVal;
+      const max = data.ceilings[key];
+      list.push({
+        key,
+        label: t(LIMIT_LABEL[key]),
+        from: savedVal === undefined ? t('settingsLimitDefaultValue', { max: fmt(max) }) : fmt(savedVal),
+        to: nextVal === undefined ? t('settingsLimitDefaultValue', { max: fmt(max) }) : fmt(nextVal)
+      });
+    }
+
+    const versionPatch: AppVersionsUpdate = {};
+    for (const ch of CHANNELS) {
+      const chName = t(CHANNEL_LABEL[ch]);
+      const file = data.appVersions.file[ch];
+      const eff = data.appVersions.effective[ch];
+      const savedOver = data.appVersions.overrides[ch];
+      const draft = appDraft[ch];
+      const chPatch: NonNullable<AppVersionsUpdate[AppChannel]> = {};
+
+      if (!appErrors[ch]?.minBuild) {
+        const rawMin = draft.minBuild.trim();
+        const savedMin = savedOver?.minBuild;
+        const nextMin = rawMin === '' ? undefined : Number(rawMin);
+        if (savedMin !== nextMin) {
+          chPatch.minBuild = nextMin === undefined ? null : nextMin;
+          const nextEffMin = nextMin === undefined ? file.minBuild : Math.min(file.latestBuild, Math.max(file.minBuild, nextMin));
+          if (nextEffMin > eff.minBuild) nextForcing.push(chName);
+          list.push({
+            key: `appVersions.${ch}.minBuild`,
+            label: t('settingsAppMinBuildChangeLabel', { channel: chName }),
+            from: savedMin === undefined ? t('settingsAppMinBuildDefaultValue', { min: fmt(file.minBuild) }) : fmt(savedMin),
+            to: nextMin === undefined ? t('settingsAppMinBuildDefaultValue', { min: fmt(file.minBuild) }) : fmt(nextMin)
+          });
+        }
+      }
+
+      if (!appErrors[ch]?.notes) {
+        const vi = draft.notesVi.trim();
+        const en = draft.notesEn.trim();
+        const savedNotes = savedOver?.notes;
+        const nextNotes = vi && en ? { vi, en } : undefined;
+        if (savedNotes?.vi !== nextNotes?.vi || savedNotes?.en !== nextNotes?.en) {
+          chPatch.notes = nextNotes === undefined ? null : nextNotes;
+          list.push({
+            key: `appVersions.${ch}.notes`,
+            label: t('settingsAppNotesChangeLabel', { channel: chName }),
+            from: savedNotes ? `${savedNotes.vi} / ${savedNotes.en}` : t('settingsAppNotesDefaultValue'),
+            to: nextNotes ? `${nextNotes.vi} / ${nextNotes.en}` : t('settingsAppNotesDefaultValue')
+          });
+        }
+      }
+
+      if (Object.keys(chPatch).length > 0) versionPatch[ch] = chPatch;
+    }
+    if (Object.keys(versionPatch).length > 0) nextPatch.appVersions = versionPatch;
+
+    return { patch: nextPatch, changes: list, pausingChat: nextPausingChat, pausingEvents: nextPausingEvents, forcingChannels: nextForcing };
+  }, [data, features, limits, appDraft, limitErrors, appErrors, t, fmt]);
+
+  const hasChanges = changes.length > 0;
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!hasChanges || hasErrors || saving) return;
+    setSaveError(null);
+    setSaved(false);
+    setConfirmOpen(true);
+  };
+
+  const confirmSave = async () => {
+    if (!hasChanges || hasErrors || saving) return;
+    setSaving(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      const updated = await client.updateSettings(patch);
+      applySettings(updated);
+      setConfirmOpen(false);
+      setSaved(true);
+    } catch (e) {
+      // Giữ nguyên mọi giá trị đang nhập để chủ app kiểm tra và thử lại
+      setConfirmOpen(false);
+      setSaveError(errorText(tRef.current, e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const resetDraft = () => {
+    if (!data) return;
+    const d = draftFrom(data);
+    setFeatures(d.features);
+    setLimits(d.limits);
+    setAppDraft(d.appVersions);
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const toggleFeature = (key: AdminFeatureKey, checked: boolean) => {
+    setFeatures((prev) => (prev ? { ...prev, [key]: checked } : prev));
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const changeLimit = (key: AdminRuntimeLimitKey, value: string) => {
+    setLimits((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const changeChannel = (ch: AppChannel, field: keyof ChannelDraft, value: string) => {
+    setAppDraft((prev) => (prev ? { ...prev, [ch]: { ...prev[ch], [field]: value } } : prev));
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  const clearChannelNotes = (ch: AppChannel) => {
+    setAppDraft((prev) => (prev ? { ...prev, [ch]: { ...prev[ch], notesVi: '', notesEn: '' } } : prev));
+    setSaveError(null);
+    setSaved(false);
+  };
+
+  return (
+    <section aria-labelledby="settings-h" className="ops-panel">
+      <header className="ops-panel-title">
+        <div>
+          <p className="eyebrow">{t('panelSettingsEyebrow')}</p>
+          <h2 id="settings-h">{t('settingsTitle')}</h2>
+        </div>
+        <Button variant="secondary" disabled={loading || saving} onClick={() => void load()}>{t('settingsRefresh')}</Button>
+      </header>
+
+      {loadError ? (
+        <div role="alert" className="error">
+          {loadError} <button type="button" className="linklike" onClick={() => void load()}>{t('retry')}</button>
+        </div>
+      ) : null}
+
+      {loading ? <p role="status" className="muted">{t('loading')}</p> : null}
+
+      {!loading && !loadError && !data ? <p className="muted">{t('settingsEmpty')}</p> : null}
+
+      {data && features && limits && appDraft ? (
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="metrics-grid">
+            <section className="ops-block" aria-labelledby="settings-features-h">
+              <h3 id="settings-features-h"><OpsGlyph name="sliders" />{t('settingsFeaturesTitle')}</h3>
+              <p className="muted small settings-hint">{t('settingsFeaturesHint')}</p>
+              <ul className="settings-list">
+                {FEATURE_KEYS.map((key) => {
+                  const serverOn = data.ceilings[key];
+                  const on = serverOn && features[key];
+                  const id = `setting-feat-${key}`;
+                  const descId = `${id}-desc`;
+                  const pausedByChat = serverOn && CHAT_DEPENDENTS.has(key) && on && !features.chat;
+                  const pausedByEvents = serverOn && key === 'privateEventSharing' && on && features.chat && !features.privateEvents;
+                  const showChatCascade = key === 'chat' && serverOn;
+                  const showEventsCascade = key === 'privateEvents' && serverOn && features.chat;
+                  const describedBy = !serverOn || showChatCascade || showEventsCascade || pausedByChat || pausedByEvents ? descId : undefined;
+
+                  return (
+                    <li key={key} className="settings-row">
+                      <div className="settings-row-copy">
+                        <label htmlFor={id} className="settings-row-label">{t(FEATURE_LABEL[key])}</label>
+                        {!serverOn ? (
+                          <p id={descId} className="small muted">{t('settingsServerOffHint')}</p>
+                        ) : showChatCascade ? (
+                          <p id={descId} className="small muted">{t('settingsChatCascadeHint')}</p>
+                        ) : pausedByChat ? (
+                          <p id={descId} className="small muted">{t('settingsPausedByChat')}</p>
+                        ) : pausedByEvents ? (
+                          <p id={descId} className="small muted">{t('settingsPausedByPrivateEvents')}</p>
+                        ) : showEventsCascade ? (
+                          <p id={descId} className="small muted">{t('settingsPrivateEventsCascadeHint')}</p>
+                        ) : null}
+                      </div>
+                      <div className="settings-switch-control">
+                        <span className={on && !pausedByChat && !pausedByEvents ? 'chip st-done' : 'chip'}>
+                          {serverOn ? t(on ? 'settingsFeatureOn' : 'settingsFeatureOff') : t('settingsServerOff')}
+                        </span>
+                        <input
+                          id={id}
+                          type="checkbox"
+                          role="switch"
+                          className="settings-switch"
+                          checked={on}
+                          disabled={!serverOn || saving}
+                          aria-describedby={describedBy}
+                          onChange={(e) => toggleFeature(key, e.target.checked)}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section className="ops-block" aria-labelledby="settings-limits-h">
+              <h3 id="settings-limits-h"><OpsGlyph name="chart" />{t('settingsLimitsTitle')}</h3>
+              <p className="muted small settings-hint">{t('settingsLimitsHint')}</p>
+              <ul className="settings-list">
+                {LIMIT_KEYS.map((key) => {
+                  const max = data.ceilings[key];
+                  const val = limits[key];
+                  const err = limitErrors[key];
+                  const id = `setting-limit-${key}`;
+                  const hintId = `${id}-hint`;
+                  const errId = `${id}-err`;
+                  const locked = max === 0 && val.trim() === '';
+
+                  return (
+                    <li key={key} className="settings-row settings-row-limit">
+                      <div className="settings-row-copy">
+                        <label htmlFor={id} className="settings-row-label">{t(LIMIT_LABEL[key])}</label>
+                        <p id={hintId} className="small muted">
+                          {max === 0 ? t('settingsLimitZeroHint') : t('settingsLimitMaxHint', { max: fmt(max) })}
+                        </p>
+                        {err ? <p id={errId} className="content-field-error">{err}</p> : null}
+                      </div>
+                      <input
+                        id={id}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        className="settings-limit-input"
+                        value={val}
+                        disabled={locked || saving}
+                        placeholder={t('settingsLimitPlaceholder', { max: fmt(max) })}
+                        aria-invalid={Boolean(err) || undefined}
+                        aria-describedby={err ? `${hintId} ${errId}` : hintId}
+                        onChange={(e) => changeLimit(key, e.target.value)}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+
+            <section className="ops-block metrics-wide" aria-labelledby="settings-appver-h">
+              <h3 id="settings-appver-h"><OpsGlyph name="stamp" />{t('settingsAppVersionsTitle')}</h3>
+              <p className="muted small settings-hint">{t('settingsAppVersionsHint')}</p>
+              <div className="settings-appver-grid">
+                {CHANNELS.map((ch) => {
+                  const chName = t(CHANNEL_LABEL[ch]);
+                  const file = data.appVersions.file[ch];
+                  const eff = data.appVersions.effective[ch];
+                  const savedOver = data.appVersions.overrides[ch];
+                  const draft = appDraft[ch];
+                  const err = appErrors[ch];
+                  const minId = `setting-app-${ch}-min`;
+                  const minHintId = `${minId}-hint`;
+                  const minErrId = `${minId}-err`;
+                  const viId = `setting-app-${ch}-vi`;
+                  const enId = `setting-app-${ch}-en`;
+                  const notesErrId = `setting-app-${ch}-notes-err`;
+                  const canRaise = file.latestBuild > file.minBuild;
+                  const minLocked = !canRaise && savedOver?.minBuild === undefined;
+                  const rawMin = draft.minBuild.trim();
+                  const parsedMin = !err?.minBuild && rawMin !== '' ? Number(rawMin) : undefined;
+                  const immediate = parsedMin !== undefined && parsedMin > file.minBuild;
+                  const hasNotesDraft = draft.notesVi.trim() !== '' || draft.notesEn.trim() !== '';
+
+                  return (
+                    <fieldset key={ch} className="settings-appver-card">
+                      <legend className="settings-appver-legend">{chName}</legend>
+                      <p className="small muted settings-appver-summary">
+                        {t('settingsAppSummary', {
+                          latest: fmt(file.latestBuild),
+                          version: file.latestVersion,
+                          fileMin: fmt(file.minBuild),
+                          effective: fmt(eff.minBuild)
+                        })}
+                      </p>
+
+                      <div className="settings-row settings-row-limit">
+                        <div className="settings-row-copy">
+                          <label htmlFor={minId} className="settings-row-label">{t('settingsAppMinBuildLabel', { channel: chName })}</label>
+                          <p id={minHintId} className="small muted">
+                            {canRaise
+                              ? t('settingsAppMinBuildRangeHint', { min: fmt(file.minBuild), max: fmt(file.latestBuild) })
+                              : t('settingsAppNoNewerBuild')}
+                          </p>
+                          {immediate ? <p className="small settings-warn-text">{t('settingsAppImmediateNote')}</p> : null}
+                          {err?.minBuild ? <p id={minErrId} className="content-field-error">{err.minBuild}</p> : null}
+                        </div>
+                        <input
+                          id={minId}
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="off"
+                          className="settings-limit-input"
+                          value={draft.minBuild}
+                          disabled={minLocked || saving}
+                          placeholder={t('settingsAppMinBuildPlaceholder', { min: fmt(file.minBuild) })}
+                          aria-invalid={Boolean(err?.minBuild) || undefined}
+                          aria-describedby={err?.minBuild ? `${minHintId} ${minErrId}` : minHintId}
+                          onChange={(e) => changeChannel(ch, 'minBuild', e.target.value)}
+                        />
+                      </div>
+
+                      <div className="settings-appver-notes">
+                        <label htmlFor={viId}>
+                          <span>{t('settingsAppNotesViLabel', { channel: chName })}</span>
+                          <textarea
+                            id={viId}
+                            rows={2}
+                            maxLength={280}
+                            disabled={saving}
+                            value={draft.notesVi}
+                            placeholder={file.notes?.vi ?? t('settingsAppNotesPlaceholder')}
+                            aria-invalid={Boolean(err?.notes) || undefined}
+                            aria-describedby={err?.notes ? notesErrId : undefined}
+                            onChange={(e) => changeChannel(ch, 'notesVi', e.target.value)}
+                          />
+                        </label>
+                        <label htmlFor={enId}>
+                          <span>{t('settingsAppNotesEnLabel', { channel: chName })}</span>
+                          <textarea
+                            id={enId}
+                            rows={2}
+                            maxLength={280}
+                            disabled={saving}
+                            value={draft.notesEn}
+                            placeholder={file.notes?.en ?? t('settingsAppNotesPlaceholder')}
+                            aria-invalid={Boolean(err?.notes) || undefined}
+                            aria-describedby={err?.notes ? notesErrId : undefined}
+                            onChange={(e) => changeChannel(ch, 'notesEn', e.target.value)}
+                          />
+                        </label>
+                      </div>
+                      {err?.notes ? <p id={notesErrId} className="content-field-error">{err.notes}</p> : null}
+                      {hasNotesDraft ? (
+                        <button type="button" className="linklike settings-clear-notes" disabled={saving} onClick={() => clearChannelNotes(ch)}>
+                          {t('settingsAppNotesClear')}
+                        </button>
+                      ) : null}
+                    </fieldset>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          {saveError ? <p role="alert" className="error settings-feedback">{saveError}</p> : null}
+          {saved ? <p role="status" className="ok settings-feedback">{t('settingsSaved')}</p> : null}
+
+          <div className="row gap content-actions">
+            <Button type="submit" disabled={!hasChanges || hasErrors || saving}>{t('settingsSave')}</Button>
+            {hasChanges ? (
+              <Button type="button" variant="secondary" disabled={saving} onClick={resetDraft}>{t('settingsReset')}</Button>
+            ) : null}
+          </div>
+        </form>
+      ) : null}
+
+      <CaseDialog open={confirmOpen} onClose={() => !saving && setConfirmOpen(false)} labelledBy={confirmTitleId} className="release-confirm">
+        <h2 id={confirmTitleId}>{t('settingsConfirmTitle')}</h2>
+        <p>{t('settingsConfirmHint')}</p>
+        {forcingChannels.length > 0 ? (
+          <p role="note" className="error settings-confirm-warn">
+            {t('settingsForceUpdateWarning', { channels: forcingChannels.join(', ') })}
+          </p>
+        ) : null}
+        <ul className="settings-confirm-list">
+          {changes.map((c) => (
+            <li key={c.key}>
+              <strong>{c.label}</strong>
+              <span className="small muted">{t('settingsChangeArrow', { from: c.from, to: c.to })}</span>
+            </li>
+          ))}
+        </ul>
+        {pausingChat ? <p className="small muted">{t('settingsChatCascadeHint')}</p> : null}
+        {!pausingChat && pausingEvents ? <p className="small muted">{t('settingsPrivateEventsCascadeHint')}</p> : null}
+        <div className="row gap content-actions">
+          <Button type="button" variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>{t('settingsCancel')}</Button>
+          <Button type="button" disabled={saving} onClick={() => void confirmSave()}>{t('settingsConfirmSave')}</Button>
+        </div>
+      </CaseDialog>
+    </section>
+  );
+}

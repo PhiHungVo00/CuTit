@@ -34,7 +34,7 @@ const contentTypes: Record<ContentImportFormat, string> = {
   txt: 'text/plain; charset=utf-8',
 };
 
-export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { db, audit, blob, guard, clock, config, contentJobs }) => {
+export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: Guard }> = async (server, { settings, db, audit, blob, guard, clock, config, contentJobs }) => {
   const edit = guard(['editor', 'reviewer']);
   const aiImportLimit = config.CONTENT_AI_IMPORT_PER_EDITOR_PER_DAY;
   async function aiImportQuotaReached(query: Db | Tx, userId: string, now: Date) {
@@ -76,7 +76,7 @@ export const adminContentImportRoutes: FastifyPluginAsync<RouteDeps & { guard: G
           return reply.status(415).send({ error: 'import_unsupported_format' });
         }
         if (ContentImportAiFormatSchema.safeParse(format.data).success) {
-          if (!config.CONTENT_AI_IMPORT_ENABLED) {
+          if (!config.CONTENT_AI_IMPORT_ENABLED || !(await settings.enabled('aiImport'))) {
             part.file.resume();
             return reply.status(503).send({ error: 'ai_import_disabled' });
           }

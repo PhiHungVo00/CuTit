@@ -14,9 +14,10 @@ const ACTIONS = new Set([
   // thao tác cũ còn trong nhật ký sau khi bỏ máy tạo âm thanh
   'content_audio_queue', 'content_station_create', 'content_station_revoke',
   'event_create', 'event_submit', 'event_approve', 'event_publish',
-  'content_publish', 'content_rollback', 'content_import_queue', 'content_import_accept'
+  'content_publish', 'content_rollback', 'content_import_queue', 'content_import_accept',
+  'settings_update'
 ]);
-const TARGETS = new Set(['private_event', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import', 'content_audio']);
+const TARGETS = new Set(['private_event', 'feedback', 'user', 'admin_account', 'chat_report', 'content_release', 'content_import', 'content_audio', 'runtime_settings']);
 const ROLES = new Set(['owner', 'editor', 'reviewer', 'support']);
 const STATUSES = new Set(['received', 'in_progress', 'done']);
 const SCREENS = new Set(['luyen_tap', 'ban_be', 'ho_so', 'cai_dat', 'hoc']);

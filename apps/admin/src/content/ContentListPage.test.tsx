@@ -10,7 +10,7 @@ it('chuyển lọc loại, trạng thái và nguồn đến Gateway', async () =
   };
   const list = vi.fn<ContentApi['list']>().mockResolvedValue({ items: [sample], total: 1 });
   render(<ContentListPage api={{
-    list, create: vi.fn(), detail: vi.fn(), update: vi.fn(), transition: vi.fn(),
+    list, create: vi.fn(), detail: vi.fn(), update: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
     audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
   }} roles={['editor']} />);

@@ -33,6 +33,18 @@ import type { SentenceBank } from './sentences/sentences.js';
 import type { Situation } from './course/situations.js';
 import type { Story } from './course/stories.js';
 import type { Dialogue } from './course/dialogues.js';
+import type { RoleplayScenario } from './scenarios/scenarios.js';
+import type { CultureCard } from './culture/culture.js';
+import type { HonorificPairItem } from './honorifics/HonorificInterpreter.js';
+import type { DialectEntry } from './dialects/dialectMap.js';
+import type { AppPage } from './pages/appPages.js';
+
+export interface DeprecatedLearnerIds {
+  roleplayScenarios?: string[];
+  cultureCards?: string[];
+  honorificPairs?: string[];
+  dialectEntries?: string[];
+}
 
 /** Cùng hình với `ContentBundleSchema` của `@vietlearning/contracts/course`. */
 export interface ContentBundle {
@@ -47,6 +59,13 @@ export interface ContentBundle {
   situations: Situation[];
   stories: Story[];
   dialogues: Dialogue[];
+  roleplayScenarios?: RoleplayScenario[];
+  cultureCards?: CultureCard[];
+  honorificPairs?: HonorificPairItem[];
+  dialectEntries?: DialectEntry[];
+  appPages?: AppPage[];
+  /** Mã mục gốc/đã phát hành bị ngừng dùng để `withPublished` không hiện lại bản đóng gói. */
+  deprecatedLearnerIds?: DeprecatedLearnerIds;
 }
 
 export const BUNDLED: ContentBundle = {
@@ -75,6 +94,7 @@ interface Index {
 }
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
+
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
 

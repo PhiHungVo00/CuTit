@@ -8,7 +8,7 @@ it('tìm và chọn ảnh Fluent, rồi dùng một ảnh khác từ máy', asyn
   const api = {
     list: vi.fn().mockResolvedValue({ items: [], total: 0 }),
     detail: vi.fn().mockResolvedValue(saved),
-    update: vi.fn(), create: vi.fn(), transition: vi.fn(),
+    update: vi.fn(), create: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn().mockResolvedValue({ items: [{ fluentName: 'Cow' }] }),
     createFluent: vi.fn().mockResolvedValue(saved),
     uploadImage: vi.fn().mockResolvedValue(saved),

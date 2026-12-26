@@ -1,16 +1,11 @@
 import { Link } from 'react-router-dom';
-import { defineMessages } from '@vietlearning/state';
+import { useAppPageText } from '../../content/useAppPageText';
 import { CuFrame, CuIcon } from '@vietlearning/ui/cu';
 import '@vietlearning/ui/cu-know.css';
 import '@vietlearning/ui/cu-settings.css';
 
-const { useT } = defineMessages(
-  { title: 'Trợ giúp & góp ý', eyebrow: 'HỘ CHIẾU', back: 'Hồ sơ', guide: 'Hướng dẫn sử dụng', replay: 'Xem lại giới thiệu', feedback: 'Góp ý', status: 'Tình trạng dịch vụ', terms: 'Điều khoản sử dụng' },
-  { title: 'Help & feedback', eyebrow: 'PASSPORT', back: 'Profile', guide: 'How to use Cu Tít', replay: 'Replay the introduction', feedback: 'Feedback', status: 'Service status', terms: 'Terms of use' }
-);
-
 export default function HelpRoute() {
-  const t = useT();
+  const t = useAppPageText('page-help');
   return (
     <CuFrame zone="passport" eyebrow={t('eyebrow')} title={t('title')}
       back={<Link className="quiet detail-back inline-flex items-center gap-2" to="/ho-so"><CuIcon id="back" />{t('back')}</Link>}>
