@@ -32,6 +32,7 @@ import {
   sentenceText,
   type ExerciseRef,
   type Syllable,
+  type TraceGlyph,
   type TeachTarget,
   type ToneId,
 } from '@vietlearning/content';
