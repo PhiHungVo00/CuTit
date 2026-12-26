@@ -5,6 +5,7 @@ const mockRequest = jest.fn();
 const mockPermission = jest.fn();
 const mockDevice = { liveConsent: true, liveVideoConsent: false, persona: 'tutor', uiLanguage: 'vi' };
 const mockUpdate = jest.fn(async patch => { Object.assign(mockDevice, patch); });
+const mockEmitterListeners = new Map<string, Array<(event?: unknown) => void>>();
 const mockRemove = jest.fn();
 const mockRelease = jest.fn();
 const mockMedia = {
@@ -23,7 +24,12 @@ jest.mock('react-native', () => ({
   StyleSheet: { create: (styles: object) => styles },
   NativeModules: { CuTitLiveMedia: mockMedia },
   NativeEventEmitter: class {
-    addListener() { return { remove: mockRemove }; }
+    addListener(event: string, cb: (payload?: unknown) => void) {
+      const list = mockEmitterListeners.get(event) ?? [];
+      list.push(cb);
+      mockEmitterListeners.set(event, list);
+      return { remove: mockRemove };
+    }
   },
   PermissionsAndroid: {
     PERMISSIONS: { RECORD_AUDIO: 'mic', CAMERA: 'camera' },
@@ -76,6 +82,7 @@ let consoleError: jest.SpyInstance;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockEmitterListeners.clear();
   actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
   globalThis.WebSocket = TestSocket as unknown as typeof WebSocket;
   const log = console.error;
@@ -154,4 +161,21 @@ test('cleans up if processing a socket frame throws', async () => {
   expect(fallback).toHaveBeenCalledWith('connection');
   expect(socket.close).toHaveBeenCalledTimes(1);
   expect(mockRelease).toHaveBeenCalledTimes(1);
+});
+
+test('shows a notice when starting the camera fails or liveCameraError fires', async () => {
+  mockDevice.liveVideoConsent = true;
+  mockMedia.startCamera.mockResolvedValueOnce(false);
+  await start(jest.fn(), true);
+  expect(renderer!.root.findByProps({ testID: 'live-notice' }).props.children).toBe('cameraUnavailable');
+
+  mockMedia.startCamera.mockResolvedValueOnce(true);
+  await press('live-camera-btn');
+  expect(mockMedia.startCamera).toHaveBeenCalledTimes(2);
+  expect(renderer!.root.findAllByProps({ testID: 'live-notice' })).toHaveLength(0);
+
+  await act(async () => {
+    for (const cb of mockEmitterListeners.get('liveCameraError') ?? []) cb();
+  });
+  expect(renderer!.root.findByProps({ testID: 'live-notice' }).props.children).toBe('cameraUnavailable');
 });
