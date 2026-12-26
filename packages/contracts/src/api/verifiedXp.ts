@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Luôn cho phép rút đồng ý kể cả khi tạm ngưng tính điểm. */
 export const DILIGENCE_POLICY = 'verified-xp-v2' as const;
-const id = z.string().uuid();
+const id = z.guid();
 export const DiligenceState = z.object({
   mode: z.enum(['off', 'on', 'withdraw']),
   revision: id.nullable()

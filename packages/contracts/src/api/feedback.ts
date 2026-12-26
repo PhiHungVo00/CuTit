@@ -97,7 +97,7 @@ export const FeedbackCreateMetaSchema = z
   .strict();
 export type FeedbackCreateMeta = z.infer<typeof FeedbackCreateMetaSchema>;
 
-export const FeedbackCreateResponseSchema = z.object({ id: z.string().uuid() });
+export const FeedbackCreateResponseSchema = z.object({ id: z.guid() });
 export type FeedbackCreateResponse = z.infer<typeof FeedbackCreateResponseSchema>;
 
 /** Một lời nhắn/đổi trạng thái của chủ app (dòng thời gian) */
@@ -110,7 +110,7 @@ export type FeedbackEvent = z.infer<typeof FeedbackEventSchema>;
 
 /** `GET /v1/feedback/mine` — tệp chỉ báo loại + đã dọn chưa, KHÔNG có khóa/URL */
 export const MyFeedbackSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   kind: FeedbackKindSchema,
   body: z.string(),
   status: FeedbackStatusSchema,
