@@ -11,7 +11,7 @@ import type { ExerciseRef } from './course.js';
 export async function verifiedXpDigest(
   refs: readonly ExerciseRef[], dialect: Dialect, data: { words: Readonly<ContentBundle['words']>; sentences: Readonly<ContentBundle['sentences']>; situations: Readonly<ContentBundle['situations']>; stories: Readonly<ContentBundle['stories']> }
 ): Promise<string> {
-  const questions = refs.filter(r => r.type !== 'teach').map(r => {
+  const questions = refs.filter(r => r.type !== 'teach' && r.type !== 'trace').map(r => {
     if (r.type === 'meaning' || r.type === 'listen') {
       const w = data.words.find(row => row.id === r.word);
       return [r.type, r.type === 'meaning' ? r.dir : null, r.word, w?.vi, w?.en, w && localizeText(w.vi, dialect), w?.reviewed];
