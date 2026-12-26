@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { desc, eq, sql } from 'drizzle-orm';
 import {
-  setContentSource, setLessonMinBuilds, setTestOutMinBuilds, type ContentBundle
+  HONORIFIC_PAIRS_20, HonorificInterpreter, resolveSituation,
+  setContentSource, setLessonMinBuilds, setTestOutMinBuilds, withPublished
 } from '@vietlearning/content';
 import {
-  ContentBundleSchema, lessonMinAppBuild, refsMinAppBuild,
+  AuthoringBundleSchema, lessonMinAppBuild, refsMinAppBuild,
+  type AuthoringBundle,
   type AuthoringContentKind as ContentKind, type ContentManifest, type SharedPack, type UnitPack
 } from '@vietlearning/contracts/course';
 import type { PublishFailure, PublishResult, ReleasePreview } from '@vietlearning/contracts/api';
@@ -15,6 +17,8 @@ import type { BlobStore } from '../blob/BlobStore.js';
 import { lockContentStorage } from './limits.js';
 import { loadApproved } from './repo.js';
 import { BUNDLE_FIELDS as FIELD, bundleEntries, collectRefs, exerciseRefs } from './refs.js';
+import { placementBank } from '../placement/placementBank.js';
+import { MIN_QUESTIONS_PER_LEVEL } from '../placement/adaptivePlacement.js';
 import { labelOf } from './workflow.js';
 import { buildAudioMap, releaseAssetSource, type AudioMap } from './audioPacks.js';
 
@@ -37,8 +41,8 @@ export type PublishOutcome =
 class AppPageOwnerRequiredError extends Error {}
 
 /** Kiểm xem danh sách `appPages` sắp phát hành có khác bản trước không (bỏ qua thứ tự mảng/khóa). */
-export function hasAppPageChanges(next: ContentBundle, prev: ContentBundle | null): boolean {
-  const norm = (bundle: ContentBundle | null) =>
+export function hasAppPageChanges(next: AuthoringBundle, prev: AuthoringBundle | null): boolean {
+  const norm = (bundle: AuthoringBundle | null) =>
     [...(bundle?.appPages ?? [])].sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
   return stableStringify(norm(next)) !== stableStringify(norm(prev));
 }
@@ -72,7 +76,7 @@ type Entry = { kind: ContentKind; id: string; doc: unknown };
 const key = (kind: ContentKind, id: string) => `${kind}:${id}`;
 
 /** Gói ảnh đi theo tham chiếu của từng unit, kể cả từ/âm tiết dùng chung. */
-function mediaPacks(bundle: ContentBundle) {
+function mediaPacks(bundle: AuthoringBundle) {
   const images = new Map(bundle.media.map(({ id, file }) => [id, file]));
   const words = new Map(bundle.words.map(({ id, image }) => [id, image]));
   const syllables = new Map(bundle.syllables.map(({ id, image }) => [id, image]));
@@ -88,9 +92,11 @@ function mediaPacks(bundle: ContentBundle) {
 }
 
 /** Chia bundle thành gói theo unit + gói dùng chung. Mục được đúng một unit tham chiếu vào gói unit đó, còn lại vào `shared`. */
-export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
+export function splitPacks(bundle: AuthoringBundle): { units: Map<string, UnitPack>; shared: SharedPack } {
   const items = new Map<string, Entry>();
-  for (const e of bundleEntries(bundle)) if (e.kind !== 'course' && e.kind !== 'unit') items.set(key(e.kind, e.id), e);
+  for (const e of bundleEntries(bundle)) {
+    if (e.kind !== 'placement_question' && e.kind !== 'course' && e.kind !== 'unit') items.set(key(e.kind, e.id), e);
+  }
   const owners = new Map<string, Set<string>>();
   for (const unit of bundle.course.units) {
     const stack: { kind: ContentKind; id: string }[] = [
@@ -132,11 +138,11 @@ export function splitPacks(bundle: ContentBundle): { units: Map<string, UnitPack
  * `exists` = mọi mã có trong kho ở bất kỳ trạng thái nào; tham chiếu tới mã không tồn tại là lỗi, không phải loại trừ.
  */
 function filterUnapproved(
-  approved: ContentBundle,
+  approved: AuthoringBundle,
   exists: Set<string>
-): { bundle: ContentBundle; excluded: Excluded[] } {
+): { bundle: AuthoringBundle; excluded: Excluded[] } {
   const excluded: Excluded[] = [];
-  const cand: ContentBundle = structuredClone(approved);
+  const cand: AuthoringBundle = structuredClone(approved);
   const usable = () => {
     const s = new Set<string>(['course:vi-a1']);
     for (const e of bundleEntries(cand)) s.add(key(e.kind, e.id));
@@ -202,7 +208,7 @@ function filterUnapproved(
  * Giữ bản cũ: bài đã có trong bản trước mà bản này loại thì lấy lại bản cũ cùng các mục nó cần; unit bị loại hẳn thì lấy
  * cả unit cũ. Mục đã có ở bản này giữ nguyên (không ghi đè).
  */
-function restoreFromPrev(cand: ContentBundle, prev: ContentBundle, wantUnitOrder: string[], excluded: Excluded[]): void {
+function restoreFromPrev(cand: AuthoringBundle, prev: AuthoringBundle, wantUnitOrder: string[], excluded: Excluded[]): void {
   const have = new Set(bundleEntries(cand).map((e) => key(e.kind, e.id)));
   const prevEntries = new Map(bundleEntries(prev).map((e) => [key(e.kind, e.id), e] as const));
   const add = (refs: { kind: ContentKind; id: string }[]) => {
@@ -256,11 +262,11 @@ async function latestRelease(db: Db | Tx) {
 async function writeRelease(
   tx: Tx,
   blob: BlobStore,
-  bundle: ContentBundle,
+  bundle: AuthoringBundle,
   opts: ReleaseOptions & { rolledBackFrom?: number; audioMap?: AudioMap }
 ): Promise<ContentManifest> {
   const previous = await latestRelease(tx);
-  if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, (previous?.snapshot as ContentBundle | undefined) ?? null)) {
+  if (opts.canPublishAppPages === false && hasAppPageChanges(bundle, (previous?.snapshot as AuthoringBundle | undefined) ?? null)) {
     throw new AppPageOwnerRequiredError();
   }
   const version = (previous?.version ?? 0) + 1;
@@ -300,7 +306,7 @@ async function lockReleases(tx: Tx) {
 export async function releasedMediaPack(db: Db, unitId: string, version?: number) {
   const row = await releaseAssetSource(db, version);
   if (!row) return version === undefined ? undefined : null;
-  return mediaPacks(row.snapshot as ContentBundle).get(unitId) ?? null;
+  return mediaPacks(row.snapshot as AuthoringBundle).get(unitId) ?? null;
 }
 
 export async function isReleasedContentPack(db: Db, hash: string): Promise<boolean> {
@@ -354,8 +360,9 @@ async function releaseTransaction<T>(db: Db, blob: BlobStore, run: (tx: Tx) => P
 }
 
 /** Nạp bản phát hành vào tiến trình Gateway (nguồn nội dung + bảng build tối thiểu). */
-export function applyToProcess(bundle: ContentBundle, manifest: ContentManifest): void {
-  setContentSource(bundle);
+export function applyToProcess(bundle: AuthoringBundle, manifest: ContentManifest): void {
+  const { placementQuestions: _questions, deprecatedPlacementIds: _ids, ...learnerBundle } = bundle;
+  setContentSource(learnerBundle);
   const lessons: Record<string, number> = {};
   const testOut: Record<string, number> = {};
   for (const [unitId, u] of Object.entries(manifest.units)) {
@@ -366,19 +373,45 @@ export function applyToProcess(bundle: ContentBundle, manifest: ContentManifest)
   setTestOutMinBuilds(testOut);
 }
 
-function schemaErrors(bundle: ContentBundle): PublishError[] {
-  const parsed = ContentBundleSchema.safeParse(bundle);
+function schemaErrors(bundle: AuthoringBundle): PublishError[] {
+  const parsed = AuthoringBundleSchema.safeParse(bundle);
   if (parsed.success) return [];
   return parsed.error.issues.slice(0, 20).map(({ path }) => {
     const [field, index, unitIndex] = path;
     const item = field === 'course'
       ? bundle.course.units[typeof unitIndex === 'number' ? unitIndex : -1] ?? bundle.course
-      : (bundle[field as keyof ContentBundle] as { id: string }[] | undefined)?.[typeof index === 'number' ? index : -1];
+      : (bundle[field as keyof AuthoringBundle] as { id: string }[] | undefined)?.[typeof index === 'number' ? index : -1];
     return {
       from: String(field ?? ''), to: path.join('.'), reason: 'schema',
       ...(typeof item?.id === 'string' && { itemId: item.id }),
     };
   });
+}
+
+/** Tính lại bản chụp `a6` của tình huống và nút hội thoại theo cặp xưng hô của chính bản phát hành (tránh client kéo luật A6). */
+export function recomputeA6Snapshots(bundle: AuthoringBundle): AuthoringBundle {
+  const pairs = withPublished(HONORIFIC_PAIRS_20, bundle.honorificPairs, bundle.deprecatedLearnerIds?.honorificPairs);
+  const interpreter = new HonorificInterpreter(pairs);
+  const situations = bundle.situations.map((s) => {
+    const resolved = resolveSituation(s, pairs);
+    const a6 = pairs.some((p) => p.id === resolved.pairId)
+      ? resolved
+      : { ...resolved, explanationEn: s.a6.explanationEn };
+    return stableStringify(s.a6) === stableStringify(a6) ? s : { ...s, a6 };
+  });
+  const dialogues = bundle.dialogues.map((d) => {
+    let changed = false;
+    const nodes = d.nodes.map((n) => {
+      if (!n.a6 || !n.context) return n;
+      const r = interpreter.interpret(n.context);
+      const a6 = { speaker: r.speaker, listener: r.listener };
+      if (n.a6.speaker === a6.speaker && n.a6.listener === a6.listener) return n;
+      changed = true;
+      return { ...n, a6 };
+    });
+    return changed ? { ...d, nodes } : d;
+  });
+  return { ...bundle, situations, dialogues };
 }
 
 async function prepareRelease(db: Db | Tx) {
@@ -390,18 +423,25 @@ async function prepareRelease(db: Db | Tx) {
   const all = await db.selectDistinct({ kind: contentEntries.kind, id: contentEntries.id }).from(contentEntries);
   const exists = new Set(all.map((r) => key(r.kind as ContentKind, r.id)));
   const prevRow = await latestRelease(db);
-  const prev = (prevRow?.snapshot as ContentBundle | undefined) ?? null;
+  const prev = (prevRow?.snapshot as AuthoringBundle | undefined) ?? null;
 
-  const { bundle, excluded } = filterUnapproved(state.bundle, exists);
+  const { bundle: filtered, excluded } = filterUnapproved(state.bundle, exists);
   // unit khai trong course nhưng chưa duyệt
   for (const id of state.missingUnits) excluded.push({ unitId: id, reason: 'unapproved_ref' });
   const wantOrder = state.bundle.course.units.map((u) => u.id);
   const courseRow = (await db.select().from(contentEntries).where(sql`${contentEntries.id} = 'vi-a1' and ${contentEntries.status} = 'approved'`))[0];
   const listedIds: string[] = (courseRow?.doc as { unitIds?: string[] } | undefined)?.unitIds ?? wantOrder;
-  if (prev) restoreFromPrev(bundle, prev, listedIds, excluded);
+  if (prev) restoreFromPrev(filtered, prev, listedIds, excluded);
+  const bundle = recomputeA6Snapshots(filtered);
 
   // kiểm cuối: schema, tham chiếu, dạng bài
   const entries = bundleEntries(bundle);
+  const bank = placementBank(bundle.placementQuestions, bundle.deprecatedPlacementIds);
+  for (let level = 1; level <= 6; level++) {
+    if (bank.filter((question) => question.level === level).length < MIN_QUESTIONS_PER_LEVEL) {
+      errors.push({ from: 'placement_question', to: String(level), reason: 'placement_pool_too_small', minimum: MIN_QUESTIONS_PER_LEVEL });
+    }
+  }
   errors.push(...schemaErrors(bundle));
   for (const image of state.bundle.media) {
     if (!image.file) errors.push({ from: image.id, to: 'file', reason: 'missing_file', itemId: image.id, label: image.altVi });
@@ -514,7 +554,7 @@ export async function rollback(
   const result = await releaseTransaction(db, blob, async (tx) => {
     const [row] = await tx.select().from(contentReleases).where(eq(contentReleases.version, toVersion));
     if (!row) return null;
-    const bundle = row.snapshot as ContentBundle;
+    const bundle = row.snapshot as AuthoringBundle;
     const manifest = await writeRelease(tx, blob, bundle, {
       ...opts,
       rolledBackFrom: toVersion,
@@ -536,6 +576,6 @@ export async function latestManifest(db: Db): Promise<ContentManifest | undefine
 export async function loadLatestIntoProcess(db: Db): Promise<number | null> {
   const row = await latestRelease(db);
   if (!row) return null;
-  applyToProcess(row.snapshot as ContentBundle, row.manifest as ContentManifest);
+  applyToProcess(row.snapshot as AuthoringBundle, row.manifest as ContentManifest);
   return row.version;
 }

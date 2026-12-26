@@ -5,7 +5,7 @@ import { ImportReadError, type ImportReader, type RawRow } from './types.js';
 
 const {
   roleplay_scenario: _roleplay, culture_card: _culture, honorific_pair: _honorific,
-  dialect_entry: _dialect, app_page: _page, ...bundleFields
+  dialect_entry: _dialect, app_page: _page, placement_question: _placement, tone_set: _tones, ...bundleFields
 } = BUNDLE_FIELDS;
 export { bundleFields };
 

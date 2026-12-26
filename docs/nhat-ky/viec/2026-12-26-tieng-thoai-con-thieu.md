@@ -23,3 +23,4 @@ Phiên: Claude Code trên máy (nhận từ luồng dự án). Issue: #407. PR: 
 - Sao lưu ra tệp rồi phát hành bản 13 (trên bản 12, thêm 4, mất 0, đổi tệp 0). Bấm thử trên app: 112/117 câu phát đúng tệp, 5 giọng máy, 0 sai.
 - 5 câu giọng Trung còn lại: 3 bản tốt nhất mỗi câu ở `~/.becutit/nghe-duyet/` (mở `nghe.html`), chờ chủ dự án nghe chọn. Chưa tự duyệt câu nào.
 - Lỗi "cô/bác" ở nhập vai sc5: đã hết từ bản máy chủ `thu-ha-tang-10`; thử AI máy chủ 6 lượt đều xưng "bác".
+- Chủ dự án nghe và chọn bản `a` cho cả 5 câu. Sao lưu rồi phát hành bản 14 (trên bản 13, thêm 5, mất 0, đổi tệp 0). Bấm thử trên app: **117/117** câu phát đúng tệp, 0 giọng máy.

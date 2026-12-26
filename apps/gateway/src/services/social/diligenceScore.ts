@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { desc } from 'drizzle-orm';
-import { diligenceDigest, isDiligenceQuestion, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, localizeText } from '@vietlearning/content';
+import { desc, eq, lte } from 'drizzle-orm';
+import { diligenceDigest, isDiligenceQuestion, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, lessonDialectEntry, lessonHonorificPair, localizeText, withPublished } from '@vietlearning/content';
 import { checkSentenceOrder, type SentenceItem } from '@vietlearning/contracts/a8';
 import type { FinishRun } from '@vietlearning/contracts/api/diligence';
 import { ContentBundleSchema, ContentManifestSchema } from '@vietlearning/contracts/course';
@@ -9,6 +9,7 @@ import { splitPacks, stableStringify } from '../content/publish.js';
 
 type Answer = FinishRun['answers'][number];
 type Question = (answer: Answer) => boolean | undefined;
+const RECENT_RELEASE_LIMIT = 10;
 const hash = (data: unknown) => createHash('sha256').update(stableStringify(data)).digest('hex');
 const permutation = (order: number[], count: number) =>
   order.length === count && new Set(order).size === count && order.every(i => Number.isInteger(i) && i >= 0 && i < count);
@@ -18,17 +19,21 @@ function choice(correct: string | undefined, allowed: string[]): Question | null
 }
 
 /** Chỉ chấm trọn bộ câu hỏi của bản phát hành đã duyệt. Không tin điểm, cờ đúng/sai hay đồng hồ thiết bị. */
-export async function gradingPlan(db: Db, target: string, dialect: string, now: Date) {
+export async function gradingPlan(db: Db, target: string, dialect: string, now: Date, version?: number) {
   if (dialect !== 'north' && dialect !== 'central' && dialect !== 'south') return null;
-  const loc = (text: string) => localizeText(text, dialect);
   const r = schema.contentReleases;
-  const [row] = await db.select().from(r).orderBy(desc(r.version)).limit(1);
+  const [row] = await db.select().from(r)
+    .where(version !== undefined ? eq(r.version, version) : lte(r.publishedAt, now))
+    .orderBy(desc(r.version)).limit(1);
   if (!row || row.publishedAt > now) return null;
   const bundle = ContentBundleSchema.safeParse(row.snapshot);
   const manifest = ContentManifestSchema.safeParse(row.manifest);
   if (!bundle.success || !manifest.success || manifest.data.version !== row.version ||
       Date.parse(manifest.data.publishedAt) !== row.publishedAt.getTime()) return null;
   const data = bundle.data;
+  const honorificPairs = withPublished(HONORIFIC_PAIRS_20, data.honorificPairs, data.deprecatedLearnerIds?.honorificPairs);
+  const dialectEntries = withPublished(DIALECT_DICTIONARY, data.dialectEntries, data.deprecatedLearnerIds?.dialectEntries);
+  const loc = (text: string) => localizeText(text, dialect, dialectEntries);
   const units = data.course.units.filter(u => u.lessons.some(l => l.id === target));
   const unit = units[0];
   if (units.length !== 1 || !unit?.reviewed) return null;
@@ -60,17 +65,34 @@ export async function gradingPlan(db: Db, target: string, dialect: string, now: 
           ? checkSentenceOrder(sentence, a.map(i => sentence.tokens[i]!.text)).valid : undefined;
       }
     } else if (ref.type === 'pronoun') {
-      const pair = HONORIFIC_PAIRS_20.find(x => x.id === ref.pair);
-      q = choice(pair?.speaker, HONORIFIC_PAIRS_20.flatMap(x => [x.speaker, x.listener]));
+      const pair = lessonHonorificPair(honorificPairs, ref.pair);
+      q = choice(pair?.speaker, [...HONORIFIC_PAIRS_20, ...honorificPairs].flatMap(x => [x.speaker, x.listener]));
     } else if (ref.type === 'dialect') {
-      const word = DIALECT_DICTIONARY.find(x => x.id === ref.entry && x.reviewed);
-      if (word && word.north !== word[ref.region])
-        q = choice(word[ref.region], DIALECT_DICTIONARY.flatMap(x => [x[ref.region], x.north]));
+      const word = lessonDialectEntry(dialectEntries, ref.entry, ref.region);
+      if (word?.reviewed && word.north !== word[ref.region])
+        q = choice(word[ref.region], [...DIALECT_DICTIONARY, ...dialectEntries].flatMap(x => [x[ref.region], x.north]));
     }
     if (!q) return null; // bài hỗn hợp, thiếu hoặc chưa duyệt
     questions.push(q);
   }
   return { version: row.version, questions, contentHash: await diligenceDigest(refs, dialect, data) };
+}
+
+/** Ưu tiên bản phát hành mới nhất; nếu máy người học vẫn dùng gói cũ gần đây thì khớp đúng bản đó (giới hạn 10 bản). */
+export async function gradingPlanForHash(db: Db, target: string, dialect: string, contentHash: string, now: Date) {
+  const latest = await gradingPlan(db, target, dialect, now);
+  if (latest?.contentHash === contentHash) return latest;
+  const r = schema.contentReleases;
+  const recent = await db.select({ version: r.version }).from(r)
+    .where(lte(r.publishedAt, now))
+    .orderBy(desc(r.version))
+    .limit(RECENT_RELEASE_LIMIT);
+  for (const { version } of recent) {
+    if (latest && version === latest.version) continue;
+    const plan = await gradingPlan(db, target, dialect, now, version);
+    if (plan?.contentHash === contentHash) return plan;
+  }
+  return null;
 }
 
 /**

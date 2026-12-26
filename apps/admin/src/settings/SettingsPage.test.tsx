@@ -307,4 +307,69 @@ describe('SettingsPage', () => {
     expect(screen.getAllByText('Not enabled on server')).toHaveLength(5);
     expect(settings).toHaveBeenCalledTimes(2);
   });
+
+  it('thông báo bảo trì: kiểm bắt buộc đủ vi/en/thời gian, chặn endsAt <= startsAt, lưu và xóa về mặc định', async () => {
+    const startLocal = '2026-12-27T10:00';
+    const endLocal = '2026-12-27T12:00';
+    const expectedStart = new Date(startLocal).toISOString();
+    const expectedEnd = new Date(endLocal).toISOString();
+    const saved = base({
+      overrides: {
+        maintenance: {
+          enabled: true,
+          vi: 'Bảo trì hệ thống',
+          en: 'Scheduled maintenance',
+          startsAt: expectedStart,
+          endsAt: expectedEnd
+        }
+      }
+    });
+    const settings = vi.fn(async () => base());
+    const updateSettings = vi.fn(async () => saved);
+    renderPage(settings, updateSettings);
+
+    const toggle = (await screen.findByRole('switch', { name: 'Bật thông báo bảo trì' })) as HTMLInputElement;
+    const saveBtn = screen.getByRole('button', { name: 'Lưu thay đổi' }) as HTMLButtonElement;
+    const viBox = screen.getByLabelText('Nội dung tiếng Việt');
+    const enBox = screen.getByLabelText('Nội dung tiếng Anh');
+    const startBox = screen.getByLabelText('Bắt đầu');
+    const endBox = screen.getByLabelText('Kết thúc');
+
+    fireEvent.click(toggle);
+    expect(screen.getByText(/Hãy nhập đủ nội dung tiếng Việt, tiếng Anh/)).toBeTruthy();
+    expect(saveBtn.disabled).toBe(true);
+
+    fireEvent.change(viBox, { target: { value: 'Bảo trì hệ thống' } });
+    fireEvent.change(enBox, { target: { value: 'Scheduled maintenance' } });
+    fireEvent.change(startBox, { target: { value: endLocal } });
+    fireEvent.change(endBox, { target: { value: startLocal } });
+    expect(screen.getByText('Thời điểm kết thúc phải sau thời điểm bắt đầu.')).toBeTruthy();
+    expect(saveBtn.disabled).toBe(true);
+
+    fireEvent.change(startBox, { target: { value: startLocal } });
+    fireEvent.change(endBox, { target: { value: endLocal } });
+    expect(saveBtn.disabled).toBe(false);
+
+    fireEvent.click(saveBtn);
+    const dialog = screen.getByRole('dialog', { name: 'Xác nhận thay đổi?' });
+    expect(within(dialog).getByText('Thông báo bảo trì')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận lưu' }));
+
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledWith({
+      maintenance: {
+        enabled: true,
+        vi: 'Bảo trì hệ thống',
+        en: 'Scheduled maintenance',
+        startsAt: expectedStart,
+        endsAt: expectedEnd
+      }
+    }));
+
+    // Xóa thông báo bảo trì -> gửi maintenance: null
+    updateSettings.mockResolvedValueOnce(base());
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa thông báo bảo trì' }));
+    fireEvent.click(saveBtn);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận lưu' }));
+    await waitFor(() => expect(updateSettings).toHaveBeenLastCalledWith({ maintenance: null }));
+  });
 });

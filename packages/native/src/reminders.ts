@@ -64,7 +64,15 @@ class NativeReminders implements LocalReminders {
     if (!items.length) return;
     const { ln } = await load();
     await ln.schedule({
-      notifications: items.map((n) => ({ id: n.id, title: n.title, body: n.body, schedule: { at: n.at, allowWhileIdle: true } }))
+      notifications: items.map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        smallIcon: 'ic_stat_study_reminder',
+        largeIcon: 'cutit_nhac_hoc',
+        iconColor: '#286249',
+        schedule: { at: n.at, allowWhileIdle: true }
+      }))
     });
   }
 }

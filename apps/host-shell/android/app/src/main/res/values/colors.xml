@@ -4,4 +4,8 @@
     <color name="app_background">#FBF3E4</color>
     <color name="call_answer">#286249</color>
     <color name="call_decline">#AD3029</color>
+    <color name="notification_badge_green">#286249</color>
+    <color name="notification_badge_wood">#704630</color>
+    <color name="notification_badge_ochre">#795913</color>
+    <color name="notification_badge_gold">#E9B949</color>
 </resources>

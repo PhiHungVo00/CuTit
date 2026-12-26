@@ -6,9 +6,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.drawable.Drawable;
 import android.media.AudioManager;
 import android.media.RingtoneManager;
 import android.os.Build;
@@ -38,18 +35,20 @@ final class IncomingCallNotification {
         if (nonce == null) return; // lời mời đến trễ hoặc lặp lại sau khi đã xử lý
         PendingIntent answer = open(ctx, invite, IncomingCallRules.ACTION_ANSWER, nonce);
         PendingIntent decline = open(ctx, invite, IncomingCallRules.ACTION_DECLINE, nonce);
-        String title = invite.callerTitle(ctx.getString(R.string.app_name));
+        String caller = invite.callerTitle(null);
+        // callerTitle trả lại nguyên body nếu lời mời không xác nhận tên.
+        String badgeName = invite.body.equals(caller) ? null : caller;
         int green = ctx.getColor(R.color.call_answer);
         NotificationCompat.Builder b = new NotificationCompat.Builder(ctx, "calls")
                 .setSmallIcon(R.drawable.ic_stat_incoming_call)
                 .setColor(green)
-                .setContentTitle(title)
+                .setContentTitle(caller == null ? ctx.getString(R.string.app_name) : caller)
                 .setContentText(callType(ctx, invite))
                 .setContentIntent(answer)
                 // Lời mời nền không chạy dịch vụ cuộc gọi hay mở toàn màn hình.
                 // Dùng thông báo chuẩn: Android có thể từ chối CallStyle trong trường hợp này.
-                .setLargeIcon(brandIcon(ctx))
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                .setLargeIcon(NotificationBadge.draw(ctx, badgeName))
+                .addAction(R.drawable.ic_action_end_call,
                         label(invite.declineLabel, ctx.getColor(R.color.call_decline)), decline)
                 .addAction(R.drawable.ic_stat_incoming_call, label(invite.answerLabel, green), answer)
                 .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -81,17 +80,6 @@ final class IncomingCallNotification {
         SpannableString value = new SpannableString(text);
         value.setSpan(new ForegroundColorSpan(color), 0, value.length(), Spanned.SPAN_INCLUSIVE_INCLUSIVE);
         return value;
-    }
-
-    /** Mipmap là PNG ở API 23–25 nhưng là adaptive icon XML từ API 26. */
-    private static Bitmap brandIcon(Context ctx) {
-        Drawable icon = ctx.getDrawable(R.mipmap.ic_launcher_round);
-        if (icon == null) return null;
-        int size = ctx.getResources().getDimensionPixelSize(android.R.dimen.notification_large_icon_height);
-        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        icon.setBounds(0, 0, size, size);
-        icon.draw(new Canvas(bitmap));
-        return bitmap;
     }
 
     static synchronized void cancel(Context ctx, String callId) {

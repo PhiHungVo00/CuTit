@@ -7,7 +7,7 @@ import { schema, type Db } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
 import { streakFrom } from '../learner/repo.js';
 import { isBlockedEitherWay, lockUsers } from './blocks.js';
-import { gradingPlan } from './verifiedXpQuestions.js';
+import { gradingPlan, gradingPlanForHash } from './verifiedXpQuestions.js';
 import { xpScore, type XpQuestion } from './verifiedXpPlan.js';
 import { freshChatEligibility } from './eligibility.js';
 import { weekStartOf } from './friends.js';
@@ -74,8 +74,8 @@ export function beginRun(db: Db, user: string, body: BeginRun, clock: () => Date
       .where(and(eq(runs.grant, c.grant), gte(runs.openedAt, start(day(now)))));
     if ((used?.n ?? 0) >= 32) throw new GatewayError(429, 'diligence_daily_limit');
     const { kind, target, dialect } = body;
-    const plan = await gradingPlan(tx, kind, target, dialect, now);
-    if (!plan || plan.contentHash !== body.contentHash) return null;
+    const plan = await gradingPlanForHash(tx, kind, target, dialect, body.contentHash, now);
+    if (!plan) return null;
     const [run] = await tx.insert(runs).values({
       kind, target, dialect, version: plan.version, grant: c.grant, openedAt: now
     }).returning({ run: runs.id });
@@ -93,7 +93,7 @@ export function finishRun(db: Db, user: string, body: FinishRun, clock: () => Da
     if (!run) throw unavailable();
     if (run.xp !== null) return { xp: run.xp };
     if (run.openedAt > now || +now - +run.openedAt >= TTL) throw stale();
-    const plan = await gradingPlan(tx, run.kind, run.target, run.dialect, now);
+    const plan = await gradingPlan(tx, run.kind, run.target, run.dialect, now, run.version);
     if (!plan || plan.version !== run.version || (run.kind !== 'lesson' && run.kind !== 'test')) throw stale();
     const value = xpScore(run.kind, plan.questions, body.answers, run.speech);
     if (value === null) throw new GatewayError(400, 'diligence_invalid_answers');
@@ -155,7 +155,7 @@ export function recordXpVoice(db: Db, user: string, slot: { run: string; slot: n
     const [run] = await tx.select().from(runs).where(and(eq(runs.id, slot.run), eq(runs.grant, c.grant))).for('update');
     if (!run || run.kind !== 'lesson' || run.completedAt || run.openedAt > now || +now - +run.openedAt >= TTL ||
         Object.hasOwn(run.speech, slot.slot)) return false;
-    const plan = await gradingPlan(tx, run.kind, run.target, run.dialect, now);
+    const plan = await gradingPlan(tx, run.kind, run.target, run.dialect, now, run.version);
     const question = plan?.questions[slot.slot];
     if (!plan || plan.version !== run.version || !question || question.kind !== kind) return false;
     const value = grade(question);

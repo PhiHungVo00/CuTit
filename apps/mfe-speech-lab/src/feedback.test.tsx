@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { BUNDLED, setContentSource, TONE_SETS } from '@vietlearning/content';
+import { playText } from '@vietlearning/exercises';
 import { learnerStore } from '@vietlearning/state';
 import { MemoryRouter } from 'react-router-dom';
 
@@ -31,12 +33,13 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   learnerStore.getState().reset();
+  setContentSource(BUNDLED);
 });
 
 describe('Phòng tập thanh điệu: phản hồi đúng/sai', () => {
   it('chọn đúng ⇒ sfx "dung" + Cu Tít "khen"', () => {
     render(<MemoryRouter><ToneGymScreen /></MemoryRouter>);
-    const q = minimalPairQuestion(7);
+    const q = minimalPairQuestion(7)!;
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone === q.answer)!.vi }));
     expect(sfx).toEqual(['dung']);
     expect(gymMood('khen')).toBe(true);
@@ -44,10 +47,26 @@ describe('Phòng tập thanh điệu: phản hồi đúng/sai', () => {
 
   it('chọn sai ⇒ sfx "sai" + Cu Tít "dong-vien"', () => {
     render(<MemoryRouter><ToneGymScreen /></MemoryRouter>);
-    const q = minimalPairQuestion(7);
+    const q = minimalPairQuestion(7)!;
     fireEvent.click(screen.getByRole('button', { name: q.options.find((o) => o.tone !== q.answer)!.vi }));
     expect(sfx).toEqual(['sai']);
     expect(gymMood('dong-vien')).toBe(true);
+  });
+
+  it('shows feedback for published words when playback produces no audio', () => {
+    setContentSource({
+      ...BUNDLED,
+      deprecatedLearnerIds: { toneSets: TONE_SETS.map(({ id }) => id) },
+      toneSets: [{ id: 'ts-1', base: 'vong', reviewed: true, forms: {
+        ngang: { vi: 'vong', en: 'spirit' }, huyen: { vi: 'vòng', en: 'ring' },
+      } }],
+    });
+    render(<MemoryRouter><ToneGymScreen /></MemoryRouter>);
+    const question = minimalPairQuestion(7)!;
+    expect(playText).toHaveBeenCalledWith(question.word);
+    fireEvent.click(screen.getByRole('button', { name: question.word }));
+    expect(gymMood('khen')).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('ring');
   });
 });
 
