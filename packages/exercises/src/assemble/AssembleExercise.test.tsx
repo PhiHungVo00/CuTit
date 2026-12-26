@@ -84,7 +84,7 @@ it.each([
   else expect(within(screen.getByRole('status')).queryByText(note)).toBeNull();
 });
 
-it('bài không có ảnh hiện nút bỏ qua dưới nút Kiểm tra và ẩn sau khi kiểm tra', async () => {
+it('bài ghép tiếng hiện nút bỏ qua dưới nút Kiểm tra và ẩn sau khi kiểm tra', async () => {
   const onSkip = vi.fn();
   render(<ExerciseView item={item} onDone={vi.fn()} onSkip={onSkip} />);
   const check = await screen.findByRole('button', { name: 'Kiểm tra' });
@@ -99,19 +99,14 @@ it('bài không có ảnh hiện nút bỏ qua dưới nút Kiểm tra và ẩn 
   expect(screen.queryByRole('button', { name: /Không nghe được lúc này/ })).toBeNull();
 });
 
-it('bài có ảnh rỗng vẫn hiện nút bỏ qua', async () => {
+it('bài có ảnh vẫn hiện nút bỏ qua vì app không hiện ảnh', async () => {
   const onSkip = vi.fn();
-  render(<ExerciseView item={{ ...item, image: '' }} onDone={vi.fn()} onSkip={onSkip} />);
-  const skip = await screen.findByRole('button', { name: /Không nghe được lúc này/ });
-  fireEvent.click(skip);
+  render(<ExerciseView item={{ ...item, image: 'img-ba' }} onDone={vi.fn()} onSkip={onSkip} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Không nghe được lúc này/ }));
   expect(onSkip).toHaveBeenCalledTimes(1);
 });
 
-it('bài có ảnh hoặc không truyền onSkip thì không hiện nút bỏ qua', async () => {
-  render(<ExerciseView item={{ ...item, image: 'img-ba' }} onDone={vi.fn()} onSkip={vi.fn()} />);
-  await screen.findByRole('button', { name: 'Kiểm tra' });
-  expect(screen.queryByRole('button', { name: /Không nghe được lúc này/ })).toBeNull();
-  cleanup();
+it('không truyền onSkip thì không hiện nút bỏ qua', async () => {
   render(<ExerciseView item={item} onDone={vi.fn()} />);
   await screen.findByRole('button', { name: 'Kiểm tra' });
   expect(screen.queryByRole('button', { name: /Không nghe được lúc này/ })).toBeNull();

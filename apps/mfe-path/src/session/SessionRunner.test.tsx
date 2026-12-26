@@ -231,13 +231,13 @@ describe('isListening và holdKindOf', () => {
     word: 'ba',
   };
 
-  it('tính bài assemble không có ảnh (undefined hoặc rỗng) là bài nghe; có ảnh thì không', () => {
+  it('tính mọi bài assemble là bài nghe, kể cả bài có ảnh (app không hiện ảnh)', () => {
     expect(isListening(assembleBase)).toBe(true);
     expect(holdKindOf(assembleBase)).toBe('listen');
     expect(isListening({ ...assembleBase, image: '' })).toBe(true);
     expect(holdKindOf({ ...assembleBase, image: '' })).toBe('listen');
-    expect(isListening({ ...assembleBase, image: 'img-ba' })).toBe(false);
-    expect(holdKindOf({ ...assembleBase, image: 'img-ba' })).toBeNull();
+    expect(isListening({ ...assembleBase, image: 'img-ba' })).toBe(true);
+    expect(holdKindOf({ ...assembleBase, image: 'img-ba' })).toBe('listen');
   });
 
   it('giữ nguyên phân loại cho các dạng bài còn lại', () => {
