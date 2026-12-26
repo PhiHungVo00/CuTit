@@ -16,6 +16,7 @@ import { schema, type Db } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { requireUserId } from '../pipeline/RequestPipeline.js';
 import { AuditLog } from '../services/audit/audit.js';
+import { forgetAccessSessions } from '../services/auth/accessSession.js';
 import { maskEmail, passwordAccountOf, revokeAllRefreshTokens, uniqueViolation } from '../services/auth/accounts.js';
 import { OtpService } from '../services/auth/otp.js';
 import { hashPassword, isWeakLearnerPassword, verifyPassword } from '../services/auth/password.js';
@@ -89,12 +90,13 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     }
     if (isWeakLearnerPassword(body.newPassword, account.username)) return reply.status(400).send({ error: 'weak_password' });
     const passwordHash = await hashPassword(body.newPassword);
-    await d.transaction(async (tx) => {
+    const tokens = await d.transaction(async (tx) => {
       await lockUserSessions(tx, userId);
       await tx.update(schema.passwordCredentials).set({ passwordHash, updatedAt: now }).where(eq(schema.passwordCredentials.userId, userId));
       await revokeAllRefreshTokens(tx as unknown as Db, userId, now);
+      return issueTokens(server, tx, userId, now);
     });
-    const tokens = await issueTokens(server, d, userId, now);
+    forgetAccessSessions(d, userId);
     const keepFamily = server.jwt.decode<{ fam: string }>(tokens.accessToken)?.fam;
     await server.sessions.revokedAll(userId, { deferClose: true, ...(keepFamily ? { keepFamily } : {}) });
     audit.record('auth.password_changed', { outcome: 'success', userId, ctx });

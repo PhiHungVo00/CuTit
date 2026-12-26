@@ -91,6 +91,7 @@ import { createTurnProvider } from './services/turn/TurnProvider.js';
 import type { FetchLike } from './services/turn/cloudflareTurn.js';
 import { createErrorReporter, isExpected, REQUEST_ERROR_MSG, reportLoggedErrors, type ErrorReporter } from './services/monitoring/errorReporter.js';
 import { QuotaWatch, watchedDisks } from './services/monitoring/quotaWatch.js';
+import { ipRateLimitKey, trustGatewayProxy } from './lib/clientIp.js';
 
 /** Chu kỳ quét cuộc gọi (45 giây chuông / 6 giờ quá hạn). Chỉ chạm DB khi còn cuộc gọi mở (`sweepIfNeeded`), để Neon được ngủ. */
 const CALL_SWEEP_EVERY_MS = 5_000;
@@ -221,7 +222,6 @@ export interface BuildOptions {
 }
 
 export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): Promise<FastifyInstance> {
-  const isLoopbackHost = ['127.0.0.1', '::1', 'localhost'].includes(config.HOST);
   const reporter = opts.reporter ?? createErrorReporter(config);
   const app = Fastify({
     // Mặc định của Fastify, chỉ che `sig=` của URL tệp quản trị trong log truy cập
@@ -249,8 +249,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       maxParamLength: 4200 // token FCM dài ~160+ ký tự nằm trên đường dẫn DELETE /v1/chat/push-tokens/:token (mặc định Fastify 100 ⇒ 404)
     },
     bodyLimit: 1024 * 1024, // 1MB cho JSON thường; route âm thanh nâng riêng
-    // Giới hạn cloudflared cùng máy ở loopback. Render có proxy ngoài loopback nên giữ cấu hình cũ.
-    trustProxy: config.NODE_ENV === 'production' && (isLoopbackHost ? 'loopback' : true)
+    trustProxy: trustGatewayProxy(config)
   });
 
   await app.register(helmet, {
@@ -512,7 +511,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await auth.register(rateLimit, {
         max: config.AUTH_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         // Gọi ở MỌI request vượt giới hạn => AuditLog gộp còn một dòng mỗi IP mỗi cửa sổ
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
@@ -530,7 +529,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await appScope.register(rateLimit, {
         max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await appScope.register(appVersionRoutes, { store: effectiveAppVersions, settings });
@@ -544,7 +543,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await contentScope.register(rateLimit, {
         max: config.APP_VERSION_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
       await contentScope.register(contentReleaseRoutes, { db, blob });
@@ -572,7 +571,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         max: config.RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
         // Khóa theo người dùng thay vì IP: người dùng mobile sau NAT nhà mạng dùng chung IP
-        keyGenerator: (req) => req.principal?.id ?? req.ip
+        keyGenerator: (req) => req.principal && !req.principal.anonymous ? req.principal.id : ipRateLimitKey(req)
       });
       await v1.register(chatRoutes, deps);
       await v1.register(speechRoutes, deps);
@@ -609,7 +608,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       await wsScope.register(rateLimit, {
         max: config.WS_RATE_LIMIT_PER_MINUTE,
         timeWindow: '1 minute',
-        keyGenerator: (req) => req.ip,
+        keyGenerator: ipRateLimitKey,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), '/ws')
       });
       // Tắt Gateway: đóng sạch bằng 1001 TRƯỚC bước đóng mặc định của @fastify/websocket (hook đăng ký trước chạy trước)

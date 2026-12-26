@@ -172,7 +172,8 @@ test('auth_expiring ≈60 giây trước hạn; gửi auth mới thì tiếp t�
   assert.equal(c.frames.filter((x) => x.t === 'auth_expiring').length, 1, 'chỉ báo một lần');
 
   const newExp = t0 + 842_000 + 900_000; // token mới sống 900 giây tính từ lúc gia hạn (đồng hồ giả)
-  c.send({ t: 'auth', token: s.app.jwt.sign({ sub: u.id, typ: 'access', exp: Math.floor(newExp / 1000) }) });
+  const { fam } = s.app.jwt.decode(s.token(u.id));
+  c.send({ t: 'auth', token: s.app.jwt.sign({ sub: u.id, typ: 'access', fam, exp: Math.floor(newExp / 1000) }) });
   await new Promise((r) => setTimeout(r, 150));
   s.clock.t = t0 + 910_000; // qua hạn token cũ
   s.app.realtime.sweep();

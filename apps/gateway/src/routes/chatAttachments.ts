@@ -6,6 +6,8 @@ import { AttachmentUploadResponseSchema, AttachmentUrlResponseSchema, CHAT_LIMIT
 import type { RouteDeps } from '../app.js';
 import { schema } from '../db/client.js';
 import { parseOr400, respond } from '../lib/validate.js';
+import { multipartParts } from '../lib/multipartBody.js';
+import { ipRateLimitKey } from '../lib/clientIp.js';
 import { GatewayError, requireUserId } from '../pipeline/RequestPipeline.js';
 import { assertDmReachable, dmPeerOf, getMembership } from '../services/chat/conversations.js';
 import { assertEligible, closedChatEligibility, type ChatEligibilityFn } from '../services/chat/eligibility.js';
@@ -122,20 +124,15 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
   server.post('/chat/attachments', { bodyLimit: BODY_LIMIT, ...perRoute }, async (req, reply) => {
     const userId = requireUserId(req);
     if (!req.isMultipart()) throw err(415, 'unsupported_media_type', 'Cần multipart/form-data');
-    if (Number(req.headers['content-length'] ?? 0) > BODY_LIMIT) {
-      discardRest(req);
-      throw err(413, 'file_too_large', 'Yêu cầu quá lớn');
-    }
+    const parts = multipartParts(req, reply, BODY_LIMIT, {
+      throwFileSizeLimit: false,
+      limits: { files: 1, fileSize: CHAT_LIMITS.voiceBytes + 1, fields: 1, fieldSize: 16 * 1024, parts: 2 }
+    }, () => err(413, 'file_too_large', 'Yêu cầu quá lớn'));
     const d = await db.get();
     try {
       let meta: z.infer<typeof UploadMetaSchema> | undefined;
       let result: { attachmentId: string; key: string } | undefined;
       try {
-        // throwFileSizeLimit có ở @fastify/multipart v8 nhưng thiếu trong kiểu của `parts()`; bộ đếm của kho tệp chặn trước giới hạn này
-        const parts = req.parts({
-          throwFileSizeLimit: false,
-          limits: { files: 1, fileSize: CHAT_LIMITS.voiceBytes + 1, fields: 1, fieldSize: 16 * 1024, parts: 2 }
-        } as Parameters<typeof req.parts>[0]);
         for await (const part of parts) {
           if (part.type === 'field') {
             if (part.fieldname !== 'meta' || meta !== undefined || part.valueTruncated) throw attachmentInvalid('Phần `meta` không hợp lệ');
@@ -203,7 +200,7 @@ export const chatAttachmentRoutes: FastifyPluginAsync<ChatAttachmentDeps> = asyn
       }
       return respond(AttachmentUploadResponseSchema, { attachmentId: result.attachmentId });
     } catch (e) {
-      discardRest(req);
+      if (reply.getHeader('connection') !== 'close') discardRest(req);
       throw e;
     }
   });
@@ -233,7 +230,7 @@ export const chatBlobRoutes: FastifyPluginAsync<RouteDeps> = async (server, { se
   await server.register(rateLimit, {
     max: BLOB_IP_PER_MINUTE,
     timeWindow: '1 minute',
-    keyGenerator: (req) => req.ip
+    keyGenerator: ipRateLimitKey
   });
   server.get(CHAT_BLOB_URL_PATH, async (req, reply) => {
     const q = BlobQuery.safeParse(req.query);
