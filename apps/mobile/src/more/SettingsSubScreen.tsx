@@ -1,0 +1,312 @@
+/**
+ * Màn Cài đặt (`/cai-dat`) — dựng theo web `SettingsIndex.tsx` + `UpdateCheckRow.tsx`
+ * (`apps/mfe-learner/src/settings/`, `packages/ui/src/cu/cu-social.css`, `cu-settings.css`)
+ * và ảnh mẫu `_ref/03-cai-dat.png`.
+ */
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { theme } from '../theme';
+import { CuIcon, type CuIconId } from '../ui/CuIcon';
+import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
+import type { SubRouteProps } from './index';
+
+const APP_VERSION = '1.0.1';
+
+interface SettingRowItem {
+  key: string;
+  route: string;
+  icon: CuIconId | 'sparkle';
+  label: string;
+  hint: string;
+}
+
+const SETTING_ROWS: readonly SettingRowItem[] = [
+  {
+    key: 'giao-dien',
+    route: '/cai-dat/giao-dien',
+    icon: 'sun',
+    label: 'Giao diện',
+    hint: 'Sáng, tối hoặc theo máy',
+  },
+  {
+    key: 'ngon-ngu',
+    route: '/cai-dat/ngon-ngu',
+    icon: 'chat',
+    label: 'Ngôn ngữ',
+    hint: 'Ngôn ngữ của ứng dụng',
+  },
+  {
+    key: 'hoc',
+    route: '/cai-dat/hoc',
+    icon: 'book',
+    label: 'Học',
+    hint: 'Phương ngữ, giọng đọc, gia sư',
+  },
+  {
+    key: 'am-thanh',
+    route: '/cai-dat/am-thanh',
+    icon: 'mic',
+    label: 'Âm thanh',
+    hint: 'Âm hiệu ứng, rung, nhạc nền',
+  },
+  {
+    key: 'chuyen-dong',
+    route: '/cai-dat/chuyen-dong',
+    icon: 'repeat',
+    label: 'Chuyển động',
+    hint: 'Giảm hiệu ứng chuyển cảnh',
+  },
+  {
+    key: 'quyen-rieng-tu',
+    route: '/cai-dat/quyen-rieng-tu',
+    icon: 'lock',
+    label: 'Quyền riêng tư',
+    hint: 'Đồng ý micro, camera, chính sách',
+  },
+  {
+    key: 'tai-khoan',
+    route: '/cai-dat/tai-khoan',
+    icon: 'user',
+    label: 'Tài khoản',
+    hint: 'Mã khôi phục, đồng bộ, xóa tài khoản',
+  },
+  {
+    key: 'huong-dan',
+    route: '/huong-dan',
+    icon: 'sparkle',
+    label: 'Hướng dẫn sử dụng',
+    hint: 'Xem cách học, luyện và tìm từng mục',
+  },
+];
+
+type UpdateState = 'idle' | 'checking' | 'latest';
+
+export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
+  const [updateState, setUpdateState] = useState<UpdateState>('idle');
+
+  const updateHint =
+    updateState === 'checking'
+      ? 'Đang kiểm tra…'
+      : updateState === 'latest'
+        ? 'Bạn đang dùng bản mới nhất'
+        : `Phiên bản ${APP_VERSION}`;
+
+  const handleCheckUpdate = () => {
+    if (updateState === 'checking') return;
+    setUpdateState('checking');
+    setTimeout(() => {
+      setUpdateState('latest');
+    }, 350);
+  };
+
+  return (
+    <ScrollView
+      testID="settings-scroll"
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <MoreZoneHeader
+        zone="passport"
+        eyebrow="HỘ CHIẾU · TÙY CHỈNH"
+        title="Cài đặt"
+        marginBottom={12}
+      />
+
+      <View style={styles.backWrap}>
+        <MoreBackButton
+          testID="settings-back"
+          label="← Hồ sơ"
+          onPress={onBack}
+        />
+      </View>
+
+      {/* Thẻ .card.setting-paper */}
+      <View style={styles.paper}>
+        <View style={styles.insetHead}>
+          <View style={styles.insetCopy}>
+            <Text style={styles.insetEyebrow}>HỘ CHIẾU · TÙY CHỈNH</Text>
+            <Text style={styles.insetTitle}>Trải nghiệm học</Text>
+          </View>
+          <View style={styles.insetProp} pointerEvents="none">
+            <MoreIcon id="dial-control-prop" width={48} height={42} />
+          </View>
+        </View>
+
+        <View accessibilityRole="menu" style={styles.list}>
+          {SETTING_ROWS.map(row => (
+            <Pressable
+              key={row.key}
+              testID={`settings-row-${row.key}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${row.label}: ${row.hint}`}
+              onPress={() => open(row.route)}
+              style={({ pressed }) => [
+                styles.row,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.rowIcon}>
+                {row.icon === 'sparkle' ? (
+                  <MoreIcon id="sparkle" size={25} />
+                ) : (
+                  <CuIcon id={row.icon} size={25} />
+                )}
+              </View>
+              <View style={styles.rowText}>
+                <Text style={styles.rowTitle}>{row.label}</Text>
+                <Text style={styles.rowHint}>{row.hint}</Text>
+              </View>
+              <Text style={styles.chev} accessible={false}>
+                ›
+              </Text>
+            </Pressable>
+          ))}
+
+          {/* Hàng Kiểm tra cập nhật — khớp UpdateCheckRow.tsx (không có ›) */}
+          <Pressable
+            testID="settings-row-update"
+            accessibilityRole="button"
+            accessibilityLabel="Kiểm tra cập nhật"
+            accessibilityState={{ busy: updateState === 'checking' }}
+            disabled={updateState === 'checking'}
+            onPress={handleCheckUpdate}
+            style={({ pressed }) => [
+              styles.row,
+              styles.rowLast,
+              pressed && styles.rowPressed,
+            ]}
+          >
+            <View style={styles.rowIcon}>
+              <MoreIcon id="update" size={25} />
+            </View>
+            <View style={styles.rowText}>
+              <Text style={styles.rowTitle}>Kiểm tra cập nhật</Text>
+              <Text accessibilityLiveRegion="polite" style={styles.rowHint}>
+                {updateHint}
+              </Text>
+            </View>
+          </Pressable>
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: theme.colors.canvas,
+  },
+  content: {
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  backWrap: {
+    marginBottom: 8,
+  },
+  paper: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 16,
+    paddingTop: 13,
+    paddingBottom: 6,
+    overflow: 'hidden',
+  },
+  insetHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: theme.colors.zonePassport,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 6,
+  },
+  insetCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  insetEyebrow: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 1.3,
+    color: theme.colors.accentText,
+    includeFontPadding: false,
+  },
+  insetTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 23,
+    lineHeight: 27,
+    letterSpacing: -0.25,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  insetProp: {
+    width: 48,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  list: {
+    width: '100%',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 57,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.line,
+  },
+  rowLast: {
+    borderBottomWidth: 0,
+  },
+  rowPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  rowIcon: {
+    width: 25,
+    height: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  rowText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rowTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 17,
+    lineHeight: 20,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
+  rowHint: {
+    fontFamily: theme.fonts.body,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: theme.colors.inkMuted,
+    marginTop: 1,
+    includeFontPadding: false,
+  },
+  chev: {
+    fontFamily: theme.fonts.display,
+    fontSize: 26,
+    lineHeight: 26,
+    color: theme.colors.inkMuted,
+    paddingLeft: 4,
+    includeFontPadding: false,
+  },
+});
