@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		94AC106A2C1234510013A001 /* CuTitPlayback.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013A002 /* CuTitPlayback.m */; };
+		94AC106A2C1234510013A003 /* CuTitRecord.m in Sources */ = {isa = PBXBuildFile; fileRef = 94AC106A2C1234510013A004 /* CuTitRecord.m */; };
 		0C80B921A6F3F58F76C31292 /* libPods-BeCuTit.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5DCACB8F33CDC322A6C60F78 /* libPods-BeCuTit.a */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		761780ED2CA45674006654EE /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 761780EC2CA45674006654EE /* AppDelegate.swift */; };
@@ -15,6 +17,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		94AC106A2C1234510013A002 /* CuTitPlayback.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitPlayback.m; sourceTree = "<group>"; };
+		94AC106A2C1234510013A004 /* CuTitRecord.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = BeCuTit/CuTitRecord.m; sourceTree = "<group>"; };
 		13B07F961A680F5B00A75B9A /* BeCuTit.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BeCuTit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = BeCuTit/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = BeCuTit/Info.plist; sourceTree = "<group>"; };
@@ -44,6 +48,8 @@
 			isa = PBXGroup;
 			children = (
 				13B07FB51A68108700A75B9A /* Images.xcassets */,
+				94AC106A2C1234510013A002 /* CuTitPlayback.m */,
+				94AC106A2C1234510013A004 /* CuTitRecord.m */,
 				761780EC2CA45674006654EE /* AppDelegate.swift */,
 				761780EE2CA45674006654EF /* SceneDelegate.swift */,
 				13B07FB61A68108700A75B9A /* Info.plist */,
@@ -247,6 +253,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				94AC106A2C1234510013A001 /* CuTitPlayback.m in Sources */,
+				94AC106A2C1234510013A003 /* CuTitRecord.m in Sources */,
 				761780ED2CA45674006654EE /* AppDelegate.swift in Sources */,
 				761780EF2CA45674006654EF /* SceneDelegate.swift in Sources */,
 			);

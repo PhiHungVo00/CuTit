@@ -19,6 +19,7 @@ import syllablesData from '../../../../packages/content/src/data/course/syllable
 import wordsData from '../../../../packages/content/src/data/course/words.json';
 import courseSentencesData from '../../../../packages/content/src/data/course/sentences.json';
 import oldSentencesData from '../../../../packages/content/src/data/sentences.json';
+import storiesData from '../../../../packages/content/src/data/course/stories.json';
 import mediaData from '../../../../packages/content/src/data/course/media.json';
 import situationsData from '../../../../packages/content/src/data/course/situations.json';
 import tonesData from '../../../../packages/content/src/data/tones.json';
@@ -229,6 +230,8 @@ const sentenceMap = new Map(SENTENCES.map(x => [x.id, x]));
 const mediaMap = new Map(MEDIA.map(x => [x.id, x]));
 const toneMap = new Map(TONES.map(x => [x.id, x]));
 const situationMap = new Map(SITUATIONS.map(x => [x.id, x]));
+const storyMap = new Map(storiesData.map(story => [story.id, story]));
+export const findStory = (id: string) => storyMap.get(id);
 const lessonMap = new Map<string, { unit: Unit; lesson: Lesson; index: number }>();
 
 for (const unit of COURSE.units) {

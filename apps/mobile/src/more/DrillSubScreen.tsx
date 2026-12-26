@@ -1,11 +1,12 @@
+import { recordLearningAttempt } from '../lesson/learningStore';
+import { playSample } from '../audio/playSample';
 /**
  * Màn Luyện tập theo câu (`/luyen-tap`) — dựng theo web `DrillScreen.tsx` + `generateDrills.ts`
  * (`apps/mfe-practice/src/drills/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`)
  * và ảnh mẫu `_ref/05-luyen-tap.png`.
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -277,20 +278,12 @@ function SpeakerIcon({ color = theme.colors.ink }: { color?: string }) {
   );
 }
 
-function notifyNoTts(text: string) {
-  Alert.alert(
-    'Phát âm thanh',
-    `Bản React Native chưa nối bộ đọc giọng nói. Từ mẫu: “${text}”.`,
-    [{ text: 'Đóng' }],
-  );
-}
-
 function ChoiceView({
   drill,
   onDone,
 }: {
   drill: ChoiceDrill;
-  onDone: (correct: boolean) => void;
+  onDone: (correct: boolean, quality?: number) => void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const correct = chosen === drill.answer;
@@ -301,7 +294,7 @@ function ChoiceView({
         <View style={styles.replies}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => notifyNoTts(drill.speak!)}
+            onPress={() => void playSample(drill.speak!)}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.pressedSoft,
@@ -312,7 +305,7 @@ function ChoiceView({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            onPress={() => notifyNoTts(drill.speak!)}
+            onPress={() => void playSample(drill.speak!, { slow: true })}
             style={({ pressed }) => [
               styles.quietBtn,
               pressed && styles.pressedSoft,
@@ -432,7 +425,7 @@ function MatchView({
   onDone,
 }: {
   drill: MatchDrill;
-  onDone: (correct: boolean) => void;
+  onDone: (correct: boolean, quality?: number) => void;
 }) {
   const rights = useMemo(
     () =>
@@ -539,7 +532,7 @@ function RepeatView({
   onDone,
 }: {
   drill: RepeatDrill;
-  onDone: (correct: boolean) => void;
+  onDone: (correct: boolean, quality?: number) => void;
 }) {
   return (
     <View style={styles.drillBody}>
@@ -548,7 +541,7 @@ function RepeatView({
       <View style={styles.replies}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => notifyNoTts(drill.text)}
+          onPress={() => void playSample(drill.text)}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -559,7 +552,7 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => notifyNoTts(drill.text)}
+          onPress={() => void playSample(drill.text, { slow: true })}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -584,7 +577,7 @@ function RepeatView({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => onDone(true)}
+          onPress={() => onDone(true, 3)}
           style={({ pressed }) => [
             styles.quietBtn,
             pressed && styles.pressedSoft,
@@ -611,6 +604,7 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
   const [seed, setSeed] = useState(() => Date.now() % 100000);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
+  const answered = useRef<string | null>(null);
 
   const session = useMemo(() => generateSession(seed, 1, 8), [seed]);
   const drill = session[index];
@@ -618,7 +612,15 @@ export function DrillSubScreen({ onBack }: SubRouteProps) {
   const shown = Math.min(index, session.length);
   const progressPct = (shown / session.length) * 100;
 
-  const handleDone = (correct: boolean) => {
+  const handleDone = (correct: boolean, quality = correct ? 5 : 1) => {
+    const slot = `${seed}:${index}`;
+    if (!drill || answered.current === slot) return;
+    answered.current = slot;
+    const back = drill.type === 'match' ? drill.pairs.map(p => `${p.left} – ${p.right}`).join(', ')
+      : drill.type === 'repeat' ? drill.text : drill.answer;
+    recordLearningAttempt({
+      skill: 'drill', itemRef: `drill:${drill.key}`, front: drill.prompt, back, correct, quality,
+    });
     if (correct) setScore(s => s + 1);
     setIndex(i => i + 1);
   };

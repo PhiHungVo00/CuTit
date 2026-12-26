@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 /**
  * Màn Cách xưng hô (`/xung-ho`) — dựng theo web `HonorificMatrixScreen.tsx`
  * + `ControlPanel.tsx` + `SentencePanel.tsx` + `CuTitWisdomCard.tsx`
@@ -33,7 +34,6 @@ import {
   CAST_IMAGES,
   HONORIFIC_PAIRS_20,
   foldVietnamese,
-  notifyNoTts,
   type HonorificPairItem,
 } from './moreData';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -431,7 +431,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
           <Pressable
             testID="honorific-listen"
             accessibilityRole="button"
-            onPress={() => notifyNoTts(result.sampleSentence)}
+            onPress={() => void playSample(result.sampleSentence)}
             style={({ pressed }) => [
               styles.ctaBtn,
               pressed && styles.ctaBtnPressed,
@@ -599,7 +599,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
                   <View style={styles.pairActions}>
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => notifyNoTts(item.example)}
+                      onPress={() => void playSample(item.example)}
                       style={styles.pairPlayBtn}
                     >
                       <Text style={styles.pairPlayText}>Nghe mẫu</Text>

@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { getSpeechPreferences, stopSample, type Dialect } from '../audio/playSample';
 import { theme } from '../theme';
 import {
   KIND_LABELS,
@@ -20,15 +21,11 @@ import {
   ChoiceExerciseView,
   TeachCardView,
   ToneExerciseView,
-  UnsupportedExerciseView,
+  SpeakExerciseView,
+  StoryExerciseView,
 } from './ExerciseViews';
 import {
-  addCard,
-  clearMistake,
-  getLearningState,
-  recordMistake,
-  recordTone,
-  reviewCard,
+  recordLearningAttempt,
 } from './learningStore';
 import {
   answerSession,
@@ -44,10 +41,8 @@ export interface SessionOutcome extends ReturnType<typeof summarizeSession> {
 }
 
 function holdKindOf(item: ExerciseItem): HoldKind | null {
-  if (item.kind === 'tone') return 'speak';
-  if (item.kind === 'unsupported') {
-    return item.originalType === 'speak' ? 'speak' : 'listen';
-  }
+  if (item.kind === 'tone' || item.kind === 'speak') return 'speak';
+  if (item.kind === 'story') return 'listen';
   if (
     item.kind === 'choice' &&
     (item.variant === 'listen' ||
@@ -63,6 +58,7 @@ export interface SessionRunnerProps {
   refs: readonly ExerciseRef[];
   seedKey: string;
   title: string;
+  pack?: string;
   review?: boolean;
   maxRetries?: number;
   initialState?: SessionState;
@@ -75,6 +71,7 @@ export function SessionRunner({
   refs,
   seedKey,
   title,
+  pack,
   review = false,
   maxRetries,
   initialState,
@@ -85,8 +82,15 @@ export function SessionRunner({
   const [state, setState] = useState<SessionState>(
     () => initialState ?? startSession(refs, maxRetries),
   );
+  const [dialect, setDialect] = useState<Dialect>();
+  useEffect(() => {
+    let mounted = true;
+    void getSpeechPreferences().then(prefs => { if (mounted) setDialect(prefs.dialect); });
+    return () => { mounted = false; };
+  }, []);
   const weakTones = useRef(new Set<string>());
   const finished = useRef(false);
+  const submitted = useRef<number | undefined>(undefined);
 
   const entry = currentEntry(state);
 
@@ -101,13 +105,13 @@ export function SessionRunner({
 
   const seed = seedOf(seedKey) + questionSlot;
   const item = useMemo<ExerciseItem | null>(() => {
-    if (!entry) return null;
+    if (!entry || !dialect) return null;
     try {
-      return buildItem(entry.ref, seed);
+      return buildItem(entry.ref, seed, 4, dialect);
     } catch {
       return null;
     }
-  }, [entry, seed]);
+  }, [dialect, entry, seed]);
 
   const number = Math.min(questionSlot + 1, Math.max(1, firstCount));
   const retry = Boolean(entry && entry.attempt > 1);
@@ -119,6 +123,9 @@ export function SessionRunner({
       hold?: HoldKind;
     },
   ) => {
+    if (submitted.current === state.pos) return;
+    submitted.current = state.pos;
+    stopSample();
     const next = answerSession(state, r);
     setState(next);
     onStateChange?.(next);
@@ -138,35 +145,23 @@ export function SessionRunner({
   }, [held, state.pos]);
 
   const onDone = (r: ExerciseResult) => {
-    if (!entry || !item || r.key !== entry.key) return;
-    if (entry.ref.type === 'teach' || retry || r.skipped) {
+    if (!entry || !item || r.key !== entry.key || submitted.current === state.pos) return;
+    if (item.kind === 'teach' || retry || r.skipped) {
       advance(r);
       return;
     }
-    const itemRef = `path:${r.key}`;
-    if (r.tone && typeof r.score === 'number') {
-      recordTone(r.tone, r.score);
-    }
-    if (!r.correct) {
-      if (r.tone) weakTones.current.add(r.tone);
-      recordMistake(r.key);
-      const prompt =
-        item.kind === 'teach' ? item.text : item.prompt;
-      const front =
-        r.front ??
-        ((item.kind === 'choice' && item.display) || prompt);
-      addCard({
-        itemRef,
-        front,
-        back: r.answer,
-        source: entry.ref.type,
-      });
-    } else {
-      clearMistake(r.key);
-    }
-    if (getLearningState().srs[itemRef]) {
-      reviewCard(itemRef, r.quality);
-    }
+    if (!r.correct && r.tone) weakTones.current.add(r.tone);
+    recordLearningAttempt({
+      skill: entry.ref.type,
+      itemRef: `path:${r.key}`,
+      mistakeKey: r.key,
+      front: r.front ?? ((item.kind === 'choice' && item.display) || item.prompt),
+      back: r.answer,
+      correct: r.correct,
+      quality: r.quality,
+      score: r.score,
+      tone: r.tone,
+    });
     advance(r);
   };
 
@@ -231,10 +226,11 @@ export function SessionRunner({
           <Text style={styles.eyebrow}>{eyebrowText}</Text>
 
           {item.kind === 'teach' && (
-            <TeachCardView key={state.pos} item={item} onDone={onDone} />
+            <TeachCardView key={state.pos} pack={pack} item={item} onDone={onDone} />
           )}
           {item.kind === 'choice' && (
             <ChoiceExerciseView
+              pack={pack}
               key={state.pos}
               item={item}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
@@ -251,6 +247,7 @@ export function SessionRunner({
           )}
           {item.kind === 'tone' && (
             <ToneExerciseView
+              pack={pack}
               key={state.pos}
               item={item}
               onDone={onDone}
@@ -266,6 +263,7 @@ export function SessionRunner({
           )}
           {item.kind === 'assemble' && (
             <AssembleExerciseView
+              pack={pack}
               key={state.pos}
               item={item}
               retryAtEnd={!review && state.maxRetries ? entry.attempt <= state.maxRetries : undefined}
@@ -281,19 +279,13 @@ export function SessionRunner({
               onDone={onDone}
             />
           )}
-          {item.kind === 'unsupported' && (
-            <UnsupportedExerciseView
-              key={state.pos}
-              item={item}
-              onSkip={() =>
-                advance({
-                  key: entry.key,
-                  correct: false,
-                  skipped: true,
-                  hold: item.originalType === 'speak' ? 'speak' : 'listen',
-                })
-              }
-            />
+          {item.kind === 'speak' && (
+            <SpeakExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
+              onSkip={() => advance({ key: entry.key, correct: false, skipped: true, hold: 'speak' })} />
+          )}
+          {item.kind === 'story' && (
+            <StoryExerciseView key={state.pos} item={item} pack={pack} onDone={onDone}
+              onSkip={() => advance({ key: entry.key, correct: false, skipped: true, hold: 'listen' })} />
           )}
         </View>
       ) : null}

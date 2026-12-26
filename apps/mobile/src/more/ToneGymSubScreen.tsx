@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 /**
  * Màn Phòng thanh điệu (`/phong-thanh`) — dựng theo web `ToneGymScreen.tsx`
  * (`apps/mfe-speech-lab/src/gym/`, `packages/ui/src/cu/cu-start.css`)
@@ -19,7 +20,6 @@ import {
   CAST_IMAGES,
   TONE_SETS,
   getToneReference,
-  notifyNoTts,
   type ToneId,
 } from './moreData';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -65,7 +65,7 @@ function MinimalPairs({ seed }: { seed: number }) {
         <Pressable
           testID="gym-pairs-listen"
           accessibilityRole="button"
-          onPress={() => notifyNoTts(q.word)}
+          onPress={() => void playSample(q.word)}
           style={({ pressed }) => [
             styles.listenBtn,
             pressed && styles.pressedSoft,
@@ -257,7 +257,7 @@ function CatchTone({ seed }: { seed: number }) {
         </Text>
         <Pressable
           accessibilityRole="button"
-          onPress={() => notifyNoTts(item.word)}
+          onPress={() => void playSample(item.word)}
           style={({ pressed }) => [
             styles.listenBtn,
             pressed && styles.pressedSoft,

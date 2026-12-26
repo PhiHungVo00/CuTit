@@ -1,3 +1,5 @@
+import { recordLearningAttempt } from '../lesson/learningStore';
+import { playSample } from '../audio/playSample';
 /**
  * Màn Ghép câu (`/ghep-cau`) — dựng theo web `SentenceBuilderScreen.tsx`
  * (`apps/mfe-practice/src/sentence/`, `packages/ui/src/cu/cu-learn.css`, `cu-practice.css`),
@@ -6,7 +8,6 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -70,14 +71,6 @@ function SpeakerIcon({ color = theme.colors.ink }: { color?: string }) {
   );
 }
 
-function notifyNoTts(text: string) {
-  Alert.alert(
-    'Nghe câu',
-    `Bản React Native chưa nối bộ đọc giọng nói. Câu đúng: “${text}”.`,
-    [{ text: 'Đóng' }],
-  );
-}
-
 function SentenceExercise({
   item,
   seed,
@@ -115,13 +108,20 @@ function SentenceExercise({
     setResult(null);
   };
 
+  const lastChecked = useRef<number[] | null>(null);
   const check = () => {
+    if (lastChecked.current === placed || placed.length !== item.tokens.length) return;
+    lastChecked.current = placed;
     const r = checkSentenceOrder(
       item as unknown as SentenceItem,
       placed.map(i => item.tokens[i].text),
       'vi',
     );
     setResult(r);
+    recordLearningAttempt({
+      skill: 'sentence', itemRef: `sentence:${item.id}`, front: item.translation,
+      back: r.correctOrder.join(' '), correct: r.valid, quality: r.valid ? 4 : 1,
+    });
   };
 
   const sentence = placed.map(i => item.tokens[i].text).join(' ');
@@ -243,14 +243,14 @@ function SentenceExercise({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Nghe câu"
-                  onPress={() => notifyNoTts(sentence)}
+                  onPress={() => void playSample(sentence)}
                   style={styles.miniQuietBtn}
                 >
                   <SpeakerIcon color={theme.colors.accentText} />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => notifyNoTts(sentence)}
+                  onPress={() => void playSample(sentence, { slow: true })}
                   style={styles.miniQuietBtn}
                 >
                   <Text style={styles.miniQuietText}>Nghe chậm</Text>

@@ -30,6 +30,37 @@ class PcmRecordModule(private val context: ReactApplicationContext) :
     private val lock = Any()
     private var active: Session? = null
 
+    private fun ownRecording(path: String): File {
+        val file = File(path).canonicalFile
+        check(file.parentFile == context.cacheDir.canonicalFile &&
+            file.name.startsWith("cutit-record-") && file.extension == "wav")
+        return file
+    }
+
+    @ReactMethod
+    fun discard(path: String) {
+        runCatching { ownRecording(path).delete() }
+    }
+
+    @ReactMethod
+    fun samples(path: String, promise: Promise) {
+        try {
+            val file = ownRecording(path)
+            val result = RandomAccessFile(file, "r").use { input ->
+                input.seek(44)
+                val bytes = ByteArray(minOf(input.length() - 44, SAMPLE_RATE * 2L * 4).toInt())
+                input.readFully(bytes)
+                val pcm = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                Arguments.createArray().apply {
+                    while (pcm.remaining() >= Short.SIZE_BYTES) pushInt(pcm.short.toInt())
+                }
+            }
+            promise.resolve(result)
+        } catch (error: Exception) {
+            promise.reject("E_RECORD_READ", error)
+        }
+    }
+
     override fun getName() = TAG
 
     @ReactMethod

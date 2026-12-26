@@ -1,3 +1,4 @@
+import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
 /**
  * Màn Nhập vai (`/nhap-vai`) — dựng theo web `RoleplayScreen.tsx`
  * (`apps/mfe-conversation/src/roleplay/`, `packages/ui/src/cu/cu-know.css`)
@@ -32,7 +33,7 @@ import { ChatIcon } from '../chat/ChatIcon';
 import { chatFailure } from '../chat/chatFailure';
 import { chatOwner } from '../chat/chatGateway';
 import { useChatVoice } from '../chat/useChatVoice';
-import { addCard, useLearningState } from '../lesson/learningStore';
+import { addCard, completeLesson, useLearningState } from '../lesson/learningStore';
 import { theme } from '../theme';
 import { CuIcon } from '../ui/CuIcon';
 import {
@@ -235,9 +236,11 @@ function TaskMark({ done }: { done: boolean }) {
 function RoleplaySession({
   scenario,
   onExit,
+  lessonId,
 }: {
   scenario: RoleplayScenario;
   onExit: () => void;
+  lessonId?: string;
 }) {
   const { srs } = useLearningState();
   const [sessionId] = useState(makeUuid);
@@ -248,17 +251,27 @@ function RoleplaySession({
   const [corrections, setCorrections] = useState<ChatCorrection[]>([]);
   const [words, setWords] = useState<NewWord[]>([]);
   const [ended, setEnded] = useState(false);
+  const [xp, setXp] = useState<number>();
+  const [learnerDialect, setLearnerDialect] = useState<Dialect>('north');
+  const turns = useRef(0);
+  const endedRef = useRef(false);
   const seqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const voice = useChatVoice(text => setDraft(prev => (prev ? `${prev} ${text}` : text)));
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => {
+    void getSpeechPreferences().then(prefs => setLearnerDialect(prefs.dialect));
+    return () => {
+      abortRef.current?.abort();
+      stopSample();
+    };
+  }, []);
 
   const allDone = done.length === scenario.tasks.length;
   const targetDialect =
-    scenario.targetDialect === 'all' ? 'north' : scenario.targetDialect;
+    scenario.targetDialect === 'all' ? learnerDialect : scenario.targetDialect;
 
   const sendMessage = async () => {
     const text = draft.trim().slice(0, 500);
@@ -327,6 +340,8 @@ function RoleplaySession({
           throw err;
         }
       }
+      if (controller.signal.aborted) return;
+      turns.current++;
       setMessages(prev =>
         prev.map(m =>
           m.id === tutorId
@@ -336,7 +351,7 @@ function RoleplaySession({
       );
       if (result.completedTasks?.length) {
         setDone(prev =>
-          Array.from(new Set([...prev, ...result.completedTasks!])).sort(
+          Array.from(new Set([...prev, ...result.completedTasks!.filter(task => task >= 0 && task < scenario.tasks.length)])).sort(
             (a, b) => a - b,
           ),
         );
@@ -367,6 +382,9 @@ function RoleplaySession({
         <Text style={styles.summaryTitle}>
           Tổng kết: {done.length}/{scenario.tasks.length} nhiệm vụ
         </Text>
+        {lessonId ? (
+          <Text style={styles.caption}>{xp === undefined ? 'Hoàn thành một lượt hội thoại để tính bài học.' : `Xong bài · +${xp} XP`}</Text>
+        ) : null}
         <View style={styles.tasksList}>
           {scenario.tasks.map((task, i) => (
             <View key={task} style={styles.taskRow}>
@@ -465,7 +483,7 @@ function RoleplaySession({
             pressed && styles.ctaBtnPressed,
           ]}
         >
-          <Text style={styles.ctaText}>Chọn kịch bản khác</Text>
+          <Text style={styles.ctaText}>{lessonId ? 'Về lộ trình' : 'Chọn kịch bản khác'}</Text>
         </Pressable>
       </View>
     );
@@ -527,6 +545,16 @@ function RoleplaySession({
                 <Text style={styles.bubbleText}>
                   {m.pending && !m.text ? 'Đang trả lời…' : m.text}
                 </Text>
+                {m.role !== 'user' && !m.pending && !m.error && m.text ? (
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect })}>
+                      <Text style={styles.correctionTitle}>Nghe</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={() => void playSample(m.text, { dialect: targetDialect, slow: true })}>
+                      <Text style={styles.correctionTitle}>Nghe chậm</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
                 {m.correction ? (
                   <View style={styles.correctionBox}>
                     <Text style={styles.correctionTitle}>
@@ -592,7 +620,13 @@ function RoleplaySession({
         testID="roleplay-finish"
         accessibilityRole="button"
         onPress={() => {
+          if (endedRef.current) return;
+          endedRef.current = true;
           abortRef.current?.abort();
+          stopSample();
+          if (lessonId && turns.current > 0) {
+            setXp(completeLesson(lessonId, { total: scenario.tasks.length, firstTryCorrect: done.length }).xp);
+          }
           setEnded(true);
         }}
         style={({ pressed }) => [
@@ -608,8 +642,13 @@ function RoleplaySession({
   );
 }
 
-export function RoleplaySubScreen({ open }: SubRouteProps) {
-  const [scenario, setScenario] = useState<RoleplayScenario | null>(null);
+export function RoleplaySubScreen({ open, onBack, scenarioId, lessonId }: SubRouteProps & {
+  scenarioId?: string;
+  lessonId?: string;
+}) {
+  const [scenario, setScenario] = useState<RoleplayScenario | null>(
+    () => ROLEPLAY_SCENARIOS.find(item => item.id === scenarioId) ?? null,
+  );
 
   return (
     <ScrollView
@@ -631,15 +670,15 @@ export function RoleplaySubScreen({ open }: SubRouteProps) {
         <Pressable
           testID="roleplay-back"
           accessibilityRole="button"
-          accessibilityLabel="Trò chuyện"
-          onPress={() => open('/cu-tit')}
+          accessibilityLabel={lessonId ? 'Về lộ trình' : 'Trò chuyện'}
+          onPress={lessonId ? onBack : () => open('/cu-tit')}
           style={({ pressed }) => [
             styles.backBtn,
             pressed && styles.pressedSoft,
           ]}
         >
           <MoreIcon id="chat-outline" size={18} color={theme.colors.ink} />
-          <Text style={styles.backText}>Trò chuyện</Text>
+          <Text style={styles.backText}>{lessonId ? 'Về lộ trình' : 'Trò chuyện'}</Text>
         </Pressable>
       </View>
 
@@ -647,7 +686,8 @@ export function RoleplaySubScreen({ open }: SubRouteProps) {
         <RoleplaySession
           key={scenario.id}
           scenario={scenario}
-          onExit={() => setScenario(null)}
+          lessonId={lessonId}
+          onExit={lessonId ? onBack : () => setScenario(null)}
         />
       ) : (
         <>

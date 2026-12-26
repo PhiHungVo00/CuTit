@@ -1,3 +1,4 @@
+import { stopSample } from './src/audio/playSample';
 /**
  * Bé Cu Tít — Bản làm thử React Native
  *
@@ -145,9 +146,12 @@ function AppContent() {
     const appStateSub = AppState.addEventListener('change', state => {
       if (state === 'active') {
         applyDarkStatusBar();
+      } else {
+        stopSample();
       }
     });
     return () => {
+      stopSample();
       clearTimeout(timer);
       appStateSub.remove();
     };

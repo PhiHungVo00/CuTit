@@ -7,9 +7,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { calculateSM2 } from '@vietlearning/shared';
 import { useEffect, useState } from 'react';
 import type { ToneId } from './contentData';
+import type { SessionState } from './lessonSession';
 
 const STORAGE_KEY = 'cutit_rn_learning_v1';
 const MAX_MISTAKES = 30;
+const MAX_ATTEMPTS = 500;
 const XP_BASE = 10;
 const XP_ACCURACY = 10;
 const XP_PERFECT = 5;
@@ -37,8 +39,10 @@ export interface LearningState {
   xpByDay: Record<string, number>;
   lessons: Record<string, LessonRecord>;
   lessonsDone: number;
+  drafts: Record<string, SessionState>;
   freezes: number;
   mistakes: { key: string; at: string }[];
+  attempts: { skill: string; itemRef: string; correct: boolean; at: string; score?: number }[];
   toneStats: Record<string, { n: number; sum: number }>;
   srs: Record<string, SrsCard>;
 }
@@ -47,8 +51,10 @@ const initialState = (): LearningState => ({
   xpByDay: {},
   lessons: {},
   lessonsDone: 0,
+  drafts: {},
   freezes: 0,
   mistakes: [],
+  attempts: [],
   toneStats: {},
   srs: {},
 });
@@ -127,8 +133,11 @@ function emit() {
   for (const fn of listeners) fn();
 }
 
+let writing = Promise.resolve();
+
 function persist() {
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state)).catch(() => undefined);
+  const snapshot = JSON.stringify(state);
+  writing = writing.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => undefined);
 }
 
 function hydrate(): Promise<void> {
@@ -142,10 +151,12 @@ function hydrate(): Promise<void> {
           xpByDay: parsed.xpByDay ?? {},
           lessons: parsed.lessons ?? {},
           lessonsDone: parsed.lessonsDone ?? 0,
+          drafts: parsed.drafts ?? {},
           freezes: parsed.freezes ?? 0,
           mistakes: Array.isArray(parsed.mistakes)
             ? parsed.mistakes.slice(-MAX_MISTAKES)
             : [],
+          attempts: Array.isArray(parsed.attempts) ? parsed.attempts.slice(-MAX_ATTEMPTS) : [],
           toneStats: parsed.toneStats ?? {},
           srs: parsed.srs ?? {},
         };
@@ -160,6 +171,16 @@ function hydrate(): Promise<void> {
       hydrating = null;
     });
   return hydrating;
+}
+
+export async function loadLessonDraft(lessonId: string): Promise<SessionState | undefined> {
+  await hydrate();
+  return state.drafts[lessonId];
+}
+
+export function saveLessonDraft(lessonId: string, draft: SessionState): void {
+  state = { ...state, drafts: { ...state.drafts, [lessonId]: draft } };
+  persist();
 }
 
 export function getLearningState(): LearningState {
@@ -210,9 +231,12 @@ export function completeLesson(
   const nextFreezes = Math.min(MAX_FREEZES, state.freezes + Math.max(0, milestones));
   const freezeEarned = nextFreezes > state.freezes;
   const today = dayKey(now);
+  const drafts = { ...state.drafts };
+  delete drafts[lessonId];
 
   state = {
     ...state,
+    drafts,
     lessonsDone: nextDone,
     freezes: nextFreezes,
     lessons: {
@@ -307,6 +331,49 @@ export function reviewCard(itemRef: string, quality: number, now = new Date()): 
         dueAt: result.dueAt.toISOString(),
       },
     },
+  };
+  emit();
+  persist();
+}
+
+
+/** Ghi kết quả và cập nhật thẻ trong cùng một lần lưu. */
+export function recordLearningAttempt(input: {
+  skill: string;
+  itemRef: string;
+  front: string;
+  back: string;
+  correct: boolean;
+  quality: number;
+  mistakeKey?: string;
+  score?: number;
+  tone?: ToneId;
+}): void {
+  if (!hydrated) {
+    void hydrate().then(() => recordLearningAttempt(input));
+    return;
+  }
+  const { skill, itemRef, correct, score, tone, mistakeKey, quality } = input;
+  const now = new Date();
+  const at = now.toISOString();
+  let card = state.srs[itemRef];
+  if (!card && !correct) {
+    card = { itemRef, front: input.front, back: input.back, source: skill,
+      ease: 250, intervalDays: 0, repetitions: 0, dueAt: at };
+  }
+  const schedule = card && calculateSM2(card.ease, card.intervalDays, card.repetitions, quality, now);
+  const mistakes = mistakeKey ? state.mistakes.filter(m => m.key !== mistakeKey) : state.mistakes;
+  const stats = tone && state.toneStats[tone];
+  state = {
+    ...state,
+    attempts: [...state.attempts, { skill, itemRef, correct, score, at }].slice(-MAX_ATTEMPTS),
+    mistakes: !correct && mistakeKey ? [...mistakes, { key: mistakeKey, at }].slice(-MAX_MISTAKES) : mistakes,
+    toneStats: tone && score !== undefined
+      ? { ...state.toneStats, [tone]: { n: (stats ? stats.n : 0) + 1, sum: (stats ? stats.sum : 0) + score } }
+      : state.toneStats,
+    srs: card && schedule
+      ? { ...state.srs, [itemRef]: { ...card, ...schedule, dueAt: schedule.dueAt.toISOString() } }
+      : state.srs,
   };
   emit();
   persist();

@@ -1,3 +1,4 @@
+import { playSample, stopSample } from '../audio/playSample';
 /**
  * Màn Ôn tập `/on-tap` — dựng khớp `_ref/02-on-tap.png` và bản web
  * (`apps/mfe-path/src/screens/ReviewScreen.tsx`, `cu-practice.css`, `cu-know.css`).
@@ -64,7 +65,6 @@ function CardReview({
   const [flipped, setFlipped] = useState(false);
   const [remembered, setRemembered] = useState(0);
   const [xp, setXp] = useState(0);
-  const [audioHint, setAudioHint] = useState(false);
 
   const cur = cards[index];
 
@@ -74,7 +74,7 @@ function CardReview({
     const nextRemembered = remembered + (q >= 3 ? 1 : 0);
     setRemembered(nextRemembered);
     setFlipped(false);
-    setAudioHint(false);
+    stopSample();
     if (index + 1 >= cards.length) {
       const gained = reviewXp(nextRemembered);
       addXp(gained);
@@ -139,18 +139,12 @@ function CardReview({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Nghe mặt trước thẻ"
-        onPress={() => setAudioHint(true)}
+        onPress={() => void playSample(cur.front)}
         style={styles.quietFull}
       >
         <SpeakerIcon size={20} color={theme.colors.ink} />
         <Text style={styles.quietText}>Nghe</Text>
       </Pressable>
-
-      {audioHint ? (
-        <Text style={styles.audioHint}>
-          Âm thanh đọc mẫu chưa có trên bản React Native.
-        </Text>
-      ) : null}
 
       {!flipped ? (
         <Pressable
@@ -929,12 +923,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     lineHeight: 25,
     color: theme.colors.ink,
-    textAlign: 'center',
-  },
-  audioHint: {
-    fontFamily: theme.fonts.body,
-    fontSize: 12,
-    color: theme.colors.inkMuted,
     textAlign: 'center',
   },
   ctaFull: {

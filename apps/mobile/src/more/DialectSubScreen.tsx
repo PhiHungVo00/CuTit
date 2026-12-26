@@ -1,3 +1,4 @@
+import { playSample } from '../audio/playSample';
 /**
  * Màn Phương ngữ (`/phuong-ngu`) — dựng theo web `DialectScreen.tsx` + `DialectCard.tsx`
  * (`apps/mfe-speech-lab/src/components/`, `packages/ui/src/cu/cu-lookup.css`)
@@ -20,7 +21,6 @@ import {
   DIALECT_CHAPTERS,
   DIALECT_DICTIONARY,
   foldVietnamese,
-  notifyNoTts,
   type Dialect,
   type DialectEntry,
 } from './moreData';
@@ -216,7 +216,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                           key={r}
                           accessibilityRole="button"
                           accessibilityLabel={`Nghe ${e[r]} (miền ${REGION_LABEL[r]})`}
-                          onPress={() => notifyNoTts(e[r])}
+                          onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
                           style={({ pressed }) => [
                             styles.tableCell,
                             pressed && styles.pressedSoft,
@@ -308,7 +308,7 @@ export function DialectSubScreen({ onBack }: SubRouteProps) {
                       accessibilityRole="button"
                       accessibilityState={{ selected: r === region }}
                       accessibilityLabel={`${REGION_LABEL[r]} · ${e[r]}, nghe phát âm`}
-                      onPress={() => notifyNoTts(e[r])}
+                      onPress={() => void playSample(e[r], { dialect: r, pack: 'chung' })}
                       style={({ pressed }) => [
                         styles.otherBtn,
                         r === region && styles.quietPressed,
