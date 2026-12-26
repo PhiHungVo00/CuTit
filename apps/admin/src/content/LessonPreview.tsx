@@ -58,10 +58,11 @@ async function assemblePreview(api: ContentApi, unit: Unit, lesson: Lesson): Pro
     ...Object.fromEntries(Object.entries(overlays).map(([field, items]) => [field, [...items.values()]])),
     course: { ...BUNDLED.course, units: [unit, ...BUNDLED.course.units.filter((item) => item.id !== unit.id)] },
   });
-  const media = new Map(await Promise.all(bundle.media.flatMap((item) =>
+  const mediaEntries = await Promise.all(bundle.media.flatMap((item) =>
     overlays.media?.has(item.id) && item.file
-      ? [api.previewMedia(item.file).then((blob) => [item.id, blob] as const)]
-      : [])));
+      ? [api.previewMedia(item.file).then((blob) => [item.id, blob] as const, () => null)]
+      : []));
+  const media = new Map(mediaEntries.filter((entry): entry is readonly [string, Blob] => entry !== null));
   return { bundle, media };
 }
 
