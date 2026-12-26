@@ -177,7 +177,7 @@ jobs:
           QEMU_AUDIO_DRV=pa QEMU_PA_SINK=cutit QEMU_PA_SOURCE=cutit.monitor \
           PULSE_SINK=cutit PULSE_SOURCE=cutit.monitor \
           emulator -avd cutit-rn-smoke -port 5554 -accel on -gpu software -no-window \
-            -no-snapshot -no-boot-anim -allow-host-audio -camera-back none -camera-front none -no-metrics \
+            -no-snapshot -no-boot-anim -audio pa -allow-host-audio -camera-back none -camera-front none -no-metrics \
             >"$RUNNER_TEMP/cutit-rn-emulator.log" 2>&1 &
           emulator_pid=$!
           boot_deadline=$((SECONDS + 300))
