@@ -13,6 +13,13 @@ import { eventsEnabled } from '../social/privateEvents.js';
 const CACHE_MS = 15_000;
 const table = schema.adminRuntimeSettings;
 
+export const AI_FEATURE_KEYS = ['tutor', 'stt', 'tts', 'vision'] as const satisfies readonly AdminFeatureKey[];
+
+/** true chỉ khi chủ app đã tạm tắt ít nhất một tính năng AI (tutor/stt/tts/vision) mà máy chủ đang bật. */
+export function isAnyAiPaused(settings: Pick<AdminSettings, 'ceilings' | 'effective'>): boolean {
+  return AI_FEATURE_KEYS.some((key) => settings.ceilings[key] && !settings.effective[key]);
+}
+
 export function runtimeCeilings(
   config: GatewayConfig,
   live: boolean,
@@ -77,6 +84,10 @@ function mergeOverrides(currentRaw: unknown, update: AdminSettingsUpdate): Recor
     }
     if (Object.keys(mergedVersions).length === 0) delete next.appVersions;
     else next.appVersions = mergedVersions;
+  }
+  if ('maintenance' in update) {
+    if (update.maintenance === null) delete next.maintenance;
+    else if (update.maintenance !== undefined) next.maintenance = update.maintenance;
   }
   return next;
 }
