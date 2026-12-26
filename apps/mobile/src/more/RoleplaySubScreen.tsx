@@ -1,3 +1,4 @@
+import { useReduceMotion } from './deviceSettings';
 import { getSpeechPreferences, playSample, stopSample, type Dialect } from '../audio/playSample';
 /**
  * Màn Nhập vai (`/nhap-vai`) — dựng theo web `RoleplayScreen.tsx`
@@ -243,6 +244,7 @@ function RoleplaySession({
   lessonId?: string;
 }) {
   const { srs } = useLearningState();
+  const reduceMotion = useReduceMotion();
   const [sessionId] = useState(makeUuid);
   const [messages, setMessages] = useState<RoleplayMessage[]>([]);
   const [draft, setDraft] = useState('');
@@ -371,7 +373,7 @@ function RoleplaySession({
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 80);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
     }
   };
 

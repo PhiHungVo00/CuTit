@@ -56,10 +56,12 @@ function CardReview({
   cards,
   onClose,
   onGoHome,
+  onReviewed,
 }: {
   cards: SrsCard[];
   onClose(): void;
   onGoHome(): void;
+  onReviewed?(): void;
 }) {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -76,8 +78,9 @@ function CardReview({
     setFlipped(false);
     stopSample();
     if (index + 1 >= cards.length) {
-      const gained = reviewXp(nextRemembered);
-      addXp(gained);
+      const gained = onReviewed ? 0 : reviewXp(nextRemembered);
+      if (onReviewed) onReviewed();
+      else addXp(gained);
       setXp(gained);
     }
     setIndex(index + 1);
@@ -92,7 +95,7 @@ function CardReview({
           resizeMode="contain"
         />
         <Text style={styles.doneTitle}>
-          Xong! Nhớ được {remembered}/{cards.length} thẻ (+{xp} XP)
+          Xong! Nhớ được {remembered}/{cards.length} thẻ{onReviewed ? '' : ` (+${xp} XP)`}
         </Text>
         <Pressable
           accessibilityRole="button"
@@ -187,6 +190,8 @@ function CardReview({
     </View>
   );
 }
+
+export { CardReview };
 
 export function ReviewScreen({
   topInset = 0,

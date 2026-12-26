@@ -12,10 +12,11 @@ import { ToneGymSubScreen } from './ToneGymSubScreen';
 import { ToneLabSubScreen } from './ToneLabSubScreen';
 import { DeleteAccountPage, GuidePage, PrivacyPage, StatusPage, TermsPage } from './HelpPages';
 import { FeedbackPage, MyFeedbackPage } from './FeedbackPages';
-import { AccountPage, AppearancePage, LanguagePage, MotionPage, PrivacySettingsPage, SoundPage } from './SettingsPages';
+import { AccountPage, AppearancePage, LanguagePage, LockedAccountPage, MotionPage, PrivacySettingsPage, SoundPage } from './SettingsPages';
 import { DisplayNameScreen } from '../profile/DisplayNameScreen';
 import { OnboardingPage } from './OnboardingPage';
 import { AvatarPage } from '../profile/AvatarPage';
+import { DailyQuestReview } from '../lesson/DailyQuestReview';
 
 export type SubRouteProps = {
   onBack(): void;
@@ -34,7 +35,9 @@ export const moreRoutes: Record<string, ComponentType<SubRouteProps>> = {
   '/cai-dat/chuyen-dong': MotionPage,
   '/cai-dat/quyen-rieng-tu': PrivacySettingsPage,
   '/cai-dat/tai-khoan': AccountPage,
+  '/tai-khoan-bi-khoa': LockedAccountPage,
   '/tien-do': ProgressSubScreen,
+  '/on-tap/nhiem-vu': DailyQuestReview,
   '/tro-giup': HelpSubScreen,
   '/huong-dan': GuidePage,
   '/tinh-trang': StatusPage,

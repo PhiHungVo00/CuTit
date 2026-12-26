@@ -10,18 +10,17 @@ interface BadgeItem {
   id: string;
   icon: CuIconId;
   label: string;
-  earned: boolean;
 }
 
 const BADGES: readonly BadgeItem[] = [
-  { id: 'tones80', icon: 'mic', label: 'Sáu thanh vững', earned: false },
-  { id: 'cards25', icon: 'book', label: 'Trí nhớ bền', earned: false },
-  { id: 'cards100', icon: 'book', label: 'Kho từ vững chắc', earned: false },
-  { id: 'unit:u1', icon: 'stamp', label: 'Hoàn thành chương 1', earned: false },
-  { id: 'unit:u2', icon: 'stamp', label: 'Hoàn thành chương 2', earned: false },
-  { id: 'unit:u3', icon: 'stamp', label: 'Hoàn thành chương 3', earned: false },
-  { id: 'roleplay', icon: 'chat', label: 'Nói được tình huống', earned: false },
-  { id: 'testout', icon: 'flag', label: 'Vượt rào', earned: false },
+  { id: 'tones80', icon: 'mic', label: 'Sáu thanh vững' },
+  { id: 'cards25', icon: 'book', label: 'Trí nhớ bền' },
+  { id: 'cards100', icon: 'book', label: 'Kho từ vững chắc' },
+  { id: 'unit:u1', icon: 'stamp', label: 'Hoàn thành chương 1' },
+  { id: 'unit:u2', icon: 'stamp', label: 'Hoàn thành chương 2' },
+  { id: 'unit:u3', icon: 'stamp', label: 'Hoàn thành chương 3' },
+  { id: 'roleplay', icon: 'chat', label: 'Nói được tình huống' },
+  { id: 'testout', icon: 'flag', label: 'Vượt rào' },
 ];
 
 const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
@@ -38,9 +37,10 @@ function buildWeekDays(xpByDay: Record<string, number>) {
 
 export interface ProfileInsightsProps {
   xpByDay?: Record<string, number>;
+  badges?: readonly string[];
 }
 
-export function ProfileInsights({ xpByDay = {} }: ProfileInsightsProps) {
+export function ProfileInsights({ xpByDay = {}, badges = [] }: ProfileInsightsProps) {
   const days = buildWeekDays(xpByDay);
   const max = Math.max(1, ...days.map(d => d.xp));
 
@@ -55,19 +55,21 @@ export function ProfileInsights({ xpByDay = {} }: ProfileInsightsProps) {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.badgeStrip}
         >
-          {BADGES.map(badge => (
+          {BADGES.map(badge => {
+            const earned = badges.includes(badge.id);
+            return (
             <View
               key={badge.id}
               style={[
                 styles.badgeItem,
-                badge.earned ? styles.badgeEarned : styles.badgeLocked,
+                earned ? styles.badgeEarned : styles.badgeLocked,
               ]}
             >
-              <CuIcon id={badge.earned ? badge.icon : 'lock'} size={20} />
+              <CuIcon id={earned ? badge.icon : 'lock'} size={20} />
               <Text
                 style={[
                   styles.badgeName,
-                  badge.earned && styles.badgeEarnedText,
+                  earned && styles.badgeEarnedText,
                 ]}
               >
                 {badge.label}
@@ -75,13 +77,14 @@ export function ProfileInsights({ xpByDay = {} }: ProfileInsightsProps) {
               <Text
                 style={[
                   styles.badgeState,
-                  badge.earned && styles.badgeEarnedText,
+                  earned && styles.badgeEarnedText,
                 ]}
               >
-                {badge.earned ? 'Đã mở' : 'Còn khóa'}
+                {earned ? 'Đã mở' : 'Còn khóa'}
               </Text>
             </View>
-          ))}
+            );
+          })}
         </ScrollView>
       </View>
 
