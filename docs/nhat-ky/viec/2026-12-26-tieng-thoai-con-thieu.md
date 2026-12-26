@@ -16,3 +16,10 @@ Phiên: Claude Code trên máy (nhận từ luồng dự án). Issue: #407. PR: 
 
 ## Dữ liệu trên máy chủ dự án
 - Gói chờ phát hành: `~/.becutit/thoai-40/dua-len` (31 tệp + `map.json`).
+
+## Làm tiếp cùng ngày (PR #423)
+- Phát hành bản 10 (chủ dự án đồng ý): 108/117 câu có tiếng.
+- Chủ dự án muốn hết giọng máy: dựng 9 câu còn lại theo từng vế (đúng luật duyệt vế của `runPrebuild`), 4 cách ghi dấu câu x 4 lượt, `large-v3`. Đạt thêm 4.
+- Sao lưu ra tệp rồi phát hành bản 13 (trên bản 12, thêm 4, mất 0, đổi tệp 0). Bấm thử trên app: 112/117 câu phát đúng tệp, 5 giọng máy, 0 sai.
+- 5 câu giọng Trung còn lại: 3 bản tốt nhất mỗi câu ở `~/.becutit/nghe-duyet/` (mở `nghe.html`), chờ chủ dự án nghe chọn. Chưa tự duyệt câu nào.
+- Lỗi "cô/bác" ở nhập vai sc5: đã hết từ bản máy chủ `thu-ha-tang-10`; thử AI máy chủ 6 lượt đều xưng "bác".
