@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PitchReferenceFlyweight, TONE_SETS, type ToneId } from '@vietlearning/content';
+import { PitchReferenceFlyweight, type ToneId } from '@vietlearning/content';
 import { playText, prefetchPack } from '@vietlearning/exercises';
 import { playSfx } from '@vietlearning/shared/audio';
 import { useLearner } from '@vietlearning/state';
@@ -44,8 +44,10 @@ function MinimalPairs({ seed }: { seed: number }) {
   const [chosen, setChosen] = useState<ToneId | null>(null);
 
   useEffect(() => {
-    void playText(q.word);
+    if (q) void playText(q.word);
   }, [q]);
+
+  if (!q) return <p className="caption">{t('noToneSets')}</p>;
 
   const choose = (tone: ToneId) => {
     if (chosen) return;
@@ -53,7 +55,6 @@ function MinimalPairs({ seed }: { seed: number }) {
     playSfx(tone === q.answer ? 'dung' : 'sai');
     gymStore.record(q.answer, tone === q.answer);
   };
-  const set = TONE_SETS.find((s) => s.id === q.setId)!;
   return (
     <div className="stack">
       <div className="gym-ask">
@@ -85,7 +86,7 @@ function MinimalPairs({ seed }: { seed: number }) {
           </div>
           <ul className="gym-list">
             {q.options.map((o) => (
-              <li key={o.tone}>{t('meaning', { word: o.vi, tone: toneName(o.tone), en: set.forms[o.tone]!.en })}</li>
+              <li key={o.tone}>{t('meaning', { word: o.vi, tone: toneName(o.tone), en: o.en })}</li>
             ))}
           </ul>
           <Go
@@ -121,7 +122,7 @@ function CatchTone({ seed }: { seed: number }) {
 
   // Đồng hồ đếm ngược của câu hiện tại
   useEffect(() => {
-    if (!started || done || answer) return;
+    if (!started || done || answer || !item) return;
     void playText(item.word);
     deadline.current = performance.now() + limit;
     setLeft(limit);
@@ -145,6 +146,8 @@ function CatchTone({ seed }: { seed: number }) {
     gymStore.record(item.tone, ok);
     setLimit((l) => nextTimeLimit(l, ok));
   }
+
+  if (!round.length) return <p className="caption">{t('noToneSets')}</p>;
 
   if (!started || done) {
     return (
