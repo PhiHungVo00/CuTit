@@ -10,7 +10,8 @@ import { getSyncEngine, startSync, type SyncEngine } from '@vietlearning/state/s
 import { isNativeApp } from '../native/bootstrap';
 import { registerWebSpeechFallback } from '../audio/webSpeechFallback';
 import { preferencesStore } from '../native/storage';
-import { showNotice } from '../notice/noticeActions';
+import { readNotice } from '../notice/notice';
+import { clearNotice, showNotice } from '../notice/noticeActions';
 import { startPushWiring } from '../native/pushWiring';
 import { clearUnfinishedLessons } from './unfinishedLessons';
 
@@ -63,6 +64,12 @@ export function startAccountSync(): SyncEngine {
 // Đăng ký ngay khi module nạp (mọi lối lấy token đều qua đây) — kể cả khi hàng đợi chưa khởi động.
 // resetLocal khóa hàng đợi NGAY (đồng bộ) nên dữ liệu cũ không kịp tải lên tài khoản khách mới.
 getAuthSession().onUserChange((e) => {
+  // Đăng nhập / gộp / khôi phục xong thì gỡ thông báo mời đăng nhập lại; giữ các thông báo nghiêm trọng hơn
+  if (e.reason === 'signed-in' || e.reason === 'merged' || e.reason === 'recovered') {
+    const notice = readNotice();
+    if (notice === 'signedOut' || notice === 'mergedElsewhere') clearNotice();
+    return;
+  }
   // Phiên không dùng được nhưng KHÔNG xóa gì trên máy: chỉ báo và mời đăng nhập lại
   if (e.reason === 'merged-elsewhere') return showNotice('mergedElsewhere');
   // 'signed-out' cũng được phát khi người dùng chủ động đăng xuất (không chặn phiên) => chỉ báo khi phiên bị chặn
