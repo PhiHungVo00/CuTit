@@ -22,9 +22,11 @@ import { HomeScreen, type SubScreen } from './src/screens/HomeScreen';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { RecordScreen } from './src/screens/RecordScreen';
 import { RemoteScreen } from './src/screens/RemoteScreen';
+import { PlaceholderTab } from './src/shell/PlaceholderTab';
+import { ProfileTab } from './src/shell/ProfileTab';
+import { TabBar, type TabId } from './src/shell/TabBar';
+import { TabStudyBar } from './src/shell/TabStudyBar';
 import { theme } from './src/theme';
-
-type Screen = 'home' | SubScreen;
 
 const SCREEN_TITLES: Record<SubScreen, string> = {
   login: 'Đăng nhập',
@@ -44,14 +46,19 @@ function App() {
 
 function AppContent() {
   const safeAreaInsets = useSafeAreaInsets();
-  const [screen, setScreen] = useState<Screen>('home');
+  const [activeTab, setActiveTab] = useState<TabId>('hoc');
+  const [subScreen, setSubScreen] = useState<SubScreen | null>(null);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (screen !== 'home') {
-          setScreen('home');
+        if (subScreen !== null) {
+          setSubScreen(null);
+          return true;
+        }
+        if (activeTab !== 'hoc') {
+          setActiveTab('hoc');
           return true;
         }
         return false;
@@ -59,7 +66,7 @@ function AppContent() {
     );
 
     return () => subscription.remove();
-  }, [screen]);
+  }, [activeTab, subScreen]);
 
   const renderSubScreen = (current: SubScreen) => {
     switch (current) {
@@ -74,28 +81,59 @@ function AppContent() {
     }
   };
 
-  return (
-    <View
-      style={[
-        styles.container,
-        {
-          paddingTop: safeAreaInsets.top,
-          paddingBottom: safeAreaInsets.bottom,
-          paddingLeft: safeAreaInsets.left,
-          paddingRight: safeAreaInsets.right,
-        },
-      ]}
-    >
-      {screen === 'home' ? (
-        <HomeScreen onOpen={setScreen} />
-      ) : (
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'hoc':
+        return <HomeScreen onAskCuTit={() => setActiveTab('cu-tit')} />;
+      case 'luyen-tap':
+        return (
+          <PlaceholderTab
+            eyebrow="Sổ ôn · xóm Cu Tít"
+            title="Luyện tập"
+            zoneColor={theme.colors.zonePractice}
+          />
+        );
+      case 'cu-tit':
+        return (
+          <PlaceholderTab
+            eyebrow="Góc trò chuyện"
+            title="Nói chuyện với Bé Cu Tít"
+            zoneColor={theme.colors.zoneStory}
+          />
+        );
+      case 'ban-be':
+        return (
+          <PlaceholderTab
+            eyebrow="Bảng tin của xóm"
+            title="Bạn bè"
+            zoneColor={theme.colors.zoneFriends}
+          />
+        );
+      case 'ho-so':
+        return <ProfileTab onOpen={setSubScreen} />;
+    }
+  };
+
+  if (subScreen !== null) {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            paddingTop: safeAreaInsets.top,
+            paddingBottom: safeAreaInsets.bottom,
+            paddingLeft: safeAreaInsets.left,
+            paddingRight: safeAreaInsets.right,
+          },
+        ]}
+      >
         <View style={styles.subScreenWrapper}>
           <View style={styles.header}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Quay lại"
               testID="nav-back"
-              onPress={() => setScreen('home')}
+              onPress={() => setSubScreen(null)}
               style={({ pressed }) => [
                 styles.backButton,
                 pressed && styles.backButtonPressed,
@@ -104,13 +142,33 @@ function AppContent() {
               <Text style={styles.backText}>‹ Quay lại</Text>
             </Pressable>
             <Text style={styles.headerTitle} numberOfLines={1}>
-              {SCREEN_TITLES[screen]}
+              {SCREEN_TITLES[subScreen]}
             </Text>
             <View style={styles.headerSpacer} />
           </View>
-          {renderSubScreen(screen)}
+          {renderSubScreen(subScreen)}
         </View>
-      )}
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          paddingLeft: safeAreaInsets.left,
+          paddingRight: safeAreaInsets.right,
+        },
+      ]}
+    >
+      <TabStudyBar streak={0} xp={0} topInset={safeAreaInsets.top} />
+      <View style={styles.tabContent}>{renderTabContent()}</View>
+      <TabBar
+        active={activeTab}
+        onSelect={setActiveTab}
+        bottomInset={safeAreaInsets.bottom}
+      />
     </View>
   );
 }
@@ -119,6 +177,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.colors.canvas,
+  },
+  tabContent: {
+    flex: 1,
   },
   subScreenWrapper: {
     flex: 1,
@@ -146,15 +207,15 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface2,
   },
   backText: {
+    fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
-    fontWeight: '700',
     color: theme.colors.accentText,
   },
   headerTitle: {
     flex: 1,
     textAlign: 'center',
-    fontSize: 17,
-    fontWeight: '800',
+    fontFamily: theme.fonts.display,
+    fontSize: 18,
     color: theme.colors.heading,
   },
   headerSpacer: {

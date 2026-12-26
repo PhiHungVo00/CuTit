@@ -1,222 +1,1357 @@
+/**
+ * Màn Học — dựng lại giống `_ref/01-hoc.png` và bản web
+ * (`apps/host-shell/src/screens/hoc/Home.tsx` + `apps/mfe-path/src/screens/PathHome.tsx`).
+ */
+import { useState, type ReactNode } from 'react';
 import {
+  Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { BubbleIntro } from '../shell/BubbleIntro';
+import { COURSE_UNITS, type CourseLesson, type CourseUnit } from '../shell/courseData';
 import { theme } from '../theme';
+import { CuIcon } from '../ui/CuIcon';
 
 export type SubScreen = 'login' | 'remote' | 'record' | 'call';
 
 export interface HomeScreenProps {
-  onOpen: (screen: SubScreen) => void;
+  onOpen?: (screen: SubScreen) => void;
+  onAskCuTit?: () => void;
 }
 
-interface MenuItem {
-  key: SubScreen;
-  title: string;
-  subtitle: string;
-  testID: string;
-  marker: string;
-  markerBg: string;
+const baNamImage = require('../assets/ba-nam.webp');
+const maiImage = require('../assets/mai.webp');
+
+const STOP_POSITIONS = [18, 65, 24, 67] as const;
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
 }
 
-const MENU_ITEMS: readonly MenuItem[] = [
-  {
-    key: 'login',
-    title: 'Đăng nhập',
-    subtitle: 'Tài khoản khách và phiên làm việc',
-    testID: 'nav-login',
-    marker: '01',
-    markerBg: theme.colors.zonePassport,
-  },
-  {
-    key: 'remote',
-    title: 'Bài tập nạp động',
-    subtitle: 'Thử tải màn bài tập từ xa',
-    testID: 'nav-remote',
-    marker: '02',
-    markerBg: theme.colors.zonePractice,
-  },
-  {
-    key: 'record',
-    title: 'Ghi âm',
-    subtitle: 'Thử thu âm giọng nói trên máy',
-    testID: 'nav-record',
-    marker: '03',
-    markerBg: theme.colors.zoneStory,
-  },
-  {
-    key: 'call',
-    title: 'Gọi thử',
-    subtitle: 'Thử màn gọi với Bé Cu Tít',
-    testID: 'nav-call',
-    marker: '04',
-    markerBg: theme.colors.zoneFriends,
-  },
-];
+function GoalRing({ ratio = 0 }: { ratio?: number }) {
+  const clamped = Math.max(0, Math.min(100, Math.round(ratio)));
+  const r = 13;
+  const circumference = 2 * Math.PI * r;
+  const dash = (clamped / 100) * circumference;
 
-// Nguồn gốc ảnh: packages/ui/assets/cutit/cutit-chao.webp
-// Cần chép sang apps/mobile/src/assets/cutit-chao.webp trước khi chạy bundler.
-const cutitChaoImage = require('../assets/cutit-chao.webp');
-
-export function HomeScreen({ onOpen }: HomeScreenProps) {
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
+    <View
+      style={styles.goalRing}
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel="Mục tiêu hôm nay"
+      accessibilityValue={{ min: 0, max: 100, now: clamped }}
     >
-      <View style={styles.hero}>
-        <Image
-          source={cutitChaoImage}
-          style={styles.mascot}
-          resizeMode="contain"
-          accessibilityLabel="Bé Cu Tít đang chào bạn"
+      <Svg width={30} height={30} viewBox="0 0 32 32" style={StyleSheet.absoluteFill}>
+        <Circle
+          cx={16}
+          cy={16}
+          r={r}
+          fill="none"
+          stroke={theme.colors.line}
+          strokeWidth={3}
         />
-        <View style={styles.heroText}>
-          <Text style={styles.title}>Bé Cu Tít</Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>Bản làm thử React Native</Text>
+        {clamped > 0 ? (
+          <Circle
+            cx={16}
+            cy={16}
+            r={r}
+            fill="none"
+            stroke={theme.colors.accentText}
+            strokeWidth={3}
+            strokeLinecap="round"
+            strokeDasharray={`${dash} ${circumference}`}
+            rotation={-90}
+            origin="16, 16"
+          />
+        ) : (
+          <Circle cx={16} cy={3} r={1.6} fill={theme.colors.accentText} />
+        )}
+      </Svg>
+      <CuIcon id="sun" size={15} />
+    </View>
+  );
+}
+
+interface TrailSegmentProps {
+  fromPct: number;
+  xPct: number;
+  toPct?: number;
+  end?: boolean;
+  width: number;
+  height: number;
+}
+
+function TrailSegment({
+  fromPct,
+  xPct,
+  toPct = xPct,
+  end = false,
+  width,
+  height,
+}: TrailSegmentProps) {
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+  const fx = (fromPct / 100) * width;
+  const cx = (xPct / 100) * width;
+  const tx = (toPct / 100) * width;
+
+  // Cùng độ cong và điểm nối tại mép hàng như hàm Trail() trên web
+  const edge = 4;
+  const start =
+    fromPct === xPct
+      ? `M ${cx} ${height * 0.2}`
+      : `M ${fx} 0 C ${(fx + cx) / 2} ${edge} ${cx} ${height * 0.09} ${cx} ${height * 0.18}`;
+  const d = end
+    ? `${start} L ${cx} ${height * 0.5}`
+    : `${start} L ${cx} ${height * 0.82} C ${cx} ${height * 0.91} ${(cx + tx) / 2} ${height - edge} ${tx} ${height}`;
+
+  return (
+    <Svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+    >
+      <Path
+        d={d}
+        fill="none"
+        stroke={theme.colors.mapPath}
+        strokeWidth={20}
+        strokeLinecap="round"
+      />
+      <Path
+        d={d}
+        fill="none"
+        stroke={theme.colors.mapPathInk}
+        strokeWidth={2}
+        strokeDasharray="2 6"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+interface MeasuredTrailRowProps {
+  fromPct: number;
+  xPct: number;
+  toPct?: number;
+  end?: boolean;
+  minHeight?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
+  onRowWidth?: (width: number) => void;
+  children: ReactNode;
+}
+
+function MeasuredTrailRow({
+  fromPct,
+  xPct,
+  toPct,
+  end,
+  minHeight = 52,
+  paddingTop = 4,
+  paddingBottom = 4,
+  onRowWidth,
+  children,
+}: MeasuredTrailRowProps) {
+  const [size, setSize] = useState({ width: 380, height: minHeight });
+
+  const handleLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    if (width > 0 && height > 0) {
+      setSize(prev =>
+        prev.width === width && prev.height === height ? prev : { width, height },
+      );
+      onRowWidth?.(width);
+    }
+  };
+
+  return (
+    <View
+      onLayout={handleLayout}
+      style={[
+        styles.trailRow,
+        { minHeight, paddingTop, paddingBottom },
+      ]}
+    >
+      <TrailSegment
+        fromPct={fromPct}
+        xPct={xPct}
+        toPct={toPct}
+        end={end}
+        width={size.width}
+        height={size.height}
+      />
+      {children}
+    </View>
+  );
+}
+
+function MissionKicker({ text }: { text: string }) {
+  const [width, setWidth] = useState(0);
+  return (
+    <View style={styles.missionKickerWrap}>
+      <Text
+        style={styles.missionKicker}
+        onLayout={event => {
+          const next = Math.ceil(event.nativeEvent.layout.width);
+          setWidth(prev => (prev === next ? prev : next));
+        }}
+      >
+        {text}
+      </Text>
+      {width > 0 && (
+        <Svg width={width} height={2} style={styles.missionKickerDash}>
+          <Line
+            x1={0}
+            y1={1}
+            x2={width}
+            y2={1}
+            stroke={theme.colors.missionDash}
+            strokeWidth={1}
+            strokeDasharray="3 3"
+          />
+        </Svg>
+      )}
+    </View>
+  );
+}
+
+export function HomeScreen({ onAskCuTit }: HomeScreenProps) {
+  const [chapterIndex, setChapterIndex] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [bubbleVisible, setBubbleVisible] = useState(true);
+  const [mapWidth, setMapWidth] = useState(380);
+
+  const chapter: CourseUnit = COURSE_UNITS[chapterIndex] ?? COURSE_UNITS[0];
+  const chapterNo = chapterIndex + 1;
+  const isCurrentChapter = chapterIndex === 0;
+  const activeIdx = 0;
+  const stops = chapter.lessons;
+  const isElder = chapterNo % 2 === 1;
+  const castName = isElder ? 'Bà Năm' : 'Mai';
+  const castSource = isElder ? baNamImage : maiImage;
+  const sceneProp =
+    chapterNo % 3 === 1
+      ? 'village-prop'
+      : chapterNo % 3 === 2
+        ? 'market-prop'
+        : 'river-prop';
+
+  const positionAt = (i: number) => {
+    const x = STOP_POSITIONS[i % STOP_POSITIONS.length];
+    const isMission = isCurrentChapter && i === activeIdx;
+    return isMission ? (x > 50 ? 84 : 16) : x;
+  };
+
+  const activeLesson: CourseLesson = stops[activeIdx];
+  const dotWidth = stops.length >= 10 ? 7 : stops.length >= 7 ? 10 : 15;
+  const dotGap = stops.length >= 10 ? 2 : 4;
+
+  const notifyUnavailable = (title: string, message: string) => {
+    Alert.alert(title, message, [{ text: 'Đóng' }]);
+  };
+
+  return (
+    <View style={styles.root}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          bubbleVisible && styles.contentWithBubble,
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Thẻ chào (.app-head.home-head) */}
+        <View style={styles.headShadow}>
+          <View style={styles.head}>
+            <View style={styles.headLeft}>
+              <View style={styles.eyebrowRow}>
+                <View style={styles.eyebrowMark} />
+                <Text style={styles.eyebrowText}>HÀNH TRÌNH CỦA BẠN</Text>
+              </View>
+              <Text style={styles.heroTitle}>Chào bạn!</Text>
+            </View>
+            <GoalRing ratio={0} />
           </View>
         </View>
-      </View>
 
-      <View style={styles.list}>
-        {MENU_ITEMS.map(item => (
+        {/* Tiêu đề nhóm chương (.ct-intro-title) */}
+        {chapter.group === 'intro' && (
+          <Text style={styles.introTitle}>Nhập môn</Text>
+        )}
+
+        {/* Thẻ chương (.world) với đáy sách 2 lớp */}
+        <View style={styles.worldOuterEdge}>
+          <View style={styles.worldInnerEdge}>
+            <View style={styles.worldCard}>
+              {/* Đầu chương (.world-hud) */}
+              <View style={styles.worldHud}>
+                <View style={styles.dashedInset} pointerEvents="none" />
+                <View style={styles.worldHeading}>
+                  <View style={styles.stickerWrap}>
+                    <View style={styles.stickerShadow} />
+                    <View style={styles.sticker}>
+                      <CuIcon id="book" size={23} />
+                    </View>
+                    <View style={styles.stickerBadge}>
+                      <Text style={styles.stickerBadgeText}>{pad2(chapterNo)}</Text>
+                    </View>
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chương ${chapterNo}/${COURSE_UNITS.length}: ${chapter.title}`}
+                    onPress={() => setPickerOpen(true)}
+                    style={styles.chapterButton}
+                  >
+                    <View style={styles.chapterPill}>
+                      <Text style={styles.chapterPillText}>
+                        Chương {chapterNo}/{COURSE_UNITS.length}
+                      </Text>
+                      <CuIcon
+                        id="chevron-down"
+                        size={12}
+                        color={theme.colors.accentText}
+                      />
+                    </View>
+                    <Text style={styles.chapterTitle} numberOfLines={2}>
+                      {chapter.title}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.worldMeta}>
+                  <View style={styles.metaBoxShadow}>
+                    <View style={styles.metaBox}>
+                      <Text style={styles.metaCount}>
+                        0 / {stops.length} chặng
+                      </Text>
+                      <View style={[styles.dotsRow, { gap: dotGap }]}>
+                        {stops.map(lesson => (
+                          <View
+                            key={lesson.id}
+                            style={[styles.dot, { width: dotWidth }]}
+                          />
+                        ))}
+                      </View>
+                    </View>
+                  </View>
+
+                  {chapter.hasTestOut && (
+                    <View style={styles.metaBoxShadow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Vượt cấp"
+                        onPress={() =>
+                          notifyUnavailable(
+                            `Kiểm tra vượt “${chapter.title}”`,
+                            'Bài kiểm tra vượt cấp đang được chuyển sang bản React Native.',
+                          )
+                        }
+                        style={({ pressed }) => [
+                          styles.testOutBtn,
+                          pressed && styles.pressedSoft,
+                        ]}
+                      >
+                        <Text style={styles.testOutText}>Vượt cấp</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              </View>
+
+              {/* Bản đồ chặng (.map.ct-map) */}
+              <View style={styles.map}>
+                {/* Cảnh làng quê phía sau góc phải trên */}
+                <View style={styles.diorama} pointerEvents="none">
+                  {chapterNo === 1 ? (
+                    <CuIcon id="home-scene" width={122} height={79} />
+                  ) : (
+                    <CuIcon id={sceneProp} width={96} height={78} />
+                  )}
+                </View>
+
+                {/* Bà Năm / Mai + nhãn tên */}
+                <View style={styles.mapCast} pointerEvents="none">
+                  <View style={styles.villageIsland} />
+                  <Image
+                    source={castSource}
+                    style={styles.castImage}
+                    resizeMode="contain"
+                  />
+                  <View style={styles.castTagShadow}>
+                    <View style={styles.castTag}>
+                      <Text style={styles.castTagText}>{castName}</Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Bông sen góc dưới phải */}
+                <View style={styles.pondCorner} pointerEvents="none">
+                  <CuIcon id="lotus-prop" width={56} height={44} />
+                </View>
+
+                {/* Danh sách hàng chặng + đường đi */}
+                <View
+                  style={[
+                    styles.mapRows,
+                    isCurrentChapter && styles.mapRowsWithFirstMission,
+                  ]}
+                >
+                  {stops.map((lesson, i) => {
+                    const x = positionAt(i);
+                    const from = i === 0 ? x : (positionAt(i - 1) + x) / 2;
+                    const to = (x + positionAt(i + 1)) / 2;
+                    const isMission = isCurrentChapter && i === activeIdx;
+
+                    if (isMission) {
+                      return (
+                        <MeasuredTrailRow
+                          key={lesson.id}
+                          fromPct={from}
+                          xPct={x}
+                          toPct={to}
+                          minHeight={132}
+                          paddingTop={4}
+                          paddingBottom={10}
+                          onRowWidth={setMapWidth}
+                        >
+                          <View style={styles.missionShadow}>
+                            <View style={styles.mission}>
+                              <MissionKicker
+                                text={`CHẶNG ${pad2(i + 1)} · ${Math.max(activeLesson.questionCount, 1)} CÂU`}
+                              />
+                              <Text style={styles.missionTitle}>
+                                {activeLesson.title}
+                              </Text>
+                              <Text style={styles.missionSub}>
+                                {chapter.title}
+                              </Text>
+
+                              <Pressable
+                                testID="start-first-lesson"
+                                accessibilityRole="button"
+                                accessibilityLabel="Bắt đầu bài đầu tiên"
+                                onPress={() =>
+                                  notifyUnavailable(
+                                    activeLesson.title,
+                                    'Phiên bài học đang được chuyển sang bản React Native.',
+                                  )
+                                }
+                                style={styles.ctaWrap}
+                              >
+                                {({ pressed }) => (
+                                  <View style={styles.ctaEdge}>
+                                    <View
+                                      style={[
+                                        styles.ctaBtn,
+                                        pressed && styles.ctaBtnPressed,
+                                      ]}
+                                    >
+                                      <CuIcon id="play" size={18} />
+                                      <Text style={styles.ctaText}>
+                                        Bắt đầu bài đầu tiên
+                                      </Text>
+                                      <View style={styles.ctaArrow}>
+                                        <CuIcon
+                                          id="back"
+                                          size={16}
+                                          color={theme.colors.accentInk}
+                                        />
+                                      </View>
+                                    </View>
+                                  </View>
+                                )}
+                              </Pressable>
+                            </View>
+                          </View>
+                        </MeasuredTrailRow>
+                      );
+                    }
+
+                    const isRight = x > 50;
+                    const xPx = (x / 100) * mapWidth;
+                    const stopPositionStyle = isRight
+                      ? { right: Math.max(8, mapWidth - xPx - 20) }
+                      : { left: Math.max(8, xPx - 20) };
+
+                    return (
+                      <MeasuredTrailRow
+                        key={lesson.id}
+                        fromPct={from}
+                        xPct={x}
+                        toPct={to}
+                        minHeight={i === 0 ? 84 : 58}
+                        onRowWidth={setMapWidth}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={lesson.title}
+                          onPress={() =>
+                            notifyUnavailable(
+                              'Học trước bài này?',
+                              `Chặng “${lesson.title}” sẽ mở khi màn bài học sẵn sàng.`,
+                            )
+                          }
+                          style={[
+                            styles.stopBtn,
+                            isRight && styles.stopBtnRight,
+                            stopPositionStyle,
+                          ]}
+                        >
+                          <View style={styles.pinShadow}>
+                            <View style={styles.pin}>
+                              <Text style={styles.pinNumber}>{i + 1}</Text>
+                            </View>
+                          </View>
+                          <View style={styles.pinCopy}>
+                            <Text
+                              style={[
+                                styles.pinTitle,
+                                isRight && styles.textRight,
+                              ]}
+                              numberOfLines={2}
+                            >
+                              {lesson.title}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      </MeasuredTrailRow>
+                    );
+                  })}
+
+                  {/* Điểm cuối: Bưu thiếp chương */}
+                  {(() => {
+                    const lastIdx = stops.length;
+                    const x = positionAt(lastIdx);
+                    const from =
+                      (positionAt(Math.max(0, lastIdx - 1)) + x) / 2;
+                    const isRight = x > 50;
+                    const xPx = (x / 100) * mapWidth;
+                    const stopPositionStyle = isRight
+                      ? { right: Math.max(8, mapWidth - xPx - 20) }
+                      : { left: Math.max(8, xPx - 20) };
+
+                    return (
+                      <MeasuredTrailRow
+                        fromPct={from}
+                        xPct={x}
+                        end
+                        minHeight={72}
+                        paddingTop={14}
+                        paddingBottom={16}
+                        onRowWidth={setMapWidth}
+                      >
+                        <View
+                          style={[
+                            styles.stopBtn,
+                            isRight && styles.stopBtnRight,
+                            stopPositionStyle,
+                          ]}
+                        >
+                          <View style={styles.rewardPinShadow}>
+                            <View style={styles.rewardPin}>
+                              <CuIcon id="stamp" size={22} />
+                            </View>
+                          </View>
+                          <View style={styles.pinCopy}>
+                            <Text
+                              style={[
+                                styles.pinTitle,
+                                isRight && styles.textRight,
+                              ]}
+                            >
+                              Bưu thiếp chương {pad2(chapterNo)}
+                            </Text>
+                            <Text
+                              style={[
+                                styles.rewardSub,
+                                isRight && styles.textRight,
+                              ]}
+                            >
+                              Quà khi xong chương
+                            </Text>
+                          </View>
+                        </View>
+                      </MeasuredTrailRow>
+                    );
+                  })()}
+                </View>
+              </View>
+
+              {/* Thanh lối tắt cuối thẻ (.ct-shortcuts) */}
+              <View style={styles.shortcuts}>
+                <View style={styles.dashedInset} pointerEvents="none" />
+                <View style={styles.shortcutRow}>
+                  <View style={styles.metaBoxShadow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Ôn tập"
+                      onPress={() =>
+                        notifyUnavailable(
+                          'Ôn tập',
+                          'Màn ôn tập đang được chuyển sang bản React Native.',
+                        )
+                      }
+                      style={({ pressed }) => [
+                        styles.shortcutBtn,
+                        pressed && styles.pressedSoft,
+                      ]}
+                    >
+                      <CuIcon id="repeat" size={20} />
+                      <Text style={styles.shortcutText}>Ôn tập</Text>
+                    </Pressable>
+                  </View>
+                  <View style={styles.metaBoxShadow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Thêm"
+                      onPress={() => setPickerOpen(true)}
+                      style={({ pressed }) => [
+                        styles.shortcutBtn,
+                        pressed && styles.pressedSoft,
+                      ]}
+                    >
+                      <CuIcon
+                        id="dots"
+                        size={20}
+                        color={theme.colors.inkMuted}
+                      />
+                      <Text style={styles.shortcutText}>Thêm</Text>
+                    </Pressable>
+                  </View>
+                </View>
+
+                {!isCurrentChapter && (
+                  <View style={styles.backToCurrentWrap}>
+                    <View style={styles.metaBoxShadow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Về bài đang học"
+                        onPress={() => setChapterIndex(0)}
+                        style={({ pressed }) => [
+                          styles.backToCurrentBtn,
+                          pressed && styles.pressedSoft,
+                        ]}
+                      >
+                        <Text style={styles.shortcutText}>Về bài đang học</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+              </View>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+
+      {/* Bong bóng nhắc của Bé Cu Tít */}
+      {bubbleVisible && (
+        <BubbleIntro
+          onClose={() => setBubbleVisible(false)}
+          onAsk={onAskCuTit}
+        />
+      )}
+
+      {/* Bảng chọn chương (dữ liệu từ COURSE_UNITS) */}
+      <Modal
+        visible={pickerOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPickerOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
           <Pressable
-            key={item.key}
-            testID={item.testID}
-            accessibilityRole="button"
-            accessibilityLabel={item.title}
-            onPress={() => onOpen(item.key)}
-            style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          >
-            <View style={[styles.marker, { backgroundColor: item.markerBg }]}>
-              <Text style={styles.markerText}>{item.marker}</Text>
+            style={StyleSheet.absoluteFill}
+            onPress={() => setPickerOpen(false)}
+          />
+          <View style={styles.sheet}>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Chương</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng"
+                onPress={() => setPickerOpen(false)}
+                style={styles.sheetClose}
+              >
+                <Text style={styles.sheetCloseText}>Đóng</Text>
+              </Pressable>
             </View>
-            <View style={styles.cardBody}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              <Text style={styles.cardSubtitle}>{item.subtitle}</Text>
-            </View>
-            <Text style={styles.chevron} accessible={false}>
-              ›
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-    </ScrollView>
+            <ScrollView style={styles.sheetList}>
+              {COURSE_UNITS.map((unit, idx) => {
+                const selected = idx === chapterIndex;
+                return (
+                  <Pressable
+                    key={unit.id}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setChapterIndex(idx);
+                      setPickerOpen(false);
+                    }}
+                    style={[
+                      styles.sheetRow,
+                      selected && styles.sheetRowSelected,
+                    ]}
+                  >
+                    <View style={styles.sheetRowBadge}>
+                      <Text style={styles.sheetRowBadgeText}>
+                        {pad2(idx + 1)}
+                      </Text>
+                    </View>
+                    <View style={styles.sheetRowBody}>
+                      <Text style={styles.sheetRowTitle}>{unit.title}</Text>
+                      <Text style={styles.sheetRowMeta}>
+                        {unit.lessons.length} chặng
+                        {idx === 0 ? ' · Đang học' : ''}
+                      </Text>
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  scroll: {
+  root: {
     flex: 1,
     backgroundColor: theme.colors.canvas,
   },
-  content: {
-    paddingHorizontal: theme.spacing.lg,
-    paddingTop: theme.spacing.xxl,
-    paddingBottom: theme.spacing.xxl,
-    gap: theme.spacing.xl,
+  scroll: {
+    flex: 1,
   },
-  hero: {
+  content: {
+    paddingHorizontal: 13,
+    paddingTop: 14,
+    paddingBottom: 24,
+  },
+  contentWithBubble: {
+    paddingBottom: 156,
+  },
+  // Thẻ chào đầu trang
+  headShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 2,
+    marginBottom: 12,
+  },
+  head: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.lg,
+    justifyContent: 'space-between',
+    gap: 8,
     backgroundColor: theme.colors.zoneTrail,
     borderWidth: 1,
     borderColor: theme.colors.line,
+    borderLeftWidth: 3,
+    borderLeftColor: theme.colors.panelEdge,
     borderRadius: theme.radius.lg,
-    padding: theme.spacing.lg,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
   },
-  mascot: {
-    width: 88,
-    height: 88,
-    flexShrink: 0,
-  },
-  heroText: {
+  headLeft: {
     flex: 1,
     minWidth: 0,
-    gap: theme.spacing.sm,
-    alignItems: 'flex-start',
+    gap: 4,
   },
-  title: {
-    fontSize: 28,
-    lineHeight: 34,
-    fontWeight: '800',
-    color: theme.colors.heading,
-  },
-  badge: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.spacing.md,
-    paddingVertical: theme.spacing.xs,
-  },
-  badgeText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-    color: theme.colors.accentText,
-  },
-  list: {
-    gap: theme.spacing.md,
-  },
-  card: {
+  eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: theme.spacing.md,
-    minHeight: 76,
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.line,
-    borderBottomWidth: 3,
-    borderBottomColor: theme.colors.line,
-    borderRadius: theme.radius.lg,
-    paddingHorizontal: theme.spacing.lg,
-    paddingVertical: theme.spacing.md,
+    gap: 5,
+    alignSelf: 'flex-start',
   },
-  cardPressed: {
-    backgroundColor: theme.colors.surface2,
-    borderBottomWidth: 1,
-    transform: [{ translateY: 2 }],
+  eyebrowMark: {
+    width: 6,
+    height: 6,
+    borderRadius: 2,
+    backgroundColor: theme.colors.headerInk,
+    transform: [{ rotate: '17deg' }],
   },
-  marker: {
-    width: 44,
-    height: 44,
-    borderRadius: theme.radius.md,
+  eyebrowText: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 9.5,
+    lineHeight: 13,
+    letterSpacing: 0.7,
+    color: theme.colors.headerInk,
+  },
+  heroTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 28,
+    lineHeight: 33,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
+  },
+  goalRing: {
+    width: 30,
+    height: 30,
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  markerText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: theme.colors.heading,
+  // Tiêu đề "Nhập môn"
+  introTitle: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 18,
+    lineHeight: 24,
+    color: theme.colors.ink,
+    marginBottom: 12,
   },
-  cardBody: {
+  // Thẻ chương 2 lớp đáy sách
+  worldOuterEdge: {
+    backgroundColor: theme.colors.bookRim,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 2,
+  },
+  worldInnerEdge: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 3,
+  },
+  worldCard: {
+    backgroundColor: theme.colors.mapPaper,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    borderRadius: theme.radius.lg,
+    overflow: 'hidden',
+  },
+  // Đầu chương
+  worldHud: {
+    position: 'relative',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    minHeight: 74,
+    backgroundColor: theme.colors.zoneTrail,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.bookRim,
+    paddingHorizontal: 11,
+    paddingVertical: 10,
+  },
+  dashedInset: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    bottom: 4,
+    left: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: theme.colors.dashedEdge,
+  },
+  worldHeading: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  cardTitle: {
-    fontSize: 17,
-    lineHeight: 24,
-    fontWeight: '700',
+  stickerWrap: {
+    width: 37,
+    height: 37,
+    flexShrink: 0,
+    transform: [{ rotate: '-6deg' }],
+  },
+  stickerShadow: {
+    position: 'absolute',
+    left: 0,
+    right: 2,
+    bottom: 0,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: theme.colors.bookLayer,
+  },
+  sticker: {
+    width: 35,
+    height: 35,
+    borderRadius: 12,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stickerBadge: {
+    position: 'absolute',
+    right: -5,
+    bottom: -5,
+    minWidth: 19,
+    paddingHorizontal: 2,
+    borderRadius: 5,
+    backgroundColor: theme.colors.bookTape,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '6deg' }],
+  },
+  stickerBadgeText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 10,
+    lineHeight: 13,
     color: theme.colors.ink,
   },
-  cardSubtitle: {
-    fontSize: 13,
-    lineHeight: 19,
+  chapterButton: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+    gap: 2,
+  },
+  chapterPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: theme.colors.canvas,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+  },
+  chapterPillText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 11.5,
+    lineHeight: 16,
+    color: theme.colors.accentText,
+  },
+  chapterTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 26,
+    lineHeight: 30,
+    letterSpacing: -0.3,
+    color: theme.colors.ink,
+  },
+  worldMeta: {
+    alignItems: 'flex-end',
+    gap: 5,
+    flexShrink: 0,
+  },
+  metaBoxShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: theme.radius.chip,
+    paddingBottom: 2,
+  },
+  metaBox: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    borderRadius: theme.radius.chip,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    alignItems: 'flex-end',
+  },
+  metaCount: {
+    fontFamily: theme.fonts.display,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.ink,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 4,
+  },
+  dot: {
+    height: 6,
+    borderRadius: 4,
+    backgroundColor: theme.colors.line,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+  },
+  testOutBtn: {
+    minHeight: 36,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    borderRadius: theme.radius.chip,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  testOutText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.ink,
+  },
+  pressedSoft: {
+    backgroundColor: theme.colors.surface2,
+  },
+  // Bản đồ chặng
+  map: {
+    position: 'relative',
+    backgroundColor: theme.colors.mapPaper,
+    overflow: 'hidden',
+  },
+  diorama: {
+    position: 'absolute',
+    top: 10,
+    right: 22,
+    opacity: 0.72,
+  },
+  mapCast: {
+    position: 'absolute',
+    top: 6,
+    right: 12,
+    width: 72,
+    alignItems: 'center',
+  },
+  villageIsland: {
+    position: 'absolute',
+    bottom: 16,
+    left: 2,
+    width: 66,
+    height: 30,
+    borderRadius: 16,
+    backgroundColor: theme.colors.island,
+    opacity: 0.85,
+    transform: [{ rotate: '-9deg' }],
+  },
+  castImage: {
+    width: 67,
+    height: 76,
+  },
+  castTagShadow: {
+    marginTop: -2,
+    backgroundColor: theme.colors.castTagEdge,
+    borderRadius: 11,
+    paddingBottom: 2,
+  },
+  castTag: {
+    backgroundColor: theme.colors.castTagBg,
+    borderWidth: 1,
+    borderColor: theme.colors.castTagBorder,
+    borderRadius: 11,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+  },
+  castTagText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: theme.colors.castTagInk,
+  },
+  pondCorner: {
+    position: 'absolute',
+    right: 8,
+    bottom: 8,
+    opacity: 0.64,
+  },
+  mapRows: {
+    position: 'relative',
+  },
+  mapRowsWithFirstMission: {
+    paddingTop: 100,
+  },
+  trailRow: {
+    position: 'relative',
+    justifyContent: 'center',
+  },
+  // Thẻ nhiệm vụ chặng 01
+  missionShadow: {
+    marginLeft: 42,
+    marginRight: 22,
+    backgroundColor: theme.colors.missionEdge,
+    borderRadius: theme.radius.lg,
+    paddingBottom: 3,
+  },
+  mission: {
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1.5,
+    borderColor: theme.colors.accentText,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 13,
+    paddingTop: 10,
+    paddingBottom: 11,
+  },
+  missionKickerWrap: {
+    alignSelf: 'flex-start',
+    paddingBottom: 2,
+  },
+  missionKickerDash: {
+    marginTop: 2,
+  },
+  missionKicker: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 11,
+    lineHeight: 15,
+    letterSpacing: 1.2,
+    color: theme.colors.accentText,
+  },
+  missionTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 24,
+    lineHeight: 29,
+    color: theme.colors.ink,
+    marginTop: 4,
+  },
+  missionSub: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.inkMuted,
+    marginTop: 1,
+  },
+  ctaWrap: {
+    marginTop: 10,
+  },
+  ctaEdge: {
+    backgroundColor: theme.colors.btnEdge,
+    borderRadius: theme.radius.md,
+    paddingBottom: 3,
+  },
+  ctaBtn: {
+    minHeight: 46,
+    borderRadius: theme.radius.md,
+    backgroundColor: theme.colors.accent,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+  },
+  ctaBtnPressed: {
+    transform: [{ translateY: 2 }],
+  },
+  ctaText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16.5,
+    lineHeight: 21,
+    color: theme.colors.accentInk,
+  },
+  ctaArrow: {
+    transform: [{ rotate: '180deg' }],
+  },
+  // Các chặng phụ trên bản đồ
+  stopBtn: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 2,
+  },
+  stopBtnRight: {
+    flexDirection: 'row-reverse',
+  },
+  pinShadow: {
+    backgroundColor: theme.colors.bookLayer,
+    borderRadius: 20,
+    paddingBottom: 2,
+  },
+  pin: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinNumber: {
+    fontFamily: theme.fonts.bodyExtraBold,
+    fontSize: 15,
+    lineHeight: 18,
+    color: theme.colors.inkSoft,
+  },
+  rewardPinShadow: {
+    backgroundColor: theme.colors.rewardEdge,
+    borderRadius: 20,
+    paddingBottom: 2,
+  },
+  rewardPin: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: theme.colors.rewardBg,
+    borderWidth: 1,
+    borderColor: theme.colors.rewardBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinCopy: {
+    maxWidth: 150,
+    backgroundColor: theme.colors.mapPaper,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+  },
+  pinTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 17,
+    color: theme.colors.ink,
+  },
+  rewardSub: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
     color: theme.colors.inkMuted,
   },
-  chevron: {
-    fontSize: 24,
-    lineHeight: 24,
-    fontWeight: '600',
-    color: theme.colors.accentText,
-    paddingLeft: theme.spacing.xs,
+  textRight: {
+    textAlign: 'right',
+  },
+  // Lối tắt cuối thẻ
+  shortcuts: {
+    position: 'relative',
+    backgroundColor: theme.colors.zoneTrail,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.bookRim,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  shortcutRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  shortcutBtn: {
+    width: 118,
+    minHeight: 46,
+    borderRadius: theme.radius.chip,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  shortcutText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 13,
+    lineHeight: 17,
+    color: theme.colors.ink,
+  },
+  backToCurrentWrap: {
+    alignSelf: 'center',
+  },
+  backToCurrentBtn: {
+    minHeight: 40,
+    borderRadius: theme.radius.chip,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  // Modal chọn chương
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: theme.colors.backdrop,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  sheet: {
+    width: '100%',
+    maxWidth: 360,
+    maxHeight: '75%',
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    borderRadius: theme.radius.md,
+    overflow: 'hidden',
+  },
+  sheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.line,
+  },
+  sheetTitle: {
+    fontFamily: theme.fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
+    color: theme.colors.ink,
+  },
+  sheetClose: {
+    minHeight: 40,
+    minWidth: 44,
+    paddingHorizontal: 10,
+    borderRadius: theme.radius.chip,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetCloseText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    color: theme.colors.ink,
+  },
+  sheetList: {
+    paddingHorizontal: 8,
+  },
+  sheetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 54,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.line,
+  },
+  sheetRowSelected: {
+    backgroundColor: theme.colors.surface2,
+  },
+  sheetRowBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: theme.colors.bookTape,
+    borderWidth: 1,
+    borderColor: theme.colors.bookRim,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetRowBadgeText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 12,
+    color: theme.colors.ink,
+  },
+  sheetRowBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  sheetRowTitle: {
+    fontFamily: theme.fonts.bodyBold,
+    fontSize: 14,
+    lineHeight: 19,
+    color: theme.colors.ink,
+  },
+  sheetRowMeta: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 16,
+    color: theme.colors.inkMuted,
   },
 });
