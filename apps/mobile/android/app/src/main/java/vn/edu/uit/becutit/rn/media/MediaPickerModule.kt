@@ -34,7 +34,10 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     private var pendingMode: String? = null
     private var pendingMaxEdge: Int = 1280
 
+    private val recorderLock = Any()
+    private var invalidated = false
     private var recorder: MediaRecorder? = null
+    private var recordingStopped = false
     private var voiceFile: File? = null
     private var voiceStartMs: Long = 0L
     private val amplitudes = mutableListOf<Int>()
@@ -103,8 +106,8 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun startVoiceRecording(promise: Promise) {
-        if (recorder != null) {
+    fun startVoiceRecording(promise: Promise) = synchronized(recorderLock) {
+        if (invalidated || voiceFile != null) {
             promise.reject("E_RECORD_BUSY", "Already recording")
             return
         }
@@ -120,6 +123,9 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
                 @Suppress("DEPRECATION")
                 MediaRecorder()
             }
+            recorder = r
+            voiceFile = file
+            recordingStopped = false
             r.setAudioSource(MediaRecorder.AudioSource.MIC)
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -127,12 +133,29 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             r.setAudioEncodingBitRate(32_000)
             r.setAudioChannels(1)
             r.setMaxDuration(120_000)
+            r.setOnInfoListener { source, what, _ ->
+                if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) {
+                    synchronized(recorderLock) {
+                        if (recorder === source) {
+                            // Android có thể đã tự dừng. Giữ tệp đã kết thúc để gửi khi người dùng bấm dừng.
+                            stopRecorderQuietly()
+                            recordingStopped = true
+                        }
+                    }
+                }
+            }
+            r.setOnErrorListener { source, _, _ ->
+                synchronized(recorderLock) {
+                    if (recorder === source) {
+                        stopRecorderQuietly()
+                        discardVoiceFile()
+                    }
+                }
+            }
             r.setOutputFile(file.absolutePath)
             r.prepare()
             r.start()
 
-            recorder = r
-            voiceFile = file
             voiceStartMs = SystemClock.elapsedRealtime()
             amplitudes.clear()
             startAmplitudeSampling()
@@ -146,31 +169,21 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun stopVoiceRecording(cancel: Boolean, promise: Promise) {
-        val r = recorder
+    fun stopVoiceRecording(cancel: Boolean, promise: Promise) = synchronized(recorderLock) {
         val file = voiceFile
-        if (r == null || file == null) {
-            promise.reject("E_NOT_RECORDING", "Not recording")
+        if (file == null) {
+            if (cancel) promise.resolve(null)
+            else promise.reject("E_NOT_RECORDING", "Not recording")
             return
         }
-        stopAmplitudeSampling()
-        recorder = null
+        val stopped = recordingStopped || stopRecorderQuietly()
+        recordingStopped = false
         voiceFile = null
         val durationMs = (SystemClock.elapsedRealtime() - voiceStartMs).coerceAtLeast(0L)
         val rawAmps = amplitudes.toList()
         amplitudes.clear()
 
-        try {
-            r.stop()
-        } catch (_: Exception) {
-            r.release()
-            file.delete()
-            promise.reject("E_RECORD_SHORT", "Recording too short")
-            return
-        }
-        r.release()
-
-        if (cancel || durationMs < 400 || !file.exists() || file.length() == 0L) {
+        if (cancel || !stopped || durationMs < 400 || !file.exists() || file.length() == 0L) {
             file.delete()
             if (cancel) promise.resolve(null)
             else promise.reject("E_RECORD_SHORT", "Recording too short")
@@ -283,6 +296,9 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
             putInt("width", finalBitmap.width)
             putInt("height", finalBitmap.height)
             putInt("size", outFile.length().toInt())
+        } catch (err: Exception) {
+            outFile.delete()
+            throw err
         } finally {
             finalBitmap.recycle()
         }
@@ -308,44 +324,50 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         } ?: "voice.$ext"
 
         val outFile = File(context.cacheDir, "cutit-voice-${UUID.randomUUID()}.$ext")
-        resolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(outFile).use { output ->
-                val buf = ByteArray(8192)
-                var total = 0L
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    total += n
-                    check(total <= MAX_VOICE_BYTES) { "Audio exceeds 3 MB limit" }
-                    output.write(buf, 0, n)
+        try {
+            resolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(8192)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        check(total <= MAX_VOICE_BYTES) { "Audio exceeds 3 MB limit" }
+                        output.write(buf, 0, n)
+                    }
                 }
-            }
-        } ?: error("Cannot read audio file")
+            } ?: error("Cannot read audio file")
 
-        val durationMs = runCatching {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(outFile.absolutePath)
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            } finally {
-                retriever.release()
-            }
-        }.getOrDefault(0L)
+            val durationMs = runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(outFile.absolutePath)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                } finally {
+                    retriever.release()
+                }
+            }.getOrDefault(0L)
 
-        check(durationMs <= 120_000L) { "Audio exceeds 120s limit" }
-        putString("uri", "file://${outFile.absolutePath}")
-        putString("name", displayName)
-        putString("type", normalizedMime)
-        putDouble("durationMs", durationMs.toDouble())
-        putInt("size", outFile.length().toInt())
+            check(durationMs <= 120_000L) { "Audio exceeds 120s limit" }
+            putString("uri", "file://${outFile.absolutePath}")
+            putString("name", displayName)
+            putString("type", normalizedMime)
+            putDouble("durationMs", durationMs.toDouble())
+            putInt("size", outFile.length().toInt())
+        } catch (err: Exception) {
+            outFile.delete()
+            throw err
+        }
     }
 
     private fun startAmplitudeSampling() {
         val task = object : Runnable {
-            override fun run() {
+            override fun run() = synchronized(recorderLock) {
                 val r = recorder ?: return
                 runCatching { amplitudes.add(r.maxAmplitude) }
                 main.postDelayed(this, 120)
+                Unit
             }
         }
         ampRunnable = task
@@ -357,11 +379,19 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
         ampRunnable = null
     }
 
-    private fun stopRecorderQuietly() {
+    private fun stopRecorderQuietly(): Boolean {
         stopAmplitudeSampling()
-        runCatching { recorder?.stop() }
-        runCatching { recorder?.release() }
+        val current = recorder ?: return false
         recorder = null
+        val stopped = runCatching { current.stop() }.isSuccess
+        runCatching { current.release() }
+        return stopped
+    }
+
+    private fun discardVoiceFile() {
+        voiceFile?.delete()
+        voiceFile = null
+        amplitudes.clear()
     }
 
     private fun resampleWaveform(amps: List<Int>, target: Int): IntArray {
@@ -385,9 +415,11 @@ class MediaPickerModule(private val context: ReactApplicationContext) :
 
     override fun invalidate() {
         context.removeActivityEventListener(this)
-        stopRecorderQuietly()
-        voiceFile?.delete()
-        voiceFile = null
+        synchronized(recorderLock) {
+            invalidated = true
+            stopRecorderQuietly()
+            discardVoiceFile()
+        }
         clearPending()?.reject("E_CANCELLED", "Module invalidated")
         super.invalidate()
     }

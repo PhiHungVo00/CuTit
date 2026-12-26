@@ -1,5 +1,6 @@
+import { copySensitive } from '../auth/sensitiveClipboard';
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Clipboard, Linking, Share, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Linking, Share, StyleSheet, Text, View } from 'react-native';
 import { authErrorMessage, logout, session, type AuthUser } from '../auth/session';
 import { setUiLanguage, useUiLanguage } from '../i18n';
 import { learnerFullMessages, settingsFullMessages } from '../i18n/learner';
@@ -566,7 +567,7 @@ export function AccountPage({ onBack, open }: SubRouteProps) {
                   fullWidth
                   label={copied ? tl('copied') : tl('copy')}
                   onPress={() => {
-                    Clipboard.setString(user.recoveryCode ?? '');
+                    copySensitive(user.recoveryCode ?? '');
                     setCopied(true);
                   }}
                 />

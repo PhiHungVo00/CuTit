@@ -188,11 +188,13 @@ function CatchTone({ seed }: { seed: number }) {
   } | null>(null);
   const [correct, setCorrect] = useState(0);
   const deadline = useRef(0);
+  const answeredItem = useRef<number | null>(null);
   const item = round[i];
   const done = started && i >= ROUND;
 
   const submit = (tone: ToneId | null) => {
-    if (answer || !item) return;
+    if (answer || !item || answeredItem.current === i) return;
+    answeredItem.current = i;
     const ok = tone === item.tone;
     setAnswer({ tone, ok });
     if (ok) setCorrect(c => c + 1);
@@ -208,12 +210,7 @@ function CatchTone({ seed }: { seed: number }) {
       const ms = deadline.current - Date.now();
       if (ms <= 0) {
         clearInterval(id);
-        setAnswer(prev => {
-          if (prev || !item) return prev;
-          recordGymListen(item.tone, false);
-          setLimit(l => nextTimeLimit(l, false));
-          return { tone: null, ok: false };
-        });
+        submit(null);
       } else {
         setLeft(ms);
       }
@@ -239,6 +236,7 @@ function CatchTone({ seed }: { seed: number }) {
           accessibilityRole="button"
           onPress={() => {
             if (done) setGame(g => g + 1);
+            answeredItem.current = null;
             setI(0);
             setCorrect(0);
             setAnswer(null);

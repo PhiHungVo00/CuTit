@@ -31,6 +31,7 @@ import {
   resetLearningState,
   subscribeLearningChanges,
   waitForLearningHydration,
+  retryLearningSave,
   type LearningState,
   type LessonRecord,
   type SrsCard,
@@ -260,6 +261,9 @@ function coalesceKey(e: SyncEvent): string | null {
 
 let rec: Persisted = freshPersisted();
 let started = false;
+let lifecycle = 0;
+let loading: Promise<boolean> | undefined;
+let storageError: string | null = null;
 let ready = false;
 let syncing = false;
 let applying = false;
@@ -287,17 +291,31 @@ function notify() {
     pending: rec.outbox.length,
     lastSyncAt: rec.lastSyncAt,
     syncing,
-    error: lastError,
+    error: storageError ?? lastError,
     ready,
   };
   for (const fn of listeners) fn();
 }
 
-function save() {
+function save(): Promise<boolean> {
+  if (!ready) return Promise.resolve(false);
   const payload = JSON.stringify(rec);
-  writeQueue = writeQueue
-    .catch(() => undefined)
-    .then(() => AsyncStorage.setItem(SYNC_STORAGE_KEY, payload));
+  const saved = writeQueue.then(async () => {
+    try {
+      await AsyncStorage.setItem(SYNC_STORAGE_KEY, payload);
+      if (storageError === 'storage-write') {
+        storageError = null;
+        notify();
+      }
+      return true;
+    } catch {
+      storageError = 'storage-write';
+      notify();
+      return false;
+    }
+  });
+  writeQueue = saved;
+  return saved;
 }
 
 function pushEvent(e: SyncEvent) {
@@ -317,17 +335,18 @@ function schedule(ms: number) {
   }, ms);
 }
 
-async function loadAll() {
-  await Promise.all([
-    waitForLearningHydration(),
-    readDeviceSettings(),
-    getSpeechPreferences(),
-  ]);
-  try {
-    const raw = await AsyncStorage.getItem(SYNC_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<Persisted>;
-      if (parsed && Array.isArray(parsed.outbox) && parsed.shadow) {
+function loadAll(): Promise<boolean> {
+  if (ready) return Promise.resolve(true);
+  loading ??= (async () => {
+    try {
+      await Promise.all([waitForLearningHydration(), readDeviceSettings(), getSpeechPreferences()]);
+      const raw = await AsyncStorage.getItem(SYNC_STORAGE_KEY);
+      if (raw !== null) {
+        const parsed = JSON.parse(raw) as Partial<Persisted>;
+        if (!parsed || !Array.isArray(parsed.outbox) ||
+            !parsed.shadow || typeof parsed.shadow !== 'object' || Array.isArray(parsed.shadow)) {
+          throw new Error('Invalid sync storage');
+        }
         const base = freshPersisted();
         rec = {
           owner: parsed.owner ?? null,
@@ -338,17 +357,24 @@ async function loadAll() {
           replacePending: parsed.replacePending,
         };
       }
+      ready = true;
+      storageError = null;
+      return true;
+    } catch {
+      storageError = 'storage-read';
+      return false;
+    } finally {
+      loading = undefined;
+      notify();
     }
-  } catch {
-    rec = freshPersisted();
-  }
-  ready = true;
-  notify();
+  })();
+  return loading;
 }
 
 async function scan(triggerFlush = true) {
   if (!ready || applying || switching || rec.replacePending) return;
   const learning = await waitForLearningHydration();
+  if (applying || switching || rec.replacePending) return;
   const device = getDeviceSettings();
   const sh = rec.shadow;
   const psh = rec.progressShadow;
@@ -679,13 +705,31 @@ async function replaceFromServer() {
 }
 
 async function doFlush(pull: boolean): Promise<boolean> {
-  if (!ready) await loadAll();
+  if (!(await loadAll())) {
+    schedule(5_000);
+    return false;
+  }
   if (switching || pausedReason) return false;
-  const user = await session.info().catch(() => null);
-  if (!user && !rec.outbox.length && !rec.replacePending) return true;
-  if (!user && !pull) return true;
-
+  try {
+    await retryLearningSave();
+  } catch {
+    lastError = 'storage-write';
+    notify();
+    schedule(5_000);
+    return false;
+  }
+  if (lastError === 'storage-write') {
+    lastError = null;
+    notify();
+  }
   await scan(false);
+  if (storageError === 'storage-write' && !(await save())) {
+    schedule(5_000);
+    return false;
+  }
+  const user = await session.info().catch(() => null);
+  if (switching || pausedReason) return false;
+  if (!user && (!pull || (!rec.outbox.length && !rec.replacePending))) return true;
   if (!rec.outbox.length && !pull && !rec.replacePending) return true;
 
   syncing = true;
@@ -705,6 +749,9 @@ async function doFlush(pull: boolean): Promise<boolean> {
         schema: SyncResponseSchema,
       });
       const done = new Set([...res.accepted, ...res.duplicates]);
+      if (batch.length && !batch.some(e => done.has(e.clientEventId))) {
+        throw new Error('Sync did not acknowledge any event in the batch');
+      }
       rec.outbox = rec.outbox.filter(e => !done.has(e.clientEventId));
       rec.lastSyncAt = new Date().toISOString();
       if (rec.outbox.length) continue;
@@ -736,7 +783,7 @@ async function doFlush(pull: boolean): Promise<boolean> {
     return false;
   } finally {
     syncing = false;
-    save();
+    if (!(await save())) schedule(5_000);
     notify();
   }
 }
@@ -757,7 +804,7 @@ export async function syncNow(): Promise<boolean> {
 
 export async function pullAndReplace(switchAccount?: () => Promise<unknown>): Promise<void> {
   if (pausedReason) throw Object.assign(new Error('sync paused'), { kind: pausedReason });
-  if (!ready) await loadAll();
+  if (!(await loadAll())) throw new Error('Cannot load local sync data');
   switching = true;
   clearTimeout(timer);
   try {
@@ -788,14 +835,17 @@ export async function resetLocalSync(deleteAccount?: () => Promise<unknown>): Pr
   clearTimeout(timer);
   try {
     await inflight?.catch(() => undefined);
+    await loading;
     await deleteAccount?.();
     await resetLearningState();
     rec = freshPersisted();
+    ready = true;
+    storageError = null;
     lastError = null;
     backoff = 0;
   } finally {
     switching = false;
-    save();
+    await save();
     notify();
   }
 }
@@ -817,6 +867,8 @@ export function useSyncStatus(): SyncStatus {
 export function startAccountSync(): () => void {
   if (started) return stopAccountSync;
   started = true;
+  const run = ++lifecycle;
+  const current = () => started && run === lifecycle;
 
   unsubs.push(subscribeLearningChanges(() => void scan(true)));
   unsubs.push(
@@ -827,11 +879,12 @@ export function startAccountSync(): () => void {
   unsubs.push(subscribeSpeechPreferences(() => void scan(true)));
 
   const appStateSub = AppState.addEventListener('change', state => {
+    if (!current()) return;
     if (state === 'active') {
       void session
         .info()
         .then(user => {
-          if (user) void flush({ pull: true });
+          if (current() && user) void flush({ pull: true });
         })
         .catch(() => undefined);
     } else if (state === 'background' || state === 'inactive') {
@@ -848,19 +901,25 @@ export function startAccountSync(): () => void {
   unsubs.push(offUser);
 
   pullInterval = setInterval(() => {
-    if (AppState.currentState !== 'active' || pausedReason || switching) return;
+    if (!current() || AppState.currentState !== 'active' || pausedReason || switching) return;
     void session
       .info()
       .then(user => {
-        if (user) void flush({ pull: true });
+        if (current() && user) void flush({ pull: true });
       })
       .catch(() => undefined);
   }, 300_000);
 
-  void loadAll().then(async () => {
+  void loadAll().then(async loaded => {
+    if (!current()) return;
+    if (!loaded) {
+      schedule(5_000);
+      return;
+    }
     await scan(false);
+    if (!current()) return;
     const has = Boolean(await session.info().catch(() => null));
-    if (has || rec.outbox.length || rec.replacePending) {
+    if (current() && (has || rec.outbox.length || rec.replacePending)) {
       void flush({ pull: has });
     }
   });
@@ -872,6 +931,8 @@ export function stopAccountSync(): void {
   started = false;
   clearTimeout(timer);
   clearInterval(pullInterval);
+  timer = undefined;
+  pullInterval = undefined;
   for (const fn of unsubs) fn();
   unsubs = [];
 }

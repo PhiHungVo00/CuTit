@@ -13,14 +13,14 @@ const TAG = 'CuTitRemote';
 ensureExerciseRemoteRegistered();
 
 const LazyExercise = React.lazy(() => {
-  console.log(`[${TAG}] lazy import exercise/Exercise`);
+  if (__DEV__) console.log(`[${TAG}] lazy import exercise/Exercise`);
   return import('exercise/Exercise')
     .then(mod => {
-      console.log(`[${TAG}] exercise/Exercise loaded`);
+      if (__DEV__) console.log(`[${TAG}] exercise/Exercise loaded`);
       return mod;
     })
     .catch(error => {
-      console.error(`[${TAG}] exercise/Exercise failed`, error);
+      if (__DEV__) console.error(`[${TAG}] exercise/Exercise failed`, error);
       throw error;
     });
 });
@@ -42,7 +42,7 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo): void {
-    console.error(`[${TAG}] render error`, error, info.componentStack);
+    if (__DEV__) console.error(`[${TAG}] render error`, error, info.componentStack);
   }
 
   render() {
@@ -55,9 +55,9 @@ class RemoteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
       <View style={styles.errorBox} testID="remote-error">
         <Text style={styles.errorTitle}>Không nạp được bài tập</Text>
         <Text style={styles.errorMessage}>
-          {error.message || String(error)}
+          {__DEV__ ? error.message || String(error) : 'Hãy thử tải lại bài tập.'}
         </Text>
-        {error.stack ? (
+        {__DEV__ && error.stack ? (
           <Text style={styles.errorStack} numberOfLines={8}>
             {error.stack}
           </Text>

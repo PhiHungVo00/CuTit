@@ -59,7 +59,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -74,7 +74,15 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def configuredGateway = (providers.gradleProperty("gatewayUrl")
+    .orElse(providers.environmentVariable("GATEWAY_URL"))
+    .orElse(providers.environmentVariable("VITE_GATEWAY_URL"))
+    .getOrElse("")).trim()
+def debugGateway = configuredGateway ?: "http://10.0.2.2:4030"
+def buildConfigString = { value -> groovy.json.JsonOutput.toJson(value) }
+
 android {
+    buildFeatures { buildConfig true }
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
@@ -86,6 +94,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        buildConfigField "String", "GATEWAY_URL", buildConfigString(configuredGateway)
     }
     signingConfigs {
         debug {
@@ -97,6 +106,7 @@ android {
     }
     buildTypes {
         debug {
+            buildConfigField "String", "GATEWAY_URL", buildConfigString(debugGateway)
             signingConfig signingConfigs.debug
         }
         release {
@@ -107,6 +117,19 @@ android {
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
     }
+}
+
+def validateReleaseGateway = tasks.register("validateReleaseGateway") {
+    doLast {
+        def uri = new URI(configuredGateway)
+        if (!"https".equalsIgnoreCase(uri.scheme) || !uri.host || uri.userInfo != null ||
+                uri.query != null || uri.fragment != null) {
+            throw new GradleException("Release requires an HTTPS GATEWAY_URL with a host.")
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(validateReleaseGateway)
 }
 
 // Build remote Module Federation (apps/mobile/remote) rồi chép container + chunk

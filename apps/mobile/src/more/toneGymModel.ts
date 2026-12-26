@@ -136,6 +136,8 @@ let gymState: ListenByDay = {};
 let hydrated = false;
 let hydrating: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+const pendingListens: Array<(state: ListenByDay) => ListenByDay> = [];
+let writes = Promise.resolve();
 
 function emit() {
   for (const fn of listeners) fn();
@@ -146,17 +148,22 @@ function hydrate(): Promise<void> {
   if (hydrating) return hydrating;
   hydrating = AsyncStorage.getItem(STORAGE_KEY)
     .then(raw => {
-      if (raw) {
+      if (raw !== null) {
         const parsed = JSON.parse(raw) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          gymState = parsed as ListenByDay;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('Invalid tone gym storage');
         }
+        gymState = parsed as ListenByDay;
       }
       hydrated = true;
+      if (pendingListens.length) {
+        for (const record of pendingListens.splice(0)) gymState = record(gymState);
+        saveListens();
+      }
       emit();
     })
     .catch(() => {
-      hydrated = true;
+      console.warn('Không đọc được lịch sử luyện thanh điệu.');
     })
     .finally(() => {
       hydrating = null;
@@ -164,12 +171,22 @@ function hydrate(): Promise<void> {
   return hydrating;
 }
 
+function saveListens() {
+  const snapshot = JSON.stringify(gymState);
+  writes = writes.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => {
+    console.warn('Không lưu được lịch sử luyện thanh điệu.');
+  });
+}
+
 export function recordGymListen(tone: ToneId, correct: boolean): void {
+  if (!hydrated) {
+    pendingListens.push(state => recordListen(state, tone, correct));
+    void hydrate();
+    return;
+  }
   gymState = recordListen(gymState, tone, correct);
   emit();
-  AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(gymState)).catch(
-    () => undefined,
-  );
+  saveListens();
 }
 
 export function useGymByDay(): ListenByDay {

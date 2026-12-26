@@ -233,6 +233,7 @@ export function subscribeLearningChanges(listener: () => void) {
 
 export async function waitForLearningHydration(): Promise<LearningState> {
   await hydrate();
+  if (!hydrated) throw new Error('learning-storage-read');
   return state;
 }
 
@@ -240,15 +241,13 @@ export async function waitForLearningHydration(): Promise<LearningState> {
 export async function applySyncedLearningState(
   updater: (current: LearningState) => LearningState,
 ): Promise<void> {
-  await hydrate();
+  await waitForLearningHydration();
   applyingRemote = true;
   try {
     state = updater(state);
     updateBadges();
     for (const fn of listeners) fn();
-    const snapshot = JSON.stringify(state);
-    writing = writing.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => undefined);
-    await writing;
+    await writeSnapshot();
   } finally {
     applyingRemote = false;
   }
@@ -256,10 +255,36 @@ export async function applySyncedLearningState(
 
 /** Xóa toàn bộ tiến độ cục bộ (khi người dùng xóa tài khoản hoặc tài khoản bị xóa ở máy khác). */
 export async function resetLearningState(): Promise<void> {
-  await applySyncedLearningState(() => initialState());
+  await hydrate();
+  pendingMutations.length = 0;
+  state = initialState();
+  await writeSnapshot();
+  hydrated = true;
+  for (const fn of listeners) fn();
 }
 
 let writing = Promise.resolve();
+let dirty = false;
+let writeVersion = 0;
+
+function writeSnapshot(): Promise<void> {
+  const snapshot = JSON.stringify(state);
+  const version = ++writeVersion;
+  dirty = true;
+  const next = writing.then(async () => {
+    await AsyncStorage.setItem(STORAGE_KEY, snapshot);
+    if (version === writeVersion) dirty = false;
+  });
+  writing = next.catch(() => {
+    console.warn('Không lưu được tiến độ học trên thiết bị.');
+  });
+  return next;
+}
+
+export async function retryLearningSave(): Promise<void> {
+  await writing;
+  if (dirty) await writeSnapshot();
+}
 
 // Điều kiện huy hiệu như packages/state/src/badges.ts, tính từ tiến độ trên máy.
 function updateBadges() {
@@ -287,8 +312,7 @@ function updateBadges() {
 
 function persist() {
   updateBadges();
-  const snapshot = JSON.stringify(state);
-  writing = writing.then(() => AsyncStorage.setItem(STORAGE_KEY, snapshot)).catch(() => undefined);
+  void writeSnapshot().catch(() => undefined);
 }
 
 function hydrate(): Promise<void> {
@@ -304,76 +328,74 @@ function hydrate(): Promise<void> {
   };
   hydrating = AsyncStorage.getItem(STORAGE_KEY)
     .then(raw => {
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (isObj(parsed)) {
-          const p = parsed;
-          state = {
-            xpByDay: numRecord(p.xpByDay),
-            studySecondsByDay: numRecord(p.studySecondsByDay),
-            reviewedQuestDay:
-              typeof p.reviewedQuestDay === 'string'
-                ? p.reviewedQuestDay
-                : undefined,
-            lessons: isObj(p.lessons)
-              ? (p.lessons as Record<string, LessonRecord>)
-              : {},
-            testedOut: isObj(p.testedOut)
-              ? (p.testedOut as Record<string, string>)
-              : {},
-            badges: Array.isArray(p.badges)
-              ? p.badges.filter((b): b is string => typeof b === 'string')
-              : [],
-            onboarding: isObj(p.onboarding)
-              ? (p.onboarding as LearningState['onboarding'])
+      if (raw !== null) {
+        const p: unknown = JSON.parse(raw);
+        if (!isObj(p)) throw new Error('Invalid learning storage');
+        state = {
+          xpByDay: numRecord(p.xpByDay),
+          studySecondsByDay: numRecord(p.studySecondsByDay),
+          reviewedQuestDay:
+            typeof p.reviewedQuestDay === 'string'
+              ? p.reviewedQuestDay
               : undefined,
-            lessonsDone:
-              typeof p.lessonsDone === 'number' &&
-              Number.isFinite(p.lessonsDone) &&
-              p.lessonsDone > 0
-                ? Math.floor(p.lessonsDone)
+          lessons: isObj(p.lessons)
+            ? (p.lessons as Record<string, LessonRecord>)
+            : {},
+          testedOut: isObj(p.testedOut)
+            ? (p.testedOut as Record<string, string>)
+            : {},
+          badges: Array.isArray(p.badges)
+            ? p.badges.filter((b): b is string => typeof b === 'string')
+            : [],
+          onboarding: isObj(p.onboarding)
+            ? (p.onboarding as LearningState['onboarding'])
+            : undefined,
+          lessonsDone:
+            typeof p.lessonsDone === 'number' &&
+            Number.isFinite(p.lessonsDone) &&
+            p.lessonsDone > 0
+              ? Math.floor(p.lessonsDone)
+              : 0,
+          drafts: isObj(p.drafts)
+            ? (p.drafts as Record<string, SessionState>)
+            : {},
+          freezes: Math.max(
+            0,
+            Math.min(
+              MAX_FREEZES,
+              typeof p.freezes === 'number' && Number.isFinite(p.freezes)
+                ? Math.floor(p.freezes)
                 : 0,
-            drafts: isObj(p.drafts)
-              ? (p.drafts as Record<string, SessionState>)
-              : {},
-            freezes: Math.max(
-              0,
-              Math.min(
-                MAX_FREEZES,
-                typeof p.freezes === 'number' && Number.isFinite(p.freezes)
-                  ? Math.floor(p.freezes)
-                  : 0,
-              ),
             ),
-            frozenDays: Array.isArray(p.frozenDays)
-              ? p.frozenDays.filter((d): d is string => typeof d === 'string')
-              : [],
-            mistakes: Array.isArray(p.mistakes)
-              ? (p.mistakes
-                  .filter(
-                    m =>
-                      isObj(m) &&
-                      typeof m.key === 'string' &&
-                      typeof m.at === 'string',
-                  )
-                  .slice(-MAX_MISTAKES) as LearningState['mistakes'])
-              : [],
-            attempts: Array.isArray(p.attempts)
-              ? (p.attempts
-                  .filter(isObj)
-                  .slice(-MAX_ATTEMPTS) as LearningState['attempts'])
-              : [],
-            toneStats: isObj(p.toneStats)
-              ? (p.toneStats as Record<string, { n: number; sum: number }>)
-              : {},
-            srs: isObj(p.srs) ? (p.srs as Record<string, SrsCard>) : {},
-          };
-        }
+          ),
+          frozenDays: Array.isArray(p.frozenDays)
+            ? p.frozenDays.filter((d): d is string => typeof d === 'string')
+            : [],
+          mistakes: Array.isArray(p.mistakes)
+            ? (p.mistakes
+                .filter(
+                  m =>
+                    isObj(m) &&
+                    typeof m.key === 'string' &&
+                    typeof m.at === 'string',
+                )
+                .slice(-MAX_MISTAKES) as LearningState['mistakes'])
+            : [],
+          attempts: Array.isArray(p.attempts)
+            ? (p.attempts
+                .filter(isObj)
+                .slice(-MAX_ATTEMPTS) as LearningState['attempts'])
+            : [],
+          toneStats: isObj(p.toneStats)
+            ? (p.toneStats as Record<string, { n: number; sum: number }>)
+            : {},
+          srs: isObj(p.srs) ? (p.srs as Record<string, SrsCard>) : {},
+        };
       }
       finishHydration();
     })
     .catch(() => {
-      finishHydration();
+      console.warn('Không đọc được tiến độ học trên thiết bị.');
     })
     .finally(() => {
       hydrating = null;
@@ -415,11 +437,11 @@ export function finishTestOut(unitId: string, passed: boolean, now = new Date())
 }
 
 export async function saveOnboarding(onboarding: NonNullable<LearningState['onboarding']>): Promise<void> {
-  await hydrate();
+  await waitForLearningHydration();
   state = { ...state, onboarding };
   emit();
-  persist();
-  await writing;
+  updateBadges();
+  await writeSnapshot();
 }
 
 export function getLearningState(): LearningState {

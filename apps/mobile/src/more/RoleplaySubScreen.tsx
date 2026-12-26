@@ -265,6 +265,8 @@ function RoleplaySession({
   const seqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(scrollTimer.current), []);
 
   const voice = useChatVoice(text => setDraft(prev => (prev ? `${prev} ${text}` : text)));
 
@@ -379,7 +381,8 @@ function RoleplaySession({
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setBusy(false);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
+      clearTimeout(scrollTimer.current);
+      scrollTimer.current = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 80);
     }
   };
 

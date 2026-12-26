@@ -2,7 +2,10 @@
  * Giao thức Gemini Live cho React Native — cùng định dạng với
  * `apps/mfe-conversation/src/call/live/protocol.ts`.
  */
+import { isLiveSocketUrl } from '../networkUrls';
+
 export function websocketUrl(url: string, token: string): string {
+  if (!isLiveSocketUrl(url)) throw new Error('invalid-live-socket-url');
   const sep = url.includes('?') ? '&' : '?';
   return `${url}${sep}access_token=${encodeURIComponent(token)}`;
 }

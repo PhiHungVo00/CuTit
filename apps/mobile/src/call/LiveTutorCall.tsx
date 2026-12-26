@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Image,
+  Modal,
   NativeEventEmitter,
   NativeModules,
   PermissionsAndroid,
@@ -26,6 +27,7 @@ import { liveCallMessages } from '../i18n/messages';
 import { useLearningState } from '../lesson/learningStore';
 import { DetailButton, DetailCard, DetailField, DetailText } from '../more/DetailParts';
 import {
+  getDeviceSettings,
   readDeviceSettings,
   updateDeviceSettings,
   useDeviceSettings,
@@ -90,7 +92,6 @@ export function LiveTutorCall({
   const learning = useLearningState();
 
   const [cameraOn, setCameraOn] = useState(initialVideo);
-  const [frontCamera, setFrontCamera] = useState(true);
   const [muted, setMuted] = useState(false);
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState('');
@@ -106,12 +107,20 @@ export function LiveTutorCall({
   const [newWords, setNewWords] = useState<NewWord[] | 'loading' | 'none'>('none');
   const [endedByTime, setEndedByTime] = useState(false);
   const [notice, setNotice] = useState('');
+  const [askVideo, setAskVideo] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
+  const sendFrameRef = useRef<((message: string) => boolean) | null>(null);
+  const teardownRef = useRef<(() => void) | null>(null);
+  const wordsRef = useRef<AbortController | null>(null);
   const sessionIdRef = useRef<string | undefined>(undefined);
   const handleRef = useRef<string | undefined>(undefined);
   const mutedRef = useRef(false);
   const cameraOnRef = useRef(initialVideo);
+  const cameraAttempt = useRef(0);
+  const cameraPending = useRef(false);
+  const frontRef = useRef(true);
+  const callActive = phase === 'connecting' || phase === 'listening' || phase === 'speaking';
   const captionsRef = useRef<Caption[]>([]);
   const activeCaptionRef = useRef<Partial<Record<'user' | 'tutor', number>>>({});
   const nextCaptionIdRef = useRef(0);
@@ -125,9 +134,21 @@ export function LiveTutorCall({
     mutedRef.current = muted;
   }, [muted]);
 
-  useEffect(() => {
-    cameraOnRef.current = cameraOn;
-  }, [cameraOn]);
+  function setCamera(enabled: boolean) {
+    cameraOnRef.current = enabled;
+    setCameraOn(enabled);
+  }
+
+  async function startCamera(attempt: number) {
+    if (!liveMedia || attempt !== cameraAttempt.current || endingRef.current) return;
+    try {
+      if (!(await liveMedia.startCamera(frontRef.current))) throw new Error('camera-unavailable');
+    } catch {
+      if (attempt === cameraAttempt.current && !endingRef.current) setCamera(false);
+    }
+  }
+
+  useEffect(() => () => wordsRef.current?.abort(), []);
 
   const appendCaption = (role: 'user' | 'tutor', chunk: string, spaced = false) => {
     const activeId = activeCaptionRef.current[role];
@@ -155,12 +176,16 @@ export function LiveTutorCall({
   };
 
   const cleanupHardware = () => {
+    cameraAttempt.current += 1;
+    cameraPending.current = false;
     liveMedia?.stopMic();
     liveMedia?.stopCamera();
     liveMedia?.disposePlayer();
     const ws = socketRef.current;
     socketRef.current = null;
+    sendFrameRef.current = null;
     if (ws) {
+      ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
       try {
         ws.close();
       } catch {
@@ -172,10 +197,13 @@ export function LiveTutorCall({
   const endCall = async (byTime = false) => {
     if (endingRef.current) return;
     endingRef.current = true;
-    cleanupHardware();
+    const words = new AbortController();
+    wordsRef.current = words;
     const id = sessionIdRef.current;
     sessionIdRef.current = undefined;
+    teardownRef.current?.();
     if (byTime) setEndedByTime(true);
+    setAskVideo(false);
     setPhase('ended');
     if (id) {
       try {
@@ -187,6 +215,7 @@ export function LiveTutorCall({
         // Gateway tự thu hồi phiên nếu đứt mạng
       }
     }
+    if (words.signal.aborted) return;
     const turnsPayload = captionsRef.current
       .filter(c => c.text.trim().length > 0)
       .slice(-60)
@@ -200,41 +229,32 @@ export function LiveTutorCall({
             method: 'POST',
             body: parsed.data,
             schema: LiveWordsResponseSchema,
+            signal: words.signal,
           });
-          setNewWords(res.newWords.length ? res.newWords : 'none');
+          if (!words.signal.aborted) setNewWords(res.newWords.length ? res.newWords : 'none');
         } catch {
-          setNewWords('none');
+          if (!words.signal.aborted) setNewWords('none');
         }
       }
     }
   };
 
-  const requestMediaPermissions = async (needCamera: boolean): Promise<boolean> => {
-    if (Platform.OS !== 'android') return true;
-    const mic = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-    if (mic !== PermissionsAndroid.RESULTS.GRANTED) {
-      setNotice(t('micPermissionDenied'));
-      return false;
-    }
-    if (needCamera) {
-      const cam = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.CAMERA);
-      if (cam !== PermissionsAndroid.RESULTS.GRANTED) {
-        setNotice(t('cameraPermissionDenied'));
-        setCameraOn(false);
-        cameraOnRef.current = false;
-      }
-    }
-    return true;
-  };
+  const requestPermission = async (kind: 'mic' | 'camera') =>
+    Platform.OS !== 'android' ||
+    (await PermissionsAndroid.request(
+      kind === 'mic' ? PermissionsAndroid.PERMISSIONS.RECORD_AUDIO : PermissionsAndroid.PERMISSIONS.CAMERA,
+    )) === PermissionsAndroid.RESULTS.GRANTED;
 
   useEffect(() => {
-    if (phase !== 'connecting') return;
+    if (!callActive) return;
     if (!liveMedia) {
       fallbackRef.current('unavailable');
       return;
     }
 
     let cancelled = false;
+    retriedRef.current = false;
+    handleRef.current = undefined;
     const releaseAudio = acquireAudio('call');
     let countdown: ReturnType<typeof setInterval> | undefined;
     let heartbeat: ReturnType<typeof setInterval> | undefined;
@@ -245,19 +265,19 @@ export function LiveTutorCall({
       const ev = event as { data: string; rms: number };
       if (cancelled || mutedRef.current) return;
       setMicLevel(Math.min(1, ev.rms * 6));
-      const ws = socketRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(audioBase64Message(ev.data));
-      }
+      sendFrameRef.current?.(audioBase64Message(ev.data));
     });
 
     const videoSub = emitter.addListener('liveVideoFrame', event => {
       const ev = event as { data: string };
-      if (cancelled || !cameraOnRef.current) return;
-      const ws = socketRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN && (ws.bufferedAmount ?? 0) < VIDEO_BUFFER_LIMIT) {
-        ws.send(videoBase64Message(ev.data));
+      if (cancelled || !cameraOnRef.current || !getDeviceSettings().liveVideoConsent) return;
+      if ((socketRef.current?.bufferedAmount ?? 0) < VIDEO_BUFFER_LIMIT) {
+        sendFrameRef.current?.(videoBase64Message(ev.data));
       }
+    });
+
+    const cameraSub = emitter.addListener('liveCameraError', () => {
+      if (!cancelled && !endingRef.current) setCamera(false);
     });
 
     const playSub = emitter.addListener('livePlaybackState', event => {
@@ -276,48 +296,88 @@ export function LiveTutorCall({
       if (state === 'background') void endCall(false);
     });
 
+    function closeGatewaySession() {
+      const id = sessionIdRef.current;
+      sessionIdRef.current = undefined;
+      if (id) void request('/v1/live/session/' + id + '/end', {
+        method: 'POST',
+        schema: LiveEndResponseSchema,
+      }).catch(() => undefined);
+    }
+
+    function fail(reason: string) {
+      if (cancelled || endingRef.current) return;
+      teardown();
+      fallbackRef.current(reason);
+    }
+
     const connectSocket = (creds: { url: string; token: string; model: string }, handle?: string) => {
       if (cancelled || endingRef.current) return;
       const ws = new WebSocket(websocketUrl(creds.url, creds.token));
       socketRef.current = ws;
       let ready = false;
+      const current = () => !cancelled && !endingRef.current && socketRef.current === ws;
+      const lost = (reason: string) => {
+        if (!current()) return;
+        if (!retriedRef.current && handleRef.current) {
+          retriedRef.current = true;
+          ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+          try {
+            ws.close();
+            connectSocket(creds, handleRef.current);
+          } catch {
+            fail(reason);
+          }
+        } else {
+          fail(reason);
+        }
+      };
+      sendFrameRef.current = message => {
+        if (!ready || !current() || ws.readyState !== WebSocket.OPEN) return false;
+        try {
+          ws.send(message);
+          return true;
+        } catch {
+          lost('connection');
+          return false;
+        }
+      };
       clearTimeout(setupTimer);
       setupTimer = setTimeout(() => {
-        if (!ready && !cancelled && !endingRef.current) {
-          if (!retriedRef.current && handleRef.current) {
-            retriedRef.current = true;
-            try { ws.close(); } catch { /* ignore */ }
-            connectSocket(creds, handleRef.current);
-          } else {
-            fallbackRef.current('timeout');
-          }
-        }
+        if (!ready) lost('timeout');
       }, SETUP_TIMEOUT_MS);
 
       ws.onopen = () => {
-        ws.send(setupMessage(creds.model, handle));
+        if (!current()) return;
+        try {
+          ws.send(setupMessage(creds.model, handle));
+        } catch {
+          lost('connection');
+        }
       };
 
       let queue = Promise.resolve();
       ws.onmessage = event => {
         queue = queue.then(async () => {
-          if (cancelled || socketRef.current !== ws) return;
+          if (!current()) return;
           const msg = await parseLiveMessage(event.data);
-          if (!msg || cancelled || socketRef.current !== ws) return;
+          if (!msg || !current()) return;
           if (msg.resumption) handleRef.current = msg.resumption;
           if (msg.setupComplete && !ready) {
             ready = true;
             clearTimeout(setupTimer);
-            setPhase('listening');
             liveMedia.preparePlayer();
-            await liveMedia.startMic().catch(() => {
-              if (!cancelled) fallbackRef.current('mic');
-            });
-            if (cameraOnRef.current) {
-              await liveMedia.startCamera(frontCamera).catch(() => {
-                setCameraOn(false);
-                cameraOnRef.current = false;
-              });
+            try {
+              if (!(await liveMedia.startMic())) throw new Error('mic-unavailable');
+            } catch {
+              if (current()) fail('mic');
+              return;
+            }
+            if (!current()) return;
+            setPhase('listening');
+            if (cameraOnRef.current && getDeviceSettings().liveVideoConsent) {
+              await startCamera(cameraAttempt.current);
+              if (!current()) return;
             }
           }
           if (!ready) return;
@@ -338,36 +398,36 @@ export function LiveTutorCall({
             }
           }
           if (msg.turnComplete) finishTurn(true);
-          if (msg.goAway && !retriedRef.current && handleRef.current) {
-            retriedRef.current = true;
-            try { ws.close(); } catch { /* ignore */ }
-            connectSocket(creds, handleRef.current);
-          }
+          if (msg.goAway) lost('connection');
+        }).catch(() => {
+          if (current()) fail('connection');
         });
       };
 
-      ws.onerror = () => {
-        if (!cancelled && !endingRef.current && !ready) fallbackRef.current('connection');
-      };
-      ws.onclose = () => {
-        if (!cancelled && !endingRef.current && ready && !retriedRef.current && handleRef.current) {
-          retriedRef.current = true;
-          connectSocket(creds, handleRef.current);
-        } else if (!cancelled && !endingRef.current && !ready) {
-          fallbackRef.current('connection');
-        }
-      };
+      ws.onerror = () => lost('connection');
+      ws.onclose = () => lost('connection');
     };
 
     void (async () => {
       try {
-        const ok = await requestMediaPermissions(cameraOnRef.current);
-        if (!ok || cancelled) {
-          if (!cancelled) fallbackRef.current('mic');
+        if (!(await requestPermission('mic'))) {
+          if (!cancelled && !endingRef.current) setNotice(t('micPermissionDenied'));
+          fail('mic');
           return;
         }
+        if (cancelled || endingRef.current) return;
+        if (cameraOnRef.current) {
+          const granted = getDeviceSettings().liveVideoConsent && await requestPermission('camera');
+          if (cancelled || endingRef.current) return;
+          if (!granted) {
+            setNotice(t('cameraPermissionDenied'));
+            setCamera(false);
+          }
+        }
         await flush();
+        if (cancelled || endingRef.current) return;
         const [dev, speech] = await Promise.all([readDeviceSettings(), getSpeechPreferences()]);
+        if (cancelled || endingRef.current) return;
         const level = Math.max(1, Math.min(6, learning.onboarding?.level ?? 1));
         const res = await request('/v1/live/session', {
           method: 'POST',
@@ -400,7 +460,7 @@ export function LiveTutorCall({
           if (cancelled || !sessionIdRef.current) return;
           void send(`/v1/live/session/${sessionIdRef.current}/heartbeat`, 'POST', undefined).catch(err => {
             if (err instanceof GatewayRequestError && err.status === 404) {
-              fallbackRef.current('expired');
+              fail('expired');
             }
           });
         }, res.heartbeatSeconds * 1000);
@@ -408,11 +468,12 @@ export function LiveTutorCall({
       } catch (err) {
         if (cancelled) return;
         const code = err instanceof GatewayRequestError ? err.code : undefined;
-        fallbackRef.current(code ?? 'unavailable');
+        fail(code ?? 'unavailable');
       }
     })();
 
-    return () => {
+    function teardown() {
+      if (cancelled) return;
       cancelled = true;
       clearInterval(countdown);
       clearInterval(heartbeat);
@@ -420,11 +481,18 @@ export function LiveTutorCall({
       audioSub.remove();
       videoSub.remove();
       playSub.remove();
+      cameraSub.remove();
       appSub.remove();
       cleanupHardware();
+      closeGatewaySession();
       releaseAudio();
+    }
+    teardownRef.current = teardown;
+    return () => {
+      teardown();
+      teardownRef.current = null;
     };
-  }, [phase]);
+  }, [callActive]);
 
   const toggleMute = () => {
     const next = !muted;
@@ -432,45 +500,65 @@ export function LiveTutorCall({
     mutedRef.current = next;
     if (next) {
       setMicLevel(0);
-      if (socketRef.current?.readyState === WebSocket.OPEN) {
-        socketRef.current.send(audioEndMessage());
+      sendFrameRef.current?.(audioEndMessage());
+    }
+  };
+
+  const enableCamera = async (consentGranted = false) => {
+    if (!liveMedia || cameraPending.current || endingRef.current || !socketRef.current) return;
+    cameraPending.current = true;
+    const attempt = ++cameraAttempt.current;
+    const current = () => attempt === cameraAttempt.current && !endingRef.current;
+    try {
+      if (consentGranted) await updateDeviceSettings({ liveVideoConsent: true });
+      if (!current() || !getDeviceSettings().liveVideoConsent) return;
+      if (!(await requestPermission('camera'))) {
+        if (current()) setNotice(t('cameraPermissionDenied'));
+        return;
       }
+      if (!current() || !getDeviceSettings().liveVideoConsent) return;
+      setNotice('');
+      setCamera(true);
+      await startCamera(attempt);
+    } catch {
+      if (current()) setNotice(t('cameraPermissionDenied'));
+    } finally {
+      if (current()) cameraPending.current = false;
     }
   };
 
   const toggleCamera = () => {
-    const next = !cameraOn;
-    if (next) {
-      if (!device.liveVideoConsent) {
-        void updateDeviceSettings({ liveVideoConsent: true });
-      }
-      void requestMediaPermissions(true).then(() => {
-        setCameraOn(true);
-        cameraOnRef.current = true;
-        void liveMedia?.startCamera(frontCamera).catch(() => {
-          setCameraOn(false);
-          cameraOnRef.current = false;
-        });
-      });
-    } else {
-      setCameraOn(false);
-      cameraOnRef.current = false;
+    if (cameraOnRef.current) {
+      cameraAttempt.current += 1;
+      cameraPending.current = false;
+      setCamera(false);
       liveMedia?.stopCamera();
+    } else if (phase !== 'connecting') {
+      if (getDeviceSettings().liveVideoConsent) void enableCamera();
+      else setAskVideo(true);
     }
   };
 
   const switchFacing = () => {
-    const next = !frontCamera;
-    setFrontCamera(next);
-    if (cameraOn && liveMedia) {
-      void liveMedia.startCamera(next).catch(() => undefined);
+    frontRef.current = !frontRef.current;
+    if (cameraOnRef.current) {
+      cameraPending.current = false;
+      void startCamera(++cameraAttempt.current);
     }
   };
 
+  useEffect(() => {
+    if (callActive && !device.liveVideoConsent && cameraOnRef.current) {
+      cameraAttempt.current += 1;
+      cameraPending.current = false;
+      setCamera(false);
+      liveMedia?.stopCamera();
+    }
+  }, [callActive, device.liveVideoConsent]);
+
   const sendTyped = () => {
     const clean = text.trim();
-    if (!clean || socketRef.current?.readyState !== WebSocket.OPEN) return;
-    socketRef.current.send(textMessage(clean));
+    if (!clean || !sendFrameRef.current?.(textMessage(clean))) return;
     appendCaption('user', clean, true);
     setText('');
   };
@@ -530,7 +618,9 @@ export function LiveTutorCall({
             primary
             label={t('callAgain')}
             onPress={() => {
+              wordsRef.current?.abort();
               endingRef.current = false;
+              tutorRespondedRef.current = false;
               captionsRef.current = [];
               activeCaptionRef.current = {};
               setCaptions([]);
@@ -559,6 +649,23 @@ export function LiveTutorCall({
 
   return (
     <View style={styles.liveScreen}>
+      <Modal visible={askVideo} transparent animationType="fade" onRequestClose={() => setAskVideo(false)}>
+        <View style={styles.consentBackdrop} accessibilityViewIsModal>
+          <DetailCard>
+            <Image source={mascotWave} style={styles.consentMascot} />
+            <DetailText title>{t('title')}</DetailText>
+            <DetailText>{t('video')}</DetailText>
+            <DetailText>{t('details', { camera: t('camera') })}</DetailText>
+            <View style={styles.controls}>
+              <DetailButton primary testID="live-video-consent-agree" label={t('videoConsentAgree')} onPress={() => {
+                setAskVideo(false);
+                void enableCamera(true);
+              }} />
+              <DetailButton testID="live-video-consent-cancel" label={t('videoConsentCancel')} onPress={() => setAskVideo(false)} />
+            </View>
+          </DetailCard>
+        </View>
+      </Modal>
       {cameraOn && NativeCameraPreview && (
         <NativeCameraPreview style={StyleSheet.absoluteFill} />
       )}
@@ -642,6 +749,7 @@ export function LiveTutorCall({
 }
 
 const styles = StyleSheet.create({
+  consentBackdrop: { flex: 1, justifyContent: 'center', padding: 16, backgroundColor: '#24190d80' },
   screen: { flex: 1, backgroundColor: theme.colors.canvas, padding: 16 },
   endedContent: { alignItems: 'center', gap: 12, paddingVertical: 20 },
   liveScreen: { flex: 1, backgroundColor: theme.colors.canvas, justifyContent: 'space-between', padding: 12 },

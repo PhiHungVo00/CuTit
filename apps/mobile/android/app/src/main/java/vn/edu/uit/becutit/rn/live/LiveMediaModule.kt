@@ -46,6 +46,9 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     // --- Audio Input (16 kHz PCM16 mono) ---
     private val recording = AtomicBoolean(false)
     private var recordThread: Thread? = null
+    private var micRecorder: AudioRecord? = null
+    private val micLock = Any()
+    @Volatile private var invalidated = false
 
     // --- Audio Output (24 kHz PCM16 mono) ---
     private var audioTrack: AudioTrack? = null
@@ -59,10 +62,15 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var imageReader: ImageReader? = null
-    private var usingFrontCamera = true
+    private val cameraLock = Any()
+    private var previewSurface: Surface? = null
+    private var cameraGeneration = 0
+    private var camerasOpening = 0
+    private var cameraPromise: Promise? = null
     private var lastFrameSentAt = 0L
 
     private fun emit(event: String, params: com.facebook.react.bridge.WritableMap) {
+        if (invalidated || !context.hasActiveReactInstance()) return
         context
             .getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
             .emit(event, params)
@@ -75,7 +83,11 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     fun removeListeners(@Suppress("UNUSED_PARAMETER") count: Int) = Unit
 
     @ReactMethod
-    fun startMic(promise: Promise) {
+    fun startMic(promise: Promise) = synchronized(micLock) {
+        if (invalidated || (recordThread?.isAlive == true && !recording.get())) {
+            promise.reject("E_MIC_BUSY", "Microphone is stopping")
+            return
+        }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             promise.reject("E_MIC_PERMISSION", "RECORD_AUDIO permission required")
             return
@@ -115,15 +127,25 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
             return
         }
 
+        try {
+            recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+        } catch (err: Exception) {
+            recorder.release()
+            recording.set(false)
+            promise.reject("E_MIC_FAILED", err)
+            return
+        }
+        micRecorder = recorder
         recordThread = Thread({
             val samples = ShortArray(CHUNK_SAMPLES)
             val bytes = ByteArray(CHUNK_SAMPLES * 2)
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             try {
-                recorder.startRecording()
                 while (recording.get()) {
                     val count = recorder.read(samples, 0, CHUNK_SAMPLES)
-                    if (count <= 0) continue
+                    if (count < 0 || !recording.get()) break
+                    if (count == 0) continue
                     var sumSq = 0.0
                     buf.clear()
                     for (i in 0 until count) {
@@ -149,6 +171,7 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
                     if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
                 }
                 recorder.release()
+                recording.set(false)
             }
         }, "CuTitLiveMic").apply { start() }
         promise.resolve(true)
@@ -156,14 +179,20 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun stopMic() {
-        recording.set(false)
-        recordThread = null
+        synchronized(micLock) {
+            recording.set(false)
+            runCatching { micRecorder?.stop() }
+            micRecorder = null
+            val thread = recordThread
+            runCatching { thread?.join(250) }
+            if (thread?.isAlive != true) recordThread = null
+        }
     }
 
     @ReactMethod
     fun preparePlayer() {
         synchronized(trackLock) {
-            if (audioTrack != null) return
+            if (invalidated || audioTrack != null) return
             val minBuf = AudioTrack.getMinBufferSize(
                 trackSampleRate,
                 AudioFormat.CHANNEL_OUT_MONO,
@@ -178,13 +207,20 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                 .build()
-            audioTrack = AudioTrack(
-                attrs,
-                format,
-                minBuf * 2,
-                AudioTrack.MODE_STREAM,
-                android.media.AudioManager.AUDIO_SESSION_ID_GENERATE,
-            ).apply { play() }
+            val track = runCatching {
+                AudioTrack(
+                    attrs,
+                    format,
+                    minBuf * 2,
+                    AudioTrack.MODE_STREAM,
+                    android.media.AudioManager.AUDIO_SESSION_ID_GENERATE,
+                )
+            }.getOrNull() ?: return
+            if (track.state != AudioTrack.STATE_INITIALIZED || runCatching { track.play() }.isFailure) {
+                track.release()
+                return
+            }
+            audioTrack = track
         }
     }
 
@@ -195,8 +231,11 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
         synchronized(trackLock) {
             if (audioTrack == null) preparePlayer()
             val track = audioTrack ?: return
-            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
-            track.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING)
+            val count = runCatching {
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+                track.write(pcm, 0, pcm.size, AudioTrack.WRITE_NON_BLOCKING)
+            }.getOrDefault(0)
+            if (count <= 0) return
             if (!lastPlayingState) {
                 lastPlayingState = true
                 emit("livePlaybackState", Arguments.createMap().apply { putBoolean("playing", true) })
@@ -236,13 +275,26 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
             promise.reject("E_CAMERA_PERMISSION", "CAMERA permission required")
             return
         }
-        usingFrontCamera = front
-        stopCamera()
-        ensureCameraThread()
-        val handler = cameraHandler ?: run {
-            promise.reject("E_CAMERA_FAILED", "No camera handler")
+        synchronized(cameraLock) {
+            if (invalidated) {
+                promise.reject("E_CAMERA_CANCELLED", "Camera module closed")
+                return
+            }
+            ensureCameraThread()
+            val handler = checkNotNull(cameraHandler)
+            handler.post { openCamera(front, promise, handler) }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openCamera(front: Boolean, promise: Promise, handler: Handler) {
+        closeCamera()
+        if (invalidated) {
+            promise.reject("E_CAMERA_CANCELLED", "Camera module closed")
             return
         }
+        cameraPromise = promise
+        val generation = cameraGeneration
         try {
             val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val targetFacing = if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
@@ -250,13 +302,14 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
                 manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == targetFacing
             } ?: manager.cameraIdList.firstOrNull()
             if (cameraId == null) {
-                promise.reject("E_CAMERA_NONE", "No camera available")
+                failCamera("No camera available")
                 return
             }
 
             val reader = ImageReader.newInstance(640, 480, ImageFormat.JPEG, 2)
             imageReader = reader
             reader.setOnImageAvailableListener({ r ->
+                if (invalidated || generation != cameraGeneration) return@setOnImageAvailableListener
                 val img = r.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
                     val now = SystemClock.elapsedRealtime()
@@ -274,55 +327,118 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
                 }
             }, handler)
 
-            manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
-                override fun onOpened(device: CameraDevice) {
-                    cameraDevice = device
-                    startCaptureSession(device, reader.surface, handler)
-                    promise.resolve(true)
-                }
-
-                override fun onDisconnected(device: CameraDevice) {
-                    device.close()
-                    if (cameraDevice === device) cameraDevice = null
-                }
-
-                override fun onError(device: CameraDevice, error: Int) {
-                    device.close()
-                    if (cameraDevice === device) cameraDevice = null
-                    promise.reject("E_CAMERA_ERROR", "Camera error $error")
-                }
-            }, handler)
-        } catch (err: Exception) {
-            stopCamera()
-            promise.reject("E_CAMERA_FAILED", err)
+            camerasOpening += 1
+            try {
+                manager.openCamera(cameraId, cameraCallback(reader, handler, generation), handler)
+            } catch (err: Exception) {
+                camerasOpening -= 1
+                throw err
+            }
+        } catch (_: Exception) {
+            failCamera("Cannot open camera")
         }
     }
 
-    private fun startCaptureSession(device: CameraDevice, readerSurface: Surface, handler: Handler) {
-        val surfaces = mutableListOf(readerSurface)
-        val previewTexture: SurfaceTexture? = previewHolder?.surfaceTexture
-        val previewSurface = previewTexture?.let {
-            it.setDefaultBufferSize(640, 480)
-            Surface(it).also { s -> surfaces.add(s) }
+    private fun cameraCallback(reader: ImageReader, handler: Handler, generation: Int) =
+        object : CameraDevice.StateCallback() {
+            private var opening = true
+
+            private fun openedOrFailed() {
+                if (!opening) return
+                opening = false
+                camerasOpening -= 1
+                quitCameraThreadIfIdle(handler)
+            }
+
+            override fun onOpened(device: CameraDevice) {
+                if (invalidated || generation != cameraGeneration) {
+                    device.close()
+                    openedOrFailed()
+                    return
+                }
+                openedOrFailed()
+                cameraDevice = device
+                startCaptureSession(device, reader.surface, handler, generation)
+            }
+
+            override fun onDisconnected(device: CameraDevice) {
+                device.close()
+                openedOrFailed()
+                if (generation == cameraGeneration) failCamera("Camera disconnected")
+            }
+
+            override fun onError(device: CameraDevice, error: Int) {
+                device.close()
+                openedOrFailed()
+                if (generation == cameraGeneration) failCamera("Camera error $error")
+            }
+        }
+
+    private fun quitCameraThreadIfIdle(handler: Handler) {
+        if (invalidated && camerasOpening == 0) handler.looper.quitSafely()
+    }
+
+    private fun startCaptureSession(
+        device: CameraDevice,
+        readerSurface: Surface,
+        handler: Handler,
+        generation: Int,
+        previewRetries: Int = 10,
+    ) {
+        if (invalidated || generation != cameraGeneration) return
+        val texture: SurfaceTexture? = previewHolder?.surfaceTexture
+        if (texture == null && previewRetries > 0) {
+            handler.postDelayed({
+                startCaptureSession(device, readerSurface, handler, generation, previewRetries - 1)
+            }, 30)
+            return
         }
         try {
+            val preview = texture?.let {
+                it.setDefaultBufferSize(640, 480)
+                Surface(it)
+            }
+            previewSurface = preview
+            val surfaces = listOfNotNull(readerSurface, preview)
             @Suppress("DEPRECATION")
             device.createCaptureSession(surfaces, object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(session: CameraCaptureSession) {
+                    if (invalidated || generation != cameraGeneration) {
+                        session.close()
+                        return
+                    }
                     captureSession = session
-                    val req = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                        addTarget(readerSurface)
-                        if (previewSurface != null) addTarget(previewSurface)
-                        set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                    }.build()
-                    runCatching { session.setRepeatingRequest(req, null, handler) }
+                    try {
+                        val req = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            addTarget(readerSurface)
+                            if (preview != null) addTarget(preview)
+                            set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+                        }.build()
+                        session.setRepeatingRequest(req, null, handler)
+                        val pending = cameraPromise
+                        cameraPromise = null
+                        pending?.resolve(true)
+                    } catch (_: Exception) {
+                        failCamera("Cannot start camera capture")
+                    }
                 }
 
-                override fun onConfigureFailed(session: CameraCaptureSession) = Unit
+                override fun onConfigureFailed(session: CameraCaptureSession) {
+                    session.close()
+                    if (generation == cameraGeneration) failCamera("Cannot configure camera")
+                }
             }, handler)
         } catch (_: Exception) {
-            // Camera closed during setup
+            failCamera("Cannot create camera session")
         }
+    }
+
+    private fun failCamera(message: String) {
+        val pending = cameraPromise
+        cameraPromise = null
+        closeCamera()
+        if (pending != null) pending.reject("E_CAMERA_FAILED", message)
+        else emit("liveCameraError", Arguments.createMap())
     }
 
     private fun normalizeAndEncodeJpeg(raw: ByteArray, mirror: Boolean): String? {
@@ -348,12 +464,22 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun stopCamera() {
+        synchronized(cameraLock) { cameraHandler?.post { closeCamera() } }
+    }
+
+    private fun closeCamera() {
+        cameraGeneration += 1
+        val pending = cameraPromise
+        cameraPromise = null
+        pending?.reject("E_CAMERA_CANCELLED", "Camera stopped")
         runCatching { captureSession?.close() }
         captureSession = null
         runCatching { cameraDevice?.close() }
         cameraDevice = null
         runCatching { imageReader?.close() }
         imageReader = null
+        previewSurface?.release()
+        previewSurface = null
         lastFrameSentAt = 0L
     }
 
@@ -365,12 +491,19 @@ class LiveMediaModule(private val context: ReactApplicationContext) :
     }
 
     override fun invalidate() {
+        invalidated = true
         stopMic()
         disposePlayer()
-        stopCamera()
-        cameraThread?.quitSafely()
-        cameraThread = null
-        cameraHandler = null
+        synchronized(cameraLock) {
+            val handler = cameraHandler
+            // Đợi callback mở camera còn chờ để có thể đóng CameraDevice nó trả về.
+            handler?.post {
+                closeCamera()
+                quitCameraThreadIfIdle(handler)
+            }
+            cameraThread = null
+            cameraHandler = null
+        }
         super.invalidate()
     }
 

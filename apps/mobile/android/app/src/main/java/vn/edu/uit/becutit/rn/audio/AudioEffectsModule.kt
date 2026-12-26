@@ -20,7 +20,7 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
     private var ducked = false
 
     private val sfxIds = mutableMapOf<String, Int>()
-    private val soundPool: SoundPool by lazy {
+    private val soundPool = lazy {
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -50,12 +50,12 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
         main.post {
             val existing = sfxIds[name]
             if (existing != null) {
-                soundPool.play(existing, 0.7f, 0.7f, 1, 0, 1f)
+                soundPool.value.play(existing, 0.7f, 0.7f, 1, 0, 1f)
                 return@post
             }
             val resId = rawResId(name)
             if (resId == 0) return@post
-            val loaded = soundPool.load(context, resId, 1)
+            val loaded = soundPool.value.load(context, resId, 1)
             sfxIds[name] = loaded
         }
     }
@@ -118,7 +118,7 @@ class AudioEffectsModule(private val context: ReactApplicationContext) :
     override fun invalidate() {
         main.post {
             stopMusicInternal()
-            runCatching { soundPool.release() }
+            if (soundPool.isInitialized()) runCatching { soundPool.value.release() }
             sfxIds.clear()
         }
         super.invalidate()

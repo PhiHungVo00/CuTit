@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { acquireAudio } from '@vietlearning/shared/audio/focus';
 import { stopSample } from '../audio/playSample';
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
 
@@ -25,6 +26,7 @@ type Session = {
   id: string;
   native: NativeRecorder;
   completion?: Promise<void>;
+  releaseAudio?: () => void;
 };
 
 let nextSessionId = 0;
@@ -52,6 +54,7 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
       if (session?.completion) {
         session.native.stop(session.id);
       }
+      session?.releaseAudio?.();
     };
   }, []);
 
@@ -107,6 +110,7 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
       return;
     }
 
+    session.releaseAudio = acquireAudio('record');
     await new Promise<void>(ready => {
       session.completion = (async () => {
         try {
@@ -135,6 +139,7 @@ export function usePcmRecorder({ discardAfterUse = false } = {}): {
               : 'Không thể ghi âm.',
           );
         } finally {
+          session.releaseAudio?.();
           ready();
         }
       })();

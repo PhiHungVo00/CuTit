@@ -5,7 +5,7 @@ import { playSample } from '../audio/playSample';
  * (`apps/mfe-knowledge/src/components/culture/`, `packages/ui/src/cu/cu-know.css`)
  * và ảnh mẫu `_ref/04-van-hoa.png`.
  */
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   GatewayRequestError,
   describeGatewayError,
@@ -95,6 +95,8 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
   const [askState, setAskState] = useState<AskState>({ status: 'idle' });
   const [highlight, setHighlight] = useState<string | null>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(scrollTimer.current), []);
   const cardOffsets = useRef<Record<string, number>>({});
   const listOffsetY = useRef(0);
 
@@ -122,7 +124,8 @@ export function CultureSubScreen({ onBack, open }: SubRouteProps) {
     setQuery('');
     setCategory(ALL);
     setHighlight(id);
-    setTimeout(() => {
+    clearTimeout(scrollTimer.current);
+    scrollTimer.current = setTimeout(() => {
       const y = cardOffsets.current[id];
       if (y !== undefined) {
         scrollRef.current?.scrollTo({

@@ -4,8 +4,8 @@ import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { createRealtime, createSocialRest } from '@vietlearning/api-client/social';
 import type { CallJoinInfo, CallParticipant, WsServerFrame } from '@vietlearning/contracts/api';
 import type { MediaStream as NativeStream } from 'react-native-webrtc';
-import { MeshTransport } from '../../../mfe-social/src/call/transport/MeshTransport';
-import type { PcLike } from '../../../mfe-social/src/call/transport/CallTransport';
+import { MeshTransport } from './transport/MeshTransport';
+import type { PcLike } from './transport/CallTransport';
 import { currentUser, session } from '../auth/session';
 import { createNativePeer, openMicrophone, readAudioStats, stopMicrophone, type CallStats } from './nativeMedia';
 
@@ -348,6 +348,7 @@ function createTrialCall(publish: (view: CallView) => void, target?: CallTarget)
   }
 
   function timeConnection(call: Attempt) {
+    clearTimeout(call.connectTimer);
     call.connectTimer = setTimeout(() => {
       if (isCurrent(call)) finish('error', 'Hết thời gian kết nối âm thanh.');
     }, 25_000);

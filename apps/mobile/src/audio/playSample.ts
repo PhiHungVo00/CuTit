@@ -1,3 +1,4 @@
+import { isRemoteAudioUrl } from '../networkUrls';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GatewayRequestError, gatewayBaseUrl, request } from '@vietlearning/api-client';
 import { SynthesizeResponseSchema } from '@vietlearning/contracts/api/endpoints';
@@ -119,6 +120,7 @@ export function stopSample(): void {
 }
 
 export async function playRemoteAudio(url: string): Promise<void> {
+  if (!isRemoteAudioUrl(url)) throw new Error('invalid-audio-url');
   if (!native) throw new Error('playback-unavailable');
   stopSample();
   const release = acquireAudio('lesson-audio');
@@ -208,7 +210,10 @@ export async function playSample(input: string | readonly string[], options: Opt
           }
           throw error;
         });
-        if (live()) await native.play(response.audioUrl, speechRate);
+        if (live()) {
+          if (!isRemoteAudioUrl(response.audioUrl)) throw new Error('invalid-audio-url');
+          await native.play(response.audioUrl, speechRate);
+        }
         remaining = remaining.slice(length).trimStart();
       }
     }
