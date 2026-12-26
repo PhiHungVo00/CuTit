@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import {
   AnnouncementTargetPathSchema,
@@ -19,8 +20,14 @@ const { pushBroadcasts: broadcasts, pushBroadcastDeliveries: deliveries, pushTok
 type BroadcastRow = typeof broadcasts.$inferSelect;
 
 const MAX_DELIVERY_ATTEMPTS = 3;
-const STALE_SENDING_MS = 2 * 60_000;
+// Phải lớn hơn thời gian xấu nhất của một lô FCM (~250 giây với 500 token, concurrency 20, timeout 10s).
+const LEASE_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
+
+/** Khóa ghi chung khi xác nhận gửi/hẹn giờ chiến dịch (chống 2 request đồng thời lách hạn mức 24 giờ). */
+async function lockBroadcastConfirm(tx: Db): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(434, 2)`);
+}
 
 export interface BroadcastPolicyDeps {
   minAppBuild: number;
@@ -99,6 +106,17 @@ export async function countAnnouncementAudience(
   return { total: row?.total ?? 0, vi: row?.vi ?? 0, en: row?.en ?? 0 };
 }
 
+/** Điều kiện chiến dịch được tính vào hạn mức 24 giờ và khoảng cách tối thiểu giữa hai lần gửi. */
+function quotaBroadcastWhere(): SQL {
+  return or(
+    inArray(broadcasts.status, ['scheduled', 'sending', 'sent']),
+    and(
+      inArray(broadcasts.status, ['cancelled', 'failed']),
+      or(isNotNull(broadcasts.startedAt), sql`${broadcasts.sentCount} > 0`)
+    )
+  )!;
+}
+
 async function countSentLast24h(db: Db, now: Date): Promise<number> {
   const since = new Date(now.getTime() - DAY_MS);
   const [row] = await db
@@ -106,11 +124,23 @@ async function countSentLast24h(db: Db, now: Date): Promise<number> {
     .from(broadcasts)
     .where(
       and(
-        inArray(broadcasts.status, ['scheduled', 'sending', 'sent']),
-        gte(sql`coalesce(${broadcasts.confirmedAt}, ${broadcasts.sentAt}, ${broadcasts.scheduledAt})`, since)
+        quotaBroadcastWhere(),
+        gte(sql`coalesce(${broadcasts.confirmedAt}, ${broadcasts.startedAt}, ${broadcasts.sentAt}, ${broadcasts.scheduledAt})`, since)
       )
     );
   return row?.n ?? 0;
+}
+
+async function hasBroadcastWithinInterval(db: Db, candidateAt: Date, intervalMs: number): Promise<boolean> {
+  const from = new Date(candidateAt.getTime() - intervalMs);
+  const to = new Date(candidateAt.getTime() + intervalMs);
+  const effAt = sql`coalesce(${broadcasts.sentAt}, ${broadcasts.startedAt}, ${broadcasts.scheduledAt}, ${broadcasts.confirmedAt})`;
+  const [row] = await db
+    .select({ id: broadcasts.id })
+    .from(broadcasts)
+    .where(and(quotaBroadcastWhere(), gte(effAt, from), lte(effAt, to)))
+    .limit(1);
+  return Boolean(row);
 }
 
 export async function getBroadcastStats(db: Db, policy: BroadcastPolicyDeps, now: Date): Promise<BroadcastStats> {
@@ -222,6 +252,7 @@ export async function confirmBroadcastTx(
   policy: BroadcastPolicyDeps,
   now: Date
 ): Promise<BroadcastItem> {
+  await lockBroadcastConfirm(tx);
   const [existing] = await tx.select().from(broadcasts).where(eq(broadcasts.id, id)).for('update');
   if (!existing) throw new GatewayError(404, 'broadcast_not_found');
   if (existing.status !== 'draft') throw new GatewayError(409, 'broadcast_invalid_state');
@@ -242,6 +273,9 @@ export async function confirmBroadcastTx(
       throw new GatewayError(400, 'invalid_schedule', 'Thời gian hẹn gửi phải cách hiện tại từ 2 phút đến 30 ngày');
     }
     scheduledAt = parsed;
+  }
+  if (await hasBroadcastWithinInterval(tx, scheduledAt, BROADCAST_LIMITS.minIntervalMs)) {
+    throw new GatewayError(429, 'rate_limited', 'Cần chờ ít nhất 4 giờ giữa hai lần gửi thông báo hàng loạt');
   }
   const audience = await countAnnouncementAudience(tx, policy.minAppBuild, existing.localeFilter);
   if (audience.total !== input.expectedCount) {
@@ -272,48 +306,60 @@ export async function cancelBroadcast(db: Db, id: string, now: Date): Promise<Br
   }
   const [updated] = await db
     .update(broadcasts)
-    .set({ status: 'cancelled', cancelledAt: now, updatedAt: now })
+    .set({ status: 'cancelled', cancelledAt: now, leaseToken: null, leaseUntil: null, updatedAt: now })
     .where(eq(broadcasts.id, id))
     .returning();
   return toItem(updated!);
 }
 
-async function syncBroadcastCounters(db: Db, broadcastId: string, now: Date): Promise<{ sent: number; failed: number; invalid: number; queued: number }> {
+async function syncBroadcastCounters(
+  db: Db,
+  broadcastId: string,
+  leaseToken: string,
+  now: Date
+): Promise<{ sent: number; failed: number; invalid: number; skipped: number; queued: number; sending: number } | null> {
   const [agg] = await db
     .select({
       total: count(),
       queued: sql<number>`count(*) filter (where ${deliveries.status} = 'queued')::int`,
+      sending: sql<number>`count(*) filter (where ${deliveries.status} = 'sending')::int`,
       sent: sql<number>`count(*) filter (where ${deliveries.status} = 'sent')::int`,
       failed: sql<number>`count(*) filter (where ${deliveries.status} = 'failed')::int`,
-      invalid: sql<number>`count(*) filter (where ${deliveries.status} = 'invalid')::int`
+      invalid: sql<number>`count(*) filter (where ${deliveries.status} = 'invalid')::int`,
+      skipped: sql<number>`count(*) filter (where ${deliveries.status} = 'skipped')::int`
     })
     .from(deliveries)
     .where(eq(deliveries.broadcastId, broadcastId));
   const counts = {
     total: agg?.total ?? 0,
     queued: agg?.queued ?? 0,
+    sending: agg?.sending ?? 0,
     sent: agg?.sent ?? 0,
     failed: agg?.failed ?? 0,
-    invalid: agg?.invalid ?? 0
+    invalid: agg?.invalid ?? 0,
+    skipped: agg?.skipped ?? 0
   };
-  await db
+  const [updated] = await db
     .update(broadcasts)
     .set({
       targetCount: counts.total,
       sentCount: counts.sent,
       failedCount: counts.failed,
       invalidTokenCount: counts.invalid,
+      skippedCount: counts.skipped,
       updatedAt: now
     })
-    .where(eq(broadcasts.id, broadcastId));
-  return counts;
+    .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)))
+    .returning({ id: broadcasts.id });
+  return updated ? counts : null;
 }
 
 /**
- * Chạy một chiến dịch theo cách idempotent và chịu lỗi khởi động lại:
- * - Khóa trạng thái `scheduled -> sending` (hoặc tiếp tục `sending` khi phục hồi).
- * - Ghi sổ `push_broadcast_deliveries` bằng `ON CONFLICT DO NOTHING` để KHÔNG BAO GIỜ gửi trùng token đã xử lý.
- * - Trước mỗi lô đều kiểm lại trạng thái `cancelled` và công tắc tổng `push` / `broadcastPush`.
+ * Chạy một chiến dịch theo cách idempotent và chịu lỗi khởi động lại / nhiều instance Gateway:
+ * - Gói nhận quyền `scheduled -> sending` + chụp sổ `push_broadcast_deliveries` + `snapshot_done = true` trong MỘT giao dịch.
+ * - Dùng `lease_token` / `lease_until` làm fencing token cho cả chiến dịch lẫn từng lô `deliveries`.
+ * - Chiếm lô bằng `UPDATE ... FOR UPDATE SKIP LOCKED` trước khi gọi provider, gia hạn lease theo lô.
+ * - Mọi lần ghi kết quả kiểm lại `lease_token` còn khớp để worker cũ trả về muộn không ghi đè.
  */
 export async function dispatchBroadcast(
   broadcastId: string,
@@ -327,87 +373,147 @@ export async function dispatchBroadcast(
 
   if (!deps.provider || !(await deps.pushEnabled()) || !(await deps.broadcastEnabled())) return;
 
-  // 1. Giành quyền xử lý nguyên tử (không trùng giữa nhiều instance Gateway)
-  const staleBefore = new Date(startNow.getTime() - STALE_SENDING_MS);
-  const claimWhere = opts.recoverSending
-    ? and(eq(broadcasts.id, broadcastId), or(eq(broadcasts.status, 'scheduled'), eq(broadcasts.status, 'sending')))
-    : and(
-        eq(broadcasts.id, broadcastId),
-        or(
-          and(eq(broadcasts.status, 'scheduled'), lte(broadcasts.scheduledAt, startNow)),
-          and(eq(broadcasts.status, 'sending'), lte(broadcasts.updatedAt, staleBefore))
-        )
-      );
+  const leaseToken = randomUUID();
+  const leaseUntil = new Date(startNow.getTime() + LEASE_MS);
 
-  const [claimed] = await db
-    .update(broadcasts)
-    .set({
-      status: 'sending',
-      startedAt: sql`coalesce(${broadcasts.startedAt}, ${startNow})`,
-      updatedAt: startNow
-    })
-    .where(claimWhere)
-    .returning();
+  // 1 + 2. Giành quyền xử lý và chụp danh sách người nhận nguyên tử trong cùng 1 transaction
+  const claimed = await db.transaction(async (tx) => {
+    const claimWhere = opts.recoverSending
+      ? and(eq(broadcasts.id, broadcastId), or(eq(broadcasts.status, 'scheduled'), eq(broadcasts.status, 'sending')))
+      : and(
+          eq(broadcasts.id, broadcastId),
+          or(
+            and(eq(broadcasts.status, 'scheduled'), lte(broadcasts.scheduledAt, startNow)),
+            and(
+              eq(broadcasts.status, 'sending'),
+              or(isNull(broadcasts.leaseUntil), lte(broadcasts.leaseUntil, startNow))
+            )
+          )
+        );
+    const [row] = await tx
+      .update(broadcasts)
+      .set({
+        status: 'sending',
+        startedAt: sql`coalesce(${broadcasts.startedAt}, ${startNow})`,
+        leaseToken,
+        leaseUntil,
+        updatedAt: startNow
+      })
+      .where(claimWhere)
+      .returning();
+    if (!row) return null;
+
+    if (!row.snapshotDone) {
+      await tx.execute(sql`
+        INSERT INTO ${deliveries} (broadcast_id, token_id, status, attempts, updated_at)
+        SELECT ${broadcastId}::uuid, ${pushTokens.id}, 'queued', 0, ${startNow}
+        FROM ${pushTokens}
+        INNER JOIN ${users} ON ${users.id} = ${pushTokens.userId}
+        WHERE ${eligibleTokenWhere(deps.minAppBuild, row.localeFilter)}
+        ON CONFLICT (broadcast_id, token_id) DO NOTHING
+      `);
+      await tx
+        .update(broadcasts)
+        .set({ snapshotDone: true, updatedAt: startNow })
+        .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.leaseToken, leaseToken)));
+    }
+    return row;
+  });
   if (!claimed) return;
 
-  // 2. Chỉ chụp danh sách người nhận ở lần bắt đầu đầu tiên (tránh thêm người mới giữa chừng khi resume)
-  if (!claimed.startedAt || claimed.startedAt.getTime() === startNow.getTime()) {
-    await db.execute(sql`
-      INSERT INTO ${deliveries} (broadcast_id, token_id, status, attempts, updated_at)
-      SELECT ${broadcastId}::uuid, ${pushTokens.id}, 'queued', 0, ${startNow}
-      FROM ${pushTokens}
-      INNER JOIN ${users} ON ${users.id} = ${pushTokens.userId}
-      WHERE ${eligibleTokenWhere(deps.minAppBuild, claimed.localeFilter)}
-      ON CONFLICT (broadcast_id, token_id) DO NOTHING
-    `);
-  }
-  await syncBroadcastCounters(db, broadcastId, startNow);
+  if (!(await syncBroadcastCounters(db, broadcastId, leaseToken, startNow))) return;
 
   const targetPath = AnnouncementTargetPathSchema.parse(claimed.targetPath);
   const titleByLocale: Record<PushLocale, string> = { vi: claimed.titleVi, en: claimed.titleEn };
   const bodyByLocale: Record<PushLocale, string> = { vi: claimed.bodyVi, en: claimed.bodyEn };
 
-  // 3. Gửi theo từng lô ≤ 500 token
+  // 3. Chiếm & gửi theo từng lô ≤ 500 token
   while (true) {
     const loopNow = nowFn();
-    const [fresh] = await db.select({ status: broadcasts.status }).from(broadcasts).where(eq(broadcasts.id, broadcastId));
-    if (!fresh || fresh.status !== 'sending') return;
-
-    if (!(await deps.pushEnabled()) || !(await deps.broadcastEnabled())) {
+    const pushOn = await deps.pushEnabled();
+    const broadcastOn = await deps.broadcastEnabled();
+    if (!pushOn || !broadcastOn) {
       await db
         .update(broadcasts)
-        .set({ status: 'cancelled', cancelledAt: loopNow, updatedAt: loopNow })
-        .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending')));
+        .set({ status: 'cancelled', cancelledAt: loopNow, leaseToken: null, leaseUntil: null, updatedAt: loopNow })
+        .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)));
       return;
     }
 
-    const batch = await db
-      .select({
-        tokenId: deliveries.tokenId,
-        attempts: deliveries.attempts,
-        token: pushTokens.token,
-        locale: pushTokens.locale,
-        appBuild: pushTokens.appBuild,
-        announcementsOptIn: pushTokens.announcementsOptIn,
-        announcementsConsentId: pushTokens.announcementsConsentId,
-        disabledAt: pushTokens.disabledAt,
-        isGuest: users.isGuest,
-        deletedAt: users.deletedAt,
-        deleteAt: users.deleteAt,
-        lockedAt: users.lockedAt
-      })
-      .from(deliveries)
-      .innerJoin(pushTokens, eq(pushTokens.id, deliveries.tokenId))
-      .innerJoin(users, eq(users.id, pushTokens.userId))
-      .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.status, 'queued')))
-      .limit(batchSize);
+    const staleClaimBefore = new Date(loopNow.getTime() - LEASE_MS);
+    const batchLeaseUntil = new Date(loopNow.getTime() + LEASE_MS);
 
-    if (!batch.length) break;
+    const claimedBatch = await db.transaction(async (tx) => {
+      // Gia hạn lease và kiểm lại chiến dịch vẫn do mình giữ quyền
+      const [owned] = await tx
+        .update(broadcasts)
+        .set({ leaseUntil: batchLeaseUntil, updatedAt: loopNow })
+        .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)))
+        .returning({ id: broadcasts.id });
+      if (!owned) return null;
+
+      // Chiếm nguyên tử lô chưa gửi hoặc lô bị treo quá LEASE_MS (không tranh chấp giữa các worker)
+      const picked = await tx.execute(sql`
+        WITH picked AS (
+          SELECT d.token_id
+          FROM push_broadcast_deliveries d
+          WHERE d.broadcast_id = ${broadcastId}::uuid
+            AND (
+              d.status = 'queued'
+              OR (d.status = 'sending' AND (d.claimed_at IS NULL OR d.claimed_at <= ${staleClaimBefore}))
+            )
+          LIMIT ${batchSize}
+          FOR UPDATE SKIP LOCKED
+        )
+        UPDATE push_broadcast_deliveries d
+        SET status = 'sending',
+            lease_token = ${leaseToken}::uuid,
+            claimed_at = ${loopNow},
+            updated_at = ${loopNow}
+        FROM picked
+        WHERE d.broadcast_id = ${broadcastId}::uuid AND d.token_id = picked.token_id
+        RETURNING d.token_id
+      `);
+      const pickedRows = Array.isArray(picked) ? picked : (picked as { rows: Array<{ token_id: string }> }).rows;
+      const ids = (pickedRows as Array<{ token_id: string }>).map((r) => r.token_id);
+      if (!ids.length) return [];
+
+      return tx
+        .select({
+          tokenId: deliveries.tokenId,
+          attempts: deliveries.attempts,
+          token: pushTokens.token,
+          locale: pushTokens.locale,
+          appBuild: pushTokens.appBuild,
+          announcementsOptIn: pushTokens.announcementsOptIn,
+          announcementsConsentId: pushTokens.announcementsConsentId,
+          disabledAt: pushTokens.disabledAt,
+          isGuest: users.isGuest,
+          deletedAt: users.deletedAt,
+          deleteAt: users.deleteAt,
+          lockedAt: users.lockedAt
+        })
+        .from(deliveries)
+        .innerJoin(pushTokens, eq(pushTokens.id, deliveries.tokenId))
+        .innerJoin(users, eq(users.id, pushTokens.userId))
+        .where(
+          and(
+            eq(deliveries.broadcastId, broadcastId),
+            eq(deliveries.leaseToken, leaseToken),
+            inArray(deliveries.tokenId, ids)
+          )
+        );
+    });
+
+    if (claimedBatch === null) return;
+    if (!claimedBatch.length) break;
 
     const skippedIds: string[] = [];
     const sendable: Array<{ tokenId: string; token: string; locale: PushLocale; consentId: string; attempts: number }> = [];
-    for (const row of batch) {
+    for (const row of claimedBatch) {
+      const localeOk = claimed.localeFilter === 'all' || row.locale === claimed.localeFilter;
       const stillEligible =
+        localeOk &&
         row.announcementsOptIn &&
         row.announcementsConsentId &&
         !row.disabledAt &&
@@ -431,18 +537,24 @@ export async function dispatchBroadcast(
     if (skippedIds.length) {
       await db
         .update(deliveries)
-        .set({ status: 'invalid', updatedAt: loopNow })
-        .where(and(eq(deliveries.broadcastId, broadcastId), inArray(deliveries.tokenId, skippedIds)));
-      await db
-        .update(broadcasts)
-        .set({ skippedCount: sql`${broadcasts.skippedCount} + ${skippedIds.length}`, updatedAt: loopNow })
-        .where(eq(broadcasts.id, broadcastId));
+        .set({ status: 'skipped', leaseToken: null, claimedAt: null, updatedAt: loopNow })
+        .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.leaseToken, leaseToken), inArray(deliveries.tokenId, skippedIds)));
     }
 
     let sawRetry = false;
     for (const locale of ['vi', 'en'] as PushLocale[]) {
       const group = sendable.filter((r) => r.locale === locale);
       if (!group.length) continue;
+
+      // Gia hạn lease trước mỗi nhóm ngôn ngữ để không hết hạn giữa chừng
+      const groupNow = nowFn();
+      const [stillOwned] = await db
+        .update(broadcasts)
+        .set({ leaseUntil: new Date(groupNow.getTime() + LEASE_MS), updatedAt: groupNow })
+        .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)))
+        .returning({ id: broadcasts.id });
+      if (!stillOwned) return;
+
       const msg = buildAnnouncementPayload({
         broadcastId,
         title: titleByLocale[locale],
@@ -471,7 +583,7 @@ export async function dispatchBroadcast(
         else fatalConfig = true;
       }
 
-      if (invalidSet.size) await disableTokens(db, [...invalidSet], loopNow);
+      if (invalidSet.size) await disableTokens(db, [...invalidSet], groupNow);
 
       const sentIds: string[] = [];
       const invalidIds: string[] = [];
@@ -490,61 +602,65 @@ export async function dispatchBroadcast(
       if (sentIds.length) {
         await db
           .update(deliveries)
-          .set({ status: 'sent', attempts: sql`${deliveries.attempts} + 1`, updatedAt: touch })
-          .where(and(eq(deliveries.broadcastId, broadcastId), inArray(deliveries.tokenId, sentIds)));
+          .set({ status: 'sent', attempts: sql`${deliveries.attempts} + 1`, leaseToken: null, claimedAt: null, updatedAt: touch })
+          .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.leaseToken, leaseToken), inArray(deliveries.tokenId, sentIds)));
       }
       if (invalidIds.length) {
         await db
           .update(deliveries)
-          .set({ status: 'invalid', attempts: sql`${deliveries.attempts} + 1`, updatedAt: touch })
-          .where(and(eq(deliveries.broadcastId, broadcastId), inArray(deliveries.tokenId, invalidIds)));
+          .set({ status: 'invalid', attempts: sql`${deliveries.attempts} + 1`, leaseToken: null, claimedAt: null, updatedAt: touch })
+          .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.leaseToken, leaseToken), inArray(deliveries.tokenId, invalidIds)));
       }
       if (failedIds.length) {
         await db
           .update(deliveries)
-          .set({ status: 'failed', attempts: sql`${deliveries.attempts} + 1`, updatedAt: touch })
-          .where(and(eq(deliveries.broadcastId, broadcastId), inArray(deliveries.tokenId, failedIds)));
+          .set({ status: 'failed', attempts: sql`${deliveries.attempts} + 1`, leaseToken: null, claimedAt: null, updatedAt: touch })
+          .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.leaseToken, leaseToken), inArray(deliveries.tokenId, failedIds)));
       }
       if (retryIds.length) {
         sawRetry = true;
         await db
           .update(deliveries)
-          .set({ status: 'queued', attempts: sql`${deliveries.attempts} + 1`, updatedAt: touch })
-          .where(and(eq(deliveries.broadcastId, broadcastId), inArray(deliveries.tokenId, retryIds)));
+          .set({ status: 'queued', attempts: sql`${deliveries.attempts} + 1`, leaseToken: null, claimedAt: null, updatedAt: touch })
+          .where(and(eq(deliveries.broadcastId, broadcastId), eq(deliveries.leaseToken, leaseToken), inArray(deliveries.tokenId, retryIds)));
       }
     }
 
-    await syncBroadcastCounters(db, broadcastId, nowFn());
+    if (!(await syncBroadcastCounters(db, broadcastId, leaseToken, nowFn()))) return;
     // Tránh lặp vô hạn khi provider trả lỗi tạm: nhường cho lượt job kế tiếp xử lý retry
     if (sawRetry) return;
   }
 
   const endNow = nowFn();
-  const finalCounts = await syncBroadcastCounters(db, broadcastId, endNow);
-  if (finalCounts.queued > 0) return;
+  const finalCounts = await syncBroadcastCounters(db, broadcastId, leaseToken, endNow);
+  if (!finalCounts || finalCounts.queued > 0 || finalCounts.sending > 0) return;
   const finalStatus = finalCounts.sent === 0 && finalCounts.failed > 0 ? 'failed' : 'sent';
   await db
     .update(broadcasts)
     .set({
       status: finalStatus,
       sentAt: finalStatus === 'sent' ? endNow : null,
+      leaseToken: null,
+      leaseUntil: null,
       updatedAt: endNow
     })
-    .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending')));
+    .where(and(eq(broadcasts.id, broadcastId), eq(broadcasts.status, 'sending'), eq(broadcasts.leaseToken, leaseToken)));
 }
 
 export async function processDueBroadcasts(deps: BroadcastDispatchDeps): Promise<number> {
   if (!deps.provider || !(await deps.pushEnabled()) || !(await deps.broadcastEnabled())) return 0;
   const db = await deps.db.get();
   const now = (deps.now ?? (() => new Date()))();
-  const staleBefore = new Date(now.getTime() - STALE_SENDING_MS);
   const due = await db
     .select({ id: broadcasts.id })
     .from(broadcasts)
     .where(
       or(
         and(eq(broadcasts.status, 'scheduled'), lte(broadcasts.scheduledAt, now)),
-        and(eq(broadcasts.status, 'sending'), lte(broadcasts.updatedAt, staleBefore))
+        and(
+          eq(broadcasts.status, 'sending'),
+          or(isNull(broadcasts.leaseUntil), lte(broadcasts.leaseUntil, now))
+        )
       )
     )
     .limit(5);

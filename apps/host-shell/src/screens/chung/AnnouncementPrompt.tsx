@@ -35,6 +35,12 @@ const { useT } = defineMessages(
   }
 );
 
+const flatBox = {
+  margin: '4px 0 4px',
+  padding: '14px 0 6px',
+  borderTop: '1px solid var(--shell-border)',
+  color: 'var(--shell-text)'
+} as const;
 const box = {
   margin: '8px 0 12px',
   padding: '14px 16px',
@@ -63,12 +69,12 @@ const btnPrimary = {
 
 type Controller = ReturnType<typeof createPushConsent>;
 
-export function AnnouncementPrompt({ control }: { control: Controller }) {
+export function AnnouncementPrompt({ control, flat = false }: { control: Controller; flat?: boolean }) {
   const t = useT();
   const state = useSyncExternalStore(control.subscribe, control.state);
   const on = control.active();
   return (
-    <section aria-label={t('title')} style={box}>
+    <section aria-label={t('title')} style={flat ? flatBox : box}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <strong>{t('title')}</strong>
       </div>
@@ -97,6 +103,6 @@ export function AnnouncementPrompt({ control }: { control: Controller }) {
 
 export function mountAnnouncementPrompt(host: HTMLElement, control: Controller): () => void {
   const root = createRoot(host);
-  root.render(<AnnouncementPrompt control={control} />);
+  root.render(<AnnouncementPrompt control={control} flat={host.dataset.announcementPush === 'toggle'} />);
   return () => root.unmount();
 }

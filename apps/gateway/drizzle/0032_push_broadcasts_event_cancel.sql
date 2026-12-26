@@ -3,9 +3,11 @@ CREATE TABLE "push_broadcast_deliveries" (
 	"token_id" uuid NOT NULL,
 	"status" text DEFAULT 'queued' NOT NULL,
 	"attempts" smallint DEFAULT 0 NOT NULL,
+	"lease_token" uuid,
+	"claimed_at" timestamp with time zone,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "push_broadcast_deliveries_broadcast_id_token_id_pk" PRIMARY KEY("broadcast_id","token_id"),
-	CONSTRAINT "push_broadcast_deliveries_status_ck" CHECK ("push_broadcast_deliveries"."status" in ('queued', 'sent', 'failed', 'invalid')),
+	CONSTRAINT "push_broadcast_deliveries_status_ck" CHECK ("push_broadcast_deliveries"."status" in ('queued', 'sending', 'sent', 'failed', 'invalid', 'skipped')),
 	CONSTRAINT "push_broadcast_deliveries_attempts_ck" CHECK ("push_broadcast_deliveries"."attempts" >= 0)
 );
 --> statement-breakpoint
@@ -26,6 +28,9 @@ CREATE TABLE "push_broadcasts" (
 	"previewed_at" timestamp with time zone,
 	"created_by" uuid,
 	"confirmed_by" uuid,
+	"snapshot_done" boolean DEFAULT false NOT NULL,
+	"lease_token" uuid,
+	"lease_until" timestamp with time zone,
 	"target_count" integer DEFAULT 0 NOT NULL,
 	"sent_count" integer DEFAULT 0 NOT NULL,
 	"failed_count" integer DEFAULT 0 NOT NULL,
@@ -49,12 +54,15 @@ ALTER TABLE "private_events" ADD COLUMN "cancelled_reason" text;--> statement-br
 ALTER TABLE "push_tokens" ADD COLUMN "announcements_opt_in" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "push_tokens" ADD COLUMN "announcements_consent_id" uuid;--> statement-breakpoint
 ALTER TABLE "push_tokens" ADD COLUMN "announcements_updated_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "push_tokens" ADD COLUMN "family_id" uuid;--> statement-breakpoint
 ALTER TABLE "push_broadcast_deliveries" ADD CONSTRAINT "push_broadcast_deliveries_broadcast_id_push_broadcasts_id_fk" FOREIGN KEY ("broadcast_id") REFERENCES "public"."push_broadcasts"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "push_broadcast_deliveries" ADD CONSTRAINT "push_broadcast_deliveries_token_id_push_tokens_id_fk" FOREIGN KEY ("token_id") REFERENCES "public"."push_tokens"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "push_broadcasts" ADD CONSTRAINT "push_broadcasts_created_by_admin_accounts_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."admin_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "push_broadcasts" ADD CONSTRAINT "push_broadcasts_confirmed_by_admin_accounts_id_fk" FOREIGN KEY ("confirmed_by") REFERENCES "public"."admin_accounts"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "push_broadcast_deliveries_token_idx" ON "push_broadcast_deliveries" USING btree ("token_id");--> statement-breakpoint
 CREATE INDEX "push_broadcast_deliveries_updated_idx" ON "push_broadcast_deliveries" USING btree ("updated_at");--> statement-breakpoint
 CREATE INDEX "push_broadcasts_status_sched_idx" ON "push_broadcasts" USING btree ("status","scheduled_at");--> statement-breakpoint
+CREATE INDEX "push_tokens_family_idx" ON "push_tokens" USING btree ("user_id","family_id");--> statement-breakpoint
 CREATE INDEX "push_tokens_announcements_idx" ON "push_tokens" USING btree ("locale","app_build") WHERE "push_tokens"."announcements_opt_in" = true and "push_tokens"."announcements_consent_id" is not null and "push_tokens"."disabled_at" is null;--> statement-breakpoint
 ALTER TABLE "private_events" ADD CONSTRAINT "private_events_cancel_ck" CHECK (("private_events"."state" = 'cancelled') = ("private_events"."cancelled_at" IS NOT NULL));--> statement-breakpoint
 ALTER TABLE "private_events" ADD CONSTRAINT "private_events_cancel_reason_ck" CHECK ("private_events"."cancelled_reason" is null or char_length("private_events"."cancelled_reason") between 1 and 500);--> statement-breakpoint

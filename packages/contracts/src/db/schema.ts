@@ -1126,6 +1126,8 @@ export const pushTokens = pgTable(
     announcementsOptIn: boolean('announcements_opt_in').notNull().default(false),
     announcementsConsentId: uuid('announcements_consent_id'),
     announcementsUpdatedAt: ts('announcements_updated_at'),
+    /** Họ phiên (refresh_tokens.family_id) gắn với lần đăng ký/opt-in gần nhất; nullable cho dữ liệu cũ. */
+    familyId: uuid('family_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
     lastSeenAt: ts('last_seen_at').notNull().defaultNow(),
     disabledAt: ts('disabled_at')
@@ -1136,6 +1138,7 @@ export const pushTokens = pgTable(
     check('push_tokens_build_ck', sql`${t.appBuild} >= 0`),
     check('push_tokens_len_ck', sql`char_length(${t.token}) between 20 and 4096`),
     index('push_tokens_user_idx').on(t.userId),
+    index('push_tokens_family_idx').on(t.userId, t.familyId),
     index('push_tokens_last_seen_idx').on(t.lastSeenAt),
     index('push_tokens_announcements_idx')
       .on(t.locale, t.appBuild)
@@ -1163,6 +1166,11 @@ export const pushBroadcasts = pgTable(
     previewedAt: ts('previewed_at'),
     createdBy: adminActor('created_by'),
     confirmedBy: adminActor('confirmed_by'),
+    /** true sau khi transaction nhận quyền đã chụp xong danh sách người nhận vào push_broadcast_deliveries. */
+    snapshotDone: boolean('snapshot_done').notNull().default(false),
+    /** Lease / fencing token chống 2 instance Gateway gửi trùng cùng chiến dịch. */
+    leaseToken: uuid('lease_token'),
+    leaseUntil: ts('lease_until'),
     targetCount: integer('target_count').notNull().default(0),
     sentCount: integer('sent_count').notNull().default(0),
     failedCount: integer('failed_count').notNull().default(0),
@@ -1196,14 +1204,17 @@ export const pushBroadcastDeliveries = pgTable(
     tokenId: uuid('token_id')
       .notNull()
       .references(() => pushTokens.id, { onDelete: 'cascade' }),
-    status: text('status').$type<'queued' | 'sent' | 'failed' | 'invalid'>().notNull().default('queued'),
+    status: text('status').$type<'queued' | 'sending' | 'sent' | 'failed' | 'invalid' | 'skipped'>().notNull().default('queued'),
     attempts: smallint('attempts').notNull().default(0),
+    leaseToken: uuid('lease_token'),
+    claimedAt: ts('claimed_at'),
     updatedAt: ts('updated_at').notNull().defaultNow()
   },
   (t) => [
     primaryKey({ columns: [t.broadcastId, t.tokenId] }),
-    check('push_broadcast_deliveries_status_ck', sql`${t.status} in ('queued', 'sent', 'failed', 'invalid')`),
+    check('push_broadcast_deliveries_status_ck', sql`${t.status} in ('queued', 'sending', 'sent', 'failed', 'invalid', 'skipped')`),
     check('push_broadcast_deliveries_attempts_ck', sql`${t.attempts} >= 0`),
+    index('push_broadcast_deliveries_token_idx').on(t.tokenId),
     index('push_broadcast_deliveries_updated_idx').on(t.updatedAt)
   ]
 );
