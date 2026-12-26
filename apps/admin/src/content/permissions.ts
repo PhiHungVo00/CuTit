@@ -5,3 +5,5 @@ export const canEditContent = (roles: readonly StaffRoleValue[]) =>
 
 export const canReviewContent = (roles: readonly StaffRoleValue[]) =>
   roles.some((role) => role === 'owner' || role === 'reviewer');
+
+export const isOwner = (roles: readonly StaffRoleValue[]) => roles.includes('owner');

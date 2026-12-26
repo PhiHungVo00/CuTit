@@ -1,11 +1,13 @@
 import type { ContentKind } from '@vietlearning/contracts/course';
+import { BUNDLE_FIELDS } from '../refs.js';
 import { CONTENT_LIMITS } from '../limits.js';
 import { ImportReadError, type ImportReader, type RawRow } from './types.js';
 
-export const bundleFields = {
-  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables',
-  media: 'media', situation: 'situations', story: 'stories', dialogue: 'dialogues',
-} as const satisfies Record<Exclude<ContentKind, 'course' | 'unit'>, string>;
+const {
+  roleplay_scenario: _roleplay, culture_card: _culture, honorific_pair: _honorific,
+  dialect_entry: _dialect, app_page: _page, ...bundleFields
+} = BUNDLE_FIELDS;
+export { bundleFields };
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
