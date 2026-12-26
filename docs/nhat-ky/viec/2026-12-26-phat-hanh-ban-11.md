@@ -19,3 +19,9 @@ Phiên: Claude Code trên máy (nối tiếp luồng dự án). Issue: #421 (Ch�
 - Codex tài khoản cá nhân vẽ đủ 29 chữ + 5 dấu (chỉ trả JSON, không chạy lệnh vì sandbox của `.codex-personal` từ chối mọi lệnh).
 - Ảnh: `docs/nhat-ky/anh/2026-12-26-net-chu-mau.png` (trái: phông Playwrite VN để so, phải: nét của app).
 - Commit `5743e949` còn ở worktree nhánh `claude/project-thread-k7p5yl`, chưa đẩy.
+
+## Sau rà mã (`/code-review high 422`)
+- App không hiện ảnh ở bài ghép tiếng, nên mọi bài ghép tiếng là bài nghe (đã bỏ điều kiện "không có ảnh"); tệp `SessionRunner.tsx`, `AssembleExercise.tsx` và test.
+- Bài kiểm tra vượt unit mà mọi câu đang tắt: hiện lý do và liên kết Cài đặt học (`TestOutScreen.tsx`, `i18n.ts`).
+- Còn lại (chưa sửa): tắt Bài nghe thì mở bài toàn câu nghe là tính xong một bài, không XP.
+- CI "Chuỗi cùng bạn ON" đỏ vì trần dung lượng, đỏ trên mọi nhánh, không do PR này.
