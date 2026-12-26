@@ -13,6 +13,7 @@ import {
   type Dialect,
   type SpeechPreferences,
 } from '../audio/playSample';
+import { learnerMessages, settingsMessages } from '../i18n/messages';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -25,74 +26,34 @@ import { AppVersionResponseSchema } from '@vietlearning/contracts/api/appVersion
 
 const APP_VERSION = '1.0';
 
+type SettingGroupKey =
+  | 'giao-dien'
+  | 'ngon-ngu'
+  | 'hoc'
+  | 'am-thanh'
+  | 'chuyen-dong'
+  | 'quyen-rieng-tu'
+  | 'tai-khoan';
+
 interface SettingRowItem {
-  key: string;
+  key: SettingGroupKey | 'huong-dan';
   route: string;
   icon: CuIconId | 'sparkle';
-  label: string;
-  hint: string;
 }
 
 const SETTING_ROWS: readonly SettingRowItem[] = [
-  {
-    key: 'giao-dien',
-    route: '/cai-dat/giao-dien',
-    icon: 'sun',
-    label: 'Giao diện',
-    hint: 'Sáng, tối hoặc theo máy',
-  },
-  {
-    key: 'ngon-ngu',
-    route: '/cai-dat/ngon-ngu',
-    icon: 'chat',
-    label: 'Ngôn ngữ',
-    hint: 'Ngôn ngữ của ứng dụng',
-  },
-  {
-    key: 'hoc',
-    route: '/cai-dat/hoc',
-    icon: 'book',
-    label: 'Học',
-    hint: 'Phương ngữ, giọng đọc, gia sư',
-  },
-  {
-    key: 'am-thanh',
-    route: '/cai-dat/am-thanh',
-    icon: 'mic',
-    label: 'Âm thanh',
-    hint: 'Âm hiệu ứng, rung, nhạc nền',
-  },
-  {
-    key: 'chuyen-dong',
-    route: '/cai-dat/chuyen-dong',
-    icon: 'repeat',
-    label: 'Chuyển động',
-    hint: 'Giảm hiệu ứng chuyển cảnh',
-  },
-  {
-    key: 'quyen-rieng-tu',
-    route: '/cai-dat/quyen-rieng-tu',
-    icon: 'lock',
-    label: 'Quyền riêng tư',
-    hint: 'Đồng ý micro, camera, chính sách',
-  },
-  {
-    key: 'tai-khoan',
-    route: '/cai-dat/tai-khoan',
-    icon: 'user',
-    label: 'Tài khoản',
-    hint: 'Mã khôi phục, đồng bộ, xóa tài khoản',
-  },
-  {
-    key: 'huong-dan',
-    route: '/huong-dan',
-    icon: 'sparkle',
-    label: 'Hướng dẫn sử dụng',
-    hint: 'Xem cách học, luyện và tìm từng mục',
-  },
+  { key: 'giao-dien', route: '/cai-dat/giao-dien', icon: 'sun' },
+  { key: 'ngon-ngu', route: '/cai-dat/ngon-ngu', icon: 'chat' },
+  { key: 'hoc', route: '/cai-dat/hoc', icon: 'book' },
+  { key: 'am-thanh', route: '/cai-dat/am-thanh', icon: 'mic' },
+  { key: 'chuyen-dong', route: '/cai-dat/chuyen-dong', icon: 'repeat' },
+  { key: 'quyen-rieng-tu', route: '/cai-dat/quyen-rieng-tu', icon: 'lock' },
+  { key: 'tai-khoan', route: '/cai-dat/tai-khoan', icon: 'user' },
+  { key: 'huong-dan', route: '/huong-dan', icon: 'sparkle' },
 ];
 
 export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
+  const t = settingsMessages.useT();
   const [checking, setChecking] = useState(false);
   const [updateHint, setUpdateHint] = useState(`Phiên bản ${APP_VERSION}`);
 
@@ -120,15 +81,15 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
     >
       <MoreZoneHeader
         zone="passport"
-        eyebrow="HỘ CHIẾU · TÙY CHỈNH"
-        title="Cài đặt"
+        eyebrow={t('settingsEyebrow')}
+        title={t('settingsTitle')}
         marginBottom={12}
       />
 
       <View style={styles.backWrap}>
         <MoreBackButton
           testID="settings-back"
-          label="← Hồ sơ"
+          label={t('settingsToProfile')}
           onPress={onBack}
         />
       </View>
@@ -137,8 +98,8 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
       <View style={styles.paper}>
         <View style={styles.insetHead}>
           <View style={styles.insetCopy}>
-            <Text style={styles.insetEyebrow}>HỘ CHIẾU · TÙY CHỈNH</Text>
-            <Text style={styles.insetTitle}>Trải nghiệm học</Text>
+            <Text style={styles.insetEyebrow}>{t('settingsEyebrow')}</Text>
+            <Text style={styles.insetTitle}>{t('settingsHeadline')}</Text>
           </View>
           <View style={styles.insetProp} pointerEvents="none">
             <MoreIcon id="dial-control-prop" width={48} height={42} />
@@ -146,12 +107,15 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
         </View>
 
         <View accessibilityRole="menu" style={styles.list}>
-          {SETTING_ROWS.map(row => (
+          {SETTING_ROWS.map(row => {
+            const label = row.key === 'huong-dan' ? t('learnerGuide') : t(`group.${row.key}`);
+            const hint = row.key === 'huong-dan' ? t('learnerGuideHint') : t(`group.${row.key}.hint`);
+            return (
             <Pressable
               key={row.key}
               testID={`settings-row-${row.key}`}
               accessibilityRole="button"
-              accessibilityLabel={`${row.label}: ${row.hint}`}
+              accessibilityLabel={`${label}: ${hint}`}
               onPress={() => open(row.route)}
               style={({ pressed }) => [
                 styles.row,
@@ -166,20 +130,21 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
                 )}
               </View>
               <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>{row.label}</Text>
-                <Text style={styles.rowHint}>{row.hint}</Text>
+                <Text style={styles.rowTitle}>{label}</Text>
+                <Text style={styles.rowHint}>{hint}</Text>
               </View>
               <Text style={styles.chev} accessible={false}>
                 ›
               </Text>
             </Pressable>
-          ))}
+            );
+          })}
 
           {/* Hàng Kiểm tra cập nhật — khớp UpdateCheckRow.tsx (không có ›) */}
           <Pressable
             testID="settings-row-update"
             accessibilityRole="button"
-            accessibilityLabel="Kiểm tra cập nhật"
+            accessibilityLabel={t('checkUpdate')}
             accessibilityState={{ busy: checking }}
             disabled={checking}
             onPress={() => void handleCheckUpdate()}
@@ -193,9 +158,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
               <MoreIcon id="update" size={25} />
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>Kiểm tra cập nhật</Text>
+              <Text style={styles.rowTitle}>{t('checkUpdate')}</Text>
               <Text accessibilityLiveRegion="polite" style={styles.rowHint}>
-                {checking ? 'Đang kiểm tra…' : updateHint}
+                {checking ? t('checkingUpdate') : updateHint}
               </Text>
             </View>
           </Pressable>
@@ -205,9 +170,9 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
   );
 }
 
-const DIALECT_LABELS: Record<Dialect, string> = { north: 'Bắc', central: 'Trung', south: 'Nam' };
-
 export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
+  const ts = settingsMessages.useT();
+  const tl = learnerMessages.useT();
   const [prefs, setPrefs] = useState<SpeechPreferences>();
   const settings = useDeviceSettings();
   const [error, setError] = useState('');
@@ -230,44 +195,44 @@ export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      <MoreZoneHeader zone="passport" eyebrow="HỘ CHIẾU · TÙY CHỈNH" title="Học" marginBottom={12} />
-      <View style={styles.backWrap}><MoreBackButton label="← Cài đặt" onPress={onBack} /></View>
+      <MoreZoneHeader zone="passport" eyebrow={ts('settingsEyebrow')} title={ts('group.hoc')} marginBottom={12} />
+      <View style={styles.backWrap}><MoreBackButton label={ts('settingsBack')} onPress={onBack} /></View>
       {prefs ? (
         <View style={[styles.paper, styles.preferences]}>
-          <Text style={styles.insetTitle}>Giọng đọc</Text>
-          <Text style={styles.rowTitle}>Phương ngữ</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Phương ngữ">
-            {(Object.keys(DIALECT_LABELS) as Dialect[]).map(dialect => choice(
-              DIALECT_LABELS[dialect], dialect === prefs.dialect,
+          <Text style={styles.insetTitle}>{tl('voiceSection')}</Text>
+          <Text style={styles.rowTitle}>{tl('dialectLegend')}</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('dialectLegend')}>
+            {(['north', 'central', 'south'] as Dialect[]).map(dialect => choice(
+              tl(`dialect.${dialect}`), dialect === prefs.dialect,
               () => update({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id }),
             ))}
           </View>
-          <Text style={styles.rowTitle}>Giọng</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Giọng">
+          <Text style={styles.rowTitle}>{tl('voiceLegend')}</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('voiceLegend')}>
             {speechVoices[prefs.dialect].map(voice => choice(
               voice.name, voice.id === prefs.voiceId, () => update({ ...prefs, voiceId: voice.id }),
             ))}
           </View>
-          <Text style={styles.rowTitle}>Tốc độ đọc</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Tốc độ đọc">
+          <Text style={styles.rowTitle}>{tl('speed')}</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('speed')}>
             {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => choice(
               `${speed}×`, speed === prefs.speed, () => update({ ...prefs, speed }),
             ))}
           </View>
           <Pressable accessibilityRole="button" style={styles.preferenceChoice}
             onPress={() => void playSample('Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', { baseRate: 1 })}>
-            <Text style={styles.rowTitle}>Nghe thử</Text>
+            <Text style={styles.rowTitle}>{tl('tryVoice')}</Text>
           </Pressable>
-          <Text style={styles.insetTitle}>Gia sư</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Tính cách gia sư">
-            {choice('Bé Cu Tít', settings.persona === 'be_cu_tit', () => apply({ persona: 'be_cu_tit' }))}
-            {choice('Cô giáo', settings.persona === 'co_giao', () => apply({ persona: 'co_giao' }))}
+          <Text style={styles.insetTitle}>{tl('tutorSection')}</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('personaLegend')}>
+            {choice(tl('persona.be_cu_tit'), settings.persona === 'be_cu_tit', () => apply({ persona: 'be_cu_tit' }))}
+            {choice(tl('persona.co_giao'), settings.persona === 'co_giao', () => apply({ persona: 'co_giao' }))}
           </View>
-          <Text style={styles.rowTitle}>Mức sửa lỗi</Text>
-          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Mức sửa lỗi">
-            {choice('Nhẹ nhàng', settings.correctionLevel === 'gentle', () => apply({ correctionLevel: 'gentle' }))}
-            {choice('Kỹ', settings.correctionLevel === 'strict', () => apply({ correctionLevel: 'strict' }))}
-            {choice('Tắt', settings.correctionLevel === 'off', () => apply({ correctionLevel: 'off' }))}
+          <Text style={styles.rowTitle}>{tl('correctionLegend')}</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel={tl('correctionLegend')}>
+            {choice(tl('correction.gentle'), settings.correctionLevel === 'gentle', () => apply({ correctionLevel: 'gentle' }))}
+            {choice(tl('correction.strict'), settings.correctionLevel === 'strict', () => apply({ correctionLevel: 'strict' }))}
+            {choice(tl('correction.off'), settings.correctionLevel === 'off', () => apply({ correctionLevel: 'off' }))}
           </View>
           {error && <DetailText>{error}</DetailText>}
           <ExerciseSettings />
