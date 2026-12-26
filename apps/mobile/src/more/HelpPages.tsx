@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { gatewayBaseUrl } from '@vietlearning/api-client';
+import { session } from '../auth/session';
+import { useSocialChatAvailable } from '../friends/SocialRoutes';
 import {
   deleteAccountMessages,
   guideMessages,
@@ -45,6 +47,20 @@ const topics = [
 export function GuidePage({ onBack, open, previousRoute }: SubRouteProps) {
   const t = guideMessages.useT();
   const fromHelp = previousRoute === '/tro-giup';
+  const [hasSession, setHasSession] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void session
+      .info()
+      .then(info => {
+        if (active && info) setHasSession(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const chatEnabled = useSocialChatAvailable(hasSession) === true;
   return (
     <DetailPage
       title={t('title')}
@@ -73,6 +89,11 @@ export function GuidePage({ onBack, open, previousRoute }: SubRouteProps) {
             <Text style={styles.topicTitle}>{t(titleKey)}</Text>
           </View>
           <Text style={styles.topicBody}>{t(bodyKey)}</Text>
+          {titleKey === 'friends' && chatEnabled ? (
+            <Text testID="guide-messages" style={styles.topicBody}>
+              {t('messaging')}
+            </Text>
+          ) : null}
           {links.length > 0 ? (
             <View style={styles.linkList}>
               {links.map(([route, labelKey]) => (
