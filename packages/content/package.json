@@ -6,6 +6,7 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./placement-server": { "node": { "types": "./dist/placement/placement.d.ts", "default": "./dist/placement/placement.js" } },
     "./pages": { "types": "./dist/pages/appPages.d.ts", "default": "./dist/pages/appPages.js" }
   },
   "scripts": {

@@ -2,7 +2,7 @@
  * Luật của phòng tập thanh điệu (GĐ2) — hàm thuần, xác định theo seed. Không phải thuật toán học mới:
  * chọn câu ngẫu nhiên có seed, đổi thời gian theo đúng/sai (luật trò chơi), tổng hợp số liệu để vẽ biểu đồ.
  */
-import { TONE_SETS, type ToneId, type ToneSet } from '@vietlearning/content';
+import { getToneSets, type ToneId, type ToneSet } from '@vietlearning/content';
 import { rng } from '@vietlearning/exercises';
 
 export const TONES: readonly ToneId[] = ['ngang', 'huyen', 'sac', 'hoi', 'nga', 'nang'];
@@ -14,6 +14,7 @@ const KEEP_DAYS = 30;
 export interface ToneOption {
   tone: ToneId;
   vi: string;
+  en: string;
 }
 
 export interface MinimalPairQuestion {
@@ -24,7 +25,7 @@ export interface MinimalPairQuestion {
   options: ToneOption[];
 }
 
-const formsOf = (s: ToneSet): ToneOption[] => TONES.filter((t) => s.forms[t]).map((t) => ({ tone: t, vi: s.forms[t]!.vi }));
+const formsOf = (s: ToneSet): ToneOption[] => TONES.filter((t) => s.forms[t]).map((t) => ({ tone: t, ...s.forms[t]! }));
 const pick = <T,>(arr: readonly T[], r: () => number): T => arr[Math.floor(r() * arr.length)];
 
 function shuffle<T>(arr: readonly T[], r: () => number): T[] {
@@ -37,9 +38,11 @@ function shuffle<T>(arr: readonly T[], r: () => number): T[] {
 }
 
 /** Nghe phân biệt: một bộ, 2–3 dạng khác thanh; đọc một dạng, người học chọn dạng đã nghe */
-export function minimalPairQuestion(seed: number): MinimalPairQuestion {
+export function minimalPairQuestion(seed: number): MinimalPairQuestion | undefined {
   const r = rng(seed);
-  const set = pick(TONE_SETS, r);
+  const sets = getToneSets();
+  if (!sets.length) return undefined;
+  const set = pick(sets, r);
   const n = r() < 0.5 ? 2 : 3;
   const options = shuffle(formsOf(set), r).slice(0, n);
   const answer = pick(options, r);
@@ -49,7 +52,8 @@ export function minimalPairQuestion(seed: number): MinimalPairQuestion {
 /** Bắt thanh: n âm tiết ngẫu nhiên, người học chọn thanh trong 6 thanh trước khi hết giờ */
 export function catchToneRound(seed: number, n = 10): { word: string; tone: ToneId }[] {
   const r = rng(seed);
-  const all = TONE_SETS.flatMap((s) => formsOf(s).map((f) => ({ word: f.vi, tone: f.tone })));
+  const all = getToneSets().flatMap((s) => formsOf(s).map((f) => ({ word: f.vi, tone: f.tone })));
+  if (!all.length) return [];
   return Array.from({ length: n }, () => pick(all, r));
 }
 
