@@ -12,7 +12,6 @@ import toneSetsData from '../../../../packages/content/src/data/toneSets.json';
 import unit1Data from '../../../../packages/content/src/data/course/unit-1.json';
 import unit2Data from '../../../../packages/content/src/data/course/unit-2.json';
 import unit3Data from '../../../../packages/content/src/data/course/unit-3.json';
-import { Alert } from 'react-native';
 
 export type Dialect = 'north' | 'central' | 'south';
 export type ToneId = 'ngang' | 'huyen' | 'sac' | 'hoi' | 'nga' | 'nang';
@@ -199,13 +198,4 @@ export function searchCulture(query: string, limit = 3): CultureCard[] {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map(s => s.card);
-}
-
-/** Thông báo trung thực khi máy chưa nối bộ đọc giọng nói TTS trên React Native. */
-export function notifyNoTts(text: string): void {
-  Alert.alert(
-    'Phát âm thanh',
-    `Bản React Native chưa nối bộ đọc giọng nói. Nội dung mẫu: “${text}”.`,
-    [{ text: 'Đóng' }],
-  );
 }

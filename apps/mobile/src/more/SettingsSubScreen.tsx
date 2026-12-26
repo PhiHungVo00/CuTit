@@ -3,8 +3,16 @@
  * (`apps/mfe-learner/src/settings/`, `packages/ui/src/cu/cu-social.css`, `cu-settings.css`)
  * và ảnh mẫu `_ref/03-cai-dat.png`.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  getSpeechPreferences,
+  playSample,
+  setSpeechPreferences,
+  speechVoices,
+  type Dialect,
+  type SpeechPreferences,
+} from '../audio/playSample';
 import { theme } from '../theme';
 import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { MoreBackButton, MoreIcon, MoreZoneHeader } from './MoreParts';
@@ -193,6 +201,59 @@ export function SettingsSubScreen({ onBack, open }: SubRouteProps) {
   );
 }
 
+const DIALECT_LABELS: Record<Dialect, string> = { north: 'Bắc', central: 'Trung', south: 'Nam' };
+
+export function StudySettingsSubScreen({ onBack }: SubRouteProps) {
+  const [prefs, setPrefs] = useState<SpeechPreferences>();
+  useEffect(() => { void getSpeechPreferences().then(setPrefs); }, []);
+
+  const update = (next: SpeechPreferences) => {
+    setSpeechPreferences(next);
+    setPrefs(next);
+  };
+  const choice = (label: string, selected: boolean, onPress: () => void) => (
+    <Pressable key={label} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+      onPress={onPress} style={[styles.preferenceChoice, selected && styles.preferenceSelected]}>
+      <Text style={styles.rowTitle}>{label}</Text>
+    </Pressable>
+  );
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <MoreZoneHeader zone="passport" eyebrow="HỘ CHIẾU · TÙY CHỈNH" title="Học" marginBottom={12} />
+      <View style={styles.backWrap}><MoreBackButton label="← Cài đặt" onPress={onBack} /></View>
+      {prefs ? (
+        <View style={[styles.paper, styles.preferences]}>
+          <Text style={styles.insetTitle}>Giọng đọc</Text>
+          <Text style={styles.rowTitle}>Phương ngữ</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Phương ngữ">
+            {(Object.keys(DIALECT_LABELS) as Dialect[]).map(dialect => choice(
+              DIALECT_LABELS[dialect], dialect === prefs.dialect,
+              () => update({ ...prefs, dialect, voiceId: speechVoices[dialect][0].id }),
+            ))}
+          </View>
+          <Text style={styles.rowTitle}>Giọng</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Giọng">
+            {speechVoices[prefs.dialect].map(voice => choice(
+              voice.name, voice.id === prefs.voiceId, () => update({ ...prefs, voiceId: voice.id }),
+            ))}
+          </View>
+          <Text style={styles.rowTitle}>Tốc độ đọc</Text>
+          <View style={styles.preferenceRow} accessibilityRole="radiogroup" accessibilityLabel="Tốc độ đọc">
+            {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map(speed => choice(
+              `${speed}×`, speed === prefs.speed, () => update({ ...prefs, speed }),
+            ))}
+          </View>
+          <Pressable accessibilityRole="button" style={styles.preferenceChoice}
+            onPress={() => void playSample('Xin chào, mình là Bé Cu Tít. Hôm nay mình cùng học tiếng Việt nhé!', { baseRate: 1 })}>
+            <Text style={styles.rowTitle}>Nghe thử</Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
@@ -257,6 +318,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
+  preferences: { gap: 10, paddingBottom: 16 },
+  preferenceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  preferenceChoice: {
+    minHeight: 44, justifyContent: 'center', paddingHorizontal: 12,
+    borderWidth: 1, borderColor: theme.colors.line, borderRadius: theme.radius.md,
+  },
+  preferenceSelected: { backgroundColor: theme.colors.zonePassport, borderColor: theme.colors.accent },
   list: {
     width: '100%',
   },
