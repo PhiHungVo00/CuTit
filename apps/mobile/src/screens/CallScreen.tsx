@@ -6,7 +6,9 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useTrialCall } from '../call/useTrialCall';
+import { RTCView } from 'react-native-webrtc';
+import { useTrialCall, type CallTarget } from '../call/useTrialCall';
+import { DetailButton } from '../more/DetailParts';
 import { theme } from '../theme';
 
 type CallStatus = ReturnType<typeof useTrialCall>['status'];
@@ -40,7 +42,7 @@ function avatarLetter(name: string | null | undefined): string {
   return last.charAt(0).toUpperCase();
 }
 
-export function CallScreen() {
+export function CallScreen({ target, onBack }: { target?: CallTarget; onBack?(): void } = {}) {
   const {
     status,
     detail,
@@ -48,13 +50,15 @@ export function CallScreen() {
     peerName,
     muted,
     stats,
+    streams,
+    video,
     refresh,
     startCall,
     accept,
     decline,
     hangUp,
     toggleMute,
-  } = useTrialCall();
+  } = useTrialCall(target);
 
   const isActiveCall = ACTIVE_STATUSES.includes(status);
 
@@ -74,6 +78,8 @@ export function CallScreen() {
         </View>
 
         <View style={styles.callCenter}>
+          {video && Object.entries(streams).map(([id, stream]) => <RTCView key={id}
+            streamURL={stream.toURL()} objectFit="cover" style={{ width: '100%', minHeight: 160, flex: 1 }} />)}
           <View style={styles.avatarRing}>
             <View style={styles.avatarLarge}>
               <Text style={styles.avatarLargeText}>
@@ -87,7 +93,7 @@ export function CallScreen() {
           <Text testID="call-stats" style={styles.statsLine}>
             {stats
               ? `Gửi: ${stats.bytesSent} B · Nhận: ${stats.bytesReceived} B`
-              : 'Gửi: 0 B · Nhận: 0 B'}
+              : ''}
           </Text>
         </View>
 
@@ -177,6 +183,7 @@ export function CallScreen() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
+      {onBack && <DetailButton label="Quay lại" onPress={onBack} />}
       <View
         style={[
           styles.statusBanner,

@@ -7,7 +7,7 @@ export type CallStats = { bytesSent: number; bytesReceived: number };
 let registered = false;
 const releases = new WeakMap<MediaStream, () => void>();
 
-export async function openMicrophone(): Promise<MediaStream> {
+export async function openMicrophone(video = false): Promise<MediaStream> {
   if (!registered) {
     registerGlobals();
     registered = true;
@@ -15,7 +15,7 @@ export async function openMicrophone(): Promise<MediaStream> {
   // Báo điều phối âm thanh dùng chung: cuộc gọi đang giữ loa/micro cho tới khi stopMicrophone.
   const release = acquireAudio('call');
   try {
-    const stream = await mediaDevices.getUserMedia({ audio: true, video: false });
+    const stream = await mediaDevices.getUserMedia({ audio: true, video: video ? { facingMode: 'user' } : false });
     releases.set(stream, release);
     return stream;
   } catch (error) {

@@ -95,6 +95,18 @@ export function stopSample(): void {
   void native?.stop().catch(() => undefined);
 }
 
+export async function playRemoteAudio(url: string): Promise<void> {
+  if (!native) throw new Error('playback-unavailable');
+  stopSample();
+  const release = acquireAudio('lesson-audio');
+  releaseAudio = release;
+  try { await native.play(url, 1); }
+  finally {
+    release();
+    if (releaseAudio === release) releaseAudio = undefined;
+  }
+}
+
 export async function playSample(input: string | readonly string[], options: Options = {}): Promise<void> {
   stopSample();
   const turn = new AbortController();

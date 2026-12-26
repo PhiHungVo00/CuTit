@@ -1,3 +1,4 @@
+import { useReduceMotion } from './deviceSettings';
 import { playSample } from '../audio/playSample';
 /**
  * Màn Cách xưng hô (`/xung-ho`) — dựng theo web `HonorificMatrixScreen.tsx`
@@ -137,6 +138,7 @@ function ChoiceGroup<T extends string | number>({
 }
 
 export function HonorificSubScreen({ onBack }: SubRouteProps) {
+  const reduceMotion = useReduceMotion();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [speed, setSpeed] = useState<number>(1.0);
   const [pairQuery, setPairQuery] = useState('');
@@ -492,7 +494,7 @@ export function HonorificSubScreen({ onBack }: SubRouteProps) {
       {/* Drawer Modal: Bảng 20 cặp xưng hô chuẩn */}
       <Modal
         visible={drawerOpen}
-        animationType="slide"
+        animationType={reduceMotion ? 'none' : 'slide'}
         transparent
         onRequestClose={() => setDrawerOpen(false)}
       >
