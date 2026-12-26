@@ -116,7 +116,7 @@ export default function AssembleExercise({ item, retryAtEnd, onDone, onSkip }: {
             }}>
               {t('assembleCheck')}
             </button>
-            {!item.image && onSkip && (
+            {onSkip && (
               <button type="button" onClick={onSkip} className="mt-3 block min-h-[46px] w-full rounded-xl border border-line bg-surface px-4 text-[17px] font-extrabold text-ink-soft">
                 {t('cantListen')}
               </button>
