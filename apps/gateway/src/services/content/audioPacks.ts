@@ -42,13 +42,14 @@ export async function releaseAssetSource(db: Db, version?: number) {
   return row;
 }
 
-/** undefined khi chưa phát hành, null khi phiên bản được yêu cầu không có gói. */
+/** undefined = dùng gói mang sẵn; null khi phiên bản được yêu cầu không có gói. */
 export async function releasedAudioPack(db: Db, name: string, version?: number): Promise<AudioPack | null | undefined> {
   if (!PACK_FILE_RE.test(name + '.json')) return null;
   const row = await releaseAssetSource(db, version);
   if (!row) return version === undefined ? undefined : null;
   const map = row.audioMap as AudioMap;
-  if (!Object.hasOwn(map, name)) return null;
+  // Không kèm số bản mà bản mới nhất thiếu gói => dùng gói mang sẵn như trước.
+  if (!Object.hasOwn(map, name)) return version === undefined ? undefined : null;
   const split = name.lastIndexOf('-');
   return AudioPackSchema.parse({
     version: 1, pack: name.slice(0, split), dialect: name.slice(split + 1),
