@@ -80,8 +80,9 @@ async function request(method, path, token, body) {
 }
 
 async function learner(side) {
-  const handle = `smoke.${randomBytes(6).toString('hex')}`;
-  const name = `${side} ${handle}`;
+  const suffix = randomBytes(6).toString('hex');
+  const handle = `smoke.${suffix}`;
+  const name = `${side} ${suffix}`;
   const password = `Ct9${randomBytes(16).toString('hex')}`;
   const { accessToken } = await request('POST', '/v1/auth/register', undefined, { username: handle, password });
   check(typeof accessToken === 'string' && accessToken.length > 0, 'Gateway không cấp phiên thử.');
