@@ -1,6 +1,5 @@
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
-import type { ContentBundle } from '@vietlearning/content';
-import { ID_PREFIX, type AuthoringContentKind as ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
+import { ID_PREFIX, type AuthoringBundle, type AuthoringContentKind as ContentKind, type CourseOrder } from '@vietlearning/contracts/course';
 import { schema, type Db } from '../../db/client.js';
 import { BUNDLE_FIELDS } from './refs.js';
 
@@ -32,7 +31,7 @@ export async function getEditing(db: Db, id: string): Promise<EntryRow | undefin
 }
 
 export interface ApprovedState {
-  bundle: ContentBundle;
+  bundle: AuthoringBundle;
   /** unit đã duyệt nhưng không nằm trong `course.unitIds` (bị bỏ khỏi bundle; phát hành báo lỗi) */
   orphanUnits: string[];
   /** unit nằm trong `course.unitIds` nhưng không có bản đã duyệt */
@@ -44,6 +43,7 @@ const DEPRECATED_LEARNER_FIELDS = {
   culture_card: 'cultureCards',
   honorific_pair: 'honorificPairs',
   dialect_entry: 'dialectEntries',
+  tone_set: 'toneSets',
 } as const;
 
 const MAX_SEQ_ID = 2_147_483_647;
@@ -76,27 +76,29 @@ export async function loadApproved(db: Db): Promise<ApprovedState> {
   const deprecated: Record<string, string[]> = {};
   for (const r of rows) {
     if (!r.deprecated) continue;
+    if (r.kind === 'placement_question') (state.bundle.deprecatedPlacementIds ??= []).push(r.id);
     const field = DEPRECATED_LEARNER_FIELDS[r.kind as keyof typeof DEPRECATED_LEARNER_FIELDS];
     if (field) (deprecated[field] ??= []).push(r.id);
   }
+  state.bundle.deprecatedPlacementIds?.sort();
   for (const ids of Object.values(deprecated)) ids.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   if (Object.keys(deprecated).length) {
-    state.bundle.deprecatedLearnerIds = deprecated as ContentBundle['deprecatedLearnerIds'];
+    state.bundle.deprecatedLearnerIds = deprecated as AuthoringBundle['deprecatedLearnerIds'];
   }
   return state;
 }
 
-export async function loadCurrentBundle(db: Db): Promise<ContentBundle> {
+export async function loadCurrentBundle(db: Db): Promise<AuthoringBundle> {
   return assembleBundle(await listCurrent(db)).bundle;
 }
 
 function assembleBundle(rows: EntryRow[]): ApprovedState {
   rows.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  const bundle: ContentBundle = {
+  const bundle: AuthoringBundle = {
     course: { id: 'vi-a1', units: [] },
     words: [], sentences: [], letters: [], rimes: [], syllables: [], media: [], situations: [], stories: [], dialogues: []
   };
-  const units = new Map<string, ContentBundle['course']['units'][number]>();
+  const units = new Map<string, AuthoringBundle['course']['units'][number]>();
   let order: CourseOrder | undefined;
   for (const r of rows) {
     if (r.kind === 'course') order = r.doc as CourseOrder;
@@ -115,7 +117,7 @@ function assembleBundle(rows: EntryRow[]): ApprovedState {
   return { bundle, orphanUnits, missingUnits };
 }
 
-export async function allApproved(db: Db): Promise<ContentBundle> {
+export async function allApproved(db: Db): Promise<AuthoringBundle> {
   return (await loadApproved(db)).bundle;
 }
 

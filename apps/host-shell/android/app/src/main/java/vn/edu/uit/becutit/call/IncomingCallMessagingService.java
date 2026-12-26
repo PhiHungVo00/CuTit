@@ -63,11 +63,14 @@ public class IncomingCallMessagingService extends MessagingService {
                 .putExtra("pushConsentId", consentId)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
         PendingIntent action = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationMessage copy = NotificationMessage.format(
+                message.getData().get("fromName"), message.getData().get("body"));
         NotificationCompat.Builder b = new NotificationCompat.Builder(this, "messages")
                 .setSmallIcon(R.drawable.ic_stat_message)
                 .setColor(getColor(R.color.call_answer))
-                .setContentTitle(getString(R.string.app_name))
-                .setContentText(message.getData().get("body"))
+                .setLargeIcon(NotificationBadge.draw(this, copy.senderName))
+                .setContentTitle(copy.senderName == null ? getString(R.string.app_name) : copy.senderName)
+                .setContentText(copy.line)
                 .setContentIntent(action)
                 .setAutoCancel(true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE);

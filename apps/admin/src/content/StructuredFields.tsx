@@ -1,6 +1,6 @@
 import { Button } from '@vietlearning/ui';
 import { useI18n } from '../i18n';
-import { formalityLabels, honorificRelationLabels, listenerGenderLabels, speakerGenderLabels } from './labels';
+import { formalityLabels, honorificRelationLabels, listenerGenderLabels, speakerGenderLabels, toneLabels } from './labels';
 import type { Doc, FieldOption } from './ItemFields';
 import { ValueField } from './ItemFields';
 
@@ -459,4 +459,56 @@ export function DialogueFields({ doc, set, errors }: { doc: Doc; set: SetDoc; er
       </fieldset>
     </>
   );
+}
+
+export function PlacementFields({ doc, set, errors }: { doc: Doc; set: SetDoc; errors: Errors }) {
+  const { t } = useI18n();
+  const options = Array.isArray(doc.options) ? doc.options.map(asString) : [];
+  const remove = (index: number) => {
+    set('options', options.filter((_, i) => i !== index));
+    const answer = doc.answer as number | undefined;
+    if (answer === index) set('answer', undefined);
+    else if (answer !== undefined && answer > index) set('answer', answer - 1);
+  };
+  return <fieldset className="content-group">
+    <legend>{t('fieldPlacementOptions')}</legend>
+    {errors.options && <p className="content-field-error">{errors.options}</p>}
+    {options.map((option, i) => <div className="content-token" key={i}>
+      <ValueField label={t('fieldPlacementOption', { n: i + 1 })} value={option}
+        error={errors[`options.${i}`]} onChange={(value) => set('options', options.map((old, j) => i === j ? value : old))} />
+      <Button type="button" variant="secondary" disabled={options.length <= 2} onClick={() => remove(i)}>
+        {t('unitsRemove', { label: i + 1 })}
+      </Button>
+    </div>)}
+    <Button type="button" variant="secondary" disabled={options.length >= 10} onClick={() => set('options', [...options, ''])}>
+      {t('fieldPlacementAddOption')}
+    </Button>
+    <ValueField label={t('fieldPlacementAnswer')} error={errors.answer}
+      value={typeof doc.answer === 'number' ? String(doc.answer + 1) : ''}
+      options={ [['', 'fieldPlacementChooseAnswer'], ...options.map((_, i) => [String(i + 1)] as const)] }
+      onChange={(value) => set('answer', value ? Number(value) - 1 : undefined)} />
+  </fieldset>;
+}
+
+export function ToneSetFields({ doc, set, errors }: { doc: Doc; set: SetDoc; errors: Errors }) {
+  const { t } = useI18n();
+  const forms = asObject(doc.forms);
+  const update = (tone: string, language: 'vi' | 'en', value: string) => {
+    const form = { vi: '', en: '', ...asObject(forms[tone]), [language]: value };
+    const next = { ...forms };
+    if (form.vi || form.en) next[tone] = form;
+    else delete next[tone];
+    set('forms', next);
+  };
+  return <fieldset className="content-group">
+    <legend>{t('fieldToneForms')}</legend>
+    <p className="small muted content-section-hint">{t('fieldToneAudioHint')}</p>
+    {errors.forms && <p className="content-field-error">{errors.forms}</p>}
+    {Object.entries(toneLabels).map(([tone, label]) => <div className="content-fields" key={tone}>
+      {(['vi', 'en'] as const).map((lang) => <ValueField key={lang}
+        label={`${t(label)} · ${t(lang === 'vi' ? 'fieldVi' : 'fieldEn')}`}
+        value={asString(asObject(forms[tone])[lang])} error={errors[`forms.${tone}.${lang}`]}
+        onChange={(value) => update(tone, lang, value)} />)}
+    </div>)}
+  </fieldset>;
 }

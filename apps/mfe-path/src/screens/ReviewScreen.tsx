@@ -149,10 +149,13 @@ export function ReviewScreen() {
           title={t('reviewTitle')}
           onClose={back}
           onFinish={(o) => {
+            // xp = 0: mọi câu đều bị bỏ qua (loại bài đang tắt) => không cộng, không ăn mừng.
             const xp = lessonXp(o);
-            const streakBefore = currentStreak();
-            progressStore.getState().addXp(xp);
-            celebrateFinish(streakBefore);
+            if (xp) {
+              const streakBefore = currentStreak();
+              progressStore.getState().addXp(xp);
+              celebrateFinish(streakBefore);
+            }
             setMode({ kind: 'practiceDone', xp });
           }}
         />
@@ -182,8 +185,8 @@ export function ReviewScreen() {
       </Link>
       {mode.kind === 'practiceDone' && (
         <div role="status" className="banner">
-          <CuCast pose="happy" size={48} />
-          <p>{t('practiceDone', { xp: mode.xp })}</p>
+          <CuCast pose={mode.xp ? 'happy' : 'coach'} size={48} />
+          <p>{mode.xp ? t('practiceDone', { xp: mode.xp }) : t('reviewUnscored')}</p>
         </div>
       )}
       <section className="card route-mock" aria-labelledby="ct-review-hero">
