@@ -8,7 +8,6 @@ import { registerPushToken, removePushToken, revokePushConsent } from '../servic
 
 export interface PushTokenDeps extends RouteDeps {
   eligibility?: ChatEligibilityFn;
-  available: boolean;
 }
 
 /**
@@ -17,17 +16,17 @@ export interface PushTokenDeps extends RouteDeps {
  * - DELETE: mọi người đã đăng nhập (đăng xuất/mất quyền vẫn phải hủy được); chỉ xóa token CỦA MÌNH, luôn 204
  *   (token lạ hoặc của người khác cũng 204: không lộ token nào thuộc ai).
  */
-export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server, { db, config, eligibility: gate, clock, available }) => {
+export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server, { settings, db, config, eligibility: gate, clock }) => {
   const eligibility = gate ?? closedChatEligibility;
   const perRoute = { config: { rateLimit: { max: config.CHAT_RATE_LIMIT_PER_MINUTE, timeWindow: '1 minute' } } };
-  const enabled = (): void => {
-    if (!config.CHAT_ENABLED) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
-    if (!available) throw new GatewayError(503, 'provider_unavailable', 'Thông báo đẩy chưa khả dụng');
+  const enabled = async (): Promise<void> => {
+    if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled', 'Tính năng nhắn tin chưa được bật');
+    if (!(await settings.enabled('push'))) throw new GatewayError(503, 'provider_unavailable', 'Thông báo đẩy chưa khả dụng');
   };
 
   // Không xin quyền Android hoặc liên hệ Firebase khi máy chủ chưa thể phục vụ.
   server.post('/chat/push-capability', perRoute, async (req, reply) => {
-    enabled();
+    await enabled();
     await assertEligible(await db.get(), eligibility, requireUserId(req));
     return reply.header('Cache-Control', 'no-store').status(204).send();
   });
@@ -42,7 +41,7 @@ export const pushTokenRoutes: FastifyPluginAsync<PushTokenDeps> = async (server,
   });
 
   server.post('/chat/push-tokens', perRoute, async (req: FastifyRequest, reply) => {
-    enabled();
+    await enabled();
     const userId = requireUserId(req);
     const d = await db.get();
     await assertEligible(d, eligibility, userId);

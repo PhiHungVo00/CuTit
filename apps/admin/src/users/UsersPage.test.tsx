@@ -7,8 +7,8 @@ import { UsersPage } from './UsersPage.js';
 
 afterEach(cleanup);
 const ID = '11111111-1111-4111-8111-111111111111';
-const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null };
-const detail = { ...item, deleteAt: null, lock: null, identities: [], level: 1, activeSessions: 0, xp: 10, lessonsCompleted: 0, activeDays: 1, friends: 0, feedbackCount: 0, reportsAgainst: 0, chatRestricted: false };
+const item = { id: ID, kind: 'account', status: 'active', username: 'mai.le', handle: null, displayName: 'Mai', createdAt: '2026-11-26T01:00:00.000Z', lastActiveAt: null, chatRestricted: false };
+const detail = { ...item, deleteAt: null, lock: null, identities: [], level: 1, activeSessions: 0, xp: 10, lessonsCompleted: 0, activeDays: 1, friends: 0, feedbackCount: 0, reportsAgainst: 0, chatRestriction: null as null | { until: string | null; reason: string; createdAt: string } };
 const locked = { ...detail, status: 'locked', lock: { at: '2026-12-25T01:00:00.000Z', reason: 'quấy rối' } };
 
 function fake() {
@@ -16,7 +16,8 @@ function fake() {
     users: vi.fn(async () => ({ items: [item], nextCursor: null as string | null })),
     user: vi.fn(async () => detail),
     lockUser: vi.fn(async () => locked),
-    unlockUser: vi.fn(async () => detail)
+    unlockUser: vi.fn(async () => detail),
+    chatLift: vi.fn(async () => ({ lifted: 1 }))
   };
 }
 function Toggle() {
@@ -104,5 +105,62 @@ describe('UsersPage', () => {
     await screen.findByText('Account details');
     expect(api.user).toHaveBeenCalledTimes(1);
     expect(api.users).toHaveBeenCalledTimes(1);
+  });
+
+  it('gỡ khóa chat: chỉ owner thấy khi đang bị hạn chế, có xác nhận và tải lại chi tiết', async () => {
+    const api = fake();
+    api.user
+      .mockResolvedValueOnce({ ...detail, chatRestricted: true })
+      .mockResolvedValueOnce({ ...detail, chatRestricted: false });
+    view(api, ['owner']);
+    await open();
+    await click('Gỡ khóa chat');
+    expect(api.chatLift).not.toHaveBeenCalled();
+    await click('Xác nhận gỡ khóa');
+    expect(await screen.findByText('Đã gỡ khóa chat.')).toBeTruthy();
+    expect(api.chatLift).toHaveBeenCalledWith(ID);
+    expect(api.user).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('button', { name: 'Gỡ khóa chat' })).toBeNull();
+  });
+
+  it('Hỗ trợ không thấy nút gỡ khóa chat dù tài khoản đang bị hạn chế', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce({ ...detail, chatRestricted: true });
+    view(api, ['support']);
+    await open();
+    expect(await screen.findByText('Đang bị hạn chế')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Gỡ khóa chat' })).toBeNull();
+  });
+
+  it('lọc đang bị khóa chat, hiện nhãn trên dòng và hiện hạn khóa + lý do trong chi tiết', async () => {
+    const api = fake();
+    const until = '2026-12-30T10:00:00.000Z';
+    api.users.mockResolvedValue({ items: [{ ...item, chatRestricted: true }], nextCursor: null });
+    api.user.mockResolvedValueOnce({
+      ...detail,
+      chatRestricted: true,
+      chatRestriction: { until, reason: 'Quấy rối trong nhóm', createdAt: '2026-12-25T10:00:00.000Z' }
+    });
+    view(api, ['owner']);
+    await screen.findByText('Mai');
+    expect(screen.getByText('Đang bị khóa chat', { selector: 'span' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Khóa chat'), { target: { value: 'true' } });
+    await waitFor(() => expect(api.users).toHaveBeenLastCalledWith(expect.objectContaining({ chatRestricted: 'true' })));
+    await open();
+    expect(await screen.findByText('Quấy rối trong nhóm')).toBeTruthy();
+    expect(screen.getByText(new Date(until).toLocaleString())).toBeTruthy();
+  });
+
+  it('hiển thị Vĩnh viễn khi khóa chat không có ngày hết hạn', async () => {
+    const api = fake();
+    api.user.mockResolvedValueOnce({
+      ...detail,
+      chatRestricted: true,
+      chatRestriction: { until: null, reason: 'Spam lặp lại', createdAt: '2026-12-25T10:00:00.000Z' }
+    });
+    view(api, ['support']);
+    await open();
+    expect(await screen.findByText('Vĩnh viễn')).toBeTruthy();
+    expect(screen.getByText('Spam lặp lại')).toBeTruthy();
   });
 });

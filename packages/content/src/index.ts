@@ -1,6 +1,7 @@
 export {
   HonorificInterpreter,
-  HONORIFIC_PAIRS_20
+  HONORIFIC_PAIRS_20,
+  getHonorificPairs
 } from './honorifics/HonorificInterpreter.js';
 export type {
   ContextExpression,
@@ -11,6 +12,8 @@ export type {
 } from './honorifics/HonorificInterpreter.js';
 
 export * from './dialects/dialectMap.js';
+// Chữ các trang app nặng ~6 kB gzip: nhập từ '@vietlearning/content/pages' để không vào gói dữ liệu khóa.
+export type * from './pages/appPages.js';
 export * from './pitch/PitchReferenceFlyweight.js';
 export * from './culture/culture.js';
 export * from './sentences/sentences.js';
@@ -30,3 +33,4 @@ export * from './pitch/toneSets.js';
 export * from './source.js';
 
 export { dailyPractice, finishedRegularPath } from './course/dailyPractice.js';
+export * from './withPublished.js';

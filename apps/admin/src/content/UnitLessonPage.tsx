@@ -68,7 +68,7 @@ export function UnitLessonPage({ api, roles, initialUnitId, exportJson }: {
       {unitId && <RequestStatus request={unit} />}
       {unitId && unit.data && exportJson && <ExportPanel key={unitId} unit={unitId} request={exportJson} />}
       {unit.data && <ItemEditor key={unitId} api={api} roles={roles} kind="unit" detail={unit.data}
-        onSaved={units.retry}>
+        onSaved={units.retry} onRemoved={units.retry}>
         {(doc, set, editable, errors) => <UnitLessons api={api} unit={doc as Unit} set={set} editable={editable} errors={errors} />}
       </ItemEditor>}
     </section>

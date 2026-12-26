@@ -25,7 +25,7 @@ it('dùng từ nháp trong bài chọn đáp án và khôi phục nguồn khi đ
   const api = {
     list: vi.fn(), detail: vi.fn(async (id: string) => id === image.id ?
       { current: image, approved: image, revisions: [image] } : { current, approved, revisions: [current, approved] }),
-    create: vi.fn(), update: vi.fn(), transition: vi.fn(),
+    create: vi.fn(), update: vi.fn(), transition: vi.fn(), deprecate: vi.fn(),
     searchFluent: vi.fn(), createFluent: vi.fn(), uploadImage: vi.fn(),
     audio: { list: vi.fn(async () => ({ items: [] })), upload: vi.fn(), review: vi.fn(), synthesize: vi.fn() },
   };

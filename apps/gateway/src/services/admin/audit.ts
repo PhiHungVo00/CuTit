@@ -1,4 +1,4 @@
-import { and, desc, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, lt } from 'drizzle-orm';
 import type { AuditAction } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { shortUserAgent } from '../audit/audit.js';
@@ -51,13 +51,27 @@ export async function withAdminAudit<T>(db: Db, entry: AdminAuditEntry, fn: (tx:
 
 export const AUDIT_PAGE_DEFAULT = 50;
 
+export interface AdminAuditFilter {
+  action?: string;
+  /** mốc bắt đầu (bao gồm) */
+  from?: Date;
+  /** mốc kết thúc (không bao gồm) */
+  toBefore?: Date;
+}
+
 /** Đọc nhật ký mới nhất lên đầu (cho test và Task 5) */
-export async function listAdminAudit(db: Db, limit = AUDIT_PAGE_DEFAULT, beforeId?: number) {
+export async function listAdminAudit(db: Db, limit = AUDIT_PAGE_DEFAULT, beforeId?: number, filter: AdminAuditFilter = {}) {
   const t = schema.adminAuditLog;
+  const conds = [
+    beforeId ? lt(t.id, beforeId) : undefined,
+    filter.action ? eq(t.action, filter.action) : undefined,
+    filter.from ? gte(t.createdAt, filter.from) : undefined,
+    filter.toBefore ? lt(t.createdAt, filter.toBefore) : undefined
+  ].filter((c): c is NonNullable<typeof c> => Boolean(c));
   return db
     .select()
     .from(t)
-    .where(beforeId ? and(lt(t.id, beforeId)) : undefined)
+    .where(conds.length ? and(...conds) : undefined)
     .orderBy(desc(t.id))
     .limit(limit);
 }

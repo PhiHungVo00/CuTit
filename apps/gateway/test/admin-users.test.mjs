@@ -197,3 +197,55 @@ test('khóa có hiệu lực ngay, vẫn cho tải và xóa dữ liệu của m�
     await ctx.close();
   }
 });
+
+test('lọc đang bị khóa chat và chi tiết trả hạn khóa + lý do (bỏ qua khóa hết hạn hoặc đã gỡ)', async () => {
+  const { ctx, owner } = await setup();
+  try {
+    const d = await ctx.db();
+    const now = ctx.clock();
+    const uPerm = await registerUser(ctx, 'bi.vinhvien');
+    const uTimed = await registerUser(ctx, 'bi.cohan');
+    const uOld = await registerUser(ctx, 'het.han');
+    const until = new Date(now.getTime() + 3 * 24 * 60 * 60_000);
+    const expired = new Date(now.getTime() - 60_000);
+
+    await d.insert(s.chatRestrictions).values([
+      { userId: uPerm.userId, reason: 'Khóa tạm trước', until, createdAt: new Date(now.getTime() - 10_000) },
+      { userId: uPerm.userId, reason: 'Vi phạm nghiêm trọng', until: null, createdAt: now },
+      { userId: uTimed.userId, reason: 'Spam nhóm', until, createdAt: now },
+      { userId: uOld.userId, reason: 'Hết hạn rồi', until: expired, createdAt: new Date(now.getTime() - 100_000) },
+      { userId: uOld.userId, reason: 'Đã gỡ', until: null, createdAt: now, liftedAt: now }
+    ]);
+
+    const restricted = await get(ctx, '/admin/v1/users?chatRestricted=true', owner);
+    assert.equal(restricted.statusCode, 200, restricted.body);
+    assert.deepEqual(
+      restricted.json().items.map((i) => i.id).sort(),
+      [uPerm.userId, uTimed.userId].sort()
+    );
+    assert.ok(restricted.json().items.every((i) => i.chatRestricted === true));
+
+    const unrestricted = await get(ctx, '/admin/v1/users?chatRestricted=false', owner);
+    assert.equal(unrestricted.statusCode, 200, unrestricted.body);
+    assert.deepEqual(unrestricted.json().items.map((i) => i.id), [uOld.userId]);
+    assert.equal(unrestricted.json().items[0].chatRestricted, false);
+
+    assert.equal((await get(ctx, '/admin/v1/users?chatRestricted=maybe', owner)).statusCode, 400);
+
+    const permDetail = (await get(ctx, `/admin/v1/users/${uPerm.userId}`, owner)).json();
+    assert.equal(permDetail.chatRestricted, true);
+    assert.equal(permDetail.chatRestriction.until, null);
+    assert.equal(permDetail.chatRestriction.reason, 'Vi phạm nghiêm trọng');
+
+    const timedDetail = (await get(ctx, `/admin/v1/users/${uTimed.userId}`, owner)).json();
+    assert.equal(timedDetail.chatRestricted, true);
+    assert.equal(timedDetail.chatRestriction.until, until.toISOString());
+    assert.equal(timedDetail.chatRestriction.reason, 'Spam nhóm');
+
+    const oldDetail = (await get(ctx, `/admin/v1/users/${uOld.userId}`, owner)).json();
+    assert.equal(oldDetail.chatRestricted, false);
+    assert.equal(oldDetail.chatRestriction, null);
+  } finally {
+    await ctx.close();
+  }
+});
