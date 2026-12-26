@@ -16,7 +16,7 @@ export function cspFor(gateway: string): string {
     `connect-src ${gateway}`,
     `img-src 'self' blob: ${gateway}`,
     "worker-src 'self'",
-    `media-src ${gateway}`,
+    `media-src 'self' blob: ${gateway}`,
     "font-src 'self'",
     "base-uri 'none'",
     "form-action 'none'",
