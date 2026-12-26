@@ -132,13 +132,17 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
     void announcementController.onUserChange(e.reason);
   });
   const ready = controller.refresh();
-  void announcementController.refresh();
+  // Mở app nguội từ thông báo: đợi lần đối chiếu đầu xong mới biết còn đồng ý hay không
+  const announcementReady = announcementController.refresh();
+  const openAnnouncement = (p: string) => void announcementReady.then(() => {
+    if (announcementController.active()) navigate(p);
+  });
   if (SOCIAL_ENTRY_ENABLED) sync.listenOpen();
   onPushOpen((o) => {
-    if (o.type !== 'announcement' || !announcementController.active()) return;
+    if (o.type !== 'announcement') return;
     const p = pushOpenPath(o);
     if (!p || (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED)) return;
-    navigate(p);
+    openAnnouncement(p);
   });
   // Nút Trả lời/Từ chối trên thông báo cuộc gọi đến (kể cả mở app nguội: native giữ sự kiện tới khi có người nghe)
   auth.onBeforeEnd(async () => clearCallHint());
@@ -172,9 +176,8 @@ export async function startPushWiring(navigate: (path: string) => void, auth: { 
     if (!p) return;
     const isAppAnnouncement = /^becutit:\/\/app(\/|$)/i.test(url ?? '');
     if (isAppAnnouncement) {
-      if (!announcementController.active()) return;
       if (p === '/ban-be' && !SOCIAL_ENTRY_ENABLED) return;
-      navigate(p);
+      openAnnouncement(p);
     } else if (SOCIAL_ENTRY_ENABLED || p.startsWith('/moi/')) {
       navigate(p);
     }
