@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AdminRequestError, type AdminClient } from '@vietlearning/api-client/admin';
-import type { AdminSettings } from '@vietlearning/contracts/api';
+import { AdminSettingsSchema, AdminSettingsUpdateSchema, type AdminSettings } from '@vietlearning/contracts/api';
 import { I18nProvider, useI18n } from '../i18n.js';
 import { SettingsPage } from './SettingsPage.js';
 
@@ -71,7 +71,7 @@ const base = (over: Partial<AdminSettings> = {}): AdminSettings => {
     effective: { web: effCh('web'), play: effCh('play'), apk: effCh('apk') },
     overrides: vOver
   };
-  return { ceilings, effective, overrides, appVersions };
+  return { ceilings, effective, overrides, appVersions, providers: over.providers };
 };
 
 function Toggle() {
@@ -91,6 +91,38 @@ function renderPage(settings: ReturnType<typeof vi.fn>, updateSettings = vi.fn()
 }
 
 describe('SettingsPage', () => {
+  it('đọc phản hồi Gateway cũ và ẩn các mục Gateway chưa hỗ trợ', async () => {
+    const oldResponse = AdminSettingsSchema.parse(base());
+    renderPage(vi.fn().mockResolvedValue(oldResponse));
+    expect(await screen.findByRole('switch', { name: 'Trò chuyện' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Gọi bạn bè' })).toBeNull();
+    expect(screen.queryByLabelText('Hệ số hạn mức tài khoản khách')).toBeNull();
+  });
+
+  it('cho hạ hệ số khách theo dấu phẩy và hiển thị trạng thái nhà cung cấp chỉ đọc', async () => {
+    const old = base();
+    const data = base({
+      ceilings: { ...old.ceilings, GUEST_QUOTA_FACTOR: 0.5 },
+      providers: { mailConfigured: true, googleConfigured: false }
+    });
+    const update = vi.fn().mockResolvedValue(data);
+    renderPage(vi.fn().mockResolvedValue(data), update);
+    const field = await screen.findByLabelText('Hệ số hạn mức tài khoản khách');
+    expect(screen.getByText('Đã cấu hình')).toBeTruthy();
+    expect(screen.getByText('Chưa cấu hình')).toBeTruthy();
+    fireEvent.change(field, { target: { value: '0,25' } });
+    fireEvent.submit(field.closest('form')!);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
+    await waitFor(() => expect(update).toHaveBeenCalledWith({ GUEST_QUOTA_FACTOR: 0.25 }));
+  });
+
+  it('bỏ khóa ghi đè chưa biết khi đọc và từ chối khóa lạ, bật vượt env hoặc trần gọi dưới 2 khi ghi', () => {
+    expect(AdminSettingsSchema.shape.overrides.parse({ liveCall: false, future: false })).toEqual({ liveCall: false });
+    for (const body of [{ liveCall: false, future: false }, { googleSignIn: true }, { CALL_MAX_PARTICIPANTS: 1 }]) {
+      expect(AdminSettingsUpdateSchema.safeParse(body).success).toBe(false);
+    }
+  });
   it('hiện trạng thái đang tải, khóa công tắc máy chủ chưa bật và hiện giá trị tối đa ở ô hạn mức', async () => {
     let resolve!: (v: AdminSettings) => void;
     const settings = vi.fn(() => new Promise<AdminSettings>((r) => (resolve = r)));

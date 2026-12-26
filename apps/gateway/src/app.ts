@@ -279,9 +279,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
 
   const mail = opts.mail ?? createMailProvider(config);
   const clock: Clock = opts.clock ?? (() => new Date());
-  // Dự án 5a: cảnh báo email + việc nền của khối quản trị (chỉ dựng khi bật)
-  const adminAlerts = config.ADMIN_API_ENABLED ? new AdminAlerts(db, mail, config, clock, app.log) : undefined;
-  if (adminAlerts) app.decorate('adminAlerts', adminAlerts);
   const blob = opts.blob ?? createBlobStore(config);
   const stopFeedbackPurge = startFeedbackPurgeJob({ db, blob, log: app.log, enabled: config.NODE_ENV !== 'test', now: opts.clock });
 
@@ -365,8 +362,15 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
   const selectedPush = config.CHAT_ENABLED ? (opts.push?.provider !== undefined ? opts.push.provider : createPushProvider(config, app.log)) : null;
   // Provider log (kể cả fallback khi thiếu khóa FCM) không cung cấp giao nhận: không thu hoặc đọc token.
   const pushProvider = selectedPush?.name === 'log' ? null : selectedPush;
-  const settings = new RuntimeSettings(db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider), Boolean(tts || contentTts)),
-    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions);
+  const identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
+  const settings = new RuntimeSettings(
+    db, runtimeCeilings(config, Boolean(live), Boolean(pushProvider), Boolean(tts || contentTts), Boolean(identity)),
+    () => app.log.warn('Could not refresh runtime settings'), () => clock().getTime(), appVersions, mail.available()
+  );
+  const adminAlerts = config.ADMIN_API_ENABLED
+    ? new AdminAlerts(db, mail, async () => (await settings.read()).effective.MAIL_DAILY_CAP, clock, app.log)
+    : undefined;
+  if (adminAlerts) app.decorate('adminAlerts', adminAlerts);
   const effectiveAppVersions: AppVersionStore = {
     get: () => applyAppVersionOverrides(appVersions.get(), settings.peek().overrides.appVersions)
   };
@@ -395,7 +399,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     ? createContentJobs({ db, blob, clock, log: app.log, llm: contentLlm, aiImportEnabled: () => settings.enabled('aiImport') })
     : undefined;
   if (contentJobs) app.decorate('contentJobs', contentJobs);
-  const deps: RouteDeps = { settings, pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, mail, clock, blob, bus: opts.bus ?? hub };
+  const deps: RouteDeps = { settings, pipeline, ttsCache, config, llm, vision, stt, sttConsent4, tts, contentLlm, contentTts, contentJobs, tutor: createTutor(llm, app.log, vision), db, audit, identity, mail, clock, blob, bus: opts.bus ?? hub };
   accountTimer = setTimeout(() => {
     hourlyPurge();
     accountTimer = setInterval(hourlyPurge, ACCOUNT_PURGE_EVERY_MS).unref();
@@ -407,6 +411,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
       bus: deps.bus,
       provider: pushProvider,
       enabled: () => settings.enabled('push'),
+      messageEnabled: () => settings.enabled('messagePush'),
+      callEnabled: () => settings.enabled('callPush'),
       eligibility: opts.chatEligibility ?? chatEligibility,
       log: app.log,
       now: clock,
@@ -428,6 +434,8 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     budget: callBudget,
     now: clock,
     maxParticipants: config.CALL_MAX_PARTICIPANTS,
+    participantLimit: async () => (await settings.read()).effective.CALL_MAX_PARTICIPANTS,
+    enabled: () => settings.enabled('friendCalls'),
     log: app.log
   });
   app.decorate('calls', calls);
@@ -442,7 +450,6 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
     config.CHAT_ENABLED && config.NODE_ENV !== 'test'
       ? setInterval(() => void calls.sweepIfNeeded().catch((err: unknown) => app.log.warn({ err }, 'call sweep failed')), CALL_SWEEP_EVERY_MS).unref()
       : undefined;
-  deps.identity = opts.identity !== undefined ? opts.identity : createIdentityProviderFromEnv();
   app.log.info({ llm: llm?.name ?? 'mock', vision: vision?.name ?? 'mock', stt: stt?.name ?? 'mock' }, 'AI providers');
 
   // Phải đặt trước khi đăng ký các scope con để chúng thừa hưởng

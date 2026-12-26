@@ -113,6 +113,7 @@ export const chatSocialRoutes: FastifyPluginAsync<ChatSocialDeps> = async (serve
       kind: body.kind,
       body: body.kind === 'text' ? body.body : undefined,
       attachmentId: body.kind === 'text' ? undefined : body.attachmentId,
+      attachmentEnabled: body.kind === 'text' || await settings.enabled(body.kind === 'image' ? 'chatImages' : 'chatVoice'),
       peerGate: eligibility,
       limiter,
       now: clock()

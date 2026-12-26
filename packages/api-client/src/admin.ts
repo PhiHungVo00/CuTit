@@ -11,7 +11,12 @@
  *  - Không có khóa bí mật nào ở đây (Nguyên tắc 2). Quyền thật luôn do server kiểm; vai trò ở client chỉ để ẩn/khóa nút.
  */
 import type { ZodTypeAny, z } from 'zod';
-import { AdminEventSchema, AdminEventsSchema, type AdminEvent, type EventDraft, type EventTransition } from '@vietlearning/contracts/api/private-event';
+import {
+  AdminEventSchema, AdminEventsSchema, AdminManagedEventsSchema, type AdminEvent,
+  type AdminManagedEvents, type EventDraft, type EventDraftUpdate, type EventReject, type EventTransition
+} from '@vietlearning/contracts/api/private-event';
+import { AdminStatsSchema, type AdminStats } from '@vietlearning/contracts/api/adminStats';
+import { createAdminStaffClient, type AdminStaffClient } from './adminStaff.js';
 import {
   ContentExportSchema, ContentImportAcceptedSchema, ContentImportJobIdSchema, ContentImportJobSchema,
   type ContentExportQuery, type ContentImportJob, type ContentImportTemplate, type ContentImportTableFormat,
@@ -164,6 +169,8 @@ export interface AdminClient {
   chatResolve(id: string, body: ChatReportResolveRequest): Promise<AdminChatReportDetail>;
   chatFileUrl(id: string, fileId: string): Promise<SignedUrl>;
   metrics(): Promise<AdminMetrics>;
+  stats(): Promise<AdminStats>;
+  staff: AdminStaffClient;
   settings(): Promise<AdminSettings>;
   updateSettings(body: AdminSettingsUpdate): Promise<AdminSettings>;
   /** Gỡ khóa chat của một người học (chủ app); trả số khóa đã gỡ */
@@ -189,8 +196,11 @@ export interface AdminClient {
   /** Tạo âm thanh bằng TTS của Gateway, ra bản `in_review` (503 `tts_unavailable` khi chưa bật TTS). */
   contentAudioSynthesize(body: ContentAudioSynthesize): Promise<ContentAudioEntry>;
   privateEvents(): Promise<z.infer<typeof AdminEventsSchema>>;
+  managedPrivateEvents(): Promise<AdminManagedEvents>;
   createPrivateEvent(body: EventDraft): Promise<AdminEvent>;
   reviewPrivateEvent(id: string, action: EventTransition): Promise<AdminEvent>;
+  updatePrivateEventDraft(id: string, body: EventDraftUpdate): Promise<AdminEvent>;
+  rejectPrivateEvent(id: string, body: EventReject): Promise<AdminEvent>;
   contentReleasePreview(): Promise<ReleasePreview>;
   contentReleaseHistory(): Promise<ReleaseHistory>;
   contentPublish(): Promise<PublishResult>;
@@ -371,6 +381,8 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     chatResolve: (id, body) => authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/resolve`, 'POST', body, AdminChatReportDetailSchema),
     chatFileUrl: async (id, fileId) => checkedUrl(await authed(`/admin/v1/chat/reports/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}/url`, 'GET', undefined, SignedUrlSchema)),
     metrics: () => authed('/admin/v1/metrics', 'GET', undefined, AdminMetricsSchema),
+    stats: () => authed('/admin/v1/stats', 'GET', undefined, AdminStatsSchema),
+    staff: createAdminStaffClient(authed),
     settings: () => authed('/admin/v1/settings', 'GET', undefined, AdminSettingsSchema),
     updateSettings: (body) => authed('/admin/v1/settings', 'PUT', body, AdminSettingsSchema),
     chatLift: (userId) => authed(`/admin/v1/chat/users/${encodeURIComponent(userId)}/lift`, 'POST', undefined, ChatLiftResponseSchema),
@@ -417,9 +429,14 @@ export function createAdminClient(baseUrl: string, opts: AdminClientOptions = {}
     contentAudioSynthesize: (body) =>
       authed('/admin/v1/content/audio/synthesize', 'POST', body, ContentAudioEntrySchema, Math.max(timeoutMs, SYNTHESIZE_TIMEOUT_MS)),
     privateEvents: () => authed('/admin/v1/private-events', 'GET', undefined, AdminEventsSchema),
+    managedPrivateEvents: () => authed('/admin/v1/private-events/management', 'GET', undefined, AdminManagedEventsSchema),
     createPrivateEvent: (body) => authed('/admin/v1/private-events', 'POST', body, AdminEventSchema),
     reviewPrivateEvent: (id, action) =>
       authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'POST', { action }, AdminEventSchema),
+    updatePrivateEventDraft: (id, body) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}`, 'PUT', body, AdminEventSchema),
+    rejectPrivateEvent: (id, body) =>
+      authed(`/admin/v1/private-events/${encodeURIComponent(id)}/reject`, 'POST', body, AdminEventSchema),
     contentReleasePreview: () => authed('/admin/v1/content/release/preview', 'GET', undefined, ReleasePreviewSchema),
     contentReleaseHistory: () => authed('/admin/v1/content/releases', 'GET', undefined, ReleaseHistorySchema),
     contentPublish: () => authed('/admin/v1/content/release', 'POST', undefined, PublishResultSchema),

@@ -1,13 +1,14 @@
 import { and, count, countDistinct, eq, gt, gte, isNotNull, isNull, ne, or, sql } from 'drizzle-orm';
-import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics, type AdminSettings } from '@vietlearning/contracts/api';
+import { AdminFeatureKeySchema, AdminMetricsSchema, type AdminMetrics } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import { respond } from '../../lib/validate.js';
 import { quotaDay } from '../../pipeline/QuotaStore.js';
+import type { RuntimeSettingsSnapshot } from './runtimeSettings.js';
 
 const DAY_MS = 86_400_000;
 
 /** Số liệu gộp cho trang quản trị: chỉ đếm, không chọn cột định danh hay nội dung nào. */
-export async function loadMetrics(db: Db, effective: AdminSettings['effective'], now: Date): Promise<AdminMetrics> {
+export async function loadMetrics(db: Db, effective: RuntimeSettingsSnapshot['effective'], now: Date): Promise<AdminMetrics> {
   const since = new Date(now.getTime() - 7 * DAY_MS);
   const today = quotaDay(now);
   const firstDay = quotaDay(new Date(now.getTime() - 6 * DAY_MS));

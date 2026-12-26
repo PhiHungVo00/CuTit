@@ -20,6 +20,27 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('nhân viên, số liệu và quản lý sự kiện đi qua phiên quản trị', async () => {
+  const update = { title: 'Lịch mới', startsAt: '2026-12-26T01:00:00Z', endsAt: '2026-12-26T02:00:00Z' };
+  const event = { ...update, id: UUID, mine: true, state: 'draft', version: 1,
+    questions: Array.from({ length: 5 }, () => ({ prompt: 'Từ', options: ['a', 'b', 'c', 'd'], correct: 0 })) };
+  const m = mock(json(200, SESSION), json(200, { items: [] }), json(404, { error: 'not_found' }),
+    json(200, { version: 1, events: [] }), json(200, event), json(200, event));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  assert.deepEqual(await client.staff.list(), { items: [] });
+  await assert.rejects(client.stats(), { status: 404 });
+  assert.deepEqual(await client.managedPrivateEvents(), { version: 1, events: [] });
+  assert.deepEqual(await client.updatePrivateEventDraft(UUID, update), event);
+  assert.deepEqual(await client.rejectPrivateEvent(UUID, { reason: 'Sửa lịch' }), event);
+  assert.deepEqual(m.calls.slice(1).map(({ url, init }) => [new URL(url).pathname, init.method, init.headers.Authorization]), [
+    ['/admin/v1/staff', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/stats', 'GET', 'Bearer acc-1'],
+    ['/admin/v1/private-events/management', 'GET', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}`, 'PUT', 'Bearer acc-1'],
+    [`/admin/v1/private-events/${UUID}/reject`, 'POST', 'Bearer acc-1']
+  ]);
+});
+
 test('client soạn nội dung người học dùng chung phiên và route soạn bài', async () => {
   const current = {
     id: 'cc-1', kind: 'culture_card', rev: 1, status: 'draft', origin: 'manual',

@@ -224,8 +224,12 @@ export const liveRoutes: FastifyPluginAsync<LiveDeps> = async (server, { config,
     if (session.result) throw missing();
     const now = pipeline.now().getTime();
     const used = automaticUsage(session, now);
-    if (used !== undefined) {
-      await finish(session, used);
+    if (!(await settings.enabled('liveCall'))) {
+      await finish(session, used ?? clampUsed(session, now - session.startedAt));
+      throw missing();
+    }
+    if (used !== undefined || session.result) {
+      if (used !== undefined) await finish(session, used);
       throw missing();
     }
     session.lastBeatAt = now;

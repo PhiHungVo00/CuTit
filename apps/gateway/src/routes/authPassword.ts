@@ -110,14 +110,15 @@ async function bearerUserId(req: FastifyRequest): Promise<string | null | 'inval
 
 /** Thông tin gửi mã đặt lại mật khẩu (chạy NỀN sau khi đã trả 202 => thời gian phản hồi không lộ tài khoản có tồn tại) */
 async function sendResetCode(server: FastifyInstance, deps: RouteDeps, otp: OtpService, counters: RateCounters, usernameOrEmail: string, ip: string): Promise<void> {
-  const { db, mail, config, audit, clock } = deps;
+  const { db, mail, settings, audit, clock } = deps;
   const d = await db.get();
   const now = clock();
   if ((await counters.hit(d, keys.sendIp(ip), OTP_SEND_IP_WINDOW_MS, now)) > OTP_SEND_IP_MAX) return;
   const target = await findRecoveryTarget(d, usernameOrEmail);
   if (!target || !mail.available()) return;
   if ((await counters.hit(d, keys.sendReset(target.email), OTP_SEND_EMAIL_WINDOW_MS, now)) > OTP_SEND_EMAIL_MAX) return;
-  if (!(await tryConsumeMailQuota(d, config.MAIL_DAILY_CAP, now))) {
+  const { effective } = await settings.read();
+  if (!(await tryConsumeMailQuota(d, effective.MAIL_DAILY_CAP, now))) {
     audit.record('auth.email_code_failed', { outcome: 'blocked', userId: target.userId, metadata: { purpose: 'reset', reason: 'daily_cap' } });
     return;
   }

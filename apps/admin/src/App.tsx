@@ -16,7 +16,8 @@ import { importCopy } from './content/import/copy.js';
 import { AdminGuide, guideScope } from './AdminGuide.js';
 
 const PrivateEventsPage = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true'
-  ? lazy(() => import('./content/PrivateEventsPage.js').then((m) => ({ default: m.PrivateEventsPage }))) : null;
+  ? lazy(() => import('./content/PrivateEventsWorkspace.js').then((m) => ({ default: m.PrivateEventsWorkspace }))) : null;
+const StaffPage = lazy(() => import('./staff/StaffPage.js').then((m) => ({ default: m.StaffPage })));
 const ContentListPage = lazy(() => import('./content/ContentListPage.js').then((module) => ({ default: module.ContentListPage })));
 const MetricsPage = lazy(() => import('./metrics/MetricsPage.js').then((module) => ({ default: module.MetricsPage })));
 const SettingsPage = lazy(() => import('./settings/SettingsPage.js').then((module) => ({ default: module.SettingsPage })));
@@ -27,7 +28,7 @@ const PublishPage = lazy(() => import('./content/PublishPage.js').then((module) 
 const ImportPage = lazy(() => import('./content/import/ImportPage.js').then((module) => ({ default: module.ImportPage })));
 
 type Phase = { t: 'boot' } | { t: 'bootError'; message: string } | { t: 'login'; notice?: 'expired' | 'loggedOut' } | { t: 'main'; info: AdminSessionInfo };
-type View = 'metrics' | 'settings' | 'queue' | 'users' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
+type View = 'metrics' | 'settings' | 'queue' | 'users' | 'staff' | 'chat' | 'audit' | 'jobs' | 'content' | 'units' | 'release' | 'import' | 'events';
 type NavEntry = { id: View; icon: OpsIcon; label: string; desc: string };
 
 /**
@@ -117,6 +118,7 @@ export function App({ handle }: { handle: SessionHandle }) {
     if (can.manageSettings(roles)) operations.push({ id: 'settings', icon: 'sliders', label: t('navSettings'), desc: t('heroSettingsDesc') });
     if (can.viewQueue(roles)) operations.push({ id: 'queue', icon: 'inbox', label: t('navQueue'), desc: t('heroQueueDesc') });
     if (can.viewUsers(roles)) operations.push({ id: 'users', icon: 'users', label: t('navUsers'), desc: t('heroUsersDesc') });
+    if (roles.includes('owner')) operations.push({ id: 'staff', icon: 'lock', label: t('navStaff'), desc: t('heroStaffDesc') });
     if (can.viewChatReports(roles)) operations.push({ id: 'chat', icon: 'chat', label: t('navChat'), desc: t('heroChatDesc') });
     if (can.viewAudit(roles)) operations.push({ id: 'audit', icon: 'history', label: t('navAudit'), desc: t('heroAuditDesc') });
     if (can.viewJobs(roles)) operations.push({ id: 'jobs', icon: 'jobs', label: t('navJobs'), desc: t('heroJobsDesc') });
@@ -222,6 +224,7 @@ export function App({ handle }: { handle: SessionHandle }) {
                 cur.id === 'audit' ? <AuditPage client={client} /> :
                 cur.id === 'jobs' ? <JobsPage client={client} /> :
                 cur.id === 'users' ? <UsersPage client={client} roles={roles} /> :
+                cur.id === 'staff' ? <StaffPage client={client.staff} /> :
                 cur.id === 'chat' ? <ChatReportPage client={client} roles={roles} /> : <QueuePage client={client} roles={roles} />}
             </Suspense>
           </div>

@@ -38,8 +38,8 @@ function message(kind: AdminAlertKind, at: Date): { subjectVi: string; subjectEn
     role_granted: {
       vi: 'Tài khoản của bạn vừa được cấp quyền quản trị',
       en: 'Your account was just granted admin access',
-      detailVi: 'Tài khoản của bạn vừa được cấp một vai trò quản trị bằng lệnh trên máy chủ.',
-      detailEn: 'Your account was just granted an admin role from the server command line.'
+      detailVi: 'Tài khoản của bạn vừa được cấp một vai trò quản trị.',
+      detailEn: 'Your account was just granted an admin role.'
     }
   }[kind];
   return {
@@ -81,7 +81,7 @@ export class AdminAlerts {
   constructor(
     private readonly db: DbProvider,
     private readonly mail: MailProvider,
-    private readonly config: Pick<GatewayConfig, 'MAIL_DAILY_CAP'>,
+    private readonly dailyCap: () => Promise<number>,
     private readonly clock: Clock,
     private readonly log?: Warn
   ) {}
@@ -96,7 +96,10 @@ export class AdminAlerts {
 
   notify(kind: AdminAlertKind, userId: string): void {
     if (!this.mail.available()) return;
-    this.track(async () => sendAdminAlert(await this.db.get(), this.mail, this.config, kind, userId, this.clock(), this.log), `alert:${kind}`);
+    this.track(async () => {
+      const cap = await this.dailyCap();
+      return sendAdminAlert(await this.db.get(), this.mail, { MAIL_DAILY_CAP: cap }, kind, userId, this.clock(), this.log);
+    }, `alert:${kind}`);
   }
 
   async flush(): Promise<void> {

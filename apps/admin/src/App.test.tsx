@@ -4,6 +4,13 @@ import { createAdminClient } from '@vietlearning/api-client/admin';
 import { App } from './App.js';
 import { I18nProvider } from './i18n.js';
 import type { SessionHandle } from './session.js';
+// Nạp trước mô-đun để thời gian biên dịch của Vite không nằm trong lúc chờ kiểm tra giao diện.
+import './content/ContentListPage.js';
+import './metrics/MetricsPage.js';
+import './settings/SettingsPage.js';
+import './jobs/JobsPage.js';
+import './staff/StaffPage.js';
+import './content/PrivateEventsWorkspace.js';
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const FILE_IMG = '22222222-2222-4222-8222-222222222222';
@@ -34,11 +41,19 @@ interface Gw {
   queue: (query: URLSearchParams) => unknown;
   fileCount: number;
   down?: boolean; // mất Gateway: fetch ném lỗi mạng
+  manageEvents?: boolean;
 }
 
 function gateway(over: Partial<Gw> = {}) {
   const g: Gw = { calls: [], roles: ['owner'], loginNext: 'totp', refreshOk: true, failProtected: 0, queue: () => ({ items: [queueItem()], nextCursor: null, pendingCount: 3 }), fileCount: 0, ...over };
   let cur = detail();
+  let eventTitle = 'Buổi học thử';
+  const event = () => ({
+    id: ID, title: eventTitle, mine: true, state: 'draft', version: 1,
+    startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+    endsAt: new Date(Date.now() + 7_200_000).toISOString(),
+    questions: Array.from({ length: 5 }, () => ({ prompt: 'Từ', options: ['a', 'b', 'c', 'd'], correct: 0 }))
+  });
   const fn = async (url: string, init: RequestInit) => {
     if (g.down) throw new TypeError('Failed to fetch');
     const u = new URL(url);
@@ -58,6 +73,17 @@ function gateway(over: Partial<Gw> = {}) {
     }
     if (p === '/admin/v1/session') return json(200, { userIdShort: 'abcd1234', roles: g.roles });
     if (p === '/admin/v1/content/items') return json(200, { items: [], total: 0 });
+    if (p === '/admin/v1/staff') return json(200, { items: [] });
+    if (g.manageEvents) {
+      if (p === '/admin/v1/private-events') return json(200, { version: 1, events: [event()] });
+      if (p === '/admin/v1/private-events/management') {
+        return json(200, { version: 1, events: [{ ...event(), participation: { registered: 0, completed: 0 }, rejectionReason: null }] });
+      }
+      if (p === `/admin/v1/private-events/${ID}` && init.method === 'PUT') {
+        eventTitle = body.title;
+        return json(200, event());
+      }
+    }
     if (p === '/admin/v1/queue') return json(200, g.queue(u.searchParams));
     if (p === `/admin/v1/feedback/${ID}`) return json(200, cur);
     if (p === `/admin/v1/feedback/${ID}/status`) {
@@ -118,6 +144,40 @@ function setup(over: Partial<Gw> = {}) {
 }
 
 const type = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+it('chỉ chủ app thấy mục Nhân viên và tải danh sách khi mở', async () => {
+  const owner = setup();
+  fireEvent.click(await screen.findByRole('button', { name: 'Nhân viên' }));
+  expect(await screen.findByRole('button', { name: 'Thêm nhân viên' })).toBeTruthy();
+  await waitFor(() => expect(owner.calls).toContainEqual(expect.objectContaining({
+    method: 'GET', path: '/admin/v1/staff', auth: 'Bearer acc'
+  })));
+});
+
+it('nhân viên hỗ trợ không thấy mục Nhân viên', async () => {
+  const support = setup({ roles: ['support'] });
+  await screen.findByRole('heading', { name: 'Góp ý bài học', level: 1 });
+  expect(screen.queryByRole('button', { name: 'Nhân viên' })).toBeNull();
+  expect(support.calls.some(({ path }) => path === '/admin/v1/staff')).toBe(false);
+});
+
+it('mở điều khiển sự kiện bên cạnh lịch và cập nhật lịch sau khi sửa bản nháp', async () => {
+  const g = setup({ manageEvents: true });
+  const menu = await screen.findByRole('navigation');
+  const entry = within(menu).queryByRole('button', { name: 'Sự kiện nhóm' });
+  if (import.meta.env.VITE_PRIVATE_EVENTS_ENABLED !== 'true') {
+    expect(entry).toBeNull();
+    return;
+  }
+  fireEvent.click(entry!);
+  const controls = await screen.findByRole('region', { name: 'Quản lý sự kiện' });
+  fireEvent.click(within(controls).getByRole('button', { name: 'Sửa bản nháp' }));
+  fireEvent.change(within(controls).getByLabelText('Tên sự kiện'), { target: { value: 'Lịch đã sửa' } });
+  fireEvent.click(within(controls).getByRole('button', { name: 'Lưu bản nháp' }));
+  await waitFor(() => expect(g.calls).toContainEqual(expect.objectContaining({
+    method: 'PUT', path: `/admin/v1/private-events/${ID}`, body: expect.objectContaining({ title: 'Lịch đã sửa' })
+  })));
+  await waitFor(() => expect(screen.getAllByText('Lịch đã sửa')).toHaveLength(2));
+});
 async function signIn() {
   await screen.findByRole('heading', { name: 'Đăng nhập quản trị' });
   type('Tên đăng nhập', 'chu');
@@ -332,7 +392,7 @@ describe('hàng chờ và chi tiết', () => {
     const menu = await screen.findByRole('navigation');
     const buttons = within(menu).getAllByRole('button');
     const eventsEnabled = import.meta.env.VITE_PRIVATE_EVENTS_ENABLED === 'true';
-    expect(buttons).toHaveLength(eventsEnabled ? 13 : 12);
+    expect(buttons).toHaveLength(eventsEnabled ? 14 : 13);
     expect(within(menu).queryAllByRole('button', { name: 'Sự kiện nhóm' })).toHaveLength(eventsEnabled ? 1 : 0);
     const opsGroup = within(menu).getByRole('group', { name: 'Vận hành' });
     expect(within(opsGroup).getAllByRole('button').slice(0, 2).map((b) => b.textContent?.trim())).toEqual(['Số liệu', 'Bật/tắt và giới hạn']);

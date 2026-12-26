@@ -73,6 +73,15 @@ const GLOBAL_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
   live_session: 'GLOBAL_MAX_LIVE_SECONDS_PER_DAY'
 };
 
+const USER_LIMIT_KEYS: Partial<Record<Capability, AdminRuntimeLimitKey>> = {
+  turn: 'MAX_CHAT_TURNS_PER_DAY',
+  llm: 'MAX_LLM_TOKENS_PER_DAY',
+  stt: 'MAX_STT_SECONDS_PER_DAY',
+  tts: 'MAX_TTS_CHARS_PER_DAY',
+  live: 'LIVE_MAX_SECONDS_PER_DAY',
+  live_session: 'LIVE_MAX_SESSIONS_PER_DAY'
+};
+
 export class RequestPipeline {
   private readonly limits: Record<Capability, number>;
   /** Trần chung bằng 0 chặn Live. Các năng lực cũ vẫn dùng 0 cho hạn mức không giới hạn. */
@@ -192,12 +201,13 @@ export class RequestPipeline {
    * nhập; mỗi khách mới là một hạn mức mới). Principal ẩn danh `anon:<ip>` (chỉ dev/test) giữ hạn mức đầy đủ như cũ.
    */
   async limitFor(request: FastifyRequest, capability: Capability): Promise<number> {
-    const base = capability === 'live' && this.settings
-      ? (await this.settings.read()).effective.LIVE_MAX_SECONDS_PER_DAY
-      : this.limits[capability];
+    const effective = (await this.settings?.read())?.effective;
+    const key = USER_LIMIT_KEYS[capability];
+    const base = (key && effective?.[key]) ?? this.limits[capability];
+    const factor = effective?.GUEST_QUOTA_FACTOR ?? this.config.GUEST_QUOTA_FACTOR;
     const p = request.principal;
-    if (!p || p.anonymous || this.config.GUEST_QUOTA_FACTOR >= 1) return base;
-    return (await this.isGuest(p.id)) ? Math.floor(base * this.config.GUEST_QUOTA_FACTOR) : base;
+    if (!p || p.anonymous || factor >= 1) return base;
+    return (await this.isGuest(p.id)) ? Math.floor(base * factor) : base;
   }
 
   /**
