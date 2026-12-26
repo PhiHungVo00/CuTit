@@ -128,9 +128,9 @@ test('thu/tải, quyền duyệt và phát hành âm thanh theo văn bản; quay
     const rollback = await call(owner, 'POST', '/releases/' + version + '/rollback');
     assert.equal(rollback.statusCode, 200, rollback.body);
     assert.equal((await getPack())['cá'], a.key);
-    // Chỉ tệp thuộc bản phát hành mới nhất (v1 sau quay lại) mới tải công khai được.
+    // Sau khi quay lại v1, máy còn giữ gói v2 vẫn tải được WAV đã phát hành.
     assert.equal((await ctx.app.inject({ url: '/audio/' + a.key + '.wav' })).statusCode, 200);
-    assert.equal((await ctx.app.inject({ url: '/audio/' + b.key + '.wav' })).statusCode, 404);
+    assert.equal((await ctx.app.inject({ url: '/audio/' + b.key + '.wav' })).statusCode, 200);
     assert.equal((await ctx.app.inject({ url: '/audio/' + rejected.key + '.wav' })).statusCode, 404);
     const audits = await db.select().from(schema.adminAuditLog);
     for (const action of ['content.audio_upload', 'content.audio_approve', 'content.audio_reject']) {
