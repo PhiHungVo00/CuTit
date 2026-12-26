@@ -11,9 +11,9 @@ import { evidenceFile, loadChatReportDetail, markReviewing, resolveReport } from
 import { enforceRestrictionNow, invalidateAfterLift, liftRestrictions } from '../../services/chat/restrictions.js';
 import type { Guard } from './feedback.js';
 
-const IdParams = z.object({ id: z.string().uuid() });
-const FileParams = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });
-const UserParams = z.object({ userId: z.string().uuid() });
+const IdParams = z.object({ id: z.guid() });
+const FileParams = z.object({ id: z.guid(), fileId: z.guid() });
+const UserParams = z.object({ userId: z.guid() });
 class NoChange extends Error {}
 const notFound = () => new GatewayError(404, 'not_found', 'Không có báo cáo này');
 

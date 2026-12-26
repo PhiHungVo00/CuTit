@@ -126,14 +126,14 @@ export const QueueQuerySchema = z
     kind: FeedbackKindSchema.optional(),
     /** con trỏ mờ do server cấp */
     cursor: z.string().min(1).max(256).optional(),
-    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+    limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type QueueQuery = z.infer<typeof QueueQuerySchema>;
 
 export const QueueItemSchema = z.object({
   type: z.literal('feedback'),
-  id: z.string().uuid(),
+  id: z.guid(),
   kind: FeedbackKindSchema,
   /** đoạn đầu nội dung */
   excerpt: z.string().max(120),
@@ -160,7 +160,7 @@ export type QueueResponse = z.infer<typeof QueueResponseSchema>;
 /** Mục hàng chờ báo cáo: KHÔNG có nội dung tin (chỉ xem trong chi tiết, có ghi nhật ký) và không có email */
 export const ChatReportQueueItemSchema = z.object({
   type: z.literal('chat_report'),
-  id: z.string().uuid(),
+  id: z.guid(),
   reason: ReportReasonSchema,
   status: ReportStatusSchema,
   reportedUserIdShort: z.string().min(1).max(16).nullable(),
@@ -192,7 +192,7 @@ export const ChatReportSnapshotItemSchema = z.object({
   deleted: z.boolean(),
   attachment: z
     .object({
-      id: z.string().uuid(),
+      id: z.guid(),
       media: z.enum(['image', 'voice']),
       contentType: z.string().max(60),
       durationMs: z.number().int().min(0).nullable(),
@@ -204,7 +204,7 @@ export const ChatReportSnapshotItemSchema = z.object({
 export type ChatReportSnapshotItem = z.infer<typeof ChatReportSnapshotItemSchema>;
 
 export const AdminChatReportDetailSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   reason: ReportReasonSchema,
   note: z.string().max(CHAT_LIMITS.reportNoteMax).nullable(),
   status: ReportStatusSchema,
@@ -244,7 +244,7 @@ export const AdminFeedbackDetailSchema = MyFeedbackSchema.omit({ files: true, un
   doneAt: IsoDate.nullable(),
   files: z.array(
     z.object({
-      id: z.string().uuid(),
+      id: z.guid(),
       media: FeedbackMediaSchema,
       contentType: FeedbackFileTypeSchema,
       bytes: z.number().int().min(0),
@@ -279,13 +279,13 @@ export const AdminUsersQuerySchema = z
     status: UserStatusSchema.optional(),
     kind: z.enum(['guest', 'account']).optional(),
     cursor: z.string().min(1).max(256).optional(),
-    limit: z.coerce.number().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
+    limit: z.coerce.number<number | string>().int().min(1).max(QUEUE_PAGE.max).default(QUEUE_PAGE.default)
   })
   .strict();
 export type AdminUsersQuery = z.input<typeof AdminUsersQuerySchema>;
 
 export const AdminUserItemSchema = z.object({
-  id: z.string().uuid(),
+  id: z.guid(),
   kind: z.enum(['guest', 'account']),
   status: UserStatusSchema,
   username: z.string().nullable(),
@@ -374,7 +374,7 @@ export const AuditEntrySchema = z.object({
   action: z.enum([...AUDIT_ACTIONS, 'content.audio_queue', 'content.station_create', 'content.station_revoke']),
   targetType: z.string().min(1).max(40),
   targetId: z.string().max(200).nullable(),
-  meta: z.record(z.unknown())
+  meta: z.record(z.string(), z.unknown())
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 export const AuditListResponseSchema = z.object({ items: z.array(AuditEntrySchema), nextCursor: z.string().nullable() });

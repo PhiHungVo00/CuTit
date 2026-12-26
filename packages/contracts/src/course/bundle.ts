@@ -62,19 +62,19 @@ const SCHEMAS = {
   situation: SituationSchema,
   story: StorySchema,
   dialogue: DialogueSchema,
-} as const satisfies Record<ContentKind, z.AnyZodObject>;
+} as const satisfies Record<ContentKind, z.ZodObject>;
 
 /** Schema đầy đủ của một mục theo loại. */
-export function schemaFor(kind: ContentKind): z.AnyZodObject {
+export function schemaFor(kind: ContentKind): z.ZodObject {
   return SCHEMAS[kind];
 }
 
 /** Như `schemaFor` nhưng bỏ `id` và `reviewed`: máy chủ luôn tự đặt hai trường này (mục mới, dòng nhập không có mã). */
-export function draftSchemaFor(kind: ContentKind): z.ZodTypeAny {
-  const schema: z.AnyZodObject = SCHEMAS[kind];
+export function draftSchemaFor(kind: ContentKind): z.ZodType<any> {
+  const schema: z.ZodObject = SCHEMAS[kind];
   const mask: Record<string, true> = { id: true };
   if ('reviewed' in schema.shape) mask.reviewed = true;
-  return schema.omit(mask);
+  return schema.omit(mask as any);
 }
 
 export const ContentBundleSchema = z.object({
@@ -108,11 +108,12 @@ export const ContentManifestSchema = z.object({
   version: z.number().int().min(1),
   publishedAt: z.string().datetime(),
   units: z.record(
+    z.string(),
     z.object({
       hash: sha256Hex,
       /** vị trí unit trong `course.unitIds` của bản phát hành */
       order: z.number().int().nonnegative(),
-      lessons: z.record(z.number().int().nonnegative()),
+      lessons: z.record(z.string(), z.number().int().nonnegative()),
       /** build tối thiểu của bộ kiểm tra vượt unit */
       testOut: z.number().int().nonnegative(),
     }),

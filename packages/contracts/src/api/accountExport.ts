@@ -7,15 +7,15 @@ export const ACCOUNT_EXPORT_VERSION = 1;
 /** Số lần tải tối đa mỗi giờ cho một tài khoản */
 export const ACCOUNT_EXPORT_PER_HOUR = 5;
 
-const Rows = z.array(z.record(z.unknown()));
+const Rows = z.array(z.record(z.string(), z.unknown()));
 export const AccountExportSchema = z.object({
   format: z.literal(ACCOUNT_EXPORT_FORMAT),
   version: z.literal(ACCOUNT_EXPORT_VERSION),
   exportedAt: z.string().datetime(),
   /** Giải thích cho người đọc tệp: có gì, không có gì */
   about: z.object({ vi: z.string(), en: z.string() }),
-  account: z.record(z.unknown()),
+  account: z.record(z.string(), z.unknown()),
   /** tên bảng dữ liệu => các dòng của người này (đã bỏ khóa bí mật và danh tính người khác) */
-  data: z.record(Rows)
+  data: z.record(z.string(), Rows)
 });
 export type AccountExport = z.infer<typeof AccountExportSchema>;

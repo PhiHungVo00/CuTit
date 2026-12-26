@@ -78,8 +78,8 @@ export const ContentItemsQuerySchema = z.object({
   status: ContentStatusSchema.optional(),
   origin: ContentOriginSchema.optional(),
   q: z.string().trim().max(100).optional(),
-  limit: z.coerce.number().int().min(1).max(500).default(100),
-  offset: z.coerce.number().int().min(0).default(0)
+  limit: z.coerce.number<number | string>().int().min(1).max(500).default(100),
+  offset: z.coerce.number<number | string>().int().min(0).default(0)
 });
 
 export const ContentItemSummarySchema = z.object({
@@ -121,8 +121,8 @@ export const ContentItemDetailSchema = z.object({
 });
 
 /** POST /items — `doc` không mang `id` / `reviewed`: máy chủ tự đặt. */
-export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.unknown()) });
-export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.unknown()), baseRev: z.number().int().min(1) });
+export const ContentCreateRequestSchema = z.object({ kind: ContentKindSchema.exclude(['course']), doc: z.record(z.string(), z.unknown()) });
+export const ContentUpdateRequestSchema = z.object({ doc: z.record(z.string(), z.unknown()), baseRev: z.number().int().min(1) });
 export const ContentRejectRequestSchema = z.object({ reason: z.string().trim().min(1).max(500) });
 export const ContentIdParamsSchema = z.object({ id: z.string().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/) });
 

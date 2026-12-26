@@ -44,7 +44,7 @@ export const AuthTokensSchema = z.object({
   refreshToken: z.string().min(20),
   /** số giây tới khi access token hết hạn */
   expiresIn: z.number().int().positive(),
-  userId: z.string().uuid()
+  userId: z.guid()
 });
 export type AuthTokens = z.infer<typeof AuthTokensSchema>;
 
@@ -225,7 +225,7 @@ export const PasswordChangeRequestSchema = z.object({ currentPassword: CurrentPa
 
 // GET /v1/me/identities · DELETE /v1/me/identities/:id
 export const IdentityListResponseSchema = z.object({
-  identities: z.array(z.object({ id: z.string().uuid(), provider: AuthProviderSchema, /** đã che */ display: z.string() }))
+  identities: z.array(z.object({ id: z.guid(), provider: AuthProviderSchema, /** đã che */ display: z.string() }))
 });
 export type IdentityListResponse = z.infer<typeof IdentityListResponseSchema>;
 
@@ -280,7 +280,7 @@ export const DailyGoalSchema = z.union([z.literal(5), z.literal(10), z.literal(1
 
 const base = {
   /** uuid client sinh cho MỖI sự kiện; gửi lại cùng id => server bỏ qua (idempotent) */
-  clientEventId: z.string().uuid(),
+  clientEventId: z.guid(),
   /** thời điểm thay đổi trên máy (ISO) — dùng cho luật “bản mới hơn thắng” */
   at: z.string().datetime()
 };
@@ -333,7 +333,7 @@ export const SYNC_BATCH_MAX = 200;
 export const SyncRequestSchema = z.object({ events: z.array(SyncEventSchema).max(SYNC_BATCH_MAX) });
 
 export const ProgressSnapshotSchema = z.object({
-  userId: z.string().uuid(),
+  userId: z.guid(),
   /** null = server chưa từng nhận hồ sơ */
   profile: SyncProfileSchema.nullable(),
   preferences: PreferencesSchema.nullable(),
@@ -365,9 +365,9 @@ export type ProgressSnapshot = z.infer<typeof ProgressSnapshotSchema>;
 
 export const SyncResponseSchema = z.object({
   /** id đã áp dụng ở lần gửi này */
-  accepted: z.array(z.string().uuid()),
+  accepted: z.array(z.guid()),
   /** id đã nhận từ trước (gửi lại) — client cũng xóa khỏi hàng đợi */
-  duplicates: z.array(z.string().uuid()),
+  duplicates: z.array(z.guid()),
   snapshot: ProgressSnapshotSchema
 });
 export type SyncResponse = z.infer<typeof SyncResponseSchema>;
@@ -383,7 +383,7 @@ export const BIRTH_YEAR_MIN = 1900;
 export const AgeDeclareRequestSchema = z
   .object({
     birthYear: z
-      .number({ invalid_type_error: 'Năm sinh không hợp lệ', required_error: 'Năm sinh không hợp lệ' })
+      .number({ error: 'Năm sinh không hợp lệ' })
       .int('Năm sinh không hợp lệ')
       .min(BIRTH_YEAR_MIN, 'Năm sinh không hợp lệ')
       .refine((y) => y <= new Date().getUTCFullYear(), 'Năm sinh không hợp lệ')

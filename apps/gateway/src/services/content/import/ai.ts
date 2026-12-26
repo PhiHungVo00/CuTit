@@ -119,7 +119,12 @@ export async function proposeContent(llm: LlmProvider, text: string, beforeChunk
         temperature: 0.2,
         outputIssues: (value) => {
           const parsed = ContentImportModelOutputSchema.safeParse(value);
-          return parsed.success ? [] : parsed.error.issues.slice(0, 10).map(({ path, code }) => ({ path, code }));
+          return parsed.success
+            ? []
+            : parsed.error.issues.slice(0, 10).map(({ path, code }) => ({
+                path: path.filter((p): p is string | number => typeof p !== 'symbol'),
+                code,
+              }));
         },
       }));
     } catch (err) {

@@ -74,7 +74,7 @@ export const AppVersionsConfigSchema = z
     for (const ch of ['web', 'play'] as const) {
       for (const key of ['downloadUrl', 'apkFile'] as const) {
         if (cfg[ch][key] !== null) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, path: [ch, key], message: `${key} chỉ được có ở kênh apk` });
+          ctx.addIssue({ code: 'custom', path: [ch, key], message: `${key} chỉ được có ở kênh apk` });
         }
       }
     }

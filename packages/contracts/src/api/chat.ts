@@ -47,7 +47,7 @@ const LegacyAgentUIBlockSchema = z.object({
   id: z.string(),
   type: LegacyAgentUIBlockType,
   title: z.string(),
-  payload: z.record(z.any())
+  payload: z.record(z.string(), z.any())
 });
 
 const InteractiveBlockSchema = z.discriminatedUnion('type', [
@@ -69,9 +69,9 @@ export const UiActionSchema = z.discriminatedUnion('blockType', [
   }).strict()
 ]).superRefine((action, ctx) => {
   if (action.blockType !== 'quiz_choice') return;
-  if (!answerIndexInRange(action)) ctx.addIssue({ code: z.ZodIssueCode.custom, ...answerIndexIssue });
+  if (!answerIndexInRange(action)) ctx.addIssue({ code: 'custom', ...answerIndexIssue });
   if (action.chosenIndex >= action.options.length) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['chosenIndex'], message: 'Câu đã chọn nằm ngoài danh sách lựa chọn' });
+    ctx.addIssue({ code: 'custom', path: ['chosenIndex'], message: 'Câu đã chọn nằm ngoài danh sách lựa chọn' });
   }
 });
 
@@ -83,7 +83,7 @@ export const ChatHistoryItemSchema = z.object({
 
 export const VoiceTurnRequestSchema = z
   .object({
-    sessionId: z.string().uuid(),
+    sessionId: z.guid(),
     /** @deprecated Gửi âm thanh qua multipart ở /speech/transcribe rồi dùng userText; base64 tốn thêm ~33% dữ liệu */
     userAudioBase64: z.string().optional(),
     userText: z.string().trim().min(1).max(500).optional(),
@@ -112,7 +112,7 @@ export const VoiceTurnRequestSchema = z
 
 /** POST /chat/summarize: viết lại bản tóm tắt cuộc trò chuyện (không trừ lượt người dùng, tính vào trần chung) */
 export const ChatSummarizeRequestSchema = z.object({
-  sessionId: z.string().uuid(),
+  sessionId: z.guid(),
   previousSummary: z.string().trim().max(600).optional(),
   history: z.array(ChatHistoryItemSchema).min(1).max(20),
   explanationLanguage: z.enum(['vi', 'en']).default('vi')
@@ -146,7 +146,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('blocks'), blocks: z.array(AgentUIBlockSchema).max(4) }),
   z.object({
     type: z.literal('done'),
-    turnId: z.string().uuid(),
+    turnId: z.guid(),
     reply: z.string(),
     audioUrl: z.string().url().optional(),
     /** M7: chỉ số nhiệm vụ của kịch bản đã hoàn thành (tính đến lượt này, do Gateway/LLM chấm) */
@@ -164,7 +164,7 @@ export const ChatEventSchema = z.discriminatedUnion('type', [
 ]);
 
 export const VoiceTurnResponseSchema = z.object({
-  turnId: z.string().uuid(),
+  turnId: z.guid(),
   transcript: z.string(),
   correctedText: z.string().optional(),
   explanation: z.string().optional(),
