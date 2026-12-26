@@ -20,6 +20,26 @@ function mock(...responses) {
   return { fn, calls };
 }
 
+test('client soạn nội dung người học dùng chung phiên và route soạn bài', async () => {
+  const current = {
+    id: 'cc-1', kind: 'culture_card', rev: 1, status: 'draft', origin: 'manual',
+    doc: { title: 'Thẻ mới' }, editedByShort: null, editedAt: '2026-12-25T00:00:00.000Z',
+    reviewedByShort: null, reviewedAt: null, rejectReason: null, deprecated: false,
+  };
+  const detail = { current, approved: null, revisions: [current] };
+  const m = mock(json(200, SESSION), json(200, { items: [], total: 0 }), json(200, detail), json(200, detail));
+  const client = createAdminClient('http://gw.test', { fetch: m.fn });
+  await client.restore();
+  await client.learnerContent.list({ kind: 'culture_card' });
+  const body = { kind: 'culture_card', doc: { title: 'Thẻ mới' } };
+  assert.deepEqual(await client.learnerContent.create(body), detail);
+  await client.learnerContent.transition('cc-1', 'submit');
+  assert.equal(m.calls[1].url, 'http://gw.test/admin/v1/content/items?kind=culture_card');
+  assert.deepEqual(JSON.parse(m.calls[2].init.body), body);
+  assert.equal(m.calls[3].url, 'http://gw.test/admin/v1/content/items/cc-1/submit');
+  assert.equal(m.calls[3].init.headers.Authorization, 'Bearer acc-1');
+});
+
 test('tải mẫu CSV có Bearer và giữ nguyên dữ liệu nhị phân sau khi làm mới phiên', async () => {
   const file = Buffer.from('\uFEFFvi,en\r\ncà,eggplant\r\n');
   const m = mock(json(200, SESSION), json(401, {}), json(200, { ...SESSION, accessToken: 'acc-2' }),

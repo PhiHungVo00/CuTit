@@ -4,7 +4,7 @@ import {
   getCourse, getCourseWords, getAllSentences, getLetters, getRimes, getSyllables, getMedia, getSituations, getStories, getDialogues,
 } from '@vietlearning/content';
 import {
-  CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
+  AUTHORING_CONTENT_KINDS, ContentBundleSchema, ContentManifestSchema, CourseOrderSchema, ID_PREFIX,
   draftSchemaFor, lessonMinAppBuild, schemaFor, UnitPackSchema,
 } from '@vietlearning/contracts/course';
 
@@ -61,10 +61,10 @@ test('draftSchemaFor bỏ id và reviewed; schemaFor giữ lại', () => {
 });
 
 test('mọi loại có schema; mọi loại trừ course có tiền tố riêng, không trùng', () => {
-  for (const kind of CONTENT_KINDS) assert.ok(schemaFor(kind));
+  for (const kind of AUTHORING_CONTENT_KINDS) assert.ok(schemaFor(kind));
   const prefixes = Object.values(ID_PREFIX);
   assert.equal(new Set(prefixes).size, prefixes.length);
-  assert.equal(Object.keys(ID_PREFIX).length, CONTENT_KINDS.length - 1);
+  assert.equal(Object.keys(ID_PREFIX).length, AUTHORING_CONTENT_KINDS.length - 1);
 });
 
 test('mã hiện có khớp tiền tố đã định', () => {

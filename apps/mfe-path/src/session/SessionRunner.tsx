@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dialect, ExerciseRef } from '@vietlearning/content';
 import { buildItem, ExerciseView, type ExerciseItem, type ExerciseResult } from '@vietlearning/exercises';
-import { deviceSettingsStore, learnerStore, useDeviceSettings, type Skill } from '@vietlearning/state';
+import { learnerStore, useDeviceSettings, type Skill } from '@vietlearning/state';
 import { progressStore } from '@vietlearning/state/progress';
 import { useT } from '../i18n';
 import type { VerifiedProof, VerifiedAnswer } from './startVerifiedXp';
@@ -26,9 +26,9 @@ const SKILL: Partial<Record<ExerciseRef['type'], Skill>> = {
   assemble: 'pronunciation'
 };
 
-/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh. */
+/** Dạng câu cần nghe (nút “Không nghe được lúc này”): truyện nghe, nghe chọn, nghe chọn tranh, mọi bài ghép tiếng (app không hiện ảnh nên phải nghe mới làm được). */
 export function isListening(item: ExerciseItem): boolean {
-  return item.kind === 'story' || (item.kind === 'choice' && (item.variant === 'listen' || item.variant === 'listenPick'));
+  return item.kind === 'story' || item.kind === 'assemble' || (item.kind === 'choice' && /^listen/.test(item.variant));
 }
 
 /** Loại câu của nút “không … được lúc này”: nói (đọc câu, thanh điệu) hoặc nghe. */
@@ -136,14 +136,13 @@ export function SessionRunner({
   const [pictureListen, setPictureListen] = useState<number>();
   const kind = item ? holdKindOf(item) ?? (pictureListen === state.pos ? 'listen' : null) : null;
   // Như Duolingo: loại bài đã tắt trong Cài đặt thì không hiện, không tính, không chặn bài.
-  const settingOff = Boolean(kind && ((kind === 'listen' && !listenOn) || (kind === 'speak' && !speakOn)));
+  const settingOff = kind === 'listen' ? !listenOn : kind === 'speak' && !speakOn;
   // Đã bấm “Không … được lúc này”: các câu cùng loại còn lại trong lượt này để dành luôn.
   const held = Boolean(saveKey && kind && state.off.includes(kind));
   const autoSkip = Boolean(entry && (settingOff || held));
   useEffect(() => {
     if (!autoSkip || !entry || !kind) return;
-    const off = !(kind === 'listen' ? deviceSettingsStore.getState().listeningExercises !== false : deviceSettingsStore.getState().speakingExercises !== false);
-    advance({ key: entry.key, correct: false, skipped: true, hold: off ? undefined : kind });
+    advance({ key: entry.key, correct: false, skipped: true, hold: settingOff ? undefined : kind });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSkip, state.pos]);
 

@@ -1,6 +1,7 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AppChannelSchema, type AppChannel, type AppVersionsConfig } from '@vietlearning/contracts/api';
 import type { AppVersionStore } from './store.js';
+import type { RuntimeSettings } from '../admin/runtimeSettings.js';
 
 type ChannelConfig = AppVersionsConfig[AppChannel];
 
@@ -29,7 +30,7 @@ const headerValue = (v: string | string[] | undefined): string | undefined => (A
  * `build < minBuild` VÀ (`minBuildEnforceAt` là null hoặc đã qua) — ân hạn để không cắt ngang lượt đang dở.
  * Thiếu/sai header ⇒ cho qua (bản app cũ trước dự án 8, curl, công cụ).
  */
-export function updateGate(store: AppVersionStore, opts: { now?: () => number } = {}) {
+export function updateGate(store: AppVersionStore, opts: { now?: () => number; settings?: RuntimeSettings } = {}) {
   const now = opts.now ?? Date.now;
   return async function updateGateHook(
     req: Pick<FastifyRequest, 'method' | 'url' | 'headers'>,
@@ -39,6 +40,7 @@ export function updateGate(store: AppVersionStore, opts: { now?: () => number } 
     const rawBuild = headerValue(req.headers['x-app-build']);
     const channel = AppChannelSchema.safeParse(headerValue(req.headers['x-app-channel']));
     if (rawBuild === undefined || !/^\d{1,10}$/.test(rawBuild) || !channel.success) return undefined;
+    await opts.settings?.read();
     const build = Number(rawBuild);
     const ch = store.get()[channel.data];
     if (build >= ch.minBuild) return undefined;

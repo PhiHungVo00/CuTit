@@ -1,9 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BUNDLED, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, setContentSource } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { drillFromKey, generateSession, type ChoiceDrill } from './generateDrills';
 
 // Các khẳng định đề bài bên dưới dùng câu tiếng Việt
 beforeEach(() => learnerStore.getState().setPreferences({ uiLanguage: 'vi' }));
+afterEach(() => setContentSource(BUNDLED));
 
 describe('generateSession (M5)', () => {
   it('đủ 8 bài, có cả 5 dạng, không trùng nội dung, xác định theo seed', () => {
@@ -44,6 +46,15 @@ describe('generateSession (M5)', () => {
   it('bài ghép: 4 cặp Bắc–Nam khác nhau', () => {
     const m = generateSession({ level: 2, seed: 3 }).find((d) => d.type === 'match');
     expect(m && m.type === 'match' && m.pairs.every((p) => p.left !== p.right)).toBe(true);
+  });
+
+  it('tra lại thẻ đến hạn từ cặp mới và bỏ mục trùng chữ khi ghép miền', () => {
+    const pair = { ...HONORIFIC_PAIRS_20[0], id: 'hp-1', speaker: 'xưng thử' };
+    const dialectEntries = DIALECT_DICTIONARY.map((entry, i) => ({ ...entry, north: 'cùng từ', south: `từ ${i}` }));
+    setContentSource({ ...BUNDLED, honorificPairs: [pair], dialectEntries });
+    expect(drillFromKey('honorific:hp-1', 2, 1)).toMatchObject({ answer: 'xưng thử' });
+    expect(drillFromKey(`dialect:${dialectEntries[0].id}:south`, 2, 1)).toMatchObject({ answer: 'từ 0' });
+    expect(generateSession({ level: 2, seed: 3 }).some((drill) => drill.type === 'match')).toBe(false);
   });
 });
 

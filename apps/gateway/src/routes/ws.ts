@@ -1,5 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { AppChannelSchema, WS_LIMITS } from '@vietlearning/contracts/api';
+import { GatewayError } from '../pipeline/RequestPipeline.js';
+import type { RuntimeSettings } from '../services/admin/runtimeSettings.js';
 import type { RealtimeHub, WsSocketLike } from '../services/realtime/RealtimeHub.js';
 
 /**
@@ -7,8 +9,13 @@ import type { RealtimeHub, WsSocketLike } from '../services/realtime/RealtimeHub
  * Token KHÔNG ở URL: khung đầu tiên client gửi phải là `hello` (RealtimeHub kiểm, 5 giây). Ở đây chỉ bắt tay + giao socket cho hub.
  * Cần `@fastify/websocket` đã đăng ký trong cùng scope (app.ts) với `maxPayload` = WS_LIMITS.frameMaxBytes.
  */
-export const wsRoutes: FastifyPluginAsync<{ hub: RealtimeHub }> = async (server, { hub }) => {
-  server.get('/ws', { websocket: true }, (socket, req) => {
+export const wsRoutes: FastifyPluginAsync<{ hub: RealtimeHub; settings: RuntimeSettings }> = async (server, { hub, settings }) => {
+  server.get('/ws', {
+    websocket: true,
+    onRequest: async () => {
+      if (!(await settings.enabled('chat'))) throw new GatewayError(404, 'chat_disabled');
+    }
+  }, (socket, req) => {
     try {
       // `channel` không nhạy cảm (khác token): nói kênh để kiểm bản tối thiểu đúng kênh; sai/thiếu thì bỏ qua
       const q = req.query as { channel?: unknown } | undefined;

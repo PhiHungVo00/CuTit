@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { draftSchemaFor, schemaFor, type ContentKind } from '@vietlearning/contracts/course';
+import { CULTURE_CARDS, DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, ROLEPLAY_SCENARIOS } from '@vietlearning/content';
+import { APP_PAGES, appPageBaseHash, isGuardedAppPage } from '@vietlearning/content/pages';
+import { AppPageSchema, draftSchemaFor, schemaFor, type AuthoringContentKind as ContentKind } from '@vietlearning/contracts/course';
 import type { ContentWriteErrorSchema } from '@vietlearning/contracts/api';
 import { schema, type Db } from '../../db/client.js';
 import type { Tx } from '../admin/audit.js';
 import { allocateId, listCurrent, type EntryRow } from './repo.js';
-import { collectRefs } from './refs.js';
+import { BUNDLE_FIELDS, collectRefs } from './refs.js';
 
 const { contentEntries, contentReleases } = schema;
 type Origin = EntryRow['origin'];
@@ -35,7 +37,9 @@ function strings(v: unknown, out: string[] = []): string[] {
 /** Nhãn ngắn của một mục (từ/tiêu đề/văn bản) để hiện trong danh sách. */
 export function labelOf(id: string, doc: unknown): string {
   const d = (doc ?? {}) as Record<string, unknown>;
-  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
+  const page = APP_PAGES.find((item) => item.id === id);
+  if (page) return page.vi.title ?? page.vi.termsTitle ?? id;
+  for (const k of ['vi', 'title', 'text', 'translation', 'syllable', 'ipa', 'altVi', 'relationName', 'north']) if (typeof d[k] === 'string' && d[k]) return d[k] as string;
   if (Array.isArray(d.tokens)) return (d.tokens as { text?: string }[]).map((t) => t.text ?? '').join(' ').trim() || id;
   return id;
 }
@@ -68,6 +72,17 @@ function checkedDoc(kind: ContentKind, id: string, input: unknown): Record<strin
   if ('reviewed' in schemaFor(kind).shape) doc.reviewed = kind === 'media';
   const full = schemaFor(kind).safeParse(doc);
   if (!full.success) throw new WorkflowError(422, 'schema', { issues: full.error.issues });
+  if (kind === 'app_page') {
+    const page = AppPageSchema.parse(full.data);
+    const base = APP_PAGES.find((item) => item.id === id)!;
+    const issues = (['vi', 'en'] as const).flatMap((lang) => Object.keys(page[lang])
+      .filter((key) => !Object.hasOwn(base[lang], key))
+      .map((key) => ({ code: 'custom', path: [lang, key], message: 'Unknown page message' })));
+    if (issues.length) throw new WorkflowError(422, 'schema', { issues });
+    const { baseHash: _ignored, ...rest } = page;
+    void _ignored;
+    return isGuardedAppPage(id) ? { ...rest, baseHash: appPageBaseHash(base) } : rest;
+  }
   return full.data as Record<string, unknown>;
 }
 
@@ -89,6 +104,7 @@ function approvalFields(kind: ContentKind, actorUserId: string, now: Date) {
 }
 
 export async function createItem(db: Db, input: { kind: Exclude<ContentKind, 'course'>; doc: unknown; actorUserId: string; now: Date }): Promise<EntryRow> {
+  if (input.kind === 'app_page') throw new WorkflowError(409, 'bad_state');
   return db.transaction(async (tx) => {
     const id = await allocateId(tx as unknown as Db, input.kind);
     const doc = checkedDoc(input.kind, id, input.doc);
@@ -184,16 +200,19 @@ export async function rejectItem(tx: Tx, id: string, reviewerId: string, reason:
   return row;
 }
 
-const SNAPSHOT_FIELD: Record<string, string> = {
-  word: 'words', sentence: 'sentences', letter: 'letters', rime: 'rimes', syllable: 'syllables', media: 'media',
-  situation: 'situations', story: 'stories', dialogue: 'dialogues'
+const BUNDLED_LEARNER_IDS: Partial<Record<ContentKind, ReadonlySet<string>>> = {
+  roleplay_scenario: new Set(ROLEPLAY_SCENARIOS.map((item) => item.id)),
+  culture_card: new Set(CULTURE_CARDS.map((item) => item.id)),
+  honorific_pair: new Set(HONORIFIC_PAIRS_20.map((item) => item.id)),
+  dialect_entry: new Set(DIALECT_DICTIONARY.map((item) => item.id)),
 };
 
-/** Mục đã từng nằm trong một bản phát hành nào chưa. */
+/** Mục đã từng nằm trong một bản phát hành nào chưa (mục gốc nội dung người học luôn coi như đã phát hành). */
 export async function everPublished(tx: Tx | Db, kind: ContentKind, id: string): Promise<boolean> {
+  if (BUNDLED_LEARNER_IDS[kind]?.has(id)) return true;
   const probe = JSON.stringify([{ id }]);
   const target =
-    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${SNAPSHOT_FIELD[kind]}::text`;
+    kind === 'unit' ? sql`${contentReleases.snapshot} -> 'course' -> 'units'` : kind === 'course' ? null : sql`${contentReleases.snapshot} -> ${BUNDLE_FIELDS[kind]}::text`;
   if (!target) return true;
   const rows = await tx.select({ v: contentReleases.version }).from(contentReleases).where(sql`${target} @> ${probe}::jsonb`).limit(1);
   return rows.length > 0;

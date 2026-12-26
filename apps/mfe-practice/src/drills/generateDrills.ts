@@ -4,7 +4,7 @@
  * "Thích ứng": thẻ đến hạn ôn (SM-2) lên trước; số lựa chọn và cấp câu theo trình độ người học.
  * GoF Factory Method: mỗi dạng bài có một hàm dựng riêng (make*).
  */
-import { DIALECT_DICTIONARY, HONORIFIC_PAIRS_20, getSentenceItems, type Dialect } from '@vietlearning/content';
+import { getDialectEntries, getHonorificPairs, getSentenceItems, type Dialect } from '@vietlearning/content';
 import { learnerStore } from '@vietlearning/state';
 import { meaningFor, t as tr } from '../i18n';
 
@@ -59,8 +59,9 @@ function options(answer: string, pool: string[], n: number, r: () => number): st
   return shuffle([answer, ...distractors], r);
 }
 
-function makeDialectQuiz(r: () => number, n: number): ChoiceDrill {
-  const differing = DIALECT_DICTIONARY.filter((e) => e.north !== e.south);
+function makeDialectQuiz(r: () => number, n: number, dictionary: ReturnType<typeof getDialectEntries>): ChoiceDrill | null {
+  const differing = dictionary.filter((e) => e.north !== e.south);
+  if (!differing.length) return null;
   const e = pick(differing, r);
   // Chỉ hỏi miền có từ KHÁC miền Bắc (tránh câu hỏi vô nghĩa "miền Trung gọi 'ngã' là gì? — ngã")
   const regions = (['south', 'central'] as const).filter((d) => e[d] !== e.north);
@@ -70,19 +71,19 @@ function makeDialectQuiz(r: () => number, n: number): ChoiceDrill {
     key: `dialect:${e.id}:${target}`,
     type: 'quiz',
     prompt: tr('qDialect', { region: tr(`region.${target}`), word: e.north }),
-    options: options(answer, DIALECT_DICTIONARY.map((x) => x[target]).concat(DIALECT_DICTIONARY.map((x) => x.north)), n, r),
+    options: options(answer, dictionary.map((x) => x[target]).concat(dictionary.map((x) => x.north)), n, r),
     answer,
     explanation: tr('qDialectExplain', { meaning: meaningFor(e.meaning, lang()), north: e.north, central: e.central, south: e.south })
   };
 }
 
-function makeHonorificQuiz(r: () => number, n: number): ChoiceDrill {
-  const p = pick(HONORIFIC_PAIRS_20, r);
+function makeHonorificQuiz(r: () => number, n: number, pairs: ReturnType<typeof getHonorificPairs>): ChoiceDrill {
+  const p = pick(pairs, r);
   return {
     key: `honorific:${p.id}`,
     type: 'quiz',
     prompt: tr('qHonorific', { relation: lang() === 'en' && p.relationNameEn ? p.relationNameEn : p.relationName, listener: p.listener }),
-    options: options(p.speaker, HONORIFIC_PAIRS_20.map((x) => x.speaker), n, r),
+    options: options(p.speaker, pairs.map((x) => x.speaker), n, r),
     answer: p.speaker,
     explanation: `${p.example} — ${lang() === 'en' && p.explanationEn ? p.explanationEn : p.explanation}`
   };
@@ -106,7 +107,7 @@ function makeFill(r: () => number, n: number, maxLevel: number): ChoiceDrill {
   };
 }
 
-function makeListen(r: () => number, n: number): ChoiceDrill {
+function makeListen(r: () => number, n: number, dictionary: ReturnType<typeof getDialectEntries>): ChoiceDrill {
   const tones = ['ma', 'mà', 'má', 'mả', 'mã', 'mạ'];
   if (r() < 0.5) {
     const answer = pick(tones, r);
@@ -120,23 +121,26 @@ function makeListen(r: () => number, n: number): ChoiceDrill {
       explanation: tr('qToneExplain')
     };
   }
-  const e = pick(DIALECT_DICTIONARY, r);
+  const e = pick(dictionary, r);
   return {
     key: `listen:word:${e.id}`,
     type: 'listen',
     prompt: tr('qWord'),
     speak: e.north,
-    options: options(e.north, DIALECT_DICTIONARY.map((x) => x.north), n, r),
+    options: options(e.north, dictionary.map((x) => x.north), n, r),
     answer: e.north,
     explanation: `“${e.north}”: ${meaningFor(e.meaning, lang())}.`
   };
 }
 
-function makeMatch(r: () => number): MatchDrill {
-  const chosen = shuffle(
-    DIALECT_DICTIONARY.filter((e) => e.north !== e.south),
-    r
-  ).slice(0, 4);
+function makeMatch(r: () => number, dictionary: ReturnType<typeof getDialectEntries>): MatchDrill | null {
+  const chosen: Array<(typeof dictionary)[number]> = [];
+  for (const entry of shuffle(dictionary.filter((e) => e.north !== e.south), r)) {
+    if (chosen.some((e) => e.north === entry.north || e.south === entry.south)) continue;
+    chosen.push(entry);
+    if (chosen.length === 4) break;
+  }
+  if (chosen.length < 2) return null;
   return {
     key: `match:${chosen.map((e) => e.id).sort().join('-')}`,
     type: 'match',
@@ -165,26 +169,28 @@ export function drillFromKey(key: string, level: number, seed: number): Drill | 
   const n = level <= 1 ? 3 : 4;
   const [kind, a, b] = key.split(':');
   if (kind === 'dialect') {
-    const e = DIALECT_DICTIONARY.find((x) => x.id === a);
+    const dictionary = getDialectEntries();
+    const e = dictionary.find((x) => x.id === a);
     const target = b as Dialect;
     if (!e || !e[target]) return null;
     return {
       key,
       type: 'quiz',
       prompt: tr('qDialect', { region: tr(`region.${target}`), word: e.north }),
-      options: options(e[target], DIALECT_DICTIONARY.map((x) => x[target]), n, r),
+      options: options(e[target], dictionary.map((x) => x[target]), n, r),
       answer: e[target],
       explanation: tr('qDialectExplain', { meaning: meaningFor(e.meaning, lang()), north: e.north, central: e.central, south: e.south })
     };
   }
   if (kind === 'honorific') {
-    const p = HONORIFIC_PAIRS_20.find((x) => x.id === a);
+    const pairs = getHonorificPairs();
+    const p = pairs.find((x) => x.id === a);
     if (!p) return null;
     return {
       key,
       type: 'quiz',
       prompt: tr('qHonorific', { relation: lang() === 'en' && p.relationNameEn ? p.relationNameEn : p.relationName, listener: p.listener }),
-      options: options(p.speaker, HONORIFIC_PAIRS_20.map((x) => x.speaker), n, r),
+      options: options(p.speaker, pairs.map((x) => x.speaker), n, r),
       answer: p.speaker,
       explanation: `${p.example} — ${lang() === 'en' && p.explanationEn ? p.explanationEn : p.explanation}`
     };
@@ -201,6 +207,8 @@ export function generateSession(opts: { level: number; seed: number; dueKeys?: s
   const r = rng(seed);
   const n = level <= 1 ? 3 : 4;
   const maxLevel = Math.max(1, level + 1);
+  const dictionary = getDialectEntries();
+  const pairs = getHonorificPairs();
   const out: Drill[] = [];
   const keys = new Set<string>();
   const push = (d: Drill | null) => {
@@ -211,12 +219,12 @@ export function generateSession(opts: { level: number; seed: number; dueKeys?: s
   };
   dueKeys.forEach((k, i) => push(drillFromKey(k, level, seed + i)));
 
-  const makers: (() => Drill)[] = [
-    () => makeDialectQuiz(r, n),
+  const makers: (() => Drill | null)[] = [
+    () => makeDialectQuiz(r, n, dictionary),
     () => makeFill(r, n, maxLevel),
-    () => makeListen(r, n),
-    () => makeMatch(r),
-    () => makeHonorificQuiz(r, n),
+    () => makeListen(r, n, dictionary),
+    () => makeMatch(r, dictionary),
+    () => makeHonorificQuiz(r, n, pairs),
     () => makeRepeat(r, maxLevel)
   ];
   for (let i = 0, guard = 0; out.length < size && guard < 200; i++, guard++) push(makers[i % makers.length]());

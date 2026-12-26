@@ -7,18 +7,23 @@ import {
   VisionLabelRequestSchema,
   VisionLabelResponseSchema
 } from '@vietlearning/contracts';
-import { searchCulture } from '@vietlearning/content';
+import { CULTURE_CARDS, searchCulture, withPublished } from '@vietlearning/content';
+import { PublishedCultureCardsSchema } from '@vietlearning/contracts/course';
 import type { RouteDeps } from '../app.js';
 import { parseOr400, respond } from '../lib/validate.js';
 import { answerCulture, labelImage } from '../services/ai/tasks.js';
+import { readPublishedLearnerSection } from '../services/content/publishedLearnerContent.js';
 
 const MB = 1024 * 1024;
 const ItemIdParams = z.object({ id: z.string().regex(/^[\w-]{1,64}$/) });
 
 /** Các route nội dung (ảnh, cao độ mẫu, văn hóa). Dữ liệu người học nằm ở routes/me.ts (DB). */
-export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pipeline, config, llm, vision }) => {
+export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { settings, pipeline, config, llm, vision, db }) => {
   // POST /v1/vision/label (ảnh base64 nên cần giới hạn body lớn hơn). Có AI => nhận diện thật; không => nhãn mẫu, mock: true
   server.post('/vision/label', { bodyLimit: config.AUDIO_BODY_LIMIT_MB * MB }, async (req, reply) => {
+    if (await settings.paused('vision')) {
+      return reply.status(503).send({ error: 'vision_disabled', message: 'Nhận diện hình ảnh đang tạm ngưng' });
+    }
     const body = parseOr400(VisionLabelRequestSchema, req.body, reply);
     if (!body) return reply;
     // Chỉ nhận ảnh thật (kiểm tra chữ ký tệp), không chuyển dữ liệu tùy ý sang nhà cung cấp Vision
@@ -62,7 +67,8 @@ export const contentRoutes: FastifyPluginAsync<RouteDeps> = async (server, { pip
     const tokensEstimate = Math.ceil(body.question.length / 3) + 300;
     // Truy hồi thẻ (packages/content) rồi để LLM diễn giải CHỈ từ các thẻ đó (RAG). Không có thẻ khớp
     // => không gọi AI (tránh bịa). Không có AI => ghép thẻ theo mẫu, mock: true.
-    const cards = searchCulture(body.question, 3);
+    const published = await readPublishedLearnerSection(db, 'cultureCards', PublishedCultureCardsSchema, req.log);
+    const cards = searchCulture(body.question, 3, withPublished(CULTURE_CARDS, published.items, published.deprecatedIds));
     if (llm && cards.length) {
       const { answer, sources, provider } = await pipeline.run(req, [['llm', tokensEstimate]], () => answerCulture(llm, body.question, cards, body.language));
       if (provider) reply.header('x-ai-provider', provider);

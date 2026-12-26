@@ -1,4 +1,4 @@
-import { createAdminClient, type AdminClient, AdminRequestError } from '@vietlearning/api-client/admin';
+import { createAdminClient, type AdminClient, type AdminLearnerContentClient, AdminRequestError } from '@vietlearning/api-client/admin';
 import type { StaffRoleValue } from '@vietlearning/contracts/api';
 import type { T } from './i18n.js';
 
@@ -6,7 +6,7 @@ import type { T } from './i18n.js';
 export const GATEWAY_URL: string = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:4000';
 
 export interface SessionHandle {
-  client: AdminClient;
+  client: AdminClient & { learnerContent: AdminLearnerContentClient };
   /** Đăng ký nghe sự kiện "phiên đã hết hạn" (refresh hỏng). Trả hàm hủy. */
   onExpired(fn: () => void): () => void;
 }
@@ -25,16 +25,19 @@ export function createSessionHandle(baseUrl: string = GATEWAY_URL): SessionHandl
 }
 
 // Hàng chờ góp ý, tệp đính kèm, đổi trạng thái góp ý và xem tài khoản người học cho owner + support;
-// báo cáo chat, nhật ký và khóa/mở khóa tài khoản chỉ dành cho owner. Gateway vẫn kiểm từng request.
+// số liệu vận hành, báo cáo chat, nhật ký và khóa/mở khóa tài khoản chỉ dành cho owner. Gateway vẫn kiểm từng request.
 const isOwner = (roles: readonly StaffRoleValue[]) => roles.includes('owner');
 const isOwnerOrSupport = (roles: readonly StaffRoleValue[]) => roles.includes('owner') || roles.includes('support');
 export const can = {
+  viewMetrics: isOwner,
+  manageSettings: isOwner,
   viewQueue: isOwnerOrSupport,
   changeStatus: isOwnerOrSupport,
   viewFiles: isOwnerOrSupport,
   viewUsers: isOwnerOrSupport,
   viewChatReports: isOwner,
   viewAudit: isOwner,
+  viewJobs: isOwner,
   lockUsers: isOwner
 };
 
