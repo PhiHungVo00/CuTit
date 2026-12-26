@@ -1,3 +1,4 @@
+import { runtimeSettingsEn, runtimeSettingsVi } from './settings/runtimeMessages.js';
 /**
  * Chữ giao diện quản trị: vi + en, tự viết nhỏ gọn và ĐỘC LẬP (apps/admin không import packages/state vì kho đó
  * gắn với dữ liệu người học). Kiểu an toàn: bản `en` phải có đúng các khóa của `vi`.
@@ -5,6 +6,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 const vi = {
+  ...runtimeSettingsVi,
   navGroupLearning: "Nội dung học",
   navGroupEvents: "Sự kiện",
   navGroupOperations: "Vận hành",
@@ -672,6 +674,8 @@ const vi = {
   userChatLiftedDone: 'Đã gỡ khóa chat.',
   userChatLiftNone: 'Tài khoản không còn khóa chat nào đang hiệu lực.',
   navMetrics: 'Số liệu',
+  navStaff: 'Nhân viên',
+  heroStaffDesc: 'Quản lý tài khoản và vai trò của nhân viên.',
   heroMetricsDesc: 'Số liệu tổng hợp toàn ứng dụng, không chứa thông tin riêng của người học.',
   panelMetricsEyebrow: 'TỔNG QUAN HỆ THỐNG',
   metricsTitle: 'Số liệu vận hành',
@@ -921,6 +925,7 @@ const vi = {
 type Key = keyof typeof vi;
 
 const en: Record<Key, string> = {
+  ...runtimeSettingsEn,
   navGroupLearning: "Learning content",
   navGroupEvents: "Events",
   navGroupOperations: "Operations",
@@ -1581,6 +1586,8 @@ const en: Record<Key, string> = {
   userChatLiftedDone: 'Chat restriction lifted.',
   userChatLiftNone: 'This account has no active chat restriction.',
   navMetrics: 'Metrics',
+  navStaff: 'Staff',
+  heroStaffDesc: 'Manage staff accounts and roles.',
   heroMetricsDesc: 'App-wide aggregate metrics, without individual learner data.',
   panelMetricsEyebrow: 'SYSTEM OVERVIEW',
   metricsTitle: 'Operational metrics',

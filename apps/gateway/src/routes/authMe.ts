@@ -39,7 +39,7 @@ const PASSWORD_REQUIRED = { error: 'password_required' } as const;
 const CURRENT_PW_FAIL_MAX = 5;
 const CURRENT_PW_WINDOW_MS = 15 * MIN;
 
-export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, audit, config, clock, mail }) => {
+export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, audit, config, clock, mail, settings }) => {
   const pepper = config.AUTH_OTP_PEPPER ?? '';
   const otp = new OtpService(pepper);
   const counters = new RateCounters(pepper);
@@ -113,12 +113,13 @@ export const authMeRoutes: FastifyPluginAsync<RouteDeps> = async (server, { db, 
     if ((await counters.hit(d, authKeys.sendLink(body.email), 15 * MIN, now)) > OTP_SEND_EMAIL_MAX) return reply.status(429).send({ error: 'rate_limited' });
     if ((await counters.hit(d, authKeys.sendIp(req.ip), 60 * MIN, now)) > OTP_SEND_IP_MAX) return reply.status(429).send({ error: 'rate_limited' });
     // Trần thư theo người dùng/ngày: một tài khoản (tạo hàng loạt không tốn gì) không đốt được trần chung (rà PR #18 mục 2)
-    if ((await counters.hit(d, authKeys.mailUser(userId), MAIL_USER_WINDOW_MS, now)) > config.MAIL_USER_DAILY_CAP) {
+    const { effective } = await settings.read();
+    if ((await counters.hit(d, authKeys.mailUser(userId), MAIL_USER_WINDOW_MS, now)) > effective.MAIL_USER_DAILY_CAP) {
       audit.record('auth.email_code_failed', { outcome: 'blocked', userId, metadata: { purpose: 'link', reason: 'user_daily_cap' } });
       return reply.status(429).send({ error: 'rate_limited' });
     }
     // Luồng gắn email chỉ dùng tới cap − phần dành riêng cho quên/đặt lại mật khẩu
-    if (!(await tryConsumeMailQuota(d, config.MAIL_DAILY_CAP, now, mailResetReserve(config.MAIL_DAILY_CAP, config.MAIL_RESET_RESERVE_RATIO)))) {
+    if (!(await tryConsumeMailQuota(d, effective.MAIL_DAILY_CAP, now, mailResetReserve(effective.MAIL_DAILY_CAP, config.MAIL_RESET_RESERVE_RATIO)))) {
       // chưa gửi thư nào => trả lại lượt theo người dùng (rà PR #40)
       await counters.unhit(d, authKeys.mailUser(userId)).catch(() => undefined);
       audit.record('auth.email_code_failed', { outcome: 'blocked', userId, metadata: { purpose: 'link', reason: 'daily_cap' } });

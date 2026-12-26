@@ -1,5 +1,8 @@
-import { and, asc, desc, eq, gt, isNull, lte, type SQLWrapper } from 'drizzle-orm';
-import type { AdminEvent, EventAction, EventDraft, EventTransition, LearnerEvent } from '@vietlearning/contracts/api/private-event';
+import { and, asc, count, desc, eq, gt, inArray, isNull, lte, type SQLWrapper } from 'drizzle-orm';
+import {
+  EventRejectionReasonSchema, type AdminEvent, type AdminManagedEvents, type EventAction,
+  type EventDraft, type EventDraftUpdate, type EventTransition, type LearnerEvent
+} from '@vietlearning/contracts/api/private-event';
 import type { GatewayConfig } from '../../config.js';
 import { schema, type Db, type DbProvider } from '../../db/client.js';
 import { GatewayError } from '../../pipeline/RequestPipeline.js';
@@ -15,6 +18,7 @@ const DAY = 86_400_000;
 const unavailable = () => new GatewayError(404, 'event_unavailable');
 const stale = () => new GatewayError(409, 'event_changed');
 const forbidden = () => new GatewayError(403, 'event_forbidden');
+export const EVENT_REJECTION_AUDIT = 'content.reject';
 
 /** Bật sự kiện khi đủ các cờ và khóa quản trị; người dùng tự xét nhóm hợp lệ khi đọc/thi. */
 export function eventsEnabled(config: GatewayConfig): boolean {
@@ -40,28 +44,89 @@ async function markPreview(db: Db, rows: Event[], adminId: string) {
   if (seen.length) await db.insert(previews).values(seen).onConflictDoNothing();
 }
 
+async function staffEventRows(db: Db, actor: string, now: Date) {
+  const [latest] = await db.select({ version: schema.contentReleases.version }).from(schema.contentReleases)
+    .orderBy(desc(schema.contentReleases.version)).limit(1);
+  const rows = await db.select().from(events).where(gt(events.expiresAt, now))
+    .orderBy(desc(events.startsAt), asc(events.id)).for('share');
+  await markPreview(db, rows, actor);
+  return { version: latest?.version ?? null, rows };
+}
+
 export async function staffEvents(db: Db, actor: string, now: Date) {
   return db.transaction(async (tx) => {
-    const [latest] = await tx.select({ version: schema.contentReleases.version }).from(schema.contentReleases)
-      .orderBy(desc(schema.contentReleases.version)).limit(1);
-    const rows = await tx.select().from(events).where(gt(events.expiresAt, now))
-      .orderBy(desc(events.startsAt), asc(events.id)).for('share');
-    await markPreview(tx, rows, actor);
-    return { version: latest?.version ?? null, events: rows.map((r) => forStaff(r, actor, now)) };
+    const { version, rows } = await staffEventRows(tx, actor, now);
+    return { version, events: rows.map((row) => forStaff(row, actor, now)) };
   });
 }
 
-export async function draftEvent(db: Db, id: string, actor: string, body: EventDraft, clock: () => Date) {
+export async function managedStaffEvents(db: Db, actor: string, now: Date): Promise<AdminManagedEvents> {
+  return db.transaction(async (tx) => {
+    const { version, rows } = await staffEventRows(tx, actor, now);
+    const published = rows.filter((row) => row.state === 'published').map((row) => row.id);
+    const totals = published.length ? await tx.select({
+      id: entries.eventId, registered: count(), completed: count(entries.score)
+    }).from(entries)
+      .where(and(inArray(entries.eventId, published), eq(entries.withdrawn, false)))
+      .groupBy(entries.eventId) : [];
+    const participation = new Map(totals.map(({ id, registered, completed }) => [id, { registered, completed }]));
+
+    const ownDrafts = rows.filter((row) => row.state === 'draft' && row.createdBy === actor).map((row) => row.id);
+    const log = schema.adminAuditLog;
+    const rejections = ownDrafts.length ? await tx.selectDistinctOn([log.targetId], {
+      id: log.targetId, meta: log.meta
+    }).from(log)
+      .where(and(eq(log.targetType, 'private_event'), eq(log.action, EVENT_REJECTION_AUDIT), inArray(log.targetId, ownDrafts)))
+      .orderBy(asc(log.targetId), desc(log.id)) : [];
+    const reasons = new Map(rejections.map(({ id, meta }) => [id, EventRejectionReasonSchema.safeParse(meta.reason).data]));
+
+    return { version, events: rows.map((row) => ({
+      ...forStaff(row, actor, now),
+      participation: participation.get(row.id) ?? { registered: 0, completed: 0 },
+      rejectionReason: reasons.get(row.id) ?? null
+    })) };
+  });
+}
+
+function draftSchedule(body: EventDraftUpdate, now: Date) {
   const startsAt = new Date(body.startsAt), endsAt = new Date(body.endsAt);
-  const now = clock();
   if (startsAt <= now || endsAt <= startsAt || +endsAt - +startsAt > DAY || +endsAt - +now > 7 * DAY) {
     throw new GatewayError(400, 'event_schedule');
   }
+  return { startsAt, endsAt, expiresAt: new Date(+endsAt + DAY) };
+}
+
+export async function draftEvent(db: Db, id: string, actor: string, body: EventDraft, clock: () => Date) {
+  const now = clock();
+  const schedule = draftSchedule(body, now);
   const pinned = await pinQuestions(db);
   if (pinned.version !== body.version) throw stale();
   const [row] = await db.insert(events).values({
-    id, groupId: null, createdBy: actor, state: 'draft', title: body.title, ...pinned, startsAt, endsAt, expiresAt: new Date(+endsAt + DAY)
+    id, groupId: null, createdBy: actor, state: 'draft', title: body.title, ...pinned, ...schedule
   }).returning();
+  return forStaff(row!, actor, now);
+}
+
+export async function updateEventDraft(db: Db, id: string, actor: string, body: EventDraftUpdate, clock: () => Date) {
+  const [event] = await db.select().from(events).where(eq(events.id, id)).for('update');
+  const now = clock();
+  if (!event || event.expiresAt <= now) throw unavailable();
+  if (event.createdBy !== actor) throw forbidden();
+  if (event.state !== 'draft') throw stale();
+  const [row] = await db.update(events).set({
+    title: body.title, ...draftSchedule(body, now)
+  }).where(eq(events.id, id)).returning();
+  return forStaff(row!, actor, now);
+}
+
+export async function rejectEvent(db: Db, id: string, actor: string, clock: () => Date) {
+  const [event] = await db.select().from(events).where(eq(events.id, id)).for('update');
+  const now = clock();
+  if (!event || event.expiresAt <= now) throw unavailable();
+  if (event.state !== 'pending' || !event.createdBy) throw stale();
+  if (event.createdBy === actor) throw forbidden();
+  const [row] = await db.update(events).set({ state: 'draft' }).where(eq(events.id, id)).returning();
+  await markPreview(db, [row!], actor);
   return forStaff(row!, actor, now);
 }
 

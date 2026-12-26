@@ -14,6 +14,14 @@
       "types": "./dist/api/index.d.ts",
       "default": "./dist/api/index.js"
     },
+    "./api/admin-staff": {
+      "types": "./dist/api/adminStaff.d.ts",
+      "default": "./dist/api/adminStaff.js"
+    },
+    "./api/adminStats": {
+      "types": "./dist/api/adminStats.d.ts",
+      "default": "./dist/api/adminStats.js"
+    },
     "./api/account": {
       "types": "./dist/api/account.d.ts",
       "default": "./dist/api/account.js"
