@@ -95,22 +95,6 @@ interface Index {
 
 const byId = <T extends { id: string }>(list: readonly T[]) => new Map(list.map((x) => [x.id, x] as const));
 
-/** Giữ thứ tự bản gốc, bỏ mã đã ngừng dùng, thay theo mã, nối mục mới vào cuối. */
-export function withPublished<T extends { id: string }>(
-  bundled: readonly T[],
-  published?: readonly T[],
-  deprecatedIds?: readonly string[],
-): readonly T[] {
-  if (!published?.length && !deprecatedIds?.length) return bundled;
-  const items = byId(bundled);
-  if (deprecatedIds?.length) {
-    for (const id of deprecatedIds) items.delete(id);
-  }
-  if (published?.length) {
-    for (const item of published) items.set(item.id, item);
-  }
-  return [...items.values()];
-}
 /** Câu của khóa học mang mã `cs*`; mã còn lại là kho cũ `s*` (câu cũ giữ mã cũ, câu mới luôn `cs*`). */
 const isCourseSentence = (s: SentenceBank) => s.id[0] === 'c';
 

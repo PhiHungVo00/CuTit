@@ -2,7 +2,8 @@
  * Bản gốc thẻ văn hóa (M10), dùng chung cho client và Gateway khi chưa có bản phát hành.
  * Thẻ có reviewed=false là bản nháp, cần người bản ngữ duyệt trước khi phát hành (hàng chờ).
  */
-import { getContentSource, withPublished } from '../source.js';
+import { getContentSource } from '../source.js';
+import { withPublished } from '../withPublished.js';
 import cultureData from '../data/culture.json' with { type: 'json' };
 
 export interface CultureCard {

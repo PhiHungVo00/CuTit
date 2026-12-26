@@ -33,3 +33,4 @@ export * from './pitch/toneSets.js';
 export * from './source.js';
 
 export { dailyPractice, finishedRegularPath } from './course/dailyPractice.js';
+export * from './withPublished.js';
