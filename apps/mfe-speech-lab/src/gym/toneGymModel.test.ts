@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TONE_SETS } from '@vietlearning/content';
+import { BUNDLED, setContentSource, TONE_SETS } from '@vietlearning/content';
 import { START_MS, catchToneRound, minimalPairQuestion, nextTimeLimit, recordListen, toneProgress } from './toneGymModel';
 
 describe('toneGymModel', () => {
   it('cặp tối thiểu: xác định theo seed, 2–3 lựa chọn khác thanh cùng một bộ, đáp án nằm trong lựa chọn', () => {
     for (let seed = 1; seed < 60; seed++) {
-      const q = minimalPairQuestion(seed);
+      const q = minimalPairQuestion(seed)!;
       expect(minimalPairQuestion(seed)).toEqual(q);
       expect(q.options.length).toBeGreaterThanOrEqual(2);
       expect(q.options.length).toBeLessThanOrEqual(3);
@@ -22,6 +22,25 @@ describe('toneGymModel', () => {
     expect(round).toHaveLength(10);
     expect(catchToneRound(7, 10)).toEqual(round);
     for (const r of round) expect(TONE_SETS.some((s) => s.forms[r.tone]?.vi === r.word)).toBe(true);
+  });
+
+  it('uses published forms without requiring an audio asset and handles an empty bank', () => {
+    const toneSets = [{ id: 'ts-1', base: 'vong', reviewed: true, forms: {
+      ngang: { vi: 'vong', en: 'spirit' }, huyen: { vi: 'vòng', en: 'ring' },
+    } }];
+    const deprecatedLearnerIds = { toneSets: TONE_SETS.map(({ id }) => id) };
+    try {
+      setContentSource({ ...BUNDLED, toneSets, deprecatedLearnerIds });
+      expect(minimalPairQuestion(42)?.options).toEqual(expect.arrayContaining([
+        { tone: 'ngang', vi: 'vong', en: 'spirit' }, { tone: 'huyen', vi: 'vòng', en: 'ring' },
+      ]));
+      expect(catchToneRound(42, 5)).toHaveLength(5);
+      setContentSource({ ...BUNDLED, deprecatedLearnerIds });
+      expect(minimalPairQuestion(42)).toBeUndefined();
+      expect(catchToneRound(42)).toEqual([]);
+    } finally {
+      setContentSource(BUNDLED);
+    }
   });
 
   it('thời gian: đúng thì nhanh dần (×0.85), sai thì chậm lại (×1.15), kẹp 1.5–6 s', () => {
