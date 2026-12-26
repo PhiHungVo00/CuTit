@@ -148,6 +148,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
   const [report, setReport] = useState<Target>();
   const [blocked, setBlocked] = useState(false);
   const [connection, setConnection] = useState<'connecting' | 'reconnecting' | ''>('connecting');
+  const [preparingVoice, setPreparingVoice] = useState(false);
   const [recordingVoice, setRecordingVoice] = useState(false);
   const tSocial = socialMessages.useT();
   const sentReads = useRef(0);
@@ -159,6 +160,8 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
     voice.current = null;
     current?.controller.abort();
     if (current?.started) void stopChatVoiceRecording(true).catch(() => undefined);
+    setPreparingVoice(false);
+    setRecordingVoice(false);
   }, [cid]);
   const draftId = useRef<{ text: string; id: string } | null>(null);
   const send = useSocialAction();
@@ -329,7 +332,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
       <DetailField accessibilityLabel={lang === 'en' ? 'Message' : 'Tin nhắn'} placeholder={tSocial('chat.compose')} value={body} onChangeText={setBody}
         maxLength={CHAT_LIMITS.bodyMax} editable={!send.busy && !mediaAction.busy} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice}
+        <DetailButton testID="chat-send-image" label={tSocial('media.pickImage')} disabled={send.busy || mediaAction.busy || recordingVoice || preparingVoice}
           onPress={() => void mediaAction.run(async signal => {
             const picked = await pickChatImage();
             if (!picked) return;
@@ -341,7 +344,7 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
           }, err => (err as { code?: string } | null)?.code === 'storage_full'
             ? tSocial('media.storageFull')
             : tSocial('media.imageFail'))} />
-        <DetailButton testID="chat-send-file" label={tSocial('media.pickFile')} disabled={send.busy || mediaAction.busy || recordingVoice}
+        <DetailButton testID="chat-send-file" label={tSocial('media.pickFile')} disabled={send.busy || mediaAction.busy || recordingVoice || preparingVoice}
           onPress={() => void mediaAction.run(async signal => {
             const picked = await pickChatVoiceFile();
             if (!picked) return;
@@ -354,14 +357,15 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
             ? tSocial('media.storageFull')
             : tSocial('media.badFile'))} />
         <DetailButton testID="chat-record-voice"
-          label={recordingVoice ? tSocial('media.recording') : tSocial('media.hold')}
-          selected={recordingVoice}
+          label={recordingVoice || preparingVoice ? tSocial('media.recording') : tSocial('media.hold')}
+          selected={recordingVoice || preparingVoice}
           disabled={send.busy || mediaAction.busy}
           onPress={() => {
             const current = voice.current;
             if (!current) {
               const capture = { controller: new AbortController(), started: false };
               voice.current = capture;
+              setPreparingVoice(true);
               void startChatVoiceRecording(capture.controller.signal)
                 .then(started => {
                   if (voice.current !== capture) {
@@ -370,16 +374,24 @@ export function ConversationPage({ cid, onBack, open }: ChatProps) {
                   }
                   capture.started = started;
                   if (!started) voice.current = null;
+                  setPreparingVoice(false);
                   setRecordingVoice(started);
                 })
                 .catch(err => {
                   if (voice.current !== capture) return;
                   voice.current = null;
+                  setPreparingVoice(false);
                   const denied = err instanceof Error && err.message === 'mic-permission-denied';
                   Alert.alert(tSocial('media.hold'), denied ? tl('micPermissionDenied') : tSocial('media.badFile'));
                 });
-            } else if (current.started) {
+            } else if (!current.started) {
               voice.current = null;
+              current.controller.abort();
+              setPreparingVoice(false);
+              setRecordingVoice(false);
+            } else {
+              voice.current = null;
+              setPreparingVoice(false);
               setRecordingVoice(false);
               const result = stopChatVoiceRecording(false);
               void mediaAction.run(async signal => {

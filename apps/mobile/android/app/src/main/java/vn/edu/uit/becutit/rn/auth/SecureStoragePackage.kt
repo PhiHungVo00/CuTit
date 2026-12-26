@@ -8,7 +8,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
 import android.util.Base64
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
@@ -17,8 +19,15 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
 import com.facebook.react.uimanager.ViewManager
+import java.security.InvalidAlgorithmParameterException
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.UnrecoverableEntryException
+import java.security.UnrecoverableKeyException
+import javax.crypto.AEADBadTagException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
+import javax.crypto.IllegalBlockSizeException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
@@ -43,10 +52,16 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
         "debugBuild" to BuildConfig.DEBUG,
     )
 
+    private class SessionStorageResetException(cause: Throwable? = null) :
+        Exception("Session storage reset; please sign in again", cause)
+
+    private class MissingSessionKeyException : Exception("Session key unavailable")
+
     private fun secretKey(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        check(create) { "Session key unavailable" }
+        val existing = store.getKey(KEY_ALIAS, null)
+        if (existing is SecretKey) return existing
+        if (existing != null || !create) throw MissingSessionKeyException()
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(KeyGenParameterSpec.Builder(
                 KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
@@ -58,9 +73,56 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
         }
     }
 
+    private fun isPermanentKeyError(err: Throwable): Boolean = when (err) {
+        is MissingSessionKeyException,
+        is UnrecoverableKeyException,
+        is UnrecoverableEntryException,
+        is KeyPermanentlyInvalidatedException,
+        is InvalidAlgorithmParameterException -> true
+        is InvalidKeyException -> err !is UserNotAuthenticatedException
+        else -> false
+    }
+
+    private fun isPermanentDecryptError(err: Throwable): Boolean = when (err) {
+        is AEADBadTagException,
+        is BadPaddingException,
+        is IllegalBlockSizeException -> true
+        else -> false
+    }
+
+    private fun isMalformedDataError(err: Throwable): Boolean = when (err) {
+        is IllegalArgumentException,
+        is IndexOutOfBoundsException -> true
+        else -> false
+    }
+
+    private fun deleteSessionKey() {
+        runCatching {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (store.containsAlias(KEY_ALIAS)) {
+                store.deleteEntry(KEY_ALIAS)
+            }
+        }
+    }
+
+    private fun resetCorruptEntryAndKey(key: String, deleteKey: Boolean) {
+        prefs.edit().remove(key).putBoolean(RESET_PREFIX + key, true).commit()
+        if (deleteKey) deleteSessionKey()
+    }
+
+    private fun encrypt(key: String, value: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
+        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        return encode(cipher.iv) + ":" + encode(encrypted)
+    }
+
     private fun runStorage(promise: Promise, action: () -> Any?) {
         try {
             promise.resolve(synchronized(lock) { action() })
+        } catch (_: SessionStorageResetException) {
+            promise.reject("E_SECURE_STORAGE_RESET", "Session storage reset; please sign in again")
         } catch (_: Exception) {
             promise.reject("E_SECURE_STORAGE", "Secure session storage unavailable")
         }
@@ -68,27 +130,58 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
 
     @ReactMethod
     fun get(key: String, promise: Promise) = runStorage(promise) {
-        val stored = prefs.getString(key, null) ?: return@runStorage null
-        val (iv, data) = stored.split(':', limit = 2)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(128, decode(iv)))
-        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-        String(cipher.doFinal(decode(data)), Charsets.UTF_8)
+        val stored = prefs.getString(key, null)
+        if (stored == null) {
+            if (prefs.getBoolean(RESET_PREFIX + key, false)) {
+                throw SessionStorageResetException()
+            }
+            return@runStorage null
+        }
+        try {
+            val parts = stored.split(':', limit = 2)
+            if (parts.size != 2) throw IllegalArgumentException("Malformed secure storage entry")
+            val iv = decode(parts[0])
+            val data = decode(parts[1])
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(false), GCMParameterSpec(128, iv))
+            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+            String(cipher.doFinal(data), Charsets.UTF_8)
+        } catch (err: Exception) {
+            when {
+                isPermanentKeyError(err) || isPermanentDecryptError(err) -> {
+                    resetCorruptEntryAndKey(key, deleteKey = true)
+                    throw SessionStorageResetException(err)
+                }
+                isMalformedDataError(err) -> {
+                    resetCorruptEntryAndKey(key, deleteKey = false)
+                    throw SessionStorageResetException(err)
+                }
+                else -> throw err
+            }
+        }
     }
 
     @ReactMethod
     fun set(key: String, value: String, promise: Promise) = runStorage(promise) {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey(true))
-        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        check(prefs.edit().putString(key, encode(cipher.iv) + ":" + encode(encrypted)).commit())
+        val encrypted = try {
+            encrypt(key, value)
+        } catch (err: Exception) {
+            if (!isPermanentKeyError(err)) throw err
+            deleteSessionKey()
+            encrypt(key, value)
+        }
+        check(
+            prefs.edit()
+                .putString(key, encrypted)
+                .remove(RESET_PREFIX + key)
+                .commit(),
+        )
         null
     }
 
     @ReactMethod
     fun remove(key: String, promise: Promise) = runStorage(promise) {
-        check(prefs.edit().remove(key).commit())
+        check(prefs.edit().remove(key).remove(RESET_PREFIX + key).commit())
         null
     }
 
@@ -123,6 +216,7 @@ class SecureStorageModule(private val context: ReactApplicationContext) :
 
     private companion object {
         const val KEY_ALIAS = "cutit_session_v1"
+        const val RESET_PREFIX = "__corrupt_reset__:"
         val lock = Any()
     }
 }

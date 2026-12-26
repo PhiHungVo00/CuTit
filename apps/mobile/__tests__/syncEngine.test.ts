@@ -4,6 +4,12 @@ const key = 'cutit_rn_sync_v1';
 const mockGet = jest.fn();
 const mockSet = jest.fn();
 const mockTokenInfo = jest.fn(async () => ({ userId: 'test' }));
+const mockGetToken = jest.fn(async () => 'guest-token');
+const mockResetLearningState = jest.fn(async () => undefined);
+const mockApplySyncedLearningState = jest.fn(async (updater: (s: object) => object) => updater({
+  srs: {}, studySecondsByDay: {}, xpByDay: {}, attempts: [],
+  lessons: {}, testedOut: {}, badges: [], lessonsDone: 0, freezes: 0,
+}));
 const mockRequest = jest.fn();
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -16,13 +22,18 @@ jest.mock('react-native', () => ({
 jest.mock('@vietlearning/api-client', () => ({ request: (...args: unknown[]) => mockRequest(...args) }));
 jest.mock('@vietlearning/contracts/api', () => ({ SyncResponseSchema: {} }));
 jest.mock('../src/auth/session', () => ({
-  session: { info: () => mockTokenInfo(), onUserChange: () => () => undefined },
+  session: {
+    info: () => mockTokenInfo(),
+    getToken: () => mockGetToken(),
+    onUserChange: () => () => undefined,
+  },
 }));
 jest.mock('../src/audio/playSample', () => {
   const prefs = { dialect: 'north', voiceId: 'north', speed: 1 };
   return {
     getSpeechPreferences: async () => prefs,
     getCachedSpeechPreferences: () => prefs,
+    setSpeechPreferences: () => undefined,
     subscribeSpeechPreferences: () => () => undefined,
   };
 });
@@ -31,12 +42,15 @@ jest.mock('../src/more/deviceSettings', () => {
   return {
     getDeviceSettings: () => settings,
     readDeviceSettings: async () => settings,
+    applySyncedDeviceSettings: async () => undefined,
     subscribeDeviceSettingsChanges: () => () => undefined,
   };
 });
 jest.mock('../src/lesson/learningStore', () => ({
   subscribeLearningChanges: () => () => undefined,
   retryLearningSave: async () => undefined,
+  resetLearningState: () => mockResetLearningState(),
+  applySyncedLearningState: (updater: (s: object) => object) => mockApplySyncedLearningState(updater),
   waitForLearningHydration: async () => ({
     srs: {}, studySecondsByDay: {}, xpByDay: {}, attempts: [],
     lessons: {}, testedOut: {}, badges: [], lessonsDone: 0, freezes: 0,
@@ -53,6 +67,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGet.mockResolvedValue(null);
   mockSet.mockResolvedValue(undefined);
+  mockTokenInfo.mockResolvedValue({ userId: 'test' });
+  mockGetToken.mockResolvedValue('guest-token');
+  mockResetLearningState.mockResolvedValue(undefined);
   mockRequest.mockResolvedValue({ accepted: [], duplicates: [] });
 });
 
@@ -85,4 +102,97 @@ test('stopping while storage loads prevents a late startup flush', async () => {
   await new Promise<void>(resolve => setImmediate(resolve));
   expect(mockTokenInfo).not.toHaveBeenCalled();
   expect(mockRequest).not.toHaveBeenCalled();
+});
+
+test('quarantines a repeatedly unacked batch without deleting it so later events and pull proceed', async () => {
+  const makeEvent = (n: number) => ({
+    type: 'xp.add',
+    clientEventId: `evt-${n}`,
+    at: '2026-12-26T00:00:00.000Z',
+    source: 'path',
+    amount: 10,
+    day: '2026-12-26',
+  });
+  const firstBatch = Array.from({ length: 200 }, (_, i) => makeEvent(i));
+  const secondBatch = [makeEvent(200)];
+  const stored = {
+    owner: 'test',
+    outbox: [...firstBatch, ...secondBatch],
+    shadow: {
+      profile: { onboarded: false, level: 1, goal: null, nativeLang: 'en', dialect: 'north' },
+      preferences: { voiceId: 'north', speed: 1, dialect: 'north', correctionLevel: 'gentle', persona: 'tutor', uiLanguage: 'vi' },
+      srs: {},
+      activity: {},
+      consents: [],
+      attemptCursor: null,
+    },
+    progressShadow: { xpByDay: {}, lessons: {}, testedOut: [], badges: [], scalars: '[0,0,10]' },
+    lastSyncAt: null,
+  };
+  mockGet.mockResolvedValueOnce(JSON.stringify(stored));
+  const snapshot = {
+    userId: 'test',
+    srs: [],
+    activity: {},
+    xp: { byDay: { '2026-12-26': 50 } },
+    lessons: [],
+    achievements: [],
+    attempts: [],
+    consents: [],
+  };
+  mockRequest
+    .mockResolvedValueOnce({ accepted: [], duplicates: [], snapshot })
+    .mockResolvedValueOnce({ accepted: [], duplicates: [], snapshot })
+    .mockResolvedValueOnce({ accepted: [], duplicates: [], snapshot })
+    .mockResolvedValueOnce({ accepted: ['evt-200'], duplicates: [], snapshot });
+
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  await expect(sync.flush({ pull: true })).resolves.toBe(true);
+
+  expect(mockRequest).toHaveBeenCalledTimes(4);
+  expect(mockRequest.mock.calls[3][1].body.events.map((e: { clientEventId: string }) => e.clientEventId)).toEqual(['evt-200']);
+  expect(mockApplySyncedLearningState).toHaveBeenCalledTimes(1);
+  const lastWrite = JSON.parse(mockSet.mock.calls.at(-1)?.[1]);
+  expect(lastWrite.outbox).toEqual([]);
+  expect(lastWrite.failedEvents.map((e: { clientEventId: string }) => e.clientEventId)).toEqual(
+    firstBatch.map(e => e.clientEventId),
+  );
+  expect(sync.getSyncStatus()).toMatchObject({ pending: 0, failed: 200, error: 'sync-unacked' });
+});
+
+test('resetLocalSync does not write old state back when reset fails', async () => {
+  const sync = loadSync();
+  await sync.flush({ pull: false });
+  mockSet.mockClear();
+  mockResetLearningState.mockRejectedValueOnce(new Error('disk full'));
+  await expect(sync.resetLocalSync()).rejects.toThrow('disk full');
+  expect(mockSet).not.toHaveBeenCalled();
+
+  mockSet.mockClear();
+  const deleteAccount = jest.fn().mockRejectedValueOnce(new Error('network error'));
+  await expect(sync.resetLocalSync(deleteAccount)).rejects.toThrow('network error');
+  expect(mockSet).not.toHaveBeenCalled();
+});
+
+test('does not treat a session read error as signed out', async () => {
+  mockTokenInfo.mockRejectedValue(Object.assign(new Error('keystore locked'), { code: 'E_SECURE_STORAGE' }));
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  expect(sync.getSyncStatus()).toMatchObject({ error: 'session-read' });
+  expect(mockRequest).not.toHaveBeenCalled();
+
+  await expect(sync.syncNow()).rejects.toThrow('keystore locked');
+  expect(mockGetToken).not.toHaveBeenCalled();
+  expect(sync.getSyncStatus()).toMatchObject({ error: 'session-read' });
+});
+
+test('exposes session-reset without calling getToken', async () => {
+  mockTokenInfo.mockRejectedValue(Object.assign(new Error('reset'), { code: 'E_SECURE_STORAGE_RESET' }));
+  const sync = loadSync();
+  await expect(sync.flush({ pull: true })).resolves.toBe(false);
+  expect(sync.getSyncStatus()).toMatchObject({ error: 'session-reset' });
+  await expect(sync.syncNow()).rejects.toThrow('reset');
+  expect(mockGetToken).not.toHaveBeenCalled();
 });

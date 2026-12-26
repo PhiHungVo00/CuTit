@@ -126,6 +126,14 @@ function toAuthError(err: unknown): AuthError {
       kind,
     });
   }
+  if (
+    err instanceof Error &&
+    (err as { code?: string }).code === 'E_SECURE_STORAGE_RESET'
+  ) {
+    return new AuthError('Phiên lưu trên máy bị lỗi, hãy đăng nhập lại.', {
+      code: 'E_SECURE_STORAGE_RESET',
+    });
+  }
   if (err instanceof Error && err.message) {
     return new AuthError('Có lỗi xảy ra, vui lòng thử lại.');
   }

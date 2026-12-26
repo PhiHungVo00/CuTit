@@ -8,3 +8,5 @@
 #   http://developer.android.com/guide/developing/tools/proguard.html
 
 # Add any project specific keep options here:
+# Re.Pack calls evaluateJavascriptAsync/Sync on NativeScriptLoader via fbjni JNI.
+-keep class com.callstack.repack.NativeScriptLoader { *; }
