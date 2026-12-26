@@ -223,13 +223,13 @@ test('phát hành cập nhật a6 tình huống, chấm xưng hô/phương ngữ
   assert.equal(planV2.questions[h10Slot].grade('mình'), true);
   assert.equal(planV2.questions[h10Slot].grade('ta'), false);
 
-  // Ngừng dùng h10 ở v3 ⇒ gradingPlan của bản 3 trả null cho bài còn trỏ h10
+  // Ngừng dùng h10 ở v3 ⇒ bài còn trỏ h10 vẫn chấm được bằng bản đóng gói, không mất chuỗi/XP
   await db.update(contentEntries).set({ deprecated: true }).where(eq(contentEntries.id, 'h10'));
   clock.now = new Date('2026-12-26T08:10:00Z');
   const v3Out = await publish(db, blob, { actorUserId: null, now: clock.now });
   assert.ok(v3Out.ok);
-  assert.equal(await diligencePlan(db, 'u1l2', 'north', clock.now, 3), null);
-  assert.equal(await xpPlan(db, 'lesson', 'u1l2', 'north', clock.now, 3), null);
+  assert.ok(await diligencePlan(db, 'u1l2', 'north', clock.now, 3));
+  assert.ok(await xpPlan(db, 'lesson', 'u1l2', 'north', clock.now, 3));
 
   // Quay lại bản 1 khôi phục nguyên bản chụp a6 cũ
   clock.now = new Date('2026-12-26T08:15:00Z');
