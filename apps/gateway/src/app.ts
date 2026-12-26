@@ -511,7 +511,7 @@ export async function buildApp(config: GatewayConfig, opts: BuildOptions = {}): 
         keyGenerator: (req) => req.ip,
         onExceeded: (req) => audit.noteRateLimited(AuditLog.context(req), req.url.split('?')[0])
       });
-      await appScope.register(appVersionRoutes, { store: effectiveAppVersions, settings });
+      await appScope.register(appVersionRoutes, { store: effectiveAppVersions, settings, clock });
     },
     { prefix: '/v1/app' }
   );
