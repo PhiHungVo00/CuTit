@@ -14,7 +14,7 @@ import { CuIcon, type CuIconId } from '../ui/CuIcon';
 import { theme } from '../theme';
 import { DetailPage } from './DetailParts';
 import { MoreIcon } from './MoreParts';
-import { PrimaryButton, QuietButton, WebMockCard } from './WebControls';
+import { QuietButton, WebMockCard } from './WebControls';
 import { checkStatus, type Status } from './statusCheck';
 import type { SubRouteProps } from './index';
 
@@ -44,9 +44,14 @@ const topics = [
   ],
 ] as const;
 
-export function GuidePage({ onBack, open, previousRoute }: SubRouteProps) {
+export function GuidePage({ onBack, open, previousRoute, route }: SubRouteProps) {
   const t = guideMessages.useT();
-  const fromHelp = previousRoute === '/tro-giup';
+  const query = route?.split('?')[1] ?? '';
+  const firstVisit = /(?:^|&)fromWelcome=1(?:&|$)/.test(query);
+  const fromHelp =
+    !firstVisit &&
+    (/(?:^|&)fromHelp=1(?:&|$)/.test(query) ||
+      previousRoute?.split('?')[0] === '/tro-giup');
   const [hasSession, setHasSession] = useState(false);
   useEffect(() => {
     let active = true;
@@ -64,8 +69,9 @@ export function GuidePage({ onBack, open, previousRoute }: SubRouteProps) {
   return (
     <DetailPage
       title={t('title')}
-      eyebrow={t('eyebrow')}
+      eyebrow={t('eyebrow').toUpperCase()}
       back={`← ${t(fromHelp ? 'backHelp' : 'backSettings')}`}
+      hideBack={firstVisit}
       withArrowIcon={false}
       zone="trail"
       onBack={onBack}
@@ -73,12 +79,21 @@ export function GuidePage({ onBack, open, previousRoute }: SubRouteProps) {
       <View style={styles.guideLeadBlock}>
         <Text style={styles.guideLead}>{t('lead')}</Text>
         <View style={styles.row}>
-          <PrimaryButton
-            label={t('start')}
-            iconRight={<MoreIcon id="arrow-right" size={16} color={theme.colors.accentInk} />}
+          <Pressable
+            accessibilityRole="button"
             onPress={() => open('/')}
-          />
-          <QuietButton label={t('tour')} onPress={() => open('/?learnerTour=1')} />
+            style={({ pressed }) => [styles.leadPrimary, pressed && styles.leadPrimaryPressed]}
+          >
+            <Text style={styles.leadPrimaryText}>{t('start')}</Text>
+            <MoreIcon id="arrow-right" size={16} color={theme.colors.accentInk} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => open('/?learnerTour=1')}
+            style={({ pressed }) => [styles.leadQuiet, pressed && styles.leadQuietPressed]}
+          >
+            <Text style={styles.leadQuietText}>{t('tour')}</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -405,9 +420,56 @@ export function StatusPage({ onBack }: SubRouteProps) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingBottom: 3 },
   pressed: { opacity: 0.7 },
   guideLeadBlock: { gap: 10, marginBottom: 2 },
+  leadPrimary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 46,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.accent,
+    backgroundColor: theme.colors.accent,
+    boxShadow: `0 3px 0 ${theme.colors.btnEdge}`,
+  },
+  leadPrimaryPressed: {
+    transform: [{ translateY: 2 }],
+    boxShadow: `0 1px 0 ${theme.colors.btnEdge}`,
+  },
+  leadPrimaryText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 16,
+    lineHeight: 19,
+    color: theme.colors.accentInk,
+    includeFontPadding: false,
+  },
+  leadQuiet: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: theme.radius.md,
+    borderWidth: 1,
+    borderColor: theme.colors.line,
+    backgroundColor: theme.colors.surface,
+  },
+  leadQuietPressed: {
+    backgroundColor: theme.colors.surface2,
+  },
+  leadQuietText: {
+    fontFamily: theme.fonts.display,
+    fontSize: 14,
+    lineHeight: 17,
+    color: theme.colors.ink,
+    includeFontPadding: false,
+  },
   guideLead: {
     fontFamily: theme.fonts.body,
     fontSize: 15,
@@ -450,9 +512,11 @@ const styles = StyleSheet.create({
   topicLinkText: {
     fontFamily: theme.fonts.bodyBold,
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 22,
     color: theme.colors.ink,
     textDecorationLine: 'underline',
+    textDecorationStyle: 'solid',
+    textDecorationColor: theme.colors.ink,
   },
   guideRepeat: {
     fontFamily: theme.fonts.body,

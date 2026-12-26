@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { request } from '@vietlearning/api-client';
-import { FriendProfileResponseSchema } from '@vietlearning/contracts/api';
+import { FriendsResponseSchema } from '@vietlearning/contracts/api';
 import { session, type AuthUser } from '../auth/session';
 import { settingsMessages } from '../i18n/messages';
 import { useUiLanguage } from '../i18n';
@@ -146,8 +146,8 @@ export function ProfileScreen({ onOpen, onOpenRoute }: ProfileScreenProps) {
         if (signal.aborted) return;
         setUser(info);
         if (!info) return;
-        void request('/v1/friends/profile', {
-          schema: FriendProfileResponseSchema, signal,
+        void request('/v1/friends', {
+          schema: FriendsResponseSchema, signal,
           getToken: rejected => session.getUserToken(info, rejected),
         }).then(profile => { if (!signal.aborted) setDisplayName(profile.displayName); }).catch(() => undefined);
         if (info.kind === 'account') {

@@ -17,7 +17,7 @@ interface HelpRowItem {
 }
 
 const HELP_ROWS: readonly HelpRowItem[] = [
-  { key: 'guide', icon: 'book', route: '/huong-dan' },
+  { key: 'guide', icon: 'book', route: '/huong-dan?fromHelp=1' },
   { key: 'replay', icon: 'repeat', route: '/?learnerTour=1' },
   { key: 'feedback', icon: 'chat', route: '/gop-y' },
   { key: 'status', icon: 'repeat', route: '/tinh-trang' },

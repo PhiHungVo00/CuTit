@@ -287,12 +287,14 @@ export function MoreZoneHeader({
   zone,
   eyebrow,
   title,
+  subtitle,
   right,
   marginBottom = 12,
 }: {
   zone: MoreHeaderZone;
   eyebrow: string;
   title: string;
+  subtitle?: string;
   right?: ReactNode;
   marginBottom?: number;
 }) {
@@ -308,6 +310,7 @@ export function MoreZoneHeader({
           <Text accessibilityRole="header" style={styles.title}>
             {title}
           </Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
         {right}
       </View>
@@ -419,6 +422,13 @@ const styles = StyleSheet.create({
     color: theme.colors.ink,
     paddingHorizontal: 2,
     includeFontPadding: false,
+  },
+  subtitle: {
+    fontFamily: theme.fonts.body,
+    fontSize: 12,
+    lineHeight: 17,
+    color: theme.colors.inkMuted,
+    paddingHorizontal: 2,
   },
   backBtn: {
     alignSelf: 'flex-start',

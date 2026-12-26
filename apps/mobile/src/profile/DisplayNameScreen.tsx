@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { request, type RequestTokenProvider } from '@vietlearning/api-client';
-import { DisplayNameSchema, FriendProfileResponseSchema } from '@vietlearning/contracts/api';
+import { DisplayNameSchema, FriendProfileResponseSchema, FriendsResponseSchema } from '@vietlearning/contracts/api';
 import { session } from '../auth/session';
 import { displayNameMessages } from '../i18n/account';
 import { DetailPage } from '../more/DetailParts';
@@ -25,8 +25,8 @@ export function DisplayNameScreen({ onBack }: SubRouteProps) {
       const owner = await session.info();
       if (!owner) throw new Error();
       const getToken: RequestTokenProvider = rejected => session.getUserToken(owner, rejected);
-      const profile = await request('/v1/friends/profile', {
-        schema: FriendProfileResponseSchema,
+      const profile = await request('/v1/friends', {
+        schema: FriendsResponseSchema,
         getToken,
         signal,
       });

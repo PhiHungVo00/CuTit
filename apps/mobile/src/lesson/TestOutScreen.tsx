@@ -34,6 +34,7 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   const visible = Boolean(unit && count && (unit.group !== 'intro' || unit.reviewed));
   const saveKey = 'kiem-tra:' + unitId;
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [heroSize, setHeroSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     let active = true;
@@ -81,16 +82,31 @@ export function TestOutScreen({ unitId, onBack, onOpen }: {
   if (phase.kind === 'intro') {
     return <ScrollView contentContainerStyle={[styles.page, styles.center]}>
       <View style={styles.panel}>
-        <View style={styles.hero}>
-          <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
-            <Defs>
-              <LinearGradient id="testOutGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0%" stopColor={theme.colors.zoneTrail} />
-                <Stop offset="100%" stopColor={theme.colors.mapPaper} />
-              </LinearGradient>
-            </Defs>
-            <Rect x="0" y="0" width="100%" height="100%" fill="url(#testOutGrad)" />
-          </Svg>
+        <View
+          style={styles.hero}
+          onLayout={event => {
+            const { width, height } = event.nativeEvent.layout;
+            setHeroSize(prev =>
+              prev.width === width && prev.height === height ? prev : { width, height },
+            );
+          }}
+        >
+          {heroSize.width > 0 && heroSize.height > 0 ? (
+            <Svg
+              pointerEvents="none"
+              style={styles.heroBg}
+              width={heroSize.width}
+              height={heroSize.height}
+            >
+              <Defs>
+                <LinearGradient id="testOutGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <Stop offset="0%" stopColor={theme.colors.zoneTrail} />
+                  <Stop offset="100%" stopColor={theme.colors.mapPaper} />
+                </LinearGradient>
+              </Defs>
+              <Rect x={0} y={0} width={heroSize.width} height={heroSize.height} fill="url(#testOutGrad)" />
+            </Svg>
+          ) : null}
           <View style={styles.scene} pointerEvents="none">
             <CuIcon id="home-scene" width={260} height={168} />
             <Image source={coach} style={styles.sceneMascot} />
@@ -153,7 +169,9 @@ const styles = StyleSheet.create({
   center: { justifyContent: 'center' },
   panel: { borderWidth: 1, borderColor: theme.colors.bookRim, borderRadius: theme.radius.lg,
     backgroundColor: theme.colors.surface, boxShadow: `0 4px 0 ${theme.colors.bookLayer}`, overflow: 'hidden' },
-  hero: { alignItems: 'center', padding: 18, paddingBottom: 22, position: 'relative', overflow: 'hidden' },
+  hero: { width: '100%', alignItems: 'center', paddingHorizontal: 14, paddingTop: 18, paddingBottom: 22,
+    position: 'relative', overflow: 'hidden', backgroundColor: theme.colors.zoneTrail, borderRadius: theme.radius.lg },
+  heroBg: { position: 'absolute', top: 0, left: 0 },
   scene: { width: 260, height: 168, maxWidth: '100%', alignItems: 'center' },
   sceneMascot: { width: '47%', height: '72%', left: '36%', bottom: '7%', position: 'absolute', resizeMode: 'contain' },
   kicker: { color: theme.colors.accentText, fontFamily: theme.fonts.bodyExtraBold, fontSize: 12, letterSpacing: 1.5, marginTop: 8, marginBottom: 6 },
